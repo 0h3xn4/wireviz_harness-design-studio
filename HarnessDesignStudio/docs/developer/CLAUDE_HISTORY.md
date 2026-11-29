@@ -199,3 +199,13 @@ The notes on versions 4.3.0 and 4.4.0, moved word for word from the fourth item 
 **Version `4.3.0` is published** (D-261, the design D-260; 2026-11-22, the latest full release until 4.4.0; no release candidate; tag `v4.3.0` on `20bf8f1`, made by the tag workflow, run 45045461615): a minor release with the review view (milestone E3, `docs/ait/DESIGN_4.3_REVIEW_VIEW.md`; #331 to #336): a review checklist, the *Review* sheet and page, `release --ticked`, `explain DIR FINDING`; no format change.
 
 **Version `4.4.0` is published** (D-263, the design D-262; 2026-11-23, the latest full release until 4.4.1; no release candidate; tag `v4.4.0` on `e6eddc0`, made by the tag workflow, run 45121731874): a minor release with names and ports (milestone E4, `docs/ait/DESIGN_4.4_NAMES_PORTS.md`; #340, #342 to #347): the opt-in settings `naming.far_device_names` (Generate gives an interface the port named after its far device, the verifier's `port_far_device`, the pairing reads the far device off a pin name) and `naming.signal_map` (a team's signal names renamed at import, also inside a port), and *Unassign* keeps the name of a fixed pin; no format change.
+
+## From the Status section of CLAUDE.md, moved with the publication record of 5.1.0 (2026-11-29)
+
+The note on the publication of the major release 5.0.0, moved word for word from the first item of the Status section when the publication record of 5.1.0 was written, as the note on 4.4.1 was moved with the publication record of 5.0.0, so that `CLAUDE.md` stays under its size limit; that item still names 5.0.0 in the list of releases and says where this note is.
+
+The major release `5.0.0` (D-266; format 5; no release candidate) was published on 2026-11-24 (annotated tag `v5.0.0` on `4c9cea5`, the merge of the preparation #365; made by the tag workflow, run 45367163869, its twentieth use; release workflow run 45367229630): the latest full release until 5.1.0 is tagged.
+
+The note on version 4.4.1, moved word for word from the fourth item of the same section (the one that starts with *Not built*) for the same reason; the sentence there that names the notes moved out of it now names 4.4.1 too, and the first item still names it in the list of releases.
+
+**Version `4.4.1` is published** (D-265; 2026-11-23, the latest full release until 5.0.0; no release candidate; tag `v4.4.1` on `27a3736`, made by the tag workflow, run 45257507524): a patch release with the fix of #350: `update-device` and the library review compare `source_doc`, `source_version`, `source_link` of a connector and `level` of a pin (`core/library_link.py`, REQ-LIB-09; part F of the design of 5.0.0); no format change.
