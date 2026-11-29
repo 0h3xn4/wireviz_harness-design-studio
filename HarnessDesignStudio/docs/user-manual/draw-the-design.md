@@ -2,7 +2,7 @@
 
 This page is for the person who draws the design in the app. It tells you how to start a project, add devices and connect them with interfaces. Only you can do this part of the work: the tool makes the harnesses from it.
 
-**Examples** (since 5.1.0): `harness-design-studio new practice --template first-steps` makes the project this page draws (three devices, a power link and an RS-422 link); `--template minimal-satellite` makes a small spacecraft of seven devices to adapt. [Examples](examples.md) lists the example of each feature.
+**Examples** (practice projects): `harness-design-studio new practice --template first-steps` makes the project this page draws (three devices, a power link and an RS-422 link); `--template minimal-satellite` makes a small spacecraft of seven devices to adapt. [Examples](examples.md) lists the example of each feature.
 
 ## Contents
 

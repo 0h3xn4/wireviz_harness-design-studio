@@ -2,7 +2,7 @@
 
 This page is for the person who enters the pinout of a device. It tells you how to define a device down to each pin: its connectors, the name of each pin, the signal on it, and which interface uses which pins. Do it in the **Devices** tab, or load the pinout from a spreadsheet.
 
-**Examples** (since 5.1.0): `harness-design-studio new practice --template full-connectors` makes three devices with a fixed, named signal on every pin and each interface on its port; `--template names-and-ports` shows [ports named after a device](#ports-named-after-a-device-since-440) and a signal map; `--template splice-from-connection` shows [the current of a pin](#the-current-of-a-pin-since-500); `--template imports-from-files` makes the device GYRO1 from the template `device-pinout-EXAMPLE.csv` ([take the pinout from a spreadsheet](#take-the-pinout-from-a-spreadsheet)).
+**Examples** (practice projects): `harness-design-studio new practice --template full-connectors` makes three devices with a fixed, named signal on every pin and each interface on its port; `--template names-and-ports` shows [ports named after a device](#ports-named-after-a-device-since-440) and a signal map; `--template splice-from-connection` shows [the current of a pin](#the-current-of-a-pin-since-500); `--template imports-from-files` makes the device GYRO1 from the template `device-pinout-EXAMPLE.csv` ([take the pinout from a spreadsheet](#take-the-pinout-from-a-spreadsheet)).
 
 ## Contents
 

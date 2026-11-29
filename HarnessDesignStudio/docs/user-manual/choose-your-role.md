@@ -2,7 +2,7 @@
 
 This page is for each user of the app. It tells you how to choose a **role**, which sets what the window shows first, and how to use the **Next step** page, which tells you the one thing to do now.
 
-**Example** (since 5.1.0): `harness-design-studio new practice --template first-steps` makes a small project to open in each role: the roles show the same data of any project, so every example will do. [Examples](examples.md) lists the example of each feature.
+**Example** (practice project): `harness-design-studio new practice --template first-steps` makes a small project to open in each role: the roles show the same data of any project, so every example will do. [Examples](examples.md) lists the example of each feature.
 
 **In one minute.** Choose the role that agrees with your work. The **Role** button in the top bar changes it at any time. A role does not lock a feature: it only changes what you see first. For a quick block diagram only, turn on **Quick mode** with the same button ([Make a block diagram in five minutes](quick-diagram.md)).
 

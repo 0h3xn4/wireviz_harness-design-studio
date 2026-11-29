@@ -2,7 +2,7 @@
 
 This page is for the person who makes the files to build and test a harness from. It tells you how to write the build workbook and the lists of a design (wire lists, pinouts, parts list, test tables, labels, block diagram) into the `outputs` folder, how to build a harness from the workbook, how to add the PDF drawings, and how to check that the files are current. Enter the build data first (strip lengths, contacts, crimp tools, accessories): [enter the build data](enter-the-build-data.md).
 
-**Example** (since 5.1.0): `harness-design-studio new practice --template build-data-and-as-built` makes a finished example whose build workbook shows the build data: strip lengths on every wire, the contact EX-CONTACT-22 with its crimp tool, and sleeving, heat shrink, a label and a backshell on W001.
+**Example** (practice project): `harness-design-studio new practice --template build-data-and-as-built` makes a finished example whose build workbook shows the build data: strip lengths on every wire, the contact EX-CONTACT-22 with its crimp tool, and sleeving, heat shrink, a label and a backshell on W001.
 
 ## Contents
 
