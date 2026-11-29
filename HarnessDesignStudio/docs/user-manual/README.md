@@ -1,6 +1,6 @@
 # User manual
 
-This manual has one page for each job you do with Harness Design Studio, written as "How do I ...", with commands you can copy and the output you should see.
+This manual has one page for each task in Harness Design Studio. Each page gives the steps in the app, the commands to copy and the output that you see.
 
 ## Contents
 
@@ -14,130 +14,117 @@ This manual has one page for each job you do with Harness Design Studio, written
 | I want to ... | Read |
 | --- | --- |
 | install the tool | [`INSTALL.md`](../INSTALL.md) |
-| be told what to do next, one step at a time | [Choose your role](choose-your-role.md) |
-| see the whole work in one table: what each step uses and makes, what I can look at and change, where my project stands | [Follow the workflow](follow-the-workflow.md) |
-| make a quick block diagram of a set-up, with no checks and no paperwork, and save it as a picture | [Make a block diagram in five minutes](quick-diagram.md) |
+| get one step at a time, in plain words | [Choose your role](choose-your-role.md) |
+| see the whole work in one table: what each step uses and makes, and where my project is | [Follow the workflow](follow-the-workflow.md) |
+| make a quick block diagram, with no checks, and save it as a picture | [Make a block diagram in five minutes](quick-diagram.md) |
 | start a project and draw devices and links | [Draw the design](draw-the-design.md) |
-| open a small finished project that shows one feature (a splice, full connectors, a release, a device library ...), or find which example shows a feature | [Examples: one project per feature](examples.md) |
-| join a connector of one device to a connector of another, pin by pin, from the names on the pins, and check the result | [Connect two connectors](connect-two-connectors.md) |
-| understand the pictures and colours of the devices on the diagram, and what makes a device look like a battery or a wheel | [Telling devices apart](telling-devices-apart.md) |
+| open a small finished project that shows one feature, or find the example of a feature | [Examples: one project per feature](examples.md) |
+| join a connector of one device to a connector of another, pin by pin | [Connect two connectors](connect-two-connectors.md) |
+| understand the pictures and colours of the devices on the diagram | [Telling devices apart](telling-devices-apart.md) |
 | add a backup chain, or put devices in other lanes | [Redundancy and zones](redundancy-and-zones.md) |
-| have the tool make connectors, pins and wires | [Generate harnesses](generate-harnesses.md) |
-| know what the tool links and checks by itself, when the checks run, and what I decide | [How auto-linking and the checks work](generate-harnesses.md#how-auto-linking-and-the-checks-work) |
+| let the tool make the connectors, pins and wires | [Generate harnesses](generate-harnesses.md) |
+| know what the tool does by itself, when the checks run, and what I decide | [How auto-linking and the checks work](generate-harnesses.md#how-auto-linking-and-the-checks-work) |
 | understand an error or a warning, or waive one | [Read and fix problems](read-and-fix-problems.md) |
 | enter derating factors, wire current ratings and test limits | [Fill in the engineering values](fill-in-engineering-values.md) |
-| see what the tool assumes, and where every value comes from | [See what the tool assumes](see-what-the-tool-assumes.md) |
-| set a generated value myself and say why, accept an electrical error as a deviation, or read who changed what and when | [Override a value and keep a history](override-and-keep-a-history.md) |
-| change a wire, draw a wire of my own, put two wires on one pin, or twist wires | [Edit a wire](edit-a-wire.md) |
-| make a harness from nothing, with no interfaces: its connectors, pins and wires | [Build a harness by hand](build-a-harness-by-hand.md) |
-| make one harness that branches to several devices, with one plug on a shared connector: by Generate or drawn by hand, with branch points, segment lengths, legs and a join | [Branching harnesses](branching-harnesses.md) |
-| join several wires inside a harness I drew, for example a power line to two devices, with a splice (new in 3.0.0) | [Splices](splices.md) |
-| say that my segment lengths run to the mating face of a connector, and give the connector and backshell parts their depths (new in 5.0.0) | [Lengths to the face](lengths-to-the-face.md) |
-| enter the strip lengths, the contact on each pin and its crimp tool, and the sleeving, heat shrink and labels of a harness | [Enter the build data](enter-the-build-data.md) |
-| load my interface table, approved parts list, segment lengths or build data | [Import data](import-data.md) |
-| define a device of my own down to each pin, or load its pinout from a spreadsheet | [Define a device](define-a-device.md) |
-| keep devices and subsystems in a folder my team shares, add them to a project, or say how many of a device there are | [Use the library](use-the-library.md) |
-| enter the rows of pins on the face of a connector (a Micro-D with rows 1–11 and 12–21), so that the pinouts and the harness plan show them and the check of power and return pins reads the face (new in 4.0.0) | [Pin rows of a connector](pin-rows-of-a-connector.md) |
-| take a device's pinout from KiCad | [Import KiCad pinouts](import-kicad-pinouts.md) |
-| write the build workbook to build a harness from, the wire lists and the test tables (and, if you want them, the PDF drawings) | [Export the outputs](export-the-outputs.md) |
-| write the harness plan of each harness, a spreadsheet with formulas in the users' layout, and fill in its Cover (new in 3.0.0) | [Export the harness plans](export-the-harness-plans.md) |
-| find every PDF and Excel file the tool writes | [PDF and Excel files at a glance](export-the-outputs.md#pdf-and-excel-files-at-a-glance) |
+| see what the tool assumes, and where each value comes from | [See what the tool assumes](see-what-the-tool-assumes.md) |
+| set a generated value myself with a reason, accept an error as a deviation, or read the change history | [Override a value and keep a history](override-and-keep-a-history.md) |
+| change a wire, draw a wire, put two wires on one pin, or twist wires | [Edit a wire](edit-a-wire.md) |
+| make a harness by hand, with no interfaces | [Build a harness by hand](build-a-harness-by-hand.md) |
+| make one harness that branches to several devices | [Branching harnesses](branching-harnesses.md) |
+| join several wires of a harness that I drew at a splice | [Splices](splices.md) |
+| measure segment lengths to the mating face, and give parts their depths | [Lengths to the face](lengths-to-the-face.md) |
+| enter strip lengths, contacts, crimp tools, sleeving, heat shrink and labels | [Enter the build data](enter-the-build-data.md) |
+| load an interface table, an approved parts list, segment lengths or build data | [Import data](import-data.md) |
+| define a device down to each pin, or load its pinout from a spreadsheet | [Define a device](define-a-device.md) |
+| keep devices and subsystems in a shared folder, or set how many of a device there are | [Use the library](use-the-library.md) |
+| enter the rows of pins on the face of a connector | [Pin rows of a connector](pin-rows-of-a-connector.md) |
+| take the pinout of a device from KiCad | [Import KiCad pinouts](import-kicad-pinouts.md) |
+| write the build workbook, the wire lists, the test tables and, if necessary, the PDF drawings | [Export the outputs](export-the-outputs.md) |
+| write the harness plan of each harness and fill in its Cover | [Export the harness plans](export-the-harness-plans.md) |
+| find each PDF and Excel file that the tool writes | [PDF and Excel files at a glance](export-the-outputs.md#pdf-and-excel-files-at-a-glance) |
 | give the wires colours | [Set wire colours](set-wire-colours.md) |
-| understand IDs such as `PCDU1-J01`, `W001-P1`, `L7` and `IF-002`, where they show up, and the text on a label | [Connector IDs and tags](naming-and-title-block.md#connector-ids-and-tags) |
-| change harness, connector and wire IDs, or the title block fields | [Naming and title block](naming-and-title-block.md) |
+| understand IDs such as `PCDU1-J01`, `W001-P1`, `L7` and `IF-002`, and the text on a label | [Connector IDs and tags](naming-and-title-block.md#connector-ids-and-tags) |
+| change the harness, connector and wire IDs, or the title block | [Naming and title block](naming-and-title-block.md) |
 | freeze a harness with a name, a comment and a record | [Release a harness](release-a-harness.md) |
-| change a harness that is already released | [Change a released harness](change-a-released-harness.md) |
-| know what the version of a harness means (major, minor, patch), choose the kind again, or find what became of the revision letters of 2.x | [Versions](versions.md) |
+| change a harness that is released | [Change a released harness](change-a-released-harness.md) |
+| know what the version of a harness means (major, minor, patch) | [Versions](versions.md) |
 | keep a project in Git, check it after a merge, or run it in CI | [Use Git and CI](use-git-and-ci.md) |
-| upgrade a project saved by 4.x to format 5, by 3.x to format 4, by 2.x to format 3, or by 1.17.1 or older to format 2, and know what the older versions then do | [Upgrade a project](upgrade-a-project.md) |
-| add a rule, a table or a reader of my own without changing the tool, with a data file or a Python plug-in | [Extend the tool](extend-the-tool.md) |
-| run the tool from a script: results as JSON, the Python interface, a batch or a trade study | [Script the tool](script-the-tool.md) |
-| write down what was really built and measured (serial and lot numbers, cut lengths, test results), read it back, and compare it with the design and the test limits | [Record what was built](record-what-was-built.md) |
-| write every intermediate and final result as JSON and CSV, check a colleague's number from the files, or put the time and the operator of a run on record | [Export the data](export-the-data.md) |
-| decide whether my organisation may use the tool (safety, quality, IT): what is AI-written, what the tool checks, what we must check, the evidence | [Using HDS in your organisation](use-hds-in-your-organisation.md) |
+| upgrade a project of an older version to format 5 | [Upgrade a project](upgrade-a-project.md) |
+| add a rule, a table or a reader of my own, with a data file or a Python plug-in | [Extend the tool](extend-the-tool.md) |
+| run the tool from a script: JSON results, the Python interface, a batch | [Script the tool](script-the-tool.md) |
+| record what was built and measured, and compare it with the design and the limits | [Record what was built](record-what-was-built.md) |
+| write each intermediate and final result as JSON and CSV | [Export the data](export-the-data.md) |
+| decide if my organisation can use the tool (safety, quality, IT) | [Using HDS in your organisation](use-hds-in-your-organisation.md) |
 | fix something that does not work | [`TROUBLESHOOTING.md`](../TROUBLESHOOTING.md), then [`FAQ.md`](../FAQ.md) |
-| look up a command or an option | [`CLI.md`](../CLI.md) |
-| look up a word | [`GLOSSARY.md`](../GLOSSARY.md) |
+| find a command or an option | [`CLI.md`](../CLI.md) |
+| find a word | [`GLOSSARY.md`](../GLOSSARY.md) |
 
 ## The pages
 
-The numbers follow the order of the work. The first page is the one the editor shows when you open a project for the first time.
+The numbers follow the order of the work.
 
-1. [Choose your role](choose-your-role.md): Systems engineer, Electrical engineer or AIT engineer, what each shows first, the **Role** button in the top bar, **Quick mode** (a short layout on top of any role) and the Next step page, one thing to do at a time. The Next step page is from 1.7.0, the roles after it (three since 1.12.0), the **Role** button and Quick mode from 1.14.0.
-1a. [Make a block diagram in five minutes](quick-diagram.md): Quick mode, a short layout for a quick picture: New project, Add device, Connect, Export diagram (SVG, PDF and PNG); what Quick mode hides and how to leave it. Since 1.14.0.
-2. [Draw the design](draw-the-design.md): start a project; add devices; connect them; move devices anywhere, slide labels along their lines; guided and expert mode; save.
-2a. [Telling devices apart](telling-devices-apart.md): the picture, colour and shape of each kind of device on the diagram, how the tool reads the kind from the name, how to set the kind by hand (the **Kind** list of the Inspector), where the words are (tooltip, Inspector, legend) and that the written block diagram and **Export diagram** draw the same looks. Since 1.16.0.
-3. [Redundancy and zones](redundancy-and-zones.md): the redundant copy of a device; links between the chains; lanes.
-4. [Generate harnesses](generate-harnesses.md): preview, apply and undo; the self-check; the Harness tab and its "Why" pane; how links are grouped; how auto-linking and the checks work (what is automatic, what you decide, when the design rules run).
-5. [Read and fix problems](read-and-fix-problems.md): errors, warnings and notes; fixes; waivers; `harness-design-studio drc`.
-6. [Fill in the engineering values](fill-in-engineering-values.md): `harness-design-studio config`; the file shape; the gauge table; demo values; profiles.
-6a. [See what the tool assumes](see-what-the-tool-assumes.md): `harness-design-studio settings`; the settings, the assumptions, the definitions; where each value comes from.
-6b. [Override a value and keep a history](override-and-keep-a-history.md): `override`, `deviation`, `journal`; the reason, the flags, the journal.
-7. [Import data](import-data.md): the import wizard (interfaces only in the app), approved parts, segment lengths, build data (`import-build-data`).
-8. [Import KiCad pinouts](import-kicad-pinouts.md): `harness-design-studio import-netlist` and fixed pins.
-9. [Define a device](define-a-device.md): the Devices tab, pins and signals, the role and direction of a pin, `import-pinout` and `export-pinout`.
-9a. [Pin rows of a connector](pin-rows-of-a-connector.md): the rows of a connector's face on its part or on a device connector, **Edit rows…** in the Devices tab and the Inspector, `pin-rows`, the *Pin row* column of `import-pinout` and `export-pinout`, the three checks, the rule of power and return pins on the face, the *Pin row* column of the pinouts and of the harness plan. New in 4.0.0.
-10. [Connect two connectors](connect-two-connectors.md): the window *Link connectors*, picking up a cable at a port and plugging it in (1.16.0), pairs proposed by signal name, roles (power, return, ground), pairing by pin number, *Check my connections*, *Create harness*, the connection list, one-click connecting in Quick mode. New in 1.8.0; pairing by pin number and the connection list are from 1.9.0.
-11. [Edit a wire](edit-a-wire.md): the *Edit wire* tab, wires you draw, several wires on one pin, twisting, labels, pin function. Since 1.4.0.
-12. [Set wire colours](set-wire-colours.md): *Edit > Wire colours…* and the file setting. Since 1.0.0 (not in the 0.1.0 packages).
-13. [Build a harness by hand](build-a-harness-by-hand.md): *New harness*, the *Connectors* tab, pin function and termination, wires between the new connectors. Since 1.5.0.
-13a. [Branching harnesses](branching-harnesses.md): branch points and segments, how a segment is measured, the Generate choice `per_connector_group`, the **Routing** table of the Harness tab, a new leg from a plugged port, *Join into one harness*, shields across a branch, the *Routing* and *Segments* sheets and `segments.csv`, `routing` and `explain`, what older versions do, and what is not in 2.3.0 (splices). New in 2.3.0.
-13b. [Splices](splices.md): a splice part, **Add splice**, **Splice this wire** and **Delete splice** in the **Splices** list of the Harness tab, nets and nodes, the warnings, the tests through a splice, the column *Via*, the harness plan, `routing` and `explain`. New in 3.0.0.
-13c. [Lengths to the face](lengths-to-the-face.md): where the segments of a cable connector run to (*Settings > Project*, *Lengths measured to*, a table of cable ends), the depth of a connector or backshell part (*Depth (mm)*, `import-parts`), the length of a wire from rear to rear, `length_depth_missing`, the fifth sentence of the length note. New in 5.0.0.
-14. [Enter the build data](enter-the-build-data.md): strip lengths, the contact on each pin and its crimp tool, accessories; in the app and with `harness-design-studio import-build-data`; what the build workbook then shows. Since 1.7.0.
-15. [Export the outputs](export-the-outputs.md): the build workbook sheet by sheet and how to build from it, the optional PDF drawings, what each file is for; every PDF and Excel file at a glance; checking that it is current.
-15a. [Export the harness plans](export-the-harness-plans.md): `export --harness-plan`, one plan per harness in the users' layout; `document` for the Cover; the colour code by pin number and the notes of `check`; a release, and an export without the plans; the check box of the Export window, Settings > Document and Harness plan, the Plan document of a harness. New in 3.0.0.
-16. [Naming and title block](naming-and-title-block.md): connector IDs and tags (how IDs are made, where they show up, what a label prints), name patterns and title block fields.
+1. [Choose your role](choose-your-role.md): the three roles, the **Role** button, Quick mode and the Next step page.
+1a. [Make a block diagram in five minutes](quick-diagram.md): Quick mode and **Export diagram** (SVG, PDF and PNG).
+2. [Draw the design](draw-the-design.md): start a project, add and connect devices, tidy the diagram, Guided and Expert, save.
+2a. [Telling devices apart](telling-devices-apart.md): the picture, colour and shape of each kind of device, and the **Kind** list.
+3. [Redundancy and zones](redundancy-and-zones.md): redundant copies, links between the chains, lanes.
+4. [Generate harnesses](generate-harnesses.md): preview, apply and undo, the self-check, the **Why** pane, how links become harnesses, when the checks run.
+5. [Read and fix problems](read-and-fix-problems.md): errors, warnings and notes, fixes, waivers, `drc`.
+6. [Fill in the engineering values](fill-in-engineering-values.md): `config`, the file shape, the gauge table, demo values, profiles.
+6a. [See what the tool assumes](see-what-the-tool-assumes.md): `settings`, the assumptions and where each value comes from.
+6b. [Override a value and keep a history](override-and-keep-a-history.md): `override`, `deviation`, `journal`.
+7. [Import data](import-data.md): the import wizard, approved parts, segment lengths, build data.
+8. [Import KiCad pinouts](import-kicad-pinouts.md): `import-netlist` and fixed pins.
+9. [Define a device](define-a-device.md): the Devices tab, pins and signals, ports, pin currents, `import-pinout` and `export-pinout`.
+9a. [Pin rows of a connector](pin-rows-of-a-connector.md): **Edit rows…**, `pin-rows`, the *Pin row* column.
+10. [Connect two connectors](connect-two-connectors.md): the window *Link connectors*, cables from a port, pairs by signal name or pin number, *Check my connections*, *Create harness*, the connection list.
+11. [Edit a wire](edit-a-wire.md): the *Edit wire* tab, wires you draw, several wires on one pin, twists, labels.
+12. [Set wire colours](set-wire-colours.md): *Edit > Wire colours…* and the file setting.
+13. [Build a harness by hand](build-a-harness-by-hand.md): *New harness*, the *Connectors* tab, wires between the new connectors.
+13a. [Branching harnesses](branching-harnesses.md): branch points, segments, `per_connector_group`, the **Routing** table, legs, *Join into one harness*.
+13b. [Splices](splices.md): splice parts, **Add splice**, **Splice this wire**, nets, the tests through a splice.
+13c. [Lengths to the face](lengths-to-the-face.md): lengths to the mating face, *Depth (mm)*, `length_depth_missing`.
+14. [Enter the build data](enter-the-build-data.md): strip lengths, contacts, crimp tools, accessories, `import-build-data`.
+15. [Export the outputs](export-the-outputs.md): the build workbook sheet by sheet, the PDF drawings, each file, the check that the files are current.
+15a. [Export the harness plans](export-the-harness-plans.md): `export --harness-plan`, `document` for the Cover.
+16. [Naming and title block](naming-and-title-block.md): connector IDs and tags, name patterns, title block fields.
 17. [Release a harness](release-a-harness.md): review, release, the gates, the change log.
-18. [Change a released harness](change-a-released-harness.md): new version, `diff`, `log`, `compare`.
-18a. [Versions](versions.md): the three numbers MAJOR.MINOR.PATCH, the kind of a new version and choosing it again, the notes on a major version and on a pinout change, where the version shows, the revision letters of 2.x (the Nth letter is N.0.0), and a merge with a branch of 2.x. New in 3.0.0.
-19. [Use Git and CI](use-git-and-ci.md): Git habits, `harness-design-studio check`, a build script, a workflow.
-20. [Use the library](use-the-library.md): the library folder a team shares, the library window, devices and subsystems, a number of the same device, `export-subsystem` and `import-subsystem`. New in 1.8.0.
-21. [Script the tool](script-the-tool.md): `--json` on the commands, `export --out`, the Python interface (`harness_design_studio.api`), a batch and a trade study.
-22. [Export the data](export-the-data.md): every intermediate and final result as JSON and CSV, reading the files in a spreadsheet or a script, reproducing a number from the files alone, the run record (`--run-record`).
-23. [Extend the tool](extend-the-tool.md): rules, tables and lookup tables in data files, Python plug-ins, and how a plug-in is trusted; `extensions`, `trust`, `import-plugin`; Help > Extensions.
-24. [Follow the workflow](follow-the-workflow.md): the nine steps, what each uses and makes, the intermediates you can look at and change, `harness-design-studio workflow`. New in S9.
-25. [Record what was built](record-what-was-built.md): the as-built sheet, `export-asbuilt`, `import-asbuilt`, `asbuilt`, the as-built report; what is missing and what is out of its limit. New in S9.
-26. [Upgrade a project](upgrade-a-project.md): the editor's question, `migrate --dry-run` and `migrate`, the backup folder `.migration-backup-v1/`, what changes in the folder, what versions 1.x do with an upgraded project, and how to go back. New in 2.0.0rc1; the step from format 2 to format 3 (3.0.0, section 7) and from format 3 to format 4 (4.0.0, section 8) and from format 4 to format 5 (5.0.0, section 9).
-27. [Using HDS in your organisation](use-hds-in-your-organisation.md): for safety, quality and IT: what is AI-written, what the tool checks itself, what you must verify, no claim of compliance, the offline evidence, signatures and the licence. New in 2.0.1.
-28. [Examples: one project per feature](examples.md): every feature with the example project that shows it and its page, the groups *Start* and *Feature examples*, `new FOLDER --template NAME`, the window *New project* and Home, and why the EXAMPLE values and parts are not engineering data. New in 5.1.0.
+18. [Change a released harness](change-a-released-harness.md): `new-version`, `diff`, `log`, `compare`.
+18a. [Versions](versions.md): MAJOR.MINOR.PATCH, the kind of a new version, the revision letters of older projects.
+19. [Use Git and CI](use-git-and-ci.md): Git habits, `check`, `merge-fix`, a build script, a workflow.
+20. [Use the library](use-the-library.md): the library folder, devices and subsystems, a number of the same device.
+21. [Script the tool](script-the-tool.md): `--json`, `export --out`, `harness_design_studio.api`, a batch.
+22. [Export the data](export-the-data.md): `export-data`, the files, the run record (`--run-record`).
+23. [Extend the tool](extend-the-tool.md): data rules and tables, Python plug-ins, `extensions`, `trust`, `import-plugin`.
+24. [Follow the workflow](follow-the-workflow.md): the nine steps, `workflow`.
+25. [Record what was built](record-what-was-built.md): the as-built sheet, `export-asbuilt`, `import-asbuilt`, `asbuilt`.
+26. [Upgrade a project](upgrade-a-project.md): the upgrade question, `migrate --dry-run`, `migrate`, the backup, how to go back.
+27. [Using HDS in your organisation](use-hds-in-your-organisation.md): for safety, quality and IT: what the tool checks, what you must check, the evidence.
+28. [Examples: one project per feature](examples.md): each feature with its example and its page.
+
+What is new in each version: [`CHANGELOG.md`](../../CHANGELOG.md).
 
 ## How to read the pages
 
-- **Commands** use a practice project called `wheel-link`, made with `harness-design-studio new wheel-link --template first-steps`. Put your own folder where you see `wheel-link` or `DIR`. Output blocks are real output of the tool. Numbers such as the model hash (shown as `<hash>`) depend on the project and the tool version; yours can differ.
-- **Command names.** The command line tool is `harness-design-studio`; `harness` is a short alias that runs the same program, so older scripts keep working. The app is `harness-design-studio-gui` (alias `harness-gui`) when started from a terminal.
-- **App steps** (menus, buttons, tabs) use the names that version 1.17.0 of the program shows. They were checked against the program's texts (`gui/strings.py`) and against the menus and buttons of the window started without a screen, in all three roles. Nobody watched the steps on a screen, so pages with app steps say "GUI, not run" where it matters.
-- **Where things are in the window.** The rail on the left opens an area: **Next step**, **Home**, **Model** (the **Diagram** and **Devices** tabs), **Checks**, **Drawings** (the **Harness** tab), **Outputs** (the **Lists** tab), **Versions** (the **Versions** tab, called **Releases** before 5.1.0; **Revisions** before 3.0.0) and, at the bottom, **Settings**. The pages name the tab, as the **Go** menu does (Ctrl+1 to Ctrl+6; Ctrl+7 is Home, Ctrl+, is Settings). The user guide, section 4, describes the window.
-- **Roles, Quick mode and modes.** These are separate choices. The **role** (**Systems engineer**, **Electrical engineer** or **AIT engineer**, in the **View** menu under **Role** and under **Settings > Editing**) decides how much is on screen and where a project opens; it replaces the *Simple* and *Full* workspaces of 1.7.0. As a **Systems engineer** a project opens on the Next step page, the project tree, the inspector and the Problems panel start closed, and the rail lists Next step, Model, Checks, Versions and Settings only (**Home** is still in the **Go** menu, Ctrl+7; **Drawings** and **Outputs** are reached with Ctrl+2 and Ctrl+3, the command palette, Ctrl+K, and the buttons of the Next step page, because since 1.9 the **Go** menu of this role leaves out **Go to Harness** and **Go to Lists**). As an **Electrical engineer** or **AIT engineer** a project opens where it opened before and every area and panel is there. A first start, a settings file with nothing stored yet, asks *Who are you working as?*; a settings file that already holds values gets **Electrical engineer** without a question. **Quick mode** (the **Role** button in the top bar, **View > Quick mode**) is a short layout on top of any role for a quick block diagram; see [Make a block diagram in five minutes](quick-diagram.md). The **mode** (**Guided** or **Expert**, in the top bar) decides only how much of a device and a link the diagram shows. Every page works in both roles; where a step needs a panel that the Systems engineer role has closed, the page says so: press **Show panels** in the top bar. To reach the Model area from the Next step page, press **Model** in the rail or Ctrl+1.
-- **Since 5.1.0.** The list of examples has two groups: *Start*, the five projects to begin with, and *Feature examples*, fourteen small projects that show one feature each, among them `full-connectors` (every pin of every device connector used) and the two spliced harnesses `splice-by-hand` and `splice-from-connection` ([Examples](examples.md)). A project made from an example also gets the extensions and the library folder the example keeps beside its model. The note `isolated` no longer names a device that a harness drawn by hand plugs into. No format change.
-- **Since 5.0.0.** Projects are saved in format 5; a project of 4.x is upgraded once, by the editor's question or `migrate`, and afterwards versions 4.x open it read-only ([Upgrade a project](upgrade-a-project.md#9-from-format-4-to-format-5-500)). Format 5 holds the fields of the feedback of an electrical engineer: the segments of a cable connector may run to its mating face, with the depth of its part and backshell taken off each wire ([Lengths to the face](lengths-to-the-face.md)); a device pin may state its current, from which the current of a wire comes ([Define a device](define-a-device.md#the-current-of-a-pin-since-500)); a connection may join one pin to several (a junction), and the harness made from it gets a splice ([Connect two connectors](connect-two-connectors.md#a-junction-one-pin-to-several-since-500)); a shield end may say the pin its pigtail lands on and its backshell ([Edit a wire](edit-a-wire.md), [Enter the build data](enter-the-build-data.md#3a-cable-ends-and-shield-ends-since-500)); and a device may be marked as checked against its ICD ([Use the library](use-the-library.md#10-mark-a-device-as-checked)). A project without such data writes every file as 4.x did.
-- **Since 4.4.0.** Names can take the signals of a device to that device. With **Signal names name the far device** in **Settings > Project** (or `config DIR --far-device-names on`; off until you set it), a pin or port name that starts with a device ID and `_`, `.` or `-` (`TTC1_TX+`) names that device: Generate gives each interface the port named after the device at its other end, **Choose port…** marks the ports named after another device, the Inspector warns under such an end, and **Link connectors** does not offer the pins of a third device. A project can keep a **Signal map** of its own signal names (`TXP` for `TX+`; in **Settings > Project**, or `config DIR --signal-map FILE`), which `import-pinout` and `import-netlist` apply, also inside a port. **Unassign from interface** keeps the names of a fixed pinout ([Generate harnesses](generate-harnesses.md), [Connect two connectors](connect-two-connectors.md), [Import data](import-data.md)). The file format does not change.
-- **Since 4.3.0.** A reviewer has one place per harness. A project can hold its own review checklist (in **Settings > Project**, or `config DIR --review-checklist FILE`; empty until you set it). The build workbook has a sheet **Review** with the checklist, every finding of the harness with its state, the values still open, the sources and how a number is explained; the editor shows the same as the **Review** page, with tick boxes; **Release…** (or `release DIR HARNESS --ticked POINTS`) records the ticks in the comment of the release, and points not ticked never stop it; `explain DIR FINDING` explains one finding by its ID ([Release a harness](release-a-harness.md), [Export the outputs](export-the-outputs.md)). The file format does not change.
-- **Since 4.2.0.** The design rule check has four electrical rules more, 43 in all: a signal pair that is not twisted, a signal that its interface type shields running in no shield, a wire that joins two signal levels your project keeps apart, and two outputs, or only inputs, on a wire drawn by hand ([Build a harness by hand](build-a-harness-by-hand.md#6-check-list-and-release), [Edit a wire](edit-a-wire.md)). The pairs of levels to keep apart are a table your project fills in; until then the level check checks nothing and says so ([See what the tool assumes](see-what-the-tool-assumes.md)). The file format does not change.
-- **Since 4.1.0.** The build workbook and the harness plan have a sheet **Production**: one block per connector, with where each wire goes, its part, colour, gauge, length and the label at that end; every length heading says what it is measured from (*rear to rear*), and the plan's harness sheet prints over several pages ([Export the outputs](export-the-outputs.md#3-the-build-workbook-sheet-by-sheet), [Export the harness plans](export-the-harness-plans.md)). A new project starts in the label format `harness_device_connector` (`W001:MTQ1:J01`), which versions 4.0.x refuse, so the whole team updates at the same time ([Naming and title block](naming-and-title-block.md#what-a-label-prints)). The file format does not change.
-- **Since 4.0.0.** Projects are saved in format 4; a project of 3.x is upgraded once, by the editor's question or `migrate`, and afterwards versions 3.x open it read-only ([Upgrade a project](upgrade-a-project.md#8-from-format-3-to-format-4-400)). A connector part or a device connector can hold the rows of pins on its face: **Edit rows…** in the Devices tab, the column **Pin row**, `pin-rows`; the check of power and return pins reads the face of such a connector ([Pin rows of a connector](pin-rows-of-a-connector.md)). `system/export.json` no longer has the older key `revision`.
-- **Since 3.1.0.** The harness plan has the two search boxes of the users' template: type a text into `I3` (Function) or `M3` (Shielding) of the harness sheet, and every cell of that column in the rows of the near connectors that contains it shows in red bold ([Export the harness plans](export-the-harness-plans.md)). The file format does not change.
-- **Since 3.0.1.** The editor opens nothing with the program your system uses: **F1** (**Help > User guide**) shows the guide in a window of the program, where its links move within it and a web link is copied to the clipboard; in the Export window and in **Exported files**, **Copy path** puts the path of the selected file on the clipboard, in place of **Open**. **Reveal in folder** still shows a folder in the file manager, and only a folder.
-- **Since 3.0.0.** A harness has a version of three numbers, MAJOR.MINOR.PATCH (`1.0.0`, `1.1.0`), in place of a revision letter, and the screen and the files say *version*: the rail area is **Versions**, the button **New version…**, and a new version asks for its kind, major, minor or patch. The upgrade to format 3 makes each letter a version, the Nth letter N.0.0 ([Versions](versions.md)). A harness you drew can join wires at a splice ([Splices](splices.md)), and the export can write the harness plan of each harness, an `.ods` spreadsheet with formulas in the users' layout ([Export the harness plans](export-the-harness-plans.md)). The editor opens no browser: the link of a part or of a pinout's source is copied to the clipboard.
-- **Since 2.4.0.** A new project starts with `per_connector_group`, so a device connector with links to several devices gets one plug and the harness branches; a project made before keeps its mode, and the editor offers **Make one harness that branches** once after **Generate** ([Branching harnesses](branching-harnesses.md)). The file format does not change.
-- **Since 2.3.0.** A harness can branch: one plug on each device connector, branch points and segments with lengths. Generate makes one with the choice `per_connector_group` (**Settings > Project**); a harness you drew gets its tree in the **Routing** table, a new leg from a plugged port and *Join into one harness*; a harness with a branch point gets `segments.csv` and the *Routing* and *Segments* sheets ([Branching harnesses](branching-harnesses.md)). The program starts on **Home** and asks the role there, the tour of the first start is gone, and every window moves on its own ([Choose your role](choose-your-role.md#choose-and-change-your-role)). The file format does not change.
-- **Since 2.2.0.** A project follows its device library: a folder of device files, one device each (`OBC1.device.json`), that the project names in `device-libraries.json`. A device added from it keeps an import record of its file; the program says when the library has a newer version, shows what changes and takes it only when you ask: `libraries`, `add-device`, `update-device`, `save-device`, and in the editor the *Status* column, the line on a device, the notice and the review window ([Use the library](use-the-library.md#5-set-up-a-device-library-as-a-git-repository)). The file format does not change.
-- **Since 2.1.0.** A device connector can carry several interfaces while it has room, and on a pinout that names its ports each interface gets the pins of one port: the **Port** column of the Devices tab and of `import-pinout`, the port of each end in the Inspector with **Choose port…**, and a full connector refused with the reason ([Define a device](define-a-device.md#a-connector-with-several-ports-since-210), [Generate harnesses](generate-harnesses.md#worked-example-three-rs-422-links-on-one-connector-since-210)). The file format does not change.
-- **Since 2.0.0rc1.** Projects are saved in format 2. A project saved by 1.17.1 or older is upgraded once, by the editor's question or `migrate`; afterwards versions 1.x open it read-only ([Upgrade a project to format 2](upgrade-a-project.md)).
-- **Since 1.17.0.** A project saved in an older file format is upgraded only when you agree: the editor asks once (*Upgrade*, *Open read-only* or *Cancel*), and `migrate DIR --dry-run` shows what an upgrade would do and writes nothing; the upgrade keeps a backup and a record and checks itself ([Use Git and CI](use-git-and-ci.md#other-helpers), [FAQ](../FAQ.md)). Nothing else on screen changed.
-- **Since 1.16.0.** Pick up a cable at a port of a device and plug it in on another, and move one end of a connection ([Connect two connectors](connect-two-connectors.md#pick-up-a-cable-and-plug-it-in)); devices can be dragged anywhere and the diagram grows with them, labels slide along their line ([Draw the design](draw-the-design.md#6-tidy-the-diagram-and-find-things)); each device has a picture, a colour and a badge shape for its kind, and a **Kind** you can set by hand ([Telling devices apart](telling-devices-apart.md)); the written block diagram and **Export diagram** show those looks.
-- **Since 1.15.0.** The explanation of a wire shows how its gauge was chosen, and every explanation ends with the *Model page* it rests on ([Generate harnesses](generate-harnesses.md#3-read-why-a-wire-is-the-way-it-is)); how pins are fitted, which connector is picked, the label format and the spare contacts and the allowance on the wire in the bill of materials are settings ([See what the tool assumes](see-what-the-tool-assumes.md#choose-how-a-number-is-made)); an optional tolerance for as-built lengths and an optional release gate on the as-built records ([Record what was built](record-what-was-built.md), [Release a harness](release-a-harness.md)); the Export window can write the open data ([Export the data](export-the-data.md)).
-- **Since 1.14.0.** The **Role** button in the top bar, **Quick mode** with one-click **Connect**, and **File > Export diagram…** ([Choose your role](choose-your-role.md), [Make a block diagram in five minutes](quick-diagram.md)).
-- **Since 1.12.0.** The transparency work: three roles (Systems, Electrical, AIT), explanations of the numbers, the Assumptions window, overrides with a reason, the change journal, deviations, as-built records, open data and the Python interface ([Follow the workflow](follow-the-workflow.md)).
-- **Since 1.11.0.** A wire part can say how many conductors one metre of it carries (`Conductors`, 2 for a twisted pair), so the bill of materials and the mass count the metres of the cable ([Import data](import-data.md)). A waiver is tied to the finding it was made for ([Read and fix problems](read-and-fix-problems.md)).
-- **Since 1.9.0.** A first connector when you add a device, **Pair by pin number** and **Paste a pairing…** in the window *Link connectors*, the **Role** of each pin and a **Direction** a pin can say it has ([Define a device](define-a-device.md), [Connect two connectors](connect-two-connectors.md)); the connection list `system/connections.csv` and `.xlsx`, which needs no harness (see [Connect two connectors](connect-two-connectors.md#7-hand-over-the-connection-list)); the command `harness-design-studio merge-fix` ([Use Git and CI](use-git-and-ci.md)); and menus that list less in the Systems engineer role ([Choose your role](choose-your-role.md)).
-- **New in 1.8.0.** Connections between connectors, pin by pin, with the pairs proposed from the signal names ([Connect two connectors](connect-two-connectors.md)), the library window and the number of devices ([Use the library](use-the-library.md)), and the word *device* on screen and in these pages. Pages that use them say so.
-- **Since 1.7.0.** The build workbook `<ID>_build.xlsx`, the build data in it (strip lengths, contacts, crimp tools, accessories, [Enter the build data](enter-the-build-data.md)) and the option `--drawings`: `export` no longer writes the harness PDF drawings unless you ask for them (the check box **Include the PDF drawings** in the Export window). Pages that use them say so. See [Export the outputs](export-the-outputs.md). The Next step page and fewer things on screen ([Choose your role](choose-your-role.md); the simple workspace of 1.7.0, which the roles replaced after it) are from 1.7.0 too.
-- **Since 1.0.0.** Some things are not in the 0.1.0 packages: the examples `minimal-satellite` and `flatsat`, the wiring-diagram drawing with wire colours, *Edit > Wire colours…* and `design-worksheet.md`. They are not in the 0.1.0 `.deb` and `.tar.gz`. `harness-design-studio new --list` shows three examples on 0.1.0 and five on 1.0.0. The [changelog](../../CHANGELOG.md) lists what is new. Pages that use these say so.
-- **No claim of compliance.** Most of the code, tests and documentation were generated by Claude (Anthropic) through Claude Code, under the direction of the owner. The owner set the requirements, selected, directed, reviewed and approved the work. No person other than the owner has reviewed the tool, and it makes no claim of compliance with any standard. Results rest on placeholders and example parts until you supply your own values. See [the status](../STATUS.md#status).
+- **Version.** The pages are for version 5.1.1 (`harness-design-studio --version`). Projects are in format 5.
+- **The practice project.** Most commands use `wheel-link`, made with `harness-design-studio new wheel-link --template first-steps`. Use your own folder where you see `wheel-link` or `DIR`.
+- **Output.** Output blocks are real output of the tool. A model hash is shown as `<hash>`. Your hashes and some numbers can be different.
+- **Command names.** The command line tool is `harness-design-studio`. `harness` is a short name for the same program. The app is `harness-design-studio-gui` (or `harness-gui`) from a terminal.
+- **App steps.** The menu, button and tab names are the texts of the program (`gui/strings.py`). They were checked in the window started without a screen, in the three roles. Nobody watched the steps on a screen. Where this is important, a page says "GUI, not run".
+- **The rail.** The rail on the left opens an area: **Next step**, **Home**, **Model** (the **Diagram** and **Devices** tabs), **Checks**, **Drawings** (the **Harness** tab), **Outputs** (the **Lists** tab), **As-built**, **Review**, **Versions** and **Settings**. The pages name the tab.
+- **The Go menu.** In each role, the **Go** menu has an entry for each area. Ctrl+1 to Ctrl+6 open the tabs **Diagram**, **Harness**, **Lists**, **Checks**, **Versions** and **Devices**. Ctrl+7 opens Home. Ctrl+, opens Settings. Ctrl+K finds each command.
+- **Roles.** The role (**Systems engineer**, **Electrical engineer** or **AIT engineer**) sets what the window shows first. It does not lock a feature. Each page works in each role. If a step needs a panel that is closed, press **Show panels** in the top bar. See [Choose your role](choose-your-role.md).
+- **Guided and Expert.** This mode sets only how much of a device and a link the diagram shows. It is not the role.
+- **Status and limits.** No person other than the owner has reviewed the tool, and it makes no claim of compliance with any standard. The results use placeholders and example parts until you supply your own values. Read [Status, licence and limits](../../README.md#status-licence-and-limits) and [the status](../STATUS.md#status).
 
 ## If you are new
 
-Do the 45-minute tutorial first: [`GETTING_STARTED.md`](../GETTING_STARTED.md). The route from beginner to release is in [`LEARNING_PATH.md`](../LEARNING_PATH.md). The words are in [`CONCEPTS.md`](../CONCEPTS.md) and the [glossary](../GLOSSARY.md). The app also has a built-in user guide (**F1**), the same text as [`guide/USER_GUIDE.md`](../guide/USER_GUIDE.md). To see a feature finished before you make it yourself, open its example: [Examples](examples.md) lists one for each feature. If you only want a quick picture of a set-up, with no checks and no paperwork, do [Make a block diagram in five minutes](quick-diagram.md) instead.
+1. Do the 45-minute tutorial: [`GETTING_STARTED.md`](../GETTING_STARTED.md).
+2. Read the words in [`CONCEPTS.md`](../CONCEPTS.md) and the [glossary](../GLOSSARY.md).
+3. Follow the route from beginner to release: [`LEARNING_PATH.md`](../LEARNING_PATH.md).
+
+- The app has a user guide (**F1**). It is the same text as [`guide/USER_GUIDE.md`](../guide/USER_GUIDE.md).
+- To see a feature finished, open its example: [Examples](examples.md).
+- For a quick picture only: [Make a block diagram in five minutes](quick-diagram.md).
 
 Next: [Choose your role](choose-your-role.md), [Draw the design](draw-the-design.md), [Generate harnesses](generate-harnesses.md)
