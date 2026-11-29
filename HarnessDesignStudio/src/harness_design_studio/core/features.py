@@ -102,7 +102,7 @@ FEATURES: tuple[Feature, ...] = (
         "The roles, the Next step page",
         ("choose-your-role.md",),
         ("first-steps",),
-        "`first-steps` (the roles show the same data of any project)",
+        "`first-steps` (each role shows the same data)",
         editor=("act-role-electrical", "act-role-systems", "act-role-ait", "act-go-next"),
         no_command=VIEW,
     ),
@@ -220,9 +220,9 @@ FEATURES: tuple[Feature, ...] = (
         "and return pins",
         ("read-and-fix-problems.md", "../RULES.md"),
         ("full-connectors", "overrides-and-deviations"),
-        "`full-connectors` (keyed connectors; with a spare fraction or a pin gap set, "
-        "`spare-pins-low` and `power-return-adjacent` speak), `overrides-and-deviations` (a "
-        "waived `connector-lookalike`)",
+        "`full-connectors` (keyed; with a spare fraction or a pin gap set, "
+        "`spare-pins-low` and `power-return-adjacent` give findings), "
+        "`overrides-and-deviations` (a waived `connector-lookalike`)",
         editor=("act-check",),
         commands=("drc",),
         api=("list_rules",),
@@ -445,7 +445,7 @@ FEATURES: tuple[Feature, ...] = (
         "The electrical rules of drawn wires (`wire-direction`, `level-conflict`)",
         ("build-a-harness-by-hand.md",),
         ("splice-by-hand",),
-        "`splice-by-hand` (pin directions that fit, so the rules are quiet)",
+        "`splice-by-hand` (pin directions that agree, so no findings)",
         editor=("act-check",),
         commands=("drc",),
     ),
