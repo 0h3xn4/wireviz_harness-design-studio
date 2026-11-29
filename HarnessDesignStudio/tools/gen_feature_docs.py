@@ -53,7 +53,7 @@ def window_menu_paths() -> dict[str, str]:
     from harness_design_studio.gui.main_window import MainWindow
     from harness_design_studio.gui.theme import ThemeManager
 
-    _app = QApplication.instance() or QApplication([])
+    _app = QApplication.instance() or QApplication([])  # kept alive while the window exists
     with tempfile.TemporaryDirectory() as tmp:
         settings = QSettings(str(Path(tmp) / "ui.ini"), QSettings.Format.IniFormat)
         win = MainWindow(settings, ThemeManager(), first_run=False)
@@ -62,7 +62,6 @@ def window_menu_paths() -> dict[str, str]:
         finally:
             win.close()
             win.deleteLater()
-            del _app
 
 
 def page_title(page: str) -> str:
