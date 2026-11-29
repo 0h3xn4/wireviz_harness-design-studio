@@ -1,8 +1,13 @@
 # Examples: one project per feature
 
-This page lists every feature of the tool with the example project that shows it, and the manual page that explains it. It says how to make a project from an example, in the app and on the command line, and what the numbers and parts in an example are (and are not).
+This page is for each user who wants to see a feature finished before using it. It lists each feature with the example project that shows it and the manual page that explains it. It also tells how to make a project from an example, and what the numbers and parts of an example are.
 
-**In one minute.** The tool ships 19 example projects in two groups. The group *Start* holds the five projects to begin with (`first-steps` is the one for the tutorial). The group *Feature examples* (since 5.1.0) holds 14 small projects of two to four devices, one feature each. `harness-design-studio new practice --template splice-by-hand` makes your own copy of one, in a new folder; the example itself never changes. The numbers and parts in the examples are EXAMPLE data for learning, not engineering data.
+**In one minute.** The tool has 19 example projects in two groups:
+
+- *Start*: five projects to begin with. `first-steps` is the project of the tutorial.
+- *Feature examples*: 14 small projects of two to four devices, one feature each.
+
+`harness-design-studio new practice --template splice-by-hand` makes your own copy of one, in a new folder. The example itself does not change. The numbers and parts of the examples are EXAMPLE data for learning, not engineering data.
 
 ## Contents
 
@@ -16,27 +21,39 @@ This page lists every feature of the tool with the example project that shows it
 
 ## Make a project from an example
 
-**On the command line.** List the examples, then make a copy of one in a folder that does not exist yet (or is empty):
+**On the command line**
 
-```
-harness-design-studio new --list
-harness-design-studio new practice --template splice-by-hand
-```
+1. List the examples:
 
-`new --list` prints a heading line per group, *Start:* and *Feature examples (small projects, one feature each; the manual page Examples lists them):*, and under each heading one line per example: its name and what it holds. `new` says what it made:
+   ```
+   harness-design-studio new --list
+   ```
 
-```
-Project 'Splice by hand (EXAMPLE)' created in practice (3 devices, 0 interfaces).
-Next: harness-design-studio validate practice   or open it in the app (File > Open project).
-```
+   It prints a heading line for each group (*Start:* and *Feature examples (small projects, one feature each; the manual page Examples lists them):*) and one line for each example: its name and what it holds.
+2. Make a copy of one in a folder that does not exist (or is empty):
 
-`--name TEXT` gives the copy another name. `new --list --json` gives each example with its `group` (`start` or `feature`), for a script ([script the tool](script-the-tool.md)). The full list of options is in [`CLI.md`](../CLI.md#harness-design-studio-new).
+   ```
+   harness-design-studio new practice --template splice-by-hand
+   ```
 
-**In the app.** Choose **File > New project from an example…**. The list of the window *New project* has a heading row per group, **Start** and **Feature examples**, and the examples under each; a heading cannot be chosen, and the arrow keys pass over it. Pick an example (its summary shows under the list), choose an empty folder, type a name and press **Create project**. The window opens with `first-steps` chosen.
+   ```
+   Project 'Splice by hand (EXAMPLE)' created in practice (3 devices, 0 interfaces).
+   Next: harness-design-studio validate practice   or open it in the app (File > Open project).
+   ```
 
-**From Home.** The **Home** page lists the group *Start* and ends with one line, *14 feature examples, one per feature: File > New project from an example…*, and the button **Show the feature examples…**. The button opens the same window with the first feature example, `full-connectors`, chosen. As a Systems engineer, Home is not in the rail: open it with **Go > Go to Home** (Ctrl+7).
+- `--name TEXT` gives the copy another name.
+- `new --list --json` gives each example with its `group` (`start` or `feature`), for a script ([script the tool](script-the-tool.md)).
+- All options: [`CLI.md`](../CLI.md#harness-design-studio-new).
 
-**Then look at it.** A feature example opens ready to look at: every example that has an interface is shipped generated, so the Harness tab and the outputs have content, and `generate` has nothing to do. On every feature example `check` gives 0 errors and 0 warnings, `drc` gives no open error, and `export` writes the outputs that `verify --outputs` checks with 0 errors:
+**In the app**
+
+1. Choose **File > New project from an example…**. The window *New project* opens with `first-steps` selected. The list has the headings **Start** and **Feature examples**; you cannot select a heading.
+2. Select an example. Its summary shows under the list.
+3. Select an empty folder, type a name and press **Create project**.
+
+**From Home.** **Home** lists the group *Start*, then the line *14 feature examples, one per feature: File > New project from an example…* and the button **Show the feature examples…**. The button opens the same window with `full-connectors` selected. Home is also **Go > Go to Home** (Ctrl+7).
+
+**Then look at it.** Each example with an interface is generated, so the Harness tab has content and `generate` has nothing to do. On each feature example, `check` gives 0 errors and 0 warnings, `drc` gives no open error, and `verify --outputs` gives 0 errors after `export`:
 
 ```
 harness-design-studio check practice
@@ -45,48 +62,48 @@ harness-design-studio export practice
 harness-design-studio verify practice --outputs
 ```
 
-The last line of `check practice` is `3 devices, 0 interfaces, 8 connectors, 1 harnesses: 0 error(s), 0 warning(s).` What `drc` still names on every example is said [below](#example-values-and-parts-are-not-engineering-data). Steps in the app are described from the program's own texts and code; they have not been run on a screen.
+The last line of `check practice` is `3 devices, 0 interfaces, 8 connectors, 1 harnesses: 0 error(s), 0 warning(s).` What `drc` still names on each example: [below](#example-values-and-parts-are-not-engineering-data). The app steps come from the texts and code of the program. Nobody did them on a screen.
 
 ## The two groups
 
-**Start**: the five projects of 1.0.0, unchanged.
+**Start**: the five projects to begin with.
 
 | Example | What it is |
 | --- | --- |
-| `blank` | An empty project with the starter parts and interface types and no devices: your own design. |
-| `first-steps` | Three devices, a power link and an RS-422 link, nothing generated yet: the tutorial ([`GETTING_STARTED.md`](../GETTING_STARTED.md)) and most pages of this manual. |
-| `minimal-satellite` | Seven devices, nominal only: a small spacecraft to adapt. |
-| `small-satellite` | 14 devices with nominal and redundant chains. |
-| `flatsat` | A complete bench of 23 flight and ground devices, generated, with EXAMPLE numbers ([`FLATSAT_EXAMPLE.md`](../FLATSAT_EXAMPLE.md)). |
+| `blank` | an empty project with starter parts and interface types: for your own design |
+| `first-steps` | three devices, a power link and an RS-422 link, not generated: the tutorial ([`GETTING_STARTED.md`](../GETTING_STARTED.md)) and most pages of this manual |
+| `minimal-satellite` | seven devices, nominal only: a small spacecraft to adapt |
+| `small-satellite` | 14 devices with nominal and redundant chains |
+| `flatsat` | a complete bench of 23 flight and ground devices, generated, with EXAMPLE numbers ([`FLATSAT_EXAMPLE.md`](../FLATSAT_EXAMPLE.md)) |
 
-What each of the five prints is on the [examples page](../examples/README.md).
+What each of the five prints: [examples page](../examples/README.md).
 
-**Feature examples** (since 5.1.0): small projects in the order of this manual. The page of each says what to look at in it, in the line *Example* under its title.
+**Feature examples**: small projects in the order of this manual. The line *Example* under the title of each page tells what to look at.
 
 | Example | What it shows | Page |
 | --- | --- | --- |
-| `full-connectors` | PCDU1, OBC1 and TTC1 with six nine-way device connectors whose 54 pins all carry a fixed, named signal; named ports, each interface put on its port; the pin rows 1 to 5 over 6 to 9; keyed connectors; generated, no spare pin | [Define a device](define-a-device.md), [Pin rows of a connector](pin-rows-of-a-connector.md) |
-| `names-and-ports` | OBC1 talks to TTC1 and TTC2 on one connector, whose ports are named after them; the pinouts read in the team's words through the project's signal map | [Define a device](define-a-device.md), [Import data](import-data.md) |
-| `splice-by-hand` | A power line drawn by hand from PCDU1 to OBC1 and TTC1 through two splices of the EXAMPLE part `EX-SPLICE-1` | [Splices](splices.md), [Build a harness by hand](build-a-harness-by-hand.md) |
-| `splice-from-connection` | A connection that joins one pin to two (a junction), with pin currents; the harness made from it carries the splices | [Connect two connectors](connect-two-connectors.md), [Splices](splices.md) |
-| `branching-harness` | Four devices; Generate makes two harnesses that branch where one connector serves two devices | [Branching harnesses](branching-harnesses.md) |
-| `loose-cable-end` | A cable from a port with its far end loose, and a leg added to it; a release asks for a reason | [Build a harness by hand](build-a-harness-by-hand.md), [Branching harnesses](branching-harnesses.md) |
-| `shields-and-ends` | A grounding concept, shield groups, pigtails landed on pins and on the lug of a backshell, 360 degree ends in backshells, one end without a place | [Enter the build data](enter-the-build-data.md) |
-| `lengths-to-the-face` | Segments measured to the mating face; the depth of each connector and backshell taken off each wire; the length model with a cut allowance | [Lengths to the face](lengths-to-the-face.md) |
-| `released-harness` | A harness reviewed and released with a checklist and three different people, then its next version started | [Release a harness](release-a-harness.md), [Versions](versions.md) |
-| `overrides-and-deviations` | A gauge set by hand with its reason, a warning waived and two errors accepted as deviations | [Override a value and keep a history](override-and-keep-a-history.md) |
-| `device-library` | Devices taken from a library folder inside the project: one checked, one with a copy, one changed in the library since; a subsystem | [Use the library](use-the-library.md) |
-| `build-data-and-as-built` | Strip lengths, a contact and its crimp tool, accessories, a colour code by pin and a Cover for the harness plans; then a record of what was built, with one value out of its limit | [Enter the build data](enter-the-build-data.md), [Record what was built](record-what-was-built.md) |
-| `imports-from-files` | The devices of `first-steps` and what the import templates hold, each import with its record | [Import data](import-data.md) |
-| `extensions` | A rule and a table in data files, and a Python plug-in that stays off until you trust it | [Extend the tool](extend-the-tool.md) |
+| `full-connectors` | three devices with six nine-way connectors: a fixed, named signal on each of the 54 pins, named ports, pin rows 1 to 5 over 6 to 9, keyed connectors, no spare pin | [Define a device](define-a-device.md), [Pin rows of a connector](pin-rows-of-a-connector.md) |
+| `names-and-ports` | one connector of OBC1 to TTC1 and TTC2, with ports named after them; pinouts read through a signal map | [Define a device](define-a-device.md), [Import data](import-data.md) |
+| `splice-by-hand` | a power line drawn by hand from PCDU1 to OBC1 and TTC1 through two splices (`EX-SPLICE-1`) | [Splices](splices.md), [Build a harness by hand](build-a-harness-by-hand.md) |
+| `splice-from-connection` | a connection that joins one pin to two (a junction), with pin currents; its harness has the splices | [Connect two connectors](connect-two-connectors.md), [Splices](splices.md) |
+| `branching-harness` | four devices; Generate makes two harnesses that branch | [Branching harnesses](branching-harnesses.md) |
+| `loose-cable-end` | a cable with a loose far end and an added leg; a release asks for a reason | [Build a harness by hand](build-a-harness-by-hand.md), [Branching harnesses](branching-harnesses.md) |
+| `shields-and-ends` | a grounding concept, shield groups, pigtails on pins and on the lug of a backshell, 360-degree ends, one end with no place | [Enter the build data](enter-the-build-data.md) |
+| `lengths-to-the-face` | segments measured to the mating face, connector and backshell depths, a length model with a cut allowance | [Lengths to the face](lengths-to-the-face.md) |
+| `released-harness` | a harness reviewed and released with a checklist by three persons, then its next version | [Release a harness](release-a-harness.md), [Versions](versions.md) |
+| `overrides-and-deviations` | a gauge set by hand with its reason, a waived warning, two errors accepted as deviations | [Override a value and keep a history](override-and-keep-a-history.md) |
+| `device-library` | devices from a library folder in the project: one checked, one with a copy, one changed in the library; a subsystem | [Use the library](use-the-library.md) |
+| `build-data-and-as-built` | strip lengths, a contact and its crimp tool, accessories, a colour code by pin, a Cover; an as-built record with one value outside its limit | [Enter the build data](enter-the-build-data.md), [Record what was built](record-what-was-built.md) |
+| `imports-from-files` | `first-steps` made from the import templates, each import with its record | [Import data](import-data.md) |
+| `extensions` | a rule and a table in data files, and a Python plug-in that stays off until you trust it | [Extend the tool](extend-the-tool.md) |
 
 ## Every feature and its example
 
-*Every example* means that any example shows the feature once you open it (and generate it, where Generate has something to make). Where no example shows a feature, the page's steps are the way to see it ([what no example shows](#what-no-example-shows)).
+*Every example*: each example shows the feature when you open it (and generate it, if Generate has something to make). For a feature with no example, do the steps of its page ([what no example shows](#what-no-example-shows)).
 
 | Feature | Example | Page |
 | --- | --- | --- |
-| The roles, the Next step page | `first-steps` (the roles show the same data of any project) | [Choose your role](choose-your-role.md) |
+| The roles, the Next step page | `first-steps` (each role shows the same data) | [Choose your role](choose-your-role.md) |
 | Quick mode, *Export diagram* (SVG, PDF, PNG) | `first-steps`, `minimal-satellite` | [Make a block diagram in five minutes](quick-diagram.md) |
 | Devices, interfaces, lanes, Guided and Expert mode | `first-steps`, `minimal-satellite` | [Draw the design](draw-the-design.md) |
 | The looks of the devices and their *Kind* | `flatsat`, `minimal-satellite` | [Telling devices apart](telling-devices-apart.md) |
@@ -95,7 +112,7 @@ What each of the five prints is on the [examples page](../examples/README.md).
 | One harness per device connector that branches (`per_connector_group`, the start of a new project) | `branching-harness` | [Generate harnesses](generate-harnesses.md), [Branching harnesses](branching-harnesses.md) |
 | Errors, warnings and notes, their fixes, `drc` | every example | [Read and fix problems](read-and-fix-problems.md) |
 | A waiver of a warning | `overrides-and-deviations` | [Read and fix problems](read-and-fix-problems.md) |
-| The rules of mating halves and look-alike connectors, spare pins, the gap between power and return pins | `full-connectors` (keyed connectors; with a spare fraction or a pin gap set, `spare-pins-low` and `power-return-adjacent` speak), `overrides-and-deviations` (a waived `connector-lookalike`) | [Read and fix problems](read-and-fix-problems.md), [`RULES.md`](../RULES.md) |
+| The rules of mating halves and look-alike connectors, spare pins, the gap between power and return pins | `full-connectors` (keyed; with a spare fraction or a pin gap set, `spare-pins-low` and `power-return-adjacent` give findings), `overrides-and-deviations` (a waived `connector-lookalike`) | [Read and fix problems](read-and-fix-problems.md), [`RULES.md`](../RULES.md) |
 | Engineering values, `config`, the demo values | `flatsat` and every feature example with *(EXAMPLE)* in its name | [Fill in the engineering values](fill-in-engineering-values.md) |
 | The current rules with values (`current-over-wire`, `voltage-drop`, `bundle-current`, `current-over-contact`) | `flatsat`, `overrides-and-deviations` (a `current-over-wire` and a `voltage-drop` error accepted) | [Fill in the engineering values](fill-in-engineering-values.md) |
 | Settings, assumptions, `explain`, the selectable models | `lengths-to-the-face` (the length model `path_loops_allowance_twist`) | [See what the tool assumes](see-what-the-tool-assumes.md) |
@@ -112,7 +129,7 @@ What each of the five prints is on the [examples page](../examples/README.md).
 | Wires drawn by hand, the gauge and colour of a wire; a generated wire changed by hand | `splice-by-hand`, `overrides-and-deviations` | [Edit a wire](edit-a-wire.md) |
 | Wire colours | `flatsat`, `splice-by-hand` (red and black on the wires drawn by hand) | [Set wire colours](set-wire-colours.md) |
 | A harness built by hand | `splice-by-hand` | [Build a harness by hand](build-a-harness-by-hand.md) |
-| The electrical rules of drawn wires (`wire-direction`, `level-conflict`) | `splice-by-hand` (pin directions that fit, so the rules are quiet) | [Build a harness by hand](build-a-harness-by-hand.md) |
+| The electrical rules of drawn wires (`wire-direction`, `level-conflict`) | `splice-by-hand` (pin directions that agree, so no findings) | [Build a harness by hand](build-a-harness-by-hand.md) |
 | A cable with a loose end, a new leg, `release --accept-loose-ends` | `loose-cable-end` | [Build a harness by hand](build-a-harness-by-hand.md), [Branching harnesses](branching-harnesses.md) |
 | Branch points, segments, the *Routing* table, `routing` | `branching-harness`, `flatsat` | [Branching harnesses](branching-harnesses.md) |
 | A splice drawn by hand (a splice part, *Add splice*, *Splice this wire*, the column *Via*, the tests through a splice) | `splice-by-hand` | [Splices](splices.md) |
@@ -137,41 +154,47 @@ What each of the five prints is on the [examples page](../examples/README.md).
 
 ## What no example shows
 
-Some features need another project, another person or a step that a shipped project cannot hold. The page's own steps show them on a copy:
+Some features need another project, another person, or a step that an example cannot hold. Do the steps of the page on a copy:
 
-- **Standard profiles** (`config --apply-profile`): a profile writes a standard's values, and no example carries them ([fill in the engineering values](fill-in-engineering-values.md)).
-- **Join into one harness**: a join needs two harnesses drawn by hand that plug into one device connector; draw a second cable on a copy of `loose-cable-end` and join the two ([branching harnesses](branching-harnesses.md)).
-- **`compare`** compares two folders: compare a copy of `released-harness` with another copy you changed ([change a released harness](change-a-released-harness.md)).
-- **`merge-fix`** needs two Git branches that both pressed Generate ([use Git and CI](use-git-and-ci.md)).
-- **`migrate`**: `new` writes the current format, so no example is in an older one ([upgrade a project](upgrade-a-project.md)).
-- **A trusted plug-in**: a trust is kept in your own settings folder, never in a project, so `extensions` ships its plug-in untrusted; `trust` is the exercise ([extend the tool](extend-the-tool.md)).
-- **An open error**: no example ships one (`drc` would end with exit code 1). `overrides-and-deviations` holds two errors accepted as deviations; the page [build a harness by hand](build-a-harness-by-hand.md) makes `wire-direction` speak on a copy.
-- **What the tool is, for safety, quality and IT**: not a feature of a project ([using HDS in your organisation](use-hds-in-your-organisation.md)).
+| Feature | Why no example shows it | Page |
+| --- | --- | --- |
+| Standard profiles (`config --apply-profile`) | a profile writes the values of a standard; no example has them | [fill in the engineering values](fill-in-engineering-values.md) |
+| *Join into one harness* | it needs two harnesses drawn by hand on one device connector: draw a second cable on a copy of `loose-cable-end` and join the two | [branching harnesses](branching-harnesses.md) |
+| `compare` | it compares two folders: compare a copy of `released-harness` with a copy that you changed | [change a released harness](change-a-released-harness.md) |
+| `merge-fix` | it needs two Git branches that both generated | [use Git and CI](use-git-and-ci.md) |
+| `migrate` | `new` writes the current format, so no example has an older one | [upgrade a project](upgrade-a-project.md) |
+| A trusted plug-in | a trust is kept in your settings folder, not in a project, so the plug-in of `extensions` is not trusted; `trust` is the exercise | [extend the tool](extend-the-tool.md) |
+| An open error | no example has one (`drc` would exit with 1). `overrides-and-deviations` has two errors accepted as deviations. The page makes `wire-direction` find an error on a copy. | [build a harness by hand](build-a-harness-by-hand.md) |
+| Safety, quality and IT | not a feature of a project | [using HDS in your organisation](use-hds-in-your-organisation.md) |
 
 ## EXAMPLE values and parts are not engineering data
 
-- **Every engineering number in an example is an EXAMPLE**: the values come from the demo files of the templates (`config-demo-values/`, see [`PLACEHOLDERS.md`](../PLACEHOLDERS.md)), and a feature example adds its own EXAMPLE numbers only where its feature needs one (a depth, a pin current, a contact rating, a segment length, a tolerance); its page says which. They are not from any standard and not from any supplier.
-- **Every configuration file stays marked `"placeholder": true`**, so `check` names the placeholders and a release asks for a written reason.
-- **Every part is an example part**: its number starts with `EX-` (or is the `TBD-CONNECTOR` of a loose end), and the parts a feature example adds (`EX-SPLICE-1`, `EX-BACKSHELL-MICROD`, `EX-CONTACT-22`) say *EXAMPLE ONLY: not a real part* in their description and are marked unverified. No example approves a part; `imports-from-files` reads every status of its parts list as *Review*.
-- **An example with an engineering number says so in its name**: its title ends with *(EXAMPLE)*, so the title block of every drawing and plan made from it says so too. `flatsat` says *EXAMPLE numbers, not engineering data*.
-- **The people, companies, devices and documents are made up**: *Designer 1*, *Checker 1*, *Releaser 1*, *Reviewer 1*, *Example Ltd*, *ICD-OBC EXAMPLE Issue 2*.
-- **What `drc` names on every example.** One `part-unapproved` warning for each `EX-` part in use, and a note `unchecked-config` for each placeholder value a rule needs. A feature example names nothing else that is open, apart from what its page names (`extensions`: the plug-in that is not trusted). These findings are the point: the tool does not treat EXAMPLE data as checked.
+- **Each engineering number in an example is an EXAMPLE.** The values come from the demo files of the templates (`config-demo-values/`, see [`PLACEHOLDERS.md`](../PLACEHOLDERS.md)). A feature example adds its own EXAMPLE numbers only where its feature needs one (a depth, a pin current, a contact rating, a segment length, a tolerance). Its page tells which. They do not come from a standard or a supplier.
+- **Each configuration file stays `"placeholder": true`.** So `check` names the placeholders, and a release asks for a written reason.
+- **Each part is an example part.** Its number starts with `EX-` (or it is the `TBD-CONNECTOR` of a loose end). The parts that a feature example adds (`EX-SPLICE-1`, `EX-BACKSHELL-MICROD`, `EX-CONTACT-22`) say *EXAMPLE ONLY: not a real part* and are unverified. No example approves a part. `imports-from-files` reads each status of its parts list as *Review*.
+- **The name tells you.** The title of an example with an engineering number ends with *(EXAMPLE)*, so the title block of each drawing and plan says it too. `flatsat` says *EXAMPLE numbers, not engineering data*.
+- **The persons, companies, devices and documents are not real**: *Designer 1*, *Checker 1*, *Releaser 1*, *Reviewer 1*, *Example Ltd*, *ICD-OBC EXAMPLE Issue 2*.
+- **What `drc` names on each example**: one `part-unapproved` warning for each `EX-` part in use, and one note `unchecked-config` for each placeholder value that a rule needs. A feature example names nothing else that is open, except what its page names (`extensions`: the plug-in that is not trusted). This is correct: the tool does not treat EXAMPLE data as checked.
 
-Do not copy a number of an example into a real design. Your programme's own values and approved parts replace them ([fill in the engineering values](fill-in-engineering-values.md), [import data](import-data.md)).
+Do not copy a number of an example into a real design. Use the values and approved parts of your programme ([fill in the engineering values](fill-in-engineering-values.md), [import data](import-data.md)).
 
 ## What a copy holds
 
-- **The project, in the current format.** `new` writes the model of the example into your folder, with a `.gitattributes` ([use Git and CI](use-git-and-ci.md)).
-- **A journal from the first step.** The examples hold no journal; `new` starts one (`journal.jsonl`) unless you give `--no-journal`, so every change you make is recorded. A deviation of `overrides-and-deviations` therefore shows *who and when* as not recorded.
-- **The files beside the model, for two examples.** `new` also copies the folder `extensions/` (`extensions`), the file `device-libraries.json` and the library folders it names inside the example (`device-library`), and nothing else. A plug-in is never trusted by the copy.
-- **No outputs.** No example ships `outputs/`: run `export`.
-- **Releases, waivers, deviations, import and as-built records** stay as the example has them, with fixed EXAMPLE dates.
+| The copy has | Details |
+| --- | --- |
+| the project, in the current format | `new` writes the model of the example into your folder, with a `.gitattributes` ([use Git and CI](use-git-and-ci.md)) |
+| a journal from the first step | the examples have no journal; `new` starts `journal.jsonl` unless you give `--no-journal`. So a deviation of `overrides-and-deviations` shows *who and when* as not recorded. |
+| the files next to the model, for two examples | the folder `extensions/` (`extensions`), and `device-libraries.json` with the library folders that it names (`device-library`). A plug-in is not trusted in the copy. |
+| no outputs | no example has `outputs/`: run `export` |
+| the records of the example | releases, waivers, deviations, import and as-built records, with fixed EXAMPLE dates |
 
 ## Common mistakes
 
-- **`error: Unknown template 'splice-by-hand'`.** The tool is older than 5.1.0, or the name is mistyped: `harness-design-studio new --list` shows the names your version has ([`TROUBLESHOOTING.md`](../TROUBLESHOOTING.md#creating-a-project)).
-- **`error: practice already exists and is not an empty folder; choose a new one.`** `new` writes only into a new or empty folder (exit code 2). Pick another name.
-- **`extensions practice` ends with exit code 1.** The plug-in of `extensions` is not trusted until you trust it; that is the exercise ([extend the tool](extend-the-tool.md)).
-- **`asbuilt practice` ends with exit code 1 on `build-data-and-as-built`.** One measured length is out of its EXAMPLE tolerance on purpose ([record what was built](record-what-was-built.md)).
+| Problem | Cause and fix |
+| --- | --- |
+| `error: Unknown template 'splice-by-hand'. …` | The name is not correct, or the tool is older and does not have that example. `harness-design-studio new --list` shows the names of your version ([`TROUBLESHOOTING.md`](../TROUBLESHOOTING.md#creating-a-project)). |
+| `error: practice already exists and is not an empty folder; choose a new one.` | `new` writes only into a new or empty folder (exit code 2). Use another name. |
+| `extensions practice` exits with 1 | The plug-in of `extensions` is not trusted until you trust it. That is the exercise ([extend the tool](extend-the-tool.md)). |
+| `asbuilt practice` exits with 1 on `build-data-and-as-built` | One measured length is outside its EXAMPLE tolerance, on purpose ([record what was built](record-what-was-built.md)). |
 
 Next: [choose your role](choose-your-role.md), [draw the design](draw-the-design.md), [`GETTING_STARTED.md`](../GETTING_STARTED.md)
