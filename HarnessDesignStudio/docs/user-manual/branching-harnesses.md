@@ -1,10 +1,10 @@
 # Branching harnesses
 
-This page shows how to make a harness that **branches**: one cable assembly with more than two connectors, where the wires leave the main bundle at a branch point. Generate can make one for you, and you can draw one by hand. The page also says how the lengths are measured, what the written files show, and what an older version of the tool does with such a project.
+This page tells you how to make a harness that **branches**: one cable assembly with more than two connectors, where wires leave the main bundle at a branch point. Use it when one device connector serves many devices. Generate can make the harness, or you can draw it by hand.
 
-**Examples** (since 5.1.0): `harness-design-studio new practice --template branching-harness` makes a finished example: four devices whose two harnesses Generate made branch at W001-B1 and W002-B2, with EXAMPLE segment lengths; `--template loose-cable-end` makes a cable drawn by hand with a new leg and a branch point.
+**Examples** (practice projects): `harness-design-studio new practice --template branching-harness` makes four devices whose two generated harnesses branch at W001-B1 and W002-B2, with EXAMPLE segment lengths. `--template loose-cable-end` makes a cable drawn by hand with a new leg and a branch point.
 
-> **New in 2.3.0 (not released yet).** Branching harnesses are decision D-243 ([the design](../ait/DESIGN_2.3_BRANCHING.md)). The command lines were run, and their output is real; the [worked example](#a-worked-example-on-the-command-line) is the end-to-end test of 2.3.0 (`tests/test_e2e_branching.py`). The steps in the app are described from the program's code and its tests; nobody has watched them on a real screen yet (GUI, not run). The file format does not change.
+The [worked example](#a-worked-example-on-the-command-line) is the test `tests/test_e2e_branching.py`.
 
 ## Contents
 
@@ -28,39 +28,45 @@ This page shows how to make a harness that **branches**: one cable assembly with
 
 ## When a harness branches
 
-- One device connector talks to several far devices. A real connector takes one plug, so the wires to all of them start in one plug and split on the way. Before 2.3.0 Generate made one harness per far connector, each with its own plug on the shared connector, and warned `box_connector_shared`.
-- Two devices on one side talk to two devices on the other side, and the wires run together for most of the way: one harness *DEV2 + DEV3 to DEV1 + DEV4*, with two connectors at each end.
-- You draw a cable and want a second cable from the same plug to another device.
+- One device connector connects to many far devices. A connector takes one plug, so the wires start in one plug and split on the way.
+- Two devices on one side connect to two devices on the other side, and the wires run together most of the way (*DEV2 + DEV3 to DEV1 + DEV4*).
+- You drew a cable and want a second cable from the same plug.
 
 ## Branch points and segments
 
-A harness that branches has a **routing tree**, kept in its harness file since format 1:
+A harness that branches has a **routing tree** in its harness file:
 
-- A **branch point** is the place where wires leave the main bundle. It has an ID such as `W001-B1` and a name such as *Branch X*.
+- A **branch point** is where wires leave the main bundle. It has an ID such as `W001-B1` and a name such as *Branch X*.
 - A **segment** is the bundle between two nodes. A node is a connector of the harness or a branch point. A segment has an ID such as `W001-L3` and a length.
-- The segments form a **tree**: there is one path between any two connectors. A loop would give a wire two paths and two lengths; the editor refuses to close one, and the design rule `segment-loop` reports one in a file you edited.
-- The trunk is the segment between the two branch points of a harness with two ends.
+- The segments make a **tree**: one path between two connectors. The app does not let you close a loop; the design rule `segment-loop` reports a loop in a file that you edited.
+- The trunk is the segment between the two branch points.
 
-A wire still runs from pin to pin, from one connector to another. No wire ends at a branch point. A wire runs along the path of segments between its two connectors.
+A wire runs from pin to pin along the path of segments. No wire ends at a branch point.
 
 ## How lengths are measured
 
-The owner's answer B4 of the design:
+- A segment is measured from the **rear of a connector** (where the wires leave the connector body or its backshell) to the **centre of a branch point**, or between the **centres of two branch points**.
+- The length of a wire is its own length, if it has one. Else it is the sum of the segments on its path.
+- Generate adds service loops to each wire that it makes (`service_loop_m` in `config/generation.json`; the number of loops is `service_loops_per_wire` in `config/model.json`, 2 by default; assumption `A-SERVICE-LOOP`). When `service_loop_m` is not set, it adds nothing. A wire of a harness that you drew gets no loops: set its length yourself.
+- The segments that end at a cable connector can go to its **mating face**, for the project (`model.length_reference`) or for one connector (*Lengths measured to*). The tool then subtracts the depth of the connector part and of each backshell from each wire, so the wire length stays a length from rear to rear. With no depth, the wire has no length ([lengths to the face](lengths-to-the-face.md)).
 
-- A segment is measured from the **rear of a connector** (where the wires leave the connector body or its backshell) to the **centre of a branch point**, and between the **centres of two branch points**.
-- The length of a wire is its own length when it has one. Else it is the sum of the segments on its path.
-- Generate adds a service loop at each end of a wire it makes (the setting `service_loop_m`, assumption `A-SERVICE-LOOP`). A wire of a harness you drew gets no loops; set its length yourself if it needs them.
-- Since 5.0.0 (format 5) the segments that end at a cable connector may run to its **mating face** instead, for the whole project (`model.length_reference`) or for one connector (*Lengths measured to*). At such a face end the depth of the connector part and of each backshell on it is taken off each wire, so the length of a wire stays a length from rear to rear; without a depth the wire has no length ([lengths to the face](lengths-to-the-face.md)). Before 5.0.0 nothing read the depth of a connector.
-
-In the worked example below, the wire from DEV1 to DEV2 runs along three segments: 0.3 m from DEV1-J01 to *Branch X*, 1.5 m of trunk, and 0.25 m from *Branch Y* to DEV2-J01, so it is 2.05 m long.
+Example (the worked example below): the wire from DEV1 to DEV2 runs along 0.3 m from DEV1-J01 to *Branch X*, 1.5 m of trunk and 0.25 m from *Branch Y* to DEV2-J01. It is 2.05 m long.
 
 ## 1. Let Generate make the harness
 
-The choice `per_connector_group` of `segmentation.mode` joins the harnesses that plug into one device connector into one harness that branches: one plug on each device connector, a branch point on an end with more than one connector, the trunk, and a segment to each plug ([how links become harnesses](generate-harnesses.md#how-links-become-harnesses)). **Since 2.4.0 a new project starts with it** (decision D-247): `new FOLDER`, **File > New project** with the empty project, and `create_project` of the scripting interface. For example a 21-pin Micro-D on one device that carries RS-422, RS-485 and CAN to three devices, each with its own connector, gets one harness with one plug on the Micro-D, one branch point and four segments.
+The mode `per_connector_group` of `segmentation.mode` joins the harnesses that plug into one device connector into one harness that branches: one plug on each device connector, a branch point on an end with more than one connector, a trunk and a segment to each plug ([how links become harnesses](generate-harnesses.md#how-links-become-harnesses)). Example: a 21-pin Micro-D with RS-422, RS-485 and CAN to three devices gets one harness with one plug, one branch point and four segments.
 
-A project made before 2.4.0 keeps `per_connector_pair`, one harness for each pair of device connectors, and so do the examples `first-steps`, `minimal-satellite` and `small-satellite`; nothing switches a project's mode by itself. In such a project a device connector with links to several far connectors gets one plug for each harness. After **Generate** the editor then says so once: *OBC-J01 has the plugs of several harnesses (W001, W002 and W003), and a connector takes one plug.* The button **Make one harness that branches** chooses `per_connector_group` (one undo step) and offers **Generate again**. Close the notice to keep `per_connector_pair`; the editor remembers the answer for the project on this computer, not in the project's files.
+**Which projects use it:**
 
-**In the app:** open **Settings > Project**, find **How interfaces are grouped into harnesses** and choose **Per connector group**. The sentence under it says what the choice does. It is one undo step and takes effect at the next **Generate**.
+- A new project starts with `per_connector_group`: `new FOLDER`, **File > New project** (the empty project) and `create_project` of the scripting interface. The examples `branching-harness` and `names-and-ports` also use it.
+- A project made before 2.4.0 and most examples (for example `first-steps`, `minimal-satellite` and `small-satellite`) keep `per_connector_pair`: one harness for each pair of device connectors. The tool never changes the mode of a project by itself.
+
+**In a project with `per_connector_pair`**, a device connector with links to many far connectors gets one plug for each harness. After **Generate**, the app tells you one time: *OBC-J01 has the plugs of several harnesses (W001, W002 and W003), and a connector takes one plug.*
+
+- Click **Make one harness that branches** (one undo step), then **Generate again**. Or close the notice to keep `per_connector_pair` (the app remembers this on this computer).
+- The warning in the **Problems** panel has **Use per_connector_group**, which opens Settings at the choice.
+
+**To set the mode in the app:** in **Settings > Project**, set **How interfaces are grouped into harnesses** to **Per connector group** (one undo step), then click **Generate**.
 
 **On the command line:**
 
@@ -69,23 +75,21 @@ harness-design-studio settings DIR --set segmentation.mode="per_connector_group"
 harness-design-studio generate DIR
 ```
 
-What Generate then does:
+What Generate does:
 
-- It finds the two ends by a walk from the first connector in ID order. The first connector is end X; the connectors it is wired to are end Y; and so on. The harness is named after its ends: *DEV1-J01 + DEV4-J01 to DEV2-J01 + DEV3-J01*. An end with more than one connector gets a branch point, *Branch X* or *Branch Y*.
-- **Your drafts are taken over.** The harness with the lowest ID keeps its ID and its plug numbers; the other drafts of the group are removed. Locked wires, labels, notes, strip lengths and the cable connectors you edited carry over. What cannot carry over is named in a warning (`locked_data_lost`).
-- **A ring is not joined.** Three connectors wired to each other in a ring cannot be the two ends of one trunk. Their harnesses stay separate, and Generate warns `branch_not_built` with the connectors that close the ring. Draw that harness by hand.
-- **The nominal and the redundant chain are never joined**, and neither is a **released harness**: a new interface on the connector of a released harness keeps the warning `box_connector_shared`.
-- **A project with no shared connector** gets the same harnesses in both modes.
+- **It finds the two ends** by a walk from the first connector in ID order. The first connector is end X, the connectors that it is wired to are end Y, and so on. The harness gets the name of its ends: *DEV1-J01 + DEV4-J01 to DEV2-J01 + DEV3-J01*. An end with more than one connector gets a branch point, *Branch X* or *Branch Y*.
+- **It keeps your drafts.** The harness with the lowest ID keeps its ID and plug numbers, and the other drafts of the group go. Locked wires, labels, notes, strip lengths and edited cable connectors move to it. The warning `locked_data_lost` names what cannot move.
+- **It does not join a ring** of three connectors. Generate gives the warning `branch_not_built`. Draw that harness by hand.
+- **It never joins the nominal and the redundant chain, or a released harness.** A new interface on the connector of a released harness keeps the warning `box_connector_shared`.
+- A project with no shared connector gets the same harnesses in the two modes.
 
-`explain DIR W001` says why the interfaces share the harness, with its ends ([read the tree](#read-the-tree-routing-and-explain)). The setting and the assumption `A-SEGMENT-MODE` describe the mode, and [the model page of the segmentation](../models/segmentation.md#one-harness-that-branches) shows how the groups are joined.
-
-When a device connector still has plugs of several harnesses that Generate made, the **Problems** panel offers **Use per_connector_group** on the warning. It opens Settings at the choice.
+`explain DIR W001` tells why the interfaces share the harness ([read the tree](#read-the-tree-routing-and-explain)). The assumption `A-SEGMENT-MODE` and [the model page of the segmentation](../models/segmentation.md#one-harness-that-branches) describe the mode.
 
 ## A worked example on the command line
 
-The users' harness *DEV2 + DEV3 to DEV1 + DEV4*: four devices, one connector each, with two RS-422 ports. DEV2 and DEV3 each talk to DEV1 and to DEV4.
+The harness *DEV2 + DEV3 to DEV1 + DEV4*: four devices, each with one connector with two RS-422 ports. DEV2 and DEV3 each connect to DEV1 and to DEV4.
 
-1. Make a blank project and import the four pinouts. The file `dev.csv` holds one connector J1 with the ports RS422_1 on pins 1-4 and RS422_2 on pins 5-8 ([a connector with several ports](define-a-device.md#a-connector-with-several-ports-since-210)). A new project starts in `per_connector_group`; to see what a project made before 2.4.0 does, this example first sets `per_connector_pair`:
+1. Make a blank project and import the four pinouts. The file `dev.csv` holds one connector J1 with the ports RS422_1 on pins 1-4 and RS422_2 on pins 5-8 ([a connector with several ports](define-a-device.md#a-connector-with-several-ports-since-210)). To show a project with the older mode, this example first sets `per_connector_pair`:
 
    ```
    harness-design-studio new branching --template blank
@@ -93,9 +97,9 @@ The users' harness *DEV2 + DEV3 to DEV1 + DEV4*: four devices, one connector eac
    harness-design-studio import-pinout branching dev.csv --device DEV1 --new-device "Device 1" --subsystem avionics --default-part EX-MICROD-25-F --gender female
    ```
 
-   Do the same for DEV2, DEV3 and DEV4. Then connect DEV2 to DEV1, DEV2 to DEV4, DEV3 to DEV1 and DEV3 to DEV4 with RS-422 in the editor (Guided mode chooses the connector and the port of each).
+   Do the same for DEV2, DEV3 and DEV4. Then, in the app, connect DEV2 to DEV1, DEV2 to DEV4, DEV3 to DEV1 and DEV3 to DEV4 with RS-422 (Guided mode selects the connector and the port of each).
 
-2. Generate in `per_connector_pair`. Every connector gets two plugs, and Generate warns four times:
+2. Generate in `per_connector_pair`. Each connector gets two plugs, and Generate gives four warnings:
 
    ```
    $ harness-design-studio generate branching
@@ -105,7 +109,7 @@ The users' harness *DEV2 + DEV3 to DEV1 + DEV4*: four devices, one connector eac
    4 interfaces and 16 wires checked: 0 error(s)
    ```
 
-3. Choose the mode and generate again. W001 takes over the other three drafts:
+3. Set the mode and generate again. W001 takes the place of the other three drafts:
 
    ```
    $ harness-design-studio settings branching --set segmentation.mode="per_connector_group"
@@ -115,7 +119,7 @@ The users' harness *DEV2 + DEV3 to DEV1 + DEV4*: four devices, one connector eac
    4 interfaces and 16 wires checked: 0 error(s)
    ```
 
-4. Look at the tree. Each segment lists the wires that run through it:
+4. Examine the tree. Each segment lists the wires through it:
 
    ```
    $ harness-design-studio routing branching W001
@@ -147,7 +151,7 @@ The users' harness *DEV2 + DEV3 to DEV1 + DEV4*: four devices, one connector eac
    Segments without a length: W001-L1, W001-L2, W001-L3, W001-L4, W001-L5.
    ```
 
-5. Import the lengths you measured on the mock-up, in millimetres, and generate again so that the wires take them:
+5. Import the lengths that you measured on the mock-up, in millimetres. Generate again to give the lengths to the wires:
 
    ```
    $ cat lengths.csv
@@ -186,136 +190,151 @@ The users' harness *DEV2 + DEV3 to DEV1 + DEV4*: four devices, one connector eac
    W001-L5,W001-P4,W001-B2,0.35,8,W001-009;W001-010;W001-011;W001-012;W001-013;W001-014;W001-015;W001-016
    ```
 
-A second Generate changes no file, and a second export writes the same bytes. The plug numbers come from the draft that was kept (W001 had W001-P1 on DEV1-J01 and W001-P2 on DEV2-J01); in a project that chose the mode before its first Generate, the plugs are numbered in the order of the ends.
+A second Generate changes no file, and a second export writes the same bytes. The plug numbers come from the kept draft (W001 had W001-P1 on DEV1-J01 and W001-P2 on DEV2-J01). In a project that has the mode before its first Generate, the plugs are numbered in the order of the ends.
 
 ## 2. Enter the lengths
 
-A segment length can come in three ways:
+Enter a segment length in one of three ways:
 
-- **Import a table** of harness, segment and length: **File > Import > Import segment lengths…**, or `import-lengths` ([import data](import-data.md#segment-lengths)). Generate again afterwards.
-- **Type it in the Routing table.** In the **Drawings** area, open the **Harness** tab of the harness. Under the wire table is **Routing**: one row per segment (segment, from, to, length, the wires through it) and one row per branch point (its name, its segments and their lengths). Double-click a length, type it in metres and press Enter. Each length is one undo step. An empty cell clears it. A segment without a length reads *to fill in*.
-- **Edit the harness file** by hand (`length_m` of the segment).
+- **Import a table** of harness, segment and length: **File > Import > Import segment lengths…**, or `import-lengths` ([import data](import-data.md#segment-lengths)). Then generate again.
+- **Type it in the Routing table:**
+  1. In the **Drawings** area, open the **Harness** tab of the harness.
+  2. Under the wire table, find **Routing**: one row for each segment (segment, from, to, length, wires) and one row for each branch point (name, segments, lengths).
+  3. Double-click a length, type it in metres and press Enter. Each length is one undo step. An empty cell removes the length. A segment with no length shows *to fill in*.
+- **Edit the harness file** (`length_m` of the segment).
 
-On a harness that Generate made, the Routing table says that Generate keeps a length you enter: the next Generate keeps it by the two ends of its segment, as it keeps an imported one. A length whose segment is gone after a change of the design is named in a warning. A released harness locks its segments: its lengths cannot be changed until a new version.
-
-`routing` and `explain` say where each length came from: *imported from lengths.csv, row 2*, *entered*, or *not set*, and *kept by Generate* on a harness that Generate made. The source is worked out, not stored: a length that the import record lists with the same value counts as imported.
+- On a generated harness, Generate keeps an entered or imported length by the two ends of its segment. A warning names a length whose segment is gone.
+- A released harness locks its segments until a new version.
+- `routing` and `explain` tell where each length came from: *imported from lengths.csv, row 2*, *entered*, *not set*, and *kept by Generate*.
 
 ## 3. Draw the tree of a harness by hand
 
-A harness you made yourself ([build a harness by hand](build-a-harness-by-hand.md), or a cable you drew on the diagram) gets its tree in the **Routing** table of its **Harness** tab:
+A harness that you made ([build a harness by hand](build-a-harness-by-hand.md), or a cable that you drew on the diagram) gets its tree in the **Routing** table of its **Harness** tab:
 
-- **Add branch point** adds one with the next free ID (`W001-B1`) and the name *Branch 1*.
-- **Add segment…** opens a window: choose the two nodes (**From** and **To**, a connector or a branch point of this harness) and, if you know it, the **Length (m)**. A segment that would close a loop is refused, and the window says why.
-- **Rename…** gives the chosen branch point another name. Two branch points of one harness cannot have the same name.
-- **Delete** deletes the chosen segment, or the chosen branch point with its segments. A branch point that is on the only path of a wire is refused, and the wires are named.
+| Button | What it does |
+| --- | --- |
+| **Add branch point** | Adds a branch point with the next free ID (`W001-B1`) and the name *Branch 1*. |
+| **Add segment…** | Select the two nodes (**From** and **To**: a connector or a branch point of this harness) and, if you know it, the **Length (m)**. The window refuses a segment that closes a loop, and tells why. |
+| **Rename…** | Gives the selected branch point another name. Two branch points of one harness cannot have the same name. |
+| **Delete** | Deletes the selected segment, or the selected branch point with its segments. It refuses a branch point on the only path of a wire, and names the wires. |
 
-Each is one undo step. These buttons are hidden on a harness that Generate made: Generate makes its tree again each time, so only its lengths are yours. A click on a branch point in the table shows it in the **Inspector**: its harness, its segments and their lengths.
+Each is one undo step. A generated harness does not show these buttons: Generate makes its tree again each time, so only its lengths are yours. Click a branch point in the table to see it in the **Inspector**: its harness, its segments and their lengths.
 
 ## 4. Add a leg
 
-A **leg** is a new branch from a plug that your harness already has.
+A **leg** is a new branch from a plug that your harness has.
 
-**On the diagram:** press on a port that a harness you drew plugs into, and drag a cable onto empty ground. Before 2.3.0 that port refused a second cable. Now the cable becomes a **new leg of that harness**: a new loose end, with one wire from each pin of the plug that has a signal and no wire yet. When a leg already left the plug, a branch point is added next to it: the old leg moves onto the branch point and keeps its length, and the new leg runs from the branch point to the loose end. Then plug the loose end into a port, or give it a connector part, as for any [loose end](build-a-harness-by-hand.md#a-cable-with-a-loose-end).
+1. On the diagram, push on a port that a harness you drew plugs into.
+2. Drag a cable to empty ground. The cable becomes a **new leg of that harness**: a new loose end, with one wire from each pin of the plug that has a signal and no wire.
+3. If a leg already leaves the plug, the tool adds a branch point next to it. The old leg moves to the branch point and keeps its length. The new leg runs from the branch point to the loose end.
+4. Plug the loose end into a port, or give it a connector part ([loose end](build-a-harness-by-hand.md#a-cable-with-a-loose-end)).
 
-It is one undo step. The message says *A new leg of W001: the loose end W001-P3 from DEV2-J01. Choose its part, or plug it in.*
+This is one undo step. The message says *A new leg of W001: the loose end W001-P3 from DEV2-J01. Choose its part, or plug it in.*
 
-What is refused, with the reason:
+The tool refuses, with the reason:
 
 - A plug with no free pin with a signal: *W001-P1 has no free pin with a signal for a new leg. Choose the pins.*
-- A pin that has a wire already. Two wires on one pin need a splice, which came with format 3 in 3.0.0 ([splices](splices.md)).
-- A harness made from a connection, or one that Generate made: its pairs belong to the connection or to Generate. Such a port keeps the refusal of 1.17. So does a port with plugs of several harnesses.
+- A pin that has a wire. Two wires on one pin need a splice ([splices](splices.md)).
+- A port of a harness made from a connection or by Generate (the connection or Generate owns its pairs), and a port with the plugs of many harnesses. Such a port refuses a second cable.
 
 ## 5. Join two harnesses into one
 
-Two harnesses you drew that plug into the same device connector give that connector two plugs, and the warning `box_connector_mated_twice`. Join them:
+Two harnesses that you drew and that plug into the same device connector give that connector two plugs, and the warning `box_connector_mated_twice`. To join them:
 
-- In the **Problems** panel, the warning offers **Join into one harness**. The row menu of the bottom Problems list offers the same.
-- On the diagram in Expert mode, right-click the device connector, or a plug on it, and choose **Join into one harness…**. The window asks which other harness joins the one you clicked.
+- In the **Problems** panel, click **Join into one harness** on the warning (the row menu of the Problems list has the same entry), or
+- On the diagram in Expert mode, right-click the device connector or a plug on it, and select **Join into one harness…**. The window asks which other harness joins the one that you clicked.
 
-From the Problems panel the harness with the lowest ID keeps its ID; from the diagram the harness you clicked keeps it. The two plugs on the shared connector become one: the wires of the other plug move onto it pin by pin. Every other connector, wire, shield group, branch point, segment and accessory of the other harness moves over under its ID. A branch point next to the plug joins the legs. The other harness is deleted, and its notes are added to the kept one's. It is one undo step and one line of the change journal.
+The harness with the lowest ID (Problems panel) or the harness that you clicked (diagram) stays. The two plugs on the shared connector become one, and all other contents of the other harness move over with their IDs. The tool deletes the other harness and keeps its notes. The join is one undo step.
 
-The join is refused, with the reason, when: both harnesses wire the same pin of the shared connector; the two plugs have different parts (give them the same part first); the harnesses share no device connector, or more than one (that would close a loop); one of them was made by Generate or from a connection, or is released; or the harness that would be deleted has a release history.
+The tool refuses the join, with the reason, when:
+
+- the two harnesses wire the same pin of the shared connector,
+- the two plugs have different parts (give them the same part first),
+- the harnesses share no device connector, or more than one (that closes a loop),
+- one of them is generated, made from a connection, or released,
+- the harness to delete has a release history.
 
 ## Move a branch point on the diagram
 
-On the diagram a harness you drew is drawn from its first plug, through each branch point, to its other ends. A branch point is a small diamond with its name, at the middle of the connectors it joins. Drag it to put it elsewhere; the lines of its harness follow. The tooltip says that a move changes no written file.
+The diagram draws a harness that you drew from its first plug, through each branch point, to its other ends. A branch point is a small diamond with its name, at the middle of the connectors that it joins. Drag it to move it. The lines of its harness follow. A move changes no written file.
 
-The place is the mark `branch:<branch point ID>` in `diagram/marks.json` ([file format](../FILE_FORMAT.md#branching-harnesses-230-format-2-unchanged)). Like every mark it is outside the model hash, so a move never makes the outputs out of date. The mark goes when its branch point is deleted, and `merge-fix` renames it with its harness ([use Git and CI](use-git-and-ci.md)).
+The position is the mark `branch:<branch point ID>` in `diagram/marks.json` ([file format](../FILE_FORMAT.md#branching-harnesses-230-format-2-unchanged)), outside the model hash. `merge-fix` renames it with its harness ([use Git and CI](use-git-and-ci.md)).
 
 ## Shields across a branch
 
-A shield group (a twisted pair, a shielded pair, an overall shield) has two ends, A and B. It runs between **two connectors**. The owner's answer B5 of the design:
+A shield group (a twisted pair, a shielded pair, an overall shield) has two ends, A and B. It runs between **two connectors**.
 
-- A group whose wires all run between the same two connectors keeps that meaning through branch points: the shield runs the whole path.
+- A group whose wires all run between the same two connectors keeps this meaning through branch points: the shield runs the full path.
 - A group whose wires end on **different far connectors** would have more than two ends. **Group** in the **Edit wire** tab refuses it: *W001-001 and W001-005 end on different connectors (DEV1-J01, DEV4-J01); a shield group runs between two connectors.*
-- Such a group in a file you edited by hand is the warning `shield_across_branch`.
-- A shield or cable jacket that ends at a branch point needs a list of the segments it covers. That is a field, so it waits for a later format.
+- Such a group in a file that you edited by hand gives the warning `shield_across_branch`.
 
 Generate makes only groups of one interface, which has two ends.
 
 ## The warnings
 
-Three integrity warnings look at the tree. They are warnings, not errors: the project opens and every edit works. The design rule `model-inconsistent` reports them, as it reports the plug warnings, so they show in the **Problems** panel and in `drc`.
+Three integrity warnings examine the tree. They are warnings, not errors: the project opens and each edit works. The design rule `model-inconsistent` reports them, so they show in the **Problems** panel and in `drc`.
 
-| Warning | What it means | What to do |
+| Warning | Meaning | What to do |
 | --- | --- | --- |
-| `segment_tree_split` | A harness with branch points has segments that do not reach every connector. The wires to an unreached connector have no length. | Add the missing segment. |
+| `segment_tree_split` | A harness with branch points has segments that do not reach each connector. The wires to a connector that is not reached have no length. | Add the missing segment. |
 | `branch_point_unused` | A branch point has fewer than two segments. | Join it to the tree, or delete it. |
-| `shield_across_branch` | A shield group's wires end on different connectors. | Split the group, one per far connector. |
+| `shield_across_branch` | The wires of a shield group end on different connectors. | Split the group, one for each far connector. |
 
-`box_connector_mated_twice` and `box_pin_wired_twice` stay as they were: they go quiet when the plugs are joined. No design rule is new for splices.
+`box_connector_mated_twice` and `box_pin_wired_twice` stop when you join the plugs.
 
 ## What the written files show
 
-Only a harness with at least one branch point gets new files and sheets. A straight harness keeps its files byte for byte. The full list is in [Outputs](../OUTPUTS.md#a-harness-that-branches).
+Only a harness with one or more branch points gets the files and sheets below. A straight harness does not. The full list: [Outputs](../OUTPUTS.md#a-harness-that-branches).
 
-- **`harnesses/<ID>/segments.csv`**: one row per segment: segment, from, to, length in metres (empty when not set), the number of wires and the wires.
-- **The sheet *Segments*** of `<ID>.xlsx`, the last sheet: the same rows.
-- **The sheet *Routing*** of the build workbook `<ID>_build.xlsx`, after *Cut list*: one row per segment, with the length or *to fill in* on an amber cell, then one row per branch point with the connectors beyond it on each segment. **Start here** lists the sheet. A segment without a length already shows there as *Wires without a length*.
-- **The drawing** (with `--drawings`) is unchanged: it draws a routing sketch of the tree up to 14 nodes and lists the segments with their lengths.
-- The wire list, pinouts, labels, bill of materials, mass and tests are unchanged. Without a splice every wire runs pin to pin, so one continuity test and one isolation test per wire stay right.
+| Output | Contents |
+| --- | --- |
+| `harnesses/<ID>/segments.csv` | One row for each segment: segment, from, to, length in metres (empty when not set), number of wires and the wires. |
+| Sheet *Segments* of `<ID>.xlsx` (the last sheet) | The same rows. |
+| Sheet *Routing* of the build workbook `<ID>_build.xlsx`, after *Cut list* | One row for each segment, with the length or *to fill in* on an amber cell, then one row for each branch point with the connectors beyond it on each segment. **Start here** lists the sheet. A segment with no length also shows as *Wires without a length*. |
+| The drawing (with `--drawings`) | A routing sketch of the tree, up to 14 nodes, and the segments with their lengths. |
 
-`verify --outputs` works the rows out from the project on its own and reports `out_routing` when a cell differs, a sheet is missing for a harness with a branch point, or a sheet or `segments.csv` is there for a harness without one. The packaged example `flatsat` has six harnesses with branch points, so its export writes six `segments.csv` files more than with 2.2.0.
+The wire list, pinouts, labels, bill of materials, mass and tests stay the same. With no splice, each wire runs pin to pin, so the tool makes one continuity test and one isolation test for each wire.
+
+`verify --outputs` calculates the rows again and reports `out_routing` when a cell, a sheet or a `segments.csv` is wrong, missing or extra. The export of the example `flatsat` writes six `segments.csv` files.
 
 ## Read the tree: routing and explain
 
-- `harness-design-studio routing DIR HARNESS` prints the tree (see [the worked example](#a-worked-example-on-the-command-line)). It changes nothing. `--json` gives the same as a document: each segment with `id`, `from`, `to`, `length_m`, `source`, `kept_by_generate`, `source_text` and `wires`, then the branch points and their sides, the segments without a length and the wires with no single path ([CLI](../CLI.md)). A harness with no branch point prints its segments and says that it does not branch.
-- `harness-design-studio explain DIR W001-L1` explains a segment: its two nodes, its length and where it came from, and the wires through it.
-- `harness-design-studio explain DIR W001-B2` explains a branch point: for each of its segments, the connectors beyond it.
-- `harness-design-studio explain DIR W001-001` shows the path of a wire: *Path through the segments: 0.3 + 1.5 + 0.25 = 2.05 m*.
-- `harness-design-studio explain DIR W001` says why the interfaces share the harness: *IF-001, IF-002, IF-003 and IF-004 share a harness because they plug into DEV1-J01, DEV2-J01, DEV3-J01 and DEV4-J01; mode per_connector_group; ends X: DEV1-J01, DEV4-J01, Y: DEV2-J01, DEV3-J01*.
+| Command | What it shows |
+| --- | --- |
+| `harness-design-studio routing DIR HARNESS` | The tree ([the worked example](#a-worked-example-on-the-command-line)). It changes nothing. A harness with no branch point shows its segments and says that it does not branch. `--json` gives each segment with `id`, `from`, `to`, `length_m`, `source`, `kept_by_generate`, `source_text` and `wires`, then the branch points and their sides, the segments with no length and the wires with no single path ([CLI](../CLI.md)). |
+| `harness-design-studio explain DIR W001-L1` | A segment: its two nodes, its length and where it came from, and the wires through it. |
+| `harness-design-studio explain DIR W001-B2` | A branch point: for each of its segments, the connectors beyond it. |
+| `harness-design-studio explain DIR W001-001` | The path of a wire: *Path through the segments: 0.3 + 1.5 + 0.25 = 2.05 m*. |
+| `harness-design-studio explain DIR W001` | Why the interfaces share the harness: *IF-001, IF-002, IF-003 and IF-004 share a harness because they plug into DEV1-J01, DEV2-J01, DEV3-J01 and DEV4-J01; mode per_connector_group; ends X: DEV1-J01, DEV4-J01, Y: DEV2-J01, DEV3-J01*. |
 
-The model page [wire length](../models/wire-length.md#segments-and-branch-points) has the equations.
+The equations: the model page [wire length](../models/wire-length.md#segments-and-branch-points).
 
 ## Older versions of the tool
 
-A project with branches is still format 2. Versions 2.2.x, 2.1.x and 2.0.x open it and can save it. What they do:
-
-| What the project holds | What an older version does |
-| --- | --- |
-| Nothing new | Nothing different. |
-| `segmentation.mode` = `per_connector_group` | Its Generate says the mode is *not known; using per_connector_pair* and makes the pairs again: the joined draft is removed, the pairs come back under new numbers, and what you set on the draft is reported as lost. A released harness that branches stays as it is. |
-| A drawn harness with branch points, segments, a leg or a join | Read and kept, with the same wire lengths. Its outputs have no *Routing* or *Segments* sheet and no `segments.csv`, and its editor cannot change the tree. |
-| `branch:` marks | Kept as marks of a kind it does not know. It never drops them, and its `merge-fix` does not rename them. |
-| A length you entered on a generated harness | Kept by its Generate. |
-
-**Update the whole team together** before anyone chooses `per_connector_group`, and before anyone makes a new project with 2.4.0 or later, which starts in it. After you upgrade from 2.2, nothing changes on open or on Generate: existing harnesses with two plugs on one connector stay as they are until you choose the mode or join them.
+- Projects are in format 5. A tool older than 5.0.0 opens them read-only, so all of the team must use 5.0.0 or later ([upgrade a project](upgrade-a-project.md)).
+- When you upgrade a project, nothing changes on open or on Generate. A harness with two plugs on one connector stays as it is until you set `per_connector_group` or join the harnesses.
+- What tools older than 2.3.0 did with branching harnesses: [`CHANGELOG.md`](../../CHANGELOG.md).
 
 ## What is not in 2.3.0
 
-- **Splices.** A splice joins several wires inside a harness (a signal to two far pins). It needs a new role of a connector, which is a format change, so splices came with format 3 (3.0.0): the **Splices** list of the Harness tab places them in a harness you drew ([splices](splices.md)). A splice is a node of the routing tree like a connector. In 2.x a joint can only be drawn as an inline connector with several wires on one pin; the design rule `pin-shared` reports it, and the test tables of 2.x are not right for such a joint.
-- **A kind of branch point** (a breakout, a boot, a transition) and **backshells** as their own rule. A boot or a transition at a branch point is an accessory of the harness, with its place in words (*at W001-B1*).
-- **A shield or a jacket that ends at a branch point** ([shields across a branch](#shields-across-a-branch)).
-- **Joining in `per_unit_pair` and `per_zone_pair`.** Those modes keep their warning when interfaces of one connector fall into two groups.
+The tool cannot do these yet:
+
+- **A kind of branch point** (a breakout, a boot, a transition) and **backshells** as their own objects. Enter a boot or a transition at a branch point as an accessory of the harness, with its position in words (*at W001-B1*).
+- **A shield or a jacket that ends at a branch point.** This needs a list of the segments that it covers, which is a new field of the file format.
+- **Joining in `per_unit_pair` and `per_zone_pair`.** These modes keep their warning when the interfaces of one connector fall into two groups.
 - **Labels for the legs** (*to STR2-J01* at the branch).
-- **Command-line versions of the edits.** The tree, the legs and the join are edited in the app.
+- **Command-line versions of the edits.** Edit the tree, the legs and the join in the app.
+
+Splices are a node of the routing tree, as a connector is ([splices](splices.md)). Without a splice, a joint can only be an inline connector with many wires on one pin; the design rule `pin-shared` reports it.
 
 ## Common mistakes
 
-- **The Routing table has no buttons.** The harness was made by Generate. Only its lengths are yours; choose `per_connector_group` or change the design to change its tree.
-- **A wire has no length.** A segment on its path has no length, or the tree does not reach its connector (`segment_tree_split`). `routing` lists the segments without a length.
-- **A dragged cable does not become a leg.** The port has plugs of several harnesses, or of a harness that Generate made or that a connection made. Join them first, or draw a new harness.
-- **The lengths you imported are gone after a change of the mode.** A change of the mode builds the drafts again; a length whose two ends changed cannot be kept, and Generate names it. Import the lengths again after the first Generate in the new mode.
-- **A colleague's Generate split the harness again.** Their version is older than 2.3.0 ([older versions](#older-versions-of-the-tool)).
+| Problem | Cause and correction |
+| --- | --- |
+| The Routing table has no buttons. | Generate made the harness. Only its lengths are yours. To change its tree, select `per_connector_group` or change the design. |
+| A wire has no length. | A segment on its path has no length, or the tree does not reach its connector (`segment_tree_split`). `routing` lists the segments with no length. |
+| A dragged cable does not become a leg. | The port has the plugs of many harnesses, or of a harness made by Generate or from a connection. Join the harnesses first, or draw a new harness. |
+| The imported lengths are gone after a change of the mode. | A change of the mode makes the drafts again. A length whose two ends changed cannot stay, and Generate names it. Import the lengths again after the first Generate in the new mode. |
+| A colleague cannot save the project. | The tool of the colleague is older than 5.0.0 ([older versions](#older-versions-of-the-tool)). |
 
 Next: [generate harnesses](generate-harnesses.md), [build a harness by hand](build-a-harness-by-hand.md), [export the outputs](export-the-outputs.md)
