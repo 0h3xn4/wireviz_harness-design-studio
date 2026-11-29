@@ -1,6 +1,6 @@
 # Read and fix problems
 
-This page shows how to read the tool's findings (errors, warnings and notes), fix them or waive them with a reason, and run the same check from the command line.
+This page is for each user who checks a design. It tells you how to read the findings of the tool (errors, warnings and notes), how to fix them or waive them with a reason, and how to run the same check on the command line.
 
 **Examples** (since 5.1.0): `harness-design-studio new practice --template overrides-and-deviations` makes a finished example of a waived warning (`connector-lookalike.PCDU1-J01`) and two errors accepted as deviations; `drc` says `Waived: 1. Deviations: 2.` and exits with 0. `--template full-connectors` has keyed connectors, so no `connector-lookalike`, and no spare pin: after `settings practice --set derating.spare_pin_fraction=0.1` and `generate practice`, `spare-pins-low` names each of its six device connectors.
 
@@ -20,59 +20,107 @@ This page shows how to read the tool's findings (errors, warnings and notes), fi
 
 ## Before you start
 
-- You have a project. The examples use `wheel-link` from `harness-design-studio new wheel-link --template first-steps`, generated with `harness-design-studio generate wheel-link` ([generate harnesses](generate-harnesses.md)).
-- The tool checks the design at two speeds. **Quick checks** run on every edit (a link without a connector, a device with no link, connectors chosen by the tool and not confirmed, a link between the nominal and the redundant chain). The **design rules** (43 of them, all listed in [`RULES.md`](../RULES.md)) run in the background a moment after you stop editing.
+- The examples use `wheel-link` from `harness-design-studio new wheel-link --template first-steps`, generated with `harness-design-studio generate wheel-link` ([generate harnesses](generate-harnesses.md)).
+- The tool checks the design at two speeds:
+  - **Quick checks** run on each edit: a link with no connector, a device with no link, connectors that the tool chose and nobody confirmed, a link between the nominal and the redundant chain.
+  - The **design rules** (43, listed in [`RULES.md`](../RULES.md)) run in the background after you stop editing.
 
 ## 1. The three kinds of finding
 
 | Kind | In the app it starts with | What you do |
 | --- | --- | --- |
-| **Error** | ✕ Error: | Fix it. An error cannot be waived. |
-| **Warning** | ⚠ Warning: | Fix it, or **waive** it with a written reason of at least 10 characters. A waived warning stays in the report with its reason. |
+| **Error** | ✕ Error: | Fix it. You cannot waive an error. |
+| **Warning** | ⚠ Warning: | Fix it, or **waive** it with a written reason of 10 characters or more. A waived warning stays in the report with its reason. |
 | **Note** | ⓘ Info: | Information, for example "not checked because a value is still a placeholder". |
 
 ## 2. In the app
 
-1. Open the **Problems** tab (in the right panel; as a Systems engineer the right panel is closed, so press **Show panels** in the top bar first, or press **Show the problems** on the Next step page, which opens the **Checks** area with the failed rules). The tab title shows how many open errors and warnings there are, for example "Problems (10)". While the design rules run, the status line says "Design rules: checking…" and then, for example, "Design rules: 43 rules, 20 passed, 2 failed, 12 not checked." A rule that could not run because a value is missing counts as *not checked*, never as passed. The **Checks** tab (Ctrl+4) lists all 43 rules with a result for each; see [section 2a](#2a-the-checks-tab).
-2. Each finding is a card. (GUI, not run: described from the program's texts and code.) It says what is wrong and why it matters. Many cards have a button that fixes it in one click. The cards have these buttons:
-   - **Show** jumps to the device, link or harness it is about.
+GUI, not run: this section comes from the texts and code of the program.
+
+1. Open the **Problems** tab (in the right panel). As a Systems engineer, press **Show panels** in the top bar first, or press **Show the problems** on the Next step page (it opens the **Checks** area).
+2. Read the cards. Each card tells what is wrong and why it is important. It has some of these buttons:
+   - **Show** goes to the device, link or harness of the finding.
    - A fix button, named after the fix, for example **Choose connectors automatically**, **Confirm connectors** or **Connect to a redundant copy of OBC1**.
    - **Waive…** (warnings only).
-3. Three or more errors or notes of the same rule about the same object are shown as one card with a list. (Warnings always get a card each, because each one can be waived on its own.)
-4. The **To do** list at the top of the Problems tab says what is left to do, for example "2 auto-filled connector assignments to review". It is a short list of actions, not the same as the problem cards below it.
-5. The **Inspector** of a link has **Confirm auto-filled connectors**. Press it once you have looked at the connectors the tool chose.
+3. Click a card or a to-do line to go to the item.
+4. In the **Inspector** of a link, press **Confirm auto-filled connectors** after you looked at the connectors that the tool chose.
 
-Click a card or a to-do line to jump to the item.
+- The tab title shows the open errors and warnings, for example "Problems (10)".
+- While the design rules run, the status line shows "Design rules: checking…", then for example "Design rules: 43 rules, 20 passed, 2 failed, 12 not checked." A rule that could not run because a value is missing is *not checked*, never passed.
+- Three or more errors or notes of the same rule on the same item show as one card with a list. Each warning has its own card, because you waive each one.
+- The **To do** list at the top of the Problems tab tells what is left to do, for example "2 auto-filled connector assignments to review".
 
-**The Problems panel.** Press **Problems (n)** in the status bar, or Ctrl+Shift+M (**View > Problems panel**; there is no **Problems (n)** button while the problem notices are off, which is the case as a Systems engineer until you turn them on, see [below](#turn-the-problem-notices-off)), to open a list of every open problem at the bottom of the window. It has the columns Severity, Rule, Object and Message, and the filters **All**, **Error**, **Warning** and **Connections** (since 1.8.0: only what the check says about the connections between connectors; **Design > Check my connections** opens the panel with this filter on). Click a row to go to the object, whether it is a device, a link, a harness, a parts file or a value file. **Details and fixes** (right-click a row, or press Shift+Enter) shows the problem as a card in the Inspector. The panel counts findings and the Problems tab counts groups of to-do lines, so the two numbers can differ.
+**The Problems panel.** Press **Problems (n)** in the status bar, or Ctrl+Shift+M (**View > Problems panel**). It lists each open problem at the bottom of the window.
 
-**The numbers.** The count above the list is *Problems (24)*, the whole list. When a filter (Errors, Warnings, Connections) hides some, it reads *Problems (14 of 24)*. The title of the Problems tab in the inspector counts errors and warnings only, so its number can be smaller than the list; its tooltip says so. The Next step page counts failed checks (rules), which is another thing: a check can have several findings. On the Next step page a failed check that is an error holds the page on *Fix what is marked*; a warning does not, and the card under the step shows the first open problem with **Show it**, **Waive…** and, for an unapproved part, **Approve …** ([choose your role](choose-your-role.md#the-next-step-page)).
+- It has the columns Severity, Rule, Object and Message, and the filters **All**, **Error**, **Warning** and **Connections**. **Design > Check my connections** opens it with **Connections** on.
+- Click a row to go to the item: a device, a link, a harness, a parts file or a value file.
+- **Details and fixes** (right-click a row, or Shift+Enter) shows the problem as a card in the Inspector.
+- When the problem notices are off, the status bar has no **Problems (n)** button. Use Ctrl+Shift+M ([below](#turn-the-problem-notices-off)).
 
-**Connections.** Four design rules read the connections between connectors ([connect two connectors](connect-two-connectors.md)), and they say nothing in a project that has none: `link-unpaired` (a warning: a pin with a signal that no pair of the connection uses; set its role to Spare if it is not used), `link-direction` (an error: two outputs, or two inputs, on one pair), `link-signal-mismatch` (a warning: the two names of a pair differ) and `link-power-return` (a warning: a power pair and no return pair; pair the return pin, or set its role to Return). A connection whose connector or pin is gone, a pin in two pairs or both connectors on one device are errors of the quick checks. The **Show** button of such a card jumps to the connection on the diagram. **Design > Check my connections** reviews all connections and changes nothing.
+**The numbers are different.**
+
+| Where | What it counts |
+| --- | --- |
+| the Problems panel: *Problems (24)*, or *Problems (14 of 24)* with a filter | each finding |
+| the title of the **Problems** tab of the Inspector | errors and warnings only (its tooltip tells you) |
+| the Next step page | failed checks (rules). One check can have several findings. |
+
+On the Next step page an error holds the page on *Fix what is marked*. A warning does not ([choose your role](choose-your-role.md#the-next-step-page)).
+
+**Connections.** Four design rules read the connections between connectors ([connect two connectors](connect-two-connectors.md)). A project with no connections gets none of them.
+
+| Rule | Kind | What it finds |
+| --- | --- | --- |
+| `link-unpaired` | warning | a pin with a signal that no pair uses. If the pin is not used, set its role to Spare. |
+| `link-direction` | error | two outputs, or two inputs, on one pair |
+| `link-signal-mismatch` | warning | the two names of a pair are different |
+| `link-power-return` | warning | a power pair and no return pair. Pair the return pin, or set its role to Return. |
+
+A connection whose connector or pin is gone, a pin in two pairs, and two connectors on one device are errors of the quick checks. **Show** goes to the connection on the diagram.
 
 ## 2a. The Checks tab
 
-The **Checks** tab has one row for each design rule: its ID, name, severity, a **Result** chip and how many findings are open or waived.
+The **Checks** tab (Ctrl+4) has one row for each design rule: its ID, name, severity, a **Result** chip, and the number of open or waived findings.
 
-- The result is **Pass**, **Fail**, **Not checked** or **Pending**, each with an icon and a word; **Pass (placeholder values)** means the rule passed on values nobody has reviewed. A strip above the table counts the results; each count is a button that filters the table.
-- Select a rule to read what it found, what it needs and the requirements it serves. **Enter** or a double-click on an offending object shows it on the diagram. The table of offending objects has a *Waiver* column: it shows the reason of a waived finding, and reads "Waiver no longer fits" when the finding changed after it was waived (since 1.11; see [common mistakes](#common-mistakes)).
-- For every rule that has findings an **Explain** button sits next to **Show**: it opens a window with how the limit of the selected finding was calculated, the same text as `harness-design-studio explain` and the **Show the calculation** section of the **Why** tab, with a last line *Model page: docs/models/….md* that names the page describing the model (plain text, nothing is opened). A rule that compares a number with a limit shows the equation, the inputs with their units and where each comes from, the steps and the check: the actual value, the limit, the margin and whether it passes (for example the spare pins, the voltage and temperature limits, the mating cycles, the gap between power and return pins, the bundle current); see [rule limits](../models/rule-limits.md), [wire sizing](../models/wire-sizing.md) and [contact current](../models/contact-current.md). A rule with no numeric limit says so: *this rule is a yes/no check: it compares ...*, with the statement of the finding, the configuration the rule reads and what it saw. The finding text does not change; the numbers are in the window. The **Why** tab also explains a harness (is it ready to build and which wires or pins are open, its test limits, why these interfaces share it), a wire (its label, colour and shield group, the pins at its ends), an interface, a connector and a pin (why this signal is on this pin); see [readiness](../models/readiness.md), [test limits](../models/test-limits.md), [pin allocation](../models/pin-allocation.md), [segmentation](../models/segmentation.md), [labels and colours](../models/labels-and-colours.md) and [shields](../models/shields.md).
-- A rule that is *not checked* names the value it waits for and has **Supply value…**. It opens **Engineering values**, where you type the values (see [fill in the engineering values](fill-in-engineering-values.md)); **Apply** sets them as one undo step and the checks run again.
-- **Check** in the top bar (F5) runs the rules now; they also run by themselves a moment after you stop editing. When the design changes, the tab says *Out of date* until the rules have run again (**Check again** runs them now).
+- The result is **Pass**, **Fail**, **Not checked** or **Pending**. **Pass (placeholder values)** means that the rule passed on values that nobody reviewed. The counts above the table are buttons that filter the table.
+- Select a rule to read what it found, what it needs and the requirements it serves. **Enter** or a double-click on an item shows it on the diagram.
+- The column *Waiver* shows the reason of a waived finding. It shows "Waiver no longer fits" when the finding changed after the waiver ([common mistakes](#common-mistakes)).
+- **Explain** (next to **Show**) opens how the limit of the selected finding was calculated: the equation, the inputs with units and sources, the steps, the actual value, the limit and the margin. A rule with no number says *this rule is a yes/no check: it compares ...*. It is the same text as `harness-design-studio explain`. The last line, *Model page: docs/models/….md*, names the model page ([rule limits](../models/rule-limits.md), [wire sizing](../models/wire-sizing.md), [contact current](../models/contact-current.md)).
+- A rule that is *not checked* names the value it needs, and has **Supply value…**. This opens **Engineering values** ([fill in the engineering values](fill-in-engineering-values.md)). **Apply** sets the values in one undo step, and the checks run again.
+- **Check** in the top bar (F5) runs the rules now. When the design changes, the tab shows *Out of date* until the rules run again (**Check again**).
+
+The **Why** tab also explains a harness (is it ready to build, its test limits, why these interfaces share it), a wire, an interface, a connector and a pin. The models: [readiness](../models/readiness.md), [test limits](../models/test-limits.md), [pin allocation](../models/pin-allocation.md), [segmentation](../models/segmentation.md), [labels and colours](../models/labels-and-colours.md), [shields](../models/shields.md).
 
 ## 2b. The findings of one harness
 
-The **Problems** panel and the **Checks** tab list the findings of the whole project. To see only those about one harness, open the page **Review** (new in 4.3.0; on the rail of the Electrical engineer and the AIT engineer, **Open the Review page** on the Next step page, **Go > Go to Review** in every role) and pick the harness. A finding is about a harness when it is on the harness, its connectors, wires or shields, on a device connector it plugs into, on an interface it carries, or on a part it uses. The page lists them with their state (`open`, `waived: …`, `accepted as a deviation: …`) and, in the column **Release**, whether the finding stops the release of this harness (an open error) or needs a written reason (a part that is not approved). **Show**, **Explain**, **Waive…** and **Accept as deviation…** work on the chosen row as they do in the Problems panel. A second table holds the notes of the whole project, such as *EMC class separation was not checked*, which are on the page of every harness. The release gate takes the errors of a harness from the same selection, so what the page marks *stops the release* is what `release` refuses. The sheet **Review** of the build workbook lists the same rows ([export the outputs](export-the-outputs.md#3-the-build-workbook-sheet-by-sheet)).
+The **Problems** panel and the **Checks** tab list the findings of the full project. To see the findings of one harness:
+
+1. Open the page **Review**: on the rail, with **Go > Go to Review** in each role, or with **Open the Review page** on the Next step page.
+2. Select the harness.
+
+- A finding is about a harness when it is on the harness, its connectors, wires or shields, on a device connector that it plugs into, on an interface that it carries, or on a part that it uses.
+- Each row shows its state (`open`, `waived: …`, `accepted as a deviation: …`) and, in **Release**, if it stops the release (an open error) or needs a written reason (a part that is not approved).
+- **Show**, **Explain**, **Waive…** and **Accept as deviation…** work on the selected row.
+- A second table holds the notes of the full project, for example *EMC class separation was not checked*.
+- The release uses the same selection: what the page marks *stops the release* is what `release` refuses. The sheet **Review** of the build workbook has the same rows ([export the outputs](export-the-outputs.md#3-the-build-workbook-sheet-by-sheet)).
 
 ## Turn the problem notices off
 
-The tool shows some problem signs without being asked: the **Problems (n)** button and its count in the status bar, the count on the **Problems** tab of the inspector, the status chip of the top bar, the chip in the corner of the diagram, the badges for problems, warnings, values still to enter and *not checked* on the devices and links, the link *n values pending · n rules not checked* and the banner that says the plans or the outputs are *out of date*. They are called **problem notices**. If they bother you, choose **View > Show problem notices** (or tick **Show problem notices** in **Settings > Editing**) to switch them all off at once.
+**Problem notices** are the problem signs that the tool shows without a request:
+
+- the **Problems (n)** button in the status bar, and the count on the **Problems** tab of the Inspector;
+- the status chip of the top bar and the chip in the corner of the diagram;
+- the badges for problems, warnings, values to enter and *not checked* on devices and links;
+- the link *n values pending · n rules not checked*;
+- the banner that says that the plans or the outputs are *out of date*.
+
+To turn them all off or on, choose **View > Show problem notices** (or **Show problem notices** in **Settings > Editing**).
 
 ![The View menu with Show problem notices ticked](../img/problem-notices-setting.png)
 
-- **Each role keeps its own choice.** The notices are on in the Electrical engineer role and off as a Systems engineer until you say otherwise.
-- **Turning them off hides nothing you ask for.** The **Check** button (F5) and its result, the **Checks** area, the **Problems** panel (**View > Problems panel**, Ctrl+Shift+M), the **Next step** page and the error texts in windows stay. So do the banners that say why something cannot be done: read-only, locked, damaged files and the sample project.
-- **Turn them on again** with the same menu entry. The picture above is the View menu of the Electrical engineer role (made from the real window; the Systems engineer role has one more entry at the top, **Show side panels**).
+- **Each role keeps its own choice.** The notices are on for the Electrical engineer and the AIT engineer, and off for the Systems engineer until you turn them on.
+- **The checks still work.** **Check** (F5), the **Checks** area, the **Problems** panel (Ctrl+Shift+M), the **Next step** page and the error texts in windows stay. The banners that tell why you cannot do something (read-only, locked, damaged files, the sample project) also stay.
+- The picture is the View menu of the Electrical engineer. The Systems engineer has one more entry at the top, **Show side panels**.
 
 ## 3. On the command line
 
@@ -89,19 +137,18 @@ Open: 0 error(s), 10 warning(s), 8 note(s). Waived: 0.
 Placeholder configuration in use: derating, emc, generation, segmentation, segregation, titleblock. Results that depend on it are marked as not checked.
 ```
 
-After that line come the lists "Errors" (only if there are any), "Warnings" and "Not checked / note". Each item has a short title, the rule name in brackets, why it matters, and how to fix it. Items that serve a requirement of a standard name it ("Requirement: ESCC3901-4.4").
+- Then come the lists "Errors" (if there are errors), "Warnings" and "Not checked / note". Each item has a title, the rule name, why it is important and how to fix it. An item that serves a requirement of a standard names it ("Requirement: ESCC3901-4.4").
+- The exit code is 0 when there are no errors that are not waived, and 1 when there is one. Warnings and notes do not change it.
 
-The exit code is 0 when there are no unwaived errors and 1 when there is at least one. Warnings and notes do not change it.
-
-To see what one finding checked, give its ID to `explain` (new in 4.3.0; `drc --json` prints the IDs, and so does the *Finding* column of the Review sheet):
+**Explain one finding.** Give its ID to `explain`. `drc --json` and the *Finding* column of the Review sheet give the IDs:
 
 ```
 harness-design-studio explain wheel-link part-unapproved.EX-WIRE-SINGLE
 ```
 
-It prints what the editor's **Explain** shows: the limit the rule checked and how it was derived or, for a rule that is a yes/no check, what it compares, the statement of the finding and what the rule saw (here the approval of the part and whether it is example data). An ID that names a wire, a connector or another object keeps its meaning; an ID that is neither an object nor a finding is an error (exit code 2).
+It shows the same as **Explain** in the editor: the limit and how it was calculated or, for a yes/no rule, what it compares, the statement of the finding and what the rule saw. An ID that is not an item and not a finding is an error (exit code 2).
 
-To check only that the folder is sound (no rule check):
+**Check only the folder** (no design rules):
 
 ```
 harness-design-studio validate wheel-link
@@ -112,67 +159,75 @@ INFO    placeholder_config: Placeholder rule configuration still in use: deratin
 3 devices, 2 interfaces, 13 connectors, 2 harnesses: 0 error(s), 0 warning(s).
 ```
 
-The INFO line is normal until an engineer has reviewed the engineering values ([fill in the engineering values](fill-in-engineering-values.md)).
+The INFO line is normal until an engineer reviews the engineering values ([fill in the engineering values](fill-in-engineering-values.md)).
 
-Waiving a warning is **editor only**: the command line cannot waive a finding, so waivers are made in the app (**Waive…** on the card of the warning). An error is accepted on the command line with `deviation` ([override and keep a history](override-and-keep-a-history.md)).
+**Waive a warning in the app only.** The command line cannot waive a finding: use **Waive…** on the card. The command line accepts an error with `deviation` ([override and keep a history](override-and-keep-a-history.md)).
 
 ## 4. Fix one, waive one
 
-**An error you can make appear.** Change a value in `config/generation.json` after you generated (for example `service_loop_m` from `null` to `0.1`, inside `values`), then run the check:
+**Make an error, then fix it.**
 
-```
-harness-design-studio drc wheel-link
-```
+1. After you generate, change a value in `config/generation.json`, inside `values`: for example `service_loop_m` from `null` to `0.1`.
+2. Run the check:
 
-```
-Open: 1 error(s), 10 warning(s), 8 note(s). Waived: 0.
-```
+   ```
+   harness-design-studio drc wheel-link
+   ```
 
-```
-- **The model changed after the harness plans were generated. Generate again before releasing.** (`verify-mismatch.outputs_outdated.design.83e4b6`)
-```
+   ```
+   Open: 1 error(s), 10 warning(s), 8 note(s). Waived: 0.
+   ```
 
-The command exits with 1. Fix: generate again.
+   ```
+   - **The model changed after the harness plans were generated. Generate again before releasing.** (`verify-mismatch.outputs_outdated.design.83e4b6`)
+   ```
 
-```
-harness-design-studio generate wheel-link
-```
+   The command exits with 1.
+3. Fix it: generate again.
 
-```
-0 added, 0 changed, 2 unchanged, 0 removed, 0 frozen (released); 0 locked pin(s) kept
-2 interfaces and 6 wires checked: 0 error(s)
-```
+   ```
+   harness-design-studio generate wheel-link
+   ```
 
-The report then shows `Open: 0 error(s), 10 warning(s), 8 note(s).` Export again (`harness-design-studio export wheel-link`) if you want current outputs.
+   ```
+   0 added, 0 changed, 2 unchanged, 0 removed, 0 frozen (released); 0 locked pin(s) kept
+   2 interfaces and 6 wires checked: 0 error(s)
+   ```
 
-**A warning you can waive.** On a practice project the starter library's example parts give warnings such as "Part EX-MICROD-15-F is not approved yet but is used (2 place(s))".
+4. The report then shows `Open: 0 error(s), 10 warning(s), 8 note(s).` Export again (`harness-design-studio export wheel-link`) if you want current outputs.
 
-1. In the **Problems** tab press **Waive…** on that card.
-2. Type a reason, for example *Example part, practice project only*. Fewer than 10 characters are refused: "Please explain why this is acceptable (at least 10 characters)."
-3. Press **Waive with justification**. The card moves to **Waived**, and the reason appears in the report.
+**Waive a warning.** In a practice project, the example parts give warnings such as "Part EX-MICROD-15-F is not approved yet but is used (2 place(s))".
 
-The real way to clear a part warning is to import the approved parts list ([import data](import-data.md#approved-parts-list)).
+1. In the **Problems** tab, press **Waive…** on that card.
+2. Type a reason, for example *Example part, practice project only*. A reason of fewer than 10 characters is refused: "Please explain why this is acceptable (at least 10 characters)."
+3. Press **Waive with justification**. The card moves to **Waived**, and the reason goes into the report.
+
+To clear a part warning correctly, import the approved parts list ([import data](import-data.md#approved-parts-list)).
 
 ## What the notes mean
 
-A note like "Current and derating limits were not checked: the derating values are still placeholders" means the rule could not run because a number nobody has entered is missing. The tool says so instead of passing silently. Clear these notes by filling in the values ([fill in the engineering values](fill-in-engineering-values.md)). A note cannot be waived.
+A note such as "Current and derating limits were not checked: the derating values are still placeholders" means that the rule could not run: a number is missing. The tool tells you, and does not pass the rule. To clear these notes, fill in the values ([fill in the engineering values](fill-in-engineering-values.md)). You cannot waive a note.
 
-The notes also name what could not be checked on a wire or a harness instead of skipping it quietly: wires and harnesses whose current or voltage drop could not be checked (no bundle factor for that many wires, no gauge, no length), temperature margins that are not set, and parts without a `max_temp_c` rating. Where a check compares a number with a limit (contact current, wire current, voltage drop, voltage, temperature, bundle current, spare pins), a value exactly at the limit passes, with a relative tolerance of 1e-9, in the generator and in the rule alike.
+The notes also name what could not be checked on a wire or a harness: the current or voltage drop (no bundle factor for that many wires, no gauge, no length), temperature margins that are not set, and parts with no `max_temp_c` rating.
+
+Where a check compares a number with a limit (contact current, wire current, voltage drop, voltage, temperature, bundle current, spare pins), a value exactly at the limit passes, with a relative tolerance of 1e-9.
 
 ## Good to know
 
-- **A design rule check that fails is shown as failed.** If the background check cannot run, the status line says "Design rule check failed: ..." and the Problems panel adds an error finding. It never says "all 43 rules checked" then. A check that does not answer within three minutes is stopped and run again inside the editor.
-- **Each problem has its own ID.** If one object has several problems (the two ends of a dangling wire, several problems of one connector), each finding has its own ID, so a waiver covers one problem only. A waiver made in an earlier version for a *model-inconsistent* warning no longer matches and shows as stale; waive the finding again.
-- **Routing segments must form a tree.** The error `segment-loop` means two routes join twice, so a wire's route (and its length) is not unique. Remove or merge a segment ([`RULES.md`](../RULES.md)).
-- **A wire from a pin to itself** is an error that `harness-design-studio validate` reports (`wire_to_itself`); the self-check calls it `wire_same_pin`.
+- **A failed check shows as failed.** If the background check cannot run, the status line shows "Design rule check failed: ..." and the Problems panel adds an error. A check that does not end in three minutes is stopped and run again in the editor.
+- **Each problem has its own ID.** If one item has several problems (the two ends of a dangling wire), each finding has its own ID. A waiver covers one problem only.
+- **Routing segments must make a tree.** The error `segment-loop` means that two routes join two times, so the route and length of a wire are not clear. Remove or merge a segment ([`RULES.md`](../RULES.md)).
+- **A wire from a pin to the same pin** is an error: `validate` reports `wire_to_itself`, the self-check `wire_same_pin`.
 
 ## Common mistakes
 
-- **Waiving everything.** A waiver says "a person accepted this". Reviewers read the reasons. Waive only what you have judged.
-- **A waiver that stops applying.** A waiver remembers a short fingerprint of the finding it was made for (since 1.11). If the finding later says something else (a value or a name in its text changed), the waiver no longer applies: the finding is open again, its card says that the waiver no longer applies and shows the old reason, and the report (`harness-design-studio drc`) lists it under *Waivers that no longer fit*, and the *Waiver* column of the **Checks** tab reads "Waiver no longer fits". Read it and waive it again if the reason still holds. A waiver made before 1.11 has no fingerprint and applies as it always did.
-- **Reading "0 errors" as "correct".** The tool checks what it has numbers for. The notes list what it did not check.
-- **Using the wrong word for a waiver.** In the compliance records, "waived by the owner" means something else: the owner accepts that a process requirement is not met. See the [glossary](../GLOSSARY.md).
-- **Errors after an import.** The library changed, so the plans are out of date. Generate and export again.
+| Problem | Cause and fix |
+| --- | --- |
+| You waive all warnings | A waiver says "a person accepted this". Reviewers read the reasons. Waive only what you examined. |
+| A waiver stops working | A waiver keeps a short fingerprint of its finding. If the text of the finding changes (a value or a name), the waiver does not apply, and the finding is open again. The card shows the old reason. `drc` lists it under *Waivers that no longer fit*, and the *Waiver* column of the **Checks** tab shows "Waiver no longer fits". Read it, and waive it again if the reason is still correct. A waiver with no fingerprint (made by an old version) applies as before. |
+| You read "0 errors" as "correct" | The tool checks only what it has numbers for. The notes list what it did not check. |
+| You use the word *waiver* for the compliance records | There, "waived by the owner" means that the owner accepts that a process requirement is not met. See the [glossary](../GLOSSARY.md). |
+| Errors after an import | The library changed, so the plans are out of date. Generate and export again. |
 
 More: [`TROUBLESHOOTING.md`](../TROUBLESHOOTING.md).
 
