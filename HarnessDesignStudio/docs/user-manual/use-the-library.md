@@ -1,10 +1,14 @@
 # Use the library
 
-This page shows how a team keeps its devices and subsystems in a **library**: a folder of files that everyone reaches. It shows how to save a device or a subsystem to it, how to add one to a project, and how to say how many of a device a project has. Since 2.2.0 a project can also name its **device libraries**: a device added from one keeps a record of its file, so the program can say when the library has a newer version, and take it when you ask.
+This page tells a team how to keep its devices and subsystems in a **library**, a folder of files that all of the team can reach. It tells you how to save to the library, add from it, follow its changes and record that a device was checked.
 
-**Example** (since 5.1.0): `harness-design-studio new practice --template device-library` makes a finished example: the library folder `team-library/` inside the project, named in its `device-libraries.json` (`new` copies both), OBC1 [marked as checked](#10-mark-a-device-as-checked) by Reviewer 1 against *ICD-OBC EXAMPLE Issue 2* and saved back to the library with its check, TTC1 with [a copy](#4-a-number-of-the-same-device) TTC1-R (on the redundant chain; the link of OBC1 to it is a `cross-strap`, waived with its reason), and PCDU1 from the subsystem file `subsystem-power.json`. The library changed a pin function of TTC1 after it was added, so `libraries practice --devices` says *library changed* for TTC1 and TTC1-R, and `update-device practice TTC1` shows the difference and takes it with `--apply`.
+**Example** (practice project): `harness-design-studio new practice --template device-library` makes a finished example:
 
-> **New in 1.8.0, extended in 2.2.0.** The library window is milestone M4 of the workshop feedback (decision D-175); the device library of a project is decision D-240 (2.2.0, not released yet). The steps in the app are described from the program's code and its tests, and the two pictures are of the real window started without a screen; nobody has watched the steps on a real screen yet (GUI, not run). The command lines were run, and their output is real. The [worked example](#a-worked-example-on-the-command-line) is the end-to-end test of 2.2.0 (`tests/test_e2e_device_library.py`).
+- The library folder `team-library/` is in the project, and `device-libraries.json` names it (`new` copies both).
+- OBC1 is [marked as checked](#10-mark-a-device-as-checked) by Reviewer 1 against *ICD-OBC EXAMPLE Issue 2*, and saved back to the library with its check.
+- TTC1 has [a copy](#4-a-number-of-the-same-device), TTC1-R, on the redundant chain. The link of OBC1 to it is a `cross-strap`, waived with its reason.
+- PCDU1 comes from the subsystem file `subsystem-power.json`.
+- The library changed a pin function of TTC1 after it was added. So `libraries practice --devices` shows *library changed* for TTC1 and TTC1-R, and `update-device practice TTC1` shows the difference (add `--apply` to take it).
 
 ## Contents
 
@@ -30,172 +34,200 @@ This page shows how a team keeps its devices and subsystems in a **library**: a 
 
 ## When to use the library
 
-- You define a device once, down to each pin ([define a device](define-a-device.md)), and want to use it in the next project without typing it again.
-- A device changes after you used it (a pin gets a function, a spare pin is added), and every project that uses it should hear about it and take the change when it is ready.
-- A set of devices always comes together with the same connections (a computer and its reaction wheel, a power chain): you want to add the whole set in one step. That set is a **subsystem** ([concepts](../CONCEPTS.md)).
-- Several people work on several projects and want the same devices. The library is a **folder** that all of them point the program at.
-- A blank project holds no subsystem. They are in the library, and you add the ones you need.
+Use the library when many projects or people use the same devices ([define a device](define-a-device.md)), when a device can change after you use it, or when a set of devices always comes with the same connections. Such a set is a **subsystem** ([concepts](../CONCEPTS.md)); you add it in one step. A blank project has no subsystem.
 
 ## What a device library is
 
-A **device library** is a folder of **device files**, one device each, named after the device: `OBC1.device.json` holds the device `OBC1` with its connectors, every pin, and the parts and interface types they name. The folder may also hold the files of 2.1 (several devices in one file) and subsystem files; they are still read.
+A **device library** is a folder of **device files**, one device in each file. `OBC1.device.json` holds `OBC1` with its connectors, its pins, and the parts and interface types they name. The folder can also hold subsystem files and older files with many devices.
 
-A project **names** its device libraries in a small file at its root, `device-libraries.json`, with paths relative to the project folder (`../acme-devices`). The file is not part of the design: it is outside undo and the change journal, and a project without it opens and generates as before.
+A project **names** its device libraries in `device-libraries.json` at its root, with paths relative to the project folder (`../acme-devices`). This file is not part of the design: it is not in undo or in the change journal. A project without it opens and generates as usual.
 
-When you add a device from a library, the project keeps an **import record** of the file (`devices:OBC1.device.json` in `imports/records.json`): its SHA-256, the name of the library, the file and the Git commit. That record **links** the device, and its copies (`OBC1-R`, `OBC1-3`), to the library file. With it the program can tell the **state** of the device:
+When you add a device from a library, the project keeps an **import record** of the file in `imports/records.json` (for example `devices:OBC1.device.json`): its SHA-256, the library name, the file and the Git commit. The record **links** the device and its copies (`OBC1-R`, `OBC1-3`) to the library file. From the record the tool knows the **state** of the device:
 
-| State | What it means |
+| State | Meaning |
 |---|---|
-| *not in project* | The library has the device; the project does not. |
-| *up to date* | The device is as the library has it. |
+| *not in project* | The library has the device. The project does not. |
+| *up to date* | The device is the same as in the library. |
 | *library changed* | The library has a newer version. |
-| *changed here* | The project changed the device; the library did not. |
-| *same ID, not from the library* | The project has a device of that ID, but it was not added from the library (no record). |
-| *source not found* | The record names a file that no library of the project holds now. |
-| *in more than one library* | Two libraries of the project hold the ID; neither is used. |
+| *changed here* | The project changed the device. The library did not. |
+| *same ID, not from the library* | The project has a device with this ID, but not from the library (no record). |
+| *source not found* | No library of the project has the file of the record now. |
+| *in more than one library* | Two libraries of the project have the ID. The tool uses neither. |
 
-What the library owns and what the project owns:
-
-- **The library owns** the connectors with their pins (signal, fixed, function, contact size, termination, contact part, role, direction), and the device's kind, mass relevance and notes.
-- **The project owns** the name, subsystem, zone, side (chain) and place of the device, and on each pin its interface, its lock and an allocated signal. An update never changes them.
+| Owner | Fields |
+| --- | --- |
+| **The library** | The connectors and their pins (signal, fixed, function, contact size, termination, contact part, role, direction), the kind of the device, its mass relevance and its notes. |
+| **The project** | The name, subsystem, zone, side (chain) and place of the device; on each pin, its interface, its lock and an allocated signal. An update never changes them. |
 
 ## Before you start
 
-- A folder that your team can reach: a Git repository that everyone has cloned (best for a device library), or a shared drive. It may be empty. The program does not copy it, send it or ask a server for it: it only reads the files in it and, when you say so, writes into it. Keeping everybody's copy current is what Git or the drive does ([share the library](#share-the-library-a-drive-or-a-git-repository)).
-- To save, you need devices in a project. To add, you need a project that is open and not read-only.
+- You need a folder that your team can reach, which can be empty: a Git repository that all of the team cloned (best for a device library), or a shared drive ([share the library](#share-the-library-a-drive-or-a-git-repository)).
+- To add, you need an open project that is not read-only.
 
 ## 1. Choose the library folder
 
-Your **library folder** is a setting of the editor, for you on this computer. It is the place the library window saves to, and the library of a project that names none.
+Your **library folder** is a setting of the app, for you on this computer. The library window saves to it. It is also the library of a project that names no library.
 
-1. Choose **File > Library folder…** (or **Settings > Project > Choose…**) and pick the folder.
-2. Another person chooses their own path to the same folder, because a shared drive has another name on every computer. **Clear** on the Settings page stops using it.
+1. Select **File > Library folder…** (or **Settings > Project > Choose…**).
+2. Select the folder. Each person selects the folder on his or her own computer, because a shared drive can have a different name on each computer.
 
-The program looks for `.json` files in the folder and in the folders two levels below it (a folder whose name starts with a dot, such as `.git`, and a link are not looked into). A file is a library file if it says so in its `format` field: a **device file** (`harness-device-library`, [define a device](define-a-device.md#use-a-device-in-another-project)) or a **subsystem file** (`harness-subsystem-library`, [`FILE_FORMAT.md`](../FILE_FORMAT.md#subsystem-library-file-m4-not-part-of-a-project)). Every other `.json` file, such as a `package.json`, is left alone.
+To stop using it, click **Clear** on the Settings page.
+
+The tool looks for `.json` files in the folder and two levels below it (not in links or in folders such as `.git`). A file is a library file only when its `format` field says so:
+
+- `harness-device-library`: a **device file** ([define a device](define-a-device.md#use-a-device-in-another-project)).
+- `harness-subsystem-library`: a **subsystem file** ([`FILE_FORMAT.md`](../FILE_FORMAT.md#subsystem-library-file-m4-not-part-of-a-project)).
+
+The tool ignores each other `.json` file, such as `package.json`.
 
 ## 2. Save devices or a subsystem to the library
 
 1. Open the library window: **File > Library…** (Ctrl+Shift+O), or **Library…** on the Home page.
-2. In the project, select the devices to save, in the diagram or in the project tree (Ctrl+click for more).
-3. Press **Save selection to library…** in the window. It stays off until a library folder is chosen and a device is selected; the tooltip says which.
-4. Choose how to save:
-   - **Devices**: each device is saved with its connectors and pins, and is added on its own later. Each device goes into the file of the folder that holds it already, else into a file of its own, `<ID>.device.json`; a device with the same ID in that file that is different is never replaced without asking: you choose **Replace**, **Save as** a new ID or **Cancel**, and a part never gets a lower approval than the file has. The list shows the file of each entry. A device that is in two files of the folder is offered from neither, and two device files with the same name are refused; the message names the files.
-   - **A subsystem**: the devices **and the connections between them**, added together later. Give it a **Subsystem name** and, if you like, a **Description**. A connection with one end on a device that you did not select is left out (the window says how many). The file is `subsystem-<name>.json`.
-5. Press **Save**. The window reads the folder again and the new entry is in the list.
+2. In the project, select the devices to save, on the diagram or in the project tree (Ctrl+click for more).
+3. Click **Save selection to library…**. It stays off until you choose a library folder and select a device. The tooltip tells you which.
+4. Select how to save:
+   - **Devices:** each device is saved with its connectors and pins, to add one by one later. A device goes into the file of the folder that has it, else into a new file `<ID>.device.json`. The list shows the file of each entry.
+   - **A subsystem:** the devices **and the connections between them**, to add together later. Type a **Subsystem name** and, optionally, a **Description**. The file is `subsystem-<name>.json`. A connection with one end on a device that you did not select is left out; the window shows how many.
+5. Click **Save**. The new entry shows in the list.
+
+- If the file has a different device with the same ID, the tool asks: **Replace**, **Save as** a new ID, or **Cancel**. A part never gets a lower approval than the file has.
+- The tool never replaces a subsystem file. If the name is used, the window says *The library has a subsystem file … already. Choose another name, or delete that file if it is out of date.*
 
 ![The library window: your library folder, the line of the project's libraries, the search field, the list with two devices and a subsystem with the Status and the Library of each, the preview of the subsystem Wheel drive, and the buttons Review changes, Save selection to library and Add to project](../img/library-window.png)
 
 ![The window Save to library: the three selected devices, Save as a subsystem, the name and the description, and the file that will be written](../img/library-save-window.png)
 
-The program never replaces a subsystem file. If the name is taken, the window says so under the fields (*The library has a subsystem file … already. Choose another name, or delete that file if it is out of date.*) and **Save** stays off.
-
 ## 3. Add a device or a subsystem to a project
 
-1. Open the library window. Its window is not modal: you can keep working in the editor beside it. It lists the devices and subsystems of the **libraries of this project** (the line under the folder names each, with its path) and of **your library folder**; the **Library** column says where each entry comes from.
-2. Look for what you need: type in the search field (words from the name, the ID, the description or the library; every word must be found) and use the filter **Devices and subsystems / Devices / Subsystems**. Press **Refresh** (F5) if a colleague has just added to a library.
-3. Choose an entry. The right side shows a preview: the connectors and pins of a device (connector, pin, signal, function), or the devices and the connections of a subsystem.
-4. Press **Add to project** (or Enter in the list). One step is added to the project, and **Edit > Undo** takes all of it back.
+1. Open the library window. It lists the devices and subsystems of the **libraries of this project** and of **your library folder**. The column **Library** shows where each entry comes from.
+2. Find the entry with the search field (each word must be found) and the filter **Devices and subsystems / Devices / Subsystems**. Click **Refresh** (F5) to read the folders again.
+3. Select an entry and examine the preview.
+4. Click **Add to project** (or press Enter). This is one step. **Edit > Undo** removes all of it.
 
-What the program does when it adds:
+What the tool does when it adds:
 
-- **Nothing in the project is replaced.** In a subsystem, a device whose ID is taken gets the next free one: `OBC` becomes `OBC-2`, its connectors follow (`OBC-2-J01`), and the connections follow too. A note under the list names every renamed ID. For a single device whose ID is taken, the program asks what to do ([section 7](#7-add-a-device-from-a-device-library)).
-- **A subsystem is added whole.** Every device gets the subsystem name of the file as its **Subsystem**, the connections between the new connectors are added, and the devices stand side by side in one lane of the diagram. If one device or one connection of the subsystem cannot be added, nothing is added and the window says which one and why.
-- **Parts and interface types** that the project does not have are added with the status that the file says; the program does not decide it again. A part that the project has already is kept as the project has it, and a note says if the file's part differs.
-- **A project that is read-only** cannot be added to; the button is off and says so.
+- **It replaces nothing in the project.** In a subsystem, a device whose ID is used gets the next free ID (`OBC` becomes `OBC-2`, with `OBC-2-J01`), and a note names it. For a single device, the tool asks ([section 7](#7-add-a-device-from-a-device-library)).
+- **It adds a subsystem in full, or not at all.** The devices get the subsystem name of the file, its connections and one lane of the diagram. If one device or connection cannot be added, the tool adds nothing and tells you why.
+- **It adds the parts and interface types** that the project does not have, with the status of the file. A part that the project has stays as it is; a note tells you if the file is different.
 
-The Devices tab keeps its two buttons **Save to library…** and **Add from library…**; they work with one file ([define a device](define-a-device.md#use-a-device-in-another-project)). The library window is the place for whole folders.
+The Devices tab also has **Save to library…** and **Add from library…**. They work with one file ([define a device](define-a-device.md#use-a-device-in-another-project)). The library window works with whole folders.
 
 ## 4. A number of the same device
 
-Redundancy is easy to say: how many of this device does the design have? There is no need to choose a nominal chain and a redundant chain first.
+To make redundant devices, set how many of a device the design has. You do not have to select a nominal and a redundant chain first.
 
-- **When you add a device** (**Edit > Add device > Device…**, Ctrl+Shift+N): **Number of these devices**. With 1 you get the device. With 2 you get `STAR1` and `STAR1-R` (named *Star tracker (redundant)*, on the redundant chain). With 3 you also get `STAR1-3` (named *Star tracker (copy 3)*), and so on up to 10. It is one undo step.
-- **For a device that is in the project**: in the **Devices** tab, raise **Number of these devices** and press **Add copies**. The copies are made with the connectors of the device, and the links of the device are mirrored onto them where the device at the other end has a free connector of the right type; the links that could not be mirrored are named in the message, as with a redundant copy.
-- **From the library**: the same number beside **Add to project** (for a device; a subsystem is added once), or `add-device --count N` on the command line. Copies of a device that follows a library follow it too.
+| Where | What to do |
+| --- | --- |
+| A new device | **Edit > Add device > Device…** (Ctrl+Shift+N): set **Number of these devices**. 1 gives the device. 2 gives `STAR1` and `STAR1-R` (*Star tracker (redundant)*, on the redundant chain). 3 also gives `STAR1-3` (*Star tracker (copy 3)*), and so on to 10. This is one undo step. |
+| A device in the project | In the **Devices** tab, increase **Number of these devices** and click **Add copies**. The copies get the connectors of the device. The tool copies the links of the device where the device at the other end has a free connector of the correct type. The message names the links that it could not copy. |
+| From the library | Set the number next to **Add to project** (for a device; a subsystem is added one time), or use `add-device --count N`. Copies of a device that follows a library also follow it. |
 
-The second device is exactly what **Edit > Create redundant copy** has always made, so a project and its outputs are the same whichever way you did it (`PCDU1-R`, its connectors `PCDU1-R-J01`, links ending in `-R`). The older way stays: **Create redundant copy**, the **Chain** field of a device, and the fix of a link between the two chains ([redundancy and zones](redundancy-and-zones.md)).
+The second device is the same as **Edit > Create redundant copy** makes (`PCDU1-R`, `PCDU1-R-J01`, links that end in `-R`); see [redundancy and zones](redundancy-and-zones.md).
 
-The number is not stored anywhere; the program counts the devices that exist (`ID`, `ID-R`, `ID-3` ...). So:
-
-- The number only grows. To have fewer, delete a copy as you delete any device (it is refused while a harness of a release uses it, as always).
-- A copy has no number of its own: set the number on the device it was copied from (the field says so).
-- If you deleted `ID-3` and ask again for 3, `ID-3` is made again; a gap is filled first.
+The tool does not save the number. It counts the devices that exist (`ID`, `ID-R`, `ID-3` ...). So the number can only increase (to have fewer, delete a copy), a copy has no number of its own, and a gap is filled first.
 
 ## 5. Set up a device library as a Git repository
 
-A device library works best as a Git repository of its own: every change is a commit, the record of a project names the commit it took, and a colleague's change arrives with a pull.
+A Git repository is the best place for a device library. Each change is a commit, the record of a project names the commit, and a colleague's change comes with a pull.
 
-1. Make a folder, for example `acme-devices`, and give the library a name in a file `library.json` at its root. The name stays the same in every clone, whatever the folder is called there:
+1. Make a folder, for example `acme-devices`. Put a file `library.json` at its root with the name of the library. The name stays the same in each clone, whatever the name of the folder:
 
    ```json
    {"format": "harness-device-library-folder", "version": 1, "name": "ACME devices", "description": "The devices of the example team"}
    ```
 
-   Without `library.json`, the library's name is the folder's name.
-2. Add a `.gitignore` with the line `*.bak`. When the program replaces a device file, it keeps the old one as a `.bak` file next to it; that copy does not belong in the repository.
-3. Save the devices into it ([section 9](#9-save-a-device-to-a-device-library)), then commit: `git init`, `git add -A`, `git commit`. The program never commits and never starts Git; it reads the commit and the branch from the `.git` folder itself.
+   With no `library.json`, the library has the name of the folder.
+2. Add a `.gitignore` with the line `*.bak`. When the tool replaces a device file, it keeps the old file as a `.bak` file next to it.
+3. Save the devices into the folder ([section 9](#9-save-a-device-to-a-device-library)).
+4. Commit: `git init`, `git add -A`, `git commit`. The tool never commits and never starts Git. It reads the commit and the branch from the `.git` folder.
 
-The rules of the folder, in short (all of them: [`FILE_FORMAT.md`](../FILE_FORMAT.md#device-library-file-140-not-part-of-a-project)): one device per `NAME.device.json`, and `NAME` is the device's ID; a device in two files is offered from neither, and the message names both files; two device files of the same name in two subfolders are refused, because the record names the file. Files are looked for two levels deep.
+Rules of the folder ([`FILE_FORMAT.md`](../FILE_FORMAT.md#device-library-file-140-not-part-of-a-project)): one device in each `NAME.device.json`, where `NAME` is the ID. A device in two files is offered from neither. Two device files with the same name in two subfolders are refused. The message names the files.
 
 ## 6. Point a project to its device libraries
 
-The project names its libraries in `device-libraries.json`, with paths relative to the project folder and written with `/`. The program writes the file at once, outside undo, and says so. Commit it with the project.
+The project names its libraries in `device-libraries.json`, with paths relative to the project folder, written with `/`. The tool writes the file at once, outside undo, and tells you. Commit it with the project.
 
-- **In the editor:** **File > Device libraries of this project…** (or **Settings > Project**). Press **Add library…** and pick the folder, or choose a folder in the list and press **Remove**. **File > Save As…** copies the file and rewrites its paths for the new folder.
-- **On the command line:** `harness-design-studio libraries DIR --add ../acme-devices` (and `--remove`). `libraries DIR` lists the libraries with their names, their number of devices and their Git commit; `--devices` adds every device with its state.
+- **In the app:** **File > Device libraries of this project…** (or **Settings > Project**). Click **Add library…** and select the folder. To remove one, select it and click **Remove**. **File > Save As…** copies the file and changes its paths for the new folder.
+- **On the command line:** `harness-design-studio libraries DIR --add ../acme-devices` (or `--remove`). `libraries DIR` lists the libraries with their names, number of devices and Git commit. Add `--devices` to list each device with its state.
 
-**Which libraries a project uses**, in this order: on the command line, the folders of `--library FOLDER` (repeatable; for that run they replace the rest); the libraries of `device-libraries.json`; in the editor only, when the project names none, your library folder. The command line never reads your library folder.
+**Which libraries a project uses**, in this order:
+
+1. On the command line: the folders of `--library FOLDER` (you can give it more than one time). For that run, they replace the others.
+2. The libraries of `device-libraries.json`.
+3. In the app only, when the project names no library: your library folder. The command line never reads your library folder.
 
 ## 7. Add a device from a device library
 
-- **In the editor:** the library window (**Add to project**), **Edit > Add device > From library**, **Add here > From library** on the empty diagram, or Ctrl+K and type *Add from library*. In Quick mode the **Add device** window lists the library devices after the kinds.
+- **In the app:** the library window (**Add to project**), **Edit > Add device** (section *From library*), right-click empty ground on the diagram and **Add device here** (section *From library*), or Ctrl+K and type *Add from library*. In Quick mode, the window **Add device** lists the library devices after the kinds.
 - **On the command line:** `harness-design-studio add-device DIR NAME… [--count N] [--as ID] [--dry-run]`. NAME is the device ID, or a device name that only one device has.
 
-The device comes with its connectors, its pins, the parts and interface types the project lacks, a place on the diagram and the import record of its file, in one step that **Undo** takes back.
+The device comes with its connectors, its pins, the parts and interface types that the project does not have, a place on the diagram and the import record of its file. This is one step that **Undo** removes.
 
-**When the ID is taken,** nothing is changed until you choose:
+**If the ID is used**, the tool changes nothing until you select one of these:
 
-- **Add copies** of the project's device (`PCDU00-R`, `PCDU00-3` …; `--count`). Copies of a device that follows the library follow it too.
-- **Adopt:** link the project's device to the library and take the library's version (`update-device DIR ID --apply --adopt`). The editor offers it only when the device does not follow the library.
-- **Add the library's device under another ID** (`--as ID`). That copy does not follow the library and gets no record.
+- **Add copies** of the device of the project (`PCDU00-R`, `PCDU00-3` …; `--count`). Copies of a device that follows the library also follow it.
+- **Adopt:** link the device of the project to the library and take the version of the library (`update-device DIR ID --apply --adopt`). The app offers it only when the device does not follow the library.
+- **Add the library's device under another ID** (`--as ID`). This copy does not follow the library and gets no record.
 
 ## 8. Review and update a device
 
-When the library has a newer version of a device, the program shows the difference and **changes nothing until you ask**.
+When the library has a newer version of a device, the tool shows the difference. It **changes nothing until you tell it to**.
 
-**See the state.** The Inspector and the Devices tab show a line such as *From ACME devices, PCDU00.device.json, up to date*. The library window has a **Status** column, and its preview names the source: the library, the Git commit, the file and *not committed* when the file differs from the last commit. When you open a project, the program reads its libraries in the background; when a device has a newer version, a notice says so (*1 device has a newer version in the library: PCDU00.*). On the command line: `libraries DIR --devices`, and `explain DIR DEVICE` names the library file and the record.
+**See the state:**
 
-**See the difference.** **Review…** on the notice or on the device's line, or **Review changes…** in the library window, opens the review window; on the command line, `update-device DIR [NAME…]`. Both show one row per field (device, connector, pin, field, in this project, in the library, locked by) and what the change touches: interfaces, wires and links on pins that go, and the harnesses to generate again. The ICD a connector came from (document, issue, link) and the level of a pin are fields of the library too, so a new issue of a device's ICD shows as a change.
+- The Inspector and the Devices tab show a line such as *From ACME devices, PCDU00.device.json, up to date*. The library window has a column **Status**.
+- When you open a project and a device has a newer version, a notice tells you: *1 device has a newer version in the library: PCDU00.*
+- On the command line: `libraries DIR --devices`, and `explain DIR DEVICE`.
 
-**Take it or keep yours.**
+**See the difference:** click **Review…** on the notice or on the line of the device, or **Review changes…** in the library window. On the command line: `update-device DIR [NAME…]`. Each changed field is a row. The review also shows the interfaces, wires and links that the change affects, and the harnesses to generate again. The ICD of a connector and the level of a pin are library fields, so a new issue of an ICD shows as a change.
 
-- **Take the library's version** (`update-device DIR NAME --apply`, or `--all`). One step that **Undo** takes back, with the new record. The library-owned fields change; the project-owned fields stay (the name, subsystem, zone, chain, place, and the interfaces on the pins). Missing parts and interface types are added. It is all or nothing for a device and its copies: a change that a released harness locks, a pin that a link pairs, or a part of another category or pin count refuses the device, the message names the reason (and the harness: start a new version with `new-version`), and nothing of that device changes.
-- **Keep this project's.** Nothing is stored. The device keeps its state, so the line still says that it differs.
-- **Save this project's to the library…** writes the project's version into the library file ([section 9](#9-save-a-device-to-a-device-library)).
+**Take it or keep yours:**
 
-**In a build.** `update-device DIR --check` ends with exit code 1 while a device that follows a library differs from it, and `imports DIR --check` ends with 1 while a library file differs from its record. Generate, export, verify and the checks never read a library: a project generates the same with or without one.
+- **Take the library's version** (`update-device DIR NAME --apply`, or `--all`). This is one step that **Undo** removes, with a new record. The library fields change. The project fields stay (name, subsystem, zone, chain, place, the interfaces on the pins). The tool adds the missing parts and interface types. For a device and its copies, the update is all or nothing. The tool refuses the device, names the reason and changes nothing for:
+  - a change that a released harness locks (start a new version with `new-version`),
+  - a pin that a link pairs,
+  - a part of a different category or pin count.
+- **Keep this project's.** The tool saves nothing. The device stays *changed here* or *library changed*.
+- **Save this project's to the library…** writes the version of the project into the library file ([section 9](#9-save-a-device-to-a-device-library)).
+
+**In a build:**
+
+- `update-device DIR --check` ends with exit code 1 while a device that follows a library is different from it.
+- `imports DIR --check` ends with exit code 1 while a library file is different from its record.
+- Generate, export, verify and the checks never read a library. A project generates the same with or without it.
 
 ## 9. Save a device to a device library
 
-- **On the command line:** `harness-design-studio save-device DIR DEVICE [--library FOLDER] [--replace]`. Without `--library`, the device goes to the library of the project that holds it, else to the project's only library.
-- **In the editor:** *Save this project's to the library…* in the review window, or **Save selection to library…** in the library window (which writes into your library folder).
+- **On the command line:** `harness-design-studio save-device DIR DEVICE [--library FOLDER] [--replace]`. With no `--library`, the device goes to the library of the project that has it, else to the only library of the project.
+- **In the app:** *Save this project's to the library…* in the review window, or **Save selection to library…** in the library window (it writes into your library folder).
 
-The device goes into the file that holds it already, else into `<ID>.device.json` at the root of the library. A different device of the same ID is refused unless you say `--replace` (in the editor: **Replace**). The project then gets the record of the written file, so the device follows the library at once; the record says *not committed* until you commit. The message ends with *Commit the library to share it.*: the program never commits.
+The device goes into the file that has it, else into `<ID>.device.json` at the root of the library. The tool refuses a different device with the same ID unless you give `--replace` (in the app: **Replace**). The project then gets the record of the file, so the device follows the library at once. The record shows *not committed* until you commit. The message ends with *Commit the library to share it.* The tool never commits.
 
 ## 10. Mark a device as checked
 
-When you have checked a device against its ICD (since 5.0.0, format 5), record it: who, the day and the ICD with its version.
+When you checked a device against its ICD, record who checked it, the date and the ICD with its version.
 
-- **In the editor:** **Mark as checked…** in the Devices tab (or in the library window, for the project's device that follows the device you chose). Type your name; the day is today and the ICD is proposed when every connector of the device names the same document and issue. **Clear the check** takes it away. Each is one step that **Undo** takes back.
-- **On the command line:** `harness-design-studio device-checked DIR DEVICE --by "A. Example" [--icd "ICD-TTC Issue 3"] [--date 2026-11-23]`, and `device-checked DIR DEVICE --clear`. `--by` is required: the program takes no name from the computer. Without `--icd` the ICD the connectors name is used; when they name none, or several, the command asks you to name it with `--icd`.
+- **In the app:** click **Mark as checked…** in the Devices tab or the library window. Type your name. The date is today. The tool proposes the ICD when all connectors name the same document and issue. **Clear the check** removes the check. **Undo** removes each.
+- **On the command line:** `harness-design-studio device-checked DIR DEVICE --by "A. Example" [--icd "ICD-TTC Issue 3"] [--date 2026-11-23]`. To remove: `device-checked DIR DEVICE --clear`.
+  - `--by` is necessary. The tool takes no name from the computer.
+  - With no `--icd`, the tool uses the ICD that the connectors name. If they name none or more than one, the command tells you to give `--icd`.
 
-The check holds a fingerprint (a SHA-256) of what you checked: the kind of the device and its connectors and pins as the library holds them, not its notes or labels. When the device changes later, the check stays, the Devices tab says *changed since the check*, and `check` warns (*TTC1 was checked by A. Example on 2026-11-23 against ICD-TTC Issue 3; its connectors or pins changed since*); check it again, or see what changed in the journal and in **Review…**. A release does not lock the check, and anyone may mark a device.
+The check keeps a fingerprint (SHA-256) of what you checked: the kind of the device and its connectors and pins as the library has them (not its notes or labels). If the device changes later:
 
-**Share it through the library.** Save the device to its library ([section 9](#9-save-a-device-to-a-device-library); `--replace`, since the library's device then differs by its check): the library file holds the check, **Add** brings it with the device, and **Review** shows the field *checked* and takes the library's (also *not checked*). The library window has a column **Checked**. The Review page and the *Review* sheet of each harness list the devices it plugs into with their check once any device of the project is checked.
+- The check stays. The Devices tab shows *changed since the check*, and `check` gives a warning: *TTC1 was checked by A. Example on 2026-11-23 against ICD-TTC Issue 3; its connectors or pins changed since*.
+- Check the device again. The journal and **Review…** show what changed.
+
+A release does not lock the check.
+
+**Share the check through the library:**
+
+1. Save the device to its library with `--replace` ([section 9](#9-save-a-device-to-a-device-library)). The library file then holds the check.
+2. **Add** brings the check with the device. **Review** shows the field *checked* and takes the value of the library (also *not checked*).
+3. The library window has a column **Checked**. When a device of the project is checked, the Review page and the sheet *Review* of each harness list the devices that the harness connects to, with their check.
 
 ## A worked example on the command line
 
-The end-to-end test of 2.2.0 runs exactly these steps. A source project defines an on-board computer `OBC1` (connector J1 with RS-422 and a ground) and a star tracker `STR1` (RS-422), from two pinout tables, and saves both into the library `acme-devices`, which holds the `library.json` and `.gitignore` of [section 5](#5-set-up-a-device-library-as-a-git-repository):
+`tests/test_e2e_device_library.py` runs these steps. A source project defines an on-board computer `OBC1` (connector J1 with RS-422 and a ground) and a star tracker `STR1` (RS-422) from two pinout tables. It saves the two devices into the library `acme-devices`, which has the `library.json` and `.gitignore` of [section 5](#5-set-up-a-device-library-as-a-git-repository):
 
 ```
 harness-design-studio new source --template blank
@@ -216,7 +248,7 @@ Commit the library to share it.
 ...
 ```
 
-Commit the library (in `acme-devices`: `git init -b main`, `git add -A`, `git commit -m "OBC1 and STR1"`). A new project names it and adds both devices:
+Commit the library (in `acme-devices`: `git init -b main`, `git add -A`, `git commit -m "OBC1 and STR1"`). A new project names the library and adds the two devices:
 
 ```
 harness-design-studio new orbiter --template blank
@@ -242,9 +274,9 @@ Import record: devices:OBC1.device.json (SHA-256 c2796c07f477) written to import
 ...
 ```
 
-(The commit IDs depend on the author and the time of the commit, so yours differ.) Add an interface from `OBC1` to `STR1` in the editor (Guided mode; no command adds an interface), then `generate orbiter`, `export orbiter` and `verify orbiter --outputs` (*1 interfaces and 4 wires checked: 0 error(s)*).
+The commit IDs depend on the author and the time of the commit, so yours are different. Add an interface from `OBC1` to `STR1` in the app (Guided mode; no command adds an interface). Then run `generate orbiter`, `export orbiter` and `verify orbiter --outputs` (*1 interfaces and 4 wires checked: 0 error(s)*).
 
-A colleague now gives pin 1 of J1 the function *Telemetry out, positive*, adds a fixed pin 6 *SYNC*, and commits. The project hears about it, and nothing changes yet:
+A colleague now gives pin 1 of J1 the function *Telemetry out, positive*, adds a fixed pin 6 *SYNC*, and commits. The project sees the change, and nothing changes yet:
 
 ```
 harness-design-studio libraries orbiter --devices
@@ -267,7 +299,7 @@ OBC1: library changed. Library ACME devices, OBC1.device.json.
 1 device differs from the library. Nothing was changed; add --apply to take the library's version.
 ```
 
-`imports orbiter --check` and `update-device orbiter --check` end with exit code 1; `update-device` without `--check` ends with 0 and leaves every file of the project as it was. Take the change, then generate again:
+`imports orbiter --check` and `update-device orbiter --check` end with exit code 1. `update-device` with no `--check` ends with 0 and changes no file. Take the change, then generate again:
 
 ```
 harness-design-studio update-device orbiter OBC1 --apply
@@ -289,9 +321,9 @@ Every device that follows a library is up to date.
 1 interfaces and 4 wires checked: 0 error(s)
 ```
 
-Pin 1 keeps its interface IF-001: that field is the project's. A second `generate` changes no file, and two exports are byte-identical. The same steps in another folder give the same project files: no time and no absolute path is written (the change journal records when each change was made, as always).
+Pin 1 keeps its interface IF-001, because that field belongs to the project. A second `generate` changes no file. The same steps in another folder give the same project files.
 
-**After a release.** Once W001 is released (`release orbiter W001 …`), a library change of a pin that W001 uses is refused, and nothing of the device changes:
+**After a release.** When W001 is released (`release orbiter W001 …`), the tool refuses a library change of a pin that W001 uses, and changes nothing of the device:
 
 ```
 harness-design-studio update-device orbiter OBC1 --apply
@@ -308,7 +340,7 @@ The exit code is 1. Start a new version of W001 (`new-version`), then apply.
 
 ## Subsystems on the command line
 
-The planners of the library window are on the command line too ([`CLI.md`](../CLI.md)). With the practice project `wheel-link` (`harness-design-studio new wheel-link --template first-steps`):
+The command line can also save and add subsystems ([`CLI.md`](../CLI.md)). With the practice project `wheel-link` (`harness-design-studio new wheel-link --template first-steps`):
 
 ```
 mkdir library
@@ -321,7 +353,11 @@ Saved subsystem 'Wheel drive' (2 device(s), 5 connector(s), 0 connection(s)) to 
 Saved 1 device(s) (4 connector(s)) to library/devices.json.
 ```
 
-(The folder of the file must exist: the commands stop with *the folder library does not exist; make it first or choose another place* otherwise, so make it first. This project has no connection yet, because `first-steps` joins its devices with interfaces; a project with connections gives a number above 0.) A subsystem file that exists is not replaced unless you say `--replace`; `export-devices` adds to a device file, and needs `--replace` only to replace a device of the same ID that differs. In another project:
+- The folder of the file must exist. If not, the command stops with *the folder library does not exist; make it first or choose another place.*
+- The subsystem has 0 connections because `first-steps` joins its devices with interfaces.
+- The tool does not replace a subsystem file that exists unless you give `--replace`. `export-devices` adds to a device file. It needs `--replace` only to replace a different device with the same ID.
+
+In another project:
 
 ```
 harness-design-studio new second --template blank
@@ -335,53 +371,61 @@ Wheel drive: 2 device(s), 5 connector(s), 0 connection(s)
 A power unit and a reaction wheel
 PCDU1: Power unit 1
 RW1: Actuator (wheel) 1
+Read 2 device(s) of subsystem library from wheel-drive.json (sha256 44bf055efff5).
 PCDU1: OK as PCDU1 (3 connector(s), 33 pin(s))
 RW1: OK as RW1 (2 connector(s), 30 pin(s))
 0 connection(s) between the new devices.
 Dry run: nothing was changed.
+Read 2 device(s) of subsystem library from wheel-drive.json (sha256 44bf055efff5).
 PCDU1: OK as PCDU1 (3 connector(s), 33 pin(s))
 RW1: OK as RW1 (2 connector(s), 30 pin(s))
 0 connection(s) between the new devices.
 Added subsystem 'Wheel drive': 2 device(s), 0 connection(s).
+Import record: subsystem:wheel-drive.json written to imports/records.json.
 ```
 
-Run the last command again and the devices come in as `PCDU1-2` and `RW1-2`, with a `note:` line for each.
+If you run the last command again, the devices come in as `PCDU1-2` and `RW1-2`, with a `note:` line for each.
 
-`import-devices DIR FILE` still reads any device library file, as in 2.1 ([define a device](define-a-device.md#use-a-device-in-another-project)). It differs from `add-device`: it reads one file you name, not the project's libraries, and it gives a taken ID the next free one (`GYRO1-2`) without asking; such a copy does not follow the library. Use `add-device` for a device that should hear about changes.
+`import-devices DIR FILE` reads any device library file ([define a device](define-a-device.md#use-a-device-in-another-project)). It is different from `add-device`:
+
+- It reads the one file that you name, not the libraries of the project.
+- It gives a used ID the next free ID (`GYRO1-2`) and does not ask. This copy does not follow the library.
+
+Use `add-device` for a device that must follow the changes of the library.
 
 ## Share the library: a drive or a Git repository
 
-The library is files, so any way of sharing files shares it.
+The library is files, so each way to share files shares it.
 
-- **A Git repository** (best for a device library, [section 5](#5-set-up-a-device-library-as-a-git-repository)). The files are written sorted, with two-space indent and a final new line, so Git shows only what changed. A colleague saves to the library, commits and pushes; everybody else pulls, and presses **Refresh** in the library window, or runs `update-device`. The program never starts Git ([use Git and CI](use-git-and-ci.md)). A library inside the project folder (a Git submodule, for example) works too; its record then also holds the path of the file, relative to the project folder.
-- **A shared drive.** Everybody chooses the folder on the drive. Two people writing at the same moment can overwrite each other's file; the program does not lock the folder, so agree who saves, or save one device per file (the file names are different) and let a person who owns the library do the saving.
-- **If the drive is not connected** or the folder was moved, the window says so in words (*The folder … does not exist. Is the drive connected?*) and your project is not touched. A file that cannot be read is named under the folder line; the other files are still listed.
+- **A Git repository** (best for a device library, [section 5](#5-set-up-a-device-library-as-a-git-repository)). The tool writes sorted files, so Git shows only what changed. A colleague saves, commits and pushes. The others pull, then click **Refresh** in the library window or run `update-device` ([use Git and CI](use-git-and-ci.md)). A library in the project folder (for example a Git submodule) also works.
+- **A shared drive.** Each person selects the folder on the drive. The tool does not lock the folder, so two people who save at the same time can overwrite a file. Agree who saves, or save one device in each file and let the owner of the library do the saving.
+- **The drive is not connected or the folder moved.** The window says *The folder … does not exist. Is the drive connected?* Your project does not change. The window names a file that it cannot read, under the folder line, and lists the other files.
 
 ## Limits
 
-- **Only the device whose ID is the library's ID follows it** (owner question Q1 of the design). A device you renamed in the project (`PCDU1` from the library's `PCDU00`) is not linked: the program cannot tell that it came from the library. Its copies (`PCDU00-R`, `PCDU00-3`) do follow. A field that would link any device is left for a later format.
-- **No common base.** The program compares the project's device with the library's version of today; it does not keep the version you added. So when both the project and the library changed the same device, it cannot tell which side changed a field: the review shows both sides, and you choose. Nothing is applied without your request.
-- **A 2.1 tool can save `<ID>.json`** next to `<ID>.device.json`. 2.2 then finds the device in two files and offers it from neither; the message names both files. Update the whole team to 2.2, or delete the older file.
-- **A hand-edited `imports/records.json`** can break a link: the device then shows *same ID, not from the library*, never a wrong update. `update-device DIR ID --apply --adopt` links it again.
+- **Only a device with the same ID as in the library follows it.** If you renamed a device in the project (`PCDU1` from `PCDU00` of the library), it is not linked: the tool cannot know that it came from the library. Its copies (`PCDU00-R`, `PCDU00-3`) follow.
+- **No common base.** The tool compares the device of the project with the version of the library today. It does not keep the version that you added. When the project and the library both changed a device, the tool cannot tell which side changed a field. The review shows the two sides, and you select.
+- **A tool older than 2.2.0 can save `<ID>.json`** next to `<ID>.device.json`. This tool then finds the device in two files and offers it from neither; the message names the two files. Update the tool of all the team, or delete the older file.
+- **A hand-edited `imports/records.json`** can break a link. The device then shows *same ID, not from the library*, never a wrong update. `update-device DIR ID --apply --adopt` links it again.
 
 ## What the program never does
 
-- It never uses a network. The library is the folder you choose.
-- It never writes into the library folder unless you press **Save** or run `save-device`, it never replaces a subsystem file, and it never commits.
-- It never changes a device, a part or a connection that the project has when it adds from the library.
-- It never takes a newer version of a device without your request: a notice, a state and a diff, nothing more.
-- It never decides the approval of a part: the status in the file is added as it is, with a note, and an update never lowers or raises it.
-- It never adds a subsystem by halves: one problem and nothing is added.
+- It never uses a network, and never copies or sends the library folder.
+- It never writes into the library folder unless you click **Save** or run `save-device`. It never commits.
+- It never takes a newer version of a device by itself.
+- It never decides the approval of a part. It adds the status of the file, and an update does not change it.
 
 ## Common mistakes
 
-- **The list is empty and the folder is right.** The files must say what they are (`harness-device-library` or `harness-subsystem-library` in the `format` field) and be no deeper than two folders below the one you chose. Press **Refresh**.
-- **A file is listed as a problem.** The line under the folder says why (not valid JSON, a newer version, no devices, a device in two files). Open it in a text editor; a file that was half-copied from a drive is the usual cause.
-- **A subsystem comes without its connections.** A connection with an end on a device that was not selected is left out when saving; the Save window says how many. Select every device of the subsystem before you save.
-- **The devices came in with other IDs.** Their IDs were taken in the project: the devices of a subsystem get the next free ID, and for a single device you chose *Add the library's device under another ID*. Rename them in the Devices tab if you want, but a renamed device does not follow the library ([limits](#limits)).
-- **No notice and no line on the device.** The project names no library, or the device was not added from one (it has no record). Name the library in **Settings > Project**, then review the device and choose **Take the library's version** to adopt it.
-- **The command line does not see the library the editor sees.** The command line never reads your library folder. Name the library in `device-libraries.json`, or give `--library FOLDER`.
-- **`.bak` files show up in Git.** Add `*.bak` to the library's `.gitignore`.
-- **Add copies is off.** The number is not above the number of devices that exist, or the device is a copy, or the project is read-only.
+| Problem | Cause and correction |
+| --- | --- |
+| The list is empty, and the folder is correct. | The `format` field of the files must be `harness-device-library` or `harness-subsystem-library`. The files must be not more than two levels below the folder. Click **Refresh**. |
+| A file is listed as a problem. | The line under the folder tells why (not valid JSON, a newer version, no devices, a device in two files). Open it in a text editor. Usually the file was copied only partly from a drive. |
+| A subsystem has no connections. | When you saved, a connection with an end on a device that you did not select was left out (the Save window shows how many). Select each device of the subsystem before you save. |
+| The devices came in with other IDs. | The IDs were used in the project. The devices of a subsystem get the next free ID. For a single device, you selected *Add the library's device under another ID*. You can rename them in the Devices tab, but a renamed device does not follow the library ([limits](#limits)). |
+| No notice and no line on the device. | The project names no library, or the device does not come from one (no record). Name the library in **Settings > Project**, then review the device and select **Take the library's version** to adopt it. |
+| The command line does not see the library that the app sees. | The command line never reads your library folder. Name the library in `device-libraries.json`, or give `--library FOLDER`. |
+| `.bak` files show in Git. | Add `*.bak` to the `.gitignore` of the library. |
+| **Add copies** is off. | The number is not more than the number of devices that exist, the device is a copy, or the project is read-only. |
 
 Next: [define a device](define-a-device.md), [redundancy and zones](redundancy-and-zones.md), [connect two connectors](connect-two-connectors.md)
