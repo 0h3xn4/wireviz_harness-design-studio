@@ -199,7 +199,7 @@ def test_palette_finds_every_command(flat) -> None:
         "Reset layout",
         "Go to Diagram",
         "Go to Checks",
-        "Go to Releases",
+        "Go to Versions",
         "Import approved parts…",
         "Import segment lengths…",
         "Import KiCad netlist…",
@@ -517,7 +517,9 @@ def test_status_bar_shows_path_rules_generation_and_the_pending_link(flat, tmp_p
 def test_the_path_is_cut_in_the_middle_in_a_narrow_window(qtbot) -> None:
     label = ElidedLabel("/home/someone/projects/spacecraft/flatsat/harnesses")
     qtbot.addWidget(label)
-    label.resize(120, 20)
+    # narrow for this label's own font: a fixed 120 px held fewer letters when an earlier test in
+    # the same worker had made the application font larger ("/ho…ses")
+    label.resize(label.fontMetrics().horizontalAdvance("/home/so…/harnesses") + 4, 20)
     label.show()
     shown = label.shown_text()
     assert (
@@ -911,7 +913,8 @@ def test_cancelling_the_new_project_dialog_changes_nothing(qtbot, tmp_path) -> N
 
 def test_import_submenu_opens_the_wizard_for_each_kind(flat) -> None:
     texts = [a.text() for a in flat.menu_import.actions()]
-    assert texts[0] == strings.A_IMPORT and len(texts) == 6
+    assert texts[0] == strings.A_IMPORT and len(texts) == 7  # the as-built sheet too (5.1.0)
+    assert texts[-1] == strings.A_IMPORT_ASBUILT
     assert any("KiCad netlist" in t for t in texts)
     assert any("device pinout" in t for t in texts)
     seen: list[QDialog] = []

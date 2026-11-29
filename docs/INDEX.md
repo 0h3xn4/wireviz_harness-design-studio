@@ -103,6 +103,7 @@ These belong to [WireViz](https://github.com/wireviz/WireViz) and are kept as up
 
 | Page | What it is |
 | --- | --- |
+| [WireViz in this repository](WIREVIZ_IN_THIS_REPOSITORY.md) | How this repository relates to WireViz: what it adds, related tools, and the known problems of the bundled WireViz code |
 | [Original README](README.md) | WireViz's README, unchanged (an identical copy is [`upstream/README.upstream.md`](upstream/README.upstream.md); the text is also embedded in the [repository README](../README.md#original-wireviz-readme)) |
 | [Syntax](syntax.md) | The WireViz input file syntax |
 | [Advanced image usage](advanced_image_usage.md) | Images in connectors and cables |
