@@ -305,4 +305,4 @@ Or **Upgrade** in the editor's question (*This project is in format 4. Upgrade? 
 - **Git branches.** Upgrade on the main branch first, then bring the other branches up to date before they merge. The files of a format 4 branch are valid in format 5 (no key was renamed), so a merge needs no rewrite.
 - **Go back** with Git to the commit before the upgrade. Without Git, copy the files of `.migration-backup-v4/` back into the project folder. The project is then in format 4, and 4.x can edit it; the data of format 5 entered after the upgrade is lost with it.
 
-Next: [Use Git and CI](use-git-and-ci.md), [Override a value and keep a history](override-and-keep-a-history.md) (the change journal), [`TROUBLESHOOTING.md`](../TROUBLESHOOTING.md#this-project-is-in-format-1-older-than-this-tool-writes-format-2-so-nothing-was-saved)
+Next: [Use Git and CI](use-git-and-ci.md), [Override a value and keep a history](override-and-keep-a-history.md) (the change journal), [`TROUBLESHOOTING.md`](../TROUBLESHOOTING.md#this-project-is-in-format-n-older-than-this-tool-writes-format-5-so-nothing-was-saved)
