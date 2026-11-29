@@ -517,7 +517,9 @@ def test_status_bar_shows_path_rules_generation_and_the_pending_link(flat, tmp_p
 def test_the_path_is_cut_in_the_middle_in_a_narrow_window(qtbot) -> None:
     label = ElidedLabel("/home/someone/projects/spacecraft/flatsat/harnesses")
     qtbot.addWidget(label)
-    label.resize(120, 20)
+    # narrow for this label's own font: a fixed 120 px held fewer letters when an earlier test in
+    # the same worker had made the application font larger ("/ho…ses")
+    label.resize(label.fontMetrics().horizontalAdvance("/home/so…/harnesses") + 4, 20)
     label.show()
     shown = label.shown_text()
     assert (
