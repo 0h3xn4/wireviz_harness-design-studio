@@ -327,6 +327,7 @@ def _restamp(path: Path, rep: Report) -> int:
         build_outputs,
         drawings_exported,
         harness_plan_exported,
+        icd_exported,
         write_outputs,
     )
     from harness_design_studio.core.outputs.verify import verify_outputs
@@ -340,6 +341,7 @@ def _restamp(path: Path, rep: Report) -> int:
             project,
             drawings=drawings_exported(folder),
             harness_plan=harness_plan_exported(folder),
+            icd_pdf=icd_exported(folder),
         )
         if not verify_outputs(project, built.files).ok:
             print(

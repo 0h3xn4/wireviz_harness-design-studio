@@ -19,7 +19,7 @@ from harness_design_studio.core.model import Harness, Project
 from harness_design_studio.core.vcs.hashing import content_hash
 from harness_design_studio.core.vcs.report import changelog_rows, version_report
 
-from . import buildsheet, connections, drawing, exports, system, tables
+from . import buildsheet, connections, drawing, exports, icd, system, tables
 from .canvas import SHEETS, Sheet, to_pdf, to_svg
 from .errors import OutputsError
 from .harness_plan import FILE_SUFFIX as PLAN_SUFFIX
@@ -134,6 +134,7 @@ def build_outputs(
     harness_ids: list[str] | None = None,
     cancel: Callable[[], bool] | None = None,
     progress: Callable[[float, str], None] | None = None,
+    icd_pdf: bool = False,
 ) -> OutputSet:
     """Every output file of the project (or of `harness_ids`). `drawings=False` leaves out the PDF
     and SVG drawings of the harnesses (decision D-169: the build workbook is the main output and
@@ -141,7 +142,8 @@ def build_outputs(
     `harness_plan=True` adds the harness plan of each harness, `harnesses/<ID>/<ID>_plan.ods`
     (D-242, design of 3.0.0 section 10); it is off by default, so a set without it is the set of
     2.x. The library default is every other file; the command line and the editor pass the user's
-    choice."""
+    choice. `icd_pdf=True` adds the interface control document, `system/icd.pdf` (5.3.0); it is
+    off by default, so the default set and its hashes are as before."""
     tables.clear_cache()
     stamp = stamp_of(project)
     result = OutputSet(stamp)
@@ -236,6 +238,10 @@ def build_outputs(
     )  # fmt: skip
     _sheet_files(system.block_diagram(project, stamp), "system/block_diagram", stamp, out)
     _sheet_files(system.harness_overview(project, stamp), "system/harness_overview", stamp, out)
+    if icd_pdf:
+        if progress is not None:
+            progress(0.96, "Interface control document")
+        out[icd.ICD_PDF] = icd.icd_pdf(project, stamp)
     return result
 
 
@@ -341,6 +347,13 @@ def drawings_exported(folder: Path | str) -> bool:
     return bool(old) and any(
         rel.startswith("harnesses/") and "/drawing_" in rel for rel in (old.files if old else {})
     )
+
+
+def icd_exported(folder: Path | str) -> bool:
+    """True when the previous export in `folder` included the interface control document
+    (`system/icd.pdf`), so that writing the outputs again keeps the same set."""
+    old = _read_manifest(Path(folder))
+    return bool(old) and icd.ICD_PDF in (old.files if old else {})
 
 
 def harness_plan_exported(folder: Path | str) -> bool:
@@ -453,6 +466,7 @@ __all__ = [
     "drawings_exported",
     "harness_plan_exported",
     "harness_plans_in",
+    "icd_exported",
     "is_plan_path",
     "outputs_status",
     "write_outputs",

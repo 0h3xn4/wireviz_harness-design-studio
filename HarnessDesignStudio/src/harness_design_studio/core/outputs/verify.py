@@ -68,6 +68,7 @@ from harness_design_studio.core.verify import VerifyReport, link_issues
 
 from .export_units import missing_units
 from .stamp import parse_csv
+from .verify_icd import check_icd
 from .verify_labels import (
     _OPEN_END,
     _connector_label_text,
@@ -269,6 +270,8 @@ def verify_outputs(project: Project, files: dict[str, bytes]) -> VerifyReport:
     for h in sorted(project.harnesses.values(), key=lambda x: x.id):
         _guard(r, f"harnesses/{h.id}", lambda h=h: _harness(r, project, h, files, found))  # type: ignore[misc]
     _guard(r, "system", lambda: _system(r, project, files, found))
+    # the interface control document (5.3.0): written only with `export --icd`
+    _guard(r, "system/icd.pdf", lambda: check_icd(project, files, r.error))
     # the harness plans (3.0.0, D-242): each plan the manifest lists, worked out on its own
     verify_plans(r, project, files, lambda what, fn: _guard(r, what, fn))
     # a harness made from a link must still carry the link's pairs: outputs of a harness that

@@ -95,6 +95,7 @@ from harness_design_studio.core.records import (
     ExportResult,
     FindingRecord,
     GenerateResult,
+    IcdResult,
     IssueRecord,
     JournalRecord,
     JournalReport,
@@ -140,6 +141,7 @@ __all__ = [
     "FindingRecord",
     "GenerateResult",
     "HarnessError",
+    "IcdResult",
     "IssueRecord",
     "JournalRecord",
     "JournalReport",
@@ -207,6 +209,7 @@ __all__ = [
     "waive",
     "write_asbuilt_sheet",
     "write_derivations",
+    "write_icd",
 ]
 
 API_VERSION = 1
@@ -440,11 +443,13 @@ def export(
     run_record: bool = False,
     operator: str | None = None,
     harness_plan: bool = False,
+    icd: bool = False,
 ) -> ExportResult:
     """The command `export`: build every output file of the project, check them independently and
     write them to `out` (default: the `outputs` folder of the project). The PDF and SVG drawings of
     the harnesses are written only with `drawings=True`, the harness plans
-    (`harnesses/<ID>/<ID>_plan.ods`) only with `harness_plan=True`. Takes the project lock.
+    (`harnesses/<ID>/<ID>_plan.ods`) only with `harness_plan=True`, the interface control
+    document (`system/icd.pdf`) only with `icd=True`. Takes the project lock.
     Nothing is written (`written` is false, `blocked` says why) when there is nothing to export
     or the independent check of the outputs fails. With `run_record=True` a written export also
     gets `run_record.json` next to its manifest (time, operator, tool version, model hash): it is
@@ -464,7 +469,7 @@ def export(
         _writable(project)
         if not project.harnesses and not project.links:  # connections alone are enough
             return records.export_refused("nothing_to_export")
-        built = build_outputs(project, drawings=drawings, harness_plan=harness_plan)
+        built = build_outputs(project, drawings=drawings, harness_plan=harness_plan, icd_pdf=icd)
         report = verify_outputs(project, built.files)
         if not report.ok:
             return records.export_refused("outputs_failed_check", built.stamp.short, report.issues)
@@ -513,6 +518,34 @@ def export_data(
     if run_record:
         named = record.write_for(project, folder, operator=operator).name
     return DataFiles(tuple(sorted(files)), model_hash(project)[:12], named)
+
+
+def write_icd(
+    source: ProjectSource,
+    out: PathLike,
+    *,
+    number: str = "",
+    issue: str = "",
+    date: str = "",
+    status: str = "",
+) -> IcdResult:
+    """The command `icd`: write the interface control document of the project as a PDF to the
+    file `out`. `number`, `issue`, `date` (YYYY-MM-DD) and `status` give what the design model does
+    not hold; an empty one is TBD in the document and an open item. The same design and options
+    give the same bytes. Changes no project."""
+    from harness_design_studio.core.outputs.icd import IcdOptions, icd_document
+    from harness_design_studio.core.outputs.stamp import stamp_of
+
+    project = _project(source)
+    stamp = stamp_of(project)
+    doc, items = icd_document(project, stamp, IcdOptions(number, issue, date, status))
+    data = doc.build()
+    target = Path(out)
+    try:
+        target.write_bytes(data)
+    except OSError as exc:
+        raise SaveError(f"The ICD could not be written ({exc.strerror}).") from exc
+    return IcdResult(target.name, doc.page_count, stamp.short, len(items))
 
 
 # ---- explaining --------------------------------------------------------------------------------
