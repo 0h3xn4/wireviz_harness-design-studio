@@ -416,7 +416,7 @@
  "format_version": 2,
  "generator": {
   "name": "harness-design-studio",
-  "version": "5.1.1"
+  "version": "5.1.2"
  },
  "harnesses": [
   {
@@ -1285,7 +1285,7 @@
    "voltage_v": null
   }
  ],
- "model_hash": "9dd2ea94fa176bd6f75c0c1f2d6219ed8cb779c6f501be3ed4c33d874c23930a",
+ "model_hash": "1632505371fd5dbd94a06121ffcc830d92a037bc6442f42d0bf00fe9ecb078d3",
  "parts": [
   {
    "approval": "pending",
