@@ -116,7 +116,7 @@ If the export after the release fails (for example, the disk is full), the relea
 
 ## Optional: three different people
 
-By default, one name can submit, check and release a harness, and the tool accepts each date that is not before the last entry of the harness. To use the four-eyes principle, set this on the command line (the app has no switch; its Release window shows a note while it is on):
+By default, one name can submit, check and release a harness, and the tool accepts each date that is not before the last entry of the harness. To use the four-eyes principle, switch on *Different people in a release* on **Settings > All settings** (since 5.2.0), or set it on the command line (the Release window shows a note while it is on):
 
 ```
 harness-design-studio config wheel-link --distinct-roles on
@@ -136,7 +136,7 @@ Then, in that project:
 
 ## Optional: as-built records before a release
 
-By default, a release does not read the as-built records. To release only after the build is recorded, set `release_requires_asbuilt` in `config/naming.json` ([the setting](../CONFIG.md#release-needs-as-built-records-optional)). The app has no switch for it. On the command line:
+By default, a release does not read the as-built records. To release only after the build is recorded, set `release_requires_asbuilt` in `config/naming.json` ([the setting](../CONFIG.md#release-needs-as-built-records-optional)). In the app, it has a row on **Settings > All settings** (since 5.2.0). On the command line:
 
 ```
 harness-design-studio settings DIR --set naming.release_requires_asbuilt=true

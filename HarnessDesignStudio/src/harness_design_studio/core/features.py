@@ -17,7 +17,8 @@ An entry in the app is one of these:
   (the Engineering values window, the import wizard, the Export window);
 - `string:NAME`: a text of `gui.strings` that the code of the app uses, for an entry that only
   exists in a state (a context menu, a button of a card, a tab of a selected harness);
-- `setting:FILE.KEY`: a row of the page *Settings > All settings* (5.2.0, pull request 3).
+- `setting:FILE.KEY`: a row of the page *Settings > All settings* (5.2.0, pull request 3), the
+  widget `setting-FILE-KEY`.
 
 While the later pull requests of 5.2.0 are open, each gap is a reason made by `later`, which names
 the pull request that closes it. That pull request deletes the reason and names the entry or the
@@ -263,15 +264,16 @@ FEATURES: tuple[Feature, ...] = (
         ("see-what-the-tool-assumes.md",),
         ("lengths-to-the-face",),
         "`lengths-to-the-face` (the length model `path_loops_allowance_twist`)",
-        editor=("act-assumptions", "string:WHY_EXPLAIN_SHOW"),
-        app="*Show the calculation* on the Why tab of the Inspector.",
-        commands=("settings", "settings --set", "explain"),
-        api=("get_settings", "explain"),
-        no_editor=later(
-            3,
-            "42 settings have no field yet, for example the selectable models "
-            "(*Settings > All settings*).",
+        editor=(
+            "act-assumptions",
+            "string:WHY_EXPLAIN_SHOW",
+            "widget:settings-all",
+            "setting:model.length_model",
         ),
+        app="*Settings > All settings*: a row for every setting. *Show the calculation* on the Why "
+        "tab of the Inspector.",
+        commands=("settings", "settings --set", "settings --unset", "explain"),
+        api=("get_settings", "set_config", "explain"),
     ),
     Feature(
         "explain-all",
@@ -562,10 +564,15 @@ FEATURES: tuple[Feature, ...] = (
         ("build-data-and-as-built", "released-harness"),
         "`build-data-and-as-built` (the label format, the title block), `released-harness` (the "
         "author, checker and approver)",
-        editor=("widget:settings-label-format",),
-        app="*Settings > Project*: *Label format*.",
+        editor=(
+            "widget:settings-label-format",
+            "setting:naming.harness",
+            "setting:naming.wire",
+            "setting:titleblock.fields",
+        ),
+        app="*Settings > Project*: *Label format*. *Settings > All settings*: the name patterns "
+        "and the title block.",
         commands=("settings --set",),
-        no_editor=later(3, "The name patterns and the title block have no field yet."),
     ),
     Feature(
         "release",
@@ -582,7 +589,11 @@ FEATURES: tuple[Feature, ...] = (
             "config --review-checklist",
             "config --distinct-roles",
         ),
-        no_editor=later(4, "*Different people in a release* has no field yet."),
+        no_editor=later(
+            4,
+            "*Different people in a release* has only its row on *Settings > All settings* yet, "
+            "not the group *Release rules*.",
+        ),
     ),
     Feature(
         "versions",
@@ -731,7 +742,11 @@ FEATURES: tuple[Feature, ...] = (
         editor=("act-release",),
         app="The Release window asks for a reason when the as-built records are not complete.",
         commands=("settings --set", "release --accept-asbuilt"),
-        no_editor=later(4, "The gate and the two tolerances have no field yet."),
+        no_editor=later(
+            4,
+            "The gate and the two tolerances have only their rows on *Settings > All settings* "
+            "yet, not the group *Release rules*.",
+        ),
     ),
     Feature(
         "signal-words",
@@ -741,10 +756,12 @@ FEATURES: tuple[Feature, ...] = (
         (),
         "every example",
         commands=("config --counterparts", "settings --set"),
-        no_editor=(
-            later(4, "The words of the two ends of a line have no field yet.")
-            + " "
-            + later(3, "The words of a pair have no field yet.")
+        editor=("setting:naming.pair_suffixes", "setting:naming.signal_counterparts"),
+        app="*Settings > All settings*: both rows.",
+        no_editor=later(
+            4,
+            "The words of the two ends of a line have only their row on *Settings > All "
+            "settings* yet, not the group *Release rules*.",
         ),
     ),
     Feature(
@@ -883,12 +900,10 @@ SETTING_FIELDS: dict[str, str] = {
     "generation.wire_colour_by_signal": "act-wire-colours",
 }
 
-# Settings with no field in the app yet. The page *Settings > All settings* (pull request 3)
-# gives each a row; pull request 4 gives five of them a field in Settings > Project.
-NO_FIELD_YET_REASON = later(
-    3, "This setting has no field in the app yet (*Settings > All settings*)."
-)
-NO_FIELD_YET: tuple[str, ...] = (
+# Settings whose one field is their row on *Settings > All settings* (pull request 3; every
+# setting has a row there, `setting-FILE-KEY`, and these are edited in it). Pull request 4 gives
+# five of them a field in Settings > Project as well.
+ROW_ONLY: tuple[str, ...] = (
     "model.bundle_basis",
     "model.length_model",
     "model.cut_allowance_m",
@@ -965,7 +980,7 @@ def reasons() -> list[str]:
     """Every reason of the registry, in its order (for the checks of their form)."""
     out = [r for f in FEATURES for r in (f.no_editor, f.no_command) if r]
     out += [reason for reason, _ in WINDOW_ACTIONS.values()]
-    out += [*NOT_FEATURES.values(), NO_FIELD_YET_REASON]
+    out += [*NOT_FEATURES.values()]
     return out
 
 
@@ -976,6 +991,4 @@ def open_gaps() -> dict[int, list[str]]:
     for f in FEATURES:
         for pr in f.gaps:
             out.setdefault(pr, []).append(f.id)
-    for pr in planned_in(NO_FIELD_YET_REASON) if NO_FIELD_YET else ():
-        out.setdefault(pr, []).append("settings without a field")
     return dict(sorted(out.items()))

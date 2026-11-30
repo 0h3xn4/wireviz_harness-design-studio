@@ -29,7 +29,7 @@ This page shows how to find out what the tool takes for granted when it makes a 
 harness-design-studio settings wheel-link
 ```
 
-The output has three parts: every setting with its value, then the assumptions built into the tool, then the fixed definitions. In the editor, **Help > Assumptions…** opens the same text in a window (read-only, selectable, with a **Close** button). Its first line says how to change a setting (since 5.1.0): with a field of the editor where the setting has one (**Settings > Project**, **Edit > Wire colours…**, **Design > Engineering values…**), else on the command line with `harness-design-studio settings DIR --set FILE.KEY=VALUE` ([section 3](#3-change-a-setting) below).
+The output has three parts: every setting with its value, then the assumptions built into the tool, then the fixed definitions. In the editor, **Help > Assumptions…** opens the same text in a window (read-only, selectable, with a **Close** button). Its first line says how to change a setting. Its button **Change settings…** opens **Settings > All settings** (since 5.2.0), where every setting has a field ([section 3](#3-change-a-setting) below).
 
 ## 2. Read a line
 
@@ -45,6 +45,18 @@ The output has three parts: every setting with its value, then the assumptions b
 - **A wire gauge is shown with its cross-section.** Wherever the screen or an explanation names a gauge, the cross-section follows it: `24 AWG (0.205 mm²)` (three significant digits: `40 AWG (0.00501 mm²)`, `16 AWG (1.31 mm²)`), and in the table of ampacities `AWG 24 (0.205 mm²): 2.0`. The cross-section is that of a solid round conductor of the AWG diameter (the definition `D-AWG`), the one the voltage drop uses. It is for reading: the files the tool writes (the drawings, the lists, the workbook, the design rule report) keep the plain gauge, and the values you type and the files you edit are the plain number.
 
 ## 3. Change a setting
+
+**In the editor (since 5.2.0).** Open **Settings > All settings**. The page has one row for every setting, under a heading for each file (`config/naming.json`, `config/model.json`, …). The settings of the harness plans are at the end.
+
+- **A row** shows the name and unit, a field for the value, where the value comes from (*Set by the project*, *The tool's own default* or *Not set*), and the range under it. Hold the pointer on the name to see what the setting does and what uses it.
+- **Change a value.** Type it, then press **Enter** or leave the field. A choice and a yes-or-no setting have a list. The first item of the list is the tool's default. Each change is one step: **Edit > Undo** takes it back.
+- **A value that is refused** stays in the field, with the reason under it. Nothing is changed. Correct the value, or press **Reset**.
+- **Reset** takes the value out of the file. The tool's own default applies again.
+- **A setting with a place of its own** shows its value and a link, for example **Change in Engineering values…**, **Change in Settings > Project** or **Change in Wire colours…**. The link opens that place at the value. These settings are changed only there.
+- **A value that a release froze** has its field off. The line under it gives the reason.
+- **Find a setting**: type a part of its name or of its key in the field at the top (`pair`, `naming.wire`).
+
+**On the command line:**
 
 ```
 harness-design-studio settings wheel-link --set model.service_loops_per_wire=0
@@ -77,7 +89,7 @@ and every config file of the project gets a top-level key `_about` with, for eac
 
 ## Choose how a number is made
 
-Some numbers can be made in more than one way. `model.json` holds the choice (the bundle basis, the length model, the voltage drop model, the mass model, the pin order, the pin fit strategy, the choice of a connector, the label format, what blocks *Ready to build*, and the spare contacts and the allowance on the wire in the bill of materials, which are 0 until you set them), and the default is what the tool always did. Change it with `--set` as above, for example `settings wheel-link --set model.mass_model='"full_bom"'`. Every choice, its equation and its default are on the page [selectable models](../models/selectable-models.md); `explain` names the model in force.
+Some numbers can be made in more than one way. `model.json` holds the choice (the bundle basis, the length model, the voltage drop model, the mass model, the pin order, the pin fit strategy, the choice of a connector, the label format, what blocks *Ready to build*, and the spare contacts and the allowance on the wire in the bill of materials, which are 0 until you set them), and the default is what the tool always did. Change it on **Settings > All settings** or with `--set` as above, for example `settings wheel-link --set model.mass_model='"full_bom"'`. Every choice, its equation and its default are on the page [selectable models](../models/selectable-models.md); `explain` names the model in force.
 
 The choices added in 1.15.0, all in `config/model.json` and all as the tool always did until you set them:
 
@@ -89,7 +101,7 @@ The choices added in 1.15.0, all in `config/model.json` and all as the tool alwa
 | `model.bom_contact_spare_fraction` | 0 | spare contacts the bill of materials adds (a fraction of the contacts used, from 0 to 1) |
 | `model.bom_wire_allowance_fraction` | 0 | an allowance on the metres of every wire part in the bill of materials (from 0 to 1) |
 
-The editor shows them in **Help > Assumptions…** (read-only) and has no switch for them: change one with `settings DIR --set` as above, then **Generate** again. The tolerances of the as-built lengths (`asbuilt_cut_tolerance_mm`, `asbuilt_strip_tolerance_mm`, in `config/generation.json`) and the release gate (`release_requires_asbuilt`, in `config/naming.json`) are listed there too; see [record what was built](record-what-was-built.md).
+The editor shows them in **Help > Assumptions…** (read-only). Change one on **Settings > All settings** or with `settings DIR --set` as above, then **Generate** again. The tolerances of the as-built lengths (`asbuilt_cut_tolerance_mm`, `asbuilt_strip_tolerance_mm`, in `config/generation.json`) and the release gate (`release_requires_asbuilt`, in `config/naming.json`) are listed there too; see [record what was built](record-what-was-built.md).
 
 ## What the electrical checks assume
 

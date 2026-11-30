@@ -38,6 +38,7 @@ from PySide6.QtWidgets import (
 from harness_design_studio import __version__
 from harness_design_studio.core import label_format
 from harness_design_studio.gui import licences, strings
+from harness_design_studio.gui.all_settings import AllSettingsSection, SettingState
 from harness_design_studio.gui.empty_state import attach_empty_state
 from harness_design_studio.gui.plan_pages import DocumentSection, HarnessPlanSection
 from harness_design_studio.gui.tables import Column, DictTableModel, TableView
@@ -59,6 +60,7 @@ SECTIONS = (
     ("appearance", strings.SETTINGS_SECTION_APPEARANCE),
     ("editing", strings.SETTINGS_SECTION_EDITING),
     ("project", strings.SETTINGS_SECTION_PROJECT),
+    ("all", strings.SETTINGS_SECTION_ALL),  # every setting from the registry (5.2.0, design 4.3)
     ("document", strings.SETTINGS_SECTION_DOCUMENT),  # the Cover of the harness plans (3.0.0)
     ("harness_plan", strings.SETTINGS_SECTION_HARNESS_PLAN),  # config/harness_plan.json (3.0.0)
     ("shortcuts", strings.SETTINGS_SECTION_SHORTCUTS),
@@ -147,6 +149,8 @@ class SettingsPage(QWidget):
         set_document_fields: Callable[[dict[str, str]], bool] = lambda _f: False,
         set_document_contact: Callable[[list[tuple[str, str]]], bool] = lambda _c: False,
         set_plan: Callable[..., bool] = lambda **_c: False,
+        set_setting: Callable[[str, str, object], str | None] = lambda _f, _k, _v: None,
+        open_setting_place: Callable[[str, str, str], None] = lambda _p, _f, _k: None,
         use_example_code: Callable[[], bool] = lambda: False,
         ask_text: Callable[[str, str, str], str | None] = lambda _t, _l, _x: None,
         clipboard: Callable[[], str] = lambda: "",
@@ -508,6 +512,14 @@ class SettingsPage(QWidget):
         self.show_project_libraries([], "", strings.SETTINGS_PROJECT_LIBRARIES_NO_FOLDER)
         col.addStretch(1)
 
+        # ---- every setting of the registry (5.2.0, pull request 3; design section 4.3)
+        page, col = self._add("all")
+        self.all_settings = AllSettingsSection(
+            theme, set_value=set_setting, open_place=open_setting_place
+        )
+        col.addWidget(self.all_settings)
+        col.addStretch(1)
+
         # ---- the harness plans (3.0.0, D-242, design section 10): their Cover and their settings
         page, col = self._add("document")
         self.document = DocumentSection(
@@ -629,6 +641,17 @@ class SettingsPage(QWidget):
 
     def show_section(self, key: str) -> None:
         self.sections.setCurrentRow(self._keys.index(key))
+
+    def show_all_settings(self, states: list[SettingState]) -> None:
+        """Show the values in force on *All settings* (the window calls it as the project changes)."""
+        self.all_settings.show_states(states)
+
+    def show_setting(self, setting_id: str) -> None:
+        """Open *All settings* at the row of one setting."""
+        self.show_section("all")
+        row = self.all_settings.focus_setting(setting_id)
+        if row is not None:
+            self.pages["all"].ensureWidgetVisible(row)
 
     def current_section(self) -> str:
         return self._keys[self.stack.currentIndex()]

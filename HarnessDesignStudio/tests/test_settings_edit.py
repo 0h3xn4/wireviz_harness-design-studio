@@ -402,3 +402,22 @@ def test_settings_lists_the_harness_plans_in_a_section_and_under_the_key_plan(
     assert [r["id"] for r in doc["plan"]] == [s.id for s in settings.PLAN_SETTINGS]
     assert doc["plan"][0]["value"] == "pin_code" and doc["plan"][0]["origin"] == "project"
     assert not any(r["id"].startswith("harness_plan.") for r in doc["settings"])
+
+
+def test_the_text_of_a_row_reads_back_to_the_same_value(tmp_path: Path) -> None:
+    """*Settings > All settings* (pull request 3) shows `settings.edit_text` of the stored value; the
+    planner reads that text back to the same value, so leaving a field unchanged changes nothing.
+    The settings whose row edits them are those with no other place (`features.ROW_ONLY`)."""
+    from harness_design_studio.core import features
+
+    p = fresh(tmp_path)
+    for s in settings.SETTINGS:
+        if s.id not in features.ROW_ONLY:
+            continue
+        plan = configcheck.plan_set_value(p, s.file, s.key, good(s))
+        assert plan.ok, (s.id, plan.error)
+        if plan.ops:
+            History(p).execute(f"Set {s.id}", plan.ops)
+        stored = p.config[s.file].values.get(s.key)  # a flag that is off is not stored
+        again = configcheck.plan_set_value(p, s.file, s.key, settings.edit_text(s, stored))
+        assert again.ok and again.ops == [], (s.id, settings.edit_text(s, stored), again)
