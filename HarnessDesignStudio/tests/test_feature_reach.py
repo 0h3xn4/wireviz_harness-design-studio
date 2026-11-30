@@ -5,10 +5,10 @@
 
 1. Every command of the parser is named by a feature (or in `NOT_FEATURES` with a reason).
 2. Every `act-*` action of the main window is named by a feature or in `WINDOW_ACTIONS`.
-3. Every setting has a field in the app or waits, with a reason, for *Settings > All settings*
-   (pull request 3); every setting, the three of the harness plans included, is taken by
-   `settings --set` (since pull request 2). Pull request 3 turns this into "every setting has a
-   row `setting-FILE-KEY` on *All settings*".
+3. Every setting, the three of the harness plans included, has a row `setting-FILE-KEY` on
+   *Settings > All settings* (since pull request 3) and is taken by `settings --set` (since pull
+   request 2). The registry says where else each is changed: the Engineering values window, a
+   field of its own (`SETTING_FIELDS`, `PLAN_SETTINGS`), or only its row (`ROW_ONLY`).
 4. Every entry, command, function, page and example a feature names exists.
 5. Every feature has an entry in the app or a reason, and a command or a reason.
 6. The table *Every feature and its example* of the manual page *Examples* is what
@@ -147,29 +147,29 @@ def test_the_open_gaps_name_the_later_pull_requests_of_5_2_0() -> None:
     assert set(gaps) <= set(features.PULL_REQUESTS)
     assert gaps[5] == ["standard-profiles"]
     assert "waiver" in gaps[6] and "take-back" in gaps[6]
-    assert "settings without a field" in gaps[3]
+    assert 3 not in gaps  # every setting has a row on *Settings > All settings*
     assert 2 not in gaps  # the settings of the harness plans: `settings --set` takes them
     assert features.feature("waiver") is not None and features.feature("nothing") is None
 
 
-def test_every_setting_has_a_field_today_or_waits_for_all_settings() -> None:
-    """Point 3 as it stands before pull request 3: each of the settings is an engineering value
-    (a field of the Engineering values window), has a field of its own (`SETTING_FIELDS`), or is in
-    `NO_FIELD_YET` with the reason that names pull request 3, never two of these."""
+def test_every_setting_is_an_engineering_value_has_a_field_of_its_own_or_only_its_row() -> None:
+    """Point 3, the registry: each of the settings is an engineering value (a field of the
+    Engineering values window), has a field of its own (`SETTING_FIELDS`), or has only its row on
+    *All settings* (`ROW_ONLY`), never two of these; *All settings* links the first two to their
+    place (`gui.all_settings.place_of`)."""
     every = {f"{s.file}.{s.key}" for s in settings.SETTINGS}
-    values, own, waiting = (
+    values, own, row_only = (
         engineering_value_keys(),
         set(features.SETTING_FIELDS),
-        set(features.NO_FIELD_YET),
+        set(features.ROW_ONLY),
     )
-    assert len(features.NO_FIELD_YET) == len(waiting)
-    assert values <= every and own <= every and waiting <= every, sorted(
-        (values | own | waiting) - every
+    assert len(features.ROW_ONLY) == len(row_only)
+    assert values <= every and own <= every and row_only <= every, sorted(
+        (values | own | row_only) - every
     )
-    assert not (values & own) and not (values & waiting) and not (own & waiting)
-    assert values | own | waiting == every, sorted(every - values - own - waiting)
-    assert (len(values), len(own), len(waiting)) == (29, 7, 42)  # 78 in all (design, 2.2)
-    assert features.planned_in(features.NO_FIELD_YET_REASON) == (3,)
+    assert not (values & own) and not (values & row_only) and not (own & row_only)
+    assert values | own | row_only == every, sorted(every - values - own - row_only)
+    assert (len(values), len(own), len(row_only)) == (29, 7, 42)  # 78 in all (design, 2.2)
 
 
 def test_every_setting_and_the_harness_plans_are_taken_by_settings_set(
@@ -301,10 +301,17 @@ def test_every_entry_a_feature_names_exists_in_the_app(app_names: dict[str, Any]
 
 
 @pytest.mark.gui
-def test_every_setting_field_of_today_exists_in_the_app(app_names: dict[str, Any]) -> None:
-    """Point 3, the app half as it stands before pull request 3: the Engineering values window has
-    a field per engineering value, and each field of `SETTING_FIELDS` and `PLAN_SETTINGS` is
-    there."""
+def test_every_setting_has_a_row_and_its_other_field_exists_in_the_app(
+    app_names: dict[str, Any],
+) -> None:
+    """Point 3, the app half (REQ-REACH-03): every setting has a row `setting-FILE-KEY` on
+    *Settings > All settings*; the Engineering values window has a field per engineering value,
+    and each field of `SETTING_FIELDS` and `PLAN_SETTINGS` is there."""
+    from harness_design_studio.gui.all_settings import place_of
+
+    for s in (*settings.SETTINGS, *settings.PLAN_SETTINGS):
+        assert f"setting-{s.file}-{s.key}" in app_names["widgets"], s.id
+        assert bool(place_of(s)) == (s.id not in features.ROW_ONLY), s.id
     for key in sorted(engineering_value_keys()):
         file, _, name = key.partition(".")
         assert f"value-{file}-{name}" in app_names["values"], key

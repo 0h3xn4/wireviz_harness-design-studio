@@ -371,6 +371,38 @@ def display_of(s: Setting, value: object) -> str:
     return display(value)
 
 
+def edit_text(s: Setting, value: object) -> str:
+    """The text a field of *Settings > All settings* shows for a value, in a form that
+    `configcheck.plan_set_value` reads back to the same value (5.2.0, design section 4.3): names
+    and table entries separated by commas, pairs as `A=B` (the endings of `naming.pair_suffixes` as
+    `A B`, as they are shown; the pairs of `segregation` and `emc` as `A + B`, as the Engineering
+    values window shows them), a number as it is written. "" for no value."""
+    if value is None:
+        return ""
+    if isinstance(value, bool):
+        return "yes" if value else "no"
+    if isinstance(value, dict):
+        return ", ".join(f"{k}: {edit_text(s, v)}" for k, v in value.items())
+    if isinstance(value, list | tuple):
+        if s.kind == "pairs":
+            # the pairs of the engineering files are typed as the Engineering values window shows
+            # them (`power + analog`); the endings of a pair as they are shown (`+ -`)
+            join = (
+                " "
+                if s.id == "naming.pair_suffixes"
+                else " + "
+                if s.file in ("segregation", "emc")
+                else "="
+            )
+            return ", ".join(
+                join.join(map(str, v)) if isinstance(v, list | tuple) else str(v) for v in value
+            )
+        return ", ".join(str(v) for v in value)
+    if isinstance(value, float):
+        return repr(value)
+    return str(value)
+
+
 def rows(project: Project) -> list[Row]:
     """Every setting with the value in force and where it comes from, in the order of the table."""
     out: list[Row] = []

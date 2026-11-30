@@ -135,7 +135,15 @@ from harness_design_studio.core.vcs.report import baselines_of, changelog_rows, 
 from harness_design_studio.core.vcs.roles import distinct_roles_on
 from harness_design_studio.core.vcs.versions import sort_versions
 from harness_design_studio.core.verify import VerifyReport
-from harness_design_studio.gui import areas, diagram_export, folders, recent, strings, weblinks
+from harness_design_studio.gui import (
+    all_settings,
+    areas,
+    diagram_export,
+    folders,
+    recent,
+    strings,
+    weblinks,
+)
 from harness_design_studio.gui.asbuilt_page import AsBuiltPage
 from harness_design_studio.gui.assumptions_dialog import AssumptionsDialog
 from harness_design_studio.gui.cable_end_dialog import CableEndDialog
@@ -905,6 +913,8 @@ class MainWindow(QMainWindow):
             add_project_library=lambda: self.add_project_library_flow(),
             remove_project_library=lambda path: self.remove_project_library(path),
             set_segmentation=lambda mode: self.set_segmentation(mode),
+            set_setting=lambda file, key, value: self.set_setting(file, key, value),
+            open_setting_place=lambda place, file, key: self.open_setting_place(place, file, key),
             set_label_format=lambda value: self.set_label_format(value),
             set_length_reference=lambda value: self.set_length_reference(value),
             set_checklist=lambda points: self.set_checklist(points),
@@ -4372,6 +4382,48 @@ class MainWindow(QMainWindow):
         self._show_checklist()
         self._show_far_device_names()
         self._show_signal_map()
+        self._show_all_settings()
+
+    # ---- Settings > All settings (5.2.0, pull request 3; design section 4.3) ----------------
+    def _show_all_settings(self) -> None:
+        self.settings_page.show_all_settings(
+            all_settings.setting_states(self.ctl.project, read_only=self.ctl.read_only)
+        )
+
+    def set_setting(self, file: str, key: str, value: object) -> str | None:
+        """A row of *All settings*: set one setting through `configcheck.plan_set_value`, one undo
+        step *Set FILE.KEY*; the planner's words when it refuses (shown under the field)."""
+        if self.ctl.read_only:
+            return strings.WHY_READ_ONLY
+        plan = configcheck.plan_set_value(self.ctl.project, file, key, value)
+        if not plan.ok:
+            return plan.error or ""
+        if plan.ops:
+            name = f"{file}.{key}"
+            self.ctl.run(
+                strings.STEP_SET_SETTING.format(name),
+                plan.ops,
+                message=(strings.SETTING_RESET if value is None else strings.SETTING_SET).format(
+                    name
+                ),
+            )
+        self._show_segmentation()
+        return None
+
+    def open_setting_place(self, place: str, file: str, key: str) -> None:
+        """The link of a row whose setting has a place of its own: open that place at the value."""
+        if place == "values":
+            self.checks_panel.open_config(file, key)
+        elif place == "wire_colours":
+            self.wire_colours_flow()
+        else:  # "project" or "harness_plan": a section of this page
+            self.settings_page.show_section(place)
+
+    def all_settings_flow(self) -> None:
+        """Open *Settings > All settings* (the button *Change settings…* of the Assumptions window)."""
+        self.set_area("settings")
+        self.settings_page.show_section("all")
+        self._show_segmentation()
 
     def segmentation_flow(self) -> None:
         """Open Settings at the choice of how interfaces are grouped into harnesses (the fix
@@ -5978,7 +6030,11 @@ class MainWindow(QMainWindow):
 
     def assumptions_flow(self) -> None:
         """Help > Assumptions: what the tool assumes for the open project (D-191)."""
-        self.run_dialog(AssumptionsDialog(self, self.theme, self.ctl.project))
+        self.run_dialog(
+            AssumptionsDialog(
+                self, self.theme, self.ctl.project, change_settings=self.all_settings_flow
+            )
+        )
 
     def history_flow(self) -> None:
         """Help > Change history: the journal of the open project, read-only, with a filter."""

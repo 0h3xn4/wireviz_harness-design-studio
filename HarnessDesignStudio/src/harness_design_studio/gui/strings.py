@@ -282,10 +282,10 @@ JOURNAL_STARTED = "The journal is started and saved."
 ASSUMPTIONS_TITLE = "What the tool assumes"
 ASSUMPTIONS_NAME = "Settings, assumptions and definitions"
 ASSUMPTIONS_HOW_TO_CHANGE = (
-    "To change a setting: where it has a field, use Settings > Project, Edit > Wire colours… or "
-    "Design > Engineering values…; every other setting is changed on the command line with "
-    "harness-design-studio settings DIR --set FILE.KEY=VALUE (for example --set "
-    "naming.release_requires_asbuilt=true). Then open the project again, or answer Reload."
+    "To change a setting: Settings > All settings has a field for every setting (the button "
+    "Change settings… opens it). On the command line: harness-design-studio settings DIR --set "
+    "FILE.KEY=VALUE (for example --set naming.release_requires_asbuilt=true); then open the "
+    "project again, or answer Reload."
 )
 A_EXTENSIONS = "Extensions…"
 EXT_TITLE = "Extensions of this project"
@@ -4040,6 +4040,47 @@ EXP_PLANS_REMOVED = (
 EXP_PLAN_NOTES = "{0}: see Settings > Harness plan."
 EXP_PLAN_NOTES_N = ("1 note on the harness plans", "{0} notes on the harness plans")
 # Settings: the two sections of the plans (section 10)
+# Settings > All settings (5.2.0, pull request 3; design section 4.3): one row per setting
+SETTINGS_SECTION_ALL = "All settings"
+ALL_SETTINGS_TEXT = (
+    "Every setting of the project, made from the list of settings of the tool. A value is applied "
+    "when you leave its field or press Enter, as one step that Undo takes back. Reset takes the "
+    "value out of the file, so the tool's own default applies again. A setting that has a place of "
+    "its own shows its value and a link to that place."
+)
+ALL_SETTINGS_FILTER = "Find a setting"
+ALL_SETTINGS_FILTER_TIP = "Type a part of the name or of the key, for example pair or naming.wire"
+ALL_SETTINGS_FILTER_NONE = "No setting matches “{}”."
+ALL_SETTINGS_FILE = "config/{}.json"
+ALL_SETTINGS_PLAN_FILE = "config/harness_plan.json (the harness plans)"
+ALL_SETTINGS_NAMING_NOTE = (
+    "A name pattern names the IDs that Generate makes after you set it. Existing harnesses keep "
+    "their IDs."
+)
+ALL_SETTINGS_ORIGIN_PROJECT = "Set by the project"
+ALL_SETTINGS_ORIGIN_PLACEHOLDER = "Set by the project (placeholder: not reviewed)"
+ALL_SETTINGS_ORIGIN_DEFAULT = "The tool's own default"
+ALL_SETTINGS_ORIGIN_UNSET = "Not set: {} stay undecided or excluded"
+ALL_SETTINGS_RANGE = "Allowed: {}"
+ALL_SETTINGS_TIP = "{what} Used by: {used_by}."
+ALL_SETTINGS_DEFAULT_CHOICE = "The tool's default ({})"
+ALL_SETTINGS_DEFAULT_NONE = "Not set"
+ALL_SETTINGS_YES = "yes"
+ALL_SETTINGS_NO = "no"
+ALL_SETTINGS_RESET = "Reset"
+ALL_SETTINGS_RESET_TIP = "Take the value out of the file, so the tool's own default applies again"
+ALL_SETTINGS_PLACE = {
+    "values": "Change in Engineering values…",
+    "project": "Change in Settings > Project",
+    "wire_colours": "Change in Wire colours…",
+    "harness_plan": "Change in Settings > Harness plan",
+}
+ALL_SETTINGS_PLACE_TIP = "This setting has a place of its own. The link opens it at this value."
+STEP_SET_SETTING = "Set {}"
+SETTING_SET = "{} is set."
+SETTING_RESET = "{} is back to the tool's default."
+ASSUMPTIONS_CHANGE = "Change settings…"
+ASSUMPTIONS_CHANGE_TIP = "Open Settings > All settings, where every setting has a field"
 SETTINGS_SECTION_DOCUMENT = "Document"
 SETTINGS_SECTION_HARNESS_PLAN = "Harness plan"
 DOC_PAGE_TEXT = (
