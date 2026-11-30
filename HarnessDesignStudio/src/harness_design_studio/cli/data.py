@@ -54,7 +54,7 @@ from harness_design_studio.core.model import Project
 
 COMMANDS = (
     "config", "library", "import-parts", "import-lengths", "import-netlist", "import-pinout",
-    "export-pinout", "export-devices", "import-devices", "import-build-data",
+    "export-pinout", "export-devices", "import-devices", "import-build-data", "import-interfaces",
     "export-subsystem", "import-subsystem", "imports",
 )  # fmt: skip
 UNITS = LENGTH_UNITS_M  # metres in one unit: mm, cm, m, in, ft
@@ -423,6 +423,25 @@ def register(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
     )
     bd.add_argument("--dry-run", action="store_true", help="show the preview only")
     add_json_flag(bd)
+    ii = sub.add_parser(
+        "import-interfaces",
+        help="import interfaces between devices from a table (CSV, TSV, JSON or XLSX; read by their headings)",
+        description="Add interfaces from a table, as the import wizard of the app does. The columns "
+        "are found by their headings (any case): Interface ID, Interface type, From device, To "
+        "device, and the optional Redundancy (nominal, redundant or none); also the short names "
+        "ID, Type, From, To. A file without these headings is refused: the command never takes a "
+        "column by its position. Every row is checked (a free ID, a known type, two devices that "
+        "exist and differ) and echoed. By default a row with a problem stops the import and "
+        "nothing is changed; --skip-bad-rows imports the good rows and lists the others. An "
+        "interface ID in use is refused: the import adds, it never changes. The import is "
+        "recorded (imports/records.json, kind interfaces). Template: interfaces.csv "
+        "(harness-design-studio templates FOLDER).",
+    )
+    ii.add_argument("project", type=Path)
+    ii.add_argument("file", type=Path)
+    ii.add_argument("--skip-bad-rows", action="store_true", help="import the good rows and list the others")  # fmt: skip
+    ii.add_argument("--dry-run", action="store_true", help="show the preview only")
+    add_json_flag(ii)
     im = sub.add_parser(
         "imports",
         help="list what each import read, and whether its source file has changed since",
@@ -527,6 +546,8 @@ def _run(args: argparse.Namespace, rep: Report) -> int:
             return _pinout(project, table, args, rep, sheet)
         if args.command == "import-build-data":
             return _build_data(project, table, args, rep, sheet)
+        if args.command == "import-interfaces":
+            return _interfaces(project, table, args, rep, sheet)
         return _lengths(project, table, args, rep, sheet)
     except TransactionError as exc:  # blocked (for example by a release), not misused
         print(blocked_text(exc), file=sys.stderr)
@@ -1039,6 +1060,69 @@ def _build_data(
     rep.say("Build data imported. Generate keeps it; the build sheets show it.")
     _recorded(report, written, rep)
     rep.put(changed=bool(plan.ops))
+    return 0
+
+
+def _interfaces(
+    project: Project,
+    table: list[list[str]],
+    args: argparse.Namespace,
+    rep: Report,
+    sheet: str | None = None,
+) -> int:
+    """`import-interfaces` (5.2.0, design section 5.3): the plan of the import wizard, read by
+    headings only, all or nothing unless --skip-bad-rows, recorded as the kind `interfaces`."""
+    from harness_design_studio.core.import_reports import interfaces_report
+    from harness_design_studio.core.imports import heading_mapping, plan_interface_import
+
+    if len(table) < 2:
+        print("error: the file has no rows to import (headings and at least one row).", file=sys.stderr)  # fmt: skip
+        return 2
+    mapping, missing = heading_mapping(table[0])
+    if missing:
+        print(
+            f"error: no column is headed {', '.join(missing)}. The headings are Interface ID, "
+            "Interface type, From device, To device and the optional Redundancy (or ID, Type, "
+            "From, To); the command does not take a column by its position.",
+            file=sys.stderr,
+        )
+        return 2
+    plan = plan_interface_import(project, table, mapping)
+    report = interfaces_report(args.file, args.project, table, mapping, plan, sheet=sheet)
+    _echo(report, rep)
+    good = [r for r in plan.rows if r.ok]
+    bad = [r for r in plan.rows if not r.ok]
+    rep.say(f"Interfaces: {len(plan.rows)} row(s) read.")
+    for r in plan.rows:
+        rep.say(f"row {r.row_number}: {'OK ' + r.values[0] if r.ok else 'ERROR ' + r.message}")
+    rep.say(f"{len(good)} added, {len(bad)} refused.")
+    rep.put(
+        dry_run=args.dry_run,
+        changed=False,
+        counts={"added": len(good), "refused": len(bad)},
+        rows=[
+            {"row": r.row_number, "ok": r.ok, "interface": r.values[0], "message": r.message}
+            for r in plan.rows
+        ],
+    )
+    if bad and not args.skip_bad_rows:
+        rep.say("Nothing was changed. Fix the rows, or use --skip-bad-rows to import the good rows.")  # fmt: skip
+        return 1
+    if not plan.ops:
+        rep.say("Nothing to import.")
+        return 1 if bad else 0
+    label = f"Import {len(good)} interface(s)"
+    if args.dry_run:
+        if _would_be_blocked(project, label, plan.ops, rep):
+            return 1
+        rep.say("Dry run: nothing was changed.")
+        return 0
+    written = _record(project, report, rep)
+    History(project).execute(label, [*plan.ops, *written])
+    save_project(project, args.project)
+    rep.say("Interfaces imported. Generate makes their harnesses.")
+    _recorded(report, written, rep)
+    rep.put(changed=True)
     return 0
 
 

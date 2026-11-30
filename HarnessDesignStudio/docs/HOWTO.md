@@ -20,7 +20,7 @@ Moved to [`INSTALL.md`](INSTALL.md): the `.deb`, the `.tar.gz`, a source install
 
 ## 4. Import interfaces from a spreadsheet
 
-[Import data](user-manual/import-data.md#interfaces-from-a-table-app-only). This works in the app only: **File > Import > Import interfaces…** (Ctrl+Shift+I) opens the import wizard.
+[Import data](user-manual/import-data.md#interfaces-from-a-table). This works in the app only: **File > Import > Import interfaces…** (Ctrl+Shift+I) opens the import wizard.
 
 ## 5. Take connector pinouts from KiCad
 

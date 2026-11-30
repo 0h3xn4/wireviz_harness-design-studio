@@ -133,11 +133,8 @@ FEATURES: tuple[Feature, ...] = (
             "act-guided",
             "act-expert",
         ),
-        commands=("import-devices", "add-device"),
-        no_command=(
-            later(7, "An interface has no command yet (`import-interfaces`).")
-            + " The diagram has no command: a script can write the project files."
-        ),
+        commands=("import-devices", "add-device", "import-interfaces"),
+        no_command="The diagram has no command: a script can write the project files.",
     ),
     Feature(
         "device-looks",
@@ -314,9 +311,14 @@ FEATURES: tuple[Feature, ...] = (
         ("imports-from-files",),
         "`imports-from-files`",
         editor=("act-import", "act-import-parts", "act-import-lengths"),
-        commands=("import-parts", "import-lengths", "import-build-data", "imports"),
+        commands=(
+            "import-parts",
+            "import-lengths",
+            "import-build-data",
+            "import-interfaces",
+            "imports",
+        ),
         no_editor=later(8, "Build data has no entry in the import wizard yet."),
-        no_command=later(7, "Interfaces have no command yet (`import-interfaces`)."),
     ),
     Feature(
         "kicad",
@@ -875,7 +877,7 @@ WINDOW_ACTIONS: dict[str, tuple[str, tuple[str, ...]]] = {
 
 # Commands that pull requests of 5.2.0 add. While one is not in the parser, the feature that will
 # name it holds a reason; the guard fails when it arrives, so that the reason goes.
-PLANNED_COMMANDS: dict[str, int] = {"import-interfaces": 7, "import-connections": 10}
+PLANNED_COMMANDS: dict[str, int] = {"import-connections": 10}
 
 # Settings with a field in the app today, but for the engineering values: the Engineering values
 # window has a field `value-FILE-KEY` for each of `configcheck.NEEDS` and `OPTIONAL_NEEDS`.
