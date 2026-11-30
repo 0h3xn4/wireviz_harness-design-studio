@@ -434,14 +434,17 @@ def test_the_examples_page_names_every_example_and_a_page_for_every_feature() ->
     two = next(g for g in groups if g.startswith("The two groups"))
     listed = re.findall(r"^\| `([\w-]+)` \|", two, re.M)
     assert listed == [t.name for t in templates.TEMPLATES]  # Start, then the feature examples
+    from tools.gen_feature_docs import NO_EXAMPLE, table_rows
+
     features = next(g for g in groups if g.startswith("Every feature and its example"))
-    rows = [r for r in features.splitlines() if r.startswith("| ") and not r.startswith(("| Feature", "| ---"))]  # fmt: skip
+    rows = table_rows(features)  # (5.2.0: made from core/features.py, REQ-REACH-01)
     assert len(rows) >= 45
     for row in rows:
-        _, example, page = (c.strip() for c in row.strip("|").split(" | "))
+        _, example, page, app, command = row
         shown = set(re.findall(r"`([\w-]+)`", example)) & names
-        assert shown or example.startswith("every example"), row
+        assert shown or example.startswith("every example") or example == NO_EXAMPLE, row
         assert re.search(r"\]\((?:[\w-]+\.md|\.\./[\w/.-]+)\)", page), row
+        assert app and command, row  # an entry or a reason, in each of the two columns
     linked = set(re.findall(r"\]\(([\w-]+\.md)\)", text))
     pages = {p.name for p in MANUAL.glob("*.md")} - {"README.md", "examples.md"}
     assert pages <= linked, sorted(pages - linked)
