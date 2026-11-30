@@ -47,7 +47,7 @@ harness-design-studio --version
 ```
 
 ```
-harness 5.1.1
+harness 5.1.2
 ```
 
 Start the editor with `harness-design-studio-gui`.
