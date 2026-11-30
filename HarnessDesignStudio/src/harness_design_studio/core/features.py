@@ -244,8 +244,9 @@ FEATURES: tuple[Feature, ...] = (
         ("fill-in-engineering-values.md",),
         (),
         "",
+        editor=("act-values", "widget:config-profile-fill"),
+        app="*Design > Engineering values…*: *Fill…* under the introduction.",
         commands=("config --apply-profile",),
-        no_editor=later(5, "No entry yet (*Fill…* in the Engineering values window)."),
     ),
     Feature(
         "current-rules",

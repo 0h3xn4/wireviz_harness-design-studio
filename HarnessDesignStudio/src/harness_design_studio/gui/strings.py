@@ -1168,11 +1168,33 @@ PENDING_LINK_NAME = "Pending values"
 CONFIG_TITLE = "Engineering values"
 CONFIG_INTRO = (
     "These values come from your programme's standard. By default the tool supplies no number "
-    "itself; the optional standard profiles fill values from a standard, and they stay "
-    "placeholders until you review them. This window cannot apply a profile: on the command "
-    "line run harness-design-studio config DIR --apply-profile NAME (ecss-q-st-30-11c or "
-    "ecss-e-st-20-07c), then open the project again. A value you type here is stored in the "
-    "project's config files."
+    "itself; a standard profile fills the values that are not set from a standard, and they stay "
+    "placeholders until you review them (the row below, or harness-design-studio config DIR "
+    "--apply-profile NAME). A value you type here is stored in the project's config files."
+)
+# Fill from a standard profile (5.2.0, pull request 5; design part A)
+CONFIG_PROFILE_ROW = "Fill the values that are not set from a standard profile:"
+CONFIG_PROFILE_NAME = "Standard profile"
+CONFIG_PROFILE_FILL = "Fill…"
+CONFIG_PROFILE_FILL_TIP = (
+    "Show which values the profile sets, which it keeps because you set them, and which files "
+    "become placeholders; then fill them as one step that Undo takes back"
+)
+CONFIG_PROFILE_UNSAVED = "Apply or cancel your changes first."
+CONFIG_PROFILE_NOTHING = "Every value of this profile is set already."
+CONFIG_PROFILE_CONFIRM_TITLE = "Fill from {}"
+CONFIG_PROFILE_SETS = "It sets {} value(s):"
+CONFIG_PROFILE_SET_LINE = "  {label} = {value}   ({source})"
+CONFIG_PROFILE_HIDDEN = " (shown in Settings > All settings)"
+CONFIG_PROFILE_KEEPS = "It keeps {} value(s) that you set:"
+CONFIG_PROFILE_KEPT_LINE = "  kept: {label}: you set {mine}, the profile says {theirs}"
+CONFIG_PROFILE_FILES = "These files become placeholders (not reviewed): {}"
+CONFIG_PROFILE_REVIEW = "The values still need an engineer's review."
+CONFIG_PROFILE_STEP = "Apply profile {}"
+CONFIG_PROFILE_DONE = "Profile {name}: {n} value(s) set, {kept} kept."
+CONFIG_PROFILE_STALE = (
+    "The profile changes values the generator reads, so the harness plans are now out of date. "
+    "Generate again, then export again."
 )
 CONFIG_ONLY_MISSING = "Only values that are still missing"
 CONFIG_FILE_GROUP = "config/{}.json"

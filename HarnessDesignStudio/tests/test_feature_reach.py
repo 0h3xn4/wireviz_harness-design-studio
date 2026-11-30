@@ -145,7 +145,7 @@ def test_the_open_gaps_name_the_later_pull_requests_of_5_2_0() -> None:
     reasons (pull request 2 did), and the preparation of 5.2.0 expects none (`open_gaps() == {}`)."""
     gaps = features.open_gaps()
     assert set(gaps) <= set(features.PULL_REQUESTS)
-    assert gaps[5] == ["standard-profiles"]
+    assert 5 not in gaps  # Fill… in the Engineering values window
     assert "waiver" in gaps[6] and "take-back" in gaps[6]
     assert 4 not in gaps  # the release rules, the parts library and the run record have fields
     assert 3 not in gaps  # every setting has a row on *Settings > All settings*
