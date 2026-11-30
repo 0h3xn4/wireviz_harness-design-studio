@@ -12,8 +12,15 @@ Each file has a "placeholder" toggle (the values are not reviewed). Typing is ch
 `configcheck.plan_set_value`, so the reason appears under the field and never in a message box.
 Apply runs every change through `ctl.run` as one step with a label (one Undo), and the controller
 then re-runs the design rule check like after any other edit.
+
+A row under the introduction fills the values that are not set from a standard profile (5.2.0,
+pull request 5; design part A): the profiles by their titles (`standard_profiles.TITLES`) and
+*Fill…*, which shows what `standard_profiles.plan_profile` would set, keep and mark, and on
+*Fill* runs it as one undo step, the step `config --apply-profile` runs; the fields are read
+again. It is off while the window has changes, and a release that froze a file refuses it.
 """
 
+from collections.abc import Callable
 from dataclasses import dataclass
 
 from PySide6.QtCore import Qt, Signal
@@ -28,16 +35,18 @@ from PySide6.QtWidgets import (
     QHBoxLayout,
     QLabel,
     QLineEdit,
+    QMessageBox,
     QPushButton,
     QScrollArea,
     QVBoxLayout,
     QWidget,
 )
 
-from harness_design_studio.core import configcheck, edit, settings
-from harness_design_studio.core.commands import Op
+from harness_design_studio.core import configcheck, edit, settings, standard_profiles
+from harness_design_studio.core.commands import Op, SetConfig
 from harness_design_studio.core.configcheck import EngineeringValue
 from harness_design_studio.core.errors import TransactionError
+from harness_design_studio.core.generation_status import generation_status
 from harness_design_studio.core.vcs.locks import check_locks
 from harness_design_studio.gui import strings
 from harness_design_studio.gui.controller import EditorController
@@ -202,6 +211,27 @@ class ConfigValueDialog(Dialog):
         intro = muted(strings.CONFIG_INTRO)
         intro.setObjectName("config-intro")
         lay.addWidget(intro)
+        # fill from a standard profile (5.2.0, pull request 5)
+        profile_row = QHBoxLayout()
+        profile_row.addWidget(QLabel(strings.CONFIG_PROFILE_ROW), 1)
+        self.profile = QComboBox()
+        self.profile.setObjectName("config-profile")
+        self.profile.setAccessibleName(strings.CONFIG_PROFILE_NAME)
+        for name in standard_profiles.PROFILES:
+            self.profile.addItem(standard_profiles.TITLES.get(name, name), name)
+        profile_row.addWidget(self.profile)
+        self.profile_fill = QPushButton(strings.CONFIG_PROFILE_FILL)
+        self.profile_fill.setObjectName("config-profile-fill")
+        self.profile_fill.setToolTip(strings.CONFIG_PROFILE_FILL_TIP)
+        self.profile_fill.clicked.connect(self.fill_from_profile)
+        profile_row.addWidget(self.profile_fill)
+        lay.addLayout(profile_row)
+        self.profile_line = muted("")
+        self.profile_line.setObjectName("config-profile-line")
+        self.profile_line.setVisible(False)
+        lay.addWidget(self.profile_line)
+        # asks before a fill; a test answers it (title, text) -> yes
+        self.confirm: Callable[[str, str], bool] = self._ask
         self.only_missing = QCheckBox(strings.CONFIG_ONLY_MISSING)
         self.only_missing.setObjectName("config-only-missing")
         self.only_missing.setAccessibleName(strings.CONFIG_ONLY_MISSING)
@@ -344,6 +374,15 @@ class ConfigValueDialog(Dialog):
         self.message.setProperty("error", has_error)
         _repolish(self.message)
         self.apply_btn.setEnabled(bool(names) and not has_error and not self.ctl.read_only)
+        why = (
+            strings.CONFIG_READ_ONLY
+            if self.ctl.read_only
+            else strings.CONFIG_PROFILE_UNSAVED
+            if names or has_error
+            else ""
+        )
+        self.profile_fill.setEnabled(not why)
+        self.profile_fill.setToolTip(why or strings.CONFIG_PROFILE_FILL_TIP)
 
     # ---- applying ------------------------------------------------------------------------------------
     def plan(self) -> tuple[list[Op], list[str], dict[tuple[str, str], str]]:
@@ -414,3 +453,94 @@ class ConfigValueDialog(Dialog):
         self.applied.emit(len(names))
         self.accept()
         return True
+
+    # ---- fill from a standard profile (5.2.0, pull request 5; design part A) -----------------------
+    def _ask(self, title: str, text: str) -> bool:
+        answer = QMessageBox.question(self, title, text)
+        return answer == QMessageBox.StandardButton.Yes
+
+    def _say(self, text: str, error: bool = False) -> None:
+        self.profile_line.setText(text)
+        self.profile_line.setProperty("error", error)
+        _repolish(self.profile_line)
+        self.profile_line.setVisible(bool(text))
+
+    def profile_text(self, plan: standard_profiles.ProfilePlan) -> str:
+        """What the confirmation lists: the values set (setting, value, the requirement), the
+        values kept because a person set them, the files that become placeholders."""
+        shown = {(v.file, v.key) for v in configcheck.engineering_values(self.ctl.project, include_optional=True)}  # fmt: skip
+
+        def label(file: str, key: str) -> str:
+            s = settings.setting(file, key)
+            name = s.label if s is not None else f"{file}.{key}"
+            return name + ("" if (file, key) in shown else strings.CONFIG_PROFILE_HIDDEN)
+
+        lines = [strings.CONFIG_PROFILE_SETS.format(len(plan.applied))]
+        for p in plan.applied:
+            lines.append(
+                strings.CONFIG_PROFILE_SET_LINE.format(
+                    label=label(p.file, p.key),
+                    value=configcheck.display_value(p.value),
+                    source=p.source,
+                )
+            )
+        if plan.kept:
+            lines.append(strings.CONFIG_PROFILE_KEEPS.format(len(plan.kept)))
+            for p, mine in plan.kept:
+                lines.append(
+                    strings.CONFIG_PROFILE_KEPT_LINE.format(
+                        label=label(p.file, p.key),
+                        mine=configcheck.display_value(mine),
+                        theirs=configcheck.display_value(p.value),
+                    )
+                )
+        files = ", ".join(f"config/{c.name}.json" for c in plan.configs)
+        lines.append(strings.CONFIG_PROFILE_FILES.format(files))
+        lines.append(strings.CONFIG_PROFILE_REVIEW)
+        return "\n".join(lines)
+
+    def fill_from_profile(self) -> bool:
+        """*Fill…*: plan the chosen profile, ask, and run it as one undo step. False when nothing
+        was filled (nothing to fill, refused, or not confirmed); the reason is in the line."""
+        if not self.profile_fill.isEnabled():
+            return False
+        name = str(self.profile.currentData())
+        project = self.ctl.project
+        plan = standard_profiles.plan_profile(project, name)
+        if not plan.configs:
+            self._say(strings.CONFIG_PROFILE_NOTHING)
+            return False
+        ops: list[Op] = [SetConfig(c) for c in plan.configs]
+        try:
+            check_locks(project, ops)
+        except TransactionError as exc:
+            self._say(exc.problems[0] if exc.problems else str(exc), error=True)
+            return False
+        title = strings.CONFIG_PROFILE_CONFIRM_TITLE.format(self.profile.currentText())
+        if not self.confirm(title, self.profile_text(plan)):
+            return False
+        was_current = generation_status(project) == "current"
+        done = strings.CONFIG_PROFILE_DONE.format(
+            name=name, n=len(plan.applied), kept=len(plan.kept)
+        )
+        if not self.ctl.run(strings.CONFIG_PROFILE_STEP.format(name), ops, message=done):
+            self._say(strings.CONFIG_REFUSED, error=True)
+            return False
+        stale = was_current and generation_status(self.ctl.project) == "stale"
+        self._reload()
+        self._say(" ".join(t for t in (done, strings.CONFIG_PROFILE_STALE if stale else "") if t))
+        return True
+
+    def _reload(self) -> None:
+        """Read the fields again from the project (after a fill)."""
+        while self.body.count():
+            item = self.body.takeAt(0)
+            widget = item.widget() if item is not None else None
+            if widget is not None:
+                widget.deleteLater()
+        self.groups.clear()
+        self.fields.clear()
+        self._tab = []
+        self._build()
+        self._filter()
+        self._status()

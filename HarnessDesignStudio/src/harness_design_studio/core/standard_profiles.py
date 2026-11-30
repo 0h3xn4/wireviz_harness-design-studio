@@ -73,6 +73,13 @@ PROFILES: dict[str, tuple[Setting, ...]] = {
     ),
 }  # fmt: skip
 
+# The title of each profile, the words of the module text (5.2.0, design part A): the Engineering
+# values window lists the profiles by these, so a third profile appears without a change there.
+TITLES: dict[str, str] = {
+    "ecss-q-st-30-11c": "ECSS-Q-ST-30-11C: derating of connectors, wires and bundles",
+    "ecss-e-st-20-07c": "ECSS-E-ST-20-07C: wiring and shield rules",
+}
+
 POSITIVE_FACTORS = (
     "contact_current_factor",
     "connector_voltage_factor_withstand",

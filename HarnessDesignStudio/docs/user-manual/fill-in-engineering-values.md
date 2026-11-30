@@ -186,7 +186,14 @@ Engineering values: 1 of 17 set.
 
 Only values that are still unset are filled; each is printed with the requirement it comes from. The other profile is `ecss-e-st-20-07c`. Applying a profile does not make a design compliant with anything, and it does not fill the current-by-gauge table.
 
-**In the app:** the **Engineering values** window (**Design > Engineering values…**) has no button for a profile; its first lines say so. Apply a profile on the command line as above (command line only), then open the project again (or answer **Reload** when the app says the files changed): the window then shows the values the profile set, still marked as placeholders.
+**In the app (since 5.2.0):**
+
+1. Open **Design > Engineering values…**.
+2. Under the introduction, choose the profile in the list, for example *ECSS-Q-ST-30-11C: derating of connectors, wires and bundles*.
+3. Click **Fill…**. A question lists the values that the profile sets, each with the requirement it comes from; the values that it keeps because you set them (*kept: you set 0.6, the profile says 0.5*); and the files that become placeholders. Two values of the profile are not in this window (`rf_power_factor`, `partial_load_factor`); the list names them with *(shown in Settings > All settings)*.
+4. Click **Yes**. The values are filled as one step: **Edit > Undo** takes it back. The fields show the new values, still marked as placeholders.
+
+**Fill…** is off while the window has changes that are not applied: apply or cancel them first. When every value of the profile is set already, the window says so and makes no step. A release that froze a file refuses the fill, and the line under the row gives the reason. When the profile changes a value that Generate reads, the line says to generate again and to export again.
 
 ## Common mistakes
 
