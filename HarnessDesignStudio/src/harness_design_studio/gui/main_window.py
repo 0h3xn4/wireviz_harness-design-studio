@@ -111,6 +111,7 @@ from harness_design_studio.core.outputs.build import (
     build_outputs,
     drawings_exported,
     harness_plan_exported,
+    icd_exported,
     write_outputs,
 )
 from harness_design_studio.core.outputs.verify import verify_outputs
@@ -349,11 +350,18 @@ class OutputsWorker(QThread):
 
     progressed = Signal(float, str)
 
-    def __init__(self, project: Project, drawings: bool = True, harness_plan: bool = False) -> None:
+    def __init__(
+        self,
+        project: Project,
+        drawings: bool = True,
+        harness_plan: bool = False,
+        icd: bool = False,
+    ) -> None:
         super().__init__()
         self._project = project
         self.drawings = drawings  # the PDF and SVG drawings of the harnesses (D-169)
         self.harness_plan = harness_plan  # one harness plan (.ods) per harness (3.0.0, D-242)
+        self.icd = icd  # the interface control document, system/icd.pdf (5.3.0)
         self.open_data = False  # also make the open data (the files of `export-data`)
         self._cancelled = False
         self.data: dict[str, bytes] | None = None  # the open data, by file name, when asked for
@@ -371,6 +379,7 @@ class OutputsWorker(QThread):
                 drawings=self.drawings,
                 harness_plan=self.harness_plan,
                 cancel=lambda: self._cancelled,
+                icd_pdf=self.icd,
                 progress=lambda f, t: self.progressed.emit(f, t),
             )
             self.progressed.emit(0.95, strings.PROGRESS_VERIFY)
@@ -5743,8 +5752,9 @@ class MainWindow(QMainWindow):
         folder = self.ctl.outputs_folder()
         had = folder is not None and drawings_exported(folder)
         plans = folder is not None and harness_plan_exported(folder)
+        icd = folder is not None and icd_exported(folder)
         worker = OutputsWorker(
-            edit.clone_with(self.ctl.project, []), drawings=had, harness_plan=plans
+            edit.clone_with(self.ctl.project, []), drawings=had, harness_plan=plans, icd=icd
         )
         self._run_worker(worker, strings.EXPORT_RUNNING, "export-progress")
         self.job_error = worker.error

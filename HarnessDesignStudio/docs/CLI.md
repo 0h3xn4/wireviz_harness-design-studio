@@ -28,7 +28,7 @@ The examples show the form of each command with example names. They do not all w
 - Check: [`validate`](#harness-design-studio-validate), [`check`](#harness-design-studio-check), [`drc`](#harness-design-studio-drc), [`verify`](#harness-design-studio-verify)
 - Explain: [`explain`](#harness-design-studio-explain), [`routing`](#harness-design-studio-routing), [`settings`](#harness-design-studio-settings), [`workflow`](#harness-design-studio-workflow)
 - Overrides and change history: [`override`](#harness-design-studio-override), [`waive`](#harness-design-studio-waive), [`deviation`](#harness-design-studio-deviation), [`journal`](#harness-design-studio-journal)
-- Generate and export: [`generate`](#harness-design-studio-generate), [`export`](#harness-design-studio-export), [`export-data`](#harness-design-studio-export-data), [`document`](#harness-design-studio-document)
+- Generate and export: [`generate`](#harness-design-studio-generate), [`export`](#harness-design-studio-export), [`export-data`](#harness-design-studio-export-data), [`document`](#harness-design-studio-document), [`icd`](#harness-design-studio-icd)
 - Team use with Git: [`merge-fix`](#harness-design-studio-merge-fix)
 - Bring in data: [`config`](#harness-design-studio-config), [`library`](#harness-design-studio-library), [`import-parts`](#harness-design-studio-import-parts), [`import-lengths`](#harness-design-studio-import-lengths), [`import-netlist`](#harness-design-studio-import-netlist), [`import-pinout`](#harness-design-studio-import-pinout), [`pin-rows`](#harness-design-studio-pin-rows), [`import-devices`](#harness-design-studio-import-devices), [`import-subsystem`](#harness-design-studio-import-subsystem), [`import-build-data`](#harness-design-studio-import-build-data), [`import-interfaces`](#harness-design-studio-import-interfaces), [`import-connections`](#harness-design-studio-import-connections), [`imports`](#harness-design-studio-imports)
 - Write data out: [`export-pinout`](#harness-design-studio-export-pinout), [`export-devices`](#harness-design-studio-export-devices), [`export-subsystem`](#harness-design-studio-export-subsystem)
@@ -84,6 +84,7 @@ Every command that has a result in data form takes `--json`. The usual text line
 | `export-pinout` | `ok`, `device`, `pin_rows`, `columns`, `rows`, `written` |
 | `export-devices` | `ok`, `devices`, `connectors`, `notes` |
 | `export-subsystem` | `ok`, `name`, `devices`, `connectors`, `connections` |
+| `icd` | `ok`, `written`, `file`, `pages`, `model_hash`, `open_items` |
 | `document` | `ok`, `changed`, `harness`, `system`, `title`, `company`, `contact`, `plans` |
 | `pin-rows` | `ok`, `changed`, `object`, `kind`, `rows`, `rings`, `source`, `source_id`, `text` |
 | `review`, `release` | `ok`, `action`, `by`, `notes`, `blockers`, `outputs` |
@@ -461,7 +462,7 @@ harness-design-studio generate my-design --run-record
 
 ### harness-design-studio export
 
-write the build workbook of every harness, the tables and exports to <project>/outputs and verify them (add --drawings for the PDF drawings, --harness-plan for the harness plans)
+write the build workbook of every harness, the tables and exports to <project>/outputs and verify them (add --drawings for the PDF drawings, --harness-plan for the harness plans, --icd for the interface control document)
 
 `harness-design-studio export project [options]`
 
@@ -473,6 +474,7 @@ write the build workbook of every harness, the tables and exports to <project>/o
 | `--author NAME` | with --run-record: who ran it (default: the environment variable HARNESS_AUTHOR, else unknown; no name is looked up) |
 | `--drawings` | also write the PDF and SVG drawings of the harnesses (off by default: the build workbook is the main output) |
 | `--harness-plan` | also write the harness plan of each harness, harnesses/<ID>/<ID>_plan.ods (a spreadsheet with formulas in the users' layout; off by default). An export without it into a folder whose last export had the plans removes them |
+| `--icd` | also write the interface control document, system/icd.pdf (off by default; the command icd writes it with a number, an issue and a date) |
 | `--out OUT` | the folder to write the outputs to (default: <project>/outputs) |
 
 Examples:
@@ -481,6 +483,7 @@ Examples:
 harness-design-studio export my-design
 harness-design-studio export my-design --drawings
 harness-design-studio export my-design --harness-plan --json
+harness-design-studio export my-design --icd
 harness-design-studio export my-design --out my-outputs --json
 harness-design-studio export my-design --run-record --author "A. Engineer"
 ```
@@ -529,6 +532,30 @@ harness-design-studio document my-design
 harness-design-studio document my-design --set company="Example Ltd" --contact E-mail=plans@example.org
 harness-design-studio document my-design --harness W001 --set number=HP-W001 --json
 harness-design-studio document my-design --clear contact
+```
+
+### harness-design-studio icd
+
+Write the interface control document of the project as a PDF: the cover with the approval table, the document control, the contents, the devices with their connectors and pins (signal, role, direction, level, current, far end, harness and wire), the interfaces and connections with their pin pairs and shields, the harnesses, the open items and the interface types. It is made from the design model alone: a value the design does not hold is written TBD and listed as an open item with what to set and where. --number, --issue, --date and --status give what the model does not hold; they are not stored in the project. Without --date the date is the day of the latest release record, else TBD. The same design and options give the same file. The command changes no project; export --icd writes the same document into the outputs (system/icd.pdf).
+
+`harness-design-studio icd project [options]`
+
+| Argument | Meaning |
+| --- | --- |
+| `project` | project folder |
+| `--output, -o FILE` | the PDF file to write (default: icd.pdf in the project folder) |
+| `--number TEXT` | the document number (default ) |
+| `--issue TEXT` | the issue, for example 1 or 1.A (default ) |
+| `--date YYYY-MM-DD` | the date of the issue (default ) |
+| `--status TEXT` | the status of the issue (default: Draft) (default ) |
+| `--json` | print the result as one JSON document instead of text (same exit code; no time, user name or absolute path in it) |
+
+Examples:
+
+```
+harness-design-studio icd my-design
+harness-design-studio icd my-design --output my-design-icd.pdf --number ICD-EX-001 --issue 1 --date 2026-11-30
+harness-design-studio icd my-design --status "For review" --json
 ```
 
 ## Team use with Git

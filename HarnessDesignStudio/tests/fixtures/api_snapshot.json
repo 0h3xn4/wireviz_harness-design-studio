@@ -19,6 +19,7 @@
   "FindingRecord",
   "GenerateResult",
   "HarnessError",
+  "IcdResult",
   "IssueRecord",
   "JournalRecord",
   "JournalReport",
@@ -85,7 +86,8 @@
   "verify",
   "waive",
   "write_asbuilt_sheet",
-  "write_derivations"
+  "write_derivations",
+  "write_icd"
  ],
  "api_version": 1,
  "constants": {
@@ -161,7 +163,7 @@
   "explain": "(source: 'ProjectSource', object_id: 'str') -> 'list[Derivation]'",
   "explain_all": "(source: 'ProjectSource') -> 'list[Derivation]'",
   "explain_finding": "(source: 'ProjectSource', finding_id: 'str') -> 'list[Derivation]'",
-  "export": "(folder: 'PathLike', out: 'PathLike | None' = None, *, drawings: 'bool' = False, run_record: 'bool' = False, operator: 'str | None' = None, harness_plan: 'bool' = False) -> 'ExportResult'",
+  "export": "(folder: 'PathLike', out: 'PathLike | None' = None, *, drawings: 'bool' = False, run_record: 'bool' = False, operator: 'str | None' = None, harness_plan: 'bool' = False, icd: 'bool' = False) -> 'ExportResult'",
   "export_data": "(source: 'ProjectSource', out: 'PathLike', *, run_record: 'bool' = False, operator: 'str | None' = None) -> 'DataFiles'",
   "generate": "(folder: 'PathLike', *, run_record: 'bool' = False, operator: 'str | None' = None) -> 'GenerateResult'",
   "get_asbuilt": "(source: 'ProjectSource') -> 'AsBuiltReport'",
@@ -193,7 +195,8 @@
   "verify": "(folder: 'PathLike', *, outputs: 'bool' = False) -> 'VerifyResult'",
   "waive": "(folder: 'PathLike', finding_id: 'str', reason: 'str', *, author: 'str | None' = None) -> 'WaiverReport'",
   "write_asbuilt_sheet": "(source: 'ProjectSource', file: 'PathLike', *, harness: 'str | None' = None) -> 'Path'",
-  "write_derivations": "(source: 'ProjectSource', out: 'PathLike') -> 'DerivationFiles'"
+  "write_derivations": "(source: 'ProjectSource', out: 'PathLike') -> 'DerivationFiles'",
+  "write_icd": "(source: 'ProjectSource', out: 'PathLike', *, number: 'str' = '', issue: 'str' = '', date: 'str' = '', status: 'str' = '') -> 'IcdResult'"
  },
  "types": {
   "AnnotationResult": {
@@ -406,6 +409,17 @@
     "unchanged": "tuple[str, ...]",
     "verify_issues": "tuple[IssueRecord, ...]",
     "wires_checked": "int"
+   },
+   "methods": {
+    "to_dict": "(self) -> 'dict[str, Any]'"
+   }
+  },
+  "IcdResult": {
+   "fields": {
+    "file": "str",
+    "model_hash": "str",
+    "open_items": "int",
+    "pages": "int"
    },
    "methods": {
     "to_dict": "(self) -> 'dict[str, Any]'"

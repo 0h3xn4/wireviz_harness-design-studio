@@ -555,6 +555,21 @@ FEATURES: tuple[Feature, ...] = (
         api=("set_config",),
     ),
     Feature(
+        "icd",
+        "The interface control document (PDF): `icd`, `export --icd`",
+        ("export-the-icd.md",),
+        ("full-connectors", "imports-from-files"),
+        "`full-connectors`, `imports-from-files` (the source ICD and the levels of the pins)",
+        editor=("widget:export-icd",),
+        app="*Include the interface control document (PDF)* in the window *Export*.",
+        commands=("icd", "export --icd"),
+        api=("write_icd", "export"),
+        no_editor=(
+            "The editor writes the document with the export, without a number, an issue or a "
+            "date; `icd --number --issue --date` gives them."
+        ),
+    ),
+    Feature(
         "naming",
         "Name patterns, label formats, the title block",
         ("naming-and-title-block.md",),

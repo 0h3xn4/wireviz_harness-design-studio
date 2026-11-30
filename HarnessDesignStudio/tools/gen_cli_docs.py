@@ -18,7 +18,7 @@ GROUPS = (
     ("Check", ("validate", "check", "drc", "verify")),
     ("Explain", ("explain", "routing", "settings", "workflow")),
     ("Overrides and change history", ("override", "waive", "deviation", "journal")),
-    ("Generate and export", ("generate", "export", "export-data", "document")),
+    ("Generate and export", ("generate", "export", "export-data", "document", "icd")),
     ("Team use with Git", ("merge-fix",)),
     (
         "Bring in data",
@@ -159,6 +159,7 @@ EXAMPLES: dict[str, list[str]] = {
         "harness-design-studio export my-design",
         "harness-design-studio export my-design --drawings",
         "harness-design-studio export my-design --harness-plan --json",
+        "harness-design-studio export my-design --icd",
         "harness-design-studio export my-design --out my-outputs --json",
         'harness-design-studio export my-design --run-record --author "A. Engineer"',
     ],
@@ -167,6 +168,11 @@ EXAMPLES: dict[str, list[str]] = {
         'harness-design-studio document my-design --set company="Example Ltd" --contact E-mail=plans@example.org',
         "harness-design-studio document my-design --harness W001 --set number=HP-W001 --json",
         "harness-design-studio document my-design --clear contact",
+    ],
+    "icd": [
+        "harness-design-studio icd my-design",
+        "harness-design-studio icd my-design --output my-design-icd.pdf --number ICD-EX-001 --issue 1 --date 2026-11-30",
+        'harness-design-studio icd my-design --status "For review" --json',
     ],
     "export-data": [
         "harness-design-studio export-data my-design --out my-design-data",

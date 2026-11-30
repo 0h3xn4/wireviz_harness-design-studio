@@ -69,6 +69,7 @@ from harness_design_studio.core.outputs.build import (
     OutputSet,
     drawings_exported,
     harness_plan_exported,
+    icd_exported,
     write_outputs,
 )
 from harness_design_studio.core.outputs.canvas import Sheet
@@ -564,6 +565,12 @@ class ExportDialog(Dialog):
         self.plans.setToolTip(strings.EXP_PLANS_TIP)
         self.plans.setChecked(folder is not None and harness_plan_exported(folder))
         ll.addWidget(self.plans)
+        self.icd = QCheckBox(strings.EXP_ICD)  # (5.3.0: the interface control document)
+        self.icd.setObjectName("export-icd")
+        self.icd.setAccessibleName(strings.EXP_ICD_NAME)
+        self.icd.setToolTip(strings.EXP_ICD_TIP)
+        self.icd.setChecked(folder is not None and icd_exported(folder))
+        ll.addWidget(self.icd)
         self.plan_notes = QLabel()  # what `check` says about the plans, while they are ticked
         self.plan_notes.setObjectName("export-plan-notes")
         self.plan_notes.setProperty("muted", True)
@@ -662,6 +669,7 @@ class ExportDialog(Dialog):
         self.open_after.toggled.connect(self._remember_open_after)
         self.drawings.toggled.connect(self._drawings_toggled)
         self.plans.toggled.connect(self._drawings_toggled)
+        self.icd.toggled.connect(self._drawings_toggled)
         self.open_data.toggled.connect(self._remember_open_data)
         self.refresh()
 
@@ -802,6 +810,7 @@ class ExportDialog(Dialog):
         self.open_after.setEnabled(not busy)
         self.drawings.setEnabled(not busy)
         self.plans.setEnabled(not busy)
+        self.icd.setEnabled(not busy)
         self.open_data.setEnabled(not busy)
         self.run_record.setEnabled(not busy)
 
@@ -831,6 +840,7 @@ class ExportDialog(Dialog):
                 self.drawings.isChecked(),
                 bool(project.links),
                 plans=self.plans.isChecked(),
+                icd=self.icd.isChecked(),
             ):
                 scopes[scope] = [d.key for d in docs]
                 for d in docs:
@@ -844,7 +854,7 @@ class ExportDialog(Dialog):
             order = [*sorted(project.harnesses), export_docs.SYSTEM]
             known = [s for s in order if any(s == k[0] for k in counts)]
             extra = sorted({k[0] for k in counts} - set(order))
-            planned = {key: i for i, key in enumerate(d.key for d in (*export_docs.HARNESS_DOCS, export_docs.PLAN_DOC, *export_docs.SYSTEM_DOCS, *export_docs.CONNECTION_DOCS))}  # fmt: skip
+            planned = {key: i for i, key in enumerate(d.key for d in (*export_docs.HARNESS_DOCS, export_docs.PLAN_DOC, *export_docs.SYSTEM_DOCS, *export_docs.CONNECTION_DOCS, export_docs.ICD_DOC))}  # fmt: skip
             for scope in [*known, *extra]:
                 keys = sorted((k[1] for k in counts if k[0] == scope), key=lambda k: (planned.get(k, 10_000), k))  # fmt: skip
                 scopes[scope] = keys
@@ -977,6 +987,7 @@ class ExportDialog(Dialog):
         worker = self.worker_factory(self._project)
         worker.drawings = self.drawings.isChecked()
         worker.harness_plan = self.plans.isChecked()
+        worker.icd = self.icd.isChecked()
         worker.open_data = self.open_data.isChecked()
         self.worker = worker
         worker.progressed.connect(self._on_progress)

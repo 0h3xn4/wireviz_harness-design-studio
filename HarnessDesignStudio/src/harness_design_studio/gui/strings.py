@@ -4105,6 +4105,16 @@ EXP_PLANS_TIP = (
     "layout of the users' harness plan template. Ticked at the start when the last export into the "
     "folder had them; unticked, an export removes them from the folder."
 )
+# the interface control document (5.3.0): one PDF of the project, written only while ticked
+EXP_ICD = "Include the interface control document (PDF)"
+EXP_ICD_NAME = "Include the interface control document in the export"
+EXP_ICD_TIP = (
+    "Write system/icd.pdf: the interface control document of the project, made from the design "
+    "(devices, connectors, pins, interfaces, connections, harnesses, open items). A value the "
+    "design does not hold is TBD and an open item. Ticked at the start when the last export into "
+    "the folder had it. The command icd writes it with a number, an issue and a date."
+)
+DOC_ICD = "Interface control document"
 EXP_PLANS_REMOVED = (
     "The harness plans of the earlier export were removed; tick Include the harness plans to "
     "write them again."

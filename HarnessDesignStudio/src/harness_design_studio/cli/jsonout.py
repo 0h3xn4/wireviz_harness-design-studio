@@ -107,6 +107,8 @@ SHAPES: dict[str, tuple[str, ...]] = {
     "export-subsystem": ("ok", "name", "devices", "connectors", "connections"),
     # the document data of the harness plans (3.0.0); `plans` by harness ID, each with number,
     # version, release and title
+    # the interface control document (5.3.0): the file name, its pages and open items
+    "icd": ("ok", "written", "file", "pages", "model_hash", "open_items"),
     "document": (
         "ok", "changed", "harness", "system", "title", "company", "contact", "plans",
     ),
