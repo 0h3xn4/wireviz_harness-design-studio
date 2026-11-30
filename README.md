@@ -27,13 +27,13 @@ You need one of these computers:
 
 On Ubuntu:
 
-1. Download `harness-design-studio_5.1.0_amd64.deb` and `SHA256SUMS` from the [latest release](https://github.com/0h3xn4/wireviz_harness-design-studio/releases/latest).
+1. Download `harness-design-studio_5.1.2_amd64.deb` and `SHA256SUMS` from the [latest release](https://github.com/0h3xn4/wireviz_harness-design-studio/releases/latest).
 2. Open a terminal in the folder with the two files.
 3. Check the download and install it:
 
 ```
 sha256sum -c SHA256SUMS --ignore-missing
-sudo apt install ./harness-design-studio_5.1.0_amd64.deb
+sudo apt install ./harness-design-studio_5.1.2_amd64.deb
 ```
 
 The package installs two programs:
