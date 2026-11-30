@@ -422,5 +422,7 @@ The command line tool is `cli\harness-design-studio.exe` (`cli\harness.exe` is t
 | Your projects | where you saved them (one folder for each project) |
 | App settings: theme, scale, role, window layout and the recent projects (the name and folder of each; **Clear list** on Home clears the list). No device, interface or part data. | Linux: `~/.config/HarnessDesigner/HarnessDesigner.ini`; Windows: `%APPDATA%\HarnessDesigner\HarnessDesigner.ini` |
 | Autosave of an open project | `<project>/.harness-recovery/` (the app offers it for restore after a crash; Git ignores it) |
+| The tool's own settings folder: `install-id` (a random number that the project lock uses; no user name and no computer name) and `trusted_plugins.json` (the Python plug-ins that you trust) | Linux: `~/.config/harness-design-studio/` (or `$XDG_CONFIG_HOME/harness-design-studio/`); Windows: `%APPDATA%\HarnessDesignStudio\`; the environment variable `HARNESS_DESIGN_STUDIO_CONFIG_DIR` sets another folder |
+| The machine policy for Python plug-ins (optional; an administrator writes it) | Linux: `/etc/harness-design-studio/policy.json`; Windows: `%ProgramData%\HarnessDesignStudio\policy.json`. Python plug-ins stay off unless it holds `{"python_plugins": "allowed"}` |
 
 Next: [`GETTING_STARTED.md`](GETTING_STARTED.md).

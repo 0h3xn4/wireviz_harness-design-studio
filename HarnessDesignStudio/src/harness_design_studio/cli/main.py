@@ -592,6 +592,13 @@ MUTATING = {
 }  # fmt: skip
 
 
+# The options of `config` that write a value into the project (the others only list).
+CONFIG_WRITES = (
+    "ampacity_csv", "apply_profile", "counterparts", "distinct_roles", "review_checklist",
+    "far_device_names", "signal_map",
+)  # fmt: skip
+
+
 @contextlib.contextmanager
 def _project_lock(args: argparse.Namespace) -> Iterator[None]:
     """Commands that write take the same lock as the editor, so two writers never overlap."""
@@ -605,12 +612,12 @@ def _project_lock(args: argparse.Namespace) -> Iterator[None]:
         or (args.command in library.COMMANDS and library.mutates(args))
         or (
             args.command == "config"
-            and (
-                getattr(args, "ampacity_csv", None) is not None
-                or getattr(args, "apply_profile", None) is not None
-            )
+            and any(getattr(args, k, None) is not None for k in CONFIG_WRITES)
         )
-        or (args.command == "settings" and (args.set or args.annotate or args.no_annotate))
+        or (
+            args.command == "settings"
+            and (args.set or getattr(args, "unset", None) or args.annotate or args.no_annotate)
+        )
         or (
             args.command == "library"
             and any(

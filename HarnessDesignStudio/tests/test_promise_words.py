@@ -57,6 +57,7 @@ DOCS = (
     "CHEATSHEET",
     "TIPS",
     "SECURITY",
+    "ICD",
 )
 MARKDOWN = [REPO / "README.md", ROOT / "README.md", ROOT / "CHANGELOG.md", REPO / "CONTRIBUTING.md"]
 MARKDOWN += [ROOT / "NOTICE", REPO / ".github" / "SUPPORT.md", REPO / ".github" / "SECURITY.md"]
