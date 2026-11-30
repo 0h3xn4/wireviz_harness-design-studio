@@ -9,7 +9,7 @@ The tool runs on these computers:
 
 The tool needs no network. The per-user install needs no administrator account. The package contains Python and Qt, so you do not install other software first.
 
-**The newest release** is 5.1.0 (2026-11-24, tag `v5.1.0` on commit `02274a8`; not signed off by the owner). Version 5.1.1 is prepared and is published when it is tagged. Both save projects in format 5. A project of an older version must be upgraded once: see [Upgrade a project](user-manual/upgrade-a-project.md). What changed in each release: [`CHANGELOG.md`](../CHANGELOG.md) and [`STATUS.md`](STATUS.md).
+**The newest release** is 5.1.0 (2026-11-24, tag `v5.1.0` on commit `02274a8`; not signed off by the owner). Version 5.1.1 was tagged but has no release page and no packages (its release workflow failed; D-272). Version 5.1.2 carries all of 5.1.1, is prepared, and is published when it is tagged. Both 5.1.0 and 5.1.2 save projects in format 5. A project of an older version must be upgraded once: see [Upgrade a project](user-manual/upgrade-a-project.md). What changed in each release: [`CHANGELOG.md`](../CHANGELOG.md) and [`STATUS.md`](STATUS.md).
 
 ## Contents
 
@@ -178,7 +178,7 @@ The release bundle also holds, each kind in its folder: the SBOM of each package
    ```
 
    ```
-   harness 5.1.1
+   harness 5.1.2
    ```
 
 The package installs the program into `/opt/harness-design-studio`. It puts the three programs on your path. The app is also in the application menu as **Harness Design Studio**.
@@ -360,7 +360,7 @@ If a browser marked the download, you can also right-click the file, select **Pr
    ```
 
    ```
-   harness 5.1.1
+   harness 5.1.2
    ```
 
 What the setup program does:
