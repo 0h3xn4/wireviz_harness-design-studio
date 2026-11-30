@@ -106,7 +106,7 @@ What is new in each version: [`CHANGELOG.md`](../../CHANGELOG.md).
 
 ## How to read the pages
 
-- **Version.** The pages are for version 5.1.1 (`harness-design-studio --version`). Projects are in format 5.
+- **Version.** The pages are for version 5.1.2 (`harness-design-studio --version`). Projects are in format 5.
 - **The practice project.** Most commands use `wheel-link`, made with `harness-design-studio new wheel-link --template first-steps`. Use your own folder where you see `wheel-link` or `DIR`.
 - **Output.** Output blocks are real output of the tool. A model hash is shown as `<hash>`. Your hashes and some numbers can be different.
 - **Command names.** The command line tool is `harness-design-studio`. `harness` is a short name for the same program. The app is `harness-design-studio-gui` (or `harness-gui`) from a terminal.

@@ -1958,7 +1958,7 @@
  "format_version": 2,
  "generator": {
   "name": "harness-design-studio",
-  "version": "5.1.1"
+  "version": "5.1.2"
  },
  "harnesses": [
   {
@@ -5205,7 +5205,7 @@
    ]
   }
  ],
- "model_hash": "52ebfc82b602bbb52a07ca0c25847d5d4d08a2adc3768896fc6e96b5ffb5a1ff",
+ "model_hash": "d8f06f43e6343f9427bda9f63fff08be68c70f20205c24abda95b1af3db76b69",
  "parts": [
   {
    "approval": "pending",
