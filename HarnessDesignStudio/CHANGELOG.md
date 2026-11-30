@@ -6,7 +6,7 @@ Versions follow semantic versioning. Every project file records the tool version
 
 ### Fixed
 
-- **The release build takes a source file from the Ubuntu archive pool when Launchpad cannot serve it.** The release bundle carries the source of every Ubuntu library in the Linux package. A version that the archive index no longer lists is fetched from Launchpad. In the release run of 5.1.1, Launchpad answered 503 for `expat_2.6.1.orig.tar.gz` in both attempts, so no release page was made. `tools/fetch_sources.py` now takes such a file from `https://archive.ubuntu.com/ubuntu/pool`, which keeps the files that a newer version of the package still uses, and checks it against the SHA-256 sum in the `.dsc`, as before. The packages do not change.
+- **The release build takes a source file from the Ubuntu archive pool when Launchpad cannot serve it.** The release bundle carries the source of every Ubuntu library in the Linux package. A version that the archive index no longer lists is fetched from Launchpad. In the release run of 5.1.1, Launchpad answered 503 for `expat_2.6.1.orig.tar.gz` in both attempts, so no release page was made. `tools/fetch_sources.py` now takes such a file from `https://archive.ubuntu.com/ubuntu/pool`, which keeps the files that a newer version of the package still uses, and checks it against the SHA-256 sum in the `.dsc`, as before. A download is also tried more often and for longer (five waits, 10 s to 5 minutes, instead of three up to 90 s), because Launchpad fails on and off, and the pool does not keep the `.debian.tar.*` of an older version. The packages do not change.
 
 ## 5.1.1 (2026-11-29; not a statement of compliance)
 

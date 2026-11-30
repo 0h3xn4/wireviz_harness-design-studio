@@ -86,7 +86,9 @@ def qt_version(inventory: Mapping[str, Any]) -> str:
     raise SystemExit("the inventory names no Qt version")
 
 
-RETRY_WAITS = (10.0, 30.0, 90.0)  # seconds between the tries of one download
+# seconds between the tries of one download; Launchpad answers 503 now and then for minutes
+# (5.1.1: in the sources check of #386 it served a file at the third try)
+RETRY_WAITS = (10.0, 30.0, 90.0, 180.0, 300.0)
 
 
 def _get(url: str) -> bytes:
