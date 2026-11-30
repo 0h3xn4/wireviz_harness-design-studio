@@ -17,6 +17,7 @@ from harness_design_studio.cli.main import main
 from harness_design_studio.core.io.loader import load_project
 from harness_design_studio.core.model import Project, evolve
 from harness_design_studio.core.outputs import icd
+from harness_design_studio.core.outputs import verify_icd as vi
 from harness_design_studio.core.outputs.build import build_outputs, icd_exported
 from harness_design_studio.core.outputs.icd import (
     TBD,
@@ -28,6 +29,7 @@ from harness_design_studio.core.outputs.icd import (
 from harness_design_studio.core.outputs.stamp import stamp_of
 from harness_design_studio.core.outputs.tables import data_num
 from harness_design_studio.core.outputs.verify import read_folder, verify_outputs
+from harness_design_studio.core.outputs.verify_icd import check_icd as icd_check
 from harness_design_studio.core.outputs.verify_icd import pdf_problems
 from harness_design_studio.resources import examples_path
 from tests.pdf_support import outline_titles, page_texts
@@ -231,3 +233,33 @@ def test_a_design_without_harnesses_and_one_with_connections() -> None:
     linked = example("splice-from-connection")
     whole = " ".join(page_texts(icd_pdf(linked)))
     assert "Connections" in whole and "Interface type" in whole
+
+
+def test_another_zlib_is_no_change_and_another_text_is() -> None:
+    """The check compares what a reader sees: the same streams compressed by another zlib pass,
+    a changed word does not."""
+    import re
+    import zlib
+
+    project = example("full-connectors")
+    data = icd_pdf(project)
+
+    def recompress(m: re.Match[bytes]) -> bytes:
+        head, raw = m.group(1), m.group(2)
+        if b"/FlateDecode" in head and b"/Subtype /Image" not in head:
+            raw = zlib.compress(zlib.decompress(raw), 1)
+            head = re.sub(rb"/Length \d+", b"/Length %d" % len(raw), head)
+        return b"<<" + head + b">>\nstream\n" + raw + b"\nendstream"
+
+    other = re.sub(rb"<<(.*?)>>\nstream\n(.*?)\nendstream", recompress, data, flags=re.S)
+    assert other != data
+
+    def codes(pdf: bytes) -> set[str]:
+        found: list[str] = []
+        icd_check(project, {"system/icd.pdf": pdf}, lambda code, _m, _o: found.append(code))
+        return set(found)
+
+    # the offsets moved with the shorter streams: only the content check is asked here
+    assert codes(data) == set()
+    assert vi._content(other) == vi._content(data)
+    assert vi._content(data.replace(b"/Title (", b"/Title (X", 1)) != vi._content(data)
