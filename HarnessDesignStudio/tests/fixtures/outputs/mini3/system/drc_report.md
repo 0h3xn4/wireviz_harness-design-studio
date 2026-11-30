@@ -1,9 +1,9 @@
-<!-- harness-design-studio 5.1.1 model 9dd2ea94fa17 -->
-> harness-design-studio 5.1.1. Provided as is, without warranty. Verify before use.
+<!-- harness-design-studio 5.1.2 model 1632505371fd -->
+> harness-design-studio 5.1.2. Provided as is, without warranty. Verify before use.
 
 # Design rule check: mini3 (example data)
 
-Model hash: `9dd2ea94fa17`. Rules run: 43.
+Model hash: `1632505371fd`. Rules run: 43.
 Open: 0 error(s), 7 warning(s), 4 note(s). Waived: 0.
 
 Placeholder configuration in use: derating, emc, generation, segmentation, segregation, titleblock. Results that depend on it are marked as not checked.
