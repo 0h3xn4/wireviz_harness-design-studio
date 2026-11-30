@@ -415,11 +415,12 @@ def test_the_window_follows_the_theme(qtbot, tmp_path: Path, library: Path):
 
 def test_the_library_window_does_not_touch_the_editors_layout(qtbot, tmp_path: Path, library: Path):
     win, lib = opened(qtbot, tmp_path, library)
-    # the rule check of the new project ends first: its result changes the top bar's height
-    # (the chip "Checking…" goes), and a later close of the library window runs the event loop,
-    # so the change came in between the two saves on a slow runner (master a45a405)
+    # the rule check of the new project is stopped first, and the top bar is told: the end of
+    # "Checking…" changes the top bar's height, and a close of the library window runs the event
+    # loop, so on a slow runner the change came in between the two saves (master a45a405)
     hold_drc(win)
-    qtbot.waitUntil(lambda: win.topbar.chip_text() != strings.CHIP_CHECKING, timeout=10000)
+    win.ctl.cancel_check()
+    assert win.topbar.chip_text() != strings.CHIP_CHECKING
     QApplication.processEvents()
     lib.resize(700, 500)
     lib.close()
