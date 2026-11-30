@@ -209,3 +209,13 @@ The major release `5.0.0` (D-266; format 5; no release candidate) was published 
 The note on version 4.4.1, moved word for word from the fourth item of the same section (the one that starts with *Not built*) for the same reason; the sentence there that names the notes moved out of it now names 4.4.1 too, and the first item still names it in the list of releases.
 
 **Version `4.4.1` is published** (D-265; 2026-11-23, the latest full release until 5.0.0; no release candidate; tag `v4.4.1` on `27a3736`, made by the tag workflow, run 45257507524): a patch release with the fix of #350: `update-device` and the library review compare `source_doc`, `source_version`, `source_link` of a connector and `level` of a pin (`core/library_link.py`, REQ-LIB-09; part F of the design of 5.0.0); no format change.
+
+## From the Status section of CLAUDE.md, moved with the publication record of 5.1.2 (2026-11-30)
+
+The note on the publication of the minor release 5.1.0, moved word for word from the first item of the Status section when the publication record of 5.1.2 was written, as the note on 5.0.0 was moved with the publication record of 5.1.0, so that `CLAUDE.md` stays under its size limit; that item still names 5.1.0 in the list of releases and says where this note is.
+
+The minor release `5.1.0` (D-269; a template for each feature; no format change; no release candidate) was published on 2026-11-24 (annotated tag `v5.1.0` on `02274a8`, the merge of #376, which carried pull requests 4 to 7 of the design with the preparation; made by the tag workflow, run 45508740437, its twenty-first use; release workflow run 45508804560): the latest full release until 5.1.2 is tagged.
+
+The note on version 5.0.0, moved word for word from the fourth item of the same section (the one that starts with *Not built*) for the same reason; the sentence there that names the notes moved out of it now names 5.0.0 too, and the first item still names it in the list of releases.
+
+**Version `5.0.0` is published** (D-266, the design D-264; 2026-11-24; no release candidate; tag `v5.0.0` on `4c9cea5`, made by the tag workflow, run 45367163869; the latest full release until 5.1.0): a major release with format 5 (milestone E5, `docs/ait/DESIGN_5.0_FORMAT_5.md`; #353, #357, #359 to #364): `SCHEMA_VERSION` 5, the step from 4 to 5 writes only the number; lengths to the mating face (`length_to`, `depth_mm`, `model.length_reference`), a current per pin (`current_a`), a splice in a harness made from a connection, where a shield end lands (`at_a`, `at_b`) and the checked state of a device (`checked`, `device-checked`), every key sparse; `export-data` writes 37 files; format 5 is frozen since the tag `v5.0.0`.
