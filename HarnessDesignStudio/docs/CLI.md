@@ -52,7 +52,7 @@ Every command that has a result in data form takes `--json`. The usual text line
 | `validate`, `check` | `ok`, `devices`, `interfaces`, `connectors`, `harnesses`, `errors`, `warnings`, `issues` |
 | `drc` | `ok`, `model_hash`, `rules_run`, `open_errors`, `open_warnings`, `open_notes`, `waived`, `placeholder_config`, `findings` |
 | `verify` | `ok`, `interfaces_checked`, `wires_checked`, `stale`, `issues` |
-| `settings` | `settings`, `definitions`, `assumptions` |
+| `settings` | `settings`, `plan`, `definitions`, `assumptions` |
 | `settings --annotate` | `ok`, `action`, `files`, `unchanged`, `changed` |
 | `explain --all` | `ok`, `count`, `without_value`, `files` |
 | `explain DEVICE` | `ok`, `device`, `name`, `follows`, `state`, `library`, `file`, `record`, `message` |
@@ -296,7 +296,7 @@ harness-design-studio routing flatsat-build W005 --json
 
 ### harness-design-studio settings
 
-The Assumptions page on the command line. For every setting: the value in force, its unit, whether it is set by the project, the tool's own default (the behaviour before the setting existed) or not set, what depends on it and where the number comes from; then the assumptions built into the tool, each with the settings that parameterise it, and the fixed definitions. `--json` prints the same as data. `--set FILE.KEY=VALUE` (VALUE is JSON, for example model.service_loops_per_wire=0) changes one value; it is refused, and nothing is changed, when the value is outside its range. `--annotate` writes the unit, range, source and use of every setting into the config files themselves, under the reserved key `_about` (comments for a person with an editor; opt-in; never a setting; outside every hash and every written output) and refreshes them; `--no-annotate` takes them out again. Neither creates a file. With `--json` they print the files written.
+The Assumptions page on the command line. For every setting: the value in force, its unit, whether it is set by the project, the tool's own default (the behaviour before the setting existed) or not set, what depends on it and where the number comes from; then the assumptions built into the tool, each with the settings that parameterise it, and the fixed definitions, and the settings of the harness plans (config/harness_plan.json) in a section of their own. `--json` prints the same as data (the harness plans under `plan`). `--set FILE.KEY=VALUE` changes one value of any setting listed, the harness plans included: VALUE is JSON (model.service_loops_per_wire=0, naming.harness='"H{n:03d}"') or text as a person types it (a word, yes or no, names separated by commas); `FILE.KEY=@PATH` reads the value as JSON from a file (a long table, a colour code), and `@@` stands for a value that starts with @. `--unset FILE.KEY` takes a value out, so the tool's default applies again. All values of one run are checked together and set as one step; one that is refused (outside its range, a name pattern that Generate would not use, frozen by a release) changes nothing. `--annotate` writes the unit, range, source and use of every setting into the config files themselves, under the reserved key `_about` (comments for a person with an editor; opt-in; never a setting; outside every hash and every written output) and refreshes them; `--no-annotate` takes them out again. Neither creates a file. With `--json` they print the files written.
 
 `harness-design-studio settings project [options]`
 
@@ -304,7 +304,8 @@ The Assumptions page on the command line. For every setting: the value in force,
 | --- | --- |
 | `project` | project folder |
 | `--json` | print the settings as JSON |
-| `--set FILE.KEY=VALUE` | set one value (VALUE as JSON, for example model.service_loops_per_wire=0); repeat for several (repeatable) |
+| `--set FILE.KEY=VALUE` | set one value (VALUE as JSON or as text, @PATH for a JSON file, for example model.service_loops_per_wire=0); repeat for several (repeatable) |
+| `--unset FILE.KEY` | take one value out, so the tool's default applies again; repeat for several (repeatable) |
 | `--annotate` | write (or refresh) the comments `_about` in every config file: unit, range, source and use of each setting |
 | `--no-annotate` | take the comments `_about` out of every config file |
 

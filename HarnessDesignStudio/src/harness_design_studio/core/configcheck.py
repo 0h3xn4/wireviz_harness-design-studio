@@ -11,7 +11,7 @@ to type JSON by hand. It never supplies a number itself.
 
 import math
 import re
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 
 from harness_design_studio.core import (
@@ -201,6 +201,32 @@ def annotation_issues(project: Project) -> list[Issue]:
                     f"{name}.{key}",
                 )
             )
+    return out
+
+
+def naming_issues(project: Project) -> list[Issue]:
+    """Warnings for the name patterns of `config/naming.json` that Generate will not use (5.2.0,
+    design section 4.4): Generate uses the default for such a pattern and warns. A warning, not an
+    error, so `check` keeps its exit code; NOT part of `validate` (generation treats every issue of
+    `validate` as an error of the values). `validate` (the command) adds these; setting a pattern
+    (`plan_set_value`) refuses one with the same words."""
+    from harness_design_studio.core.generate.naming import DEFAULTS, pattern_problem
+
+    where = "config/naming.json"
+    out: list[Issue] = []
+    for key, value in sorted(_cfg(project, "naming").items()):
+        if key in DEFAULTS and isinstance(value, str):
+            why = pattern_problem(key, value)
+            if why is not None:
+                out.append(
+                    Issue(
+                        "warning",
+                        "naming_pattern",
+                        f"{where}: {key}: {why}. Generate uses the default {DEFAULTS[key]}.",
+                        where,
+                        f"naming.{key}",
+                    )
+                )
     return out
 
 
@@ -873,6 +899,8 @@ def plan_set_distinct_roles(project: Project, value: object) -> ValuePlan:
     values = {k: v for k, v in base.values.items() if k != roles.CONFIG_KEY}
     if on:
         values[roles.CONFIG_KEY] = True
+    if values == (dict(old.values) if old is not None else {}):
+        return ValuePlan([], None, on)  # set already: nothing to do
     ops: list[Op] = [
         SetConfig(
             ConfigFile(
@@ -919,6 +947,8 @@ def plan_set_counterparts(project: Project, value: object) -> ValuePlan:
     if parsed is not None and (why := counterparts.check_pairs(parsed)) is not None:
         return _fail(f"Counterpart words {why}.")
     old = project.config.get(counterparts.CONFIG_FILE)
+    if (old.values.get(counterparts.CONFIG_KEY) if old is not None else None) == parsed:
+        return ValuePlan([], None, parsed)  # set already: nothing to do
     base = (
         old
         if old is not None
@@ -1175,24 +1205,313 @@ def _read_value(info: FieldInfo, raw: object) -> tuple[object, str | None]:
     return _read_pairs(info, raw)
 
 
+# The files of engineering values: a new one starts as a placeholder (not reviewed), as the
+# Engineering values window makes it. The other files hold the project's own choices (naming,
+# model, segmentation, titleblock, harness_plan) and start as reviewed, as Settings > Project makes
+# them. A value set in a file that exists never changes its flag (5.2.0, design section 4.1).
+ENGINEERING_FILES = frozenset({"derating", "emc", "generation", "segregation"})
+
+# Tables whose values are numbers; the other tables map a name to a name.
+_NUMBER_TABLES = frozenset({"derating.partial_load_factor"})
+# Ranges that `validate` does not check but Generate does (engine.py): refused when set.
+_WHOLE_RANGES = {"generation.default_gauge_awg": (0, 40)}
+
+_GENERIC_HINTS = {
+    "table": "Write one entry per line or separated by commas, like NAME: VALUE",
+    "pairs": "Write pairs like A=B, separated by commas, or A B on each line",
+    "names": "Write one name per line or separated by commas",
+}
+
+
 def plan_set_value(
     project: Project, file: str, key: str, value: object, *, placeholder: bool | None = None
 ) -> ValuePlan:
-    """The ops that set `key` of config file `file` (nothing else changes), or why not. `value`
-    may be what a form gives (text such as "0,5 V", "power + analog, data + rf", "20: 5, 22: 3.5")
-    or a ready value; empty text or None clears it. `placeholder` also sets the file's review
-    flag. The value is checked by `validate`, and the result is refused if a release froze it."""
+    """The one planner of a setting (5.2.0, design section 4.1): the ops that set `key` of
+    `config/<file>.json` (nothing else changes), or why not. It takes every key of
+    `settings.SETTINGS` and of `settings.PLAN_SETTINGS` (the harness plans). `value` may be what a
+    form gives (text such as "0,5 V", "power + analog, data + rf", "20: 5, 22: 3.5", "yes", one
+    name per line) or a ready value; empty text or None clears it, so the tool's default applies
+    again. `placeholder` also sets the file's review flag.
+
+    The engineering values keep their own reading and checks. The keys with planners of their own
+    go to them (the review checklist, the far device names, the signal map, different people in a
+    release, the counterpart words, the harness plans). A name pattern Generate would not use is
+    refused with the reason. Every other value is read by its kind and checked by `validate` on a
+    trial copy: an error the project did not have before refuses it. A read-only project and a
+    value a release froze are refused. A new file takes the flag of its kind (`ENGINEERING_FILES`)."""
+    if (file, key) in FIELD_INFO and need_for(file, key) is not None:
+        return _plan_engineering_value(project, file, key, value, placeholder)
+    own = _OWN_PLANNERS.get(f"{file}.{key}")
+    if own is not None:
+        return own(project, value)
+    if settings.plan_setting(file, key) is not None:
+        return _plan_harness_plan(project, key, value)
+    s = settings.setting(file, key)
+    if s is None:
+        return _fail(f"config/{file}.json has no setting called {key} (see `settings`).")
+    return _plan_registry_value(project, s, value, placeholder)
+
+
+def setting_info(s: settings.Setting) -> FieldInfo:
+    """The field of a setting of the registry: the engineering values have their own; every other
+    setting gets the label, unit, kind, choices and range of the registry."""
+    if (s.file, s.key) in FIELD_INFO:
+        return FIELD_INFO[(s.file, s.key)]
+    kind = "number" if s.kind == "whole" else s.kind
+    return FieldInfo(
+        s.label, s.unit, kind, s.choices, s.kind == "whole", _GENERIC_HINTS.get(kind, "")
+    )
+
+
+def _read_names(info: FieldInfo, raw: object) -> tuple[object, str | None]:
+    if isinstance(raw, list | tuple):
+        items = list(raw)
+    else:
+        text = str(raw)
+        items = text.splitlines() if "\n" in text else text.split(",")
+    names = [x.strip() if isinstance(x, str) else x for x in items]
+    if not all(isinstance(x, str) for x in names):
+        return None, f"{info.label}: every entry must be text. {info.hint}."
+    return [x for x in names if x], None
+
+
+def _read_text_table(info: FieldInfo, raw: object, numbers: bool) -> tuple[object, str | None]:
+    if isinstance(raw, dict):
+        return {str(k): v for k, v in raw.items()}, None
+    out: dict[str, object] = {}
+    for item in re.split(r"[,;\n]", str(raw)):
+        item = item.strip()
+        if not item:
+            continue
+        parts = [x.strip() for x in re.split(r"[:=]", item, maxsplit=1)]
+        if len(parts) != 2 or not all(parts):
+            return None, f"{info.label}: '{item[:30]}' is not an entry. {info.hint}."
+        if numbers:
+            try:
+                out[parts[0]] = float(parts[1].replace(",", "."))
+            except ValueError:
+                return None, f"{info.label}: '{parts[1][:30]}' is not a number."
+        else:
+            out[parts[0]] = parts[1]
+    if not out:
+        return None, f"{info.label}: no entries found. {info.hint}."
+    return out, None
+
+
+def _read_word_pairs(info: FieldInfo, raw: object) -> tuple[object, str | None]:
+    if isinstance(raw, list | tuple):  # a ready value; a script may give tuples: stored as lists
+        return [list(p) if isinstance(p, tuple) else p for p in raw], None
+    out: list[list[str]] = []
+    for item in re.split(r"[,;\n]", str(raw)):
+        if not item.strip():
+            continue
+        parts = [x.strip() for x in (item.split("=") if "=" in item else item.split())]
+        if len(parts) != 2 or not all(parts):
+            return None, f"{info.label}: '{item.strip()[:30]}' is not a pair. {info.hint}."
+        out.append(parts)
+    return out, None
+
+
+def _read_setting(s: settings.Setting, info: FieldInfo, raw: object) -> tuple[object, str | None]:
+    """The stored form of a value of a setting that is not an engineering value; (None, None)
+    clears it. The kind is checked here; the range by `validate` (and `_WHOLE_RANGES`)."""
+    if raw is None or (isinstance(raw, str) and not raw.strip()):
+        return None, None
+    if s.kind == "text":
+        if not isinstance(raw, str):
+            return None, f"{info.label} must be text."
+        return raw.strip(), None
+    if s.kind == "names":
+        return _read_names(info, raw)
+    if s.kind == "table":
+        return _read_text_table(info, raw, s.id in _NUMBER_TABLES)
+    if s.kind == "pairs":
+        value, error = _read_word_pairs(info, raw)
+        if error is None and not (
+            isinstance(value, list)
+            and all(
+                isinstance(p, list | tuple) and len(p) == 2 and all(isinstance(w, str) for w in p)
+                for p in value
+            )
+        ):
+            return None, f"{info.label}: every entry must be a pair of two words. {info.hint}."
+        return value, error
+    value, error = _read_value(info, raw)
+    if error is None and s.id in _WHOLE_RANGES and isinstance(value, int):
+        low, high = _WHOLE_RANGES[s.id]
+        if not low <= value <= high:
+            return None, f"{info.label} must be a whole number from {low} to {high}."
+    if error is None and info.whole and not isinstance(value, int):
+        return None, f"{info.label} must be a whole number."
+    return value, error
+
+
+def _plan_registry_value(
+    project: Project, s: settings.Setting, value: object, placeholder: bool | None
+) -> ValuePlan:
+    from harness_design_studio.core.edit import clone_with
+    from harness_design_studio.core.errors import TransactionError
+    from harness_design_studio.core.generate.naming import DEFAULTS as PATTERNS
+    from harness_design_studio.core.generate.naming import pattern_problem
+    from harness_design_studio.core.vcs.locks import check_locks
+
+    info = setting_info(s)
+    parsed, error = _read_setting(s, info, value)
+    if error is not None:
+        return _fail(error)
+    if (
+        s.file == "naming"
+        and s.key in PATTERNS
+        and isinstance(parsed, str)
+        and (why := pattern_problem(s.key, parsed)) is not None
+    ):
+        return _fail(f"{s.label}: {why}.")
+    if project.read_only:
+        return _fail("This project is read-only (saved by a newer tool version). Use Save as.")
+    old = project.config.get(s.file)
+    if (old.values.get(s.key) if old is not None else None) == parsed and (
+        placeholder is None or (old is not None and old.placeholder == placeholder)
+    ):
+        return ValuePlan([], None, parsed)
+    base = old or ConfigFile(name=s.file, placeholder=s.file in ENGINEERING_FILES, values={})
+    values = {k: v for k, v in base.values.items() if k != s.key}
+    if parsed is not None:
+        values[s.key] = parsed
+    flag = base.placeholder if placeholder is None else placeholder
+    ops: list[Op] = [
+        SetConfig(ConfigFile(name=s.file, placeholder=flag, values=values, about=base.about))
+    ]
+    if parsed is not None:
+        known = {(i.object_id, i.message) for i in validate(project) if i.severity == "error"}
+        new = [
+            i
+            for i in validate(clone_with(project, ops))
+            if i.severity == "error" and (i.object_id, i.message) not in known
+        ]
+        if new:  # the words of the check, which name the file and the key
+            return _fail(next((i for i in new if i.object_id == s.id), new[0]).message)
+    try:
+        check_locks(project, ops)
+    except TransactionError as exc:
+        return _fail(exc.problems[0] if exc.problems else str(exc))
+    return ValuePlan(ops, None, parsed)
+
+
+def _plan_harness_plan(project: Project, key: str, value: object) -> ValuePlan:
+    """A setting of the harness plans through `plan_config.plan_settings_edit`, with its checks and
+    its words; empty text or None gives the key its default (the rule wire, no code, no note), and
+    the file goes when every value is the default. The value of the plan is the value in force."""
+    import json
+
+    from harness_design_studio.core import plan_config
+    from harness_design_studio.core.edit import EditError, clone_with
+    from harness_design_studio.core.errors import TransactionError
+    from harness_design_studio.core.vcs.locks import check_locks
+
+    s = settings.plan_setting(settings.PLAN_FILE, key)
+    if s is None:
+        return _fail(f"config/{settings.PLAN_FILE}.json has no setting called {key}.")
+    empty = value is None or (isinstance(value, str) and not value.strip())
+    kwargs: dict[str, object] = {}
+    if key == "colour_rule":
+        kwargs["colour_rule"] = plan_config.DEFAULT_RULE if empty else str(value).strip()
+    elif key == "colour_codes":
+        raw: object = [] if empty else value
+        if isinstance(raw, str):
+            try:
+                raw = json.loads(raw)
+            except ValueError:
+                return _fail(f"{s.label}: write the codes as JSON, {s.range}.")
+        if isinstance(raw, dict):
+            raw = [raw]
+        if not isinstance(raw, list) or not all(isinstance(c, dict) for c in raw):
+            return _fail(f"{s.label}: write the codes as JSON, {s.range}.")
+        kwargs["colour_codes"] = raw
+    else:
+        lines: object = [] if empty else value
+        if isinstance(lines, str):
+            lines = lines.splitlines()
+        if not isinstance(lines, list | tuple) or not all(isinstance(n, str) for n in lines):
+            return _fail(f"{s.label}: write one line of text per note.")
+        kwargs["notes"] = list(lines)
+    try:
+        ops = plan_config.plan_settings_edit(project, **kwargs)  # type: ignore[arg-type]
+    except EditError as exc:
+        return _fail(f"{s.label}: {exc}")
+    try:
+        check_locks(project, ops)
+    except TransactionError as exc:
+        return _fail(exc.problems[0] if exc.problems else str(exc))
+    now = plan_config.plan_values(clone_with(project, ops) if ops else project)
+    return ValuePlan(ops, None, now[key])
+
+
+def _own_checklist(project: Project, value: object) -> ValuePlan:
+    if value is None or (isinstance(value, str) and not value.strip()):
+        return plan_set_checklist(project, None)
+    if isinstance(value, str):
+        return plan_set_checklist(project, [x for x in value.splitlines() if x.strip()])
+    if isinstance(value, list | tuple):
+        return plan_set_checklist(project, [str(x) for x in value])
+    return _fail("Review checklist: write one point per line.")
+
+
+def _own_signal_map(project: Project, value: object) -> ValuePlan:
+    if value is None or (isinstance(value, str) and not value.strip()):
+        return plan_set_signal_map(project, None)
+    signal_setting = settings.setting("naming", "signal_map")
+    if signal_setting is None:  # the registry names it; kept for the type checker
+        return _fail("config/naming.json has no setting called signal_map.")
+    info = setting_info(signal_setting)
+    table, error = _read_text_table(info, value, numbers=False)
+    if error is not None or not isinstance(table, dict):
+        return _fail(error or f"{info.label}: no entries found.")
+    if not all(isinstance(v, str) for v in table.values()):
+        return _fail(f"{info.label}: every signal name must be text.")
+    return plan_set_signal_map(project, {str(k): str(v) for k, v in table.items()})
+
+
+_Planner = Callable[[Project, object], "ValuePlan"]
+
+
+def _own_flag(planner: _Planner) -> _Planner:
+    """A planner of a flag that empty text or None switches off (the key goes, the default)."""
+
+    def plan(project: Project, value: object) -> ValuePlan:
+        if value is None or (isinstance(value, str) and not value.strip()):
+            value = False
+        return planner(project, value)
+
+    return plan
+
+
+_OWN_PLANNERS: dict[str, _Planner] = {
+    "naming.review_checklist": _own_checklist,
+    "naming.far_device_names": _own_flag(plan_set_far_device_names),
+    "naming.signal_map": _own_signal_map,
+    "naming.release_distinct_roles": _own_flag(plan_set_distinct_roles),
+    "naming.signal_counterparts": plan_set_counterparts,
+}
+
+
+def _plan_engineering_value(
+    project: Project, file: str, key: str, value: object, placeholder: bool | None
+) -> ValuePlan:
+    """`plan_set_value` for one of the engineering values (`NEEDS`, `OPTIONAL_NEEDS`): as the
+    Engineering values window has set them since 1.12.0; a new file starts as a placeholder."""
     from harness_design_studio.core.edit import clone_with
     from harness_design_studio.core.errors import TransactionError
     from harness_design_studio.core.vcs.locks import check_locks
 
-    if need_for(file, key) is None or (file, key) not in FIELD_INFO:
-        return _fail(f"config/{file}.json has no engineering value called {key}.")
     info = FIELD_INFO[(file, key)]
     parsed, error = _read_value(info, value)
     if error is not None:
         return _fail(error)
     old = project.config.get(file)
+    if (old.values.get(key) if old is not None else None) == parsed and (
+        placeholder is None or (old is not None and old.placeholder == placeholder)
+    ):
+        return ValuePlan([], None, parsed)  # set already: nothing to do
     base = old if old is not None else ConfigFile(name=file, placeholder=True, values={})
     new = ConfigFile(
         name=file,
@@ -1235,24 +1554,10 @@ def plan_set_choice(project: Project, file: str, key: str, value: str) -> ValueP
     """The ops that set a setting of kind `choice` of the registry (`core.settings`), such as
     `segmentation.mode`, to one of its choices (nothing else changes), or why not: a value that is
     not one of the choices, a read-only project, a release that froze the value. The editor's
-    Settings page uses it (2.3.0, D-243); the command line has `settings --set`."""
-    from harness_design_studio.core.errors import TransactionError
-    from harness_design_studio.core.vcs.locks import check_locks
-
+    Settings page uses it (2.3.0, D-243); since 5.2.0 it is a thin call of `plan_set_value`."""
     s = settings.setting(file, key)
     if s is None or s.kind != "choice":
         return _fail(f"config/{file}.json has no choice called {key}.")
     if value not in s.choices:
         return _fail(f"{s.label} must be one of {', '.join(s.choices)}.")
-    if project.read_only:
-        return _fail("This project is read-only (saved by a newer tool version). Use Save as.")
-    old = project.config.get(file)
-    if old is not None and old.values.get(key) == value:
-        return ValuePlan([], None, value)
-    base = old if old is not None else ConfigFile(name=file, placeholder=False, values={})
-    ops: list[Op] = [SetConfig(with_value(base, key, value))]
-    try:
-        check_locks(project, ops)
-    except TransactionError as exc:
-        return _fail(exc.problems[0] if exc.problems else str(exc))
-    return ValuePlan(ops, None, value)
+    return plan_set_value(project, file, key, value)

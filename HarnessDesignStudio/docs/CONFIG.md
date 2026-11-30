@@ -114,6 +114,9 @@ harness-design-studio new my-design --annotate-config      # start a new project
 
 Numbers are written as numbers, not as text (`"0.5"` is not accepted). The limits of the project data itself (a wire gauge 0 to 40, a length 0 to 10000 m, a pin count 1 to 1000, ...) are in [`FILE_FORMAT.md`](FILE_FORMAT.md#number-ranges). While a harness is released, most of these files are frozen: see [`FILE_FORMAT.md`](FILE_FORMAT.md#what-a-release-freezes).
 
+**Name patterns** (`naming.json`: `harness`, `cable_connector`, `wire`, `shield`, `branch`, `segment`; since 5.2.0). A pattern must give a valid and different ID for every number (and every harness). `settings --set` and `api.set_config` refuse a pattern that does not, with the reason. A pattern that is already in the file gives the warning `naming_pattern` from `validate`; Generate uses the default for it and warns (`naming`). The warning does not change the exit code of `check`.
+
+
 ## `segmentation.json`
 | Key | Meaning |
 | --- | --- |

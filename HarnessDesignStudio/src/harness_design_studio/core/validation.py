@@ -57,6 +57,7 @@ def validate_folder(
         # `drc` and `config` (D-191); before, `validate` said "0 error(s)" for a value they refuse
         extra.extend(configcheck.validate(result.project))
         extra.extend(configcheck.annotation_issues(result.project))  # stale `_about`: a warning
+        extra.extend(configcheck.naming_issues(result.project))  # a pattern Generate will not use
         if result.project.extensions is not None:  # S8: a broken extension is reported, never fatal
             extra.extend(
                 Issue("warning", "extension_problem", i.render(), i.file)

@@ -90,7 +90,7 @@ This is the label format `standard`. The setting `model.label_format` chooses `c
 - Both settings are files in the project's `config/` folder. They have the usual shape (`name`, `placeholder`, `values`; see [the shape of a config file](fill-in-engineering-values.md#the-shape-of-a-config-file)).
 - Change them **before** you release anything. IDs are stable once a harness is released.
 - The title block layout is a placeholder: the owner's decision D-15 (the company format) is open. The tool shows a generic title block whose fields you can choose. See [`OPEN_DECISIONS.md`](../OPEN_DECISIONS.md).
-- The editor has no field for the name patterns or the title-block fields. Change them on the command line with `harness-design-studio settings DIR --set` (examples in sections 1 and 2; the command checks the value as the configuration check does), or edit the files by hand. Either way, do it while the project is not open in the app, or answer **Reload** there afterwards.
+- The editor has no field for the name patterns or the title-block fields. Change them on the command line with `harness-design-studio settings DIR --set` (examples in sections 1 and 2; the command checks the value as the configuration check does, and since 5.2.0 refuses a name pattern that Generate would not use), or edit the files by hand. Either way, do it while the project is not open in the app, or answer **Reload** there afterwards.
 - These patterns make the **IDs**. To print other text on the labels, give a wire, a connector or the harness a *label* in the app (since 1.4.0): a wire's and the harness's in the **Edit wire** tab, a box connector's on its card in the **Devices** tab. The ID does not change; `labels.csv` prints the label ([edit a wire](edit-a-wire.md)).
 
 ## 1. Name patterns: `config/naming.json`
@@ -142,7 +142,16 @@ A pattern must give a different valid ID for every harness and number. If it doe
 warning: [naming] The naming template 'naming.harness' is not valid; the default was used.
 ```
 
-(That is what `"harness": "HN"` gives.) Valid IDs start with a letter and use letters, digits and `_ - .` only. The same fallback, with the same warning, happens when a pattern raises an error (`{x}` that does not exist), gives a reserved name such as `COM1`, repeats a name, or would give a name too long for the harness (the warning appears after the names are made). A pattern can no longer crash or hang the generation.
+(That is what `"harness": "HN"` gives.) Since 5.2.0 the tool also checks a pattern **when you set it**. `settings --set` refuses a pattern that Generate would not use, gives the reason and changes nothing:
+
+```
+error: naming.harness: Name of a harness: 'HN' gives the same ID for two numbers; put {n} in it, for example W{n:03d}.
+Nothing was changed.
+```
+
+A pattern that is already in the file (written by hand, or by an older version) is not refused. `harness-design-studio validate` gives the warning `naming_pattern` for it, and Generate uses the default. A pattern names only the IDs that Generate makes after you set it: the existing harnesses keep their IDs.
+
+Valid IDs start with a letter and use letters, digits and `_ - .` only. The same fallback, with the same warning, happens when a pattern raises an error (`{x}` that does not exist), gives a reserved name such as `COM1`, repeats a name, or would give a name too long for the harness (the warning appears after the names are made). A pattern can no longer crash or hang the generation.
 
 ## 2. Title block: `config/titleblock.json`
 

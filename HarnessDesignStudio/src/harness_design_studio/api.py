@@ -569,13 +569,17 @@ def get_settings(source: ProjectSource) -> list[SettingRecord]:
 def set_config(
     folder: PathLike, file: str, key: str, value: object, *, placeholder: bool | None = None
 ) -> ConfigValue:
-    """Set one engineering value of `config/<file>.json` and save the project; the value is
-    checked like the editor and `config` check it (a factor above 1, an ampacity that falls as the
-    wire gets bigger, a value that is not a number are refused with `ConfigValueError`; a release
-    that froze the value refuses with `TransactionError`). `value` may be a number, text as a
-    person types it (`"0,5 V"`, `"power + analog"`, `"20: 5, 22: 3.5"`) or a ready value; `None` or
-    empty text clears it. `placeholder` also sets the file's review flag (False: reviewed).
-    Takes the project lock. Returns the value as it is now."""
+    """Set one setting of `config/<file>.json` and save the project: any key of the registry
+    (`settings`; since 5.2.0 not only the engineering values) and the three of the harness plans
+    (`harness_plan.colour_rule`, `colour_codes`, `notes`). The value is checked like the editor and
+    `settings --set` check it (`configcheck.plan_set_value`): a factor above 1, an ampacity that
+    falls as the wire gets bigger, a choice that is not one, a name pattern that Generate would not
+    use and a value of the wrong kind are refused with `ConfigValueError`; a release that froze the
+    value refuses with `ConfigValueError` too. `value` may be a ready value or text as a person
+    types it (`"0,5 V"`, `"power + analog"`, `"20: 5, 22: 3.5"`, `"yes"`, names separated by
+    commas); `None` or empty text clears it, so the tool's default applies again. `placeholder`
+    also sets the file's review flag (False: reviewed). Takes the project lock. Returns the value
+    as it is now."""
     path = Path(folder)
     with _locked(path):
         project = _load(path)
@@ -583,9 +587,10 @@ def set_config(
         plan = configcheck.plan_set_value(project, file, key, value, placeholder=placeholder)
         if not plan.ok:
             raise ConfigValueError(plan.error or "the value is not acceptable.")
-        History(project).execute(f"Set {file}.{key}", plan.ops)
-        _save_project(project, path)
-    return records.config_report(project).value(file, key)
+        if plan.ops:
+            History(project).execute(f"Set {file}.{key}", plan.ops)
+            _save_project(project, path)
+    return records.setting_value(project, file, key)
 
 
 def annotate_config(folder: PathLike, *, remove: bool = False) -> AnnotationResult:

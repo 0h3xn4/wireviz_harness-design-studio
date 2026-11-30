@@ -32,7 +32,7 @@ SHAPES: dict[str, tuple[str, ...]] = {
         "placeholder_config", "findings",
     ),
     "verify": ("ok", "interfaces_checked", "wires_checked", "stale", "issues"),
-    "settings": ("settings", "definitions", "assumptions"),  # no "ok": printed as before
+    "settings": ("settings", "plan", "definitions", "assumptions"),  # no "ok": printed as before
     "settings --annotate": ("ok", "action", "files", "unchanged", "changed"),
     "explain --all": ("ok", "count", "without_value", "files"),  # with OBJECT: a list
     # a device: its library device, the state and the import record (D-240)

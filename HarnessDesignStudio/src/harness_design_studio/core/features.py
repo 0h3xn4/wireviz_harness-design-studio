@@ -552,10 +552,8 @@ FEATURES: tuple[Feature, ...] = (
         ("build-data-and-as-built",),
         "`build-data-and-as-built`",
         editor=("act-document", "act-plan-settings"),
-        commands=("document", "export --harness-plan"),
-        no_command=later(
-            2, "`settings --set` does not take the settings of the harness plans yet."
-        ),
+        commands=("document", "export --harness-plan", "settings --set"),
+        api=("set_config",),
     ),
     Feature(
         "naming",
@@ -935,16 +933,13 @@ NO_FIELD_YET: tuple[str, ...] = (
     "emc.classes",
 )
 
-# The settings of the harness plans (`config/harness_plan.json`): a field in the app (Settings >
-# Harness plan), no `settings --set` yet.
+# The settings of the harness plans (`config/harness_plan.json`, `settings.PLAN_SETTINGS`): a field
+# in the app (Settings > Harness plan); `settings --set` takes them since pull request 2.
 PLAN_SETTINGS: dict[str, str] = {
     "harness_plan.colour_rule": "act-plan-settings",
     "harness_plan.colour_codes": "act-plan-settings",
     "harness_plan.notes": "act-plan-settings",
 }
-PLAN_NO_COMMAND_REASON = later(
-    2, "`settings --set` does not take the settings of the harness plans yet."
-)
 
 
 def feature(feature_id: str) -> Feature | None:
@@ -970,7 +965,7 @@ def reasons() -> list[str]:
     """Every reason of the registry, in its order (for the checks of their form)."""
     out = [r for f in FEATURES for r in (f.no_editor, f.no_command) if r]
     out += [reason for reason, _ in WINDOW_ACTIONS.values()]
-    out += [*NOT_FEATURES.values(), NO_FIELD_YET_REASON, PLAN_NO_COMMAND_REASON]
+    out += [*NOT_FEATURES.values(), NO_FIELD_YET_REASON]
     return out
 
 
@@ -983,6 +978,4 @@ def open_gaps() -> dict[int, list[str]]:
             out.setdefault(pr, []).append(f.id)
     for pr in planned_in(NO_FIELD_YET_REASON) if NO_FIELD_YET else ():
         out.setdefault(pr, []).append("settings without a field")
-    for pr in planned_in(PLAN_NO_COMMAND_REASON) if PLAN_SETTINGS else ():
-        out.setdefault(pr, []).append("settings of the harness plans")
     return dict(sorted(out.items()))

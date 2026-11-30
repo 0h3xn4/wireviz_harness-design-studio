@@ -552,6 +552,33 @@ def export_refused(
     return ExportResult(False, False, reason, model_hash, False, (), issue_records(issues or []))
 
 
+def setting_value(project: Project, file: str, key: str) -> ConfigValue:
+    """One setting as it is now, in the form of `ConfigReport.value`: an engineering value as the
+    report has it, any other setting of the registry (and of the harness plans) from the registry
+    and the project's file (5.2.0: `api.set_config` takes every key). `KeyError` for no setting."""
+    from harness_design_studio.core import configcheck, settings
+    from harness_design_studio.core.vcs.lockview import field_lock_reason, locked_objects
+
+    if (file, key) in configcheck.FIELD_INFO and configcheck.need_for(file, key) is not None:
+        return config_report(project).value(file, key)
+    s = settings.any_setting(file, key)
+    if s is None:
+        raise KeyError(f"{file}.{key}")
+    cfg = project.config.get(file)
+    value = cfg.values.get(key) if cfg is not None else None
+    shown = (
+        settings.plan_display(s, value)
+        if file == settings.PLAN_FILE
+        else ("" if value is None else settings.display_of(s, value))
+    )
+    return ConfigValue(
+        file, key, s.label, s.unit, s.kind, tuple(s.choices), s.what, s.used_by, value, shown,
+        bool(cfg.placeholder) if cfg is not None else False,
+        "" if value is None else "set in the project", value is None, True,
+        field_lock_reason(project, "config", file, key, locked_objects(project)),
+    )  # fmt: skip
+
+
 def config_report(project: Project) -> ConfigReport:
     """The engineering values in force, and what is wrong with them (see `config`)."""
     from harness_design_studio.core import configcheck, counterparts
