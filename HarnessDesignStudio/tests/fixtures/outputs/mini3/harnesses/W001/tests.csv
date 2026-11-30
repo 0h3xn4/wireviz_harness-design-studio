@@ -1,5 +1,5 @@
-# harness-design-studio 5.1.1 model 9dd2ea94fa17
-# harness-design-studio 5.1.1. Provided as is, without warranty. Verify before use.
+# harness-design-studio 5.1.2 model 1632505371fd
+# harness-design-studio 5.1.2. Provided as is, without warranty. Verify before use.
 Test,Type,From,To,Expected,Limit,Test voltage,Wire
 T001,continuity,W001-P1.1,W001-P2.1,continuous,TBD (placeholder),,W001-001
 T002,continuity,W001-P1.2,W001-P2.2,continuous,TBD (placeholder),,W001-002
