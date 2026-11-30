@@ -575,7 +575,7 @@ NOTHING_DONE = {
     "import-pinout": "imported", "export-pinout": "exported",
     "export-devices": "exported", "import-devices": "imported", "import-build-data": "imported",
     "export-subsystem": "exported", "import-subsystem": "imported", "explain": "explained", "routing": "listed", "settings": "reported or changed",
-    "journal": "listed", "override": "changed", "deviation": "recorded",
+    "journal": "listed", "override": "changed", "waive": "recorded", "deviation": "recorded",
     "import-plugin": "imported",
     "export-data": "exported",
     "imports": "listed",

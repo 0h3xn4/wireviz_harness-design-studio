@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2026 0h3xn4
 # SPDX-License-Identifier: GPL-3.0-only
-"""`journal`, `override` and `deviation`: the change journal, deliberate overrides of generated values
-and recorded deviations (D-191, S4)."""
+"""`journal`, `override`, `waive` and `deviation`: the change journal, deliberate overrides of
+generated values, waived warnings (5.2.0) and recorded deviations (D-191, S4)."""
 
 import argparse
 import sys
@@ -16,7 +16,7 @@ from harness_design_studio.core.errors import TransactionError
 from harness_design_studio.core.io.loader import load_project
 from harness_design_studio.core.io.saver import save_project
 
-COMMANDS = ("journal", "override", "deviation")
+COMMANDS = ("journal", "override", "waive", "deviation")
 
 
 def register(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
@@ -68,6 +68,25 @@ def register(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
     o.add_argument("--clear", default=None, metavar="FIELD", help="give this field back to generation")  # fmt: skip
     add_json_flag(o)
 
+    w = sub.add_parser(
+        "waive",
+        help="list the waivers of a project, waive an open warning with a reason, or take a waiver back",
+        description="A waiver accepts a warning with a reason: the finding is closed for the release "
+        "and the exit codes, and stays listed as waived. `waive DIR` lists the waivers, with who and "
+        "when from the journal, and says `no longer fits` where the finding changed since (such a "
+        "waiver does not apply); `waive DIR FINDING --reason TEXT` waives one (FINDING is the "
+        "finding ID of `drc`, for example spare-pins.OBC1-J01; the reason is at least 10 "
+        "characters; a waiver that no longer fits is replaced); `--remove` takes it back, and the "
+        "finding is open again. An error of an electrical rule is accepted with `deviation`. The "
+        "journal keeps every waiver and every removal. Exit 2 for an unknown finding or a missing "
+        "reason, 1 when the waiver is refused.",
+    )
+    w.add_argument("project", type=Path, help="project folder")
+    w.add_argument("finding", nargs="?", default=None, help="the finding ID")
+    w.add_argument("--reason", default=None, help="why the warning is accepted (at least 10 characters)")  # fmt: skip
+    w.add_argument("--remove", action="store_true", help="take the waiver back")
+    add_json_flag(w)
+
     d = sub.add_parser(
         "deviation",
         help="list the deviations of a project, accept an error of an electrical rule as a recorded deviation, or take one back",
@@ -93,14 +112,17 @@ def mutates(args: argparse.Namespace) -> bool:
         return bool(args.start)
     if args.command == "override":
         return args.field is not None or args.clear is not None
-    return args.command == "deviation" and (args.finding is not None)
+    return args.command in ("waive", "deviation") and (args.finding is not None)
 
 
 def run(args: argparse.Namespace) -> int:
     rep = Report(args.json)
-    code = {"journal": _journal, "override": _override, "deviation": _deviation}[args.command](
-        args, rep
-    )
+    code = {
+        "journal": _journal,
+        "override": _override,
+        "waive": _waive,
+        "deviation": _deviation,
+    }[args.command](args, rep)
     return rep.finish(code)
 
 
@@ -174,6 +196,50 @@ def _override(args: argparse.Namespace, rep: Report) -> int:
         rep.say(f"Wire {args.wire} is locked (no reason recorded): generation keeps its gauge, type, colour and length. Set a value with a reason to record why.")  # fmt: skip
     else:
         rep.say(f"Wire {w.id} has no override.")
+    return 0
+
+
+def _waive(args: argparse.Namespace, rep: Report) -> int:
+    project = load_project(args.project).project
+    if args.finding is None:
+        found = records.waiver_records(project)
+        rep.put(**records.WaiverReport("list", "", found).to_dict())
+        if not found:
+            rep.say("No waivers.")
+        for w in found:
+            state = (
+                "" if w.fits else " (no longer fits: the finding changed since; it does not apply)"
+            )
+            rep.say(f"WAIVED {w.id} ({w.rule}){state}: {w.title}\n  reason: {w.reason}" + (f"\n  {w.by}" if w.by else ""))  # fmt: skip
+        return 0
+    if project.read_only:
+        return _read_only()
+    try:
+        if args.remove:
+            wid = change_ops.remove_waiver(project, args.finding)
+            action = "remove"
+        else:
+            if args.reason is None:
+                print("error: a waiver needs a reason (--reason TEXT).", file=sys.stderr)
+                return 2
+            wid = change_ops.waive(project, args.finding, args.reason).id
+            action = "record"
+    except EditError as exc:
+        # an unknown finding or waiver is a wrong argument (exit 2); the other refusals are exit 1
+        unknown = str(exc).startswith(("there is no finding", "there is no waiver"))
+        print(f"error: {exc}" if unknown or args.remove else blocked_text(exc), file=sys.stderr)
+        return 2 if unknown else 1
+    except TransactionError as exc:
+        print(blocked_text(exc), file=sys.stderr)
+        return 1
+    save_project(project, args.project)
+    if action == "remove":
+        rep.say(f"The waiver {wid} is taken back; the finding is open again.")
+        marked: tuple[records.WaiverRecord, ...] = ()
+    else:
+        rep.say(f"WAIVED {wid}: the warning is accepted with your reason and stays listed as waived.")  # fmt: skip
+        marked = tuple(w for w in records.waiver_records(project) if w.id == wid)
+    rep.put(**records.WaiverReport(action, wid, marked).to_dict())
     return 0
 
 

@@ -146,7 +146,7 @@ def test_the_open_gaps_name_the_later_pull_requests_of_5_2_0() -> None:
     gaps = features.open_gaps()
     assert set(gaps) <= set(features.PULL_REQUESTS)
     assert 5 not in gaps  # Fill… in the Engineering values window
-    assert "waiver" in gaps[6] and "take-back" in gaps[6]
+    assert 6 not in gaps  # `waive` and *Take back…*
     assert 4 not in gaps  # the release rules, the parts library and the run record have fields
     assert 3 not in gaps  # every setting has a row on *Settings > All settings*
     assert 2 not in gaps  # the settings of the harness plans: `settings --set` takes them

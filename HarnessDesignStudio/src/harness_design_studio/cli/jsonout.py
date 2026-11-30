@@ -135,6 +135,7 @@ SHAPES: dict[str, tuple[str, ...]] = {
     "journal": ("ok", "has_journal", "count", "entries"),
     "journal --start": ("ok", "started", "file"),
     "override": ("ok", "wire", "action", "changed", "overrides", "derivation"),
+    "waive": ("ok", "action", "finding", "count", "waivers"),
     "deviation": ("ok", "action", "finding", "count", "deviations"),
     "workflow": ("ok", "steps"),
     "asbuilt": (

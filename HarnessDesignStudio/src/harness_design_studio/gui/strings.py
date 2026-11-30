@@ -591,6 +591,19 @@ STEP_MOVE = "Move {}"
 STEP_REDUNDANT_COPY = "Create redundant copy of {}"
 STEP_FIX = "Fix: {}"
 STEP_WAIVE = "Waive {}"
+# Take back a waiver or a deviation (5.2.0, pull request 6; design section 5.2)
+TAKE_BACK = "Take back…"
+TAKE_BACK_TIP = "Take the waiver back: the finding is open again. The reason stays in the journal."
+TAKE_BACK_TITLE = "Take back"
+TAKE_BACK_WAIVER_ASK = (
+    "Take back the waiver of {}? The finding is open again. The reason stays in the journal."
+)
+TAKE_BACK_DEVIATION_ASK = (
+    "Take back the deviation of {}? The error is open again. The reason stays in the journal."
+)
+STEP_TAKE_BACK_WAIVER = "Take back the waiver {}"
+STEP_TAKE_BACK_DEVIATION = "Take back the deviation {}"
+TAKEN_BACK_TOAST = "Taken back. The finding is open again."
 STEP_CONFIRM = "Confirm connectors"
 STEP_RENAME = "Rename {}"
 STEP_EDIT = "Edit {}"
