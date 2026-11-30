@@ -580,19 +580,19 @@ FEATURES: tuple[Feature, ...] = (
         ("release-a-harness.md",),
         ("released-harness",),
         "`released-harness`",
-        editor=("act-review", "act-release", "widget:settings-checklist"),
-        app="*Settings > Project*: *Review checklist*.",
+        editor=(
+            "act-review",
+            "act-release",
+            "widget:settings-checklist",
+            "widget:settings-distinct-roles",
+        ),
+        app="*Settings > Project*: *Review checklist*, *Release rules*.",
         commands=(
             "review",
             "release",
             "release --date",
             "config --review-checklist",
             "config --distinct-roles",
-        ),
-        no_editor=later(
-            4,
-            "*Different people in a release* has only its row on *Settings > All settings* yet, "
-            "not the group *Release rules*.",
         ),
     ),
     Feature(
@@ -671,11 +671,9 @@ FEATURES: tuple[Feature, ...] = (
         ("import-data.md",),
         ("imports-from-files",),
         "`imports-from-files`",
-        editor=("act-import-parts",),
+        editor=("act-import-parts", "widget:settings-parts-library"),
+        app="*Settings > Project*: *Parts library*.",
         commands=("import-parts", "library", "import-parts --library-source"),
-        no_editor=later(
-            4, "The name, version, source and date of the parts library have no field yet."
-        ),
     ),
     Feature(
         "scripting",
@@ -696,11 +694,10 @@ FEATURES: tuple[Feature, ...] = (
         ("export-the-data.md",),
         (),
         "every example; [`examples/open-data/`](../examples/open-data/)",
-        editor=("widget:export-open-data",),
-        app="*File > Export…*: *Include the open data*.",
+        editor=("widget:export-open-data", "widget:export-run-record"),
+        app="*File > Export…*: *Include the open data*, *Write a run record*.",
         commands=("export-data", "export-data --run-record", "export --run-record"),
         api=("export_data",),
-        no_editor=later(4, "The run record has no entry in the Export window yet."),
     ),
     Feature(
         "extensions",
@@ -739,14 +736,10 @@ FEATURES: tuple[Feature, ...] = (
         ("record-what-was-built.md", "release-a-harness.md"),
         ("build-data-and-as-built",),
         "`build-data-and-as-built`",
-        editor=("act-release",),
-        app="The Release window asks for a reason when the as-built records are not complete.",
+        editor=("act-release", "widget:settings-asbuilt-gate", "widget:settings-cut-tolerance"),
+        app="*Settings > Project*: *Release rules*. The Release window asks for a reason when the "
+        "as-built records are not complete.",
         commands=("settings --set", "release --accept-asbuilt"),
-        no_editor=later(
-            4,
-            "The gate and the two tolerances have only their rows on *Settings > All settings* "
-            "yet, not the group *Release rules*.",
-        ),
     ),
     Feature(
         "signal-words",
@@ -756,13 +749,9 @@ FEATURES: tuple[Feature, ...] = (
         (),
         "every example",
         commands=("config --counterparts", "settings --set"),
-        editor=("setting:naming.pair_suffixes", "setting:naming.signal_counterparts"),
-        app="*Settings > All settings*: both rows.",
-        no_editor=later(
-            4,
-            "The words of the two ends of a line have only their row on *Settings > All "
-            "settings* yet, not the group *Release rules*.",
-        ),
+        editor=("setting:naming.pair_suffixes", "widget:settings-counterparts"),
+        app="*Settings > All settings*: the endings of a pair. *Settings > Project*: *Release "
+        "rules*, the words of the two ends of a line.",
     ),
     Feature(
         "migrate",
@@ -898,11 +887,17 @@ SETTING_FIELDS: dict[str, str] = {
     "naming.far_device_names": "widget:settings-far-device-names",
     "naming.signal_map": "widget:settings-signal-map",
     "generation.wire_colour_by_signal": "act-wire-colours",
+    # the group Release rules of Settings > Project (pull request 4)
+    "naming.release_distinct_roles": "widget:settings-distinct-roles",
+    "naming.release_requires_asbuilt": "widget:settings-asbuilt-gate",
+    "naming.signal_counterparts": "widget:settings-counterparts",
+    "generation.asbuilt_cut_tolerance_mm": "widget:settings-cut-tolerance",
+    "generation.asbuilt_strip_tolerance_mm": "widget:settings-strip-tolerance",
 }
 
 # Settings whose one field is their row on *Settings > All settings* (pull request 3; every
-# setting has a row there, `setting-FILE-KEY`, and these are edited in it). Pull request 4 gives
-# five of them a field in Settings > Project as well.
+# setting has a row there, `setting-FILE-KEY`, and these are edited in it). The five of the
+# group Release rules (pull request 4) moved to `SETTING_FIELDS`.
 ROW_ONLY: tuple[str, ...] = (
     "model.bundle_basis",
     "model.length_model",
@@ -931,10 +926,7 @@ ROW_ONLY: tuple[str, ...] = (
     "naming.shield",
     "naming.branch",
     "naming.segment",
-    "naming.signal_counterparts",
     "naming.pair_suffixes",
-    "naming.release_distinct_roles",
-    "naming.release_requires_asbuilt",
     "titleblock.fields",
     "segregation.forbid_nominal_with_redundant",
     "segregation.forbid_pyro_with_other",
@@ -943,8 +935,6 @@ ROW_ONLY: tuple[str, ...] = (
     "derating.partial_load_factor",
     "generation.default_gauge_awg",
     "generation.wire_part_by_construction",
-    "generation.asbuilt_cut_tolerance_mm",
-    "generation.asbuilt_strip_tolerance_mm",
     "emc.classes",
 )
 

@@ -74,6 +74,7 @@ from harness_design_studio.core.outputs.build import (
 from harness_design_studio.core.outputs.canvas import Sheet
 from harness_design_studio.core.outputs.stamp import Stamp
 from harness_design_studio.core.outputs.verify import OPEN_DATA_FOLDER
+from harness_design_studio.core.run_record import write_for as write_run_record
 from harness_design_studio.core.validation import plan_notes
 from harness_design_studio.core.verify import VerifyReport
 from harness_design_studio.gui import export_docs, folders, icons, strings, weblinks
@@ -575,6 +576,13 @@ class ExportDialog(Dialog):
         if settings is not None:  # (remembered between exports, like the other choices)
             self.open_data.setChecked(str(settings.value("export/open_data", "false")) == "true")
         ll.addWidget(self.open_data)
+        # the run record (5.2.0, pull request 4; design section 6.4): off by default, as
+        # --run-record is, and never remembered: who and when is a choice of this one export
+        self.run_record = QCheckBox(strings.EXP_RUN_RECORD)
+        self.run_record.setObjectName("export-run-record")
+        self.run_record.setAccessibleName(strings.EXP_RUN_RECORD_NAME)
+        self.run_record.setToolTip(strings.EXP_RUN_RECORD_TIP)
+        ll.addWidget(self.run_record)
         split.addWidget(left)
 
         self.pages = QStackedWidget()
@@ -795,6 +803,7 @@ class ExportDialog(Dialog):
         self.drawings.setEnabled(not busy)
         self.plans.setEnabled(not busy)
         self.open_data.setEnabled(not busy)
+        self.run_record.setEnabled(not busy)
 
     # ---- the tree -----------------------------------------------------------------------------
 
@@ -1059,6 +1068,12 @@ class ExportDialog(Dialog):
             except (HarnessError, OSError) as exc:
                 data_error = self._explain(exc, folder)
         project = self._project or self.ctl.project
+        record_error = ""
+        if self.run_record.isChecked():  # beside the outputs, outside the checked files
+            try:
+                write_run_record(project, folder)
+            except OSError as exc:
+                record_error = self._explain(exc, folder)
         result = ExportResult(
             folder, self._listing(folder, built), built.stamp.short, project, built,
             tuple(sorted(data)),
@@ -1071,6 +1086,9 @@ class ExportDialog(Dialog):
         if data_error:  # the outputs are on disk; only the open data is missing
             self.notice.setProperty("kind", "warning")
             self.notice.show_notice("warning", strings.EXP_DATA_FAILED.format(data_error))
+        elif record_error:  # the outputs are on disk; only the run record is missing
+            self.notice.setProperty("kind", "warning")
+            self.notice.show_notice("warning", strings.EXP_RUN_RECORD_FAILED.format(record_error))
         elif plans_removed:  # as the command line says it (design of 3.0.0 section 10)
             self.notice.setProperty("kind", "info")
             self.notice.show_notice("info", strings.EXP_PLANS_REMOVED)

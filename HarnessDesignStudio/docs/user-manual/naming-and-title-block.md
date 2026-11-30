@@ -121,7 +121,7 @@ The shipped file:
 
 Add `shield`, `branch` or `segment` to the file if you want to change them. The key `box_connector` is in the file, but the program does not read it: connectors on a device are always named like `OBC1-J01`.
 
-The same file can also hold two settings that are not name patterns and are not in the shipped file (both since 1.9.0): `signal_counterparts`, the words that pair a transmit pin with a receive pin, and `release_distinct_roles`, which asks for three different people as author, checker and person who releases. The command `harness-design-studio config DIR --counterparts` and `--distinct-roles` set them; in the editor, each has a row on **Settings > All settings** (since 5.2.0); see [`CONFIG.md`](../CONFIG.md#namingjson).
+The same file can also hold two settings that are not name patterns and are not in the shipped file (both since 1.9.0): `signal_counterparts`, the words that pair a transmit pin with a receive pin, and `release_distinct_roles`, which asks for three different people as author, checker and person who releases. The command `harness-design-studio config DIR --counterparts` and `--distinct-roles` set them; in the editor, they are in the group **Release rules** of **Settings > Project** (since 5.2.0); see [`CONFIG.md`](../CONFIG.md#namingjson).
 
 Since 4.3.0 it can also hold the project's **review checklist** (`review_checklist`), the list of points a reviewer goes through before a release; no file has it until you set it, with `harness-design-studio config DIR --review-checklist FILE` or under **Settings > Project** ([release a harness](release-a-harness.md#optional-a-review-checklist-and-its-ticks)). The list is not a name pattern and is not read by Generate.
 

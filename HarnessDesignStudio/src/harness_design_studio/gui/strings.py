@@ -2462,6 +2462,14 @@ EXP_DRAWINGS_TIP = (
     "an earlier export wrote to the folder."
 )
 EXP_DRAWINGS_NAME = "Include the PDF drawings in the export"
+EXP_RUN_RECORD = "Write a run record (who and when, kept outside the checked files)"
+EXP_RUN_RECORD_NAME = "Write a run record"
+EXP_RUN_RECORD_TIP = (
+    "Also write run_record.json beside the outputs: the time in UTC, the operator (HARNESS_AUTHOR, "
+    "else unknown), the tool version, the platform, the Python version and the model hash. It is "
+    "not part of the checked files, and no other file changes. Off by default, as --run-record."
+)
+EXP_RUN_RECORD_FAILED = "The outputs are written, but the run record is not: {}"
 EXP_OPEN_DATA = "Include the open data (JSON and CSV of every result)"
 EXP_OPEN_DATA_NAME = "Include the open data in the export"
 EXP_OPEN_DATA_TIP = (
@@ -4504,6 +4512,53 @@ REL_REVIEW_PAGE_TIP = (
     "Open the Review page of the chosen harness: its checklist, findings and sources"
 )
 # Settings > Project: the review checklist (part A, section 3.2) and the label format (part F)
+# Settings > Project: the groups Release rules and Parts library (5.2.0, pull request 4;
+# design sections 6.2 and 6.3)
+SETTINGS_RELEASE_RULES = "Release rules"
+SETTINGS_RELEASE_RULES_TEXT = (
+    "What a release of this project asks for. Each rule is one step that Undo takes back. The "
+    "rules are also on Settings > All settings and on the command line (settings --set)."
+)
+SETTINGS_DISTINCT_BOX = "Different people in a release"
+SETTINGS_DISTINCT_TIP = (
+    "The author, the checker and the person who releases must be three different people. Every "
+    "name must be typed, and a date must not be earlier than the last entry of the change log."
+)
+SETTINGS_ASBUILT_BOX = "Release needs complete as-built records"
+SETTINGS_ASBUILT_TIP = (
+    "A harness is released only when its as-built records are complete and no recorded length is "
+    "out of tolerance, or the person who releases gives a written reason in the Release window."
+)
+SETTINGS_CUT_TOLERANCE = "Cut length tolerance (mm)"
+SETTINGS_STRIP_TOLERANCE = "Strip length tolerance (mm)"
+SETTINGS_TOLERANCE_NONE = "Not set: no tolerance, every difference is listed"
+SETTINGS_TOLERANCE_TIP = (
+    "How far a recorded length may differ from the design, too long or too short. Empty: not set."
+)
+SETTINGS_COUNTERPARTS = "Words for the two ends of a line"
+SETTINGS_COUNTERPARTS_TIP = (
+    "A transmit word and its receive word, used by the review of connections and the pairing. "
+    "Write them like TX=RX, MOSI=MISO."
+)
+SETTINGS_COUNTERPARTS_DEFAULT = "The tool's table"
+SETTINGS_COUNTERPARTS_DEFAULT_TIP = "Use the table of words the tool ships with (the default)"
+SETTINGS_COUNTERPARTS_NONE = "None (equal names only)"
+SETTINGS_COUNTERPARTS_NONE_TIP = "Use no words: only signals with equal names pair"
+SETTINGS_COUNTERPARTS_TOOL = "Not set: the tool's own table is used"
+SETTINGS_PARTS_LIBRARY = "Parts library"
+SETTINGS_PARTS_LIBRARY_TEXT = (
+    "Where the parts library of this project comes from. The import of approved parts writes the "
+    "source (the file name and its SHA-256). Type the date of the data yourself: the tool never "
+    "reads the clock into a project."
+)
+SETTINGS_LIBRARY_NAME = "Name"
+SETTINGS_LIBRARY_VERSION = "Version"
+SETTINGS_LIBRARY_SOURCE = "Source"
+SETTINGS_LIBRARY_DATE = "Date of the data (YYYY-MM-DD)"
+SETTINGS_LIBRARY_SAVE = "Save"
+SETTINGS_LIBRARY_SAVE_TIP = "Save the four fields as one step"
+STEP_SET_LIBRARY_INFO = "Set the parts library details"
+LIBRARY_INFO_SET = "The details of the parts library are saved."
 SETTINGS_CHECKLIST = "Review checklist"
 SETTINGS_CHECKLIST_TEXT = (
     "The points a reviewer checks before a harness is released, one per line, in order "

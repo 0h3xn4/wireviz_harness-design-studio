@@ -11,8 +11,8 @@ so a setting added to `SETTINGS` gets a row without a change here.
 A row shows the label and unit, an editor for the value, where the value comes from, the range
 under it and *what it does* as the tooltip. The window applies a value through
 `configcheck.plan_set_value` (one undo step) and gives back the planner's words when it refuses
-them; they stay under the field and nothing is applied. *Reset* takes the key out. The 36 settings
-that have a place of their own (the engineering values, six of Settings > Project, the wire
+them; they stay under the field and nothing is applied. *Reset* takes the key out. The 41 settings
+that have a place of their own (the engineering values, eleven of Settings > Project, the wire
 colours) and the three of the harness plans show their value and a link to that place: they are
 not edited twice (owner answer G1). A value that a release froze has its editor off, with the
 reason under it. Each row is `setting-<file>-<key>`.
@@ -39,7 +39,8 @@ from harness_design_studio.core.model import Project
 from harness_design_studio.gui import strings
 from harness_design_studio.gui.theme import ThemeManager
 
-# The settings of Settings > Project and of the wire colours: they have fields of their own.
+# The settings of Settings > Project (with its group Release rules) and of the wire colours:
+# they have fields of their own.
 PROJECT_KEYS = frozenset(
     {
         "segmentation.mode",
@@ -48,6 +49,12 @@ PROJECT_KEYS = frozenset(
         "naming.review_checklist",
         "naming.far_device_names",
         "naming.signal_map",
+        # the group Release rules (5.2.0, pull request 4; design section 6.2)
+        "naming.release_distinct_roles",
+        "naming.release_requires_asbuilt",
+        "naming.signal_counterparts",
+        "generation.asbuilt_cut_tolerance_mm",
+        "generation.asbuilt_strip_tolerance_mm",
     }
 )
 WIRE_COLOURS_KEY = "generation.wire_colour_by_signal"

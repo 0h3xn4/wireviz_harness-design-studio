@@ -67,9 +67,8 @@ def test_every_setting_has_one_row_with_its_object_name(win) -> None:
         assert (row.link is not None) == bool(place_of(s)), s.id
         assert s.range in row.range.text() and s.what in row.title.toolTip()
     linked = [s for s in every if place_of(s)]
-    assert (
-        len(linked) == 39
-    )  # 29 engineering values, 6 of Settings > Project, wire colours, 3 plans
+    # 29 engineering values, 11 of Settings > Project (5 in Release rules), wire colours, 3 plans
+    assert len(linked) == 44
 
 
 def test_an_edit_is_one_undo_step_and_reset_gives_the_default(win) -> None:

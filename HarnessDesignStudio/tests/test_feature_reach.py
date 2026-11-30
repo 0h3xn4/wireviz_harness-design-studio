@@ -147,6 +147,7 @@ def test_the_open_gaps_name_the_later_pull_requests_of_5_2_0() -> None:
     assert set(gaps) <= set(features.PULL_REQUESTS)
     assert gaps[5] == ["standard-profiles"]
     assert "waiver" in gaps[6] and "take-back" in gaps[6]
+    assert 4 not in gaps  # the release rules, the parts library and the run record have fields
     assert 3 not in gaps  # every setting has a row on *Settings > All settings*
     assert 2 not in gaps  # the settings of the harness plans: `settings --set` takes them
     assert features.feature("waiver") is not None and features.feature("nothing") is None
@@ -169,7 +170,8 @@ def test_every_setting_is_an_engineering_value_has_a_field_of_its_own_or_only_it
     )
     assert not (values & own) and not (values & row_only) and not (own & row_only)
     assert values | own | row_only == every, sorted(every - values - own - row_only)
-    assert (len(values), len(own), len(row_only)) == (29, 7, 42)  # 78 in all (design, 2.2)
+    # 78 in all (design, 2.2); pull request 4 gave five of the 42 a field in Settings > Project
+    assert (len(values), len(own), len(row_only)) == (29, 12, 37)
 
 
 def test_every_setting_and_the_harness_plans_are_taken_by_settings_set(

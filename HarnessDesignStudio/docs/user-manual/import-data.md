@@ -335,7 +335,7 @@ Details and the format: [`IMPORTS.md`](../IMPORTS.md#what-an-import-records).
 
 ## Where the library data come from
 
-`import-parts` records the file name and its SHA-256 as the **source** of the parts library. You can add more, and set the date of the data yourself (the tool does not read the clock for it). This is **command line only**: `library DIR --library-name/--library-version/--library-source/--library-date`, and the same options on `import-parts`. The import wizard of the app records only the file name and its checksum.
+`import-parts` records the file name and its SHA-256 as the **source** of the parts library. You can add more, and set the date of the data yourself (the tool does not read the clock for it). In the app (since 5.2.0), use the group **Parts library** of **Settings > Project**: four fields (*Name*, *Version*, *Source*, *Date of the data*) and **Save**, which saves them as one step. On the command line, use `library DIR --library-name/--library-version/--library-source/--library-date`, or the same options on `import-parts`. The import wizard of the app records only the file name and its checksum.
 
 ```
 harness-design-studio library wheel-link

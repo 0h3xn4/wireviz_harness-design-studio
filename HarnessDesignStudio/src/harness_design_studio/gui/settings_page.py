@@ -41,6 +41,7 @@ from harness_design_studio.gui import licences, strings
 from harness_design_studio.gui.all_settings import AllSettingsSection, SettingState
 from harness_design_studio.gui.empty_state import attach_empty_state
 from harness_design_studio.gui.plan_pages import DocumentSection, HarnessPlanSection
+from harness_design_studio.gui.project_groups import PartsLibraryGroup, ReleaseRulesGroup
 from harness_design_studio.gui.tables import Column, DictTableModel, TableView
 from harness_design_studio.gui.theme import ThemeManager, mark_mono
 
@@ -151,6 +152,7 @@ class SettingsPage(QWidget):
         set_plan: Callable[..., bool] = lambda **_c: False,
         set_setting: Callable[[str, str, object], str | None] = lambda _f, _k, _v: None,
         open_setting_place: Callable[[str, str, str], None] = lambda _p, _f, _k: None,
+        set_library: Callable[[str, str, str, str], str | None] = lambda _n, _v, _s, _d: None,
         use_example_code: Callable[[], bool] = lambda: False,
         ask_text: Callable[[str, str, str], str | None] = lambda _t, _l, _x: None,
         clipboard: Callable[[], str] = lambda: "",
@@ -377,6 +379,11 @@ class SettingsPage(QWidget):
         self._checklist_saved: tuple[str, ...] | None = None  # the list the box last showed
         self._checklist_line = ""
         self._checklist_why_not = ""
+        # the release rules and the parts library (5.2.0, pull request 4; design 6.2 and 6.3)
+        self.release_rules = ReleaseRulesGroup(theme, set_setting=set_setting)
+        col.addWidget(self.release_rules)
+        self.parts_library = PartsLibraryGroup(theme, set_library=set_library)
+        col.addWidget(self.parts_library)
         # pins named after devices (naming.far_device_names; 4.4.0 part A, design section 8.1)
         far_title = QLabel(strings.SETTINGS_FAR_DEVICE)
         far_title.setProperty("heading", True)
@@ -643,8 +650,10 @@ class SettingsPage(QWidget):
         self.sections.setCurrentRow(self._keys.index(key))
 
     def show_all_settings(self, states: list[SettingState]) -> None:
-        """Show the values in force on *All settings* (the window calls it as the project changes)."""
+        """Show the values in force on *All settings* and in the group *Release rules* (the window
+        calls it as the project changes)."""
         self.all_settings.show_states(states)
+        self.release_rules.show_states({st.setting.id: st for st in states})
 
     def show_setting(self, setting_id: str) -> None:
         """Open *All settings* at the row of one setting."""
