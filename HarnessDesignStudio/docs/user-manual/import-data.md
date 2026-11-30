@@ -30,7 +30,7 @@ This page tells you how to bring data that you already have into a project: inte
    22 files written to my-templates. Start with my-templates/README.md.
    ```
 
-   This is **command line only**: the app has no menu entry for it. The app has two templates in other places: the review checklist (**Settings > Project**, *Use the template's points*) and the pigtail colour code (**Use the example colour code…** under **Settings > Harness plan**).
+   In the app (since 5.2.0): **File > Import > Save the import templates…**, or the button with the same words on the first page of the import wizard. Choose a folder: the templates go into a new folder `import-templates` inside it (`import-templates-2` when that name is taken). The message names the folder and the `README.md`, and has **Open the folder**. It works with no project open, and it changes no project. The app has two templates in other places too: the review checklist (**Settings > Project**, *Use the template's points*) and the pigtail colour code (**Use the example colour code…** under **Settings > Harness plan**).
 
 **How each import works:**
 
@@ -225,7 +225,7 @@ Nothing was changed.
 
 ## Build data: strip lengths, contacts, accessories, cable and shield ends
 
-`harness-design-studio import-build-data DIR FILE` reads a table of the data that a technician needs. This is **command line only**: the app has no window for it, but the values have their fields in the app. The column headings tell the kind of table (any case; the tool ignores other columns):
+`harness-design-studio import-build-data DIR FILE` reads a table of the data that a technician needs. In the app (since 5.2.0), use **File > Import > Import build data…**: the wizard tells the kind of table from its headings, asks for the unit of the lengths, shows every row with *Will add*, *Will update*, *No change* or the reason it is refused, and imports all rows as one step. A row with a problem stops the whole import, as on the command line. The values also have their fields in the app. The column headings tell the kind of table (any case; the tool ignores other columns):
 
 | Kind | Headings |
 | --- | --- |
@@ -270,7 +270,7 @@ The lengths are in millimetres. `--unit in` reads a file in inches and shows eac
 | A current-by-gauge table | **File > Import > Import engineering values: ampacity table…**, or `harness-design-studio config DIR --ampacity-csv FILE` ([fill in the engineering values](fill-in-engineering-values.md#2-load-the-current-by-gauge-table)) |
 | The connector pinout of a device in KiCad | **File > Import > Import KiCad netlist…**, or `harness-design-studio import-netlist` ([import KiCad pinouts](import-kicad-pinouts.md)) |
 | The pinout of a device as a table | **File > Import > Import device pinout…**, or `harness-design-studio import-pinout` ([define a device](define-a-device.md#take-the-pinout-from-a-spreadsheet)) |
-| Build data as a table | `harness-design-studio import-build-data DIR FILE` (command line only; [enter the build data](enter-the-build-data.md)) |
+| Build data as a table | **File > Import > Import build data…**, or `harness-design-studio import-build-data DIR FILE` ([enter the build data](enter-the-build-data.md)) |
 | A device from another project | **Add from library…** in the Devices tab, or `harness-design-studio import-devices` ([define a device](define-a-device.md#use-a-device-in-another-project)) |
 | Values from a standard | `harness-design-studio config DIR --apply-profile NAME` ([fill in the engineering values](fill-in-engineering-values.md#values-from-a-standard-profiles)) |
 

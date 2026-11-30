@@ -151,6 +151,13 @@ class FilePage(QWizardPage):
         self.paste.setToolTip(strings.IMP_PASTE_TEXT_TIP)
         self.paste.clicked.connect(wizard.pasteRequested)
         lay.addWidget(self.paste, 0, Qt.AlignmentFlag.AlignLeft)
+        # 5.2.0, design part E: the templates of every import, into a folder a person chooses
+        self.save_templates = QPushButton(strings.A_IMPORT_TEMPLATES)
+        self.save_templates.setObjectName("import-save-templates")
+        self.save_templates.setFlat(True)
+        self.save_templates.setToolTip(strings.A_IMPORT_TEMPLATES_TIP)
+        self.save_templates.clicked.connect(wizard.templatesRequested)
+        lay.addWidget(self.save_templates, 0, Qt.AlignmentFlag.AlignLeft)
         # what was imported before (the import records of the project); nothing is shown while the
         # project has none, and the only marker is the words "source changed" on a row
         self.history_head = QLabel(strings.IMP_HISTORY_HEAD)
@@ -352,7 +359,7 @@ class MapPage(QWizardPage):
                 self.category.addItem(c, c)
             self.category.currentIndexChanged.connect(self.wiz.options_changed)
             form.addRow(strings.IMP_PARTS_CATEGORY, self.category)
-        elif kind == "lengths":
+        elif kind in ("lengths", "build-data"):
             self.unit_box = QComboBox()
             self.unit_box.setObjectName("import-length-unit")
             self.unit_box.setAccessibleName(strings.IMP_LENGTHS_UNIT)
@@ -361,7 +368,9 @@ class MapPage(QWizardPage):
             self.unit_box.setCurrentIndex(self.unit_box.findData(options.length_unit))
             self.unit_box.currentIndexChanged.connect(self.wiz.options_changed)
             form.addRow(strings.IMP_LENGTHS_UNIT, self.unit_box)
-            note = QLabel(strings.IMP_LENGTHS_NOTE)
+            note = QLabel(
+                strings.IMP_LENGTHS_NOTE if kind == "lengths" else strings.IMP_BUILD_DATA_NOTE
+            )
             note.setProperty("muted", True)
             note.setWordWrap(True)
             form.addRow(note)
@@ -515,7 +524,7 @@ class MapPage(QWizardPage):
             o.parts = import_kinds.parse_pairs(w["parts"].toPlainText(), "Part")  # type: ignore[attr-defined]
             o.gender = str(w["gender"].currentData() or "")  # type: ignore[attr-defined]
             o.replace = w["replace"].isChecked()  # type: ignore[attr-defined]
-        elif kind == "lengths":
+        elif kind in ("lengths", "build-data"):
             o.length_unit = str(self.unit_box.currentData() or "mm")
         elif kind == "netlist":
             o.unit_id = str(self.net_unit.currentData() or "")
@@ -760,6 +769,7 @@ class ImportWizard(Wizard):
 
     imported = Signal(int)  # rows imported, after the undo step exists
     pasteRequested = Signal()  # "paste table text instead": the window opens the paste dialog
+    templatesRequested = Signal()  # *Save the import templates…* (the window saves them)
     planned = Signal()  # the rows of a large file were read in the background
 
     def __init__(

@@ -85,6 +85,7 @@ from harness_design_studio.core import label_format as core_label_format
 from harness_design_studio.core import links as core_links
 from harness_design_studio.core import signal_map as core_signal_map
 from harness_design_studio.core import splices as core_splices
+from harness_design_studio.core import templates as core_templates
 from harness_design_studio.core import workflow as core_workflow
 from harness_design_studio.core.commands import Op, Put
 from harness_design_studio.core.drc import by_rule
@@ -2570,6 +2571,11 @@ class MainWindow(QMainWindow):
             )
             self.import_actions[kind.key].setToolTip(kind.summary)
         self.act_import.setToolTip(strings.IMP_KIND_INTERFACES_TIP)
+        # 5.2.0, design part E: works with no project open, and changes none
+        self.act_import_templates = a(
+            strings.A_IMPORT_TEMPLATES, self.save_import_templates_flow, name="act-import-templates"
+        )
+        self.act_import_templates.setToolTip(strings.A_IMPORT_TEMPLATES_TIP)
 
     # ---- canvas actions: selection, layout, navigation (one block, for the lead to merge) -----------
     def _build_canvas_actions(self) -> None:
@@ -2714,6 +2720,8 @@ class MainWindow(QMainWindow):
         for act in self.import_actions.values():
             self.menu_import.addAction(act)
         self.menu_import.addAction(self.act_import_asbuilt)
+        self.menu_import.addSeparator()
+        self.menu_import.addAction(self.act_import_templates)
         f.addAction(self.act_export)
         f.addAction(self.act_export_diagram)
         f.addAction(self.act_export_asbuilt)
@@ -5609,10 +5617,32 @@ class MainWindow(QMainWindow):
             wizard.reject()
 
         wizard.pasteRequested.connect(ask_paste)
+        wizard.templatesRequested.connect(self.save_import_templates_flow)
         self.run_dialog(wizard)
         wizard.deleteLater()
         if paste:  # "Paste table text instead": the older dialog, which also takes CSV text
             self.import_flow()
+
+    def save_import_templates_flow(self) -> None:
+        """File > Import > *Save the import templates…* and the button of the import wizard
+        (5.2.0, design part E): the templates go into a new folder `import-templates` inside the
+        folder a person chooses; the message names it and offers to open it."""
+        chosen = self.ask_folder(strings.IMPORT_TEMPLATES_TITLE)
+        if not chosen:
+            return
+        try:
+            dest = core_templates.save_import_templates(Path(chosen))
+        except (core_templates.TemplateError, OSError) as exc:
+            why = exc.strerror if isinstance(exc, OSError) and exc.strerror else str(exc)
+            self.toasts.show_message(strings.IMPORT_TEMPLATES_FAILED.format(why), None)
+            return
+        self.toasts.show_message(
+            strings.IMPORT_TEMPLATES_SAVED.format(dest, dest / "README.md"),
+            None,
+            12000,
+            action=(strings.IMPORT_TEMPLATES_OPEN, lambda: self._show_folder(dest)),
+        )
+        self.saved_import_templates = dest  # (for the tests)
 
     def import_interfaces_flow(self) -> None:
         """File > Import > Interfaces and Ctrl+Shift+I: the same wizard as every other kind."""

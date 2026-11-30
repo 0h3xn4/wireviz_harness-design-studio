@@ -101,6 +101,12 @@ KINDS: Final[tuple[KindInfo, ...]] = (
         "values", strings.IMP_KIND_VALUES, strings.IMP_KIND_VALUES_TIP, strings.IMP_FILTER_TABLES
     ),  # fmt: skip
     KindInfo(
+        "build-data",
+        strings.IMP_KIND_BUILD_DATA,
+        strings.IMP_KIND_BUILD_DATA_TIP,
+        strings.IMP_FILTER_TABLES,
+    ),  # fmt: skip (5.2.0, pull request 8: `import-build-data` in the wizard)
+    KindInfo(
         "pinout", strings.IMP_KIND_PINOUT, strings.IMP_KIND_PINOUT_TIP, strings.IMP_FILTER_TABLES
     ),  # fmt: skip
     KindInfo(
@@ -119,6 +125,7 @@ PREVIEW_COLUMNS: Final = {
     "parts": ("Row", "Part", "Category", "Part number", "Approval in the file"),
     "lengths": ("Row", "Harness", "Segment", "Length"),
     "values": ("Row", "Wire gauge (AWG)", "Ampacity (A)"),
+    "build-data": ("Row", "Item", "Result"),
     "netlist": ("Reference", "Connector", "Pins"),
     "pinout": ("Row", "Connector", "Pin", "Signal", "Mode"),
 }
@@ -494,6 +501,48 @@ def _plan_lengths(
     return view
 
 
+# ---- build data (5.2.0, pull request 8; design section 6.1) ----------------------------------------
+
+
+def _plan_build_data(
+    project: Project, source: Source, options: Options, root: Path | str | None = None
+) -> ImportPlanView:
+    """`import-build-data` in the wizard: the kind of table is told by its headings, the unit is
+    the one chosen, and a row with a problem stops the whole import, as on the command line."""
+    from harness_design_studio.core.build_data_import import plan_build_data_import
+    from harness_design_studio.core.import_reports import build_data_report
+
+    view = ImportPlanView("build-data", next_step=strings.IMP_NEXT_BUILD_DATA)
+    if len(source.table) < 2:
+        view.problem = strings.IMP_EMPTY
+        return view
+    plan = plan_build_data_import(project, source.table, unit=options.length_unit)
+    view.name = plan.label
+    view.report = build_data_report(
+        source.path, root, source.table, plan,
+        unit=options.length_unit, unit_given=True, sheet=source.sheet, sha256=source.sha256,
+    )  # fmt: skip
+    view.ops = plan.ops
+    view.total_rows = len(plan.rows)
+    # "Import strip lengths" -> "strip lengths"
+    view.notes.append(
+        strings.IMP_BUILD_DATA_KIND.format(plan.label.removeprefix("Import ").lower())
+    )
+    view.notes.extend(plan.warnings)
+    for r in plan.rows:
+        # the build data say "changed" where the other imports say "updated"
+        action = "updated" if r.action == "changed" else r.action
+        result = _will(action) if r.ok else strings.IMP_SKIPPED
+        view.rows.append(
+            PlanRow(
+                str(r.row_number), r.target or "(empty row)", "pass" if r.ok else "fail",
+                result, "" if r.ok else r.message,
+            )
+        )  # fmt: skip
+        view.preview.append([str(r.row_number), r.target, r.message])
+    return view
+
+
 # ---- engineering values: the ampacity table ---------------------------------------------------------
 
 
@@ -659,4 +708,5 @@ _PLANNERS = {
     "values": _plan_values,
     "netlist": _plan_netlist,
     "pinout": _plan_pinout,
+    "build-data": _plan_build_data,
 }

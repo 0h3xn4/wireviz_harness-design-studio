@@ -54,7 +54,9 @@ The tool **calculates nothing from these values, checks nothing and sets no defa
 - **Apply strip lengths to all wires of this harness** gives the two values to each wire of the harness.
 - Strip lengths do **not** lock the wire. Generate always keeps them.
 
-**From a file:** `harness-design-studio import-build-data DIR FILE` reads a table (`.csv`, `.tsv`, `.json` or `.xlsx`). The column headings tell the kind of data:
+**From a file, in the app (since 5.2.0):** **File > Import > Import build data…** opens the import wizard for this kind. Choose the file, then the unit of the lengths. The wizard names the kind of table and lists every row; **Import** applies all rows as one step. A row with a problem stops the whole import.
+
+**From a file, on the command line:** `harness-design-studio import-build-data DIR FILE` reads a table (`.csv`, `.tsv`, `.json` or `.xlsx`). The column headings tell the kind of data:
 
 - Strip lengths: `Wire`, `Strip A (mm)` and `Strip B (mm)`, and optionally `Harness`. Any case works. The tool ignores other columns, with a warning.
 - The lengths are in millimetres. For another unit, give `--unit cm|m|in|ft`.
