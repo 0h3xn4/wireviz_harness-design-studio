@@ -69,7 +69,15 @@ The check works out each plan again from the design and compares every sheet and
 
 By default each end shows the wire's colour. A connector with pigtails often comes with its wires coloured by pin position; `config/harness_plan.json` can then give an end the colour of its pin from a colour code (`"colour_rule": "pin_code"`). The templates hold the users' colour code as an example, `pigtail-colour-code-EXAMPLE.csv` (`harness-design-studio templates FOLDER` copies it). It is an example, not a standard and not a supplier's table: check it against the pigtail code of your connector's supplier. While a code is marked `"example": true`, the plan heads its table as an example and `harness-design-studio check` gives the note `plan_colour_example`. A pin the code does not list reads `to fill in` in the plan, and `check` warns once per connector (`plan_colour_missing`). Neither stops generation or an export.
 
-**How to change it today.** The colour rule, the colour codes and the notes are set in the editor (**Settings > Harness plan**, [below](#6-in-the-editor)) or by editing `config/harness_plan.json` while the project is not open in the app. `harness-design-studio settings DIR --set` does not take them: `config/harness_plan.json` is not one of its files, so `settings wheel-link --set harness_plan.colour_rule='"pin_code"'` is refused with `is not FILE.KEY=VALUE of a setting`. A script writes the JSON file.
+**How to change it.** Set the colour rule, the colour codes and the notes in the editor (**Settings > Harness plan**, [below](#6-in-the-editor)), or on the command line (since 5.2.0):
+
+```
+harness-design-studio settings wheel-link --set harness_plan.colour_rule=pin_code
+harness-design-studio settings wheel-link --set harness_plan.colour_codes=@codes.json
+harness-design-studio settings wheel-link --set 'harness_plan.notes=["Cut lengths include the service loops."]'
+```
+
+The colour codes are JSON: a list of codes, each `{"name": NAME, "parts": [PART, ...], "pins": {"1": COLOUR, ...}}`. `@codes.json` reads them from a file. The command checks them as the editor does: a part in two codes and a name used twice are refused, and nothing changes. `--unset harness_plan.colour_rule` gives the default `wire` again. When every value is the default, the file `config/harness_plan.json` is removed.
 
 ## 5. A release, and an export without the plans
 

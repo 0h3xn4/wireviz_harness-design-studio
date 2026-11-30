@@ -491,7 +491,8 @@ def test_config_refuses_both_on_a_read_only_project(
 
 def test_settings_set_takes_both_keys(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     """4.3.0 refused `settings --set naming.far_device_names=true` with exit 2: the key was no
-    setting of the registry. Both are settings now, and a bad value is refused by the check."""
+    setting of the registry. Both are settings now, and a bad value is refused by the check; since
+    5.2.0 the far device names go through their own planner, which refuses in its own words."""
     folder = tmp_path / "flat"
     templates.create_project(folder, "flatsat")
     naming = folder / "config" / "naming.json"
@@ -502,7 +503,7 @@ def test_settings_set_takes_both_keys(tmp_path: Path, capsys: pytest.CaptureFixt
     before = naming.read_bytes()
     for item, text in (
         ('naming.signal_map={"TXP": "TXP"}', TEXT),
-        ("naming.far_device_names=sometimes", FAR_TEXT),
+        ("naming.far_device_names=sometimes", "Signal names name the far device: say on or off."),
     ):
         capsys.readouterr()
         assert main(["settings", str(folder), "--set", item]) == 1

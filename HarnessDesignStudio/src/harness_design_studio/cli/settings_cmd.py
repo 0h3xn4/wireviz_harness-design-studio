@@ -9,10 +9,9 @@ from pathlib import Path
 
 from harness_design_studio.cli.jsonout import Report
 from harness_design_studio.core import annotate, configcheck, settings
-from harness_design_studio.core.commands import History, SetConfig
+from harness_design_studio.core.commands import History, Op
 from harness_design_studio.core.io.loader import load_project
 from harness_design_studio.core.io.saver import save_project
-from harness_design_studio.core.model import ConfigFile, default_configs
 
 COMMANDS = ("settings",)
 
@@ -25,9 +24,16 @@ def register(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
         "its unit, whether it is set by the project, the tool's own default (the behaviour before "
         "the setting existed) or not set, what depends on it and where the number comes from; then "
         "the assumptions built into the tool, each with the settings that parameterise it, and the "
-        "fixed definitions. `--json` prints the same as data. `--set FILE.KEY=VALUE` (VALUE is JSON, "
-        "for example model.service_loops_per_wire=0) changes one value; it is refused, and nothing "
-        "is changed, when the value is outside its range. `--annotate` writes the unit, range, source and "
+        "fixed definitions, and the settings of the harness plans (config/harness_plan.json) in a "
+        "section of their own. `--json` prints the same as data (the harness plans under `plan`). "
+        "`--set FILE.KEY=VALUE` changes one value of any setting listed, the harness plans "
+        "included: VALUE is JSON (model.service_loops_per_wire=0, naming.harness='\"H{n:03d}\"') or "
+        "text as a person types it (a word, yes or no, names separated by commas); "
+        "`FILE.KEY=@PATH` reads the value as JSON from a file (a long table, a colour code), and "
+        "`@@` stands for a value that starts with @. `--unset FILE.KEY` takes a value out, so the "
+        "tool's default applies again. All values of one run are checked together and set as one "
+        "step; one that is refused (outside its range, a name pattern that Generate would not use, "
+        "frozen by a release) changes nothing. `--annotate` writes the unit, range, source and "
         "use of every setting into the config files themselves, under the reserved key `_about` "
         "(comments for a person with an editor; opt-in; never a setting; outside every hash and "
         "every written output) and refreshes them; `--no-annotate` takes them out again. Neither "
@@ -40,7 +46,14 @@ def register(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
         action="append",
         default=[],
         metavar="FILE.KEY=VALUE",
-        help="set one value (VALUE as JSON, for example model.service_loops_per_wire=0); repeat for several",
+        help="set one value (VALUE as JSON or as text, @PATH for a JSON file, for example model.service_loops_per_wire=0); repeat for several",
+    )
+    p.add_argument(
+        "--unset",
+        action="append",
+        default=[],
+        metavar="FILE.KEY",
+        help="take one value out, so the tool's default applies again; repeat for several",
     )
     p.add_argument(
         "--annotate",
@@ -54,37 +67,76 @@ def register(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
     )
 
 
-def _set(project, args: argparse.Namespace) -> int:  # type: ignore[no-untyped-def]
-    for item in args.set:
-        target, sep, raw = item.partition("=")
-        file, dot, key = target.partition(".")
-        if not (sep and dot and settings.setting(file, key)):
-            print(
-                f"error: '{item}' is not FILE.KEY=VALUE of a setting (see `settings`).",
-                file=sys.stderr,
-            )
-            return 2
+def _wanted(item: str, unset: bool) -> tuple[str, str, object] | str:
+    """(file, key, value) of one `--set` or `--unset` item, or the error text (exit 2)."""
+    target, sep, raw = (item, "=", "") if unset else item.partition("=")
+    file, dot, key = target.strip().partition(".")
+    if not ((sep or unset) and dot and settings.any_setting(file, key)):
+        flag = "FILE.KEY" if unset else "FILE.KEY=VALUE"
+        return f"'{item}' is not {flag} of a setting (see `settings`)."
+    if unset:
+        return file, key, None
+    if raw.startswith("@@"):
+        raw = raw[1:]
+    elif raw.startswith("@"):
+        path = Path(raw[1:])
         try:
-            value = json.loads(raw)
+            return file, key, json.loads(path.read_text(encoding="utf-8"))
+        except OSError as exc:
+            return f"{file}.{key}: cannot read {path}: {exc.strerror or exc}."
         except ValueError:
-            value = raw  # a bare word
-        # a value set here never marks a file as reviewed: the file keeps its `placeholder` flag, as
-        # the Engineering values window keeps it; a file the project does not have yet starts as
-        # the starter file does (placeholder, but for naming.json and the optional model.json)
-        starter = default_configs().get(file)
-        cfg = project.config.get(file) or ConfigFile(
-            name=file, placeholder=starter.placeholder if starter else False, values={}
-        )
+            return f"{file}.{key}: {path} does not hold a JSON value."
+    try:
+        value: object = json.loads(raw)
+    except ValueError:
+        value = raw  # a bare word or text as a person types it
+    return file, key, value
+
+
+def _set(project, args: argparse.Namespace) -> int:  # type: ignore[no-untyped-def]
+    """Every item through `configcheck.plan_set_value` (5.2.0, design section 4.2), each planned on
+    the project as the items before it left it; all of them as one step, or nothing."""
+    from harness_design_studio.core.clone import clone_with
+
+    wanted: list[tuple[str, str, object]] = []
+    for item, unset in [(i, False) for i in args.set] + [(i, True) for i in args.unset]:
+        got = _wanted(item, unset)
+        if isinstance(got, str):
+            print(f"error: {got}", file=sys.stderr)
+            return 2
+        wanted.append(got)
+    trial = project
+    ops: list[Op] = []
+    lines: list[str] = []
+    changed = 0
+    for file, key, value in wanted:
+        plan = configcheck.plan_set_value(trial, file, key, value)
+        if not plan.ok:
+            where = "" if (plan.error or "").startswith("config/") else f"{file}.{key}: "
+            print(f"error: {where}{plan.error}", file=sys.stderr)
+            print("Nothing was changed.", file=sys.stderr)
+            return 1
+        s = settings.any_setting(file, key)
+        if s is not None and s.file == settings.PLAN_FILE:
+            shown = settings.plan_display(s, plan.value)
+        elif plan.value is None and s is not None:
+            shown = f"not set (the tool's default: {settings.display_of(s, s.default)})"
+        else:
+            shown = settings.display_of(s, plan.value) if s is not None else str(plan.value)
+        lines.append(f"{file}.{key} = {shown}" + ("" if plan.ops else "   (already set)"))
+        if plan.ops:
+            changed += 1
+            ops.extend(plan.ops)
+            trial = clone_with(trial, plan.ops)
+    if ops:
+        names = [f"{f}.{k}" for f, k, _ in wanted]
         History(project).execute(
-            f"Set {file}.{key}", [SetConfig(configcheck.with_value(cfg, key, value))]
+            f"Set {names[0]}" if len(names) == 1 else f"Set {len(names)} settings", ops
         )
-    invalid = [i for i in configcheck.validate(project) if i.severity == "error"]
-    if invalid:
-        print(f"error: {invalid[0].message}", file=sys.stderr)
-        print("Nothing was changed.", file=sys.stderr)
-        return 1
-    save_project(project, args.project)
-    print(f"{len(args.set)} value(s) set.")
+        save_project(project, args.project)
+    for line in lines:
+        print(line)
+    print(f"{changed} value(s) set.")
     return 0
 
 
@@ -106,18 +158,21 @@ def run(args: argparse.Namespace) -> int:
     if args.annotate and args.no_annotate:
         print("error: --annotate and --no-annotate cannot be combined.", file=sys.stderr)
         return 2
-    if (args.annotate or args.no_annotate) and args.set:
-        print("error: --set cannot be combined with --annotate or --no-annotate.", file=sys.stderr)
+    if (args.annotate or args.no_annotate) and (args.set or args.unset):
+        print(
+            "error: --set and --unset cannot be combined with --annotate or --no-annotate.",
+            file=sys.stderr,
+        )
         return 2
     project = load_project(args.project).project
     if args.annotate or args.no_annotate:
         return _annotate(project, args)
-    if args.set:
+    if args.set or args.unset:
         code = _set(project, args)
         if code:
             return code
     if args.json:
         print(json.dumps(settings.to_dict(project), indent=2, ensure_ascii=False, sort_keys=False))
-    elif not args.set:
+    elif not (args.set or args.unset):
         print(settings.render(project))
     return 0

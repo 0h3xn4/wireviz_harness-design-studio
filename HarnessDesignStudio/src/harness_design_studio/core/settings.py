@@ -31,6 +31,7 @@ class Setting:
     label: str
     unit: str  # "" when the value has none (a factor, a count, a name)
     kind: str  # "number" | "whole" | "choice" | "flag" | "table" | "pairs" | "names" | "text"
+    # | "codes" (the colour codes of the harness plans, PLAN_SETTINGS only)
     default: object  # what the tool does when the key is unset; None: nothing to default to
     what: str  # one plain sentence
     used_by: str  # what depends on it
@@ -152,6 +153,18 @@ SETTINGS: tuple[Setting, ...] = (
     Setting("model", "bom_contact_spare_fraction", "Spare contacts in the bill of materials", "", "number", 0.0, "For each harness and contact part, this fraction of the contacts used is added as spares, rounded up to a whole contact; the mass and the drawings are not changed.", "bill of materials (contact parts, each)", "the engineer (0 by default: no spare contacts)", "0 to 1", "A-BOM-CONTACTS"),
 )  # fmt: skip
 
+# The settings of the harness plans, `config/harness_plan.json` (design of 3.0.0 section 4.1). They
+# are a second table, not part of SETTINGS (5.2.0, owner answer G2): no result of the design depends
+# on them, so the Assumptions page lists them in a section of their own, and the settings table of
+# `export-data` (`rows`) does not change. `settings --set` and `configcheck.plan_set_value` take them;
+# `core/plan_config.py` checks and writes them (the file is removed when every value is the default).
+PLAN_FILE = "harness_plan"
+PLAN_SETTINGS: tuple[Setting, ...] = (
+    Setting(PLAN_FILE, "colour_rule", "Colour rule of the harness plans", "", "choice", "wire", "What each end of a wire shows in the plans: the colour of the wire, or the colour that a colour code gives the pin.", "the harness plans", _PROJECT, "wire or pin_code", choices=("wire", "pin_code")),
+    Setting(PLAN_FILE, "colour_codes", "Colour codes by pin", "", "codes", (), "Tables of pin and colour, each for the connector parts it names, which the rule pin_code uses.", "the harness plans with the rule pin_code", _PROJECT, 'a list of codes, each {"name": NAME, "parts": [PART, ...], "pins": {"1": COLOUR, ...}}; a part in one code only, each name once, at most 500 pins'),
+    Setting(PLAN_FILE, "notes", "Note lines of the harness plans", "", "names", (), "The lines of the Notes sheet of every plan, in order.", "the Notes sheet of the harness plans", _PROJECT, "at most 20 lines, each at most 500 characters"),
+)  # fmt: skip
+
 DEFINITIONS: tuple[Definition, ...] = (
     Definition("D-AWG", "The cross-section of a gauge", "The AWG diameter is 0.127 mm × 92^((36 − n)/39) and the cross-section is that of a solid round conductor (π/4 × d²). Gauges 0 to 40.", "core/units.py"),
     Definition("D-LIMIT-TOLERANCE", "A value at its limit is not over it", "A value within one billionth (relative) of its limit is at the limit: the one comparison that sizing and the design rules share, so both agree at the exact limit.", "core/generate/sizing.py (exceeds)"),
@@ -168,6 +181,19 @@ _BY_ID = {s.id: s for s in SETTINGS}
 
 def setting(file: str, key: str) -> Setting | None:
     return _BY_ID.get(f"{file}.{key}")
+
+
+_PLAN_BY_ID = {s.id: s for s in PLAN_SETTINGS}
+
+
+def plan_setting(file: str, key: str) -> Setting | None:
+    """A setting of the harness plans (`PLAN_SETTINGS`), or None."""
+    return _PLAN_BY_ID.get(f"{file}.{key}")
+
+
+def any_setting(file: str, key: str) -> Setting | None:
+    """A setting of either table: what `settings --set` and `configcheck.plan_set_value` take."""
+    return setting(file, key) or plan_setting(file, key)
 
 
 # ---- the comments in the files: `_about` (D-191 (2), R3) ----------------------------------------
@@ -356,6 +382,32 @@ def rows(project: Project) -> list[Row]:
     return out
 
 
+def plan_rows(project: Project) -> list[Row]:
+    """The settings of the harness plans with the value in force, in the order of `PLAN_SETTINGS`.
+    A key the file leaves out (or no file) is the tool's default: the rule wire, no code, no note."""
+    cfg = project.config.get(PLAN_FILE)
+    out: list[Row] = []
+    for s in PLAN_SETTINGS:
+        value = cfg.values.get(s.key) if cfg is not None else None
+        origin = "default" if value is None else "project"
+        shown = _plain_default(s.default) if value is None else value
+        out.append(Row(s, shown, origin, False, plan_display(s, shown)))
+    return out
+
+
+def plan_display(s: Setting, value: object) -> str:
+    """A value of the harness plans as text: the names of the colour codes, the number of note
+    lines; the rule as it is."""
+    if s.key == "colour_codes":
+        codes = value if isinstance(value, list | tuple) else []
+        names_ = [str(c.get("name", "?")) for c in codes if isinstance(c, dict)]
+        return ", ".join(names_) if names_ else "none"
+    if s.key == "notes":
+        lines = value if isinstance(value, list | tuple) else []
+        return f"{len(lines)} line(s)" if lines else "none"
+    return display(value)
+
+
 def assumptions_in_force(project: Project) -> list[tuple[str, str, str, list[Row]]]:
     """Every assumption of `core.assumptions` as (ID, title, kind, the settings that parameterise
     it with their values in force): the page that says what the tool assumes for this project."""
@@ -388,6 +440,19 @@ def to_dict(project: Project) -> dict[str, object]:
             }
             for r in rows(project)
         ],
+        "plan": [
+            {
+                "id": r.setting.id,
+                "label": r.setting.label,
+                "value": r.value,
+                "origin": r.origin,
+                "default": _plain_default(r.setting.default),
+                "what": r.setting.what,
+                "used_by": r.setting.used_by,
+                "range": r.setting.range,
+            }
+            for r in plan_rows(project)
+        ],
         "definitions": [
             {"id": d.id, "title": d.title, "text": d.text, "where": d.where} for d in DEFINITIONS
         ],
@@ -418,6 +483,12 @@ def render(project: Project) -> str:
         }[r.origin]
         lines.append(f"  {s.key} = {r.display}{unit}   [{origin}]")
         lines.append(f"      {s.label}. {s.what} Used by: {s.used_by}. Source: {s.source}.")
+    lines.append(f"\nconfig/{PLAN_FILE}.json (the harness plans)")
+    for r in plan_rows(project):
+        s = r.setting
+        origin = "set by the project" if r.origin == "project" else "the tool's own default"
+        lines.append(f"  {s.key} = {r.display}   [{origin}]")
+        lines.append(f"      {s.label}. {s.what} Used by: {s.used_by}.")
     lines.append("\nAssumptions built into the tool")
     for a, title, kind, rs in assumptions_in_force(project):
         mine = "; ".join(f"{r.setting.id} = {r.display}" for r in rs)

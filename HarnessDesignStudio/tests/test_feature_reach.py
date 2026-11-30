@@ -6,9 +6,9 @@
 1. Every command of the parser is named by a feature (or in `NOT_FEATURES` with a reason).
 2. Every `act-*` action of the main window is named by a feature or in `WINDOW_ACTIONS`.
 3. Every setting has a field in the app or waits, with a reason, for *Settings > All settings*
-   (pull request 3); every setting is taken by `settings --set`, and the settings of the harness
-   plans wait, with a reason, for pull request 2. Pull request 3 turns this into "every setting
-   has a row `setting-FILE-KEY` on *All settings*".
+   (pull request 3); every setting, the three of the harness plans included, is taken by
+   `settings --set` (since pull request 2). Pull request 3 turns this into "every setting has a
+   row `setting-FILE-KEY` on *All settings*".
 4. Every entry, command, function, page and example a feature names exists.
 5. Every feature has an entry in the app or a reason, and a command or a reason.
 6. The table *Every feature and its example* of the manual page *Examples* is what
@@ -141,14 +141,14 @@ def test_every_reason_is_sentences_and_a_gap_names_a_pull_request_of_5_2_0() -> 
 
 
 def test_the_open_gaps_name_the_later_pull_requests_of_5_2_0() -> None:
-    """Pull request 1 leaves gaps for pull requests 2 to 8 and 10; each later one deletes its own
-    reasons, and the preparation of 5.2.0 expects none (`open_gaps() == {}`)."""
+    """Pull request 1 left gaps for pull requests 2 to 8 and 10; each later one deletes its own
+    reasons (pull request 2 did), and the preparation of 5.2.0 expects none (`open_gaps() == {}`)."""
     gaps = features.open_gaps()
     assert set(gaps) <= set(features.PULL_REQUESTS)
     assert gaps[5] == ["standard-profiles"]
     assert "waiver" in gaps[6] and "take-back" in gaps[6]
     assert "settings without a field" in gaps[3]
-    assert "settings of the harness plans" in gaps[2]
+    assert 2 not in gaps  # the settings of the harness plans: `settings --set` takes them
     assert features.feature("waiver") is not None and features.feature("nothing") is None
 
 
@@ -172,27 +172,23 @@ def test_every_setting_has_a_field_today_or_waits_for_all_settings() -> None:
     assert features.planned_in(features.NO_FIELD_YET_REASON) == (3,)
 
 
-def test_every_setting_is_taken_by_settings_set_and_the_plans_wait_for_pull_request_2(
+def test_every_setting_and_the_harness_plans_are_taken_by_settings_set(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    """Point 3, the command half: `settings --set` takes every key of `SETTINGS` (it looks the key
-    up as here); it refuses `harness_plan.*` today, which the reason of pull request 2 says. When
-    pull request 2 lets it take them, this fails until the reason goes."""
+    """Point 3, the command half (REQ-REACH-03, pull request 2): `settings --set` takes every key of
+    `SETTINGS` and of `PLAN_SETTINGS`; the fields of the harness plans that the registry names are
+    exactly those keys, and no reason waits for a command of a setting any more."""
     from harness_design_studio.cli.main import main
 
-    for s in settings.SETTINGS:
-        assert settings.setting(s.file, s.key) is s
+    assert set(features.PLAN_SETTINGS) == {s.id for s in settings.PLAN_SETTINGS}
     folder = tmp_path / "p"
     api.create_project(folder, template="first-steps")
     capsys.readouterr()
-    one = settings.SETTINGS[0]
-    assert main(["settings", str(folder), "--set", f"{one.file}.{one.key}=null"]) == 0
-    for key in features.PLAN_SETTINGS:
-        file, _, name = key.partition(".")
-        assert settings.setting(file, name) is None
-        assert main(["settings", str(folder), "--set", f"{key}=null"]) == 2, key
-        assert "is not FILE.KEY=VALUE of a setting" in capsys.readouterr().err
-    assert features.planned_in(features.PLAN_NO_COMMAND_REASON) == (2,)
+    for s in (*settings.SETTINGS, *settings.PLAN_SETTINGS):
+        assert settings.any_setting(s.file, s.key) is s
+        assert main(["settings", str(folder), "--unset", s.id]) == 0, s.id
+    assert 2 not in features.open_gaps()
+    assert not any(2 in features.planned_in(r) for r in features.reasons())
 
 
 def test_every_string_entry_is_a_text_that_the_app_uses() -> None:

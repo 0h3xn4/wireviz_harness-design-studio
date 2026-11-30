@@ -50,11 +50,20 @@ The output has three parts: every setting with its value, then the assumptions b
 harness-design-studio settings wheel-link --set model.service_loops_per_wire=0
 ```
 
-The value is JSON (a number, `true`, a list, a table). It is checked against the range of the setting, and **nothing is changed when it is outside**: you get the same message as from `validate`. A change that moves a result moves it by the rule of the setting, and the explanation of the number says so: `explain wheel-link W001-001` shows *0 × service loop*. Generate again to apply it to the harnesses. Values of the engineering files can also be changed in the editor ([fill in the engineering values](fill-in-engineering-values.md)).
+`--set FILE.KEY=VALUE` changes one setting. Since 5.2.0 it takes every setting of the list, and also the three settings of the harness plans (`harness_plan.colour_rule`, `harness_plan.colour_codes`, `harness_plan.notes`; [export the harness plans](export-the-harness-plans.md)).
+
+- **The value.** Write it as JSON (a number, `true`, a list, a table) or as text, as you type it in a field: a word (`spread`), `yes` or `no`, names separated by commas (`project, harness_id, title`), pairs (`+ -, P N` or `TX=RX`), a table (`TXP: TX+, TXN: TX-`). A pattern with braces is text too: `naming.harness='H{n:03d}'`.
+- **A value from a file.** `--set FILE.KEY=@PATH` reads the value as JSON from the file `PATH`. Use it for a long table or a colour code. A value that starts with `@` is written as `@@`.
+- **Back to the default.** `--unset FILE.KEY` takes the value out of the file. The tool's own default applies again.
+- **Several values.** Repeat `--set` and `--unset`. The command checks all of them and sets them as one step.
+- **The check.** Each value is checked against the range of its setting. A name pattern that Generate would not use is refused, with the reason ([naming and title block](naming-and-title-block.md#1-name-patterns-confignamingjson)). A value that a release froze is refused. When one value is refused, **nothing is changed**, and the exit code is 1.
+- **The output.** One line for each value, as the file stores it, then the count: `model.service_loops_per_wire = 0`, `1 value(s) set.`. A value that is set already says `(already set)`.
+
+A change that moves a result moves it by the rule of the setting, and the explanation of the number says so: `explain wheel-link W001-001` shows *0 × service loop*. Generate again to apply it to the harnesses. Values of the engineering files can also be changed in the editor ([fill in the engineering values](fill-in-engineering-values.md)).
 
 ## 4. Use the data in a spreadsheet or a script
 
-`harness-design-studio settings wheel-link --json` prints the same as data: for every setting its ID, label, unit, value, origin, default, what it does, what uses it, its source and range, and for every assumption the IDs of its settings. To keep the settings in force with a result, `harness-design-studio export-data wheel-link --out FOLDER` writes them as `settings.json` and `settings.csv` beside every table of the design, and the configuration files as the tool used them ([export the data](export-the-data.md)).
+`harness-design-studio settings wheel-link --json` prints the same as data: for every setting its ID, label, unit, value, origin, default, what it does, what uses it, its source and range, the settings of the harness plans under the key `plan` (since 5.2.0), and for every assumption the IDs of its settings. To keep the settings in force with a result, `harness-design-studio export-data wheel-link --out FOLDER` writes them as `settings.json` and `settings.csv` beside every table of the design, and the configuration files as the tool used them ([export the data](export-the-data.md)).
 
 ## 5. Put the same text into the files you edit by hand (optional)
 
