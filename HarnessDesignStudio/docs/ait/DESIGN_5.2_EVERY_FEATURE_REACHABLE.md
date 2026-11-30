@@ -265,15 +265,15 @@ A table of the user-visible features, no Qt, made from the catalogue of the desi
 ```python
 @dataclass(frozen=True)
 class Feature:
-    id: str                       # "waiver"
-    title: str                    # "A waiver of a warning"
-    page: str                     # "read-and-fix-problems.md"
-    templates: tuple[str, ...]    # ("overrides-and-deviations",)
-    editor: tuple[str, ...]       # ("act-…", "widget:…", "setting:FILE.KEY")
-    commands: tuple[str, ...]     # ("waive",) or ("config --apply-profile",)
-    api: tuple[str, ...]          # ("waive", "remove_waiver", "list_waivers")
-    no_editor: str = ""           # why there is no entry in the editor
-    no_command: str = ""          # why there is no command
+    id: str  # "waiver"
+    title: str  # "A waiver of a warning"
+    page: str  # "read-and-fix-problems.md"
+    templates: tuple[str, ...]  # ("overrides-and-deviations",)
+    editor: tuple[str, ...]  # ("act-…", "widget:…", "setting:FILE.KEY")
+    commands: tuple[str, ...]  # ("waive",) or ("config --apply-profile",)
+    api: tuple[str, ...]  # ("waive", "remove_waiver", "list_waivers")
+    no_editor: str = ""  # why there is no entry in the editor
+    no_command: str = ""  # why there is no command
 ```
 
 An editor entry is the object name of an action (`act-values`), the object name of a widget in a place the test opens (`widget:settings-segmentation` in Settings > Project, `widget:value-derating-spare_pin_fraction` in the Engineering values window, `widget:waive` on a card of the Problems list, `widget:import-kind-build-data` in the wizard), or a row of *All settings* (`setting:naming.harness`). A context menu entry of the diagram (*Join into one harness…*) is named by its string (`string:JOIN_MENU`), checked to be used by the code that builds the menu.
