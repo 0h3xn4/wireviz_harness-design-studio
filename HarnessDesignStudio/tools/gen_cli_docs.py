@@ -34,6 +34,7 @@ GROUPS = (
             "import-subsystem",
             "import-build-data",
             "import-interfaces",
+            "import-connections",
             "imports",
         ),
     ),
@@ -206,6 +207,11 @@ EXAMPLES: dict[str, list[str]] = {
         "harness-design-studio import-interfaces my-design interfaces.csv --dry-run",
         "harness-design-studio import-interfaces my-design interfaces.csv",
         "harness-design-studio import-interfaces my-design interfaces.csv --skip-bad-rows --json",
+    ],
+    "import-connections": [
+        "harness-design-studio import-connections my-design connections.csv --dry-run",
+        "harness-design-studio import-connections my-design connections.csv --create-harness",
+        "harness-design-studio import-connections my-design connections.csv --create-harness --splice-part EX-SPLICE-1",
     ],
     "import-build-data": [
         "harness-design-studio import-build-data my-design strip-lengths.csv --dry-run",

@@ -54,7 +54,7 @@ from harness_design_studio.core.model import Project
 
 COMMANDS = (
     "config", "library", "import-parts", "import-lengths", "import-netlist", "import-pinout",
-    "export-pinout", "export-devices", "import-devices", "import-build-data", "import-interfaces",
+    "export-pinout", "export-devices", "import-devices", "import-build-data", "import-interfaces", "import-connections",
     "export-subsystem", "import-subsystem", "imports",
 )  # fmt: skip
 UNITS = LENGTH_UNITS_M  # metres in one unit: mm, cm, m, in, ft
@@ -442,6 +442,25 @@ def register(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
     ii.add_argument("--skip-bad-rows", action="store_true", help="import the good rows and list the others")  # fmt: skip
     ii.add_argument("--dry-run", action="store_true", help="show the preview only")
     add_json_flag(ii)
+    ic = sub.add_parser(
+        "import-connections",
+        help="import connections between device connectors from a table, one row per pair (and their harnesses with --create-harness)",
+        description="Add connections between the connectors of devices of the project, as the Link "
+        "window does. One row is one pair; the columns are found by their headings (any case): "
+        "From connector, From pin, To connector, To pin, and the optional Connection (a name). "
+        "The rows of one pair of connectors (and one name) are one connection, so a pin may stand "
+        "in several rows (a junction or a parallel pair). --create-harness also makes the harness "
+        "of each connection, as Create harness does; a connection with a junction needs "
+        "--splice-part PART (a part of category splice). All or nothing: a row with a problem "
+        "stops the import and nothing is changed. There is no import record. A harness drawn by "
+        "hand, its wires, splices, loose ends and joins stay edits of the app.",
+    )
+    ic.add_argument("project", type=Path)
+    ic.add_argument("file", type=Path)
+    ic.add_argument("--create-harness", action="store_true", help="also make the harness of each connection")  # fmt: skip
+    ic.add_argument("--splice-part", default=None, metavar="PART", help="the splice part of a junction (with --create-harness)")  # fmt: skip
+    ic.add_argument("--dry-run", action="store_true", help="show the preview only")
+    add_json_flag(ic)
     im = sub.add_parser(
         "imports",
         help="list what each import read, and whether its source file has changed since",
@@ -548,6 +567,8 @@ def _run(args: argparse.Namespace, rep: Report) -> int:
             return _build_data(project, table, args, rep, sheet)
         if args.command == "import-interfaces":
             return _interfaces(project, table, args, rep, sheet)
+        if args.command == "import-connections":
+            return _connections(project, table, args, rep)
         return _lengths(project, table, args, rep, sheet)
     except TransactionError as exc:  # blocked (for example by a release), not misused
         print(blocked_text(exc), file=sys.stderr)
@@ -1122,6 +1143,67 @@ def _interfaces(
     save_project(project, args.project)
     rep.say("Interfaces imported. Generate makes their harnesses.")
     _recorded(report, written, rep)
+    rep.put(changed=True)
+    return 0
+
+
+def _connections(
+    project: Project, table: list[list[str]], args: argparse.Namespace, rep: Report
+) -> int:
+    """`import-connections` (5.2.0, design section 10): one row per pair, read by headings only,
+    all or nothing, no import record."""
+    from harness_design_studio.core.connection_import import heading_mapping, plan_connection_import
+
+    if len(table) < 2:
+        print("error: the file has no rows to import (headings and at least one row).", file=sys.stderr)  # fmt: skip
+        return 2
+    mapping, missing = heading_mapping(table[0])
+    if missing:
+        print(
+            f"error: no column is headed {', '.join(missing)}. The headings are From connector, "
+            "From pin, To connector, To pin and the optional Connection; the command does not "
+            "take a column by its position.",
+            file=sys.stderr,
+        )
+        return 2
+    if args.splice_part and not args.create_harness:
+        print("error: --splice-part needs --create-harness.", file=sys.stderr)
+        return 2
+    plan = plan_connection_import(
+        project, table, mapping, create_harness=args.create_harness, splice_part=args.splice_part
+    )
+    rep.say(f"Connections: {len(plan.rows)} row(s) read.")
+    for r in plan.rows:
+        rep.say(f"row {r.row_number}: {'OK ' if r.ok else 'ERROR '}{r.message}")
+    rep.say(
+        f"{len(plan.connections)} connection(s), {len(plan.harnesses)} harness(es), "
+        f"{plan.bad_count} row(s) refused."
+    )
+    rep.put(
+        dry_run=args.dry_run,
+        changed=False,
+        connections=list(plan.connections),
+        harnesses=list(plan.harnesses),
+        rows=[
+            {"row": r.row_number, "ok": r.ok, "connection": r.connection, "message": r.message}
+            for r in plan.rows
+        ],  # fmt: skip
+    )
+    if plan.bad_count:
+        rep.say("Nothing was changed.")
+        return 1
+    if not plan.ops:
+        rep.say("Nothing to import.")
+        return 0
+    label = f"Import {len(plan.connections)} connection(s)"
+    if args.dry_run:
+        if _would_be_blocked(project, label, plan.ops, rep):
+            return 1
+        rep.say("Dry run: nothing was changed.")
+        return 0
+    History(project).execute(label, plan.ops)
+    save_project(project, args.project)
+    rep.say("Connections imported." + (" Their harnesses are made." if plan.harnesses else ""))
     rep.put(changed=True)
     return 0
 

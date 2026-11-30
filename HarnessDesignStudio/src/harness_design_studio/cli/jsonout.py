@@ -73,6 +73,7 @@ SHAPES: dict[str, tuple[str, ...]] = {
     "import-lengths": ("ok", "dry_run", "changed", "ready", "problems", "hint", "rows", "import"),
     "import-build-data": ("ok", "dry_run", "changed", "kind", "counts", "rows", "import"),
     "import-interfaces": ("ok", "dry_run", "changed", "counts", "rows", "import"),
+    "import-connections": ("ok", "dry_run", "changed", "connections", "harnesses", "rows"),
     # `renamed_signals` (4.4.0): the pins the project's signal map renamed, each with connector,
     # pin, the name read and the name stored; empty without a map
     "import-netlist": (

@@ -22,6 +22,7 @@ This page tells you how to join a connector of one device to a connector of anot
 - [7. Hand over the connection list](#7-hand-over-the-connection-list)
 - [Change, rename or delete a connection](#change-rename-or-delete-a-connection)
 - [Connect in one click: Quick mode](#connect-in-one-click-quick-mode)
+- [Connect on the command line (since 5.2.0)](#connect-on-the-command-line-since-520)
 - [What the program never does](#what-the-program-never-does)
 - [Common mistakes](#common-mistakes)
 
@@ -306,6 +307,22 @@ What the tool does:
 3. It pairs the pins by signal name ([section 2](#2-how-the-pairs-are-proposed)). If no name fits, by pin number. If no number fits, it pairs **no pin**. A connection with no pairs is correct: it shows on the diagram and in the connection list.
 4. It uses only pins that no other connection uses. It sets no length, gauge or colour.
 5. The message *Connected A and B.* tells how the pins were paired. It has **Undo** and **Edit pairs**. **Edit pairs** opens the window of [step 3](#3-look-at-the-pairs-and-change-them).
+
+## Connect on the command line (since 5.2.0)
+
+`harness-design-studio import-connections DIR FILE` adds connections from a table. One row is one pair:
+
+```
+From connector,From pin,To connector,To pin,Connection
+OBC1-J01,1,RW1-J02,1,Wheel data
+OBC1-J01,2,RW1-J02,2,Wheel data
+```
+
+- The rows of one pair of connectors (and one name in *Connection*) are one connection. A pin can stand in several rows: that is a junction or a parallel pair, as in the Link window.
+- The command checks every row as the Link window does. A row with a problem stops the import, and nothing is changed (exit 1).
+- `--create-harness` also makes the harness of each connection, as **Create harness** does. A connection with a junction needs `--splice-part PART`, a part of category `splice`.
+- `--dry-run` shows the rows and changes nothing. The import has no import record.
+- A harness drawn by hand, its wires, splices, loose ends and joins stay edits of the app ([script the tool](script-the-tool.md#devices-connections-and-the-known-limit)).
 
 ## What the program never does
 

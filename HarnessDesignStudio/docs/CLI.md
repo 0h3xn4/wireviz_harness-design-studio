@@ -30,7 +30,7 @@ The examples show the form of each command with example names. They do not all w
 - Overrides and change history: [`override`](#harness-design-studio-override), [`waive`](#harness-design-studio-waive), [`deviation`](#harness-design-studio-deviation), [`journal`](#harness-design-studio-journal)
 - Generate and export: [`generate`](#harness-design-studio-generate), [`export`](#harness-design-studio-export), [`export-data`](#harness-design-studio-export-data), [`document`](#harness-design-studio-document)
 - Team use with Git: [`merge-fix`](#harness-design-studio-merge-fix)
-- Bring in data: [`config`](#harness-design-studio-config), [`library`](#harness-design-studio-library), [`import-parts`](#harness-design-studio-import-parts), [`import-lengths`](#harness-design-studio-import-lengths), [`import-netlist`](#harness-design-studio-import-netlist), [`import-pinout`](#harness-design-studio-import-pinout), [`pin-rows`](#harness-design-studio-pin-rows), [`import-devices`](#harness-design-studio-import-devices), [`import-subsystem`](#harness-design-studio-import-subsystem), [`import-build-data`](#harness-design-studio-import-build-data), [`import-interfaces`](#harness-design-studio-import-interfaces), [`imports`](#harness-design-studio-imports)
+- Bring in data: [`config`](#harness-design-studio-config), [`library`](#harness-design-studio-library), [`import-parts`](#harness-design-studio-import-parts), [`import-lengths`](#harness-design-studio-import-lengths), [`import-netlist`](#harness-design-studio-import-netlist), [`import-pinout`](#harness-design-studio-import-pinout), [`pin-rows`](#harness-design-studio-pin-rows), [`import-devices`](#harness-design-studio-import-devices), [`import-subsystem`](#harness-design-studio-import-subsystem), [`import-build-data`](#harness-design-studio-import-build-data), [`import-interfaces`](#harness-design-studio-import-interfaces), [`import-connections`](#harness-design-studio-import-connections), [`imports`](#harness-design-studio-imports)
 - Write data out: [`export-pinout`](#harness-design-studio-export-pinout), [`export-devices`](#harness-design-studio-export-devices), [`export-subsystem`](#harness-design-studio-export-subsystem)
 - Device library: [`libraries`](#harness-design-studio-libraries), [`add-device`](#harness-design-studio-add-device), [`update-device`](#harness-design-studio-update-device), [`save-device`](#harness-design-studio-save-device), [`device-checked`](#harness-design-studio-device-checked)
 - Record what was built: [`export-asbuilt`](#harness-design-studio-export-asbuilt), [`import-asbuilt`](#harness-design-studio-import-asbuilt), [`asbuilt`](#harness-design-studio-asbuilt)
@@ -68,6 +68,7 @@ Every command that has a result in data form takes `--json`. The usual text line
 | `import-lengths` | `ok`, `dry_run`, `changed`, `ready`, `problems`, `hint`, `rows`, `import` |
 | `import-build-data` | `ok`, `dry_run`, `changed`, `kind`, `counts`, `rows`, `import` |
 | `import-interfaces`, `import-asbuilt` | `ok`, `dry_run`, `changed`, `counts`, `rows`, `import` |
+| `import-connections` | `ok`, `dry_run`, `changed`, `connections`, `harnesses`, `rows` |
 | `import-netlist` | `ok`, `dry_run`, `changed`, `rows`, `warnings`, `unmatched_signals`, `renamed_signals`, `import` |
 | `import-pinout` | `ok`, `dry_run`, `changed`, `connectors`, `pins`, `rows`, `warnings`, `unmatched_signals`, `ports`, `row_layouts`, `renamed_signals`, `import` |
 | `import-devices` | `ok`, `dry_run`, `changed`, `rows`, `notes`, `import` |
@@ -834,6 +835,29 @@ Examples:
 harness-design-studio import-interfaces my-design interfaces.csv --dry-run
 harness-design-studio import-interfaces my-design interfaces.csv
 harness-design-studio import-interfaces my-design interfaces.csv --skip-bad-rows --json
+```
+
+### harness-design-studio import-connections
+
+Add connections between the connectors of devices of the project, as the Link window does. One row is one pair; the columns are found by their headings (any case): From connector, From pin, To connector, To pin, and the optional Connection (a name). The rows of one pair of connectors (and one name) are one connection, so a pin may stand in several rows (a junction or a parallel pair). --create-harness also makes the harness of each connection, as Create harness does; a connection with a junction needs --splice-part PART (a part of category splice). All or nothing: a row with a problem stops the import and nothing is changed. There is no import record. A harness drawn by hand, its wires, splices, loose ends and joins stay edits of the app.
+
+`harness-design-studio import-connections project file [options]`
+
+| Argument | Meaning |
+| --- | --- |
+| `project` | the project folder |
+| `file` | the file to read |
+| `--create-harness` | also make the harness of each connection |
+| `--splice-part PART` | the splice part of a junction (with --create-harness) |
+| `--dry-run` | show the preview only |
+| `--json` | print the result as one JSON document instead of text (same exit code; no time, user name or absolute path in it) |
+
+Examples:
+
+```
+harness-design-studio import-connections my-design connections.csv --dry-run
+harness-design-studio import-connections my-design connections.csv --create-harness
+harness-design-studio import-connections my-design connections.csv --create-harness --splice-part EX-SPLICE-1
 ```
 
 ### harness-design-studio imports
