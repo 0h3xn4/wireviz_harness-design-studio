@@ -263,3 +263,78 @@ def test_a_long_word_is_cut_to_fit() -> None:
     fonts = pdfdoc.Fonts()
     lines = pdfdoc.wrap(fonts, [Run("X" * 80)], 60.0, 9, "#000000")
     assert len(lines) > 2 and all(ln.width <= 60.0 + 1e-6 for ln in lines)
+
+
+def _cmap_with(font: ttf.TrueTypeFont, keep: tuple[int, int]) -> bytes:
+    """The character map of a font with one of its subtables only."""
+    raw = font.table("cmap")
+    (count,) = struct.unpack(">H", raw[2:4])
+    for i in range(count):
+        pid, eid, off = struct.unpack(">HHI", raw[4 + 8 * i : 12 + 8 * i])
+        if (pid, eid) == keep:
+            return struct.pack(">HHHHI", 0, 1, pid, eid, 12) + raw[off:]
+    raise AssertionError(keep)
+
+
+def test_the_basic_plane_map_reads_as_the_full_one() -> None:
+    font = ttf.load("Inter-Regular")
+    basic = ttf._cmap(_cmap_with(font, (3, 1)))
+    assert basic and all(font.cmap[cp] == gid for cp, gid in basic.items())
+    assert {cp for cp in font.cmap if cp < 0x10000} == set(basic)
+
+
+def test_files_that_are_no_font_are_refused() -> None:
+    with pytest.raises(ttf.FontError):
+        ttf.parse("x", b"not a font at all")
+    with pytest.raises(ttf.FontError):
+        ttf.load("No-Such-Font")
+    font = ttf.load("JetBrainsMono-Regular")
+    assert font.fixed_pitch and font.width("ABC", 10) == pytest.approx(18.0)
+
+
+def _chunk(kind: bytes, body: bytes) -> bytes:
+    return struct.pack(">I", len(body)) + kind + body + struct.pack(">I", zlib.crc32(kind + body))
+
+
+def test_a_palette_png_with_transparency_and_the_pngs_that_are_refused() -> None:
+    head = struct.pack(">IIBBBBB", 2, 1, 8, 3, 0, 0, 0)
+    rows = zlib.compress(b"\x00\x00\x01")
+    data = (
+        b"\x89PNG\r\n\x1a\n" + _chunk(b"IHDR", head) + _chunk(b"PLTE", b"\xff\x00\x00\x00\x00\xff")
+        + _chunk(b"tRNS", b"\x00") + _chunk(b"IDAT", rows) + _chunk(b"IEND", b"")
+    )  # fmt: skip
+    img = pdfdoc.png_image(data)
+    assert "/Indexed" in img.entries and img.mask is not None
+    assert zlib.decompress(img.mask) == b"\x00\xff"
+    interlaced = data.replace(_chunk(b"IHDR", head), _chunk(b"IHDR", head[:-1] + b"\x01"))
+    with pytest.raises(pdfdoc.ImageError, match="interlaced"):
+        pdfdoc.png_image(interlaced)
+    deep = struct.pack(">IIBBBBB", 1, 1, 16, 6, 0, 0, 0)
+    with pytest.raises(pdfdoc.ImageError, match="8 bits"):
+        pdfdoc.png_image(
+            b"\x89PNG\r\n\x1a\n" + _chunk(b"IHDR", deep) + _chunk(b"IDAT", zlib.compress(b"\0" * 9))
+        )
+    with pytest.raises(pdfdoc.ImageError):
+        pdfdoc.png_image(b"\x89PNG\r\n\x1a\n" + _chunk(b"IEND", b""))
+
+
+def test_every_row_filter_of_a_png_is_undone() -> None:
+    # two pixels of RGB, rows with the filters None, Sub, Up, Average and Paeth
+    raw = bytes([10, 20, 30, 40, 50, 60])
+    rows = [bytes([f]) + raw for f in range(5)]
+    out = pdfdoc._unfilter(b"".join(rows), 2, 5, 3, 6)
+    assert out[:6] == raw  # filter 0
+    assert out[6:12] == bytes([10, 20, 30, 50, 70, 90])  # Sub adds the pixel on the left
+    with pytest.raises(pdfdoc.ImageError):
+        pdfdoc._unfilter(bytes([9]) + raw, 2, 1, 3, 6)
+
+
+def test_the_check_of_the_structure_names_each_fault() -> None:
+    data = sample(3).build()
+    assert pdf_problems(b"not a pdf") == ["it does not start with a PDF header"]
+    no_eof = data.replace(b"%%EOF", b"%%EOX")
+    assert "it does not end with %%EOF" in pdf_problems(no_eof)
+    at = data.rindex(b"startxref\n") + len(b"startxref\n")
+    wrong = data[:at] + b"1" + data[at + 1 :]
+    assert pdf_problems(wrong) != []
+    assert pdf_problems(data.replace(b"/Root", b"/Rooo")) == ["the trailer names no catalog"]

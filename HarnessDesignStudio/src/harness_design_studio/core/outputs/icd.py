@@ -25,6 +25,7 @@ from __future__ import annotations
 from collections import defaultdict
 from collections.abc import Sequence
 from dataclasses import dataclass
+from typing import Any
 
 from harness_design_studio.core import checks, describe, drc, legal_texts
 from harness_design_studio.core import device_check as dc
@@ -43,10 +44,12 @@ from harness_design_studio.core.model import (
     Link,
     Pin,
     Project,
+    RowLayout,
     ShieldGroup,
 )
 from harness_design_studio.core.nets import harness_nets
 from harness_design_studio.core.origin import harness_origins
+from harness_design_studio.core.row_layout import layout_of, layout_text
 
 from . import system
 from .canvas import fit_sheet
@@ -445,17 +448,17 @@ class _Icd:
         words = {
             "level": (
                 "a level",
-                "pins with a signal",
+                ("pin with a signal", "pins with a signal"),
                 "Set the column *Level* of the pin table in the Devices tab, or the column Level of `import-pinout`.",
             ),
             "current": (
                 "a current",
-                "power or return pins",
+                ("power or return pin", "power or return pins"),
                 "Set the column *Current (A)* of the pin table in the Devices tab, or the column Current of `import-pinout`.",
             ),
             "direction": (
                 "a direction",
-                "signal pins",
+                ("signal pin", "signal pins"),
                 "Set the column *Direction* of the pin table in the Devices tab, or the column Direction of `import-pinout`.",
             ),
         }
@@ -465,7 +468,7 @@ class _Icd:
                 total = sum(len(v) for v in per.values())
                 self._item(
                     "Device connectors",
-                    f"{total} {pins_word} on {len(per)} connectors have no {what[2:]}: {self._list(list(per))}.",
+                    f"{count(total, *pins_word)} on {len(per)} connectors have no {what[2:]}: {self._list(list(per))}.",
                     action,
                     "sec-devices",
                     [anchor_of("con", c) for c in per],
@@ -474,7 +477,7 @@ class _Icd:
             for cid, pins in per.items():
                 self._item(
                     f"Connector {cid}",
-                    f"No {what[2:]} on {len(pins)} {pins_word}: "
+                    f"No {what[2:]} on {count(len(pins), *pins_word)}: "
                     f"{'pin' if len(pins) == 1 else 'pins'} {pin_ranges(pins)}.",
                     action,
                     anchor_of("con", cid),
@@ -648,7 +651,7 @@ class _Icd:
             ["Made from", f"model {self.stamp.short} (harness-design-studio {self.stamp.version})"]
         )
         d.add(
-            Table(
+            _table(
                 None,
                 rows,
                 bold_first=True,
@@ -661,7 +664,7 @@ class _Icd:
         d.add(Para([Run("Approval", "bold")], size=11.0, colour=t.accent, space_after=4.0))
         sign = [[role, "", "", ""] for role in ("Prepared", "Checked", "Approved")]
         d.add(
-            Table(
+            _table(
                 ["Role", "Name", "Signature", "Date"],
                 sign,
                 widths=[0.18, 0.34, 0.3, 0.18],
@@ -700,7 +703,7 @@ class _Icd:
         d.heading(1, "Document control", numbered=False, anchor="doc-control")
         d.heading(2, "Issue record", numbered=False, toc=False)
         d.add(
-            Table(
+            _table(
                 ["Issue", "Date", "Status", "Made from", "Reason"],
                 [
                     [
@@ -732,7 +735,7 @@ class _Icd:
                 for e in log
             ]
             d.add(
-                Table(
+                _table(
                     ["Entry", "Harness", "Version", "Event", "By", "Date", "Comment"],
                     rows,
                     mono=frozenset({0, 1}),
@@ -742,7 +745,7 @@ class _Icd:
             d.add(Para.of("No harness has a review or release record yet."))
         d.heading(2, "How this document was made", numbered=False, toc=False)
         d.add(
-            Table(
+            _table(
                 None,
                 [
                     ["Tool", f"harness-design-studio {self.stamp.version}"],
@@ -787,7 +790,7 @@ class _Icd:
         refs = self._references()
         if refs:
             d.add(
-                Table(["Ref.", "Document", "Issue", "Used for", "Link"], refs, mono=frozenset({0}))
+                _table(["Ref.", "Document", "Issue", "Used for", "Link"], refs, mono=frozenset({0}))
             )
         else:
             d.add(Para.of("The design names no source document and no datasheet."))
@@ -819,7 +822,7 @@ class _Icd:
                     f"Interface type {tid}: {CATEGORY_WORDS.get(ty.category, ty.category)}, {ty.construction.replace('_', ' ')} (Annex A).",
                 ]
             )
-        d.add(Table(["Term", "Meaning"], terms, bold_first=True, widths=[0.24, 0.76]))
+        d.add(_table(["Term", "Meaning"], terms, bold_first=True, widths=[0.24, 0.76]))
         d.heading(2, "Conventions", anchor="sec-conventions")
         d.add(
             BulletList(
@@ -934,7 +937,7 @@ class _Icd:
                     checked,
                 ]
             )
-        d.add(Table(["Device", "Name", "Kind; subsystem", "Connectors", "Checked"], rows))
+        d.add(_table(["Device", "Name", "Kind; subsystem", "Connectors", "Checked"], rows))
         sheet = fit_sheet(system.block_diagram(p, self.stamp))
         if p.units:
             d.add(PageBreak("landscape"))
@@ -950,7 +953,7 @@ class _Icd:
         d.heading(2, "Interface summary", anchor="sec-summary")
         summary = self._summary_rows()
         if summary:
-            d.add(Table(["ID", "Name", "From", "To", "Carries", "Harness"], summary))
+            d.add(_table(["ID", "Name", "From", "To", "Carries", "Harness"], summary))
         else:
             d.add(Para.of("The design has no interface and no connection yet."))
 
@@ -1027,7 +1030,7 @@ class _Icd:
                 d.add(Para.of("The device has no connector yet."))
                 continue
             d.add(
-                Table(
+                _table(
                     [
                         "Connector",
                         "Port",
@@ -1097,6 +1100,13 @@ class _Icd:
                 for t in c.carries
             ]
             facts += [Run("   Carries ", "bold"), Run(", ".join(names))]
+        face = layout_of(self.p, c)
+        if face is not None and any(face.rows):
+            face_rows = RowLayout(rows=[list(r) for r in face.rows if r], rings=face.rings)
+            whose = {"own": "its own", "part": f"of part {face.source_id}"}.get(
+                face.source, face.source_id
+            )
+            facts += [Run("   Face rows ", "bold"), Run(f"{layout_text(face_rows)} ({whose})")]
         d.add(Para(runs_of_inline(facts), size=8.6, space_after=3.0, keep_with_next=True))
         src: list[Run] = [Run("Source ICD ", "bold")]
         if c.source_doc:
@@ -1118,7 +1128,7 @@ class _Icd:
         rows = self._pin_rows(c)
         if rows:
             d.add(
-                Table(
+                _table(
                     [
                         "Pin",
                         "Signal",
@@ -1321,7 +1331,7 @@ class _Icd:
                         pins, key=lambda x: (natural_key(x[0].id), natural_key(x[1].id))
                     )
                 ]
-                d.add(Table(["Device connector", "Pin", "Signal"], rows))
+                d.add(_table(["Device connector", "Pin", "Signal"], rows))
             d.add(
                 Note(
                     "open",
@@ -1351,7 +1361,7 @@ class _Icd:
                 f"{group.id} ({SHIELD_KIND_WORDS.get(group.kind, group.kind)})" if group else NOT_STATED,
             ])  # fmt: skip
         d.add(
-            Table(
+            _table(
                 ["Signal", "End A", "End B", "Wire", "Harness", "Pair or shield"],
                 rows,
                 space_after=5.0,
@@ -1370,7 +1380,7 @@ class _Icd:
                         self._shield_end(g, "b"),
                     ]
                 )
-            d.add(Table(["Group", "Kind", "End A", "End B"], srows, space_after=5.0))
+            d.add(_table(["Group", "Kind", "End A", "End B"], srows, space_after=5.0))
         d.add(Spacer(4.0))
 
     def _wire_end(self, h: Harness, cid: str, pin: str) -> tuple[str, str]:
@@ -1429,7 +1439,7 @@ class _Icd:
             ])  # fmt: skip
         if rows:
             d.add(
-                Table(
+                _table(
                     [
                         f"{link.a_connector} pin",
                         "Signal",
@@ -1475,7 +1485,7 @@ class _Icd:
                 ", ".join(carries) or NOT_STATED, ", ".join(ends) or NOT_STATED,
             ])  # fmt: skip
         d.add(
-            Table(
+            _table(
                 ["Harness", "Name", "Version", "State", "Made by", "Carries", "Device connectors"],
                 rows,
             )
@@ -1509,7 +1519,7 @@ class _Icd:
                 where: Inline = [Run(it.where, link="#" + it.anchor if it.anchor else "")]
                 rows.append([[Run(it.number, "bold")], where, it.what, _action_runs(it.action), ""])
             d.add(
-                Table(
+                _table(
                     ["No.", "Where", "What is open", "What to do", DONE],
                     rows,
                     widths=[0.08, 0.17, 0.33, 0.34, 0.08],
@@ -1527,7 +1537,7 @@ class _Icd:
         )
         if warnings:
             rows = [[[Run(f.id, "mono")], f.title] for f in warnings[:60]]
-            d.add(Table(["Open warning", "Statement"], rows, widths=[0.36, 0.64]))
+            d.add(_table(["Open warning", "Statement"], rows, widths=[0.36, 0.64]))
             if len(warnings) > 60:
                 d.add(
                     Para.of(
@@ -1577,13 +1587,22 @@ class _Icd:
             sig = [[s.name, s.direction, s.pair or NOT_STATED] for s in t.signals]
             if sig:
                 d.add(
-                    Table(
+                    _table(
                         ["Signal", "Direction", "Pair"],
                         sig,
                         mono=frozenset({0}),
                         widths=[0.4, 0.3, 0.3],
                     )
                 )
+
+
+TBD_COLOUR = "#A34E00"  # an open value stands out in a table, also in grey print (bold)
+
+
+def _table(header: list[str] | None, rows: Sequence[Sequence[Inline]], **kw: Any) -> Table:
+    """A table whose TBD cells are bold and coloured, so a reader sees what is open."""
+    marked = [[[Run(TBD, "bold", colour=TBD_COLOUR)] if c == TBD else c for c in r] for r in rows]
+    return Table(header, marked, **kw)
 
 
 def props_table(props: Sequence[Sequence[Inline]], keep_with_next: bool = False) -> Table:
@@ -1605,7 +1624,7 @@ def props_table(props: Sequence[Sequence[Inline]], keep_with_next: bool = False)
             pending = []
     if pending:
         rows.append([*pending, "", ""])
-    return Table(
+    return _table(
         None,
         rows,
         bold_cols=frozenset({0, 2}),

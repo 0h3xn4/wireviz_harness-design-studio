@@ -2,7 +2,7 @@
 
 This page shows how to write the interface control document (ICD) of a project as a PDF, from the command line and in the editor, and how to read and close its open items.
 
-**Example** (practice project): `harness-design-studio new practice --template full-connectors` makes a project with three devices, six device connectors and fourteen interfaces. `harness-design-studio icd practice` writes `practice/icd.pdf`, about 18 pages.
+**Example** (practice project): `harness-design-studio new practice --template full-connectors` makes a project with three devices, six device connectors and fourteen interfaces. `harness-design-studio icd practice` writes `practice/icd.pdf`, about 20 pages.
 
 > **New in 5.3.0.** What each section holds is in [`OUTPUTS.md`](../OUTPUTS.md#interface-control-document-systemicdpdf).
 
@@ -56,7 +56,7 @@ The document has these parts:
 9. **6 Open items**: each value that is TBD and each open error of the checks, numbered, with what to do.
 10. **Annex A**: the interface types that the design uses: signals, pairs, construction, shielding and impedance.
 
-Conventions: a direction is seen from the device. A role or a direction in *italic* is worked out by the tool from the signal name and the interface type; the pin does not state it. **TBD** marks a value the design does not hold. A dash marks a value that is not stated and is not needed for that pin. A level is needed for each pin with a signal, a current for each power and return pin, and a direction for each signal pin that is not on a power or ground interface.
+Conventions: a direction is seen from the device. A role or a direction in *italic* is worked out by the tool from the signal name and the interface type; the pin does not state it. **TBD** (bold and orange in a table) marks a value the design does not hold. A dash marks a value that is not stated and is not needed for that pin. A level is needed for each pin with a signal, a current for each power and return pin, and a direction for each signal pin that is not on a power or ground interface.
 
 ## 4. Close the open items
 
