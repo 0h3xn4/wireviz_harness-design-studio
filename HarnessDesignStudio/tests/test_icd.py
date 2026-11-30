@@ -220,3 +220,14 @@ def test_the_scripting_interface(tmp_path: Path) -> None:
     assert result.to_dict()["model_hash"] == result.model_hash
     done = api.export(folder, icd=True)
     assert done.written and any(f.path == "system/icd.pdf" for f in done.files)
+
+
+def test_a_design_without_harnesses_and_one_with_connections() -> None:
+    project = example("first-steps")
+    _doc, items = icd_document(project)
+    assert any("in no harness" in i.what or "No harness carries" in i.what for i in items)
+    whole = " ".join(page_texts(icd_pdf(project)))
+    assert "Not in a harness" in whole or "none yet" in whole
+    linked = example("splice-from-connection")
+    whole = " ".join(page_texts(icd_pdf(linked)))
+    assert "Connections" in whole and "Interface type" in whole
