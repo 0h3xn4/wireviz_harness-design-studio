@@ -17,7 +17,7 @@ GROUPS = (
     ("Start", ("new", "templates", "schema")),
     ("Check", ("validate", "check", "drc", "verify")),
     ("Explain", ("explain", "routing", "settings", "workflow")),
-    ("Overrides and change history", ("override", "deviation", "journal")),
+    ("Overrides and change history", ("override", "waive", "deviation", "journal")),
     ("Generate and export", ("generate", "export", "export-data", "document")),
     ("Team use with Git", ("merge-fix",)),
     (
@@ -118,6 +118,11 @@ EXAMPLES: dict[str, list[str]] = {
         "harness-design-studio override wheel-link W001-001 length_m 2.4 --reason 'Measured on the mock-up'",
         "harness-design-studio override wheel-link W001-001",
         "harness-design-studio override wheel-link W001-001 --clear gauge_awg",
+    ],
+    "waive": [
+        "harness-design-studio waive wheel-link",
+        'harness-design-studio waive wheel-link spare-pins.OBC1-J01 --reason "Spare pins agreed with the customer, MoM-12"',
+        "harness-design-studio waive wheel-link spare-pins.OBC1-J01 --remove",
     ],
     "deviation": [
         "harness-design-studio deviation wheel-link",

@@ -200,7 +200,8 @@ FEATURES: tuple[Feature, ...] = (
         "`overrides-and-deviations`",
         editor=("string:WAIVE",),
         app="*Waive…* on a warning in the Problems list and on the Review page.",
-        no_command=later(6, "No command yet (`waive`)."),
+        commands=("waive", "waive --reason"),
+        api=("waive", "list_waivers"),
     ),
     Feature(
         "take-back",
@@ -208,12 +209,10 @@ FEATURES: tuple[Feature, ...] = (
         ("read-and-fix-problems.md", "override-and-keep-a-history.md"),
         ("overrides-and-deviations",),
         "`overrides-and-deviations`",
-        commands=("deviation --remove",),
-        api=("remove_deviation",),
-        no_editor=later(
-            6, "No entry yet (*Take back…*). *Edit > Undo* takes back a step of this session."
-        ),
-        no_command=later(6, "A waiver has no command yet (`waive --remove`)."),
+        editor=("string:TAKE_BACK",),
+        app="*Take back…* under a waived line of the Problems list.",
+        commands=("waive --remove", "deviation --remove"),
+        api=("remove_waiver", "remove_deviation"),
     ),
     Feature(
         "mating-rules",
@@ -876,7 +875,7 @@ WINDOW_ACTIONS: dict[str, tuple[str, tuple[str, ...]]] = {
 
 # Commands that pull requests of 5.2.0 add. While one is not in the parser, the feature that will
 # name it holds a reason; the guard fails when it arrives, so that the reason goes.
-PLANNED_COMMANDS: dict[str, int] = {"waive": 6, "import-interfaces": 7, "import-connections": 10}
+PLANNED_COMMANDS: dict[str, int] = {"import-interfaces": 7, "import-connections": 10}
 
 # Settings with a field in the app today, but for the engineering values: the Engineering values
 # window has a field `value-FILE-KEY` for each of `configcheck.NEEDS` and `OPTIONAL_NEEDS`.

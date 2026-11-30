@@ -1129,6 +1129,21 @@ class EditorController(QObject):
             message=strings.WAIVED_TOAST,
         )
 
+    def take_back(self, finding: checks.Finding) -> bool:
+        """Take back the waiver or the deviation of `finding` (5.2.0, design section 5.2): one undo
+        step; the finding is open again. A release that froze the harness refuses it, with the
+        reason (`run`). The journal keeps the entry of the waiver; the removal is a new one."""
+        if finding.waiver is None:
+            return False
+        label = (
+            strings.STEP_TAKE_BACK_DEVIATION if finding.deviation else strings.STEP_TAKE_BACK_WAIVER
+        )
+        return self.run(
+            label.format(finding.id),
+            [Delete("waivers", finding.id)],
+            message=strings.TAKEN_BACK_TOAST,
+        )
+
     def deviate(self, finding: checks.Finding, reason: str) -> bool:
         """Accept an error of an electrical rule as a recorded deviation (one undo step)."""
         try:

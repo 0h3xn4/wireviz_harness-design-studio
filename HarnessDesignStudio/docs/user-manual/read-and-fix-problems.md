@@ -161,7 +161,17 @@ INFO    placeholder_config: Placeholder rule configuration still in use: deratin
 
 The INFO line is normal until an engineer reviews the engineering values ([fill in the engineering values](fill-in-engineering-values.md)).
 
-**Waive a warning in the app only.** The command line cannot waive a finding: use **Waive…** on the card. The command line accepts an error with `deviation` ([override and keep a history](override-and-keep-a-history.md)).
+**Waive a warning on the command line (since 5.2.0).** `waive` does the same as **Waive…**:
+
+```
+harness-design-studio waive DIR                                   # list the waivers
+harness-design-studio waive DIR FINDING --reason "TEXT"           # waive an open warning
+harness-design-studio waive DIR FINDING --remove                  # take the waiver back
+```
+
+FINDING is the finding ID that `drc` prints, for example `spare-pins.OBC1-J01`. The reason has at least 10 characters. The list says `no longer fits` for a waiver whose finding changed since: that waiver does not apply, and a new `waive` replaces it. The exit code is 2 for an unknown finding or a missing reason, and 1 when the waiver is refused. An error of an electrical rule is accepted with `deviation`, not `waive` ([override and keep a history](override-and-keep-a-history.md)).
+
+**Take a waiver back in the app (since 5.2.0).** Each line under *Waived* in the Problems list has **Take back…**. Click it, then **Yes**. The finding is open again, as one step that **Edit > Undo** takes back. The journal keeps the waiver and adds the removal. A deviation is taken back the same way.
 
 ## 4. Fix one, waive one
 

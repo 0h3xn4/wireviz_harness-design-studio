@@ -937,7 +937,30 @@ class ProblemsPanel(QScrollArea):
                     line = muted(breakable(f"✓ {mark}{f.id}: “{f.waiver.justification}”{who}"))
                     line.setObjectName(f"waived-{f.id}")
                     self.lay.addWidget(line)
+                    # 5.2.0, design section 5.2: take the waiver or the deviation back
+                    back = QPushButton(strings.TAKE_BACK)
+                    back.setObjectName(f"take-back-{f.id}")
+                    back.setAccessibleName(f"{strings.TAKE_BACK} {f.id}")
+                    back.setEnabled(not self.ctl.read_only)
+                    back.setToolTip(
+                        strings.WHY_READ_ONLY if self.ctl.read_only else strings.TAKE_BACK_TIP
+                    )
+                    back.clicked.connect(lambda _=False, x=f: self.take_back(x))
+                    self.lay.addWidget(back, 0, Qt.AlignmentFlag.AlignLeft)
         self.lay.addStretch(1)
+
+    def take_back(self, finding: checks.Finding) -> bool:
+        """*Take back…* of a waived line: ask, then one undo step (`controller.take_back`)."""
+        ask = strings.TAKE_BACK_DEVIATION_ASK if finding.deviation else strings.TAKE_BACK_WAIVER_ASK
+        if not self.ask(strings.TAKE_BACK_TITLE, ask.format(finding.id)):
+            return False
+        return self.ctl.take_back(finding)
+
+    def ask(self, title: str, text: str) -> bool:
+        """A yes-or-no question (a test answers it)."""
+        from PySide6.QtWidgets import QMessageBox
+
+        return QMessageBox.question(self, title, text) == QMessageBox.StandardButton.Yes
 
     def _by(self, finding_id: str) -> str:
         """`by NAME on DATE` of a waiver or deviation, from the journal ('' when there is none)."""

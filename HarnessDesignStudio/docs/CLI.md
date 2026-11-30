@@ -27,7 +27,7 @@ The examples show the form of each command with example names. They do not all w
 - Start: [`new`](#harness-design-studio-new), [`templates`](#harness-design-studio-templates), [`schema`](#harness-design-studio-schema)
 - Check: [`validate`](#harness-design-studio-validate), [`check`](#harness-design-studio-check), [`drc`](#harness-design-studio-drc), [`verify`](#harness-design-studio-verify)
 - Explain: [`explain`](#harness-design-studio-explain), [`routing`](#harness-design-studio-routing), [`settings`](#harness-design-studio-settings), [`workflow`](#harness-design-studio-workflow)
-- Overrides and change history: [`override`](#harness-design-studio-override), [`deviation`](#harness-design-studio-deviation), [`journal`](#harness-design-studio-journal)
+- Overrides and change history: [`override`](#harness-design-studio-override), [`waive`](#harness-design-studio-waive), [`deviation`](#harness-design-studio-deviation), [`journal`](#harness-design-studio-journal)
 - Generate and export: [`generate`](#harness-design-studio-generate), [`export`](#harness-design-studio-export), [`export-data`](#harness-design-studio-export-data), [`document`](#harness-design-studio-document)
 - Team use with Git: [`merge-fix`](#harness-design-studio-merge-fix)
 - Bring in data: [`config`](#harness-design-studio-config), [`library`](#harness-design-studio-library), [`import-parts`](#harness-design-studio-import-parts), [`import-lengths`](#harness-design-studio-import-lengths), [`import-netlist`](#harness-design-studio-import-netlist), [`import-pinout`](#harness-design-studio-import-pinout), [`pin-rows`](#harness-design-studio-pin-rows), [`import-devices`](#harness-design-studio-import-devices), [`import-subsystem`](#harness-design-studio-import-subsystem), [`import-build-data`](#harness-design-studio-import-build-data), [`imports`](#harness-design-studio-imports)
@@ -94,6 +94,7 @@ Every command that has a result in data form takes `--json`. The usual text line
 | `journal` | `ok`, `has_journal`, `count`, `entries` |
 | `journal --start` | `ok`, `started`, `file` |
 | `override` | `ok`, `wire`, `action`, `changed`, `overrides`, `derivation` |
+| `waive` | `ok`, `action`, `finding`, `count`, `waivers` |
 | `deviation` | `ok`, `action`, `finding`, `count`, `deviations` |
 | `workflow` | `ok`, `steps` |
 | `asbuilt` | `ok`, `records`, `complete`, `missing`, `out_of_limit`, `within_limit`, `not_compared`, `differs_from_design`, `stale_records`, `harnesses`, `lines` |
@@ -364,6 +365,28 @@ harness-design-studio override wheel-link W001-001 gauge_awg 20 --reason "Heater
 harness-design-studio override wheel-link W001-001 length_m 2.4 --reason 'Measured on the mock-up'
 harness-design-studio override wheel-link W001-001
 harness-design-studio override wheel-link W001-001 --clear gauge_awg
+```
+
+### harness-design-studio waive
+
+A waiver accepts a warning with a reason: the finding is closed for the release and the exit codes, and stays listed as waived. `waive DIR` lists the waivers, with who and when from the journal, and says `no longer fits` where the finding changed since (such a waiver does not apply); `waive DIR FINDING --reason TEXT` waives one (FINDING is the finding ID of `drc`, for example spare-pins.OBC1-J01; the reason is at least 10 characters; a waiver that no longer fits is replaced); `--remove` takes it back, and the finding is open again. An error of an electrical rule is accepted with `deviation`. The journal keeps every waiver and every removal. Exit 2 for an unknown finding or a missing reason, 1 when the waiver is refused.
+
+`harness-design-studio waive project [finding] [options]`
+
+| Argument | Meaning |
+| --- | --- |
+| `project` | project folder |
+| `finding` | the finding ID |
+| `--reason REASON` | why the warning is accepted (at least 10 characters) |
+| `--remove` | take the waiver back |
+| `--json` | print the result as one JSON document instead of text (same exit code; no time, user name or absolute path in it) |
+
+Examples:
+
+```
+harness-design-studio waive wheel-link
+harness-design-studio waive wheel-link spare-pins.OBC1-J01 --reason "Spare pins agreed with the customer, MoM-12"
+harness-design-studio waive wheel-link spare-pins.OBC1-J01 --remove
 ```
 
 ### harness-design-studio deviation

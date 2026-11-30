@@ -41,6 +41,8 @@
   "TransactionError",
   "ValidationResult",
   "VerifyResult",
+  "WaiverRecord",
+  "WaiverReport",
   "WorkflowReport",
   "accept_deviation",
   "annotate_config",
@@ -65,8 +67,10 @@
   "list_extensions",
   "list_rules",
   "list_templates",
+  "list_waivers",
   "load_project",
   "remove_deviation",
+  "remove_waiver",
   "row_layout_of",
   "run_checks",
   "save_project",
@@ -79,6 +83,7 @@
   "start_journal",
   "validate",
   "verify",
+  "waive",
   "write_asbuilt_sheet",
   "write_derivations"
  ],
@@ -170,8 +175,10 @@
   "list_extensions": "(source: 'ProjectSource') -> 'dict[str, Any]'",
   "list_rules": "() -> 'list[RuleInfo]'",
   "list_templates": "() -> 'list[TemplateInfo]'",
+  "list_waivers": "(source: 'ProjectSource') -> 'list[WaiverRecord]'",
   "load_project": "(folder: 'PathLike') -> 'Project'",
   "remove_deviation": "(folder: 'PathLike', finding_id: 'str', *, author: 'str | None' = None) -> 'DeviationReport'",
+  "remove_waiver": "(folder: 'PathLike', waiver_id: 'str', *, author: 'str | None' = None) -> 'WaiverReport'",
   "row_layout_of": "(source: 'ProjectSource', connector_id: 'str') -> 'RowLayoutRecord'",
   "run_checks": "(source: 'ProjectSource') -> 'CheckResult'",
   "save_project": "(project: 'Project', folder: 'PathLike') -> 'None'",
@@ -184,6 +191,7 @@
   "start_journal": "(folder: 'PathLike', *, author: 'str | None' = None) -> 'bool'",
   "validate": "(folder: 'PathLike', *, merge_check: 'bool' = False) -> 'ValidationResult'",
   "verify": "(folder: 'PathLike', *, outputs: 'bool' = False) -> 'VerifyResult'",
+  "waive": "(folder: 'PathLike', finding_id: 'str', reason: 'str', *, author: 'str | None' = None) -> 'WaiverReport'",
   "write_asbuilt_sheet": "(source: 'ProjectSource', file: 'PathLike', *, harness: 'str | None' = None) -> 'Path'",
   "write_derivations": "(source: 'ProjectSource', out: 'PathLike') -> 'DerivationFiles'"
  },
@@ -578,6 +586,29 @@
     "ok": "bool",
     "stale": "bool",
     "wires_checked": "int"
+   },
+   "methods": {
+    "to_dict": "(self) -> 'dict[str, Any]'"
+   }
+  },
+  "WaiverRecord": {
+   "fields": {
+    "by": "str",
+    "fits": "bool",
+    "id": "str",
+    "reason": "str",
+    "rule": "str",
+    "title": "str"
+   },
+   "methods": {
+    "to_dict": "(self) -> 'dict[str, Any]'"
+   }
+  },
+  "WaiverReport": {
+   "fields": {
+    "action": "str",
+    "finding": "str",
+    "waivers": "tuple[WaiverRecord, ...]"
    },
    "methods": {
     "to_dict": "(self) -> 'dict[str, Any]'"

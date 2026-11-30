@@ -767,6 +767,65 @@ class DeviationReport:
         }
 
 
+@dataclass(frozen=True)
+class WaiverRecord:
+    """A waived warning: its ID, rule, the reason, `by NAME on DATE` when the journal knows, and
+    whether it still fits its finding (False: the finding changed since, or is gone; the waiver
+    then does not apply). 5.2.0, `waive DIR`."""
+
+    id: str
+    rule: str
+    title: str
+    reason: str
+    by: str
+    fits: bool
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "id": self.id, "rule": self.rule, "title": self.title, "reason": self.reason,
+            "by": self.by, "fits": self.fits,
+        }  # fmt: skip
+
+
+@dataclass(frozen=True)
+class WaiverReport:
+    """The waivers of a project, or the one just recorded or taken back (`action` is "list",
+    "record" or "remove"; `finding` is its ID or empty)."""
+
+    action: str
+    finding: str
+    waivers: tuple[WaiverRecord, ...]
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "action": self.action,
+            "finding": self.finding,
+            "count": len(self.waivers),
+            "waivers": [w.to_dict() for w in self.waivers],
+        }
+
+
+def waiver_records(project: Project) -> tuple[WaiverRecord, ...]:
+    """Every waiver of the project that is not a deviation, by ID."""
+    from harness_design_studio.core import checks, journal
+    from harness_design_studio.core.drc import run as run_rules
+
+    found = {f.id: f for f in [*checks.find(project), *run_rules(project)]}
+    out: list[WaiverRecord] = []
+    for wid in sorted(project.waivers):
+        w = project.waivers[wid]
+        f = found.get(wid)
+        if f is not None and f.deviation:
+            continue
+        out.append(
+            WaiverRecord(
+                wid, w.rule, f.title if f is not None else "", w.justification,
+                journal.who_and_when(project, wid), f is not None and f.waiver is not None,
+            )
+        )  # fmt: skip
+    return tuple(out)
+
+
 def journal_report(project: Project, object_id: str | None = None, since: int = 0) -> JournalReport:
     from harness_design_studio.core import journal
 

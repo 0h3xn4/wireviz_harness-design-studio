@@ -106,6 +106,8 @@ from harness_design_studio.core.records import (
     TemplateInfo,
     ValidationResult,
     VerifyResult,
+    WaiverRecord,
+    WaiverReport,
 )
 from harness_design_studio.core.row_layout import parse_text
 from harness_design_studio.core.row_layout_edit import (
@@ -160,6 +162,8 @@ __all__ = [
     "TransactionError",
     "ValidationResult",
     "VerifyResult",
+    "WaiverRecord",
+    "WaiverReport",
     "WorkflowReport",
     "accept_deviation",
     "annotate_config",
@@ -184,8 +188,10 @@ __all__ = [
     "list_extensions",
     "list_rules",
     "list_templates",
+    "list_waivers",
     "load_project",
     "remove_deviation",
+    "remove_waiver",
     "row_layout_of",
     "run_checks",
     "save_project",
@@ -198,6 +204,7 @@ __all__ = [
     "start_journal",
     "validate",
     "verify",
+    "waive",
     "write_asbuilt_sheet",
     "write_derivations",
 ]
@@ -732,6 +739,42 @@ def remove_deviation(
         finding = change_ops.remove_deviation(project, finding_id)
         _save_project(project, path)
     return DeviationReport("remove", finding.id, ())
+
+
+def list_waivers(source: ProjectSource) -> list[WaiverRecord]:
+    """The waived warnings of the project (the command `waive DIR`): the reason, who and when when
+    the project keeps a journal, and whether each still fits its finding (5.2.0)."""
+    return list(records.waiver_records(_project(source)))
+
+
+def waive(
+    folder: PathLike, finding_id: str, reason: str, *, author: str | None = None
+) -> WaiverReport:
+    """Waive the open warning `finding_id` with a reason of at least 10 characters (the command
+    `waive DIR FINDING --reason TEXT`; 5.2.0). A waiver that no longer fits is replaced. Raises
+    `EditError` for an unknown finding, a finding that cannot be waived (an error of an electrical
+    rule takes `accept_deviation`) or a short reason; `TransactionError` for a released harness.
+    Takes the project lock."""
+    path = Path(folder)
+    with _locked(path), _as(author):
+        project = _load(path)
+        _writable(project)
+        finding = change_ops.waive(project, finding_id, reason)
+        _save_project(project, path)
+    marked = tuple(w for w in records.waiver_records(project) if w.id == finding.id)
+    return WaiverReport("record", finding.id, marked)
+
+
+def remove_waiver(folder: PathLike, waiver_id: str, *, author: str | None = None) -> WaiverReport:
+    """Take a waiver back (`waive DIR FINDING --remove`; 5.2.0); the finding is open again. Raises
+    `EditError` when there is no such waiver or it is a deviation. Takes the project lock."""
+    path = Path(folder)
+    with _locked(path), _as(author):
+        project = _load(path)
+        _writable(project)
+        wid = change_ops.remove_waiver(project, waiver_id)
+        _save_project(project, path)
+    return WaiverReport("remove", wid, ())
 
 
 # ---- workflow and as-built records (S9) ---------------------------------------------------------
