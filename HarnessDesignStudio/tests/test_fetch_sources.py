@@ -290,3 +290,81 @@ def test_a_download_gives_up_after_the_last_try_and_never_retries_a_404(
         fs._get("https://example.org/x")
     raised.value.close()
     assert waits == []
+
+
+def _http_error(url: str, code: int) -> Exception:
+    import urllib.error
+
+    return urllib.error.HTTPError(url, code, "x", hdrs=None, fp=io.BytesIO())  # type: ignore[arg-type]
+
+
+def test_the_archive_pool_path_follows_the_debian_prefix_rule() -> None:
+    assert fs.pool_urls("expat", "expat_2.6.1.orig.tar.gz")[0] == (
+        f"{fs.ARCHIVE_POOL}/main/e/expat/expat_2.6.1.orig.tar.gz"
+    )
+    assert fs.pool_urls("libffi", "libffi_3.4.6.orig.tar.gz")[1] == (
+        f"{fs.ARCHIVE_POOL}/universe/libf/libffi/libffi_3.4.6.orig.tar.gz"
+    )
+    assert all(u.startswith("https://") for u in fs.pool_urls("zlib", "z.tar.gz"))
+
+
+def test_a_file_launchpad_cannot_serve_comes_from_the_archive_pool_and_is_checked(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """5.1.1: the release run got HTTP 503 from Launchpad for expat_2.6.1.orig.tar.gz in both
+    attempts; the archive pool still holds it, because the newer expat 2.6.1-2ubuntu0.7 uses it."""
+    orig, deb = b"orig", b"deb"
+    dsc = DSC.format(orig=hashlib.sha256(orig).hexdigest(), deb=hashlib.sha256(deb).hexdigest())
+    asked: list[str] = []
+
+    def fake_get(url: str) -> bytes:
+        asked.append(url)
+        name = url.rsplit("/", 1)[1]
+        if url.startswith(fs.LAUNCHPAD_FILES):
+            if name.endswith(".dsc"):
+                return dsc.encode()
+            if name.endswith(".orig.tar.bz2"):
+                raise _http_error(url, 503)
+            return deb
+        if "/main/" in url:  # pcre2 is not in main here: the next component holds it
+            raise _http_error(url, 404)
+        return orig
+
+    monkeypatch.setattr(fs, "_get", fake_get)
+    files = fs.fetch_launchpad("pcre2", "10.42-4ubuntu2.1", tmp_path)
+    assert (tmp_path / "pcre2_10.42.orig.tar.bz2").read_bytes() == orig
+    assert len(files) == 3
+    assert f"{fs.ARCHIVE_POOL}/universe/p/pcre2/pcre2_10.42.orig.tar.bz2" in asked
+    assert not any(u.startswith(fs.ARCHIVE_POOL) and "debian" in u for u in asked)
+
+
+def test_a_pool_file_that_does_not_match_its_dsc_is_refused(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    dsc = DSC.format(orig="0" * 64, deb="0" * 64)
+
+    def fake_get(url: str) -> bytes:
+        if url.startswith(fs.LAUNCHPAD_FILES):
+            if url.endswith(".dsc"):
+                return dsc.encode()
+            raise _http_error(url, 503)
+        return b"not the archive"
+
+    monkeypatch.setattr(fs, "_get", fake_get)
+    with pytest.raises(SystemExit, match="does not match the SHA-256 sum"):
+        fs.fetch_launchpad("pcre2", "10.42-4ubuntu2.1", tmp_path)
+
+
+def test_a_file_that_neither_launchpad_nor_the_pool_holds_stops_the_tool(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    dsc = DSC.format(orig="0" * 64, deb="0" * 64)
+
+    def fake_get(url: str) -> bytes:
+        if url.startswith(fs.LAUNCHPAD_FILES) and url.endswith(".dsc"):
+            return dsc.encode()
+        raise _http_error(url, 503 if url.startswith(fs.LAUNCHPAD_FILES) else 404)
+
+    monkeypatch.setattr(fs, "_get", fake_get)
+    with pytest.raises(SystemExit, match="no archive pool holds it"):
+        fs.fetch_launchpad("pcre2", "10.42-4ubuntu2.1", tmp_path)

@@ -17,7 +17,11 @@ fetches
   that built the package). `apt-get source` fetches it when the archive index still lists that
   version (the machine needs `deb-src` lines; the release workflow adds them). The index lists only
   the newest version of each pocket, so an older update is fetched from Launchpad, which keeps every
-  published version; each file is checked against the SHA-256 sums in its `.dsc`.
+  published version; each file is checked against the SHA-256 sums in its `.dsc`. When Launchpad
+  cannot serve a file the `.dsc` lists, the file is taken from the Ubuntu archive pool, which keeps
+  the files that a newer version of the package still uses (most often the `.orig.tar.*`), and is
+  checked against the same sum (5.1.1: Launchpad answered 503 for `expat_2.6.1.orig.tar.gz` in
+  both attempts of the release run).
 
 It writes `SOURCES.txt` into DIR: the file name, size and SHA-256 of everything it fetched. The
 release workflow attaches the files to the release page, which is where the notices file says the
@@ -39,6 +43,8 @@ from typing import Any
 
 QT_BASE = "https://download.qt.io/official_releases"
 LAUNCHPAD_FILES = "https://launchpad.net/ubuntu/+archive/primary/+sourcefiles"
+ARCHIVE_POOL = "https://archive.ubuntu.com/ubuntu/pool"
+ARCHIVE_COMPONENTS = ("main", "universe", "restricted", "multiverse")
 QT_MODULES = ("qtbase", "qtsvg", "qtwayland")
 
 
@@ -176,12 +182,38 @@ def fetch_launchpad(source: str, version: str, out: Path) -> list[Path]:
     (out / dsc_name).write_bytes(dsc)
     got = [out / dsc_name]
     for name, sha in dsc_files(dsc.decode("utf-8", "replace")):
-        data = _get(f"{base}/{name}")
+        try:
+            data = _get(f"{base}/{name}")
+        except (urllib.error.URLError, TimeoutError, ConnectionError) as err:
+            if isinstance(err, urllib.error.HTTPError):
+                err.close()
+            print(f"{name}: Launchpad failed ({err}); trying the archive pool", file=sys.stderr)
+            data = fetch_from_pool(source, name, err)
         if hashlib.sha256(data).hexdigest() != sha:
             raise SystemExit(f"{name}: does not match the SHA-256 sum in {dsc_name}")
         (out / name).write_bytes(data)
         got.append(out / name)
     return got
+
+
+def pool_urls(source: str, name: str) -> list[str]:
+    """The URLs of the file `name` of the source package `source` in the Ubuntu archive pool, one
+    for each component (the pool path does not say which component a package is in)."""
+    prefix = source[:4] if source.startswith("lib") and len(source) > 3 else source[0]
+    return [f"{ARCHIVE_POOL}/{c}/{prefix}/{source}/{name}" for c in ARCHIVE_COMPONENTS]
+
+
+def fetch_from_pool(source: str, name: str, first_error: Exception) -> bytes:
+    """The file `name` from the Ubuntu archive pool; the caller checks its SHA-256 against the
+    `.dsc`. A component that does not hold the package answers 404, so the next one is tried."""
+    for url in pool_urls(source, name):
+        try:
+            return _get(url)
+        except urllib.error.HTTPError as err:
+            err.close()
+            if err.code != 404:
+                raise
+    raise SystemExit(f"{name}: Launchpad failed ({first_error}) and no archive pool holds it")
 
 
 def fetch_debian(packages: list[tuple[str, str]], out: Path) -> list[Path]:
