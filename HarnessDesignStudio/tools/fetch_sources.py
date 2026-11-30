@@ -21,7 +21,7 @@ fetches
   cannot serve a file the `.dsc` lists, the file is taken from the Ubuntu archive pool, which keeps
   the files that a newer version of the package still uses (most often the `.orig.tar.*`), and is
   checked against the same sum (5.1.1: Launchpad answered 503 for `expat_2.6.1.orig.tar.gz` in
-  both attempts of the release run).
+  all three release runs).
 
 It writes `SOURCES.txt` into DIR: the file name, size and SHA-256 of everything it fetched. The
 release workflow attaches the files to the release page, which is where the notices file says the

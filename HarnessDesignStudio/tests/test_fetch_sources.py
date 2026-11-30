@@ -311,8 +311,8 @@ def test_the_archive_pool_path_follows_the_debian_prefix_rule() -> None:
 def test_a_file_launchpad_cannot_serve_comes_from_the_archive_pool_and_is_checked(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """5.1.1: the release run got HTTP 503 from Launchpad for expat_2.6.1.orig.tar.gz in both
-    attempts; the archive pool still holds it, because the newer expat 2.6.1-2ubuntu0.7 uses it."""
+    """5.1.1: the release runs got HTTP 503 from Launchpad for expat_2.6.1.orig.tar.gz at every
+    try; the archive pool still holds it, because the newer expat 2.6.1-2ubuntu0.7 uses it."""
     orig, deb = b"orig", b"deb"
     dsc = DSC.format(orig=hashlib.sha256(orig).hexdigest(), deb=hashlib.sha256(deb).hexdigest())
     asked: list[str] = []
