@@ -30,7 +30,7 @@ The examples show the form of each command with example names. They do not all w
 - Overrides and change history: [`override`](#harness-design-studio-override), [`waive`](#harness-design-studio-waive), [`deviation`](#harness-design-studio-deviation), [`journal`](#harness-design-studio-journal)
 - Generate and export: [`generate`](#harness-design-studio-generate), [`export`](#harness-design-studio-export), [`export-data`](#harness-design-studio-export-data), [`document`](#harness-design-studio-document)
 - Team use with Git: [`merge-fix`](#harness-design-studio-merge-fix)
-- Bring in data: [`config`](#harness-design-studio-config), [`library`](#harness-design-studio-library), [`import-parts`](#harness-design-studio-import-parts), [`import-lengths`](#harness-design-studio-import-lengths), [`import-netlist`](#harness-design-studio-import-netlist), [`import-pinout`](#harness-design-studio-import-pinout), [`pin-rows`](#harness-design-studio-pin-rows), [`import-devices`](#harness-design-studio-import-devices), [`import-subsystem`](#harness-design-studio-import-subsystem), [`import-build-data`](#harness-design-studio-import-build-data), [`imports`](#harness-design-studio-imports)
+- Bring in data: [`config`](#harness-design-studio-config), [`library`](#harness-design-studio-library), [`import-parts`](#harness-design-studio-import-parts), [`import-lengths`](#harness-design-studio-import-lengths), [`import-netlist`](#harness-design-studio-import-netlist), [`import-pinout`](#harness-design-studio-import-pinout), [`pin-rows`](#harness-design-studio-pin-rows), [`import-devices`](#harness-design-studio-import-devices), [`import-subsystem`](#harness-design-studio-import-subsystem), [`import-build-data`](#harness-design-studio-import-build-data), [`import-interfaces`](#harness-design-studio-import-interfaces), [`imports`](#harness-design-studio-imports)
 - Write data out: [`export-pinout`](#harness-design-studio-export-pinout), [`export-devices`](#harness-design-studio-export-devices), [`export-subsystem`](#harness-design-studio-export-subsystem)
 - Device library: [`libraries`](#harness-design-studio-libraries), [`add-device`](#harness-design-studio-add-device), [`update-device`](#harness-design-studio-update-device), [`save-device`](#harness-design-studio-save-device), [`device-checked`](#harness-design-studio-device-checked)
 - Record what was built: [`export-asbuilt`](#harness-design-studio-export-asbuilt), [`import-asbuilt`](#harness-design-studio-import-asbuilt), [`asbuilt`](#harness-design-studio-asbuilt)
@@ -67,6 +67,7 @@ Every command that has a result in data form takes `--json`. The usual text line
 | `import-parts` | `ok`, `dry_run`, `changed`, `ready`, `problems`, `rows`, `library`, `import` |
 | `import-lengths` | `ok`, `dry_run`, `changed`, `ready`, `problems`, `hint`, `rows`, `import` |
 | `import-build-data` | `ok`, `dry_run`, `changed`, `kind`, `counts`, `rows`, `import` |
+| `import-interfaces`, `import-asbuilt` | `ok`, `dry_run`, `changed`, `counts`, `rows`, `import` |
 | `import-netlist` | `ok`, `dry_run`, `changed`, `rows`, `warnings`, `unmatched_signals`, `renamed_signals`, `import` |
 | `import-pinout` | `ok`, `dry_run`, `changed`, `connectors`, `pins`, `rows`, `warnings`, `unmatched_signals`, `ports`, `row_layouts`, `renamed_signals`, `import` |
 | `import-devices` | `ok`, `dry_run`, `changed`, `rows`, `notes`, `import` |
@@ -98,7 +99,6 @@ Every command that has a result in data form takes `--json`. The usual text line
 | `deviation` | `ok`, `action`, `finding`, `count`, `deviations` |
 | `workflow` | `ok`, `steps` |
 | `asbuilt` | `ok`, `records`, `complete`, `missing`, `out_of_limit`, `within_limit`, `not_compared`, `differs_from_design`, `stale_records`, `harnesses`, `lines` |
-| `import-asbuilt` | `ok`, `dry_run`, `changed`, `counts`, `rows`, `import` |
 | `export-asbuilt` | `ok`, `rows`, `columns`, `written` |
 | `extensions` | `ok`, `has_folder`, `python_plugins_blocked`, `enabled_declarative`, `enabled_plugins`, `files`, `plugins`, `items`, `issues` |
 | `trust` | `ok`, `action`, `name`, `version`, `sha256`, `lines`, `where`, `trusted`, `changed` |
@@ -812,6 +812,28 @@ harness-design-studio import-build-data my-design strip-lengths.csv --dry-run --
 harness-design-studio import-build-data my-design pin-contacts.csv
 harness-design-studio import-build-data my-design accessories.csv
 harness-design-studio import-build-data my-design strip-lengths-in-inches.csv --unit in
+```
+
+### harness-design-studio import-interfaces
+
+Add interfaces from a table, as the import wizard of the app does. The columns are found by their headings (any case): Interface ID, Interface type, From device, To device, and the optional Redundancy (nominal, redundant or none); also the short names ID, Type, From, To. A file without these headings is refused: the command never takes a column by its position. Every row is checked (a free ID, a known type, two devices that exist and differ) and echoed. By default a row with a problem stops the import and nothing is changed; --skip-bad-rows imports the good rows and lists the others. An interface ID in use is refused: the import adds, it never changes. The import is recorded (imports/records.json, kind interfaces). Template: interfaces.csv (harness-design-studio templates FOLDER).
+
+`harness-design-studio import-interfaces project file [options]`
+
+| Argument | Meaning |
+| --- | --- |
+| `project` | the project folder |
+| `file` | the file to read |
+| `--skip-bad-rows` | import the good rows and list the others |
+| `--dry-run` | show the preview only |
+| `--json` | print the result as one JSON document instead of text (same exit code; no time, user name or absolute path in it) |
+
+Examples:
+
+```
+harness-design-studio import-interfaces my-design interfaces.csv --dry-run
+harness-design-studio import-interfaces my-design interfaces.csv
+harness-design-studio import-interfaces my-design interfaces.csv --skip-bad-rows --json
 ```
 
 ### harness-design-studio imports

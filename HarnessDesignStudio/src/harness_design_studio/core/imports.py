@@ -277,6 +277,21 @@ def guess_mapping(header: list[str]) -> dict[str, int]:
     return result
 
 
+REQUIRED_HEADINGS = ("id", "type", "from", "to")
+
+
+def heading_mapping(header: list[str]) -> tuple[dict[str, int], list[str]]:
+    """The columns of an interface table found by their headings only (the command
+    `import-interfaces`, 5.2.0, design section 5.3), and the names of the required fields that no
+    heading names. The wizard may also take a column by its position, which a person sees there;
+    the command never does."""
+    mapping = guess_mapping(header)
+    norm = ["".join(ch for ch in h.lower() if ch.isalnum()) for h in header]
+    found = {key: i for key, i in mapping.items() if i < len(norm) and norm[i] in _ALIASES[key]}
+    missing = [label for key, label in FIELDS if key in REQUIRED_HEADINGS and key not in found]
+    return found, missing
+
+
 @dataclass(frozen=True)
 class RowResult:
     row_number: int  # 1-based, counting the header as row 1

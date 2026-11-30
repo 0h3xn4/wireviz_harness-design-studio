@@ -33,6 +33,7 @@ GROUPS = (
             "import-devices",
             "import-subsystem",
             "import-build-data",
+            "import-interfaces",
             "imports",
         ),
     ),
@@ -200,6 +201,11 @@ EXAMPLES: dict[str, list[str]] = {
         "harness-design-studio imports my-design --check",
         "harness-design-studio imports my-design --json --source cad/lengths.csv",
         "harness-design-studio imports my-design --check --library ../acme-device-library",
+    ],
+    "import-interfaces": [
+        "harness-design-studio import-interfaces my-design interfaces.csv --dry-run",
+        "harness-design-studio import-interfaces my-design interfaces.csv",
+        "harness-design-studio import-interfaces my-design interfaces.csv --skip-bad-rows --json",
     ],
     "import-build-data": [
         "harness-design-studio import-build-data my-design strip-lengths.csv --dry-run",

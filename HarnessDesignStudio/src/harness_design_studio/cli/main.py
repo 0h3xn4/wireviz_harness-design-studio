@@ -573,7 +573,7 @@ NOTHING_DONE = {
     "review": "changed", "release": "released", "revise": "revised", "new-version": "revised",
     "import-parts": "imported", "import-lengths": "imported", "import-netlist": "imported",
     "import-pinout": "imported", "export-pinout": "exported",
-    "export-devices": "exported", "import-devices": "imported", "import-build-data": "imported",
+    "export-devices": "exported", "import-devices": "imported", "import-build-data": "imported", "import-interfaces": "imported",
     "export-subsystem": "exported", "import-subsystem": "imported", "explain": "explained", "routing": "listed", "settings": "reported or changed",
     "journal": "listed", "override": "changed", "waive": "recorded", "deviation": "recorded",
     "import-plugin": "imported",
@@ -588,7 +588,7 @@ NOTHING_DONE = {
 MUTATING = {
     "generate", "export", "migrate", "review", "release", "revise", "new-version", "merge-fix",
     "import-parts", "import-lengths", "import-netlist", "import-pinout", "import-devices",
-    "import-build-data", "import-subsystem", "import-plugin",
+    "import-build-data", "import-interfaces", "import-subsystem", "import-plugin",
 }  # fmt: skip
 
 

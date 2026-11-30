@@ -7,7 +7,7 @@ This page tells you how to bring data that you already have into a project: inte
 ## Contents
 
 - [Before you start](#before-you-start)
-- [Interfaces from a table (app only)](#interfaces-from-a-table-app-only)
+- [Interfaces from a table](#interfaces-from-a-table)
 - [Approved parts list](#approved-parts-list)
 - [Segment lengths](#segment-lengths)
 - [Build data: strip lengths, contacts, accessories, cable and shield ends](#build-data-strip-lengths-contacts-accessories-cable-and-shield-ends)
@@ -40,9 +40,9 @@ This page tells you how to bring data that you already have into a project: inte
 - **What was read.** Each import first shows the file, the rows, the columns used and ignored (`warning: the column 'Notes' is not read; its values are not imported.`) and the unit, then each converted value. An applied import keeps a record ([what an import records](#what-an-import-records)).
 - **Released items.** The tool blocks an import that changes something that a **release froze** (a part, an interface type or a configuration value of a released harness), in the preview and in the real run, with exit code 1 ([change a released harness](change-a-released-harness.md)).
 
-## Interfaces from a table (app only)
+## Interfaces from a table
 
-You can import interfaces only in the app. There is no command for it.
+You can import interfaces in the app (below) or on the command line (since 5.2.0, [at the end of this section](#on-the-command-line)).
 
 1. Open the project. Select **File > Import > Import interfaces…** (Ctrl+Shift+I), or press Enter on **Interfaces** under **Imports** in the **Project** tab. (The Systems engineer role keeps that tab closed: use the menu, or **Show panels**.) The wizard **Import data** opens with *Interfaces* selected.
 2. Click **Choose file…** and select a `.csv`, `.tsv`, `.json` or `.xlsx` file. To import text, click **Paste table text instead…**: a window with a box for CSV text opens. Try `my-templates/interfaces.csv`:
@@ -62,6 +62,18 @@ Rules for a row:
 - The two devices must exist.
 - `type` is the name or ID of an interface type (for example `RS-422`).
 - Each device needs a free connector that can carry the type.
+
+### On the command line
+
+```
+harness-design-studio import-interfaces DIR interfaces.csv --dry-run
+harness-design-studio import-interfaces DIR interfaces.csv
+```
+
+- **Headings are required.** The command finds the columns by their headings: *Interface ID*, *Interface type*, *From device*, *To device* and the optional *Redundancy* (also *ID*, *Type*, *From*, *To*; any case). A file without these headings is refused. The command never takes a column by its position; the wizard can, and shows it to you.
+- **All or nothing.** Each row is checked and listed (`row 3: ERROR Unknown interface type 'warp-link'`). A row with a problem stops the import, and nothing is changed (exit 1). `--skip-bad-rows` imports the good rows and lists the others, as the wizard does.
+- **Adds, never changes.** An interface ID that is in use is refused.
+- The import is recorded, as every import is ([what an import records](#what-an-import-records)). The template `interfaces.csv` (`harness-design-studio templates FOLDER`) is a file the command reads.
 
 ## Approved parts list
 
@@ -358,7 +370,6 @@ Before an import, the first line shows *source: not recorded, date: not recorded
 | *1,234* is refused. | Write `1.234` or `1234`. The tool does not guess. |
 | *This change was blocked because it touches released items.* | A released harness uses the part. Start a new version first. |
 | Errors after an import. | The library or the lengths changed, so the plans are out of date. Generate and export again. |
-| You cannot import interfaces on the command line. | This is only in the app. |
 | The lengths are 1000 times too small or too large. | Read the rows of the preview: `5.0 mm = 0.005 m` shows the unit. Give `--unit` when the file is not in millimetres. |
 | A column is ignored. | The import names each column that it does not read. Use a heading that the import knows (the lists are above). |
 
