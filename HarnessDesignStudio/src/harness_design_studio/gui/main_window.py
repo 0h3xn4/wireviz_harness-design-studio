@@ -73,6 +73,7 @@ from harness_design_studio.core import (
     document,
     drc,
     edit,
+    library_import,
     library_link,
     library_pointer,
     manual_harness,
@@ -915,6 +916,7 @@ class MainWindow(QMainWindow):
             set_segmentation=lambda mode: self.set_segmentation(mode),
             set_setting=lambda file, key, value: self.set_setting(file, key, value),
             open_setting_place=lambda place, file, key: self.open_setting_place(place, file, key),
+            set_library=lambda n, v, src, d: self.set_library_info(n, v, src, d),
             set_label_format=lambda value: self.set_label_format(value),
             set_length_reference=lambda value: self.set_length_reference(value),
             set_checklist=lambda points: self.set_checklist(points),
@@ -4389,6 +4391,32 @@ class MainWindow(QMainWindow):
         self.settings_page.show_all_settings(
             all_settings.setting_states(self.ctl.project, read_only=self.ctl.read_only)
         )
+        self.settings_page.parts_library.show_library(
+            self.ctl.project, strings.WHY_READ_ONLY if self.ctl.read_only else ""
+        )
+
+    def set_library_info(self, name: str, version: str, source: str, date: str) -> str | None:
+        """Settings > Project, *Parts library*: the name, version, source and date of the library
+        (`library_import.library_ops`, what `library DIR --library-name ...` sets; one undo step).
+        An empty source or date is left as it is; the words of the check when it refuses."""
+        from harness_design_studio.core.imports import ImportError_
+
+        if self.ctl.read_only:
+            return strings.WHY_READ_ONLY
+        try:
+            ops = library_import.library_ops(
+                self.ctl.project,
+                name=name or None,
+                version=version or None,
+                source=source or None,
+                date=date or None,
+            )
+        except ImportError_ as exc:
+            return str(exc)
+        if ops:
+            self.ctl.run(strings.STEP_SET_LIBRARY_INFO, ops, message=strings.LIBRARY_INFO_SET)
+        self._show_segmentation()
+        return None
 
     def set_setting(self, file: str, key: str, value: object) -> str | None:
         """A row of *All settings*: set one setting through `configcheck.plan_set_value`, one undo

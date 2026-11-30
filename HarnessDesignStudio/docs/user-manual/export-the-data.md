@@ -118,7 +118,7 @@ By hand, for wire `W001-001` of the `flatsat` example, from one row of `wire_siz
 
 The files above carry no time and no name, on purpose: that is what makes them comparable. A reviewer still wants to know when a set of files was made and by whom. That goes in a file of its own, **written only when you ask**, beside the files and never inside one:
 
-The run record is **command line only** (`--run-record` on `export-data`, `export` and `generate`); the Export window of the app does not write it.
+In the app (since 5.2.0), tick **Write a run record** in the Export window (**File > Export…**). The box is off by default, and it is not kept for the next export. The record goes beside the outputs, outside the checked files, and no other file changes. On the command line, use `--run-record` on `export-data`, `export` and `generate`.
 
 ```
 harness-design-studio export-data wheel-link --out wheel-link-data --run-record --author "A. Engineer"
