@@ -18,7 +18,7 @@ This tutorial is for new users. You start from a small example, look at what the
 - [Where to go next](#where-to-go-next)
 
 - **You need** the tool, installed ([`INSTALL.md`](INSTALL.md), five minutes). You need no spacecraft data and no network.
-- **Version.** This tutorial is for version 5.1.1 (`harness-design-studio --version`). Older versions: [`CHANGELOG.md`](../CHANGELOG.md).
+- **Version.** This tutorial is for version 5.1.2 (`harness-design-studio --version`). Older versions: [`CHANGELOG.md`](../CHANGELOG.md).
 - **Words** that you do not know: [`CONCEPTS.md`](CONCEPTS.md) (ten minutes) or [`GLOSSARY.md`](GLOSSARY.md). The full route: [`LEARNING_PATH.md`](LEARNING_PATH.md) (this tutorial is its step 2).
 - **App or command line.** Do the steps in the app, on the command line, or both. They give the same results. `harness` is a short name of `harness-design-studio`.
 
