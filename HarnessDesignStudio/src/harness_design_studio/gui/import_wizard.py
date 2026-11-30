@@ -107,7 +107,12 @@ class FilePage(QWizardPage):
         lay.addWidget(prompt)
         self.group = QButtonGroup(self)
         self.radios: dict[str, QRadioButton] = {}
-        for info in KINDS:
+        for info in (*KINDS, *wizard.plugin_kinds):
+            if info is (wizard.plugin_kinds[0] if wizard.plugin_kinds else None):
+                plugins = QLabel(strings.IMP_FROM_EXTENSIONS)
+                plugins.setObjectName("import-from-extensions")
+                plugins.setProperty("heading", True)
+                lay.addWidget(plugins)
             radio = QRadioButton(info.title)
             radio.setObjectName(f"import-kind-{info.key}")
             radio.setAccessibleName(info.title)
@@ -122,6 +127,12 @@ class FilePage(QWizardPage):
             lay.addWidget(radio)
             lay.addWidget(note)
             radio.toggled.connect(lambda on, k=info.key: wizard.set_kind(k) if on else None)
+        if not wizard.plugin_kinds:  # where a plug-in's importers come from (design section 6.1)
+            no_plugin = QLabel(strings.IMP_NO_PLUGIN)
+            no_plugin.setObjectName("import-no-plugin")
+            no_plugin.setProperty("muted", True)
+            no_plugin.setWordWrap(True)
+            lay.addWidget(no_plugin)
         row = QHBoxLayout()
         label = QLabel(strings.IMP_FILE_LABEL)
         self.path = QLineEdit()
@@ -546,7 +557,7 @@ class MapPage(QWizardPage):
             self.notice.clear()
 
     def _set_columns(self, kind: str) -> None:
-        names = import_kinds.PREVIEW_COLUMNS[kind]
+        names = import_kinds.preview_columns(kind)
         cols = [Column(i, n, mono=i < 2, width=110) for i, n in enumerate(names)]
         cols.append(Column("result", strings.IMP_COLUMNS["result"], state="state", tooltip="reason", width=130))  # fmt: skip
         self.model.columns = cols
@@ -787,6 +798,9 @@ class ImportWizard(Wizard):
         self.hasher = CachedHasher()  # the earlier imports are compared with their files once
         self.pick_file: PickFile = pick_file or _pick_file
         self.kind = kind or KINDS[0].key
+        # the kinds of this project: the fixed ones and one per importer of a trusted plug-in
+        self.plugin_kinds = import_kinds.plugin_kinds(ctl.project)
+        self.kinds = {**KIND_BY_KEY, **{k.key: k for k in self.plugin_kinds}}
         self.source: Source | None = None
         self.choices = Options()
         self.plan: ImportPlanView | None = None
@@ -845,7 +859,7 @@ class ImportWizard(Wizard):
     # ---- page 1: kind and file -----------------------------------------------------------------
 
     def set_kind(self, kind: str, announce: bool = True) -> None:
-        if kind not in KIND_BY_KEY:
+        if kind not in self.kinds:
             raise KeyError(kind)
         changed = kind != self.kind
         self.kind = kind
@@ -858,7 +872,7 @@ class ImportWizard(Wizard):
         self.file_page.radios[kind].blockSignals(False)
 
     def browse(self) -> None:
-        path = self.pick_file(self.kind, KIND_BY_KEY[self.kind].filters)
+        path = self.pick_file(self.kind, self.kinds[self.kind].filters)
         if path:
             self.file_page.path.setText(path)
             self.load_file(path)

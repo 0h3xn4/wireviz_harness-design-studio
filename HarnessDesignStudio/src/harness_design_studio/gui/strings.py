@@ -962,6 +962,15 @@ IMPORT_TEMPLATES_TITLE = "Folder for the import templates"
 IMPORT_TEMPLATES_SAVED = "The import templates are in {0}. Start with {1}."
 IMPORT_TEMPLATES_FAILED = "The import templates could not be saved: {0}"
 IMPORT_TEMPLATES_OPEN = "Open the folder"
+IMP_FROM_EXTENSIONS = "From extensions"
+IMP_NO_PLUGIN = (
+    "To import with a plug-in of this project, enable and trust it first: Help > Extensions…"
+)
+IMP_PLUGIN_TIP = "An importer of a plug-in of this project."
+IMP_PLUGIN_STOPPED = "The importer {0} stopped: {1}. The project is not changed."
+IMP_PLUGIN_NOTHING = "The importer {0} found nothing to change."
+IMP_PLUGIN_LABEL = "Import with {}"
+IMP_PLUGIN_NOTE = "An import with a plug-in has no import record."
 IMP_KIND_BUILD_DATA = "Build data"
 IMP_KIND_BUILD_DATA_TIP = (
     "Strip lengths, pin contacts, accessories, crimp tools, cable ends or shield ends of a "

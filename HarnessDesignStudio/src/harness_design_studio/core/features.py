@@ -702,10 +702,11 @@ FEATURES: tuple[Feature, ...] = (
         ("extend-the-tool.md",),
         ("extensions",),
         "`extensions` (the plug-in stays untrusted)",
-        editor=("act-extensions",),
+        editor=("act-extensions", "act-import"),
+        app="*Help > Extensions…*; the importers of a trusted plug-in are kinds of the import "
+        "wizard (*File > Import*), under *From extensions*.",
         commands=("extensions", "trust", "import-plugin"),
         api=("list_extensions",),
-        no_editor=later(8, "The importers of a plug-in have no entry in the import wizard yet."),
     ),
     Feature(
         "workflow",
