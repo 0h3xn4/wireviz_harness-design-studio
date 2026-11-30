@@ -45,6 +45,9 @@ def _fake_dist(tmp_path: Path, version: str = V) -> Path:
     (dist / "sources" / "SOURCES.txt").write_text("\n".join(rows) + "\n", encoding="utf-8")
     for ext in ("md", "json"):
         (dist / f"offline-audit-{version}.{ext}").write_text("Result: PASS\n", encoding="utf-8")
+    (dist / "docs-pdf").mkdir()
+    for name in release_bundle.doc_names(version):
+        (dist / "docs-pdf" / name).write_bytes(b"%PDF-1.7 stand-in")
     return dist
 
 
@@ -80,6 +83,7 @@ def test_the_bundle_holds_every_folder_and_a_readme(tmp_path: Path) -> None:
         *(f"signatures/{n}.sigstore.json" for n in release_bundle.package_names(V)),
         "signatures/sbom-2.0.1-linux.cdx.json.sigstore.json",
         "signatures/sbom-2.0.1-windows.cdx.json.sigstore.json",
+        *(f"docs/{n}" for n in release_bundle.doc_names(V)),
     }
     # the packages themselves are not in it: they are on the page
     assert not any(n.endswith((".deb", ".exe", ".zip", "x86_64.tar.gz")) for n in files)
@@ -138,6 +142,10 @@ def test_the_time_of_the_bundle_comes_from_source_date_epoch(
         ("legal/THIRD_PARTY_NOTICES-linux.txt", "notices/THIRD_PARTY_NOTICES-linux.txt is missing"),
         ("offline-audit-2.0.1.md", "offline-audit/offline-audit-2.0.1.md is missing"),
         ("offline-audit-2.0.1.json", "offline-audit/offline-audit-2.0.1.json is missing"),
+        (
+            "docs-pdf/HDS-ICD_Interface-Control-Document.pdf",
+            "docs/HDS-ICD_Interface-Control-Document.pdf is missing",
+        ),
         (
             "harness-design-studio_2.0.1_amd64.deb.sigstore.json",
             "signatures/harness-design-studio_2.0.1_amd64.deb.sigstore.json is missing",

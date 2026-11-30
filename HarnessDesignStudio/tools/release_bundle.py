@@ -16,6 +16,7 @@ release workflow fills:
 - `DIST/legal/THIRD_PARTY_NOTICES-*.txt` -> `notices/`
 - `DIST/offline-audit-<version>.md` and `.json` -> `offline-audit/`
 - `DIST/*.sigstore.json` (the signatures of the packages and of the SBOMs) -> `signatures/`
+- `DIST/docs-pdf/*.pdf` (the documentation as PDF documents, tools/build_pdfs.py, D-273) -> `docs/`
 
 and a `README.txt`, all under one top folder named like the archive without `.tar`. The archive is
 reproducible: entries sorted by name, one fixed time (`SOURCE_DATE_EPOCH`, else the time of the
@@ -24,8 +25,8 @@ or change times). It is not compressed: the source archives in it are compressed
 
 `check` fails unless the archive holds `SOURCES.txt` and every file it lists (size and SHA-256 as
 listed, and no other file in `sources/`), the two SBOMs, the two inventories, the two notices
-files, the offline-audit report, the signatures of the four packages and of the two SBOMs, and the
-README. The release workflow runs it through `tools.release_notes complete`.
+files, the offline-audit report, the signatures of the four packages and of the two SBOMs, every
+PDF document of the documentation set (from 5.2.0), and the README. The release workflow runs it through `tools.release_notes complete`.
 """
 
 from __future__ import annotations
@@ -45,7 +46,7 @@ from typing import IO
 ROOT = Path(__file__).resolve().parents[1]
 REPO_SLUG = "0h3xn4/wireviz_harness-design-studio"
 FORMATS = ("linux", "windows")
-FOLDERS = ("sources", "sbom", "inventory", "notices", "offline-audit", "signatures")
+FOLDERS = ("docs", "sources", "sbom", "inventory", "notices", "offline-audit", "signatures")
 PACKAGE_NAMES = (
     "harness-design-studio_{v}_amd64.deb",
     "harness-design-studio-{v}-linux-x86_64.tar.gz",
@@ -72,10 +73,18 @@ def package_names(version: str) -> list[str]:
     return [name.format(v=version) for name in PACKAGE_NAMES]
 
 
+def doc_names(version: str) -> list[str]:
+    """The file names of the PDF documents of the documentation set (D-273)."""
+    from tools.build_pdfs import catalogue
+
+    return sorted(d.file_name for d in catalogue(version))
+
+
 def required(version: str) -> dict[str, list[str]]:
     """The files each folder must hold (besides the sources that SOURCES.txt lists)."""
     sboms = [f"sbom-{version}-{f}.cdx.json" for f in FORMATS]
     return {
+        "docs": doc_names(version),
         "sources": ["SOURCES.txt"],
         "sbom": sboms,
         "inventory": [
@@ -100,6 +109,9 @@ page).
 Folders
 -------
 
+docs/           The documentation of version {version} as PDF documents: the user manual, the
+                guides, the references, the interface control document and the release notes.
+                Start with the file HDS-IDX (the documentation index).
 sources/        The corresponding source of the LGPL and GPL components of the packages: Qt for
                 Python, Qt (qtbase, qtsvg, qtwayland) and the Ubuntu source packages of the
                 libraries in the Linux packages. SOURCES.txt lists every file with its size and
@@ -165,6 +177,7 @@ def contents(dist: Path, version: str) -> dict[str, Path]:
             if path.is_file():
                 picked[f"{folder}/{path.name}"] = path
 
+    add("docs", (dist / "docs-pdf").glob("*.pdf") if (dist / "docs-pdf").is_dir() else ())
     add("sources", (dist / "sources").glob("*") if (dist / "sources").is_dir() else ())
     add("sbom", legal.glob(f"sbom-{version}-*.cdx.json"))
     add("inventory", legal.glob(f"third-party-inventory-{version}-*"))

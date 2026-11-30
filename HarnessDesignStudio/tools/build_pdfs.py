@@ -18,15 +18,19 @@ from __future__ import annotations
 import argparse
 import datetime as _dt
 import html
+import os
 import re
 import subprocess
 import sys
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import TYPE_CHECKING
 
-from markdown_it import MarkdownIt
-from markdown_it.token import Token
+# markdown-it-py is needed to print, not to list the set (tools/release_bundle.py lists it)
+if TYPE_CHECKING:
+    from markdown_it import MarkdownIt
+    from markdown_it.token import Token
 
 ROOT = Path(__file__).resolve().parents[1]
 DOCS = ROOT / "docs"
@@ -302,6 +306,8 @@ def _highlight(code: str, lang: str, _attrs: str) -> str:
 
 
 def _parser() -> MarkdownIt:
+    from markdown_it import MarkdownIt
+
     md = MarkdownIt("commonmark", {"html": True, "highlight": _highlight, "typographer": False})
     md.enable(["table", "strikethrough"])
     return md
@@ -346,6 +352,8 @@ class _Renderer:
         return None, None
 
     def _fix_inline(self, src: Path, children: list[Token]) -> list[Token]:
+        from markdown_it.token import Token
+
         out: list[Token] = []
         stack: list[str | None] = []  # per open link: the number of the other document, or ""
         for tok in children:
@@ -395,6 +403,8 @@ class _Renderer:
         return ".".join(str(self.counters[i]) for i in range(1, level + 1))
 
     def render_file(self, i: int, src: Path) -> str:
+        from markdown_it.token import Token
+
         text = src.read_text(encoding="utf-8")
         tokens = self.md.parse(text)
         tokens = self._drop_contents(tokens)
@@ -531,6 +541,7 @@ class Edition:
     date: str  # ISO date of the commit
     commit: str  # short hash, or "" outside Git
     released: bool  # the commit has the tag v<version>
+    stamp: str = ""  # the PDF date of the commit, so a second build gives the same bytes
 
 
 def _git(*args: str) -> str:
@@ -549,7 +560,10 @@ def edition() -> Edition:
     commit = _git("rev-parse", "--short=12", "HEAD")
     date = _git("log", "-1", "--format=%cs") or _dt.date.today().isoformat()
     tags = _git("tag", "--points-at", "HEAD").split()
-    return Edition(__version__, date, commit, f"v{__version__}" in tags)
+    epoch = os.environ.get("SOURCE_DATE_EPOCH") or _git("log", "-1", "--format=%ct")
+    when = _dt.datetime.fromtimestamp(int(epoch) if epoch.isdigit() else 0, _dt.UTC)
+    stamp = when.strftime("D:%Y%m%d%H%M%S+00'00'")
+    return Edition(__version__, date, commit, f"v{__version__}" in tags, stamp)
 
 
 def _css(doc: Document, ed: Edition) -> str:
@@ -865,6 +879,8 @@ def _finish(pdf: Path, doc: Document, ed: Edition) -> None:
             "/Author": f"{PRODUCT} project",
             "/Keywords": f"{PRODUCT}; {doc.number}; issue {ed.version}",
             "/Creator": "tools/build_pdfs.py",
+            "/CreationDate": ed.stamp,
+            "/ModDate": ed.stamp,
         }
     )
     writer.page_mode = "/UseOutlines"

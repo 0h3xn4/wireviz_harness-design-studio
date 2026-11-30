@@ -159,7 +159,7 @@ Do the check:
 
 The same commands check `SHA256SUMS` and the SBOM files. `gh attestation verify` needs no file from the release bundle.
 
-The release bundle also holds, each kind in its folder: the SBOM of each package format (`sbom/`, for example `sbom-<version>-linux.cdx.json`), the inventory of the third-party components (`inventory/`), the notices (`notices/`, also in each package), the source of the LGPL and GPL components (`sources/`, with the list `SOURCES.txt`; Qt for Python, Qt and the Ubuntu libraries of the Linux packages), the offline-audit report (`offline-audit/`) and the signatures (`signatures/`). Its `README.txt` tells what each folder holds.
+The release bundle also holds, each kind in its folder: the documentation as PDF documents (`docs/`, since 5.2.0: the user manual, the guides, the references, the interface control document and the release notes; start with `HDS-IDX_Documentation-Index.pdf`), the SBOM of each package format (`sbom/`, for example `sbom-<version>-linux.cdx.json`), the inventory of the third-party components (`inventory/`), the notices (`notices/`, also in each package), the source of the LGPL and GPL components (`sources/`, with the list `SOURCES.txt`; Qt for Python, Qt and the Ubuntu libraries of the Linux packages), the offline-audit report (`offline-audit/`) and the signatures (`signatures/`). Its `README.txt` tells what each folder holds.
 
 ## A. The `.deb` package (recommended)
 

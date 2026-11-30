@@ -138,3 +138,5 @@ def test_a_printed_document_has_its_front_matter_page_numbers_and_bookmarks(tmp_
         assert not re.search("[\ue000-\uf8ff]", text)
     assert reader.metadata is not None and reader.metadata.title == f"HDS-RN {rn.title}"
     assert len(reader.outline) >= 3
+    (again,) = bp.build(docs, [rn], tmp_path / "again", keep_html=False)
+    assert again.read_bytes() == made.read_bytes()  # the date is that of the commit, not now
