@@ -35,7 +35,7 @@ from harness_design_studio.gui.library_window import (  # noqa: E402
     LibraryWindow,
     SaveToLibraryDialog,
 )
-from tests.gui_helpers import action_named, make_window  # noqa: E402
+from tests.gui_helpers import action_named, hold_drc, make_window  # noqa: E402
 from tests.helpers import pinout_project  # noqa: E402
 from tests.test_accessibility import unnamed  # noqa: E402
 
@@ -415,6 +415,12 @@ def test_the_window_follows_the_theme(qtbot, tmp_path: Path, library: Path):
 
 def test_the_library_window_does_not_touch_the_editors_layout(qtbot, tmp_path: Path, library: Path):
     win, lib = opened(qtbot, tmp_path, library)
+    # the rule check of the new project ends first: its result changes the top bar's height
+    # (the chip "Checking…" goes), and a later close of the library window runs the event loop,
+    # so the change came in between the two saves on a slow runner (master a45a405)
+    hold_drc(win)
+    qtbot.waitUntil(lambda: win.topbar.chip_text() != strings.CHIP_CHECKING, timeout=10000)
+    QApplication.processEvents()
     lib.resize(700, 500)
     lib.close()
     keys = set(win.settings.allKeys())
