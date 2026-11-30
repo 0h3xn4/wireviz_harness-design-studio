@@ -854,4 +854,4 @@ The pickle format runs code when it is read. The tool accepts it here because bo
 | IF-15 | the content of each package, the checksums, the bundle |
 | IF-16 | the start of the helper, its path, the fallback |
 
-`tests/test_icd.py` checks that this document names every command of the program, every environment variable that the tool reads and the version numbers of the formats.
+`tests/test_icd_document.py` checks that this document names every command of the program, every environment variable that the tool reads and the version numbers of the formats.
