@@ -3217,7 +3217,7 @@ class MainWindow(QMainWindow):
         self._update_selection_actions()
         self._update_view_actions()
         self._update_lock_banner()
-        self.act_cancel_check.setEnabled(c.drc_busy())
+        self._set_cancel_check(c.drc_busy())
         # a newly opened project is read at once; an edit waits for the pause (hashing takes time)
         opened = self._facts_token is None or self._facts_token[0] != c.state_token[0]
         self._show_status(path=True, compute=opened)
@@ -4593,10 +4593,17 @@ class MainWindow(QMainWindow):
         self._check_asked = True
         self.ctl.check_now()
 
+    def _set_cancel_check(self, busy: bool) -> None:
+        """*Cancel the running check* is on only while a check runs; off, its tooltip says why."""
+        self.act_cancel_check.setEnabled(busy)
+        self.act_cancel_check.setToolTip(
+            strings.A_CANCEL_CHECK_TIP if busy else strings.WHY_NO_CHECK_RUNNING
+        )
+
     def _on_check_state(self) -> None:
         busy = self.ctl.drc_busy()
         self.topbar.update_status(checking=busy)
-        self.act_cancel_check.setEnabled(busy)
+        self._set_cancel_check(busy)
         if not busy and self.ctl.drc_current:
             self._last_check = strings.JOB_LAST_CHECK.format(time.strftime("%H:%M"))
             self.jobs.finish(self._last_check)

@@ -31,6 +31,8 @@ Versions follow semantic versioning. Every project file records the tool version
 
 ### Fixed
 
+- ***Design > Cancel the running check* says why it is off** (found by the Windows test run of 5.2.0, pull request 10). When no rule check runs, the entry is off, and its tooltip now says *No check is running. Design > Check (F5) starts one.*; it said only its own name, against the rule of 5.1.1 that every entry that is off says why (F10). While a check runs, the tooltip says what the entry does.
+
 - **`config` with a value option and `settings --unset` now take the project lock** (found by the interface audit of the ICD, D-273). `config --counterparts`, `--distinct-roles`, `--review-checklist`, `--far-device-names` and `--signal-map`, and `settings --unset`, saved the project without the lock, so they could write while the app or another command had the project open. Now they wait for the lock as every other command that writes: when another program holds it, they change nothing and end with exit code 1. The docstring of `api.generate` no longer says that the operator of a run record can come from Git.
 
 - **A name pattern that Generate will not use is refused when it is set** (5.2.0, pull request 2; design section 4.4 and *Found on the way* 2). Before, `settings --set 'naming.harness="H"'` said `1 value(s) set.`, and Generate then used the default with a warning. Now `settings --set`, `api.set_config` and the planner refuse such a pattern with the reason (*'H' gives the same ID for two numbers; put {n} in it, for example W{n:03d}*) and change nothing. A pattern that is already in a file gets the warning `naming_pattern` from `validate`; Generate goes on as before (the default and a warning), and `check` keeps its exit code.
