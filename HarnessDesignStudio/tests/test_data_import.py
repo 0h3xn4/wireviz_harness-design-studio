@@ -186,8 +186,13 @@ def test_parts_import_maps_columns_and_statuses_and_never_guesses() -> None:
     assert [r.part_id for r in ok] == ["XYZ-9", "WIR-1"] and all(r.action == "added" for r in ok)
     assert [r.row_number for r in plan.rows if not r.ok] == [4, 5, 6, 7, 8, 9]
     assert (
-        "not in your approved" in plan.rows[2].message and "is not one of" in plan.rows[3].message
+        "not in your approved" in plan.rows[2].message
+        and "is not one of" not in plan.rows[3].message
     )
+    assert (
+        plan.rows[3].left_out == "gadget"
+    )  # not a harness category: left out, not an error (5.3.0)
+    assert [r.row_number for r in plan.problems] == [4, 6, 7, 8, 9]
     History(p).execute("import", plan.ops)
     part = p.parts["XYZ-9"]
     assert (part.approval, part.pin_count, part.mass_g, part.unverified, part.manufacturer) == (

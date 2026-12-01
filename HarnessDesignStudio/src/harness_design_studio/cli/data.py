@@ -149,7 +149,7 @@ def register(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
     pp = sub.add_parser(
         "import-parts",
         help="import an approved-parts list (CSV, TSV, JSON or XLSX; also an InvenTree export)",
-        description="Import parts with their approval status. Say what the approval values in your list mean; unknown values are rejected, never guessed. A column headed with the name of a rating (contact_current_a, rated_voltage_v, dielectric_withstand_v, max_temp_c, mating_cycles, shield_insulated, conductive_finish) is read into the ratings of the part. Masses are read in grams unless --mass-unit says another unit. A column Depth (mm) (or Depth, Connector depth) gives a connector or backshell part its depth in millimetres, which is taken off the wires at a cable connector measured to its face. The import says which columns it read and which it left out, and records the file (name, SHA-256, rows, columns, conversions) in imports/records.json; see `harness-design-studio imports`.",
+        description="Import parts with their approval status. Say what the approval values in your list mean; unknown values are rejected, never guessed. A column headed with the name of a rating (contact_current_a, rated_voltage_v, dielectric_withstand_v, max_temp_c, mating_cycles, shield_insulated, conductive_finish) is read into the ratings of the part. Masses are read in grams unless --mass-unit says another unit. A column Depth (mm) (or Depth, Connector depth) gives a connector or backshell part its depth in millimetres, which is taken off the wires at a cable connector measured to its face. A row whose category is not a harness category (a resistor, a screw, a circuit board in an InvenTree export) is left out and listed, not counted as an error; a category path such as Connectors/Contacts is read by its deepest step (contact). One row with an error stops the import and nothing is changed, unless --skip-bad-rows imports the good rows and lists the others. The import says which columns it read and which it left out, and records the file (name, SHA-256, rows, columns, conversions) in imports/records.json; see `harness-design-studio imports`.",
     )
     pp.add_argument("project", type=Path)
     pp.add_argument("file", type=Path)
@@ -178,6 +178,7 @@ def register(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
         "the unit the columns have always been read in",
     )
     pp.add_argument("--dry-run", action="store_true", help="show the preview only")
+    pp.add_argument("--skip-bad-rows", action="store_true", help="import the good rows and list the others")  # fmt: skip
     _library_options(pp)
     add_json_flag(pp)
     nn = sub.add_parser(
@@ -863,21 +864,25 @@ def _parts(
     )  # fmt: skip
     _echo(report, rep)
     for r in plan.rows:
-        rep.say(
-            f"row {r.row_number}: {'OK ' + r.action + ' ' + r.part_id if r.ok else 'ERROR ' + r.message}"
-        )
-    bad = [r for r in plan.rows if not r.ok]
+        if r.ok:
+            rep.say(f"row {r.row_number}: OK {r.action} {r.part_id}")
+        elif not r.left_out:
+            rep.say(f"row {r.row_number}: ERROR {r.message}")
+    bad = plan.problems
     rep.say(f"{plan.ok_count} part(s) ready, {len(bad)} row(s) with problems.")
+    if plan.left_out:
+        rep.say(plan.left_out_text())
     rep.put(
         dry_run=args.dry_run,
         changed=False,
         ready=plan.ok_count,
         problems=len(bad),
+        left_out=len(plan.left_out),
         rows=[
             {
                 "row": r.row_number,
                 "ok": r.ok,
-                "action": r.action,
+                "action": "left out" if r.left_out else r.action,
                 "part": r.part_id,
                 "message": r.message,
             }
@@ -885,9 +890,12 @@ def _parts(
         ],
         library=describe_library(project),
     )
-    if bad:
-        rep.say("Nothing was changed.")
+    if bad and not args.skip_bad_rows:
+        rep.say("Nothing was changed. Fix the rows, or use --skip-bad-rows to import the good rows.")  # fmt: skip
         return 1
+    if not plan.ok_count:
+        rep.say("Nothing to import.")
+        return 1 if bad else 0
     source = args.library_source or _file_source(args.file)
     ops = [
         *plan.ops,

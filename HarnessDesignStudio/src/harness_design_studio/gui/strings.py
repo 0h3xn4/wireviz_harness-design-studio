@@ -1051,6 +1051,8 @@ IMP_WILL_ADD = "Will add"
 IMP_WILL_UPDATE = "Will update"
 IMP_WILL_SET = "Will set"
 IMP_SKIPPED = "Skipped"
+IMP_MUST_FIX = "Must be fixed"
+IMP_LEFT_OUT = "Left out"
 IMP_WARNING = "Warning"
 IMP_NOTE_COLUMNS_IGNORED = (
     "Columns not read: {0}. The import has no field for them, so their values are not imported."

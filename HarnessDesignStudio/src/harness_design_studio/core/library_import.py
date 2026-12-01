@@ -79,6 +79,9 @@ class PartRow:
     action: str = ""  # "added" | "updated" | "unchanged"
     # masses read in another unit than grams: (field, the cell as written, the value stored in g or g/m)
     converted: tuple[tuple[str, str, float], ...] = ()
+    # the category as written, when the row is left out because it is not a harness part (a
+    # resistor, a screw): such a row is not an error and does not stop the import
+    left_out: str = ""
 
 
 @dataclass
@@ -89,6 +92,29 @@ class PartsPlan:
     @property
     def ok_count(self) -> int:
         return sum(r.ok for r in self.rows)
+
+    @property
+    def problems(self) -> list[PartRow]:
+        """The rows with an error: they stop the import unless the bad rows are skipped."""
+        return [r for r in self.rows if not r.ok and not r.left_out]
+
+    @property
+    def left_out(self) -> list[PartRow]:
+        """The rows that are not harness parts (their category is none of `PART_CATEGORIES`)."""
+        return [r for r in self.rows if r.left_out]
+
+    def left_out_text(self) -> str:
+        """'3 rows left out: not a harness category (Capacitors 1, Resistors 2).' or ''."""
+        if not self.left_out:
+            return ""
+        counts: dict[str, int] = {}
+        for r in self.left_out:
+            counts[r.left_out] = counts.get(r.left_out, 0) + 1
+        what = ", ".join(
+            f"{name} {n}" for name, n in sorted(counts.items(), key=lambda x: x[0].casefold())
+        )
+        n = len(self.left_out)
+        return f"{n} row{'' if n == 1 else 's'} left out: not a harness category ({what})."
 
 
 def guess_mapping(header: list[str]) -> dict[str, int]:
@@ -148,15 +174,22 @@ def rating_columns(project: Project, header: list[str], mapping: dict[str, int])
 
 
 def _category_word(text: str) -> str:
-    """`Connectors/D-Sub` and `Wires` as a program with category trees exports them: the first step
-    of the path that is one of the tool's six categories or its plural, as that category. Any other
-    text is returned as it is (and then refused, never guessed)."""
+    """`Connectors/D-Sub`, `Connectors/Contacts` and `Wires` as a program with category trees
+    (InvenTree) exports them: the deepest step of the path that is one of the tool's categories or
+    its plural, as that category (`Connectors/Contacts` is a contact, not a connector). Any other
+    text is returned as it is (and then left out or refused, never guessed)."""
     steps = [x.strip().lower() for x in re.split(r"[/>|\\]", text)]
-    for step in steps:
+    for step in reversed(steps):
         word = step[:-1] if step.endswith("s") and step[:-1] in PART_CATEGORIES else step
         if word in PART_CATEGORIES:
-            return word
+            return str(word)
     return text.strip().lower()
+
+
+def _leaf(text: str) -> str:
+    """The last step of a category path as written: `Electronics/Passives/Resistors` -> `Resistors`."""
+    steps = [x.strip() for x in re.split(r"[/>|\\]", text) if x.strip()]
+    return steps[-1] if steps else text.strip()
 
 
 def _words(values: list[str]) -> set[str]:
@@ -265,6 +298,17 @@ def plan_parts_import(
         category = _category_word(cell("category") or default_category or "")
         old = seen.get(pid) or project.parts.get(pid)
         if category not in PART_CATEGORIES:
+            if old is None and cell("category"):  # a resistor, a screw: not a harness part
+                plan.rows.append(
+                    PartRow(
+                        n,
+                        False,
+                        f"Left out: '{cell('category')}' is not a harness category",
+                        pid,
+                        left_out=_leaf(cell("category")),
+                    )
+                )
+                continue
             if old is None or cell("category"):
                 shown = category or "(empty)"
                 plan.rows.append(
