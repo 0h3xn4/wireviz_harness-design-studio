@@ -59,7 +59,9 @@ def test_a_trusted_importer_is_a_kind_with_its_doc(
     qtbot, folder: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     trusted(folder, capsys)
-    (kind,) = import_kinds.plugin_kinds(load_project(folder).project)
+    kinds = import_kinds.plugin_kinds(load_project(folder).project)
+    assert len(kinds) == 1
+    kind = kinds[0]
     assert kind.key == KIND and kind.title == "loop" and "service loop" in kind.summary
     ctl = EditorController(drc_delay_ms=600_000)
     ctl.open_path(folder)
