@@ -907,7 +907,7 @@ def build(
         for doc in selected:
             target = out / doc.file_name
             pages: dict[str, int] | None = None
-            for _round in (1, 2):
+            for _ in range(2):  # a first print for the page numbers, then the print with them
                 text, headings = compose(doc, docs, ed, pages, work)
                 html_file = work / f"{doc.number}.html"
                 html_file.write_text(text, encoding="utf-8")
