@@ -14,6 +14,7 @@ on:
       - "HarnessDesignStudio/tools/third_party.py"
       - "HarnessDesignStudio/tools/build_installer.py"
       - "HarnessDesignStudio/tools/release_bundle.py"
+      - "HarnessDesignStudio/tools/build_pdfs.py"
       - "HarnessDesignStudio/tools/release_notes.py"
       - ".github/workflows/harness-sources.yml"
       - ".github/workflows/release.yml"
@@ -62,6 +63,10 @@ jobs:
             echo "stand-in" > "dist/offline-audit-${version}.$f"
           done
           echo "stand-in" > dist/legal/THIRD_PARTY_NOTICES-windows.txt
+          mkdir -p dist/docs-pdf
+          for f in $(python -c "from tools.release_bundle import doc_names; print(*doc_names('$version'))"); do
+            echo "stand-in" > "dist/docs-pdf/$f"
+          done
           echo "{}" > "dist/legal/sbom-${version}-windows.cdx.json"
           for f in "harness-design-studio_${version}_amd64.deb" "harness-design-studio-${version}-linux-x86_64.tar.gz" \
                    "harness-design-studio-${version}-windows-x86_64-setup.exe" "harness-design-studio-${version}-windows-x86_64.zip" \

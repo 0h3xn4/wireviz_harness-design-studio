@@ -159,7 +159,7 @@ Do the check:
 
 The same commands check `SHA256SUMS` and the SBOM files. `gh attestation verify` needs no file from the release bundle.
 
-The release bundle also holds, each kind in its folder: the SBOM of each package format (`sbom/`, for example `sbom-<version>-linux.cdx.json`), the inventory of the third-party components (`inventory/`), the notices (`notices/`, also in each package), the source of the LGPL and GPL components (`sources/`, with the list `SOURCES.txt`; Qt for Python, Qt and the Ubuntu libraries of the Linux packages), the offline-audit report (`offline-audit/`) and the signatures (`signatures/`). Its `README.txt` tells what each folder holds.
+The release bundle also holds, each kind in its folder: the documentation as PDF documents (`docs/`, since 5.2.0: the user manual, the guides, the references, the interface control document and the release notes; start with `HDS-IDX_Documentation-Index.pdf`), the SBOM of each package format (`sbom/`, for example `sbom-<version>-linux.cdx.json`), the inventory of the third-party components (`inventory/`), the notices (`notices/`, also in each package), the source of the LGPL and GPL components (`sources/`, with the list `SOURCES.txt`; Qt for Python, Qt and the Ubuntu libraries of the Linux packages), the offline-audit report (`offline-audit/`) and the signatures (`signatures/`). Its `README.txt` tells what each folder holds.
 
 ## A. The `.deb` package (recommended)
 
@@ -422,5 +422,7 @@ The command line tool is `cli\harness-design-studio.exe` (`cli\harness.exe` is t
 | Your projects | where you saved them (one folder for each project) |
 | App settings: theme, scale, role, window layout and the recent projects (the name and folder of each; **Clear list** on Home clears the list). No device, interface or part data. | Linux: `~/.config/HarnessDesigner/HarnessDesigner.ini`; Windows: `%APPDATA%\HarnessDesigner\HarnessDesigner.ini` |
 | Autosave of an open project | `<project>/.harness-recovery/` (the app offers it for restore after a crash; Git ignores it) |
+| The tool's own settings folder: `install-id` (a random number that the project lock uses; no user name and no computer name) and `trusted_plugins.json` (the Python plug-ins that you trust) | Linux: `~/.config/harness-design-studio/` (or `$XDG_CONFIG_HOME/harness-design-studio/`); Windows: `%APPDATA%\HarnessDesignStudio\`; the environment variable `HARNESS_DESIGN_STUDIO_CONFIG_DIR` sets another folder |
+| The machine policy for Python plug-ins (optional; an administrator writes it) | Linux: `/etc/harness-design-studio/policy.json`; Windows: `%ProgramData%\HarnessDesignStudio\policy.json`. Python plug-ins stay off unless it holds `{"python_plugins": "allowed"}` |
 
 Next: [`GETTING_STARTED.md`](GETTING_STARTED.md).
