@@ -896,6 +896,7 @@ def build(
     global _ALL
     _ALL = tuple(docs)
     ed = edition()
+    out = out.resolve()  # a relative folder (CI passes dist/docs-pdf) has no file URI
     out.mkdir(parents=True, exist_ok=True)
     work = out / ".work"
     work.mkdir(exist_ok=True)

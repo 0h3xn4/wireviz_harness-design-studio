@@ -140,3 +140,19 @@ def test_a_printed_document_has_its_front_matter_page_numbers_and_bookmarks(tmp_
     assert len(reader.outline) >= 3
     (again,) = bp.build(docs, [rn], tmp_path / "again", keep_html=False)
     assert again.read_bytes() == made.read_bytes()  # the date is that of the commit, not now
+
+
+@pytest.mark.slow
+def test_a_relative_output_folder_works(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """CI and the release workflow pass `--out dist/docs-pdf`, a relative folder; the HTML of the
+    first print must still have a file URI."""
+    pytest.importorskip("pypdf")
+    sync_api = pytest.importorskip("playwright.sync_api")
+    try:
+        with sync_api.sync_playwright() as pw:
+            pw.chromium.launch().close()
+    except Exception as exc:  # noqa: BLE001 - no browser here
+        pytest.skip(f"no Chromium: {exc}")
+    monkeypatch.chdir(tmp_path)
+    assert bp.main(["--out", "dist/docs-pdf", "--only", "HDS-RN"]) == 0
+    assert len(list((tmp_path / "dist" / "docs-pdf").glob("HDS-RN_*.pdf"))) == 1
