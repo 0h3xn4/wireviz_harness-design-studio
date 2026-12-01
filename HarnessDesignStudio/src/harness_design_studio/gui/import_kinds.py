@@ -118,6 +118,38 @@ KINDS: Final[tuple[KindInfo, ...]] = (
     ),  # fmt: skip
 )
 KIND_BY_KEY: Final = {k.key: k for k in KINDS}
+PLUGIN_PREFIX: Final = "plugin:"  # the kind of an importer of a plug-in: "plugin:NAME"
+
+
+def plugin_kinds(project: Project) -> tuple[KindInfo, ...]:
+    """One kind per importer of an enabled and trusted plug-in of the project (5.2.0, pull request 8;
+    design section 6.1): its name, its `doc` as the summary, its suffixes as the file filter. None
+    while no plug-in is trusted, and none when the extensions of the project cannot be read."""
+    from harness_design_studio.core.extensions import manager
+
+    try:
+        rt = manager.runtime(project)
+    except Exception:  # a broken extension is reported by `extensions`, never by the wizard
+        return ()
+    if rt is None:
+        return ()
+    docs = {i.name: i.doc for i in rt.registry.items("importer")}
+    out: list[KindInfo] = []
+    for name in sorted(rt.importers):
+        suffixes = rt.importers[name].suffixes
+        pattern = " ".join(f"*{s}" for s in suffixes) if suffixes else "*"
+        out.append(
+            KindInfo(
+                PLUGIN_PREFIX + name, name, docs.get(name) or strings.IMP_PLUGIN_TIP,
+                f"{name} ({pattern})", False,
+            )
+        )  # fmt: skip
+    return tuple(out)
+
+
+def preview_columns(kind: str) -> tuple[str, ...]:
+    return PREVIEW_COLUMNS.get(kind, ("Row", "What the importer says"))
+
 
 # the columns of the live preview, per kind
 PREVIEW_COLUMNS: Final = {
@@ -168,6 +200,8 @@ def read_source(kind: str, path: Path | str) -> Source:
     person can act on."""
     p = Path(path)
     try:
+        if kind.startswith(PLUGIN_PREFIX):  # the importer reads the file itself
+            return Source(kind, p, sha256=file_sha256(p))
         if kind == "netlist":
             return Source(kind, p, netlist=read_netlist(p), sha256=file_sha256(p))
         if kind == "values":
@@ -363,7 +397,8 @@ def plan_import(
     """Plan the import. Never changes the project; never raises for a problem with the data (it
     is in the plan). `root` is the project folder, to keep the path of a source inside it."""
     try:
-        plan = _PLANNERS[source.kind](project, source, options, root)
+        planner = _plan_plugin if source.kind.startswith(PLUGIN_PREFIX) else _PLANNERS[source.kind]
+        plan = planner(project, source, options, root)
     except (HarnessError, ValueError) as exc:  # for example two approval columns
         return ImportPlanView(source.kind, problem=plain(str(exc)))
     if plan.report is not None:
@@ -540,6 +575,41 @@ def _plan_build_data(
             )
         )  # fmt: skip
         view.preview.append([str(r.row_number), r.target, r.message])
+    return view
+
+
+# ---- the importers of a plug-in (5.2.0, pull request 8; design section 6.1) ------------------------
+
+
+def _plan_plugin(
+    project: Project, source: Source, options: Options, root: Path | str | None = None
+) -> ImportPlanView:
+    """`import-plugin` in the wizard: the importer reads the file; its rows are the preview, its
+    notes the notes, its ops one step *Import with NAME*. A plug-in that raises is reported in its
+    words and nothing changes. No import record (a new kind would be a format change; G10)."""
+    from harness_design_studio.core.extensions import manager
+
+    name = source.kind.removeprefix(PLUGIN_PREFIX)
+    view = ImportPlanView(source.kind, name=strings.IMP_PLUGIN_LABEL.format(name))
+    rt = manager.runtime(project)
+    importer = rt.importers.get(name) if rt is not None else None
+    if importer is None:
+        view.problem = strings.IMP_NO_PLUGIN
+        return view
+    try:
+        result = importer.read(project, source.path)
+    except Exception as exc:  # the importer is a plug-in's: whatever it raises is reported
+        view.problem = strings.IMP_PLUGIN_STOPPED.format(name, f"{type(exc).__name__}: {str(exc)[:200]}")  # fmt: skip
+        return view
+    view.ops = list(result.ops)
+    view.notes.extend([*result.notes, strings.IMP_PLUGIN_NOTE])
+    lines = list(result.rows) or ([name] if view.ops else [])
+    view.total_rows = len(lines)
+    for n, line in enumerate(lines, start=1):
+        view.rows.append(PlanRow(str(n), str(line)[:80], "pass", strings.IMP_WILL_SET, ""))
+        view.preview.append([str(n), str(line)])
+    if not view.ops:
+        view.problem = strings.IMP_PLUGIN_NOTHING.format(name)
     return view
 
 

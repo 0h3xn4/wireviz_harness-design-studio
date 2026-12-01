@@ -203,7 +203,7 @@ The command shows what the code is (name, version, kinds, file, SHA-256, number 
 - `harness-design-studio trust my-design` lists the plug-ins of the project and whether each is trusted.
 - A plug-in that cannot be loaded (an error in the file, a wrong declaration, a name that is already taken) is listed with the reason and is not loaded. It does not stop the tool; the check says in `x-extension-problem` that something enabled was not applied.
 
-A plug-in can also add a reader for a file. `harness-design-studio import-plugin my-design NAME FILE --dry-run` runs it and shows what it would change. This is **command line only**: the import wizard of the app (**File > Import**) does not list a plug-in's reader.
+A plug-in can also add a reader for a file. `harness-design-studio import-plugin my-design NAME FILE --dry-run` runs it and shows what it would change. In the app (since 5.2.0), the import wizard (**File > Import**) lists the reader of a plug-in under **From extensions**, by its name and its description, once the plug-in is enabled and trusted (**Help > Extensions…**). The wizard shows what the reader says for each row, and **Import** applies its changes as one step that **Edit > Undo** takes back. A reader that stops with an error is reported in its own words, and the project does not change. An import with a plug-in has no import record.
 
 ## What an extension changes, and what it leaves alone
 
