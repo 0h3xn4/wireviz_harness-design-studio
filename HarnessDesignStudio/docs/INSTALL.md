@@ -9,7 +9,7 @@ The tool runs on these computers:
 
 The tool needs no network. The per-user install needs no administrator account. The package contains Python and Qt, so you do not install other software first.
 
-**The newest release** is 5.1.2 (2026-11-30, tag `v5.1.2` on commit `49951d8`; not signed off by the owner). It carries all of 5.1.1. Version 5.1.1 was tagged but has no release page and no packages (its release workflow failed; D-272). The release before 5.1.2 is 5.1.0 (2026-11-24, tag `v5.1.0` on commit `02274a8`). Both 5.1.0 and 5.1.2 save projects in format 5. A project of an older version must be upgraded once: see [Upgrade a project](user-manual/upgrade-a-project.md). Version 5.2.0 is prepared and is published when it is tagged. What changed in each release: [`CHANGELOG.md`](../CHANGELOG.md) and [`STATUS.md`](STATUS.md).
+**The newest release** is 5.2.0 (2026-12-01, tag `v5.2.0` on commit `1eeeb04`; not signed off by the owner). The release before 5.2.0 is 5.1.2 (2026-11-30, tag `v5.1.2` on commit `49951d8`). It carries all of 5.1.1. Version 5.1.1 was tagged but has no release page and no packages (its release workflow failed; D-272). 5.1.0, 5.1.2 and 5.2.0 save projects in format 5. A project of an older version must be upgraded once: see [Upgrade a project](user-manual/upgrade-a-project.md). What changed in each release: [`CHANGELOG.md`](../CHANGELOG.md) and [`STATUS.md`](STATUS.md).
 
 ## Contents
 
@@ -70,17 +70,17 @@ You need one file:
 
 Get the file from one of these places:
 
-- **The Releases page** of the project's repository. Look for the newest version number. The release workflow (`.github/workflows/release.yml`) attaches seven files (D-232). For 5.1.2 (tag `v5.1.2`, published 2026-11-30) they are:
+- **The Releases page** of the project's repository. Look for the newest version number. The release workflow (`.github/workflows/release.yml`) attaches seven files (D-232). For 5.2.0 (tag `v5.2.0`, published 2026-12-01) they are:
 
   | File | What it is |
   | --- | --- |
-  | `harness-design-studio_5.1.2_amd64.deb` | the package for way A |
-  | `harness-design-studio-5.1.2-linux-x86_64.tar.gz` | the package for way B |
-  | `harness-design-studio-5.1.2-windows-x86_64-setup.exe` | the setup program for way D |
-  | `harness-design-studio-5.1.2-windows-x86_64.zip` | the portable folder for way D |
+  | `harness-design-studio_5.2.0_amd64.deb` | the package for way A |
+  | `harness-design-studio-5.2.0-linux-x86_64.tar.gz` | the package for way B |
+  | `harness-design-studio-5.2.0-windows-x86_64-setup.exe` | the setup program for way D |
+  | `harness-design-studio-5.2.0-windows-x86_64.zip` | the portable folder for way D |
   | `SHA256SUMS` | the SHA-256 checksum of each package and of the release bundle |
   | `SHA256SUMS.sigstore.json` | the Sigstore signature of `SHA256SUMS` |
-  | `harness-design-studio-5.1.2-release-bundle.tar` | all other files: the signatures of the packages, the SBOMs, the inventories, the notices, the offline-audit report and the source of the LGPL and GPL components. You do not need it to install. |
+  | `harness-design-studio-5.2.0-release-bundle.tar` | all other files: the signatures of the packages, the SBOMs, the inventories, the notices, the offline-audit report and the source of the LGPL and GPL components. You do not need it to install. |
 
   Releases 2.0.0 and older have other files on their pages. [`STATUS.md`](STATUS.md) and the release record (`compliance/SIGNOFF.md`, the *Publication* sections) tell how each version was published. If the page of a version has no package, use one of the other places or way C.
 - **Your tool administrator.**
@@ -93,15 +93,15 @@ Copy the file to the computer. The file never needs the network.
 
 Do this check if the file came over a network or on a USB stick.
 
-1. Get the checksums. They are in the file `SHA256SUMS` on the release page. The repository also keeps them in `compliance/evidence/release_<version>_SHA256SUMS`. For 5.1.2 they are:
+1. Get the checksums. They are in the file `SHA256SUMS` on the release page. The repository also keeps them in `compliance/evidence/release_<version>_SHA256SUMS`. For 5.2.0 they are:
 
    | File | SHA-256 |
    | --- | --- |
-   | `harness-design-studio_5.1.2_amd64.deb` | `b0d08c3010857a03e880e934ddfd6df9278520699809cb0ba7750b3643bff129` |
-   | `harness-design-studio-5.1.2-linux-x86_64.tar.gz` | `d2d8aede4da1f2c1b6777ded89eeb542edd3d40b0337fc0d213318ebe1ca5e39` |
-   | `harness-design-studio-5.1.2-windows-x86_64-setup.exe` | `e02ddff657573a10587eb33cf4b95f988b7bf5e18b459e7cc7062b03fc550164` |
-   | `harness-design-studio-5.1.2-windows-x86_64.zip` | `8a4ca0380d6618e0f3f3d167c8227b39f387b86c8e7b4d5fb9468eccf0877af7` |
-   | `harness-design-studio-5.1.2-release-bundle.tar` | `502be8f246e1312c6cc92121e5092df0608a731be50e8a146faf89ab5a84a126` |
+   | `harness-design-studio_5.2.0_amd64.deb` | `a58f0594d795d989799a276de4ee9106ebb95cec5adc020079ff308040148b21` |
+   | `harness-design-studio-5.2.0-linux-x86_64.tar.gz` | `ba12e8cb4777903ce8fb279da15e25d7cf147a5ac06d2be41dcd560c818f5f1f` |
+   | `harness-design-studio-5.2.0-windows-x86_64-setup.exe` | `2a19f1420af712fc972eb77c519366acae2e58fb8dc90c1c02658887a75aba46` |
+   | `harness-design-studio-5.2.0-windows-x86_64.zip` | `a6914e0f370576c3dcade3b52ef48a2877dcb953ca8440d38de8ea03806591cc` |
+   | `harness-design-studio-5.2.0-release-bundle.tar` | `d76104f51ed109812ab834726a25b44a3d05d769cb7b2c350ee6e7f56cc28209` |
 
 2. On Linux, put the package and `SHA256SUMS` in one folder and run:
 
