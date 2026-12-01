@@ -16,6 +16,7 @@ This page shows how to run the tool from a script: with `--json` on the commands
 - [7. Generate and export](#7-generate-and-export)
 - [8. Handle errors](#8-handle-errors)
 - [9. Worked examples](#9-worked-examples)
+- [Devices, connections and the known limit](#devices-connections-and-the-known-limit)
 - [What stays the same](#what-stays-the-same)
 - [Common mistakes](#common-mistakes)
 
@@ -257,6 +258,19 @@ Everything the tool refuses on purpose is an exception from one tree. Catch `Har
 - `batch_projects.py` generates, checks and exports several projects and writes one summary table.
 - `trade_study.py` copies the flatsat example, varies the bundle derating over a range, generates again for each value and tabulates the wire gauges, the findings and the worst voltage drop.
 - `explain_everything.py` writes how every number of a project was made.
+
+## Devices, connections and the known limit
+
+A script makes the parts of a design with files and imports (since 5.2.0):
+
+| What | How |
+| --- | --- |
+| A device | a device file and `import-devices` ([use the library](use-the-library.md)) |
+| Devices with the connections between them | a subsystem file and `import-subsystem` |
+| Interfaces between devices | a table and `import-interfaces` ([import data](import-data.md#on-the-command-line)) |
+| Connections between device connectors, and their harnesses | a table and `import-connections`, with `--create-harness` ([connect two connectors](connect-two-connectors.md#connect-on-the-command-line-since-520)) |
+
+**The known limit.** The command line cannot draw a harness by hand, a wire, a splice, a loose end or a join. Each of them is a chain of choices that the editor checks at every click. A script that must make such a harness writes the files the editor writes (`physical/harnesses/W001.json`; `harness-design-studio schema FOLDER` gives their JSON Schema), and `check` and `validate` refuse a file that does not fit.
 
 ## What stays the same
 

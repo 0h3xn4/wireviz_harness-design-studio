@@ -406,12 +406,10 @@ FEATURES: tuple[Feature, ...] = (
             "act-link-delete",
             "act-check-connections",
         ),
-        commands=("import-subsystem",),
-        no_command=later(
-            10,
-            "A connection between devices of the project has no command yet "
-            "(`import-connections`). `import-subsystem` adds devices with the connections "
-            "between them.",
+        commands=(
+            "import-connections",
+            "import-connections --create-harness",
+            "import-subsystem",
         ),
     ),
     Feature(
@@ -500,9 +498,7 @@ FEATURES: tuple[Feature, ...] = (
         ("splice-from-connection",),
         "`splice-from-connection`",
         editor=("act-link-edit", "act-link-harness"),
-        no_command=later(
-            10, "A connection with a junction has no command yet (`import-connections`)."
-        ),
+        commands=("import-connections --splice-part",),
     ),
     Feature(
         "lengths-to-the-face",
@@ -876,7 +872,7 @@ WINDOW_ACTIONS: dict[str, tuple[str, tuple[str, ...]]] = {
 
 # Commands that pull requests of 5.2.0 add. While one is not in the parser, the feature that will
 # name it holds a reason; the guard fails when it arrives, so that the reason goes.
-PLANNED_COMMANDS: dict[str, int] = {"import-connections": 10}
+PLANNED_COMMANDS: dict[str, int] = {}
 
 # Settings with a field in the app today, but for the engineering values: the Engineering values
 # window has a field `value-FILE-KEY` for each of `configcheck.NEEDS` and `OPTIONAL_NEEDS`.

@@ -239,6 +239,22 @@ def test_no_visible_disabled_menu_entry_lacks_a_reason(qtbot, tmp_path: Path) ->
         menus.extend(a.menu() for a in menu.actions() if a.menu() is not None)
 
 
+def test_cancel_check_says_why_it_is_off_when_no_check_runs(qtbot, tmp_path: Path) -> None:
+    """The rule check runs in the background, so whether *Cancel the running check* is on depends on
+    when a menu is opened: off (no check running), its tooltip must say why, as every other entry
+    does (it said only its own name, which a slow test runner found, pull request 10 of 5.2.0)."""
+    win = make_window(tmp_path)
+    qtbot.addWidget(win)
+    qtbot.waitUntil(lambda: not win.ctl.drc_busy(), timeout=60_000)
+    win._on_check_state()
+    assert not win.act_cancel_check.isEnabled()
+    assert win.act_cancel_check.toolTip() == strings.WHY_NO_CHECK_RUNNING
+    assert disabled_without_reason(win) == []
+    win._set_cancel_check(True)
+    assert win.act_cancel_check.isEnabled()
+    assert win.act_cancel_check.toolTip() == strings.A_CANCEL_CHECK_TIP
+
+
 def test_every_area_has_a_go_entry_in_every_role_with_quick_mode_off_and_on(qtbot, tmp_path: Path) -> None:  # fmt: skip
     """A role hides tools, never places (the owner's instruction of 2026-11-24): the Go menu of every
     role lists an entry for every area (the Model: Diagram and Devices), Quick mode or not, each
