@@ -17,7 +17,7 @@ ones the command line asks for.
 
 import hashlib
 import re
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Final
 
@@ -407,6 +407,8 @@ def plan_import(
             plan.record = plan.report.record()
         except ValueError:  # a record that cannot be made never stops an import
             plan.record = None
+    if not plan.partial:  # all or nothing: a row with a problem is not skipped, it must be fixed
+        plan.rows = [replace(r, result=strings.IMP_MUST_FIX) if r.result == strings.IMP_SKIPPED else r for r in plan.rows]  # fmt: skip
     if plan.ops and not plan.problem and (plan.partial or plan.bad_count == 0):
         refused = _blocked(project, plan.label, plan.ops)
         if refused:
@@ -490,11 +492,16 @@ def _plan_parts(
     for r in plan.rows:
         row = table[r.row_number - 1]
         name = r.part_id or "(no ID)"
-        result = _will(r.action) if r.ok else strings.IMP_SKIPPED  # fmt: skip
-        view.rows.append(PlanRow(str(r.row_number), name, "pass" if r.ok else "fail", result, r.message))  # fmt: skip
+        if r.left_out:  # a resistor or a screw: not a harness part, never an error
+            view.rows.append(PlanRow(str(r.row_number), name, "warning", strings.IMP_LEFT_OUT, r.message))  # fmt: skip
+        else:
+            result = _will(r.action) if r.ok else strings.IMP_SKIPPED  # fmt: skip
+            view.rows.append(PlanRow(str(r.row_number), name, "pass" if r.ok else "fail", result, r.message))  # fmt: skip
         view.preview.append([str(r.row_number), cell(row, wanted[0]) or cell(row, "part_number"), *(cell(row, k) for k in wanted[1:])])  # fmt: skip
         if r.ok and r.part_id in pending_ids:
             view.pending.append((name, strings.IMP_P_PART_PENDING))
+    if plan.left_out:
+        view.notes.append(plan.left_out_text())
     source_text = source.library_source()
     view.ops = [*plan.ops, *library_ops(project, source=source_text)]
     view.notes.append(strings.IMP_PARTS_SOURCE.format(source_text))

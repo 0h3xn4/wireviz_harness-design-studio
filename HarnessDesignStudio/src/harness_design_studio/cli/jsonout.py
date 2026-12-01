@@ -69,7 +69,7 @@ SHAPES: dict[str, tuple[str, ...]] = {
         "changes",
     ),
     "library": ("ok", "name", "version", "source", "date", "changed"),
-    "import-parts": ("ok", "dry_run", "changed", "ready", "problems", "rows", "library", "import"),
+    "import-parts": ("ok", "dry_run", "changed", "ready", "problems", "left_out", "rows", "library", "import"),
     "import-lengths": ("ok", "dry_run", "changed", "ready", "problems", "hint", "rows", "import"),
     "import-build-data": ("ok", "dry_run", "changed", "kind", "counts", "rows", "import"),
     "import-interfaces": ("ok", "dry_run", "changed", "counts", "rows", "import"),

@@ -186,9 +186,10 @@ def test_parts_with_unknown_words_are_listed_with_the_exact_reason_and_block_the
     assert rows["2"]["state"] == "pass"
     assert rows["3"]["reason"] == "Approval status 'Maybe' is not in your approved, pending or rejected lists; say what it means"  # fmt: skip
     assert "cannot be used as a part ID" in rows["4"]["reason"]
-    assert rows["5"]["reason"].startswith("Category 'gizmo' is not one of connector")
+    assert rows["5"]["reason"] == "Left out: 'gizmo' is not a harness category"  # 5.3.0: no error
+    assert rows["5"]["state"] == "warning"
     assert check.rows_model.state_at(2, 2) == "fail"
-    assert "1 of 4 rows can be imported; 3 have problems" in check.summary.text()
+    assert "1 of 4 rows can be imported; 2 have problems" in check.summary.text()
     assert (
         strings.IMP_CHECK_BLOCKS in check.summary.text()
     )  # parts: one error stops all, as on the CLI
