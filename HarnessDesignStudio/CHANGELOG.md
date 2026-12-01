@@ -27,6 +27,8 @@ Versions follow semantic versioning. Every project file records the tool version
 
 ### Fixed
 
+- ***Design > Cancel the running check* says why it is off** (found by the Windows test run of 5.2.0, pull request 10). When no rule check runs, the entry is off, and its tooltip now says *No check is running. Design > Check (F5) starts one.*; it said only its own name, against the rule of 5.1.1 that every entry that is off says why (F10). While a check runs, the tooltip says what the entry does.
+
 - **A name pattern that Generate will not use is refused when it is set** (5.2.0, pull request 2; design section 4.4 and *Found on the way* 2). Before, `settings --set 'naming.harness="H"'` said `1 value(s) set.`, and Generate then used the default with a warning. Now `settings --set`, `api.set_config` and the planner refuse such a pattern with the reason (*'H' gives the same ID for two numbers; put {n} in it, for example W{n:03d}*) and change nothing. A pattern that is already in a file gets the warning `naming_pattern` from `validate`; Generate goes on as before (the default and a warning), and `check` keeps its exit code.
 - **A new config file that `settings --set` makes takes the flag of its kind** (*Found on the way* 8). A file of engineering values (`derating`, `emc`, `generation`, `segregation`) starts as a placeholder, as the Engineering values window makes it; a file of the project's own choices (`naming`, `model`, `segmentation`, `titleblock`, `harness_plan`) starts as reviewed, as Settings > Project makes it. A value set in a file that exists never changes its flag.
 
