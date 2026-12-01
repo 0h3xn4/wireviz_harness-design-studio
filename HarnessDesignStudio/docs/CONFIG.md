@@ -1,6 +1,6 @@
 # Configuration reference
 
-Rules live in `config/*.json` inside the project, not in code. There are seven files, and an eighth, `model.json`, that is optional (see [`model.json`](#modeljson)). Every file except `naming.json` has `"placeholder": true` until an engineer has reviewed it; set it to `false` afterwards. (`naming.json` ships with `"placeholder": false`, because name patterns are a style choice, not an engineering value.) Values shown as `null` are placeholders: results say so and the affected checks say *not checked*. Which standard to take values from is for you to decide; the tool ships none. `harness-design-studio config DIR` lists what is missing and checks what is set (ranges, table order); see IMPORTS.md. Generation runs the same check: a value that is set but invalid is reported as an error in the generation result and treated as unset (the gauge stays *pending*); the tool never uses it.
+Rules live in `config/*.json` inside the project, not in code. There are seven files, and two more that are optional: `model.json` (see [`model.json`](#modeljson)) and `harness_plan.json` (see [the settings of the harness plans](#the-settings-of-the-harness-plans)). Every file except `naming.json` has `"placeholder": true` until an engineer has reviewed it; set it to `false` afterwards. (`naming.json` ships with `"placeholder": false`, because name patterns are a style choice, not an engineering value.) Values shown as `null` are placeholders: results say so and the affected checks say *not checked*. Which standard to take values from is for you to decide; the tool ships none. `harness-design-studio config DIR` lists what is missing and checks what is set (ranges, table order); see IMPORTS.md. Generation runs the same check: a value that is set but invalid is reported as an error in the generation result and treated as unset (the gauge stays *pending*); the tool never uses it.
 
 ## Contents
 
@@ -15,6 +15,7 @@ Rules live in `config/*.json` inside the project, not in code. There are seven f
 - [`naming.json`](#namingjson), with [`signal_counterparts`](#the-words-for-the-two-ends-of-a-line-since-190), [`pair_suffixes`](#the-endings-of-a-signal-pair-since-420), [`release_distinct_roles`](#different-people-in-a-release-since-190), [`release_requires_asbuilt`](#release-needs-as-built-records-optional), [`review_checklist`](#the-review-checklist-since-430), [`far_device_names`](#signal-names-name-the-far-device-since-440) and [`signal_map`](#the-teams-signal-names-since-440)
 - [`titleblock.json`](#titleblockjson)
 - [`model.json`](#modeljson)
+- [The settings of the harness plans (`harness_plan.json`)](#the-settings-of-the-harness-plans)
 - [Optional values from the supplied standards (D-131)](#optional-values-from-the-supplied-standards-d-131)
 
 ## The shape of a file
@@ -331,3 +332,15 @@ None of these is set by default. `harness-design-studio config DIR --apply-profi
 `rated_voltage_v`, `dielectric_withstand_v`, `max_temp_c`, `mating_cycles` (connectors and wires as stated above), and for the rule `shield-parts` `conductive_finish` (connector parts) and `shield_insulated` (wire parts), each 1 for yes. A part without the rating the rule needs is listed under *not checked*. The part fields `manufacturer` and `specification` are used by the rules `connector-manufacturer` and `wire-specification`.
 
 Next: [`PLACEHOLDERS.md`](PLACEHOLDERS.md), [fill in engineering values](user-manual/fill-in-engineering-values.md).
+
+## The settings of the harness plans
+
+The file `harness_plan.json` is optional, and absent from a new project (format 3, since 3.0.0). It holds three settings of the harness plans (`export --harness-plan`):
+
+| Key | Default | Meaning |
+| --- | --- | --- |
+| `colour_rule` | `wire` | where the colour of a wire in the plan comes from: `wire` (the colour of the wire) or `pin_code` (a colour code by pin, from `colour_codes`) |
+| `colour_codes` | none | the colour codes by pin, which the rule `pin_code` uses: each code has a name, the connector parts that it applies to (a part in one code only) and a colour for each pin (at most 500 pins) |
+| `notes` | none | lines of text for the sheet *Notes* of each plan |
+
+Set them with `harness-design-studio settings DIR --set harness_plan.KEY=VALUE`, or in the app on **Settings > All settings**. `check` reports a key or a value that it does not know. The file format is in [`FILE_FORMAT.md`](FILE_FORMAT.md#format-3-versions-and-the-fields-of-the-harness-plan-300).

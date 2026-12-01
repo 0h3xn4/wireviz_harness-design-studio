@@ -154,6 +154,12 @@ jobs:
             cp "$RUNNER_TEMP/offline-audit/offline-audit.json" "dist/offline-audit-${version}.json"
             cat "dist/offline-audit-${version}.md" >> "$GITHUB_STEP_SUMMARY"
           fi
+      - name: The documentation as PDF documents (D-273; they go into the release bundle, folder docs/)
+        run: |
+          if [ ! -f tools/build_pdfs.py ]; then echo "this tag has no PDF documentation"; exit 0; fi
+          python -m playwright install --with-deps chromium
+          python -m tools.build_pdfs --out dist/docs-pdf
+          ls -l dist/docs-pdf
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4.6.2
         with:
           name: packages-linux
@@ -162,6 +168,7 @@ jobs:
             HarnessDesignStudio/dist/*.deb
             HarnessDesignStudio/dist/*.tar.gz
             HarnessDesignStudio/dist/offline-audit-*
+            HarnessDesignStudio/dist/docs-pdf/*.pdf
 
   windows:
     if: ${{ !inputs.notes_only }}

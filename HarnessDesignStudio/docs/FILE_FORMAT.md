@@ -1,4 +1,6 @@
-# Project file format (schema version 1)
+# Project file format (format 5)
+
+This tool writes format 5 (`schema_version` 5 in `project.json`). Some section titles below keep the format number of the version that added the section; [Versions and migration](#versions-and-migration) gives the history.
 
 A project is a folder of small, canonical JSON files: UTF-8, 2-space indent, sorted keys, `\n` line endings, trailing newline. The same model always produces the same bytes, so Git diffs show only real changes.
 

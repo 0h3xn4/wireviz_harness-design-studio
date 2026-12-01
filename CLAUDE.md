@@ -90,6 +90,7 @@ the root `.gitignore` included.
      `git push --follow-tags` are not the way to publish here.
   4. Check: `git ls-remote --tags origin` shows `vX.Y.Z`, and the release page has its seven files
      (D-232). Then write the publication record as the last one did (`git log --oneline --grep
-     "Publication record"`).
+     "Publication record"`); it also replaces the PDF documents in `HarnessDesignStudio/docs/pdf/`
+     with the folder `docs/` of the release bundle (D-275).
 - **Progress.** Keep notes of a run in `HarnessDesignStudio/PROGRESS.md`. It is in
   `HarnessDesignStudio/.gitignore` and is never committed.

@@ -16,6 +16,7 @@ This page lists the documents of the tool, grouped by what you want to do. The i
 
 | Document | For | What it gives you |
 | --- | --- | --- |
+| [`pdf/`](pdf/README.md) | everyone | The documentation of the latest release as 22 PDF documents (start with the Documentation Index; the ICD is `HDS-ICD`) |
 | [`INSTALL.md`](INSTALL.md) | everyone | Install on Ubuntu (`.deb`, `.tar.gz`) or Windows (setup program, portable `.zip`), check the checksum and that it works, uninstall, build from source |
 | [`VERIFY_OFFLINE.md`](VERIFY_OFFLINE.md) | everyone, IT departments | Verify it yourself in 30 minutes: run a downloaded package without network and under `strace` or Windows' audit, list its network code, look for your design data outside the project, switch Python plug-ins off; what is and is not claimed |
 | [`GETTING_STARTED.md`](GETTING_STARTED.md) | newcomers | A guided tour with real output: example project, generate, read problems, export, fill in values, release |
@@ -48,7 +49,7 @@ This page lists the documents of the tool, grouped by what you want to do. The i
 | [`FILE_FORMAT.md`](FILE_FORMAT.md) | The project folder format |
 | [`../CHANGELOG.md`](../CHANGELOG.md) | What changed, release by release |
 | [`STATUS.md`](STATUS.md) | The status of the tool and its release history (latest published release, tags, commits), moved from the README |
-| [`releases/`](releases/5.1.2.md) | The highlights of each release from 1.1.0 to 5.1.2, as the GitHub release page shows them (one file per version) |
+| [`releases/`](releases/5.2.0.md) | The highlights of each release from 1.1.0 to 5.2.0, as the GitHub release page shows them (one file per version) |
 
 ## Examples and templates
 

@@ -414,7 +414,7 @@ def generate(
     Takes the project lock. Raises `ReadOnlyProjectError` for a project saved by a newer version.
     With `run_record=True` and a saved result, `run_record.json` (time, operator, tool version,
     model hash) is written into the `outputs` folder of the project, outside every hash; `operator`
-    names who ran it (else `HARNESS_AUTHOR`, the Git name, `unknown`)."""
+    names who ran it (else `HARNESS_AUTHOR`, else `unknown`; no name is looked up)."""
     from harness_design_studio.core.generate.engine import generate_project
     from harness_design_studio.core.verify import verify_project
 
