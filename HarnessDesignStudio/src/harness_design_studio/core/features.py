@@ -310,7 +310,7 @@ FEATURES: tuple[Feature, ...] = (
         ("import-data.md",),
         ("imports-from-files",),
         "`imports-from-files`",
-        editor=("act-import", "act-import-parts", "act-import-lengths"),
+        editor=("act-import", "act-import-parts", "act-import-lengths", "act-import-build-data"),
         commands=(
             "import-parts",
             "import-lengths",
@@ -318,7 +318,6 @@ FEATURES: tuple[Feature, ...] = (
             "import-interfaces",
             "imports",
         ),
-        no_editor=later(8, "Build data has no entry in the import wizard yet."),
     ),
     Feature(
         "kicad",
@@ -523,10 +522,10 @@ FEATURES: tuple[Feature, ...] = (
         ("enter-the-build-data.md",),
         ("build-data-and-as-built",),
         "`build-data-and-as-built`",
-        editor=("string:HV_EDIT_TAB", "string:HV_ACCESSORIES_TAB"),
-        app="The tabs *Edit wire* and *Accessories* of a harness in the Drawings area.",
+        editor=("string:HV_EDIT_TAB", "string:HV_ACCESSORIES_TAB", "act-import-build-data"),
+        app="The tabs *Edit wire* and *Accessories* of a harness in the Drawings area; "
+        "*File > Import > Import build data…* for a table.",
         commands=("import-build-data",),
-        no_editor=later(8, "The import of a table of build data has no entry in the app yet."),
     ),
     Feature(
         "shields",
@@ -772,10 +771,10 @@ FEATURES: tuple[Feature, ...] = (
         (),
         "every example",
         commands=("schema", "templates", "new --annotate-config", "settings --annotate"),
+        editor=("act-import-templates",),
         no_editor=(
             "No entry for `schema` and `--annotate-config`: they are for people who edit the "
-            "project files in a text editor. "
-            + later(8, "The import templates have no entry yet (*Save the import templates…*).")
+            "project files in a text editor."
         ),
     ),
 )

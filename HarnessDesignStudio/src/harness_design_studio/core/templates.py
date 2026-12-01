@@ -310,6 +310,36 @@ def copy_import_templates(dest: Path) -> list[Path]:
     return sorted(p for p in dest.rglob("*") if p.is_file())
 
 
+IMPORT_TEMPLATES_FOLDER = "import-templates"
+
+
+def save_import_templates(parent: Path) -> Path:
+    """*Save the import templates…* of the editor (5.2.0, design part E, owner answer G11): the
+    templates go into a new folder `import-templates` inside `parent`, or `import-templates-2`,
+    `-3` … when that name is taken, since a person picks a folder that exists. The copy is made in
+    a temporary folder beside it and renamed, so a failure leaves nothing half written. Returns the
+    new folder; raises `TemplateError` (no templates) or `OSError` (no room, no right to write)."""
+    import tempfile
+
+    parent = Path(parent)
+    if not parent.is_dir():
+        raise TemplateError(f"{parent} is not a folder.")
+    n = 1
+    while True:
+        name = IMPORT_TEMPLATES_FOLDER if n == 1 else f"{IMPORT_TEMPLATES_FOLDER}-{n}"
+        dest = parent / name
+        if not dest.exists() and not dest.is_symlink():
+            break
+        n += 1
+    work = Path(tempfile.mkdtemp(prefix=".import-templates-", dir=parent))
+    try:
+        copy_import_templates(work / "t")
+        (work / "t").rename(dest)
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+    return dest
+
+
 EXAMPLE_COLOUR_CODE = "pigtail-colour-code-EXAMPLE.csv"
 EXAMPLE_CODE_NAME = "example"
 

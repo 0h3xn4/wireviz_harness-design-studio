@@ -953,6 +953,26 @@ IMP_KIND_INTERFACES = "Interfaces"
 IMP_KIND_INTERFACES_TIP = "A table (CSV or XLSX) with one interface per row: ID, type, the two devices and the redundancy."
 IMP_KIND_PARTS = "Approved parts"
 IMP_KIND_PARTS_TIP = "A parts list (CSV or XLSX) with an approval status per part. You say what the status values mean; nothing is guessed."
+A_IMPORT_TEMPLATES = "Save the import templates…"
+A_IMPORT_TEMPLATES_TIP = (
+    "Write a template of every import (interfaces, parts, lengths, build data …) with a README "
+    "into a new folder import-templates inside a folder you choose. No project changes."
+)
+IMPORT_TEMPLATES_TITLE = "Folder for the import templates"
+IMPORT_TEMPLATES_SAVED = "The import templates are in {0}. Start with {1}."
+IMPORT_TEMPLATES_FAILED = "The import templates could not be saved: {0}"
+IMPORT_TEMPLATES_OPEN = "Open the folder"
+IMP_KIND_BUILD_DATA = "Build data"
+IMP_KIND_BUILD_DATA_TIP = (
+    "Strip lengths, pin contacts, accessories, crimp tools, cable ends or shield ends of a "
+    "technician (CSV or XLSX). The headings tell the kind of table."
+)
+IMP_BUILD_DATA_KIND = "This is a table of {}."
+IMP_BUILD_DATA_NOTE = (
+    "The columns are read by their headings. The unit is for the strip and accessory lengths, "
+    "which are stored in millimetres. A row with a problem stops the whole import."
+)
+IMP_NEXT_BUILD_DATA = "Generate keeps the build data; the build sheets show it."
 IMP_KIND_LENGTHS = "Segment lengths"
 IMP_KIND_LENGTHS_TIP = "Lengths from the mechanical design (CSV or XLSX). The columns are read by position: harness, segment, length."
 IMP_KIND_VALUES = "Engineering values: ampacity table"

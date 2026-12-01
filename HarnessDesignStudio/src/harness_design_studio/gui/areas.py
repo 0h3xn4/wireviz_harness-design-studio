@@ -85,6 +85,7 @@ GO_ACTIONS: Final[dict[str, tuple[str, ...]]] = {
 SYSTEMS_HIDDEN_ACTIONS: Final[tuple[str, ...]] = (
     # File > Import: the lists of wires, lengths and values, and the interface-first import
     "act-import", "act-import-lengths", "act-import-values", "act-import-netlist",
+    "act-import-build-data",
     # Edit: the diagram tools, the harness and wire tools, the interface-first way
     "act-select-all", "act-duplicate", "act-redundant", "act-new-interface",
     "act-add-zone", "act-new-harness", "act-bulk-wires", "act-wire-colours",
