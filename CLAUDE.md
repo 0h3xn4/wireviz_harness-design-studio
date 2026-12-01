@@ -9,13 +9,23 @@ the root `.gitignore` included.
 ## Backlog and release procedure
 
 - **The backlog** is the items under `## Next release` in `HarnessDesignStudio/BACKLOG.md`.
+- **GitHub.** The built-in GitHub MCP tools are retired, and the owner does not want the `gh`
+  CLI. Reach GitHub with `curl` on the REST API (`https://api.github.com/repos/0h3xn4/wireviz_harness-design-studio/...`);
+  the session's proxy adds the credentials, and a request with a body needs
+  `-H "Content-Type: application/json"`. The calls:
+  - open a pull request: `POST pulls` with `{"title", "head", "base", "body"}`;
+  - read CI: `GET commits/<full sha>/check-runs?per_page=100`;
+  - squash-merge: `PUT pulls/<n>/merge` with `{"merge_method": "squash", "sha": "<full head sha>"}`;
+  - mark a draft ready: `POST pulls/<n>/ccr/ready_for_review`;
+  - start the tag workflow: `POST actions/workflows/harness-tag.yml/dispatches` with
+    `{"ref": "<default branch>", "inputs": {"version": "X.Y.Z", "commit": "<full sha>"}}`;
+  - read a release: `GET releases/tags/vX.Y.Z`.
 - **The default branch.** Find it with `git symbolic-ref refs/remotes/origin/HEAD` (today it is
   `master`). Never assume it is called `main`. All work lands on the default branch.
 - **How work lands on it.** A ruleset on the default branch requires a pull request (no approval
   needed) and refuses force-pushes. So for each item: make a short branch from the default branch,
-  commit, `git push -u origin <branch>`, open a pull request with the GitHub tools (never the `gh`
-  CLI), wait until all its check runs are complete and green, then squash-merge it with the GitHub
-  tools. A failing check is fixed on the branch, never skipped or disabled.
+  commit, `git push -u origin <branch>`, open a pull request with `curl` (above; never the `gh`
+  CLI), wait until all its check runs are complete and green, then squash-merge it with `curl`. A failing check is fixed on the branch, never skipped or disabled.
   - If the session names one branch to push to (a scheduled run does), use that branch for every
     pull request: after its squash-merge, start it again from the default branch under the same
     name.
@@ -33,6 +43,9 @@ the root `.gitignore` included.
 - **First, finish what an earlier run left.** At the start, look for an open pull request of an
   earlier backlog run and for items in `## Done` that are not in a release yet (newer than the last
   tag). Finish those before new items.
+- **Items marked In progress** (`**In progress**` at the start of the item) are worked by an
+  interactive session. A backlog run skips them and leaves them where they are; when no other item
+  is under `## Next release`, the backlog has no work for the run.
 - **Unclear or blocked items** move to `## Needs human` with a short reason. Skip them and go on.
 - **Not for a backlog run:** a change of the project format (format 2 is frozen, D-230; format 3
   is planned for 3.0.0) and anything a design page in `docs/ait/` already plans for a release.
@@ -69,7 +82,7 @@ the root `.gitignore` included.
      vX.Y.Z` must pass. Merge it when CI is green.
   2. Wait until every check run of the merge commit on the default branch is complete and green
      (with the slow tests this takes about an hour).
-  3. **Publish** by starting the tag workflow `harness-tag.yml` with the GitHub tools
+  3. **Publish** by starting the tag workflow `harness-tag.yml` with `curl` (above)
      (workflow_dispatch on the default branch, inputs `version` = `X.Y.Z` and `commit` = the full
      SHA of that merge commit). It checks the commit and CI again, makes the annotated tag `vX.Y.Z`
      and starts `release.yml`, which builds, signs and publishes the release page (decision D-227).
