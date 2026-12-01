@@ -64,7 +64,7 @@ Every command that has a result in data form takes `--json`. The usual text line
 | `merge-fix` | `ok`, `result`, `conflicts`, `problem`, `generate`, `check`, `dry_run`, `renamed`, `versions` |
 | `config` | `ok`, `set_count`, `total`, `values`, `problems`, `placeholder_files`, `waiting_for_decision`, `counterpart_pairs`, `release_distinct_roles`, `comment_warnings`, `changes` |
 | `library` | `ok`, `name`, `version`, `source`, `date`, `changed` |
-| `import-parts` | `ok`, `dry_run`, `changed`, `ready`, `problems`, `rows`, `library`, `import` |
+| `import-parts` | `ok`, `dry_run`, `changed`, `ready`, `problems`, `left_out`, `rows`, `library`, `import` |
 | `import-lengths` | `ok`, `dry_run`, `changed`, `ready`, `problems`, `hint`, `rows`, `import` |
 | `import-build-data` | `ok`, `dry_run`, `changed`, `kind`, `counts`, `rows`, `import` |
 | `import-interfaces`, `import-asbuilt` | `ok`, `dry_run`, `changed`, `counts`, `rows`, `import` |
@@ -607,7 +607,7 @@ harness-design-studio library my-design --library-version 4 --library-source "ES
 
 ### harness-design-studio import-parts
 
-Import parts with their approval status. Say what the approval values in your list mean; unknown values are rejected, never guessed. A column headed with the name of a rating (contact_current_a, rated_voltage_v, dielectric_withstand_v, max_temp_c, mating_cycles, shield_insulated, conductive_finish) is read into the ratings of the part. Masses are read in grams unless --mass-unit says another unit. A column Depth (mm) (or Depth, Connector depth) gives a connector or backshell part its depth in millimetres, which is taken off the wires at a cable connector measured to its face. The import says which columns it read and which it left out, and records the file (name, SHA-256, rows, columns, conversions) in imports/records.json; see `harness-design-studio imports`.
+Import parts with their approval status. Say what the approval values in your list mean; unknown values are rejected, never guessed. A column headed with the name of a rating (contact_current_a, rated_voltage_v, dielectric_withstand_v, max_temp_c, mating_cycles, shield_insulated, conductive_finish) is read into the ratings of the part. Masses are read in grams unless --mass-unit says another unit. A column Depth (mm) (or Depth, Connector depth) gives a connector or backshell part its depth in millimetres, which is taken off the wires at a cable connector measured to its face. A row whose category is not a harness category (a resistor, a screw, a circuit board in an InvenTree export) is left out and listed, not counted as an error; a category path such as Connectors/Contacts is read by its deepest step (contact). One row with an error stops the import and nothing is changed, unless --skip-bad-rows imports the good rows and lists the others. The import says which columns it read and which it left out, and records the file (name, SHA-256, rows, columns, conversions) in imports/records.json; see `harness-design-studio imports`.
 
 `harness-design-studio import-parts project file [options]`
 
@@ -621,6 +621,7 @@ Import parts with their approval status. Say what the approval values in your li
 | `--category CATEGORY` | category for rows that have none (connector, contact, backshell, wire, sleeving, label) |
 | `--mass-unit MASS_UNIT` | unit of the mass columns (mass per metre: this unit per metre); default g, the unit the columns have always been read in (one of g, kg, lb, oz) |
 | `--dry-run` | show the preview only |
+| `--skip-bad-rows` | import the good rows and list the others |
 | `--library-name LIBRARY_NAME` | name of the parts library |
 | `--library-version LIBRARY_VERSION` | version of the parts data |
 | `--library-source LIBRARY_SOURCE` | where the data comes from (default for import-parts: the file name and its SHA-256) |
