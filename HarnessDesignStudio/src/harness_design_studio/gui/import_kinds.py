@@ -500,8 +500,10 @@ def _plan_parts(
         view.preview.append([str(r.row_number), cell(row, wanted[0]) or cell(row, "part_number"), *(cell(row, k) for k in wanted[1:])])  # fmt: skip
         if r.ok and r.part_id in pending_ids:
             view.pending.append((name, strings.IMP_P_PART_PENDING))
-    if plan.left_out:
-        view.notes.append(plan.left_out_text())
+    heading = table[0][mapping["approval"]] if "approval" in mapping else ""
+    for line in (plan.approval_text(heading), plan.no_approval_text(), plan.left_out_text()):
+        if line:
+            view.notes.append(line)
     source_text = source.library_source()
     view.ops = [*plan.ops, *library_ops(project, source=source_text)]
     view.notes.append(strings.IMP_PARTS_SOURCE.format(source_text))
