@@ -111,7 +111,8 @@ def test_each_role_lists_what_it_works_with(table) -> None:
     )  # (the submenu "Connect with an interface type" goes whole)
     named = {n for n in areas.AIT_HIDDEN_ACTIONS if not n.startswith("menu:")}
     assert gone == named | {n for n in gone if n.startswith("menu-connect-")}, gone ^ named
-    assert len(areas.SYSTEMS_HIDDEN_ACTIONS) == 40 and len(areas.AIT_HIDDEN_ACTIONS) == 28
+    # 41 since 5.2.0: the build data in the import wizard is a list import too (pull request 8)
+    assert len(areas.SYSTEMS_HIDDEN_ACTIONS) == 41 and len(areas.AIT_HIDDEN_ACTIONS) == 28
 
 
 def test_what_a_role_leaves_out_is_still_in_the_command_palette(table) -> None:

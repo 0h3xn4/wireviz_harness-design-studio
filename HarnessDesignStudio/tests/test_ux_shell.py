@@ -913,16 +913,26 @@ def test_cancelling_the_new_project_dialog_changes_nothing(qtbot, tmp_path) -> N
 
 def test_import_submenu_opens_the_wizard_for_each_kind(flat) -> None:
     texts = [a.text() for a in flat.menu_import.actions()]
-    assert texts[0] == strings.A_IMPORT and len(texts) == 7  # the as-built sheet too (5.1.0)
-    assert texts[-1] == strings.A_IMPORT_ASBUILT
+    # seven kinds of the wizard (the build data since 5.2.0), the as-built sheet (5.1.0), a line,
+    # and Save the import templates (5.2.0, pull request 8)
+    assert texts[0] == strings.A_IMPORT and len(texts) == 10
+    assert texts[7] == strings.A_IMPORT_ASBUILT and texts[8] == ""
+    assert texts[-1] == strings.A_IMPORT_TEMPLATES
     assert any("KiCad netlist" in t for t in texts)
     assert any("device pinout" in t for t in texts)
     seen: list[QDialog] = []
     flat.run_dialog = capture(seen)
-    for kind in ("parts", "lengths", "values", "pinout", "netlist"):
+    for kind in ("parts", "lengths", "values", "build-data", "pinout", "netlist"):
         flat.import_actions[kind].trigger()
     wizards = [d for d in seen if isinstance(d, ImportWizard)]
-    assert [w.kind for w in wizards] == ["parts", "lengths", "values", "pinout", "netlist"]
+    assert [w.kind for w in wizards] == [
+        "parts",
+        "lengths",
+        "values",
+        "build-data",
+        "pinout",
+        "netlist",
+    ]
     assert unnamed(wizards[0]) == []
 
 
