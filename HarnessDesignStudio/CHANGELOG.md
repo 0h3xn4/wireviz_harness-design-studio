@@ -4,6 +4,8 @@ Versions follow semantic versioning. Every project file records the tool version
 
 ## Unreleased
 
+- **`export` says when the harness plans are out of date** (5.3.0, fast and easy). When the design changed after the last `generate`, `export` still writes the files of that generate, but now with a warning, `plans_out_of_date`, in its text and in the `issues` of its `--json` document; before, it exited 0 with no word, and a person could hand over a build workbook that does not match the design. The new `export --generate` generates first when the plans are out of date. In the app, the Export window shows the same warning with a **Generate first** button.
+
 ## 5.2.0 (2026-12-01; not a statement of compliance)
 
 Version 5.2.0 is a **minor release** of 5.1.2: **every feature reachable**, the answer to the owner's instruction of 2026-11-24 *"Make sure that no feature is hidden and that the users can actually use them."* (decision D-271, design `docs/ait/DESIGN_5.2_EVERY_FEATURE_REACHABLE.md`), and **the documentation as PDF documents** with an Interface Control Document of the tool (D-273). Every setting can be changed in the app and with `settings --set`; the standard profiles, the waivers, the interface and connection imports, the build data and the importers of plug-ins have their place in the app and on the command line; every area can be reached from every role; and a registry of features makes the tests fail when a command, a menu entry or a setting is missing from it. **There is no format change:** 5.2.0 writes format 5 as 5.1.2 does, and a project keeps every file it wrote apart from the version stamp. The release decision is D-274.

@@ -132,6 +132,13 @@ def build_parser() -> argparse.ArgumentParser:
             open_data.add_run_record_options(p)
         if name == "export":
             p.add_argument(
+                "--generate",
+                action="store_true",
+                help="generate first when the design changed after the last generate, then "
+                "export (without it, an export from out-of-date plans warns and writes the "
+                "files of the last generated plans)",
+            )
+            p.add_argument(
                 "--drawings",
                 action="store_true",
                 help="also write the PDF and SVG drawings of the harnesses (off by default: "
@@ -333,6 +340,8 @@ def _export(
     rep: Report | None = None,
     args: argparse.Namespace | None = None,
 ) -> int:
+    from harness_design_studio.core.generation_status import generation_status
+    from harness_design_studio.core.issues import Issue
     from harness_design_studio.core.outputs.build import (
         DEFAULT_FOLDER,
         build_outputs,
@@ -344,6 +353,14 @@ def _export(
 
     rep = rep or Report()
     project = load_project(path).project
+    if args is not None and getattr(args, "generate", False) and generation_status(project) != "current":  # fmt: skip
+        quiet = Report(True) if rep.as_json else rep  # its own --json document is not this one
+        code = _generate(path, quiet)
+        if code != 0:
+            if rep.as_json:
+                rep.put(**records.export_refused("generate_failed").to_dict())
+            return code
+        project = load_project(path).project
     if not project.harnesses and not project.links:  # connections alone are enough (W2)
         print(
             "error: there are no harnesses to export; run `harness-design-studio generate` first.",
@@ -354,6 +371,16 @@ def _export(
         return 1
     result = build_outputs(project, drawings=drawings, harness_plan=harness_plan)
     report = verify_outputs(project, result.files)
+    if generation_status(project) == "stale":  # 5.3.0: never hand over old plans without a word
+        report.issues.append(
+            Issue(
+                "warning",
+                "plans_out_of_date",
+                "The design changed after the last generate, so these files show the harness "
+                "plans of that generate, not the design as it is now. Run generate first, or "
+                "export --generate.",
+            )
+        )
     for issue in report.issues:
         rep.say(f"{issue.severity}: [{issue.code}] {issue.message}")
     if not report.ok:

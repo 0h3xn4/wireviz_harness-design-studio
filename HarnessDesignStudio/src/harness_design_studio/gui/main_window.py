@@ -5563,6 +5563,7 @@ class MainWindow(QMainWindow):
             worker_factory=self.export_worker_factory,
             ask_folder=self.ask_folder,
             opener=self.open_url,
+            generate_first=lambda: QTimer.singleShot(0, self.generate_flow),
         )
         dlg.exported.connect(self._after_export)
         dlg.failed.connect(self._export_failed)
