@@ -219,3 +219,13 @@ The minor release `5.1.0` (D-269; a template for each feature; no format change;
 The note on version 5.0.0, moved word for word from the fourth item of the same section (the one that starts with *Not built*) for the same reason; the sentence there that names the notes moved out of it now names 5.0.0 too, and the first item still names it in the list of releases.
 
 **Version `5.0.0` is published** (D-266, the design D-264; 2026-11-24; no release candidate; tag `v5.0.0` on `4c9cea5`, made by the tag workflow, run 45367163869; the latest full release until 5.1.0): a major release with format 5 (milestone E5, `docs/ait/DESIGN_5.0_FORMAT_5.md`; #353, #357, #359 to #364): `SCHEMA_VERSION` 5, the step from 4 to 5 writes only the number; lengths to the mating face (`length_to`, `depth_mm`, `model.length_reference`), a current per pin (`current_a`), a splice in a harness made from a connection, where a shield end lands (`at_a`, `at_b`) and the checked state of a device (`checked`, `device-checked`), every key sparse; `export-data` writes 37 files; format 5 is frozen since the tag `v5.0.0`.
+
+## From the Status section of CLAUDE.md, moved with the publication record of 5.2.0 (2026-12-01)
+
+The note on the publication of the patch release 5.1.2, moved word for word from the first item of the Status section when the publication record of 5.2.0 was written, as the note on 5.1.0 was moved with the record of 5.1.2, so that `CLAUDE.md` stays under its size limit:
+
+The patch release `5.1.2` (D-272; all of 5.1.1 and the fix of the source step of the release build; no format change; no release candidate) was published on 2026-11-30 (annotated tag `v5.1.2` on `49951d8`, the merge of #387; made by the tag workflow, run 46402946826, its twenty-third use; release workflow run 46403013984): the latest full release.
+
+The note on version 5.1.0, moved word for word from the fourth item of the same section (the one that starts with *Not built*) for the same reason; the sentence there that names the notes moved out of it now names 5.1.0 too:
+
+**Version `5.1.0` is published** (D-269, the design D-268; 2026-11-24, the latest full release until 5.1.2; no release candidate; tag `v5.1.0` on `02274a8`, made by the tag workflow, run 45508740437): a minor release with a template for each feature (`docs/ait/DESIGN_5.1_FEATURE_TEMPLATES.md`): the examples in two groups, *Start* (the five, unchanged) and *Feature examples* (fourteen, built by `tools/feature_examples.py`; `TemplateInfo.group`), `create_project` copies `extensions/`, `device-libraries.json` and its library folders, the manual page *Examples*, `tests/test_e2e_510.py`, the fix of the note `isolated` for drawn harnesses; no format change, format 5 stays frozen.
