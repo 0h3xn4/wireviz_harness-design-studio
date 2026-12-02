@@ -106,3 +106,10 @@ Placeholder configuration in use: derating, emc, generation, segmentation, segre
   Auto-filled choices are marked until a person confirms them, so nobody assumes they were reviewed.
 - **IF-022 uses connectors the tool chose for you** (`unconfirmed.IF-022`)  
   Auto-filled choices are marked until a person confirms them, so nobody assumes they were reviewed.
+
+To run the checks that did not run, set these values (no value is suggested):
+- unchecked-config.emc: harness-design-studio settings DIR --set emc.conflicting_class_pairs=VALUE
+- unchecked-config.grounding: harness-design-studio settings DIR --set generation.shield_end_a=VALUE --set generation.shield_end_b=VALUE (shield_end_a: one of backshell_360, pigtail, floating; shield_end_b: one of backshell_360, pigtail, floating)
+- unchecked-config.separation: harness-design-studio settings DIR --set segregation.category_pairs_to_separate=VALUE
+- unchecked-config.spare-pins: harness-design-studio settings DIR --set derating.spare_pin_fraction=VALUE
+Or fill the empty values from a standard profile you were given: harness-design-studio config DIR --apply-profile NAME.
