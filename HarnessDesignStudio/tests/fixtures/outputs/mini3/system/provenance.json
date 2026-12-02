@@ -20,7 +20,7 @@
   "unverified_parts": 28,
   "version": "0"
  },
- "model_hash": "25ac928e30b8bd7cfb184ee81a94c02b9221bdcaed6d6f559b1cd8523bec997f",
+ "model_hash": "353ccfcf11e5389c6ec296fa38330b3f413a7add5814003164797e1528a2815b",
  "project": "mini3 (example data)",
  "settings": {
   "derating": {
@@ -53,5 +53,5 @@
   }
  },
  "tool": "harness-design-studio",
- "tool_version": "5.2.0"
+ "tool_version": "5.3.0"
 }

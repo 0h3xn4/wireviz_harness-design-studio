@@ -1,5 +1,5 @@
-<!-- harness-design-studio 5.2.0 model 25ac928e30b8 -->
-> harness-design-studio 5.2.0. Provided as is, without warranty. Verify before use.
+<!-- harness-design-studio 5.3.0 model 353ccfcf11e5 -->
+> harness-design-studio 5.3.0. Provided as is, without warranty. Verify before use.
 
 # Version report: mini3 (example data)
 
