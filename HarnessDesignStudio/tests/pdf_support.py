@@ -19,7 +19,6 @@ from pathlib import Path
 
 _OBJ = re.compile(rb"(\d+) 0 obj\n(.*?)\nendobj\n", re.S)
 _STREAM = re.compile(rb"^(<<.*?>>)\nstream\n(.*)\nendstream$", re.S)
-_REF = re.compile(rb"/(\w+) (\d+) 0 R")
 
 
 @dataclass
