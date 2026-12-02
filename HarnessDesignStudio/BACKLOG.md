@@ -16,6 +16,6 @@ The backlog and release procedure is in the root [`CLAUDE.md`](../CLAUDE.md).
   8. `drc` names the command for each check that did not run: pull request 409, `a654134`.
   9. A profile fill ends with 0 and the checklist counts what it set: pull request 410, `28db554`.
   10. `new` and `export` say where the result is: pull request 411, `e10acc8`.
-- **The interface control document of a project as a PDF** (`icd`, `export --icd`, the box in the Export window; the owner's answer of 2026-11-30), in version 5.3.0: pull request 412, `ICD_MERGE`.
+- **The interface control document of a project as a PDF** (`icd`, `export --icd`, the box in the Export window; the owner's answer of 2026-11-30), in version 5.3.0: pull request 412, `aaca70d`.
 
 ## Needs human
