@@ -49,12 +49,13 @@ from harness_design_studio.core.generate.lengths import (
     wire_length,
 )
 from harness_design_studio.core.generate.mass import harness_mass, open_end_missing, wire_mass_g
-from harness_design_studio.core.generate.replay import replay_sizing
 from harness_design_studio.core.generate.sizing import (
+    Sizing,
     ampacity_table,
     bundle_k,
     derated_limit,
     exceeds,
+    size_wire,
     voltage_drop_v,
     wire_current_limit,
 )
@@ -1285,6 +1286,22 @@ _OVERRIDE_TITLES = {
     "colour": ("Colour", ""),
     "length_m": ("Length", "m"),
 }
+
+
+def replay_sizing(project: Project, h: Harness, w: Wire) -> Sizing:
+    """The search that picks the gauge of the wire, run on the design as it is now with the same
+    function and the same arguments that generation uses (`engine._size`): the one place the
+    explanation of a gauge and the value `generated_alternative` gives come from."""
+    interface = project.interfaces.get(w.interface_id or "")
+    itype = project.interface_types.get(interface.type_id) if interface else None
+    rho, rho_missing = settings.resistivity(project)
+    return size_wire(
+        cfg(project, "derating"), cfg(project, "generation"), resistivity=(rho, rho_missing),
+        current_a=interface.max_current_a if interface else None,
+        length_m=wire_length(h, w, end_depths(project, h)),
+        path_conductors=settings.drop_conductors(project, itype.category) if itype else 1,
+        bundle_wires=bundle_size(project, h, w),
+    )  # fmt: skip
 
 
 def generated_alternative(
