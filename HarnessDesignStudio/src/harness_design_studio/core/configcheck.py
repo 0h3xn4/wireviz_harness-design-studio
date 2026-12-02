@@ -394,7 +394,8 @@ def report(project: Project) -> tuple[str, bool]:
     )
     if still:
         lines.append(
-            f'Files still marked as placeholder (set "placeholder": false after review): {", ".join(still)}.'
+            f"Files still marked as placeholder: {', '.join(still)}. After a person has reviewed "
+            f"them: `harness-design-studio config DIR --reviewed {','.join(still)}`."
         )
     decisions = {
         "segmentation": "the rule for how interfaces are grouped into harnesses is confirmed",
@@ -405,9 +406,10 @@ def report(project: Project) -> tuple[str, bool]:
         for name, c in project.config.items()
         if c.placeholder and name in decisions and name not in {n.file for n in NEEDS}
     )
-    for name in waiting:  # not values to type in, but owner decisions that are still open
+    for name in waiting:  # not values to type in: a person reviews the file and says so
         lines.append(
-            f"Waiting for an owner decision: config/{name}.json is a placeholder until {decisions[name]}."
+            f"Not reviewed yet: config/{name}.json is a placeholder until {decisions[name]}. Review "
+            f"it, then mark it reviewed: `harness-design-studio config DIR --reviewed {name}`."
         )
     return "\n".join(lines), not todo and not problems
 

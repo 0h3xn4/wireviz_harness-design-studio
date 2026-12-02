@@ -34,9 +34,9 @@ Engineering values: 0 of 17 set.
 - MISSING config/derating.json ampacity_a_by_awg: current each wire gauge may carry, in amperes, as {"20": 5.0, ...}. Needed for: wire sizing, wire current check.
 - MISSING config/derating.json bundle_derating: factor (above 0, at most 1) for wires in a bundle. Needed for: wire sizing, wire current check.
 ...
-Files still marked as placeholder (set "placeholder": false after review): derating, emc, generation, segregation.
-Waiting for an owner decision: config/segmentation.json is a placeholder until the rule for how interfaces are grouped into harnesses is confirmed.
-Waiting for an owner decision: config/titleblock.json is a placeholder until the title block fields are confirmed.
+Files still marked as placeholder: derating, emc, generation, segregation. After a person has reviewed them: `harness-design-studio config DIR --reviewed derating,emc,generation,segregation`.
+Not reviewed yet: config/segmentation.json is a placeholder until the rule for how interfaces are grouped into harnesses is confirmed. Review it, then mark it reviewed: `harness-design-studio config DIR --reviewed segmentation`.
+Not reviewed yet: config/titleblock.json is a placeholder until the title block fields are confirmed. Review it, then mark it reviewed: `harness-design-studio config DIR --reviewed titleblock`.
 ```
 
 The command exits with 1 while values are missing. It lists every missing value, what depends on it, and any value that is set but invalid (for example `INVALID config/derating.json: bundle_derating must be a number above 0 and at most 1.`). Use it as your hand-over checklist. The full list of files and keys is in [`CONFIG.md`](../CONFIG.md) and [`PLACEHOLDERS.md`](../PLACEHOLDERS.md).
@@ -95,7 +95,7 @@ harness-design-studio config wheel-link --ampacity-csv amp.csv
 Read 2 row(s) of ampacity table from amp.csv (sha256 <hash>).
 Columns read: gauge -> gauge (AWG), amperes -> current (A)
 Unit: current in A (assumed).
-Loaded 2 gauges into config/derating.json. Review it, then set "placeholder": false when the file is complete.
+Loaded 2 gauges into config/derating.json. Review it, then mark it reviewed when the file is complete: `harness-design-studio config DIR --reviewed derating`.
 Import record: ampacity:amp.csv written to imports/records.json.
 Engineering values: 1 of 17 set.
 - MISSING config/derating.json bundle_derating: factor (above 0, at most 1) for wires in a bundle. Needed for: wire sizing, wire current check.
@@ -131,7 +131,13 @@ harness-design-studio generate wheel-link
 
 ## 5. Mark a file as reviewed
 
-When an engineer has reviewed all the values in a file, set `"placeholder": false` in that file (top level, next to `name`). Do it only after the review (in the app, untick *Values in this file are placeholders (not reviewed)* in the **Engineering values** window). The mark is what the release check looks at ([release a harness](release-a-harness.md)). It cannot tell whether the values are right. That stays a decision for a person.
+When an engineer has reviewed all the values in a file, mark the file reviewed:
+
+```
+harness-design-studio config wheel-link --reviewed derating,generation
+```
+
+The command sets `"placeholder": false` in each file it names, as one undo step (since 5.3.0). `--reviewed all` marks every file that is a placeholder now, and `--placeholder derating` marks a file as a placeholder again. Do it only after the review (in the app, untick *Values in this file are placeholders (not reviewed)* in the **Engineering values** window; or edit the file: `"placeholder": false` at the top level, next to `name`). The mark is what the release check looks at ([release a harness](release-a-harness.md)). It cannot tell whether the values are right. That stays a decision for a person.
 
 ## Practice with demo values
 
@@ -179,7 +185,7 @@ harness-design-studio config wheel-link --apply-profile ecss-q-st-30-11c
 set derating.contact_current_factor = 0.5  (ECSS-Q-ST-30-11_0140051: Table 6-10 current 50 %)
 ...
 Profile ecss-q-st-30-11c: 11 value(s) set, 0 kept. These values come from the supplied standard and still need an engineer's review.
-Files marked "placeholder": true now: config/derating.json, config/emc.json, config/generation.json, config/segmentation.json, config/segregation.json, config/titleblock.json. Set it to false in a file when its values have been reviewed.
+Files marked "placeholder": true now: config/derating.json, config/emc.json, config/generation.json, config/segmentation.json, config/segregation.json, config/titleblock.json. When a person has reviewed the values of a file, mark it reviewed: `harness-design-studio config DIR --reviewed FILE`.
 Engineering values: 1 of 17 set.
 ...
 ```

@@ -287,7 +287,7 @@ harness-design-studio release wheel-link W002 --by "A. Engineer" --comment "Firs
 ```
 
 ```
-blocked: [placeholder_config] These configuration files are still placeholders: derating, emc, generation, segmentation, segregation, titleblock. Have an engineer review the values and set "placeholder" to false in each file (`harness-design-studio config DIR` lists them). Or release on placeholders with a written reason (command line: --accept-placeholders REASON); the reason is kept in the change log.
+blocked: [placeholder_config] These configuration files are still placeholders: derating, emc, generation, segmentation, segregation, titleblock. Have an engineer review the values, then mark the files reviewed (`harness-design-studio config DIR --reviewed derating,emc,generation,segmentation,segregation,titleblock`). Or release on placeholders with a written reason (command line: --accept-placeholders REASON); the reason is kept in the change log.
 blocked: [parts_unapproved] 2 part(s) used by W002 are not approved (or are example data): EX-MICROD-9-M, EX-WIRE-SINGLE. Approve them in the parts list, or release with a written reason (command line: --accept-unapproved-parts REASON); the reason is kept in the change log.
 blocked: [gauge_pending] 2 wire(s) have no gauge decided (first: W002-001). Why: derating values not set: ampacity_a_by_awg, bundle_derating, temperature_derating (2 wires). Fill in the derating values (the file config/derating.json; `harness-design-studio config DIR` lists what is missing) or set the gauge by hand. `harness-design-studio explain DIR WIRE` shows the search.
 blocked: [length_unknown] 2 wire(s) have no length (first: W002-001). Enter the routing segment lengths (`harness-design-studio import-lengths DIR FILE` loads them from a table).
@@ -431,7 +431,7 @@ harness-design-studio release wheel-link W002 --by "A. Engineer" --comment "Firs
 ```
 
 ```
-blocked: [placeholder_config] These configuration files are still placeholders: derating, emc, generation, segmentation, segregation, titleblock. Have an engineer review the values and set "placeholder" to false in each file (`harness-design-studio config DIR` lists them). Or release on placeholders with a written reason (command line: --accept-placeholders REASON); the reason is kept in the change log.
+blocked: [placeholder_config] These configuration files are still placeholders: derating, emc, generation, segmentation, segregation, titleblock. Have an engineer review the values, then mark the files reviewed (`harness-design-studio config DIR --reviewed derating,emc,generation,segmentation,segregation,titleblock`). Or release on placeholders with a written reason (command line: --accept-placeholders REASON); the reason is kept in the change log.
 blocked: [parts_unapproved] 1 part(s) used by W002 are not approved (or are example data): EX-WIRE-SINGLE. Approve them in the parts list, or release with a written reason (command line: --accept-unapproved-parts REASON); the reason is kept in the change log.
 ```
 

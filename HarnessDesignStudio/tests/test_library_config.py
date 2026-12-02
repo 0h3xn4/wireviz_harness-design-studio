@@ -53,5 +53,55 @@ def test_the_config_checklist_does_not_use_decision_log_numbers() -> None:
     from harness_design_studio.core.samples import new_project
 
     text, _ok = configcheck.report(new_project())
-    assert "Waiting for an owner decision" in text
+    assert "Not reviewed yet: config/segmentation.json" in text  # 5.3.0: no "owner decision"
+    assert "--reviewed segmentation" in text
     assert not re.search(r"\bD-\d+\b", text), text
+
+
+def test_config_reviewed_and_placeholder_mark_files(tmp_path, capsys) -> None:  # type: ignore[no-untyped-def]
+    """5.3.0, fast and easy (audit finding 4.4): the placeholder mark of a file is set by a command,
+    not by editing JSON; the gate of a release names the command."""
+    from harness_design_studio.cli.main import main
+    from harness_design_studio.core import templates
+    from harness_design_studio.core.io.loader import load_project
+    from harness_design_studio.core.vcs.release import placeholder_blockers
+
+    folder = tmp_path / "p"
+    templates.create_project(folder, "first-steps")
+    project = load_project(folder).project
+    (gate,) = placeholder_blockers(project, None)
+    assert (
+        "config DIR --reviewed derating,emc,generation,segmentation,segregation,titleblock"
+        in gate.message
+    )
+    main(["config", str(folder), "--reviewed", "segmentation,titleblock"])
+    assert (
+        "Marked reviewed: config/segmentation.json, config/titleblock.json."
+        in capsys.readouterr().out
+    )
+    assert set(load_project(folder).project.placeholder_configs()) == {
+        "derating",
+        "emc",
+        "generation",
+        "segregation",
+    }
+    main(["config", str(folder), "--reviewed", "all"])
+    assert load_project(folder).project.placeholder_configs() == []
+    assert not placeholder_blockers(load_project(folder).project, None)
+    main(["config", str(folder), "--placeholder", "derating"])
+    assert load_project(folder).project.placeholder_configs() == ["derating"]
+    before = (folder / "config" / "emc.json").read_bytes()
+    assert main(["config", str(folder), "--reviewed", "nope"]) == 1
+    assert "nope is not a configuration file" in capsys.readouterr().err
+    assert (folder / "config" / "emc.json").read_bytes() == before
+
+
+def test_the_release_window_names_the_switch_not_the_command() -> None:
+    from harness_design_studio.core.samples import new_project
+    from harness_design_studio.core.vcs.release import placeholder_blockers
+    from harness_design_studio.gui import strings
+    from harness_design_studio.gui.release_text import plain_blocker
+
+    (gate,) = placeholder_blockers(new_project(), None)
+    shown = plain_blocker(gate.message)
+    assert strings.RELEASE_TEXT_REVIEWED in shown and "--reviewed" not in shown

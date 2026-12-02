@@ -247,8 +247,8 @@ def placeholder_blockers(project: Project, accept_placeholders: str | None) -> l
             Blocker(
                 "placeholder_config",
                 f"These configuration files are still placeholders: {listed}. Have an engineer "
-                'review the values and set "placeholder" to false in each file '
-                "(`harness-design-studio config DIR` lists them). Or release on placeholders with a written "
+                "review the values, then mark the files reviewed "
+                f"(`harness-design-studio config DIR --reviewed {','.join(names)}`). Or release on placeholders with a written "
                 "reason (command line: --accept-placeholders REASON); the reason is kept in the "
                 "change log.",
             )

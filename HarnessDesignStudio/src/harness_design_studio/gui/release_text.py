@@ -15,6 +15,12 @@ from harness_design_studio.gui import strings
 
 _REWRITES: Final[tuple[tuple[re.Pattern[str], str], ...]] = (
     (re.compile(r"\s*\(`harness-design-studio config DIR` lists them\)"), ""),
+    (
+        re.compile(
+            r"mark the files reviewed \(`harness-design-studio config DIR --reviewed [^`]*`\)"
+        ),
+        strings.RELEASE_TEXT_REVIEWED,
+    ),
     (re.compile(r"\s*\(command line: --accept-(?:placeholders|unapproved-parts) REASON\)"), ""),
     (
         re.compile(

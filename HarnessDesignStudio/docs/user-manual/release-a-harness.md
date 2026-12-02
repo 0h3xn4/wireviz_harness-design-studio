@@ -37,7 +37,7 @@ The tool blocks a release until you correct each blocker. It lists the blockers 
 | `generation_stale`: the harness plans are out of date | Generate again ([generate harnesses](generate-harnesses.md)). |
 | `outputs_missing` / `outputs_stale` / `outputs_modified` | Export, then release ([export the outputs](export-the-outputs.md)). `outputs_modified`: a file in `outputs/` was changed or removed after the export. |
 | `outputs_linked`: the `outputs` folder (or a folder in it) is a link, or you cannot write to it | Replace the link with a real folder, make the folder writable, and export again. The release must write the released status into the outputs. |
-| `placeholder_config`: a config file is still marked `"placeholder": true` | An engineer reviews the values and sets `"placeholder": false` in each file. A value set with `settings --set` does not change the mark. Or release with a written reason (below). |
+| `placeholder_config`: a config file is still marked `"placeholder": true` | An engineer reviews the values, then marks the files reviewed: `harness-design-studio config DIR --reviewed FILE,FILE` (since 5.3.0), or in the app, in the **Engineering values** window. A value set with `settings --set` does not change the mark. Or release with a written reason (below). |
 | `parts_unapproved`: the harness uses a part that is not approved, or is example data | Import your approved parts list ([import data](import-data.md#approved-parts-list)). Or release with a written reason (below). |
 | `asbuilt_incomplete` / `asbuilt_length_out`: only when the project sets `release_requires_asbuilt` (off by default) | Record what was built ([record what was built](record-what-was-built.md)). Or release with a written reason ([below](#optional-as-built-records-before-a-release)). |
 | `loose_end_unresolved`: the harness has a loose end | Plug the end in, or give it a part. Or release with a written reason ([below](#optional-a-cable-with-a-loose-end)). |
@@ -49,7 +49,7 @@ harness-design-studio release wheel-link W002 --by "A. Engineer" --comment "Firs
 ```
 
 ```
-blocked: [placeholder_config] These configuration files are still placeholders: derating, emc, generation, segmentation, segregation, titleblock. Have an engineer review the values and set "placeholder" to false in each file (`harness-design-studio config DIR` lists them). Or release on placeholders with a written reason (command line: --accept-placeholders REASON); the reason is kept in the change log.
+blocked: [placeholder_config] These configuration files are still placeholders: derating, emc, generation, segmentation, segregation, titleblock. Have an engineer review the values, then mark the files reviewed (`harness-design-studio config DIR --reviewed derating,emc,generation,segmentation,segregation,titleblock`). Or release on placeholders with a written reason (command line: --accept-placeholders REASON); the reason is kept in the change log.
 blocked: [parts_unapproved] 2 part(s) used by W002 are not approved (or are example data): EX-MICROD-9-M, EX-WIRE-SINGLE. Approve them in the parts list, or release with a written reason (command line: --accept-unapproved-parts REASON); the reason is kept in the change log.
 ```
 
