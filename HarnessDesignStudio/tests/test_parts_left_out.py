@@ -155,3 +155,59 @@ def test_a_partial_import_still_says_skipped(tmp_path: Path) -> None:
     view = import_kinds.plan_import(Project(), source, import_kinds.Options())
     assert view.partial
     assert [r.result for r in view.rows if r.state == "fail"] == [strings.IMP_SKIPPED]
+
+
+# ---- the approval values (audit findings 3.3 and 3.5) -------------------------------------------
+
+STATUS = """IPN,Name,Category,Status
+EX-DSUB-9P,D-Sub 9 plug,Connectors,Approved
+EX-DSUB-15P,D-Sub 15 plug,Connectors,approved
+EX-CNT-22D,Contact,Contacts,Review
+EX-WIRE-22,Wire,Wires,Rejected
+"""
+
+
+def test_unknown_approval_values_are_named_once_with_the_flags(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    folder = _project(tmp_path)
+    f = tmp_path / "parts.csv"
+    f.write_text(STATUS, encoding="utf-8")
+    assert main(["import-parts", str(folder), str(f)]) == 1
+    out = capsys.readouterr().out
+    assert (
+        "The column Status has values that you have not given a meaning: Approved (2), "
+        "Review (1), Rejected (1). Say what each means with --approved VALUE, --pending VALUE "
+        "or --rejected VALUE"
+    ) in out
+    assert "ERROR Approval status" not in out  # one line, not one per row
+    assert main(["import-parts", str(folder), str(f), "--json"]) == 1
+    rows = json.loads(capsys.readouterr().out)["rows"]
+    assert sum("Approval status" in r["message"] for r in rows) == 4  # the rows still say it
+    args = ["--approved", "Approved", "--pending", "Review", "--rejected", "Rejected"]
+    assert main(["import-parts", str(folder), str(f), *args]) == 0
+    parts = load_project(folder).project.parts
+    assert parts["EX-DSUB-15P"].approval == "approved"
+    assert parts["EX-WIRE-22"].approval == "not_approved"
+
+
+def test_a_file_without_an_approval_column_says_the_new_parts_are_pending(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    folder = _project(tmp_path)
+    f = tmp_path / "parts.csv"
+    f.write_text(EXPORT, encoding="utf-8")
+    assert main(["import-parts", str(folder), str(f)]) == 0
+    assert (
+        "The file has no approval column, so the 3 new parts are pending (not approved)."
+        in capsys.readouterr().out
+    )
+    assert main(["import-parts", str(folder), str(f)]) == 0  # nothing new: nothing to say
+    assert "no approval column" not in capsys.readouterr().out
+
+
+def test_the_wizard_notes_name_the_approval_values(tmp_path: Path) -> None:
+    t = _table(tmp_path, STATUS)
+    source = import_kinds.Source("parts", tmp_path / "parts.csv", t)
+    view = import_kinds.plan_import(Project(), source, import_kinds.Options(mapping=guess_mapping(t[0])))  # fmt: skip
+    assert any("Approved (2), Review (1), Rejected (1)" in n for n in view.notes)

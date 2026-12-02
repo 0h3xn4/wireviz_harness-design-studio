@@ -244,7 +244,9 @@ def test_cli_import_parts_preview_apply_and_errors(
     assert (
         cli_main(["import-parts", str(tmp_path / "p"), str(f), "--approved", "A"]) == 1
     )  # X is not explained
-    assert "not in your approved" in capsys.readouterr().out
+    assert (
+        "has values that you have not given a meaning" in capsys.readouterr().out
+    )  # 5.3.0: one line
     assert "NEW-1" not in load_project(tmp_path / "p").project.parts
     assert (
         cli_main(

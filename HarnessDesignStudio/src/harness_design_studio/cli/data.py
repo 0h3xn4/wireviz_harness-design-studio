@@ -863,15 +863,18 @@ def _parts(
         mass_unit=args.mass_unit or "g", unit_given=args.mass_unit is not None, sheet=sheet,
     )  # fmt: skip
     _echo(report, rep)
+    said_once = bool(plan.unknown_approval)  # one line for the approval values (5.3.0)
     for r in plan.rows:
         if r.ok:
             rep.say(f"row {r.row_number}: OK {r.action} {r.part_id}")
-        elif not r.left_out:
+        elif not r.left_out and not (said_once and r.message.startswith("Approval status")):
             rep.say(f"row {r.row_number}: ERROR {r.message}")
     bad = plan.problems
     rep.say(f"{plan.ok_count} part(s) ready, {len(bad)} row(s) with problems.")
-    if plan.left_out:
-        rep.say(plan.left_out_text())
+    heading = table[0][mapping["approval"]] if "approval" in mapping else ""
+    for line in (plan.approval_text(heading), plan.no_approval_text(), plan.left_out_text()):
+        if line:
+            rep.say(line)
     rep.put(
         dry_run=args.dry_run,
         changed=False,
