@@ -140,5 +140,7 @@ def pdftotext(data: bytes, tmp: Path) -> str | None:
         return None
     src = tmp / "in.pdf"
     src.write_bytes(data)
-    done = subprocess.run([tool, "-layout", str(src), "-"], capture_output=True, check=True)
+    # -enc: the default output encoding is Latin-1 on Windows and the locale elsewhere
+    cmd = [tool, "-enc", "UTF-8", "-layout", str(src), "-"]
+    done = subprocess.run(cmd, capture_output=True, check=True)
     return done.stdout.decode("utf-8")
