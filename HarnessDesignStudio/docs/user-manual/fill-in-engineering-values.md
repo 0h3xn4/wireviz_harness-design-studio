@@ -186,11 +186,11 @@ set derating.contact_current_factor = 0.5  (ECSS-Q-ST-30-11_0140051: Table 6-10 
 ...
 Profile ecss-q-st-30-11c: 11 value(s) set, 0 kept. These values come from the supplied standard and still need an engineer's review.
 Files marked "placeholder": true now: config/derating.json, config/emc.json, config/generation.json, config/segmentation.json, config/segregation.json, config/titleblock.json. When a person has reviewed the values of a file, mark it reviewed: `harness-design-studio config DIR --reviewed FILE`.
-Engineering values: 1 of 17 set.
+Engineering values: 2 of 17 set.
 ...
 ```
 
-Only values that are still unset are filled; each is printed with the requirement it comes from. The other profile is `ecss-e-st-20-07c`. Applying a profile does not make a design compliant with anything, and it does not fill the current-by-gauge table.
+Only values that are still unset are filled; each is printed with the requirement it comes from. The command exits 0 when the fill worked, and lists the values that are still missing (since 5.3.0). The profile sets the table of bundle factors by wire count (`bundle_factor_by_count`), which wire sizing uses instead of the single bundle factor, so the checklist no longer asks for `bundle_derating` once the table is set. The other profile is `ecss-e-st-20-07c`. Applying a profile does not make a design compliant with anything, and it does not fill the current-by-gauge table.
 
 **In the app (since 5.2.0):**
 

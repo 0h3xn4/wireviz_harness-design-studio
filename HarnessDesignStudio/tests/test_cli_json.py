@@ -273,12 +273,14 @@ def test_config_and_library(tmp_path: Path, capsys: pytest.CaptureFixture[str]) 
         "derating", "ampacity_a_by_awg", True, "A",
     )  # fmt: skip
     assert [v["optional"] for v in doc["values"]].count(False) == 17
-    doc = run(capsys, "config", p, "--apply-profile", "ecss-q-st-30-11c", rc=1)
+    doc = run(
+        capsys, "config", p, "--apply-profile", "ecss-q-st-30-11c", rc=0
+    )  # 5.3.0: a fill that worked
     assert any(c.startswith("set derating.") for c in doc["changes"])
     assert doc["set_count"] > 0
     text_project = tmp_path / "t"
     save_project(sat15(), text_project)
-    assert main(["config", str(text_project), "--apply-profile", "ecss-q-st-30-11c"]) == 1
+    assert main(["config", str(text_project), "--apply-profile", "ecss-q-st-30-11c"]) == 0
     printed = capsys.readouterr().out
     assert all(change in printed for change in doc["changes"])  # the same lines, as data
 

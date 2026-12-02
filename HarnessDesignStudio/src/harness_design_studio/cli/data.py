@@ -832,8 +832,15 @@ def _config(project, args: argparse.Namespace, rep: Report) -> int:  # type: ign
         note(f"Marked {word}: {shown}.")
     text, ok = configcheck.report(project)
     rep.say(text)
+    if not ok and args.apply_profile is None and configcheck.missing(project):
+        rep.say(
+            "Values from a standard you were given fill the empty ones: "
+            f"harness-design-studio config DIR --apply-profile {' | '.join(sorted(standard_profiles.PROFILES))}."
+        )
     if rep.as_json:
         rep.put(**records.config_report(project).to_dict(), changes=changes)
+    if args.apply_profile is not None and not configcheck.validate(project):
+        return 0  # the fill worked; what is still missing is listed above (5.3.0)
     return 0 if ok else 1
 
 
