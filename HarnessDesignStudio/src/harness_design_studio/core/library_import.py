@@ -88,6 +88,10 @@ class PartRow:
 class PartsPlan:
     rows: list[PartRow] = field(default_factory=list)
     ops: list[Op] = field(default_factory=list)
+    # values of the approval column that no --approved/--pending/--rejected names: as first
+    # written -> rows (5.3.0: one line that names them, instead of an error per row only)
+    unknown_approval: dict[str, int] = field(default_factory=dict)
+    approval_column: bool = False  # the file has a column read as the approval
 
     @property
     def ok_count(self) -> int:
@@ -102,6 +106,34 @@ class PartsPlan:
     def left_out(self) -> list[PartRow]:
         """The rows that are not harness parts (their category is none of `PART_CATEGORIES`)."""
         return [r for r in self.rows if r.left_out]
+
+    @property
+    def new_pending(self) -> int:
+        """New parts that are pending only because the file says nothing about approval."""
+        return 0 if self.approval_column else sum(r.ok and r.action == "added" for r in self.rows)
+
+    def approval_text(self, heading: str = "") -> str:
+        """What to do about the values of the approval column that have no meaning yet, or ''."""
+        if not self.unknown_approval:
+            return ""
+        values = ", ".join(f"{v} ({n})" for v, n in self.unknown_approval.items())
+        column = f"The column {heading}" if heading else "The approval column"
+        return (
+            f"{column} has values that you have not given a meaning: {values}. Say what each "
+            "means with --approved VALUE, --pending VALUE or --rejected VALUE (repeat for each "
+            "value). The tool never guesses an approval."
+        )
+
+    def no_approval_text(self) -> str:
+        """The note when the file has no approval column, or ''."""
+        n = self.new_pending
+        if not n:
+            return ""
+        return (
+            f"The file has no approval column, so the {n} new part{'' if n == 1 else 's'} "
+            f"{'is' if n == 1 else 'are'} pending (not approved). A column headed Approval, "
+            "Status or EPPL is read as the approval."
+        )
 
     def left_out_text(self) -> str:
         """'3 rows left out: not a harness category (Capacitors 1, Resistors 2).' or ''."""
@@ -254,7 +286,7 @@ def plan_parts_import(
             f"'{sorted(overlap)[0]}' is listed under more than one of approved, pending and "
             "rejected; a value can mean only one of them."
         )
-    plan = PartsPlan()
+    plan = PartsPlan(approval_column="approval" in mapping)
     seen: dict[str, Part] = {}
     first_row: dict[str, int] = {}
     by_fold = {p.casefold(): p for p in project.parts}
@@ -331,6 +363,8 @@ def plan_parts_import(
         elif status in pend_words:
             approval = "pending"
         else:
+            known = next((v for v in plan.unknown_approval if v.casefold() == status), cell("approval"))  # fmt: skip
+            plan.unknown_approval[known] = plan.unknown_approval.get(known, 0) + 1
             plan.rows.append(
                 PartRow(
                     n,
