@@ -51,7 +51,7 @@ def test_a_missing_derating_value_is_named_by_its_key() -> None:
             p.interfaces[iid] = evolve(i, max_current_a=1.0)  # EXAMPLE current
     generate_project(p)
     hid = next(h.id for h in p.harnesses.values() if any(w.gauge_awg is None for w in h.wires))
-    assert "derating.temperature_derating is not set" in gauge_reasons(p, p.harnesses[hid])
+    assert "derating values not set: temperature_derating" in gauge_reasons(p, p.harnesses[hid])
 
 
 def test_a_harness_with_every_gauge_has_no_reason() -> None:
