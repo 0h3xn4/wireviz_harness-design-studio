@@ -205,6 +205,10 @@ def interfaces_report(
     for r in plan.rows:
         if not r.ok:
             report.drop(r.row_number, r.message)
+    for row, iid, text, amps in plan.milliamps:  # a current read in mA is stored in A (5.3.0)
+        report.convert(
+            row=row, field="max_current_a", read=text, unit="mA", stored=f"{amps:g} A", item=iid
+        )
     return report
 
 
