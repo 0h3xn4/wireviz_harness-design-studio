@@ -24,6 +24,10 @@ _REWRITES: Final[tuple[tuple[re.Pattern[str], str], ...]] = (
         strings.RELEASE_TEXT_GAUGE,
     ),
     (
+        re.compile(r"`harness-design-studio explain DIR WIRE` shows the search\."),
+        strings.RELEASE_TEXT_EXPLAIN,
+    ),
+    (
         re.compile(
             r"Enter the routing segment lengths \(`harness-design-studio import-lengths DIR FILE` "
             r"loads them from a table\)\."

@@ -637,6 +637,43 @@ def harness_findings(project: Project, h: Harness, findings: Sequence[Finding]) 
     return out
 
 
+EXPLAIN_HINT = "`harness-design-studio explain DIR WIRE` shows the search."
+GAUGE_HINT = "Fill in the derating values (the file config/derating.json; `harness-design-studio config DIR` lists what is missing) or set the gauge by hand."
+
+
+def gauge_reasons(project: Project, h: Harness) -> str:
+    """Why the wires of `h` that have no gauge have none, grouped by reason: the same search that
+    generation runs and `explain` shows (5.3.0: the gate said "fill in the derating values" also
+    when they were all set and an interface had no current). Falls back to `GAUGE_HINT`."""
+    from harness_design_studio.core.derive import replay_sizing
+
+    by_reason: dict[str, list[str]] = {}
+    derating = False
+    for w in h.wires:
+        if w.gauge_awg is not None:
+            continue
+        pending = replay_sizing(project, h, w).pending
+        keys = [x.removeprefix("derating.") for x in pending if x.startswith("derating.")]
+        if pending and pending[0].startswith("interface current"):
+            reason = f"interface {w.interface_id or '(none)'} has no Max current (set Max current on the interface)"
+        elif keys and len(keys) == len(pending):
+            reason, derating = f"derating values not set: {', '.join(keys)}", True
+        elif pending:
+            reason = "; ".join(pending)
+        else:
+            continue
+        by_reason.setdefault(reason, []).append(w.id)
+    if not by_reason:
+        return GAUGE_HINT
+    parts = [
+        f"{r} ({len(ws)} wire{'' if len(ws) == 1 else 's'})" for r, ws in sorted(by_reason.items())
+    ]
+    text = "Why: " + "; ".join(parts) + "."
+    if derating:
+        text += " " + GAUGE_HINT
+    return text + " " + EXPLAIN_HINT
+
+
 def release_blockers(
     project: Project,
     hid: str,
@@ -721,7 +758,7 @@ def release_blockers(
         out.append(
             Blocker(
                 "gauge_pending",
-                f"{len(undecided)} wire(s) have no gauge decided (first: {undecided[0]}). Fill in the derating values (the file config/derating.json; `harness-design-studio config DIR` lists what is missing) or set the gauge by hand.",
+                f"{len(undecided)} wire(s) have no gauge decided (first: {undecided[0]}). {gauge_reasons(project, h)}",
                 undecided[0],
             )
         )

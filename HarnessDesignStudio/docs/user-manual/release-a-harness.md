@@ -32,7 +32,7 @@ The tool blocks a release until you correct each blocker. It lists the blockers 
 | Blocker | What to do |
 | --- | --- |
 | An open error | Correct it ([read and fix problems](read-and-fix-problems.md)). |
-| `gauge_pending`: a wire has no gauge | Fill in the derating values ([fill in the engineering values](fill-in-engineering-values.md)), or set the gauge by hand. |
+| `gauge_pending`: a wire has no gauge | The message says why, for each group of wires (since 5.3.0): an interface without a Max current (set it on the interface), or derating values that are not set ([fill in the engineering values](fill-in-engineering-values.md)). Or set the gauge by hand. |
 | `length_unknown`: a wire has no length | Import the segment lengths ([import data](import-data.md#segment-lengths)). |
 | `generation_stale`: the harness plans are out of date | Generate again ([generate harnesses](generate-harnesses.md)). |
 | `outputs_missing` / `outputs_stale` / `outputs_modified` | Export, then release ([export the outputs](export-the-outputs.md)). `outputs_modified`: a file in `outputs/` was changed or removed after the export. |
