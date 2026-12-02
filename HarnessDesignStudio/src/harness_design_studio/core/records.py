@@ -442,6 +442,26 @@ class DataFiles:
         }
 
 
+@dataclass(frozen=True)
+class IcdResult:
+    """What `write_icd` wrote: the file name, its pages, the first 12 characters of the model
+    hash it was made from and how many open items it lists (5.3.0)."""
+
+    file: str
+    pages: int
+    model_hash: str
+    open_items: int
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "written": True,
+            "file": self.file,
+            "pages": self.pages,
+            "model_hash": self.model_hash,
+            "open_items": self.open_items,
+        }
+
+
 # ---- from the objects of the tool ------------------------------------------------------------
 
 

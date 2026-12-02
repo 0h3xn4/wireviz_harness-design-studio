@@ -126,6 +126,7 @@ Only the A3 drawing is also an SVG. The full list and the limits: [`OUTPUTS.md`]
 | the tables of one harness as a spreadsheet | `harnesses/<ID>/<ID>.xlsx` | each export |
 | the tables of the system as a spreadsheet | `system/system.xlsx` | each export |
 | the connection list (ICD style) as a spreadsheet | `system/connections.xlsx` | each export of a project with connections |
+| the interface control document as a PDF | `system/icd.pdf` | only with **Include the interface control document (PDF)** or `export --icd`; or `icd` ([export the ICD](export-the-icd.md)) |
 | the block diagram as a PDF | `system/block_diagram.pdf` | each export; or **File > Export diagram…** (PDF, SVG and PNG of the diagram only) |
 | the overview of the harnesses as a PDF | `system/harness_overview.pdf` | each export |
 | a harness drawing as a PDF | `harnesses/<ID>/drawing_A3.pdf` and `drawing_A4.pdf` | only with **Include the PDF drawings** or `export --drawings` ([section 5](#5-the-pdf-drawings-optional)) |

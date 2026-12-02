@@ -41,6 +41,7 @@ This manual has one page for each task in Harness Design Studio. Each page gives
 | take the pinout of a device from KiCad | [Import KiCad pinouts](import-kicad-pinouts.md) |
 | write the build workbook, the wire lists, the test tables and, if necessary, the PDF drawings | [Export the outputs](export-the-outputs.md) |
 | write the harness plan of each harness and fill in its Cover | [Export the harness plans](export-the-harness-plans.md) |
+| write the interface control document (ICD) of the project as a PDF | [Export the interface control document](export-the-icd.md) |
 | find each PDF and Excel file that the tool writes | [PDF and Excel files at a glance](export-the-outputs.md#pdf-and-excel-files-at-a-glance) |
 | give the wires colours | [Set wire colours](set-wire-colours.md) |
 | understand IDs such as `PCDU1-J01`, `W001-P1`, `L7` and `IF-002`, and the text on a label | [Connector IDs and tags](naming-and-title-block.md#connector-ids-and-tags) |
@@ -87,6 +88,7 @@ The numbers follow the order of the work.
 14. [Enter the build data](enter-the-build-data.md): strip lengths, contacts, crimp tools, accessories, `import-build-data`.
 15. [Export the outputs](export-the-outputs.md): the build workbook sheet by sheet, the PDF drawings, each file, the check that the files are current.
 15a. [Export the harness plans](export-the-harness-plans.md): `export --harness-plan`, `document` for the Cover.
+15b. [Export the interface control document](export-the-icd.md): `icd`, `export --icd`, the open items.
 16. [Naming and title block](naming-and-title-block.md): connector IDs and tags, name patterns, title block fields.
 17. [Release a harness](release-a-harness.md): review, release, the gates, the change log.
 18. [Change a released harness](change-a-released-harness.md): `new-version`, `diff`, `log`, `compare`.

@@ -158,7 +158,7 @@ These rules apply to every interface that carries design data.
 - `--author NAME` gives the author of the changes of this run to the change journal. Without it, the tool uses the environment variable `HARNESS_AUTHOR`, then `unknown`.
 - `-h` or `--help` writes the help.
 
-**Commands.** The command line has 55 commands. The table gives each command and whether it can write to the project. A command that writes takes the project lock first (IF-03).
+**Commands.** The command line has 56 commands. The table gives each command and whether it can write to the project. A command that writes takes the project lock first (IF-03).
 
 | Command | Purpose | Writes to the project |
 | --- | --- | --- |
@@ -174,6 +174,7 @@ These rules apply to every interface that carries design data.
 | `verify` | verify the harnesses independently; `--outputs` also checks `outputs/` | no |
 | `export` | write the outputs (IF-05) | writes `outputs/` |
 | `export-data` | write every result as JSON and CSV (IF-06) | no (writes to `--out`) |
+| `icd` | write the interface control document of the project as a PDF (IF-05) | writes `icd.pdf` (or the `--output` file) |
 | `explain` | explain a wire, harness, interface, connector, pin, part or finding | no |
 | `routing` | show the routing tree of a harness | no |
 | `settings` | list every setting; `--set` and `--unset` change one | with `--set`, `--unset`, `--annotate`, `--no-annotate` |
@@ -278,7 +279,7 @@ The JSON document has no version key. The keys follow the stability rules of the
 
 ### Characteristics
 
-- **Calls.** The module has 42 functions. A path is a `str` or an `os.PathLike`. A function that reads takes a project folder or a loaded `Project`.
+- **Calls.** The module has 43 functions. A path is a `str` or an `os.PathLike`. A function that reads takes a project folder or a loaded `Project`.
 - **Results.** A result is a frozen dataclass with `to_dict()`. That dictionary is the same as the JSON document of the matching command (IF-01).
 - **No side effects.** The module does not use Qt, does not print and does not stop the process.
 - **Exceptions.** All exceptions come from `HarnessError`: `LoadError` (with `ProjectDamagedError`), `SaveError`, `ProjectLockedError`, `TransactionError`, `EditError` (with `ConfigValueError`), `TemplateError`, `ReadOnlyProjectError` and `NoOutputsError`. A refusal that comes from the design is a result with `ok` false, not an exception.
@@ -290,7 +291,7 @@ The functions:
 | Group | Functions |
 | --- | --- |
 | Projects | `create_project`, `load_project`, `save_project`, `list_templates`, `validate`, `run_checks`, `verify`, `list_rules` |
-| Generate and export | `generate`, `export`, `export_data`, `write_derivations` |
+| Generate and export | `generate`, `export`, `export_data`, `write_derivations`, `write_icd` |
 | Explain | `explain`, `explain_all`, `explain_finding`, `get_workflow` |
 | Settings | `get_config`, `set_config`, `get_settings`, `annotate_config` |
 | Overrides, waivers, deviations | `get_overrides`, `set_override`, `clear_override`, `waive`, `remove_waiver`, `list_waivers`, `accept_deviation`, `remove_deviation`, `list_deviations` |

@@ -23,6 +23,7 @@ from harness_design_studio.cli import (
     document_cmd,
     explain,
     extensions_cmd,
+    icd_cmd,
     journal_cmd,
     library,
     merge,
@@ -97,7 +98,7 @@ def build_parser() -> argparse.ArgumentParser:
             "export",
             "write the build workbook of every harness, the tables and exports to "
             "<project>/outputs and verify them (add --drawings for the PDF drawings, "
-            "--harness-plan for the harness plans)",
+            "--harness-plan for the harness plans, --icd for the interface control document)",
         ),
         ("verify", "independently verify the generated harnesses against the interfaces"),
     ):
@@ -152,6 +153,12 @@ def build_parser() -> argparse.ArgumentParser:
                 "without it into a folder whose last export had the plans removes them",
             )
             p.add_argument(
+                "--icd",
+                action="store_true",
+                help="also write the interface control document, system/icd.pdf (off by default; "
+                "the command icd writes it with a number, an issue and a date)",
+            )
+            p.add_argument(
                 "--out",
                 type=Path,
                 default=None,
@@ -165,6 +172,7 @@ def build_parser() -> argparse.ArgumentParser:
     settings_cmd.register(sub)
     changes.register(sub)
     document_cmd.register(sub)
+    icd_cmd.register(sub)
     pin_rows_cmd.register(sub)
     data.register(sub)
     library.register(sub)
@@ -339,6 +347,7 @@ def _export(
     out: Path | None = None,
     rep: Report | None = None,
     args: argparse.Namespace | None = None,
+    icd: bool = False,
 ) -> int:
     from harness_design_studio.core.generation_status import generation_status
     from harness_design_studio.core.issues import Issue
@@ -376,7 +385,7 @@ def _export(
         if rep.as_json:
             rep.put(**records.export_refused("nothing_to_export").to_dict())
         return 1
-    result = build_outputs(project, drawings=drawings, harness_plan=harness_plan)
+    result = build_outputs(project, drawings=drawings, harness_plan=harness_plan, icd_pdf=icd)
     report = verify_outputs(project, result.files)
     if generation_status(project) == "stale":  # 5.3.0: never hand over old plans without a word
         report.issues.append(
@@ -664,6 +673,7 @@ NOTHING_DONE = {
     "export-asbuilt": "exported",
     "libraries": "listed or changed", "add-device": "added", "update-device": "compared or changed",
     "save-device": "saved", "device-checked": "changed", "document": "shown or changed", "pin-rows": "shown or changed",
+    "icd": "written",
 }  # fmt: skip
 
 MUTATING = {
@@ -772,6 +782,8 @@ def _dispatch(args: argparse.Namespace) -> int:
         return changes.run(args)
     if args.command in document_cmd.COMMANDS:
         return document_cmd.run(args)
+    if args.command in icd_cmd.COMMANDS:
+        return icd_cmd.run(args)
     if args.command in pin_rows_cmd.COMMANDS:
         return pin_rows_cmd.run(args)
     if args.command in asbuilt_cmd.COMMANDS:
@@ -792,6 +804,7 @@ def _dispatch(args: argparse.Namespace) -> int:
                 out=args.out,
                 rep=rep,
                 args=args,
+                icd=args.icd,
             )
         )
     if args.command == "drc":

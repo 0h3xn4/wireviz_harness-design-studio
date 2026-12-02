@@ -74,6 +74,8 @@ SYSTEM_DOCS: Final[tuple[DocType, ...]] = (
 )
 # Written only for a project that has connections (release 1.9): a project without them keeps its
 # files as they were, so these are not in the list every project shows.
+# The interface control document (5.3.0): written only while the export asks for it.
+ICD_DOC: Final = DocType("sys_icd", strings.DOC_ICD, "PDF")
 CONNECTION_DOCS: Final[tuple[DocType, ...]] = (
     DocType("sys_connections", "Connection list", "CSV"),
     DocType("sys_connections_xlsx", "Connection list workbook", "XLSX"),
@@ -89,6 +91,7 @@ DOCS: Final[dict[str, DocType]] = {
         PLAN_DOC,
         *SYSTEM_DOCS,
         *CONNECTION_DOCS,
+        ICD_DOC,
         MANIFEST_DOC,
         NOTICE_DOC,
     )
@@ -122,6 +125,7 @@ _SYSTEM_FILES: Final = {
     "system.xlsx": "sys_workbook",
     "connections.csv": "sys_connections",
     "connections.xlsx": "sys_connections_xlsx",
+    "icd.pdf": "sys_icd",
     "block_diagram.svg": "sys_block_diagram",
     "block_diagram.pdf": "sys_block_diagram",
     "harness_overview.svg": "sys_overview",
@@ -185,11 +189,15 @@ def planned_layout(
     connections: bool = False,
     *,
     plans: bool = False,
+    icd: bool = False,
 ) -> list[tuple[str, tuple[DocType, ...]]]:
     """The tree before anything is written: each harness with its document types, then the
-    system documents (with the connection list when the project has connections)."""
+    system documents (with the connection list when the project has connections, and the
+    interface control document when it is asked for)."""
     docs = harness_docs(drawings, plans)
     system = (*SYSTEM_DOCS, *CONNECTION_DOCS) if connections else SYSTEM_DOCS
+    if icd:
+        system = (*system, ICD_DOC)
     return [*((hid, docs) for hid in sorted(harness_ids)), (SYSTEM, system)]
 
 
