@@ -452,7 +452,40 @@ def _drc(path: Path, rep: Report | None = None) -> int:
         rep.put(**records.check_result(project, findings).to_dict())
     else:
         print(render_markdown(project, findings), end="")
+        lines = _unchecked_commands(project, findings)
+        if lines:  # on screen only: drc_report.md is the rendering above, unchanged
+            print("\nTo run the checks that did not run, set these values (no value is suggested):")
+            print("\n".join(lines))
     return 1 if any(f.severity == "error" and f.waiver is None for f in findings) else 0
+
+
+def _unchecked_commands(project, findings) -> list[str]:  # type: ignore[no-untyped-def]
+    """One line per note of `unchecked-config` that settings close: the command that sets them
+    (5.3.0). A choice lists its choices; nothing else is suggested."""
+    from harness_design_studio.core import settings
+    from harness_design_studio.core.drc.rules import unset_keys
+
+    out = []
+    for f in findings:
+        if f.rule != "unchecked-config" or f.waiver is not None:
+            continue
+        keys = unset_keys(project, f.object_id)
+        if not keys:
+            continue
+        sets = " ".join(f"--set {full}=VALUE" for full in keys)
+        notes = []
+        for full in keys:
+            s = settings.setting(*full.split(".", 1))
+            if s is not None and s.choices:
+                notes.append(f"{full.split('.', 1)[1]}: one of {', '.join(s.choices)}")
+        tail = f" ({'; '.join(notes)})" if notes else ""
+        out.append(f"- {f.id}: harness-design-studio settings DIR {sets}{tail}")
+    if out:
+        out.append(
+            "Or fill the empty values from a standard profile you were given: "
+            "harness-design-studio config DIR --apply-profile NAME."
+        )
+    return out
 
 
 def _verify(path: Path, outputs: bool = False, rep: Report | None = None) -> int:
