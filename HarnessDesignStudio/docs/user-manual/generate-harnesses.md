@@ -431,7 +431,7 @@ Generate can change a wire or a pin that you edited. To keep a value, lock it.
 
 | Problem | Cause and fix |
 | --- | --- |
-| "there are no harnesses to export; run `harness-design-studio generate` first." | You did not generate, or the project has no links. Generate first. A project with connections made with **Link connectors…** exports the connection list without a harness. |
+| "there are no harnesses to export; run `harness-design-studio generate` first, or `harness-design-studio export --generate`." | You did not generate. Generate first, or use `export --generate`. "nothing to export: the project has no interfaces or connections yet" means that generate cannot help: add interfaces first. A project with connections made with **Link connectors…** exports the connection list without a harness. |
 | A blank project generates nothing | The project has no devices and links. The command line can bring devices from a file (`import-pinout --new-device`, `import-devices`, `import-subsystem`), but it cannot add an interface. Draw the links in the app ([draw the design](draw-the-design.md)), or start from an example. |
 | The gauge is *pending* | A value is missing. Run `harness-design-studio config DIR` ([fill in the engineering values](fill-in-engineering-values.md)). A power link also needs its **Max current (A)**. |
 | "The model changed after the harness plans were generated." | You changed the design after you generated. Generate again. |

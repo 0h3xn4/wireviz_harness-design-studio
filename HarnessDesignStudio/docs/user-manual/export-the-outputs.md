@@ -56,6 +56,7 @@ harness-design-studio export wheel-link
 
 ```
 35 files written to wheel-link/outputs (model <hash>).
+Build workbooks: wheel-link/outputs/harnesses/W001/W001_build.xlsx, wheel-link/outputs/harnesses/W002/W002_build.xlsx.
 ```
 
 Add `--drawings` for the PDF drawings ([section 5](#5-the-pdf-drawings-optional)).
@@ -325,7 +326,8 @@ It also finds files that were edited or deleted after the export (`out_modified`
 | Problem | Cause and fix |
 | --- | --- |
 | Export opens a folder chooser first | The project has no folder (the sample, or a project that you did not save). Choose an empty folder: the project is saved there, and the files are exported next to it. On the Harness tab, the text next to **Export** says *Asks where to save first*; for a read-only project, *Read-only: save a copy first*. |
-| "error: there are no harnesses to export; run `harness-design-studio generate` first." | The project has no harness and no connection. Connect two connectors in the app, or Generate. |
+| "error: there are no harnesses to export; run `harness-design-studio generate` first, or `harness-design-studio export --generate`." | The project has interfaces, but no harness and no connection. Generate, or use `export --generate`. |
+| "error: nothing to export: the project has no interfaces or connections yet. …" | The project has no interface and no connection. Add them in the app (or import them), or connect two connectors. |
 | A file in `outputs/` was edited | The next export overwrites it, and `verify --outputs` reports it. Change the design instead. Tick the build workbook on a copy ([section 4](#4-build-a-harness-from-the-workbook)). |
 | The drawing PDFs are not in `outputs/` | `export` writes them only with `--drawings` (in the app: **Include the PDF drawings**) ([section 5](#5-the-pdf-drawings-optional)). |
 | `outputs/` went into Git | The `.gitignore` of the tool covers lock, backup and temporary files, not `outputs/`. Add `outputs/` if you do not want it in Git ([use Git and CI](use-git-and-ci.md)). |

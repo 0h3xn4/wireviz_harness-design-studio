@@ -9,6 +9,7 @@ from pathlib import Path
 from harness_design_studio.cli import quoted
 from harness_design_studio.cli.jsonout import Report, add_json_flag
 from harness_design_studio.core import records, templates
+from harness_design_studio.core.model import Project
 
 COMMANDS = ("new", "templates", "schema")
 
@@ -101,7 +102,7 @@ def _run(args: argparse.Namespace, rep: Report) -> int:
     rep.say(
         f"Project '{project.meta.name}' created in {args.folder} "
         f"({len(project.units)} devices, {len(project.interfaces)} interfaces).\n"
-        f"Next: harness-design-studio validate {quoted(args.folder)}   or open it in the app (File > Open project)."
+        f"Next: {next_step(project, quoted(args.folder))}"
     )
     rep.put(
         name=project.meta.name,
@@ -110,6 +111,19 @@ def _run(args: argparse.Namespace, rep: Report) -> int:
         interfaces=len(project.interfaces),
     )
     return 0
+
+
+def next_step(project: Project, folder: str) -> str:
+    """The step after `new` that gives a first result (5.3.0: not `validate`, which gives none)."""
+    app = "or open it in the app (File > Open project)."
+    if project.harnesses:
+        return f"harness-design-studio export {folder}   {app}"
+    if project.interfaces or project.links:
+        return (
+            f"harness-design-studio generate {folder}, then harness-design-studio export {folder}"
+            f"   {app}"
+        )
+    return "open it in the app (File > Open project) and add the devices and their interfaces."
 
 
 def list_lines() -> list[str]:

@@ -38,7 +38,7 @@ This page is for each user who wants to see a feature finished before using it. 
 
    ```
    Project 'Splice by hand (EXAMPLE)' created in practice (3 devices, 0 interfaces).
-   Next: harness-design-studio validate practice   or open it in the app (File > Open project).
+   Next: harness-design-studio export practice   or open it in the app (File > Open project).
    ```
 
 - `--name TEXT` gives the copy another name.

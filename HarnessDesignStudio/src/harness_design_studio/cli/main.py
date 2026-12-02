@@ -10,7 +10,7 @@ import argparse
 import contextlib
 import os
 import sys
-from collections.abc import Iterator, Sequence
+from collections.abc import Iterable, Iterator, Sequence
 from pathlib import Path
 from typing import Any
 
@@ -362,10 +362,17 @@ def _export(
             return code
         project = load_project(path).project
     if not project.harnesses and not project.links:  # connections alone are enough (W2)
-        print(
-            "error: there are no harnesses to export; run `harness-design-studio generate` first.",
-            file=sys.stderr,
-        )
+        if project.interfaces:
+            said = (
+                "error: there are no harnesses to export; run `harness-design-studio generate` "
+                "first, or `harness-design-studio export --generate`."
+            )
+        else:  # 5.3.0: generate would not help, so do not send the person there
+            said = (
+                "error: nothing to export: the project has no interfaces or connections yet. "
+                "Add them (in the app, or with import-interfaces), then generate."
+            )
+        print(said, file=sys.stderr)
         if rep.as_json:
             rep.put(**records.export_refused("nothing_to_export").to_dict())
         return 1
@@ -396,6 +403,9 @@ def _export(
     had_plans = harness_plan_exported(target)
     write_outputs(project, target, result)
     rep.say(f"{len(result.files)} files written to {target} (model {result.stamp.short}).")
+    workbooks = build_workbook_line(target, result.files)
+    if workbooks:
+        rep.say(workbooks)
     if args is not None:
         open_data.write_record(project, target, args, rep)
     if had_drawings and not drawings:
@@ -414,6 +424,17 @@ def _export(
         )
         rep.put(**written.to_dict())
     return 0
+
+
+def build_workbook_line(target: Path, files: Iterable[str], most: int = 3) -> str:
+    """Where the build workbooks are: the files a person opens first (5.3.0)."""
+    found = sorted(f for f in files if f.endswith("_build.xlsx"))
+    if not found:
+        return ""
+    shown = [str(target / f) for f in found[:most]]
+    more = f" and {len(found) - most} more" if len(found) > most else ""
+    word = "Build workbook" if len(found) == 1 else "Build workbooks"
+    return f"{word}: {', '.join(shown)}{more}."
 
 
 def _drc(path: Path, rep: Report | None = None) -> int:

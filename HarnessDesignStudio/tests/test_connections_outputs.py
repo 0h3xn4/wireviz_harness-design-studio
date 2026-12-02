@@ -378,12 +378,13 @@ def test_the_export_and_the_check_work_with_links_and_no_harness(tmp_path: Path,
     assert cli_main(["export", str(tmp_path)]) == 0
 
 
-def test_a_project_with_neither_harness_nor_links_still_says_to_generate(tmp_path, capsys):
+def test_a_project_with_neither_harness_nor_links_says_what_is_missing(tmp_path, capsys):
     p = linked()
     p.links.clear()
     save_project(p, tmp_path)
     assert cli_main(["export", str(tmp_path)]) == 1
-    assert "there are no harnesses to export" in capsys.readouterr().err
+    err = capsys.readouterr().err  # 5.3.0: no interfaces, so generate would not help
+    assert "nothing to export: the project has no interfaces or connections yet" in err
 
 
 # ---- the verifier: each check can fail -------------------------------------------------------------

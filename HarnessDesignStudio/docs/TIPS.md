@@ -126,7 +126,7 @@ sh my-templates/ci/build.sh cib
 ```
 19 files written to my-templates. Start with my-templates/README.md.
 Project 'First steps: reaction wheel link' created in cib (3 devices, 2 interfaces).
-Next: harness-design-studio validate cib   or open it in the app (File > Open project).
+Next: harness-design-studio generate cib, then harness-design-studio export cib   or open it in the app (File > Open project).
 INFO    placeholder_config: Placeholder rule configuration still in use: derating, emc, generation, segmentation, segregation, titleblock. An engineer must review these before results are trusted.
 3 devices, 2 interfaces, 9 connectors, 0 harnesses: 0 error(s), 0 warning(s).
 2 added, 0 changed, 0 unchanged, 0 removed, 0 frozen (released); 0 locked pin(s) kept
