@@ -178,7 +178,7 @@ The release bundle also holds, each kind in its folder: the documentation as PDF
    ```
 
    ```
-   harness 5.2.0
+   harness 5.3.0
    ```
 
 The package installs the program into `/opt/harness-design-studio`. It puts the three programs on your path. The app is also in the application menu as **Harness Design Studio**.
@@ -360,7 +360,7 @@ If a browser marked the download, you can also right-click the file, select **Pr
    ```
 
    ```
-   harness 5.2.0
+   harness 5.3.0
    ```
 
 What the setup program does:
