@@ -805,6 +805,33 @@ def _nothing_to_evaluate(project: Project) -> Iterator[Hit]:
             yield Hit("no-emc-class-split", sentence.format("one-bundle-per-class check"))
 
 
+# The configuration keys behind a note of `unchecked-config` (its object), so the command line can
+# name the setting to fill in instead of a page to read (5.3.0, fast and easy, audit finding 5.1).
+UNCHECKED_KEYS: dict[str, tuple[str, ...]] = {
+    "derating": (
+        "derating.ampacity_a_by_awg", "derating.bundle_derating",
+        "derating.temperature_derating", "derating.contact_current_factor",
+    ),
+    "voltage-drop": ("derating.max_voltage_drop_v", "generation.conductor_resistivity_ohm_m"),
+    "grounding": ("generation.shield_end_a", "generation.shield_end_b"),
+    "separation": ("segregation.category_pairs_to_separate",),
+    "emc": ("emc.conflicting_class_pairs",),
+    "spare-pins": ("derating.spare_pin_fraction",),
+    "temperature": ("derating.max_ambient_temperature_c",),
+}  # fmt: skip
+
+
+def unset_keys(project: Project, object_id: str) -> list[str]:
+    """The keys behind the note `unchecked-config.<object_id>` that have no value in the project
+    (in the order of `UNCHECKED_KEYS`); empty for a note that no setting closes."""
+    out = []
+    for full in UNCHECKED_KEYS.get(object_id, ()):
+        file, key = full.split(".", 1)
+        if cfg(project, file).get(key) in (None, "", [], {}):
+            out.append(full)
+    return out
+
+
 def _unchecked(project: Project) -> Iterator[Hit]:
     d, g = cfg(project, "derating"), cfg(project, "generation")
     has_current = any(
