@@ -32,7 +32,17 @@ FIELDS: tuple[tuple[str, str], ...] = (
     ("to", "To device"),
     ("redundancy", "Redundancy"),
 )
+# Read only when a heading names them (never by position), so a file without them reads as before
+# (5.3.0, fast and easy): the current and the voltage of the interface, values the ICD states.
+OPTIONAL_FIELDS: tuple[tuple[str, str], ...] = (
+    ("current", "Max current (A)"),
+    ("current_ma", "Max current (mA)"),
+    ("voltage", "Voltage (V)"),
+)
 _ALIASES = {
+    "current": ("maxcurrenta", "maxcurrent", "currenta", "current", "imax", "imaxa"),
+    "current_ma": ("maxcurrentma", "currentma", "imaxma"),
+    "voltage": ("voltagev", "voltage", "maxvoltagev", "maxvoltage", "nominalvoltagev", "vnom"),
     "id": ("interface", "id", "interfaceid", "ifid", "name"),
     "type": ("type", "interfacetype", "kind", "protocol"),
     "from": ("from", "fromdevice", "fromunit", "source", "src", "a"),
@@ -270,6 +280,11 @@ def guess_mapping(header: list[str]) -> dict[str, int]:
                 result[key] = hit
                 used.add(hit)
                 break
+    for key, _ in OPTIONAL_FIELDS:  # by heading only, before a field is taken by its position
+        hit = next((i for i, h in enumerate(norm) if h in _ALIASES[key] and i not in used), None)
+        if hit is not None:
+            result[key] = hit
+            used.add(hit)
     for pos, (key, _) in enumerate(FIELDS):
         if key not in result and pos < len(header) and pos not in used:
             result[key] = pos
@@ -304,6 +319,8 @@ class RowResult:
 class ImportPlan:
     rows: list[RowResult] = field(default_factory=list)
     ops: list[Op] = field(default_factory=list)
+    # a current read in mA: (row, interface, the cell as written, the amperes stored) (5.3.0)
+    milliamps: list[tuple[int, str, str, float]] = field(default_factory=list)
 
     @property
     def ok_count(self) -> int:
@@ -317,6 +334,42 @@ class ImportPlan:
 def _cell(row: list[str], mapping: dict[str, int], key: str) -> str:
     idx = mapping.get(key)
     return row[idx].strip() if idx is not None and idx < len(row) else ""
+
+
+_VOLTAGE_TEXT = re.compile(r"^\s*(\d+(?:\.\d*)?|\.\d+)\s*v?\s*$", re.IGNORECASE)
+MAX_VOLTAGE_V = 100_000.0
+
+
+def _read_electrical(
+    row: list[str], mapping: dict[str, int]
+) -> tuple[float | None, float | None, str, str]:
+    """(max current in A, voltage in V, the cell of a current given in mA, the reason the row is
+    refused) of a row; None where the file gives no value. Never a guessed value."""
+    from .devices import read_current
+
+    text, unit = _cell(row, mapping, "current"), "A"
+    if not text and _cell(row, mapping, "current_ma"):
+        text, unit = _cell(row, mapping, "current_ma"), "mA"
+    try:
+        amps, said = read_current(text, unit)
+    except edit.EditError as exc:
+        return None, None, "", f"Max current: {str(exc).rstrip('.')}"
+    volts_text = _cell(row, mapping, "voltage")
+    volts: float | None = None
+    if volts_text:
+        m = _VOLTAGE_TEXT.match(volts_text)
+        if m is None:
+            return None, None, "", f"Voltage '{volts_text}' is not a number of volts (28 or 28 V)"
+        volts = float(m.group(1))
+        if not 0 < volts <= MAX_VOLTAGE_V:
+            return (
+                None,
+                None,
+                "",
+                f"Voltage '{volts_text}' must be above 0 V and at most {MAX_VOLTAGE_V:g} V",
+            )
+    number = text.strip().rstrip("AaMm").strip()  # as written, without its unit (as pinouts do)
+    return amps, volts, number if amps is not None and said == "mA" else "", ""
 
 
 def _match_type(project: Project, text: str) -> str | None:
@@ -362,6 +415,8 @@ def plan_interface_import(project: Project, table: Table, mapping: dict[str, int
             error = "A device cannot be connected to itself"
         elif red and red.casefold() not in ("nominal", "redundant", "none"):
             error = f"Redundancy must be nominal, redundant or none, not '{red}'"
+        amps, volts, ma_text, problem = _read_electrical(row, mapping)
+        error = error or problem
         if not error and tid is not None and ua is not None and ub is not None:
             try:
                 ops, _ = edit.ops_add_interface(
@@ -370,8 +425,26 @@ def plan_interface_import(project: Project, table: Table, mapping: dict[str, int
             except edit.EditError as exc:
                 error = str(exc)
             else:
+                if amps is not None or volts is not None:  # values the file states, kept as read
+                    ops = [_with_electrical(op, iid, amps, volts) for op in ops]
                 scratch = edit.clone_with(scratch, ops)
                 plan.ops.extend(ops)
                 seen.add(iid.casefold())
+                if ma_text and amps is not None:
+                    plan.milliamps.append((n, iid, ma_text, amps))
         plan.rows.append(RowResult(n, not error, error, vals))
     return plan
+
+
+def _with_electrical(op: Op, iid: str, amps: float | None, volts: float | None) -> Op:
+    """`op` with the current and the voltage set when it puts the interface `iid`."""
+    from .commands import Put
+    from .model import InterfaceInstance, evolve
+
+    obj = getattr(op, "obj", None)
+    if isinstance(op, Put) and isinstance(obj, InterfaceInstance) and obj.id == iid:
+        changes = {
+            k: v for k, v in (("max_current_a", amps), ("voltage_v", volts)) if v is not None
+        }
+        return Put(op.collection, evolve(obj, **changes))
+    return op
