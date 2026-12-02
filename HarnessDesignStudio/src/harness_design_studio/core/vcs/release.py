@@ -28,6 +28,7 @@ from harness_design_studio.core.commands import Op, Put
 from harness_design_studio.core.deviations import release_note
 from harness_design_studio.core.errors import HarnessError
 from harness_design_studio.core.generate.lengths import end_depths, wire_length
+from harness_design_studio.core.generate.replay import replay_sizing
 from harness_design_studio.core.generation_status import generation_status
 from harness_design_studio.core.model import Baseline, ChangeEntry, Harness, Project, evolve
 from harness_design_studio.core.model.physical import TBD_PART_ID
@@ -645,8 +646,6 @@ def gauge_reasons(project: Project, h: Harness) -> str:
     """Why the wires of `h` that have no gauge have none, grouped by reason: the same search that
     generation runs and `explain` shows (5.3.0: the gate said "fill in the derating values" also
     when they were all set and an interface had no current). Falls back to `GAUGE_HINT`."""
-    from harness_design_studio.core.derive import replay_sizing
-
     by_reason: dict[str, list[str]] = {}
     derating = False
     for w in h.wires:

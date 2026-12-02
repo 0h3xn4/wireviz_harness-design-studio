@@ -7,11 +7,11 @@ drop). This one explains the choice of the gauge itself: the gauges the search t
 each may carry after derating, the voltage drop of each, which is the first that passes, and the
 settings and assumptions it rests on.
 
-It runs no search of its own. It calls `derive.replay_sizing`, which calls `sizing.size_wire` with
-the arguments generation gives it, and prints the `SizingTrace` that function returns, so the
-explanation cannot disagree with the gauge the generator chose (a test compares them on all the
-packaged examples). A gauge that a person set (an override with its reason, a lock, a wire drawn by
-hand) was not chosen by the search, and the derivation says so.
+It runs no search of its own. It calls `generate.replay.replay_sizing`, which calls
+`sizing.size_wire` with the arguments generation gives it, and prints the `SizingTrace` that
+function returns, so the explanation cannot disagree with the gauge the generator chose (a test
+compares them on all the packaged examples). A gauge that a person set (an override with its
+reason, a lock, a wire drawn by hand) was not chosen by the search, and the derivation says so.
 
 It is computed on demand: `explain OBJECT` and `explain --json` print it for a wire, and
 `explain --all` (`derivations.json`) does not contain it, so that file is unchanged.
@@ -25,13 +25,13 @@ from harness_design_studio.core.derive import (
     _bundle,
     _g,
     generated_alternative,
-    replay_sizing,
     resistivity_source,
     text_step,
 )
 from harness_design_studio.core.drc.base import cfg
 from harness_design_studio.core.generate import bundle
 from harness_design_studio.core.generate.bundle import bundle_size
+from harness_design_studio.core.generate.replay import replay_sizing
 from harness_design_studio.core.generate.sizing import exceeds, wire_current_limit
 from harness_design_studio.core.model import Harness, Project, Wire
 from harness_design_studio.core.units import awg_to_area_mm2

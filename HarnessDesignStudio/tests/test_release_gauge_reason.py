@@ -6,7 +6,7 @@ finding 6.3, top 10 number 5).
 Before, the gate `gauge_pending` always said "Fill in the derating values", also when every
 derating value was set and the cause was an interface without a Max current, which `explain`
 already showed. Now the reasons come from the same gauge search that generation runs and
-`explain` shows (`derive.replay_sizing`), grouped by reason with the number of wires.
+`explain` shows (`generate.replay.replay_sizing`), grouped by reason with the number of wires.
 
 Every device and number here is EXAMPLE data from the sample projects."""
 
