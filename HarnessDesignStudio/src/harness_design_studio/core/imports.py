@@ -15,10 +15,10 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from . import edit, legal_texts
-from .commands import Op
+from .commands import Op, Put
 from .errors import HarnessError
 from .ids import ID_RE
-from .model import Project
+from .model import InterfaceInstance, Project, evolve
 
 MAX_ROWS = 20000
 MAX_BYTES = 8 * 1024 * 1024
@@ -438,9 +438,6 @@ def plan_interface_import(project: Project, table: Table, mapping: dict[str, int
 
 def _with_electrical(op: Op, iid: str, amps: float | None, volts: float | None) -> Op:
     """`op` with the current and the voltage set when it puts the interface `iid`."""
-    from .commands import Put
-    from .model import InterfaceInstance, evolve
-
     obj = getattr(op, "obj", None)
     if isinstance(op, Put) and isinstance(obj, InterfaceInstance) and obj.id == iid:
         changes = {
