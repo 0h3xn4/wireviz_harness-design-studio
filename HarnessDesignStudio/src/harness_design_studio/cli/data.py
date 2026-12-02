@@ -137,6 +137,21 @@ def register(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
         help="fill the unset values from a standard profile (ecss-q-st-30-11c, ecss-e-st-20-07c); "
         "values you already set are kept; the files stay placeholders until you review them",
     )
+    c.add_argument(
+        "--reviewed",
+        default=None,
+        metavar="FILES",
+        help='mark configuration files as reviewed ("placeholder": false), for example '
+        "'derating,emc' or 'all' (every file that is a placeholder now): your statement that a "
+        "person checked the values; a release then needs no --accept-placeholders for them",
+    )
+    c.add_argument(
+        "--placeholder",
+        default=None,
+        metavar="FILES",
+        help='mark configuration files as placeholders again ("placeholder": true), for example '
+        "'derating'",
+    )
     add_json_flag(c)
     lib = sub.add_parser(
         "library",
@@ -590,6 +605,8 @@ def _changes_project(args: argparse.Namespace) -> bool:
             or args.review_checklist is not None
             or args.far_device_names is not None
             or args.signal_map is not None
+            or args.reviewed is not None
+            or args.placeholder is not None
         )
     if args.command == "library":
         return any(
@@ -666,7 +683,7 @@ def _config(project, args: argparse.Namespace, rep: Report) -> int:  # type: ign
             return 1
         save_project(project, args.project)
         note(
-            f'Loaded {len(table)} gauges into config/derating.json. Review it, then set "placeholder": false when the file is complete.'
+            f"Loaded {len(table)} gauges into config/derating.json. Review it, then mark it reviewed when the file is complete: `harness-design-studio config DIR --reviewed derating`."
         )
         _recorded(report, written, rep)
     if args.counterparts is not None:
@@ -785,16 +802,53 @@ def _config(project, args: argparse.Namespace, rep: Report) -> int:  # type: ign
             "These values come from the supplied standard and still need an engineer's review."
         )
         note(
-            f'Files marked "placeholder": true now: {", ".join(marked)}. Set it to false in a '
-            "file when its values have been reviewed."
+            f'Files marked "placeholder": true now: {", ".join(marked)}. When a person has '
+            "reviewed the values of a file, mark it reviewed: "
+            "`harness-design-studio config DIR --reviewed FILE`."
             if marked
             else 'No configuration file is marked "placeholder": true.'
         )
+    for given, placeholder in ((args.reviewed, False), (args.placeholder, True)):
+        if given is None:
+            continue
+        files = _config_files(project, given, placeholder)
+        if isinstance(files, str):
+            print(f"error: {files}", file=sys.stderr)
+            print("Nothing was changed.", file=sys.stderr)
+            return 1
+        ops = []
+        for name in files:
+            flag = configcheck.plan_placeholder(project, name, placeholder)
+            if not flag.ok:
+                print(f"error: {flag.error}", file=sys.stderr)
+                print("Nothing was changed.", file=sys.stderr)
+                return 1
+            ops.extend(flag.ops)
+        word = "placeholder" if placeholder else "reviewed"
+        if ops:
+            History(project).execute(f"Mark configuration files {word}", ops)
+            save_project(project, args.project)
+        shown = ", ".join(f"config/{n}.json" for n in files) or "no file (none is a placeholder)"
+        note(f"Marked {word}: {shown}.")
     text, ok = configcheck.report(project)
     rep.say(text)
     if rep.as_json:
         rep.put(**records.config_report(project).to_dict(), changes=changes)
     return 0 if ok else 1
+
+
+def _config_files(project: Project, given: str, placeholder: bool) -> list[str] | str:
+    """The files `config --reviewed` or `--placeholder` names ('all' with --reviewed: every file
+    that is a placeholder now), or why not."""
+    words = [w.strip().removeprefix("config/").removesuffix(".json") for w in given.split(",")]
+    words = [w for w in words if w]
+    if words == ["all"] and not placeholder:
+        return list(project.placeholder_configs())
+    unknown = [w for w in words if w not in project.config]
+    if not words or unknown:
+        known = ", ".join(sorted(project.config))
+        return f"{', '.join(unknown) or 'no file'} is not a configuration file of this project; the files are: {known}."
+    return sorted(set(words))
 
 
 def _checklist_points(given: str) -> list[str] | None | str:
