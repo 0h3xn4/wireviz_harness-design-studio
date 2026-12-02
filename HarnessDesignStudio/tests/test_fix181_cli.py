@@ -285,8 +285,9 @@ def test_hint_paths_with_spaces_are_quoted(
     assert quoted("plain/dir") == "plain/dir"
     assert quoted("dir with space/ünï") == '"dir with space/ünï"'
     target = tmp_path / "dir with space"
-    assert cli_main(["new", str(target)]) == 0
-    assert f'validate "{target}"' in capsys.readouterr().out
+    assert cli_main(["new", str(target), "--template", "first-steps"]) == 0
+    out = capsys.readouterr().out  # 5.3.0: the hint names generate and export, not validate
+    assert f'generate "{target}", then harness-design-studio export "{target}"' in out
 
 
 def test_export_into_a_missing_folder_is_an_error_not_a_new_folder(

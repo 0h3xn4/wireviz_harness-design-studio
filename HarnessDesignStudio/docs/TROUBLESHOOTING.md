@@ -741,13 +741,18 @@ harness-design-studio export demo
 ```
 
 ```
-error: there are no harnesses to export; run `harness-design-studio generate` first.
+error: there are no harnesses to export; run `harness-design-studio generate` first, or `harness-design-studio export --generate`.
 ```
 
-Exit code 1. The project has no harness and no connection yet. Run `harness-design-studio generate demo`, then `harness-design-studio export demo`.
+Exit code 1. The project has interfaces, but no harness and no connection yet. Run `harness-design-studio export demo --generate`: it generates, then exports.
 
-- A project with connections (made with **Link connectors…**) exports without a harness: it gets the connection list.
-- A `blank` project stays like this until you add devices and interfaces in the app, or make a harness by hand with **New harness…**.
+A project with no interfaces and no connections (a `blank` project) says this instead:
+
+```
+error: nothing to export: the project has no interfaces or connections yet. Add them (in the app, or with import-interfaces), then generate.
+```
+
+Add devices and interfaces in the app (or import them), or make a harness by hand with **New harness…**. A project with connections (made with **Link connectors…**) exports without a harness: it gets the connection list.
 
 ### In the app: Export opens a folder chooser, or does nothing
 

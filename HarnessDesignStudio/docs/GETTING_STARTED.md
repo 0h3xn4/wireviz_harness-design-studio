@@ -64,7 +64,7 @@ harness-design-studio new wheel-link --template first-steps --name "Wheel link"
 
 ```
 Project 'Wheel link' created in wheel-link (3 devices, 2 interfaces).
-Next: harness-design-studio validate wheel-link   or open it in the app (File > Open project).
+Next: harness-design-studio generate wheel-link, then harness-design-studio export wheel-link   or open it in the app (File > Open project).
 ```
 
 Check the project:
@@ -235,6 +235,7 @@ harness-design-studio export wheel-link
 
 ```
 35 files written to wheel-link/outputs (model <hash>).
+Build workbooks: wheel-link/outputs/harnesses/W001/W001_build.xlsx, wheel-link/outputs/harnesses/W002/W002_build.xlsx.
 ```
 
 A separate routine checks the files before the tool writes them. If that check fails, the tool writes nothing. Look in `wheel-link/outputs/`. The table shows the main files. The folder also holds `manifest.json` and more files in `system/` (for example `bom.csv`, `drc_findings.csv`, `provenance.json`, `system.xlsx`). [`OUTPUTS.md`](OUTPUTS.md) lists all of them.

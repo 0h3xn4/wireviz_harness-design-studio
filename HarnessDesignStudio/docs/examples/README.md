@@ -71,7 +71,7 @@ harness-design-studio new my-blank --template blank
 
 ```
 Project 'My project' created in my-blank (0 devices, 0 interfaces).
-Next: harness-design-studio validate my-blank   or open it in the app (File > Open project).
+Next: open it in the app (File > Open project) and add the devices and their interfaces.
 ```
 
 ```
@@ -88,7 +88,7 @@ Model hash: `<hash>`. Rules run: 43.
 Open: 0 error(s), 0 warning(s), 0 note(s). Waived: 0.
 ```
 
-`harness-design-studio validate my-blank` ends with `0 devices, 0 interfaces, 0 connectors, 0 harnesses: 0 error(s), 0 warning(s).` Exporting an empty project is not possible and says so (exit code 1): `error: there are no harnesses to export; run `harness-design-studio generate` first.` Next, in the app: **File > Open project...**.
+`harness-design-studio validate my-blank` ends with `0 devices, 0 interfaces, 0 connectors, 0 harnesses: 0 error(s), 0 warning(s).` Exporting an empty project is not possible and says so (exit code 1): `error: nothing to export: the project has no interfaces or connections yet. Add them (in the app, or with import-interfaces), then generate.` Next, in the app: **File > Open project...**.
 
 ## first-steps
 
@@ -100,7 +100,7 @@ harness-design-studio new my-first-steps --template first-steps
 
 ```
 Project 'First steps: reaction wheel link' created in my-first-steps (3 devices, 2 interfaces).
-Next: harness-design-studio validate my-first-steps   or open it in the app (File > Open project).
+Next: harness-design-studio generate my-first-steps, then harness-design-studio export my-first-steps   or open it in the app (File > Open project).
 ```
 
 ```
@@ -140,7 +140,7 @@ harness-design-studio new my-minimal-satellite --template minimal-satellite
 
 ```
 Project 'Minimal satellite' created in my-minimal-satellite (7 devices, 11 interfaces).
-Next: harness-design-studio validate my-minimal-satellite   or open it in the app (File > Open project).
+Next: harness-design-studio generate my-minimal-satellite, then harness-design-studio export my-minimal-satellite   or open it in the app (File > Open project).
 ```
 
 ```
@@ -169,7 +169,7 @@ harness-design-studio new my-small-satellite --template small-satellite
 
 ```
 Project 'Small satellite (reference)' created in my-small-satellite (14 devices, 24 interfaces).
-Next: harness-design-studio validate my-small-satellite   or open it in the app (File > Open project).
+Next: harness-design-studio generate my-small-satellite, then harness-design-studio export my-small-satellite   or open it in the app (File > Open project).
 ```
 
 ```
@@ -198,7 +198,7 @@ harness-design-studio new my-flatsat --template flatsat
 
 ```
 Project 'Flatsat (EXAMPLE numbers, not engineering data)' created in my-flatsat (23 devices, 44 interfaces).
-Next: harness-design-studio validate my-flatsat   or open it in the app (File > Open project).
+Next: harness-design-studio export my-flatsat   or open it in the app (File > Open project).
 ```
 
 ```

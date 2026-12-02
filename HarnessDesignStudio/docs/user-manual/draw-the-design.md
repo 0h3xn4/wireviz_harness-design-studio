@@ -51,7 +51,7 @@ harness-design-studio new wheel-link --template first-steps --name "Wheel link"
 
 ```
 Project 'Wheel link' created in wheel-link (3 devices, 2 interfaces).
-Next: harness-design-studio validate wheel-link   or open it in the app (File > Open project).
+Next: harness-design-studio generate wheel-link, then harness-design-studio export wheel-link   or open it in the app (File > Open project).
 ```
 
 Then open the folder `wheel-link` with **File > Open project…**. The copy is yours: you cannot break the example.
