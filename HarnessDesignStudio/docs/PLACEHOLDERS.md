@@ -2,6 +2,8 @@
 
 The tool never invents numbers from standards. These shipped values are placeholders; `harness-design-studio validate` reports `placeholder_config` while any remain. Set `"placeholder": false` in the file once reviewed.
 
+**The commands that set them.** `harness-design-studio drc DIR` ends, on screen, with one line for each check that did not run because a value is missing: the command that sets it, for example `- unchecked-config.grounding: harness-design-studio settings DIR --set generation.shield_end_a=VALUE --set generation.shield_end_b=VALUE (shield_end_a: one of backshell_360, pigtail, floating; …)` (since 5.3.0). The tool suggests no value; you give it. The written report `drc_report.md` does not have these lines.
+
 | File (`config/`) | What is needed | Owner | Needed for |
 | --- | --- | --- | --- |
 | `derating.json` | contact current factor, bundle derating, max ambient temperature, max voltage drop, spare pin fraction (all `null`) | EE / program standard (ECSS-Q-ST-30-11 or program rules) | wire sizing and the current, voltage drop and spare pin checks |
