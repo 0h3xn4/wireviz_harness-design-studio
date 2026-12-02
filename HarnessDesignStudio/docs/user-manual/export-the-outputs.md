@@ -21,6 +21,7 @@ This page is for the person who makes the files to build and test a harness from
 ## Before you start
 
 - You have a generated project ([generate harnesses](generate-harnesses.md)), or a project with connections ([connect two connectors](connect-two-connectors.md)). Export needs at least one harness or one connection. A project with connections and no harness exports the connection list only.
+- Generate after each change of the design, then export. If the design changed after the last generate, the export still writes the files of that generate, but it warns you: the command line prints `warning: [plans_out_of_date]`, and the Export window shows the warning with a **Generate first** button. `harness-design-studio export DIR --generate` generates first and then exports (since 5.3.0).
 - The tool makes all of `outputs/` from the design. Do not edit these files: change the design and export again. You can delete the `outputs` folder at any time and make it again.
 - Placeholder values show in the outputs: gauges say `pending`, test limits say `TBD (placeholder)` ([fill in the engineering values](fill-in-engineering-values.md)). In the build workbook a missing value says `to fill in`.
 

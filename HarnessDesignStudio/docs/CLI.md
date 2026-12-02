@@ -471,6 +471,7 @@ write the build workbook of every harness, the tables and exports to <project>/o
 | `--json` | print the result as one JSON document instead of text (same exit code; no time, user name or absolute path in it) |
 | `--run-record` | also write run_record.json (time in UTC, operator, tool version, platform, Python version, model hash) next to the files: it is outside every hash, and written only with this option |
 | `--author NAME` | with --run-record: who ran it (default: the environment variable HARNESS_AUTHOR, else unknown; no name is looked up) |
+| `--generate` | generate first when the design changed after the last generate, then export (without it, an export from out-of-date plans warns and writes the files of the last generated plans) |
 | `--drawings` | also write the PDF and SVG drawings of the harnesses (off by default: the build workbook is the main output) |
 | `--harness-plan` | also write the harness plan of each harness, harnesses/<ID>/<ID>_plan.ods (a spreadsheet with formulas in the users' layout; off by default). An export without it into a folder whose last export had the plans removes them |
 | `--out OUT` | the folder to write the outputs to (default: <project>/outputs) |

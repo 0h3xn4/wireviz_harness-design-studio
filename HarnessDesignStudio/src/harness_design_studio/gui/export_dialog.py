@@ -470,9 +470,11 @@ class ExportDialog(Dialog):
         worker_factory: Callable[[Project], OutputsWorker] | None = None,
         ask_folder: AskFolder | None = None,
         opener: Opener | None = None,
+        generate_first: Callable[[], None] | None = None,
     ) -> None:
         super().__init__(parent)
         self.ctl, self.theme, self.settings = ctl, theme, settings
+        self.generate_first = generate_first  # 5.3.0: what "Generate first" does (None: no button)
         self.worker_factory = worker_factory or default_worker
         self.ask_folder: AskFolder = ask_folder or _ask_folder
         self.opener: Opener = opener or folders.system_open  # only ever gets a folder
@@ -705,8 +707,10 @@ class ExportDialog(Dialog):
     def _show_blocker(self) -> None:
         reason = self.blocker()
         if reason is None:
-            if self.notice.property("kind") == "blocker":
+            if self.notice.property("kind") in ("blocker", "plans"):
                 self.notice.clear()
+                self.notice.setProperty("kind", "")
+            self._show_plans_stale()
             return
         self.notice.setProperty("kind", "blocker")
         if reason == "unsaved":
@@ -725,6 +729,32 @@ class ExportDialog(Dialog):
             self.notice.show_notice("warning", reason, details=details)
         else:
             self.notice.show_notice("warning", reason)
+
+    def _show_plans_stale(self) -> None:
+        """5.3.0: the design changed after the last generate, so an export now would write the
+        old plans. Say so, with a button that closes this window and generates."""
+        if self.ctl.generation_status() != "stale" or self.notice.property("kind") not in (
+            None,
+            "",
+        ):
+            return
+        self.notice.setProperty("kind", "plans")
+        if self.generate_first is None:
+            self.notice.show_notice("warning", strings.EXP_PLANS_STALE)
+            return
+        self.notice.show_notice(
+            "warning",
+            strings.EXP_PLANS_STALE,
+            button=strings.EXP_GENERATE_FIRST,
+            tooltip=strings.EXP_GENERATE_FIRST_TIP,
+            callback=self._generate_first_clicked,
+        )
+
+    def _generate_first_clicked(self) -> None:
+        callback = self.generate_first
+        self.reject()
+        if callback is not None:
+            callback()
 
     def _save_clicked(self) -> None:
         self.save_project()
