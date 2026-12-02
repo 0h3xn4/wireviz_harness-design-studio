@@ -3375,6 +3375,7 @@ NEXT_PROBLEM_APPROVE_YES = "Approve"
 STEP_APPROVE_PART = "Approve part {0}"
 PART_APPROVED = "Part {0} is approved."
 RELEASE_TEXT_GAUGE = "Fill in the engineering values (Engineering values, in the Checks area) or set the gauge by hand."
+RELEASE_TEXT_EXPLAIN = "Explain on a wire shows the search for its gauge."
 RELEASE_TEXT_REVIEWED = 'mark each file reviewed (Engineering values, in the Checks area: clear "Values in this file are placeholders (not reviewed)")'
 RELEASE_TEXT_LENGTHS = "Enter the routing segment lengths in the Harness tab, or load them from a table with File > Import > Segment lengths."
 
