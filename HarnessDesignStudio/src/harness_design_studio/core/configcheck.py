@@ -90,7 +90,18 @@ def _cfg(project: Project, name: str) -> dict[str, object]:
 
 
 def missing(project: Project) -> list[Need]:
-    return [n for n in NEEDS if _cfg(project, n.file).get(n.key) is None]
+    """The values of `NEEDS` that are not set. The single bundle factor is not missing when the
+    table of bundle factors by wire count is set: wire sizing uses the table instead
+    (`generate.sizing.size_wire`), so asking for both would ask for a value nobody needs (5.3.0)."""
+    derating = _cfg(project, "derating")
+    by_count = derating.get("bundle_factor_by_count")
+    table = isinstance(by_count, dict) and bool(by_count)
+    return [
+        n
+        for n in NEEDS
+        if _cfg(project, n.file).get(n.key) is None
+        and not (table and n.file == "derating" and n.key == "bundle_derating")
+    ]
 
 
 def _num(v: object) -> float | None:
