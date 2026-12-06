@@ -2,7 +2,9 @@
 
 Versions follow semantic versioning. Every project file records the tool version that saved it.
 
-## 5.3.0 (2026-12-02; not a statement of compliance)
+## Unreleased
+
+## 5.3.0 (2026-12-06; not a statement of compliance)
 
 Version 5.3.0 is a **minor release** of 5.2.0: **fast and easy**, the answer to the owner's instruction of 2026-12-01 *"The users don't want headaches, want to be able to use the tool fast and easy and get quick results. That applies to the tool generally."* (decision D-276). The ten points of a friction audit of the first journeys are done: an export of a parts program imports at once, an export never hands over out-of-date plans without a word, the messages name the command or the place that fixes a problem, the interface import reads the current and the voltage, and `new` and `export` say where the result is. The **interface control document of a project** comes as a PDF (`icd`, `export --icd`). **There is no format change:** 5.3.0 writes format 5 as 5.2.0 does.
 
