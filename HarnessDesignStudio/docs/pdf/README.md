@@ -1,8 +1,8 @@
 # The documentation as PDF documents
 
-This folder holds the 22 PDF documents of the **latest published release**, version **5.2.0**
-(tag `v5.2.0`, 2026-12-01). They are the same files, byte for byte, as the folder `docs/` of the
-release bundle `harness-design-studio-5.2.0-release-bundle.tar` on the release page (decision
+This folder holds the 22 PDF documents of the **latest published release**, version **5.3.0**
+(tag `v5.3.0`, 2026-12-06). They are the same files, byte for byte, as the folder `docs/` of the
+release bundle `harness-design-studio-5.3.0-release-bundle.tar` on the release page (decision
 D-275).
 
 Start with [`HDS-IDX_Documentation-Index.pdf`](HDS-IDX_Documentation-Index.pdf). It lists all
@@ -31,7 +31,7 @@ documents and says which one to read for which task.
 | HDS-ARC | [Architecture Description](HDS-ARC_Architecture-Description.pdf) |
 | HDS-DEV | [Developer Guide](HDS-DEV_Developer-Guide.pdf) |
 | HDS-SEC | [Security Description](HDS-SEC_Security-Description.pdf) |
-| HDS-RN | [Release Notes 5.2.0](HDS-RN_Release-Notes-5-2-0.pdf) |
+| HDS-RN | [Release Notes 5.3.0](HDS-RN_Release-Notes-5-3-0.pdf) |
 
 ## What to know
 
