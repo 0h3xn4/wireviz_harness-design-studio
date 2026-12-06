@@ -63,7 +63,7 @@ bash: line 1: harness-design-studio: command not found
 - **Source install or pip install into a virtual environment (way C):** the environment is not active in this terminal. Run `. .venv/bin/activate` in the folder where you made it.
 - **Nothing installed yet:** start at [`INSTALL.md`](INSTALL.md).
 
-Check with `harness-design-studio --version`. It prints the version, for example `harness 5.2.0`.
+Check with `harness-design-studio --version`. It prints the version, for example `harness 5.3.0`.
 
 ### I am on Windows or a Mac
 

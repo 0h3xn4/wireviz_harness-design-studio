@@ -53,7 +53,7 @@ def outputs_check(capsys: pytest.CaptureFixture[str], folder: Path) -> None:
 
 
 def test_the_version_and_the_registry_owe_nothing() -> None:
-    assert __version__ == "5.2.0"
+    assert __version__ == "5.3.0"
     assert features.open_gaps() == {}
 
 

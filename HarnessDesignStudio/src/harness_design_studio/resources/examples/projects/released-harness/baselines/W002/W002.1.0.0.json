@@ -1,7 +1,7 @@
 {
   "by": "Releaser 1",
   "comment": "First release of the power harness of RW1 (EXAMPLE) [Released on placeholder configuration (derating, emc, generation, segmentation, segregation, titleblock); accepted by Releaser 1: EXAMPLE values for learning] [Released with parts that are not approved (EX-MICROD-9-M, EX-WIRE-SINGLE); accepted by Releaser 1: EXAMPLE parts for learning] [Review checklist (26 points, list 8b3d7a5b), recorded by Releaser 1: ticked 1-20; not ticked 21 (Drawing: connectors, pins and signals match the device do...), 22 (Wire list, pinouts and BOM agree with the drawing.), 23 (Mass and length tables look plausible.), 24 (Test tables list the limits your programme requires.), 25 (The release comment says what this version is for, and th...) and 1 more]",
-  "content_hash": "c240a56debd7d44d5804ab89da4b4c9382fd5f38f0c97ff35a1bf83d6e7fd937",
+  "content_hash": "50e94e522e9a898c1a98be01929b1db6108107081c57afca5f0ada20835e00de",
   "harness_id": "W002",
   "id": "W002.1.0.0",
   "released_on": "2026-01-15",

@@ -255,8 +255,8 @@ The six more files are the three drawing files of `W001` and of `W002`. An expor
 Each file has the tool version and a **model hash** (a short fingerprint of the design). A CSV or YAML file starts with two comment lines:
 
 ```
-# harness-design-studio 5.2.0 model <hash>
-# harness-design-studio 5.2.0. Provided as is, without warranty. Verify before use.
+# harness-design-studio 5.3.0 model <hash>
+# harness-design-studio 5.3.0. Provided as is, without warranty. Verify before use.
 ```
 
 - A program that reads the CSV must skip the lines that start with `# `.
