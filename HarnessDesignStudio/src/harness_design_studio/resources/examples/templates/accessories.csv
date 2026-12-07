@@ -1,3 +1,0 @@
-ID,Harness,Kind,Part,Target,Position,Length (mm),Quantity,Note
-ACC-001,W001,sleeving,,W001-001,whole wire,,1,EXAMPLE row - replace it with your own accessory (kind is sleeving or heat_shrink or label or backshell or other)
-ACC-002,W001,heat_shrink,,W001-P1,50 mm from the end of the connector,30,2,EXAMPLE row - Target is a connector or a wire of the harness and empty means the harness itself

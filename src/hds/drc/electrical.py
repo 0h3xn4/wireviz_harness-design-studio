@@ -1,0 +1,297 @@
+# SPDX-FileCopyrightText: 2026 0h3xn4
+# SPDX-License-Identifier: GPL-3.0-only
+"""The electrical rules of the archive (`drc/electrical.py`) and its `link-direction`, on a WireViz
+harness and its sidecar:
+
+  pair-untwisted     two wires that join the same two connectors and carry the two signals of a
+                     pair (names that differ only by the endings + and -, P and N, H and L) and
+                     have no common sidecar `twisted_group`
+  signal-unshielded  a wire whose signal `config/emc.json` `shielded_signals` names, in a cable
+                     with no shield
+  level-conflict     a net, or a pin mate, that joins two pin levels the project keeps apart
+                     (`config/segregation.json` `level_pairs_to_separate`)
+  wire-direction     a net that joins two outputs, or only inputs
+  link-direction     a WireViz pin mate (`-->`) that joins two outputs or two inputs
+
+Directions: a direction the sidecar states (`direction` of a pin) is a fact, and a conflict of
+stated directions is an ERROR. Where a pin states none, a transmit or receive word of its signal
+name (TX, RX, DOUT, DIN, MOSI, MISO ...) is read as out or in; a conflict that rests on such a
+reading is a WARNING, which a waiver can accept.
+"""
+
+from __future__ import annotations
+
+from collections import defaultdict
+
+from hds.adapter import WireView
+
+from .context import (
+    PAIR_SUFFIXES,
+    Ctx,
+    Direction,
+    Net,
+    Node,
+    Out,
+    Rule,
+    and_list,
+    level_word,
+    pin_ref,
+)
+from .report import natural_key
+
+# ---- pair-untwisted ------------------------------------------------------------------------------
+
+
+def name_pair(a: str, b: str) -> str | None:
+    """The name two signals share when they differ only by the two endings of a row (`TX+` and
+    `TX-` give `TX`), compared exactly; None when they do not, or nothing is left in front."""
+    for x, y in PAIR_SUFFIXES:
+        for p, q in ((x, y), (y, x)):
+            if a.endswith(p) and b.endswith(q):
+                base = a[: -len(p)]
+                if base and base == b[: -len(q)]:
+                    return base
+    return None
+
+
+def signal_pairs(ctx: Ctx) -> list[tuple[WireView, WireView, str, str]]:
+    """Two wires that join the same two connectors and, at each end where both have a signal,
+    carry the two signals of a pair; a wire that could pair with two others at one connector is in
+    no pair. (wire a, wire b, signal a, signal b), by wire."""
+    by_ends: dict[frozenset[str], list[WireView]] = defaultdict(list)
+    for w in ctx.conductors():
+        if w.from_connector and w.to_connector and w.from_connector != w.to_connector:
+            by_ends[frozenset((w.from_connector, w.to_connector))].append(w)
+    out = []
+    for ends, group in by_ends.items():
+        if len(group) < 2:
+            continue
+        group = sorted(group, key=lambda w: natural_key(w.id))
+        at: dict[str, dict[str, str]] = {c: {} for c in ends}
+        for w in group:
+            for cid, pid in ((w.from_connector, w.from_pin), (w.to_connector, w.to_pin)):
+                sig = ctx.view.signal_of(cid, pid)
+                if cid is not None and sig:
+                    at[cid][w.id] = sig
+        found: dict[str, set[tuple[str, str]]] = {c: set() for c in ends}
+        partners: dict[str, dict[str, int]] = {c: defaultdict(int) for c in ends}
+        for c in ends:
+            here = [w.id for w in group if w.id in at[c]]
+            for i, a in enumerate(here):
+                for b in here[i + 1 :]:
+                    if name_pair(at[c][a], at[c][b]) is not None:
+                        found[c].add((a, b))
+                        partners[c][a] += 1
+                        partners[c][b] += 1
+        wire = {w.id: w for w in group}
+        conns = sorted(ends, key=natural_key)
+        for a, b in sorted({k for c in conns for k in found[c]}):
+            both = [c for c in conns if a in at[c] and b in at[c]]
+            if all(
+                (a, b) in found[c] and partners[c][a] == 1 and partners[c][b] == 1 for c in both
+            ):
+                first = both[0]
+                out.append((wire[a], wire[b], at[first][a], at[first][b]))
+    return sorted(out, key=lambda p: (natural_key(p[0].id), natural_key(p[1].id)))
+
+
+def _pair_untwisted(ctx: Ctx, out: Out) -> None:
+    for a, b, sa, sb in signal_pairs(ctx):
+        ga, gb = a.meta.twisted_group, b.meta.twisted_group
+        if ga and ga == gb:
+            continue
+        out.hit(
+            f"{a.id}+{b.id}",
+            f"Wires {a.id} ({sa}) and {b.id} ({sb}) are a pair by their names but are not twisted "
+            "together (no common twisted_group in the sidecar)",
+        )
+
+
+# ---- signal-unshielded ---------------------------------------------------------------------------
+
+
+def _signal_unshielded(ctx: Ctx, out: Out) -> None:
+    names = ctx.need(out, "emc", "shielded_signals")
+    if names is None:
+        return
+    wanted = {n.strip().casefold() for n in names}
+    for w in ctx.conductors():
+        cable = ctx.cables.get(w.cable)
+        if cable is None or cable.shield:
+            continue
+        signals = [
+            s
+            for cid, pid in ((w.from_connector, w.from_pin), (w.to_connector, w.to_pin))
+            if (s := ctx.view.signal_of(cid, pid))
+        ]
+        hit = next((s for s in signals if s.strip().casefold() in wanted), None)
+        if hit is not None:
+            group = w.meta.twisted_group
+            twisted = f" (it is in twisted group {group})" if group else ""
+            out.hit(
+                w.id,
+                f"Wire {w.id} carries {hit}, which config/emc.json shielded_signals asks to "
+                f"shield, but cable {w.cable} has no shield{twisted}",
+            )
+
+
+# ---- nets and their ends -------------------------------------------------------------------------
+
+
+def _wires_text(net: Net, verb: str) -> str:
+    ids = sorted(net.wires, key=natural_key)
+    if len(ids) == 1:
+        return f"Wire {ids[0]} {verb}s"
+    return f"The wires {and_list(ids)} {verb}"
+
+
+def _pin_text(ctx: Ctx, node: Node) -> str:
+    return f"pin {node[1]} of {node[0]}"
+
+
+# ---- level-conflict ------------------------------------------------------------------------------
+
+
+def _level_text(ctx: Ctx, node: Node) -> str:
+    return f"{_pin_text(ctx, node)} (level {(ctx.pin(node).level or '').strip()})"
+
+
+def _level_conflict(ctx: Ctx, out: Out) -> None:
+    raw = ctx.need(out, "segregation", "level_pairs_to_separate")
+    if raw is None:
+        return
+    pairs = {frozenset(level_word(x) for x in p) for p in raw}
+    with_level = [
+        (c.id, p) for c in ctx.connectors.values() for p in c.pins if level_word(c.pin(p).level)
+    ]
+    if not with_level:
+        out.skip("No pin has a level yet (sidecar pins.<connector>.<pin>.level)")
+        return
+    unknown: list[str] = []
+    for net in ctx.nets():
+        ends = list(net.ends)
+        if any(not level_word(ctx.pin(e).level) for e in ends) and len(ends) >= 2:
+            unknown.append(net.wires[0])
+        for i, x in enumerate(ends):
+            for y in ends[i + 1 :]:
+                lx, ly = level_word(ctx.pin(x).level), level_word(ctx.pin(y).level)
+                if lx and ly and frozenset((lx, ly)) in pairs:
+                    out.hit(
+                        net.wires[0],
+                        f"{_wires_text(net, 'join')} {_level_text(ctx, x)} and "
+                        f"{_level_text(ctx, y)}, two levels the project keeps apart",
+                    )
+    for x, y in ctx.mate_pins():
+        lx, ly = level_word(ctx.pin(x).level), level_word(ctx.pin(y).level)
+        if lx and ly and frozenset((lx, ly)) in pairs:
+            out.hit(
+                f"{pin_ref(*x)}+{pin_ref(*y)}",
+                f"The mate of {x[0]} and {y[0]} joins {_level_text(ctx, x)} and "
+                f"{_level_text(ctx, y)}, two levels the project keeps apart",
+            )
+    if unknown:
+        out.skip(
+            f"Signal levels were not checked for {len(unknown)} net(s) (first: wire {unknown[0]}): "
+            "a pin at an end has no level"
+        )
+
+
+# ---- wire-direction and link-direction -----------------------------------------------------------
+
+_WORDS = {"out": "an output", "in": "an input"}
+
+
+def _dir_text(ctx: Ctx, node: Node, d: Direction) -> str:
+    sig = ctx.signal(node)
+    how = "stated" if d.stated else "read from the name"
+    words = [x for x in (sig, f"{_WORDS.get(d.value, d.value)}, {how}") if x]
+    return f"{_pin_text(ctx, node)} ({', '.join(words)})"
+
+
+def _wire_direction(ctx: Ctx, out: Out) -> None:
+    unknown: list[str] = []
+    for net in ctx.nets():
+        if net.loose or len(net.ends) < 2:
+            continue
+        dirs = [(e, ctx.direction(e)) for e in net.ends]
+        values = [d.value for _e, d in dirs]
+        outs = [(e, d) for e, d in dirs if d.value == "out"]
+        if len(outs) >= 2:
+            severity = "error" if sum(d.stated for _e, d in outs) >= 2 else "warning"
+            what = and_list([_dir_text(ctx, e, d) for e, d in outs])
+            out.hit(
+                net.wires[0],
+                f"{_wires_text(net, 'join')} {len(outs)} outputs: {what}. Two outputs drive "
+                "against each other",
+                severity,
+            )
+        elif "" in values:
+            unknown.append(net.wires[0])
+        elif all(v == "in" for v in values):
+            severity = "error" if all(d.stated for _e, d in dirs) else "warning"
+            what = and_list([_dir_text(ctx, e, d) for e, d in dirs])
+            out.hit(
+                net.wires[0],
+                f"{_wires_text(net, 'join')} only inputs: {what}. Nothing drives the wire",
+                severity,
+            )
+    if unknown:
+        out.skip(
+            f"Directions were not checked for {len(unknown)} net(s) (first: wire {unknown[0]}): "
+            "a pin at an end has no stated direction and its signal name says none"
+        )
+
+
+def _link_direction(ctx: Ctx, out: Out) -> None:
+    if ctx.component_mates():
+        names = and_list([f"{a} and {b}" for a, b in ctx.component_mates()])
+        out.skip(
+            f"Directions across the mate of {names} were not checked: a whole-connector mate "
+            "(==>) pairs no pins; use a pin mate (-->)"
+        )
+    unknown: list[str] = []
+    for x, y in ctx.mate_pins():
+        dx, dy = ctx.direction(x), ctx.direction(y)
+        target = f"{pin_ref(*x)}+{pin_ref(*y)}"
+        if dx.value == dy.value and dx.value in ("out", "in"):
+            severity = "error" if dx.stated and dy.stated else "warning"
+            fight = (
+                "Two outputs drive against each other."
+                if dx.value == "out"
+                else "Nothing drives the pair."
+            )
+            out.hit(
+                target,
+                f"The mate of {x[0]} and {y[0]} pairs {_dir_text(ctx, x, dx)} with "
+                f"{_dir_text(ctx, y, dy)}. {fight}",
+                severity,
+            )
+        elif not dx.value or not dy.value:
+            unknown.append(target)
+    if unknown:
+        out.skip(
+            f"Directions were not checked for {len(unknown)} mated pin pair(s) (first: "
+            f"{unknown[0]}): a pin has no stated direction and its signal name says none"
+        )
+
+
+ELECTRICAL_RULES: tuple[Rule, ...] = (
+    Rule("pair-untwisted", "warning", "Twisted pairs", (),
+         "Two wires of a signal pair that are not twisted together pick up noise and radiate it.",
+         _pair_untwisted),
+    Rule("signal-unshielded", "warning", "Shielded signals", (),
+         "A signal that the project shields picks up and radiates noise when its wire runs "
+         "without a shield.", _signal_unshielded),
+    Rule("level-conflict", "error", "Signal levels", (),
+         "A wire that joins two signal levels the project keeps apart can damage the device on "
+         "the lower level.", _level_conflict),
+    Rule("wire-direction", "error", "Directions of wires", (),
+         "Two outputs on one wire drive against each other, and two inputs have nothing to drive "
+         "them.", _wire_direction),
+)  # fmt: skip
+
+LINK_RULES: tuple[Rule, ...] = (
+    Rule("link-direction", "error", "Directions across a link", (),
+         "Two outputs on one pair drive against each other, and two inputs have nothing to drive "
+         "them.", _link_direction),
+)  # fmt: skip

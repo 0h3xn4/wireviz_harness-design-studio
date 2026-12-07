@@ -1,7 +1,0 @@
-# harness-design-studio 5.3.0 model 532c7f0ee2ca
-# harness-design-studio 5.3.0. Provided as is, without warranty. Verify before use.
-Wire,Signal,Interface,From connector,From pin,To connector,To pin,AWG,Part,Colour,Length (m),Shield group,Locked
-W002-001,TX+/RX+,IF-005,W002-P1,1,W002-P2,3,pending,EX-WIRE-TWISTED-SHIELDED,,,W002-S1,
-W002-002,TX+/RX+,IF-005,W002-P2,1,W002-P1,3,pending,EX-WIRE-TWISTED-SHIELDED,,,W002-S2,
-W002-003,TX-/RX-,IF-005,W002-P1,2,W002-P2,4,pending,EX-WIRE-TWISTED-SHIELDED,,,W002-S1,
-W002-004,TX-/RX-,IF-005,W002-P2,2,W002-P1,4,pending,EX-WIRE-TWISTED-SHIELDED,,,W002-S2,

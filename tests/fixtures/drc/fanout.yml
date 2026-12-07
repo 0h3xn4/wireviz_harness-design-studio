@@ -1,0 +1,35 @@
+metadata:
+  title: Fan-out through a splice (EXAMPLE)
+connectors:
+  J1:
+    pins: [1]
+    pinlabels: [CMD]
+  J2:
+    pins: [1]
+    pinlabels: [CMD]
+  J3:
+    pins: [1]
+    pinlabels: [CMD]
+  S1:
+    style: simple
+    type: Splice
+cables:
+  W1:
+    wirecount: 3
+    colors: [WH, WH, WH]
+    gauge: 0.25 mm2
+    length: 0.5
+    length_unit: m
+connections:
+  - - J1: [1]
+    - W1: [1]
+    - S1: [1]
+  - - S1: [1]
+    - W1: [2]
+    - J2: [1]
+  - - S1: [1]
+    - W1: [3]
+    - J3: [1]
+  - - J2
+    - ==>
+    - J3

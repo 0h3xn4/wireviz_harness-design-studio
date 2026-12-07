@@ -1,0 +1,347 @@
+# SPDX-FileCopyrightText: 2026 0h3xn4
+# SPDX-License-Identifier: GPL-3.0-only
+"""The rules of the archive's `drc/rules.py` that serve a requirement of ECSS-Q-ST-30-11C,
+ECSS-E-ST-20-07C or ESCC 3901: mating halves, look-alike connectors, approved parts, contact and
+wire current, shield grounding, category and EMC class separation. Rule IDs are the archive's.
+
+How the archive's data maps onto a WireViz harness:
+  device connector / cable connector   a connector of the harness and its sidecar record
+  mating halves                        WireViz mates (`-->`, `==>`) and a sidecar `mates_connector`
+                                       that names another connector of the same harness
+  part, approval, ratings              `config/parts.json` {"parts": {ID: {...}}}
+  interface category                   the pin `role` of the sidecar
+  pin and wire currents                the pin `current_a` of the sidecar (a wire carries the
+                                       largest current stated at its ends)
+"""
+
+from __future__ import annotations
+
+from collections import defaultdict
+
+from hds.adapter import WireView
+
+from .context import ESCC, Ctx, E, Out, Q, Rule, and_list, exceeds, gauge_table, number, pin_ref
+from .report import natural_key
+
+# ---- connectors ---------------------------------------------------------------------------------
+
+
+def _mate_mismatch(ctx: Ctx, out: Out) -> None:
+    pairs = ctx.mated_connectors()
+    for cid in ctx.external_mates():
+        c = ctx.connectors[cid]
+        out.skip(
+            f"{cid} plugs into {c.meta.mates_connector}"
+            + (f" of {c.meta.mates_device}" if c.meta.mates_device else "")
+            + ", which is outside this harness: gender, pin count and mating part were not compared"
+        )
+    if not pairs:
+        return
+    parts = None
+    if any(ctx.connector_part(a) and ctx.connector_part(b) for a, b in pairs):
+        parts = ctx.parts(out)
+    for a, b in pairs:
+        ca, cb = ctx.connectors.get(a), ctx.connectors.get(b)
+        if ca is None or cb is None:
+            continue
+        problems = []
+        ga, gb = ctx.gender(a), ctx.gender(b)
+        if ga is not None and ga == gb:
+            problems.append(f"both are {ga}")
+        if len(ca.pins) != len(cb.pins):
+            problems.append(f"{len(ca.pins)} pins against {len(cb.pins)}")
+        if parts is not None:
+            for x, y in ((ca, cb), (cb, ca)):
+                part = parts.get(x.meta.part_id or "")
+                want = part.get("mates_with") if part else None
+                if want and y.meta.part_id and want != y.meta.part_id:
+                    problems.append(
+                        f"{y.meta.part_id} is not the mating part ({want}) of {x.meta.part_id}"
+                    )
+                    break
+        if ga is None or gb is None:
+            out.skip(f"The gender of {a} or {b} is not known (WireViz subtype male or female)")
+        if problems:
+            out.hit(a, f"{a} does not fit {b}: {'; '.join(problems)}")
+
+
+def _lookalike(ctx: Ctx, out: Out) -> None:
+    if not any(c.meta.mates_device for c in ctx.connectors.values()):
+        out.skip(
+            "No connector names the device it plugs into (sidecar connectors.<ID>.mates_device), "
+            "so connectors that could be swapped at one device were not looked for"
+        )
+        return
+    groups: dict[tuple[str, ...], list[str]] = defaultdict(list)
+    for c in ctx.connectors.values():
+        if c.is_splice or not c.meta.mates_device:
+            continue
+        key = (
+            c.meta.mates_device.strip().casefold(),
+            c.meta.part_id or "",
+            (c.type or "").casefold(),
+            (c.subtype or "").casefold(),
+            str(len(c.pins)),
+        )
+        groups[key].append(c.id)
+    for _key, ids in sorted(groups.items()):
+        if len(ids) > 1:
+            ids = sorted(ids, key=natural_key)
+            device = ctx.connectors[ids[0]].meta.mates_device
+            out.hit(
+                ids[0],
+                f"{and_list(ids)} plug into {device} and are identical (same part, type, gender "
+                "and pin count): they could be plugged in the wrong place",
+            )
+
+
+def _part_uses(ctx: Ctx) -> dict[str, list[str]]:
+    used: dict[str, list[str]] = defaultdict(list)
+    for c in ctx.connectors.values():
+        if c.meta.part_id:
+            used[c.meta.part_id].append(c.id)
+        for p in c.pins:
+            contact = c.pin(p).contact_part
+            if contact:
+                used[contact].append(pin_ref(c.id, p))
+    for w in ctx.wires:
+        if w.meta.part_id:
+            used[w.meta.part_id].append(w.id)
+    return used
+
+
+def _unapproved_parts(ctx: Ctx, out: Out) -> None:
+    used = _part_uses(ctx)
+    if not used:
+        out.skip("No connector, contact or wire names a part (sidecar part_id, contact_part)")
+        return
+    parts = ctx.parts(out)
+    if parts is None:
+        return
+    for pid in sorted(used, key=natural_key):
+        where = f"{len(used[pid])} place(s): {and_list(sorted(used[pid], key=natural_key)[:3])}"
+        part = parts.get(pid)
+        if part is None:
+            out.hit(pid, f"Part {pid} is used ({where}) but is not in config/parts.json")
+            continue
+        status = part.get("approval")
+        if status is None or not str(status).strip():
+            out.hit(pid, f"Part {pid} is used ({where}) but has no approval status recorded")
+        elif str(status).strip().casefold() != "approved":
+            out.hit(pid, f"Part {pid} is '{status}', not approved, but is used ({where})")
+        elif part.get("unverified") is True:
+            out.hit(pid, f"Part {pid} is marked as unverified example data but is used ({where})")
+
+
+# ---- currents ------------------------------------------------------------------------------------
+
+
+def _current_over_contact(ctx: Ctx, out: Out) -> None:
+    loaded = [
+        (c, p) for c in ctx.connectors.values() for p in c.pins if c.pin(p).current_a is not None
+    ]
+    if not loaded:
+        out.skip("No pin states a current (sidecar pins.<connector>.<pin>.current_a)")
+        return
+    factor = ctx.need(out, "derating", "contact_current_factor")
+    parts = ctx.parts(out)
+    if factor is None or parts is None:
+        return
+    key_value = ctx.value("derating", "contact_rating_key")
+    key = str(key_value.value) if key_value.ok else "contact_current_a"
+    unrated: list[str] = []
+    for c, p in loaded:
+        meta = c.pin(p)
+        part = meta.contact_part or c.meta.part_id
+        rating = ctx.rating(parts, part, key)
+        if rating is None:
+            unrated.append(pin_ref(c.id, p))
+            continue
+        current = abs(float(meta.current_a or 0))
+        limit = rating * float(factor)
+        if exceeds(current, limit):
+            out.hit(
+                pin_ref(c.id, p),
+                f"Pin {p} of {c.id} carries {current:g} A but its contact ({part}) allows "
+                f"{limit:g} A after derating ({rating:g} A x {float(factor):g})",
+            )
+    if unrated:
+        out.skip(
+            f"Contact current was not checked for {and_list(unrated)}: no contact or connector "
+            f"part with the rating {key} in config/parts.json"
+        )
+
+
+def gauge_limit_table(ctx: Ctx, unit: str | None) -> tuple[str, dict[float, float] | None]:
+    """The ampacity table for a gauge unit (`AWG` or `mm²`): its key and the table (None when not
+    usable)."""
+    key = "ampacity_a_by_awg" if (unit or "").upper() == "AWG" else "ampacity_a_by_mm2"
+    v = ctx.value("derating", key)
+    return key, (gauge_table(v.value, "awg" if key.endswith("awg") else "mm2") if v.ok else None)
+
+
+def bundle_k(raw: object, count: int) -> float | None:
+    """K of Table 6-41 for `count` wires: the next listed count, never a better factor than the
+    table gives; None when the bundle is larger than the table lists."""
+    if not isinstance(raw, dict):
+        return None
+    points = sorted((int(k), float(v)) for k, v in raw.items())
+    return next((k for n, k in points if count <= n), None)
+
+
+def _current_over_wire(ctx: Ctx, out: Out) -> None:
+    loaded = [(w, i) for w in ctx.conductors() if (i := ctx.wire_current(w)) is not None]
+    if not loaded:
+        out.skip("No pin at a wire end states a current, so no wire current is known")
+        return
+    temp = ctx.need(out, "derating", "temperature_derating")
+    by_count = ctx.value("derating", "bundle_factor_by_count")
+    n = len(ctx.conductors())
+    if by_count.ok:
+        bundle = bundle_k(by_count.value, n)
+        if bundle is None:
+            out.skip(
+                f"The table of bundle factors (config/derating.json: bundle_factor_by_count) has "
+                f"no entry for {n} wires"
+            )
+    else:
+        if " must be " in by_count.reason:  # a table that is set but refused is named
+            out.skip(by_count.reason)
+        bundle = ctx.need(out, "derating", "bundle_derating")
+    if temp is None or bundle is None:
+        return
+    _judge_wires(ctx, out, loaded, float(bundle) * float(temp), f"K {float(bundle):g} x "
+                 f"temperature factor {float(temp):g}")  # fmt: skip
+
+
+def _judge_wires(
+    ctx: Ctx, out: Out, loaded: list[tuple[WireView, float]], factor: float, factors: str
+) -> None:
+    no_gauge: list[str] = []
+    no_entry: dict[str, list[str]] = defaultdict(list)
+    for w, current in loaded:
+        g = number(_gauge_value(w.gauge))
+        if g is None:
+            no_gauge.append(w.id)
+            continue
+        key, table = gauge_limit_table(ctx, w.gauge_unit)
+        if table is None:
+            reason = ctx.value("derating", key).reason or f"config/derating.json: {key} unusable"
+            out.skip(f"{reason} (needed for wire {w.id}, {w.gauge} {w.gauge_unit or ''})".strip())
+            continue
+        base = table.get(g)
+        if base is None:
+            no_entry[key].append(f"{w.id} ({w.gauge} {w.gauge_unit or ''})".replace(" )", ")"))
+            continue
+        limit = base * factor
+        if exceeds(current, limit):
+            out.hit(
+                w.id,
+                f"Wire {w.id} ({w.gauge} {w.gauge_unit or ''}) carries {current:g} A but allows "
+                f"{limit:g} A (single wire {base:g} A x {factors})".replace(" )", ")"),
+            )
+    if no_gauge:
+        out.skip(f"Wire current was not checked for {and_list(no_gauge)}: the wire has no gauge")
+    for key, ids in no_entry.items():
+        out.skip(
+            f"Wire current was not checked for {and_list(ids)}: config/derating.json {key} has "
+            "no value for that gauge"
+        )
+
+
+def _gauge_value(gauge: str | None) -> float | None:
+    try:
+        return float(gauge) if gauge is not None else None
+    except ValueError:
+        return None
+
+
+# ---- shields -------------------------------------------------------------------------------------
+
+
+def shield_ends(ctx: Ctx, cable: str) -> tuple[str | None, str | None, str]:
+    """The ends of a cable's shield as the sidecar states them (`shield_end_a`, `shield_end_b` of
+    its wires, the shield `s` included): (end a, end b, problem). The wires must agree."""
+    metas = list(ctx.view.meta.wires.get(cable, {}).values())
+    a = {m.shield_end_a for m in metas if m.shield_end_a}
+    b = {m.shield_end_b for m in metas if m.shield_end_b}
+    if len(a) > 1 or len(b) > 1:
+        return None, None, f"the wires of {cable} state different shield ends"
+    return (next(iter(a), None), next(iter(b), None), "")
+
+
+def _shield_wrong_end(ctx: Ctx, out: Out) -> None:
+    cables = ctx.shielded_cables()
+    if not cables:
+        return
+    want_a = ctx.need(out, "emc", "shield_end_a")
+    want_b = ctx.need(out, "emc", "shield_end_b")
+    if want_a is None or want_b is None:
+        return
+    unknown = []
+    for cid in cables:
+        a, b, problem = shield_ends(ctx, cid)
+        if problem:
+            out.skip(f"Shield of {cid} not checked: {problem}")
+        elif a is None or b is None:
+            unknown.append(cid)
+        elif (a, b) != (want_a, want_b):
+            out.hit(
+                cid,
+                f"The shield of {cid} is {a}/{b} but the grounding concept says {want_a}/{want_b}",
+            )
+    if unknown:
+        out.skip(
+            f"Shield ends were not checked for {and_list(unknown)}: the sidecar gives no "
+            "shield_end_a and shield_end_b"
+        )
+
+
+# ---- segregation ---------------------------------------------------------------------------------
+
+
+def _category_mixed(ctx: Ctx, out: Out) -> None:
+    pairs = ctx.need(out, "segregation", "category_pairs_to_separate")
+    if pairs is None:
+        return
+    found: dict[str, list[str]] = defaultdict(list)
+    for node, role in ctx.roles():
+        found[role].append(pin_ref(*node))
+    if not found:
+        out.skip("No pin with a wire has a role (sidecar pins.<connector>.<pin>.role)")
+        return
+    for a, b in pairs:
+        x, y = a.strip().casefold(), b.strip().casefold()
+        if x in found and y in found:
+            out.hit(
+                f"{a}+{b}",
+                f"{ctx.view.name} mixes {a} ({and_list(found[x][:3])}) and {b} "
+                f"({and_list(found[y][:3])}), which the project keeps apart",
+            )
+
+
+def _emc_mixed(ctx: Ctx, out: Out) -> None:
+    out.skip(
+        "EMC classes were not checked: a WireViz harness and its sidecar record no EMC class "
+        "per wire or signal"
+    )
+
+
+RULES: tuple[Rule, ...] = (
+    Rule("mate-mismatch", "error", "Mating halves", (Q + "0140054",),
+         "Connectors that do not fit, or fit only by force, damage hardware.", _mate_mismatch),
+    Rule("current-over-contact", "error", "Contact current", (Q + "0140050",),
+         "An overloaded contact overheats.", _current_over_contact),
+    Rule("current-over-wire", "error", "Wire current", (Q + "0140217",),
+         "An overloaded wire overheats.", _current_over_wire),
+    Rule("shield-wrong-end", "warning", "Shield grounding", (E + "0080041", E + "0080042"),
+         "The grounding concept decides which end of a shield is grounded.", _shield_wrong_end),
+    Rule("category-mixed", "warning", "Category separation", (E + "0080034",),
+         "Noisy and sensitive interfaces in one bundle couple into each other.", _category_mixed),
+    Rule("emc-mixed", "warning", "EMC classes", (E + "0080034",),
+         "EMC classes that must stay apart couple when bundled.", _emc_mixed),
+    Rule("connector-lookalike", "warning", "Look-alike connectors", (Q + "0140054",),
+         "Identical connectors on one unit can be swapped by mistake.", _lookalike),
+    Rule("part-unapproved", "warning", "Approved parts", (ESCC,),
+         "Only approved parts may be built into flight hardware.", _unapproved_parts),
+)  # fmt: skip

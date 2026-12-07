@@ -1,0 +1,453 @@
+# SPDX-FileCopyrightText: 2026 0h3xn4
+# SPDX-License-Identifier: GPL-3.0-only
+"""Wire lists in and out: CSV, TSV (also pasted text) and XLSX.
+
+One row is one wire. The columns are `COLUMNS` (the same as the Wires table of the Workbench);
+the header is matched without case, and a few other names are accepted (`Color`, `Part ID`, ...).
+`From` and `To` are `connector:pin` (`J1:3`); a splice may be named alone (`S1`).
+
+Applying a list is all or nothing: the rows go into a copy of the document, and the document
+changes only when no row has a problem and WireViz accepts the result. A row that matches a wire
+of the document (same ends, and the same cable when one is given) updates that wire; any other
+row adds a wire. A column that is not in the file leaves its values as they are; an empty cell
+clears the value. Nothing is filled in that the list does not hold."""
+
+from __future__ import annotations
+
+import csv
+import io
+import re
+from collections.abc import Iterable, Sequence
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+from hds.adapter import HarnessError
+from hds.meta import MetaError
+from hds.yaml_writer import DocError, HarnessDoc, check_colour, check_gauge
+
+COLUMNS = ("From", "To", "Cable", "Signal", "Colour", "Gauge", "Length", "Part", "Note")
+
+# column -> WireRow attribute
+_ATTR = {
+    "From": "from_end",
+    "To": "to_end",
+    "Cable": "cable",
+    "Signal": "signal",
+    "Colour": "colour",
+    "Gauge": "gauge",
+    "Length": "length",
+    "Part": "part",
+    "Note": "note",
+}
+
+_ALIASES = {
+    "From": ("from", "a", "end a", "from pin", "source"),
+    "To": ("to", "b", "end b", "to pin", "destination", "target"),
+    "Cable": ("cable", "cable id", "bundle"),
+    "Signal": ("signal", "wire label", "wirelabel", "net"),
+    "Colour": ("colour", "color", "colour code", "color code"),
+    "Gauge": ("gauge", "cross section", "size"),
+    "Length": ("length", "length m", "length (m)"),
+    "Part": ("part", "part id", "part no", "part number", "pn"),
+    "Note": ("note", "notes", "comment", "remark"),
+}
+_HEADER = {alias: col for col, names in _ALIASES.items() for alias in names}
+
+
+class WiresError(ValueError):
+    """The wire list cannot be read at all (file, format or header). The message says why."""
+
+
+@dataclass(frozen=True)
+class WireRow:
+    """One row of a wire list. `None`: the column is not in the list; `""`: an empty cell."""
+
+    from_end: str | None = None
+    to_end: str | None = None
+    cable: str | None = None
+    signal: str | None = None
+    colour: str | None = None
+    gauge: str | None = None
+    length: str | None = None
+    part: str | None = None
+    note: str | None = None
+    line: int = 0  # row number in the source (1 = the first line), for the messages
+
+    def cells(self) -> list[str]:
+        """The values in `COLUMNS` order, an absent value as ""."""
+        return [getattr(self, _ATTR[c]) or "" for c in COLUMNS]
+
+
+@dataclass(frozen=True)
+class WireImport:
+    problems: list[str]
+    added: int = 0
+    updated: int = 0
+
+    @property
+    def ok(self) -> bool:
+        return not self.problems
+
+
+# ---- reading ----------------------------------------------------------------------------------
+def _key(cell: str) -> str:
+    return re.sub(r"[\s_\-.]+", " ", cell.strip().lower()).strip()
+
+
+def _cell(value: object) -> str:
+    if value is None:
+        return ""
+    if isinstance(value, float) and value.is_integer():
+        return str(int(value))
+    return str(value).strip()
+
+
+def rows_from_table(table: Iterable[Sequence[object]]) -> list[WireRow]:
+    """Rows from a table of cells. The first non-empty line is the header when one of its cells
+    is a known column name; else the columns are taken in `COLUMNS` order."""
+    lines = [(n, [_cell(v) for v in row]) for n, row in enumerate(table, start=1)]
+    lines = [(n, cells) for n, cells in lines if any(cells)]
+    if not lines:
+        return []
+    first = lines[0][1]
+    if any(_key(c) in _HEADER for c in first):
+        unknown = [c for c in first if c and _key(c) not in _HEADER]
+        if unknown:
+            names = ", ".join(repr(c) for c in unknown)
+            raise WiresError(f"Unknown column {names}; the columns are {', '.join(COLUMNS)}.")
+        cols = [_HEADER.get(_key(c)) for c in first]
+        named = [c for c in cols if c]
+        twice = sorted({c for c in named if named.count(c) > 1})
+        if twice:
+            raise WiresError(f"The column {', '.join(twice)} is given twice.")
+        if "From" not in named and "To" not in named:
+            raise WiresError("The list has no From and no To column.")
+        body = lines[1:]
+    else:
+        cols = list(COLUMNS)
+        body = lines
+    out = []
+    for n, cells in body:
+        extra = [c for c in cells[len(cols) :] if c]
+        if extra:
+            raise WiresError(f"Row {n}: more cells than columns.")
+        values: dict[str, Any] = {}
+        for i, col in enumerate(cols):
+            if col:
+                values[_ATTR[col]] = cells[i] if i < len(cells) else ""
+        out.append(WireRow(**values, line=n))
+    return out
+
+
+def _delimiter(text: str) -> str:
+    sample = "\n".join(text.splitlines()[:20])
+    try:
+        return csv.Sniffer().sniff(sample, delimiters="\t,;").delimiter
+    except csv.Error:
+        first = sample.split("\n", 1)[0]
+        if "\t" in first:
+            return "\t"
+        return ";" if first.count(";") > first.count(",") else ","
+
+
+def parse_wire_text(text: str, delimiter: str | None = None) -> list[WireRow]:
+    """Rows from CSV or TSV text (also text pasted from a spreadsheet); the delimiter is found
+    when it is not given."""
+    text = text.lstrip("﻿")
+    if not text.strip():
+        return []
+    reader = csv.reader(io.StringIO(text), delimiter=delimiter or _delimiter(text))
+    return rows_from_table(reader)
+
+
+def _read_xlsx(path: Path) -> list[WireRow]:
+    import openpyxl  # lazy: only for .xlsx
+
+    try:
+        wb = openpyxl.load_workbook(path, read_only=True, data_only=True)
+    except Exception as exc:  # openpyxl raises many kinds for a bad file
+        raise WiresError(f"{path.name}: not a readable .xlsx file ({exc}).") from exc
+    try:
+        ws = wb.active
+        if ws is None:
+            raise WiresError(f"{path.name}: the workbook has no sheet.")
+        return rows_from_table(ws.iter_rows(values_only=True))
+    finally:
+        wb.close()
+
+
+def read_wires(path: str | Path) -> list[WireRow]:
+    """Rows from a `.csv`, `.tsv` / `.txt` or `.xlsx` file."""
+    p = Path(path)
+    suffix = p.suffix.lower()
+    if suffix in (".xlsx", ".xlsm"):
+        return _read_xlsx(p)
+    if suffix not in (".csv", ".tsv", ".txt"):
+        raise WiresError(f"{p.name}: read .csv, .tsv or .xlsx files.")
+    try:
+        text = p.read_text(encoding="utf-8-sig")
+    except (OSError, UnicodeDecodeError) as exc:
+        raise WiresError(f"{p.name}: {exc}") from exc
+    return parse_wire_text(text, "\t" if suffix == ".tsv" else None)
+
+
+# ---- writing ----------------------------------------------------------------------------------
+def _num(v: float) -> str:
+    return str(int(v)) if float(v).is_integer() else str(v)
+
+
+def _gauge_text(c: dict[str, Any]) -> str:
+    g = c.get("gauge")
+    if g is None or g == "":
+        return ""
+    if isinstance(g, str):
+        return g
+    unit = str(c.get("gauge_unit") or "mm2")
+    return f"{_num(g)} {unit}"
+
+
+def _length_text(c: dict[str, Any]) -> str:
+    v = c.get("length")
+    if v is None or v == "":
+        return ""
+    if isinstance(v, str):
+        return v
+    unit = str(c.get("length_unit") or "m")
+    return _num(v) if unit == "m" else f"{_num(v)} {unit}"
+
+
+def _end_text(cid: str | None, pin: str | None) -> str:
+    return "" if cid is None else f"{cid}:{pin}"
+
+
+def doc_to_rows(doc: HarnessDoc) -> list[WireRow]:
+    """Every wire of the document as a row (in the order of the document)."""
+    out = []
+    for n, w in enumerate(doc.wires(), start=2):
+        c = doc.cables[w.cable]
+        f = doc.wire_fields(w.cable, w.wire)
+        out.append(
+            WireRow(
+                from_end=_end_text(w.from_connector, w.from_pin),
+                to_end=_end_text(w.to_connector, w.to_pin),
+                cable=w.cable,
+                signal=str(f["signal"] or ""),
+                colour=str(f["colour"] or ""),
+                gauge=_gauge_text(c),
+                length=_length_text(c),
+                part=str(f.get("part_id") or ""),
+                note=str(f.get("note") or ""),
+                line=n,
+            )
+        )
+    return out
+
+
+def export_wires(doc: HarnessDoc, path: str | Path) -> Path:
+    """Write the wires as `.csv` (comma) or `.tsv` (tab), with the `COLUMNS` header."""
+    p = Path(path)
+    suffix = p.suffix.lower()
+    if suffix not in (".csv", ".tsv"):
+        raise WiresError(f"{p.name}: write .csv or .tsv files.")
+    buf = io.StringIO()
+    w = csv.writer(buf, delimiter="\t" if suffix == ".tsv" else ",", lineterminator="\n")
+    w.writerow(COLUMNS)
+    for row in doc_to_rows(doc):
+        w.writerow(row.cells())
+    p.write_text(buf.getvalue(), encoding="utf-8", newline="")
+    return p
+
+
+def wires_text(doc: HarnessDoc) -> str:
+    """The wires as TSV text with the header (for the clipboard)."""
+    lines = ["\t".join(COLUMNS)] + ["\t".join(r.cells()) for r in doc_to_rows(doc)]
+    return "\n".join(lines) + "\n"
+
+
+# ---- applying ---------------------------------------------------------------------------------
+def _parse_end(doc: HarnessDoc, text: str | None, what: str) -> tuple[str, str] | None:
+    t = (text or "").strip()
+    if not t:
+        return None
+    cid, sep, pin = t.partition(":")
+    cid, pin = cid.strip(), pin.strip()
+    if cid not in doc.connectors:
+        raise DocError(f"{what}: there is no connector {cid}.")
+    if not sep:
+        if doc.connectors[cid].get("style") != "simple":
+            raise DocError(f"{what}: write connector:pin, such as {cid}:1.")
+        pin = "1"
+    if pin not in doc.pins(cid):
+        raise DocError(f"{what}: {cid} has no pin {pin}.")
+    return cid, pin
+
+
+def _length(text: str) -> str:
+    t = text.strip()
+    m = re.fullmatch(r"(\d+(?:\.\d+)?)\s*(m)?", t)
+    if not m:
+        raise DocError(f"'{text}' is not a length; write it in metres, such as 1.2.")
+    return m.group(1)
+
+
+def _wanted(row: WireRow, old: dict[str, str] | None = None) -> dict[str, str]:
+    """The checked values of the columns the row holds ("" clears a value). A cell that holds
+    the text the wire has already (`old`, as `doc_to_rows` writes it) is left out unchecked: a
+    list made by `export_wires` applies to its own document without a change."""
+    out: dict[str, str] = {}
+    checks: dict[str, tuple[str, Any]] = {
+        "signal": ("signal", str.strip),
+        "colour": ("colour", check_colour),
+        "gauge": ("gauge", check_gauge),
+        "length": ("length", _length),
+        "part": ("part_id", str.strip),
+        "note": ("note", str.strip),
+    }
+    for attr, (key, check) in checks.items():
+        cell: str | None = getattr(row, attr)
+        if cell is None or (old is not None and cell.strip() == old[key]):
+            continue
+        out[key] = check(cell) if cell.strip() else ""
+    return out
+
+
+def _texts(doc: HarnessDoc, cable: str, wire: int) -> dict[str, str]:
+    """The values of a wire as `doc_to_rows` writes them."""
+    c = doc.cables[cable]
+    f = doc.wire_fields(cable, wire)
+    return {
+        "signal": str(f["signal"] or ""),
+        "colour": str(f["colour"] or ""),
+        "gauge": _gauge_text(c),
+        "length": _length_text(c),
+        "part_id": str(f.get("part_id") or ""),
+        "note": str(f.get("note") or ""),
+    }
+
+
+def _norm(check: Any, text: str) -> str:
+    """A gauge or length in its checked form, or the text when it is not one (units WireViz
+    holds but the list cannot set, such as ft)."""
+    t = text.strip()
+    try:
+        return str(check(t)) if t else ""
+    except DocError:
+        return t
+
+
+def _current(doc: HarnessDoc, cable: str, wire: int) -> dict[str, str]:
+    """The values of a wire in the checked form, to compare with the wanted ones."""
+    out = _texts(doc, cable, wire)
+    out["colour"] = out["colour"].upper()
+    out["gauge"] = _norm(check_gauge, out["gauge"])
+    out["length"] = _norm(_length, out["length"])
+    return out
+
+
+def _same(key: str, new: str, old: str) -> bool:
+    if new == old:
+        return True
+    if key == "length" and new and old:
+        try:
+            return float(new) == float(old)
+        except ValueError:
+            return False
+    return False
+
+
+def _match(
+    doc: HarnessDoc,
+    a: tuple[str, str] | None,
+    b: tuple[str, str] | None,
+    cable: str,
+    taken: set[tuple[str, int]],
+) -> tuple[str, int] | None:
+    for w in doc.wires():
+        if (w.cable, w.wire) in taken or (cable and w.cable != cable):
+            continue
+        ends = (
+            None if w.from_connector is None else (w.from_connector, str(w.from_pin)),
+            None if w.to_connector is None else (w.to_connector, str(w.to_pin)),
+        )
+        if ends in ((a, b), (b, a)):
+            return w.cable, w.wire
+    return None
+
+
+def apply_rows(doc: HarnessDoc, rows: Sequence[WireRow]) -> WireImport:
+    """Apply the rows to `doc`, all or nothing (see the module). The result names every problem;
+    `doc` changes only when there is none."""
+    work = doc.copy()
+    problems: list[str] = []
+    seen: dict[tuple[str, str], tuple[str, int]] = {}  # (cable, gauge|length) -> (value, row)
+    taken: set[tuple[str, int]] = set()
+    added = updated = 0
+    for row in rows:
+        where = f"Row {row.line}" if row.line else "Row"
+        try:
+            a = _parse_end(work, row.from_end, "From")
+            b = _parse_end(work, row.to_end, "To")
+            if a is None and b is None:
+                raise DocError("give From or To (connector:pin).")
+            cable = (row.cable or "").strip()
+            found = _match(work, a, b, cable, taken)
+            wanted = _wanted(row, None if found is None else _texts(work, *found))
+            if found is not None:
+                old = _current(work, *found)
+                change: dict[str, Any] = {
+                    k: v for k, v in wanted.items() if not _same(k, v, old[k])
+                }
+                if change:
+                    work.set_wire(found[0], found[1], **change)
+                    updated += 1
+                target = found
+            else:
+                given = {k: v for k, v in wanted.items() if v}
+                target = work.add_wire(a, b, cable=cable or None, **given)
+                added += 1
+            taken.add(target)
+            for key, check in (("gauge", check_gauge), ("length", _length)):
+                cell: str | None = getattr(row, key)
+                if cell is None:
+                    continue
+                value = _norm(check, cell)
+                prev = seen.setdefault((target[0], key), (value, row.line))
+                if not _same(key, prev[0], value):
+                    raise DocError(
+                        f"the {key} of cable {target[0]} is '{prev[0] or 'empty'}' in row "
+                        f"{prev[1]} and '{value or 'empty'}' here; a cable has one {key}."
+                    )
+        except (DocError, MetaError) as exc:
+            problems.append(f"{where}: {exc}")
+    if not problems:
+        try:
+            work.check()
+        except HarnessError as exc:
+            problems.append(f"WireViz refuses the result: {exc}")
+    if problems:
+        return WireImport(problems)
+    doc.data = work.data
+    doc.meta = work.meta
+    return WireImport([], added, updated)
+
+
+def rows_to_doc(doc: HarnessDoc, rows: Sequence[WireRow]) -> list[str]:
+    """Apply the rows to `doc` (all or nothing); the problems, an empty list when applied."""
+    return apply_rows(doc, rows).problems
+
+
+__all__ = [
+    "COLUMNS",
+    "WireImport",
+    "WireRow",
+    "WiresError",
+    "apply_rows",
+    "doc_to_rows",
+    "export_wires",
+    "parse_wire_text",
+    "read_wires",
+    "rows_from_table",
+    "rows_to_doc",
+    "wires_text",
+]
