@@ -141,7 +141,7 @@ class Person:
             dlg.ask_folder = self.folder_chooser
             self.click(dlg.browse, "Browse...")
             self.type_into(dlg.name, "Demo", "project name")
-        elif name == "QuickDeviceDialog":
+        elif name in ("QuickDeviceDialog", "OwnDesignDialog"):
             self.type_into(dlg.name, next(self.names), "device name")
         else:
             raise AssertionError(f"a dialog the path did not have before: {name}")
