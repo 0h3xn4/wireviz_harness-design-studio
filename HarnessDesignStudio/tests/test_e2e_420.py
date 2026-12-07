@@ -13,7 +13,7 @@ empty). Then the level table through `settings --set`, a harness drawn by hand b
 two device connectors (W002) and `drc --json` with the counts of the corrected section 2.7: two
 `pair-untwisted`, seven `signal-unshielded`, one `level-conflict`, two `wire-direction`, and the
 notes `level-unknown` and `wire-direction-unknown`. `export` writes them into
-`system/drc_findings.csv` and `system/drc_report.md` (*Rules run: 43.*); `explain --all` says what
+`system/drc_findings.csv` and `system/drc_report.md` (*Rules run: 46.*); `explain --all` says what
 each of the four rules saw. Then the fixes a person makes: the two wires moved to the pins that
 fit, a gauge and a length, *Group wires* as a shielded pair; `review` and `release`, which the
 level conflict alone blocks; `deviation` accepts it, the release goes on, the findings file marks
@@ -156,7 +156,7 @@ def test_the_electrical_checks_of_4_2_0_end_to_end(
 
     # 2. drc: the pairs of W001 are not twisted and not shielded; levels are not checked
     doc = drc_json(capsys, proj)
-    assert doc["rules_run"] == 43
+    assert doc["rules_run"] == 46
     assert counts(doc) == ({"pair-untwisted": 2, "signal-unshielded": 4}, ["levels"])
     titles = {f["object_id"]: f["title"] for f in doc["findings"]}  # type: ignore[attr-defined]
     assert titles["levels"].startswith(
@@ -200,7 +200,7 @@ def test_the_electrical_checks_of_4_2_0_end_to_end(
     assert {r["Statement"] for r in rows} >= {LEVEL, TWO_OUTPUTS, NO_DRIVER}
     assert {"level-unknown", "wire-direction-unknown"} <= {r["Object"] for r in rows}
     report = (outputs / "system" / "drc_report.md").read_text(encoding="utf-8")
-    assert "Rules run: 43." in report and LEVEL in report
+    assert "Rules run: 46." in report and LEVEL in report
 
     # 5. explain: what each of the four rules saw at one finding
     ok(capsys, "explain", proj, "--all", "--out", tmp_path / "derivations")
@@ -277,5 +277,5 @@ def test_an_exported_example_has_no_finding_of_the_four_rules(
     assert rows  # the example has findings of other rules
     assert not [r for r in rows if r["Rule"] in NEW or r["Object"] in NOTES]
     report = (proj / "outputs" / "system" / "drc_report.md").read_text(encoding="utf-8")
-    assert "Rules run: 43." in report
+    assert "Rules run: 46." in report
     assert not any(rule in report for rule in NEW)

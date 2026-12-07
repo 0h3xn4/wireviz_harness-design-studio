@@ -181,7 +181,7 @@ Open one of these:
 
 - The **Problems** tab (right panel). As a Systems engineer, click **Show panels** first.
 - The Problems panel at the bottom (Ctrl+Shift+M, or **View > Problems panel**). The button **Problems (n)** in the status bar is a problem notice, so it is not there while the notices are off (for example as a Systems engineer).
-- The **Checks** tab, for all 43 rules and their results. The button **Show the problems** on the Next step page opens it.
+- The **Checks** tab, for all 46 rules and their results. The button **Show the problems** on the Next step page opens it.
 
 Or run:
 
@@ -192,7 +192,7 @@ harness-design-studio drc wheel-link
 ```
 # Design rule check: Wheel link
 
-Model hash: `<hash>`. Rules run: 43.
+Model hash: `<hash>`. Rules run: 46.
 Open: 0 error(s), 10 warning(s), 8 note(s). Waived: 0.
 
 Placeholder configuration in use: derating, emc, generation, segmentation, segregation, titleblock. Results that depend on it are marked as not checked.

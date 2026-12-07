@@ -29,7 +29,7 @@ This page is for the person who adds a rule, a table or a reader to a project wi
 - A **data file** (`extensions/NAME.json`) describes rules, tables and lookup tables. Its conditions use a small expression language. This language can read documented values and do arithmetic, and nothing more. It cannot run a program.
 - A **Python plug-in** (`extensions/plugins/NAME.py`, or an installed package) is code. Use it for what a data file cannot do, for example to compare the wires of a harness with each other.
 - `extensions/enabled.json` lists the files and the plug-ins that the project uses. **A file that is not in this list does nothing.**
-- The names of the extra rules start with `x-`. For example, the rule `min-gauge-power` of a file is `x-min-gauge-power`. Thus you can see the difference from the 43 rules of the tool. A finding of such a rule tells you where it comes from.
+- The names of the extra rules start with `x-`. For example, the rule `min-gauge-power` of a file is `x-min-gauge-power`. Thus you can see the difference from the 46 rules of the tool. A finding of such a rule tells you where it comes from.
 
 The examples below are in [`docs/examples/extensions/`](../examples/extensions/README.md). To try them, copy that folder into a project as `extensions/`.
 
@@ -183,7 +183,7 @@ harness-design-studio drc my-design
 harness-design-studio explain my-design W001-001
 ```
 
-- `drc` lists the findings of the extension rules with the other findings. Its report says `Rules run: 44` instead of 43, and names each extension that applies, with its hash.
+- `drc` lists the findings of the extension rules with the other findings. Its report says `Rules run: 47` instead of 46, and names each extension that applies, with its hash.
 - In the editor, the **Checks** tab shows the rule in its own row. Its details say *This rule is not part of the tool* and name the file, its version and its hash.
 - **Explain** on a finding opens the same derivation as for a rule of the tool: the equation, the inputs, the actual value, the limit and the margin. Each input has its unit and its source: a field of the design, a parameter of the file, a setting of the project, or a lookup table.
 - `harness-design-studio extensions my-design --docs` prints the rules that the project enables as a Markdown table, in the form of [`RULES.md`](../RULES.md). The table gives why, how to correct, the requirement IDs, and the file or plug-in of each rule.
@@ -248,7 +248,7 @@ In the editor, open a project that enables a plug-in that is not trusted. A wind
 
 ## What an extension changes, and what it leaves alone
 
-- A project that enables nothing does **not change**: the same findings, the same output files byte for byte, and `Rules run: 43`.
+- A project that enables nothing does **not change**: the same findings, the same output files byte for byte, and `Rules run: 46`.
 - A project that enables extensions shows this in `drc` and its report, and in the **Checks** tab. `system/provenance.json` and the manifest of the outputs give the name, version and SHA-256 of each enabled file and each loaded plug-in.
 - An extension cannot replace or change a rule, a table or a number of the tool. Its names are its own (`x-` for rules), and the tool refuses a name that is already used. An extension adds checks and tables. The generation of wires, the sizing and the mass stay those of the tool.
 - A finding of an extension rule is a statement of the rule that you wrote. The tool does not say that the rule is correct. An extension is not a part of the tool, and it was not tested with the tool. The person who writes the rule decides if the rule applies to the design.

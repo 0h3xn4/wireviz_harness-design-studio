@@ -249,6 +249,10 @@ NOTES: dict[str, Note] = {
     "no-level": (("level-conflict",), "data", None),
     "level-unknown": (("level-conflict",), "data", None),
     "wire-direction-unknown": (("wire-direction",), "data", None),
+    # the electrical checks of a set-up (design of 5.5.0, section 7.2)
+    "output-no-input": (("net-outputs",), "data", None),
+    "sense-local": (("sense-far-end",), "data", None),
+    "sense-unpaired": (("sense-far-end",), "data", None),
 }  # fmt: skip
 _GATE_NOTES = frozenset(
     {

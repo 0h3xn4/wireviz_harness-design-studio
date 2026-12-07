@@ -884,7 +884,7 @@ def test_the_step_of_4_2_0_changes_the_rule_count_and_hides_no_other_change() ->
         used = [0] * len(f3.word_changes())
         return f3.compare(rec["files"], files, raw, used, rec["tool_version"], groups)
 
-    assert len(RULES) == 43 and f3.RULES_BEFORE == 39
+    assert len(RULES) == 46 and f3.RULES_BEFORE == 39
     assert rel not in "".join(problems(new))
     before = rec["files"][rel]["text"]
     after = f3.rule_count(rec["files"], len(RULES))[rel]["text"]
@@ -892,7 +892,7 @@ def test_the_step_of_4_2_0_changes_the_rule_count_and_hides_no_other_change() ->
         (a, b) for a, b in zip(before.splitlines(), after.splitlines(), strict=True) if a != b
     ]
     assert len(changed) == 1 and changed[0][0].endswith("Rules run: 39.")
-    assert changed[0][1] == changed[0][0].replace("Rules run: 39.", "Rules run: 43.")
+    assert changed[0][1] == changed[0][0].replace("Rules run: 39.", "Rules run: 46.")
     assert f3.rule_count({"other.md": {"text": before}}) == {"other.md": {"text": before}}
     added = copy.deepcopy(new)
     text = added[rel]["text"]
@@ -904,12 +904,12 @@ def test_the_step_of_4_2_0_changes_the_rule_count_and_hides_no_other_change() ->
     assert added[rel]["text"] != text
     assert f"{rel}: differs" in problems(added)
     other = copy.deepcopy(new)
-    other[rel]["text"] = other[rel]["text"].replace("Rules run: 43.", "Rules run: 44.")
+    other[rel]["text"] = other[rel]["text"].replace("Rules run: 46.", "Rules run: 47.")
     assert f"{rel}: differs" in problems(other)
     twice = copy.deepcopy(rec["files"])
     line = next(x for x in before.splitlines() if x.endswith("Rules run: 39."))
     twice[rel] = {**twice[rel], "text": f"{before}\n{line}\n"}
-    assert f3.rule_count(twice, 43)[rel] == twice[rel]  # not exactly one line: left as it is
+    assert f3.rule_count(twice, 46)[rel] == twice[rel]  # not exactly one line: left as it is
 
 
 @pytest.mark.parametrize("name", ["mini3", "mini3-released"])

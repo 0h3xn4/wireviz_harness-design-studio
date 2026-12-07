@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2026 0h3xn4
 # SPDX-License-Identifier: GPL-3.0-only
 """REQ-DRC-06, REQ-DRC-07, REQ-DRC-08, REQ-DRC-09. The four electrical rules of 4.2.0 registered
-(design `docs/ait/DESIGN_4.2_ELECTRICAL_CHECKS.md`, pull request 4): 43 rules in `drc.RULES`, the scripting interface and the
+(design `docs/ait/DESIGN_4.2_ELECTRICAL_CHECKS.md`, pull request 4): 46 rules in `drc.RULES`, the scripting interface and the
 command line; the notes of `electrical.unchecked` under `unchecked-config` and in the per-rule states
 of the Checks tab; the explanation of a finding; `level-conflict` accepted as a deviation, which
 reaches *Start here* and lets the release go on, while an open one blocks the release of its
@@ -73,7 +73,7 @@ def leveled() -> tuple[Project, str]:
 def test_the_four_rules_are_registered_after_direction_conflict() -> None:
     ids = [r.id for r in drc.RULES]
     at = ids.index("direction-conflict")
-    assert len(ids) == 43 and ids[at + 1 : at + 5] == list(NEW)
+    assert len(ids) == 46 and ids[at + 1 : at + 5] == list(NEW)
     assert [r.id for r in api.list_rules()] == ids
     assert {r.id: r.can_deviate for r in drc.RULES if r.id in NEW} == {
         "pair-untwisted": False, "signal-unshielded": False, "level-conflict": True,
@@ -93,16 +93,16 @@ def test_drc_and_the_scripting_interface_run_them(
     capsys.readouterr()
     main(["drc", str(folder), "--json"])
     doc = json.loads(capsys.readouterr().out)
-    assert doc["rules_run"] == 43
+    assert doc["rules_run"] == 46
     rules = Counter(f["rule"] for f in doc["findings"] if f["rule"] in NEW)
     assert rules == {"pair-untwisted": 2, "signal-unshielded": 4}
     assert any(f["id"].startswith(f"pair-untwisted.{hid}.{hid}-001_") for f in doc["findings"])
     result = api.run_checks(folder)
-    assert result.rules_run == 43
+    assert result.rules_run == 46
     assert Counter(f.rule for f in result.findings if f.rule in NEW) == rules
     main(["drc", str(folder)])
     report = capsys.readouterr().out
-    assert "Rules run: 43." in report and f"Wires {hid}-001 (TX+) and {hid}-002 (TX-)" in report
+    assert "Rules run: 46." in report and f"Wires {hid}-001 (TX+) and {hid}-002 (TX-)" in report
 
 
 def test_explain_of_a_finding_says_what_each_rule_saw() -> None:

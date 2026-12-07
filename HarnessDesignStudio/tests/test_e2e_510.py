@@ -198,7 +198,7 @@ def _page_commands(capsys: pytest.CaptureFixture[str], name: str, d: str) -> Non
         said(capsys, "trust", d, "duplicate-signal-wires", "--yes")  # the exercise
         _fresh_extensions()
         said(capsys, "extensions", d)
-        assert json_of(capsys, "drc", d)["rules_run"] == 46
+        assert json_of(capsys, "drc", d)["rules_run"] == 49
         said(capsys, "trust", d, "duplicate-signal-wires", "--revoke")
         _fresh_extensions()
 

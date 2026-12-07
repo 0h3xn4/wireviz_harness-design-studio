@@ -38,7 +38,7 @@ same project:
    4.1.0 when it has the form stated here (`production_sheet`);
 9. the step of 4.2.0 (design of 4.2.0, section 8, pull request 4): the line `Rules run: 39.` of
    `system/drc_report.md` (the line that starts with `Model hash:`) reads `Rules run: N.` with N
-   the number of rules of this tool (`drc.RULES`, 43), and nothing else of the report changes; no
+   the number of rules of this tool (`drc.RULES`, 46), and nothing else of the report changes; no
    recorded project has a finding of the four new rules (`rule_count`);
 10. the step of 4.3.0 (design of 4.3.0, section 4, pull request 4): `<ID>_build.xlsx` has the new
    sheet *Review*, taken as the file of 4.3.0 has it (2.x has no such sheet; its own tests and the

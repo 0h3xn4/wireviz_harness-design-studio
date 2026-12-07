@@ -601,7 +601,7 @@ def test_the_pin_currents_reach_the_outputs_and_verify_finds_no_error(
     findings = files["system/drc_findings.csv"].decode()
     assert "Pin 1 of DEV1-J01 carries 2 A but its contacts allow 1.5 A after derating" in findings
     assert "The pin currents of the net of W001-009 do not add up" in findings
-    assert "Rules run: 43." in files["system/drc_report.md"].decode()
+    assert "Rules run: 46." in files["system/drc_report.md"].decode()
 
 
 def test_a_wrong_current_in_the_box_pinouts_is_out_box_pinouts(

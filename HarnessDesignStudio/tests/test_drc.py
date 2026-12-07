@@ -520,7 +520,37 @@ def pos_wire_direction() -> Project:
     return p
 
 
+def pos_net_power_return() -> Project:
+    from tests.test_rules_gse_checks import harness, supply, wire
+
+    p = supply()
+    hid, (a, b) = harness(p, "Bench", ["PCDU-J02", "RW1-J02"])
+    wire(p, hid, (a, "1"), (b, "2"))  # the supply output on the return of the load
+    return p
+
+
+def pos_net_outputs() -> Project:
+    from tests.test_rules_gse_checks import harness, pins, supply, wire
+
+    p = supply()
+    pins(p, "OBC-J03", [("TX", "signal", "out")])
+    pins(p, "RW1-J02", [("TX", "signal", "out")])
+    hid, (a, b, plug) = harness(p, "Bench", ["OBC-J03", "RW1-J02", None])
+    wire(p, hid, (a, "1"), (plug, "1"))
+    wire(p, hid, (b, "1"), (plug, "1"))
+    return p
+
+
+def pos_sense_far_end() -> Project:
+    from tests.test_rules_gse_checks import wired_supply
+
+    return wired_supply("other")[0]
+
+
 POSITIVE: dict[str, Callable[[], Project]] = {
+    "net-power-return": pos_net_power_return,
+    "net-outputs": pos_net_outputs,
+    "sense-far-end": pos_sense_far_end,
     "pair-untwisted": pos_pair_untwisted,
     "signal-unshielded": pos_signal_unshielded,
     "level-conflict": pos_level_conflict,

@@ -370,7 +370,7 @@ If you turn the setting off, the ports stay where they are. The model: [`docs/mo
 | Check | When it runs | Where you see it |
 | --- | --- | --- |
 | **Quick checks** (a link with no connector, a device with no link, auto-filled connectors, a link across the chains) | on each edit | the **Problems** tab and the marks on the diagram |
-| **Design rules** (all 43, [`RULES.md`](../RULES.md)) | 1.2 seconds after you stop editing, and when a project opens. They run in a separate process, so the editor does not wait. A run that does not end in three minutes is stopped and run again in the editor. **Check** (F5) runs them now. | the status line (*Design rules: checking…*, then the counts), the **Checks** tab, the **Problems** panel ([read and fix problems](read-and-fix-problems.md)) |
+| **Design rules** (all 46, [`RULES.md`](../RULES.md)) | 1.2 seconds after you stop editing, and when a project opens. They run in a separate process, so the editor does not wait. A run that does not end in three minutes is stopped and run again in the editor. **Check** (F5) runs them now. | the status line (*Design rules: checking…*, then the counts), the **Checks** tab, the **Problems** panel ([read and fix problems](read-and-fix-problems.md)) |
 | **Self-check** (a second program path) | in the background when the **Harness** tab is open and the design changed, and after an export; at the end of each `generate` | the chip in the header of the **Harness** tab |
 | **Output check** | before `export` writes a file | if it fails, nothing is written, and the reason shows ([export the outputs](export-the-outputs.md#1-export)) |
 
@@ -380,7 +380,7 @@ On the command line you choose the check:
 | --- | --- | --- |
 | `harness-design-studio validate DIR` | errors and inconsistencies in the files of the folder; no design rules | an error is found |
 | `harness-design-studio check DIR` | the same as `validate`, and what a Git merge can leave ([use Git and CI](use-git-and-ci.md)) | an error is found |
-| `harness-design-studio drc DIR` | the 43 design rules, with the report | an error is not waived |
+| `harness-design-studio drc DIR` | the 46 design rules, with the report | an error is not waived |
 | `harness-design-studio verify DIR` | the self-check of the harnesses; `--outputs` also checks the written files | an error is found |
 
 With the practice project after `generate`:
@@ -401,7 +401,7 @@ harness-design-studio drc wheel-link
 ```
 # Design rule check: First steps: reaction wheel link
 
-Model hash: `<hash>`. Rules run: 43.
+Model hash: `<hash>`. Rules run: 46.
 Open: 0 error(s), 10 warning(s), 8 note(s). Waived: 0.
 ```
 

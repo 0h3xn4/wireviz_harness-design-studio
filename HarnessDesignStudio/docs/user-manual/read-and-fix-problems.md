@@ -23,7 +23,7 @@ This page is for each user who checks a design. It tells you how to read the fin
 - The examples use `wheel-link` from `harness-design-studio new wheel-link --template first-steps`, generated with `harness-design-studio generate wheel-link` ([generate harnesses](generate-harnesses.md)).
 - The tool checks the design at two speeds:
   - **Quick checks** run on each edit: a link with no connector, a device with no link, connectors that the tool chose and nobody confirmed, a link between the nominal and the redundant chain.
-  - The **design rules** (43, listed in [`RULES.md`](../RULES.md)) run in the background after you stop editing.
+  - The **design rules** (46, listed in [`RULES.md`](../RULES.md)) run in the background after you stop editing.
 
 ## 1. The three kinds of finding
 
@@ -46,7 +46,7 @@ GUI, not run: this section comes from the texts and code of the program.
 4. In the **Inspector** of a link, press **Confirm auto-filled connectors** after you looked at the connectors that the tool chose.
 
 - The tab title shows the open errors and warnings, for example "Problems (10)".
-- While the design rules run, the status line shows "Design rules: checking…", then for example "Design rules: 43 rules, 20 passed, 2 failed, 12 not checked." A rule that could not run because a value is missing is *not checked*, never passed.
+- While the design rules run, the status line shows "Design rules: checking…", then for example "Design rules: 46 rules, 20 passed, 2 failed, 12 not checked." A rule that could not run because a value is missing is *not checked*, never passed.
 - Three or more errors or notes of the same rule on the same item show as one card with a list. Each warning has its own card, because you waive each one.
 - The **To do** list at the top of the Problems tab tells what is left to do, for example "2 auto-filled connector assignments to review".
 
@@ -131,7 +131,7 @@ harness-design-studio drc wheel-link
 ```
 # Design rule check: First steps: reaction wheel link
 
-Model hash: `<hash>`. Rules run: 43.
+Model hash: `<hash>`. Rules run: 46.
 Open: 0 error(s), 10 warning(s), 8 note(s). Waived: 0.
 
 Placeholder configuration in use: derating, emc, generation, segmentation, segregation, titleblock. Results that depend on it are marked as not checked.

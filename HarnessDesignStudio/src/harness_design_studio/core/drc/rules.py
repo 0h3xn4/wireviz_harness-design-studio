@@ -45,6 +45,8 @@ from harness_design_studio.core.verify import direction_judged, passthrough_sign
 from .base import Hit, Rule, cfg, flag, number
 from .electrical import ELECTRICAL_RULES
 from .electrical import unchecked as electrical_unchecked
+from .power import POWER_RULES
+from .power import unchecked as power_unchecked
 from .standard_rules import STANDARD_RULES
 from .standard_rules import unchecked as standard_unchecked
 
@@ -920,6 +922,7 @@ def _unchecked(project: Project) -> Iterator[Hit]:
     yield from _nothing_to_evaluate(project)
     yield from standard_unchecked(project)
     yield from electrical_unchecked(project)
+    yield from power_unchecked(project)
 
 
 RULES: tuple[Rule, ...] = (
@@ -952,6 +955,7 @@ RULES: tuple[Rule, ...] = (
          "Two drivers fight each other, or nothing drives a receiver.",
          "Swap the wire to the correct pin of the interface.", _direction_conflict),
     *ELECTRICAL_RULES,
+    *POWER_RULES,
     Rule("current-over-contact", "error", "Contact current",
          "An overloaded contact overheats.", "Use a larger contact or split the load over more pins.",
          _current_over_contact, sources=("ECSS-Q-ST-30-11_0140050",), deviation=True),

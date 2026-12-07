@@ -1219,7 +1219,7 @@ def test_extensions_runs_the_data_rules_and_table_and_not_the_untrusted_plugin(
         "duplicate-signal-wires", True, False, "untrusted",
     )  # fmt: skip
     drc_doc = run(capsys, "drc", str(folder))
-    assert drc_doc["rules_run"] == 45  # the 43 of the tool and the two x- rules of the data files
+    assert drc_doc["rules_run"] == 48  # the 46 of the tool and the two x- rules of the data files
     x_rules = {f["id"] for f in drc_doc["findings"] if f["rule"].startswith("x-")}
     assert x_rules == {"x-extension-problem.duplicate-signal-wires"}
     project = load_project(folder).project
@@ -1244,7 +1244,7 @@ def test_extensions_trusting_the_plugin_is_the_exercise(
     assert main(["trust", str(folder), "duplicate-signal-wires", "--yes"]) == 0
     _fresh_extensions()
     drc_doc = run(capsys, "drc", str(folder))
-    assert drc_doc["rules_run"] == 46 and drc_doc["open_errors"] == 0
+    assert drc_doc["rules_run"] == 49 and drc_doc["open_errors"] == 0
     assert not [f for f in drc_doc["findings"] if f["rule"].startswith("x-")]  # silent here
     assert main(["extensions", str(folder)]) == 0
     assert main(["trust", str(folder), "duplicate-signal-wires", "--revoke"]) == 0

@@ -58,6 +58,9 @@ The table is written from the code (`python -m tools.gen_rule_limit_docs`), so a
 | `signal-unshielded` | yes/no check | each wire of a harness Generate did not make with the interface types of its signal: when every one of them shields it, a shielded pair, an overall shield, a coax or a quad must hold it | `rule-check` |
 | `level-conflict` | yes/no check | the levels of the device pins that one net, or one pair of a connection without a harness, joins with the pairs of levels the project keeps apart | `rule-check` |
 | `wire-direction` | yes/no check | the directions of the device pins that a net of wires drawn by hand joins: two outputs, or only inputs, conflict | `rule-check` |
+| `net-power-return` | yes/no check | the roles of the pins at the ends of each net, joined across the harnesses that plug into one device pin: a power pin with a return or ground pin conflicts | `rule-check` |
+| `net-outputs` | yes/no check | the directions set on the pins at the ends of each net, joined across the harnesses that plug into one device pin: two outputs conflict | `rule-check` |
+| `sense-far-end` | yes/no check | the device connectors where the net of each sense pin (SNSn+) ends with those where the net of its output (OUTn+) ends: they must share one | `rule-check` |
 | `current-over-contact` | number against a limit | the current of an interface with the derated rating of the contacts of the connector at its end | `contact-current` |
 | `current-over-wire` | number against a limit | the current of an interface with the derated ampacity of the wire's gauge | `wire-current-limit` |
 | `voltage-drop` | number against a limit | the voltage drop over a wire at the current of its interface with the largest drop allowed | `wire-voltage-drop` |

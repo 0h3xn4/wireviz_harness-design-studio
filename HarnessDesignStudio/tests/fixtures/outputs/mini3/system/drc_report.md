@@ -3,7 +3,7 @@
 
 # Design rule check: mini3 (example data)
 
-Model hash: `353ccfcf11e5`. Rules run: 43.
+Model hash: `353ccfcf11e5`. Rules run: 46.
 Open: 0 error(s), 7 warning(s), 4 note(s). Waived: 0.
 
 Placeholder configuration in use: derating, emc, generation, segmentation, segregation, titleblock. Results that depend on it are marked as not checked.

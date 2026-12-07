@@ -163,7 +163,7 @@ def drc(capsys: pytest.CaptureFixture[str], proj: Path) -> list[dict[str, Any]]:
     """The open findings of `drc --json`; it exits 1 while an error is open, 0 otherwise."""
     code, out = run(capsys, "drc", str(proj), "--json")
     doc = json.loads(out)
-    assert doc["rules_run"] == 43  # no rule is new in 5.0.0
+    assert doc["rules_run"] == 46  # no rule is new in 5.0.0; three came in 5.5.0
     assert code == (1 if doc["open_errors"] else 0), out
     found: list[dict[str, Any]] = doc["findings"]
     return found
