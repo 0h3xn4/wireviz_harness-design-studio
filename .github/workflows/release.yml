@@ -1,21 +1,87 @@
 name: release
 
-# Pushing a tag vX.Y.Z builds the packages on Linux and Windows (tools/build_installer.py, output
-# in dist/) and an SBOM per platform, then one job writes SHA256SUMS over all files and publishes
-# the GitHub release. No signing.
+# A release starts in one of two ways:
+# - push a tag vX.Y.Z (or vX.Y.ZrcN), or
+# - "Run workflow" (workflow_dispatch) on master with the version, for example 6.0.0rc1. The tag
+#   job then makes the annotated tag v<version> on the master head and pushes it.
+# In both cases the version must be the one in src/hds/__init__.py. Then the build job makes the
+# packages on Linux and Windows (tools/build_installer.py, output in dist/) and an SBOM per
+# platform, and one job writes SHA256SUMS over all files and publishes the GitHub release.
+# No signing. A tag that this workflow pushes does not start the workflow a second time (a push
+# made with GITHUB_TOKEN starts no workflow).
 on:
   push:
     tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "The version in src/hds/__init__.py, for example 6.0.0rc1"
+        required: true
+        type: string
 
 permissions:
   contents: read  # only the release job below may write
 
 concurrency:
-  group: release-${{ github.ref_name }}
+  group: release-${{ inputs.version || github.ref_name }}
   cancel-in-progress: false  # never stop a release half way
 
 jobs:
+  tag:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write  # push the tag (workflow_dispatch only)
+    outputs:
+      tag: ${{ steps.tag.outputs.tag }}
+      sha: ${{ steps.tag.outputs.sha }}
+      prerelease: ${{ steps.tag.outputs.prerelease }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check the version and make the tag
+        id: tag
+        env:
+          EVENT: ${{ github.event_name }}
+          INPUT_VERSION: ${{ inputs.version }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          have=$(sed -n 's/^__version__ = "\(.*\)"$/\1/p' src/hds/__init__.py)
+          if [ "$EVENT" = "workflow_dispatch" ]; then
+            version="$INPUT_VERSION"
+            if [ "$GITHUB_REF" != "refs/heads/master" ]; then
+              echo "::error::Run this workflow on master, not on $GITHUB_REF"; exit 1
+            fi
+          else
+            version="${GITHUB_REF_NAME#v}"
+          fi
+          if ! [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+((a|b|rc)[0-9]+)?$ ]]; then
+            echo "::error::Bad version '$version': use X.Y.Z or X.Y.ZrcN"; exit 1
+          fi
+          if [ "$version" != "$have" ]; then
+            echo "::error::$version is not the version in src/hds/__init__.py ($have)"; exit 1
+          fi
+          tag="v$version"
+          if [ "$EVENT" = "workflow_dispatch" ]; then
+            if git ls-remote --exit-code --tags origin "refs/tags/$tag" >/dev/null; then
+              echo "::error::The tag $tag exists already"; exit 1
+            fi
+            git -c user.name="github-actions[bot]" \
+                -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+                tag -a "$tag" -m "hds $version" "$GITHUB_SHA"
+            git push origin "refs/tags/$tag"
+          fi
+          pre=false
+          [[ "$version" =~ (a|b|rc)[0-9]+$ ]] && pre=true
+          {
+            echo "tag=$tag"
+            echo "sha=$GITHUB_SHA"
+            echo "prerelease=$pre"
+          } >> "$GITHUB_OUTPUT"
+          echo "Release $tag on $GITHUB_SHA (prerelease: $pre)"
+
   build:
+    needs: [tag]
     strategy:
       fail-fast: true
       matrix:
@@ -34,6 +100,8 @@ jobs:
         shell: bash
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.tag.outputs.sha }}
       - uses: actions/setup-python@v5
         with:
           python-version: "3.14"
@@ -63,7 +131,7 @@ jobs:
           path: dist/*
 
   release:
-    needs: [build]
+    needs: [tag, build]
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions:
@@ -84,4 +152,5 @@ jobs:
         with:
           files: dist/*
           fail_on_unmatched_files: true
-          prerelease: ${{ contains(github.ref_name, 'rc') }}
+          tag_name: ${{ needs.tag.outputs.tag }}
+          prerelease: ${{ needs.tag.outputs.prerelease == 'true' }}

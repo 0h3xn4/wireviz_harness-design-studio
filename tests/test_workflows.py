@@ -104,7 +104,7 @@ def test_permissions_read_by_default(name: str) -> None:
     assert data.get("concurrency")
     for job_name, job in data["jobs"].items():
         perms = job.get("permissions")
-        if name == "release.yml" and job_name == "release":
+        if name == "release.yml" and job_name in ("tag", "release"):
             assert perms == {"contents": "write"}
         else:
             assert perms in (None, {"contents": "read"}), f"{name}:{job_name}"
@@ -148,3 +148,20 @@ def test_release_on_tags_without_signing() -> None:
     assert "tools/build_installer.py" in runs
     assert "tools/gen_sbom.py" in runs
     assert "SHA256SUMS" in runs
+
+
+def test_release_by_run_workflow_checks_the_version() -> None:
+    data = _load(WORKFLOWS / "release.yml")
+    version = data["on"]["workflow_dispatch"]["inputs"]["version"]
+    assert version["required"] is True and version["type"] == "string"
+    tag = data["jobs"]["tag"]
+    run = "\n".join(str(s.get("run", "")) for s in tag["steps"])
+    assert "src/hds/__init__.py" in run  # the input must be the package version
+    assert "refs/heads/master" in run  # only from master
+    assert "git ls-remote --exit-code --tags" in run  # never moves an existing tag
+    assert "tag -a" in run and 'git push origin "refs/tags/$tag"' in run
+    assert data["jobs"]["build"]["needs"] == ["tag"]
+    assert set(data["jobs"]["release"]["needs"]) == {"tag", "build"}
+    steps = data["jobs"]["release"]["steps"]
+    release = next(s for s in steps if "action-gh-release" in s.get("uses", ""))
+    assert release["with"]["tag_name"] == "${{ needs.tag.outputs.tag }}"
