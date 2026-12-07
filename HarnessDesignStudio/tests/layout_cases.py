@@ -153,6 +153,13 @@ def _cases() -> list[Case]:
         "HarnessConnectorDialog",
     )
     add(
+        "Paste wires (Pin to pin)",
+        lambda c: harness_editor.PasteWiresDialog(
+            None, c.theme, c.project, next(iter(c.project.harnesses))
+        ),
+        "PasteWiresDialog",
+    )
+    add(
         "New connector part",
         lambda c: devices_dialogs.NewPartDialog(None, c.theme, c.project),
         "NewPartDialog",
