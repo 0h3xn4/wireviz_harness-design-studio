@@ -332,7 +332,7 @@ def _plugs_into(project: Project, c: Connector) -> str:
     return strings.HE_NOT_PLUGGED
 
 
-class AddConnectorDialog(_PlannerDialog):
+class HarnessConnectorDialog(_PlannerDialog):
     """A connector for the harness: its name and its pins as typed (`own_design.parse_pins`)."""
 
     quiet_at_open = True
@@ -564,7 +564,7 @@ class HarnessEditor(QWidget):
     def add_connector_flow(self) -> None:
         if self._hid is None:
             return
-        dlg = AddConnectorDialog(self, self.theme, self.ctl.project, self._hid)
+        dlg = HarnessConnectorDialog(self, self.theme, self.ctl.project, self._hid)
         if not self.run_dialog(dlg):
             return
         self.ctl.attempt(strings.HE_STEP_CONNECTOR.format(self._hid), dlg.plan)
@@ -582,7 +582,7 @@ class HarnessEditor(QWidget):
 
 __all__ = [
     "MARK_KIND",
-    "AddConnectorDialog",
+    "HarnessConnectorDialog",
     "ConnectorBlock",
     "HarnessEditor",
     "HarnessScene",

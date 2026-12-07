@@ -107,10 +107,12 @@ def _cases() -> list[Case]:
         extensions_dialog,
         guide_window,
         harness_edit_dialogs,
+        harness_editor,
         journal_dialog,
         library_window,
         link_dialog,
         new_project_dialog,
+        own_design_dialog,
     )
     from harness_design_studio.gui.main_window import MainWindow  # noqa: F401
 
@@ -132,6 +134,30 @@ def _cases() -> list[Case]:
         "Add device (Quick mode)",
         lambda c: devices_dialogs.QuickDeviceDialog(None, c.theme, c.project),
         "QuickDeviceDialog",
+    )
+    add(
+        "Your own device",
+        lambda c: own_design_dialog.OwnDesignDialog(None, c.theme, c.project, "device"),
+        "OwnDesignDialog",
+    )
+    add(
+        "Your own harness",
+        lambda c: own_design_dialog.OwnDesignDialog(None, c.theme, c.project, "harness"),
+        "OwnDesignDialog",
+    )
+    add(
+        "Add connector (Pin to pin)",
+        lambda c: harness_editor.HarnessConnectorDialog(
+            None, c.theme, c.project, next(iter(c.project.harnesses))
+        ),
+        "HarnessConnectorDialog",
+    )
+    add(
+        "Paste wires (Pin to pin)",
+        lambda c: harness_editor.PasteWiresDialog(
+            None, c.theme, c.project, next(iter(c.project.harnesses))
+        ),
+        "PasteWiresDialog",
     )
     add(
         "New connector part",
