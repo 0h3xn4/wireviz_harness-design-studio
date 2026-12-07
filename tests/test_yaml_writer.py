@@ -131,3 +131,24 @@ def test_every_wireviz_example_round_trips(path: Path, tmp_path: Path) -> None:
         len(c.connections) for c in h2.cables.values()
     )
     assert normalise(n, path.parent) == n  # the normal form is stable
+
+
+def test_rename_connector_moves_connections_meta_and_waivers() -> None:
+    doc = HarnessDoc.load(Path(__file__).parent / "fixtures" / "bench.yml")
+    before = {(w.from_connector, w.from_pin, w.to_connector, w.to_pin) for w in doc.wires()}
+    had_meta = "J1" in doc.meta.connectors
+    doc.rename_connector("J1", "J7")
+    assert "J1" not in doc.connectors and "J7" in doc.connectors
+    after = {(w.from_connector, w.from_pin, w.to_connector, w.to_pin) for w in doc.wires()}
+    assert after == {tuple("J7" if v == "J1" else v for v in t) for t in before}
+    assert ("J7" in doc.meta.connectors) == had_meta and "J1" not in doc.meta.connectors
+    assert all(not w.target.startswith("J1:") and w.target != "J1" for w in doc.meta.waivers)
+    doc.check()  # WireViz still accepts the document
+
+
+def test_rename_connector_refuses_a_name_in_use() -> None:
+    doc = HarnessDoc.load(Path(__file__).parent / "fixtures" / "bench.yml")
+    with pytest.raises(DocError):
+        doc.rename_connector("J1", "J2")
+    with pytest.raises(DocError):
+        doc.rename_connector("J9", "J10")

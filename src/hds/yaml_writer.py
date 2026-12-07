@@ -313,6 +313,34 @@ class HarnessDoc:
         if pm and old in pm:
             pm[new] = pm.pop(old)
 
+    def rename_connector(self, old: str, new: str) -> None:
+        """Give connector `old` the name `new`, in the connections and in the sidecar too."""
+        self._connector(old)
+        new = new.strip()
+        if new == old:
+            return
+        self._new_id(new)
+        self.data["connectors"] = {
+            (new if k == old else k): v for k, v in self.connectors.items()
+        }
+        for entry in self.data["connections"]:
+            if not isinstance(entry, list):
+                continue
+            for i, item in enumerate(entry):
+                if isinstance(item, dict) and old in item:
+                    entry[i] = {(new if k == old else k): v for k, v in item.items()}
+        m = self.meta
+        for table in (m.connectors, m.pins, m.layout):
+            if old in table:
+                table[new] = table.pop(old)  # type: ignore[assignment]
+        prefix = f"{old}:"
+        m.waivers = [
+            replace(w, target=new + w.target[len(old) :])
+            if w.target == old or w.target.startswith(prefix)
+            else w
+            for w in m.waivers
+        ]
+
     def remove_connector(self, cid: str) -> None:
         self._connector(cid)
         for w in reversed(self.wires()):

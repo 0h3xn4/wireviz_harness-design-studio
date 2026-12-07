@@ -1,0 +1,731 @@
+# SPDX-License-Identifier: GPL-3.0-only
+"""The Harness tab: an open canvas with one block per connector and the wires between pins.
+
+- A block shows the connector name, its pins (pin name and signal) with a dot on each side, and
+  a "+ pin" row (not on a splice). Drag a block to move it; the position goes to `meta.layout`
+  (one undo step on release, for all the blocks that moved).
+- Drag from a pin dot to another pin dot to make a wire (one undo step). While you drag, the
+  pins you can drop on are green. Esc stops. A pin that has wires can get more (fan-out).
+- `start_wire()` (menu Wire): click a pin, then click a second pin.
+- Rubber band and Ctrl+click select; the selection is the store selection (`conn:J1`,
+  `wire:W1:1`; a click on a pin dot selects `pin:J1:3`).
+- Double-click a pin name to rename the pin, or the space after it to set the signal.
+- Ctrl+wheel zooms, the middle button pans, `fit()` shows all.
+
+The canvas only reads the document; every change goes through `DocStore.apply`."""
+
+from __future__ import annotations
+
+from typing import Any
+
+from PySide6.QtCore import QPoint, QPointF, QRectF, Qt
+from PySide6.QtGui import (
+    QBrush,
+    QColor,
+    QFont,
+    QFontMetricsF,
+    QKeyEvent,
+    QMouseEvent,
+    QPainter,
+    QPainterPath,
+    QPainterPathStroker,
+    QPen,
+    QTransform,
+    QWheelEvent,
+)
+from PySide6.QtWidgets import (
+    QGraphicsEllipseItem,
+    QGraphicsItem,
+    QGraphicsPathItem,
+    QGraphicsRectItem,
+    QGraphicsScene,
+    QGraphicsSimpleTextItem,
+    QGraphicsView,
+    QLineEdit,
+    QStyle,
+    QStyleOptionGraphicsItem,
+    QWidget,
+)
+
+from hds.gui.commands import DocStore, conn_id, pin_id, split_id, wire_id
+from hds.meta import Point
+from hds.yaml_writer import HarnessDoc
+from wireviz.wv_colors import _color_hex
+
+ROW = 20.0  # height of one pin row
+HEAD = 26.0  # height of the block title
+DOT = 5.0  # radius of a pin dot
+GAP = 90.0  # space between blocks placed by the canvas
+STUB = 40.0  # length of a wire with one end only
+
+End = tuple[str, str]  # (connector, pin)
+
+_INK = QColor("#333333")
+_BLOCK = QColor("#f4f6f8")
+_SPLICE = QColor("#e8e8e8")
+_TARGET = QColor("#3cb371")
+_HOVER = QColor("#1e7b45")
+_SELECT = QColor("#2f7ad8")
+
+
+def wire_colours(code: str | None) -> list[QColor]:
+    """`GNYE` -> [green, yellow]; an unknown or empty code -> []."""
+    if not code:
+        return []
+    out = []
+    for i in range(0, len(code) - 1, 2):
+        hexa = _color_hex.get(code[i : i + 2].upper())
+        if hexa:
+            out.append(QColor(str(hexa)))
+    return out
+
+
+# ---- scene items ---------------------------------------------------------------------------------
+class PinDot(QGraphicsEllipseItem):
+    """The dot of a pin on one side of a block. Wires start and end here."""
+
+    def __init__(self, block: BlockItem, pin: str, side: int, centre: QPointF) -> None:
+        super().__init__(-DOT, -DOT, 2 * DOT, 2 * DOT, block)
+        self.cid = block.cid
+        self.pin = pin
+        self.side = side  # -1 left, +1 right
+        self.wired = False
+        self.setPos(centre)
+        self.setZValue(2)
+        self.setCursor(Qt.CursorShape.CrossCursor)
+        self.setToolTip(f"{self.cid}:{pin}")
+        self.set_state("normal")
+
+    @property
+    def end(self) -> End:
+        return (self.cid, self.pin)
+
+    def set_state(self, state: str) -> None:
+        """normal, target (a valid drop), hover (the drop under the mouse) or selected."""
+        self.state = state
+        fill = {
+            "target": _TARGET,
+            "hover": _HOVER,
+            "selected": _SELECT,
+        }.get(state, _INK if self.wired else QColor("white"))
+        self.setBrush(QBrush(fill))
+        self.setPen(QPen(_INK, 1.2))
+        scale = 1.5 if state in ("target", "hover") else 1.0
+        self.setScale(scale * (1.3 if state == "hover" else 1.0))
+
+
+class PinField(QGraphicsRectItem):
+    """The pin name (`kind == "pin"`) or the signal (`kind == "signal"`) of one pin row."""
+
+    def __init__(
+        self, block: BlockItem, pin: str, kind: str, rect: QRectF, text: str, font: QFont
+    ) -> None:
+        super().__init__(rect, block)
+        self.cid = block.cid
+        self.pin = pin
+        self.kind = kind
+        self.value = text
+        self.setPen(QPen(Qt.PenStyle.NoPen))
+        label = QGraphicsSimpleTextItem(text, self)
+        label.setFont(font)
+        if kind == "signal":
+            label.setBrush(QBrush(QColor("#1d4f91")))
+        h = QFontMetricsF(font).height()
+        label.setPos(rect.left() + 2, rect.top() + (rect.height() - h) / 2)
+        self.setToolTip(
+            "Double-click to rename the pin."
+            if kind == "pin"
+            else "Double-click to set the signal."
+        )
+
+
+class AddPinItem(QGraphicsRectItem):
+    """The "+ pin" row at the bottom of a block."""
+
+    def __init__(self, block: BlockItem, rect: QRectF, font: QFont) -> None:
+        super().__init__(rect, block)
+        self.cid = block.cid
+        self.setPen(QPen(Qt.PenStyle.NoPen))
+        label = QGraphicsSimpleTextItem("+ pin", self)
+        label.setFont(font)
+        label.setBrush(QBrush(QColor("#777777")))
+        h = QFontMetricsF(font).height()
+        label.setPos(rect.left() + 2, rect.top() + (rect.height() - h) / 2)
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.setToolTip("Add a pin.")
+
+
+class BlockItem(QGraphicsRectItem):
+    """One connector (or splice): title, pin rows, pin dots."""
+
+    def __init__(self, canvas: HarnessCanvas, doc: HarnessDoc, cid: str, font: QFont) -> None:
+        super().__init__()
+        self.canvas = canvas
+        self.cid = cid
+        self.dots: dict[tuple[str, int], PinDot] = {}
+        c = doc.connectors[cid]
+        self.is_splice = c.get("style") == "simple"
+        pins = doc.pins(cid)
+        signals = doc.signals(cid)
+        fm = QFontMetricsF(font)
+        bold = QFont(font)
+        bold.setBold(True)
+        title = cid if not c.get("type") else f"{cid}  {c['type']}"
+        title_w = QFontMetricsF(bold).horizontalAdvance(title) + 20
+        if self.is_splice:
+            width = max(60.0, title_w)
+            pin_w = 0.0
+        else:
+            pin_w = max(fm.horizontalAdvance(p) for p in pins) + 14 if pins else 20.0
+            sig_w = max([fm.horizontalAdvance(s) for s in signals.values()] + [40.0]) + 14
+            width = max(130.0, pin_w + sig_w + 16, title_w)
+        rows = len(pins) + (0 if self.is_splice else 1)
+        self.setRect(QRectF(0, 0, width, HEAD + ROW * rows))
+        self.setBrush(QBrush(_SPLICE if self.is_splice else _BLOCK))
+        self.setPen(QPen(_INK, 1.2))
+        self.setFlags(
+            QGraphicsItem.GraphicsItemFlag.ItemIsMovable
+            | QGraphicsItem.GraphicsItemFlag.ItemIsSelectable
+            | QGraphicsItem.GraphicsItemFlag.ItemSendsGeometryChanges
+        )
+        self.setZValue(1)
+        head = QGraphicsSimpleTextItem(title, self)
+        head.setFont(bold)
+        head.setPos(10, (HEAD - QFontMetricsF(bold).height()) / 2)
+        for i, p in enumerate(pins):
+            top = HEAD + i * ROW
+            y = top + ROW / 2
+            if not self.is_splice:
+                PinField(self, p, "pin", QRectF(8, top, pin_w, ROW), p, font)
+                PinField(
+                    self,
+                    p,
+                    "signal",
+                    QRectF(8 + pin_w, top, width - 16 - pin_w, ROW),
+                    signals.get(p, ""),
+                    font,
+                )
+            for side, x in ((-1, 0.0), (1, width)):
+                self.dots[(p, side)] = PinDot(self, p, side, QPointF(x, y))
+        if not self.is_splice:
+            AddPinItem(self, QRectF(8, HEAD + len(pins) * ROW, width - 16, ROW), font)
+
+    def dot(self, pin: str, side: int) -> PinDot:
+        return self.dots[(pin, side)]
+
+    def itemChange(self, change: QGraphicsItem.GraphicsItemChange, value: Any) -> Any:
+        if change == QGraphicsItem.GraphicsItemChange.ItemPositionHasChanged:
+            self.canvas._block_moved(self.cid)
+        return super().itemChange(change, value)
+
+
+class WireItem(QGraphicsPathItem):
+    """One wire, drawn in its WireViz colour (grey when it has none)."""
+
+    def __init__(self, cable: str, wire: int, colours: list[QColor], tip: str) -> None:
+        super().__init__()
+        self.cable = cable
+        self.wire = wire
+        self.colours = colours
+        self.setFlag(QGraphicsItem.GraphicsItemFlag.ItemIsSelectable)
+        self.setZValue(0)
+        self.setToolTip(tip)
+
+    def shape(self) -> QPainterPath:
+        stroker = QPainterPathStroker()
+        stroker.setWidth(10)
+        return stroker.createStroke(self.path())
+
+    def boundingRect(self) -> QRectF:
+        return self.path().boundingRect().adjusted(-6, -6, 6, 6)
+
+    def paint(
+        self,
+        painter: QPainter,
+        option: QStyleOptionGraphicsItem,
+        widget: QWidget | None = None,
+    ) -> None:
+        path = self.path()
+        painter.setBrush(Qt.BrushStyle.NoBrush)
+        if option.state & QStyle.StateFlag.State_Selected:
+            painter.setPen(QPen(_SELECT, 8, c=Qt.PenCapStyle.RoundCap))
+            painter.drawPath(path)
+        painter.setPen(QPen(_INK, 4.5, c=Qt.PenCapStyle.RoundCap))
+        painter.drawPath(path)
+        main = self.colours[0] if self.colours else QColor("#8a8a8a")
+        painter.setPen(QPen(main, 2.5, c=Qt.PenCapStyle.RoundCap))
+        painter.drawPath(path)
+        if len(self.colours) > 1:
+            pen = QPen(self.colours[1], 2.5, Qt.PenStyle.DashLine, Qt.PenCapStyle.FlatCap)
+            painter.setPen(pen)
+            painter.drawPath(path)
+
+
+class _InlineEditor(QLineEdit):
+    """The line editor for a pin name or a signal. Enter or a click elsewhere keeps the text;
+    Esc drops it."""
+
+    def __init__(self, canvas: HarnessCanvas, field: PinField) -> None:
+        super().__init__(field.value, canvas.viewport())
+        self.canvas = canvas
+        self.cid = field.cid
+        self.pin = field.pin
+        self.kind = field.kind
+        self.old = field.value
+        self._done = False
+        self.editingFinished.connect(self.commit)
+
+    def keyPressEvent(self, event: QKeyEvent) -> None:
+        if event.key() == Qt.Key.Key_Escape:
+            self.close_editor()
+            return
+        super().keyPressEvent(event)
+
+    def commit(self) -> None:
+        if self._done:
+            return
+        new = self.text().strip()
+        cid, pin, old = self.cid, self.pin, self.old
+        store = self.canvas.store
+        self.close_editor()
+        if new == old:
+            return
+        if self.kind == "pin":
+
+            def rename(d: HarnessDoc) -> bool:
+                d.rename_pin(cid, pin, new)
+                return True
+
+            if store.apply(f"Rename pin {cid}:{pin}", rename):
+                store.select([pin_id(cid, new)])
+        else:
+            store.apply(f"Set signal of {cid}:{pin}", lambda d: d.set_signal(cid, pin, new))
+
+    def close_editor(self) -> None:
+        if self._done:
+            return
+        self._done = True
+        if self.canvas.editor is self:
+            self.canvas.editor = None
+        self.hide()
+        self.deleteLater()
+        self.canvas.setFocus()
+
+
+# ---- the view ------------------------------------------------------------------------------------
+class HarnessCanvas(QGraphicsView):
+    def __init__(self, store: DocStore, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self.store = store
+        self._scene = QGraphicsScene(self)
+        self._scene.setSceneRect(QRectF(-100000, -100000, 200000, 200000))
+        self.setScene(self._scene)
+        self.setRenderHint(QPainter.RenderHint.Antialiasing)
+        self.setDragMode(QGraphicsView.DragMode.RubberBandDrag)
+        self.setTransformationAnchor(QGraphicsView.ViewportAnchor.AnchorUnderMouse)
+        self.setViewportUpdateMode(QGraphicsView.ViewportUpdateMode.FullViewportUpdate)
+        self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+        self.blocks: dict[str, BlockItem] = {}
+        self.wires: dict[tuple[str, int], WireItem] = {}
+        self._ends: dict[tuple[str, int], tuple[End | None, End | None]] = {}
+        self._auto: dict[str, QPointF] = {}  # places given by the canvas (not saved)
+        self._syncing = False
+        self._wire_mode = False
+        self._src: PinDot | None = None
+        self._armed = False  # the source stays after a click (wire mode)
+        self._press_at = QPointF()
+        self._temp: QGraphicsPathItem | None = None
+        self._targets: list[PinDot] = []
+        self._hover: PinDot | None = None
+        self._moves: dict[str, QPointF] | None = None
+        self._pan: QPoint | None = None
+        self.editor: _InlineEditor | None = None
+        store.changed.connect(self.rebuild)
+        store.selection_changed.connect(self._show_selection)
+        self._scene.selectionChanged.connect(self._scene_selection)
+        self.rebuild()
+        self.centerOn(QPointF(200, 100))
+
+    # ---- public -------------------------------------------------------------------------------
+    @property
+    def wire_mode(self) -> bool:
+        return self._wire_mode
+
+    @property
+    def dragging(self) -> bool:
+        return self._src is not None
+
+    def start_wire(self) -> None:
+        """Wire mode: the next click (or drag) on a pin and a click on a second pin make a wire."""
+        self._cancel_wire()
+        self._wire_mode = True
+        self.viewport().setCursor(Qt.CursorShape.CrossCursor)
+        self.store.message.emit("Wire: click a pin, then click a second pin. Esc stops.")
+        self.setFocus()
+
+    def fit(self) -> None:
+        """Show all the blocks."""
+        rect = self._scene.itemsBoundingRect()
+        if rect.isEmpty():
+            self.resetTransform()
+            self.centerOn(QPointF(200, 100))
+            return
+        rect = rect.adjusted(-40, -40, 40, 40)
+        self.fitInView(rect, Qt.AspectRatioMode.KeepAspectRatio)
+        if self.transform().m11() > 1.5:
+            self.setTransform(QTransform.fromScale(1.5, 1.5))
+            self.centerOn(rect.center())
+
+    def block(self, cid: str) -> BlockItem:
+        return self.blocks[cid]
+
+    def pin_dot(self, cid: str, pin: str, side: int = 1) -> PinDot:
+        return self.blocks[cid].dot(str(pin), side)
+
+    def wire_item(self, cable: str, wire: int) -> WireItem:
+        return self.wires[(cable, wire)]
+
+    def targets(self) -> list[PinDot]:
+        """The pin dots you can drop the wire on now (empty when no wire is being drawn)."""
+        return list(self._targets)
+
+    # ---- build --------------------------------------------------------------------------------
+    def rebuild(self) -> None:
+        """Draw the document again (after each change, undo and redo)."""
+        self._cancel_wire()
+        if self.editor is not None:
+            self.editor.close_editor()
+        doc = self.store.doc
+        self._syncing = True
+        try:
+            self._scene.clear()
+            self.blocks = {}
+            self.wires = {}
+            self._ends = {}
+            font = QFont(self.font())
+            for cid in [c for c in doc.connectors if c in doc.meta.layout]:
+                self._add_block(doc, cid, font)
+            self._auto = {k: v for k, v in self._auto.items() if k in doc.connectors}
+            for cid in [c for c in doc.connectors if c not in doc.meta.layout]:
+                self._add_block(doc, cid, font)
+            wired: set[End] = set()
+            for w in doc.wires():
+                a = self._end(doc, w.from_connector, w.from_pin)
+                b = self._end(doc, w.to_connector, w.to_pin)
+                if a is None and b is None:
+                    continue
+                wired |= {e for e in (a, b) if e is not None}
+                f = doc.wire_fields(w.cable, w.wire)
+                tip = f"{w.cable}:{w.wire}"
+                if f["signal"]:
+                    tip += f"  {f['signal']}"
+                item = WireItem(w.cable, w.wire, wire_colours(f["colour"]), tip)
+                self._scene.addItem(item)
+                self.wires[(w.cable, w.wire)] = item
+                self._ends[(w.cable, w.wire)] = (a, b)
+                self._route(w.cable, w.wire)
+            for block in self.blocks.values():
+                for dot in block.dots.values():
+                    dot.wired = dot.end in wired
+                    dot.set_state("normal")
+        finally:
+            self._syncing = False
+        self._show_selection(self.store.selection)
+
+    def _add_block(self, doc: HarnessDoc, cid: str, font: QFont) -> None:
+        block = BlockItem(self, doc, cid, font)
+        p = doc.meta.layout.get(cid)
+        if p is not None:
+            pos = QPointF(p.x, p.y)
+        elif cid in self._auto:
+            pos = self._auto[cid]
+        else:
+            right = max(
+                (b.pos().x() + b.rect().width() for b in self.blocks.values()), default=-GAP
+            )
+            pos = self._auto[cid] = QPointF(right + GAP, 0)
+        self._scene.addItem(block)
+        block.setPos(pos)
+        self.blocks[cid] = block
+
+    @staticmethod
+    def _end(doc: HarnessDoc, cid: str | None, pin: str | None) -> End | None:
+        if cid is None or pin is None or cid not in doc.connectors:
+            return None
+        return (cid, pin) if pin in doc.pins(cid) else None
+
+    def _centre_x(self, cid: str) -> float:
+        b = self.blocks[cid]
+        return float(b.pos().x() + b.rect().width() / 2)
+
+    def _route(self, cable: str, wire: int) -> None:
+        a, b = self._ends[(cable, wire)]
+        item = self.wires[(cable, wire)]
+        path = QPainterPath()
+        if a is not None and b is not None:
+            if a[0] == b[0]:
+                sa = sb = 1
+            else:
+                sa = 1 if self._centre_x(b[0]) >= self._centre_x(a[0]) else -1
+                sb = -sa
+            pa = self.blocks[a[0]].dot(a[1], sa).scenePos()
+            pb = self.blocks[b[0]].dot(b[1], sb).scenePos()
+            dx = max(40.0, abs(pb.x() - pa.x()) / 2)
+            path.moveTo(pa)
+            path.cubicTo(pa + QPointF(sa * dx, 0), pb + QPointF(sb * dx, 0), pb)
+        else:
+            end = a if a is not None else b
+            assert end is not None
+            pa = self.blocks[end[0]].dot(end[1], 1).scenePos()
+            path.moveTo(pa)
+            path.lineTo(pa + QPointF(STUB, 0))
+            path.addEllipse(pa + QPointF(STUB, 0), 2.5, 2.5)
+        item.prepareGeometryChange()
+        item.setPath(path)
+
+    def _block_moved(self, cid: str) -> None:
+        for key, (a, b) in self._ends.items():
+            if (a is not None and a[0] == cid) or (b is not None and b[0] == cid):
+                self._route(*key)
+
+    # ---- selection ----------------------------------------------------------------------------
+    def _scene_selection(self) -> None:
+        if self._syncing:
+            return
+        ids = [conn_id(b.cid) for b in self.blocks.values() if b.isSelected()]
+        ids += [wire_id(w.cable, w.wire) for w in self.wires.values() if w.isSelected()]
+        shown = {s for s in self.store.selection if s.startswith(("conn:", "wire:"))}
+        if set(ids) == shown:  # e.g. Qt tells late about items of the last drawing
+            return
+        self.store.select(ids)
+
+    def _show_selection(self, ids: list[str]) -> None:
+        chosen = set(ids)
+        pins = {split_id(i)[1:] for i in ids if i.startswith("pin:")}
+        self._syncing = True
+        try:
+            for b in self.blocks.values():
+                b.setSelected(conn_id(b.cid) in chosen)
+                for dot in b.dots.values():
+                    if dot.state in ("normal", "selected"):
+                        dot.set_state("selected" if dot.end in pins else "normal")
+            for w in self.wires.values():
+                w.setSelected(wire_id(w.cable, w.wire) in chosen)
+        finally:
+            self._syncing = False
+
+    def _select_pin(self, dot: PinDot, add: bool) -> None:
+        pid = pin_id(dot.cid, dot.pin)
+        ids = self.store.selection if add else []
+        ids = [i for i in ids if i != pid] if pid in ids else [*ids, pid]
+        self.store.select(ids)
+        self._show_selection(self.store.selection)
+
+    # ---- wires --------------------------------------------------------------------------------
+    def _begin_wire(self, dot: PinDot) -> None:
+        self._cancel_wire()
+        self._src = dot
+        self._targets = [
+            d for b in self.blocks.values() for d in b.dots.values() if d.end != dot.end
+        ]
+        for d in self._targets:
+            d.set_state("target")
+        self._temp = QGraphicsPathItem()
+        self._temp.setPen(QPen(_TARGET, 2, Qt.PenStyle.DashLine))
+        self._temp.setZValue(10)
+        self._scene.addItem(self._temp)
+        self._draw_temp(dot.scenePos())
+
+    def _draw_temp(self, to: QPointF) -> None:
+        if self._src is None or self._temp is None:
+            return
+        path = QPainterPath(self._src.scenePos())
+        path.lineTo(to)
+        self._temp.setPath(path)
+
+    def _set_hover(self, dot: PinDot | None) -> None:
+        if dot is self._hover:
+            return
+        if self._hover is not None and self._hover in self._targets:
+            self._hover.set_state("target")
+        self._hover = dot if dot in self._targets else None
+        if self._hover is not None:
+            self._hover.set_state("hover")
+
+    def _cancel_wire(self) -> None:
+        if self._temp is not None:
+            if self._temp.scene() is self._scene:
+                self._scene.removeItem(self._temp)
+            self._temp = None
+        for d in self._targets:
+            d.set_state("normal")
+        self._targets = []
+        self._hover = None
+        self._src = None
+        self._armed = False
+
+    def _stop_wire_mode(self) -> None:
+        self._wire_mode = False
+        self.viewport().unsetCursor()
+
+    def _finish_wire(self, target: PinDot) -> None:
+        assert self._src is not None
+        a, b = self._src.end, target.end
+        self._cancel_wire()
+        self._stop_wire_mode()
+        made = self.store.apply(
+            f"Add wire {a[0]}:{a[1]} - {b[0]}:{b[1]}", lambda d: d.add_wire(a, b)
+        )
+        if made is not None:
+            self.store.select([wire_id(*made)])
+
+    # ---- events -------------------------------------------------------------------------------
+    def _item_at(self, pos: QPoint) -> QGraphicsItem | None:
+        for item in self.items(pos):
+            if item is self._temp:
+                continue
+            node: QGraphicsItem | None = item
+            while node is not None:
+                if isinstance(node, (PinDot, PinField, AddPinItem, BlockItem, WireItem)):
+                    return node
+                node = node.parentItem()
+        return None
+
+    def mousePressEvent(self, event: QMouseEvent) -> None:
+        pos = event.position().toPoint()
+        if event.button() == Qt.MouseButton.MiddleButton:
+            self._pan = pos
+            self.viewport().setCursor(Qt.CursorShape.ClosedHandCursor)
+            event.accept()
+            return
+        if event.button() == Qt.MouseButton.LeftButton:
+            item = self._item_at(pos)
+            if self._src is not None and self._armed:  # the second click of wire mode
+                if isinstance(item, PinDot) and item in self._targets:
+                    self._finish_wire(item)
+                else:
+                    self._cancel_wire()
+                event.accept()
+                return
+            if isinstance(item, PinDot):
+                self._begin_wire(item)
+                self._press_at = event.position()
+                event.accept()
+                return
+            if isinstance(item, AddPinItem):
+                cid = item.cid
+                pin = self.store.apply(f"Add pin to {cid}", lambda d: d.add_pin(cid))
+                if pin is not None:
+                    self.store.select([pin_id(cid, pin)])
+                event.accept()
+                return
+            self._moves = {cid: b.pos() for cid, b in self.blocks.items()}
+        super().mousePressEvent(event)
+
+    def mouseMoveEvent(self, event: QMouseEvent) -> None:
+        pos = event.position().toPoint()
+        if self._pan is not None:
+            delta = pos - self._pan
+            self._pan = pos
+            h, v = self.horizontalScrollBar(), self.verticalScrollBar()
+            h.setValue(h.value() - delta.x())
+            v.setValue(v.value() - delta.y())
+            event.accept()
+            return
+        if self._src is not None:
+            self._draw_temp(self.mapToScene(pos))
+            item = self._item_at(pos)
+            self._set_hover(item if isinstance(item, PinDot) else None)
+            event.accept()
+            return
+        super().mouseMoveEvent(event)
+
+    def mouseReleaseEvent(self, event: QMouseEvent) -> None:
+        pos = event.position().toPoint()
+        if event.button() == Qt.MouseButton.MiddleButton and self._pan is not None:
+            self._pan = None
+            if self._wire_mode:
+                self.viewport().setCursor(Qt.CursorShape.CrossCursor)
+            else:
+                self.viewport().unsetCursor()
+            event.accept()
+            return
+        if (
+            self._src is not None
+            and not self._armed
+            and event.button() == Qt.MouseButton.LeftButton
+        ):
+            item = self._item_at(pos)
+            moved = (event.position() - self._press_at).manhattanLength() > 4
+            if isinstance(item, PinDot) and item in self._targets:
+                self._finish_wire(item)
+            elif not moved and isinstance(item, PinDot) and item.end == self._src.end:
+                if self._wire_mode:
+                    self._armed = True  # wait for the click on the second pin
+                else:
+                    src = self._src
+                    self._cancel_wire()
+                    self._select_pin(
+                        src, bool(event.modifiers() & Qt.KeyboardModifier.ControlModifier)
+                    )
+            else:
+                self._cancel_wire()
+            event.accept()
+            return
+        super().mouseReleaseEvent(event)
+        before, self._moves = self._moves, None
+        if before is None:
+            return
+        moved_to = {
+            cid: QPointF(round(b.pos().x()), round(b.pos().y()))
+            for cid, b in self.blocks.items()
+            if cid in before and b.pos() != before[cid]
+        }
+        if moved_to:
+            names = ", ".join(moved_to)
+
+            def move(d: HarnessDoc) -> None:
+                for cid, p in moved_to.items():
+                    d.meta.layout[cid] = Point(p.x(), p.y())
+
+            self.store.apply(f"Move {names}", move)
+
+    def mouseDoubleClickEvent(self, event: QMouseEvent) -> None:
+        item = self._item_at(event.position().toPoint())
+        if isinstance(item, PinField) and event.button() == Qt.MouseButton.LeftButton:
+            self.edit_field(item)
+            event.accept()
+            return
+        super().mouseDoubleClickEvent(event)
+
+    def edit_field(self, field: PinField) -> _InlineEditor:
+        """Open the line editor on a pin name or a signal."""
+        if self.editor is not None:
+            self.editor.close_editor()
+        editor = _InlineEditor(self, field)
+        rect = self.mapFromScene(field.sceneBoundingRect()).boundingRect()
+        editor.setGeometry(rect.adjusted(0, -2, 40, 2))
+        editor.selectAll()
+        editor.show()
+        editor.setFocus()
+        self.editor = editor
+        return editor
+
+    def keyPressEvent(self, event: QKeyEvent) -> None:
+        if event.key() == Qt.Key.Key_Escape and (self._src is not None or self._wire_mode):
+            self._cancel_wire()
+            self._stop_wire_mode()
+            self.store.message.emit("Wire stopped.")
+            event.accept()
+            return
+        super().keyPressEvent(event)
+
+    def wheelEvent(self, event: QWheelEvent) -> None:
+        if event.modifiers() & Qt.KeyboardModifier.ControlModifier:
+            factor = 1.15 ** (event.angleDelta().y() / 120)
+            scale = self.transform().m11() * factor
+            if 0.1 <= scale <= 4:
+                self.scale(factor, factor)
+            event.accept()
+            return
+        super().wheelEvent(event)
