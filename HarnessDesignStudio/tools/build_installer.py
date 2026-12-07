@@ -252,6 +252,10 @@ def pyinstaller_build(
         ROOT / "src" / "harness_design_studio" / "resources" / "fonts"
     )  # Inter and JetBrains Mono, SIL OFL 1.1
     cmd += ["--add-data", f"{fonts}{sep}harness_design_studio/resources/fonts"]
+    ground = (
+        ROOT / "src" / "harness_design_studio" / "resources" / "ground_equipment"
+    )  # the ground equipment templates (design of 5.5.0, section 5)
+    cmd += ["--add-data", f"{ground}{sep}harness_design_studio/resources/ground_equipment"]
     cmd += extra_args
     cmd.append(str(entry))
     return subprocess.run(cmd, check=False).returncode

@@ -137,6 +137,20 @@ FEATURES: tuple[Feature, ...] = (
         no_command="The diagram has no command: a script can write the project files.",
     ),
     Feature(
+        "ground-equipment",
+        "Ground equipment in one step: power supplies, loads, testers, a TVAC chamber flange, "
+        "inhibit and enable plugs",
+        ("define-a-device.md",),
+        (),
+        "",
+        editor=("act-add-ground", "act-add-plug", "string:GSE_ITEM"),
+        app="*Start from* in the windows *Add device* and *New harness*; Ctrl+K *Add ground "
+        "equipment*.",
+        commands=("add-device --ground",),
+        no_command="No command for a plug: the command line does not draw a harness (the known "
+        "limit of the design of 5.2.0, section 10).",
+    ),
+    Feature(
         "device-looks",
         "The looks of the devices and their *Kind*",
         ("telling-devices-apart.md",),

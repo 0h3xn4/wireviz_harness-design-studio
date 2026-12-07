@@ -28,6 +28,7 @@ from harness_design_studio.core import (
     drc,
     edit,
     first_connector,
+    ground_equipment,
     journal,
     library_pointer,
     linepos,
@@ -1303,6 +1304,43 @@ class EditorController(QObject):
             return None
         if not self.run(
             strings.STEP_NEW_HARNESS.format(hid), ops, message=strings.OWN_HARNESS_MADE.format(hid)
+        ):
+            return None
+        return hid
+
+    def add_ground_device(self, template_id: str, name: str = "") -> str | None:
+        """A device from a ground equipment template (design of 5.5.0, part E), as one undo step,
+        its kind set by the template. Returns its ID (None: refused; the reason is a message)."""
+        try:
+            plan = ground_equipment.plan_add_ground(self.project, template_id, name or None)
+        except (HarnessError, ValidationError) as exc:
+            self.message.emit(_plain(exc), False)
+            return None
+        if not self.run(
+            strings.STEP_ADD_DEVICE.format(plan.unit_id),
+            plan.ops,
+            message=strings.GSE_ADDED.format(plan.unit_id),
+        ):
+            return None
+        self.select("unit", plan.unit_id)
+        return plan.unit_id
+
+    def add_plug(
+        self, plug_id: str, connector_id: str, jumpers: Sequence[tuple[str, str]], name: str = ""
+    ) -> str | None:
+        """A safe plug or an arm plug onto a device connector, with its jumpers, as one undo step
+        (design of 5.5.0, part E). Returns the harness ID (None: refused)."""
+        try:
+            ops, hid, _notes = ground_equipment.plan_plug(
+                self.project, plug_id, connector_id, jumpers, name or None
+            )
+        except (HarnessError, ValidationError) as exc:
+            self.message.emit(_plain(exc), False)
+            return None
+        if not self.run(
+            strings.STEP_NEW_HARNESS.format(hid),
+            ops,
+            message=strings.GSE_PLUG_MADE.format(hid, connector_id),
         ):
             return None
         return hid

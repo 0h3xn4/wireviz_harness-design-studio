@@ -1,0 +1,58 @@
+{
+  "devices": [
+    {
+      "connectors": [
+        {
+          "id": "DMM-J1",
+          "name": "J1",
+          "notes": "inputs",
+          "part_id": "GSE-EXAMPLE-3",
+          "pins": [
+            {
+              "direction": "in",
+              "id": "1",
+              "locked": false,
+              "signal": "HI"
+            },
+            {
+              "direction": "in",
+              "id": "2",
+              "locked": false,
+              "signal": "LO"
+            },
+            {
+              "direction": "in",
+              "id": "3",
+              "locked": false,
+              "signal": "I"
+            }
+          ],
+          "role": "box",
+          "unit_id": "DMM"
+        }
+      ],
+      "unit": {
+        "id": "DMM",
+        "kind": "ground_support",
+        "mass_relevant": false,
+        "name": "Multimeter",
+        "notes": "EXAMPLE pinout. Check it against the manual of your equipment.",
+        "subsystem": "egse"
+      }
+    }
+  ],
+  "format": "harness-device-library",
+  "interface_types": [],
+  "parts": [
+    {
+      "approval": "pending",
+      "category": "connector",
+      "description": "Generic 3-pin connector of ground equipment (EXAMPLE)",
+      "id": "GSE-EXAMPLE-3",
+      "notes": "EXAMPLE part: replace it with the connector of your equipment.",
+      "pin_count": 3,
+      "unverified": true
+    }
+  ],
+  "version": 1
+}

@@ -1,0 +1,176 @@
+{
+  "devices": [
+    {
+      "connectors": [
+        {
+          "id": "BATSIM-J1",
+          "name": "J1",
+          "notes": "output",
+          "part_id": "GSE-EXAMPLE-5",
+          "pins": [
+            {
+              "direction": "out",
+              "id": "1",
+              "locked": false,
+              "role": "power",
+              "signal": "OUT+"
+            },
+            {
+              "id": "2",
+              "locked": false,
+              "role": "return",
+              "signal": "OUT-"
+            },
+            {
+              "direction": "in",
+              "id": "3",
+              "locked": false,
+              "role": "signal",
+              "signal": "SNS+"
+            },
+            {
+              "direction": "in",
+              "id": "4",
+              "locked": false,
+              "role": "signal",
+              "signal": "SNS-"
+            },
+            {
+              "id": "5",
+              "locked": false,
+              "role": "ground",
+              "signal": "PE"
+            }
+          ],
+          "role": "box",
+          "unit_id": "BATSIM"
+        },
+        {
+          "id": "BATSIM-J2",
+          "name": "J2",
+          "notes": "temperature sensor simulation",
+          "part_id": "GSE-EXAMPLE-4",
+          "pins": [
+            {
+              "id": "1",
+              "locked": false,
+              "signal": "T1_A"
+            },
+            {
+              "id": "2",
+              "locked": false,
+              "signal": "T1_B"
+            },
+            {
+              "id": "3",
+              "locked": false,
+              "signal": "T2_A"
+            },
+            {
+              "id": "4",
+              "locked": false,
+              "signal": "T2_B"
+            }
+          ],
+          "role": "box",
+          "unit_id": "BATSIM"
+        },
+        {
+          "id": "BATSIM-J3",
+          "name": "J3",
+          "notes": "remote control",
+          "part_id": "GSE-EXAMPLE-9",
+          "pins": [
+            {
+              "id": "1",
+              "locked": false,
+              "role": "spare"
+            },
+            {
+              "id": "2",
+              "locked": false,
+              "role": "spare"
+            },
+            {
+              "id": "3",
+              "locked": false,
+              "role": "spare"
+            },
+            {
+              "id": "4",
+              "locked": false,
+              "role": "spare"
+            },
+            {
+              "id": "5",
+              "locked": false,
+              "role": "spare"
+            },
+            {
+              "id": "6",
+              "locked": false,
+              "role": "spare"
+            },
+            {
+              "id": "7",
+              "locked": false,
+              "role": "spare"
+            },
+            {
+              "id": "8",
+              "locked": false,
+              "role": "spare"
+            },
+            {
+              "id": "9",
+              "locked": false,
+              "role": "spare"
+            }
+          ],
+          "role": "box",
+          "unit_id": "BATSIM"
+        }
+      ],
+      "unit": {
+        "id": "BATSIM",
+        "kind": "ground_support",
+        "mass_relevant": false,
+        "name": "Battery simulator",
+        "notes": "EXAMPLE pinout. Check it against the manual of your equipment.",
+        "subsystem": "egse"
+      }
+    }
+  ],
+  "format": "harness-device-library",
+  "interface_types": [],
+  "parts": [
+    {
+      "approval": "pending",
+      "category": "connector",
+      "description": "Generic 4-pin connector of ground equipment (EXAMPLE)",
+      "id": "GSE-EXAMPLE-4",
+      "notes": "EXAMPLE part: replace it with the connector of your equipment.",
+      "pin_count": 4,
+      "unverified": true
+    },
+    {
+      "approval": "pending",
+      "category": "connector",
+      "description": "Generic 5-pin connector of ground equipment (EXAMPLE)",
+      "id": "GSE-EXAMPLE-5",
+      "notes": "EXAMPLE part: replace it with the connector of your equipment.",
+      "pin_count": 5,
+      "unverified": true
+    },
+    {
+      "approval": "pending",
+      "category": "connector",
+      "description": "Generic 9-pin connector of ground equipment (EXAMPLE)",
+      "id": "GSE-EXAMPLE-9",
+      "notes": "EXAMPLE part: replace it with the connector of your equipment.",
+      "pin_count": 9,
+      "unverified": true
+    }
+  ],
+  "version": 1
+}

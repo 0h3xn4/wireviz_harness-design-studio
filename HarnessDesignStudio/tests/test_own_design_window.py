@@ -85,7 +85,9 @@ def test_new_harness_takes_its_connectors_and_needs_no_device(win) -> None:  # t
     win.run_dialog, seen = fill("Test lead A", ("P1", "4"), ("P2", "1-4"))
     win.wb_harness_btn.click()
     QApplication.processEvents()
-    assert seen[0].rows[0][0].text() == "P1" and not seen[0].start.isVisibleTo(seen[0])
+    assert seen[0].rows[0][0].text() == "P1"
+    # Start from offers the plugs (design of 5.5.0, part E); the rows are the default
+    assert seen[0].start.isVisibleTo(seen[0]) and seen[0].start.currentData() == ""
     p = win.ctl.project
     [h] = p.harnesses.values()
     assert h.name == "Test lead A" and not p.units

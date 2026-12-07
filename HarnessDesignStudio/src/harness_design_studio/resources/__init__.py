@@ -56,3 +56,17 @@ def licences_path() -> Path | None:
         if (candidate / "GPL-3.0-only.txt").is_file():
             return candidate
     return None
+
+
+def ground_equipment_path() -> Path | None:
+    """The ground equipment templates (`NAME.device.json`, design of 5.5.0 section 5), also when
+    frozen."""
+    roots = [Path(__file__).parent]
+    frozen = getattr(sys, "_MEIPASS", None)
+    if frozen:
+        roots.insert(0, Path(frozen) / "harness_design_studio" / "resources")
+    for root in roots:
+        candidate = root / "ground_equipment"
+        if candidate.is_dir() and any(candidate.glob("*.device.json")):
+            return candidate
+    return None

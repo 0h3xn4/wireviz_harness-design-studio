@@ -3511,6 +3511,36 @@ OWN_DEVICE_OK = "Add device"
 OWN_HARNESS_OK = "Make harness"
 OWN_NEED_NAME = "Type a name first."
 OWN_HARNESS_MADE = "{0} made. Its connectors plug into nothing yet."
+# ground equipment in one step (design of 5.5.0, part E)
+OWN_START_TIP_HARNESS = (
+    "Type the connectors below, or start from an inhibit plug or an enable plug."
+)
+GSE_ITEM = "Ground equipment: {name}"
+GSE_PLUG_INHIBIT = "Inhibit plug (red tag): plugs into a device, with jumpers"
+GSE_PLUG_ENABLE = "Enable plug (green tag): plugs into a device, with jumpers"
+GSE_PREVIEW = (
+    "{name}: {count} connectors. EXAMPLE pinout: check it against the manual of your equipment."  # noqa: E501
+)
+GSE_PREVIEW_ROW = "{conn} ({what}): {pins}"
+GSE_PAIRS_TEXT = "Passes through pin for pin: {pairs}."
+GSE_PLUGS_INTO = "Plugs into"
+GSE_PLUGS_INTO_TIP = "The connector of a device that the plug goes onto"
+GSE_NO_CONNECTOR = "Add a device with a connector first: a plug goes onto a device connector."
+GSE_JUMPERS = "Jumpers"
+GSE_JUMPERS_TIP = (
+    "The pins that the plug joins, two by two: 1-2, 3-4. Leave it empty to add them later."
+)
+GSE_JUMPERS_HINT = "1-2, 3-4"
+GSE_ADDED = "{0} added from a ground equipment template. Its pins are EXAMPLE data."
+GSE_PLUG_MADE = "{0} made: it plugs into {1}."
+A_ADD_GROUND = "Ground equipment…"
+A_ADD_GROUND_PALETTE = "Add ground equipment"
+A_ADD_GROUND_TIP = (
+    "Add a power supply, an electronic load, a tester, a TVAC chamber flange and more, "
+    "ready to edit"
+)
+A_ADD_PLUG = "Inhibit or enable plug…"
+A_ADD_PLUG_TIP = "A plug for a device connector, with jumpers: an inhibit plug or an enable plug"
 # the harness editor: a drawing of one harness, pin by pin (design of 5.4.0, part D1)
 TAB_HARNESS_EDITOR = "Pin to pin"
 HE_PICKER = "Harness"

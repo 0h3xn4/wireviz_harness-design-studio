@@ -1,0 +1,118 @@
+{
+  "devices": [
+    {
+      "connectors": [
+        {
+          "id": "SCOPE-CH1",
+          "name": "CH1",
+          "notes": "channel 1",
+          "part_id": "GSE-EXAMPLE-2",
+          "pins": [
+            {
+              "direction": "in",
+              "id": "1",
+              "locked": false,
+              "signal": "SIG"
+            },
+            {
+              "id": "2",
+              "locked": false,
+              "role": "ground",
+              "signal": "COM"
+            }
+          ],
+          "role": "box",
+          "unit_id": "SCOPE"
+        },
+        {
+          "id": "SCOPE-CH2",
+          "name": "CH2",
+          "notes": "channel 2",
+          "part_id": "GSE-EXAMPLE-2",
+          "pins": [
+            {
+              "direction": "in",
+              "id": "1",
+              "locked": false,
+              "signal": "SIG"
+            },
+            {
+              "id": "2",
+              "locked": false,
+              "role": "ground",
+              "signal": "COM"
+            }
+          ],
+          "role": "box",
+          "unit_id": "SCOPE"
+        },
+        {
+          "id": "SCOPE-CH3",
+          "name": "CH3",
+          "notes": "channel 3",
+          "part_id": "GSE-EXAMPLE-2",
+          "pins": [
+            {
+              "direction": "in",
+              "id": "1",
+              "locked": false,
+              "signal": "SIG"
+            },
+            {
+              "id": "2",
+              "locked": false,
+              "role": "ground",
+              "signal": "COM"
+            }
+          ],
+          "role": "box",
+          "unit_id": "SCOPE"
+        },
+        {
+          "id": "SCOPE-CH4",
+          "name": "CH4",
+          "notes": "channel 4",
+          "part_id": "GSE-EXAMPLE-2",
+          "pins": [
+            {
+              "direction": "in",
+              "id": "1",
+              "locked": false,
+              "signal": "SIG"
+            },
+            {
+              "id": "2",
+              "locked": false,
+              "role": "ground",
+              "signal": "COM"
+            }
+          ],
+          "role": "box",
+          "unit_id": "SCOPE"
+        }
+      ],
+      "unit": {
+        "id": "SCOPE",
+        "kind": "ground_support",
+        "mass_relevant": false,
+        "name": "Oscilloscope",
+        "notes": "EXAMPLE pinout. Check it against the manual of your equipment.",
+        "subsystem": "egse"
+      }
+    }
+  ],
+  "format": "harness-device-library",
+  "interface_types": [],
+  "parts": [
+    {
+      "approval": "pending",
+      "category": "connector",
+      "description": "Generic 2-pin connector of ground equipment (EXAMPLE)",
+      "id": "GSE-EXAMPLE-2",
+      "notes": "EXAMPLE part: replace it with the connector of your equipment.",
+      "pin_count": 2,
+      "unverified": true
+    }
+  ],
+  "version": 1
+}

@@ -13,6 +13,7 @@ This page is for the person who enters the pinout of a device. It tells you how 
 - [4. Put an interface on pins](#4-put-an-interface-on-pins)
 - [Take the pinout from a spreadsheet](#take-the-pinout-from-a-spreadsheet)
 - [Check the result and write it out](#check-the-result-and-write-it-out)
+- [Start from ground equipment](#start-from-ground-equipment)
 - [Use a device in another project](#use-a-device-in-another-project)
 - [Change a device later](#change-a-device-later)
 - [What a pin can hold](#what-a-pin-can-hold)
@@ -282,6 +283,55 @@ GYRO1-J01,box,,EX-MICROD-9-F,6,,,,yes
 - When a pin has a direction, the table gets a last column *Direction* (`in`, `out` or `bidirectional`).
 
 Then connect the device (**Ctrl+I**) and **Generate**. Generate uses the pins as you defined them. A second Generate changes nothing.
+
+## Start from ground equipment
+
+Test set-ups need ground equipment: power supplies, electronic loads, testers, a TVAC chamber
+flange. The program ships thirteen generic items to start from, so you do not type them from
+nothing:
+
+| ID letters | Item |
+|---|---|
+| `CIT` | Communication interface tester (RS-422 / RS-485, CAN, SpaceWire, MIL-STD-1553 bus A and B, UART) |
+| `BOB` | Breakout box, with a test point for each pin |
+| `PIT` | Power interface tester, with test points and a current shunt |
+| `PSU` | Laboratory power supply, two outputs with sense lines |
+| `ELOAD` | Electronic load, with sense lines |
+| `BATSIM` | Battery simulator, with temperature sensor simulation |
+| `SASIM` | Solar array simulator, four sections |
+| `FL` | TVAC chamber flange (connector sluice): four connectors outside, four inside |
+| `UMB` | Umbilical connector (flight hardware with a ground side) |
+| `SAVER` | Connector saver |
+| `PP` | EGSE rack patch panel, four connectors front and rear |
+| `SCOPE` | Oscilloscope, four channels |
+| `DMM` | Multimeter |
+
+1. Click **Add device** (on the Workbench) or choose **Edit > Add device > Ground equipment…**. Ctrl+K
+   *Add ground equipment* does the same.
+2. In **Start from**, choose the item. The window shows its connectors and pins. Change the name
+   if you want.
+3. Click **Add device**. The device, its connectors and pins come in one step (Undo takes them
+   back). Its kind is *Ground support*.
+
+The pins carry typical names (`OUT1+`, `SNS1+`, `TX+`) and, where it is clear, their role and
+direction. A voltage or a current limit is never filled in: the program cannot know your
+equipment. Every item is EXAMPLE data: check the pinout against the manual of your equipment and
+change the pins in the Devices tab. The connectors use the part `GSE-EXAMPLE-N`, pending and
+unverified; replace it with your real connector part.
+
+A flange, a breakout box, a power interface tester, a connector saver, a patch panel and an
+umbilical pass their pins through from one connector to another. The device's notes say which
+connectors pair up.
+
+On the command line:
+
+    harness-design-studio add-device DIR --ground list
+    harness-design-studio add-device DIR --ground PSU --name "Bench supply A"
+
+**A plug.** **New harness** has the same **Start from** list with two plugs: a *inhibit plug (red
+tag)* and an *enable plug (green tag)*. Choose the device connector it plugs into and type the jumpers
+as pin pairs, `1-2, 3-4`. The harness name starts with the words of the plug. In the full window,
+**Edit > Add device > Inhibit or enable plug…** opens the same window.
 
 ## Use a device in another project
 

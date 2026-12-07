@@ -1,0 +1,538 @@
+{
+  "devices": [
+    {
+      "connectors": [
+        {
+          "id": "UMB-J1O",
+          "name": "J1O",
+          "notes": "outside face",
+          "part_id": "GSE-EXAMPLE-61",
+          "pins": [
+            {
+              "id": "1",
+              "locked": false
+            },
+            {
+              "id": "2",
+              "locked": false
+            },
+            {
+              "id": "3",
+              "locked": false
+            },
+            {
+              "id": "4",
+              "locked": false
+            },
+            {
+              "id": "5",
+              "locked": false
+            },
+            {
+              "id": "6",
+              "locked": false
+            },
+            {
+              "id": "7",
+              "locked": false
+            },
+            {
+              "id": "8",
+              "locked": false
+            },
+            {
+              "id": "9",
+              "locked": false
+            },
+            {
+              "id": "10",
+              "locked": false
+            },
+            {
+              "id": "11",
+              "locked": false
+            },
+            {
+              "id": "12",
+              "locked": false
+            },
+            {
+              "id": "13",
+              "locked": false
+            },
+            {
+              "id": "14",
+              "locked": false
+            },
+            {
+              "id": "15",
+              "locked": false
+            },
+            {
+              "id": "16",
+              "locked": false
+            },
+            {
+              "id": "17",
+              "locked": false
+            },
+            {
+              "id": "18",
+              "locked": false
+            },
+            {
+              "id": "19",
+              "locked": false
+            },
+            {
+              "id": "20",
+              "locked": false
+            },
+            {
+              "id": "21",
+              "locked": false
+            },
+            {
+              "id": "22",
+              "locked": false
+            },
+            {
+              "id": "23",
+              "locked": false
+            },
+            {
+              "id": "24",
+              "locked": false
+            },
+            {
+              "id": "25",
+              "locked": false
+            },
+            {
+              "id": "26",
+              "locked": false
+            },
+            {
+              "id": "27",
+              "locked": false
+            },
+            {
+              "id": "28",
+              "locked": false
+            },
+            {
+              "id": "29",
+              "locked": false
+            },
+            {
+              "id": "30",
+              "locked": false
+            },
+            {
+              "id": "31",
+              "locked": false
+            },
+            {
+              "id": "32",
+              "locked": false
+            },
+            {
+              "id": "33",
+              "locked": false
+            },
+            {
+              "id": "34",
+              "locked": false
+            },
+            {
+              "id": "35",
+              "locked": false
+            },
+            {
+              "id": "36",
+              "locked": false
+            },
+            {
+              "id": "37",
+              "locked": false
+            },
+            {
+              "id": "38",
+              "locked": false
+            },
+            {
+              "id": "39",
+              "locked": false
+            },
+            {
+              "id": "40",
+              "locked": false
+            },
+            {
+              "id": "41",
+              "locked": false
+            },
+            {
+              "id": "42",
+              "locked": false
+            },
+            {
+              "id": "43",
+              "locked": false
+            },
+            {
+              "id": "44",
+              "locked": false
+            },
+            {
+              "id": "45",
+              "locked": false
+            },
+            {
+              "id": "46",
+              "locked": false
+            },
+            {
+              "id": "47",
+              "locked": false
+            },
+            {
+              "id": "48",
+              "locked": false
+            },
+            {
+              "id": "49",
+              "locked": false
+            },
+            {
+              "id": "50",
+              "locked": false
+            },
+            {
+              "id": "51",
+              "locked": false
+            },
+            {
+              "id": "52",
+              "locked": false
+            },
+            {
+              "id": "53",
+              "locked": false
+            },
+            {
+              "id": "54",
+              "locked": false
+            },
+            {
+              "id": "55",
+              "locked": false
+            },
+            {
+              "id": "56",
+              "locked": false
+            },
+            {
+              "id": "57",
+              "locked": false
+            },
+            {
+              "id": "58",
+              "locked": false
+            },
+            {
+              "id": "59",
+              "locked": false
+            },
+            {
+              "id": "60",
+              "locked": false
+            },
+            {
+              "id": "61",
+              "locked": false
+            }
+          ],
+          "role": "box",
+          "unit_id": "UMB"
+        },
+        {
+          "id": "UMB-J1I",
+          "name": "J1I",
+          "notes": "inside face",
+          "part_id": "GSE-EXAMPLE-61",
+          "pins": [
+            {
+              "id": "1",
+              "locked": false
+            },
+            {
+              "id": "2",
+              "locked": false
+            },
+            {
+              "id": "3",
+              "locked": false
+            },
+            {
+              "id": "4",
+              "locked": false
+            },
+            {
+              "id": "5",
+              "locked": false
+            },
+            {
+              "id": "6",
+              "locked": false
+            },
+            {
+              "id": "7",
+              "locked": false
+            },
+            {
+              "id": "8",
+              "locked": false
+            },
+            {
+              "id": "9",
+              "locked": false
+            },
+            {
+              "id": "10",
+              "locked": false
+            },
+            {
+              "id": "11",
+              "locked": false
+            },
+            {
+              "id": "12",
+              "locked": false
+            },
+            {
+              "id": "13",
+              "locked": false
+            },
+            {
+              "id": "14",
+              "locked": false
+            },
+            {
+              "id": "15",
+              "locked": false
+            },
+            {
+              "id": "16",
+              "locked": false
+            },
+            {
+              "id": "17",
+              "locked": false
+            },
+            {
+              "id": "18",
+              "locked": false
+            },
+            {
+              "id": "19",
+              "locked": false
+            },
+            {
+              "id": "20",
+              "locked": false
+            },
+            {
+              "id": "21",
+              "locked": false
+            },
+            {
+              "id": "22",
+              "locked": false
+            },
+            {
+              "id": "23",
+              "locked": false
+            },
+            {
+              "id": "24",
+              "locked": false
+            },
+            {
+              "id": "25",
+              "locked": false
+            },
+            {
+              "id": "26",
+              "locked": false
+            },
+            {
+              "id": "27",
+              "locked": false
+            },
+            {
+              "id": "28",
+              "locked": false
+            },
+            {
+              "id": "29",
+              "locked": false
+            },
+            {
+              "id": "30",
+              "locked": false
+            },
+            {
+              "id": "31",
+              "locked": false
+            },
+            {
+              "id": "32",
+              "locked": false
+            },
+            {
+              "id": "33",
+              "locked": false
+            },
+            {
+              "id": "34",
+              "locked": false
+            },
+            {
+              "id": "35",
+              "locked": false
+            },
+            {
+              "id": "36",
+              "locked": false
+            },
+            {
+              "id": "37",
+              "locked": false
+            },
+            {
+              "id": "38",
+              "locked": false
+            },
+            {
+              "id": "39",
+              "locked": false
+            },
+            {
+              "id": "40",
+              "locked": false
+            },
+            {
+              "id": "41",
+              "locked": false
+            },
+            {
+              "id": "42",
+              "locked": false
+            },
+            {
+              "id": "43",
+              "locked": false
+            },
+            {
+              "id": "44",
+              "locked": false
+            },
+            {
+              "id": "45",
+              "locked": false
+            },
+            {
+              "id": "46",
+              "locked": false
+            },
+            {
+              "id": "47",
+              "locked": false
+            },
+            {
+              "id": "48",
+              "locked": false
+            },
+            {
+              "id": "49",
+              "locked": false
+            },
+            {
+              "id": "50",
+              "locked": false
+            },
+            {
+              "id": "51",
+              "locked": false
+            },
+            {
+              "id": "52",
+              "locked": false
+            },
+            {
+              "id": "53",
+              "locked": false
+            },
+            {
+              "id": "54",
+              "locked": false
+            },
+            {
+              "id": "55",
+              "locked": false
+            },
+            {
+              "id": "56",
+              "locked": false
+            },
+            {
+              "id": "57",
+              "locked": false
+            },
+            {
+              "id": "58",
+              "locked": false
+            },
+            {
+              "id": "59",
+              "locked": false
+            },
+            {
+              "id": "60",
+              "locked": false
+            },
+            {
+              "id": "61",
+              "locked": false
+            }
+          ],
+          "role": "box",
+          "unit_id": "UMB"
+        }
+      ],
+      "unit": {
+        "id": "UMB",
+        "kind": "device",
+        "mass_relevant": true,
+        "name": "Umbilical connector",
+        "notes": "EXAMPLE pinout. Check it against the manual of your equipment. Passes through pin for pin: J1O = J1I.",
+        "subsystem": "umbilical"
+      }
+    }
+  ],
+  "format": "harness-device-library",
+  "interface_types": [],
+  "parts": [
+    {
+      "approval": "pending",
+      "category": "connector",
+      "description": "Generic 61-pin connector of ground equipment (EXAMPLE)",
+      "id": "GSE-EXAMPLE-61",
+      "notes": "EXAMPLE part: replace it with the connector of your equipment.",
+      "pin_count": 61,
+      "unverified": true
+    }
+  ],
+  "version": 1
+}

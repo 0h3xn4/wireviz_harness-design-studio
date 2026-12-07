@@ -1,0 +1,504 @@
+{
+  "devices": [
+    {
+      "connectors": [
+        {
+          "id": "BOB-J1",
+          "name": "J1",
+          "notes": "device side",
+          "part_id": "GSE-EXAMPLE-37",
+          "pins": [
+            {
+              "id": "1",
+              "locked": false
+            },
+            {
+              "id": "2",
+              "locked": false
+            },
+            {
+              "id": "3",
+              "locked": false
+            },
+            {
+              "id": "4",
+              "locked": false
+            },
+            {
+              "id": "5",
+              "locked": false
+            },
+            {
+              "id": "6",
+              "locked": false
+            },
+            {
+              "id": "7",
+              "locked": false
+            },
+            {
+              "id": "8",
+              "locked": false
+            },
+            {
+              "id": "9",
+              "locked": false
+            },
+            {
+              "id": "10",
+              "locked": false
+            },
+            {
+              "id": "11",
+              "locked": false
+            },
+            {
+              "id": "12",
+              "locked": false
+            },
+            {
+              "id": "13",
+              "locked": false
+            },
+            {
+              "id": "14",
+              "locked": false
+            },
+            {
+              "id": "15",
+              "locked": false
+            },
+            {
+              "id": "16",
+              "locked": false
+            },
+            {
+              "id": "17",
+              "locked": false
+            },
+            {
+              "id": "18",
+              "locked": false
+            },
+            {
+              "id": "19",
+              "locked": false
+            },
+            {
+              "id": "20",
+              "locked": false
+            },
+            {
+              "id": "21",
+              "locked": false
+            },
+            {
+              "id": "22",
+              "locked": false
+            },
+            {
+              "id": "23",
+              "locked": false
+            },
+            {
+              "id": "24",
+              "locked": false
+            },
+            {
+              "id": "25",
+              "locked": false
+            },
+            {
+              "id": "26",
+              "locked": false
+            },
+            {
+              "id": "27",
+              "locked": false
+            },
+            {
+              "id": "28",
+              "locked": false
+            },
+            {
+              "id": "29",
+              "locked": false
+            },
+            {
+              "id": "30",
+              "locked": false
+            },
+            {
+              "id": "31",
+              "locked": false
+            },
+            {
+              "id": "32",
+              "locked": false
+            },
+            {
+              "id": "33",
+              "locked": false
+            },
+            {
+              "id": "34",
+              "locked": false
+            },
+            {
+              "id": "35",
+              "locked": false
+            },
+            {
+              "id": "36",
+              "locked": false
+            },
+            {
+              "id": "37",
+              "locked": false
+            }
+          ],
+          "role": "box",
+          "unit_id": "BOB"
+        },
+        {
+          "id": "BOB-J2",
+          "name": "J2",
+          "notes": "equipment side",
+          "part_id": "GSE-EXAMPLE-37",
+          "pins": [
+            {
+              "id": "1",
+              "locked": false
+            },
+            {
+              "id": "2",
+              "locked": false
+            },
+            {
+              "id": "3",
+              "locked": false
+            },
+            {
+              "id": "4",
+              "locked": false
+            },
+            {
+              "id": "5",
+              "locked": false
+            },
+            {
+              "id": "6",
+              "locked": false
+            },
+            {
+              "id": "7",
+              "locked": false
+            },
+            {
+              "id": "8",
+              "locked": false
+            },
+            {
+              "id": "9",
+              "locked": false
+            },
+            {
+              "id": "10",
+              "locked": false
+            },
+            {
+              "id": "11",
+              "locked": false
+            },
+            {
+              "id": "12",
+              "locked": false
+            },
+            {
+              "id": "13",
+              "locked": false
+            },
+            {
+              "id": "14",
+              "locked": false
+            },
+            {
+              "id": "15",
+              "locked": false
+            },
+            {
+              "id": "16",
+              "locked": false
+            },
+            {
+              "id": "17",
+              "locked": false
+            },
+            {
+              "id": "18",
+              "locked": false
+            },
+            {
+              "id": "19",
+              "locked": false
+            },
+            {
+              "id": "20",
+              "locked": false
+            },
+            {
+              "id": "21",
+              "locked": false
+            },
+            {
+              "id": "22",
+              "locked": false
+            },
+            {
+              "id": "23",
+              "locked": false
+            },
+            {
+              "id": "24",
+              "locked": false
+            },
+            {
+              "id": "25",
+              "locked": false
+            },
+            {
+              "id": "26",
+              "locked": false
+            },
+            {
+              "id": "27",
+              "locked": false
+            },
+            {
+              "id": "28",
+              "locked": false
+            },
+            {
+              "id": "29",
+              "locked": false
+            },
+            {
+              "id": "30",
+              "locked": false
+            },
+            {
+              "id": "31",
+              "locked": false
+            },
+            {
+              "id": "32",
+              "locked": false
+            },
+            {
+              "id": "33",
+              "locked": false
+            },
+            {
+              "id": "34",
+              "locked": false
+            },
+            {
+              "id": "35",
+              "locked": false
+            },
+            {
+              "id": "36",
+              "locked": false
+            },
+            {
+              "id": "37",
+              "locked": false
+            }
+          ],
+          "role": "box",
+          "unit_id": "BOB"
+        },
+        {
+          "id": "BOB-TP",
+          "name": "TP",
+          "notes": "test points, one jack each",
+          "part_id": "GSE-EXAMPLE-37",
+          "pins": [
+            {
+              "id": "1",
+              "locked": false
+            },
+            {
+              "id": "2",
+              "locked": false
+            },
+            {
+              "id": "3",
+              "locked": false
+            },
+            {
+              "id": "4",
+              "locked": false
+            },
+            {
+              "id": "5",
+              "locked": false
+            },
+            {
+              "id": "6",
+              "locked": false
+            },
+            {
+              "id": "7",
+              "locked": false
+            },
+            {
+              "id": "8",
+              "locked": false
+            },
+            {
+              "id": "9",
+              "locked": false
+            },
+            {
+              "id": "10",
+              "locked": false
+            },
+            {
+              "id": "11",
+              "locked": false
+            },
+            {
+              "id": "12",
+              "locked": false
+            },
+            {
+              "id": "13",
+              "locked": false
+            },
+            {
+              "id": "14",
+              "locked": false
+            },
+            {
+              "id": "15",
+              "locked": false
+            },
+            {
+              "id": "16",
+              "locked": false
+            },
+            {
+              "id": "17",
+              "locked": false
+            },
+            {
+              "id": "18",
+              "locked": false
+            },
+            {
+              "id": "19",
+              "locked": false
+            },
+            {
+              "id": "20",
+              "locked": false
+            },
+            {
+              "id": "21",
+              "locked": false
+            },
+            {
+              "id": "22",
+              "locked": false
+            },
+            {
+              "id": "23",
+              "locked": false
+            },
+            {
+              "id": "24",
+              "locked": false
+            },
+            {
+              "id": "25",
+              "locked": false
+            },
+            {
+              "id": "26",
+              "locked": false
+            },
+            {
+              "id": "27",
+              "locked": false
+            },
+            {
+              "id": "28",
+              "locked": false
+            },
+            {
+              "id": "29",
+              "locked": false
+            },
+            {
+              "id": "30",
+              "locked": false
+            },
+            {
+              "id": "31",
+              "locked": false
+            },
+            {
+              "id": "32",
+              "locked": false
+            },
+            {
+              "id": "33",
+              "locked": false
+            },
+            {
+              "id": "34",
+              "locked": false
+            },
+            {
+              "id": "35",
+              "locked": false
+            },
+            {
+              "id": "36",
+              "locked": false
+            },
+            {
+              "id": "37",
+              "locked": false
+            }
+          ],
+          "role": "box",
+          "unit_id": "BOB"
+        }
+      ],
+      "unit": {
+        "id": "BOB",
+        "kind": "ground_support",
+        "mass_relevant": false,
+        "name": "Breakout box",
+        "notes": "EXAMPLE pinout. Check it against the manual of your equipment. Passes through pin for pin: J1 = J2; J1 = TP.",
+        "subsystem": "egse"
+      }
+    }
+  ],
+  "format": "harness-device-library",
+  "interface_types": [],
+  "parts": [
+    {
+      "approval": "pending",
+      "category": "connector",
+      "description": "Generic 37-pin connector of ground equipment (EXAMPLE)",
+      "id": "GSE-EXAMPLE-37",
+      "notes": "EXAMPLE part: replace it with the connector of your equipment.",
+      "pin_count": 37,
+      "unverified": true
+    }
+  ],
+  "version": 1
+}

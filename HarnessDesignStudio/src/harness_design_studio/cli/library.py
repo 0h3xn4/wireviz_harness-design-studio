@@ -25,6 +25,7 @@ from harness_design_studio.cli import blocked_text
 from harness_design_studio.cli.jsonout import Report, add_json_flag
 from harness_design_studio.core import copies
 from harness_design_studio.core import device_check as dc
+from harness_design_studio.core import ground_equipment as ge
 from harness_design_studio.core import library_link as ll
 from harness_design_studio.core import library_pointer as lp
 from harness_design_studio.core.commands import History, Op, Put
@@ -104,11 +105,31 @@ def register(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
         "has. It is one undo step. An ID the project has already is refused: when that device "
         "follows the library, ask for copies with --count; when it does not, add the library's "
         "device under another ID with --as (an unlinked copy, no record), or link the project's "
-        "device with `update-device DIR ID --apply --adopt`.",
+        "device with `update-device DIR ID --apply --adopt`. With --ground NAME it adds a "
+        "ground equipment template shipped with the tool instead (a power supply, an electronic "
+        "load, a tester, a TVAC chamber flange ...; `--ground list` lists them): an unlinked "
+        "copy with EXAMPLE pins, its kind set to ground support, and no library needed.",
     )
     ad.add_argument("project", type=Path, help="project folder")
     ad.add_argument(
-        "name", nargs="+", metavar="NAME", help="a device of the library: its ID or its name"
+        "name",
+        nargs="*",
+        metavar="NAME",
+        help="a device of the library: its ID or its name (none with --ground)",
+    )
+    ad.add_argument(
+        "--ground",
+        default=None,
+        metavar="NAME",
+        help="add a ground equipment template (its ID letters, such as PSU or FL, or its name) "
+        "instead of a library device; `--ground list` lists the templates",
+    )
+    ad.add_argument(
+        "--name",
+        dest="device_name",
+        default=None,
+        metavar="TEXT",
+        help="with --ground: the name of the new device (default: the template's name)",
     )
     ad.add_argument(
         "--count",
@@ -243,7 +264,7 @@ def mutates(args: argparse.Namespace) -> bool:
     if args.command == "libraries":
         return bool(args.add or args.remove)
     if args.command == "add-device":
-        return not bool(args.dry_run)
+        return not bool(args.dry_run) and _ground_list(args) is False
     if args.command == "update-device":
         return bool(args.apply)
     return bool(args.command in ("save-device", "device-checked"))
@@ -575,8 +596,67 @@ def _say_add_notes(rep: Report, plan: ll.AddPlan) -> None:
         rep.say(f"note: {link} could not be mirrored onto a copy (no free connector).")
 
 
+def _ground_list(args: argparse.Namespace) -> bool:
+    return str(args.ground or "").strip().casefold() == "list"
+
+
+def _add_ground(project: Project, args: argparse.Namespace, rep: Report) -> int:
+    """`add-device DIR --ground NAME`: a ground equipment template (design of 5.5.0, part E)."""
+    if args.name:
+        raise _Usage("--ground takes the template; give no device NAME with it.")
+    if args.count != 1 or args.as_id is not None or args.library:
+        raise _Usage("--ground does not take --count, --as or --library.")
+    if _ground_list(args):
+        names = ge.template_names()
+        rep.put(templates=[{"id": tid, "name": name} for tid, name in names])
+        _table(rep, ("Template", "Name"), names)
+        rep.say("Add one with: add-device DIR --ground ID")
+        return 0
+    try:
+        tid = ge.find_template(args.ground)
+    except EditError as exc:
+        raise _Usage(str(exc)) from exc
+    rep.put(dry_run=args.dry_run, changed=False, template=tid)
+    try:
+        plan = ge.plan_add_ground(project, tid, args.device_name)
+    except EditError as exc:
+        raise _Refused(f"{exc} Nothing was changed.") from exc
+    name = (args.device_name or "").strip() or ge.template_name(tid)
+    rep.put(
+        device=plan.unit_id,
+        name=name,
+        pass_through=[list(p) for p in plan.pass_through],
+        notes=list(plan.notes),
+    )
+    for note in plan.notes:
+        rep.say(f"note: {note}")
+    label = f"Add {plan.unit_id} from the ground equipment template {tid}"
+    if args.dry_run:
+        rep.say(f"Would add {plan.unit_id} ({name}) from the template {tid}.")
+        if (blocked := _blocked(project, label, plan.ops)) is not None:
+            print(blocked_text(blocked), file=sys.stderr)
+            rep.say("Dry run: this would be blocked. Nothing was changed.")
+            return 1
+        rep.say("Dry run: nothing was changed.")
+        return 0
+    History(project).execute(label, plan.ops)
+    save_project(project, args.project)
+    rep.say(f"Added {plan.unit_id} ({name}) from the template {tid}: {ge.NOTE}")
+    if plan.pass_through:
+        pairs = ", ".join(f"{a} = {b}" for a, b in plan.pass_through)
+        rep.say(f"Its connectors pass through pin for pin: {pairs} (also in its notes).")
+    rep.put(changed=True)
+    return 0
+
+
 def _add_device(project: Project, args: argparse.Namespace, rep: Report) -> int:
     root: Path = args.project
+    if args.ground is not None:
+        return _add_ground(project, args, rep)
+    if args.device_name is not None:
+        raise _Usage("--name goes with --ground.")
+    if not args.name:
+        raise _Usage("Name a device of the library, or a template with --ground.")
     names: list[str] = list(dict.fromkeys(args.name))
     if (args.count != 1 or args.as_id is not None) and len(names) > 1:
         raise _Usage("--count and --as take one device NAME only.")

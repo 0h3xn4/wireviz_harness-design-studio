@@ -1,0 +1,137 @@
+{
+  "devices": [
+    {
+      "connectors": [
+        {
+          "id": "ELOAD-J1",
+          "name": "J1",
+          "notes": "input",
+          "part_id": "GSE-EXAMPLE-5",
+          "pins": [
+            {
+              "direction": "in",
+              "id": "1",
+              "locked": false,
+              "role": "power",
+              "signal": "IN+"
+            },
+            {
+              "id": "2",
+              "locked": false,
+              "role": "return",
+              "signal": "IN-"
+            },
+            {
+              "direction": "in",
+              "id": "3",
+              "locked": false,
+              "role": "signal",
+              "signal": "SNS+"
+            },
+            {
+              "direction": "in",
+              "id": "4",
+              "locked": false,
+              "role": "signal",
+              "signal": "SNS-"
+            },
+            {
+              "id": "5",
+              "locked": false,
+              "role": "ground",
+              "signal": "PE"
+            }
+          ],
+          "role": "box",
+          "unit_id": "ELOAD"
+        },
+        {
+          "id": "ELOAD-J2",
+          "name": "J2",
+          "notes": "remote control",
+          "part_id": "GSE-EXAMPLE-9",
+          "pins": [
+            {
+              "id": "1",
+              "locked": false,
+              "role": "spare"
+            },
+            {
+              "id": "2",
+              "locked": false,
+              "role": "spare"
+            },
+            {
+              "id": "3",
+              "locked": false,
+              "role": "spare"
+            },
+            {
+              "id": "4",
+              "locked": false,
+              "role": "spare"
+            },
+            {
+              "id": "5",
+              "locked": false,
+              "role": "spare"
+            },
+            {
+              "id": "6",
+              "locked": false,
+              "role": "spare"
+            },
+            {
+              "id": "7",
+              "locked": false,
+              "role": "spare"
+            },
+            {
+              "id": "8",
+              "locked": false,
+              "role": "spare"
+            },
+            {
+              "id": "9",
+              "locked": false,
+              "role": "spare"
+            }
+          ],
+          "role": "box",
+          "unit_id": "ELOAD"
+        }
+      ],
+      "unit": {
+        "id": "ELOAD",
+        "kind": "ground_support",
+        "mass_relevant": false,
+        "name": "Electronic load",
+        "notes": "EXAMPLE pinout. Check it against the manual of your equipment.",
+        "subsystem": "egse"
+      }
+    }
+  ],
+  "format": "harness-device-library",
+  "interface_types": [],
+  "parts": [
+    {
+      "approval": "pending",
+      "category": "connector",
+      "description": "Generic 5-pin connector of ground equipment (EXAMPLE)",
+      "id": "GSE-EXAMPLE-5",
+      "notes": "EXAMPLE part: replace it with the connector of your equipment.",
+      "pin_count": 5,
+      "unverified": true
+    },
+    {
+      "approval": "pending",
+      "category": "connector",
+      "description": "Generic 9-pin connector of ground equipment (EXAMPLE)",
+      "id": "GSE-EXAMPLE-9",
+      "notes": "EXAMPLE part: replace it with the connector of your equipment.",
+      "pin_count": 9,
+      "unverified": true
+    }
+  ],
+  "version": 1
+}

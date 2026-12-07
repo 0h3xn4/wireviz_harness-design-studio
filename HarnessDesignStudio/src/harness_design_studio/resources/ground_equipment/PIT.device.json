@@ -1,0 +1,279 @@
+{
+  "devices": [
+    {
+      "connectors": [
+        {
+          "id": "PIT-J1",
+          "name": "J1",
+          "notes": "device side",
+          "part_id": "GSE-EXAMPLE-15",
+          "pins": [
+            {
+              "id": "1",
+              "locked": false
+            },
+            {
+              "id": "2",
+              "locked": false
+            },
+            {
+              "id": "3",
+              "locked": false
+            },
+            {
+              "id": "4",
+              "locked": false
+            },
+            {
+              "id": "5",
+              "locked": false
+            },
+            {
+              "id": "6",
+              "locked": false
+            },
+            {
+              "id": "7",
+              "locked": false
+            },
+            {
+              "id": "8",
+              "locked": false
+            },
+            {
+              "id": "9",
+              "locked": false
+            },
+            {
+              "id": "10",
+              "locked": false
+            },
+            {
+              "id": "11",
+              "locked": false
+            },
+            {
+              "id": "12",
+              "locked": false
+            },
+            {
+              "id": "13",
+              "locked": false
+            },
+            {
+              "id": "14",
+              "locked": false
+            },
+            {
+              "id": "15",
+              "locked": false
+            }
+          ],
+          "role": "box",
+          "unit_id": "PIT"
+        },
+        {
+          "id": "PIT-J2",
+          "name": "J2",
+          "notes": "supply side",
+          "part_id": "GSE-EXAMPLE-15",
+          "pins": [
+            {
+              "id": "1",
+              "locked": false
+            },
+            {
+              "id": "2",
+              "locked": false
+            },
+            {
+              "id": "3",
+              "locked": false
+            },
+            {
+              "id": "4",
+              "locked": false
+            },
+            {
+              "id": "5",
+              "locked": false
+            },
+            {
+              "id": "6",
+              "locked": false
+            },
+            {
+              "id": "7",
+              "locked": false
+            },
+            {
+              "id": "8",
+              "locked": false
+            },
+            {
+              "id": "9",
+              "locked": false
+            },
+            {
+              "id": "10",
+              "locked": false
+            },
+            {
+              "id": "11",
+              "locked": false
+            },
+            {
+              "id": "12",
+              "locked": false
+            },
+            {
+              "id": "13",
+              "locked": false
+            },
+            {
+              "id": "14",
+              "locked": false
+            },
+            {
+              "id": "15",
+              "locked": false
+            }
+          ],
+          "role": "box",
+          "unit_id": "PIT"
+        },
+        {
+          "id": "PIT-TP",
+          "name": "TP",
+          "notes": "test points, one jack each",
+          "part_id": "GSE-EXAMPLE-15",
+          "pins": [
+            {
+              "id": "1",
+              "locked": false
+            },
+            {
+              "id": "2",
+              "locked": false
+            },
+            {
+              "id": "3",
+              "locked": false
+            },
+            {
+              "id": "4",
+              "locked": false
+            },
+            {
+              "id": "5",
+              "locked": false
+            },
+            {
+              "id": "6",
+              "locked": false
+            },
+            {
+              "id": "7",
+              "locked": false
+            },
+            {
+              "id": "8",
+              "locked": false
+            },
+            {
+              "id": "9",
+              "locked": false
+            },
+            {
+              "id": "10",
+              "locked": false
+            },
+            {
+              "id": "11",
+              "locked": false
+            },
+            {
+              "id": "12",
+              "locked": false
+            },
+            {
+              "id": "13",
+              "locked": false
+            },
+            {
+              "id": "14",
+              "locked": false
+            },
+            {
+              "id": "15",
+              "locked": false
+            }
+          ],
+          "role": "box",
+          "unit_id": "PIT"
+        },
+        {
+          "id": "PIT-SHUNT",
+          "name": "SHUNT",
+          "notes": "current measurement",
+          "part_id": "GSE-EXAMPLE-4",
+          "pins": [
+            {
+              "id": "1",
+              "locked": false,
+              "signal": "I1+"
+            },
+            {
+              "id": "2",
+              "locked": false,
+              "signal": "I1-"
+            },
+            {
+              "id": "3",
+              "locked": false,
+              "signal": "I2+"
+            },
+            {
+              "id": "4",
+              "locked": false,
+              "signal": "I2-"
+            }
+          ],
+          "role": "box",
+          "unit_id": "PIT"
+        }
+      ],
+      "unit": {
+        "id": "PIT",
+        "kind": "ground_support",
+        "mass_relevant": false,
+        "name": "Power interface tester",
+        "notes": "EXAMPLE pinout. Check it against the manual of your equipment. Passes through pin for pin: J1 = J2; J1 = TP.",
+        "subsystem": "egse"
+      }
+    }
+  ],
+  "format": "harness-device-library",
+  "interface_types": [],
+  "parts": [
+    {
+      "approval": "pending",
+      "category": "connector",
+      "description": "Generic 4-pin connector of ground equipment (EXAMPLE)",
+      "id": "GSE-EXAMPLE-4",
+      "notes": "EXAMPLE part: replace it with the connector of your equipment.",
+      "pin_count": 4,
+      "unverified": true
+    },
+    {
+      "approval": "pending",
+      "category": "connector",
+      "description": "Generic 15-pin connector of ground equipment (EXAMPLE)",
+      "id": "GSE-EXAMPLE-15",
+      "notes": "EXAMPLE part: replace it with the connector of your equipment.",
+      "pin_count": 15,
+      "unverified": true
+    }
+  ],
+  "version": 1
+}

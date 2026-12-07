@@ -94,6 +94,12 @@ SHAPES: dict[str, tuple[str, ...]] = {
     "add-device": (
         "ok", "dry_run", "changed", "devices", "sources", "records", "notes", "skipped", "taken",
     ),
+    # a ground equipment template (design of 5.5.0, part E): the new device, its name and the
+    # connector pairs that pass through pin for pin
+    "add-device --ground": (
+        "ok", "dry_run", "changed", "template", "device", "name", "pass_through", "notes",
+    ),
+    "add-device --ground list": ("ok", "templates"),
     "update-device": ("ok", "apply", "check", "differ", "changed", "devices"),
     "save-device": ("ok", "device", "library", "file", "changed", "record", "notes"),
     # the check of a device (format 5): `checked` holds by, on, icd, sha256 and its `state`

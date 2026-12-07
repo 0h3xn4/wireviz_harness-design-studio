@@ -47,7 +47,7 @@ Every command that has a result in data form takes `--json`. The usual text line
 | Command | Keys of the document |
 | --- | --- |
 | `new` | `ok`, `name`, `template`, `devices`, `interfaces` |
-| `new --list` | `ok`, `templates` |
+| `new --list`, `add-device --ground list` | `ok`, `templates` |
 | `templates`, `schema` | `ok`, `count`, `files` |
 | `validate`, `check` | `ok`, `devices`, `interfaces`, `connectors`, `harnesses`, `errors`, `warnings`, `issues` |
 | `drc` | `ok`, `model_hash`, `rules_run`, `open_errors`, `open_warnings`, `open_notes`, `waived`, `placeholder_config`, `findings` |
@@ -77,6 +77,7 @@ Every command that has a result in data form takes `--json`. The usual text line
 | `imports` | `ok`, `records_file`, `count`, `sources_changed`, `imports` |
 | `libraries` | `ok`, `source`, `changed`, `libraries`, `problems`, `devices` |
 | `add-device` | `ok`, `dry_run`, `changed`, `devices`, `sources`, `records`, `notes`, `skipped`, `taken` |
+| `add-device --ground` | `ok`, `dry_run`, `changed`, `template`, `device`, `name`, `pass_through`, `notes` |
 | `update-device` | `ok`, `apply`, `check`, `differ`, `changed`, `devices` |
 | `save-device` | `ok`, `device`, `library`, `file`, `changed`, `record`, `notes` |
 | `device-checked` | `ok`, `device`, `changed`, `checked`, `icd_from_connectors` |
@@ -1011,14 +1012,16 @@ harness-design-studio libraries my-design --remove ../acme-device-library
 
 ### harness-design-studio add-device
 
-Add a device of the project's device libraries with its connectors, pins, the parts and interface types the project lacks, and the import record of its file (`devices:<file>`), which links the device to the library: `update-device` then shows what the library changes. NAME is the device ID or a device name that only one device has. It is one undo step. An ID the project has already is refused: when that device follows the library, ask for copies with --count; when it does not, add the library's device under another ID with --as (an unlinked copy, no record), or link the project's device with `update-device DIR ID --apply --adopt`.
+Add a device of the project's device libraries with its connectors, pins, the parts and interface types the project lacks, and the import record of its file (`devices:<file>`), which links the device to the library: `update-device` then shows what the library changes. NAME is the device ID or a device name that only one device has. It is one undo step. An ID the project has already is refused: when that device follows the library, ask for copies with --count; when it does not, add the library's device under another ID with --as (an unlinked copy, no record), or link the project's device with `update-device DIR ID --apply --adopt`. With --ground NAME it adds a ground equipment template shipped with the tool instead (a power supply, an electronic load, a tester, a TVAC chamber flange ...; `--ground list` lists them): an unlinked copy with EXAMPLE pins, its kind set to ground support, and no library needed.
 
-`harness-design-studio add-device project NAME [options]`
+`harness-design-studio add-device project [NAME] [options]`
 
 | Argument | Meaning |
 | --- | --- |
 | `project` | project folder |
-| `NAME` | a device of the library: its ID or its name |
+| `NAME` | a device of the library: its ID or its name (none with --ground) |
+| `--ground NAME` | add a ground equipment template (its ID letters, such as PSU or FL, or its name) instead of a library device; `--ground list` lists the templates |
+| `--name TEXT` | with --ground: the name of the new device (default: the template's name) |
 | `--count N` | how many of this device the project has: the device and its copies (ID-R, ID-3 ...; at most 10; one NAME only) (default 1) |
 | `--as ID` | add the device under another ID: a copy that does not follow the library (no import record; one NAME only) |
 | `--dry-run` | show what would be added and change nothing |

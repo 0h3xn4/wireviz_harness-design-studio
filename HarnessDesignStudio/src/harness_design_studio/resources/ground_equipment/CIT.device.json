@@ -1,0 +1,298 @@
+{
+  "devices": [
+    {
+      "connectors": [
+        {
+          "id": "CIT-J1",
+          "name": "J1",
+          "notes": "RS-422 / RS-485",
+          "part_id": "GSE-EXAMPLE-9",
+          "pins": [
+            {
+              "direction": "out",
+              "id": "1",
+              "locked": false,
+              "signal": "TX+"
+            },
+            {
+              "direction": "out",
+              "id": "2",
+              "locked": false,
+              "signal": "TX-"
+            },
+            {
+              "direction": "in",
+              "id": "3",
+              "locked": false,
+              "signal": "RX+"
+            },
+            {
+              "direction": "in",
+              "id": "4",
+              "locked": false,
+              "signal": "RX-"
+            },
+            {
+              "id": "5",
+              "locked": false,
+              "role": "ground",
+              "signal": "GND"
+            },
+            {
+              "id": "6",
+              "locked": false,
+              "role": "spare"
+            },
+            {
+              "id": "7",
+              "locked": false,
+              "role": "spare"
+            },
+            {
+              "id": "8",
+              "locked": false,
+              "role": "spare"
+            },
+            {
+              "id": "9",
+              "locked": false,
+              "role": "spare"
+            }
+          ],
+          "role": "box",
+          "unit_id": "CIT"
+        },
+        {
+          "id": "CIT-J2",
+          "name": "J2",
+          "notes": "CAN",
+          "part_id": "GSE-EXAMPLE-9",
+          "pins": [
+            {
+              "direction": "bidir",
+              "id": "1",
+              "locked": false,
+              "signal": "CANH"
+            },
+            {
+              "direction": "bidir",
+              "id": "2",
+              "locked": false,
+              "signal": "CANL"
+            },
+            {
+              "id": "3",
+              "locked": false,
+              "role": "ground",
+              "signal": "CAN_GND"
+            },
+            {
+              "id": "4",
+              "locked": false,
+              "role": "spare"
+            },
+            {
+              "id": "5",
+              "locked": false,
+              "role": "spare"
+            },
+            {
+              "id": "6",
+              "locked": false,
+              "role": "spare"
+            },
+            {
+              "id": "7",
+              "locked": false,
+              "role": "spare"
+            },
+            {
+              "id": "8",
+              "locked": false,
+              "role": "spare"
+            },
+            {
+              "id": "9",
+              "locked": false,
+              "role": "spare"
+            }
+          ],
+          "role": "box",
+          "unit_id": "CIT"
+        },
+        {
+          "id": "CIT-J3",
+          "name": "J3",
+          "notes": "SpaceWire",
+          "part_id": "GSE-EXAMPLE-9",
+          "pins": [
+            {
+              "direction": "in",
+              "id": "1",
+              "locked": false,
+              "signal": "DIN+"
+            },
+            {
+              "direction": "in",
+              "id": "2",
+              "locked": false,
+              "signal": "DIN-"
+            },
+            {
+              "direction": "in",
+              "id": "3",
+              "locked": false,
+              "signal": "SIN+"
+            },
+            {
+              "direction": "in",
+              "id": "4",
+              "locked": false,
+              "signal": "SIN-"
+            },
+            {
+              "id": "5",
+              "locked": false,
+              "role": "shield",
+              "signal": "SHIELD"
+            },
+            {
+              "direction": "out",
+              "id": "6",
+              "locked": false,
+              "signal": "SOUT+"
+            },
+            {
+              "direction": "out",
+              "id": "7",
+              "locked": false,
+              "signal": "SOUT-"
+            },
+            {
+              "direction": "out",
+              "id": "8",
+              "locked": false,
+              "signal": "DOUT+"
+            },
+            {
+              "direction": "out",
+              "id": "9",
+              "locked": false,
+              "signal": "DOUT-"
+            }
+          ],
+          "role": "box",
+          "unit_id": "CIT"
+        },
+        {
+          "id": "CIT-J4",
+          "name": "J4",
+          "notes": "MIL-STD-1553 bus A",
+          "part_id": "GSE-EXAMPLE-2",
+          "pins": [
+            {
+              "id": "1",
+              "locked": false,
+              "signal": "A_HI"
+            },
+            {
+              "id": "2",
+              "locked": false,
+              "signal": "A_LO"
+            }
+          ],
+          "role": "box",
+          "unit_id": "CIT"
+        },
+        {
+          "id": "CIT-J5",
+          "name": "J5",
+          "notes": "MIL-STD-1553 bus B",
+          "part_id": "GSE-EXAMPLE-2",
+          "pins": [
+            {
+              "id": "1",
+              "locked": false,
+              "signal": "B_HI"
+            },
+            {
+              "id": "2",
+              "locked": false,
+              "signal": "B_LO"
+            }
+          ],
+          "role": "box",
+          "unit_id": "CIT"
+        },
+        {
+          "id": "CIT-J6",
+          "name": "J6",
+          "notes": "UART",
+          "part_id": "GSE-EXAMPLE-3",
+          "pins": [
+            {
+              "direction": "out",
+              "id": "1",
+              "locked": false,
+              "signal": "TX"
+            },
+            {
+              "direction": "in",
+              "id": "2",
+              "locked": false,
+              "signal": "RX"
+            },
+            {
+              "id": "3",
+              "locked": false,
+              "role": "ground",
+              "signal": "GND"
+            }
+          ],
+          "role": "box",
+          "unit_id": "CIT"
+        }
+      ],
+      "unit": {
+        "id": "CIT",
+        "kind": "ground_support",
+        "mass_relevant": false,
+        "name": "Communication interface tester",
+        "notes": "EXAMPLE pinout. Check it against the manual of your equipment.",
+        "subsystem": "egse"
+      }
+    }
+  ],
+  "format": "harness-device-library",
+  "interface_types": [],
+  "parts": [
+    {
+      "approval": "pending",
+      "category": "connector",
+      "description": "Generic 2-pin connector of ground equipment (EXAMPLE)",
+      "id": "GSE-EXAMPLE-2",
+      "notes": "EXAMPLE part: replace it with the connector of your equipment.",
+      "pin_count": 2,
+      "unverified": true
+    },
+    {
+      "approval": "pending",
+      "category": "connector",
+      "description": "Generic 3-pin connector of ground equipment (EXAMPLE)",
+      "id": "GSE-EXAMPLE-3",
+      "notes": "EXAMPLE part: replace it with the connector of your equipment.",
+      "pin_count": 3,
+      "unverified": true
+    },
+    {
+      "approval": "pending",
+      "category": "connector",
+      "description": "Generic 9-pin connector of ground equipment (EXAMPLE)",
+      "id": "GSE-EXAMPLE-9",
+      "notes": "EXAMPLE part: replace it with the connector of your equipment.",
+      "pin_count": 9,
+      "unverified": true
+    }
+  ],
+  "version": 1
+}

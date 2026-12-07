@@ -1725,17 +1725,31 @@ class MainWindow(QMainWindow):
             self.go_to("devices")
             self.devices_view.focus_name()
 
-    def _add_device_quick(self) -> None:
+    def _add_device_quick(self, open_start: bool = False) -> None:
         """Add device in Quick mode: the window asks for a name (and a kind when wanted) only, the
-        device gets a connector, and the diagram stays in front with the new device selected."""
+        device gets a connector, and the diagram stays in front with the new device selected.
+        `open_start`: the list *Start from* opens at the ground equipment (Ctrl+K)."""
         found = [(d.unit_id, d.name) for d in self.library_devices()]
-        dlg = OwnDesignDialog(self, self.theme, self.ctl.project, "device", found)
+        dlg = OwnDesignDialog(
+            self, self.theme, self.ctl.project, "device", found, open_start=open_start
+        )
         if self.run_dialog(dlg) != QDialog.DialogCode.Accepted:
             return
         if dlg.library_id():  # a device of the project's libraries (D-240)
             self.add_library_device_flow(dlg.library_id())
             return
         name = dlg.name.text().strip()
+        if dlg.ground_id():  # ground equipment (design of 5.5.0, part E)
+            uid = self.ctl.add_ground_device(dlg.ground_id(), name)
+            if uid is None:
+                return
+            if self.quick_on():
+                self._show_area("model", tab="diagram")
+                self.view.focus_unit(uid)
+            else:
+                self.devices_view.show_unit(uid)
+                self.go_to("devices")
+            return
         if dlg.template_id():  # a kind of device: the connectors of its template
             uid = self.ctl.add_device_quick(name, dlg.template_id())
         elif dlg.specs():  # your own connectors and pins (design of 5.4.0, part C)
@@ -1747,6 +1761,36 @@ class MainWindow(QMainWindow):
         self._show_area("model", tab="diagram")
         self.view.focus_unit(uid)
 
+    def add_ground_flow(self) -> None:
+        """Add > Ground equipment… (and Ctrl+K *Add ground equipment*): the window of Add device
+        with the list *Start from* open at the ground equipment (design of 5.5.0, part E)."""
+        if self.ctl.read_only:
+            self.ctl.refuse_read_only()
+            return
+        self._add_device_quick(open_start=True)
+
+    def add_plug_flow(self, open_start: bool = True) -> None:
+        """Add > Inhibit or enable plug…: the window of New harness with a plug chosen (design of 5.5.0,
+        part E). On the Workbench, New harness offers the same choice."""
+        if self.ctl.read_only:
+            self.ctl.refuse_read_only()
+            return
+        dlg = OwnDesignDialog(self, self.theme, self.ctl.project, "harness", open_start=open_start)
+        if self.run_dialog(dlg) != QDialog.DialogCode.Accepted:
+            return
+        self._own_harness_made(dlg)
+
+    def _own_harness_made(self, dlg: OwnDesignDialog) -> None:
+        if dlg.plug_id():
+            hid = self.ctl.add_plug(
+                dlg.plug_id(), dlg.plug_connector(), dlg.jumpers(), dlg.name.text().strip()
+            )
+        else:
+            hid = self.ctl.add_own_harness(dlg.name.text().strip(), dlg.specs())
+        if hid is None:
+            return
+        self.show_harness_editor(hid)
+
     def new_harness_flow(self) -> None:
         """Edit > New harness… (Ctrl+Shift+H): an empty harness made by hand, with no interface
         behind it; the Harness tab opens on its Connectors tab."""
@@ -1757,10 +1801,7 @@ class MainWindow(QMainWindow):
             dlg = OwnDesignDialog(self, self.theme, self.ctl.project, "harness")
             if self.run_dialog(dlg) != QDialog.DialogCode.Accepted:
                 return
-            hid = self.ctl.add_own_harness(dlg.name.text().strip(), dlg.specs())
-            if hid is None:
-                return
-            self.show_harness_editor(hid)
+            self._own_harness_made(dlg)
             return
         name = self.ask_text(strings.NEW_HARNESS_TITLE, strings.NEW_HARNESS_NAME, "")
         if not name:
@@ -2541,6 +2582,10 @@ class MainWindow(QMainWindow):
             strings.A_NEW_HARNESS, self.new_harness_flow, "Ctrl+Shift+H", name="act-new-harness"
         )
         self.act_new_harness.setToolTip(f"{strings.A_NEW_HARNESS_TIP} (Ctrl+Shift+H)")
+        self.act_add_ground = a(strings.A_ADD_GROUND, self.add_ground_flow, name="act-add-ground")
+        self.act_add_ground.setToolTip(strings.A_ADD_GROUND_TIP)
+        self.act_add_plug = a(strings.A_ADD_PLUG, self.add_plug_flow, name="act-add-plug")
+        self.act_add_plug.setToolTip(strings.A_ADD_PLUG_TIP)
         self.act_bulk_wires = a(
             strings.A_BULK_WIRES, self.bulk_wires_flow, "Ctrl+Shift+B", name="act-bulk-wires"
         )
@@ -2804,6 +2849,8 @@ class MainWindow(QMainWindow):
         e.addAction(self.act_wire_colours)
         self.menu_add = e.addMenu(strings.M_ADD_UNIT)
         self.menu_add.addAction(self.act_add_device)
+        self.menu_add.addAction(self.act_add_ground)
+        self.menu_add.addAction(self.act_add_plug)
         self.menu_add.addSeparator()
         for tid, tpl in edit.TEMPLATES.items():
             act = self._act(tpl.label, partial(self._add_unit, tid), name=f"menu-add-{tid}")
@@ -3247,6 +3294,8 @@ class MainWindow(QMainWindow):
         self.act_new_interface.setEnabled(not ro)
         self.act_add_device.setEnabled(not ro)
         self.act_new_harness.setEnabled(not ro)
+        self.act_add_ground.setEnabled(not ro)
+        self.act_add_plug.setEnabled(not ro)
         self.act_bulk_wires.setEnabled(not ro)
         self.menu_add.setEnabled(not ro)  # the ways to add a unit and to connect (the Palette's)
         self.menu_connect.setEnabled(not ro)
@@ -6095,6 +6144,8 @@ class MainWindow(QMainWindow):
             e.append(
                 PaletteEntry(f"{strings.ADD_UNIT_PREFIX} {tpl.label}", partial(self._add_unit, tid))
             )
+        if not self.ctl.read_only:  # ground equipment (design of 5.5.0, part E)
+            e.append(PaletteEntry(strings.A_ADD_GROUND_PALETTE, self.add_ground_flow))
         if not self.ctl.read_only:  # the devices of the project's libraries (D-240)
             for dev in self.library_devices():
                 text = strings.FROM_LIBRARY_ENTRY.format(id=dev.unit_id, name=dev.name)

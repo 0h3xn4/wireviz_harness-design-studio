@@ -1,0 +1,156 @@
+{
+  "devices": [
+    {
+      "connectors": [
+        {
+          "id": "SASIM-J1",
+          "name": "J1",
+          "notes": "sections 1 to 4",
+          "part_id": "GSE-EXAMPLE-8",
+          "pins": [
+            {
+              "direction": "out",
+              "id": "1",
+              "locked": false,
+              "role": "power",
+              "signal": "SEC1+"
+            },
+            {
+              "id": "2",
+              "locked": false,
+              "role": "return",
+              "signal": "SEC1-"
+            },
+            {
+              "direction": "out",
+              "id": "3",
+              "locked": false,
+              "role": "power",
+              "signal": "SEC2+"
+            },
+            {
+              "id": "4",
+              "locked": false,
+              "role": "return",
+              "signal": "SEC2-"
+            },
+            {
+              "direction": "out",
+              "id": "5",
+              "locked": false,
+              "role": "power",
+              "signal": "SEC3+"
+            },
+            {
+              "id": "6",
+              "locked": false,
+              "role": "return",
+              "signal": "SEC3-"
+            },
+            {
+              "direction": "out",
+              "id": "7",
+              "locked": false,
+              "role": "power",
+              "signal": "SEC4+"
+            },
+            {
+              "id": "8",
+              "locked": false,
+              "role": "return",
+              "signal": "SEC4-"
+            }
+          ],
+          "role": "box",
+          "unit_id": "SASIM"
+        },
+        {
+          "id": "SASIM-J2",
+          "name": "J2",
+          "notes": "remote control",
+          "part_id": "GSE-EXAMPLE-9",
+          "pins": [
+            {
+              "id": "1",
+              "locked": false,
+              "role": "spare"
+            },
+            {
+              "id": "2",
+              "locked": false,
+              "role": "spare"
+            },
+            {
+              "id": "3",
+              "locked": false,
+              "role": "spare"
+            },
+            {
+              "id": "4",
+              "locked": false,
+              "role": "spare"
+            },
+            {
+              "id": "5",
+              "locked": false,
+              "role": "spare"
+            },
+            {
+              "id": "6",
+              "locked": false,
+              "role": "spare"
+            },
+            {
+              "id": "7",
+              "locked": false,
+              "role": "spare"
+            },
+            {
+              "id": "8",
+              "locked": false,
+              "role": "spare"
+            },
+            {
+              "id": "9",
+              "locked": false,
+              "role": "spare"
+            }
+          ],
+          "role": "box",
+          "unit_id": "SASIM"
+        }
+      ],
+      "unit": {
+        "id": "SASIM",
+        "kind": "ground_support",
+        "mass_relevant": false,
+        "name": "Solar array simulator",
+        "notes": "EXAMPLE pinout. Check it against the manual of your equipment.",
+        "subsystem": "egse"
+      }
+    }
+  ],
+  "format": "harness-device-library",
+  "interface_types": [],
+  "parts": [
+    {
+      "approval": "pending",
+      "category": "connector",
+      "description": "Generic 8-pin connector of ground equipment (EXAMPLE)",
+      "id": "GSE-EXAMPLE-8",
+      "notes": "EXAMPLE part: replace it with the connector of your equipment.",
+      "pin_count": 8,
+      "unverified": true
+    },
+    {
+      "approval": "pending",
+      "category": "connector",
+      "description": "Generic 9-pin connector of ground equipment (EXAMPLE)",
+      "id": "GSE-EXAMPLE-9",
+      "notes": "EXAMPLE part: replace it with the connector of your equipment.",
+      "pin_count": 9,
+      "unverified": true
+    }
+  ],
+  "version": 1
+}
