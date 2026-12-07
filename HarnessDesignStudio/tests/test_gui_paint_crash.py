@@ -26,6 +26,7 @@ from harness_design_studio.gui.main_window import MainWindow
 from tests.gui_helpers import DialogScript, add_unit, make_window
 
 MainWindow.start_with_sample = True  # (the edits below work on the sample, as in conftest)
+MainWindow.workbench_default = False  # (and in the full window)
 tmp = Path(sys.argv[1])
 win = make_window(tmp)
 app = QApplication.instance()
