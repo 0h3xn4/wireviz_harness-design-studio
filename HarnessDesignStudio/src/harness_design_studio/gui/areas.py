@@ -28,7 +28,7 @@ class Area:
 AREAS: Final[tuple[Area, ...]] = (
     Area("next", strings.AREA_NEXT, "nav-next", (), strings.AREA_NEXT_TIP),
     Area("home", strings.AREA_HOME, "nav-home", (), strings.AREA_HOME_TIP),
-    Area("model", strings.AREA_MODEL, "nav-model", ("diagram", "devices"), strings.AREA_MODEL_TIP),
+    Area("model", strings.AREA_MODEL, "nav-model", ("diagram", "wiring", "devices"), strings.AREA_MODEL_TIP),
     Area("checks", strings.AREA_CHECKS, "nav-checks", ("checks",), strings.AREA_CHECKS_TIP),
     Area("drawings", strings.AREA_DRAWINGS, "nav-drawings", ("harness",), strings.AREA_DRAWINGS_TIP),
     Area("outputs", strings.AREA_OUTPUTS, "nav-outputs", ("lists",), strings.AREA_OUTPUTS_TIP),

@@ -74,7 +74,7 @@ def mark_is_orphan(project: Project, mark_id: str) -> bool:
         return ident not in project.links
     if kind in ("interface", "route"):
         return ident not in project.interfaces
-    if kind == "pos":  # where a loose end hangs; the mark goes with its connector
+    if kind in ("pos", "hpos"):  # a loose end, or a block of the harness editor (5.4.0)
         return not any(c.id == ident for h in project.harnesses.values() for c in h.connectors)
     if kind == "branch":  # where a branch point sits; the mark goes with its branch point
         return not any(b.id == ident for h in project.harnesses.values() for b in h.branch_points)

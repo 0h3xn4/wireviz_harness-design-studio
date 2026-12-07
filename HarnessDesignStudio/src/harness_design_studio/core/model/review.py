@@ -38,7 +38,7 @@ class Placement(Entity):
 # ("bend", "route", "pos") is an offset, of a piece of the line or of a loose cable end, and a mark
 # of a kind this tool does not know is not ours to read.
 ALONG_MARK_KINDS = frozenset({"interface", "link", "end"})
-OFFSET_MARK_KINDS = frozenset({"bend", "route", "pos"})
+OFFSET_MARK_KINDS = frozenset({"bend", "route", "pos", "hpos"})  # hpos: the harness editor (5.4.0)
 
 
 def mark_is_along(mark_id: str) -> bool:

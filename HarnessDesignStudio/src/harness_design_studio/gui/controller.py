@@ -1022,6 +1022,7 @@ class EditorController(QObject):
             "route": strings.STEP_MOVE_ROUTE,
             cable_ends.POS_KIND: strings.STEP_MOVE_LOOSE,
             cable_ends.BRANCH_KIND: strings.STEP_MOVE_BRANCH,
+            "hpos": strings.STEP_MOVE_BLOCK,  # a connector in the harness editor (5.4.0)
         }.get(kind, strings.STEP_MOVE_LABEL)
         return self.run(step.format(name), [Put("diagram_marks", mark)])
 

@@ -224,6 +224,7 @@ from harness_design_studio.gui.new_project_dialog import (
 )
 from harness_design_studio.gui.next_page import NextStepPage
 from harness_design_studio.gui.next_step import NextInputs, NextProblem, next_step, todo_sentence
+from harness_design_studio.gui.harness_editor import HarnessEditor
 from harness_design_studio.gui.own_design_dialog import OwnDesignDialog
 from harness_design_studio.gui.pages import HomePage
 from harness_design_studio.gui.panels import ProblemsPanel, PropertiesPanel, category_icon
@@ -843,6 +844,14 @@ class MainWindow(QMainWindow):
             centre,
             tip=strings.TAB_TIP.format(strings.TAB_DIAGRAM, 1),
             shrink=False,  # the diagram page keeps its own minimum (its tool row)
+        )
+        self.harness_editor = HarnessEditor(self.ctl, self.theme)  # pin to pin (5.4.0, part D1)
+        self.harness_editor.run_dialog = lambda dlg: self.run_dialog(dlg) == QDialog.DialogCode.Accepted
+        self.main_tabs.add_slot(
+            "wiring",
+            strings.TAB_HARNESS_EDITOR,
+            self.harness_editor,
+            tip=strings.HE_HINT,
         )
         self.main_tabs.add_slot(
             "harness",
@@ -1749,9 +1758,7 @@ class MainWindow(QMainWindow):
             hid = self.ctl.add_own_harness(dlg.name.text().strip(), dlg.specs())
             if hid is None:
                 return
-            self.go_to("harness")
-            self.harness_view.refresh()
-            self.harness_view.select_harness(hid)
+            self.show_harness_editor(hid)
             return
         name = self.ask_text(strings.NEW_HARNESS_TITLE, strings.NEW_HARNESS_NAME, "")
         if not name:
@@ -6696,6 +6703,13 @@ class MainWindow(QMainWindow):
         `ui/workbench` and not per role. It changes what the window shows and what Connect and Add
         device ask; never a project file, the model hash or a written output."""
         return self.act_quick.isChecked()
+
+    def show_harness_editor(self, harness_id: str | None = None) -> None:
+        """The Pin to pin tab of the Model area, on this harness (design of 5.4.0, part D1)."""
+        if harness_id is not None:
+            self.harness_editor.show_harness(harness_id)
+        self._show_area("model", tab="wiring")
+        self.harness_editor.fit()
 
     def workbench_on(self) -> bool:
         return self.quick_on()
