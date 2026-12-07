@@ -180,9 +180,10 @@ Do this only after the review. The release check reads this mark ([release a har
 
 ## Practice with demo values
 
-The templates contain demo values. Use them to see how the tool works before you have real values. They are **not engineering data**. Do not release a real design with them.
+The templates contain demo values. Use them to see how the tool works before you have real values. Generate the project first, because the lengths go to the harnesses that `generate` makes. They are **not engineering data**. Do not release a real design with them.
 
 ```
+harness-design-studio generate wheel-link
 harness-design-studio templates my-templates
 cp my-templates/config-demo-values/*.json wheel-link/config/
 harness-design-studio import-lengths wheel-link my-templates/segment-lengths.csv --unit mm
@@ -195,7 +196,7 @@ harness-design-studio export wheel-link
 Build workbooks: wheel-link/outputs/harnesses/W001/W001_build.xlsx, wheel-link/outputs/harnesses/W002/W002_build.xlsx.
 ```
 
-The model hash changes with the project and the tool version. After two header lines, the first two wires in `outputs/harnesses/W002/wirelist.csv` are:
+The model hash changes with the project and the tool version. After two comment lines and the line of column headings, the first two wires in `outputs/harnesses/W002/wirelist.csv` are:
 
 ```
 W002-001,PWR,IF-001,W002-P1,1,W002-P2,1,22,EX-WIRE-SINGLE,,1,W002-S1,
