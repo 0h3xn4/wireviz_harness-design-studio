@@ -147,6 +147,7 @@ def _run_steps(tmp: Path) -> list[str]:
     win.show()
     ctl = win.ctl
     starts_empty = not ctl.project.units and not ctl.sample  # never an example at start (D-277)
+    on_workbench = win.workbench_on()  # the calm screen of 5.4.0 is the default (D-278)
     ctl.open_sample()  # the steps below edit the built-in sample
     try:
         uid = ctl.add_unit("sensor")
@@ -157,6 +158,7 @@ def _run_steps(tmp: Path) -> list[str]:
         loaded = load_project(tmp / "project")
         results = {
             "starts with an empty project": starts_empty,
+            "opens on the Workbench": on_workbench,
             "edit, save and reload": uid in loaded.project.units
             and len(loaded.project.interfaces) == 3
             and not loaded.has_errors,

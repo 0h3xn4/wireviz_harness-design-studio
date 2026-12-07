@@ -31,6 +31,7 @@ from harness_design_studio.gui.theme import ThemeManager
 from harness_design_studio.resources import examples_path
 
 MainWindow.start_with_sample = True  # the pictures and measurements show the sample
+MainWindow.workbench_default = False  # (and the full window of 5.3.0)
 
 DEFAULT_OUT = Path(__file__).resolve().parents[1] / "docs" / "ui" / "screenshots" / "before"
 WORK = Path(tempfile.gettempdir()) / "harness-ui-shots"

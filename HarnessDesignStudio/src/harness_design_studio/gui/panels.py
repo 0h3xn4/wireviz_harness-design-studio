@@ -213,11 +213,17 @@ class PropertiesPanel(QScrollArea):
         self.body: QWidget = self.widget()  # type: ignore[assignment]
         self.fields: dict[str, QWidget] = {}
         self._touching: set[str] = set()  # the links the form shows for a selected unit
+        self.workbench = False  # the Workbench: a device shows its ID, name and connectors only
         ctl.selectionChanged.connect(self.rebuild)
         ctl.modeChanged.connect(self.rebuild)
         ctl.stateChanged.connect(self._state)
         ctl.changed.connect(self._changed)
         self.rebuild()
+
+    def set_workbench(self, on: bool) -> None:
+        if on != self.workbench:
+            self.workbench = on
+            self.rebuild()
 
     def _state(self) -> None:
         for w in self.body.findChildren(QWidget):
@@ -446,6 +452,10 @@ class PropertiesPanel(QScrollArea):
             lambda: self._commit_unit(uid, f_name, "name", f_name.edit.text())
         )
         self.lay.addWidget(f_name)
+        if self.workbench:  # (design of 5.4.0, 4.1: no chain, zone, subsystem or kind)
+            self.lay.addWidget(heading(strings.CONNECTORS_PHYSICAL))
+            self._connector_rows(uid)
+            return
         self.lay.addWidget(muted(strings.FIELD_CHAIN))
         side = QComboBox()
         side.setObjectName("unit-side")
@@ -578,6 +588,8 @@ class PropertiesPanel(QScrollArea):
                 source.setToolTip(c.source_link or strings.DV_CARD_SOURCE_TIP)
                 lay.addWidget(source)
             self.lay.addWidget(card)
+        if self.workbench:  # (the parts library is a matter of the full tool)
+            return
         self.lay.addWidget(muted(strings.PARTS_UNVERIFIED))
         self.lay.addWidget(muted(describe_library(p)))
 

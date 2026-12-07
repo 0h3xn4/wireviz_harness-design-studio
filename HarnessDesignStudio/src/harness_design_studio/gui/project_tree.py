@@ -92,6 +92,8 @@ ROOT_ORDER: Final = (
     "config",
     "imports",
 )
+#: The groups the Workbench shows (design of 5.4.0, 4.1); the others come back with the full tool.
+WORKBENCH_ROOTS: Final = ("units", "harnesses")
 OBJECT_KINDS: Final = ("unit", "link", "interface", "harness", "part", "interface_type", "config")
 IMPORT_KINDS: Final = tuple(
     strings.TREE_IMPORTS
@@ -1334,12 +1336,30 @@ class ProjectTree(QWidget):
         return node.lock if node is not None else None
 
     def set_quick(self, quick: bool) -> None:
-        """Quick mode: the rows show no "N pending" chip (they come back when it is left)."""
+        """The Workbench: the rows show no "N pending" chip, and only the groups of
+        `WORKBENCH_ROOTS` are listed (all of it comes back with the full tool)."""
         self.model.set_quiet(quick)
         delegate = self.view.itemDelegate()
         if isinstance(delegate, _TreeDelegate):
             delegate.quiet = quick
+        self._workbench = quick
+        self.add_button.setVisible(not quick)  # (Add device is in the top bar of the Workbench)
+        self._apply_hidden_roots()
         self.view.viewport().update()
+
+    def _apply_hidden_roots(self) -> None:
+        on = getattr(self, "_workbench", False)
+        for key in ROOT_ORDER:
+            index = self._view_index(self.model.index_of(self.model.roots[key]))
+            if index.isValid():
+                self.view.setRowHidden(
+                    index.row(), index.parent(), on and key not in WORKBENCH_ROOTS
+                )
+
+    def root_listed(self, key: str) -> bool:
+        """Whether the group `key` is listed now (the Workbench lists only `WORKBENCH_ROOTS`)."""
+        index = self._view_index(self.model.index_of(self.model.roots[key]))
+        return index.isValid() and not self.view.isRowHidden(index.row(), index.parent())
 
     def state_of(self, kind: str, id_: str) -> tuple[str, str] | None:
         """(state key, chip text) of a row, or None when it has no chip (or Quick mode hides it)."""
@@ -1644,6 +1664,7 @@ class ProjectTree(QWidget):
                 self._watch_selection()
             self.proxy.set_text(text)
             self.view.expandAll()
+            self._apply_hidden_roots()
             return
         if self._filtering():
             self.proxy.set_text("")
@@ -1654,6 +1675,7 @@ class ProjectTree(QWidget):
             self._expanded_before = None
             for r in ROOT_ORDER:
                 self.view.setExpanded(self.model.index_of(self.model.roots[r]), r in before)
+            self._apply_hidden_roots()
             self._sync_selection()
 
     def _saved_roots(self) -> set[str]:

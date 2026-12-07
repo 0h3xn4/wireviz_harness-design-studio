@@ -1815,6 +1815,7 @@ class DiagramScene(QGraphicsScene):
         self._chip_rects: dict[str, QRectF] = {}
         self._segments: dict[tuple[int, int], list[tuple[str, QRectF]]] = {}  # route pieces
         self.zone_items: list[ZoneItem] = []
+        self.show_zones = True  # the Workbench draws no zone columns (design of 5.4.0, 4.1)
         self.lane_height = 700.0
         self._adj: dict[str, list[str]] = {}
         self._order: dict[str, int] = {}
@@ -2585,6 +2586,7 @@ class DiagramScene(QGraphicsScene):
             self.addItem(z)
             self.zone_items.append(z)
         for k, z in enumerate(self.zone_items):
+            z.setVisible(self.show_zones)  # (the Workbench draws no zone columns)
             where = QPointF(edit.LANE_X0 + k * edit.LANE_WIDTH, 0)
             if z.pos() != where:
                 z.setPos(where)
@@ -3154,6 +3156,7 @@ class SearchBar(QFrame):
 class DiagramView(QGraphicsView):
     zoomChanged = Signal(float)  # the scale now (1.0 is 100 %)
     addDeviceRequested = Signal()  # the button of the empty diagram (the window adds the device)
+    newHarnessRequested = Signal()  # its second button on the Workbench (a harness first)
 
     def __init__(self, ctl: EditorController, theme: ThemeManager) -> None:
         self.ctl = ctl
@@ -3171,6 +3174,7 @@ class DiagramView(QGraphicsView):
         self.setAccessibleName(strings.CANVAS)
         self.setAccessibleDescription(strings.CANVAS_HELP)
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+        self.workbench = False  # (set by the window: `set_workbench`)
         self.empty = EmptyHint(strings.EMPTY_CANVAS, self, theme)
         self.empty_add = QPushButton(self)  # where to start in a project with no unit
         self.empty_add.setObjectName("empty-add-device")
@@ -3185,6 +3189,13 @@ class DiagramView(QGraphicsView):
         )
         self.empty_add.setAccessibleName(strings.EMPTY_ADD_DEVICE_NAME)
         self.empty_add.clicked.connect(lambda _c=False: self.addDeviceRequested.emit())
+        # the Workbench's second start, as large as the first: a harness first (design of 5.4.0)
+        self.empty_harness = QPushButton(strings.WB_NEW_HARNESS, self)
+        self.empty_harness.setObjectName("empty-new-harness")
+        self.empty_harness.setProperty("primary", True)
+        self.empty_harness.setToolTip(strings.WB_NEW_HARNESS_TIP)
+        self.empty_harness.setVisible(False)
+        self.empty_harness.clicked.connect(lambda _c=False: self.newHarnessRequested.emit())
         from harness_design_studio.gui.legend import LegendOverlay
 
         self.minimap = MiniMap(self)
@@ -3249,12 +3260,21 @@ class DiagramView(QGraphicsView):
             QTimer.singleShot(0, lambda: self.fit(legible=True))  # a new project opens readable
         p = self.ctl.project
         self.legend.set_project(p)
-        if not p.units:
-            self.empty.setText(strings.EMPTY_CANVAS)
+        if not p.units and self.workbench and p.harnesses:
+            self.empty.setText(strings.WB_HARNESS_ONLY)
+        elif not p.units:
+            self.empty.setText(
+                f"{strings.WB_FIRST_TITLE}\n\n{strings.WB_FIRST_STEPS}"
+                if self.workbench
+                else strings.EMPTY_CANVAS
+            )
         elif not p.interfaces and not p.links:
-            self.empty.setText(strings.EMPTY_NO_LINKS)
+            self.empty.setText(strings.WB_NO_WIRES if self.workbench else strings.EMPTY_NO_LINKS)
         self.empty.setVisible(not p.units or (not p.interfaces and not p.links))
         self.empty_add.setVisible(not p.units and not self.ctl.read_only)
+        self.empty_harness.setVisible(
+            self.workbench and not p.units and not p.harnesses and not self.ctl.read_only
+        )
         self._layout_overlays()
         self._update_minimap_visibility()
         if getattr(delta, "full", False):
@@ -3287,6 +3307,18 @@ class DiagramView(QGraphicsView):
     def set_legend_wanted(self, wanted: bool) -> None:
         self.legend_wanted = wanted
         self._layout_overlays()
+
+    def set_workbench(self, on: bool) -> None:
+        """The Workbench's words on an empty diagram (the three steps) and no zone columns."""
+        self.workbench = on
+        self.set_zones_shown(not on)
+        self._on_changed(None)
+
+    def set_zones_shown(self, shown: bool) -> None:
+        """Draw the zone columns (PANEL-A …) or not; the Workbench does not."""
+        if shown != self.dscene.show_zones:
+            self.dscene.show_zones = shown
+            self.dscene._sync_zones()
 
     def set_settings(self, settings: QSettings | None) -> None:
         """Give the view the viewer's settings, where the FLIGHT / GROUND tags of zones are kept."""
@@ -3377,10 +3409,17 @@ class DiagramView(QGraphicsView):
         box = self.empty.geometry()
         # the button sits under the text, which is centred in the hint
         self.empty_add.adjustSize()
-        self.empty_add.move(
-            box.center().x() - self.empty_add.width() // 2,
-            box.center().y() + text_height(box.width()) // 2 + 16,
-        )
+        top = box.center().y() + text_height(box.width()) // 2 + 16
+        if self.empty_harness.isVisibleTo(self):  # two starts of one size, side by side
+            self.empty_harness.adjustSize()
+            width = max(self.empty_add.width(), self.empty_harness.width())
+            for b in (self.empty_add, self.empty_harness):
+                b.resize(width, b.height())
+            left = box.center().x() - width - 6
+            self.empty_add.move(left, top)
+            self.empty_harness.move(left + width + 12, top)
+        else:
+            self.empty_add.move(box.center().x() - self.empty_add.width() // 2, top)
 
     def resizeEvent(self, event: object) -> None:
         super().resizeEvent(event)  # type: ignore[arg-type]

@@ -20,6 +20,7 @@ from harness_design_studio.gui.main_window import MainWindow
 from harness_design_studio.gui.theme import ThemeManager
 
 MainWindow.start_with_sample = True  # the pictures and measurements show the sample
+MainWindow.workbench_default = False  # (and the full window of 5.3.0)
 
 OUT = Path(__file__).resolve().parents[1] / "docs" / "img"
 

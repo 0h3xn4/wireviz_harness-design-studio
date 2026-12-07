@@ -4,6 +4,11 @@ Versions follow semantic versioning. Every project file records the tool version
 
 ## Unreleased
 
+### Added
+
+- **The Workbench: a calm screen with four actions** (the owner's feedback of 2026-12-07: the tool was "way too bloated and complicated" and the learning curve "way too steep"; design of 5.4.0, part B, decision D-278). The window now opens on the Workbench. The top bar holds Undo, Redo, **Add device**, **New harness**, **Wire**, Search, **Export diagram** and one switch, **Full tool**. The left panel lists only Devices and Harnesses; a device shows its name and its connectors; the menus are File, Edit, View and Help. The legend, the minimap, the zones, the role button, the filters, the check progress and the problem notices are out of sight, and the empty Workbench keeps to 25 controls (a test counts them). **Full tool** gives back the window of 5.3.0 exactly, and the choice is kept for the next start (`ui/workbench`; it replaces Quick mode, which it grew from). Nothing is removed: every command stays in Ctrl+K and in the full tool, and no project file, model hash or output changes.
+- **Start where you want: with a device or with a harness.** The empty diagram offers two equal buttons, *Add a device* and *New harness*, side by side; New harness is also in the top bar and in Edit. A harness made first needs no device: the diagram then says where to find it, and a device can come later. *Arrange diagram* waits for the first device and says why. Tests: `tests/test_workbench.py`, `tests/test_ui_quick.py`.
+
 ### Changed
 
 - **The program starts with an empty project, never with an example** (the owner's feedback of 2026-12-07: "HarnessDesignStudio must not start with a loaded example project"; decision D-277). Until now the window loaded the built-in sample behind the Home page, so a person who went to the diagram without opening anything found the example's devices there. Now an empty project that is not saved yet waits behind Home ("Untitled project"): the first device goes in at once, and Save asks for a folder as before. The sample stays one click away (File > Open the sample project, and the examples on Home). Test: `tests/test_empty_start.py`.

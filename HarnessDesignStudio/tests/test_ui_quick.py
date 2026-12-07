@@ -1,8 +1,8 @@
 # SPDX-FileCopyrightText: 2026 0h3xn4
 # SPDX-License-Identifier: GPL-3.0-only
 # mypy: disable-error-code="no-untyped-def,no-untyped-call,attr-defined,has-type,union-attr"
-"""Quick mode: a view setting (`ui/quick`) on top of any role for a person who only wants a block
-diagram quickly. It changes what the window shows, never a project file, the model hash or a written
+"""Quick mode, called the Workbench since 5.4.0 (design of 5.4.0, D-278): a view setting
+(`ui/workbench`) on top of any role for a person who wants a diagram quickly. It changes what the window shows, never a project file, the model hash or a written
 output; every hidden thing stays in the menus and in Ctrl+K; turning it off gives back exactly the
 layout of the role."""
 
@@ -71,18 +71,18 @@ def test_quick_lists_the_model_home_and_settings_for_every_role() -> None:
 
 
 # ---- the switch ---------------------------------------------------------------------------------
-def test_it_is_off_by_default_and_found_in_the_role_menu_the_view_menu_settings_and_the_palette(
+def test_it_is_off_in_the_full_window_and_found_in_the_role_menu_the_view_menu_settings_and_the_palette(  # noqa: E501
     qtbot, tmp_path
 ) -> None:
     w = make(qtbot, tmp_path, ui__role=roles.ELECTRICAL)
-    assert not w.quick_on() and not w.settings.value("ui/quick", False, bool)
+    assert not w.quick_on() and not w.settings.value("ui/workbench", False, bool)
     actions = w.role_btn.menu().actions()
     assert actions[3].isSeparator() and actions[4] is w.act_quick
-    assert w.act_quick.isCheckable() and w.act_quick.text() == strings.A_QUICK == "Quick mode"
+    assert w.act_quick.isCheckable() and w.act_quick.text() == strings.A_QUICK == "Workbench"
     assert any(w.act_quick in a.menu().actions() for a in w.menuBar().actions() if a.menu())
     assert w.settings_page.quick_box.text() == strings.SETTINGS_QUICK
     assert strings.A_QUICK in [e.label for e in w.palette_entries()]
-    assert not w.quick_btn.isVisibleTo(w)
+    assert w.quick_btn.isVisibleTo(w) and w.quick_btn.text() == strings.WORKBENCH_INDICATOR
 
 
 @pytest.mark.parametrize("role", roles.ROLES)
@@ -92,7 +92,7 @@ def test_the_rail_keeps_the_model_home_and_settings_and_the_open_area(
     w = make(qtbot, tmp_path, ui__role=role)
     w.set_area("checks")
     w.act_quick.trigger()
-    assert w.quick_on() and w.settings.value("ui/quick", False, bool)
+    assert w.quick_on() and w.settings.value("ui/workbench", False, bool)
     seen = look(w)["rail"]
     assert seen == {k: k in ("home", "model", "settings", "checks") for k in areas.KEYS}
     w.set_area("model")  # (the open area went: it was only listed while it was open)
@@ -110,7 +110,7 @@ def test_the_top_bar_is_calm_and_shows_export_diagram(qtbot, tmp_path, role) -> 
         bar[n] for n in ("generate_btn", "check_btn", "release_btn", "export_btn", "chip")
     )
     assert not any(c.isVisibleTo(t) for c in t.chevrons)
-    assert w.quick_btn.isVisibleTo(w) and w.role_btn.isVisibleTo(w)
+    assert w.quick_btn.isVisibleTo(w) and not w.role_btn.isVisibleTo(w)  # (the role: Full tool)
     assert w.search_btn.isVisibleTo(w) and t.name_label.isVisibleTo(t)
     assert not w.mode_guided.isVisibleTo(w)
     assert t.export_diagram_btn.text() == strings.TB_EXPORT_DIAGRAM
@@ -134,7 +134,7 @@ def test_turning_it_off_gives_back_exactly_the_layout_of_the_role(qtbot, tmp_pat
     assert look(w) != before
     w.act_quick.trigger()
     assert not w.quick_on() and look(w) == before
-    assert w.settings.value("ui/quick", True, bool) is False
+    assert w.settings.value("ui/workbench", True, bool) is False
 
 
 def test_problem_notices_are_forced_off_and_come_back(qtbot, tmp_path) -> None:
@@ -214,8 +214,8 @@ def test_it_is_separate_from_the_role_and_its_layout_memory(qtbot, tmp_path) -> 
     assert w.quick_on() and w.role == roles.SYSTEMS  # a role change keeps Quick mode
     w.set_role(roles.AIT)
     assert w.quick_on() and look(w)["rail"]["model"]  # (AIT leaves the Model out; Quick lists it)
-    assert w.settings.value("ui/quick", False, bool) is True
-    assert not any(k.endswith("/quick") and k != "ui/quick" for k in w.settings.allKeys())
+    assert w.settings.value("ui/workbench", False, bool) is True
+    assert not any(k.endswith("/workbench") and k != "ui/workbench" for k in w.settings.allKeys())
     w.act_quick.trigger()
     w.set_role(roles.ELECTRICAL)
     assert look(w)["rail"] == {k: k not in areas.hidden_in("electrical") for k in areas.KEYS}
@@ -273,7 +273,7 @@ def test_no_role_question_in_quick(qtbot, tmp_path, monkeypatch) -> None:
         asked.append(dlg)
         return 1
 
-    w = make(qtbot, tmp_path, first_run=True, ui__quick=True)
+    w = make(qtbot, tmp_path, first_run=True, ui__workbench=True)
     w.run_dialog = run
     QApplication.processEvents()
     qtbot.wait(400)
@@ -283,7 +283,7 @@ def test_no_role_question_in_quick(qtbot, tmp_path, monkeypatch) -> None:
 
 @pytest.mark.parametrize("role", [roles.SYSTEMS, roles.AIT, roles.ELECTRICAL])
 def test_a_project_opened_in_quick_lands_on_the_diagram(qtbot, tmp_path, role) -> None:
-    w = make(qtbot, tmp_path, ui__role=role, ui__quick=True)
+    w = make(qtbot, tmp_path, ui__role=role, ui__workbench=True)
     assert w.area() == "model" and w.rail.current() == "model"
     w.set_area("home")
     w._open_for_role()
@@ -343,7 +343,7 @@ def test_the_export_diagram_button_loses_its_word_before_it_is_cut(qtbot) -> Non
 
 
 def test_the_quick_bar_with_the_windows_widgets_folds_at_a_narrow_width(qtbot, tmp_path) -> None:
-    w = make(qtbot, tmp_path, ui__role=roles.SYSTEMS, ui__quick=True, width=1000)
+    w = make(qtbot, tmp_path, ui__role=roles.SYSTEMS, ui__workbench=True, width=1000)
     t = w.topbar
     assert t.export_diagram_btn.isVisibleTo(t) and t.export_diagram_btn.geometry().right() <= t.width()  # fmt: skip
     w.resize(1440, 900)

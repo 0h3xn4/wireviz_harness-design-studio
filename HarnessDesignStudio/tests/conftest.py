@@ -108,6 +108,9 @@ def _windows_start_with_the_sample(monkeypatch: pytest.MonkeyPatch) -> None:
     from harness_design_studio.gui.main_window import MainWindow
 
     monkeypatch.setattr(MainWindow, "start_with_sample", True)
+    # (and the full window: the Workbench is the default since 5.4.0, D-278; the tests of the
+    # Workbench set `workbench_default` back, tests/test_workbench.py)
+    monkeypatch.setattr(MainWindow, "workbench_default", False)
 
 
 @pytest.fixture(autouse=True)

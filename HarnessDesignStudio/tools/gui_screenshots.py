@@ -32,6 +32,7 @@ CSV = (
 )
 
 MainWindow.start_with_sample = True  # the pictures and measurements show the sample
+MainWindow.workbench_default = False  # (and the full window of 5.3.0)
 
 
 def main() -> int:

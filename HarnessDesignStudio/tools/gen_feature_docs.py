@@ -54,6 +54,7 @@ def window_menu_paths() -> dict[str, str]:
     from harness_design_studio.gui.theme import ThemeManager
 
     MainWindow.start_with_sample = True  # the feature list reads the sample
+    MainWindow.workbench_default = False  # (and the full window of 5.3.0)
 
     _ = QApplication.instance() or QApplication([])  # the reference keeps the application alive
     with tempfile.TemporaryDirectory() as tmp:

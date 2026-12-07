@@ -691,6 +691,7 @@ DISTRIBUTE_NAMES = {
 }
 WHY_NEED_TWO_UNITS = "Select at least two devices."
 WHY_NEED_THREE_UNITS = "Select at least three devices."
+WHY_NOTHING_TO_ARRANGE = "Add a device first: there is nothing to arrange yet."
 WHY_NEED_UNIT_SELECTED = "Select a device first."
 DUPLICATE_TIP = "Copy the selected devices with their connectors (Ctrl+D)"
 SELECT_ALL_TIP = "Select every device and link in the diagram (Ctrl+A)"
@@ -2806,7 +2807,8 @@ A_PROBLEM_NOTICES_TIP = (
     "banners always stay."
 )
 A_PROBLEM_NOTICES_QUICK_TIP = (
-    "Quick mode hides the problem notices. Leave Quick mode (View > Quick mode) to choose here."
+    "The Workbench hides the problem notices. Turn on the full tool (View > Workbench off) to "
+    "choose here."
 )
 SETTINGS_PROBLEM_NOTICES = "Show problem notices"
 SETTINGS_PROBLEM_NOTICES_TIP = (
@@ -3456,25 +3458,47 @@ QD_FILTER = "Block diagram (*.svg *.pdf *.png)"
 QD_NOTHING = "Nothing to draw yet. Add a device first, then export the diagram."
 QD_DONE = "Diagram saved as {names} in {folder}."
 QD_SHOW_FOLDER = "Show folder"
-A_QUICK = "Quick mode"
+A_QUICK = "Workbench"
 A_QUICK_TIP = (
-    "Make a block diagram quickly: the rail, the top bar and the notices show only what drawing and "
-    "exporting a diagram need (no Checks, Versions, Drawings, Outputs or Next step, no Generate, "
-    "Check or Release, no problem notices), and Connect joins two devices in one click. Nothing is "
-    "locked and nothing in the project or in the written files changes; every hidden thing is still "
-    "in the menus and in Ctrl+K. Turn it off here to get the layout of your role back."
+    "The Workbench: add your own devices, type their pins and wire pin to pin, then export. The "
+    "screen shows only that. Turn it off (or click Full tool) for every area, panel and check of "
+    "the tool. Nothing in the project or in the written files changes; everything is also in Ctrl+K."
 )
-SETTINGS_QUICK = "Quick mode"
+SETTINGS_QUICK = "Workbench"
 SETTINGS_QUICK_TIP = (
-    "Show only what a quick block diagram needs: a short rail, a calm top bar, no problem notices and "
-    "Connect in one click. Works with every role; turn it off for the full layout of your role."
+    "Show only what you need to make a harness: your devices, their pins, the wires and Export. "
+    "Turn it off for the full tool: every area, panel and check, and the roles."
 )
-QUICK_INDICATOR = "Quick"
-QUICK_INDICATOR_TIP = "Quick mode is on. Click to leave it and get the layout of your role back."
+QUICK_INDICATOR = "Full tool"
+QUICK_INDICATOR_TIP = (
+    "Show the full tool: every area, panel and check. Click again for the Workbench."
+)
+WORKBENCH_INDICATOR = "Workbench"
+WORKBENCH_INDICATOR_TIP = (
+    "Go back to the Workbench: your devices, their pins, the wires and Export."
+)
+WB_ADD_DEVICE = "Add device"
+WB_ADD_DEVICE_TIP = "Add a device of your own: a name and its connectors (Ctrl+Shift+N)"
+WB_NEW_HARNESS = "New harness"
+WB_NEW_HARNESS_TIP = "Start with a harness of your own: a name, then its connectors (Ctrl+Shift+H)"
+WB_HARNESS_ONLY = (
+    "Your harness is not plugged into a device yet. Open it from the Harnesses list on the left "
+    "to add its connectors; add a device here when you want to plug it in."
+)
+WB_WIRE = "Wire"
+WB_WIRE_TIP = "Connect two devices: click one, then the other (C)"
+WB_EXPORT = "Export"
+WB_EXPORT_TIP = "Save the diagram, the wire list and the harness plan (File > Export…)"
+WB_NO_WIRES = "Now click Wire, then click two devices to connect them."
+WB_FIRST_TITLE = "Start where you want"
+WB_FIRST_STEPS = (
+    "Start with a device or with a harness: type its name and its pins.\n"
+    "Then wire pin to pin, and export the diagram, the wire list and the harness plan."
+)
 TB_EXPORT_DIAGRAM = "Export diagram"
 TB_EXPORT_DIAGRAM_TIP = "Save the block diagram as SVG, PDF and PNG (File > Export diagram…)"
 BANNER_SAMPLE_QUICK = "Sample project. Save a copy to keep your changes."
-SETTINGS_QUICK_NOTICES_OFF = "Off while Quick mode is on."
+SETTINGS_QUICK_NOTICES_OFF = "Off on the Workbench."
 QL_CONNECTED = "Connected {a} and {b}."
 QL_PAIRS_SIGNALS = "{n} pin pairs, matched by signal name."
 QL_PAIRS_NUMBERS = "{n} pin pairs, matched by pin number."

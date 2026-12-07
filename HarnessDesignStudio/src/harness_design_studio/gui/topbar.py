@@ -150,6 +150,7 @@ class TopBar(QWidget):
         lay.addWidget(self.crumbs, 1)
         lay.addStretch(1)
         self._edit: list[QWidget] = []
+        self._work: list[QWidget] = []
         self._search: QWidget | None = None
         self._search_text = ""
 
@@ -224,6 +225,16 @@ class TopBar(QWidget):
 
     def add_mode(self, widget: QWidget) -> None:
         self._insert(widget)
+
+    def add_work(self, widget: QWidget) -> None:
+        """The Workbench's own buttons (Add device, Wire) go right after Undo and Redo."""
+        after = self._edit[-1] if self._edit else self.crumbs
+        self.lay.insertWidget(self.lay.indexOf(after) + 1 + len(self._work), widget)
+        self._work.append(widget)
+
+    def add_end(self, widget: QWidget) -> None:
+        """The switch between the Workbench and the full tool: the last thing in the bar."""
+        self.lay.addWidget(widget)
 
     def add_search(self, widget: QWidget) -> None:
         """The search field (it opens the command palette); it keeps its word until level 3."""

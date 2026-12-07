@@ -584,6 +584,10 @@ class MainWindow(QMainWindow):
     #: (feedback of 2026-12-07). The tests and the screenshot tools that were written against the
     #: built-in sample set this to True (tests/conftest.py); Help > Open the sample opens it.
     start_with_sample: bool = False
+    #: The Workbench is the default screen for everyone (design of 5.4.0, D-278): the setting
+    #: `ui/workbench` holds a person's choice; without one, this value counts. The GUI tests that
+    #: were written against the full window set it to False (tests/conftest.py).
+    workbench_default: bool = True
 
     def __init__(
         self,
@@ -2953,8 +2957,8 @@ class MainWindow(QMainWindow):
         self.quick_btn.setProperty("toggle", True)
         self.quick_btn.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         self.quick_btn.clicked.connect(lambda _c=False: self.act_quick.trigger())
-        self.quick_btn.setVisible(False)
-        self.topbar.add_mode(self.quick_btn)
+        self.topbar.add_end(self.quick_btn)
+        self._build_workbench_bar()
         self.mode_guided = QToolButton()
         self.mode_guided.setObjectName("mode-guided")
         self.mode_guided.setText(strings.GUIDED)
@@ -3749,6 +3753,7 @@ class MainWindow(QMainWindow):
         self.act_delete.setEnabled(bool(s) and not ro)
         self.act_duplicate.setEnabled(bool(units) and not ro)
         self.act_select_all.setEnabled(bool(c.project.units))
+        self.act_arrange.setEnabled(bool(c.project.units))  # nothing to arrange yet
         for act in self.align_actions.values():
             act.setEnabled(len(units) >= 2 and not ro)
         for act in self.distribute_actions.values():
@@ -3771,6 +3776,9 @@ class MainWindow(QMainWindow):
                 why_red = ""
         self.redundant_btn.setToolTip(why_red or strings.REDUNDANT_TIP)
         self.act_redundant.setToolTip(why_red or strings.REDUNDANT_TIP)
+        self.act_arrange.setToolTip(
+            strings.ARRANGE_TIP if c.project.units else strings.WHY_NOTHING_TO_ARRANGE
+        )
         self.delete_btn.setToolTip(why_del or strings.DELETE_TIP)
         self.act_delete.setToolTip(why_del or strings.DELETE_TIP)
         self.act_duplicate.setToolTip(
@@ -4797,7 +4805,7 @@ class MainWindow(QMainWindow):
         ):
             wanted = bool(self.settings.value(self._wkey(key), not simple, bool))
             act.setChecked(wanted)
-            apply(wanted)
+            apply(wanted and not self.quick_on())
         state = self.settings.value(self._wkey("ui/state"))
         try:  # a saved dock layout from a version with other docks is ignored
             restored = isinstance(state, QByteArray) and self.restoreState(state, STATE_VERSION)
@@ -6453,7 +6461,9 @@ class MainWindow(QMainWindow):
         if scale not in self.scale_actions:
             scale = 100
         mode = str(self.settings.value("ui/mode", "guided"))
-        self.act_quick.setChecked(bool(self.settings.value("ui/quick", False, bool)))
+        self.act_quick.setChecked(
+            bool(self.settings.value("ui/workbench", self.workbench_default, bool))
+        )
         self._restore_role()
         snap = bool(self.settings.value("ui/snap", True, bool))
         self.act_snap.setChecked(snap)
@@ -6647,11 +6657,11 @@ class MainWindow(QMainWindow):
                     return
 
     def _toggle_minimap(self) -> None:
-        self.view.set_minimap_wanted(self.act_minimap.isChecked())
+        self.view.set_minimap_wanted(self.act_minimap.isChecked() and not self.quick_on())
         self.settings.setValue(self._wkey("ui/minimap"), self.act_minimap.isChecked())
 
     def _toggle_legend(self) -> None:
-        self.view.set_legend_wanted(self.act_legend.isChecked())
+        self.view.set_legend_wanted(self.act_legend.isChecked() and not self.quick_on())
         self.settings.setValue(self._wkey("ui/legend"), self.act_legend.isChecked())
 
     def problem_notices_on(self) -> bool:
@@ -6664,15 +6674,121 @@ class MainWindow(QMainWindow):
         return self.act_problem_notices.isChecked() and not self.quick_on()
 
     def quick_on(self) -> bool:
-        """Whether Quick mode is on (View > Quick mode, the Role button's menu, Settings). It is a
-        view of the window on top of any role, stored as `ui/quick` and not per role. It changes
-        what the window shows and what Connect and Add device ask; never a project file, the model
-        hash or a written output."""
+        """Whether the Workbench is on (View > Workbench, the Full tool button, Settings; it took
+        the place of Quick mode in 5.4.0, D-278). It is the default for everyone, stored as
+        `ui/workbench` and not per role. It changes what the window shows and what Connect and Add
+        device ask; never a project file, the model hash or a written output."""
         return self.act_quick.isChecked()
+
+    def workbench_on(self) -> bool:
+        return self.quick_on()
+
+    def _build_workbench_bar(self) -> None:
+        """The Workbench's buttons in the top bar (Add device, Wire; Export is the bar's Export
+        diagram for now) and its four short menus (design of 5.4.0, 4.1)."""
+        self.act_wire = QAction(strings.WB_WIRE, self)
+        self.act_wire.setObjectName("wb-wire")
+        self.act_wire.setToolTip(strings.WB_WIRE_TIP)
+        self.act_wire.triggered.connect(lambda _c=False: self.ctl.begin_link())
+        self.wb_add_btn = QPushButton(strings.WB_ADD_DEVICE)
+        self.wb_add_btn.setObjectName("wb-add-device")
+        self.wb_add_btn.setToolTip(strings.WB_ADD_DEVICE_TIP)
+        self.wb_add_btn.clicked.connect(lambda _c=False: self.act_add_device.trigger())
+        self.wb_harness_btn = QPushButton(strings.WB_NEW_HARNESS)
+        self.wb_harness_btn.setObjectName("wb-new-harness")
+        self.wb_harness_btn.setToolTip(strings.WB_NEW_HARNESS_TIP)
+        self.wb_harness_btn.clicked.connect(lambda _c=False: self.act_new_harness.trigger())
+        self.wb_wire_btn = QPushButton(strings.WB_WIRE)
+        self.wb_wire_btn.setObjectName("wb-wire")
+        self.wb_wire_btn.setToolTip(strings.WB_WIRE_TIP)
+        self.wb_wire_btn.clicked.connect(lambda _c=False: self.act_wire.trigger())
+        self.wb_buttons = (self.wb_add_btn, self.wb_harness_btn, self.wb_wire_btn)
+        self.view.newHarnessRequested.connect(self.act_new_harness.trigger)
+        for button in self.wb_buttons:
+            button.setVisible(False)
+            self.topbar.add_work(button)
+        mb = self.menuBar()
+        self._full_menus = list(mb.actions())
+        groups = (
+            (strings.M_FILE, "file", (
+                self.act_new, self.act_open, self.act_sample, None, self.act_save,
+                self.act_save_as, None, self.act_export, self.act_export_diagram, None,
+                self.act_quit,
+            )),
+            (strings.M_EDIT, "edit", (
+                self.act_undo, self.act_redo, None, self.act_add_device, self.act_new_harness,
+                self.act_wire,
+                self.act_delete, self.act_select_all,
+            )),
+            (strings.M_VIEW, "view", (
+                self.act_quick, None, self.act_zoom_in, self.act_zoom_out, self.act_fit, None,
+                self.act_dark,
+            )),
+            (strings.M_HELP, "help", (self.act_guide, self.act_commands, self.act_about)),
+        )  # fmt: skip
+        self._workbench_menus: list[QAction] = []
+        for title, key, entries in groups:
+            menu = QMenu(title, self)
+            menu.setObjectName(f"menu-wb-{key}")
+            menu.setToolTipsVisible(True)
+            for act in entries:
+                if act is None:
+                    menu.addSeparator()
+                else:
+                    menu.addAction(act)
+            self._workbench_menus.append(menu.menuAction())
+
+    def _apply_workbench_menus(self, on: bool) -> None:
+        mb = self.menuBar()
+        want = self._workbench_menus if on else self._full_menus
+        if mb.actions() == want:
+            return
+        for act in list(mb.actions()):
+            mb.removeAction(act)
+        for act in want:
+            mb.addAction(act)
+
+    def _apply_workbench(self, on: bool) -> None:
+        """What the Workbench takes away besides the rail and the top bar of Quick mode (design of
+        5.4.0, 4.1): the role button, Guided and Expert, the redundant copy, the diagram filter,
+        the legend, the map, the zone columns, the groups of the project tree other than Devices
+        and Harnesses, the Device list and Interfaces tabs, the Why and Problems tabs, the
+        inspector's chain, zone, subsystem and kind, the offline label, and all menus but four
+        short ones. Each is a visibility, so the full tool comes back exactly as it was."""
+        self.quick_btn.setText(strings.QUICK_INDICATOR if on else strings.WORKBENCH_INDICATOR)
+        self.quick_btn.setToolTip(
+            strings.QUICK_INDICATOR_TIP if on else strings.WORKBENCH_INDICATOR_TIP
+        )
+        self.quick_btn.setChecked(on)
+        for button in self.wb_buttons:
+            button.setVisible(on)
+        self.role_btn.setVisible(not on)
+        self.redundant_btn.setVisible(not on)
+        self.filter_combo.setVisible(not on)
+        if on:
+            self.filter_value.setVisible(False)
+        self.view.set_legend_wanted(self.act_legend.isChecked() and not on)
+        self.view.set_minimap_wanted(self.act_minimap.isChecked() and not on)
+        self.view.set_workbench(on)
+        self.tool_select.setVisible(not on)  # (Wire in the top bar; Esc goes back to selecting)
+        self.tool_connect.setVisible(not on)
+        self.jobs.setVisible(not on)
+        self.props.set_workbench(on)
+        self.left_tabs.set_filter(["tree"] if on else None)  # (one tab left: no bar)
+        if on and self.left_tabs.currentIndex() != self.left_tabs.index_of("tree"):
+            self.left_tabs.setCurrentIndex(self.left_tabs.index_of("tree"))
+        tabs = self.inspector.tabs
+        for i in range(1, tabs.count()):
+            tabs.setTabVisible(i, not on)
+        if on:
+            tabs.setCurrentIndex(0)
+        tabs.tabBar().setVisible(not on)
+        self.offline.setVisible(not on)
+        self._apply_workbench_menus(on)
 
     def _toggle_quick(self) -> None:
         on = self.quick_on()
-        self.settings.setValue("ui/quick", on)
+        self.settings.setValue("ui/workbench", on)
         if on:
             if self._area == "next":  # (a page Quick mode does not list: to the diagram, and back)
                 self._quick_left_next = True
@@ -6691,8 +6807,7 @@ class MainWindow(QMainWindow):
         quick = self.quick_on()
         self.rail.set_hidden(areas.hidden_in(self.role, quick))
         self.topbar.set_quick(quick)
-        self.quick_btn.setVisible(quick)
-        self.quick_btn.setChecked(True)
+        self._apply_workbench(quick)
         self.mode_guided.setVisible(not quick)
         self.mode_expert.setVisible(not quick)
         self.act_problem_notices.setEnabled(not quick)
