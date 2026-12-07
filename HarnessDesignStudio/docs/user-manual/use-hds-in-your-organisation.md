@@ -1,6 +1,6 @@
 # Using HDS in your organisation
 
-This page is for the people who decide whether Harness Design Studio (HDS) may be used in a company: safety, quality and IT. It says what was written by an AI, what the tool checks itself, what a person must still check, what the tool does not claim, and how to check the packages and the network behaviour yourself. It adds no promise to the legal texts; it quotes them.
+This page is for the persons who decide if a company can use Harness Design Studio (HDS): safety, quality and IT. It tells you which parts an AI wrote, what the tool checks, what a person must check, and what the tool does not claim. It also tells you how to examine the packages and the network behaviour yourself. This page adds no promise to the legal texts. It quotes them.
 
 ## Contents
 
@@ -15,11 +15,11 @@ This page is for the people who decide whether Harness Design Studio (HDS) may b
 
 ## In short
 
-- HDS is a desktop program for Ubuntu 24.04 and newer and Windows 10 and 11 ([`INSTALL.md`](../INSTALL.md)). It works offline and keeps every file on your computer.
-- Most of it was written by an AI under the direction of one person, the owner. Nobody else has reviewed it.
-- It checks its own results in several ways, and it says what it could not check. It does not replace your review.
-- It makes no claim of compliance with any standard.
-- You can check the downloads, their signatures and the offline behaviour yourself, with the steps named below.
+- HDS is a desktop program for Ubuntu 24.04 and later, and for Windows 10 and 11 ([`INSTALL.md`](../INSTALL.md)). It works offline and keeps all files on your computer.
+- An AI wrote most of it, under the direction of one person, the owner. No other person has reviewed it.
+- It checks its own results in different ways, and it tells you what it could not check. It does not replace your review.
+- It makes no claim of compliance with a standard.
+- You can examine the downloads, their signatures and the offline behaviour yourself. The steps are below.
 
 ## What was written by an AI
 
@@ -31,23 +31,24 @@ These are the legal texts of the project, copied word for word from their one so
 
 > Copyright is claimed only to the extent the applicable law allows; purely AI-generated material may not be protected by copyright in some countries. The GPL-3.0-only licence applies to all parts in which copyright exists.
 
-What this means in practice:
+What this means:
 
-- The program code, the tests and these pages came out of AI sessions. The owner set what to build, reviewed the work and decided what to merge and release. Each change is a pull request with its tests; the decisions are in [`DECISIONS.md`](../DECISIONS.md) and the release records in [`compliance/SIGNOFF.md`](../../compliance/SIGNOFF.md).
-- **The program has no AI inside it.** It does not call a model or any other service, and it sends nothing over the network ([evidence below](#evidence-you-can-check-yourself)). The same design gives the same result every time.
-- The engineering numbers are not written by the AI either. The tool ships no derating or EMC values and no approved parts list. Until your project supplies them, the results say they rest on placeholders and example parts ([fill in the engineering values](fill-in-engineering-values.md), [see what the tool assumes](see-what-the-tool-assumes.md)).
+- The program code, the tests and these pages came from AI sessions. The owner set what to build, reviewed the work, and decided what to merge and release.
+- Each change is a pull request with its tests. The decisions are in [`DECISIONS.md`](../DECISIONS.md). The release records are in [`compliance/SIGNOFF.md`](../../compliance/SIGNOFF.md).
+- **The program has no AI in it.** It does not call a model or another service, and it sends nothing over the network ([evidence below](#evidence-you-can-check-yourself)). The same design gives the same result each time.
+- The AI did not write the engineering values either. The tool has no derating values, no EMC values and no approved parts list. Until your project supplies them, the results tell you that they use placeholders and example parts ([fill in the engineering values](fill-in-engineering-values.md), [see what the tool assumes](see-what-the-tool-assumes.md)).
 
 ## What the tool checks itself
 
 | Check | What it does | When |
 | --- | --- | --- |
-| **The self-check** | Checks the generated harnesses against the design with a second program path that shares no code with the generator. | After every generation, in the editor's **Harness** tab, and with `harness-design-studio verify DIR` ([generate harnesses](generate-harnesses.md#2-check-the-result-on-its-own)). |
-| **The output check** | Compares every written table, workbook sheet, drawing text and data file with the design. If it fails, nothing is written. | Before every export; `harness-design-studio verify DIR --outputs` repeats it later ([export the outputs](export-the-outputs.md#7-check-that-the-outputs-are-current)). |
-| **The design rules** | 43 rules, each with its reason and its fix ([`RULES.md`](../RULES.md)). A rule that lacks a value says *not checked*, not *passed*. | In the editor a moment after each change; `harness-design-studio drc DIR` on the command line ([how auto-linking and the checks work](generate-harnesses.md#how-auto-linking-and-the-checks-work)). |
-| **The tests in CI** | On every change: the test suite with a coverage limit of 90% on the core, the lint and type checks (`ruff`, `mypy`), the licence check (`reuse lint`), the test that the program uses no network, the build of the Linux packages and their self-test, and the tests on Windows. | On every pull request and on `master` (the workflows are in `.github/workflows/`). |
-| **The end-to-end test before a release** | A test of the packages of a release before its tag: install, a walk through the commands, the editor under a virtual display, the upgrade of an older project, the offline run. | Before the tags of 1.17.1 and 2.0.0; what passed and what did not is written in [`compliance/SIGNOFF.md`](../../compliance/SIGNOFF.md#publication-of-200-2026-11-15). |
+| **The self-check** | Compares the generated harnesses with the design, with a second program path that has no code in common with the generator. | After each generation, in the **Harness** tab of the editor, and with `harness-design-studio verify DIR` ([generate harnesses](generate-harnesses.md#2-check-the-result-on-its-own)). |
+| **The output check** | Compares each written table, workbook sheet, drawing text and data file with the design. If it finds a problem, the tool writes nothing. | Before each export. `harness-design-studio verify DIR --outputs` does it again later ([export the outputs](export-the-outputs.md#7-check-that-the-outputs-are-current)). |
+| **The design rules** | 43 rules, each with its reason and its correction ([`RULES.md`](../RULES.md)). If a rule has no value, it shows *not checked*, not *passed*. | In the editor, shortly after each change. On the command line, `harness-design-studio drc DIR` ([how auto-linking and the checks work](generate-harnesses.md#how-auto-linking-and-the-checks-work)). |
+| **The tests in CI** | For each change: the test suite with a coverage limit of 90% on the core, the lint and type checks (`ruff`, `mypy`), the licence check (`reuse lint`), the test that the program uses no network, the build of the Linux packages and their self-test, and the tests on Windows. | For each pull request and on `master` (the workflows are in `.github/workflows/`). |
+| **The end-to-end tests** | A walk through the commands of each release (`tests/test_e2e_300.py` to `tests/test_e2e_520.py`, and others). Before the tags of 1.17.1 and 2.0.0 there was also a test of the packages: install, the commands, the editor under a virtual display, the upgrade of an older project, the offline run ([`compliance/SIGNOFF.md`](../../compliance/SIGNOFF.md#publication-of-200-2026-11-15)). | In CI. The release record of each version in [`compliance/SIGNOFF.md`](../../compliance/SIGNOFF.md) tells you which tests ran before its tag. |
 
-These checks are made by the same project that made the tool. They find faults of the kinds they look for. They do not show that the tool has no faults, and they do not stand in for an independent review.
+The same project that made the tool made these checks. They find faults of the kinds that they look for. They do not show that the tool has no faults, and they do not replace an independent review.
 
 ## What you must verify
 
@@ -57,26 +58,36 @@ The intended use, word for word:
 
 > Provided as is, without warranty of any kind. Check all results before you rely on them. See sections 15 and 16 of the GPL-3.0.
 
-What a person checks, at least:
+A person must check, as a minimum:
 
-- **Every value the tool did not decide.** Derating, wire current ratings, EMC classes, test limits and the approved parts come from your project. The notes of `drc` list what was not checked because a value is missing ([read and fix problems](read-and-fix-problems.md#what-the-notes-mean)).
-- **Every choice the tool made for you.** Connectors marked *auto-filled* stay marked until a person confirms them. Pins given by the allocator follow a rule you can read with `explain` ([pin allocation](../models/pin-allocation.md)).
-- **The pinouts that came in.** A KiCad or spreadsheet import is only as right as its source; read the printed rows ([import KiCad pinouts](import-kicad-pinouts.md)).
-- **The written outputs** that people build from: the build workbook, the wire list, the labels and the test tables ([export the outputs](export-the-outputs.md)). They carry the notice *Provided as is, without warranty. Verify before use.*
-- **Every waiver.** A waived warning stays in the report with its reason; a reviewer reads the reasons.
+- **Each value that the tool did not decide.** Derating, wire current ratings, EMC classes, test limits and the approved parts come from your project. The notes of `drc` list what the tool did not check because a value is missing ([read and fix problems](read-and-fix-problems.md#what-the-notes-mean)).
+- **Each selection that the tool made for you.** Connectors marked *auto-filled* stay marked until a person confirms them. The pin allocation follows a rule that you can read with `explain` ([pin allocation](../models/pin-allocation.md)).
+- **The pinouts that came from an import.** A KiCad or spreadsheet import is only as correct as its source. Read the printed rows ([import KiCad pinouts](import-kicad-pinouts.md)).
+- **The written outputs** that persons build from: the build workbook, the wire list, the labels and the test tables ([export the outputs](export-the-outputs.md)). They have the notice *Provided as is, without warranty. Verify before use.*
+- **Each waiver.** A waived warning stays in the report with its reason. A reviewer reads the reasons.
 
-The tool records who released a harness and why, but it cannot prove who typed a name. Use your own review and sign-off process for that.
+The tool records who released a harness and why, but it cannot prove who typed a name. Use your own review and sign-off process for this.
 
 ## No claim of compliance
 
-HDS makes no claim of compliance with any standard. Some design rules cite a requirement of an ECSS or ESCC standard by its ID, to say where the rule comes from; that is not a statement that a design or the tool meets it. The text of those standards is not in the repository. The waivers the owner gave for the process requirements of this project (independent review, usability sessions and others) are listed in [`compliance/DEVIATIONS.md`](../../compliance/DEVIATIONS.md); a waiver accepts a gap and does not close it.
+HDS makes no claim of compliance with a standard.
+
+- Some design rules give the ID of a requirement of an ECSS or ESCC standard, to show where the rule comes from. This is not a statement that a design or the tool meets the requirement.
+- The text of these standards is not in the repository.
+- The owner waived some process requirements of this project (independent review, usability sessions and others). [`compliance/DEVIATIONS.md`](../../compliance/DEVIATIONS.md) lists these waivers. A waiver accepts a gap. It does not close the gap.
 
 ## Evidence you can check yourself
 
-- **Offline, no telemetry.** The app collects no personal data and sends nothing over the network. All files stay on your computer. A name is written into a file only when you type it (as the author of a change, a run or a release); the app looks up no user name and no computer name. A colleague can check this in about 30 minutes, without network, on the package itself: [`VERIFY_OFFLINE.md`](../VERIFY_OFFLINE.md). The same audit runs on every release; its report is on the release page (up to 2.0.0 as its own files, from 2.0.1 in the release bundle). The one exception is a Python plug-in that a project enables and you trust; your IT department can switch plug-ins off ([switch plug-ins off](../VERIFY_OFFLINE.md#switch-python-plug-ins-off-on-your-computers)).
-- **Signatures and provenance.** The releases after 1.17.0 are signed with Sigstore: the release workflow signs the packages, without a key, and adds a build provenance attestation. That shows which workflow of which repository made a file; the Windows packages have no code-signing certificate, so Windows shows a warning on the first start. How to check: [`INSTALL.md`, *Check the signature*](../INSTALL.md#check-the-signature); what it means and what it does not: [`SECURITY.md`](../SECURITY.md). The owner decided to skip the check of the signatures from outside the workflow for the published releases, so nobody outside the workflow has done it yet ([`compliance/SIGNOFF.md`](../../compliance/SIGNOFF.md)).
-- **What is in the package.** The release pages of the signed releases carry the software bill of materials (SBOM), the inventory of the files, the licence notices and the sources of the LGPL and GPL parts: up to 2.0.0 as separate files, from 2.0.1 in one archive, `harness-design-studio-<version>-release-bundle.tar` (decision D-232). The security review of the program is in [`SECURITY.md`](../SECURITY.md).
-- **Where it runs.** Ubuntu 24.04 and newer, and Windows 10 and 11 (a setup program that installs for your user only, or a portable `.zip`; neither needs an administrator account, [`INSTALL.md`, Windows](../INSTALL.md#d-windows-10-and-11)). The Windows packages were built and tested on GitHub's Windows runners; nobody has tried them on a real company computer.
+- **Offline, no telemetry.** The app collects no personal data and sends nothing over the network. All files stay on your computer. A name is written into a file only when you type it (as the author of a change, a run or a release); the app looks up no user name and no computer name.
+  - A colleague can examine this in approximately 30 minutes, without network, on the package itself: [`VERIFY_OFFLINE.md`](../VERIFY_OFFLINE.md).
+  - The same audit runs for each release. Its report is on the release page (up to 2.0.0 as separate files, from 2.0.1 in the release bundle).
+  - The one exception is a Python plug-in that a project enables and that you trust. Your IT department can switch off plug-ins ([switch plug-ins off](../VERIFY_OFFLINE.md#switch-python-plug-ins-off-on-your-computers)).
+- **Signatures and provenance.** The releases after 1.17.0 have Sigstore signatures. The release workflow signs the packages without a key and adds a build provenance attestation. This shows which workflow of which repository made a file.
+  - The Windows packages have no code-signing certificate. Thus Windows shows a warning at the first start.
+  - How to examine the signature: [`INSTALL.md`, *Check the signature*](../INSTALL.md#check-the-signature). What it means and what it does not mean: [`SECURITY.md`](../SECURITY.md).
+  - The owner decided not to verify the signatures of the published releases from outside the workflow. Nobody outside the workflow has done this yet ([`compliance/SIGNOFF.md`](../../compliance/SIGNOFF.md)).
+- **What is in the package.** The release page of each signed release has the software bill of materials (SBOM) and the list of the files. It also has the licence notices and the sources of the LGPL and GPL parts. Up to 2.0.0 these are separate files. From 2.0.1 they are in one archive, `harness-design-studio-<version>-release-bundle.tar` (decision D-232). The security review of the program is in [`SECURITY.md`](../SECURITY.md).
+- **Where it runs.** Ubuntu 24.04 and later, and Windows 10 and 11. For Windows there is a setup program that installs for your user only, and a portable `.zip`. Neither needs an administrator account ([`INSTALL.md`, Windows](../INSTALL.md#d-windows-10-and-11)). The Windows packages were built and tested on the Windows runners of GitHub. Nobody has tried them on a real company computer.
 
 ## The licence and the status of the project
 
@@ -86,16 +97,16 @@ HDS makes no claim of compliance with any standard. Some design rules cite a req
 
 > Harness Design Studio is a personal project. It is not affiliated with or endorsed by the WireViz project, Anthropic or any other company or project named here.
 
-The licence allows you to use the program for any purpose, to read its source and to change it. If you give a changed copy to others, the GPL asks you to give them its source under the same licence. Ask your own legal department what that means for your company.
+The licence lets you use the program for each purpose, read its source and change it. If you give a changed copy to other persons, the GPL tells you to give them its source under the same licence. Ask your legal department what this means for your company.
 
 ## Questions for your own process
 
-These are questions for your organisation; the tool does not answer them for you.
+These are questions for your organisation. The tool does not answer them for you.
 
-1. May a program written mostly by an AI and reviewed by one person be used for design work here, and at which step: drafts, block diagrams, harness plans, build documents?
-2. Who checks the results, and how is that recorded (your own review and sign-off, not the tool's release record alone)?
+1. Can your organisation use, for design work, a program that an AI wrote for the most part and that one person reviewed? At which step: drafts, block diagrams, harness plans, build documents?
+2. Who checks the results, and how do you record this (your own review and sign-off, not only the release record of the tool)?
 3. Which values (derating, ratings, EMC classes, test limits, approved parts) does the project supply, and who owns them?
-4. May the program be installed on company computers? The checks of [`VERIFY_OFFLINE.md`](../VERIFY_OFFLINE.md) and the signature check are the evidence IT usually asks for.
-5. Should Python plug-ins be switched off on your computers?
+4. Can you install the program on company computers? The checks of [`VERIFY_OFFLINE.md`](../VERIFY_OFFLINE.md) and the signature check are the evidence that IT usually asks for.
+5. Must you switch off Python plug-ins on your computers?
 
 Next: [generate harnesses](generate-harnesses.md#how-auto-linking-and-the-checks-work), [export the outputs](export-the-outputs.md#pdf-and-excel-files-at-a-glance), [`SECURITY.md`](../SECURITY.md)

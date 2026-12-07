@@ -1,10 +1,10 @@
 # Follow the workflow
 
-This page shows the whole work of the tool in one table: the nine steps from the devices to the as-built records, what each step **uses** and **makes** (project files, configuration, output files), the intermediate results you can look at and, where the tool allows it, change, and how to see where your own project stands. Use it when you want to know why an output is out of date, which file a step reads, or where a number you want to check was made.
+This page shows all the work of the tool in one table. The table gives the nine steps, from the devices to the as-built records. For each step, it gives what the step **uses** and what it **makes**: project files, configuration and output files. The page also shows the intermediate results that you can look at, and change where the tool lets you. It also tells you how to see the status of your project. Use the page to find why an output is out of date, which file a step reads, or where the tool made a number.
 
-**Example** (practice project): every example will do; `harness-design-studio new practice --template flatsat` makes a project that is shipped generated and `--template first-steps` one that is not, so `workflow practice` shows two different places in the work. [Examples](examples.md) lists the example of each feature.
+**Example** (practice project): use any example. `harness-design-studio new practice --template flatsat` makes a project that is already generated, and `--template first-steps` makes one that is not. `workflow practice` shows a different status for each. [Examples](examples.md) gives the example of each feature.
 
-> **New in the transparency work, stage S9 (decisions D-191, D-193; requirement R6).** The table below is made from one place in the program, `core/workflow.py`; the Next step page, the command `workflow` and the function `api.get_workflow` read the same place. A test fails if this page and the program disagree, or if a step names a file, an output, a table or a command that the tool does not have.
+> **Since the transparency work, stage S9** (decisions D-191, D-193; requirement R6). The tables below come from one place in the program, `core/workflow.py`. The Next step page, the command `workflow` and the function `api.get_workflow` read the same place. A test fails if this page and the program are different. A test also fails if a step names a file, an output, a table or a command that the tool does not have.
 
 ## Contents
 
@@ -17,7 +17,14 @@ This page shows the whole work of the tool in one table: the nine steps from the
 
 ## The steps
 
-`<name>` stands for the part of a name that changes: `<subsystem>` is the subsystem of a device, `<harness>` the ID of a harness (`W001`), `<category>` a part category (`connector`, `wire`, `contact` ...), `<baseline>` the ID of a baseline. A name in the column *Uses* that is not a file path, for example *a device or subsystem file*, is a file you bring in.
+In a name, `<...>` is the part that changes:
+
+- `<subsystem>` is the subsystem of a device.
+- `<harness>` is the ID of a harness (`W001`).
+- `<category>` is a part category (`connector`, `wire`, `contact` ...).
+- `<baseline>` is the ID of a baseline.
+
+In the column *Uses*, a text in italics is a file that you bring in, for example *a device or subsystem file*.
 
 <!-- workflow-table:start -->
 | Step | What it does | Uses | Makes | Command | On screen |
@@ -33,11 +40,11 @@ This page shows the whole work of the tool in one table: the nine steps from the
 | **Record what was built** | Write down serial and lot numbers, cut and strip lengths, tools and the measured test results, and compare them with the design and the test limits. | `harnesses/<harness>/<harness>_build.xlsx`<br>*the as-built sheet (export-asbuilt) filled in*<br>`config/generation.json` | `asbuilt/records.json`<br>`imports/records.json`<br>`system/asbuilt_report.md`<br>`system/asbuilt_report.csv` | `harness-design-studio import-asbuilt` | As-built |
 <!-- workflow-table:end -->
 
-`export` writes the files of the steps *Check the design* and *Review and release* too (the findings and the version report); `drc` prints the same report on the screen. The table names only the files that matter for a step, not every file: [what each output file holds](../OUTPUTS.md).
+`export` also writes the files of the steps *Check the design* and *Review and release* (the findings and the version report). `drc` shows the same report on the screen. The table gives only the important files of each step, not all files. [The outputs](../OUTPUTS.md) tells what each output file holds.
 
 ## What you can look at, and change
 
-The tool does not hide what it works out on the way. These are the intermediate results, where to look at them, and where to change them. "Change" means a way that is kept: the value you set is not overwritten by the next *Generate* (an override with a reason, see [override and keep a history](override-and-keep-a-history.md)), or it is a setting of the project.
+The tool shows the results that it makes on the way. The table below gives these intermediate results, where to look at them, and how to change them. A change in this table is kept: the next *Generate* does not overwrite it. It is an override with a reason ([override and keep a history](override-and-keep-a-history.md)), or a setting of the project.
 
 <!-- workflow-inspect:start -->
 | Step | Intermediate | Look at it | Change it |
@@ -58,7 +65,7 @@ The tool does not hide what it works out on the way. These are the intermediate 
 | Record what was built | What is missing, out of its limit or different from the design | asbuilt DIR; explain DIR HARNESS.T001 | import the sheet again with the corrected values |
 <!-- workflow-inspect:end -->
 
-`export-data DIR --out FOLDER` writes all of these as tables, with the unit in each heading ([export the data](export-the-data.md)); `explain DIR OBJECT` shows how one number was made ([see what the tool assumes](see-what-the-tool-assumes.md), the pages of [the models](../models/README.md)).
+`export-data DIR --out FOLDER` writes all of these results as tables, with the unit in each heading ([export the data](export-the-data.md)). `explain DIR OBJECT` shows how the tool made one number ([see what the tool assumes](see-what-the-tool-assumes.md), and the pages of [the models](../models/README.md)).
 
 ## See where your project stands
 
@@ -67,31 +74,57 @@ harness-design-studio workflow my-design
 harness-design-studio workflow my-design --json
 ```
 
-The command prints, for each step, a state and one sentence (*3 engineering values still to set*), the steps before it that block it, what it uses and makes, and the intermediates. It reads the project and the folder `my-design/outputs` (or the one you name with `--outputs`) and changes nothing. In a script: `api.get_workflow("my-design")`.
+For each step, the command shows:
+
+- a state and one sentence;
+- the steps before it that block it;
+- what it uses and what it makes;
+- the intermediate results.
+
+The first lines for a new `first-steps` project are:
+
+```
+1. Define the devices: done. 3 devices.
+   Does: Put the devices of the system in the project, each with its connectors and pins.
+...
+3. Set the engineering values: pending. 17 engineering values still to set.
+```
+
+The command reads the project and the folder `my-design/outputs`. Use `--outputs FOLDER` to give a different output folder. The command does not change the project. In a script, use `api.get_workflow("my-design")`.
 
 ## On the Next step page
 
-Open **Next step**, press **What this step uses and makes** under the steps. It is closed until you open it, so the page stays short. It shows the step you are on (what it uses, what it makes, what you can look at) and one line for each of the nine steps with its state. The top bar's three steps (Generate, Check, Release) and the six steps of the page are named from the same table.
+1. Open **Next step**.
+2. Below the steps, click **What this step uses and makes**.
 
-When the next step is *Review and release*, the page's button is **Open the Review page** (since 4.3.0; it was **Go to Releases**). It opens the page **Review** on the first harness, in ID order, that is not released: the project's review checklist with a box to tick for each point, the findings of the harness, the values still open and the sources to look at, and **Release…**, which records your ticks in the release comment ([release a harness](release-a-harness.md#optional-a-review-checklist-and-its-ticks)). The table above names **Versions** as the place of the step; the Versions tab is still there, with a button **Review page** for the harness chosen in it.
+This part of the page is closed until you open it, so that the page stays short. It shows the step that you are on: what it uses, what it makes, and what you can look at. It also shows one line for each of the nine steps, with its state. The three steps of the top bar (Generate, Check, Release) and the six steps of the page take their names from the same table.
+
+When the next step is *Review and release*, the button of the page is **Open the Review page** (since 4.3.0). It opens the **Review** page of the first harness that is not released, in ID order. This page shows:
+
+- the review checklist of the project, with a box to tick for each point;
+- the findings of the harness;
+- the values that are still open, and the sources to look at;
+- **Release…**, which records your ticks in the release comment ([release a harness](release-a-harness.md#optional-a-review-checklist-and-its-ticks)).
+
+The table above gives **Versions** as the place of this step. The Versions tab has a **Review page** button for the harness that you select in it.
 
 ## What the states mean
 
 | State | Meaning |
 | --- | --- |
-| done | the step has been done and what it made matches the design |
-| to do | not done yet |
-| pending | something is missing that a person has to enter: engineering values, strip lengths, terminations, contacts, as-built values |
-| out of date | what the step made is older than the design (generated plans, written outputs) |
-| needs attention | a check failed with an error, or an as-built value is out of its limit |
-| blocked | a step before it has to be done first; the command and the page name it |
+| done | The step is done, and what it made agrees with the design. |
+| to do | The step is not done yet. |
+| pending | A person must enter missing data: engineering values, strip lengths, terminations, contacts or as-built values. |
+| out of date | What the step made is older than the design (generated plans, written outputs). |
+| needs attention | A check found an error, or an as-built value is out of its limit. |
+| blocked | A step before it must be done first. The command and the page give that step. |
 
-*Done* never means approved or compliant. It says that the step was done and what it made matches the design.
+*Done* does not mean approved or compliant. It only means that the step is done and that what it made agrees with the design.
 
 ## What this does not do
 
-- It does not change the project, run a step for you or decide the order: you can do the steps in any order that the tool allows, and *blocked* only says what a step needs.
-- It does not list every file of a project; the format of the files is in [the file format](../FILE_FORMAT.md) and the outputs in [the outputs](../OUTPUTS.md).
-- It does not say that a design is ready to release; that is the check and the review.
+- It does not change the project. It does not do a step for you. It does not decide the order: you can do the steps in any order that the tool allows. *Blocked* only tells you what a step needs.
+- It does not list all files of a project. [The file format](../FILE_FORMAT.md) gives the format of the files, and [the outputs](../OUTPUTS.md) gives the outputs.
+- It does not tell you that a design is ready to release. The check and the review do that.
 
 Next: [choose your role](choose-your-role.md), [record what was built](record-what-was-built.md), [export the data](export-the-data.md), [the models](../models/README.md).
