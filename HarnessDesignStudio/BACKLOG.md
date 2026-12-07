@@ -4,6 +4,17 @@ The backlog and release procedure is in the root [`CLAUDE.md`](../CLAUDE.md).
 
 ## Next release
 
+- **In progress** **5.5.0, GSE and EGSE** (the owner's request of 2026-12-07; design `docs/ait/DESIGN_5.5_GSE.md`, decision D-280; after 5.4.0). Worked by an interactive session, one pull request per part:
+  - A. The design, D-280, this item.
+  - B. Ground marks: `core/ground.py`, *Mark as ground equipment*, *Make test harness*, the GSE look and dashed test harness lines, *Device under test* no longer read as ground support.
+  - C. Pass-through and trace: the setting `model.pass_through`, `core/trace.py`, *Passes through to*, *Goes to*, the rule `pass-through-mismatch`, the verifier's own trace.
+  - D. Electrical checks on the trace: `net-power-return`, `net-outputs`, `sense-far-end`; the pin table shows role, direction, level and current where filled.
+  - E. Ground equipment templates: a shipped device library, *Start from* in *Add device* and *New harness*, `add-device --ground`.
+  - F. Flight rules on ground items: the setting `model.ground_rules` and the list `FLIGHT_ONLY`.
+  - G. Outputs: `system/test_equipment.csv`, `system/test_setup.svg`, `system/end_to_end.csv`, mass totals, `export --only flight|test`, their verifier.
+  - H. A feature example *TVAC test set-up (EXAMPLE)*, the `flatsat` ground devices marked, a manual page.
+  - I. Release of 5.5.0 (a minor release, no format change).
+
 ## Done
 
 - **5.3.0, fast and easy** (the owner's instruction of 2026-12-01; decision D-276), in version 5.3.0:
