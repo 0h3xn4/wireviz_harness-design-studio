@@ -42,6 +42,7 @@ from PySide6.QtWidgets import (
     QHBoxLayout,
     QLabel,
     QLineEdit,
+    QPlainTextEdit,
     QPushButton,
     QScrollArea,
     QSplitter,
@@ -375,6 +376,45 @@ class AddConnectorDialog(_PlannerDialog):
         return None
 
 
+class PasteWiresDialog(_PlannerDialog):
+    """Many wires at once: one line per wire, `P1.3 P2.5 signal`, typed or pasted from a
+    spreadsheet (`own_design.plan_wire_list`). OK stays off while a line cannot be a wire."""
+
+    quiet_at_open = True
+
+    def __init__(self, parent: QWidget | None, theme: ThemeManager, project: Project, hid: str) -> None:  # fmt: skip
+        super().__init__(parent, theme, strings.HE_PASTE_TITLE, "harness-editor-paste-wires")
+        self.project, self.hid = project, hid
+        intro = QLabel(strings.HE_PASTE_INTRO)
+        intro.setWordWrap(True)
+        self.lay.addWidget(intro)
+        self.text = QPlainTextEdit()
+        self.text.setObjectName("harness-editor-paste-text")
+        self.text.setAccessibleName(strings.HE_PASTE_TITLE)
+        self.text.setPlaceholderText(strings.HE_PASTE_PLACEHOLDER)
+        self.text.textChanged.connect(self.revalidate)
+        self.lay.addWidget(self.text)
+        self.setMinimumSize(480, 360)
+        self._finish(strings.HE_PASTE_OK)
+        self.text.setFocus()
+
+    def plan(self) -> list:  # type: ignore[type-arg]
+        ops, _problems = own_design.plan_wire_list(self.project, self.hid, self.text.toPlainText())
+        return ops
+
+    def check(self) -> str | None:
+        ends, problems = own_design.parse_wire_list(self.project, self.hid, self.text.toPlainText())
+        if self.ok is not None:
+            self.ok.setText(
+                strings.HE_PASTE_OK_N.format(len(ends)) if ends else strings.HE_PASTE_OK
+            )
+        if problems:
+            more = len(problems) - 3
+            tail = [strings.HE_PASTE_MORE.format(more)] if more > 0 else []
+            return "\n".join(problems[:3] + tail)
+        return None if ends else strings.HE_PASTE_NEED
+
+
 class HarnessEditor(QWidget):
     """The harness editor tab: a harness picker and tools, the drawing, and the wire panel."""
 
@@ -397,6 +437,10 @@ class HarnessEditor(QWidget):
         self.add_btn.setObjectName("harness-editor-add-connector")
         self.add_btn.setToolTip(strings.HE_ADD_CONNECTOR_TIP)
         self.add_btn.clicked.connect(lambda _c=False: self.add_connector_flow())
+        self.paste_btn = QPushButton(strings.HE_PASTE)
+        self.paste_btn.setObjectName("harness-editor-paste")
+        self.paste_btn.setToolTip(strings.HE_PASTE_TIP)
+        self.paste_btn.clicked.connect(lambda _c=False: self.paste_wires_flow())
         self.fit_btn = QPushButton(strings.FIT)
         self.fit_btn.setObjectName("harness-editor-fit")
         self.fit_btn.clicked.connect(lambda _c=False: self.fit())
@@ -405,6 +449,7 @@ class HarnessEditor(QWidget):
         self.hint.setProperty("muted", True)
         bar.addWidget(self.picker)
         bar.addWidget(self.add_btn)
+        bar.addWidget(self.paste_btn)
         bar.addWidget(self.hint, 1)
         bar.addWidget(self.fit_btn)
         root.addLayout(bar)
@@ -474,6 +519,7 @@ class HarnessEditor(QWidget):
         self.picker.setEnabled(has)
         released = h is not None and h.status == "released"
         self.add_btn.setEnabled(has and not released and not self.ctl.read_only)
+        self.paste_btn.setEnabled(self.add_btn.isEnabled())
         self.wire_editor.set_harness(self._hid)
         self.wire_editor.show_wires(self.scene.selected_wires())
 
@@ -506,6 +552,14 @@ class HarnessEditor(QWidget):
             strings.HE_STEP_WIRE.format(a=f"{a_conn}.{a_pin}", b=f"{b_conn}.{b_pin}"),
             lambda: wires.plan_add_wire(self.ctl.project, hid, a_conn, a_pin, b_conn, b_pin),
         )
+
+    def paste_wires_flow(self) -> None:
+        if self._hid is None:
+            return
+        dlg = PasteWiresDialog(self, self.theme, self.ctl.project, self._hid)
+        if not self.run_dialog(dlg):
+            return
+        self.ctl.attempt(strings.HE_STEP_PASTE.format(self._hid), dlg.plan)
 
     def add_connector_flow(self) -> None:
         if self._hid is None:

@@ -29,6 +29,7 @@ from .edit import EditError, clone_with
 from .manual_harness import plan_add_loose_end, plan_new_harness
 from .model import Pin, Project, evolve
 from .model.base import MAX_PIN_COUNT
+from .wires import plan_add_wires
 
 GENERIC_PREFIX = "GENERIC-"
 _SPLIT = re.compile(r"[,;\n]+")
@@ -215,3 +216,86 @@ def plan_own_harness(
         )
         ops += added
     return ops, hid, notes
+
+
+# ---- a wire list, typed or pasted (design of 5.4.0, part D2) ----------------------------------
+WireEnds = tuple[str, str, str, str, str | None]
+_END = re.compile(r"^(?P<c>[^.:]+)[.:](?P<p>.+)$")
+
+
+def _cells(line: str) -> list[str]:
+    """The cells of one line: columns of a spreadsheet (tab, `;` or `,`) or words."""
+    for sep in ("\t", ";", ","):
+        if sep in line:
+            return [c.strip() for c in line.split(sep) if c.strip()]
+    return line.split()
+
+
+def _take_end(cells: list[str]) -> tuple[str, str] | None:
+    """One end from the front of `cells`: `P1.3`, `P1:3`, or `P1` and `3` in two cells."""
+    if not cells:
+        return None
+    m = _END.match(cells[0])
+    if m:
+        cells.pop(0)
+        return m["c"].strip(), m["p"].strip()
+    if len(cells) >= 2:
+        return cells.pop(0), cells.pop(0)
+    return None
+
+
+def parse_wire_list(
+    project: Project, harness_id: str, text: str
+) -> tuple[list[WireEnds], list[str]]:
+    """The wires of a typed or pasted list, one per line: `FROM TO [signal]`. An end is a
+    connector and a pin (`P1.3`, `P1:3`, or two columns); a connector is found by its name or ID.
+    Gives the ends (connector IDs) and one sentence for each line that cannot be a wire. Empty
+    lines, lines starting with `#` and a first line of column titles are skipped."""
+    h = project.harnesses.get(harness_id)
+    if h is None:
+        raise EditError(f"Harness '{harness_id}' does not exist.")
+    by_name: dict[str, str] = {}
+    for c in h.connectors:
+        by_name.setdefault(c.name.casefold(), c.id)
+        by_name[c.id.casefold()] = c.id
+    pins = {c.id: {p.id for p in c.pins} for c in h.connectors}
+    ends: list[WireEnds] = []
+    problems: list[str] = []
+    first = 0
+    for n, raw in enumerate(text.splitlines(), 1):
+        line = raw.strip()
+        if not line or line.startswith("#"):
+            continue
+        first = first or n
+        cells = _cells(line)
+        a, b = _take_end(cells), _take_end(cells)
+        if a is None or b is None:
+            problems.append(f"Line {n}: give two ends, for example P1.3 P2.5.")
+            continue
+        found: list[tuple[str, str]] = []
+        for conn, pin in (a, b):
+            cid = by_name.get(conn.casefold())
+            if cid is None:
+                problems.append(f"Line {n}: {h.id} has no connector '{conn}'.")
+                break
+            if pin not in pins[cid]:
+                problems.append(f"Line {n}: connector {conn} has no pin '{pin}'.")
+                break
+            found.append((cid, pin))
+        else:
+            if found[0] == found[1]:
+                problems.append(f"Line {n}: a wire cannot start and end on the same pin.")
+                continue
+            ends.append((*found[0], *found[1], " ".join(cells) or None))
+    if ends and problems and problems[0].startswith(f"Line {first}:"):
+        problems.pop(0)  # a first line of column titles (From, To, Signal) is no wire
+    return ends, problems
+
+
+def plan_wire_list(project: Project, harness_id: str, text: str) -> tuple[list[Op], list[str]]:
+    """Ops that add the wires of a typed or pasted list (`parse_wire_list`) as one step, and the
+    sentences for the lines that are not wires. A list with problems makes no ops: fix it first."""
+    ends, problems = parse_wire_list(project, harness_id, text)
+    if problems or not ends:
+        return [], problems
+    return plan_add_wires(project, harness_id, ends), []

@@ -143,3 +143,26 @@ def test_the_editor_says_what_to_do_with_no_harness(win) -> None:  # type: ignor
     QApplication.processEvents()
     assert ed.empty.isVisibleTo(ed) and not ed.view.isVisibleTo(ed)
     assert not ed.add_btn.isEnabled()
+
+
+def test_paste_wires_adds_them_in_one_step(win) -> None:  # type: ignore[no-untyped-def]
+    from harness_design_studio.gui.harness_editor import PasteWiresDialog
+
+    hid = lead(win)
+    ed = win.harness_editor
+    seen: list[PasteWiresDialog] = []
+
+    def run(dlg: PasteWiresDialog) -> bool:
+        seen.append(dlg)
+        dlg.text.setPlainText("From\tTo\tSignal\nP1.1 P2.1 28V\nP1.9 P2.2")
+        assert dlg.ok is not None and not dlg.ok.isEnabled()  # line 3: P1 has no pin 9
+        dlg.text.setPlainText("P1.1 P2.1 28V\nP1.2 P2.GND RTN")
+        assert dlg.ok.isEnabled() and dlg.ok.text() == "Add 2 wires"
+        return True
+
+    ed.run_dialog = run
+    before = len(win.ctl.project.harnesses[hid].wires)
+    ed.paste_wires_flow()
+    assert seen and len(win.ctl.project.harnesses[hid].wires) == before + 2
+    win.ctl.undo()
+    assert len(win.ctl.project.harnesses[hid].wires) == before
