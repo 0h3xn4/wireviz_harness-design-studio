@@ -1,0 +1,94 @@
+name: real-platform
+
+# Installs the built wheel (not editable) into a fresh virtual environment and runs the installed
+# commands as a user would: CLI export and DRC on the bench fixture, and an offscreen GUI start.
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "17 3 * * 1"  # weekly, Monday 03:17 UTC
+
+permissions:
+  contents: read
+
+concurrency:
+  group: real-platform-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  installed:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2022]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    env:
+      QT_QPA_PLATFORM: offscreen
+      PYTHONUTF8: "1"
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+      - name: Graphviz and Qt system libraries (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y graphviz libegl1 libxkbcommon0 libgl1 libfontconfig1 libdbus-1-3
+      - name: Graphviz (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          choco install graphviz -y --no-progress
+          "C:\Program Files\Graphviz\bin" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+      - name: Build the wheel
+        run: python -m pip wheel . --no-deps -w wheelhouse
+      - name: Install the wheel into a fresh venv
+        run: |
+          python -m venv "$RUNNER_TEMP/venv"
+          if [ "$RUNNER_OS" = "Windows" ]; then bin="$RUNNER_TEMP/venv/Scripts"; else bin="$RUNNER_TEMP/venv/bin"; fi
+          "$bin/python" -m pip install --upgrade pip
+          wheel="$(ls wheelhouse/*.whl)"
+          "$bin/python" -m pip install "${wheel}[gui]"
+          echo "$bin" >> "$GITHUB_PATH"
+      - name: Run from outside the checkout (no source tree on sys.path)
+        run: |
+          mkdir -p "$RUNNER_TEMP/work"
+          cp tests/fixtures/bench.yml tests/fixtures/bench.meta.yaml "$RUNNER_TEMP/work/"
+      - name: hds --version
+        working-directory: ${{ runner.temp }}/work
+        run: hds --version
+      - name: hds export
+        working-directory: ${{ runner.temp }}/work
+        run: |
+          hds export bench.yml -o out
+          ls -l out
+      - name: hds drc
+        working-directory: ${{ runner.temp }}/work
+        run: |
+          # exit code 1 means DRC findings, which is a valid result here; anything else is a crash
+          set +e
+          hds drc bench.yml --json > drc.json
+          rc=$?
+          set -e
+          cat drc.json
+          python -c "import json; json.load(open('drc.json', encoding='utf-8'))"
+          test "$rc" -le 1
+      - name: GUI smoke start (offscreen)
+        working-directory: ${{ runner.temp }}/work
+        run: |
+          python - <<'PY'
+          import importlib.util
+          from PySide6.QtWidgets import QApplication
+          import hds.gui
+          app = QApplication([])
+          for name in ("hds.gui.main_window", "hds.gui.app"):
+              if importlib.util.find_spec(name) is not None:
+                  importlib.import_module(name)
+                  print("imported", name)
+          app.processEvents()
+          print("GUI smoke OK")
+          PY

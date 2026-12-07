@@ -1,6 +1,0 @@
-part number,manufacturer,description,category,pin count,approval status
-EX-MICROD-9-F,Example Co.,Micro-D 9-pin female,connector,9,Approved
-EX-MICROD-9-M,Example Co.,Micro-D 9-pin male,connector,9,Approved
-EX-MICROD-15-F,Example Co.,Micro-D 15-pin female,connector,15,Approved
-EX-RJ45-F,Example Co.,Ethernet RJ45 jack,connector,8,Review
-EX-DSUB-9-F,Example Co.,D-sub 9-pin female (not a baseline connector),connector,9,Rejected

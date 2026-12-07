@@ -1,0 +1,12 @@
+{
+  "format": "hds-offline-audit-allow",
+  "version": 1,
+  "about": "What the offline audit (tools/offline_audit.py, tools/offline_audit_windows.py) accepts. Anything else that a step does on the network, or any other program that it starts, is a finding. Each entry needs a reason; a new entry needs a review.",
+  "allow": [
+    {
+      "kind": "program",
+      "name": "dot",
+      "reason": "Graphviz `dot` (dot.exe on Windows), the local program that WireViz and hds call to draw the diagram and to tell whether Graphviz is installed (dot -V). It reads and writes local files only."
+    }
+  ]
+}

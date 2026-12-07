@@ -1,0 +1,47 @@
+metadata:
+  title: Payload lead (EXAMPLE)
+connectors:
+  J1:
+    type: D-sub
+    subtype: female
+    pins: [1, 2, 3, 4, 5, 6]
+    pinlabels: [+28V, RTN, UART_TX, UART_RX, CLK+, CLK-]
+  J2:
+    type: D-sub
+    subtype: male
+    pins: [1, 2, 3, 4, 5, 6]
+    pinlabels: [+28V, RTN, UART_TX, UART_RX, CLK+, CLK-]
+  J3:
+    type: Circular
+    subtype: male
+    pins: [1, 2]
+    pinlabels: [SYNC_TX, SYNC_RX]
+  P3:
+    type: Circular
+    subtype: female
+    pins: [1, 2]
+    pinlabels: [SYNC_TX, SYNC_RX]
+cables:
+  W1:
+    wirecount: 2
+    colors: [RD, BK]
+    gauge: 20 AWG
+    length: 1
+    length_unit: m
+  C1:
+    wirecount: 4
+    colors: [WH, GN, YE, BU]
+    gauge: 0.25 mm2
+    length: 1
+    length_unit: m
+    shield: true
+connections:
+  - - J1: [1, 2]
+    - W1: [1, 2]
+    - J2: [1, 2]
+  - - J1: [3, 4, 5, 6]
+    - C1: [1, 2, 3, 4]
+    - J2: [3, 4, 5, 6]
+  - - J3: [1, 2]
+    - -->
+    - P3: [1, 2]

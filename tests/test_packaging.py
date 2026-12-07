@@ -1,0 +1,216 @@
+# SPDX-FileCopyrightText: 2026 0h3xn4
+# SPDX-License-Identifier: GPL-3.0-only
+"""The packaging tools: tools/build_installer.py (self test, SHA256SUMS, the .deb control file and
+the Inno Setup script), tools/gen_sbom.py (CycloneDX) and tools/check_vulnerabilities.py
+(offline). None of them uses the network; nothing heavy is built here."""
+
+from __future__ import annotations
+
+import importlib
+import json
+import re
+import subprocess
+import sys
+from pathlib import Path
+from types import ModuleType
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[1]
+TOOLS = ROOT / "tools"
+
+
+def _tool(name: str) -> ModuleType:
+    if str(TOOLS) not in sys.path:
+        sys.path.insert(0, str(TOOLS))
+    return importlib.import_module(name)
+
+
+def _run(name: str, *args: str) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        [sys.executable, str(TOOLS / name), *args],
+        capture_output=True,
+        text=True,
+        timeout=300,
+        check=False,
+    )
+
+
+# ---- build_installer -----------------------------------------------------------------------------
+def test_build_installer_selftest_passes() -> None:
+    proc = _run("build_installer.py", "--selftest")
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+    assert "self test: OK" in proc.stdout
+    assert "dpkg-deb" in proc.stdout and "ISCC" in proc.stdout  # the tool chain is reported
+
+
+def test_sha256sums_format_and_check(tmp_path: Path) -> None:
+    bi = _tool("build_installer")
+    a = tmp_path / "b-file.whl"
+    b = tmp_path / "a-file.tar.gz"
+    a.write_bytes(b"wheel")
+    b.write_bytes(b"archive")
+    sums = bi.write_sums([a, b], tmp_path / "SHA256SUMS")
+    lines = sums.read_text(encoding="utf-8").splitlines()
+    assert [ln.split("  ")[1] for ln in lines] == ["a-file.tar.gz", "b-file.whl"]  # sorted
+    assert all(re.fullmatch(r"[0-9a-f]{64}  \S+", ln) for ln in lines)
+    assert sums.read_bytes().endswith(b"\n") and b"\r" not in sums.read_bytes()
+    assert bi.check_sums(sums) == []
+    a.write_bytes(b"changed")
+    assert any("another hash" in p for p in bi.check_sums(sums))
+    sums.write_text("not a hash line\n", encoding="utf-8")
+    assert bi.check_sums(sums)
+
+
+def test_the_sums_file_does_not_list_itself(tmp_path: Path) -> None:
+    bi = _tool("build_installer")
+    out = tmp_path / "SHA256SUMS"
+    out.write_text("", encoding="utf-8")
+    f = tmp_path / "x.zip"
+    f.write_bytes(b"x")
+    bi.write_sums([f, out], out)
+    assert "SHA256SUMS" not in out.read_text(encoding="utf-8")
+
+
+def test_deb_control_is_valid_and_the_check_catches_errors() -> None:
+    bi = _tool("build_installer")
+    control = bi.deb_control("1.2.3", ["python3 (>= 3.10)", "graphviz"], 100)
+    assert bi.check_control(control) == []
+    assert bi.check_control(control.replace("Package: wireviz-hds", "Package: Bad_Name"))
+    assert bi.check_control(control.replace("Version: 1.2.3\n", ""))
+    assert bi.check_control(control.replace("python3 (>= 3.10), ", ""))
+    assert bi.check_control(control.rstrip("\n"))
+
+
+def test_every_runtime_requirement_has_an_ubuntu_package() -> None:
+    from importlib import metadata
+
+    from packaging.requirements import Requirement
+
+    bi = _tool("build_installer")
+    reqs = [Requirement(r) for r in metadata.distribution("wireviz").requires or []]
+    deps = bi.deb_depends(reqs)
+    assert "graphviz" in deps and any(d.startswith("python3 ") for d in deps)
+    assert "python3-yaml" in deps
+    assert not any("pyside" in d.lower() or "pytest" in d for d in deps)  # extras stay out
+
+
+def test_iss_check_catches_errors(tmp_path: Path) -> None:
+    bi = _tool("build_installer")
+    stage = tmp_path / "stage"
+    (stage / "bin").mkdir(parents=True)
+    (stage / "bin" / "hds-gui.pyw").write_text("", encoding="utf-8")
+    (stage / "LICENSE").write_text("GPL", encoding="utf-8")
+    (stage / "INSTALL.txt").write_text("x", encoding="utf-8")
+    iss = bi.inno_script(stage, "1.2.3", tmp_path / "out", "setup")
+    assert bi.check_iss(iss) == []
+    assert "ArchitecturesAllowed=x64compatible" in iss and "MinVersion=10.0" in iss
+    assert bi.check_iss(iss.replace("x64compatible", "x86compatible"))
+    assert bi.check_iss(iss + '\n[Run]\nFilename: "x"\n')
+    assert bi.check_iss(iss + "; https://example.invalid/\n")
+    assert bi.check_iss(iss.replace("[Icons]", "[Other]"))
+
+
+def test_launcher_targets_come_from_the_entry_points(tmp_path: Path) -> None:
+    bi = _tool("build_installer")
+    root = bi.unpack_wheel(bi.fake_wheel(tmp_path, "1.2.3"), tmp_path / "w")
+    eps = bi.entry_points(root)
+    assert eps["console_scripts"]["hds"] == "hds.cli:main"
+    assert eps["gui_scripts"]["hds-gui"] == "hds.gui.app:main"
+    assert "from hds.cli import main" in bi.posix_launcher("hds", "hds.cli:main", "$HERE/../lib")
+
+
+# ---- gen_sbom ------------------------------------------------------------------------------------
+def test_gen_sbom_is_valid_cyclonedx_and_deterministic(tmp_path: Path) -> None:
+    out1, out2 = tmp_path / "a.json", tmp_path / "b.json"
+    for out in (out1, out2):
+        proc = _run("gen_sbom.py", "-o", str(out))
+        assert proc.returncode == 0, proc.stderr
+    assert out1.read_bytes() == out2.read_bytes()
+    sbom = json.loads(out1.read_text(encoding="utf-8"))
+    assert sbom["bomFormat"] == "CycloneDX"
+    assert sbom["specVersion"] == "1.5"
+    assert re.fullmatch(r"urn:uuid:[0-9a-f-]{36}", sbom["serialNumber"])
+    assert sbom["metadata"]["component"]["name"] == "wireviz"
+    names = [c["name"].lower() for c in sbom["components"]]
+    assert "pyyaml" in names and "click" in names
+    assert names == sorted(names)
+    assert not {"pytest", "ruff", "mypy"} & set(names)  # the dev extra is not shipped
+    refs = {c["bom-ref"] for c in sbom["components"]} | {sbom["metadata"]["component"]["bom-ref"]}
+    for dep in sbom["dependencies"]:
+        assert dep["ref"] in refs and set(dep["dependsOn"]) <= refs
+    for c in sbom["components"]:
+        assert c["purl"].startswith("pkg:pypi/") and c["licenses"], c
+
+
+# ---- check_vulnerabilities -----------------------------------------------------------------------
+def test_without_a_database_nothing_is_checked() -> None:
+    proc = _run("check_vulnerabilities.py")
+    assert proc.returncode == 0
+    assert "not checked" in proc.stdout
+    assert "no known vulnerabilities" not in proc.stdout
+
+
+@pytest.fixture(scope="module")
+def sbom_file(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    out = tmp_path_factory.mktemp("sbom") / "sbom.json"
+    assert _run("gen_sbom.py", "-o", str(out)).returncode == 0
+    return out
+
+
+def test_an_affected_component_is_reported(sbom_file: Path, tmp_path: Path) -> None:
+    db = tmp_path / "db.json"
+    db.write_text(
+        json.dumps(
+            [
+                {"id": "EXAMPLE-1", "package": "PyYAML", "specifier": ">=0", "summary": "x"},
+                {
+                    "id": "EXAMPLE-OSV-2",
+                    "affected": [
+                        {
+                            "package": {"ecosystem": "PyPI", "name": "click"},
+                            "ranges": [{"type": "ECOSYSTEM", "events": [{"introduced": "0"}]}],
+                        }
+                    ],
+                },
+            ]
+        ),
+        encoding="utf-8",
+    )
+    proc = _run("check_vulnerabilities.py", "--sbom", str(sbom_file), "--db", str(db), "--json")
+    assert proc.returncode == 1, proc.stdout + proc.stderr
+    found = json.loads(proc.stdout)["found"]
+    assert {f["id"] for f in found} == {"EXAMPLE-1", "EXAMPLE-OSV-2"}
+
+
+def test_a_fixed_version_is_not_reported(sbom_file: Path, tmp_path: Path) -> None:
+    db = tmp_path / "db"
+    db.mkdir()
+    (db / "a.json").write_text(
+        json.dumps(
+            {
+                "id": "EXAMPLE-OSV-3",
+                "affected": [
+                    {
+                        "package": {"ecosystem": "PyPI", "name": "pyyaml"},
+                        "ranges": [
+                            {"type": "ECOSYSTEM", "events": [{"introduced": "0"}, {"fixed": "1.0"}]}
+                        ],
+                        "versions": ["0.9"],
+                    }
+                ],
+            }
+        ),
+        encoding="utf-8",
+    )
+    proc = _run("check_vulnerabilities.py", "--sbom", str(sbom_file), "--db", str(db))
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+    assert "no known vulnerabilities" in proc.stdout
+
+
+def test_an_unusable_database_is_not_a_pass(sbom_file: Path, tmp_path: Path) -> None:
+    proc = _run("check_vulnerabilities.py", "--sbom", str(sbom_file), "--db", str(tmp_path / "x"))
+    assert proc.returncode == 2
+    bad = tmp_path / "bad.json"
+    bad.write_text("{not json", encoding="utf-8")
+    assert _run("check_vulnerabilities.py", "--db", str(bad)).returncode == 2

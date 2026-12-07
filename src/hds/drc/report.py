@@ -1,0 +1,223 @@
+# SPDX-FileCopyrightText: 2026 0h3xn4
+# SPDX-License-Identifier: GPL-3.0-only
+"""What a design rule check returns: findings, waived findings, waivers that did not apply, and
+the rules (or parts of rules) that were not checked, with the reason."""
+
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass, field
+from typing import Any, Literal
+
+from hds.meta import Waiver
+
+Severity = Literal["error", "warning"]
+_SEVERITY_ORDER = {"error": 0, "warning": 1}
+
+
+def natural_key(text: str) -> tuple[tuple[int, int, str], ...]:
+    """Text in the order a person reads it: W2 before W10, J1:2 before J1:10."""
+    parts = re.split(r"(\d+)", text)
+    return tuple((0, int(p), "") if p.isdigit() else (1, 0, p) for p in parts if p)
+
+
+@dataclass(frozen=True)
+class Finding:
+    """One problem. `target` names what it is about (a wire `W1:1`, a pin `J1:3`, a pair
+    `C1:1+C1:2`, a connector `J1`, a part ID) and is what a waiver names. `requirement` is the ID
+    (or IDs, joined by ", ") of the requirement the rule serves, "" when it serves none."""
+
+    rule_id: str
+    severity: Severity
+    target: str
+    message: str
+    requirement: str
+    waiver_reason: str | None = None  # set on a waived finding only
+
+    def to_dict(self) -> dict[str, Any]:
+        out: dict[str, Any] = {
+            "rule_id": self.rule_id,
+            "severity": self.severity,
+            "target": self.target,
+            "message": self.message,
+            "requirement": self.requirement,
+        }
+        if self.waiver_reason is not None:
+            out["waiver_reason"] = self.waiver_reason
+        return out
+
+
+@dataclass(frozen=True)
+class NotChecked:
+    """A rule, or a part of it, that said nothing, and why: a value that is missing, a file that
+    is a placeholder, data the harness does not hold, or an analysis outside the tool."""
+
+    rule_id: str
+    requirement: str
+    reason: str
+
+    def to_dict(self) -> dict[str, str]:
+        return {"rule_id": self.rule_id, "requirement": self.requirement, "reason": self.reason}
+
+
+@dataclass(frozen=True)
+class IgnoredWaiver:
+    """A waiver of the sidecar that had no effect, and why (it names an error, or no finding)."""
+
+    waiver: Waiver
+    why: str
+
+    def to_dict(self) -> dict[str, str]:
+        return {**self.waiver.to_dict(), "why": self.why}
+
+
+@dataclass(frozen=True)
+class RuleStatus:
+    """The result of one rule: `fail` (an open finding), `not_checked` (some or all of it could
+    not be judged) or `pass` (it ran, found nothing and skipped nothing)."""
+
+    rule_id: str
+    requirement: str
+    status: Literal["pass", "fail", "not_checked"]
+
+    def to_dict(self) -> dict[str, str]:
+        return {"rule_id": self.rule_id, "requirement": self.requirement, "status": self.status}
+
+
+def _finding_key(f: Finding, order: dict[str, int]) -> tuple[Any, ...]:
+    return (
+        _SEVERITY_ORDER[f.severity],
+        order.get(f.rule_id, len(order)),
+        natural_key(f.target),
+        f.message,
+    )
+
+
+@dataclass
+class DrcReport:
+    """`findings` are the open ones (not waived); `waived` carry their waiver's reason."""
+
+    harness: str = "harness"
+    findings: list[Finding] = field(default_factory=list)
+    waived: list[Finding] = field(default_factory=list)
+    not_checked: list[NotChecked] = field(default_factory=list)
+    ignored_waivers: list[IgnoredWaiver] = field(default_factory=list)
+    rules: list[RuleStatus] = field(default_factory=list)
+
+    @property
+    def errors(self) -> list[Finding]:
+        return [f for f in self.findings if f.severity == "error"]
+
+    @property
+    def warnings(self) -> list[Finding]:
+        return [f for f in self.findings if f.severity == "warning"]
+
+    @property
+    def ok(self) -> bool:
+        """True when no open error is left (warnings and not-checked rules do not block)."""
+        return not self.errors
+
+    def status(self, rule_id: str) -> str | None:
+        return next((r.status for r in self.rules if r.rule_id == rule_id), None)
+
+    def sort(self, rule_order: list[str]) -> None:
+        order = {r: n for n, r in enumerate(rule_order)}
+        self.findings.sort(key=lambda f: _finding_key(f, order))
+        self.waived.sort(key=lambda f: _finding_key(f, order))
+        self.not_checked.sort(key=lambda n: (order.get(n.rule_id, len(order)), n.rule_id))
+
+    def to_dict(self) -> dict[str, Any]:
+        """JSON-ready, in a stable order."""
+        return {
+            "harness": self.harness,
+            "ok": self.ok,
+            "counts": {
+                "errors": len(self.errors),
+                "warnings": len(self.warnings),
+                "waived": len(self.waived),
+                "not_checked": len(self.not_checked),
+            },
+            "findings": [f.to_dict() for f in self.findings],
+            "waived": [f.to_dict() for f in self.waived],
+            "ignored_waivers": [w.to_dict() for w in self.ignored_waivers],
+            "not_checked": [n.to_dict() for n in self.not_checked],
+            "rules": [r.to_dict() for r in self.rules],
+        }
+
+    def to_text(self) -> str:
+        """The report for a person: the findings, the waived findings with their reason, the
+        waivers that had no effect, and every rule that was not checked with the reason."""
+        lines = [
+            f"Design rule check of {self.harness}: {len(self.errors)} error(s), "
+            f"{len(self.warnings)} warning(s), {len(self.waived)} waived, "
+            f"{len(self.not_checked)} not checked. "
+            + ("No open error." if self.ok else "Open errors remain.")
+        ]
+
+        def req(r: str) -> str:
+            return f" [{r}]" if r else ""
+
+        if self.findings:
+            lines += ["", "Findings:"]
+            for f in self.findings:
+                lines.append(
+                    f"  {f.severity.upper():7} {f.rule_id} {f.target}: {f.message}"
+                    f"{req(f.requirement)}"
+                )
+        if self.waived:
+            lines += ["", "Waived (a person accepted these warnings):"]
+            for f in self.waived:
+                lines.append(
+                    f"  {f.severity.upper():7} {f.rule_id} {f.target}: {f.message}"
+                    f"{req(f.requirement)}"
+                )
+                lines.append(f"          waived because: {f.waiver_reason}")
+        if self.ignored_waivers:
+            lines += ["", "Waivers without effect:"]
+            for w in self.ignored_waivers:
+                lines.append(
+                    f"  {w.waiver.rule_id} {w.waiver.target}: {w.why} (reason given: "
+                    f"{w.waiver.reason})"
+                )
+        if self.not_checked:
+            lines += ["", "Not checked (silence here is not a pass):"]
+            for n in self.not_checked:
+                lines.append(f"  {n.rule_id}{req(n.requirement)}: {n.reason}")
+        return "\n".join(lines) + "\n"
+
+
+def apply_waivers(report: DrcReport, waivers: list[Waiver], found: list[Finding]) -> None:
+    """Put `found` into the report. A waiver (rule ID and target) moves a matching WARNING to
+    `waived` with its reason. A waiver on an error has no effect: the error stays open and the
+    waiver is listed with the reason. A waiver that matches nothing is listed too."""
+    by_key: dict[tuple[str, str], list[Waiver]] = {}
+    for w in waivers:
+        by_key.setdefault((w.rule_id, w.target), []).append(w)
+    used: set[int] = set()
+    for f in found:
+        ws = by_key.get((f.rule_id, f.target), [])
+        if not ws:
+            report.findings.append(f)
+            continue
+        for w in ws:
+            used.add(id(w))
+        if f.severity == "warning":
+            reason = "; ".join(w.reason for w in ws)
+            report.waived.append(
+                Finding(f.rule_id, f.severity, f.target, f.message, f.requirement, reason)
+            )
+        else:
+            report.findings.append(f)
+    seen_error: set[int] = set()
+    for f in found:
+        if f.severity != "error":
+            continue
+        for w in by_key.get((f.rule_id, f.target), []):
+            if id(w) not in seen_error:
+                seen_error.add(id(w))
+                report.ignored_waivers.append(
+                    IgnoredWaiver(w, "an error cannot be waived; the finding stays open")
+                )
+    for w in waivers:
+        if id(w) not in used:
+            report.ignored_waivers.append(IgnoredWaiver(w, "the waiver matches no finding"))

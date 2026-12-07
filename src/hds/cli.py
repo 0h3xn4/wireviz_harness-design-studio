@@ -1,0 +1,418 @@
+# SPDX-FileCopyrightText: 2026 0h3xn4
+# SPDX-License-Identifier: GPL-3.0-only
+"""The `hds` command line.
+
+    hds render <file.yml> [-o DIR] [--format svg,png,html,tsv]
+    hds drc <file.yml> [--meta PATH] [--config DIR] [--json]
+    hds plan <file.yml> [--meta PATH] [--config DIR] [-o out.ods]
+    hds export <file.yml> [--meta PATH] [--config DIR] [-o DIR]
+    hds config <dir> [--apply-profile NAME [--reviewed]]
+    hds import-parts <file> --config <dir>
+    hds wires <file.yml> (--import FILE | --export FILE)
+    hds gui [file]
+
+Every diagram, BOM and HTML page comes from `wireviz.parse()`; the rules (`hds.drc`) and the
+harness plan (`hds.ods`) read the harness through `hds.adapter`.
+
+Exit codes: 0 done, 1 findings or an error, 2 wrong use of the command."""
+
+from __future__ import annotations
+
+import argparse
+import importlib
+import io
+import json
+import sys
+from collections.abc import Callable, Sequence
+from contextlib import redirect_stdout
+from pathlib import Path
+from typing import TYPE_CHECKING, Any
+
+import hds
+
+if TYPE_CHECKING:
+    from hds.adapter import HarnessView
+
+OK, FAIL, USAGE = 0, 1, 2
+
+# WireViz output formats that `hds render` passes on, and the file each one writes
+RENDER_FORMATS = {
+    "svg": ".svg",
+    "png": ".png",
+    "html": ".html",
+    "tsv": ".bom.tsv",
+    "gv": ".gv",
+}
+DEFAULT_FORMATS = ("svg", "png", "html", "tsv")
+
+
+class UsageError(Exception):
+    """The command was used the wrong way (exit code 2)."""
+
+
+def _out(text: str) -> None:
+    print(text)
+
+
+def _err(text: str) -> None:
+    print(text, file=sys.stderr)
+
+
+def _version() -> str:
+    from wireviz import __version__ as wv
+
+    return f"hds {hds.__version__} (WireViz {wv})"
+
+
+# ---- helpers ------------------------------------------------------------------------------------
+def _input(path: str) -> Path:
+    p = Path(path)
+    if not p.is_file():
+        raise FileNotFoundError(f"There is no file {p}.")
+    return p
+
+
+def _config_dir(path: str | None) -> Path | None:
+    if path is None:
+        return None
+    p = Path(path)
+    if not p.is_dir():
+        raise FileNotFoundError(f"There is no config folder {p}.")
+    return p
+
+
+def _formats(text: str) -> tuple[str, ...]:
+    out: list[str] = []
+    for f in (x.strip().lower() for x in text.split(",")):
+        if not f:
+            continue
+        if f not in RENDER_FORMATS:
+            raise UsageError(f"Unknown format '{f}'; use {', '.join(RENDER_FORMATS)}.")
+        if f not in out:
+            out.append(f)
+    if not out:
+        raise UsageError("Give at least one format.")
+    return tuple(out)
+
+
+def render_files(yml: Path, out_dir: Path, formats: Sequence[str]) -> list[Path]:
+    """The WireViz outputs of `yml` in `out_dir`, made by `wireviz.parse()` itself. WireViz's
+    own messages go to stderr."""
+    from hds.adapter import HarnessError
+    from wireviz import wireviz
+
+    out_dir.mkdir(parents=True, exist_ok=True)
+    buf = io.StringIO()
+    try:
+        with redirect_stdout(buf):
+            wireviz.parse(
+                yml,
+                output_formats=tuple(formats),
+                output_dir=out_dir,
+                image_paths=[yml.parent],
+            )
+    except Exception as exc:  # WireViz and Graphviz raise plain exceptions
+        raise HarnessError(f"WireViz cannot render {yml.name}: {exc}") from exc
+    finally:
+        if buf.getvalue().strip():
+            _err(buf.getvalue().rstrip())
+    return [p for p in (out_dir / f"{yml.stem}{RENDER_FORMATS[f]}" for f in formats) if p.is_file()]
+
+
+def _view(args: argparse.Namespace) -> HarnessView:
+    from hds.adapter import load_harness
+
+    meta = args.meta
+    if meta is not None and not Path(meta).is_file():
+        raise FileNotFoundError(f"There is no meta file {meta}.")
+    return load_harness(_input(args.file), meta, _config_dir(args.config))
+
+
+# ---- commands -----------------------------------------------------------------------------------
+def cmd_render(args: argparse.Namespace) -> int:
+    yml = _input(args.file)
+    formats = _formats(args.format)
+    out_dir = Path(args.output) if args.output else yml.parent
+    for p in render_files(yml, out_dir, formats):
+        _out(f"wrote {p}")
+    return OK
+
+
+def cmd_drc(args: argparse.Namespace) -> int:
+    from hds.drc import run_drc
+
+    report = run_drc(_view(args))
+    if args.json:
+        _out(json.dumps(report.to_dict(), indent=2, ensure_ascii=False))
+    else:
+        _out(report.to_text())
+    return OK if report.ok else FAIL
+
+
+def _plan(view: HarnessView, out: Path) -> tuple[Path, list[str]]:
+    from hds.ods import verify_plan, write_plan
+
+    out.parent.mkdir(parents=True, exist_ok=True)
+    path = write_plan(view, out)
+    return path, list(verify_plan(path, view))
+
+
+def cmd_plan(args: argparse.Namespace) -> int:
+    view = _view(args)
+    out = Path(args.output) if args.output else Path(args.file).with_suffix(".ods")
+    path, problems = _plan(view, out)
+    _out(f"wrote {path}")
+    for p in problems:
+        _err(f"plan check: {p}")
+    return FAIL if problems else OK
+
+
+def cmd_export(args: argparse.Namespace) -> int:
+    view = _view(args)
+    yml = Path(args.file)
+    out_dir = Path(args.output) if args.output else yml.parent
+    out_dir.mkdir(parents=True, exist_ok=True)
+    failed: list[str] = []
+    written: list[Path] = []
+
+    def step(name: str, fn: Callable[[], list[Path]]) -> None:
+        try:
+            written.extend(fn())
+        except Exception as exc:  # report every step that fails, make the others
+            failed.append(f"{name}: {exc}")
+
+    step("diagram and BOM", lambda: render_files(yml, out_dir, DEFAULT_FORMATS))
+
+    def plan() -> list[Path]:
+        path, problems = _plan(view, out_dir / f"{yml.stem}.ods")
+        failed.extend(f"plan check: {p}" for p in problems)
+        return [path]
+
+    step("harness plan", plan)
+
+    def drc() -> list[Path]:
+        from hds.drc import run_drc
+
+        report = run_drc(view)
+        txt = out_dir / f"{yml.stem}.drc.txt"
+        js = out_dir / f"{yml.stem}.drc.json"
+        txt.write_text(report.to_text().rstrip("\n") + "\n", encoding="utf-8", newline="\n")
+        js.write_text(
+            json.dumps(report.to_dict(), indent=2, ensure_ascii=False) + "\n",
+            encoding="utf-8",
+            newline="\n",
+        )
+        if not report.ok:
+            _out("design rules: findings, see the report (export goes on)")
+        return [txt, js]
+
+    step("design rules", drc)
+    for p in written:
+        _out(f"wrote {p}")
+    for f in failed:
+        _err(f"hds export: {f}")
+    return FAIL if failed else OK
+
+
+def cmd_config(args: argparse.Namespace) -> int:
+    from hds import config
+
+    if args.reviewed and not args.apply_profile:
+        raise UsageError("--reviewed goes with --apply-profile.")
+    if args.apply_profile and args.apply_profile not in config.PROFILES:
+        known = ", ".join(config.PROFILES)
+        raise UsageError(f"Unknown profile '{args.apply_profile}'; known: {known}.")
+    directory = Path(args.dir)
+    written = list(config.init_config(directory))
+    if args.apply_profile:
+        written += config.write_profile(directory, args.apply_profile, args.reviewed)
+        if not args.reviewed:
+            for setting, value in config.profile_kept(directory, args.apply_profile):
+                _out(
+                    f"kept {setting.file}.{setting.key} = {value!r} "
+                    f"(the profile has {setting.value!r}, {setting.source})"
+                )
+    for p in dict.fromkeys(written):
+        _out(f"wrote {p}")
+    if not written:
+        _out(f"{directory}: nothing to write")
+    return OK
+
+
+def _import_parts() -> Callable[[Path, Path], Any]:
+    for name in ("hds.drc.parts", "hds.parts_import"):
+        try:
+            mod = importlib.import_module(name)
+        except ImportError:
+            continue
+        fn = getattr(mod, "import_parts", None)
+        if fn is not None:
+            return fn  # type: ignore[no-any-return]
+    raise ImportError("import_parts is not available (hds.drc.parts).")
+
+
+def _summary(result: Any) -> tuple[str, list[str]]:
+    """The text and the problems of an import result, whatever its exact shape."""
+    problems: list[str] = []
+    for key in ("problems", "errors"):
+        value = getattr(result, key, None)
+        if isinstance(value, (list, tuple)):
+            problems = [str(x) for x in value]
+            break
+    summary = getattr(result, "summary", None)
+    text = summary() if callable(summary) else summary if isinstance(summary, str) else None
+    if text is None and hasattr(result, "added"):
+        counts = ", ".join(
+            f"{len(getattr(result, k, None) or [])} {k}" for k in ("added", "updated", "unchanged")
+        )
+        where = getattr(result, "path", None)
+        text = f"parts: {counts}" + (f"; wrote {where}" if where else "")
+    return str(text if text is not None else result), problems
+
+
+def cmd_import_parts(args: argparse.Namespace) -> int:
+    src = _input(args.file)
+    directory = Path(args.config)
+    if not directory.is_dir():
+        raise FileNotFoundError(f"There is no config folder {directory}.")
+    text, problems = _summary(_import_parts()(src, directory))
+    _out(text)
+    for p in problems:
+        _err(p)
+    return FAIL if problems else OK
+
+
+def cmd_wires(args: argparse.Namespace) -> int:
+    from hds.wires_io import apply_rows, export_wires, read_wires
+    from hds.yaml_writer import HarnessDoc
+
+    yml = _input(args.file)
+    doc = HarnessDoc.load(yml)
+    if args.export:
+        out = export_wires(doc, args.export)
+        _out(f"wrote {out} ({len(doc.wires())} wires)")
+        return OK
+    result = apply_rows(doc, read_wires(_input(args.import_)))
+    if not result.ok:
+        for p in result.problems:
+            _err(p)
+        _err(f"{yml.name} is not changed: fix the rows above and import again.")
+        return FAIL
+    _out(f"{result.added} wires added, {result.updated} changed")
+    if not (result.added or result.updated):
+        _out(f"{yml.name} is not changed: it already holds these values.")
+        return OK
+    for written in doc.save(yml):
+        if written is not None:
+            _out(f"wrote {written}")
+    return OK
+
+
+def cmd_gui(args: argparse.Namespace) -> int:
+    argv: list[str] = []
+    if args.file:
+        argv.append(str(_input(args.file)))
+    try:
+        app = importlib.import_module("hds.gui.app")
+    except ImportError as exc:
+        _err(
+            f'The Workbench needs the Qt binding: pip install -e ".[gui]" (it cannot start: {exc}).'
+        )
+        return USAGE
+    gui_main = getattr(app, "main", None)
+    if not callable(gui_main):
+        _err("The Workbench cannot start: hds.gui.app has no main().")
+        return USAGE
+    return int(gui_main(argv) or 0)  # empty workspace unless a file is given
+
+
+# ---- the parser ---------------------------------------------------------------------------------
+def _harness_args(p: argparse.ArgumentParser) -> None:
+    p.add_argument("file", help="the WireViz .yml file")
+    p.add_argument("--meta", help="the sidecar (default: <file>.meta.yaml next to it)")
+    p.add_argument("--config", help="the config folder (default: none)")
+
+
+def build_parser() -> argparse.ArgumentParser:
+    ap = argparse.ArgumentParser(
+        prog="hds", description="Harness Design Studio on the WireViz core (works offline)."
+    )
+    ap.add_argument("--version", action="version", version=_version())
+    sub = ap.add_subparsers(dest="command", metavar="command")
+
+    p = sub.add_parser("render", help="diagram, BOM and HTML page from wireviz.parse()")
+    p.add_argument("file", help="the WireViz .yml file")
+    p.add_argument("-o", "--output", help="output folder (default: next to the file)")
+    p.add_argument(
+        "--format",
+        default=",".join(DEFAULT_FORMATS),
+        help=f"comma list of {', '.join(RENDER_FORMATS)} (default: %(default)s)",
+    )
+    p.set_defaults(fn=cmd_render)
+
+    p = sub.add_parser("drc", help="check the design rules")
+    _harness_args(p)
+    p.add_argument("--json", action="store_true", help="the report as JSON")
+    p.set_defaults(fn=cmd_drc)
+
+    p = sub.add_parser("plan", help="write the harness plan (.ods) and verify it")
+    _harness_args(p)
+    p.add_argument("-o", "--output", help="the .ods file (default: <file>.ods)")
+    p.set_defaults(fn=cmd_plan)
+
+    p = sub.add_parser("export", help="diagram, BOM, harness plan and rule report in one go")
+    _harness_args(p)
+    p.add_argument("-o", "--output", help="output folder (default: next to the file)")
+    p.set_defaults(fn=cmd_export)
+
+    p = sub.add_parser("config", help="make a config folder (files to fill in)")
+    p.add_argument("dir", help="the config folder")
+    p.add_argument("--apply-profile", metavar="NAME", help="write the files of a profile")
+    p.add_argument(
+        "--reviewed", action="store_true", help="mark filled-in profile files as reviewed"
+    )
+    p.set_defaults(fn=cmd_config)
+
+    p = sub.add_parser("import-parts", help="merge a parts list into config/parts.json")
+    p.add_argument("file", help="CSV, TSV, JSON or XLSX parts list")
+    p.add_argument("--config", required=True, help="the config folder")
+    p.set_defaults(fn=cmd_import_parts)
+
+    p = sub.add_parser("wires", help="import or export the wire list of a harness")
+    p.add_argument("file", help="the WireViz .yml file")
+    g = p.add_mutually_exclusive_group(required=True)
+    g.add_argument("--import", dest="import_", metavar="FILE", help=".csv, .tsv or .xlsx")
+    g.add_argument("--export", metavar="FILE", help=".csv or .tsv")
+    p.set_defaults(fn=cmd_wires)
+
+    p = sub.add_parser("gui", help="open the Workbench (empty unless a file is given)")
+    p.add_argument("file", nargs="?", help="a WireViz .yml file to open")
+    p.set_defaults(fn=cmd_gui)
+    return ap
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    parser = build_parser()
+    try:
+        args = parser.parse_args(list(argv) if argv is not None else None)
+    except SystemExit as exc:  # argparse: --help / --version (0) or wrong use (2)
+        return exc.code if isinstance(exc.code, int) else USAGE
+    fn = getattr(args, "fn", None)
+    if fn is None:
+        parser.print_help(sys.stderr)
+        return USAGE
+    try:
+        return int(fn(args))
+    except UsageError as exc:
+        _err(f"hds {args.command}: {exc}")
+        return USAGE
+    except ImportError as exc:
+        _err(f"hds {args.command}: this command is not available ({exc}).")
+        return FAIL
+    except (OSError, ValueError) as exc:  # HarnessError, DocError, MetaError, ConfigError, ...
+        _err(f"hds {args.command}: {exc}")
+        return FAIL
+
+
+if __name__ == "__main__":
+    sys.exit(main())

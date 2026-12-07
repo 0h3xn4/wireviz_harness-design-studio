@@ -1,0 +1,251 @@
+# Getting started
+
+This page shows the first steps with `hds`. You make a small harness, save it, check the rules, accept a warning with a reason, and export the outputs. Part A uses the Workbench (the GUI). Part B does the same on the command line.
+
+All the data on this page is fictitious (EXAMPLE).
+
+## Before you start
+
+1. Install `hds` with the Workbench: `pip install ".[gui]"`. The steps are in the [README](../README.md#install).
+2. Install Graphviz. Make sure that `dot -V` works.
+3. Make an empty folder for your work, for example `demo`.
+
+## Part A: the Workbench
+
+### Start the Workbench
+
+1. Type `hds-gui` (or `hds gui`).
+2. The window opens with an empty harness. The Harness tab shows the start card: *The harness is empty. Add a connector or open a WireViz .yml file.*
+3. The start card has two buttons: **Add connector** and **Open .yml**.
+
+The window has these parts:
+
+- The toolbar: the file name, **Undo**, **Redo**, **Add connector**, **Add splice**, **Wire**, **Check** and **Export**.
+- Three tabs: **Harness** (the canvas), **Wires** (one row for each wire) and **Preview** (the WireViz diagram).
+- The **Inspector** on the right. It shows the values of the selected item.
+- The menus **File**, **Edit**, **Design** and **Help**. **Help > Getting started** shows a short version of this page.
+
+### Add two connectors
+
+1. Click **Add connector** (Ctrl+K).
+2. In **Name**, keep `J1`. In **Pins**, type `1-3`. In **Type**, type `D-sub`. In **Subtype**, type `female`.
+3. Click **Add**. The dialog stays open for the next connector.
+4. In **Name**, keep `J2`. In **Pins**, type `1-3`. In **Type**, type `D-sub`. In **Subtype**, type `male`.
+5. Click **Add**, then click **Close**.
+
+The field **Pins** accepts a count (`8`), a range (`1-8`, `A1-A8`) or a list (`1, 2, GND`). An empty field means "not given". The Workbench never fills in a value for you.
+
+### Give the pins their signals
+
+1. On the canvas, click the dot of pin 1 of `J1`. The Inspector shows the pin.
+2. In **Signal**, type `TX+`.
+3. Do the same for the other pins: `J1` pin 2 is `TX-`, pin 3 is `GND`. `J2` pin 1 is `RX+`, pin 2 is `RX-`, pin 3 is `GND`.
+
+You can also double-click the space after a pin name on the canvas to set its signal.
+
+### Add the wires
+
+To draw a wire:
+
+1. Click **Wire** (W).
+2. Click pin 1 of `J1`, then click pin 1 of `J2`.
+
+You can also drag from a pin dot to another pin dot without **Wire**.
+
+To paste a wire list:
+
+1. Open the **Wires** tab.
+2. Copy rows from a spreadsheet, with the columns `From`, `To`, `Cable`, `Signal`, `Colour`, `Gauge`, `Length`, `Part` and `Note`.
+3. Click in the table and push Ctrl+V.
+
+```
+From	To	Cable	Colour	Gauge	Length
+J1:1	J2:1	W1	WH	0.25 mm2	0.5
+J1:2	J2:2	W1	BU	0.25 mm2	0.5
+J1:3	J2:3	W1	BK	0.25 mm2	0.5
+```
+
+The paste is all or nothing. If one row has a problem, no row is added. The bad row is red, and its tooltip gives the reason.
+
+### Save the harness
+
+1. Select **File > Save as…**.
+2. Type `demo.yml` in your work folder and save.
+
+The Workbench writes two files:
+
+- `demo.yml`: a pure WireViz file. Standard `wireviz` can read it.
+- `demo.meta.yaml`: the sidecar with the extra data (for example the positions of the blocks). The Workbench writes it only when it holds a value.
+
+The format of the sidecar is in [Sidecar and config format](META_FORMAT.md).
+
+### Check the rules
+
+1. Click **Check** (Ctrl+R). The dialog **Check ECSS rules** opens.
+2. The summary line gives the number of errors, warnings, waived findings and rules that are not checked.
+3. The list has three groups: **Findings**, **Waived** and **Not checked**.
+
+For this harness, the list shows one warning: `pair-untwisted` on `W1:1+W1:2`. The wires carry `TX+` and `TX-`, but they are not twisted together.
+
+Many rules show as **Not checked**. They need values that you did not give yet (for example a current or a config file). This is correct: `hds` does not invent values. Each line gives the reason.
+
+The rules are in [ECSS rules](ECSS_RULES.md).
+
+### Correct or waive a warning
+
+You can correct the design:
+
+1. Select the wires `W1:1` and `W1:2` (Ctrl+click).
+2. In the Inspector, type `TP1` in **Twisted group**.
+3. Click **Check again**.
+
+Or you can accept the warning with a written reason (a waiver):
+
+1. In the check dialog, select the warning.
+2. Click **Waive…**.
+3. Type the reason, for example `Short bench lead. Noise is not a concern (EXAMPLE).`
+4. Click **Waive**.
+
+The warning moves to the group **Waived**, with its reason. The waiver goes into the sidecar. Save the harness again.
+
+You cannot waive an error. The button **Waive…** is available for warnings only. A waiver without a reason is not permitted.
+
+### Give the config folder
+
+The rules need team values: derating factors, ampacity tables, the shield concept, the parts list. These values go into a config folder.
+
+1. Select **Design > Config and parts…**.
+2. Choose a folder, for example `demo/config`.
+3. Click **Write ECSS profile** to write the opt-in values of ECSS-Q-ST-30-11C as placeholders. Or click **Use folder** for a folder that you filled in before.
+4. Click **Import parts…** to merge a parts list (CSV, TSV, JSON or XLSX) into `parts.json`.
+
+A file with `"placeholder": true` is not reviewed yet. The rules do not use it. Review the values, then set `placeholder` to `false`.
+
+### Export
+
+1. Click **Export** (Ctrl+E).
+2. Choose the export folder.
+3. Click **Export**.
+
+The Workbench writes the `.yml` file and the sidecar, the diagram (SVG, PNG, HTML), the BOM (TSV), the harness plan (`.ods`) and the rule report (`.drc.txt`, `.drc.json`) into the folder. If a step fails, the dialog shows it, and the Workbench makes the other files.
+
+The **Preview** tab shows the WireViz diagram. It needs Graphviz.
+
+## Part B: the command line
+
+### Write the harness
+
+Write `demo.yml` with a text editor. It is a normal WireViz file:
+
+```yaml
+metadata:
+  title: Demo lead (EXAMPLE)
+connectors:
+  J1:
+    type: D-sub
+    subtype: female
+    pins: [1, 2, 3]
+    pinlabels: [TX+, TX-, GND]
+  J2:
+    type: D-sub
+    subtype: male
+    pins: [1, 2, 3]
+    pinlabels: [RX+, RX-, GND]
+cables:
+  W1:
+    wirecount: 3
+    colors: [WH, BU, BK]
+    gauge: 0.25 mm2
+    length: 0.5
+connections:
+  - - J1: [1-3]
+    - W1: [1-3]
+    - J2: [1-3]
+```
+
+### Render it
+
+```
+hds render demo.yml
+```
+
+The command writes `demo.svg`, `demo.png`, `demo.html` and `demo.bom.tsv`. WireViz makes each file.
+
+### Check the rules
+
+```
+hds drc demo.yml
+```
+
+The first lines of the report:
+
+```
+Design rule check of demo: 0 error(s), 1 warning(s), 0 waived, 20 not checked. No open error.
+
+Findings:
+  WARNING pair-untwisted W1:1+W1:2: Wires W1:1 (TX+) and W1:2 (TX-) are a pair by their names but are not twisted together (no common twisted_group in the sidecar)
+```
+
+The exit code is `0`, because there is no open error. For a JSON report, add `--json`.
+
+### Waive the warning
+
+Write `demo.meta.yaml` next to `demo.yml`:
+
+```yaml
+# EXAMPLE data only.
+waivers:
+  - rule_id: pair-untwisted
+    target: "W1:1+W1:2"
+    reason: "Short bench lead. Noise is not a concern (EXAMPLE)."
+```
+
+Run the check again:
+
+```
+hds drc demo.yml
+```
+
+The warning is now in the part `Waived`, with its reason.
+
+### Make a config folder
+
+```
+hds config config
+```
+
+The command writes `derating.json`, `emc.json`, `segregation.json` and `parts.json`, each with `{"placeholder": true}`. Fill in the values of your project. The keys are in [Sidecar and config format](META_FORMAT.md#the-config-folder).
+
+To start from the opt-in ECSS profile:
+
+```
+hds config config --apply-profile ecss-q-st-30-11c
+```
+
+To import a parts list:
+
+```
+hds import-parts parts.csv --config config
+```
+
+After a person reviews the profile values:
+
+```
+hds config config --apply-profile ecss-q-st-30-11c --reviewed
+```
+
+### Export
+
+```
+hds export demo.yml --config config -o out
+```
+
+The command writes these files into `out`: `demo.svg`, `demo.png`, `demo.html`, `demo.bom.tsv`, `demo.ods`, `demo.drc.txt` and `demo.drc.json`.
+
+All commands and options are in the [Command line reference](CLI.md).
+
+## Next steps
+
+- Add more data to the sidecar: currents, levels, directions, roles, part IDs. Then more rules can run.
+- Read the rule report. Each item under *Not checked* tells you which value is missing.
+- Open the harness plan (`demo.ods`). Each cell that shows `to fill in` needs a value from you.

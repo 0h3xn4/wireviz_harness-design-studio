@@ -1,95 +1,109 @@
-<p align="center"><img src="HarnessDesignStudio/docs/img/banner.svg" alt="Harness Design Studio: offline spacecraft wiring-harness design" width="100%"></p>
+# Harness Design Studio (`hds`) on WireViz
 
-# Harness Design Studio
+`hds` is a thin, offline layer over [WireViz](https://github.com/wireviz/WireViz). It helps you design and check a wiring harness.
 
-[![latest release](https://img.shields.io/github/v/release/0h3xn4/wireviz_harness-design-studio?label=release&color=4a1fb8)](https://github.com/0h3xn4/wireviz_harness-design-studio/releases/latest)
-[![harness-design-studio CI](https://github.com/0h3xn4/wireviz_harness-design-studio/actions/workflows/harness-ci.yml/badge.svg?branch=master)](https://github.com/0h3xn4/wireviz_harness-design-studio/actions/workflows/harness-ci.yml)
+- WireViz is the core engine. `hds` calls `wireviz.parse()` for each harness, diagram, BOM and HTML page.
+- Your harness stays a pure WireViz `.yml` file. Standard `wireviz` can read and render it.
+- `hds` adds a design rule check (DRC) for ECSS-Q-ST-30-11C, ECSS-E-ST-20-07C and ESCC 3901.
+- `hds` writes a harness plan (`.ods`) with production, BOM, pinout and test sheets.
+- `hds` has a small Qt Workbench (`hds-gui`) and a command line (`hds`).
 
-Harness Design Studio is an offline desktop tool. It helps you design the electrical harnesses of a spacecraft.
-
-- You enter the devices and the interfaces between them (power, data, radio).
-- The tool makes the harnesses: connectors, pins and wires. It gives the reason for each choice.
-- The tool checks the harnesses against 43 design rules.
-- The tool writes a build workbook, wire lists and test tables for each harness.
-
-> **Important.** The tool supplies no engineering values (derating, ampacity, EMC) and no approved parts. Until you supply them, the results say *pending* or *not checked*. Engineers must check each design before it is built. Read the [legal notes](#legal-notes).
-
-![A bench of 23 flight and ground devices joined by links; the legend at the bottom left of the diagram explains the pictures](HarnessDesignStudio/docs/img/flatsat-overview.png)
-
-*The `flatsat` example project.*
+> **Important.** `hds` never invents engineering values. It holds no derating values, no ampacity tables, no strip lengths and no approved parts. When a value is missing, the rule check shows *not checked* and the harness plan shows *to fill in*. Qualified engineers must check each design before it is built.
 
 ## Install
 
 You need one of these computers:
 
-- Ubuntu 24.04 or newer, 64-bit PC.
-- Windows 10 or 11, 64-bit. See [`INSTALL.md`](HarnessDesignStudio/docs/INSTALL.md), way D.
+- Ubuntu 24.04 or later, 64-bit.
+- Windows 10 or 11, 64-bit.
 
-On Ubuntu:
+You also need Python 3.10 or later and Graphviz (the `dot` program). macOS is not supported.
 
-1. Download `harness-design-studio_5.3.0_amd64.deb` and `SHA256SUMS` from the [latest release](https://github.com/0h3xn4/wireviz_harness-design-studio/releases/latest).
-2. Open a terminal in the folder with the two files.
-3. Check the download and install it:
+On Ubuntu, open a terminal in a clone of this repository:
 
 ```
-sha256sum -c SHA256SUMS --ignore-missing
-sudo apt install ./harness-design-studio_5.3.0_amd64.deb
+sudo apt install graphviz python3-venv
+python3 -m venv .venv
+. .venv/bin/activate
+pip install ".[gui]"
 ```
 
-The package installs two programs:
+On Windows:
 
-- `harness-design-studio-gui`: the app.
-- `harness-design-studio`: the command line tool. `harness` is a short name for it.
+1. Install Python 3.10 or later (64-bit).
+2. Install Graphviz (for example `winget install graphviz`). Make sure that its `bin` folder is on the `PATH`.
+3. Open a terminal in a clone of this repository:
 
-Other ways to install, and help if the install fails: [`INSTALL.md`](HarnessDesignStudio/docs/INSTALL.md).
+```
+py -m venv .venv
+.venv\Scripts\activate
+pip install ".[gui]"
+```
+
+Make sure that the install is correct:
+
+```
+dot -V
+hds --version
+```
+
+Without `[gui]`, you get the command line only.
 
 ## Start
 
-**In the app:**
-
-1. Start `harness-design-studio-gui`.
-2. On the first start, the app asks *Who are you working as?* Select your role. You can change it later with the **Role** button.
-3. Select **File > New project from an example…** and select `first-steps`.
-
-**On the command line:**
+Start the Workbench with one of these commands:
 
 ```
-harness-design-studio new wheel-link --template first-steps
-harness-design-studio generate wheel-link
-harness-design-studio export wheel-link
+hds-gui
+hds gui
 ```
 
-- `new` makes a practice project in the folder `wheel-link`.
-- `generate` makes its two harnesses.
-- `export` writes the build workbooks and the lists to `wheel-link/outputs/`.
+The Workbench always starts with an empty harness. To open a file, give its name: `hds gui bench.yml`.
 
-## Learn more
+Command line examples:
+
+```
+hds render bench.yml                      # diagram (SVG, PNG), HTML page and BOM from WireViz
+hds drc bench.yml --config config         # check the design rules
+hds plan bench.yml                        # write the harness plan bench.ods
+hds export bench.yml -o out --config config   # all outputs in one go
+hds config config --apply-profile ecss-q-st-30-11c   # opt-in ECSS profile, to review
+hds wires bench.yml --export wires.csv    # the wire list as CSV
+```
+
+## Where the extra data goes
+
+WireViz does not hold all the data of a flight harness. `hds` keeps the extra data in two optional places. It never writes custom keys into the `.yml` file.
+
+| File | What it holds |
+| --- | --- |
+| `<harness>.meta.yaml` (next to `<harness>.yml`) | Data per connector, pin and wire: mating device, ICD, current, level, direction, role, part IDs, shield ends, twisted groups. Also the waivers (each with a written reason) and the layout of the Workbench. |
+| `config/` folder | Team values that the rules need: `derating.json`, `emc.json`, `segregation.json`, `parts.json`. A file with `"placeholder": true` is not reviewed yet, and the rules do not use it. |
+
+## Documents
 
 | You want to | Read |
 | --- | --- |
-| Learn the tool step by step | [Getting started](HarnessDesignStudio/docs/GETTING_STARTED.md) (about 45 minutes) |
-| Do one task | [User manual](HarnessDesignStudio/docs/user-manual/README.md) (one page for each task) |
-| See an example of each feature | [Examples](HarnessDesignStudio/docs/user-manual/examples.md) |
-| Fix a problem | [Troubleshooting](HarnessDesignStudio/docs/TROUBLESHOOTING.md) · [FAQ](HarnessDesignStudio/docs/FAQ.md) |
-| See what changed | [Changelog](HarnessDesignStudio/CHANGELOG.md) · [Status](HarnessDesignStudio/docs/STATUS.md) |
-| Upgrade an older project | [Upgrade a project](HarnessDesignStudio/docs/user-manual/upgrade-a-project.md) |
+| Make your first harness | [Getting started](docs/GETTING_STARTED.md) |
+| Use the command line | [Command line reference](docs/CLI.md) |
+| Write a sidecar or a config file | [Sidecar and config format](docs/META_FORMAT.md) |
+| Know what each rule checks | [ECSS rules](docs/ECSS_RULES.md) |
 | Find all documents | [Documentation index](docs/INDEX.md) |
-| Work on the tool | [`CONTRIBUTING.md`](CONTRIBUTING.md) · [Developer documents](HarnessDesignStudio/docs/developer/README.md) |
-| Know how this repository relates to WireViz | [WireViz in this repository](docs/WIREVIZ_IN_THIS_REPOSITORY.md) |
+| Know how `hds` relates to WireViz | [WireViz in this repository](docs/WIREVIZ_IN_THIS_REPOSITORY.md) |
+| See what changed | [Changelog](CHANGELOG.md) |
+| Work on the code | [Contributing](CONTRIBUTING.md) |
+
+The older standalone program (HDS 5.3) is no longer on this branch. Its code and history are on the branch `archive/standalone-hds-5.3`.
 
 ## Legal notes
 
-> **Disclaimer.** Provided as is, without warranty of any kind. Check all results before you rely on them. See sections 15 and 16 of the GPL-3.0.
->
-> **Intended use.** Harness Design Studio supports harness design work. Every harness design must be checked by qualified engineers under your own processes before it is built or flown.
->
-> **Status.** Free, non-commercial personal project. No support, no service levels, and no commitment to maintenance or updates. No person other than the owner has reviewed the tool, and it makes no claim of compliance with any standard.
-
-- **Authorship.** Most of the code, tests and documentation were generated by Claude (Anthropic) through Claude Code, under the direction of the owner. The owner set the requirements, selected, directed, reviewed and approved the work. Copyright is claimed only to the extent the applicable law allows; purely AI-generated material may not be protected by copyright in some countries. The GPL-3.0-only licence applies to all parts in which copyright exists. No person other than the owner has reviewed the tool, and it makes no claim of compliance with any standard. Check its results before relying on them. The self-assessment records are in [`HarnessDesignStudio/compliance/`](HarnessDesignStudio/compliance/README.md); they are not a claim of compliance.
-- **Licence.** Harness Design Studio is licensed under the GNU General Public Licence, version 3 only (GPL-3.0-only). The full text is in the file LICENSE. The [`LICENSE`](LICENSE) file at the top of this repository is the GPL-3.0 licence file that came with WireViz; it covers the WireViz files. The same GPL-3.0 text is in [`HarnessDesignStudio/LICENSE`](HarnessDesignStudio/LICENSE). [`HarnessDesignStudio/NOTICE`](HarnessDesignStudio/NOTICE) says who made what and how the two parts relate. Third-party components and their licences: [`HarnessDesignStudio/THIRD_PARTY_NOTICES.txt`](HarnessDesignStudio/THIRD_PARTY_NOTICES.txt).
-- **WireViz.** Harness Design Studio does not copy or import WireViz code.
-- **Names.** Harness Design Studio is a personal project. It is not affiliated with or endorsed by the WireViz project, Anthropic or any other company or project named here. All product names and trademarks belong to their owners and are used only to describe compatibility or facts.
-- **Privacy.** The app collects no personal data and sends nothing over the network. All files stay on your computer. A name is written into a file only when you type it (as the author of a change, a run or a release); the app looks up no user name and no computer name.
+- **Licence.** This repository is licensed under the GNU General Public Licence, version 3 only (GPL-3.0-only). The full text is in [`LICENSE`](LICENSE).
+- **No warranty.** The software is provided as is, without warranty of any kind. See sections 15 and 16 of the GPL-3.0. Check all results before you use them.
+- **Intended use.** `hds` supports harness design work. It makes no claim of compliance with a standard. Qualified engineers must check each design under their own processes.
+- **Status.** This is a free, non-commercial project. There is no support, no service level and no promise of updates.
+- **How it was made.** An AI coding assistant generated most of the `hds` code, tests and documents. The owner of the repository set the requirements and reviewed the work.
+- **WireViz.** `hds` uses WireViz (GPL-3.0) as its engine and does not change it. This project is not affiliated with the WireViz project.
+- **Privacy.** `hds` works offline. It collects no personal data and sends nothing over a network.
 
 ---
 
@@ -98,7 +112,7 @@ harness-design-studio export wheel-link
 
 # Original WireViz README
 
-The text below is the README of [wireviz/WireViz](https://github.com/wireviz/WireViz), taken from `docs/README.md` at commit [`e4fe099`](https://github.com/wireviz/WireViz/commit/e4fe099f8c7b86736aee7b4227cc794b6e8b36f0) (2025-01-16, WireViz 0.4.1). Its text is the upstream text. Its headings are one level lower and its relative links point to the right place in this repository. The known problems of that code, which this repository does not change, are listed under [Known problems](docs/WIREVIZ_IN_THIS_REPOSITORY.md#known-problems-in-the-bundled-upstream-wireviz-code-not-changed-in-this-repository). An untouched copy and the steps to refresh it: [`docs/upstream/README.upstream.md`](docs/upstream/README.upstream.md), [`upstream-sync.md`](HarnessDesignStudio/docs/developer/upstream-sync.md).
+The text below is the README of [wireviz/WireViz](https://github.com/wireviz/WireViz), taken from `docs/README.md` at commit [`e4fe099`](https://github.com/wireviz/WireViz/commit/e4fe099f8c7b86736aee7b4227cc794b6e8b36f0) (2025-01-16, WireViz 0.4.1). Its text is the upstream text. Its headings are one level lower and its relative links point to the right place in this repository. The known problems of that code, which this repository does not change, are listed under [Known problems](docs/WIREVIZ_IN_THIS_REPOSITORY.md#known-problems-in-the-bundled-upstream-wireviz-code-not-changed-in-this-repository). An untouched copy is in [`docs/upstream/README.upstream.md`](docs/upstream/README.upstream.md). The steps to refresh it are in [Refresh the embedded README](docs/WIREVIZ_IN_THIS_REPOSITORY.md#refresh-the-embedded-readme).
 
 <!-- BEGIN UPSTREAM README -->
 

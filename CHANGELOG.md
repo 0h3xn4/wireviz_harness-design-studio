@@ -1,14 +1,21 @@
 # Changelog
 
-This repository has two changelogs, one for each tool, and this page says where to find them.
+This page lists the changes of Harness Design Studio (`hds`). The changes of WireViz itself are in [`docs/CHANGELOG.md`](docs/CHANGELOG.md), the unchanged upstream file.
 
-| Tool | Changelog | Latest version |
-| --- | --- | --- |
-| **Harness Design Studio** (`HarnessDesignStudio/`) | [`HarnessDesignStudio/CHANGELOG.md`](HarnessDesignStudio/CHANGELOG.md) | The newest version is the top section (the heading *Unreleased* above it holds changes made after the last release); every version since 0.1.0 has a section, with its date. The status and the list of published releases are in [`HarnessDesignStudio/docs/STATUS.md`](HarnessDesignStudio/docs/STATUS.md). |
-| **WireViz** (`src/wireviz`, upstream) | [`docs/CHANGELOG.md`](docs/CHANGELOG.md) | `0.4.1`. It is WireViz's own file, unchanged. |
+`hds --version` shows the `hds` version and the WireViz version, for example `hds 6.0.0.dev0 (WireViz 0.4.1)`.
 
-The two version numbers are unrelated. `harness-design-studio --version` prints the version of Harness Design Studio; `wireviz --version` prints WireViz's.
+## 6.0.0.dev0 (not released)
 
-`harness-design-studio --version` prints the version of the tool that you have, for example `harness 1.16.0`. The older 0.1.0 packages list three examples with `harness-design-studio new --list`; version 1.0.0 and later list five.
+A new architecture: `hds` is now a thin, offline layer over WireViz.
 
-Next: [documentation index](docs/INDEX.md).
+- **WireViz is the core engine.** The package `hds` (`src/hds`) calls `wireviz.parse()` for each harness, diagram, BOM and HTML page. It has no second data model and no second renderer. The WireViz code in `src/wireviz` is unchanged; a test compares the hash of each upstream file.
+- **Pure WireViz YAML.** A harness is a normal WireViz `.yml` file. `hds` writes no custom key into it.
+- **Sidecar and config.** The extra data goes into the optional sidecar `<harness>.meta.yaml` (per connector, pin and wire; waivers; layout) and the optional `config/` folder (`derating.json`, `emc.json`, `segregation.json`, `parts.json`). See [`docs/META_FORMAT.md`](docs/META_FORMAT.md).
+- **No invented values.** A rule without its values is listed as *not checked*. The harness plan shows *to fill in*. The ECSS-Q-ST-30-11C values are an opt-in profile that a person must review.
+- **Design rule check.** 24 rules and 3 analyses that are always listed as not checked, with their requirement IDs of ECSS-Q-ST-30-11C, ECSS-E-ST-20-07C and ESCC 3901. Waivers accept warnings only, each with a written reason. See [`docs/ECSS_RULES.md`](docs/ECSS_RULES.md).
+- **Harness plan.** One `.ods` for each harness (Production, BOM, Pinout, Test), with an independent verifier.
+- **Command line.** `hds render`, `drc`, `plan`, `export`, `config`, `import-parts`, `wires` and `gui`. See [`docs/CLI.md`](docs/CLI.md).
+- **Workbench.** A small Qt window (`hds-gui`) that always starts empty: one toolbar, the tabs Harness, Wires and Preview, and an Inspector.
+- **Platforms.** Ubuntu 24.04 or later and Windows 10/11 (64-bit). Python 3.10 or later for `hds`. Licence GPL-3.0-only.
+
+The standalone program of the earlier versions (HDS 5.3 and older, in the folder `HarnessDesignStudio/`) is no longer on this branch. Its code, documents and full change history are on the branch `archive/standalone-hds-5.3`.

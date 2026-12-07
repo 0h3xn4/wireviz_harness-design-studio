@@ -1,0 +1,78 @@
+# SPDX-FileCopyrightText: 2026 0h3xn4
+# SPDX-License-Identifier: GPL-3.0-only
+"""Shared set-up of the GUI tests: Qt runs off screen, every test here has the `gui` marker, and
+no test can block on a question box or a file dialog."""
+
+from __future__ import annotations
+
+import os
+
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+
+from collections.abc import Iterator  # noqa: E402
+from pathlib import Path  # noqa: E402
+
+import pytest  # noqa: E402
+
+pytest.importorskip("PySide6")
+pytest.importorskip("pytestqt")
+
+from PySide6.QtWidgets import QApplication, QMessageBox, QWidget  # noqa: E402
+
+from hds.gui.commands import DocStore  # noqa: E402
+from hds.gui.main_window import MainWindow  # noqa: E402
+
+FIXTURES = Path(__file__).resolve().parents[1] / "fixtures"
+SCREEN = (1440, 900)
+
+
+def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
+    here = Path(__file__).parent
+    for item in items:
+        if here in Path(str(item.fspath)).parents:
+            item.add_marker(pytest.mark.gui)
+
+
+@pytest.fixture(autouse=True)
+def _no_blocking_boxes(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A test that opens a question box by mistake fails instead of waiting for ever."""
+
+    def refuse(*_args: object, **_kwargs: object) -> object:
+        raise AssertionError("a blocking message box was opened")
+
+    monkeypatch.setattr(QMessageBox, "exec", refuse)
+    for name in ("question", "warning", "critical", "information"):
+        monkeypatch.setattr(QMessageBox, name, refuse)
+
+
+@pytest.fixture
+def fixtures_dir() -> Path:
+    return FIXTURES
+
+
+@pytest.fixture
+def bench_yml() -> Path:
+    return FIXTURES / "bench.yml"
+
+
+@pytest.fixture
+def store(qtbot: object) -> DocStore:
+    return DocStore()
+
+
+@pytest.fixture
+def window(qtbot: object) -> Iterator[MainWindow]:
+    """An empty main window at 1440 x 900, shown. Unsaved work is discarded at the end."""
+    win = MainWindow()
+    win.resize(*SCREEN)
+    win.show()
+    QApplication.processEvents()
+    yield win
+    win.ask_unsaved = lambda: "discard"  # type: ignore[method-assign]
+    win.close()
+    win.deleteLater()
+    QApplication.processEvents()
+
+
+def visible_dialogs() -> list[QWidget]:
+    return [w for w in QApplication.topLevelWidgets() if w.isVisible() and w.isWindow()]

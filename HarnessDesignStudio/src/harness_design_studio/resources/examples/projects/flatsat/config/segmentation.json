@@ -1,7 +1,0 @@
-{
-  "name": "segmentation",
-  "placeholder": true,
-  "values": {
-    "mode": "per_zone_pair"
-  }
-}

@@ -1,3 +1,0 @@
-Harness,Wire,Strip A (mm),Strip B (mm),Comment
-W001,W001-001,6,6,EXAMPLE row with an example number: replace it with your own value
-W001,W001-002,6,5,EXAMPLE row: the Harness column can be left out while the wire ID is unique

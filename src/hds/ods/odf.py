@@ -1,0 +1,491 @@
+# SPDX-FileCopyrightText: 2026 0h3xn4
+# SPDX-License-Identifier: GPL-3.0-only
+"""A small writer of OpenDocument spreadsheets (`.ods`, ODF 1.3), standard library only.
+
+The caller fills a frozen model (`Workbook` of `Sheet`s of rows of `Cell`s, styles by value) and
+`write_ods` turns it into bytes. The same model always gives the same bytes:
+
+- the entries `mimetype`, `META-INF/manifest.xml`, `meta.xml`, `styles.xml`, `content.xml` in
+  that order, all stored (not compressed), each dated 1980-01-01 with `create_system` 3 and the
+  mode 0o644; `mimetype` is first, so a reader finds it at a fixed offset;
+- the XML is written here, UTF-8, with a fixed attribute order and no pretty printing;
+- automatic styles are numbered in the order of one walk of the sheets;
+- numbers are written without an exponent; `meta.xml` holds the title and the generator only
+  (no date, no random ID).
+
+`content.xml` turns regular expressions and wildcards off (`CALCULATION_SETTINGS`), so that a
+search text and a formula compare text as typed. Each sheet prints on A4 at a fixed scale with
+its heading rows (`Sheet.repeat_rows`) repeated at the top of every printed page. Ported from the
+writer of HDS 5.3 (`core/outputs/ods.py`) without links, spans, cell formulas and page breaks,
+which the harness plan does not use."""
+
+from __future__ import annotations
+
+import io
+import math
+import re
+import zipfile
+from dataclasses import dataclass
+from decimal import Decimal
+from xml.sax.saxutils import escape
+
+from hds import __version__
+
+MIMETYPE = "application/vnd.oasis.opendocument.spreadsheet"
+ZIP_DATE = (1980, 1, 1, 0, 0, 0)
+CALCULATION_SETTINGS = (
+    '<table:calculation-settings table:use-regular-expressions="false" '
+    'table:use-wildcards="false"/>'
+)
+PAPERS = {"A4": (210, 297), "A3": (297, 420)}  # mm, portrait
+SCALES = (10, 400)  # the fixed scales a reader takes, in percent
+MARGIN_MM = 10
+ALIGNS = ("", "start", "center", "end")
+
+_NS = {
+    "office": 'xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0"',
+    "style": 'xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0"',
+    "text": 'xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0"',
+    "table": 'xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0"',
+    "fo": 'xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0"',
+    "of": 'xmlns:of="urn:oasis:names:tc:opendocument:xmlns:of:1.2"',
+    "meta": 'xmlns:meta="urn:oasis:names:tc:opendocument:xmlns:meta:1.0"',
+    "dc": 'xmlns:dc="http://purl.org/dc/elements/1.1/"',
+}
+_HEAD = '<?xml version="1.0" encoding="UTF-8"?>\n'
+
+
+@dataclass(frozen=True, slots=True)
+class Style:
+    """The look of a cell, by value: equal styles share one automatic style."""
+
+    bold: bool = False
+    italic: bool = False
+    colour: str = ""  # text colour, "#rrggbb"
+    background: str = ""  # "#rrggbb"
+    size_pt: float = 0  # 0: the reader's default size
+    wrap: bool = False
+    align: str = ""
+    border: bool = False
+
+
+PLAIN = Style()
+
+
+@dataclass(frozen=True, slots=True)
+class Cell:
+    """One cell: a text or a number."""
+
+    value: str | int | float = ""
+    style: Style = PLAIN
+
+
+@dataclass(frozen=True, slots=True)
+class Condition:
+    """A conditional format: over `cells` ("B4:B20"), `style` applies where `formula` is true.
+    References in the formula are relative to the first cell of the range."""
+
+    cells: str
+    formula: str
+    style: Style
+
+
+@dataclass(frozen=True, slots=True)
+class Page:
+    """The printed page of a sheet: paper, orientation, a fixed scale in percent and a header."""
+
+    paper: str = "A4"
+    landscape: bool = True
+    scale: int = 100
+    header: str = ""
+
+
+@dataclass(frozen=True, slots=True)
+class Sheet:
+    """One sheet: `rows[0]` is row 1 and each row starts at column A; None is an empty cell.
+    `widths` are column widths in mm from column A. `repeat_rows` (first, last), 0-based, are
+    printed at the top of every page. `print_range` is "A1:N40" or empty for the whole sheet."""
+
+    name: str
+    rows: tuple[tuple[Cell | None, ...], ...] = ()
+    widths: tuple[float, ...] = ()
+    page: Page = Page()
+    print_range: str = ""
+    conditions: tuple[Condition, ...] = ()
+    repeat_rows: tuple[int, int] | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class Workbook:
+    title: str
+    sheets: tuple[Sheet, ...]
+    generator: str = f"Harness Design Studio {__version__}"
+
+
+# ---- text, numbers, names -------------------------------------------------------------------
+
+_ILLEGAL = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\ud800-\udfff￾￿]")
+
+
+def _clean(s: str) -> str:
+    return _ILLEGAL.sub("", s.replace("\r\n", "\n").replace("\r", "\n"))
+
+
+def attr(s: str) -> str:
+    """Escape for an attribute value in double quotes."""
+    s = escape(_clean(s)).replace('"', "&quot;")
+    return s.replace("\t", "&#9;").replace("\n", "&#10;")
+
+
+def _space_run(n: int) -> str:
+    return "" if n == 0 else "<text:s/>" if n == 1 else f'<text:s text:c="{n}"/>'
+
+
+def _spaces(m: re.Match[str]) -> str:
+    n = len(m.group())
+    middle = m.start() > 0 and m.end() < len(m.string)
+    return (" " if middle else "") + _space_run(n - 1 if middle else n)
+
+
+def paragraphs(text: str) -> str:
+    """`text:p` elements of a text, one per line; spaces a reader would collapse as elements."""
+    out = []
+    for line in _clean(text).split("\n"):
+        parts = [re.sub(r"^ +| +$| {2,}", _spaces, escape(p)) for p in line.split("\t")]
+        body = "<text:tab/>".join(parts)
+        out.append(f"<text:p>{body}</text:p>" if body else "<text:p/>")
+    return "".join(out)
+
+
+def number(v: int | float) -> str:
+    """A number as text without an exponent: 12, 12.5, 0.0001."""
+    if isinstance(v, bool) or not isinstance(v, int | float):
+        raise ValueError(f"{v!r} is not a number")
+    if isinstance(v, float) and not math.isfinite(v):
+        raise ValueError(f"{v!r} is not a finite number")
+    s = format(Decimal(repr(v)), "f")
+    if "." in s:
+        s = s.rstrip("0").rstrip(".")
+    return "0" if s == "-0" else s
+
+
+def column(c: int) -> str:
+    """Column letters of a 0-based column index: 0 A, 25 Z, 26 AA."""
+    name = ""
+    c += 1
+    while c:
+        c, r = divmod(c - 1, 26)
+        name = chr(65 + r) + name
+    return name
+
+
+_ADDR = re.compile(r"([A-Z]{1,3})([1-9][0-9]{0,6})")
+
+
+def parse_address(a: str) -> tuple[int, int]:
+    """(row, column), 0-based, of an address such as B34."""
+    m = _ADDR.fullmatch(a)
+    if m is None:
+        raise ValueError(f"{a!r} is not a cell address such as B34")
+    c = 0
+    for ch in m.group(1):
+        c = c * 26 + ord(ch) - 64
+    return int(m.group(2)) - 1, c - 1
+
+
+def parse_range(r: str) -> tuple[tuple[int, int], tuple[int, int]]:
+    first, sep, last = r.partition(":")
+    a, b = parse_address(first), parse_address(last if sep else first)
+    if b[0] < a[0] or b[1] < a[1]:
+        raise ValueError(f"{r!r} is not a range from its top left to its bottom right cell")
+    return a, b
+
+
+def sheet_ref(name: str) -> str:
+    """A sheet name as ODF addresses write it: quoted unless a plain name."""
+    if re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", name):
+        return name
+    return "'" + name.replace("'", "''") + "'"
+
+
+# ---- styles -----------------------------------------------------------------------------------
+
+
+class _Styles:
+    """Automatic style names, numbered in the order the walk of the sheets first asks for them."""
+
+    def __init__(self) -> None:
+        self.cells: dict[tuple[Style, tuple[tuple[str, str, str], ...]], str] = {}
+        self.columns: dict[float, str] = {}
+        self.pages: dict[Page, int] = {}
+        self.conditions: dict[Style, str] = {}
+
+    def page(self, p: Page) -> int:
+        return self.pages.setdefault(p, len(self.pages) + 1)
+
+    def column(self, width: float) -> str:
+        return self.columns.setdefault(width, f"co{len(self.columns) + 1}")
+
+    def condition(self, s: Style) -> str:
+        return self.conditions.setdefault(s, f"Condition{len(self.conditions) + 1}")
+
+    def cell(self, s: Style, maps: tuple[tuple[str, str, str], ...]) -> str:
+        if s == PLAIN and not maps:
+            return ""
+        return self.cells.setdefault((s, maps), f"ce{len(self.cells) + 1}")
+
+
+def _check_style(s: Style) -> None:
+    for c in (s.colour, s.background):
+        if c and not re.fullmatch(r"#[0-9a-f]{6}", c):
+            raise ValueError(f"{c!r} is not a colour written #rrggbb in lower case")
+    if s.align not in ALIGNS:
+        raise ValueError(f"{s.align!r} is not an alignment")
+    if not 0 <= s.size_pt <= 400:
+        raise ValueError(f"{s.size_pt!r} is not a font size from 0 to 400 pt")
+
+
+def _check_page(p: Page) -> None:
+    if p.paper not in PAPERS:
+        raise ValueError(f"{p.paper!r} is not a paper size ({', '.join(PAPERS)})")
+    if isinstance(p.scale, bool) or not isinstance(p.scale, int):
+        raise ValueError(f"the scale {p.scale!r} is not a whole percent")
+    if not SCALES[0] <= p.scale <= SCALES[1]:
+        raise ValueError(f"the scale {p.scale} % is not from {SCALES[0]} to {SCALES[1]} %")
+
+
+def _properties(s: Style) -> str:
+    cell = [f'fo:background-color="{s.background}"'] if s.background else []
+    if s.border:
+        cell.append('fo:border="0.06pt solid #000000"')
+    if s.wrap:
+        cell.append('fo:wrap-option="wrap"')
+    if s.align:
+        cell.append('style:text-align-source="fix"')
+    out = f"<style:table-cell-properties {' '.join(cell)}/>" if cell else ""
+    if s.align:
+        out += f'<style:paragraph-properties fo:text-align="{s.align}"/>'
+    text = [f'fo:color="{s.colour}"'] if s.colour else []
+    if s.size_pt:
+        text.append(f'fo:font-size="{number(s.size_pt)}pt"')
+    if s.italic:
+        text.append('fo:font-style="italic"')
+    if s.bold:
+        text.append(
+            'fo:font-weight="bold" style:font-weight-asian="bold" style:font-weight-complex="bold"'
+        )
+    return out + (f"<style:text-properties {' '.join(text)}/>" if text else "")
+
+
+# ---- the sheets -------------------------------------------------------------------------------
+
+
+def _cell_xml(c: Cell, style: str, where: str) -> str:
+    out = ["<table:table-cell"]
+    if style:
+        out.append(f' table:style-name="{style}"')
+    if isinstance(c.value, str):
+        shown = c.value
+        if shown:
+            out.append(' office:value-type="string"')
+    else:
+        try:
+            shown = number(c.value)
+        except ValueError as exc:
+            raise ValueError(f"{where}: {exc}") from None
+        out.append(f' office:value-type="float" office:value="{shown}"')
+    if not shown:
+        return "".join(out) + "/>"
+    return "".join(out) + ">" + paragraphs(shown) + "</table:table-cell>"
+
+
+def _table_xml(sh: Sheet, styles: _Styles) -> str:
+    name = f"sheet {sh.name!r}"
+    maps: dict[tuple[int, int], tuple[tuple[str, str, str], ...]] = {}
+    for cond in sh.conditions:
+        _check_style(cond.style)
+        try:
+            (r0, c0), (r1, c1) = parse_range(cond.cells)
+        except ValueError as exc:
+            raise ValueError(f"{name}, conditional format: {exc}") from None
+        entry = (
+            cond.formula,
+            styles.condition(cond.style),
+            f"{sheet_ref(sh.name)}.{column(c0)}{r0 + 1}",
+        )
+        for r in range(r0, r1 + 1):
+            for c in range(c0, c1 + 1):
+                maps[r, c] = (*maps.get((r, c), ()), entry)
+    if sh.print_range:
+        try:
+            parse_range(sh.print_range)
+        except ValueError as exc:
+            raise ValueError(f"{name}, print range: {exc}") from None
+    try:
+        _check_page(sh.page)
+    except ValueError as exc:
+        raise ValueError(f"{name}, page: {exc}") from None
+    width = max(
+        [len(sh.widths), *(len(row) for row in sh.rows), *(c + 1 for _, c in maps)], default=0
+    )
+    n = max([len(sh.rows), *(r + 1 for r, _ in maps)], default=0)
+    head = sh.repeat_rows
+    if head is not None and not (0 <= head[0] <= head[1] < n):
+        raise ValueError(f"{name}: the heading rows {head!r} are not rows of the sheet")
+    out = [f'<table:table table:name="{attr(sh.name)}" table:style-name="ta{styles.page(sh.page)}"']
+    if sh.print_range:
+        first, _, last = sh.print_range.partition(":")
+        ref = attr(sheet_ref(sh.name))
+        out.append(f' table:print-ranges="{ref}.{first}:{ref}.{last or first}"')
+    out.append(">")
+    for c in range(width):
+        w = sh.widths[c] if c < len(sh.widths) else 0
+        if w < 0 or not math.isfinite(w):
+            raise ValueError(f"{name}, column {column(c)}: {w!r} is not a width in mm")
+        out.append(
+            f'<table:table-column table:style-name="{styles.column(w)}"/>'
+            if w
+            else "<table:table-column/>"
+        )
+    rows: list[str] = []
+    for r in range(n):
+        row = sh.rows[r] if r < len(sh.rows) else ()
+        length = max([len(row), *(c + 1 for rr, c in maps if rr == r)])
+        items = []
+        for c in range(length):
+            cell = row[c] if c < len(row) else None
+            cell = cell if cell is not None else Cell()
+            _check_style(cell.style)
+            style = styles.cell(cell.style, maps.get((r, c), ()))
+            items.append(_cell_xml(cell, style, f"{name}, cell {column(c)}{r + 1}"))
+        rows.append(f"<table:table-row>{''.join(items) or '<table:table-cell/>'}</table:table-row>")
+    if head is None:
+        out.extend(rows)
+    else:
+        out.extend(rows[: head[0]])
+        out.append(f"<table:table-header-rows>{''.join(rows[head[0] : head[1] + 1])}")
+        out.append("</table:table-header-rows>")
+        out.extend(rows[head[1] + 1 :])
+    return "".join(out) + "</table:table>"
+
+
+# ---- the package ------------------------------------------------------------------------------
+
+
+def _content(book: Workbook, styles: _Styles) -> str:
+    names = [sh.name for sh in book.sheets]
+    if not names:
+        raise ValueError("a workbook needs at least one sheet")
+    for n in names:
+        if not n or n != n.strip() or re.search(r"[\[\]*?:/\\\x00-\x1f']", n):
+            raise ValueError(f"{n!r} is not a sheet name")
+        if names.count(n) > 1:
+            raise ValueError(f"the sheet name {n!r} is used twice")
+    body = "".join(_table_xml(sh, styles) for sh in book.sheets)
+    auto = [
+        f'<style:style style:name="co{i}" style:family="table-column">'
+        f'<style:table-column-properties style:column-width="{number(w)}mm"/></style:style>'
+        for i, w in enumerate(styles.columns, 1)
+    ]
+    auto += [
+        f'<style:style style:name="ta{n}" style:family="table" style:master-page-name="mp{n}">'
+        '<style:table-properties table:display="true"/></style:style>'
+        for n in styles.pages.values()
+    ]
+    for (style, maps), name in styles.cells.items():
+        conds = "".join(
+            f'<style:map style:condition="is-true-formula({attr(f)})" '
+            f'style:apply-style-name="{target}" style:base-cell-address="{attr(base)}"/>'
+            for f, target, base in maps
+        )
+        auto.append(
+            f'<style:style style:name="{name}" style:family="table-cell" '
+            f'style:parent-style-name="Default">{_properties(style)}{conds}</style:style>'
+        )
+    ns = " ".join(_NS[k] for k in ("office", "style", "text", "table", "fo", "of"))
+    return (
+        f'{_HEAD}<office:document-content {ns} office:version="1.3">'
+        f"<office:automatic-styles>{''.join(auto)}</office:automatic-styles>"
+        f"<office:body><office:spreadsheet>{CALCULATION_SETTINGS}{body}"
+        "</office:spreadsheet></office:body></office:document-content>"
+    )
+
+
+def _styles(styles: _Styles) -> str:
+    named = "".join(
+        f'<style:style style:name="{name}" style:family="table-cell" '
+        f'style:parent-style-name="Default">{_properties(s)}</style:style>'
+        for s, name in styles.conditions.items()
+    )
+    layouts, masters = [], []
+    for page, n in styles.pages.items():
+        w, h = PAPERS[page.paper]
+        if page.landscape:
+            w, h = h, w
+        layouts.append(
+            f'<style:page-layout style:name="pm{n}"><style:page-layout-properties '
+            f'fo:page-width="{w}mm" fo:page-height="{h}mm" '
+            f'style:print-orientation="{"landscape" if page.landscape else "portrait"}" '
+            f'fo:margin-top="{MARGIN_MM}mm" fo:margin-bottom="{MARGIN_MM}mm" '
+            f'fo:margin-left="{MARGIN_MM}mm" fo:margin-right="{MARGIN_MM}mm" '
+            f'style:scale-to="{page.scale}%"/>'
+            '<style:header-style><style:header-footer-properties fo:min-height="7.5mm" '
+            'fo:margin-bottom="2.5mm"/></style:header-style></style:page-layout>'
+        )
+        head = (
+            f"<style:header>{paragraphs(page.header)}</style:header>"
+            if page.header
+            else '<style:header style:display="false"/>'
+        )
+        masters.append(
+            f'<style:master-page style:name="mp{n}" style:page-layout-name="pm{n}">{head}'
+            '<style:footer style:display="false"/></style:master-page>'
+        )
+    ns = " ".join(_NS[k] for k in ("office", "style", "text", "table", "fo"))
+    return (
+        f'{_HEAD}<office:document-styles {ns} office:version="1.3"><office:styles>'
+        f'<style:style style:name="Default" style:family="table-cell"/>{named}</office:styles>'
+        f"<office:automatic-styles>{''.join(layouts)}</office:automatic-styles>"
+        f"<office:master-styles>{''.join(masters)}</office:master-styles>"
+        "</office:document-styles>"
+    )
+
+
+def _meta(book: Workbook) -> str:
+    ns = " ".join(_NS[k] for k in ("office", "meta", "dc"))
+    return (
+        f'{_HEAD}<office:document-meta {ns} office:version="1.3"><office:meta>'
+        f"<meta:generator>{escape(_clean(book.generator))}</meta:generator>"
+        f"<dc:title>{escape(_clean(book.title))}</dc:title>"
+        "</office:meta></office:document-meta>"
+    )
+
+
+def _manifest(names: list[str]) -> str:
+    files = "".join(
+        f'<manifest:file-entry manifest:full-path="{n}" manifest:media-type="text/xml"/>'
+        for n in names
+    )
+    return (
+        f"{_HEAD}<manifest:manifest "
+        'xmlns:manifest="urn:oasis:names:tc:opendocument:xmlns:manifest:1.0" '
+        'manifest:version="1.3"><manifest:file-entry manifest:full-path="/" '
+        f'manifest:version="1.3" manifest:media-type="{MIMETYPE}"/>{files}</manifest:manifest>'
+    )
+
+
+def write_ods(book: Workbook) -> bytes:
+    """The `.ods` package of a workbook. Raises `ValueError` for a model the writer refuses."""
+    styles = _Styles()
+    content = _content(book, styles)  # first: the walk of the sheets numbers the styles
+    parts = {"meta.xml": _meta(book), "styles.xml": _styles(styles), "content.xml": content}
+    entries = {"mimetype": MIMETYPE, "META-INF/manifest.xml": _manifest(list(parts)), **parts}
+    out = io.BytesIO()
+    with zipfile.ZipFile(out, "w", zipfile.ZIP_STORED) as z:
+        for name, text in entries.items():
+            info = zipfile.ZipInfo(name, date_time=ZIP_DATE)
+            info.compress_type = zipfile.ZIP_STORED
+            info.create_system = 3  # ZipInfo takes it from the platform (0 on Windows)
+            info.external_attr = 0o644 << 16
+            z.writestr(info, text.encode("utf-8"))
+    return out.getvalue()

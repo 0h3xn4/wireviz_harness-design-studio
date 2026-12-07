@@ -1,0 +1,150 @@
+# SPDX-FileCopyrightText: 2026 0h3xn4
+# SPDX-License-Identifier: GPL-3.0-only
+"""The GitHub workflows: the expected set, no macOS, no signing, no `gh` CLI, pinned actions."""
+
+from __future__ import annotations
+
+import re
+from pathlib import Path
+from typing import Any
+
+import pytest
+import yaml
+
+ROOT = Path(__file__).resolve().parents[1]
+WORKFLOWS = ROOT / ".github" / "workflows"
+EXPECTED = ("ci.yml", "real-platform.yml", "offline-audit.yml", "release.yml")
+ALL = sorted(WORKFLOWS.glob("*.yml")) + sorted(WORKFLOWS.glob("*.yaml"))
+
+
+def _load(path: Path) -> dict[str, Any]:
+    data = yaml.safe_load(path.read_text(encoding="utf-8"))
+    assert isinstance(data, dict), path.name
+    # YAML 1.1 reads the bare key `on` as the boolean True
+    if True in data:
+        data["on"] = data.pop(True)
+    return data
+
+
+def _walk(node: Any) -> list[Any]:
+    out = [node]
+    if isinstance(node, dict):
+        for value in node.values():
+            out += _walk(value)
+    elif isinstance(node, list):
+        for value in node:
+            out += _walk(value)
+    return out
+
+
+def _steps(data: dict[str, Any]) -> list[dict[str, Any]]:
+    return [s for job in data.get("jobs", {}).values() for s in job.get("steps", [])]
+
+
+def _runs(data: dict[str, Any]) -> str:
+    return "\n".join(str(s.get("run", "")) for s in _steps(data))
+
+
+def _runners(data: dict[str, Any]) -> list[str]:
+    out: list[str] = []
+    for job in data.get("jobs", {}).values():
+        runs_on = job.get("runs-on")
+        out += runs_on if isinstance(runs_on, list) else [str(runs_on)]
+        matrix = job.get("strategy", {}).get("matrix", {})
+        out += [str(v) for v in _walk(matrix) if isinstance(v, str)]
+    return out
+
+
+def test_expected_workflows_exist() -> None:
+    for name in EXPECTED:
+        assert (WORKFLOWS / name).is_file(), name
+    assert (WORKFLOWS / "main.yml").is_file()  # the upstream WireViz example build stays
+
+
+def test_no_harness_workflows() -> None:
+    assert not list(WORKFLOWS.glob("harness-*"))
+
+
+@pytest.mark.parametrize("path", ALL, ids=[p.name for p in ALL])
+def test_parses_with_trigger(path: Path) -> None:
+    data = _load(path)
+    assert data.get("on"), path.name
+    assert data.get("jobs"), path.name
+
+
+@pytest.mark.parametrize("path", ALL, ids=[p.name for p in ALL])
+def test_no_macos(path: Path) -> None:
+    assert not [r for r in _runners(_load(path)) if "macos" in r.lower()]
+    assert "macos" not in path.read_text(encoding="utf-8").lower()
+
+
+@pytest.mark.parametrize("path", ALL, ids=[p.name for p in ALL])
+def test_no_gh_cli_no_signing(path: Path) -> None:
+    runs = _runs(_load(path))
+    assert not re.search(r"(^|[\s;&|(`$])gh\s", runs, re.MULTILINE), path.name
+    text = path.read_text(encoding="utf-8").lower()
+    assert "cosign" not in text
+    assert "sigstore" not in text
+
+
+@pytest.mark.parametrize("path", ALL, ids=[p.name for p in ALL])
+def test_actions_pinned(path: Path) -> None:
+    for step in _steps(_load(path)):
+        uses = step.get("uses")
+        if uses is None:
+            continue
+        name, _, ref = str(uses).partition("@")
+        assert name and ref, f"{path.name}: {uses} has no @ pin"
+
+
+@pytest.mark.parametrize("name", EXPECTED)
+def test_permissions_read_by_default(name: str) -> None:
+    data = _load(WORKFLOWS / name)
+    assert data.get("permissions") == {"contents": "read"}
+    assert data.get("concurrency")
+    for job_name, job in data["jobs"].items():
+        perms = job.get("permissions")
+        if name == "release.yml" and job_name == "release":
+            assert perms == {"contents": "write"}
+        else:
+            assert perms in (None, {"contents": "read"}), f"{name}:{job_name}"
+
+
+def test_ci_runs_lint_types_tests_and_upstream_examples() -> None:
+    data = _load(WORKFLOWS / "ci.yml")
+    assert {"push", "pull_request"} <= set(data["on"])
+    runs = _runs(data)
+    assert "ruff check src/hds tests tools" in runs
+    assert "mypy src/hds" in runs
+    assert "pytest -n auto" in runs
+    assert "build_examples.py" in runs
+    runners = _runners(data)
+    assert "ubuntu-24.04" in runners and "windows-2022" in runners
+    assert '"3.14"' in (WORKFLOWS / "ci.yml").read_text(encoding="utf-8")
+
+
+def test_offline_audit_references_both_tools() -> None:
+    data = _load(WORKFLOWS / "offline-audit.yml")
+    runs = _runs(data)
+    assert "tools/offline_audit.py" in runs
+    assert "tools/offline_audit_windows.py" in runs
+    assert {"push", "pull_request", "workflow_dispatch"} <= set(data["on"])
+
+
+def test_real_platform_installs_the_wheel() -> None:
+    data = _load(WORKFLOWS / "real-platform.yml")
+    assert {"workflow_dispatch", "schedule"} <= set(data["on"])
+    runs = _runs(data)
+    assert "pip wheel" in runs
+    assert "pip install -e" not in runs
+    for cmd in ("hds --version", "hds export", "hds drc"):
+        assert cmd in runs
+
+
+def test_release_on_tags_without_signing() -> None:
+    data = _load(WORKFLOWS / "release.yml")
+    assert data["on"]["push"]["tags"] == ["v*"]
+    runs = _runs(data)
+    assert "tools/build_installer.py" in runs
+    assert "tools/gen_sbom.py" in runs
+    assert "SHA256SUMS" in runs

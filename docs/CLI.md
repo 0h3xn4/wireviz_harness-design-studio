@@ -1,0 +1,225 @@
+# Command line reference
+
+This page describes each command and each option of the `hds` command line. The command line works offline.
+
+- To see the help, type `hds --help` or `hds <command> --help`.
+- To see the version, type `hds --version`. It shows the `hds` version and the WireViz version, for example `hds 6.0.0.dev0 (WireViz 0.4.1)`.
+- `python -m hds.cli` is the same as `hds`.
+
+## Contents
+
+- [Exit codes](#exit-codes)
+- [hds render](#hds-render)
+- [hds drc](#hds-drc)
+- [hds plan](#hds-plan)
+- [hds export](#hds-export)
+- [hds config](#hds-config)
+- [hds import-parts](#hds-import-parts)
+- [hds wires](#hds-wires)
+- [hds gui](#hds-gui)
+
+## Exit codes
+
+| Code | Meaning |
+| --- | --- |
+| `0` | The command is done. For `hds drc`: no open error. |
+| `1` | The command found a problem: an open DRC error, a file that is missing or not correct, a WireViz error, a failed step of `export`, a row that `import-parts` or `wires` cannot use. The message is on the standard error stream. |
+| `2` | Wrong use of the command: an unknown command or option, a missing argument, an unknown format or profile, or `--reviewed` without `--apply-profile`. `hds` without a command also gives `2`. |
+
+## Options that many commands share
+
+The commands `drc`, `plan` and `export` read a harness through the sidecar and the config folder. They have these arguments:
+
+| Argument | Meaning |
+| --- | --- |
+| `file` | The WireViz `.yml` file. |
+| `--meta PATH` | The sidecar file. Default: `<file>.meta.yaml` next to the `.yml` file, when it exists. If you give `--meta` and the file does not exist, the command stops with code `1`. |
+| `--config DIR` | The config folder. Default: no config folder. Then each rule that needs a config value is *not checked*. If the folder does not exist, the command stops with code `1`. |
+
+The format of the sidecar and of the config folder is in [Sidecar and config format](META_FORMAT.md).
+
+## hds render
+
+```
+hds render [-o OUTPUT] [--format FORMAT] file
+```
+
+Makes the WireViz outputs of a harness. WireViz (`wireviz.parse()`) makes each file. This command does not read the sidecar or the config folder.
+
+| Option | Meaning |
+| --- | --- |
+| `file` | The WireViz `.yml` file. |
+| `-o`, `--output OUTPUT` | The output folder. Default: the folder of the `.yml` file. The command makes the folder if it does not exist. |
+| `--format FORMAT` | A comma list of formats. Default: `svg,png,html,tsv`. |
+
+Formats and the files they make (`<stem>` is the name of the `.yml` file without its extension):
+
+| Format | File |
+| --- | --- |
+| `svg` | `<stem>.svg` (the diagram) |
+| `png` | `<stem>.png` (the diagram) |
+| `html` | `<stem>.html` (the diagram with the BOM) |
+| `tsv` | `<stem>.bom.tsv` (the bill of materials) |
+| `gv` | `<stem>.gv` (the Graphviz source) |
+
+The command prints `wrote <path>` for each file. The messages of WireViz go to the standard error stream. An unknown format gives code `2`. A WireViz or Graphviz error gives code `1`.
+
+## hds drc
+
+```
+hds drc [--meta META] [--config CONFIG] [--json] file
+```
+
+Checks the design rules of a harness. The rules are in [ECSS rules](ECSS_RULES.md).
+
+| Option | Meaning |
+| --- | --- |
+| `file`, `--meta`, `--config` | See [Options that many commands share](#options-that-many-commands-share). |
+| `--json` | Print the report as JSON. Default: a text report. |
+
+The text report has these parts:
+
+1. A summary line: the number of errors, warnings, waived findings and not-checked items.
+2. `Findings`: each open finding with its severity, rule ID, target, text and requirement ID.
+3. `Waived`: each waived warning with the reason of its waiver.
+4. `Waivers without effect`: each waiver that matches no finding, or that names an error.
+5. `Not checked`: each rule (or part of a rule) that did not run, with the reason. Silence is not a pass.
+
+The JSON report has these keys: `harness`, `ok`, `counts` (`errors`, `warnings`, `waived`, `not_checked`), `findings`, `waived`, `ignored_waivers`, `not_checked` and `rules` (the status `pass`, `fail` or `not_checked` of each rule).
+
+Exit code: `0` when no open error remains. Warnings and not-checked rules do not change the exit code. `1` when an open error remains, or when a file cannot be read.
+
+## hds plan
+
+```
+hds plan [--meta META] [--config CONFIG] [-o OUTPUT] file
+```
+
+Writes the harness plan (`.ods`) and then verifies it with an independent reader.
+
+| Option | Meaning |
+| --- | --- |
+| `file`, `--meta`, `--config` | See [Options that many commands share](#options-that-many-commands-share). |
+| `-o`, `--output OUTPUT` | The `.ods` file. Default: `<file>.ods` next to the `.yml` file. The command makes the folder if it does not exist. |
+
+The plan has four sheets:
+
+| Sheet | Contents |
+| --- | --- |
+| `Production` | One block for each connector, with one row for each wire end: where the wire goes, its part, colour, gauge, length, label and shield end. |
+| `BOM` | The WireViz bill of materials. |
+| `Pinout` | One block for each connector, with one row for each pin and the pin data of the sidecar. |
+| `Test` | One continuity test for each wire. The columns `Result` and `Checked by` stay empty. |
+
+A value that the `.yml` file, the sidecar and the config do not hold shows `to fill in`. The plan does not invent values.
+
+The command prints `wrote <path>`. If the verifier finds a problem, it prints `plan check: <problem>` on the standard error stream and the exit code is `1`. The same input always gives the same bytes.
+
+## hds export
+
+```
+hds export [--meta META] [--config CONFIG] [-o OUTPUT] file
+```
+
+Makes all outputs in one step: the WireViz outputs, the harness plan and the rule report.
+
+| Option | Meaning |
+| --- | --- |
+| `file`, `--meta`, `--config` | See [Options that many commands share](#options-that-many-commands-share). |
+| `-o`, `--output OUTPUT` | The output folder. Default: the folder of the `.yml` file. The command makes the folder if it does not exist. |
+
+Outputs (`<stem>` is the name of the `.yml` file without its extension):
+
+| File | Made by |
+| --- | --- |
+| `<stem>.svg`, `<stem>.png` | WireViz: the diagram |
+| `<stem>.html` | WireViz: the diagram with the BOM |
+| `<stem>.bom.tsv` | WireViz: the bill of materials |
+| `<stem>.ods` | `hds`: the harness plan (see [hds plan](#hds-plan)) |
+| `<stem>.drc.txt` | `hds`: the rule report as text (see [hds drc](#hds-drc)) |
+| `<stem>.drc.json` | `hds`: the rule report as JSON |
+
+The command prints `wrote <path>` for each file. If one step fails, the command makes the other outputs, prints `hds export: <step>: <reason>` and gives code `1`. A plan check problem also gives code `1`.
+
+DRC findings do not stop the export and do not change the exit code. The command then prints `design rules: findings, see the report (export goes on)`. Read `<stem>.drc.txt`.
+
+## hds config
+
+```
+hds config [--apply-profile NAME] [--reviewed] dir
+```
+
+Makes a config folder. The folder holds the values that the rules need.
+
+| Option | Meaning |
+| --- | --- |
+| `dir` | The config folder. The command makes it if it does not exist. |
+| `--apply-profile NAME` | Write the values of a standard profile. The only profile is `ecss-q-st-30-11c`. An unknown name gives code `2`. |
+| `--reviewed` | Use with `--apply-profile` only. It records that a person reviewed the files of the profile. Without `--apply-profile` it gives code `2`. |
+
+What the command does:
+
+1. For each missing file of `derating.json`, `emc.json`, `segregation.json` and `parts.json`, it writes `{"placeholder": true}`. It does not change a file that exists.
+2. With `--apply-profile NAME`, it writes each value of the profile where the key is missing or `null`. It keeps each value that a person set before, also when that value is different from the profile. It prints `kept <file>.<key> = <value> (the profile has <value>, <requirement ID>)` for each such value. It records the source of each new value under `_sources`. It sets `"placeholder": true` in each file that gets a new value.
+3. With `--apply-profile NAME --reviewed`, it writes no value. It sets `"placeholder": false` only in files of the profile that exist and hold values.
+
+The command prints `wrote <path>` for each file, or `<dir>: nothing to write`. The values of the profile are in [ECSS rules](ECSS_RULES.md#the-opt-in-profile).
+
+## hds import-parts
+
+```
+hds import-parts --config CONFIG file
+```
+
+Merges a parts list into `config/parts.json`. The import works offline.
+
+| Option | Meaning |
+| --- | --- |
+| `file` | The parts list: `.csv`, `.tsv`, `.json` or `.xlsx` (also `.xlsm`). An InvenTree part export (CSV or JSON, with a column `IPN`) is also accepted. |
+| `--config CONFIG` | The config folder. This option is necessary. The folder must exist, else the code is `1`. |
+
+Rules of the import:
+
+- The first row holds the headings. The command finds the columns by their headings (for example `Part ID`, `Manufacturer`, `Approval`).
+- A column with the name of a rating (`contact_current_a`, `rated_voltage_v`, `dielectric_withstand_v`, `max_temp_c`, `mating_cycles`, `shield_insulated`, `conductive_finish`) goes into the `ratings` of the part. The cell must be a plain number.
+- The command merges the rows by part ID. A filled cell replaces the stored value. An empty cell keeps the stored value.
+- The command copies the approval status only when a column states it. It never guesses an approval status.
+- Limits: 8 MB for the file, 20000 rows, 200 columns.
+
+The command prints `parts: <n> added, <n> updated, <n> unchanged; wrote <path>`. It prints each row that it cannot use on the standard error stream (for example `row 3: no part ID`) and gives code `1`. It writes the other rows.
+
+## hds wires
+
+```
+hds wires (--import FILE | --export FILE) file
+```
+
+Imports or exports the wire list of a harness. You must give one of `--import` and `--export`, else the code is `2`.
+
+| Option | Meaning |
+| --- | --- |
+| `file` | The WireViz `.yml` file. |
+| `--import FILE` | Read a wire list from `.csv`, `.tsv` (also `.txt`) or `.xlsx` (also `.xlsm`), and apply it to the harness. |
+| `--export FILE` | Write the wire list to `.csv` or `.tsv`. |
+
+The columns are `From`, `To`, `Cable`, `Signal`, `Colour`, `Gauge`, `Length`, `Part` and `Note`. The headings are not case-sensitive. Some other names are also accepted, for example `Color` and `Part ID`.
+
+- `From` and `To` are `connector:pin`, for example `J1:3`. You can name a splice alone, for example `S1`.
+- `Signal` is the WireViz wire label. `Length` is in metres. `Part` and `Note` go into the sidecar (`part_id`, `note`).
+
+Rules of the import:
+
+- The import is all or nothing. If one row has a problem, the command changes nothing. It prints each problem, then `<file> is not changed: fix the rows above and import again.`, and gives code `1`.
+- A row with the same ends as a wire (and the same cable, when the row gives one) changes that wire. Each other row adds a wire.
+- A column that is not in the file keeps its values. An empty cell clears the value.
+- WireViz must accept the result. Then the command writes the `.yml` file and the sidecar, and prints `<n> wires added, <n> changed`.
+
+## hds gui
+
+```
+hds gui [file]
+```
+
+Opens the Workbench. The Workbench starts with an empty harness. If you give `file` (a WireViz `.yml` file), it opens that file. `hds-gui [file]` does the same.
+
+The Workbench needs the Qt binding (`pip install ".[gui]"`). Without it, the command prints a message and gives code `2`. See [Getting started](GETTING_STARTED.md).

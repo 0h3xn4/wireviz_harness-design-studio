@@ -1,0 +1,627 @@
+# SPDX-FileCopyrightText: 2026 0h3xn4
+# SPDX-License-Identifier: GPL-3.0-only
+"""Edit a harness as a pure WireViz document and write it out, deterministically.
+
+`HarnessDoc.data` is the WireViz YAML as a plain dict: nothing else. Every edit changes that
+dict; `check()` runs `wireviz.parse()` on it. Extra engineering data goes to `HarnessDoc.meta`
+(the sidecar, `hds.meta`), which is written only when it holds a value.
+
+The normal form (made on load, kept by every edit):
+- connectors are listed by designator, with `pins` (and `pinlabels` when a pin has a signal);
+  a splice is a connector with `style: simple`;
+- every wire is one connection set `[{A: [pin]}, {CABLE: [wire]}, {B: [pin]}]`;
+- a wire that belongs to no multi-wire cable is a one-wire cable of its own (`W1`, `W2`, ...);
+- connection sets with arrows (mates) are kept as they are."""
+
+from __future__ import annotations
+
+import copy
+import re
+from collections.abc import Iterator, Mapping, Sequence
+from dataclasses import dataclass, replace
+from pathlib import Path
+from typing import Any
+
+import yaml
+
+from hds.adapter import parse_harness, pin_key
+from hds.meta import Meta, WireMeta, dump_meta, load_meta, meta_path_for
+from hds.pins import parse_pins
+from wireviz.DataClasses import MatePin
+from wireviz.wv_colors import _color_hex
+from wireviz.wv_helper import expand, is_arrow
+
+WIRE_META_FIELDS = tuple(WireMeta.CHECKS)
+_GAUGE = re.compile(r"^\s*(\d+(?:\.\d+)?)\s*(mm2|mm²|AWG|awg)?\s*$")
+
+
+class DocError(ValueError):
+    """An edit cannot be made. The message says why, in plain words."""
+
+
+@dataclass(frozen=True)
+class Wire:
+    """One wire of the document (a connection set with a cable)."""
+
+    index: int  # position in `data["connections"]`
+    cable: str
+    wire: int
+    from_connector: str | None
+    from_pin: str | None
+    to_connector: str | None
+    to_pin: str | None
+
+    @property
+    def id(self) -> str:
+        return f"{self.cable}:{self.wire}"
+
+
+def yaml_pin(pin: object) -> int | str:
+    """A pin as WireViz YAML writes it: `1` for "1", text for anything else ("A1", "01")."""
+    s = pin_key(pin)
+    return int(s) if s.isdigit() and str(int(s)) == s else s
+
+
+def check_colour(code: str) -> str:
+    """A WireViz / IEC 60757 colour code (`RD`, `BKWH`); raises `DocError` with the reason."""
+    c = code.strip().upper()
+    if not c or len(c) % 2 or any(c[i : i + 2] not in _color_hex for i in range(0, len(c), 2)):
+        raise DocError(f"'{code}' is not a colour code; use codes such as RD, BK, GNYE.")
+    return c
+
+
+def check_gauge(text: object) -> str:
+    """`0.5`, `0.5 mm2` or `24 AWG` in the form WireViz reads (`number unit`)."""
+    m = _GAUGE.match(str(text))
+    if not m:
+        raise DocError(f"'{text}' is not a gauge; write 0.5 mm2 or 24 AWG.")
+    unit = (m.group(2) or "mm2").replace("²", "2")
+    return f"{m.group(1)} {'AWG' if unit.lower() == 'awg' else 'mm2'}"
+
+
+# ---- YAML output --------------------------------------------------------------------------------
+class _Dumper(yaml.SafeDumper):
+    pass
+
+
+def _list(dumper: yaml.SafeDumper, data: list[Any]) -> yaml.Node:
+    flow = all(not isinstance(x, (list, dict)) for x in data)  # short lists on one line
+    return dumper.represent_sequence("tag:yaml.org,2002:seq", data, flow_style=flow)
+
+
+_Dumper.add_representer(list, _list)
+
+
+def dump_yaml(data: Mapping[str, Any]) -> str:
+    return yaml.dump(dict(data), Dumper=_Dumper, sort_keys=False, allow_unicode=True, width=100)
+
+
+# ---- the document -------------------------------------------------------------------------------
+class HarnessDoc:
+    def __init__(self, data: dict[str, Any] | None = None, meta: Meta | None = None) -> None:
+        self.data: dict[str, Any] = data if data is not None else {}
+        self.data.setdefault("connectors", {})
+        self.data.setdefault("cables", {})
+        self.data.setdefault("connections", [])
+        self.meta = meta or Meta()
+
+    # ---- reading ----------------------------------------------------------------------------
+    @classmethod
+    def load(cls, yaml_path: str | Path, meta_path: str | Path | None = None) -> HarnessDoc:
+        path = Path(yaml_path)
+        raw = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+        if not isinstance(raw, dict):
+            raise DocError("The file holds no WireViz harness.")
+        meta = load_meta(Path(meta_path) if meta_path else meta_path_for(path))
+        return cls(normalise(raw, path.parent), meta)
+
+    @classmethod
+    def from_yaml(cls, text: str) -> HarnessDoc:
+        raw = yaml.safe_load(text) or {}
+        if not isinstance(raw, dict):
+            raise DocError("The text holds no WireViz harness.")
+        return cls(normalise(raw))
+
+    # ---- writing ----------------------------------------------------------------------------
+    def to_yaml(self) -> str:
+        out = {k: v for k, v in self.data.items() if v not in ({}, [])}
+        return dump_yaml(out)
+
+    def to_meta(self) -> str | None:
+        return None if self.meta.is_empty() else dump_meta(self.meta)
+
+    def save(self, yaml_path: str | Path) -> tuple[Path, Path | None]:
+        """Write the `.yml` and, when it holds a value, the `.meta.yaml` (an old sidecar with no
+        values left is removed). WireViz checks it first: a file WireViz refuses is not written."""
+        self.check()
+        path = Path(yaml_path)
+        path.write_text(self.to_yaml(), encoding="utf-8", newline="\n")
+        mp = meta_path_for(path)
+        meta = self.to_meta()
+        if meta is None:
+            if mp.exists():
+                mp.unlink()
+            return path, None
+        mp.write_text(meta, encoding="utf-8", newline="\n")
+        return path, mp
+
+    def check(self) -> None:
+        """Raise `hds.adapter.HarnessError` when WireViz refuses the document."""
+        parse_harness(self.data)
+
+    # ---- look-up ----------------------------------------------------------------------------
+    @property
+    def connectors(self) -> dict[str, dict[str, Any]]:
+        return self.data["connectors"]  # type: ignore[no-any-return]
+
+    @property
+    def cables(self) -> dict[str, dict[str, Any]]:
+        return self.data["cables"]  # type: ignore[no-any-return]
+
+    def pins(self, cid: str) -> list[str]:
+        c = self._connector(cid)
+        if c.get("style") == "simple":
+            return ["1"]
+        if "pins" in c:
+            return [pin_key(p) for p in c["pins"]]
+        return [str(n) for n in range(1, int(c.get("pincount", 0)) + 1)]
+
+    def signals(self, cid: str) -> dict[str, str]:
+        c = self._connector(cid)
+        return {
+            p: str(lab)
+            for p, lab in zip(self.pins(cid), c.get("pinlabels", []), strict=False)
+            if lab
+        }
+
+    def wires(self) -> list[Wire]:
+        out = []
+        for i, entry in enumerate(self.data["connections"]):
+            w = _one_wire(entry, self.cables)
+            if w is not None:
+                out.append(Wire(i, *w))
+        return out
+
+    def wire(self, cable: str, wire: int) -> Wire:
+        for w in self.wires():
+            if (w.cable, w.wire) == (cable, wire):
+                return w
+        raise DocError(f"There is no wire {cable}:{wire}.")
+
+    def wire_fields(self, cable: str, wire: int) -> dict[str, Any]:
+        """The values of one wire: signal, colour, gauge, length and the sidecar fields."""
+        c = self.cables[cable]
+        n = wire - 1
+        colours = c.get("colors", [])
+        labels = c.get("wirelabels", [])
+        out: dict[str, Any] = {
+            "signal": labels[n] if n < len(labels) and labels[n] else None,
+            "colour": colours[n] if n < len(colours) and colours[n] else None,
+            "gauge": c.get("gauge"),
+            "length": c.get("length"),
+        }
+        out.update(self.meta.wire(cable, wire).to_dict())
+        return out
+
+    # ---- connectors -------------------------------------------------------------------------
+    def _connector(self, cid: str) -> dict[str, Any]:
+        try:
+            return self.connectors[cid]
+        except KeyError:
+            raise DocError(f"There is no connector {cid}.") from None
+
+    def next_id(self, prefix: str) -> str:
+        taken = set(self.connectors) | set(self.cables)
+        n = 1
+        while f"{prefix}{n}" in taken:
+            n += 1
+        return f"{prefix}{n}"
+
+    def add_connector(
+        self, cid: str, pins: str, *, type: str | None = None, subtype: str | None = None
+    ) -> list[str]:
+        """A connector with the pins as typed (`12`, `A1-A8`, `1, 2, GND`). Returns the notes of
+        the names that became signals."""
+        cid = cid.strip()
+        self._new_id(cid)
+        rows, notes = parse_pins(pins)
+        entry: dict[str, Any] = {}
+        if type:
+            entry["type"] = type
+        if subtype:
+            entry["subtype"] = subtype
+        entry["pins"] = [yaml_pin(r.id) for r in rows]
+        if any(r.signal for r in rows):
+            entry["pinlabels"] = [r.signal or "" for r in rows]
+        self.connectors[cid] = entry
+        return notes
+
+    def add_splice(self, cid: str | None = None) -> str:
+        cid = (cid or self.next_id("S")).strip()
+        self._new_id(cid)
+        self.connectors[cid] = {"style": "simple", "type": "Splice"}
+        return cid
+
+    def _new_id(self, cid: str) -> None:
+        if not cid:
+            raise DocError("Give the connector a name.")
+        if not re.match(r"^[A-Za-z0-9_+-]+$", cid) or is_arrow(cid) or cid.startswith("__"):
+            raise DocError(f"'{cid}' cannot be a name: use letters, digits, _ + and -.")
+        if cid in self.connectors or cid in self.cables:
+            raise DocError(f"The name {cid} is taken.")
+
+    def set_connector(self, cid: str, **fields: Any) -> None:
+        """Set WireViz fields of a connector (type, subtype, ...); None removes one."""
+        c = self._connector(cid)
+        for k, v in fields.items():
+            if k in ("pins", "pinlabels", "pincount", "style"):
+                raise DocError(f"Change {k} with the pin edits.")
+            if v in (None, ""):
+                c.pop(k, None)
+            else:
+                c[k] = v
+
+    def set_signal(self, cid: str, pin: str, signal: str | None) -> None:
+        c = self._connector(cid)
+        pins = self.pins(cid)
+        if pin not in pins:
+            raise DocError(f"{cid} has no pin {pin}.")
+        labels = list(c.get("pinlabels", [])) + [""] * (len(pins) - len(c.get("pinlabels", [])))
+        labels[pins.index(pin)] = (signal or "").strip()
+        if any(labels):
+            c["pinlabels"] = labels
+        else:
+            c.pop("pinlabels", None)
+
+    def add_pin(self, cid: str, pin: str | None = None) -> str:
+        """One more pin at the end (default: the next free number)."""
+        c = self._connector(cid)
+        if c.get("style") == "simple":
+            raise DocError("A splice has one pin.")
+        pins = self.pins(cid)
+        if pin is None:
+            n = len(pins) + 1
+            while str(n) in pins:
+                n += 1
+            pin = str(n)
+        if pin in pins:
+            raise DocError(f"{cid} already has a pin {pin}.")
+        c.pop("pincount", None)
+        c["pins"] = [yaml_pin(p) for p in pins] + [yaml_pin(pin)]
+        if "pinlabels" in c:
+            c["pinlabels"] = list(c["pinlabels"]) + [""]
+        return pin
+
+    def rename_pin(self, cid: str, old: str, new: str) -> None:
+        c = self._connector(cid)
+        pins = self.pins(cid)
+        new = new.strip()
+        if old not in pins:
+            raise DocError(f"{cid} has no pin {old}.")
+        if not re.match(r"^[A-Za-z0-9_]+$", new):
+            raise DocError(f"'{new}' cannot be a pin name: use letters, digits and _.")
+        if new != old and new in pins:
+            raise DocError(f"{cid} already has a pin {new}.")
+        c.pop("pincount", None)
+        c["pins"] = [yaml_pin(new if p == old else p) for p in pins]
+        for w in self.wires():
+            entry = self.data["connections"][w.index]
+            for item in entry:
+                if cid in item and pin_key(item[cid][0]) == old:
+                    item[cid] = [yaml_pin(new)]
+        pm = self.meta.pins.get(cid)
+        if pm and old in pm:
+            pm[new] = pm.pop(old)
+
+    def rename_connector(self, old: str, new: str) -> None:
+        """Give connector `old` the name `new`, in the connections and in the sidecar too."""
+        self._connector(old)
+        new = new.strip()
+        if new == old:
+            return
+        self._new_id(new)
+        self.data["connectors"] = {
+            (new if k == old else k): v for k, v in self.connectors.items()
+        }
+        for entry in self.data["connections"]:
+            if not isinstance(entry, list):
+                continue
+            for i, item in enumerate(entry):
+                if isinstance(item, dict) and old in item:
+                    entry[i] = {(new if k == old else k): v for k, v in item.items()}
+        m = self.meta
+        for table in (m.connectors, m.pins, m.layout):
+            if old in table:
+                table[new] = table.pop(old)  # type: ignore[assignment]
+        prefix = f"{old}:"
+        m.waivers = [
+            replace(w, target=new + w.target[len(old) :])
+            if w.target == old or w.target.startswith(prefix)
+            else w
+            for w in m.waivers
+        ]
+
+    def remove_connector(self, cid: str) -> None:
+        self._connector(cid)
+        for w in reversed(self.wires()):
+            if cid in (w.from_connector, w.to_connector):
+                self.remove_wire(w.cable, w.wire)
+        del self.connectors[cid]
+        self.meta.connectors.pop(cid, None)
+        self.meta.pins.pop(cid, None)
+        self.meta.layout.pop(cid, None)
+
+    # ---- wires ------------------------------------------------------------------------------
+    def _end(self, end: tuple[str, str] | None, what: str) -> tuple[str, str] | None:
+        if end is None:
+            return None
+        cid, pin = end[0], pin_key(end[1])
+        if cid not in self.connectors:
+            raise DocError(f"{what}: there is no connector {cid}.")
+        if pin not in self.pins(cid):
+            raise DocError(f"{what}: {cid} has no pin {pin}.")
+        return cid, pin
+
+    def add_wire(
+        self,
+        a: tuple[str, str] | None,
+        b: tuple[str, str] | None,
+        *,
+        cable: str | None = None,
+        **fields: Any,
+    ) -> tuple[str, int]:
+        """A wire from pin `a` to pin `b` (a pin may have many wires: fan-out). Without `cable`
+        the wire is a one-wire cable of its own. `fields`: see `set_wire`."""
+        ea, eb = self._end(a, "From"), self._end(b, "To")
+        if ea is None and eb is None:
+            raise DocError("A wire needs at least one end on a pin.")
+        if ea is not None and ea == eb:
+            raise DocError("A wire cannot start and end on the same pin.")
+        if cable is None:
+            cable = self.next_id("W")
+            self.cables[cable] = {"wirecount": 1}
+            wire = 1
+        else:
+            c = self.cables.get(cable)
+            if c is None:
+                self._new_id(cable)
+                c = self.cables[cable] = {"wirecount": 0}
+            used = {w.wire for w in self.wires() if w.cable == cable}
+            count = int(c.get("wirecount", len(c.get("colors", []))))
+            wire = next((n for n in range(1, count + 1) if n not in used), count + 1)
+            if wire > count:
+                c["wirecount"] = wire
+        entry: list[dict[str, list[Any]]] = []
+        if ea:
+            entry.append({ea[0]: [yaml_pin(ea[1])]})
+        entry.append({cable: [wire]})
+        if eb:
+            entry.append({eb[0]: [yaml_pin(eb[1])]})
+        self.data["connections"].append(entry)
+        if fields:
+            self.set_wire(cable, wire, **fields)
+        return cable, wire
+
+    def set_wire(self, cable: str, wire: int, **fields: Any) -> None:
+        """Set values of one wire. `signal` (WireViz wire label), `colour` (code), `gauge` and
+        `length` (metres) are WireViz fields; gauge and length belong to the whole cable. The
+        sidecar fields (`hds.meta.WireMeta`) go to the meta file. None or "" clears a value."""
+        self.wire(cable, wire)
+        c = self.cables[cable]
+        n = wire - 1
+        side: dict[str, Any] = {}
+        for k, v in fields.items():
+            empty = v is None or v == ""
+            if k == "signal":
+                self._slot(c, "wirelabels", n, "" if empty else str(v).strip())
+            elif k == "colour":
+                self._slot(c, "colors", n, "" if empty else check_colour(str(v)))
+            elif k == "gauge":
+                if empty:
+                    c.pop("gauge", None)
+                else:
+                    c["gauge"] = check_gauge(v)
+            elif k == "length":
+                if empty:
+                    c.pop("length", None)
+                    c.pop("length_unit", None)
+                else:
+                    try:
+                        value = float(v)
+                    except (TypeError, ValueError):
+                        raise DocError(f"'{v}' is not a length in metres.") from None
+                    if value < 0:
+                        raise DocError("A length cannot be below 0.")
+                    c["length"] = int(value) if value.is_integer() else value
+                    c["length_unit"] = "m"
+            elif k in WIRE_META_FIELDS:
+                side[k] = None if empty else v
+            else:
+                raise DocError(f"A wire has no field '{k}'.")
+        if side:
+            old = self.meta.wire(cable, wire)
+            rec = WireMeta.read(f"wires.{cable}.{wire}", {**old.to_dict(), **side})
+            rec = replace(rec, **{k: None for k, v in side.items() if v is None})
+            self.meta.wires.setdefault(cable, {})[str(wire)] = rec
+
+    @staticmethod
+    def _slot(c: dict[str, Any], key: str, n: int, value: str) -> None:
+        values = list(c.get(key, []))
+        values += [""] * (n + 1 - len(values))
+        values[n] = value
+        while values and not values[-1]:
+            values.pop()
+        if key == "colors" and values and any(not v for v in values):
+            raise DocError("Give every wire of the cable before this one a colour first.")
+        if values:
+            c[key] = values
+        else:
+            c.pop(key, None)
+
+    def remove_wire(self, cable: str, wire: int) -> None:
+        w = self.wire(cable, wire)
+        del self.data["connections"][w.index]
+        c = self.cables[cable]
+        if int(c.get("wirecount", 0)) <= 1 and not any(x.cable == cable for x in self.wires()):
+            del self.cables[cable]
+            self.meta.wires.pop(cable, None)
+        else:
+            self.meta.wires.get(cable, {}).pop(str(wire), None)
+
+    def wires_at(self, cid: str, pin: str) -> list[Wire]:
+        return [
+            w
+            for w in self.wires()
+            if (w.from_connector, w.from_pin) == (cid, pin)
+            or (w.to_connector, w.to_pin) == (cid, pin)
+        ]
+
+    def copy(self) -> HarnessDoc:
+        return HarnessDoc(copy.deepcopy(self.data), copy.deepcopy(self.meta))
+
+
+# ---- the normal form ----------------------------------------------------------------------------
+def _one_wire(
+    entry: object, cables: Mapping[str, Any]
+) -> tuple[str, int, str | None, str | None, str | None, str | None] | None:
+    """(cable, wire, from connector, from pin, to connector, to pin) of a one-wire set."""
+    if not isinstance(entry, list) or not 1 <= len(entry) <= 3:
+        return None
+    items = [next(iter(x.items())) if isinstance(x, dict) and len(x) == 1 else None for x in entry]
+    if any(i is None for i in items):
+        return None
+    names = [str(k) for k, _ in items]  # type: ignore[misc]
+    pos = [i for i, n in enumerate(names) if n in cables]
+    if len(pos) != 1:
+        return None
+    k = pos[0]
+    via = items[k][1]  # type: ignore[index]
+    if not isinstance(via, list) or len(via) != 1 or not isinstance(via[0], int):
+        return None
+    ends: list[tuple[str | None, str | None]] = []
+    for i in (k - 1, k + 1):
+        if 0 <= i < len(items):
+            name, val = items[i]  # type: ignore[misc]
+            if not isinstance(val, list) or len(val) != 1:
+                return None
+            ends.append((str(name), pin_key(val[0])))
+        else:
+            ends.append((None, None))
+    if len(items) == 3 and k != 1:
+        return None
+    return (names[k], int(via[0]), ends[0][0], ends[0][1], ends[1][0], ends[1][1])
+
+
+def _templates(raw: Mapping[str, Any]) -> dict[str, str]:
+    """Designator -> template, as WireViz resolves them (`T.X1`, `T.`)."""
+    sep = (raw.get("options") or {}).get("template_separator", ".")
+    out: dict[str, str] = {}
+    auto: dict[str, int] = {}
+    for entry in raw.get("connections") or []:
+        for item in entry if isinstance(entry, list) else []:
+            names = (
+                list(item.keys())
+                if isinstance(item, dict)
+                else item
+                if isinstance(item, list)
+                else [item]
+            )
+            for name in names:
+                name = str(name)
+                if is_arrow(name):
+                    continue
+                if sep in name:
+                    template, designator = name.split(sep)
+                    if designator == "":
+                        auto[template] = auto.get(template, 0) + 1
+                        designator = f"__{template}_{auto[template]}"
+                    out.setdefault(designator, template)
+                else:
+                    out.setdefault(name, name)
+    return out
+
+
+def _template_of(name: str, templates: Mapping[str, str]) -> str:
+    """`__F_3` (made by WireViz from `F.`) -> `F`; `X1` of `T.X1` -> `T`; else the name."""
+    if name.startswith("__") and "_" in name[2:]:
+        return name[2:].rsplit("_", 1)[0]
+    return templates.get(name, name)
+
+
+def normalise(raw: dict[str, Any], base_dir: Path | None = None) -> dict[str, Any]:
+    """The same harness in the normal form (see the module). WireViz parses the input first;
+    the result parses to the same connectors, cables and connections. `base_dir` is the folder
+    of the file, for the image paths of WireViz."""
+    harness = parse_harness(raw, base_dir)
+    data = {
+        k: copy.deepcopy(v)
+        for k, v in raw.items()
+        if k not in ("connectors", "cables", "connections")
+    }
+    templates = _templates(raw)
+    src_conn = raw.get("connectors") or {}
+    src_cab = raw.get("cables") or {}
+    connectors: dict[str, Any] = {}
+    for name, c in harness.connectors.items():
+        attrs = copy.deepcopy(src_conn.get(_template_of(name, templates), {}))
+        if c.style != "simple" and "pins" not in attrs:
+            attrs.pop("pincount", None)
+            attrs["pins"] = [yaml_pin(p) for p in c.pins]
+        new = name[2:].replace("_", "") if name.startswith("__") else name  # `__F_1` -> `F1`
+        while new != name and (
+            new in harness.connectors or new in harness.cables or new in connectors
+        ):
+            new += "x"
+        connectors[new] = attrs
+        if new != name:
+            templates[f"@{name}"] = new
+    rename = {k[1:]: v for k, v in templates.items() if k.startswith("@")}
+    cables: dict[str, Any] = {}
+    connections: list[Any] = []
+    for name, c in harness.cables.items():
+        new = name[2:].replace("_", "") if name.startswith("__") else name
+        while new != name and (new in harness.cables or new in connectors or new in cables):
+            new += "x"
+        attrs = copy.deepcopy(src_cab.get(_template_of(name, templates), {}))
+        if "wirecount" not in attrs and "colors" not in attrs and "color_code" not in attrs:
+            attrs["wirecount"] = int(c.wirecount or 0)
+        cables[new] = attrs
+        for conn in c.connections:
+            entry: list[dict[str, list[Any]]] = []
+            if conn.from_name is not None:
+                entry.append(
+                    {rename.get(conn.from_name, conn.from_name): [yaml_pin(conn.from_pin)]}
+                )
+            entry.append({new: [conn.via_port]})
+            if conn.to_name is not None:
+                entry.append({rename.get(conn.to_name, conn.to_name): [yaml_pin(conn.to_pin)]})
+            connections.append(entry)
+    data["connectors"] = connectors
+    data["cables"] = cables
+    for mate in harness.mates:  # pin mates and connector mates, rebuilt from WireViz
+        a, b = rename.get(mate.from_name, mate.from_name), rename.get(mate.to_name, mate.to_name)
+        if isinstance(mate, MatePin):
+            connections.append(
+                [{a: [yaml_pin(mate.from_pin)]}, mate.shape, {b: [yaml_pin(mate.to_pin)]}]
+            )
+        else:
+            pa = harness.connectors[mate.from_name].pins[0]
+            pb = harness.connectors[mate.to_name].pins[0]
+            connections.append([{a: [yaml_pin(pa)]}, mate.shape, {b: [yaml_pin(pb)]}])
+    data["connections"] = connections
+    return data
+
+
+def connection_set(view_connections: Sequence[tuple[Any, ...]]) -> set[tuple[str, ...]]:
+    """The connections of a parsed harness as comparable text tuples (for the round-trip test)."""
+    return {tuple("" if x is None else pin_key(x) for x in t) for t in view_connections}
+
+
+def harness_connections(data: dict[str, Any]) -> Iterator[tuple[Any, ...]]:
+    h = parse_harness(data)
+    for cname, c in h.cables.items():
+        for conn in c.connections:
+            yield (conn.from_name, conn.from_pin, cname, conn.via_port, conn.to_name, conn.to_pin)
+
+
+_ = expand  # WireViz expands "1-4" in connection sets; the normal form writes single pins

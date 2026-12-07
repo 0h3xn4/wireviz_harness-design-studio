@@ -1,0 +1,650 @@
+# SPDX-FileCopyrightText: 2026 0h3xn4
+# SPDX-License-Identifier: GPL-3.0-only
+"""The small windows of the Workbench.
+
+Every dialog is non-modal: it opens with `present()` (show, raise) and never blocks the main
+window. Layouts and word wrap give the size; no dialog has a fixed size, so each one fits the
+screen at 100, 125 and 150 % scale, also with long names."""
+
+from __future__ import annotations
+
+import importlib
+import json
+from collections.abc import Callable
+from pathlib import Path
+from typing import Any
+
+from PySide6.QtCore import Qt, Signal
+from PySide6.QtWidgets import (
+    QDialog,
+    QFileDialog,
+    QFormLayout,
+    QHBoxLayout,
+    QLabel,
+    QLineEdit,
+    QPushButton,
+    QTreeWidget,
+    QTreeWidgetItem,
+    QVBoxLayout,
+    QWidget,
+)
+
+from hds.gui.commands import EDIT_ERRORS, DocStore, conn_id
+from hds.meta import Point, Waiver
+from hds.yaml_writer import HarnessDoc
+
+#: Space between two new blocks on the canvas (scene units).
+BLOCK_STEP = 260.0
+
+GETTING_STARTED = """\
+1. Click "Add connector". Type a name and the pins, for example 1-8, A1-A8 or 1, 2, GND. \
+Click "Add". The dialog stays open for the next connector.
+2. Click "Add splice" to add a splice.
+3. Click "Wire", then drag from one pin to a different pin. You can also drag from a pin \
+without "Wire". Drag again from the same pin to add more wires to it.
+4. On the Wires tab, you can paste a wire list from a spreadsheet. The columns are From, To, \
+Cable, Signal, Colour, Gauge, Length, Part and Note. From and To are connector:pin, for \
+example J1:3.
+5. Select an item to change its values in the panel on the right. An empty field means \
+"not given". The tool does not fill in values for you.
+6. Click "Check" to apply the ECSS rules. A rule that needs a missing value shows as \
+"not checked".
+7. Click "Export" to write the diagram, the BOM, the harness plan (.ods) and the rule report.
+8. "Save" writes a pure WireViz .yml file. Extra data goes to a .meta.yaml file next to it.
+
+The Preview tab needs Graphviz (the "dot" program)."""
+
+
+def place_new(doc: HarnessDoc, cid: str) -> None:
+    """Put a new block to the right of the blocks that have a position."""
+    if cid in doc.meta.layout:
+        return
+    xs = [p.x for k, p in doc.meta.layout.items() if k != cid]
+    doc.meta.layout[cid] = Point(max(xs) + BLOCK_STEP if xs else 0.0, 0.0)
+
+
+def note_label(text: str = "") -> QLabel:
+    """A label that wraps its words and whose text can be selected and copied."""
+    label = QLabel(text)
+    label.setWordWrap(True)
+    label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+    return label
+
+
+def _button_row(*buttons: QPushButton) -> QHBoxLayout:
+    row = QHBoxLayout()
+    row.addStretch(1)
+    for b in buttons:
+        b.setAutoDefault(False)
+        row.addWidget(b)
+    return row
+
+
+class Dialog(QDialog):
+    """Base of every hds dialog: non-modal, movable and resizable. Open it with `present()`."""
+
+    def __init__(self, title: str, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self.setWindowTitle(title)
+        self.setModal(False)
+        self.setWindowModality(Qt.WindowModality.NonModal)
+        self.setSizeGripEnabled(True)
+        self.box = QVBoxLayout(self)
+
+    def present(self) -> None:
+        self.show()
+        self.raise_()
+        self.activateWindow()
+
+    def exec(self) -> int:
+        raise RuntimeError("hds dialogs do not block; call present().")
+
+
+class TextDialog(Dialog):
+    """A short text (Getting started, About)."""
+
+    def __init__(self, title: str, text: str, parent: QWidget | None = None) -> None:
+        super().__init__(title, parent)
+        self.text = note_label(text)
+        # a line of about 70 characters; a width in characters follows the font and the scale
+        self.text.setMinimumWidth(self.text.fontMetrics().averageCharWidth() * 70)
+        self.box.addWidget(self.text)
+        close = QPushButton("Close")
+        close.clicked.connect(self.close)
+        self.box.addLayout(_button_row(close))
+
+
+def about_text() -> str:
+    import hds
+    import wireviz
+
+    return (
+        f"hds {hds.__version__} (Harness Design Studio)\n"
+        f"WireViz {wireviz.__version__}\n\n"
+        "hds edits WireViz harness files. WireViz makes the diagram and the BOM.\n"
+        "Licence: GNU General Public License version 3 (GPL-3.0). "
+        "This program comes with no warranty."
+    )
+
+
+# ---- add a connector ----------------------------------------------------------------------------
+class AddConnectorDialog(Dialog):
+    """Name, pins (`8`, `1-8`, `A1-A8`, `1, 2, GND`), type and subtype. "Add" adds one connector
+    in one undo step; the dialog stays open for the next one."""
+
+    added = Signal(str)
+
+    def __init__(self, store: DocStore, parent: QWidget | None = None) -> None:
+        super().__init__("Add connector", parent)
+        self.store = store
+        form = QFormLayout()
+        form.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.AllNonFixedFieldsGrow)
+        self.name = QLineEdit()
+        self.pins = QLineEdit()
+        self.pins.setPlaceholderText("8, 1-8, A1-A8 or 1, 2, GND")
+        self.type = QLineEdit()
+        self.type.setPlaceholderText("not given")
+        self.subtype = QLineEdit()
+        self.subtype.setPlaceholderText("not given")
+        form.addRow("Name", self.name)
+        form.addRow("Pins", self.pins)
+        form.addRow("Type", self.type)
+        form.addRow("Subtype", self.subtype)
+        self.box.addLayout(form)
+        self.note = note_label()
+        self.box.addWidget(self.note)
+        self.add_button = QPushButton("Add")
+        self.close_button = QPushButton("Close")
+        self.add_button.clicked.connect(self.submit)
+        self.close_button.clicked.connect(self.close)
+        self.box.addLayout(_button_row(self.add_button, self.close_button))
+        for edit in (self.name, self.pins, self.type, self.subtype):
+            edit.returnPressed.connect(self.submit)
+        self.reset()
+
+    def reset(self) -> None:
+        self.name.setText(self.store.doc.next_id("J"))
+        for edit in (self.pins, self.type, self.subtype):
+            edit.clear()
+        self.name.setFocus()
+        self.name.selectAll()
+
+    def present(self) -> None:
+        if not self.isVisible():
+            self.reset()
+            self.note.clear()
+        super().present()
+
+    def submit(self) -> str | None:
+        """Add the connector. Returns its name, or None (the reason is shown in the dialog)."""
+        cid = self.name.text().strip()
+        pins = self.pins.text()
+        ctype = self.type.text().strip() or None
+        subtype = self.subtype.text().strip() or None
+
+        def edit(doc: HarnessDoc) -> list[str]:
+            notes = doc.add_connector(cid, pins, type=ctype, subtype=subtype)
+            place_new(doc, cid)
+            return notes
+
+        try:
+            edit(self.store.doc.copy())
+        except EDIT_ERRORS as exc:
+            self.note.setText(str(exc).strip("'\""))
+            return None
+        notes = self.store.apply(f"Add connector {cid}", edit)
+        if notes is None:
+            return None
+        self.store.select([conn_id(cid)])
+        self.note.setText(" ".join([f"Added {cid}.", *notes]))
+        self.store.message.emit(f"Added connector {cid}.")
+        self.added.emit(cid)
+        self.reset()
+        return cid
+
+
+# ---- the rule check -----------------------------------------------------------------------------
+class WaiveDialog(Dialog):
+    """Asks the written reason for a waiver (required). "Waive" adds it in one undo step."""
+
+    waived = Signal()
+
+    def __init__(
+        self, store: DocStore, rule_id: str, target: str, parent: QWidget | None = None
+    ) -> None:
+        super().__init__("Waive a warning", parent)
+        self.store = store
+        self.rule_id = rule_id
+        self.target = target
+        # A target such as CONNECTOR:PIN is one long word; let the label break it after ":".
+        shown = target.replace(":", ":\u200b")
+        self.box.addWidget(note_label(f"Rule {rule_id} on {shown}. Write why it is acceptable."))
+        self.reason = QLineEdit()
+        self.reason.setPlaceholderText("Reason (required)")
+        self.box.addWidget(self.reason)
+        self.error = note_label()
+        self.box.addWidget(self.error)
+        self.ok_button = QPushButton("Waive")
+        cancel = QPushButton("Cancel")
+        self.ok_button.clicked.connect(self.submit)
+        cancel.clicked.connect(self.close)
+        self.reason.returnPressed.connect(self.submit)
+        self.box.addLayout(_button_row(self.ok_button, cancel))
+
+    def submit(self) -> bool:
+        reason = self.reason.text().strip()
+        if not reason:
+            self.error.setText("Write a reason. A waiver without a reason is not permitted.")
+            return False
+        waiver = Waiver(self.rule_id, self.target, reason)
+
+        def edit(doc: HarnessDoc) -> None:
+            doc.meta.waivers.append(waiver)
+
+        self.store.apply(f"Waive {self.rule_id} on {self.target}", edit)
+        self.waived.emit()
+        self.close()
+        return True
+
+
+def _drc() -> Any:
+    """The rule check (`hds.drc`), imported when it is needed. Raises ImportError."""
+    drc = importlib.import_module("hds.drc")
+    if not callable(getattr(drc, "run_drc", None)):
+        raise ImportError("hds.drc has no run_drc")
+    return drc
+
+
+class CheckDialog(Dialog):
+    """Runs the ECSS rules (`hds.drc.run_drc`) on the document and lists the findings, the
+    waived findings with their reason and the rules that are not checked."""
+
+    def __init__(
+        self,
+        store: DocStore,
+        config_dir: Callable[[], Path | None] = lambda: None,
+        parent: QWidget | None = None,
+    ) -> None:
+        super().__init__("Check ECSS rules", parent)
+        self.store = store
+        self.config_dir = config_dir
+        self.report: Any = None
+        self.summary = note_label()
+        self.box.addWidget(self.summary)
+        self.tree = QTreeWidget()
+        self.tree.setHeaderLabels(["Rule", "Target", "Text"])
+        self.tree.setRootIsDecorated(True)
+        self.tree.setWordWrap(True)
+        self.tree.itemSelectionChanged.connect(self._update_buttons)
+        self.box.addWidget(self.tree, 1)
+        self.run_button = QPushButton("Check again")
+        self.waive_button = QPushButton("Waive…")
+        close = QPushButton("Close")
+        self.run_button.clicked.connect(self.run)
+        self.waive_button.clicked.connect(self.waive_selected)
+        close.clicked.connect(self.close)
+        self.box.addLayout(_button_row(self.run_button, self.waive_button, close))
+        self.waive_dialog: WaiveDialog | None = None
+        self._findings: list[Any] = []
+        store.changed.connect(self._stale)
+        self._update_buttons()
+
+    def present(self) -> None:
+        self.run()
+        super().present()
+
+    def _stale(self) -> None:
+        if self.report is not None:
+            self.summary.setText('The harness changed. Click "Check again".')
+
+    def run(self) -> Any:
+        """Run the rules. Returns the report, or None when the check cannot run."""
+        from hds.adapter import HarnessError, view_of
+        from hds.config import ConfigError, load_config
+
+        self.tree.clear()
+        self._findings = []
+        self.report = None
+        self._update_buttons()
+        try:
+            drc = _drc()
+        except ImportError:
+            self.summary.setText("The rule check is not installed.")
+            return None
+        doc = self.store.doc
+        try:
+            view = view_of(doc.data, doc.meta, load_config(self.config_dir()))
+            report = drc.run_drc(view)
+        except (HarnessError, ConfigError, OSError) as exc:
+            self.summary.setText(f"The check cannot run: {exc}")
+            return None
+        self.report = report
+        self._fill(report)
+        return report
+
+    def _group(self, text: str) -> QTreeWidgetItem:
+        item = QTreeWidgetItem(self.tree, [text])
+        item.setFirstColumnSpanned(True)
+        item.setExpanded(True)
+        return item
+
+    def _fill(self, report: Any) -> None:
+        findings = list(report.findings)
+        waived = list(report.waived)
+        not_checked = list(report.not_checked)
+        errors = sum(1 for f in findings if f.severity == "error")
+        self.summary.setText(
+            f"{errors} errors, {len(findings) - errors} warnings, {len(waived)} waived, "
+            f"{len(not_checked)} rules not checked."
+        )
+        group = self._group(f"Findings ({len(findings)})")
+        for f in findings:
+            item = QTreeWidgetItem(group, [f"{f.severity}: {f.rule_id}", f.target, f.message])
+            item.setToolTip(2, f"{f.message}\n{f.requirement}")
+            item.setData(0, Qt.ItemDataRole.UserRole, len(self._findings))
+            self._findings.append(f)
+        reasons = {(w.rule_id, w.target): w.reason for w in self.store.doc.meta.waivers}
+        group = self._group(f"Waived ({len(waived)})")
+        for f in waived:
+            reason = reasons.get((f.rule_id, f.target), "")
+            QTreeWidgetItem(group, [f.rule_id, f.target, f"Reason: {reason}"])
+        group = self._group(f"Not checked ({len(not_checked)})")
+        for n in not_checked:
+            item = QTreeWidgetItem(group, [n.rule_id, "", n.reason])
+            item.setToolTip(2, f"{n.reason}\n{n.requirement}")
+        self._update_buttons()
+
+    def selected_finding(self) -> Any:
+        items = self.tree.selectedItems()
+        if len(items) != 1:
+            return None
+        index = items[0].data(0, Qt.ItemDataRole.UserRole)
+        return self._findings[index] if isinstance(index, int) else None
+
+    def _update_buttons(self) -> None:
+        f = self.selected_finding()
+        self.waive_button.setEnabled(f is not None and f.severity == "warning")
+
+    def waive_selected(self) -> WaiveDialog | None:
+        f = self.selected_finding()
+        if f is None or f.severity != "warning":
+            return None
+        if self.waive_dialog is not None:
+            self.waive_dialog.close()
+            self.waive_dialog.deleteLater()
+        self.waive_dialog = WaiveDialog(self.store, f.rule_id, f.target, self)
+        self.waive_dialog.waived.connect(self.run)
+        self.waive_dialog.present()
+        return self.waive_dialog
+
+
+# ---- export -------------------------------------------------------------------------------------
+def export_all(
+    store: DocStore, folder: Path, config_dir: Path | None = None
+) -> tuple[list[Path], list[str]]:
+    """What `hds export` writes, for the document of the editor: the `.yml` (and `.meta.yaml`),
+    the WireViz outputs, the harness plan (.ods) and the rule report. Returns the files written
+    and the steps that failed (each failed step is reported; the others are made)."""
+    from hds.adapter import load_harness
+
+    folder.mkdir(parents=True, exist_ok=True)
+    stem = store.path.stem if store.path else "harness"
+    yml = folder / f"{stem}.yml"
+    written: list[Path] = []
+    failed: list[str] = []
+    if store.path is not None and yml.resolve() == store.path.resolve():
+        store.save()
+        written.append(yml)
+    else:
+        path, meta = store.doc.save(yml)
+        written += [p for p in (path, meta) if p is not None]
+
+    def step(name: str, fn: Callable[[], list[Path]]) -> None:
+        try:
+            written.extend(fn())
+        except Exception as exc:  # report every step that fails, make the others
+            failed.append(f"{name}: {exc}")
+
+    def render() -> list[Path]:
+        from hds.cli import DEFAULT_FORMATS, render_files
+
+        return render_files(yml, folder, DEFAULT_FORMATS)
+
+    view: list[Any] = []
+
+    def get_view() -> Any:
+        if not view:
+            view.append(load_harness(yml, None, config_dir))
+        return view[0]
+
+    def plan() -> list[Path]:
+        from hds.ods import verify_plan, write_plan
+
+        out = write_plan(get_view(), folder / f"{stem}.ods")
+        failed.extend(f"plan check: {p}" for p in verify_plan(out, get_view()))
+        return [out]
+
+    def drc() -> list[Path]:
+        report = _drc().run_drc(get_view())
+        txt = folder / f"{stem}.drc.txt"
+        js = folder / f"{stem}.drc.json"
+        txt.write_text(report.to_text().rstrip("\n") + "\n", encoding="utf-8", newline="\n")
+        js.write_text(
+            json.dumps(report.to_dict(), indent=2, ensure_ascii=False) + "\n",
+            encoding="utf-8",
+            newline="\n",
+        )
+        return [txt, js]
+
+    step("diagram and BOM", render)
+    step("harness plan", plan)
+    step("design rules", drc)
+    return written, failed
+
+
+class _FolderRow(QWidget):
+    """A folder field with a "Choose…" button."""
+
+    def __init__(self, title: str, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self.title = title
+        row = QHBoxLayout(self)
+        row.setContentsMargins(0, 0, 0, 0)
+        self.edit = QLineEdit()
+        self.edit.setPlaceholderText("Folder")
+        self.button = QPushButton("Choose…")
+        self.button.setAutoDefault(False)
+        self.button.clicked.connect(self.choose)
+        row.addWidget(self.edit, 1)
+        row.addWidget(self.button)
+
+    def choose(self) -> None:
+        folder = QFileDialog.getExistingDirectory(self, self.title, self.edit.text())
+        if folder:
+            self.edit.setText(folder)
+
+    def folder(self) -> Path | None:
+        text = self.edit.text().strip()
+        return Path(text) if text else None
+
+
+class ExportDialog(Dialog):
+    """Choose a folder and write the WireViz outputs, the plan (.ods) and the rule report."""
+
+    def __init__(
+        self,
+        store: DocStore,
+        config_dir: Callable[[], Path | None] = lambda: None,
+        parent: QWidget | None = None,
+    ) -> None:
+        super().__init__("Export", parent)
+        self.store = store
+        self.config_dir = config_dir
+        self.box.addWidget(
+            note_label(
+                "Writes the .yml file, the diagram (SVG, PNG, HTML), the BOM (TSV), the "
+                "harness plan (.ods) and the rule report into the folder."
+            )
+        )
+        self.folder = _FolderRow("Export folder")
+        self.box.addWidget(self.folder)
+        self.outcome = note_label()
+        self.box.addWidget(self.outcome)
+        self.export_button = QPushButton("Export")
+        close = QPushButton("Close")
+        self.export_button.clicked.connect(self.export)
+        close.clicked.connect(self.close)
+        self.box.addLayout(_button_row(self.export_button, close))
+
+    def present(self) -> None:
+        if not self.folder.edit.text() and self.store.path is not None:
+            self.folder.edit.setText(str(self.store.path.parent))
+        super().present()
+
+    def export(self) -> list[Path]:
+        folder = self.folder.folder()
+        if folder is None:
+            self.outcome.setText("Choose a folder.")
+            return []
+        if self.store.is_empty:
+            self.outcome.setText("The harness is empty. Add a connector first.")
+            return []
+        try:
+            written, failed = export_all(self.store, folder, self.config_dir())
+        except (*EDIT_ERRORS, OSError) as exc:
+            self.outcome.setText(f"Export stopped: {exc}")
+            return []
+        lines = [f"Wrote {len(written)} files to {folder}."]
+        lines += [f"Not done: {f}" for f in failed]
+        self.outcome.setText("\n".join(lines))
+        self.store.message.emit(lines[0] if not failed else "Export: some steps failed.")
+        return written
+
+
+# ---- config and parts ---------------------------------------------------------------------------
+def _import_parts() -> Callable[[Path, Path], Any]:
+    for name in ("hds.drc.parts", "hds.parts_import"):
+        try:
+            mod = importlib.import_module(name)
+        except ImportError:
+            continue
+        fn = getattr(mod, "import_parts", None)
+        if callable(fn):
+            return fn  # type: ignore[no-any-return]
+    raise ImportError("The parts import is not installed.")
+
+
+def import_summary(result: Any) -> str:
+    """One short text for the result of a parts import."""
+    counts = [
+        f"{len(getattr(result, key))} {key}"
+        for key in ("added", "updated", "unchanged")
+        if isinstance(getattr(result, key, None), list)
+    ]
+    text = f"Parts: {', '.join(counts)}." if counts else str(result)
+    problems = getattr(result, "problems", None) or []
+    if problems:
+        text += f" {len(problems)} rows were left out. First: {problems[0]}"
+    return text
+
+
+class ConfigDialog(Dialog):
+    """Choose the config folder, write the opt-in ECSS profile, import a parts list."""
+
+    folder_changed = Signal(object)  # Path | None
+
+    def __init__(self, folder: Path | None = None, parent: QWidget | None = None) -> None:
+        super().__init__("Config and parts", parent)
+        self.box.addWidget(
+            note_label(
+                "The config folder holds the values that the rules need (derating, EMC, "
+                "segregation, parts). The tool does not invent values: a rule without them "
+                "is not checked."
+            )
+        )
+        self.folder = _FolderRow("Config folder")
+        if folder is not None:
+            self.folder.edit.setText(str(folder))
+        self.box.addWidget(self.folder)
+        self.outcome = note_label()
+        self.box.addWidget(self.outcome)
+        self.use_button = QPushButton("Use folder")
+        self.profile_button = QPushButton("Write ECSS profile")
+        self.profile_button.setToolTip(
+            "Writes the ECSS-Q-ST-30-11C files as placeholders. A person must review them."
+        )
+        self.parts_button = QPushButton("Import parts…")
+        close = QPushButton("Close")
+        self.use_button.clicked.connect(self.use_folder)
+        self.profile_button.clicked.connect(self.write_profile)
+        self.parts_button.clicked.connect(self.choose_parts)
+        close.clicked.connect(self.close)
+        self.box.addLayout(
+            _button_row(self.use_button, self.profile_button, self.parts_button, close)
+        )
+
+    def _folder(self, create: bool) -> Path | None:
+        folder = self.folder.folder()
+        if folder is None:
+            self.outcome.setText("Choose a folder.")
+            return None
+        if create:
+            folder.mkdir(parents=True, exist_ok=True)
+        elif not folder.is_dir():
+            self.outcome.setText(f"There is no folder {folder}.")
+            return None
+        return folder
+
+    def use_folder(self) -> Path | None:
+        folder = self._folder(create=False)
+        if folder is not None:
+            self.folder_changed.emit(folder)
+            self.outcome.setText(f"The rules use the config folder {folder}.")
+        return folder
+
+    def write_profile(self) -> list[Path]:
+        from hds import config
+
+        writer = getattr(config, "write_profile", None)
+        profiles = getattr(config, "PROFILES", ())
+        if writer is None or not profiles:
+            self.outcome.setText("The ECSS profile is not installed.")
+            return []
+        try:
+            folder = self._folder(create=True)
+            if folder is None:
+                return []
+            written = list(getattr(config, "init_config", lambda d: [])(folder))
+            written += list(writer(folder, profiles[0], False))
+        except (OSError, ValueError) as exc:
+            self.outcome.setText(f"Cannot write the profile: {exc}")
+            return []
+        self.folder_changed.emit(folder)
+        self.outcome.setText(
+            f"Wrote {len(set(written))} files with placeholder values to {folder}. "
+            "Review the values, then set placeholder to false."
+        )
+        return written
+
+    def choose_parts(self) -> None:
+        source, _ = QFileDialog.getOpenFileName(
+            self,
+            "Import parts",
+            "",
+            "Parts lists (*.csv *.tsv *.json *.xlsx);;All files (*)",
+        )
+        if source:
+            self.import_parts(Path(source))
+
+    def import_parts(self, source: Path) -> Any:
+        folder = self._folder(create=True)
+        if folder is None:
+            return None
+        try:
+            result = _import_parts()(source, folder)
+        except (ImportError, OSError, ValueError) as exc:
+            self.outcome.setText(f"Cannot import the parts: {exc}")
+            return None
+        self.outcome.setText(import_summary(result))
+        self.folder_changed.emit(folder)
+        return result

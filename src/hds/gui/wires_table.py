@@ -1,0 +1,460 @@
+# SPDX-License-Identifier: GPL-3.0-only
+"""The Wires tab: one row per wire, the columns of `hds.wires_io.COLUMNS`.
+
+- Edit a cell to change the wire (one undo step).
+- The last line is empty: type From and To (`J1:3`, a splice by its name) to add a wire.
+- Paste (Ctrl+V) rows from a spreadsheet or a CSV/TSV text: all rows go in as ONE undo step.
+  When a row has a problem, nothing is added: the pasted rows stay below the wires, a bad row is
+  red and its tooltip tells the reason. Correct a cell and the rows are tried again; Delete
+  removes rows that are not added.
+- The selection is the store selection (`wire:W1:1`), the same as on the canvas.
+
+Reading and applying the rows is `hds.wires_io`; this file has no parser of its own."""
+
+from __future__ import annotations
+
+import re
+from dataclasses import replace
+from typing import Any
+
+from PySide6.QtCore import (
+    QAbstractTableModel,
+    QItemSelection,
+    QItemSelectionModel,
+    QModelIndex,
+    QPersistentModelIndex,
+    Qt,
+)
+from PySide6.QtGui import QBrush, QColor, QGuiApplication, QKeyEvent, QKeySequence
+from PySide6.QtWidgets import QAbstractItemView, QHeaderView, QTableView, QVBoxLayout, QWidget
+
+from hds import wires_io
+from hds.gui.commands import DocStore, split_id, wire_id
+from hds.wires_io import COLUMNS, WireRow, WiresError
+from hds.yaml_writer import DocError, HarnessDoc, yaml_pin
+
+_ATTR = {  # column -> WireRow attribute
+    "From": "from_end",
+    "To": "to_end",
+    "Cable": "cable",
+    "Signal": "signal",
+    "Colour": "colour",
+    "Gauge": "gauge",
+    "Length": "length",
+    "Part": "part",
+    "Note": "note",
+}
+_FIELD = {  # column -> `HarnessDoc.set_wire` field
+    "Signal": "signal",
+    "Colour": "colour",
+    "Gauge": "gauge",
+    "Length": "length",
+    "Part": "part_id",
+    "Note": "note",
+}
+_ROW_PROBLEM = re.compile(r"^Row (\d+): (.*)$", re.S)
+_BAD = QColor("#f6c9c9")
+_WAITING = QColor("#fff4d6")
+_HINT = QColor("#8a8a8a")
+_Index = QModelIndex | QPersistentModelIndex
+
+
+def _end(text: str) -> tuple[str, str] | None:
+    t = text.strip()
+    if not t:
+        return None
+    cid, _, pin = t.partition(":")
+    return (cid.strip(), pin.strip() or "1")
+
+
+def _with(row: WireRow, column: str, text: str) -> WireRow:
+    """The row with one cell changed."""
+    change: dict[str, Any] = {_ATTR[column]: text}
+    return replace(row, **change)
+
+
+def _length(text: str) -> str:
+    t = text.strip()
+    return t[:-1].strip() if t.endswith("m") else t
+
+
+class WiresModel(QAbstractTableModel):
+    """Rows: the wires of the document, then the rows that wait (not added), then the new line."""
+
+    def __init__(self, table: WiresTable) -> None:
+        super().__init__(table)
+        self.table = table
+        self.store = table.store
+        self.rows: list[WireRow] = []
+        self.ids: list[tuple[str, int]] = []
+        self.waiting: list[WireRow] = []  # pasted or typed rows that are not added
+        self.problems: dict[int, str] = {}  # waiting row line -> reason
+        self.draft = WireRow(line=0)
+        self.reload()
+
+    # ---- content ------------------------------------------------------------------------------
+    def reload(self) -> None:
+        self.beginResetModel()
+        doc = self.store.doc
+        self.rows = wires_io.doc_to_rows(doc)
+        self.ids = [(w.cable, w.wire) for w in doc.wires()]
+        self.endResetModel()
+
+    def kind(self, row: int) -> str:
+        if row < len(self.rows):
+            return "wire"
+        if row < len(self.rows) + len(self.waiting):
+            return "waiting"
+        return "new"
+
+    def row_of(self, row: int) -> WireRow:
+        k = self.kind(row)
+        if k == "wire":
+            return self.rows[row]
+        if k == "waiting":
+            return self.waiting[row - len(self.rows)]
+        return self.draft
+
+    def problem(self, row: int) -> str | None:
+        if self.kind(row) == "new":
+            return self.problems.get(0)
+        if self.kind(row) == "waiting":
+            return self.problems.get(self.row_of(row).line)
+        return None
+
+    # ---- Qt model -----------------------------------------------------------------------------
+    def rowCount(self, parent: _Index = QModelIndex()) -> int:  # noqa: B008
+        return 0 if parent.isValid() else len(self.rows) + len(self.waiting) + 1
+
+    def columnCount(self, parent: _Index = QModelIndex()) -> int:  # noqa: B008
+        return 0 if parent.isValid() else len(COLUMNS)
+
+    def headerData(
+        self, section: int, orientation: Qt.Orientation, role: int = Qt.ItemDataRole.DisplayRole
+    ) -> Any:
+        if role != Qt.ItemDataRole.DisplayRole:
+            return None
+        if orientation == Qt.Orientation.Horizontal:
+            return COLUMNS[section]
+        k = self.kind(section)
+        return str(section + 1) if k == "wire" else ("!" if k == "waiting" else "+")
+
+    def flags(self, index: _Index) -> Qt.ItemFlag:
+        if not index.isValid():
+            return Qt.ItemFlag.NoItemFlags
+        return Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsSelectable | Qt.ItemFlag.ItemIsEditable
+
+    def data(self, index: _Index, role: int = Qt.ItemDataRole.DisplayRole) -> Any:
+        if not index.isValid():
+            return None
+        row, col = index.row(), COLUMNS[index.column()]
+        text = getattr(self.row_of(row), _ATTR[col]) or ""
+        kind = self.kind(row)
+        problem = self.problem(row)
+        if role == Qt.ItemDataRole.DisplayRole:
+            if kind == "new" and not text and col == "From" and not self._draft_has_text():
+                return "new wire: J1:1"
+            return text
+        if role == Qt.ItemDataRole.EditRole:
+            return text
+        if role == Qt.ItemDataRole.ToolTipRole:
+            return problem
+        if role == Qt.ItemDataRole.BackgroundRole:
+            if problem:
+                return QBrush(_BAD)
+            if kind == "waiting":
+                return QBrush(_WAITING)
+            return None
+        if role == Qt.ItemDataRole.ForegroundRole:
+            if kind == "new" and not text:
+                return QBrush(_HINT)
+            return None
+        return None
+
+    def _draft_has_text(self) -> bool:
+        return any(self.draft.cells())
+
+    def setData(self, index: _Index, value: Any, role: int = Qt.ItemDataRole.EditRole) -> bool:
+        if role != Qt.ItemDataRole.EditRole or not index.isValid():
+            return False
+        row, col = index.row(), COLUMNS[index.column()]
+        text = str(value if value is not None else "").strip()
+        kind = self.kind(row)
+        old = getattr(self.row_of(row), _ATTR[col]) or ""
+        if text == old and kind != "waiting":
+            return False
+        if kind == "wire":
+            self.table.edit_wire(self.ids[row], col, text)
+            return True
+        if kind == "waiting":
+            i = row - len(self.rows)
+            self.waiting[i] = _with(self.waiting[i], col, text)
+            self.table.try_waiting()
+            return True
+        self.draft = _with(self.draft, col, text)
+        self.dataChanged.emit(self.index(row, 0), self.index(row, len(COLUMNS) - 1))
+        if (self.draft.from_end or "").strip() and (self.draft.to_end or "").strip():
+            self.table.add_draft()
+        return True
+
+
+class _View(QTableView):
+    def __init__(self, table: WiresTable) -> None:
+        super().__init__(table)
+        self.table = table
+
+    def keyPressEvent(self, event: QKeyEvent) -> None:
+        if event.matches(QKeySequence.StandardKey.Paste):
+            text = QGuiApplication.clipboard().text()
+            if text:
+                self.table.paste_text(text)
+            event.accept()
+            return
+        if event.matches(QKeySequence.StandardKey.Copy):
+            self.table.copy_selection()
+            event.accept()
+            return
+        if event.key() in (Qt.Key.Key_Delete, Qt.Key.Key_Backspace) and self.table.drop_waiting():
+            event.accept()
+            return
+        super().keyPressEvent(event)
+
+
+class WiresTable(QWidget):
+    def __init__(self, store: DocStore, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self.store = store
+        self._syncing = False
+        self.model = WiresModel(self)
+        self.view = _View(self)
+        self.view.setModel(self.model)
+        self.view.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
+        self.view.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
+        self.view.setEditTriggers(
+            QAbstractItemView.EditTrigger.DoubleClicked
+            | QAbstractItemView.EditTrigger.EditKeyPressed
+            | QAbstractItemView.EditTrigger.AnyKeyPressed
+        )
+        self.view.setAlternatingRowColors(True)
+        self.view.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Interactive)
+        self.view.horizontalHeader().setStretchLastSection(True)
+        self.view.setWordWrap(False)
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.addWidget(self.view)
+        store.changed.connect(self._reload)
+        store.selection_changed.connect(self._show_selection)
+        self._selection_model().selectionChanged.connect(self._table_selection)
+        self._fit_columns()
+
+    def _selection_model(self) -> QItemSelectionModel:
+        sm = self.view.selectionModel()
+        assert sm is not None
+        return sm
+
+    # ---- public -------------------------------------------------------------------------------
+    def paste_text(self, text: str) -> bool:
+        """Add or update the wires of a CSV/TSV text in ONE undo step. When a row has a problem
+        nothing changes, the rows wait in the table (bad rows red) and the result is False."""
+        try:
+            rows = wires_io.parse_wire_text(text)
+        except WiresError as exc:
+            self.store.message.emit(f"Paste: {exc}")
+            return False
+        if not rows:
+            self.store.message.emit("Paste: the text holds no wire.")
+            return False
+        self._set_waiting(list(rows), {})
+        return self.try_waiting()
+
+    def try_waiting(self) -> bool:
+        """Apply the waiting rows (all or nothing)."""
+        rows = list(self.model.waiting)
+        problems = wires_io.apply_rows(self.store.doc.copy(), rows).problems
+        if problems:
+            self._keep(rows, problems)
+            return False
+        n = len(rows)
+        result = self.store.apply(
+            f"Paste {n} wire{'s' if n != 1 else ''}", lambda d: self._apply(d, rows)
+        )
+        if result is None:
+            return False
+        self._set_waiting([], {})
+        self.store.message.emit(f"{result.added} wires added, {result.updated} changed.")
+        return True
+
+    def drop_waiting(self) -> bool:
+        """Delete the selected rows that wait (not added). False when none is selected."""
+        rows = {i.row() for i in self._selection_model().selectedRows()}
+        start = len(self.model.rows)
+        drop = {r - start for r in rows if self.model.kind(r) == "waiting"}
+        if not drop:
+            return False
+        waiting = [r for i, r in enumerate(self.model.waiting) if i not in drop]
+        kept = {r.line for r in waiting}
+        self._set_waiting(waiting, {k: v for k, v in self.model.problems.items() if k in kept})
+        return True
+
+    def copy_selection(self) -> None:
+        rows = sorted({i.row() for i in self._selection_model().selectedRows()})
+        lines = ["\t".join(COLUMNS)]
+        lines += ["\t".join(self.model.row_of(r).cells()) for r in rows]
+        QGuiApplication.clipboard().setText("\n".join(lines) + "\n")
+
+    def edit_wire(self, key: tuple[str, int], column: str, text: str) -> None:
+        """Change one cell of a wire (one undo step)."""
+        cable, wire = key
+        if column in _FIELD:
+            value = _length(text) if column == "Length" else text
+            field = _FIELD[column]
+            self.store.apply(
+                f"Set {column.lower()} of {cable}:{wire}",
+                lambda d: d.set_wire(cable, wire, **{field: value}),
+            )
+            return
+        self.store.apply(
+            f"Change {column.lower()} of {cable}:{wire}",
+            lambda d: self._move_wire(d, cable, wire, column, text),
+        )
+
+    def add_draft(self) -> None:
+        """Add the wire typed on the new line."""
+        draft = self.model.draft
+        problems = wires_io.apply_rows(self.store.doc.copy(), [draft]).problems
+        if problems:
+            self.model.problems[0] = "\n".join(p.removeprefix("Row: ") for p in problems)
+            self.store.message.emit(f"New wire: {self.model.problems[0]}")
+            self._refresh_row(self.model.rowCount() - 1)
+            return
+        result = self.store.apply("Add wire", lambda d: self._apply(d, [draft]))
+        if result is not None:
+            self.model.draft = WireRow(line=0)
+            self.model.problems.pop(0, None)
+            self._set_waiting(self.model.waiting, self.model.problems)
+
+    # ---- edits --------------------------------------------------------------------------------
+    @staticmethod
+    def _apply(doc: HarnessDoc, rows: list[WireRow]) -> wires_io.WireImport:
+        result = wires_io.apply_rows(doc, rows)
+        if result.problems:
+            raise DocError("; ".join(result.problems))
+        return result
+
+    @staticmethod
+    def _move_wire(doc: HarnessDoc, cable: str, wire: int, column: str, text: str) -> None:
+        """New ends (From, To) or a new cable for a wire."""
+        w = doc.wire(cable, wire)
+        a = None if w.from_connector is None else (w.from_connector, str(w.from_pin))
+        b = None if w.to_connector is None else (w.to_connector, str(w.to_pin))
+        if column == "Cable":  # the wire moves: make it again in the other cable
+            new = text or None
+            if new == cable:
+                return
+            fields = {k: v for k, v in doc.wire_fields(cable, wire).items() if v not in (None, "")}
+            if new is not None and new in doc.cables:  # gauge and length belong to that cable
+                fields.pop("gauge", None)
+                fields.pop("length", None)
+            doc.remove_wire(cable, wire)
+            doc.add_wire(a, b, cable=new, **fields)
+            return
+        if column == "From":
+            a = _end(text)
+        else:
+            b = _end(text)
+        for end, what in ((a, "From"), (b, "To")):
+            if end is not None:
+                if end[0] not in doc.connectors:
+                    raise DocError(f"{what}: there is no connector {end[0]}.")
+                if end[1] not in doc.pins(end[0]):
+                    raise DocError(f"{what}: {end[0]} has no pin {end[1]}.")
+        if a is None and b is None:
+            raise DocError("A wire needs at least one end on a pin.")
+        if a == b:
+            raise DocError("A wire cannot start and end on the same pin.")
+        entry: list[dict[str, list[Any]]] = []
+        if a is not None:
+            entry.append({a[0]: [yaml_pin(a[1])]})
+        entry.append({cable: [wire]})
+        if b is not None:
+            entry.append({b[0]: [yaml_pin(b[1])]})
+        doc.data["connections"][w.index] = entry
+
+    def _keep(self, rows: list[WireRow], problems: list[str]) -> None:
+        lines = {r.line for r in rows}
+        mapped: dict[int, list[str]] = {}
+        general: list[str] = []
+        for p in problems:
+            m = _ROW_PROBLEM.match(p)
+            if m and int(m.group(1)) in lines:
+                mapped.setdefault(int(m.group(1)), []).append(m.group(2))
+            else:
+                general.append(p)
+        if general:
+            for line in lines:
+                mapped.setdefault(line, []).extend(general)
+        self._set_waiting(rows, {k: "\n".join(v) for k, v in mapped.items()})
+        bad = len(self.model.problems)
+        self.store.message.emit(
+            f"{bad} row{'s' if bad != 1 else ''} with a problem: no wire was added. "
+            "Correct the red rows or delete them."
+        )
+
+    # ---- view ---------------------------------------------------------------------------------
+    def _set_waiting(self, rows: list[WireRow], problems: dict[int, str]) -> None:
+        self._syncing = True
+        try:
+            self.model.beginResetModel()
+            self.model.waiting = rows
+            self.model.problems = problems
+            self.model.endResetModel()
+        finally:
+            self._syncing = False
+        self._show_selection(self.store.selection)
+
+    def _refresh_row(self, row: int) -> None:
+        self.model.dataChanged.emit(
+            self.model.index(row, 0), self.model.index(row, len(COLUMNS) - 1)
+        )
+        self.model.headerDataChanged.emit(Qt.Orientation.Vertical, row, row)
+
+    def _fit_columns(self) -> None:
+        self.view.resizeColumnsToContents()
+        header = self.view.horizontalHeader()
+        for col in range(len(COLUMNS)):
+            header.resizeSection(col, max(70, min(220, header.sectionSize(col))))
+
+    def _reload(self) -> None:
+        self._syncing = True
+        try:
+            self.model.reload()
+        finally:
+            self._syncing = False
+        self._show_selection(self.store.selection)
+
+    def _table_selection(self) -> None:
+        if self._syncing:
+            return
+        rows = sorted({i.row() for i in self._selection_model().selectedRows()})
+        ids = [wire_id(*self.model.ids[r]) for r in rows if self.model.kind(r) == "wire"]
+        others = [s for s in self.store.selection if not s.startswith("wire:")]
+        if ids or any(self.model.kind(r) != "wire" for r in rows):
+            others = []  # a click in the table chooses wires only
+        self.store.select(others + ids)
+
+    def _show_selection(self, ids: list[str]) -> None:
+        wanted = {tuple(split_id(i)[1:]) for i in ids if i.startswith("wire:")}
+        selection = QItemSelection()
+        last = len(COLUMNS) - 1
+        for r, (cable, wire) in enumerate(self.model.ids):
+            if (cable, str(wire)) in wanted:
+                selection.select(self.model.index(r, 0), self.model.index(r, last))
+        self._syncing = True
+        try:
+            self._selection_model().select(
+                selection,
+                QItemSelectionModel.SelectionFlag.ClearAndSelect
+                | QItemSelectionModel.SelectionFlag.Rows,
+            )
+        finally:
+            self._syncing = False

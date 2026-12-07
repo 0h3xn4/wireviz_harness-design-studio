@@ -1,0 +1,97 @@
+# SPDX-FileCopyrightText: 2026 0h3xn4
+# SPDX-License-Identifier: GPL-3.0-only
+"""Design rule check (DRC) of one harness: `run_drc(view)` runs every rule on the `HarnessView`
+(the WireViz harness, its sidecar and the config folder) and applies the waivers of the sidecar.
+
+Rule IDs are those of the archived standalone tool (HDS 5.3). Each finding names the requirement
+it serves (ECSS-Q-ST-30-11C, ECSS-E-ST-20-07C, ESCC 3901). A rule whose values are missing (no
+sidecar data, no config file, a placeholder file, an invalid value) says nothing and is listed
+under `not_checked` with the reason; so are the checks that need an analysis outside the tool.
+Only warnings can be waived."""
+
+from __future__ import annotations
+
+from hds.adapter import HarnessView
+
+from .context import Ctx, E, Q, Rule
+from .electrical import ELECTRICAL_RULES, LINK_RULES
+from .report import DrcReport, Finding, IgnoredWaiver, NotChecked, RuleStatus, apply_waivers
+from .rules import RULES as _CONNECTOR_RULES
+from .standard_rules import STANDARD_RULES
+
+# Report order: the archive's (connectors and parts, electrical, ratings, standards, links).
+RULES: tuple[Rule, ...] = (
+    *_CONNECTOR_RULES[:1],  # mate-mismatch
+    *ELECTRICAL_RULES,
+    *_CONNECTOR_RULES[1:],
+    *STANDARD_RULES,
+    *LINK_RULES,
+)
+
+# Checks that need something outside the tool: always listed as not checked (as the archive did).
+ANALYSES: tuple[NotChecked, ...] = (
+    NotChecked(
+        "thermal-analysis",
+        f"{Q}0140215, {Q}0140221",
+        "Wire surface temperature under load was not checked: it needs a thermal analysis "
+        "outside the tool (ECSS-Q-ST-30-11C 6.32.4 b, c)",
+    ),
+    NotChecked(
+        "bundle-separation",
+        f"{E}0080036",
+        "Separation of bundles of different categories (5 cm or a metallic screen), the DC "
+        "resistance of shield and housing bonds, and individual shields on external cables were "
+        "not checked: the harness holds no routing geometry or measurements (ECSS-E-ST-20-07C "
+        "4.2.13.1 c, 4.2.13.2 a, d, e)",
+    ),
+    NotChecked(
+        "multipactor",
+        f"{Q}0140060",
+        "RF power and the 6 dB margin before multipactor were not checked: they need an RF "
+        "analysis outside the tool (ECSS-Q-ST-30-11C 6.12.3 b)",
+    ),
+)
+
+
+def rule(rule_id: str) -> Rule:
+    return next(r for r in RULES if r.id == rule_id)
+
+
+def run_drc(view: HarnessView) -> DrcReport:
+    """Run every rule on `view` and apply the sidecar's waivers. The same input gives the same
+    report, in a stable order."""
+    ctx = Ctx(view)
+    report = DrcReport(harness=view.name)
+    found: list[Finding] = []
+    for r in RULES:
+        out = r.run(ctx)
+        found += out.hits
+        report.not_checked += out.skips
+    apply_waivers(report, list(view.meta.waivers), found)
+    report.not_checked += ANALYSES
+    report.sort([r.id for r in RULES])
+    open_rules = {f.rule_id for f in report.findings}
+    skipped = {n.rule_id for n in report.not_checked}
+    report.rules = [
+        RuleStatus(
+            r.id,
+            r.requirement,
+            "fail" if r.id in open_rules else "not_checked" if r.id in skipped else "pass",
+        )
+        for r in RULES
+    ]
+    return report
+
+
+__all__ = [
+    "ANALYSES",
+    "RULES",
+    "DrcReport",
+    "Finding",
+    "IgnoredWaiver",
+    "NotChecked",
+    "Rule",
+    "RuleStatus",
+    "rule",
+    "run_drc",
+]
