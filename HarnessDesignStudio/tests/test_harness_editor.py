@@ -14,7 +14,7 @@ from harness_design_studio.core.io.layout import mark_is_orphan  # noqa: E402
 from harness_design_studio.core.model.review import DiagramMark  # noqa: E402
 from harness_design_studio.core.own_design import ConnectorSpec  # noqa: E402
 from harness_design_studio.gui.harness_editor import (  # noqa: E402
-    AddConnectorDialog,
+    HarnessConnectorDialog,
     WireItem,
     mark_id,
 )
@@ -125,7 +125,7 @@ def test_add_connector_in_the_editor(win) -> None:  # type: ignore[no-untyped-de
     hid = lead(win)
     ed = win.harness_editor
 
-    def run(dlg: AddConnectorDialog) -> int:
+    def run(dlg: HarnessConnectorDialog) -> int:
         assert dlg.name.text() == "P3"
         dlg.pins.setText("8")
         return QDialog.DialogCode.Accepted
