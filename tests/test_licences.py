@@ -17,7 +17,7 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 TOOLS = ROOT / "tools"
 # The runtime closure on Linux without the `gui` extra (Windows adds colorama through click)
-BASE = {"wireviz", "click", "pyyaml", "pillow", "graphviz", "openpyxl", "et-xmlfile", "defusedxml"}
+BASE = {"hds", "click", "pyyaml", "pillow", "graphviz", "openpyxl", "et-xmlfile", "defusedxml"}
 GUI = {"pyside6-essentials", "shiboken6"}
 
 
@@ -47,7 +47,7 @@ def test_every_runtime_dependency_has_an_allowed_licence() -> None:
 def test_this_program_is_gpl_3_only() -> None:
     cl = _tool("collect_licences")
     rows, _ = cl.collect()
-    own = next(r for r in rows if r["name"] == "wireviz")
+    own = next(r for r in rows if r["name"] == "hds")
     assert own["licence"] == "GPL-3.0-only"
 
 

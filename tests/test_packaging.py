@@ -88,7 +88,7 @@ def test_every_runtime_requirement_has_an_ubuntu_package() -> None:
     from packaging.requirements import Requirement
 
     bi = _tool("build_installer")
-    reqs = [Requirement(r) for r in metadata.distribution("wireviz").requires or []]
+    reqs = [Requirement(r) for r in metadata.distribution("hds").requires or []]
     deps = bi.deb_depends(reqs)
     assert "graphviz" in deps and any(d.startswith("python3 ") for d in deps)
     assert "python3-yaml" in deps
@@ -131,7 +131,7 @@ def test_gen_sbom_is_valid_cyclonedx_and_deterministic(tmp_path: Path) -> None:
     assert sbom["bomFormat"] == "CycloneDX"
     assert sbom["specVersion"] == "1.5"
     assert re.fullmatch(r"urn:uuid:[0-9a-f-]{36}", sbom["serialNumber"])
-    assert sbom["metadata"]["component"]["name"] == "wireviz"
+    assert sbom["metadata"]["component"]["name"] == "hds"
     names = [c["name"].lower() for c in sbom["components"]]
     assert "pyyaml" in names and "click" in names
     assert names == sorted(names)
