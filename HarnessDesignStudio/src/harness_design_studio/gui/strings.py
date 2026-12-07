@@ -3485,6 +3485,32 @@ WB_HARNESS_ONLY = (
     "Your harness is not plugged into a device yet. Open it from the Harnesses list on the left "
     "to add its connectors; add a device here when you want to plug it in."
 )
+# your own device and your own harness, one window for both (design of 5.4.0, part C)
+OWN_DEVICE_TITLE = "Add device"
+OWN_HARNESS_TITLE = "New harness"
+OWN_DEVICE_NAME_TIP = "What the device is called, for example DUT. The ID is made from it."
+OWN_DEVICE_NAME_HINT = "for example DUT or Breakout box"
+OWN_HARNESS_NAME_TIP = "What the harness is called, for example Test lead A."
+OWN_HARNESS_NAME_HINT = "for example Test lead A"
+OWN_START = "Start from"
+OWN_START_TIP = (
+    "Type the connectors below, or start from a kind of device or a device of your libraries."
+)
+OWN_START_ROWS = "The connectors below"
+OWN_CONNECTOR = "Connector"
+OWN_CONNECTOR_TIP = "The name of the connector, for example J1. Change it if you want."
+OWN_PINS = "Pins"
+OWN_PINS_TIP = (
+    "A number (12 gives pins 1 to 12), a range (A1-A8) or a list (1, 2, GND). A name that is not "
+    "a pin name, such as +5V, becomes the signal of the next pin number."
+)
+OWN_PINS_HINT = "12, A1-A8 or 1, 2, GND"
+OWN_ADD_CONNECTOR = "Add connector"
+OWN_ADD_CONNECTOR_TIP = "One more row for a connector. A row with no pins is left out."
+OWN_DEVICE_OK = "Add device"
+OWN_HARNESS_OK = "Make harness"
+OWN_NEED_NAME = "Type a name first."
+OWN_HARNESS_MADE = "{0} made. Its connectors plug into nothing yet."
 WB_WIRE = "Wire"
 WB_WIRE_TIP = "Connect two devices: click one, then the other (C)"
 WB_EXPORT = "Export"

@@ -170,7 +170,6 @@ from harness_design_studio.gui.devices_dialogs import (
     NewPartDialog,
     NewTypeDialog,
     PortDialog,
-    QuickDeviceDialog,
 )
 from harness_design_studio.gui.devices_view import DevicesView
 from harness_design_studio.gui.dialog_base import InputGuard, run_dialog
@@ -225,6 +224,7 @@ from harness_design_studio.gui.new_project_dialog import (
 )
 from harness_design_studio.gui.next_page import NextStepPage
 from harness_design_studio.gui.next_step import NextInputs, NextProblem, next_step, todo_sentence
+from harness_design_studio.gui.own_design_dialog import OwnDesignDialog
 from harness_design_studio.gui.pages import HomePage
 from harness_design_studio.gui.panels import ProblemsPanel, PropertiesPanel, category_icon
 from harness_design_studio.gui.plan_pages import ExampleCodeDialog
@@ -1718,13 +1718,19 @@ class MainWindow(QMainWindow):
         """Add device in Quick mode: the window asks for a name (and a kind when wanted) only, the
         device gets a connector, and the diagram stays in front with the new device selected."""
         found = [(d.unit_id, d.name) for d in self.library_devices()]
-        dlg = QuickDeviceDialog(self, self.theme, self.ctl.project, found)
+        dlg = OwnDesignDialog(self, self.theme, self.ctl.project, "device", found)
         if self.run_dialog(dlg) != QDialog.DialogCode.Accepted:
             return
         if dlg.library_id():  # a device of the project's libraries (D-240)
             self.add_library_device_flow(dlg.library_id())
             return
-        uid = self.ctl.add_device_quick(dlg.values()["name"], dlg.template_id())
+        name = dlg.name.text().strip()
+        if dlg.template_id():  # a kind of device: the connectors of its template
+            uid = self.ctl.add_device_quick(name, dlg.template_id())
+        elif dlg.specs():  # your own connectors and pins (design of 5.4.0, part C)
+            uid = self.ctl.add_own_device(name, dlg.specs())
+        else:  # no rows: one starter connector, so that Wire works at once
+            uid = self.ctl.add_device_quick(name)
         if uid is None:
             return
         self._show_area("model", tab="diagram")
@@ -1735,6 +1741,17 @@ class MainWindow(QMainWindow):
         behind it; the Harness tab opens on its Connectors tab."""
         if self.ctl.read_only:
             self.ctl.refuse_read_only()
+            return
+        if self.quick_on():  # the Workbench: a name and its connectors in one window (part C)
+            dlg = OwnDesignDialog(self, self.theme, self.ctl.project, "harness")
+            if self.run_dialog(dlg) != QDialog.DialogCode.Accepted:
+                return
+            hid = self.ctl.add_own_harness(dlg.name.text().strip(), dlg.specs())
+            if hid is None:
+                return
+            self.go_to("harness")
+            self.harness_view.refresh()
+            self.harness_view.select_harness(hid)
             return
         name = self.ask_text(strings.NEW_HARNESS_TITLE, strings.NEW_HARNESS_NAME, "")
         if not name:

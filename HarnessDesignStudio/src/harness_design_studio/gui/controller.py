@@ -33,6 +33,7 @@ from harness_design_studio.core import (
     linepos,
     links,
     manual_harness,
+    own_design,
     part_approval,
     row_layout_edit,
 )
@@ -1273,6 +1274,37 @@ class EditorController(QObject):
             return None
         self.select("unit", uid)
         return uid
+
+    def add_own_device(
+        self, name: str, connectors: Sequence[own_design.ConnectorSpec]
+    ) -> str | None:
+        """The Workbench's Add device: a device with these connectors, typed as the person thinks
+        of them (`core.own_design`), as one undo step. Returns its ID (None: refused)."""
+        try:
+            ops, uid, _notes = own_design.plan_own_device(self.project, name, connectors)
+        except (HarnessError, ValidationError) as exc:
+            self.message.emit(_plain(exc), False)
+            return None
+        if not self.run(strings.STEP_ADD_DEVICE.format(uid), ops):
+            return None
+        self.select("unit", uid)
+        return uid
+
+    def add_own_harness(
+        self, name: str, connectors: Sequence[own_design.ConnectorSpec]
+    ) -> str | None:
+        """The Workbench's New harness: a harness with these connectors, which plug into nothing
+        yet, as one undo step. Returns its ID (None: refused)."""
+        try:
+            ops, hid, _notes = own_design.plan_own_harness(self.project, name, connectors)
+        except (HarnessError, ValidationError) as exc:
+            self.message.emit(_plain(exc), False)
+            return None
+        if not self.run(
+            strings.STEP_NEW_HARNESS.format(hid), ops, message=strings.OWN_HARNESS_MADE.format(hid)
+        ):
+            return None
+        return hid
 
     def make_copies(self, unit_id: str, count: int) -> bool:
         """Bring the number of these devices up to `count` (one undo step; `core.copies`)."""
