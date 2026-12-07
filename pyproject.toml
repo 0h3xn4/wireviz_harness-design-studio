@@ -1,2 +1,92 @@
+# One distribution, two packages: `wireviz` (the upstream core engine, unchanged) and `hds`
+# (Harness Design Studio, which calls `wireviz.parse()` for every harness).
+[build-system]
+requires = ["setuptools>=64"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "wireviz"
+dynamic = ["version"]
+description = "Easily document cables and wiring harnesses; with Harness Design Studio (hds)"
+readme = "README.md"
+license = { text = "GPL-3.0-only" }
+requires-python = ">=3.7"  # the bound of upstream WireViz; `hds` itself needs Python 3.10 or later
+authors = [{ name = "Daniel Rojas" }]
+keywords = ["cable", "connector", "hardware", "harness", "wiring", "wiring-diagram", "wiring-harness"]
+classifiers = [
+  "Development Status :: 4 - Beta",
+  "Environment :: Console",
+  "Programming Language :: Python :: 3",
+  "Topic :: Utilities",
+  "License :: OSI Approved :: GNU General Public License v3 (GPLv3)",
+  "Operating System :: POSIX :: Linux",
+  "Operating System :: Microsoft :: Windows :: Windows 10",
+  "Operating System :: Microsoft :: Windows :: Windows 11",
+]
+dependencies = [
+  "click",
+  "pyyaml",
+  "pillow",
+  "graphviz",
+  "openpyxl>=3.1; python_version >= '3.10'",   # hds: offline import of .xlsx parts and wire lists
+  "defusedxml>=0.7; python_version >= '3.10'", # hds: the independent .ods verifier
+]
+
+[project.optional-dependencies]
+gui = ["PySide6-Essentials==6.11.2"]  # the Qt binding of the archived HDS 5.3
+dev = [
+  "pytest", "pytest-qt", "pytest-xdist", "pytest-timeout", "mypy", "ruff", "types-PyYAML",
+]
+
+[project.urls]
+Homepage = "https://github.com/wireviz/WireViz"
+
+[project.scripts]
+wireviz = "wireviz.wv_cli:wireviz"
+hds = "hds.cli:main"
+
+[project.gui-scripts]
+hds-gui = "hds.gui.app:main"
+
+[tool.setuptools.dynamic]
+version = { attr = "wireviz.__version__" }
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+wireviz = ["templates/*.html"]
+
 [tool.isort]
 profile = "black"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
+addopts = "-ra --strict-markers"
+markers = ["gui: needs Qt (QT_QPA_PLATFORM=offscreen)"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py310"
+extend-exclude = ["src/wireviz"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "TID"]
+
+[tool.ruff.lint.flake8-tidy-imports.banned-api]
+"socket".msg = "hds works offline: no network."
+"urllib.request".msg = "hds works offline: no network."
+"http.client".msg = "hds works offline: no network."
+"webbrowser".msg = "hds opens no URLs; copy the link instead."
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+files = ["src/hds"]
+mypy_path = "src"
+
+[[tool.mypy.overrides]]
+module = ["wireviz", "wireviz.*", "graphviz", "openpyxl", "openpyxl.*", "defusedxml", "defusedxml.*"]
+ignore_missing_imports = true
+follow_imports = "skip"

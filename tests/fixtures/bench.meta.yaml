@@ -1,0 +1,20 @@
+connectors:
+  J1: {mates_device: OBC (EXAMPLE), mates_connector: J5, icd_doc: ICD-0001, icd_version: "1",
+       length_to: rear, part_id: CONN-EX-01}
+pins:
+  J1:
+    "1": {direction: out, level: 28V, current_a: 1.0, role: power, termination: crimp}
+    "2": {direction: in, role: return, termination: crimp}
+  J2:
+    "1": {direction: in, level: 28V, role: power}
+wires:
+  W1:
+    "1": {part_id: WIRE-EX-01, label: W1-1}
+  C1:
+    "1": {twisted_group: TP1}
+    "2": {twisted_group: TP1}
+waivers:
+  - {rule_id: wire-direction, target: "C1:1", reason: "Bench lead for a test only (EXAMPLE)."}
+layout:
+  J1: {x: 0, y: 0}
+  J2: {x: 400, y: 0}

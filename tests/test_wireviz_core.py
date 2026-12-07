@@ -1,0 +1,81 @@
+# SPDX-FileCopyrightText: 2026 0h3xn4
+# SPDX-License-Identifier: GPL-3.0-only
+"""Guardrails: `hds` runs on `src/wireviz`, does not change it, and writes pure WireViz YAML."""
+
+from __future__ import annotations
+
+import ast
+import hashlib
+from pathlib import Path
+
+import pytest
+import yaml
+
+from hds.adapter import parse_harness
+
+ROOT = Path(__file__).resolve().parents[1]
+WIREVIZ = ROOT / "src" / "wireviz"
+HDS = ROOT / "src" / "hds"
+FIXTURES = sorted((ROOT / "tests" / "fixtures").glob("*.yml"))
+EXAMPLES = sorted((ROOT / "examples").glob("*.yml")) + sorted((ROOT / "tutorial").glob("*.yml"))
+
+
+def _imports(path: Path) -> set[str]:
+    tree = ast.parse(path.read_text(encoding="utf-8"))
+    out: set[str] = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            out |= {a.name for a in node.names}
+        elif isinstance(node, ast.ImportFrom) and node.module and node.level == 0:
+            out.add(node.module)
+    return out
+
+
+def test_the_adapter_imports_wireviz_directly() -> None:
+    mods = _imports(HDS / "adapter.py")
+    assert any(m == "wireviz" or m.startswith("wireviz.") for m in mods)
+    source = (HDS / "adapter.py").read_text(encoding="utf-8")
+    assert "wireviz.parse(" in source
+
+
+def test_no_hds_module_holds_a_parallel_renderer_or_model() -> None:
+    """Diagrams come from WireViz: no hds module writes Graphviz, SVG or BOM files itself, and
+    none defines its own Connector, Cable or Wire class."""
+    for path in HDS.rglob("*.py"):
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        classes = {n.name for n in ast.walk(tree) if isinstance(n, ast.ClassDef)}
+        assert not classes & {"Connector", "Cable", "Harness", "Connection"}, path
+        assert "graphviz" not in _imports(path) or path.name == "preview_pane.py", path
+
+
+def test_src_wireviz_is_unchanged() -> None:
+    want = {}
+    for line in (ROOT / "tests" / "wireviz_upstream.sha256").read_text().splitlines():
+        digest, name = line.split(maxsplit=1)
+        want[name.removeprefix("./")] = digest
+    have = {
+        str(p.relative_to(WIREVIZ)).replace("\\", "/"): hashlib.sha256(p.read_bytes()).hexdigest()
+        for p in WIREVIZ.rglob("*")
+        if p.is_file() and "__pycache__" not in p.parts
+    }
+    assert have == want, "src/wireviz is upstream code: do not change it"
+
+
+@pytest.mark.parametrize("path", FIXTURES + EXAMPLES, ids=lambda p: p.name)
+def test_every_fixture_and_example_parses_with_wireviz(path: Path) -> None:
+    parse_harness(path)
+
+
+@pytest.mark.parametrize("path", FIXTURES, ids=lambda p: p.name)
+def test_fixtures_hold_only_wireviz_keys(path: Path) -> None:
+    data = yaml.safe_load(path.read_text(encoding="utf-8"))
+    allowed = {
+        "metadata",
+        "options",
+        "tweak",
+        "connectors",
+        "cables",
+        "connections",
+        "additional_bom_items",
+    }
+    assert set(data) <= allowed

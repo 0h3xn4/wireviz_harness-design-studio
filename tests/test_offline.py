@@ -1,0 +1,80 @@
+# SPDX-FileCopyrightText: 2026 0h3xn4
+# SPDX-License-Identifier: GPL-3.0-only
+"""hds works offline: no module of `src/hds` imports a network module or opens a URL. The
+local Graphviz `dot` call of WireViz (`subprocess`) is permitted."""
+
+from __future__ import annotations
+
+import ast
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+HDS = ROOT / "src" / "hds"
+NETWORK = {
+    "socket",
+    "ssl",
+    "http",
+    "urllib",
+    "urllib3",
+    "requests",
+    "httpx",
+    "aiohttp",
+    "ftplib",
+    "smtplib",
+    "poplib",
+    "imaplib",
+    "telnetlib",
+    "xmlrpc",
+    "webbrowser",
+    "websocket",
+    "websockets",
+    "asyncio",
+    "PySide6.QtNetwork",
+    "PySide6.QtWebEngineCore",
+    "PySide6.QtWebEngineWidgets",
+}
+NETWORK_CALLS = {"openUrl", "urlopen"}
+
+
+def _modules(tree: ast.AST) -> set[str]:
+    out: set[str] = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            out |= {a.name for a in node.names}
+        elif isinstance(node, ast.ImportFrom) and node.module and node.level == 0:
+            out.add(node.module)
+            out |= {f"{node.module}.{a.name}" for a in node.names}
+    return out
+
+
+def test_no_hds_module_imports_a_network_module() -> None:
+    bad = []
+    for path in sorted(HDS.rglob("*.py")):
+        for mod in _modules(ast.parse(path.read_text(encoding="utf-8"))):
+            top = mod.split(".")[0]
+            if top in NETWORK or mod in NETWORK or any(mod.startswith(n + ".") for n in NETWORK):
+                bad.append(f"{path.relative_to(ROOT)}: {mod}")
+    assert not bad, bad
+
+
+def test_no_hds_module_opens_a_url() -> None:
+    bad = []
+    for path in sorted(HDS.rglob("*.py")):
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+            if isinstance(node, ast.Attribute) and node.attr in NETWORK_CALLS:
+                bad.append(f"{path.relative_to(ROOT)}:{node.lineno}: {node.attr}")
+    assert not bad, bad
+
+
+def test_subprocess_is_only_the_graphviz_call() -> None:
+    """hds starts no process itself except `dot -V` to tell whether Graphviz is installed."""
+    for path in sorted(HDS.rglob("*.py")):
+        if "subprocess" in _modules(ast.parse(path.read_text(encoding="utf-8"))):
+            assert path.name in {"graphviz_check.py"}, path
+
+
+def test_wireviz_itself_needs_no_network() -> None:
+    wv = ROOT / "src" / "wireviz"
+    for path in sorted(wv.rglob("*.py")):
+        mods = _modules(ast.parse(path.read_text(encoding="utf-8")))
+        assert not {m.split(".")[0] for m in mods} & (NETWORK - {"asyncio"}), path
