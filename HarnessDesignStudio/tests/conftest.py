@@ -100,17 +100,23 @@ def _no_plugin_switch_of_this_computer(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(policy, "policy_path", lambda: nowhere)
 
 
-@pytest.fixture(autouse=True)
-def _windows_start_with_the_sample(monkeypatch: pytest.MonkeyPatch) -> None:
+@pytest.fixture(autouse=True, scope="session")
+def _windows_start_with_the_sample() -> Iterator[None]:
     """The program starts with an empty project (`MainWindow.start_with_sample` False). Most GUI
     tests were written against the built-in sample (units such as RW1 and PCDU1), so a window of a
-    test starts with it, unless the test sets the attribute back (tests/test_empty_start.py)."""
-    from harness_design_studio.gui.main_window import MainWindow
-
-    monkeypatch.setattr(MainWindow, "start_with_sample", True)
-    # (and the full window: the Workbench is the default since 5.4.0, D-278; the tests of the
-    # Workbench set `workbench_default` back, tests/test_workbench.py)
-    monkeypatch.setattr(MainWindow, "workbench_default", False)
+    test starts with it, unless the test sets the attribute back (tests/test_empty_start.py). For
+    the whole session, so that a window a module-scoped fixture builds gets it too."""
+    try:
+        from harness_design_studio.gui.main_window import MainWindow
+    except ImportError:  # (no Qt: no window either)
+        yield
+        return
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setattr(MainWindow, "start_with_sample", True)
+        # (and the full window: the Workbench is the default since 5.4.0, D-278; the tests of the
+        # Workbench set `workbench_default` back, tests/test_workbench.py)
+        mp.setattr(MainWindow, "workbench_default", False)
+        yield
 
 
 @pytest.fixture(autouse=True)
