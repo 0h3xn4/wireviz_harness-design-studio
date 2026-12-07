@@ -191,6 +191,7 @@ from harness_design_studio.gui.dialogs import (
 from harness_design_studio.gui.export_dialog import ExportDialog, ExportResult
 from harness_design_studio.gui.extensions_dialog import ExtensionsDialog, ask_to_trust_enabled
 from harness_design_studio.gui.guide_window import GuideWindow
+from harness_design_studio.gui.harness_editor import HarnessEditor
 from harness_design_studio.gui.harness_view import HarnessView
 from harness_design_studio.gui.icons import icon, icon_button, style_dock_buttons, tooltip_text
 from harness_design_studio.gui.import_kinds import KINDS, parse_pairs
@@ -224,7 +225,6 @@ from harness_design_studio.gui.new_project_dialog import (
 )
 from harness_design_studio.gui.next_page import NextStepPage
 from harness_design_studio.gui.next_step import NextInputs, NextProblem, next_step, todo_sentence
-from harness_design_studio.gui.harness_editor import HarnessEditor
 from harness_design_studio.gui.own_design_dialog import OwnDesignDialog
 from harness_design_studio.gui.pages import HomePage
 from harness_design_studio.gui.panels import ProblemsPanel, PropertiesPanel, category_icon
@@ -846,7 +846,9 @@ class MainWindow(QMainWindow):
             shrink=False,  # the diagram page keeps its own minimum (its tool row)
         )
         self.harness_editor = HarnessEditor(self.ctl, self.theme)  # pin to pin (5.4.0, part D1)
-        self.harness_editor.run_dialog = lambda dlg: self.run_dialog(dlg) == QDialog.DialogCode.Accepted
+        self.harness_editor.run_dialog = lambda dlg: (
+            self.run_dialog(dlg) == QDialog.DialogCode.Accepted
+        )
         self.main_tabs.add_slot(
             "wiring",
             strings.TAB_HARNESS_EDITOR,

@@ -48,7 +48,9 @@ def test_the_rail_has_one_button_per_area_and_follows_the_open_area(win) -> None
 def test_an_area_shows_only_its_own_tabs_and_the_bar_hides_for_one(win) -> None:
     tabs = win.main_tabs
     win.set_area("model")
-    assert tabs.visible_names() == ["diagram", "devices"] and tabs.tabBar().isVisibleTo(win)
+    assert tabs.visible_names() == ["diagram", "wiring", "devices"] and tabs.tabBar().isVisibleTo(
+        win
+    )
     win.set_area("checks")
     assert tabs.visible_names() == ["checks"] and not tabs.tabBar().isVisibleTo(win)
     assert win.area_stack.currentWidget() is tabs

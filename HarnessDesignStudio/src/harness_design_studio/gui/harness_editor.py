@@ -22,12 +22,13 @@ connector to another and defining all its parameters".
     editor.show_harness("H01")
 """
 
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 
 from PySide6.QtCore import QPointF, Qt, Signal
 from PySide6.QtGui import QBrush, QKeyEvent, QPainterPath, QPainterPathStroker, QPen
 from PySide6.QtWidgets import (
     QComboBox,
+    QDialog,
     QFormLayout,
     QGraphicsEllipseItem,
     QGraphicsItem,
@@ -42,6 +43,7 @@ from PySide6.QtWidgets import (
     QLabel,
     QLineEdit,
     QPushButton,
+    QScrollArea,
     QSplitter,
     QVBoxLayout,
     QWidget,
@@ -57,11 +59,12 @@ from harness_design_studio.gui.theme import ThemeManager
 from harness_design_studio.gui.wire_editor import WireEditor
 
 MARK_KIND = "hpos"  # the offset of a connector block from where the editor puts it
-BLOCK_W = 200.0
+BLOCK_W = 180.0
 HEADER_H = 40.0
 ROW_H = 20.0
-GAP_X = 160.0  # between two columns of blocks: room for the wires
+GAP_X = 140.0  # between two columns of blocks: room for the wires
 DOT_R = 5.0
+MIN_FIT, MAX_FIT = 0.85, 1.5  # Fit keeps the pin names readable
 
 
 def mark_id(connector_id: str) -> str:
@@ -380,7 +383,7 @@ class HarnessEditor(QWidget):
         self.ctl, self.theme = ctl, theme
         self.setObjectName("harness-editor")
         self._hid: str | None = None
-        self.run_dialog = lambda dlg: dlg.exec()
+        self.run_dialog: Callable[[QDialog], bool] = lambda dlg: bool(dlg.exec())
         root = QVBoxLayout(self)
         root.setContentsMargins(0, 0, 0, 0)
         bar = QHBoxLayout()
@@ -426,10 +429,16 @@ class HarnessEditor(QWidget):
         lv.setContentsMargins(0, 0, 0, 0)
         lv.addWidget(self.view, 1)
         lv.addWidget(self.empty, 1)
+        panel = QScrollArea()  # the wire form is long: it scrolls, it is never squeezed
+        panel.setObjectName("harness-editor-panel")
+        panel.setWidgetResizable(True)
+        panel.setWidget(self.wire_editor)
+        panel.setMinimumWidth(300)
         split.addWidget(left)
-        split.addWidget(self.wire_editor)
+        split.addWidget(panel)
         split.setStretchFactor(0, 3)
         split.setStretchFactor(1, 1)
+        split.setSizes([800, 320])
         root.addWidget(split, 1)
         ctl.changed.connect(lambda _d: self.refresh())
         self.refresh()
@@ -469,9 +478,17 @@ class HarnessEditor(QWidget):
         self.wire_editor.show_wires(self.scene.selected_wires())
 
     def fit(self) -> None:
+        """Show the whole harness, but never smaller than can be read (it scrolls instead)."""
         rect = self.scene.itemsBoundingRect()
-        if not rect.isEmpty():
-            self.view.fitInView(rect.adjusted(-40, -40, 40, 40), Qt.AspectRatioMode.KeepAspectRatio)
+        if rect.isEmpty():
+            return
+        self.view.fitInView(rect.adjusted(-40, -40, 40, 40), Qt.AspectRatioMode.KeepAspectRatio)
+        scale = self.view.transform().m11()
+        if not MIN_FIT <= scale <= MAX_FIT:
+            self.view.resetTransform()
+            k = min(max(scale, MIN_FIT), MAX_FIT)
+            self.view.scale(k, k)
+            self.view.centerOn(rect.topLeft() + QPointF(rect.width() / 2, rect.height() / 2))
 
     # ---- edits ------------------------------------------------------------------------------
     def _picked(self, _i: int) -> None:
