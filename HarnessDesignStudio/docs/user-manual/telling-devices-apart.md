@@ -1,8 +1,8 @@
 # Telling devices apart
 
-This page is about what a device looks like on the block diagram. Every device card has a picture of the kind of equipment it is (a battery, a reaction wheel, a computer ...), a colour for the family of that kind and a shape for the badge the picture sits in. By default you do not set any of it: the tool reads it from the name of the device, and you can set the **Kind** by hand when it reads it wrong. The same looks are drawn in the block diagram that `export` writes and in the pictures of **Export diagram**. A project that sets no kind has the same files and the same model hash as before.
+This page tells you how a device looks on the block diagram. Each device card has a picture of the kind of equipment (a battery, a reaction wheel, a computer ...). It also has a colour for the family of that kind, and a shape for the badge around the picture. Usually you set nothing: the tool reads the kind from the name of the device. If the tool reads the kind incorrectly, set the **Kind** by hand. The block diagram that `export` writes and the pictures of **Export diagram** show the same looks.
 
-**Examples** (practice projects): `harness-design-studio new practice --template flatsat` makes a bench of 23 flight and ground devices of many kinds; `--template minimal-satellite` makes seven devices of a small spacecraft. [Examples](examples.md) lists the example of each feature.
+**Examples** (practice projects): `harness-design-studio new practice --template flatsat` makes a bench of 23 flight and ground devices of 14 kinds; `--template minimal-satellite` makes seven devices of a small spacecraft. [Examples](examples.md) lists the example of each feature.
 
 ## Contents
 
@@ -18,21 +18,21 @@ This page is about what a device looks like on the block diagram. Every device c
 
 ## Before you start
 
-- You have a project with a few devices on the diagram ([draw the design](draw-the-design.md)). The `flatsat` example has 23 devices and shows every look but one.
-- Steps in the app are described from the program's own texts and code. They have not been run on a screen (GUI, not run); the pictures below are offscreen renderings of the real editor.
+- You have a project with some devices on the diagram ([draw the design](draw-the-design.md)). The `flatsat` example has 23 devices, with one or more kinds of each family. It has no plain device.
+- The app steps come from the texts and the code of the program. Nobody did them on a screen. The pictures on this page are offscreen images of the real editor.
 
 ## What you see
 
-- **A card** (zoomed in) has a **badge** at the left of its header with a picture in it, and a **band** of the family colour down its left edge. The ID, the name, the connector row and the marks (problems, locks) are where they were.
-- **The whole diagram** (zoomed out, which is how a project opens) draws each device as a box with its ID. The box has the same band and the same badge, and a faint tint of the family colour, so 23 devices can be told apart at a glance and not only by reading their IDs.
-- A device the tool cannot place keeps a plain outlined box with a grey picture, as before.
-- The colour is never the only sign. The picture tells the kind, the **shape** of the badge (square, circle, hexagon or octagon) tells the family a second time, and the words are in the tooltip, the Inspector and the legend.
+- **A card** (zoomed in) has a **badge** with a picture at the left of its header. A **band** in the colour of the family goes down its left edge. The ID, the name, the row of connectors and the marks (problems, locks) do not move.
+- **The full diagram** (zoomed out) shows each device as a box with its ID. A project opens zoomed out. The box has the same band and the same badge, and a light tint of the family colour. Thus you can tell 23 devices apart without reading their IDs.
+- If the tool cannot find a kind for a device, the device is a plain box with an outline and a grey picture.
+- The colour is never the only sign. The picture shows the kind. The **shape** of the badge (square, circle, hexagon or octagon) shows the family again. The tooltip, the Inspector and the legend give the words.
 
 ![A close-up of four cards of the flatsat: TRX1, OBC1, RW1 and RW2, each with its badge and the band on its left edge](../img/device-looks-close.png)
 
 ## The key to the pictures
 
-The legend in the corner of the diagram (**View > Show legend**; the Systems engineer and AIT engineer menus do not list it, Ctrl+K finds it) lists the kinds of device the project has, with the picture, before the kinds of link and connector. This is the whole set:
+The legend in the corner of the diagram (**View > Show legend**) lists the kinds of device of the project, with their pictures. Then it lists the kinds of link and connector. In the Systems engineer and AIT engineer roles, the View menu does not show **Show legend**: find it with Ctrl+K. This is the full set:
 
 ![The pictures of all kinds of device with their names](../img/device-looks-kinds.png)
 
@@ -47,61 +47,73 @@ The legend in the corner of the diagram (**View > Show legend**; the Systems eng
 | Thermal | brown | octagon | Heater and thermal |
 | Mechanisms and pyro | olive | circle | Pyro unit, Mechanism |
 | Ground support | slate | square | Ground support equipment |
-| Other | none (outline only) | square | Device |
+| Other device | none (outline only) | square | Device |
 
-The colours are different in the light and the dark theme (lighter in the dark one) so that each stays readable on the card. Nine colours cannot stay apart for every kind of colour blindness (green and rose, blue and purple come close), which is why the picture and the shape are there too.
+The colours are different in the light theme and in the dark theme (lighter in the dark theme). Thus you can read each colour on the card. Nine colours cannot stay different for all kinds of colour blindness: green and rose, and blue and purple, are near. For this reason, the picture and the shape are also there.
 
 ## How the tool decides what a device is
 
-Unless a kind was set by hand (next section), the tool reads it, every time the diagram is drawn, from what the device already says. It tries these clues in order and stops at the first that fits:
+If you did not set a kind by hand ([next section](#setting-the-kind-by-hand)), the tool reads the kind each time it draws the diagram. It uses these clues in this order, and stops at the first clue that fits:
 
-1. **The words of the name**: `Reaction wheel 1`, `S-band transceiver`, `Solar array simulator`. A word must be the whole word (or the word with digits after it, `OBC1`, or an ending such as `wheels`): `simulator` is not read as `imu`.
-2. **The letters of the ID** before the first digit: `BAT1` is a battery, `PCDU1` and `PDU2` power distribution, `RW1` a reaction wheel, `ST1` a star tracker, `SS1` a sun sensor, `OBC1-R` a computer. Used when the name says nothing, so a device you renamed to `Unit 7` keeps its look.
-3. **The words of the subsystem** (`power`, `comms`, `thermal` ...), as a coarse hint.
-4. **The kinds of link it carries**, the clue the card's small picture already used: a spark line, RF, mostly power, data. Used only when nothing else says what the device is.
-5. Otherwise it is a plain **Device**.
+1. **The words of the name**: `Reaction wheel 1`, `S-band transceiver`, `Solar array simulator`. A word must be the full word, the word with digits after it (`OBC1`), or the word with an ending (`wheels`). Thus `simulator` does not give `imu`.
+2. **The letters of the ID** before the first digit. For example: `BAT1` is a battery, `PCDU1` and `PDU2` are power distribution, `RW1` is a reaction wheel. `ST1` is a star tracker, `SS1` is a sun sensor, `OBC1-R` is a computer. The tool uses the ID when the name gives no clue. Thus a device that you rename to `Unit 7` keeps its look.
+3. **The words of the subsystem** (`power`, `comms`, `thermal` ...), as a general clue.
+4. **The kinds of link that the device carries**: a spark line, RF, mostly power, data. The tool uses this clue only when no other clue fits.
+5. If no clue fits, the device is a plain **Device**.
 
-Inside each step the more specific kind comes first: a star tracker before a sensor, a battery before power distribution, and ground support before power, so that a `Ground power supply` is ground support. The devices that **Edit > Add device** makes (a name such as `Battery 1`, the ID `BAT1`) always get the right look. The table is `KINDS` in `core/device_kinds.py`, one list in one place (the window and the written files read the same one).
+In each step, the more specific kind comes first: a star tracker before a sensor, a battery before power distribution, and ground support before power. Thus a `Ground power supply` is ground support. The devices that **Edit > Add device** makes (for example the name `Battery 1` and the ID `BAT1`) always get the correct look. The table is `KINDS` in `core/device_kinds.py`. The window and the written files use the same table.
 
-To change what a device looks like you can **rename it** in the Inspector (or the **Device list** tab): the picture and the colour follow at once, and **Undo** takes it back like any other edit. Or you can set the kind by hand.
+To change the look of a device, do one of these:
+
+- **Rename the device** in the Inspector or in the **Device list** tab. The picture and the colour change at once. **Undo** cancels the change, as for all edits.
+- **Set the kind by hand** ([next section](#setting-the-kind-by-hand)).
 
 ## Setting the kind by hand
 
-Select a device and open the **Kind** list in the Inspector (under **Subsystem**). Its first entry is **Automatic**, with what the tool would pick, for example *Automatic: Battery*; below it are the 19 kinds by name and, last, **Device (plain box)**, which gives the plain outlined box with no colour. Choosing an entry changes the card, the tooltip, the legend and the written diagram at once, is one step of **Undo**, and *Looks like: Battery (set by hand)* says that it was set by hand. Choosing **Automatic** again goes back to reading the name.
+1. Select a device.
+2. In the Inspector, open the list **Kind (picture and colour in the diagram)**, under **Subsystem**.
+3. Select an entry:
+   - **Automatic** is the first entry. It shows the kind that the tool reads, for example *Automatic: Battery*.
+   - The 19 kinds follow, by name.
+   - **Device (plain box)** is the last entry. It gives the plain box with an outline and no colour.
+4. The card, the tooltip, the legend and the written diagram change at once. The change is one **Undo** step. The Inspector shows *Looks like: Battery (set by hand)*.
 
-- The kind is stored in the project, on the device (`logical/units/<subsystem>.json`, the field `kind`, one of `computer`, `interface_unit`, `battery`, `solar_array`, `power_unit`, `reaction_wheel`, `magnetorquer`, `thruster`, `star_tracker`, `sun_sensor`, `gyro`, `sensor`, `transceiver`, `antenna`, `payload`, `heater`, `pyro`, `mechanism`, `ground_support` or `device`). It is written **only when it is set**: a project that sets no kind keeps byte-identical files and the same model hash, and a project that sets one has it in its model hash, as it has the name of a device. The file format number stays 1 and no migration is needed. A tool older than this one refuses a device that has a `kind` and sets it aside as unreadable, as it does with any field it does not know, until the kind is cleared.
-- A kind the tool does not know is an error when the project is opened and when an edit is made: the message lists the allowed IDs.
-- A released harness does not lock it: like the name and the notes, the kind is a look and not wiring, so it can change after a release.
-- It travels with the device in a device library file and a subsystem file (`export-devices`, `import-devices`, `import-subsystem`), and `system/export.json` lists it for a device that has one.
-- There is no command-line command that edits one device, so the command line has no `--kind`; set it in the editor, or in the device's file.
+To read the kind from the name again, select **Automatic**.
+
+- The project keeps the kind on the device, in `logical/units/<subsystem>.json`, field `kind`. The value is one of `computer`, `interface_unit`, `battery`, `solar_array`, `power_unit`, `reaction_wheel`, `magnetorquer`, `thruster`, `star_tracker`, `sun_sensor`, `gyro`, `sensor`, `transceiver`, `antenna`, `payload`, `heater`, `pyro`, `mechanism`, `ground_support` or `device`.
+- The tool writes the field **only when you set it**. A device without a kind keeps the same file and the same model hash. A kind that you set is part of the model hash, as the name of a device is.
+- If the file has a kind that the tool does not know, the tool shows an error. It shows the error when it opens the project and when you make an edit. The message lists the permitted values.
+- A released harness does not lock the kind. The kind, as the name and the notes, is a look and not wiring. Thus you can change it after a release.
+- The kind goes with the device in a device library file and in a subsystem file (`export-devices`, `import-devices`, `import-subsystem`). `system/export.json` gives it for a device that has a kind.
+- No command edits one device, so the command line has no `--kind`. Set the kind in the editor, or in the file of the device.
 
 ## In the written block diagram and the exported picture
 
-The block diagram that `harness-design-studio export` writes (`system/block_diagram.svg` and `.pdf`) and the pictures of **Export diagram** (SVG, PDF and PNG) draw every card like the window does: a **band** in the colour of the family down the left edge, and a **badge** with the picture of the kind in the shape of the family, then the ID and the name. The file is paper, so the colours are the **light theme's** whatever theme the window has. Below the diagram, beside the key to the lines, a **key to the kinds** lists the kinds the project has, each with its picture (none while every device is a plain box).
+`harness-design-studio export` writes the block diagram (`system/block_diagram.svg` and `.pdf`). **Export diagram** writes pictures (SVG, PDF and PNG). Both draw each card as the window does. Each card has a **band** in the colour of the family on its left edge. Then it has a **badge** with the picture of the kind in the shape of the family, then the ID and the name. The file is for paper, so it always uses the colours of the **light theme**. Below the diagram, next to the key to the lines, a **key to the kinds** lists the kinds of the project, each with its picture. If all devices are plain boxes, there is no key to the kinds.
 
-- The looks come from the model alone: the name, the ID, the subsystem, the links and the kind set by hand. They do not depend on the window, its theme, its zoom or its marks, and the same design gives the same bytes every time and on every system.
-- The ID is never cut: when it does not fit beside the badge it is set smaller. A long **name** is cut short with `~` at about 21 characters, as it always was at the end of the card, only the room is a little less.
-- The **harness overview** (`system/harness_overview.svg`) keeps its plain boxes. The tables, the drawings of the harnesses and every number are not changed.
-- This changed `system/block_diagram.svg` and `.pdf` of every project; [what changed](../changes.md#2026-11-05-the-written-block-diagram-shows-the-looks-of-the-devices-a-written-file-changes-on-purpose-for-every-project) shows a before and after.
+- The looks come from the model only: the name, the ID, the subsystem, the links and the kind set by hand. The window, its theme, its zoom and its marks do not change them. The same design gives the same bytes each time and on each system.
+- The tool never cuts the ID. If the ID is too long for the space next to the badge, the tool writes it smaller. The tool cuts a long **name** and puts `~` at its end.
+- The **harness overview** (`system/harness_overview.svg`) keeps its plain boxes. The looks do not change the tables, the harness drawings or the numbers.
+- When the looks came into the block diagram, `system/block_diagram.svg` and `.pdf` changed for all projects. [What changed](../changes.md#2026-11-05-the-written-block-diagram-shows-the-looks-of-the-devices-a-written-file-changes-on-purpose-for-every-project) shows the file before and after.
 
 ## Where the words are
 
-- **Tooltip.** Point at a card: the first line is `ID: name`, the second `Looks like: Battery (from the name Battery)`.
-- **Inspector.** Select a device: under **Subsystem** a line with the badge and `Looks like: Battery (from the name Battery)`. Its tooltip says how to change it.
-- **Legend.** The kinds of the diagram, each with its picture and its name.
+- **Tooltip.** Put the pointer on a card. The first line is `ID: name`. The second line is, for example, `Looks like: Battery (from the name Battery)`.
+- **Inspector.** Select a device. Under **Subsystem**, a line shows the badge and, for example, `Looks like: Battery (from the name Battery)`. Its tooltip tells you how to change the look.
+- **Legend.** The legend shows the kinds of the diagram, each with its picture and its name.
 
-The sentence also says where the look came from: *from the name …*, *from the ID …*, *from the subsystem …*, *from the links it carries*, or *nothing in its name, ID, subsystem or links says what it is*.
+The line also tells you the source of the look. It is one of these: *from the name …*, *from the ID …*, *from the subsystem …*, *from the links it carries*, *set by hand*, *nothing in its name, ID, subsystem or links says what it is*.
 
 ## What it does not do
 
-- It changes no number and no table: only the written block diagram (`system/block_diagram.svg` and `.pdf`) and the pictures of **Export diagram** differ from earlier releases; the harness overview, the drawings, every table and the model hash of a project that sets no kind are as they were.
-- It does not look at a part number or the library: only the name, the ID, the subsystem and the links of the device.
-- It does not mean anything for the checks: two devices with the same look are not related, and a wrong look is not an error. Rename the device.
+- It changes no number and no table. Only the written block diagram (`system/block_diagram.svg` and `.pdf`) and the pictures of **Export diagram** show the looks.
+- It does not read a part number or the library. It reads only the name, the ID, the subsystem and the links of the device.
+- It has no effect on the checks. Two devices with the same look are not related, and an incorrect look is not an error. To correct a look, rename the device or set its kind.
 
 ## Common mistakes
 
-- **"Why is my device a battery?"** Its ID starts with `BAT`, or its name has a word of the battery kind. The tooltip says which: *from the ID BAT7*.
-- **"My device is a plain box."** Nothing in its name, ID, subsystem or links is in the table. Rename it with the kind in the name (`Gyro 2`), or set its **Kind**.
-- **Two devices have the same colour.** They are in the same family (a reaction wheel and a magnetorquer are both attitude actuators); the picture and the name tell them apart.
+- **"Why is my device a battery?"** Its ID starts with `BAT`, or its name has a word of the battery kind. The tooltip tells you which, for example *from the ID BAT7*.
+- **"My device is a plain box."** Its name, ID, subsystem and links do not match the table. Put the kind in the name (`Gyro 2`), or set its **Kind**.
+- **Two devices have the same colour.** They are in the same family. For example, a reaction wheel and a magnetorquer are both attitude actuators. The picture and the name tell them apart.
 
 Next: [draw the design](draw-the-design.md), [redundancy and zones](redundancy-and-zones.md)
