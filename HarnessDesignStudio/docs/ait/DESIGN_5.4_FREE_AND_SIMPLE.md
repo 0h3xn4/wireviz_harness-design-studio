@@ -113,8 +113,9 @@ stays one click away, behind *Full tool*.**
 | Centre | Three tabs: **Diagram** (the devices), **Harness** (the harness editor, 6.1) and **Wires** (the wire list, 6.3). |
 | Right panel | The editor of what is selected: a device (name, connectors), a harness (name, connectors), a connector (name, gender if you want, the pin table), a pin, or one or more wires (every field of a wire). |
 | Status bar | One line: saved or not, and the counts. |
+| Rail | Three places only: **Home** (recent projects, examples), **Model** and **Settings**. A place opened from Ctrl+K or a link shows on the rail while it is open. |
 
-**Not on the Workbench** (all in *Full tool*, all in Ctrl+K): the rail and its areas (Next step,
+**Not on the Workbench** (all in *Full tool*, all in Ctrl+K): the other areas of the rail (Next step,
 Checks, Drawings, Outputs, As-built, Review, Versions), the role button, Guided / Expert,
 Generate, Check, Release, the status chip, the "pending" marks and the Problems panel, the
 configuration tree, parts and interface types in the tree, the zone columns, the legend, the map,
