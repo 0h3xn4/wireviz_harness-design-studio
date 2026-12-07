@@ -80,9 +80,7 @@ jobs:
           find . -maxdepth 1 -type f ! -name SHA256SUMS -printf '%f\n' | LC_ALL=C sort | xargs sha256sum > SHA256SUMS
           sha256sum -c SHA256SUMS
           cat SHA256SUMS
-      # Pinned by major version tag: a full commit SHA could not be looked up when this file was
-      # written (offline). Pin it to the commit of the v2 tag when updating this workflow.
-      - uses: softprops/action-gh-release@v2
+      - uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65  # v2.6.2
         with:
           files: dist/*
           fail_on_unmatched_files: true
