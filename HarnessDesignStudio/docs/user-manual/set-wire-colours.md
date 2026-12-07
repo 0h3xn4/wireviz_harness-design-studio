@@ -1,40 +1,60 @@
 # Set wire colours
 
-This page shows how to give each signal (power, return, CAN high, ...) a wire colour, so that the wire list and the build workbook show it and the harness drawings (if you export them) draw it. To colour **one wire** only, use the **Edit wire** tab instead ([edit a wire](edit-a-wire.md), since 1.4.0): that wire is locked and keeps its colour whatever the signal rule says.
+This page tells you how to give each signal (power, return, CAN high, ...) a wire colour. The wire list and the build workbook then show the colour, and the harness drawings (if you export them) draw it. To give a colour to **one wire** only, use the **Edit wire** tab ([edit a wire](edit-a-wire.md)). That wire then keeps its colour, also when the signal has a different colour.
 
-**Examples** (practice projects): `harness-design-studio new practice --template flatsat` makes a project whose colours come from the signals (`PWR` red, `RTN` black, `CANH` yellow, `CANL` green); `--template splice-by-hand` has the colours red and black set on the wires drawn by hand.
-
-> **Not in the 0.1.0 packages.** *Edit > Wire colours…*, the *Colour* column set from signals and the coloured wiring-diagram drawing are new in 1.0.0. They are not in the 0.1.0 `.deb` and `.tar.gz`. See the [changelog](../../CHANGELOG.md). `harness-design-studio new --list` shows five examples on 1.0.0 and three on 0.1.0.
+**Examples** (practice projects): `harness-design-studio new practice --template flatsat` makes a project that sets the colours by signal (`PWR` red, `RTN` black, `CANH` yellow, `CANL` green); `--template splice-by-hand` has the colours red and black on the wires that are drawn by hand.
 
 ## Before you start
 
-- You have a generated project. The tool defines **no colours of its own**: a signal you do not colour is drawn grey, and the cut list of the build workbook says `to fill in` on an amber cell (and **Start here** marks the wires `TO FIX`). Which colour a signal gets is your programme's rule.
-- The colours come from the IEC 60757 list: black (BK), brown (BN), red (RD), orange (OG), yellow (YE), green (GN), blue (BU), violet (VT), grey (GY), white (WH), pink (PK), turquoise (TQ). The two-letter code is also written next to the wire on the drawing, and the build workbook shows the colour as a coloured cell with its name and code (`red (RD)`), so a greyscale print loses nothing.
+- You have a generated project ([generate harnesses](generate-harnesses.md)). The command-line examples use `wheel-link` from `harness-design-studio new wheel-link --template first-steps`, generated with `harness-design-studio generate wheel-link`.
+- The tool defines **no colours of its own**. A signal that has no colour is drawn grey. In the build workbook, the cut list shows `to fill in` in an amber cell, and **Start here** shows *Wires without a colour* with `TO FIX`. The rule of your programme tells you which colour a signal gets.
+- The colours come from the IEC 60757 list: black (BK), brown (BN), red (RD), orange (OG), yellow (YE), green (GN), blue (BU), violet (VT), grey (GY), white (WH), pink (PK), turquoise (TQ).
+- The drawing writes the two-letter code next to the wire. The build workbook shows the colour as a coloured cell with its name and code (`red (RD)`). Thus a print in grey scale keeps the information.
 
 ## 1. In the app
 
-1. Choose **Edit > Wire colours…**.
-2. The **Wire colours** window lists each signal name of the interface types the project uses (for example `PWR`, `RTN`, `TX+`, `CANH`). Next to each is a list: **no colour**, or one of the colours with its code.
-3. Pick a colour for each signal you want, then press **Save**.
-4. The app says "Wire colours saved. Generate the harnesses to apply them." Saving is one undo step.
-5. Press **Generate** and **Apply**. The wires take the colours now, and the **Colour** column of the wire table in the **Harness** tab (and of the wire list in **Lists**) shows them.
-6. Press **Export…** to get the build workbook and the lists with the colours. Tick **Include the PDF drawings** if you want the drawings with the colours too ([export the outputs](export-the-outputs.md)).
+1. Select **Edit > Wire colours…**. In the Systems engineer role the Edit menu does not show it: find it with Ctrl+K.
+2. The window **Wire colours** opens. It lists each signal name of the interface types that the project uses (for example `PWR`, `RTN`, `TX+`, `CANH`).
+3. For each signal, select **no colour** or a colour with its code, for example *red (RD)*.
+4. Click **Save**. The app shows *Wire colours saved. Generate the harnesses to apply them.* The save is one undo step.
+5. Click **Generate**, then **Apply** ([generate harnesses](generate-harnesses.md)). The wires get the colours. The **Colour** column of the wire table in the **Harness** tab and of the wire list in **Lists** shows them.
+6. Click **Export…** to write the build workbook and the lists with the colours. If you want the drawings with the colours, tick **Include the PDF drawings** ([export the outputs](export-the-outputs.md)).
 
-GUI, not run: the menu name and the texts above are taken from the program's code. The dialog has not been looked at on screen.
+If the project has no interface types with signals, the window shows *The project has no interface types with signals yet.*
 
-## 2. On the command line or in the project file (also for scripts)
+The app steps come from the code of the program. Nobody did them on a screen.
 
-The setting is the key `wire_colour_by_signal` in `config/generation.json`. On the command line, `settings --set` writes it (the whole table at once; the project should not be open in the app, or answer **Reload** there afterwards):
+## 2. On the command line or in the project file
 
-```
-harness-design-studio settings wheel-link --set 'generation.wire_colour_by_signal={"PWR": "red", "RTN": "black"}'
-```
+The setting is the key `wire_colour_by_signal` in `config/generation.json`. Use the command line or a script to set it.
 
-```
-1 value(s) set.
-```
+1. If the project is open in the app, close it. If you do not close it, click **Reload** in the app after the change.
+2. Set the whole table in one command:
 
-Or edit the file by hand, inside `values`:
+   ```
+   harness-design-studio settings wheel-link --set 'generation.wire_colour_by_signal={"PWR": "red", "RTN": "black"}'
+   ```
+
+   ```
+   generation.wire_colour_by_signal = PWR: red, RTN: black
+   1 value(s) set.
+   ```
+
+3. Generate and export:
+
+   ```
+   harness-design-studio generate wheel-link
+   harness-design-studio export wheel-link
+   ```
+
+   ```
+   0 added, 1 changed, 1 unchanged, 0 removed, 0 frozen (released); 0 locked pin(s) kept
+   2 interfaces and 6 wires checked: 0 error(s)
+   35 files written to wheel-link/outputs (model <hash>).
+   Build workbooks: wheel-link/outputs/harnesses/W001/W001_build.xlsx, wheel-link/outputs/harnesses/W002/W002_build.xlsx.
+   ```
+
+You can also edit the file. Put the key inside `values`, and do not change the remainder of the file ([the shape of a config file](fill-in-engineering-values.md#the-shape-of-a-config-file)):
 
 ```
 "wire_colour_by_signal": {
@@ -43,42 +63,28 @@ Or edit the file by hand, inside `values`:
 }
 ```
 
-(The rest of the file stays as it is. See [the shape of a config file](fill-in-engineering-values.md#the-shape-of-a-config-file).) Then:
+**The result.** Only the power harness W002 changed, because the RS-422 signals have no colour. In `outputs/harnesses/W002/wirelist.csv` the `Colour` column shows:
 
 ```
-harness-design-studio generate wheel-link
-harness-design-studio export wheel-link
+W002-001,PWR,IF-001,W002-P1,1,W002-P2,1,pending,EX-WIRE-SINGLE,red,,W002-S1,
+W002-002,RTN,IF-001,W002-P1,2,W002-P2,2,pending,EX-WIRE-SINGLE,black,,W002-S1,
 ```
 
-```
-0 added, 1 changed, 1 unchanged, 0 removed, 0 frozen (released); 0 locked pin(s) kept
-2 interfaces and 6 wires checked: 0 error(s)
-35 files written to wheel-link/outputs (model <hash>).
-```
-
-Only the power harness changed, because the RS-422 signals have no colour yet. In `outputs/harnesses/W002/wirelist.csv` the `Colour` column now reads:
-
-```
-W002-001,PWR,IF-001,W002-P1,1,W002-P2,1,22,EX-WIRE-SINGLE,red,1,W002-S1,
-W002-002,RTN,IF-001,W002-P1,2,W002-P2,2,22,EX-WIRE-SINGLE,black,1,W002-S1,
-```
-
-(The gauge 22 is there because demo values were loaded in this example.) In the cut list of `W002_build.xlsx` the *Colour* cells read `red (RD)` and `black (BK)`, filled with those colours. In the drawing (written with `--drawings`) the two wires carry the text `W002-001  RD` and `W002-002  BK`.
+The gauge is `pending` because this project has no engineering values ([fill in the engineering values](fill-in-engineering-values.md)). In the cut list of `W002_build.xlsx`, the *Colour* cells show `red (RD)` and `black (BK)` and have these colours. In the drawing (written with `--drawings`), the two wires have the text `W002-001  RD` and `W002-002  BK`.
 
 ## Rules to know
 
-- A wire between two different signals is labelled like `TX+/RX+`. It takes the colour of the first signal that has one.
-- A wire that has a colour of its own (set in the **Edit wire** tab, or by hand in the file, and locked) keeps it. The signal colour is used only when the wire has none.
-- Change the colours and generate again: the wires follow. `red` became `blue` in a test.
-- A colour that is not in the list (for example `mauve`) is kept as typed. The drawing writes it as text, shortened to six letters, and draws the wire grey; the build workbook writes the name as typed, on a grey cell. The app's list offers only the 12 colours.
-- A two-letter code (`BK`) in the file is understood too.
+- A wire between two different signals has a label such as `TX+/RX+`. The tool looks for the full label in the table first, then for each signal name in turn. The wire gets the first colour that it finds.
+- A wire that has its own colour (set in the **Edit wire** tab, or in the file) keeps it. The tool uses the signal colour only for a wire that has no colour.
+- If you change the colours and generate again, the wires get the new colours.
+- You can type a colour that is not in the list (for example `mauve`). The tool keeps the text. The drawing writes it as text (six letters or less) and draws the wire grey. The build workbook writes the text in a grey cell. The list in the app shows only the 12 colours.
+- The tool also reads a two-letter code (`BK`) in the file.
 
 ## Common mistakes
 
-- **Colours do not appear after saving the dialog.** Saving only records the choice. Generate the harnesses, then export.
-- **A top-level `wire_colour_by_signal` key.** It must be inside `values`, or the file is refused ([fill in the engineering values](fill-in-engineering-values.md#the-shape-of-a-config-file)).
-- **Expecting the tool to know the right colours.** It does not. The wiring practice of your programme decides them.
-- **The 0.1.0 packages have no such menu.** See the box at the top.
+- **The colours do not show after you save the window.** The save only records the selection. Generate the harnesses, then export.
+- **The key `wire_colour_by_signal` is at the top level of the file.** Put it inside `values`. If you do not, the tool refuses the file ([fill in the engineering values](fill-in-engineering-values.md#the-shape-of-a-config-file)).
+- **You expect the tool to know the correct colours.** It does not. The wiring rules of your programme decide them.
 
 More: [`TROUBLESHOOTING.md`](../TROUBLESHOOTING.md), [`CONFIG.md`](../CONFIG.md).
 
