@@ -146,6 +146,8 @@ def _run_steps(tmp: Path) -> list[str]:
     win = create_window(QSettings(str(tmp / "ui.ini"), QSettings.Format.IniFormat), first_run=False)
     win.show()
     ctl = win.ctl
+    starts_empty = not ctl.project.units and not ctl.sample  # never an example at start (D-277)
+    ctl.open_sample()  # the steps below edit the built-in sample
     try:
         uid = ctl.add_unit("sensor")
         ctl.begin_connect("rs422")
@@ -154,6 +156,7 @@ def _run_steps(tmp: Path) -> list[str]:
         ctl.save_as(tmp / "project")
         loaded = load_project(tmp / "project")
         results = {
+            "starts with an empty project": starts_empty,
             "edit, save and reload": uid in loaded.project.units
             and len(loaded.project.interfaces) == 3
             and not loaded.has_errors,
