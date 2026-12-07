@@ -1,10 +1,10 @@
 # Override a value and keep a history
 
-This page shows how to set a value of a generated wire yourself and say why, how the tool keeps what you set and flags it everywhere, how to accept an error of an electrical rule as a recorded deviation, and how to keep and read the change history of a project: who changed what, when, from what to what, and why. Use it when a review asks *who changed this, and on what grounds?*
+This page tells you how to set a value of a generated wire yourself and give the reason. It tells you how the tool keeps this value and shows it in all places. It tells you how to accept an error of an electrical rule as a recorded deviation. It also tells you how to keep and read the change history of a project. The history gives who changed what, when, the values before and after, and why. Use this page when a review asks *who changed this, and for which reason?*
 
-**Example** (practice project): `harness-design-studio new practice --template overrides-and-deviations` makes a finished example: the gauge of W002-001 overridden with its reason, the two errors this makes (`current-over-wire.W002-001`, `voltage-drop.W002-001`) accepted as deviations, and a warning waived. It has no journal; `new` starts one, so who and when are recorded from then on.
+**Example** (practice project): `harness-design-studio new practice --template overrides-and-deviations` makes a finished example: the gauge of W002-001 overridden with its reason, the two errors that this causes (`current-over-wire.W002-001`, `voltage-drop.W002-001`) accepted as deviations, and a warning waived. The example itself has no journal; `new` starts one, so the journal records who and when from then on.
 
-> **Since stage S4 of the transparency work** (decision D-191). The steps in the editor are described from the program's code and its tests; the program was not watched on a screen while this page was written. Nothing here says that a design meets a requirement: an override or a deviation records that **a person decided**, it does not make the design right.
+> **Since stage S4 of the transparency work** (decision D-191). This page describes the steps in the editor from the code and the tests of the program. Nobody watched the program on a screen for this page. This page does not say that a design meets a requirement. An override or a deviation records that **a person decided**. It does not make the design correct.
 
 ## Contents
 
@@ -21,111 +21,212 @@ This page shows how to set a value of a generated wire yourself and say why, how
 
 ## Before you start
 
-- An **override** is a gauge, a wire type, a colour or a length that you set on a **generated** wire in place of the value the design gives. A wire you drew yourself has no generated value, so setting its gauge is not an override and needs no reason.
-- The **reason** is kept with the wire in the design file. **Who** and **when** are kept in the journal and nowhere else: no design file, no hash and no written output holds a name or a time, so the same design still gives the same bytes.
-- A wire that was locked in an earlier version has no reason. It stays locked and is shown as *Locked (no reason recorded)*; nothing is changed in the file until you override a value of it.
-- The harness must not be released. For a released one start a new revision first ([change a released harness](change-a-released-harness.md)).
+- An **override** is a gauge, a wire type, a colour or a length that you set on a **generated** wire. It replaces the value that the design gives. A wire that you drew yourself has no generated value. Thus its gauge is not an override and needs no reason.
+- The tool keeps the **reason** with the wire in the design file. It keeps **who** and **when** only in the journal. No design file, hash or written output holds a name or a time. Thus the same design always gives the same bytes.
+- A wire that was locked in an earlier version has no reason. It stays locked. The Locked column shows *Locked*, and the Edit wire tab shows *Locked, no reason recorded: Generate keeps the gauge, type, colour and length.* The file does not change until you override a value of the wire.
+- The harness must not be released. For a released harness, start a new version first ([change a released harness](change-a-released-harness.md)).
 
 ## 1. Override a value, with a reason
 
-In the editor: choose the wire (see [edit a wire](edit-a-wire.md)), change its gauge, type, colour or length. A **Reason** box appears below the fields; **Apply** stays off until it holds a sentence. The same holds for **Edit all wires…**.
+**In the editor:**
 
-On the command line:
+1. Select the wire (see [edit a wire](edit-a-wire.md)).
+2. Change its gauge, type, colour or length. A **Reason** box comes into view below the fields.
+3. Type the reason. **Apply** stays off until the box holds text.
+4. Click **Apply** (Ctrl+Enter).
+
+The same applies in **Edit all wires…**.
+
+**On the command line:**
 
 ```
-harness-design-studio override wheel-link W001-001 gauge_awg 20 --reason "Heater load added after CDR, see ECR-114"
+harness-design-studio override wheel-link W002-001 gauge_awg 20 --reason "Heater load added after the design review, see change request CR-114"
 ```
 
-`FIELD` is `gauge_awg`, `part_id`, `colour` or `length_m`. **An override without a reason is refused**, in the editor, on the command line and in the model: the reason cannot be empty or only spaces. Several overrides on one wire each keep their own reason.
+`FIELD` is `gauge_awg`, `part_id`, `colour` or `length_m`.
 
-Generation keeps the values you overrode when you press **Generate** again. The other values of the wire follow the design, and the gauge is sized for the length you set.
+**The tool refuses an override without a reason**: in the editor, on the command line and in the model. The reason cannot be empty or only spaces:
+
+```
+error: An override needs a reason: say why wire W002-001 gets this gauge in place of the value the design gives.
+```
+
+If you override more than one value on a wire, each value keeps its own reason.
+
+When you click **Generate** again, the tool keeps the values that you overrode. The other values of the wire follow the design. If you set the length, the tool sizes the gauge for that length.
 
 ## 2. See what the override does
 
 ```
-harness-design-studio explain wheel-link W001-001
+harness-design-studio explain wheel-link W002-001
 ```
 
-The first part says **Overridden by the engineer**: for each overridden value, the value you set and the reason, the value the design would have given and how it would have been decided, and the consequence: the check on the value you set with the actual, the limit and the margin, for example *the wire carries 0.8 A but allows 0.54 A after derating*. The `override` command prints the same after it saves. The other derivations of the wire (length, current limit, voltage drop, mass) already use the value you set. `derivations.json` and `derivations.csv` ([every derivation as files](../models/README.md#every-derivation-as-files)) carry it too.
+The first part is **Overridden by the engineer**. For each value that you overrode, it shows:
+
+- the value that you set, and the reason;
+- the value that the design gives, and how the design decides it;
+- the result: the check of the value that you set, with the actual value, the limit and the margin.
+
+This is the first part for the practice project `overrides-and-deviations`:
+
+```
+Wire W002-001. Overridden by the engineer: Gauge 24 AWG (0.205 mm²)
+  Equation: the value set by the engineer is used in place of the value the design gives
+  Inputs:
+    Gauge set by the engineer = 24 AWG (0.205 mm²)   [wire W002-001: overridden by the engineer, reason: EXAMPLE: the thinner wire of a bench cable]
+    Gauge the design would give = 22 AWG (0.326 mm²)   [wire-sizing: ampacity: AWG 22 (0.326 mm²) carries 2.16 A derated (factor 0.72) for 2 A; voltage drop: AWG 22 (0.326 mm²) gives 0.443825 V over 2 conductor(s), limit 0.5 V]
+  Check: the wire carries 2 A and the limit is 1.44 A: over the limit by 0.56 A
+...
+```
+
+The `override` command shows the same text after it saves. `override DIR WIRE` without a field also shows it. The other calculations of the wire (length, current limit, voltage drop, mass) use the value that you set. `derivations.json` and `derivations.csv` ([every derivation as files](../models/README.md#every-derivation-as-files)) also hold it.
 
 ## 3. Give a value back to the design
 
 ```
-harness-design-studio override wheel-link W001-001 --clear gauge_awg
+harness-design-studio override wheel-link W002-001 --clear gauge_awg
 ```
 
-The override is removed and the value is cleared; the next **Generate** gives the wire the value the design asks for. When it was the last override the wire is unlocked. **Reset to generated** in the Edit wire tab does this for every value of the selected wires.
+```
+gauge_awg of W002-001 is given back to generation: run `generate` to give it the design's value.
+```
+
+The command removes the override and clears the value. The next **Generate** gives the wire the value of the design. If it was the last override of the wire, the wire is unlocked.
+
+In the editor, **Reset to generated** in the Edit wire tab does this for all values of the selected wires.
 
 ## 4. Where an override is shown
 
-Only a project that has an override shows any of this; a project without one is written exactly as before. The reason is written, never a name or a time: *who* and *when* are in the journal (`deviation DIR` lists them), because a written file that held them would change with the day it was made.
+The places below show an override only when the project has one. A project without an override writes the same files as before. The tool writes the reason, but no name and no time. *Who* and *when* are in the journal (`deviation DIR` and `journal DIR` show them). A written file that holds a name or a time changes with the day.
 
-| Place | What shows |
+| Place | What it shows |
 | --- | --- |
-| The wire table and the Edit wire tab | The word *Overridden* in the Locked column, the reason in its tooltip and in the line under the form |
+| The wire table and the Edit wire tab | The word *Overridden* in the Locked column, the reason in its tooltip and in the line below the form |
 | `wirelist.csv` and its sheet | A last column *Overrides*: the fields and their reasons |
-| The build workbook | A column *Override* on the cut list and a section *Overrides and deviations* on *Start here* |
-| `tests.csv` and the *Tests* sheet | A last column *Deviations* for a test of a wire that has an override or a deviation (`override gauge_awg: reason; deviation current-over-wire: reason`), and on the *Tests* sheet the band *Overrides and deviations* above the table |
+| The build workbook | A column *Override* on the cut list, and a section *Overrides and deviations* on *Start here* |
+| `tests.csv` and the *Tests* sheet | A last column *Deviations* for a test of a wire that has an override or a deviation (`override gauge_awg: reason; deviation current-over-wire: reason`). On the *Tests* sheet, also the band *Overrides and deviations* above the table. |
 | The as-built report | The note of a measured test line repeats it (`design: override ...`) |
-| The drawing | Lines *OVERRIDE …* beneath the diagram |
+| The drawing | Lines *OVERRIDE …* below the diagram |
 | `explain` and the derivation files | The derivation *Overridden by the engineer* |
-| The release record | The comment of the release says how many values were overridden and which |
+| The release record | The comment of the release gives how many values were overridden, and which values |
 | The baseline | The released harness holds its overrides, with their reasons |
 
 ## 5. Accept an error as a deviation
 
-An error of an electrical rule (wire current, voltage drop, contact current, bundle current, working voltage of a wire or connector, temperature margin, signal levels) cannot be waived like a warning. It can be **accepted as a deviation**: the finding is not removed, it stays on every list and output marked **DEVIATION**, with the reason, and it no longer blocks a release.
+You cannot waive an error of an electrical rule as you waive a warning. The electrical rules are: wire current, voltage drop, contact current, bundle current, working voltage of a wire or connector, temperature margin and signal levels.
 
-In the editor: on the error card in the Problems list press **Accept as deviation…** and write the reason (at least 10 characters). On the command line:
+You can **accept the error as a deviation**. The finding stays on each list and output, marked **DEVIATION**, with the reason. It does not block a release.
+
+**In the editor:**
+
+1. In the Problems list, find the card of the error.
+2. Click **Accept as deviation…**.
+3. Type the reason (10 characters or more).
+
+**On the command line:**
 
 ```
-harness-design-studio deviation wheel-link current-over-wire.W001-001 --reason "Accepted by the PA board, NCR-17"
+harness-design-studio deviation wheel-link current-over-wire.W002-001 --reason "Accepted by the review board, NCR-17"
 harness-design-studio deviation wheel-link                      # list them, with who and when
-harness-design-studio deviation wheel-link current-over-wire.W001-001 --remove
+harness-design-studio deviation wheel-link current-over-wire.W002-001 --remove
 ```
 
-A deviation does **not** meet the requirement; it records that a person accepted the error. It is shown in the Problems list and the Checks panel (with who and when), in `drc` and `drc_report.md` (a section *Deviations*), in `drc_findings.csv` (*Waived* reads `deviation`), in the drawing, the *Start here* and *Tests* sheets of the build workbook of the harness it is about, in the column *Deviations* of `tests.csv` for the tests of the wires it is about (the wire itself; the wires of the interface for a finding on a connector of the interface; the wires that end on a connector for the temperature margin of its part), and in the release record. If the finding changes later (the numbers in its text change), the deviation no longer applies and the error is open again.
+The finding ID comes from `drc`. The first command shows:
+
+```
+DEVIATION recorded for current-over-wire.W002-001: the error stays visible and is marked as a deviation. This accepts the error; it does not meet the requirement.
+```
+
+A deviation does **not** meet the requirement. It records that a person accepted the error. These places show it:
+
+- the Problems list and the Checks panel, with who and when;
+- `drc` and `drc_report.md` (a section *Deviations*);
+- `drc_findings.csv`, where *Waived* is `deviation`;
+- the drawing, and the *Start here* and *Tests* sheets of the build workbook of the harness;
+- the column *Deviations* of `tests.csv`, for the tests of the related wires:
+  - for a finding on a wire: the wire itself;
+  - for a finding on a connector of an interface: the wires of the interface;
+  - for the temperature margin of a connector part: the wires that end on the connector;
+- the release record.
+
+If the finding changes later (the numbers in its text change), the deviation does not apply any more, and the error is open again.
 
 ## 6. Keep a history
 
-A project has a change journal if and only if it has the file `journal.jsonl` (one entry per line; a project of format 1 has `journal.json`, which the upgrade moves).
+A project has a change journal only if it has the file `journal.jsonl` (one entry on each line). A project of format 1 has `journal.json`, which the upgrade moves.
 
-- `harness-design-studio new` and **New project** in the editor start one (`new --no-journal` does not).
-- For an existing project: `harness-design-studio journal wheel-link --start`, or **Help > Change history… > Start a journal**.
-- A project without one is opened and saved exactly as before, byte for byte.
+- `harness-design-studio new` and **New project** in the editor start a journal. `new --no-journal` does not.
+- For a project that exists, use `harness-design-studio journal wheel-link --start`, or **Help > Change history…** and then **Start a journal**.
+- The tool opens and saves a project without a journal as before, byte for byte.
 
-Entries are made when the project is **saved**, by comparing the files that changed with what was on disk, so every way of changing a project is recorded: the editor, the command line and a script. Generation is one entry for each harness it changed (wires added, changed and removed, and the model hash before and after), not one for each field.
+The tool makes entries when you **save** the project. It compares the files that changed with the files on the disk. Thus it records each method of change: the editor, the command line and a script. Generate makes one entry for each harness that it changed, not one entry for each field. The entry gives the wires added, changed and removed, and the model hash before and after.
 
-The author is, in this order: the global option `--author NAME` (before the command), the environment variable `HARNESS_AUTHOR`, `unknown`. The tool looks up no name: not the one Git has (`git config user.name`), not the user name of the computer (decision D-222).
+The tool finds the author in this sequence:
+
+1. the global option `--author NAME` (before the command);
+2. the environment variable `HARNESS_AUTHOR`;
+3. `unknown`.
+
+The tool does not look up a name. It does not use the name of Git (`git config user.name`) or the user name of the computer (decision D-222).
 
 ## 7. Read the history
 
 ```
 harness-design-studio journal wheel-link
-harness-design-studio journal wheel-link --object W001-001
+harness-design-studio journal wheel-link --object W002-001
 harness-design-studio journal wheel-link --since 12 --json
 ```
 
-Each line reads `#12 2026-11-03T10:00:05Z Ann [override] wire:W001-001 gauge_awg: 24 -> 20 (reason: ...)`. `--object` takes `W001-001`, `wire:W001-001` or a configuration key such as `derating.bundle_derating`; `explain` of an object also prints its history when the project has a journal. In the editor, **Help > Change history…** lists the same with a filter box. An import is an entry too (`kind` `import`, object `import:KIND:FILE`): it says which file was read, by its hash, and how many rows were read, dropped and converted; the full record is `imports/records.json`. A change to `extensions/enabled.json` or to a file of `extensions/` is an entry too (`kind` `config`, object `extension:FILE`): the files are design inputs, so the journal keeps the SHA-256 of each before and after, taken from the bytes on disk when the project is saved.
+Each line has this form:
 
-With `--json`, `journal`, `override` and `deviation` print one document each (the keys are in [`CLI.md`](../CLI.md)), and a script gets the same data from `harness_design_studio.api` (`get_journal`, `set_override`, `clear_override`, `get_overrides`, `list_deviations`, `accept_deviation`, `remove_deviation`, `start_journal`).
+```
+#10 2026-12-07T08:13:24Z Designer 1 [override] wire:W002-001 gauge_awg: 22 -> 20 (reason: Heater load added after the design review, see change request CR-114)
+```
 
-What is recorded: a change of any design input (devices, interfaces, connectors, links, harness fields, wire fields, library parts), a configuration value, an override (with its reason), a waiver or a deviation (with its justification), the approval of a part, a review, a release or a new version (with the comment), and a generation. Not recorded: the positions of devices on the diagram.
+- `--object` takes `W002-001`, `wire:W002-001` or a configuration key such as `derating.bundle_derating`.
+- `--since 12` shows the entries with a number above 12.
+- `explain` of an object also shows its history when the project has a journal.
+- In the editor, **Help > Change history…** shows the same list, with a filter box.
 
-The journal is **append-only**. An entry cannot be changed or removed; each entry carries a chain value made from the entry before it on its own branch, so a changed, removed or inserted entry makes `validate` report *the change journal is damaged* (exit 1), and the editor will not save over it. The entries are shown by time, then author; a kind of entry this version does not know (from a later version) is shown as `other`. Cutting off the last entries is not detectable from the file; keep the project in Git (see [use Git and CI](use-git-and-ci.md)) for that.
+**Other entries.**
+
+- An import is an entry (`kind` `import`, object `import:KIND:FILE`). It gives the file that the tool read, by its hash, and how many rows it read, dropped and converted. The full record is in `imports/records.json`.
+- A change to `extensions/enabled.json` or to a file in `extensions/` is an entry (`kind` `config`, object `extension:FILE`). These files are design inputs. Thus the journal keeps the SHA-256 of each file before and after, from the bytes on the disk when you save the project.
+
+With `--json`, the commands `journal`, `override` and `deviation` each show one JSON document. [`CLI.md`](../CLI.md) gives the keys. A script gets the same data from `harness_design_studio.api` (`get_journal`, `set_override`, `clear_override`, `get_overrides`, `list_deviations`, `accept_deviation`, `remove_deviation`, `start_journal`).
+
+**What the journal records:**
+
+- a change of a design input (devices, interfaces, connectors, links, harness fields, wire fields, library parts);
+- a configuration value;
+- an override, with its reason;
+- a waiver or a deviation, with its reason;
+- the approval of a part;
+- a review, a release or a new version, with the comment;
+- a generation.
+
+**What it does not record:** the positions of the devices on the diagram.
+
+**You can only add to the journal.** You cannot change or remove an entry. Each entry has a chain value made from the entry before it on its branch. If an entry is changed, removed or inserted, `validate` reports that the change journal is damaged and exits with 1. For example:
+
+```
+ERROR   journal_damaged: The change journal is damaged: the entry on line 5 was changed after it was written. [journal.jsonl]
+```
+
+The editor does not save over a damaged journal. The tool shows the entries by time, then by author. It shows a kind of entry that this version does not know (from a later version) as `other`. The file cannot show if somebody removed the last entries. Keep the project in Git for this purpose (see [use Git and CI](use-git-and-ci.md)).
 
 ## 8. What the journal is not
 
-- It is **not** part of the model hash, the baseline or any written output.
-- It is **not** a proof of who typed: the name is the one the computer, Git or `--author` gave. A project that must tie a name to a person needs the roles of [release a harness](release-a-harness.md) and the history of Git.
-- It is **not** a record of what a merge brought in. When two people add entries on different Git branches, Git keeps both sides' lines (`journal.jsonl merge=union` in `.gitattributes`) and both stay valid; `harness-design-studio merge-fix` then adds one `merge` entry that names the last entry of each branch ([the journal after a merge](use-git-and-ci.md#the-change-journal-after-a-merge)). The changes that arrive from the other branch are in that branch's entries and in Git's history; the merge itself makes no entry for each of them.
-- It is **not** an approval. A release still needs its own steps.
+- It is **not** part of the model hash, the baseline or a written output.
+- It is **not** a proof of who typed. The name is the one that `--author` or `HARNESS_AUTHOR` gave. If a project must connect a name to a person, use the roles of [release a harness](release-a-harness.md) and the history of Git.
+- It is **not** a record of what a merge brought in. When two persons add entries on different Git branches, Git keeps the lines of the two sides (`journal.jsonl merge=union` in `.gitattributes`). The two sides stay valid. `harness-design-studio merge-fix` then adds one `merge` entry that names the last entry of each branch ([the journal after a merge](use-git-and-ci.md#the-change-journal-after-a-merge)). The changes from the other branch are in the entries of that branch and in the history of Git. The merge makes no entry for each of them.
+- It is **not** an approval. A release has its own steps.
 
 ## Common mistakes
 
-- **Typing a reason that says nothing.** The tool refuses an empty reason; it cannot refuse an empty sentence. A review will read it.
-- **Expecting a cleared override to change the wire at once.** `--clear` removes the override and the value; **Generate** gives the design's value.
-- **Editing `journal.jsonl` by hand.** It is read as a record: a change makes it damaged. Fix a wrong entry by a new change, not by editing.
-- **Starting the journal late.** The history starts at the first save after it exists; earlier changes are only in Git, if you used it.
+- **A reason that says nothing.** The tool refuses an empty reason. It cannot refuse a sentence with no meaning. A review reads the reason.
+- **You expect a cleared override to change the wire immediately.** `--clear` removes the override and the value. **Generate** gives the value of the design.
+- **You edit `journal.jsonl` in a text editor.** The tool reads the file as a record, and a change makes it damaged. To correct a wrong entry, make a new change. Do not edit the file.
+- **You start the journal late.** The history starts at the first save after the journal exists. Earlier changes are only in Git, if you used it.
 
 Next: [edit a wire](edit-a-wire.md), [read and fix problems](read-and-fix-problems.md), [release a harness](release-a-harness.md), [see what the tool assumes](see-what-the-tool-assumes.md)
