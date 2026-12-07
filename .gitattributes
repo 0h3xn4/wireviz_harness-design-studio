@@ -8,3 +8,7 @@ tutorial/* linguist-documentation
 **/*.html linguist-generated
 **/*.png linguist-generated
 **/*.svg linguist-generated
+
+# Upstream WireViz: keep the bytes as committed on every platform (tests/test_wireviz_core.py
+# checks their hashes), so Git does not convert line ends in src/wireviz.
+src/wireviz/** -text

@@ -216,7 +216,9 @@ class WaiveDialog(Dialog):
         self.store = store
         self.rule_id = rule_id
         self.target = target
-        self.box.addWidget(note_label(f"Rule {rule_id} on {target}. Write why it is acceptable."))
+        # A target such as CONNECTOR:PIN is one long word; let the label break it after ":".
+        shown = target.replace(":", ":\u200b")
+        self.box.addWidget(note_label(f"Rule {rule_id} on {shown}. Write why it is acceptable."))
         self.reason = QLineEdit()
         self.reason.setPlaceholderText("Reason (required)")
         self.box.addWidget(self.reason)

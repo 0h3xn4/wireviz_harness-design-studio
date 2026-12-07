@@ -170,7 +170,9 @@ class BlockItem(QGraphicsRectItem):
         fm = QFontMetricsF(font)
         bold = QFont(font)
         bold.setBold(True)
-        title = cid if not c.get("type") else f"{cid}  {c['type']}"
+        # A splice block stays small: it shows its ID only; the type is in the tooltip.
+        show_type = bool(c.get("type")) and not self.is_splice
+        title = f"{cid}  {c['type']}" if show_type else cid
         title_w = QFontMetricsF(bold).horizontalAdvance(title) + 20
         if self.is_splice:
             width = max(60.0, title_w)
@@ -189,6 +191,8 @@ class BlockItem(QGraphicsRectItem):
             | QGraphicsItem.GraphicsItemFlag.ItemSendsGeometryChanges
         )
         self.setZValue(1)
+        if self.is_splice and c.get("type"):
+            self.setToolTip(f"{cid}: {c['type']}")
         head = QGraphicsSimpleTextItem(title, self)
         head.setFont(bold)
         head.setPos(10, (HEAD - QFontMetricsF(bold).height()) / 2)
