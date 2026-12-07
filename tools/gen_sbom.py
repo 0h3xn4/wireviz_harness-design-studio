@@ -1,6 +1,6 @@
 # SPDX-FileCopyrightText: 2026 0h3xn4
 # SPDX-License-Identifier: GPL-3.0-only
-"""A CycloneDX 1.5 SBOM (JSON) of the runtime dependencies of `wireviz` (with hds and the `gui`
+"""A CycloneDX 1.5 SBOM (JSON) of the runtime dependencies of `hds` (with WireViz and the `gui`
 extra), from the metadata of the installed distributions. No network.
 
 The output is deterministic: components and dependencies are sorted by name, there is no

@@ -1,6 +1,7 @@
 # SPDX-FileCopyrightText: 2026 0h3xn4
 # SPDX-License-Identifier: GPL-3.0-only
-"""Build the packages of `wireviz` (the WireViz core with hds) into dist/. No network, no signing.
+"""Build the packages of `hds` (Harness Design Studio with the WireViz core) into dist/.
+No network, no signing.
 
 1. wheel and sdist: `python -m build --no-isolation` when the `build` module is installed, else
    `pip wheel --no-deps --no-build-isolation` and the sdist hook of setuptools. The build backend
@@ -13,7 +14,7 @@
 4. SHA256SUMS over the files made by this run.
 
 The .tar.gz, the .zip and the .deb need Python 3.10 or later on the computer (Ubuntu 24.04 has
-3.12). The Workbench (hds-gui) needs PySide6-Essentials 6.11.2 (`pip install "wireviz[gui]"`).
+3.12). The Workbench (hds-gui) needs PySide6-Essentials 6.11.2 (`pip install "hds[gui]"`).
 
 Usage:
   python tools/build_installer.py [--dist DIR] [--only wheel,deb,tar,iss,zip]
@@ -45,7 +46,7 @@ from pathlib import Path
 from packaging.requirements import Requirement
 
 ROOT = Path(__file__).resolve().parents[1]
-DIST_NAME = "wireviz"
+DIST_NAME = "hds"
 APP_NAME = "WireViz with Harness Design Studio"
 DEB_PACKAGE = "wireviz-hds"
 INSTALL_DIR = "WireViz-HDS"
@@ -72,10 +73,10 @@ def _epoch() -> int:
 
 
 def project_version() -> str:
-    text = (ROOT / "src" / "wireviz" / "__init__.py").read_text(encoding="utf-8")
+    text = (ROOT / "src" / "hds" / "__init__.py").read_text(encoding="utf-8")
     m = re.search(r'^__version__\s*=\s*"([^"]+)"', text, re.M)
     if not m:
-        raise SystemExit("no __version__ in src/wireviz/__init__.py")
+        raise SystemExit("no __version__ in src/hds/__init__.py")
     return m.group(1)
 
 
@@ -349,10 +350,17 @@ def deb_depends(reqs: list[Requirement]) -> list[str]:
     return out
 
 
+def deb_version(version: str) -> str:
+    """The Debian form of a Python version: a pre-release sorts before the release (6.0.0~rc1).
+    Only the control file uses it; the file name keeps the Python form, as a release page can
+    rename a file name with a "~" in it."""
+    return re.sub(r"(?<=\d)\.?(a|b|rc|dev)(\d+)$", r"~\1\2", version)
+
+
 def deb_control(version: str, depends: list[str], installed_kib: int) -> str:
     return (
         f"Package: {DEB_PACKAGE}\n"
-        f"Version: {version}\n"
+        f"Version: {deb_version(version)}\n"
         "Architecture: all\n"
         "Maintainer: WireViz contributors\n"  # no e-mail address: none is published for it
         f"Installed-Size: {installed_kib}\n"
@@ -364,7 +372,7 @@ def deb_control(version: str, depends: list[str], installed_kib: int) -> str:
         " WireViz documents cables and wiring harnesses from YAML files. Harness Design Studio\n"
         " (the hds command) adds design rule checks and the harness plan (.ods), offline.\n"
         " .\n"
-        ' The Workbench (hds-gui) needs PySide6-Essentials 6.11.2: pip install "wireviz[gui]".\n'
+        ' The Workbench (hds-gui) needs PySide6-Essentials 6.11.2: pip install "hds[gui]".\n'
     )
 
 
@@ -614,8 +622,8 @@ def fake_wheel(folder: Path, version: str) -> Path:
             + "".join(f"Requires-Dist: {r}\n" for r in reqs))  # fmt: skip
     wheel = folder / f"{DIST_NAME}-{version}-py3-none-any.whl"
     with zipfile.ZipFile(wheel, "w") as zf:
-        zf.writestr("hds/__init__.py", '"""self test"""\n')
-        zf.writestr("wireviz/__init__.py", f'__version__ = "{version}"\n')
+        zf.writestr("hds/__init__.py", f'__version__ = "{version}"\n')
+        zf.writestr("wireviz/__init__.py", '__version__ = "0.4.1"\n')
         zf.writestr(f"{info}/METADATA", meta)
         zf.writestr(f"{info}/entry_points.txt", eps)
         zf.writestr(
@@ -659,7 +667,8 @@ def selftest() -> int:
             deb = build_deb(root, work / "selftest.deb")
             info = subprocess.run(["dpkg-deb", "--field", str(deb), "Package", "Version"],
                                   capture_output=True, text=True, check=False)  # fmt: skip
-            if f"Package: {DEB_PACKAGE}" not in info.stdout or version not in info.stdout:
+            want = (f"Package: {DEB_PACKAGE}", f"Version: {deb_version(version)}")
+            if not all(w in info.stdout for w in want):
                 failures.append(f"dpkg-deb --field: {info.stdout} {info.stderr}")
         # the portable archives, reproducible, and SHA256SUMS
         linux = stage_bundle(wheel_root, work / "linux", version, windows=False)

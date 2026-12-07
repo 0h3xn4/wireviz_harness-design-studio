@@ -1,11 +1,11 @@
-# One distribution, two packages: `wireviz` (the upstream core engine, unchanged) and `hds`
+# One distribution (`hds`), two packages: `wireviz` (the upstream core engine, unchanged) and `hds`
 # (Harness Design Studio, which calls `wireviz.parse()` for every harness).
 [build-system]
 requires = ["setuptools>=64"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "wireviz"
+name = "hds"
 dynamic = ["version"]
 description = "Easily document cables and wiring harnesses; with Harness Design Studio (hds)"
 readme = "README.md"
@@ -50,7 +50,7 @@ hds = "hds.cli:main"
 hds-gui = "hds.gui.app:main"
 
 [tool.setuptools.dynamic]
-version = { attr = "wireviz.__version__" }
+version = { attr = "hds.__version__" }
 
 [tool.setuptools.packages.find]
 where = ["src"]
