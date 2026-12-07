@@ -3487,8 +3487,6 @@ WB_HARNESS_ONLY = (
 )
 WB_WIRE = "Wire"
 WB_WIRE_TIP = "Connect two devices: click one, then the other (C)"
-WB_EXPORT = "Export"
-WB_EXPORT_TIP = "Save the diagram, the wire list and the harness plan (File > Export…)"
 WB_NO_WIRES = "Now click Wire, then click two devices to connect them."
 WB_FIRST_TITLE = "Start where you want"
 WB_FIRST_STEPS = (
