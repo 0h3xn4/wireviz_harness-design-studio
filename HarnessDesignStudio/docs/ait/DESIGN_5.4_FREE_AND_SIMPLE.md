@@ -24,8 +24,13 @@ The owner's words of 2026-12-07:
    in the screen that confuses the users."
 4. "The learning curve is way to steep. Users need to be able to quickly pick up the tool, and
    create what they need asap."
+5. On the first drafts of the Workbench: "the blank page already starts with 'add a device', but
+   what if the user does not want to start with a device but rather with a harness?"
+6. "The tool should have a dedicated harness creation feature, where the user can basically create
+   a diagram of the pin to pin connections, dragging each pin from one connector to another and
+   defining all its parameters etc."
 
-Point 1 is done in part 0. This page answers points 2 to 4.
+Point 1 is done in part 0. This page answers points 2 to 6.
 
 ## 1. What the tool does today
 
@@ -75,22 +80,26 @@ them all the time.
 
 ## 2. The answer in one sentence
 
-**A new default, the Workbench: one screen with three actions, *Add device*, *Wire* and *Export*,
-where a device is what you type, a pinout is what you type or paste, and a wire goes from any pin
-to any pin. The whole tool of today stays one click away, behind *Full tool*.**
+**A new default, the Workbench: one screen with four actions, *Add device*, *New harness*, *Wire*
+and *Export*, where a device or a harness is what you type, a pinout is what you type or paste,
+and a wire goes from any pin to any pin, drawn by dragging from pin to pin in a harness editor.
+You start where you want: with the devices, or with the harness itself. The whole tool of today
+stays one click away, behind *Full tool*.**
 
 ## 3. Rules of the design
 
-1. **Nothing is chosen for you that you did not ask for.** No template, kind, library part,
+1. **No fixed starting point.** A device first, a harness first, or a list of wires pasted from
+   a spreadsheet first: each is a start, and none needs the others before it.
+2. **Nothing is chosen for you that you did not ask for.** No template, kind, library part,
    interface type, subsystem, zone or chain is needed to make a device, a connector, a pin or a
    wire.
-2. **Pin to pin is the main way to connect.** Interfaces and Generate stay for those who want them
+3. **Pin to pin is the main way to connect.** Interfaces and Generate stay for those who want them
    (Full tool); they are never in the way of a wire.
-3. **A screen budget.** The Workbench shows at most 25 controls at the start (counted by a test, as
+4. **A screen budget.** The Workbench shows at most 25 controls at the start (counted by a test, as
    section 9 says). A new control on the Workbench must replace one.
-4. **One switch, not layers.** *Full tool* on or off, per user. Off is the default for everyone.
-5. **No format change.** The Workbench writes the same format 5 project as 5.3.0 (section 8).
-6. **Nothing is lost.** Every feature of 5.3.0 is in *Full tool*, and Ctrl+K reaches every feature
+5. **One switch, not layers.** *Full tool* on or off, per user. Off is the default for everyone.
+6. **No format change.** The Workbench writes the same format 5 project as 5.3.0 (section 8).
+7. **Nothing is lost.** Every feature of 5.3.0 is in *Full tool*, and Ctrl+K reaches every feature
    from the Workbench too (REQ-REACH-01 stays; REQ-REACH-02 changes as section 7 says).
 
 ## 4. The Workbench
@@ -99,10 +108,10 @@ to any pin. The whole tool of today stays one click away, behind *Full tool*.**
 
 | Place | Contents |
 |---|---|
-| Top bar | Project name and saved state · Undo · Redo · **Add device** · **Wire** · **Export** · Search (Ctrl+K) · *Full tool* |
-| Left panel | **Devices**: each device, its connectors and their pin counts. Nothing else. |
-| Centre | Two tabs: **Diagram** and **Wires** (the wire list, section 6.2). |
-| Right panel | The editor of what is selected: a device (name, connectors), a connector (name, gender if you want, the pin table), a wire (from, to, signal, colour, gauge, length, note). |
+| Top bar | Project name and saved state · Undo · Redo · **Add device** · **New harness** · **Wire** · **Export** · Search (Ctrl+K) · *Full tool* |
+| Left panel | **Devices** and **Harnesses**: each with its connectors and their pin counts. Nothing else. |
+| Centre | Three tabs: **Diagram** (the devices), **Harness** (the harness editor, 6.1) and **Wires** (the wire list, 6.3). |
+| Right panel | The editor of what is selected: a device (name, connectors), a harness (name, connectors), a connector (name, gender if you want, the pin table), a pin, or one or more wires (every field of a wire). |
 | Status bar | One line: saved or not, and the counts. |
 
 **Not on the Workbench** (all in *Full tool*, all in Ctrl+K): the rail and its areas (Next step,
@@ -112,7 +121,7 @@ configuration tree, parts and interface types in the tree, the zone columns, the
 and the inspector fields *Chain*, *Zone*, *Subsystem* and *Kind*.
 
 **Menus on the Workbench:** File (New, Open, Recent, Save, Save as, Export, Quit), Edit (Undo,
-Redo, Add device, Wire, Delete, Select all), View (Full tool, Zoom, Theme), Help (Getting started,
+Redo, Add device, New harness, Wire, Delete, Select all), View (Full tool, Zoom, Theme), Help (Getting started,
 Manual, About). The other menu entries appear with *Full tool*.
 
 ### 4.2 The pin table
@@ -125,10 +134,12 @@ columns (role, direction, level, current, contact, mode …) are in *Full tool*.
 
 The empty Workbench shows one card in the middle of the diagram:
 
-> **1 Add a device** — type a name and its pins. **2 Wire** — click a pin, then another pin.
-> **3 Export** — the diagram, the wire list and the harness plan.
+> **Start with a device or with a harness.** A device: type its name and its pins. A harness:
+> type its name and its connectors. Then **wire** pin to pin, and **export** the diagram, the wire
+> list and the harness plan.
 
-Each step is a button. The card goes away with the first device and comes back on an empty
+*Add device* and *New harness* are two buttons of the same size, side by side; neither is the
+"main" one. The card goes away with the first device and comes back on an empty
 project. *Help > Getting started* opens a five-minute manual page that does the same steps.
 
 ### 4.4 How the switch works
@@ -168,23 +179,81 @@ part can be chosen later in *Full tool*; nothing on the Workbench needs it.
   gets the next number; the window says so in one line. No format change is needed for this.
 - *Insert pins* takes a number, not one click per pin.
 
+## 5b. A harness first
+
+**New harness** (top bar, and the card of the empty Workbench) opens the same kind of window as
+*Add device*: a **name** (`Test lead A`, `Bench harness`) and its **connectors**, one row each, with
+a name (`P1`, `P2`; the next free one is filled in) and the pins typed as in 5.1. OK makes the
+harness and its connectors in one undo step and opens it in the harness editor (6.1). Nothing is
+asked about devices.
+
+- The connectors of a harness made first plug into nothing yet. In the model they are the loose
+  ends that exist since 1.17.1 (`manual_harness.plan_add_loose_end`: any pin names, the part
+  `TBD-CONNECTOR`); the Workbench calls them simply connectors.
+- When devices come later, *Plug into…* on a harness connector plugs it into a device connector
+  (`plan_plug_loose_end`; pins paired by signal, else by number). Nothing has to be plugged: a
+  test lead with two open connectors is a whole design and exports as one.
+- The other start leads here too: the first wire between two devices makes the test harness of
+  6.4, and it opens in the same editor.
+
 ## 6. Pin-to-pin wires
 
-### 6.1 The Wire tool
+The owner's words of 2026-12-07: "the tool should have a dedicated harness creation feature, where
+the user can basically create a diagram of the pin to pin connections, dragging each pin from one
+connector to another and defining all its parameters". That feature is the **harness editor**. It
+is the main place where wires are made; the Wire tool on the device diagram (6.2) and the Wires
+tab (6.3) are two other ways to the same wires.
 
-**Wire** (top bar, key W): click a device, pick a pin from the list that opens at the click (its
-connectors and pins, with their signals; type to filter), then click another device and pick a
-pin. The wire is made. The tool stays on for the next wire until Esc.
+### 6.1 The harness editor
 
-### 6.2 The Wires tab
+A second tab of the Workbench's centre, **Harness**, next to **Diagram**: a drawing of one
+harness, pin by pin. Its parts:
 
-A table with one row per wire: **From** (`DUT.J1.3`), **To** (`BOB.J2.7`), Signal, Colour, Gauge,
-Length, Note. Cells of From and To complete as you type. A new row at the bottom adds a wire.
-Rows pasted from a spreadsheet make many wires in one undo step; a row that names a pin that does
-not exist is shown in red with the reason, and the other rows go in. Sorting and filtering by any
-column.
+- **Connector blocks.** Each connector of the harness is a block: a header (its name, and the
+  device connector it plugs into, or "not plugged") and **one row per pin** (the pin name and its
+  signal). Each row has a **pin dot** on both sides of the block. Blocks are placed side by side
+  by the tool at first and can be dragged anywhere.
+- **Drag a pin to a pin.** Press on a pin dot, drag, and let go on a pin dot of another connector
+  (or of the same one): the wire is made, in one undo step, and drawn between the two rows. While
+  dragging, the pins it can go to light up; letting go anywhere else makes nothing. Esc cancels.
+  A pin can take several wires (fan-out, 6.4).
+- **Every parameter of a wire, at hand.** Clicking a wire selects it, and the right panel shows
+  all its fields: signal, colour (with the colour shown), gauge (mm² and AWG), length, wire part,
+  twisted pair or shield group, note, and the rest of the wire's editable fields
+  (`wires.EDITABLE`). Selecting several wires (Shift or a drag box) sets a field for all of them
+  at once. Double-clicking a wire edits its signal in place.
+- **Connectors and pins in place.** *Add connector* in the editor's tool row makes a new block (a
+  name and its pins, as in 5.1). Double-clicking a pin row renames the pin or its signal; the last
+  row of a block adds a pin. A pin's own fields (name, signal, note) are in the right panel when
+  the row is selected.
+- **Splices.** *Add splice* puts a splice point on the drawing; wires are dragged to it like to a
+  pin (the splices of 5.0.0, `core/splices`).
+- **Many harnesses.** A list above the drawing picks the harness; *New harness* (5b) adds one.
+- **Where the blocks are** is kept in `diagram/marks.json` as an offset mark of a new kind
+  (`hpos:<connector id>`, `dx` and `dy`, like the loose-end marks `pos:` of 1.17.1). A mark of a
+  kind a tool does not know is skipped by that tool, so this is no format change, and, like every
+  mark, it is not in the model hash and never in an output file.
 
-### 6.3 Under the wires
+The harness editor is also in the full tool, as a tab of the Harness area, so that the people
+who work in the full tool get it too.
+
+### 6.2 The Wire tool on the device diagram
+
+**Wire** (top bar, key W): click a device or a harness connector, pick a pin from the list that
+opens at the click (its connectors and pins, with their signals; type to filter), then click
+another and pick a pin. The wire is made. The tool stays on for the next wire until Esc. This is
+for a person who thinks in devices; the harness editor shows the same wire at once.
+
+### 6.3 The Wires tab
+
+A table with one row per wire: **From**, **To**, Signal, Colour, Gauge, Length, Note. From and To
+name a device pin (`DUT.J1.3`) or a pin of a harness connector (`Test lead A.P1.3`), and complete
+as you type. A new row at the bottom adds a wire. Rows pasted from a spreadsheet make many wires
+in one undo step; a row that names a pin that does not exist is shown in red with the reason, and
+the other rows go in. Sorting and filtering by any column. Selecting rows selects the same wires
+in the harness editor, and the other way round.
+
+### 6.4 Under the wires
 
 A wire of the model runs between pins of cable connectors in a harness (`Wire`, `physical.py`).
 The Workbench keeps that and hides it:
@@ -233,11 +302,13 @@ Tests, so the next feature cannot undo it:
 
 1. **The screen budget**: a test counts the visible, enabled controls of an empty Workbench at
    1440 × 900 (buttons, tabs, menu titles, fields) and fails above 25.
-2. **The bench in 15 actions**: a test plays a person who makes a test harness from nothing: two
+2. **The bench in 15 actions, both ways**: a test plays a person who makes a test harness from nothing: two
    devices (a device under test with a 12-pin connector and a breakout box with two 8-pin
    connectors, typed in *Add device*), 10 wires pasted into the Wires tab and 2 drawn with the Wire
-   tool, and the export of the diagram, the wire list and the harness plan. It fails above 15
-   actions (a click, a typed field or a paste counts as one).
+   tool, and the export of the diagram, the wire list and the harness plan. A second test starts
+   with the harness instead: *New harness* with two connectors of 12 and 8 pins, 6 wires dragged
+   from pin to pin in the harness editor, one gauge set on all of them at once, the export. Each
+   fails above 15 actions (a click, a drag, a typed field or a paste counts as one).
 3. **Nothing chosen for you**: the same test checks that the project has no interface, no
    interface type in use, no template device and no zone other than the default.
 4. **Nothing lost**: the feature registry (`core/features.py`) and its tests still pass with
@@ -249,9 +320,10 @@ Tests, so the next feature cannot undo it:
 |---|---|---|
 | 0 | 417 | The empty start (D-277). |
 | A | this page | The design, D-278, the backlog. |
-| B | Workbench shell | `ui/workbench` (default on), the *Full tool* switch, Quick mode merged in, the screen of 4.1, the three-column pin table, the first-minute card, the screen-budget test. The GUI tests of 5.3.0 run with *Full tool* on (a fixture, as for the sample in 417). |
-| C | Your own device | *Add device* of 5.1, generic parts of any size (5.2), the pin rules and pastes of 5.3, *Insert pins* with a number. |
-| D | Pin to pin | The Wire tool with the pin list (6.1), the Wires tab with paste (6.2), the test harness and its cable connectors made and removed for you (6.3). |
+| B | Workbench shell | `ui/workbench` (default on), the *Full tool* switch, Quick mode merged in, the screen of 4.1, the three-column pin table, the first-minute card with its two starts, the screen-budget test. The GUI tests of 5.3.0 run with *Full tool* on (a fixture, as for the sample in 417). |
+| C | Your own device, your own harness | *Add device* (5.1) and *New harness* (5b), one window for both; generic parts of any size (5.2); the pin rules and pastes of 5.3; *Insert pins* with a number; *Plug into…*. |
+| D1 | The harness editor | The Harness tab (6.1): connector blocks with pin rows, drag from pin to pin, every wire field in the right panel, several wires at once, *Add connector*, positions in `diagram/marks.json`. |
+| D2 | Wires everywhere | The Wire tool with the pin list (6.2), the Wires tab with paste (6.3), the test harness and its cable connectors made and removed for you (6.4), splices in the editor. |
 | E | Checks and export | Checks on request, the Export window of 7.2, directions read from names as warnings (7.3), the command `wires DIR --import FILE` for the wire list. |
 | F | Learn it fast | *Help > Getting started* (a manual page in plain words), the screenshots, the bench test of 9.2 and 9.3, the manual pages that name Quick mode. |
 | G | Release | Preparation of 5.4.0 (a minor release: no format change). |
@@ -260,8 +332,8 @@ Every part is merged only with CI green on Linux and Windows, as always.
 
 ## 11. Not in this design
 
-- **Drawing a wire on the diagram from a pin drawn on the device card.** The cards show
-  connectors, not pins; the pin list of the Wire tool (6.1) gives the same in two clicks. Pins on
-  the cards are a later step, after the owner has seen the Workbench.
+- **Pins on the device cards of the device diagram.** The device diagram stays a diagram of
+  devices; pins are drawn in the harness editor (6.1), and the Wire tool (6.2) picks a pin from a
+  list.
 - **Removing the roles.** They stay inside *Full tool*, unchanged.
 - **Changes to the outputs** other than the rule report of 7.3.
