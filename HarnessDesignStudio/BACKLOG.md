@@ -4,6 +4,14 @@ The backlog and release procedure is in the root [`CLAUDE.md`](../CLAUDE.md).
 
 ## Next release
 
+- **In progress** **5.4.0, free and simple** (the owner's feedback of 2026-12-07; design `docs/ait/DESIGN_5.4_FREE_AND_SIMPLE.md`, decision D-278). Worked by an interactive session, one pull request per part:
+  - 0. The program starts with an empty project, never with the sample (D-277): pull request 417.
+  - B. The Workbench: the default screen, the *Full tool* switch, Quick mode merged in, the screen budget.
+  - C. Your own device or your own harness, either one first: one window with typed pins, generic connectors of any size.
+  - D1. The harness editor: connector blocks with pin rows, drag from pin to pin, every wire field at hand.
+  - D2. The Wire tool, the Wires tab with paste, the test harness made for you, splices in the editor.
+  - E. Checks on request, the Export window, directions read from names as warnings, `wires --import`.
+  - F. *Getting started*, the screenshots, the bench test in 15 actions.
 - **In progress** **5.5.0, GSE and EGSE** (the owner's request of 2026-12-07; design `docs/ait/DESIGN_5.5_GSE.md`, decision D-280; after 5.4.0). Worked by an interactive session, one pull request per part:
   - A. The design, D-280, this item.
   - B. Ground marks: `core/ground.py`, *Mark as ground equipment*, *Make test harness*, the GSE look and dashed test harness lines, *Device under test* no longer read as ground support.
