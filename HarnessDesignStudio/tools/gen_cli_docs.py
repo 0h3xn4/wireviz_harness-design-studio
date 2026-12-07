@@ -30,6 +30,7 @@ GROUPS = (
             "import-netlist",
             "import-pinout",
             "pin-rows",
+            "wires",
             "import-devices",
             "import-subsystem",
             "import-build-data",
@@ -236,6 +237,11 @@ EXAMPLES: dict[str, list[str]] = {
         "harness-design-studio import-pinout my-design gyro-pinout.csv --device GYRO1 --default-part MY-HD-9-F --dry-run",
         "harness-design-studio import-pinout my-design gyro-pinout.csv --device GYRO1 --default-part MY-HD-9-F --dry-run --json",
         'harness-design-studio import-pinout my-design icd.xlsx --device CAM1 --new-device "Camera" --part J1=MY-HD-9-F --part J2=MY-HD-15-M',
+    ],
+    "wires": [
+        "harness-design-studio wires my-design",
+        "harness-design-studio wires my-design --import wires.csv",
+        'harness-design-studio wires my-design --harness "Test lead A" --import wires.txt --json',
     ],
     "pin-rows": [
         "harness-design-studio pin-rows my-design --part MY-MICROD-21-F --lengths 11,10",
@@ -446,7 +452,10 @@ def _json_section() -> list[str]:
         "`source` where they come from (`own`, `part`, `mated`: the device connector a connector "
         "of a harness plugs into, or `none`), `source_id` that part or connector, and `text` the "
         "short form (`1–11 / 12–21`). `import-pinout` lists in `row_layouts` the connectors that "
-        "a *Pin row* column gave rows of their own.",
+        "a *Pin row* column gave rows of their own. "
+        "`wires` gives `harness` (its ID), `wires` (one `FROM TO signal` line per wire, the form "
+        "`--import` takes), `added` (how many wires `--import` added), `problems` (the lines it "
+        "could not take; nothing is changed then) and `changed`.",
         "",
         "| Command | Keys of the document |",
         "| --- | --- |",

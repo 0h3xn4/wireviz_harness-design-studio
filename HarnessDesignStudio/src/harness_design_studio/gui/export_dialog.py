@@ -58,7 +58,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from harness_design_studio.core import edit, recovery
+from harness_design_studio.core import edit, export_check, recovery
 from harness_design_studio.core.errors import HarnessError
 from harness_design_studio.core.io.fs import atomic_write_bytes
 from harness_design_studio.core.model import Project
@@ -472,9 +472,14 @@ class ExportDialog(Dialog):
         ask_folder: AskFolder | None = None,
         opener: Opener | None = None,
         generate_first: Callable[[], None] | None = None,
+        workbench: bool = False,
     ) -> None:
         super().__init__(parent)
         self.ctl, self.theme, self.settings = ctl, theme, settings
+        # 5.4.0 (design, 7.2): on the Workbench the window shows only what makes the files wrong,
+        # and the other findings as one line; the check runs now, because the person asked
+        self.workbench = workbench
+        self.notes_open = False
         self.generate_first = generate_first  # 5.3.0: what "Generate first" does (None: no button)
         self.worker_factory = worker_factory or default_worker
         self.ask_folder: AskFolder = ask_folder or _ask_folder
@@ -521,6 +526,31 @@ class ExportDialog(Dialog):
         self.notice = InlineNotice(theme)
         self.notice.setObjectName("export-notice")
         lay.addWidget(self.notice)
+        self.wrong = QLabel()  # what makes the written files wrong (Workbench only)
+        self.wrong.setObjectName("export-wrong")
+        self.wrong.setWordWrap(True)
+        self.wrong.setVisible(False)
+        lay.addWidget(self.wrong)
+        nrow = QHBoxLayout()
+        self.notes_line = QLabel()
+        self.notes_line.setObjectName("export-notes")
+        self.notes_line.setProperty("muted", True)
+        self.notes_line.setToolTip(strings.EXP_NOTES_TIP)
+        self.notes_btn = QPushButton(strings.EXP_NOTES_SHOW)
+        self.notes_btn.setObjectName("export-notes-show")
+        self.notes_btn.setToolTip(strings.EXP_NOTES_TIP)
+        self.notes_btn.clicked.connect(self._toggle_notes)
+        nrow.addWidget(self.notes_line)
+        nrow.addWidget(self.notes_btn)
+        nrow.addStretch(1)
+        lay.addLayout(nrow)
+        self.notes_list = QLabel()
+        self.notes_list.setObjectName("export-notes-list")
+        self.notes_list.setWordWrap(True)
+        self.notes_list.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        lay.addWidget(self.notes_list)
+        for w in (self.notes_line, self.notes_btn, self.notes_list):
+            w.setVisible(False)
 
         # ---- body: tree | pages ------------------------------------------------------------
         split = QSplitter(Qt.Orientation.Horizontal)
@@ -673,7 +703,54 @@ class ExportDialog(Dialog):
         self.plans.toggled.connect(self._drawings_toggled)
         self.icd.toggled.connect(self._drawings_toggled)
         self.open_data.toggled.connect(self._remember_open_data)
+        if workbench:  # fewer choices: the diagram, the wire list and the harness plan
+            for box in (self.icd, self.open_data, self.run_record):
+                box.setChecked(False)
+                box.setVisible(False)
+            ctl.drcChanged.connect(self._show_notes)
+            ctl.drcStateChanged.connect(self._show_notes)
+            if not ctl.drc_current and not ctl.drc_busy():
+                ctl.check_now()
         self.refresh()
+
+    # ---- the Workbench: only what makes the files wrong (design of 5.4.0, 7.2) ----------------
+
+    def notes(self) -> list[Any]:
+        """The notes for a production harness (open errors and warnings of the last check)."""
+        return export_check.production_notes(self.ctl.findings())
+
+    def _show_notes(self) -> None:
+        if not self.workbench:
+            return
+        wrong = export_check.output_problems(self.ctl.project)
+        shown = wrong[:MAX_DETAILS]
+        if len(wrong) > MAX_DETAILS:
+            shown.append(strings.AND_MORE.format(len(wrong) - MAX_DETAILS))
+        self.wrong.setText("\n".join([strings.EXP_WRONG, *(f"• {t}" for t in shown)]))
+        self.wrong.setVisible(bool(wrong))
+        checking = self.ctl.drc_busy()
+        notes = [] if checking else self.notes()
+        if checking:
+            text = strings.EXP_NOTES_CHECKING
+        elif notes:
+            text = strings.EXP_NOTES[0 if len(notes) == 1 else 1].format(len(notes))
+        else:
+            text = strings.EXP_NOTES_NONE
+        self.notes_line.setText(text)
+        self.notes_line.setVisible(True)
+        self.notes_btn.setVisible(bool(notes))
+        self.notes_btn.setText(
+            strings.EXP_NOTES_HIDE if self.notes_open else strings.EXP_NOTES_SHOW
+        )
+        lines = [f"• {f.title}" for f in notes[:12]]
+        if len(notes) > 12:
+            lines.append(strings.EXP_NOTES_MORE.format(len(notes) - 12))
+        self.notes_list.setText("\n".join(lines))
+        self.notes_list.setVisible(self.notes_open and bool(notes))
+
+    def _toggle_notes(self) -> None:
+        self.notes_open = not self.notes_open
+        self._show_notes()
 
     # ---- the folder and what blocks an export -------------------------------------------------
 
@@ -710,6 +787,7 @@ class ExportDialog(Dialog):
             self._build_tree(None)
         self._show_plan_notes()
         self._show_blocker()
+        self._show_notes()
         self._sync_buttons()
 
     def _show_blocker(self) -> None:

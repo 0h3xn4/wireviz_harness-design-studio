@@ -96,19 +96,28 @@ def scrambled(seed: int) -> Project:
     return p
 
 
+def as_181(findings: list[links.LinkFinding]) -> list[links.LinkFinding]:
+    """The one weight that differs on purpose: since 5.4.0 (design, 7.3) a direction conflict
+    read only from signal names is a warning; the old review always said error."""
+    return [
+        dataclasses.replace(f, severity="error") if f.code == "link_direction_conflict" else f
+        for f in findings
+    ]
+
+
 @pytest.mark.parametrize("seed", SEEDS)
 def test_the_review_of_every_link_is_the_old_one(seed: int) -> None:
     """Since format 5 a pin in several pairs of one link is a junction or a parallel pair (section
     6.1 of the design of 5.0.0): those findings differ on purpose (`tests/junction_support.py`);
     every other finding is the old one, in the old order."""
     for p in (generated_project(seed, links=6), scrambled(seed)):
-        assert review_as_before(links.check_links(p)) == old_review_without_pairs_again(
+        assert review_as_before(as_181(links.check_links(p))) == old_review_without_pairs_again(
             old.check_links(p)
         )
         for link in p.links.values():
-            assert review_as_before(links.check_link(p, link)) == old_review_without_pairs_again(
-                old.check_link(p, link)
-            )
+            assert review_as_before(
+                as_181(links.check_link(p, link))
+            ) == old_review_without_pairs_again(old.check_link(p, link))
 
 
 @pytest.mark.parametrize("seed", SEEDS)

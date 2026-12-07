@@ -117,6 +117,9 @@ SHAPES: dict[str, tuple[str, ...]] = {
     "pin-rows": (
         "ok", "changed", "object", "kind", "rows", "rings", "source", "source_id", "text",
     ),
+    # the wire list of a harness (5.4.0): the wires as `FROM TO signal` lines, how many --import
+    # added, and the lines it could not take
+    "wires": ("ok", "changed", "harness", "added", "problems", "wires"),
     # `notes`: the notes of the design of 3.0.0 section 5.3 (a pinout change, a major version)
     "review": ("ok", "action", "by", "notes", "blockers", "outputs"),
     "release": ("ok", "action", "by", "notes", "blockers", "outputs"),

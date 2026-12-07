@@ -35,6 +35,7 @@ from harness_design_studio.core.configcheck import (
     level_word,
     pair_suffixes_problem,
 )
+from harness_design_studio.core.issues import Severity
 from harness_design_studio.core.model import (
     Connector,
     Harness,
@@ -653,7 +654,14 @@ def _wire_direction(project: Project) -> Iterator[Hit]:
     for n in drawn_nets(project):
         if n.verdict in ("outputs", "inputs"):
             first = n.net.wires[0]
-            yield Hit(first, _direction_title(n), key=f"{n.harness.id}.{first}")
+            # an error only when the pins that make the verdict have a direction a person set;
+            # a direction read from a signal name is a warning (design of 5.4.0, 7.3)
+            want = OUT if n.verdict == "outputs" else IN
+            judged = [e.pin for e, d in n.ends if d == want]
+            set_ = sum(1 for p in judged if p.direction == want)
+            firm = set_ >= 2 if want == OUT else set_ == len(n.ends)
+            weight: Severity | None = None if firm else "warning"
+            yield Hit(first, _direction_title(n), key=f"{n.harness.id}.{first}", severity=weight)
 
 
 # ---- what the rules could not judge (sections 5.3 and 6.2) --------------------------------------

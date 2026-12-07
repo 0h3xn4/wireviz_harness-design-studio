@@ -336,8 +336,21 @@ def test_a_spare_pin_and_a_pin_of_another_link_are_not_reported_as_unpaired():
     assert [f for f in check_link(p, p.links[lid]) if f.code == "link_pin_unpaired"] == []
 
 
-def test_output_against_output_is_an_error():
+def test_output_against_output_read_from_names_is_a_warning():
+    """Design of 5.4.0, 7.3: TX+ to TX+ on a test bench can be on purpose."""
     p = pinout_project()
+    lid = linked(p, *RS, ("1", "1"), ("2", "4"))
+    (f,) = [f for f in check_link(p, p.links[lid]) if f.code == "link_direction_conflict"]
+    assert f.severity == "warning" and f.pin == "OBC-J01.1" and "outputs" in f.message
+    assert "Pair the pin" in f.message
+
+
+def test_output_against_output_set_on_the_pins_is_an_error():
+    p = pinout_project()
+    for cid in RS:
+        c = p.connectors[cid]
+        pins = [x.model_copy(update={"direction": "out"}) if x.id == "1" else x for x in c.pins]
+        p.connectors[cid] = c.model_copy(update={"pins": pins})
     lid = linked(p, *RS, ("1", "1"), ("2", "4"))
     (f,) = [f for f in check_link(p, p.links[lid]) if f.code == "link_direction_conflict"]
     assert f.severity == "error" and f.pin == "OBC-J01.1" and "outputs" in f.message

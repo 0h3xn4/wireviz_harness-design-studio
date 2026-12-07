@@ -573,15 +573,20 @@ def test_every_rule_has_a_positive_case_and_unique_id() -> None:
     assert set(POSITIVE) == set(ids)
 
 
+# the direction rules whose finding is a warning when a direction is only read from a signal name
+FROM_NAMES = {"direction-conflict", "link-direction", "wire-direction"}
+
+
 @pytest.mark.parametrize("rule_id", [r.id for r in RULES])
 def test_rule_fires_on_a_violation(rule_id: str) -> None:
     found = fire(rule_id, POSITIVE[rule_id]())
     assert found, rule_id
     rule = next(r for r in RULES if r.id == rule_id)
     for f in found:
-        assert f.rule == rule_id and f.severity == rule.severity
-        assert f.title and f.why and f.object_id
-        assert f.can_waive == (rule.severity == "warning")
+        assert f.rule == rule_id and f.title and f.why and f.object_id
+        if f.severity != rule.severity:  # a direction read from a name (design of 5.4.0, 7.3)
+            assert rule_id in FROM_NAMES and f.severity == "warning"
+        assert f.can_waive == (f.severity == "warning")
 
 
 @pytest.mark.parametrize("rule_id", [r.id for r in RULES])

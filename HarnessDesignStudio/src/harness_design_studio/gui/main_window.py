@@ -5613,6 +5613,7 @@ class MainWindow(QMainWindow):
             ask_folder=self.ask_folder,
             opener=self.open_url,
             generate_first=lambda: QTimer.singleShot(0, self.generate_flow),
+            workbench=self.workbench_on(),
         )
         dlg.exported.connect(self._after_export)
         dlg.failed.connect(self._export_failed)
@@ -6818,6 +6819,7 @@ class MainWindow(QMainWindow):
         tabs.tabBar().setVisible(not on)
         self.offline.setVisible(not on)
         self._apply_workbench_menus(on)
+        self.ctl.set_checks_on_request(on)  # no check in the background while you draw (7.1)
 
     def _toggle_quick(self) -> None:
         on = self.quick_on()

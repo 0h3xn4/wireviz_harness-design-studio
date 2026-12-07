@@ -30,7 +30,7 @@ The examples show the form of each command with example names. They do not all w
 - Overrides and change history: [`override`](#harness-design-studio-override), [`waive`](#harness-design-studio-waive), [`deviation`](#harness-design-studio-deviation), [`journal`](#harness-design-studio-journal)
 - Generate and export: [`generate`](#harness-design-studio-generate), [`export`](#harness-design-studio-export), [`export-data`](#harness-design-studio-export-data), [`document`](#harness-design-studio-document), [`icd`](#harness-design-studio-icd)
 - Team use with Git: [`merge-fix`](#harness-design-studio-merge-fix)
-- Bring in data: [`config`](#harness-design-studio-config), [`library`](#harness-design-studio-library), [`import-parts`](#harness-design-studio-import-parts), [`import-lengths`](#harness-design-studio-import-lengths), [`import-netlist`](#harness-design-studio-import-netlist), [`import-pinout`](#harness-design-studio-import-pinout), [`pin-rows`](#harness-design-studio-pin-rows), [`import-devices`](#harness-design-studio-import-devices), [`import-subsystem`](#harness-design-studio-import-subsystem), [`import-build-data`](#harness-design-studio-import-build-data), [`import-interfaces`](#harness-design-studio-import-interfaces), [`import-connections`](#harness-design-studio-import-connections), [`imports`](#harness-design-studio-imports)
+- Bring in data: [`config`](#harness-design-studio-config), [`library`](#harness-design-studio-library), [`import-parts`](#harness-design-studio-import-parts), [`import-lengths`](#harness-design-studio-import-lengths), [`import-netlist`](#harness-design-studio-import-netlist), [`import-pinout`](#harness-design-studio-import-pinout), [`pin-rows`](#harness-design-studio-pin-rows), [`wires`](#harness-design-studio-wires), [`import-devices`](#harness-design-studio-import-devices), [`import-subsystem`](#harness-design-studio-import-subsystem), [`import-build-data`](#harness-design-studio-import-build-data), [`import-interfaces`](#harness-design-studio-import-interfaces), [`import-connections`](#harness-design-studio-import-connections), [`imports`](#harness-design-studio-imports)
 - Write data out: [`export-pinout`](#harness-design-studio-export-pinout), [`export-devices`](#harness-design-studio-export-devices), [`export-subsystem`](#harness-design-studio-export-subsystem)
 - Device library: [`libraries`](#harness-design-studio-libraries), [`add-device`](#harness-design-studio-add-device), [`update-device`](#harness-design-studio-update-device), [`save-device`](#harness-design-studio-save-device), [`device-checked`](#harness-design-studio-device-checked)
 - Record what was built: [`export-asbuilt`](#harness-design-studio-export-asbuilt), [`import-asbuilt`](#harness-design-studio-import-asbuilt), [`asbuilt`](#harness-design-studio-asbuilt)
@@ -42,7 +42,7 @@ The examples show the form of each command with example names. They do not all w
 
 Every command that has a result in data form takes `--json`. The usual text lines are then not printed; one JSON document is, and the exit code is the one the command has without the option (the table above). It has no time, no user name and no absolute path, its lists are in a fixed order (by ID, as the text shows them) and the same design gives the same bytes, so it can be compared and kept in Git. `ok` comes first and is true when the exit code is 0. A command that cannot run at all (a project that cannot be read, a wrong option) writes its message to the standard error as before and prints nothing to the standard output; a command that ran and was refused (`generate` with errors, `export` that failed its check, `release` that is blocked) still prints its document, with `ok` false and the reasons in it. The same documents are what the Python interface gives ([`user-manual/script-the-tool.md`](user-manual/script-the-tool.md)).
 
-`explain OBJECT --json` prints a list of derivations (each with the keys of the row `explain OBJECT` below; `model_page` is the page of `docs/models/` that explains the kind of derivation, and a derivation whose result is a text also has `text` after `missing`) and `settings --json` the document of settings, definitions and assumptions, both without an `ok`; `explain --all --out FOLDER --json` prints the document below, and `explain DEVICE --json` for a device the document `explain DEVICE` (the library device it follows, its state and the import record that links it; null where there is none). `export --out FOLDER` writes the outputs to FOLDER instead of `<project>/outputs`. `export` and `generate` take `--run-record [--author NAME]`: the record of the run (`run_record.json`) is then written into the outputs folder, outside every hash, and their document gains the key `run_record` (the name of the file); without the option no record is written and the document is as listed. `config` prints every engineering value with its unit, its use, whether it is set and where it came from, and the values it refused, in the order of the hand-over list; `comment_warnings` lists the comments `_about` of the config files that are out of date. `settings --annotate` and `--no-annotate` print the document `settings --annotate`. `pin-rows` prints the record of `row_layout_of` of the Python interface with `changed` before it: `kind` is `part` or `connector`, `rows` the rows from the top of the face (for a connector only its pins, a row keeping its number, so a row none of whose names is a pin is an empty list), `rings` whether they are the rings of a circular insert, `source` where they come from (`own`, `part`, `mated`: the device connector a connector of a harness plugs into, or `none`), `source_id` that part or connector, and `text` the short form (`1–11 / 12–21`). `import-pinout` lists in `row_layouts` the connectors that a *Pin row* column gave rows of their own.
+`explain OBJECT --json` prints a list of derivations (each with the keys of the row `explain OBJECT` below; `model_page` is the page of `docs/models/` that explains the kind of derivation, and a derivation whose result is a text also has `text` after `missing`) and `settings --json` the document of settings, definitions and assumptions, both without an `ok`; `explain --all --out FOLDER --json` prints the document below, and `explain DEVICE --json` for a device the document `explain DEVICE` (the library device it follows, its state and the import record that links it; null where there is none). `export --out FOLDER` writes the outputs to FOLDER instead of `<project>/outputs`. `export` and `generate` take `--run-record [--author NAME]`: the record of the run (`run_record.json`) is then written into the outputs folder, outside every hash, and their document gains the key `run_record` (the name of the file); without the option no record is written and the document is as listed. `config` prints every engineering value with its unit, its use, whether it is set and where it came from, and the values it refused, in the order of the hand-over list; `comment_warnings` lists the comments `_about` of the config files that are out of date. `settings --annotate` and `--no-annotate` print the document `settings --annotate`. `pin-rows` prints the record of `row_layout_of` of the Python interface with `changed` before it: `kind` is `part` or `connector`, `rows` the rows from the top of the face (for a connector only its pins, a row keeping its number, so a row none of whose names is a pin is an empty list), `rings` whether they are the rings of a circular insert, `source` where they come from (`own`, `part`, `mated`: the device connector a connector of a harness plugs into, or `none`), `source_id` that part or connector, and `text` the short form (`1–11 / 12–21`). `import-pinout` lists in `row_layouts` the connectors that a *Pin row* column gave rows of their own. `wires` gives `harness` (its ID), `wires` (one `FROM TO signal` line per wire, the form `--import` takes), `added` (how many wires `--import` added), `problems` (the lines it could not take; nothing is changed then) and `changed`.
 
 | Command | Keys of the document |
 | --- | --- |
@@ -87,6 +87,7 @@ Every command that has a result in data form takes `--json`. The usual text line
 | `icd` | `ok`, `written`, `file`, `pages`, `model_hash`, `open_items` |
 | `document` | `ok`, `changed`, `harness`, `system`, `title`, `company`, `contact`, `plans` |
 | `pin-rows` | `ok`, `changed`, `object`, `kind`, `rows`, `rings`, `source`, `source_id`, `text` |
+| `wires` | `ok`, `changed`, `harness`, `added`, `problems`, `wires` |
 | `review`, `release` | `ok`, `action`, `by`, `notes`, `blockers`, `outputs` |
 | `new-version`, `revise` | `ok`, `action`, `by`, `kind`, `notes`, `blockers`, `outputs` |
 | `diff` | `ok`, `harness`, `from`, `to`, `read_as`, `added`, `removed`, `changed`, `changes` |
@@ -775,6 +776,27 @@ harness-design-studio pin-rows my-design --connector GYRO1-J01 --set "1–11 / 1
 harness-design-studio pin-rows my-design --connector GYRO1-J01 --to-part
 harness-design-studio pin-rows my-design --connector W001-P1 --json
 harness-design-studio pin-rows my-design --connector GYRO1-J01 --clear
+```
+
+### harness-design-studio wires
+
+The wires of a harness, one per line: the two ends and the signal, such as P1.3 P2.5 28V. An end is a connector (its name or ID) and a pin, written P1.3 or P1:3, or two columns of a spreadsheet. `--import FILE` adds the wires of such a list (a text or CSV file: columns separated by tabs, semicolons, commas or spaces); it takes exactly what the editor's Paste wires window takes. Empty lines, lines that start with # and a first line of column titles are skipped. When a line cannot be a wire (an unknown connector or pin, a wire with the same pin at both ends), nothing is changed and every such line is listed. The wires are added as one step. With one harness in the project, --harness can be left out.
+
+`harness-design-studio wires project [options]`
+
+| Argument | Meaning |
+| --- | --- |
+| `project` | project folder |
+| `--harness ID` | the harness (its ID or name); needed when the project has more than one |
+| `--import FILE` | add the wires of this list (one wire per line) |
+| `--json` | print the result as one JSON document instead of text (same exit code; no time, user name or absolute path in it) |
+
+Examples:
+
+```
+harness-design-studio wires my-design
+harness-design-studio wires my-design --import wires.csv
+harness-design-studio wires my-design --harness "Test lead A" --import wires.txt --json
 ```
 
 ### harness-design-studio import-devices

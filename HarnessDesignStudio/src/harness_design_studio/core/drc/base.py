@@ -19,6 +19,9 @@ class Hit:
     title: str  # plain-language statement of this one problem
     fix_label: str | None = None  # set only when `drc.fix_ops` can really fix it
     key: str | None = None  # tells apart several problems of one object (the finding ID uses it)
+    # A hit of a lower weight than its rule (design of 5.4.0, 7.3): a direction read only from a
+    # signal name is a warning, which a waiver can clear. None: the rule's own severity.
+    severity: Severity | None = None
 
 
 @dataclass(frozen=True)
@@ -52,11 +55,14 @@ class Rule:
             used[fid] += 1
             if used[fid] > 1:  # safety net: a waiver must never cover two different problems
                 fid = finding_id(self.id, f"{h.key or h.object_id}#{used[fid]}")
+            severity = h.severity or self.severity
+            own = severity == self.severity
             out.append(
                 Finding(
-                    fid, self.id, self.severity, h.object_id,
-                    h.title, f"{self.why} To fix it: {self.how}", h.fix_label, self.can_waive, None, self.sources,
-                    can_deviate=self.can_deviate,
+                    fid, self.id, severity, h.object_id,
+                    h.title, f"{self.why} To fix it: {self.how}", h.fix_label,
+                    self.can_waive if own else severity == "warning", None, self.sources,
+                    can_deviate=self.can_deviate and own,
                 )
             )  # fmt: skip
         return out

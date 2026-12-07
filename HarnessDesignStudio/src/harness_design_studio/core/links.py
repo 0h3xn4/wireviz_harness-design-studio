@@ -1421,7 +1421,8 @@ def _check_link(project: Project, link: Link, review: _Review) -> list[LinkFindi
                 if dx == "out"
                 else "Nothing drives the pair."
             )
-            out.append(LinkFinding("link_direction_conflict", "error", f"Link {lid} pairs {where}, and {why} ({x.signal} is {_words(dx)}, {y.signal} is {_words(dy)}). {fight} Pair the pin with one that fits, or correct the signal.", lid, _pin_ref(a.id, x.id)))  # fmt: skip
+            weight: Severity = "error" if x.direction and y.direction else "warning"  # 5.4.0, 7.3
+            out.append(LinkFinding("link_direction_conflict", weight, f"Link {lid} pairs {where}, and {why} ({x.signal} is {_words(dx)}, {y.signal} is {_words(dy)}). {fight} Pair the pin with one that fits, or correct the signal.", lid, _pin_ref(a.id, x.id)))  # fmt: skip
     in_pair_a = {p.a_pin for p in good}
     in_pair_b = {p.b_pin for p in good}
     for conn, known, paired, other in (

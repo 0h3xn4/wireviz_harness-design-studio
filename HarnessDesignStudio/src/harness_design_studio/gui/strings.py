@@ -937,6 +937,16 @@ EXP_PREVIEW_CAPTION = "Preview drawn from the design data: the same sheet the fi
 EXP_LAST_NONE = "Last export: none yet."
 EXP_LAST_CURRENT = "Last export: up to date with the design."
 EXP_LAST_STALE = "Last export: the design changed after it."
+# The Workbench's Export window (design of 5.4.0, 7.2): only what makes the files wrong, and the
+# other findings as one line with a button
+EXP_WRONG = "These make the written files wrong. Fix them first:"
+EXP_NOTES = ("1 note for a production harness.", "{0} notes for a production harness.")
+EXP_NOTES_NONE = "No notes for a production harness."
+EXP_NOTES_CHECKING = "Checking…"
+EXP_NOTES_TIP = "Notes do not stop the export. They matter when the harness is built for flight."
+EXP_NOTES_SHOW = "See them"
+EXP_NOTES_HIDE = "Hide them"
+EXP_NOTES_MORE = "And {0} more."
 EXP_PLANS_STALE = "The design changed after the last Generate. An export now writes the harness plans of that Generate, not the design as it is now."
 EXP_GENERATE_FIRST = "Generate first"
 EXP_GENERATE_FIRST_TIP = "Close this window and generate the harness plans again; then export"

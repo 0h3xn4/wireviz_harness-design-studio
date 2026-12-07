@@ -341,8 +341,25 @@ class EditorController(QObject):
         is out of date, and a new one is on its way)."""
         return self._drc_timer.isActive()
 
+    #: On the Workbench the design rules run when the person asks (Run checks, the Export window),
+    #: not in the background after each edit (design of 5.4.0, 7.1).
+    checks_on_request = False
+
+    def set_checks_on_request(self, on: bool) -> None:
+        """Checks on request (the Workbench) or in the background (the full tool). Back in the
+        full tool, a result that is out of date is checked again at once."""
+        if on == self.checks_on_request:
+            return
+        self.checks_on_request = on
+        if on:
+            self._drc_timer.stop()
+        elif not self.drc_current and self._drc_worker is None:
+            self._schedule_drc()
+        self.drcStateChanged.emit()
+
     def _schedule_drc(self) -> None:
-        self._drc_timer.start()
+        if not self.checks_on_request:
+            self._drc_timer.start()
         self.drcStateChanged.emit()
 
     def _start_drc(self) -> None:

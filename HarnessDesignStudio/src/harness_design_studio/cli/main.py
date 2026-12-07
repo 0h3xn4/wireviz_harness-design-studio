@@ -31,6 +31,7 @@ from harness_design_studio.cli import (
     pin_rows_cmd,
     settings_cmd,
     start,
+    wires_cmd,
 )
 from harness_design_studio.cli.jsonout import Report, add_json_flag
 from harness_design_studio.core import records
@@ -174,6 +175,7 @@ def build_parser() -> argparse.ArgumentParser:
     document_cmd.register(sub)
     icd_cmd.register(sub)
     pin_rows_cmd.register(sub)
+    wires_cmd.register(sub)
     data.register(sub)
     library.register(sub)
     asbuilt_cmd.register(sub)
@@ -673,6 +675,7 @@ NOTHING_DONE = {
     "export-asbuilt": "exported",
     "libraries": "listed or changed", "add-device": "added", "update-device": "compared or changed",
     "save-device": "saved", "device-checked": "changed", "document": "shown or changed", "pin-rows": "shown or changed",
+    "wires": "listed or changed",
     "icd": "written",
 }  # fmt: skip
 
@@ -699,6 +702,7 @@ def _project_lock(args: argparse.Namespace) -> Iterator[None]:
         or (args.command in journal_cmd.COMMANDS and journal_cmd.mutates(args))
         or (args.command in document_cmd.COMMANDS and document_cmd.mutates(args))
         or (args.command in pin_rows_cmd.COMMANDS and pin_rows_cmd.mutates(args))
+        or (args.command in wires_cmd.COMMANDS and wires_cmd.mutates(args))
         or (args.command in asbuilt_cmd.COMMANDS and asbuilt_cmd.mutates(args))
         or (args.command in library.COMMANDS and library.mutates(args))
         or (
@@ -786,6 +790,8 @@ def _dispatch(args: argparse.Namespace) -> int:
         return icd_cmd.run(args)
     if args.command in pin_rows_cmd.COMMANDS:
         return pin_rows_cmd.run(args)
+    if args.command in wires_cmd.COMMANDS:
+        return wires_cmd.run(args)
     if args.command in asbuilt_cmd.COMMANDS:
         return asbuilt_cmd.run(args)
     if args.command in extensions_cmd.COMMANDS:

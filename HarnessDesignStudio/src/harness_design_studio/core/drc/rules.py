@@ -29,6 +29,7 @@ from harness_design_studio.core.generate.sizing import (
     wire_current_limit,
 )
 from harness_design_studio.core.integrity import check_integrity
+from harness_design_studio.core.issues import Severity
 from harness_design_studio.core.model import (
     Connector,
     Harness,
@@ -79,6 +80,26 @@ def _end_signal(
         if pin is not None and pin.signal:
             return _type_signal(pin, signals)
     return None
+
+
+def _end_pin(project: Project, h: Harness, connector_id: str, pin_id: str) -> Pin | None:
+    """The pin at a wire end: the mated box connector's pin, else the cable pin."""
+    cable = next((c for c in h.connectors if c.id == connector_id), None)
+    if cable is None:
+        return None
+    box = project.connectors.get(cable.mates_with or "")
+    for conn in (box, cable):
+        pin = next((p for p in conn.pins if p.id == pin_id), None) if conn else None
+        if pin is not None:
+            return pin
+    return None
+
+
+def set_on_pins(*pins: Pin | None) -> bool:
+    """Whether a person set the direction on every one of these pins (`Pin.direction`). A
+    direction finding is an error only then; a direction read from a signal name through the
+    interface types is a warning that a waiver can clear (design of 5.4.0, 7.3)."""
+    return all(p is not None and p.direction for p in pins)
 
 
 def _has_harnesses(project: Project) -> bool:
@@ -316,7 +337,12 @@ def _direction_conflict(project: Project) -> Iterator[Hit]:
                     if a == "out"
                     else "two inputs (nothing drives the wire)"
                 )
-                yield Hit(w.id, f"Wire {w.id} joins {what}")
+                ends = (
+                    _end_pin(project, h, w.from_connector, w.from_pin),
+                    _end_pin(project, h, w.to_connector, w.to_pin),
+                )
+                weight: Severity | None = None if set_on_pins(*ends) else "warning"
+                yield Hit(w.id, f"Wire {w.id} joins {what}", severity=weight)
 
 
 # ---- links (M2): the review of the pairing of two connectors, see core/links.py ------------------
@@ -331,7 +357,9 @@ def _link_hits(project: Project, code: str) -> Iterator[Hit]:
 
     for f in check_links(project):
         if f.code == code:
-            yield Hit(f.link_id, f.message, key=f"{f.link_id}.{f.pin or ''}")
+            # a direction read only from a name comes back as a warning (design of 5.4.0, 7.3)
+            weight = f.severity if code == "link_direction_conflict" else None
+            yield Hit(f.link_id, f.message, key=f"{f.link_id}.{f.pin or ''}", severity=weight)
 
 
 def _link_unpaired(project: Project) -> Iterator[Hit]:
