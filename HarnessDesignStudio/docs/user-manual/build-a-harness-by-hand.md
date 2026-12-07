@@ -1,10 +1,10 @@
 # Build a harness by hand
 
-This page shows how to make a harness from nothing: no interface, no Generate. You make the harness, add its connectors, and draw its wires. From there it is a harness like any other: it is checked, drawn, listed, reviewed and released.
+This page is for the person who makes a harness without interfaces and without Generate. It tells you how to make the harness, add its connectors, set its pins and draw its wires. After that, the harness is like all other harnesses: the tool checks it, draws it and lists it, and you can review and release it.
 
-**Examples** (practice projects): `harness-design-studio new practice --template splice-by-hand` makes a finished harness drawn by hand, *Power Y* (W001): a plug on each of three device connectors and six wires through two splices, with pin directions that fit, so `wire-direction` is quiet; `--template loose-cable-end` makes a finished example of [a cable with a loose end](#a-cable-with-a-loose-end): the Bench cable W002 from the port OBC1-J03 with two loose ends, which `release` holds back until `--accept-loose-ends` gives a reason.
+**Examples** (practice projects): `harness-design-studio new practice --template splice-by-hand` makes a finished harness drawn by hand, *Power Y* (W001): a plug on each of three device connectors, and six wires through two splices. The pin directions agree, so the rule `wire-direction` finds nothing. `--template loose-cable-end` makes a finished example of [a cable with a loose end](#a-cable-with-a-loose-end): the *Bench cable* W002 from the port OBC1-J03, with two loose ends. `release` blocks it until you give a reason with `--accept-loose-ends`.
 
-> **Since 1.5.0.** Before, a harness could only come from Generate. The steps in the app are described from the program's code and its tests; the program was not watched on a screen while this page was written.
+> The steps in the app come from the code of the program and its tests (GUI, not run).
 
 ## Contents
 
@@ -23,117 +23,208 @@ This page shows how to make a harness from nothing: no interface, no Generate. Y
 
 ## When to build by hand
 
-- You design a harness that has no devices and interfaces yet (a test cable, a heater harness, a breakout).
-- You describe an existing harness and want its build workbook and lists.
-- You want the whole design in the tool, from a blank project, before any interface table exists.
+- You design a harness for which there are no devices and interfaces yet (a test cable, a heater harness, a breakout).
+- You describe a harness that exists, and you want its build workbook and its lists.
+- You want the full design in the tool, from an empty project, before an interface table exists.
 
-When the system is described by devices and interfaces, let Generate make the harnesses ([generate harnesses](generate-harnesses.md)) and use [edit a wire](edit-a-wire.md) for the changes you need.
+If devices and interfaces describe the system, let Generate make the harnesses ([generate harnesses](generate-harnesses.md)). Then change what you need with [edit a wire](edit-a-wire.md).
 
 ## Before you start
 
-- A project is open. A new one is empty: **File > New project…**, then the example *blank* ([draw the design](draw-the-design.md), step 1).
-- The **parts library** holds the connector parts you need. A blank project has the starter parts. Add your own in the **Devices** tab (**New part…**) or import a parts list ([import data](import-data.md)).
-- A harness that Generate made takes no connector by hand: Generate would replace it. Build by hand in a harness you made with **New harness**.
+- A project is open. To start a new one, see [step 1](#1-start-with-nothing).
+- The **parts library** has the connector parts that you need. An empty project has the starter parts. To add your own parts, use **New part…** in the **Devices** tab, or import a parts list ([import data](import-data.md)).
+- Do not add connectors by hand to a harness that Generate made. Generate replaces its connectors. Build by hand only in a harness that you made with **New harness…**.
 
 ## 1. Start with nothing
 
-1. **File > New project…**, choose an empty folder, type a name, keep the example *blank*.
-2. Choose **Drawings** on the rail (Ctrl+2). The Harness tab says *No harnesses yet* and offers **New harness…**. (The Systems engineer's rail does not list Drawings, and that role's **Edit** menu leaves out **New harness…**; **Go > Go to Harness** opens the area; on an empty project its Next step page offers *or make a harness by hand* with the same button, and the keys Ctrl+2 and Ctrl+Shift+H and the command palette, Ctrl+K, still work.)
+1. Choose **File > New project…**.
+2. Choose an empty folder and type a name.
+3. In **Start from**, keep **Empty project**. Press **Create project**.
+4. Choose **Drawings** on the rail (Ctrl+2). The **Harness** tab says *No harnesses yet* and shows the button **New harness…**.
+
+In the Systems engineer role, the rail does not list **Drawings** and the **Edit** menu does not list **New harness…**. Use **Go > Go to Harness** (Ctrl+2) to open the area. In an empty project, the Next step page shows *or make a harness by hand* with the button **New harness…**. Ctrl+Shift+H and the command palette (Ctrl+K) also work in that role.
 
 ## 2. Make the harness
 
 1. Press **New harness…** (or **Edit > New harness…**, Ctrl+Shift+H).
-2. Type a name, for example `Heater harness`. The harness gets the next free ID of the naming pattern (`W001`, then `W002`; [naming and title block](naming-and-title-block.md)).
-3. The harness appears, empty, and the **Connectors** tab beside the drawing opens.
+2. Type a name, for example `Heater harness`. The harness gets the next free ID of the naming pattern: `W001`, then `W002` ([naming and title block](naming-and-title-block.md)).
+3. The empty harness opens, and the **Connectors** tab opens beside the drawing.
 
-The harness is a draft. Undo (Ctrl+Z) takes it away again.
+The harness is a draft. Undo (Ctrl+Z) removes it.
 
 ## 3. Add its connectors
 
-In the **Connectors** tab, under **Add connector**:
+1. In the **Connectors** tab, go to **Add connector**.
+2. In **Part**, choose a connector part of the library. The connector gets the pins `1` to the pin count of the part. It gets its gender from the description of the part.
+3. In **Plugs into**, choose the device connector that the new connector mates with. For a connector that plugs into no device, choose *nothing (free-standing)*.
+4. In **Name**, type a name, or leave it empty. If it is empty, the tool uses the next free name (`P1`, `P2`, …).
+5. In **Pins**, type the pin names with commas between them (`A1, A2, B1`), or leave it empty.
+6. Press **Add connector**.
+7. Add the second connector in the same way.
 
-- **Part**: a connector part of the library. The connector gets its pins `1` to the part's pin count, and its gender from the part's description.
-- **Plugs into**: choose a connector of a device, and the new connector is the other half of it. The tool takes the mating part from the library (else the same part), the opposite gender, the keying and all the pins of the device's connector, with their function, contact size, termination and cable contact. Choose *nothing (free-standing)* for a connector that plugs into no device.
-- **Name**: optional. Left empty, the next free one (`P1`, `P2`, …) is used.
-- **Pins**: optional, the pin names separated by commas (`A1, A2, B1`). Left empty, the pins are those described above. Fill it in for a part that has no pin count, or to name the pins yourself.
+Each connector gets an ID of the naming pattern (`W001-P1`).
 
-Press **Add connector**. Add the second connector the same way. Each connector gets an ID of the naming pattern (`W001-P1`).
+If you choose a device connector in **Plugs into**, the tool copies these items from it:
+
+- the mating part from the library (if there is none, the same part);
+- the opposite gender and the keying;
+- all the pins, with their function, contact size, termination and cable contact.
+
+Fill in **Pins** for a part that has no pin count, or to give the pins your own names.
 
 ## 4. Say what each pin does
 
-Under **Pin of a connector**, choose the connector and the pin, then type a **Function** (your words, for example `HEATER +`), choose the **Termination** (crimp, solder, or not said), a **Contact size** and a **Contact**, and press **Set pin**. The function and the termination appear in the pinout tables, and the labels print the function. **Contact** is a part of the library with the category *contact*: the contact this wire uses on the pin (`Contact` appears in the pinout tables and in the build workbook). **Contact for all pins of this connector** gives the contact chosen in **Contact** to every pin of the connector in one undo step. The crimp tool belongs to the contact part, not to the pin ([enter the build data](enter-the-build-data.md)). On a connector of a harness that Generate made these controls are off, because the contact is set on the pin of the device. A cable pin that has no signal of its own shows, in `pinouts.csv`, the signal and the interface of the wires that end on it (since 1.10; different values are sorted and joined with `;`), so the wire's signal name is read there too.
+1. Under **Pin of a connector**, choose the connector and the pin.
+2. Type a **Function** in your own words, for example `HEATER +`.
+3. Choose the **Termination**: crimp, solder or *not said*.
+4. Type a **Contact size** and choose a **Contact**.
+5. Press **Set pin**.
 
-**Delete connector** removes the chosen connector, if it has no wires. If it has, the form names them: delete the wires first.
+- The function and the termination show in the pinout tables. The labels print the function.
+- **Contact** is a part of the library with the category *contact*. It is the contact that the wire uses on this pin. It shows as `Contact` in the pinout tables and in the build workbook.
+- **Contact for all pins of this connector** gives the contact in **Contact** to all pins of the connector, in one undo step.
+- The crimp tool is a property of the contact part, not of the pin ([enter the build data](enter-the-build-data.md)).
+- On a connector of a harness that Generate made, these controls are off. There, you set the contact on the pin of the device.
+- A cable pin can have no signal of its own. Then `pinouts.csv` shows the signal and the interface of the wires that end on it. If the values are different, the tool sorts them and joins them with `;`.
+
+**Delete connector** removes the selected connector if it has no wires. If it has wires, the form names them. Delete the wires first.
 
 ## Change a connector and its pins
 
-Everything you set when you added a connector can be changed later (since the workshop milestone M3). In the **Connectors** tab, under **Edit connector**, choose the connector, then change:
+You can change all the values that you set when you added a connector.
 
-- **Part**: another connector part of the library. When the part's description says male or female, **Gender** follows it (change it if it is wrong). The pins are **not** touched; a part with another number of pins is said under the fields (*The part has 15 pins and the connector 9. Add or delete pins below.*) and shows in the rule **Mating halves**.
-- **Gender**: male, female or *not said*. The design rule **Mating halves** (`mate-mismatch`: both ends of a mated pair of one gender, the keying differing, the pin count differing) reads it.
-- **Keying**: the key or coding, in words.
-- **Name**: the name in the harness (`P1`); two connectors of one harness cannot have the same name.
+1. In the **Connectors** tab, go to **Edit connector** and choose the connector.
+2. Change the fields (see the list below).
+3. Press **Apply to connector**. This is one undo step. If a value is wrong, a message shows under the form and nothing changes.
 
-Press **Apply to connector** (one undo step; a mistake is said under the form and nothing changes). Under **Pin of a connector** the pin form also has a **Signal** (what the pin carries, printed on the pinout) and a **Role** (power, return, ground, signal, shield or spare; it is kept in the file, nothing is computed from it on a cable pin). **Pin ID** with **Add pin** (several IDs separated by commas, as many as the part's pin count allows), **Rename pin** (the wires on the pin follow) and **Delete pin** (refused while a wire uses it, naming the wires) change the pins themselves.
+The fields:
 
-**A connector of a harness that Generate made** can be edited too, but only in part. The Connectors tab says *made by Generate* and adds no connector, yet **Part**, **Gender**, **Keying**, the **Signal**, **Role**, **Function**, **Termination** and **Contact size** of its pins can be set. Such an edit makes the connector *yours*: Generate keeps the part, gender, keying and those pin details, the way it keeps the gauge of a locked wire, and the tab says *Edited by you* with the button **Give back to Generate** (the next Generate takes everything from the device again). What stays with the device, because the wires depend on it: the connector's name, its pins (their IDs and how many) and the contact of each pin. Add, rename or delete a pin on the device, in the **Devices** tab. If the device connector goes away, Generate names the edited connector in the warning `locked_data_lost`.
+- **Part**: another connector part of the library. If the description of the part says male or female, **Gender** changes to agree with it. Correct it if it is wrong. The pins do not change. A part can have a different number of pins. Then a line under the fields says so, for example *The part has 15 pins and the connector 9. Add or delete pins below.* The design rule **Mating halves** also shows it.
+- **Gender**: male, female or *not said*. The design rule **Mating halves** (`mate-mismatch`) reads it. It finds two mated halves of the same gender, a different keying, or a different pin count.
+- **Keying**: the key or the coding, in words.
+- **Name**: the name in the harness (`P1`). Two connectors of one harness cannot have the same name.
+
+**The pins.** Under **Pin of a connector**, the pin form also has these fields:
+
+- **Signal**: what the pin carries. The pinout prints it.
+- **Role**: power, return, ground, signal, shield or spare. The tool keeps it in the file. On a cable pin, the tool does not calculate anything from it.
+- **Pin ID** with **Add pin**: adds pins. Type several IDs with commas between them. The pin count of the part is the maximum.
+- **Rename pin**: the wires on the pin stay on it.
+- **Delete pin**: if a wire uses the pin, the tool does not delete it and names the wires.
+
+**A connector of a harness that Generate made.** You can change only some values of it. The **Connectors** tab says that Generate made the harness, and you cannot add a connector. You can set these values:
+
+- **Part**, **Gender** and **Keying** of the connector;
+- **Signal**, **Role**, **Function**, **Termination** and **Contact size** of its pins.
+
+After such a change, the connector is yours. Generate keeps the part, the gender, the keying and those pin values, as it keeps the gauge of a locked wire. The tab then says *Edited by you* and shows the button **Give back to Generate**. After that button, the next Generate takes all the values from the device again.
+
+Some items stay with the device, because the wires use them. These items are the name of the connector, its pins (their IDs and their number) and the contact of each pin. To add, rename or delete a pin, change the device in the **Devices** tab. If the device connector is removed, Generate names the edited connector in the warning `locked_data_lost`.
 
 ## 5. Draw the wires
 
-Draw wires as in [edit a wire](edit-a-wire.md), section 4: **New wire** in the **Edit wire** tab, choose the connector and pin at each end, type a signal name, press **Add wire**. Then set gauge, type, colour and length, or twist wires together ([edit a wire](edit-a-wire.md), sections 2 and 6).
+Draw the wires as in [edit a wire](edit-a-wire.md), section 4:
+
+1. In the **Edit wire** tab, go to **New wire**.
+2. Choose the connector and the pin at each end.
+3. Type a signal name.
+4. Press **Add wire**.
+
+Then set the gauge, the type, the colour and the length, or twist wires together ([edit a wire](edit-a-wire.md), sections 2 and 6).
 
 ![The Drawings area with a harness made by hand: the drawing of its two connectors and three wires, the pin and wire tables, and the Connectors tab on the right.](../img/connectors-tab.png)
 
 ## 6. Check, list and release
 
-- **Checks** shows the design checks. A harness by hand has no interface, so the checks that need one (a link's current) have nothing to say, and a note says that the current, voltage-drop and bundle checks did not run for those wires; the rest apply. With no gauge, the gauge stays *pending*: the tool never guesses.
-- **The electrical checks of the wires you drew** (since 4.2.0). Four design rules read what the device pins at the ends of your wires say, since your wires carry no interface type of their own ([`RULES.md`](../RULES.md)):
-  - *Twisted pairs* (`pair-untwisted`, a warning): two of your wires carry the two signals of a pair (`TX+` and `TX-`, by the interface types that have those signals, or by names that differ only by `+`/`-`, `P`/`N` or `H`/`L`) between the same two connectors and no twisted pair, shielded pair or quad holds them together.
-  - *Shielded signals* (`signal-unshielded`, a warning): a wire carries a signal that every interface type which has it shields (RS-422, for example, shields per pair), and the wire is in no shield. A twisted pair is not a shield.
-  - *Signal levels* (`level-conflict`, an error): a wire, or wires joined on one pin or by a splice, join two device pins whose **Level** is a pair your project keeps apart. The list of such pairs is yours to write (`config/segregation.json` `level_pairs_to_separate`; *Settings > Engineering values*, *Signal levels kept apart*); it is empty in a new project, so the rule says nothing until you fill it in, and a note says that levels were not checked where pins have a level. A level shifter the table cannot know about is accepted as a deviation ([override a value and keep a history](override-and-keep-a-history.md#5-accept-an-error-as-a-deviation)).
-  - *Directions of drawn wires* (`wire-direction`, an error): your wires join two outputs, or only inputs, by the **Direction** of the device pins (or, where a pin has none, of the interface types of its signal). A wire with an end that plugs into no device (a loose end) is not judged, and a note names the wires whose pins have no direction.
+**The checks.** **Checks** shows the design checks. A harness made by hand has no interface. Thus the checks that need an interface (for example the current of a link) cannot run on its wires. A note tells you that the current, voltage-drop and bundle checks did not run for those wires. The other checks apply. If you set no gauge, the gauge stays *pending*: the tool does not select a gauge for you.
 
-  The answer to the first two is **Group wires** ([edit a wire](edit-a-wire.md#6-twist-or-shield-wires-together)); for the last two, move the wire to a pin that fits, or correct the level or the direction of the pin in the **Devices** tab.
-- **Strip lengths and accessories** are entered as for any harness: the strip lengths in the **Edit wire** tab, the sleeving, heat shrink, labels and backshells in the **Accessories** tab ([enter the build data](enter-the-build-data.md)). `harness-design-studio import-build-data` can read the contacts of this harness from a table.
-- **Outputs** writes the build workbook, wire list, pinouts, bill of materials, labels and tests for it, like any harness (and the drawings, if you ask for them: [export the outputs](export-the-outputs.md#5-the-pdf-drawings-optional)). `harness-design-studio verify DIR --outputs` compares them with the design. A wire part that is a twisted pair has `conductors` 2 (the starter part `EX-WIRE-TWISTED-SHIELDED` does): the bill of materials and the mass then count the metres of the cable, the sum of the lengths of its wires divided by 2, and not the metres of every wire (since 1.11). Give your own pair parts a *Conductors* column in the parts import ([import data](import-data.md)).
-- **Review**, **Release** and **New version** work as for a harness from Generate ([release a harness](release-a-harness.md)).
+**The electrical checks of the wires that you drew.** Your wires have no interface type. Thus four design rules read the device pins at the ends of your wires ([`RULES.md`](../RULES.md)):
+
+| Rule | Severity | What it finds |
+| --- | --- | --- |
+| *Twisted pairs* (`pair-untwisted`) | warning | Two of your wires carry the two signals of a pair between the same two connectors. No twisted pair, shielded pair or quad holds them together. The tool finds a pair from the interface types that have those signals (`TX+` and `TX-`). It also finds a pair from names that are different only by `+`/`-`, `P`/`N` or `H`/`L`. |
+| *Shielded signals* (`signal-unshielded`) | warning | A wire carries a signal, and all interface types with that signal shield it (for example, RS-422 shields each pair). The wire is in no shield. A twisted pair is not a shield. |
+| *Signal levels* (`level-conflict`) | error | A wire joins two device pins whose **Level** values are a pair that your project keeps apart. Wires joined on one pin or at a splice count as one wire. |
+| *Directions of drawn wires* (`wire-direction`) | error | Your wires join two outputs, or only inputs. The tool reads the **Direction** of the device pins. If a pin has no direction, it reads the interface types of its signal. |
+
+- *Signal levels*: you write the list of pairs in the setting *Signal levels kept apart* (`segregation.level_pairs_to_separate` in `config/segregation.json`). In a new project the list is empty. Until you fill it in, the rule finds nothing, and a note says that the levels were not checked. If a level shifter joins two such levels, accept the finding as a deviation ([override a value and keep a history](override-and-keep-a-history.md#5-accept-an-error-as-a-deviation)).
+- *Directions of drawn wires*: the rule does not examine a wire with a loose end (an end that plugs into no device). A note names the wires whose pins have no direction.
+- To correct the first two findings, use **Group** in the **Edit wire** tab ([edit a wire](edit-a-wire.md#6-twist-or-shield-wires-together)). To correct the last two, move the wire to a pin that agrees. Or correct the level or the direction of the pin in the **Devices** tab.
+
+**Strip lengths and accessories.** Enter them as for all harnesses ([enter the build data](enter-the-build-data.md)):
+
+- the strip lengths in the **Edit wire** tab;
+- the sleeving, heat shrink, labels and backshells in the **Accessories** tab.
+
+`harness-design-studio import-build-data` can read the contacts of this harness from a table.
+
+**The outputs.** As for all harnesses, the export writes the build workbook, the wire list, the pinouts, the bill of materials, the labels and the tests. It writes the drawings only if you ask for them ([export the outputs](export-the-outputs.md#5-the-pdf-drawings-optional)). `harness-design-studio verify DIR --outputs` compares the files with the design.
+
+**A twisted pair in the bill of materials.** A wire part that is a twisted pair has `conductors` 2. The starter part `EX-WIRE-TWISTED-SHIELDED` has this value. The bill of materials and the mass then count the metres of the cable: the sum of the lengths of its wires, divided by 2. For your own pair parts, add a *Conductors* column to the parts import ([import data](import-data.md)).
+
+**Review and release.** **Review**, **Release** and **New version…** work as for a harness that Generate made ([release a harness](release-a-harness.md)).
 
 ## A cable with a loose end
 
-A cable can end in a **loose end**: the other end of a cable drawn from a port, with no connector chosen and not plugged into anything. It is a connector of the harness like the others, with the role *loose* and the placeholder part `TBD-CONNECTOR` (which the part lists do not offer), and its pins and wires are the ones you drew: one wire from each pin of the port that has a signal (else every pin), the loose pins carrying the same signal names.
+A cable can end in a **loose end**. A loose end is the far end of a cable drawn from a port: it has no connector part and plugs into nothing. It is a connector of the harness like the others, with these properties:
 
-**Make one.** On the diagram, press on a port and drag the cable onto empty ground ([connect two connectors](connect-two-connectors.md#pick-up-a-cable-and-plug-it-in)). Without the mouse: select the device, then **Edit > Cable ends > Leave a loose end…** and choose the port, or right-click a connector of a device in Expert mode and choose **Leave a loose end from J01**. Each is one undo step and makes a new harness (*Cable 1*, *Cable 2* ...) whose **Origin** in the inspector is *Drawn by hand*.
+- the role *loose*;
+- the placeholder part `TBD-CONNECTOR` (the part lists do not show it);
+- the pins and wires that you drew: one wire from each pin of the port that has a signal. If no pin has a signal, one wire from each pin. The loose pins carry the same signal names.
 
-**Where you see it.**
+**Make a loose end.** Each of these ways is one undo step. Each makes a new harness (*Cable 1*, *Cable 2* …) whose **Origin** in the inspector is *Drawn by hand*.
 
-- **On the diagram** the end hangs on a line out of its port, as a plug with a dashed outline and the words *open end*; the tooltip says *Open end of W001 (Cable 1): no connector chosen yet*. It follows its device. Drag it to move it (only its place on the diagram changes, not the design); right-click it for **Put the end back where the tool puts it**.
-- **In the project tree** it is listed under its harness, with the chip *Open end*. A click picks it.
-- **In the inspector** (a click on the end) you see its harness, the harness's origin, its pins, *Connector part: TBD-CONNECTOR (loose end), Not chosen yet* and *Plugged into: Nothing: open end*, and the fields to **Rename** it, **Use this part**, **Plug into…** and **Unplug**. A harness shows its **Origin** too: *Interfaces (made by Generate)*, *Connection L1* or *Drawn by hand*.
+- On the diagram, press on a port and drag the cable to an empty area ([connect two connectors](connect-two-connectors.md#pick-up-a-cable-and-plug-it-in)).
+- Without the mouse: select the device, choose **Edit > Cable ends > Leave a loose end…**, then choose the port.
+- In Expert mode, right-click a connector of a device and choose **Leave a loose end from J01**.
 
-**Decide it.**
+**Where you see the loose end.**
 
-- **Plug it in:** drag the end onto a port (or onto a device: the tool takes the connector whose pin names fit), or press **Plug into…** in the inspector or **Edit > Cable ends > Plug loose end into…** and choose the port. Its pins are paired with the pins of the port by signal name (TX to RX included), else by pin number; where the names disagree the plug is refused with the pins named, so that nothing is paired wrongly without a word. The cable is then drawn as a line between the two ports.
-- **Give it a connector part:** choose the part in the inspector and press **Use this part**, or choose it in the **Connectors** tab of the **Harness** tab. It becomes an ordinary cable connector that plugs into nothing.
-- **Unplug** a connector of a harness you drew (the inspector's **Unplug**, **Edit > Cable ends > Unplug a cable end…**, or the right-click menu of the connector of the device it sits on) and it is a loose end again: its pins and wires stay, its part goes back to `TBD-CONNECTOR`. A harness made from a connection keeps both ends plugged in and refuses, with the reason (the menu entry is greyed out and says why). A cable with no end plugged in anywhere is not drawn on the diagram; it stays in the project tree.
+- **On the diagram**: the end hangs on a line from its port. It shows as a plug with a dashed outline and the words *open end*. The tooltip says *Open end of W001 (Cable 1): no connector chosen yet.* The end moves with its device. Drag it to move it: only its position on the diagram changes, not the design. To put it back, right-click it and choose **Put the end back where the tool puts it**.
+- **In the project tree**: it shows under its harness, with the chip *Open end*. Click it to select it.
+- **In the inspector** (click the end): you see its harness, the origin of the harness and its pins. You also see *Connector part: TBD-CONNECTOR (loose end), Not chosen yet* and *Plugged into: Nothing: open end*. The inspector has the buttons **Rename**, **Use this part**, **Plug into…** and **Unplug**. The inspector also shows the **Origin** of each harness: *Interfaces (made by Generate)*, *Connection L1* or *Drawn by hand*.
 
-Every one of these is one undo step. What the rest of the tool does with a loose end:
-- **Checks:** the design rule *Approved parts* says *N cable end(s) have no connector chosen yet (loose end)*; that is a choice to make, not a part to approve.
-- **Build workbook:** a harness with a loose end gets a ninth check, *Ends not decided*, and *Ready to build* is *no* until the end is decided, whatever else is complete.
-- **Release:** blocked with `loose_end_unresolved`, see [release a harness](release-a-harness.md#optional-a-cable-with-a-loose-end).
-- **Written files:** they name the end as an **open end**: the part reads `TBD-CONNECTOR (loose end)` and what it mates with `open end` (pinout table, drawing, build workbook), the label `W009-P2 open end`, the bill of materials has one line `(open end)` with the approval *to fill in* and the number of ends instead of a line for `TBD-CONNECTOR`, the mass never counts the end and lists it as missing, the tests at the end say `(open end)` and *test when the end is decided*, the drawing draws the end dashed, and the Connectors sheet of the build workbook says *open end, to fill in*. The whole list is in [Outputs](../OUTPUTS.md#a-loose-cable-end).
+**Decide the loose end.**
 
-**Branches.** A harness you drew can branch: a second cable from a port it plugs into is a new leg of it, and its **Routing** table in the **Harness** tab adds branch points and segments with their lengths. Two harnesses you drew on one device connector can be joined into one. See [branching harnesses](branching-harnesses.md) (since 2.3.0).
+- **Plug it in.** Drag the end to a port. You can also drag it to a device: the tool then uses the connector whose pin names agree. Or press **Plug into…** in the inspector, or choose **Edit > Cable ends > Plug loose end into…**, and choose the port.
+  - The tool pairs its pins with the pins of the port by signal name (TX with RX included), else by pin number.
+  - If the names do not agree, the tool does not plug in the end and names the pins. Thus no pin is paired incorrectly without a message.
+  - The diagram then shows the cable as a line between the two ports.
+- **Give it a connector part.** Choose the part in the inspector and press **Use this part**. Or choose it in the **Connectors** tab of the **Harness** tab. The end becomes a usual cable connector that plugs into nothing.
+- **Unplug a connector.** Use one of these: **Unplug** in the inspector, **Edit > Cable ends > Unplug a cable end…**, or the right-click menu of the device connector. A connector of a harness that you drew then becomes a loose end again. Its pins and wires stay, and its part changes back to `TBD-CONNECTOR`.
+  - A harness made from a connection keeps its two ends plugged in. The menu item is grey, and its tooltip gives the reason.
+  - The diagram does not show a cable that has no plugged-in end. The project tree still shows it.
+
+Each of these actions is one undo step.
+
+**What the other parts of the tool do with a loose end:**
+
+- **Checks**: the design rule *Approved parts* says *N cable end(s) have no connector chosen yet (loose end)*. This is a decision that you must make, not a part to approve.
+- **Build workbook**: a harness with a loose end gets a ninth check, *Ends not decided*. *Ready to build* stays *no* until you decide the end, also when all other items are complete.
+- **Release**: the blocker `loose_end_unresolved` stops it ([release a harness](release-a-harness.md#optional-a-cable-with-a-loose-end)).
+- **Written files**: they call the end an **open end**.
+  - The part reads `TBD-CONNECTOR (loose end)`, and what it mates with reads `open end` (pinout table, drawing, build workbook).
+  - The label reads `W009-P2 open end`.
+  - The bill of materials has one line `(open end)` with the approval *to fill in* and the number of ends. It has no line for `TBD-CONNECTOR`.
+  - The mass does not count the end and lists it as missing.
+  - The tests at the end say `(open end)` and *test when the end is decided*.
+  - The drawing shows the end with a dashed line. The Connectors sheet of the build workbook says *open end, to fill in*.
+  - The full list is in [Outputs](../OUTPUTS.md#a-loose-cable-end).
+
+**Branches.** A harness that you drew can have branches. A second cable from a port that the harness plugs into becomes a new leg of it. The **Routing** table in the **Harness** tab adds branch points and segments with their lengths. You can join two harnesses that you drew on one device connector into one harness. See [branching harnesses](branching-harnesses.md).
 
 ## What Generate does with it
 
-Nothing. **Generate** leaves a harness you made, its connectors and its wires exactly as they are. It reports nothing as removed because of it. Delete the harness yourself with **More > Delete harness…** (a draft or a harness in review).
+Nothing. **Generate** does not change a harness that you made, its connectors or its wires. It does not report them as removed. To delete the harness, choose **More > Delete harness** in the **Harness** tab, or **Design > Delete harness…**. You can delete a draft or a harness in review.
 
 ## Common mistakes
 
-- **The Connectors tab says *made by Generate* and adds nothing.** That harness takes its connectors from the design. Make a new one with **New harness**, or change the design; a connector of it can still be edited (see above).
-- **Name, pins or contact are grey on a generated harness.** They follow the device: change them in the **Devices** tab.
-- **A wire cannot be drawn.** A wire joins two pins of the connectors of its harness; add the connectors first.
-- **A connector with no pins.** The pins come from the part's pin count. A part without one gets none: type the names in **Pins**.
-- **A released harness.** It is locked; start a new revision ([change a released harness](change-a-released-harness.md)).
+| Problem | Cause and correction |
+| --- | --- |
+| The **Connectors** tab says that Generate made the harness, and you cannot add a connector. | That harness takes its connectors from the design. Make a new harness with **New harness…**, or change the design. You can still edit a connector of it ([above](#change-a-connector-and-its-pins)). |
+| **Name**, the pins or **Contact** are grey on a harness that Generate made. | They follow the device. Change them in the **Devices** tab. |
+| You cannot draw a wire. | A wire joins two pins of the connectors of its harness. Add the connectors first. |
+| A connector has no pins. | The pins come from the pin count of the part. A part without a pin count gives no pins. Type the pin names in **Pins**. |
+| You cannot change a released harness. | A released harness is locked. Start a new version ([change a released harness](change-a-released-harness.md)). |
 
 Next: [edit a wire](edit-a-wire.md), [enter the build data](enter-the-build-data.md), [export the outputs](export-the-outputs.md)
