@@ -1,0 +1,59 @@
+name: ci
+
+# Lint, type check and test `hds` on every push and pull request, and build the upstream WireViz
+# examples to prove the engine still works. The engine itself (src/wireviz) must stay untouched:
+# tests/test_wireviz_core.py compares its files with tests/wireviz_upstream.sha256 and is part of
+# the pytest run below.
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2022, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    env:
+      QT_QPA_PLATFORM: offscreen
+      PYTHONUTF8: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+      - name: Graphviz and Qt system libraries (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y graphviz libegl1 libxkbcommon0 libgl1 libfontconfig1 libdbus-1-3
+      - name: Graphviz (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          choco install graphviz -y --no-progress
+          "C:\Program Files\Graphviz\bin" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+      - name: Install
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e ".[dev,gui]"
+      - run: dot -V
+      - name: Ruff
+        run: python -m ruff check src/hds tests tools
+      - name: Mypy
+        run: python -m mypy src/hds
+      - name: Pytest (includes the src/wireviz hash check)
+        run: python -m pytest -n auto
+      - name: Upstream WireViz example build
+        working-directory: src/wireviz
+        run: python build_examples.py

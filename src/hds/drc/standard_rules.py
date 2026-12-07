@@ -379,7 +379,7 @@ def _adjacent_power_return(ctx: Ctx, out: Out) -> None:
 
 def _bundle_current(ctx: Ctx, out: Out) -> None:
     """IBW = ISW x K (30-11C 6.32.5.1): the bundle is every wire of the harness (conservative; L of
-    Table 6-42 is not applied); an unset temperature factor counts as 1 here."""
+    Table 6-42 is not applied). Without a temperature factor the rule is not checked."""
     loaded = [(w, i) for w in ctx.conductors() if (i := ctx.wire_current(w)) is not None]
     if not loaded:
         out.skip("No pin at a wire end states a current, so no wire current is known")
@@ -395,11 +395,11 @@ def _bundle_current(ctx: Ctx, out: Out) -> None:
             f"entry for {n} wires"
         )
         return
-    temp = ctx.value("derating", "temperature_derating")
-    t = float(temp.value) if temp.ok else 1.0
-    factors = f"K {k:g} for a bundle of {n} wires" + (
-        f" x temperature factor {t:g}" if temp.ok else ""
-    )
+    temp = ctx.need(out, "derating", "temperature_derating")
+    if temp is None:
+        return
+    t = float(temp)
+    factors = f"K {k:g} for a bundle of {n} wires x temperature factor {t:g}"
     _judge_wires(ctx, out, loaded, k * t, factors)
     out.skip(
         "The extra factor L for partially loaded bundles (Table 6-42) is not applied: the harness "

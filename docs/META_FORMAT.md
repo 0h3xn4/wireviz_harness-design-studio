@@ -1,0 +1,245 @@
+# Sidecar and config format
+
+`hds` keeps the WireViz `.yml` file pure. It writes no custom key into it. The data that WireViz does not hold goes into two optional places:
+
+- The sidecar `<harness>.meta.yaml`, next to `<harness>.yml`. It holds data per connector, pin and wire, the waivers and the layout.
+- The `config/` folder. It holds the team values that the rules need.
+
+Both are optional. A missing value is never replaced by a default. A rule that needs it is *not checked*, and the harness plan shows *to fill in*.
+
+## Contents
+
+- [The sidecar file](#the-sidecar-file)
+- [connectors](#connectors)
+- [pins](#pins)
+- [wires](#wires)
+- [waivers](#waivers)
+- [layout](#layout)
+- [The config folder](#the-config-folder)
+- [derating.json](#deratingjson)
+- [emc.json](#emcjson)
+- [segregation.json](#segregationjson)
+- [parts.json](#partsjson)
+
+## The sidecar file
+
+The name of the sidecar is the name of the `.yml` file with `.meta.yaml` in place of `.yml`: `bench.yml` has the sidecar `bench.meta.yaml`. The commands `drc`, `plan` and `export` read it automatically. To use another file, give `--meta PATH`.
+
+The schema is strict:
+
+- An unknown key is an error. The message gives the path of the key, for example `pins.J1.1: unknown field 'colour'`.
+- A value of the wrong type is an error. The message gives the path of the value.
+- Each field is optional. `null` is the same as a missing field.
+- Pin keys and wire keys are text. Pin `1` and pin `"1"` are the same pin.
+
+When `hds` writes the sidecar, it writes only the fields that hold a value, with the keys sorted. If no value is left, it removes the sidecar.
+
+The file has these top keys:
+
+| Key | Type | Contents |
+| --- | --- | --- |
+| `connectors` | mapping: connector ID to a record | Data of a connector. |
+| `pins` | mapping: connector ID to a mapping of pin to a record | Data of a pin. |
+| `wires` | mapping: cable ID to a mapping of wire number to a record | Data of a wire. |
+| `waivers` | list of records | Warnings that a person accepted, each with a reason. |
+| `layout` | mapping: connector ID to a position | The position of each block in the Workbench. |
+
+### connectors
+
+`connectors.<connector ID>` holds these fields:
+
+| Field | Type | Allowed values | Meaning |
+| --- | --- | --- | --- |
+| `mates_device` | text | any | The device that the connector plugs into. |
+| `mates_connector` | text | any | The connector that this connector plugs into. When it names a connector of the same harness, the rules compare the two. |
+| `icd_doc` | text | any | The interface control document (ICD). |
+| `icd_version` | text | any | The version of the ICD. |
+| `icd_link` | text | any | A link to the ICD, as text. `hds` does not open it. |
+| `depth_mm` | number | any number | The depth of the connector, in millimetres. |
+| `length_to` | text | `rear`, `face` | The point of the connector that the wire length is measured to. |
+| `part_id` | text | any | The part ID of the connector in `config/parts.json`. |
+| `max_mating_cycles` | whole number | 0 or more | The rated number of mating cycles. |
+| `manufacturer` | text | any | The manufacturer of the connector. |
+
+### pins
+
+`pins.<connector ID>.<pin>` holds these fields:
+
+| Field | Type | Allowed values | Meaning |
+| --- | --- | --- | --- |
+| `direction` | text | `in`, `out`, `bidir` | The direction of the signal at this pin. A stated direction is a fact for the rules. |
+| `level` | text | any | The signal level, for example `28V` or `3V3`. The rules read a voltage only from a plain voltage such as `28V`, `+28 V` or `5VDC`. |
+| `current_a` | number | any number | The current at this pin, in amperes. |
+| `role` | text | any | The interface category, for example `power`, `return`, `ground` or `signal`. |
+| `termination` | text | `crimp`, `solder` | How the wire is attached to the contact. |
+| `contact_part` | text | any | The part ID of the contact in `config/parts.json`. |
+| `function` | text | any | The function of the pin, in words. |
+
+### wires
+
+`wires.<cable ID>.<wire number>` holds these fields. The wire number is the WireViz wire number (`1`, `2`, ...). The key `s` is the shield of the cable.
+
+| Field | Type | Allowed values | Meaning |
+| --- | --- | --- | --- |
+| `part_id` | text | any | The part ID of the wire in `config/parts.json`. |
+| `strip_a_mm` | number | any number | The strip length at end A (the `from` end), in millimetres. |
+| `strip_b_mm` | number | any number | The strip length at end B (the `to` end), in millimetres. |
+| `shield_end_a` | text | any, for example `backshell_360`, `pigtail`, `floating` | How the shield ends at end A. |
+| `shield_end_b` | text | any, for example `backshell_360`, `pigtail`, `floating` | How the shield ends at end B. |
+| `shield_pin_a` | text | any | The pin that the shield goes to at end A. |
+| `shield_pin_b` | text | any | The pin that the shield goes to at end B. |
+| `twisted_group` | text | any | A name. Wires with the same name are twisted together. |
+| `label` | text | any | The label printed on the wire. |
+| `note` | text | any | A note. |
+
+### waivers
+
+`waivers` is a list. Each item has exactly these three fields:
+
+| Field | Type | Allowed values | Meaning |
+| --- | --- | --- | --- |
+| `rule_id` | text | a rule ID, see [ECSS rules](ECSS_RULES.md) | The rule of the finding. |
+| `target` | text | the target of a finding | What the finding is about: a wire `W1:1`, a pin `J1:3`, a pair `C1:1+C1:2`, a connector `J1`, a cable `C1` or a part ID. Copy it from the rule report. |
+| `reason` | text | not empty | Why the finding is acceptable. A waiver without a reason is an error. |
+
+A waiver accepts a **warning** only. A waiver on an error has no effect: the error stays open, and the report lists the waiver under *Waivers without effect*. A waiver that matches no finding is also listed there.
+
+### layout
+
+`layout.<connector ID>` holds the position of a block in the Workbench:
+
+| Field | Type | Allowed values | Meaning |
+| --- | --- | --- | --- |
+| `x` | number | any number | The horizontal position. |
+| `y` | number | any number | The vertical position. |
+
+Both fields are necessary.
+
+### Example
+
+This example is fictitious (EXAMPLE). It is `bench.meta.yaml` for the harness `bench.yml`.
+
+```yaml
+# EXAMPLE data only. It is not a real design.
+connectors:
+  J1: {mates_device: OBC (EXAMPLE), mates_connector: J5, icd_doc: ICD-0001, icd_version: "1",
+       length_to: rear, part_id: CONN-EX-01}
+pins:
+  J1:
+    "1": {direction: out, level: 28V, current_a: 1.0, role: power, termination: crimp}
+    "2": {direction: in, role: return, termination: crimp}
+  J2:
+    "1": {direction: in, level: 28V, role: power}
+wires:
+  W1:
+    "1": {part_id: WIRE-EX-01, label: W1-1}
+  C1:
+    "1": {twisted_group: TP1}
+    "2": {twisted_group: TP1}
+    s: {shield_end_a: backshell_360, shield_end_b: backshell_360}
+waivers:
+  - {rule_id: wire-direction, target: "C1:1", reason: "Bench lead for a test only (EXAMPLE)."}
+layout:
+  J1: {x: 0, y: 0}
+  J2: {x: 400, y: 0}
+```
+
+## The config folder
+
+The config folder holds the values that the rules need. No tool may invent them. To make the folder, type `hds config config`. To use it, give `--config config` to `drc`, `plan` or `export`, or use **Design > Config and parts…** in the Workbench.
+
+The folder has these four files. Each file holds one JSON object.
+
+| File | Contents |
+| --- | --- |
+| `derating.json` | Derating factors, temperature margins, ampacity tables. |
+| `emc.json` | The grounding concept of shields, and the signals that need a shield. |
+| `segregation.json` | Roles and levels that must stay apart, and the gap between power and return pins. |
+| `parts.json` | The parts list, with approval status and ratings. |
+
+Rules for all files:
+
+- A missing file is the same as a file with no values.
+- `"placeholder": true` means that a person has not reviewed the values yet. The rules do not use a placeholder file. Each rule that needs it is *not checked* and names the file.
+- `"placeholder": false` (or no `placeholder` key) means that a person has reviewed the file. `placeholder` must be `true` or `false`.
+- `_sources` is a mapping of key to the requirement ID and the note of a value. The profile writes it. The rules do not read it.
+- A value that is not correct (for example a factor above 1) is not used. The rule is *not checked* and the report gives the reason.
+
+`hds` writes the files with `placeholder` first, then the keys sorted, in UTF-8.
+
+### derating.json
+
+| Key | Type | Allowed values | Used by |
+| --- | --- | --- | --- |
+| `contact_current_factor` | number | above 0, at most 1 | `current-over-contact` |
+| `contact_rating_key` | text | the name of a part rating | `current-over-contact`. The rating of the contact part that holds its current. When it is not set, the rule reads the rating `contact_current_a`. |
+| `connector_voltage_factor_withstand` | number | above 0, at most 1 | `connector-voltage` |
+| `connector_voltage_factor_rated` | number | above 0, at most 1 | `connector-voltage` |
+| `connector_temperature_margin_c` | number | 0 or more | `temperature-margin` |
+| `wire_voltage_factor` | number | above 0, at most 1 | `wire-voltage` |
+| `wire_temperature_margin_c` | number | 0 or more | `temperature-margin` |
+| `max_ambient_temperature_c` | number | above -273.15 | `temperature-margin` |
+| `max_mating_cycles` | whole number | 1 or more | `mating-cycles` |
+| `temperature_derating` | number | above 0, at most 1 | `current-over-wire`, `bundle-current` |
+| `bundle_factor_by_count` | mapping: wire count to factor K | counts 1 or more; factors above 0, at most 1; factors do not rise as the count rises | `bundle-current`; `current-over-wire` |
+| `bundle_derating` | number | above 0, at most 1 | `current-over-wire`, when `bundle_factor_by_count` is not usable |
+| `ampacity_a_by_awg` | mapping: AWG to amperes | AWG 0 to 40 (whole numbers); amperes above 0 | `current-over-wire`, `bundle-current` (wires with an AWG gauge) |
+| `ampacity_a_by_mm2` | mapping: cross-section in mm² to amperes | cross-section above 0; amperes above 0 | `current-over-wire`, `bundle-current` (wires with a mm² gauge) |
+| `rf_power_factor` | number | above 0, at most 1 | No rule uses it now. The profile writes it. |
+| `partial_load_factor` | mapping | as the profile writes it | No rule uses it now. The profile writes it. |
+
+### emc.json
+
+| Key | Type | Allowed values | Used by |
+| --- | --- | --- | --- |
+| `shield_bonding` | text | `both_ends_backshell` | `shield-bonding`, `shield-parts` |
+| `shield_end_a` | text | a shield end, for example `backshell_360`, `pigtail`, `floating` | `shield-wrong-end` |
+| `shield_end_b` | text | a shield end, for example `backshell_360`, `pigtail`, `floating` | `shield-wrong-end` |
+| `shielded_signals` | list of text | signal names, not empty | `signal-unshielded` |
+| `same_class_one_bundle` | `true` or `false` | `true`, `false` | No rule uses it now. |
+
+### segregation.json
+
+| Key | Type | Allowed values | Used by |
+| --- | --- | --- | --- |
+| `power_return_gap_pins` | whole number | 1 to 1000 | `power-return-adjacent` |
+| `category_pairs_to_separate` | list of pairs of text | two different roles in each pair, for example `[["power", "signal"]]` | `category-mixed` |
+| `level_pairs_to_separate` | list of pairs of text | two different levels in each pair, for example `[["28V", "3V3"]]` | `level-conflict` |
+
+### parts.json
+
+`parts.json` holds `{"placeholder": ..., "parts": {<part ID>: <record>}}`. Each record can hold these keys:
+
+| Key | Type | Meaning |
+| --- | --- | --- |
+| `category` | text | The kind of part. |
+| `manufacturer` | text | The manufacturer. |
+| `part_number` | text | The part number of the manufacturer. |
+| `description` | text | A short description. |
+| `specification` | text | The specification of the part. `wire-specification` reads it. |
+| `approval` | text | The approval status. Only `approved` (not case-sensitive) is approved. `part-unapproved` reads it. |
+| `mates_with` | text | The part ID of the mating connector. `mate-mismatch` reads it. |
+| `link` | text | A link to the data sheet. |
+| `unverified` | `true` or `false` | `true` marks example data that nobody has verified. `part-unapproved` reports such a part. |
+| `ratings` | mapping of name to number | The ratings of the part: `contact_current_a`, `rated_voltage_v`, `dielectric_withstand_v`, `max_temp_c`, `mating_cycles`, `shield_insulated` (1 for yes, 0 for no), `conductive_finish` (1 for yes, 0 for no). |
+
+To fill `parts.json` from a parts list, use `hds import-parts`. See [Command line reference](CLI.md#hds-import-parts). A new `parts.json` from an import has `"placeholder": false`, because each value comes from the named source.
+
+### Example
+
+This example is fictitious (EXAMPLE). The values are not real ratings.
+
+```json
+{
+  "placeholder": false,
+  "parts": {
+    "CONN-EX-01": {
+      "category": "connector",
+      "manufacturer": "EXAMPLE",
+      "approval": "approved",
+      "mates_with": "CONN-EX-02",
+      "ratings": {"contact_current_a": 5, "max_temp_c": 150, "mating_cycles": 500}
+    }
+  }
+}
+```

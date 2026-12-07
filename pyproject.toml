@@ -36,6 +36,7 @@ dependencies = [
 gui = ["PySide6-Essentials==6.11.2"]  # the Qt binding of the archived HDS 5.3
 dev = [
   "pytest", "pytest-qt", "pytest-xdist", "pytest-timeout", "mypy", "ruff", "types-PyYAML",
+  "build", "setuptools",
 ]
 
 [project.urls]

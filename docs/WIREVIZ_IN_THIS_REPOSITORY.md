@@ -1,39 +1,44 @@
 # WireViz in this repository
 
-This page is for people who also use WireViz, or who work on this repository. A new user of Harness Design Studio does not need it.
+This page tells how this repository relates to [WireViz](https://github.com/wireviz/WireViz). It is for people who also use WireViz, or who work on this repository.
 
-- This repository is a fork of [WireViz](https://github.com/wireviz/WireViz).
-- Harness Design Studio is in [`HarnessDesignStudio/`](../HarnessDesignStudio/README.md). It is a separate program.
-- The WireViz files stay byte for byte as at the fork base (decision D-220).
+## How `hds` uses WireViz
 
-The sections below were moved here word for word from the root [`README.md`](../README.md) on 2026-11-29.
+- This repository is a fork of WireViz. The WireViz package is in `src/wireviz`. It is WireViz 0.4.1 (commit `e4fe099`), unchanged. `tests/test_wireviz_core.py` compares the hash of each upstream file with `tests/wireviz_upstream.sha256`.
+- WireViz is the core engine of `hds`. `hds` calls `wireviz.parse()` for each harness, diagram, BOM and HTML page. It has no second data model and no second renderer.
+- A harness is a pure WireViz `.yml` file. Standard `wireviz` can read and render each file that `hds` writes.
+- The data that WireViz does not hold goes into the sidecar `<harness>.meta.yaml` and the `config/` folder. See [Sidecar and config format](META_FORMAT.md).
+- One install gives two commands: `wireviz` (upstream) and `hds`. `wireviz --version` shows the WireViz version. `hds --version` shows both versions.
 
-## What this repository adds to WireViz
-
-| | WireViz (upstream) | This repository |
+| | WireViz (upstream) | `hds` |
 | --- | --- | --- |
-| Program | The `wireviz` Python package in `src/wireviz`, with its `docs/`, `examples/` and `tutorial/` | Taken from WireViz 0.4.1 (commit `e4fe099`) and unchanged: every upstream file is byte for byte as at that commit. Some had been changed after the fork; the owner had them restored on 2026-11-10 (decision D-220). See [`HarnessDesignStudio/NOTICE`](../HarnessDesignStudio/NOTICE). |
-| Second tool | — | **Harness Design Studio** in [`HarnessDesignStudio/`](../HarnessDesignStudio/README.md): a separate codebase. Harness Design Studio does not copy or import WireViz code (decision D-01). |
-| Where each one's documents are | `docs/`, `tutorial/`, `examples/` | The tool's documents are in [`HarnessDesignStudio/docs/`](../HarnessDesignStudio/docs/README.md) and `HarnessDesignStudio/compliance/`. [`docs/INDEX.md`](INDEX.md) is the index of both. |
-| README | [`docs/README.md`](README.md) (unchanged) | This file, with the original WireViz README embedded below (its text is the upstream text, with headings one level lower and some links changed); an identical copy of the upstream file is at [`docs/upstream/README.upstream.md`](upstream/README.upstream.md). |
-| Continuous integration | WireViz's own workflows | The same, plus workflows for the tool: [`harness-ci.yml`](../.github/workflows/harness-ci.yml) (tests and the Ubuntu packages), [`harness-platforms.yml`](../.github/workflows/harness-platforms.yml) (the tests on Windows), [`harness-packages.yml`](../.github/workflows/harness-packages.yml) (the Windows packages, branches `pkg/**`) and [`release.yml`](../.github/workflows/release.yml) (publishes a release when a tag is pushed). |
-| Install | `pip install wireviz` (needs GraphViz) | Separate: see the [quick start](../README.md#install). The two do not need each other. |
+| Code | `src/wireviz` | `src/hds` |
+| Documents | `docs/README.md`, `docs/syntax.md`, `docs/advanced_image_usage.md`, `docs/buildscript.md`, `docs/CONTRIBUTING.md`, `docs/CHANGELOG.md`, `tutorial/`, `examples/` | The root `README.md`, `docs/GETTING_STARTED.md`, `docs/CLI.md`, `docs/META_FORMAT.md`, `docs/ECSS_RULES.md` |
+| Continuous integration | `.github/workflows/main.yml` (builds the examples) | `.github/workflows/ci.yml`, `offline-audit.yml`, `real-platform.yml`, `release.yml` |
 
-## Related tools
+The older standalone program (HDS 5.3) did not use WireViz code. It is on the branch `archive/standalone-hds-5.3`.
 
-- **[WireViz](https://github.com/wireviz/WireViz)** draws single cables and harnesses from YAML. Harness Design Studio can export each harness as WireViz-style YAML (best effort, not checked with the WireViz program).
-- **[KiCad](https://www.kicad.org/)**: connector pinouts of a device can be imported from a KiCad netlist ([how](../HarnessDesignStudio/docs/KICAD.md)).
-- Moving data between this tool and other engineering tools is described, with what does and does not exist, in [Tips: working with other tools](../HarnessDesignStudio/docs/TIPS.md).
+## Refresh the embedded README
 
-Next: [install it](../HarnessDesignStudio/docs/INSTALL.md), then [getting started](../HarnessDesignStudio/docs/GETTING_STARTED.md).
+The root `README.md` holds the WireViz README below the line `# Original WireViz README`, between the comments `<!-- BEGIN UPSTREAM README -->` and `<!-- END UPSTREAM README -->`. Its headings are one level lower, and its relative links point to the correct place in this repository. An untouched copy is [`upstream/README.upstream.md`](upstream/README.upstream.md).
+
+To refresh it:
+
+1. Copy the new upstream `docs/README.md` to `docs/upstream/README.upstream.md`.
+2. Put its text between the two comments in the root `README.md`.
+3. Add one `#` to each heading.
+4. Change each relative link: remove `../` from a link that starts with `../`, and add `docs/` in front of each other relative link.
+5. Run `pytest tests/test_docs_sync.py`. It compares the two texts.
 
 ## Known problems in the bundled upstream WireViz code (not changed in this repository)
 
-The pre-release audit ([`AUDIT.md`](../AUDIT.md), area H) read the WireViz code in `src/wireviz`. The owner decided that this code is never changed here, so these problems of upstream WireViz 0.4.1 remain. Each was reproduced by the audit; the workaround is given where there is an obvious one. They do not affect Harness Design Studio, which does not use WireViz code.
+The WireViz code in `src/wireviz` is never changed here. These problems of WireViz 0.4.1 remain. The workaround is given where there is one.
+
+The problems of the input data (H-2 to H-5, H-9) also apply to a harness that you open in `hds`. `hds` avoids H-7 and H-8: it gives `parse()` a tuple of formats, a copy of the dict and a new list of image paths each time.
 
 - **PNG output can delete your input file (H-1).** If the input file has no extension (for example `harness`) and you write PNG (`-f p`), the input is gone afterwards (only `harness.png` and `harness.orig` remain). Give input files a `.yml` extension.
 - **One connector at both ends of a cable, addressed by pin labels, is wired wrongly (H-2).** `X1: A, W1: 1, X1: B` becomes a wire from pin 2 to pin 2. Numeric pins work; use pin numbers for such a connection.
-- **Connector `loops` need pin numbers in order (H-3).** `loops` use the pin ID as the Graphviz port, so pin labels (`A`, `B`) or numbers that are not 1, 2, 3 ... (`5`, `6`) fail with `port ... unrecognized`; by reading the code, pins in another order are drawn between the wrong positions. Number the pins 1, 2, 3 in order.
+- **Connector `loops` need pin numbers in order (H-3).** `loops` use the pin ID as the Graphviz port, so pin labels (`A`, `B`) or numbers that are not 1, 2, 3 ... (`5`, `6`) fail with `port ... unrecognized`. Pins in another order can be drawn between the wrong positions. Number the pins 1, 2, 3 in order.
 - **`&`, `<` and `>` in text fields stop the rendering (H-4).** Pin labels, wire labels, types, manufacturers, notes and image captions fail with a "not well-formed" error. Write `&amp;` instead of `&`; it then appears as `&amp;` in the BOM `.tsv`.
 - **YAML turns some labels into truth values or numbers (H-5).** Unquoted `NO`, `ON`, `OFF` and `Yes` become booleans, `007` becomes `7`, `1:30` becomes `90`. Quote such labels: `"NO"`, `"ON"`, `"007"`.
 - **The TELALT colour code has a typo (H-6).** Its first five pairs have a one-colour ring (`BU` where the TEL code has `BUWH`).
@@ -41,4 +46,4 @@ The pre-release audit ([`AUDIT.md`](../AUDIT.md), area H) read the WireViz code 
 - **`parse()` keeps state between calls (H-8).** `image_paths` is a mutable default that fills up, a dict given as input is changed (a second parse of it fails), and a `Path` or `str` for `image_paths` is rejected. Pass a fresh list of `Path` objects and a fresh dict each time.
 - **Cable wire numbers are not checked (H-9).** Wire `0` silently takes the colour of the last wire, a wire number above the wire count fails late with an `IndexError` that names no cable, `s` on a cable without a shield is accepted, and the same wire may be used twice. Check the numbers yourself.
 
-Smaller upstream findings (H-10 to H-23: unescaped text in HTML and SVG output, `--prepend` losing sections that share a name, templates searched next to the output, the AWG/mm2 table, a non-UTF-8 locale, and others) are listed in [`AUDIT.md`](../AUDIT.md). The packaging finding H-18 (`setup.py` reads its description without naming an encoding, so it fails under a non-UTF-8 locale) is upstream's again: a fix made in this fork was undone when the upstream files were restored (D-220).
+Smaller upstream problems (H-10 to H-23) include text that is not escaped in the HTML and SVG output, `--prepend` that loses sections with the same name, templates that WireViz looks for next to the output, the AWG/mm² table, and a non-UTF-8 locale. `setup.py` reads its description without an encoding, so it fails under a non-UTF-8 locale (H-18).

@@ -8,7 +8,7 @@ labels: []
 > Free, non-commercial personal project. No support, no service levels, and no commitment to maintenance or updates.
 > Issues are answered at the owner's discretion. Report vulnerabilities privately, see `SECURITY.md`.
 
-**Version** (`harness-design-studio --version`) and system (Ubuntu or Windows, with the version):
+**Version** (`hds --version`) and system (Ubuntu or Windows, with the version):
 
 **What you did:**
 

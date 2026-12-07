@@ -1,11 +1,12 @@
 # Support
 
-Free, non-commercial personal project. No support, no service levels, and no commitment to maintenance or updates.
+This is a free, non-commercial project. There is no support, no service level and no promise of updates.
 
-Provided as is, without warranty of any kind. Check all results before you rely on them. See sections 15 and 16 of the GPL-3.0.
+The software is provided as is, without warranty of any kind. See sections 15 and 16 of the GPL-3.0. Check all results before you use them.
 
-- **Help yourself first.** The installation notes are in [`HarnessDesignStudio/docs/INSTALL.md`](../HarnessDesignStudio/docs/INSTALL.md), common problems and their fixes in [`HarnessDesignStudio/docs/TROUBLESHOOTING.md`](../HarnessDesignStudio/docs/TROUBLESHOOTING.md) and [`HarnessDesignStudio/docs/FAQ.md`](../HarnessDesignStudio/docs/FAQ.md).
-- **Issues are welcome.** A problem report or a question may be opened as a GitHub issue. It is answered at the owner's discretion, or not at all. Nobody owes you an answer, a fix, a date or an update.
-- **Vulnerabilities** are reported privately: see [`SECURITY.md`](SECURITY.md).
-- **No paid help.** The project has no paid support, no service levels and no contact for services ([decision D-206](../HarnessDesignStudio/docs/DECISIONS.md)).
-- **WireViz.** Questions about WireViz itself belong to the [WireViz project](https://github.com/wireviz/WireViz).
+- **Help yourself first.** Read the [README](../README.md), [Getting started](../docs/GETTING_STARTED.md) and the [command line reference](../docs/CLI.md). The [documentation index](../docs/INDEX.md) lists all documents.
+- **Issues are welcome.** You can open a GitHub issue for a problem or a question. It is answered when there is time, or not at all.
+- **Vulnerabilities** are reported privately. See [`SECURITY.md`](SECURITY.md).
+- **No paid help.** The project has no paid support and no contact for services.
+- **WireViz.** Questions about WireViz itself go to the [WireViz project](https://github.com/wireviz/WireViz).
+- **The older standalone program (HDS 5.3)** is on the branch `archive/standalone-hds-5.3`. It is not maintained.

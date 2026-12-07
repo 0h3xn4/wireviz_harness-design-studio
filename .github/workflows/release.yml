@@ -1,368 +1,89 @@
-name: harness-design-studio release
+name: release
 
-# Pushing an annotated tag vX.Y.Z builds the packages (Linux and Windows) and publishes the GitHub
-# release page (docs/RELEASE.md step 15). `workflow_dispatch` with the tag name runs it again for an existing tag: the files and the notes of an existing release
-# page are replaced. The build jobs only read the repository and hand their packages on as
-# artifacts; one final job, `release`, writes the checksums of all of them and publishes.
-#
-# Every release is signed without a key (Sigstore, through the GitHub OIDC identity of this
-# workflow, `cosign sign-blob`) and gets build provenance attestations (decision D-213,
-# docs/INSTALL.md says how to check them). The page holds seven files (D-232, from 2.0.1): the four
-# packages, SHA256SUMS (over the packages and the bundle), its signature SHA256SUMS.sigstore.json,
-# and the release bundle harness-design-studio-<version>-release-bundle.tar with everything else:
-# the source of the LGPL and GPL components, the SBOMs, the inventories, the notices, the
-# offline-audit report and the signatures of the packages and the SBOMs (tools/release_bundle.py).
-# A Windows code-signing certificate is optional and used only when these repository secrets
-# exist (docs/RELEASE.md):
-#   Windows: WINDOWS_CERT_PFX_BASE64 (the .pfx certificate, base64), WINDOWS_CERT_PASSWORD
-# Without them the Windows packages carry no Authenticode signature (the Sigstore signature is
-# still made).
+# Pushing a tag vX.Y.Z builds the packages on Linux and Windows (tools/build_installer.py, output
+# in dist/) and an SBOM per platform, then one job writes SHA256SUMS over all files and publishes
+# the GitHub release. No signing.
 on:
   push:
     tags: ["v*"]
-  workflow_dispatch:
-    inputs:
-      tag:
-        description: "Existing tag to (re)build and publish, for example v1.2.0"
-        required: true
-        type: string
-      notes_only:
-        description: "Only write the release page text again (from the tag's changelog and the published SHA256SUMS); build and upload nothing"
-        required: false
-        default: false
-        type: boolean
 
 permissions:
   contents: read  # only the release job below may write
 
 concurrency:
-  group: harness-release-${{ inputs.tag || github.ref_name }}
+  group: release-${{ github.ref_name }}
   cancel-in-progress: false  # never stop a release half way
 
-defaults:
-  run:
-    working-directory: HarnessDesignStudio
-
 jobs:
-  linux:
-    if: ${{ !inputs.notes_only }}
-    runs-on: ubuntu-24.04
+  build:
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            platform: linux
+          - os: windows-2022
+            platform: windows
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     env:
-      TAG: ${{ inputs.tag || github.ref_name }}
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4.4.0
-        with:
-          ref: refs/tags/${{ env.TAG }}
-          fetch-depth: 0
-      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065  # v5.6.0
-        with:
-          python-version: "3.14"
-      - name: The tag matches the version and the changelog
-        run: python -m tools.release_notes check "$TAG"
-      - name: The tag has the release bundle (D-232; a tag before 2.0.1 keeps its page)
-        run: |
-          if [ ! -f tools/release_bundle.py ]; then
-            echo "::error::$TAG has no tools/release_bundle.py: run the release workflow of that tag (gh workflow run release.yml --ref $TAG), not this one"
-            exit 1
-          fi
-      - name: Qt system libraries
-        run: sudo apt-get update && sudo apt-get install -y libegl1 libgl1 libxkbcommon0 libxkbcommon-x11-0 libfontconfig1 libdbus-1-3 libxcb-cursor0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-randr0 libxcb-render-util0 libxcb-shape0 libxcb-xinerama0
-      - run: python -m pip install -e ".[gui,dev]"
-      - run: python -m tools.build_installer
-      - run: python -m tools.build_deb
-      - name: The App Center data and the desktop entry of the .deb are valid
-        run: |
-          sudo apt-get install -y appstream desktop-file-utils
-          rm -rf build/deb-check && dpkg-deb -x dist/harness-design-studio_*_amd64.deb build/deb-check
-          python -m tools.appstream check build/deb-check/usr/share/metainfo/io.github._0h3xn4.harness_design_studio.metainfo.xml
-          desktop-file-validate build/deb-check/usr/share/applications/harness-design-studio.desktop
-      - name: Frozen app self-test
-        timeout-minutes: 5
-        env:
-          QT_QPA_PLATFORM: offscreen
-        run: dist/harness-design-studio/harness-design-studio-gui --selftest
-      - name: Install the .deb and run it
-        timeout-minutes: 5  # without it a stuck program holds the job for the 60 minutes below
-        env:
-          QT_QPA_PLATFORM: offscreen
-          PYTHONFAULTHANDLER: "1"  # SIGABRT makes a stuck program print where each thread is
-        run: |
-          sudo apt-get install -y ./dist/harness-design-studio_*_amd64.deb
-          # Full paths: the pip install above puts commands of the same names (the source
-          # install, whose editor does not know the self-test flag) in front of /usr/bin on the PATH
-          for cmd in harness harness-design-studio harness-design-studio-gui; do
-            case "$(readlink -f "/usr/bin/$cmd")" in
-              /opt/harness-design-studio/*) ;;
-              *) echo "::error::/usr/bin/$cmd is not the installed program"; exit 1 ;;
-            esac
-          done
-          test "$(/usr/bin/harness --version)" = "harness ${TAG#v}"
-          descendants() { for c in $(pgrep -P "$1"); do echo "$c"; descendants "$c"; done; }
-          /usr/bin/harness-design-studio-gui --selftest &
-          pid=$!
-          for _ in $(seq 120); do kill -0 "$pid" 2>/dev/null || break; sleep 1; done
-          if kill -0 "$pid" 2>/dev/null; then
-            echo "::error::the self-test of the installed program did not finish in 120 s"
-            ps -eo pid,ppid,etime,stat,args --forest
-            for c in $(descendants "$pid") "$pid"; do kill -ABRT "$c" 2>/dev/null || true; done
-            sleep 5
-            exit 1
-          fi
-          wait "$pid"
-          test -f /usr/share/doc/harness-design-studio/copyright
-          for f in LICENSE NOTICE THIRD_PARTY_NOTICES.txt; do test -f "/opt/harness-design-studio/$f"; done
-      - name: The licence, the notice and the notices are in the tarball
-        run: |
-          tar -tzf dist/harness-design-studio-*-linux-x86_64.tar.gz | grep -E '(^|/)(LICENSE|NOTICE|THIRD_PARTY_NOTICES\.txt)$'
-          test "$(tar -tzf dist/harness-design-studio-*-linux-x86_64.tar.gz | grep -c -E '/(LICENSE|NOTICE|THIRD_PARTY_NOTICES\.txt)$')" -ge 3
-      - name: The inventory of the package matches the committed one, and the licences are allowed
-        run: python -m tools.third_party check dist/harness-design-studio --format linux --committed "compliance/legal/third-party-inventory-${TAG#v}-linux.json"
-      - name: Inventory, SBOM and notices of the package
-        run: python -m tools.third_party inventory dist/harness-design-studio --format linux --version "${TAG#v}" --out dist/legal
-      - name: Source of the LGPL and GPL components (Qt for Python, Qt and the Ubuntu libraries)
-        run: |
-          sudo sed -i 's/^Types: deb$/Types: deb deb-src/' /etc/apt/sources.list.d/ubuntu.sources
-          sudo apt-get update
-          python -m tools.fetch_sources "dist/legal/third-party-inventory-${TAG#v}-linux.json" --out dist/sources
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4.6.2
-        with:
-          name: legal-linux
-          if-no-files-found: error
-          path: HarnessDesignStudio/dist/legal
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4.6.2
-        with:
-          name: sources-linux
-          if-no-files-found: error
-          path: HarnessDesignStudio/dist/sources
-      - name: Offline audit of the built .tar.gz (REQ-OFFLINE-02, D-203; the report goes into the release bundle)
-        # Not a gate yet: a finding is shown in the report (Result: FAIL) and as a warning here, and
-        # the release goes on. continue-on-error: this step itself never stops the build; but the
-        # release bundle must hold the report (D-232), so a run that wrote no report stops the
-        # release job at `tools.release_notes complete`, before anything is published.
-        continue-on-error: true
-        timeout-minutes: 20
-        run: |
-          if [ ! -f tools/offline_audit.py ]; then echo "this tag has no offline audit"; exit 0; fi
-          sudo apt-get install -y strace
-          version="${TAG#v}"
-          if ! python -m tools.offline_audit --package "dist/harness-design-studio-${version}-linux-x86_64.tar.gz" --out "$RUNNER_TEMP/offline-audit"; then
-            echo "::warning::the offline audit of the Linux package reports a finding or could not run; see offline-audit-${version}.md"
-          fi
-          if [ -f "$RUNNER_TEMP/offline-audit/offline-audit.json" ]; then
-            cp "$RUNNER_TEMP/offline-audit/offline-audit.md" "dist/offline-audit-${version}.md"
-            cp "$RUNNER_TEMP/offline-audit/offline-audit.json" "dist/offline-audit-${version}.json"
-            cat "dist/offline-audit-${version}.md" >> "$GITHUB_STEP_SUMMARY"
-          fi
-      - name: The documentation as PDF documents (D-273; they go into the release bundle, folder docs/)
-        run: |
-          if [ ! -f tools/build_pdfs.py ]; then echo "this tag has no PDF documentation"; exit 0; fi
-          python -m playwright install --with-deps chromium
-          python -m tools.build_pdfs --out dist/docs-pdf
-          ls -l dist/docs-pdf
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4.6.2
-        with:
-          name: packages-linux
-          if-no-files-found: error
-          path: |
-            HarnessDesignStudio/dist/*.deb
-            HarnessDesignStudio/dist/*.tar.gz
-            HarnessDesignStudio/dist/offline-audit-*
-            HarnessDesignStudio/dist/docs-pdf/*.pdf
-
-  windows:
-    if: ${{ !inputs.notes_only }}
-    runs-on: windows-latest
-    timeout-minutes: 60
-    env:
-      TAG: ${{ inputs.tag || github.ref_name }}
+      QT_QPA_PLATFORM: offscreen
       PYTHONUTF8: "1"
-      WINDOWS_CERT_PFX_BASE64: ${{ secrets.WINDOWS_CERT_PFX_BASE64 }}
-      WINDOWS_CERT_PASSWORD: ${{ secrets.WINDOWS_CERT_PASSWORD }}
+    defaults:
+      run:
+        shell: bash
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4.4.0
-        with:
-          ref: refs/tags/${{ env.TAG }}
-          fetch-depth: 0
-      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065  # v5.6.0
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
         with:
           python-version: "3.14"
-      - run: python -m pip install -e ".[gui,dev]"
-      - name: Inno Setup (preinstalled on the runner image; installed when it is not)
+      - name: Graphviz and Qt system libraries (Linux)
+        if: runner.os == 'Linux'
         run: |
-          $found = (Get-Command ISCC -ErrorAction SilentlyContinue) -or (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe") -or (Test-Path "${env:LOCALAPPDATA}\Programs\Inno Setup 6\ISCC.exe")
-          if (-not $found) { choco install innosetup --version=6.4.3 -y --no-progress }
-          else { Write-Host "Inno Setup is already installed" }
-      - name: Signing certificate (only when the secret exists)
-        if: ${{ env.WINDOWS_CERT_PFX_BASE64 != '' }}
+          sudo apt-get update
+          sudo apt-get install -y graphviz libegl1 libxkbcommon0 libgl1 libfontconfig1 libdbus-1-3
+      - name: Graphviz (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
         run: |
-          $path = Join-Path $env:RUNNER_TEMP "codesign.pfx"
-          [IO.File]::WriteAllBytes($path, [Convert]::FromBase64String($env:WINDOWS_CERT_PFX_BASE64))
-          "HARNESS_SIGN_PFX=$path" >> $env:GITHUB_ENV
-          "HARNESS_SIGN_PASSWORD=$env:WINDOWS_CERT_PASSWORD" >> $env:GITHUB_ENV
-      - name: Build the zip and the setup program (signed when the certificate is there)
-        run: python -m tools.build_windows
-      - name: Smoke test, setup program (install, run, uninstall)
-        timeout-minutes: 20
-        run: python -m tools.smoke_package windows-setup "dist/harness-design-studio-$($env:TAG.Substring(1))-windows-x86_64-setup.exe"
-      - name: Smoke test, portable zip
-        timeout-minutes: 20
-        run: python -m tools.smoke_package windows-zip "dist/harness-design-studio-$($env:TAG.Substring(1))-windows-x86_64.zip"
-      - name: Check the signature (only when the package was signed)
-        if: ${{ env.WINDOWS_CERT_PFX_BASE64 != '' }}
-        run: |
-          $sig = Get-AuthenticodeSignature "dist/harness-design-studio-$($env:TAG.Substring(1))-windows-x86_64-setup.exe"
-          $sig | Format-List
-          if ($sig.Status -ne 'Valid') { throw "the setup program's signature is $($sig.Status)" }
-      - name: The inventory of the package matches the committed one, and the licences are allowed
-        run: python -m tools.third_party check "dist/harness-design-studio-$($env:TAG.Substring(1))-windows-x86_64.zip" --format windows --committed "compliance/legal/third-party-inventory-$($env:TAG.Substring(1))-windows.json"
-      - name: Inventory, SBOM and notices of the package
-        run: python -m tools.third_party inventory "dist/harness-design-studio-$($env:TAG.Substring(1))-windows-x86_64.zip" --format windows --version $env:TAG.Substring(1) --out dist/legal
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4.6.2
+          choco install graphviz -y --no-progress
+          "C:\Program Files\Graphviz\bin" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+      - run: python -m pip install -e ".[dev,gui]"
+      - name: Build the packages
+        run: python tools/build_installer.py
+      - name: SBOM
+        run: python tools/gen_sbom.py -o "dist/sbom-${{ matrix.platform }}.cdx.json"
+      - name: Drop the per-platform SHA256SUMS (the release job writes one over all files)
+        shell: bash
+        run: rm -f dist/SHA256SUMS && ls -l dist
+      - uses: actions/upload-artifact@v4
         with:
-          name: legal-windows
+          name: dist-${{ matrix.platform }}
           if-no-files-found: error
-          path: HarnessDesignStudio/dist/legal
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4.6.2
-        with:
-          name: packages-windows
-          if-no-files-found: error
-          path: |
-            HarnessDesignStudio/dist/*-setup.exe
-            HarnessDesignStudio/dist/*.zip
+          path: dist/*
 
   release:
-    # The only job that publishes: it takes the packages of the build jobs, writes one SHA256SUMS
-    # over all of them and creates or edits the release page. It does not run unless every build
-    # and every smoke test succeeded.
-    if: ${{ !inputs.notes_only }}
-    needs: [linux, windows]
+    needs: [build]
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 20
     permissions:
-      contents: write  # create the release and attach the files; nothing else in this workflow may
-      id-token: write  # keyless signing: the OIDC token of this workflow run, no key and no secret
-      attestations: write  # the build provenance attestations
-    env:
-      TAG: ${{ inputs.tag || github.ref_name }}
-      GH_TOKEN: ${{ github.token }}
-      GH_REPO: ${{ github.repository }}
+      contents: write  # create the release and attach the files
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4.4.0
+      - uses: actions/download-artifact@v4
         with:
-          ref: refs/tags/${{ env.TAG }}
-          fetch-depth: 0
-      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065  # v5.6.0
-        with:
-          python-version: "3.14"
-      - name: The tag matches the version and the changelog
-        run: python -m tools.release_notes check "$TAG"
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093  # v4.3.0
-        with:
-          pattern: packages-*
+          pattern: dist-*
           merge-multiple: true
-          path: HarnessDesignStudio/dist
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093  # v4.3.0
+          path: dist
+      - name: Checksums
+        working-directory: dist
+        run: |
+          find . -maxdepth 1 -type f ! -name SHA256SUMS -printf '%f\n' | LC_ALL=C sort | xargs sha256sum > SHA256SUMS
+          sha256sum -c SHA256SUMS
+          cat SHA256SUMS
+      # Pinned by major version tag: a full commit SHA could not be looked up when this file was
+      # written (offline). Pin it to the commit of the v2 tag when updating this workflow.
+      - uses: softprops/action-gh-release@v2
         with:
-          pattern: legal-*
-          merge-multiple: true
-          path: HarnessDesignStudio/dist/legal
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093  # v4.3.0
-        with:
-          name: sources-linux
-          path: HarnessDesignStudio/dist/sources
-      - name: The packages of every platform are there
-        run: |
-          ls -l dist
-          # a .deb, a .tar.gz, and the Windows setup program and zip
-          test "$(ls dist/*.deb dist/*.tar.gz dist/*-setup.exe dist/*.zip | wc -l)" = 4
-      - uses: sigstore/cosign-installer@756fe2d284c7292c4e9b62c8a28f1e5629c59532  # v4.1.3
-      - name: Sign every package and the SBOMs (keyless, Sigstore); the signatures go into the bundle
-        run: |
-          cd dist
-          for f in *.deb *.tar.gz *-setup.exe *.zip legal/sbom-*.cdx.json; do
-            cosign sign-blob --yes --bundle "$(basename "$f").sigstore.json" "$f"
-          done
-          ls -l *.sigstore.json
-      - name: The release bundle (everything but the packages; reproducible plain tar, D-232)
-        run: |
-          python -m tools.release_bundle build dist --version "${TAG#v}"
-          ls -l "dist/harness-design-studio-${TAG#v}-release-bundle.tar"
-      - name: Checksums (one SHA256SUMS over the packages and the bundle, names without folders)
-        run: |
-          python -m tools.gen_scf dist
-          cd dist && sha256sum -c SHA256SUMS
-          # every package kind, the bundle, and what the bundle must hold
-          cd .. && python -m tools.release_notes complete dist/SHA256SUMS
-      - name: Release notes
-        run: python -m tools.release_notes notes "$TAG" dist/SHA256SUMS "$RUNNER_TEMP/notes.md"
-      - name: Sign SHA256SUMS (keyless, Sigstore); it lists the packages and the bundle
-        run: |
-          cd dist
-          cosign sign-blob --yes --bundle SHA256SUMS.sigstore.json SHA256SUMS
-          ls -l SHA256SUMS.sigstore.json
-      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8  # v4.2.2
-        with:
-          subject-path: |
-            HarnessDesignStudio/dist/*.deb
-            HarnessDesignStudio/dist/*.tar.gz
-            HarnessDesignStudio/dist/*-setup.exe
-            HarnessDesignStudio/dist/*.zip
-            HarnessDesignStudio/dist/SHA256SUMS
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4.6.2
-        with:
-          name: harness-design-studio-${{ env.TAG }}
-          if-no-files-found: error
-          path: |
-            HarnessDesignStudio/dist/*.deb
-            HarnessDesignStudio/dist/*.tar.gz
-            HarnessDesignStudio/dist/*-setup.exe
-            HarnessDesignStudio/dist/*.zip
-            HarnessDesignStudio/dist/SHA256SUMS
-            HarnessDesignStudio/dist/scf.json
-            HarnessDesignStudio/dist/*.sigstore.json
-            HarnessDesignStudio/dist/*-release-bundle.tar
-      - name: Publish the release page
-        run: |
-          title="Harness Design Studio ${TAG#v}"
-          bundle="harness-design-studio-${TAG#v}-release-bundle.tar"
-          files=(dist/*.tar.gz dist/*.deb dist/*-setup.exe dist/*.zip dist/SHA256SUMS dist/SHA256SUMS.sigstore.json dist/"$bundle")
-          # the page holds these seven files and nothing else (D-232); the rest is in the bundle
-          test "${#files[@]}" = 7
-          for f in "${files[@]}"; do test -f "$f"; done
-          flags=()
-          case "$TAG" in *rc*) flags+=(--prerelease) ;; esac
-          if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release edit "$TAG" --title "$title" --notes-file "$RUNNER_TEMP/notes.md"
-            gh release upload "$TAG" "${files[@]}" --clobber
-          else
-            gh release create "$TAG" --verify-tag --title "$title" --notes-file "$RUNNER_TEMP/notes.md" "${flags[@]}" "${files[@]}"
-          fi
-
-  notes:
-    # Writes the text of an existing release page again with this version of tools/release_notes.py
-    # (the tag's own copy may be older): the tag's changelog and the checksums already published.
-    # Packages and tag are not touched.
-    if: ${{ inputs.notes_only }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    permissions:
-      contents: write  # edit the release page; nothing else
-    env:
-      TAG: ${{ inputs.tag }}
-      GH_TOKEN: ${{ github.token }}
-      GH_REPO: ${{ github.repository }}
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4.4.0
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4.4.0
-        with:
-          ref: refs/tags/${{ inputs.tag }}
-          path: tagged
-      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065  # v5.6.0
-        with:
-          python-version: "3.14"
-      - name: Release notes from the published checksums
-        run: |
-          gh release download "$TAG" --pattern SHA256SUMS --dir "$RUNNER_TEMP" --clobber
-          python -m tools.release_notes notes "$TAG" "$RUNNER_TEMP/SHA256SUMS" "$RUNNER_TEMP/notes.md" --root "$GITHUB_WORKSPACE/tagged/HarnessDesignStudio"
-          gh release edit "$TAG" --title "Harness Design Studio ${TAG#v}" --notes-file "$RUNNER_TEMP/notes.md"
+          files: dist/*
+          fail_on_unmatched_files: true
+          prerelease: ${{ contains(github.ref_name, 'rc') }}

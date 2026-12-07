@@ -267,7 +267,19 @@ def test_power_return_is_not_checked_without_the_gap(tmp_path: Path) -> None:
 
 # ---- bundle-current ------------------------------------------------------------------------------
 
-BUNDLE = {"ampacity_a_by_awg": {"20": 7.5}, "bundle_factor_by_count": {"4": 0.76, "10": 0.57}}
+BUNDLE = {
+    "ampacity_a_by_awg": {"20": 7.5},
+    "bundle_factor_by_count": {"4": 0.76, "10": 0.57},
+    "temperature_derating": 1.0,
+}
+
+
+def test_bundle_current_is_not_checked_without_a_temperature_factor(tmp_path: Path) -> None:
+    meta = pins(J1={"1": {"current_a": 5}})
+    cfg = reviewed(derating={k: v for k, v in BUNDLE.items() if k != "temperature_derating"})
+    r = check(tmp_path, meta=meta, config=cfg)
+    assert hits(r, "bundle-current") == []
+    assert any("temperature_derating is not set" in s for s in skipped(r, "bundle-current"))
 
 
 def test_bundle_factor_takes_the_next_listed_count(tmp_path: Path) -> None:
