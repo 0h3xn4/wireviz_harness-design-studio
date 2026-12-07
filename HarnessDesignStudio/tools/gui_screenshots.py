@@ -31,6 +31,8 @@ CSV = (
     "IF-TM-RW1,Discrete / bilevel,OBC,PCDU,nominal\nIF-014,Primary power,PCDU,GHOST,nominal\n"
 )
 
+MainWindow.start_with_sample = True  # the pictures and measurements show the sample
+
 
 def main() -> int:
     OUT.mkdir(parents=True, exist_ok=True)

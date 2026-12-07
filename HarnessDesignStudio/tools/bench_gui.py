@@ -16,6 +16,8 @@ from harness_design_studio.gui.main_window import MainWindow
 from harness_design_studio.gui.theme import ThemeManager
 from tools.bench_stress import build
 
+MainWindow.start_with_sample = True  # the pictures and measurements show the sample
+
 
 def idle(wait_ms: int = 450) -> None:
     """Let timers from the previous edit (lists, overview map, status hash) finish first."""

@@ -4,6 +4,10 @@ Versions follow semantic versioning. Every project file records the tool version
 
 ## Unreleased
 
+### Changed
+
+- **The program starts with an empty project, never with an example** (the owner's feedback of 2026-12-07: "HarnessDesignStudio must not start with a loaded example project"; decision D-277). Until now the window loaded the built-in sample behind the Home page, so a person who went to the diagram without opening anything found the example's devices there. Now an empty project that is not saved yet waits behind Home ("Untitled project"): the first device goes in at once, and Save asks for a folder as before. The sample stays one click away (File > Open the sample project, and the examples on Home). Test: `tests/test_empty_start.py`.
+
 ## 5.3.0 (2026-12-06; not a statement of compliance)
 
 Version 5.3.0 is a **minor release** of 5.2.0: **fast and easy**, the answer to the owner's instruction of 2026-12-01 *"The users don't want headaches, want to be able to use the tool fast and easy and get quick results. That applies to the tool generally."* (decision D-276). The ten points of a friction audit of the first journeys are done: an export of a parts program imports at once, an export never hands over out-of-date plans without a word, the messages name the command or the place that fixes a problem, the interface import reads the current and the voltage, and `new` and `export` say where the result is. The **interface control document of a project** comes as a PDF (`icd`, `export --icd`). **There is no format change:** 5.3.0 writes format 5 as 5.2.0 does.

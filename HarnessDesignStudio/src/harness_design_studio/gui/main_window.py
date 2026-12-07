@@ -580,6 +580,11 @@ class ToastHost(QWidget):
 
 
 class MainWindow(QMainWindow):
+    #: The program starts with an empty project that is not saved yet, never with an example
+    #: (feedback of 2026-12-07). The tests and the screenshot tools that were written against the
+    #: built-in sample set this to True (tests/conftest.py); Help > Open the sample opens it.
+    start_with_sample: bool = False
+
     def __init__(
         self,
         settings: QSettings,
@@ -713,7 +718,8 @@ class MainWindow(QMainWindow):
         self._on_selection()
         if self._first_start and not self.settings.value("legal/notice_done", False, bool):
             self._show_legal_notice()
-        self.ctl.open_sample()
+        if self.start_with_sample:
+            self.ctl.open_sample()
         self._open_for_role()
         self._update_hash()
 
@@ -3489,9 +3495,9 @@ class MainWindow(QMainWindow):
         """The start of the program (`app.main`): Home as a landing page. No project of the
         person's is opened (the last one is not opened again): Home shows New project, Open
         project, the examples and the recent projects, and nothing of a project around it (the
-        panels, the top bar, the status bar and the sample's notice wait). The window keeps the
-        built-in sample in memory, as before, for a person who goes to the Model without opening
-        anything. Opening or making a project, a change of role, an edit
+        panels, the top bar, the status bar and the sample's notice wait). Behind it is an empty
+        project that is not saved yet, for a person who goes to the Model without opening anything:
+        never an example. Opening or making a project, a change of role, an edit
         or going to another area ends the landing page and puts all of it back as it was."""
         if self._landing:
             return

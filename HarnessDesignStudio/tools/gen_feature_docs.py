@@ -53,6 +53,8 @@ def window_menu_paths() -> dict[str, str]:
     from harness_design_studio.gui.main_window import MainWindow
     from harness_design_studio.gui.theme import ThemeManager
 
+    MainWindow.start_with_sample = True  # the feature list reads the sample
+
     _ = QApplication.instance() or QApplication([])  # the reference keeps the application alive
     with tempfile.TemporaryDirectory() as tmp:
         settings = QSettings(str(Path(tmp) / "ui.ini"), QSettings.Format.IniFormat)

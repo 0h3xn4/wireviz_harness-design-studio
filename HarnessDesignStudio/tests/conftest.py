@@ -101,6 +101,16 @@ def _no_plugin_switch_of_this_computer(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 @pytest.fixture(autouse=True)
+def _windows_start_with_the_sample(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The program starts with an empty project (`MainWindow.start_with_sample` False). Most GUI
+    tests were written against the built-in sample (units such as RW1 and PCDU1), so a window of a
+    test starts with it, unless the test sets the attribute back (tests/test_empty_start.py)."""
+    from harness_design_studio.gui.main_window import MainWindow
+
+    monkeypatch.setattr(MainWindow, "start_with_sample", True)
+
+
+@pytest.fixture(autouse=True)
 def _electrical_role_for_a_new_settings_file(monkeypatch: pytest.MonkeyPatch) -> None:
     """A settings file with no values asks who the person is working as (D-176), and a window that
     is shown waits for the answer. The tests build their windows on a new file, so they get the

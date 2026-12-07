@@ -19,6 +19,8 @@ from harness_design_studio.gui import device_kinds, device_looks
 from harness_design_studio.gui.main_window import MainWindow
 from harness_design_studio.gui.theme import ThemeManager
 
+MainWindow.start_with_sample = True  # the pictures and measurements show the sample
+
 OUT = Path(__file__).resolve().parents[1] / "docs" / "img"
 
 

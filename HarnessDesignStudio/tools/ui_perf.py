@@ -20,6 +20,8 @@ from harness_design_studio.gui.main_window import MainWindow  # noqa: E402
 from harness_design_studio.gui.theme import ThemeManager  # noqa: E402
 from harness_design_studio.resources import examples_path  # noqa: E402
 
+MainWindow.start_with_sample = True  # the pictures and measurements show the sample
+
 TABS = ("harness", "lists", "checks", "releases", "devices")
 
 
