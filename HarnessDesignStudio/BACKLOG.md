@@ -4,6 +4,15 @@ The backlog and release procedure is in the root [`CLAUDE.md`](../CLAUDE.md).
 
 ## Next release
 
+- **In progress** **5.4.0, free and simple** (the owner's feedback of 2026-12-07; design `docs/ait/DESIGN_5.4_FREE_AND_SIMPLE.md`, decision D-278). Worked by an interactive session, one pull request per part:
+  - 0. The program starts with an empty project, never with the sample (D-277): pull request 417.
+  - B. The Workbench: the default screen, the *Full tool* switch, Quick mode merged in, the screen budget.
+  - C. Your own device or your own harness, either one first: one window with typed pins, generic connectors of any size.
+  - D1. The harness editor: connector blocks with pin rows, drag from pin to pin, every wire field at hand.
+  - D2. The Wire tool, the Wires tab with paste, the test harness made for you, splices in the editor.
+  - E. Checks on request, the Export window, directions read from names as warnings, `wires --import`.
+  - F. *Getting started*, the screenshots, the bench test in 15 actions.
+
 ## Done
 
 - **5.3.0, fast and easy** (the owner's instruction of 2026-12-01; decision D-276), in version 5.3.0:
