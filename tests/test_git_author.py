@@ -89,7 +89,9 @@ def test_a_detached_head_and_a_worktree(tmp_path: Path) -> None:
 def test_the_reflog_when_the_commit_cannot_be_read(tmp_path: Path) -> None:
     repo = repo_with_commits(tmp_path, ["EXAMPLE One"])
     sha = git(repo, "rev-parse", "HEAD")
-    (repo / ".git" / "objects" / sha[:2] / sha[2:]).unlink()
+    obj = repo / ".git" / "objects" / sha[:2] / sha[2:]
+    obj.chmod(0o644)  # Git writes objects read-only; Windows cannot delete a read-only file
+    obj.unlink()
     assert last_author(repo) == "EXAMPLE One"  # from logs/HEAD
     (repo / ".git" / "logs" / "HEAD").unlink()
     assert last_author(repo) is None
