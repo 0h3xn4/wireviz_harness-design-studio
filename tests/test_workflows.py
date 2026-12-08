@@ -137,7 +137,12 @@ def test_real_platform_installs_the_wheel() -> None:
     runs = _runs(data)
     assert "pip wheel" in runs
     assert "pip install -e" not in runs
-    for cmd in ("hds --version", "hds export", "hds drc"):
+    for cmd in (
+        "harness-design-studio --version",
+        "hds --version",
+        "harness-design-studio export",
+        "harness-design-studio drc",
+    ):
         assert cmd in runs
 
 
@@ -165,3 +170,32 @@ def test_release_by_run_workflow_checks_the_version() -> None:
     steps = data["jobs"]["release"]["steps"]
     release = next(s for s in steps if "action-gh-release" in s.get("uses", ""))
     assert release["with"]["tag_name"] == "${{ needs.tag.outputs.tag }}"
+
+
+def test_release_files_and_notes_come_from_the_right_place() -> None:
+    """The wheel and the sdist come from the Linux build (LF line ends); the release notes come
+    from the CHANGELOG section of the version."""
+    data = _load(WORKFLOWS / "release.yml")
+    build = "\n".join(str(s.get("run", "")) for s in data["jobs"]["build"]["steps"])
+    assert 'if [ "$RUNNER_OS" = "Windows" ]' in build and "rm -f dist/*.whl" in build
+    steps = data["jobs"]["release"]["steps"]
+    names = [str(s.get("name", s.get("uses", ""))) for s in steps]
+    checkout = next(s for s in steps if "actions/checkout" in s.get("uses", ""))
+    assert "CHANGELOG.md" in checkout["with"]["sparse-checkout"].split()
+    run = "\n".join(str(s.get("run", "")) for s in steps)
+    assert "CHANGELOG.md" in run and "notes.md" in run and "CRLF" in run
+    release = next(s for s in steps if "action-gh-release" in s.get("uses", ""))
+    assert release["with"]["body_path"] == "notes.md"
+    notes = next(i for i, n in enumerate(names) if "Release notes" in n)
+    assert notes < names.index(release.get("name", release["uses"]))
+
+
+def test_release_has_the_5_3_0_title_and_bundle() -> None:
+    data = _load(WORKFLOWS / "release.yml")
+    steps = data["jobs"]["release"]["steps"]
+    release = next(s for s in steps if "action-gh-release" in s.get("uses", ""))
+    assert release["with"]["name"] == "Harness Design Studio ${{ needs.tag.outputs.version }}"
+    run = "\n".join(str(s.get("run", "")) for s in steps)
+    assert "tools/release_bundle.py build dist" in run
+    assert "tools/release_bundle.py check" in run
+    assert run.index("release_bundle.py build") < run.index("sha256sum > SHA256SUMS")

@@ -5,9 +5,9 @@ requires = ["setuptools>=64"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "hds"
+name = "harness-design-studio"
 dynamic = ["version"]
-description = "Easily document cables and wiring harnesses; with Harness Design Studio (hds)"
+description = "Harness Design Studio: offline harness design on the WireViz core"
 readme = "README.md"
 license = { text = "GPL-3.0-only" }
 requires-python = ">=3.7"  # the bound of upstream WireViz; `hds` itself needs Python 3.10 or later
@@ -43,11 +43,13 @@ dev = [
 Homepage = "https://github.com/wireviz/WireViz"
 
 [project.scripts]
+harness-design-studio = "hds.cli:main"
+hds = "hds.cli:main"  # short alias
 wireviz = "wireviz.wv_cli:wireviz"
-hds = "hds.cli:main"
 
 [project.gui-scripts]
-hds-gui = "hds.gui.app:main"
+harness-design-studio-gui = "hds.gui.app:main"
+hds-gui = "hds.gui.app:main"  # short alias
 
 [tool.setuptools.dynamic]
 version = { attr = "hds.__version__" }

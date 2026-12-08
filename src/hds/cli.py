@@ -1,15 +1,15 @@
 # SPDX-FileCopyrightText: 2026 0h3xn4
 # SPDX-License-Identifier: GPL-3.0-only
-"""The `hds` command line.
+"""The command line `harness-design-studio` (short alias: `hds`).
 
-    hds render <file.yml> [-o DIR] [--format svg,png,html,tsv]
-    hds drc <file.yml> [--meta PATH] [--config DIR] [--json]
-    hds plan <file.yml> [--meta PATH] [--config DIR] [-o out.ods]
-    hds export <file.yml> [--meta PATH] [--config DIR] [-o DIR]
-    hds config <dir> [--apply-profile NAME [--reviewed]]
-    hds import-parts <file> --config <dir>
-    hds wires <file.yml> (--import FILE | --export FILE)
-    hds gui [file]
+    harness-design-studio render <file.yml> [-o DIR] [--format svg,png,html,tsv]
+    harness-design-studio drc <file.yml> [--meta PATH] [--config DIR] [--json]
+    harness-design-studio plan <file.yml> [--meta PATH] [--config DIR] [-o out.ods]
+    harness-design-studio export <file.yml> [--meta PATH] [--config DIR] [-o DIR]
+    harness-design-studio config <dir> [--apply-profile NAME [--reviewed]]
+    harness-design-studio import-parts <file> --config <dir>
+    harness-design-studio wires <file.yml> (--import FILE | --export FILE)
+    harness-design-studio gui [file]
 
 Every diagram, BOM and HTML page comes from `wireviz.parse()`; the rules (`hds.drc`) and the
 harness plan (`hds.ods`) read the harness through `hds.adapter`.
@@ -29,11 +29,14 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 import hds
+from hds.gui import QT_MISSING
 
 if TYPE_CHECKING:
     from hds.adapter import HarnessView
 
 OK, FAIL, USAGE = 0, 1, 2
+
+PROG = "harness-design-studio"  # `hds` is a short alias of the same command
 
 # WireViz output formats that `hds render` passes on, and the file each one writes
 RENDER_FORMATS = {
@@ -61,7 +64,7 @@ def _err(text: str) -> None:
 def _version() -> str:
     from wireviz import __version__ as wv
 
-    return f"hds {hds.__version__} (WireViz {wv})"
+    return f"{PROG} {hds.__version__} (WireViz {wv})"
 
 
 # ---- helpers ------------------------------------------------------------------------------------
@@ -99,6 +102,7 @@ def render_files(yml: Path, out_dir: Path, formats: Sequence[str]) -> list[Path]
     """The WireViz outputs of `yml` in `out_dir`, made by `wireviz.parse()` itself. WireViz's
     own messages go to stderr."""
     from hds.adapter import HarnessError
+    from hds.meta import yaml_error
     from wireviz import wireviz
 
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -112,6 +116,8 @@ def render_files(yml: Path, out_dir: Path, formats: Sequence[str]) -> list[Path]
                 image_paths=[yml.parent],
             )
     except Exception as exc:  # WireViz and Graphviz raise plain exceptions
+        if type(exc).__module__.split(".")[0] == "yaml":
+            raise HarnessError(yaml_error(yml, exc)) from exc
         raise HarnessError(f"WireViz cannot render {yml.name}: {exc}") from exc
     finally:
         if buf.getvalue().strip():
@@ -210,7 +216,7 @@ def cmd_export(args: argparse.Namespace) -> int:
     for p in written:
         _out(f"wrote {p}")
     for f in failed:
-        _err(f"hds export: {f}")
+        _err(f"{PROG} export: {f}")
     return FAIL if failed else OK
 
 
@@ -315,9 +321,7 @@ def cmd_gui(args: argparse.Namespace) -> int:
     try:
         app = importlib.import_module("hds.gui.app")
     except ImportError as exc:
-        _err(
-            f'The Workbench needs the Qt binding: pip install -e ".[gui]" (it cannot start: {exc}).'
-        )
+        _err(QT_MISSING.format(exc=exc))
         return USAGE
     gui_main = getattr(app, "main", None)
     if not callable(gui_main):
@@ -335,7 +339,7 @@ def _harness_args(p: argparse.ArgumentParser) -> None:
 
 def build_parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(
-        prog="hds", description="Harness Design Studio on the WireViz core (works offline)."
+        prog=PROG, description="Harness Design Studio on the WireViz core (works offline)."
     )
     ap.add_argument("--version", action="version", version=_version())
     sub = ap.add_subparsers(dest="command", metavar="command")
@@ -404,13 +408,18 @@ def main(argv: Sequence[str] | None = None) -> int:
     try:
         return int(fn(args))
     except UsageError as exc:
-        _err(f"hds {args.command}: {exc}")
+        _err(f"{PROG} {args.command}: {exc}")
         return USAGE
     except ImportError as exc:
-        _err(f"hds {args.command}: this command is not available ({exc}).")
+        _err(f"{PROG} {args.command}: this command is not available ({exc}).")
         return FAIL
     except (OSError, ValueError) as exc:  # HarnessError, DocError, MetaError, ConfigError, ...
-        _err(f"hds {args.command}: {exc}")
+        _err(f"{PROG} {args.command}: {exc}")
+        return FAIL
+    except Exception as exc:  # a YAML syntax error that no loader caught: a message, no traceback
+        if type(exc).__module__.split(".")[0] != "yaml":
+            raise
+        _err(f"{PROG} {args.command}: not valid YAML: {str(exc).splitlines()[0]}")
         return FAIL
 
 

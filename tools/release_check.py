@@ -1,14 +1,16 @@
 # SPDX-FileCopyrightText: 2026 0h3xn4
 # SPDX-License-Identifier: GPL-3.0-only
-"""End-to-end check of an INSTALLED hds release, as a user runs it (no source tree on sys.path).
+"""End-to-end check of an INSTALLED Harness Design Studio release, as a user runs it (no source
+tree on sys.path).
 
 Use it after the install of a wheel, the .deb, a portable archive or the Windows installer:
 
     python tools/release_check.py --version 6.0.0 --work /tmp/check \\
-        --hds "hds" --wireviz "wireviz" --python python3
+        --hds "harness-design-studio" --wireviz "wireviz" --python python3
 
 `--hds`, `--wireviz` and `--python` are the commands to start (for example the full path of
-`bin\\hds.cmd` of the Windows installer). The script runs only the installed commands. It reads
+`bin\\harness-design-studio.cmd` of the Windows installer). The script runs only the installed
+commands. It reads
 the examples, the tutorial and tests/fixtures of this repository as input files. Standard library
 only; no network. Exit code 0 when every check passes, else 1. Each check prints PASS or FAIL.
 """
@@ -104,7 +106,7 @@ class Checker:
     # ---- the checks ---------------------------------------------------------------------------
     def versions(self) -> None:
         r = self.run(self.hds, "--version")
-        want = f"hds {self.version} (WireViz {WIREVIZ_VERSION})"
+        want = f"harness-design-studio {self.version} (WireViz {WIREVIZ_VERSION})"
         self.check(
             "hds --version",
             r.returncode == 0 and r.stdout.strip() == want,
@@ -118,7 +120,8 @@ class Checker:
         )
         code = (
             "import hds, wireviz, importlib.metadata as m; "
-            "print(hds.__version__, wireviz.__version__, m.version('hds'), hds.__file__)"
+            "print(hds.__version__, wireviz.__version__, m.version('harness-design-studio'), "
+            "hds.__file__)"
         )
         r = self.run(self.python, "-c", code)
         parts = r.stdout.split()
@@ -533,8 +536,17 @@ class Checker:
         yml = self.copy_bench("offline")
         code = textwrap.dedent(f"""
             import sys
+            # the events that tools/offline_audit.py blocks; socket.gethostname is not one: it
+            # reads the local computer name (on Windows, platform.system() of the graphviz
+            # package calls it), it sends nothing
+            NET = {{
+                "socket.connect", "socket.bind", "socket.sendto", "socket.sendmsg",
+                "socket.getaddrinfo", "socket.gethostbyname", "socket.gethostbyaddr",
+                "socket.getnameinfo", "urllib.Request", "http.client.connect",
+                "http.client.send", "ftplib.connect", "smtplib.connect", "webbrowser.open",
+            }}
             def hook(event, args):
-                if event.startswith(("socket.", "urllib.", "http.", "webbrowser")):
+                if event in NET:
                     raise SystemExit("network use: " + event)
             sys.addaudithook(hook)
             from hds.cli import main
@@ -547,9 +559,14 @@ class Checker:
             r.returncode == 0 and "network use" not in r.stdout + r.stderr,
             f"rc={r.returncode} err={r.stderr[-300:]}",
         )
+        # The baseline: what the standard library loads itself (pathlib loads urllib.parse
+        # before Python 3.12; platform.system(), which the graphviz package calls, loads socket
+        # on Windows to read the computer name). hds and wireviz load no network module on top.
         code = (
-            "import sys, hds.cli, hds.drc, hds.ods, hds.adapter, hds.yaml_writer, "
-            "hds.wires_io, wireviz.wireviz; bad = sorted(m for m in sys.modules if m.split('.')[0] "
+            "import sys, pathlib, platform; platform.system(); base = set(sys.modules); "
+            "import hds.cli, hds.drc, hds.ods, hds.adapter, hds.yaml_writer, "
+            "hds.wires_io, wireviz.wireviz; bad = sorted(m for m in set(sys.modules) - base "
+            "if m.split('.')[0] "
             "in ('socket', 'ssl', 'http', 'urllib', 'requests', 'webbrowser', 'asyncio')); "
             "print(bad); sys.exit(1 if bad else 0)"
         )
@@ -767,7 +784,9 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--version", required=True, help="the expected hds version, e.g. 6.0.0")
     ap.add_argument("--work", required=True, help="an empty work folder")
-    ap.add_argument("--hds", default="hds", help="the command that starts hds")
+    ap.add_argument(
+        "--hds", default="harness-design-studio", help="the command line program to start"
+    )
     ap.add_argument("--wireviz", default="wireviz", help="the command that starts wireviz")
     ap.add_argument("--python", default=sys.executable, help="a Python that imports hds")
     ap.add_argument("--pythonpath", help="lib/ folder of a portable install, for --python")

@@ -1,7 +1,14 @@
 # CLAUDE.md
 
-This repository is WireViz with Harness Design Studio (`hds`) on top of it. Obey these rules
-for all work. Do not bypass `src/wireviz`.
+This repository is WireViz with Harness Design Studio on top of it. Obey these rules for all work.
+Do not bypass `src/wireviz`.
+
+Names (those of 5.3.0, from 6.1.0): the product is *Harness Design Studio*, the commands are
+`harness-design-studio` and `harness-design-studio-gui` (short aliases `hds`, `hds-gui`), the
+distribution is `harness-design-studio`, the Python package stays `hds`. The release files are
+`harness-design-studio-X-linux-x86_64.tar.gz`, `harness-design-studio_X_amd64.deb`,
+`harness-design-studio-X-windows-x86_64-setup.exe` and `.zip`, the wheel, the sdist and
+`harness-design-studio-X-release-bundle.tar` (documentation as PDF, SBOMs, installer script).
 
 ## Rules
 

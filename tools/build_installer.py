@@ -1,6 +1,7 @@
 # SPDX-FileCopyrightText: 2026 0h3xn4
 # SPDX-License-Identifier: GPL-3.0-only
-"""Build the packages of `hds` (Harness Design Studio with the WireViz core) into dist/.
+"""Build the packages of Harness Design Studio (`harness-design-studio`, with the WireViz core)
+into dist/, with the file names of the 5.3.0 releases.
 No network, no signing.
 
 1. wheel and sdist: `python -m build --no-isolation` when the `build` module is installed, else
@@ -14,7 +15,8 @@ No network, no signing.
 4. SHA256SUMS over the files made by this run.
 
 The .tar.gz, the .zip and the .deb need Python 3.10 or later on the computer (Ubuntu 24.04 has
-3.12). The Workbench (hds-gui) needs PySide6-Essentials 6.11.2 (`pip install "hds[gui]"`).
+3.12). The Workbench (harness-design-studio-gui) needs PySide6-Essentials 6.11.2
+(`pip install "harness-design-studio[gui]"`).
 
 Usage:
   python tools/build_installer.py [--dist DIR] [--only wheel,deb,tar,iss,zip]
@@ -38,7 +40,6 @@ import subprocess
 import sys
 import tarfile
 import tempfile
-import uuid
 import zipfile
 from email.parser import Parser
 from pathlib import Path
@@ -46,13 +47,24 @@ from pathlib import Path
 from packaging.requirements import Requirement
 
 ROOT = Path(__file__).resolve().parents[1]
-DIST_NAME = "hds"
-APP_NAME = "WireViz with Harness Design Studio"
-DEB_PACKAGE = "wireviz-hds"
-INSTALL_DIR = "WireViz-HDS"
-# A fixed id: Windows recognises an update of the same program by it. Never change it.
-APP_ID = str(uuid.uuid5(uuid.NAMESPACE_URL, "https://github.com/wireviz/WireViz#hds-windows"))
-HOMEPAGE = "https://github.com/wireviz/WireViz"
+DIST_NAME = "harness-design-studio"  # the distribution and the stem of every release file
+WHEEL_STEM = "harness_design_studio"  # the same name in the form of wheel and sdist file names
+APP_NAME = "Harness Design Studio"
+DEB_PACKAGE = "harness-design-studio"
+DEB_ARCH = "amd64"  # x86-64 only (Ubuntu 24.04 or later, amd64), as the 5.3.0 package
+INSTALL_DIR = "Harness Design Studio"
+# The id of the Windows installer of Harness Design Studio 5.3.0 and before: Windows treats this
+# setup as an update of that program. Never change it.
+APP_ID = "6E1F0C52-3B8A-4D7E-9C41-A5D2B7F84E10"
+OLD_DEB_PACKAGES = ("wireviz-hds",)  # the Debian package of 6.0.x; this package replaces it
+HOMEPAGE = "https://github.com/0h3xn4/wireviz_harness-design-studio"
+
+
+def release_file(version: str, kind: str) -> str:
+    """The name of a release file, as in 5.3.0: harness-design-studio-<version>-<kind>."""
+    return f"{DIST_NAME}-{version}-{kind}"
+
+
 # Requires-Dist name -> the Ubuntu 24.04 package that provides it
 DEB_PACKAGES = {
     "click": "python3-click",
@@ -131,7 +143,7 @@ def build_python(dist: Path) -> list[Path]:
         raise SystemExit("Neither `build` nor `pip` is installed: cannot build the wheel.")
     made = sorted(p for p in set(dist.glob("*")) - before if p.suffix in (".whl", ".gz"))
     if not any(p.suffix == ".whl" for p in made):
-        made += sorted(dist.glob(f"{DIST_NAME}-{project_version()}-*.whl"))
+        made += sorted(dist.glob(f"{WHEEL_STEM}-{project_version()}-*.whl"))
     return made
 
 
@@ -216,7 +228,11 @@ def install_text(version: str, reqs: list[Requirement], windows: bool) -> str:
            if r.marker is not None and r.marker.evaluate({"extra": "gui"})
            and not r.marker.evaluate({"extra": ""})]  # fmt: skip
     graphviz = "winget install Graphviz.Graphviz" if windows else "sudo apt install graphviz"
-    run = "bin\\hds.cmd, bin\\wireviz.cmd, bin\\hds-gui.pyw" if windows else "bin/hds ..."
+    run = (
+        "bin\\harness-design-studio.cmd, bin\\wireviz.cmd, bin\\harness-design-studio-gui.pyw"
+        if windows
+        else "bin/harness-design-studio, bin/wireviz, bin/harness-design-studio-gui"
+    )
     return (
         f"{APP_NAME} {version}\n\n"
         "This folder holds the Python packages `wireviz` and `hds` (lib/) and their launchers "
@@ -225,7 +241,9 @@ def install_text(version: str, reqs: list[Requirement], windows: bool) -> str:
         "  - Python 3.10 or later (64-bit) on the PATH;\n"
         f"  - Graphviz (`dot` on the PATH): {graphviz};\n"
         "  - these Python packages: " + ", ".join(base) + ";\n"
-        "  - for the Workbench (hds-gui) also: " + (", ".join(gui) or "nothing") + ".\n"
+        "  - for the Workbench (harness-design-studio-gui) also: "
+        + (", ".join(gui) or "nothing")
+        + ".\n"
         "Install the Python packages with pip, or install the wheel instead: "
         f'pip install "{DIST_NAME}[gui]" from the wheel file of the same release.\n\n'
         "Licence: GNU General Public License version 3 only (LICENSE).\n"
@@ -361,18 +379,22 @@ def deb_control(version: str, depends: list[str], installed_kib: int) -> str:
     return (
         f"Package: {DEB_PACKAGE}\n"
         f"Version: {deb_version(version)}\n"
-        "Architecture: all\n"
-        "Maintainer: WireViz contributors\n"  # no e-mail address: none is published for it
+        f"Architecture: {DEB_ARCH}\n"
+        "Maintainer: Harness Design Studio contributors\n"  # no e-mail: none is published
         f"Installed-Size: {installed_kib}\n"
         f"Depends: {', '.join(depends)}\n"
+        f"Conflicts: {', '.join(OLD_DEB_PACKAGES)}\n"
+        f"Replaces: {', '.join(OLD_DEB_PACKAGES)}\n"
         "Section: electronics\n"
         "Priority: optional\n"
         f"Homepage: {HOMEPAGE}\n"
         f"Description: {APP_NAME}\n"
-        " WireViz documents cables and wiring harnesses from YAML files. Harness Design Studio\n"
-        " (the hds command) adds design rule checks and the harness plan (.ods), offline.\n"
+        " Harness Design Studio (the harness-design-studio command, short alias hds) designs\n"
+        " wiring harnesses offline on the WireViz core: diagrams, BOM, design rule checks and\n"
+        " the harness plan (.ods). The wireviz command is included.\n"
         " .\n"
-        ' The Workbench (hds-gui) needs PySide6-Essentials 6.11.2: pip install "hds[gui]".\n'
+        " The Workbench (harness-design-studio-gui) needs PySide6-Essentials 6.11.2:\n"
+        ' pip install "harness-design-studio[gui]".\n'
     )
 
 
@@ -413,6 +435,37 @@ def check_control(text: str) -> list[str]:
     return problems
 
 
+# The maintainer scripts. Python writes byte code (__pycache__) next to the files of the package;
+# dpkg does not know these files, so without prerm `apt remove` leaves the folders behind. The
+# files of each build have the same fixed time stamp, so Python can take old byte code for a new
+# file of the same size: postinst removes the old byte code before it compiles again.
+DEB_SITE_DIRS = ("hds", "wireviz")
+_DEB_RM_PYCACHE = (
+    "for d in " + " ".join(f"/usr/lib/python3/dist-packages/{d}" for d in DEB_SITE_DIRS) + "; do\n"
+    '    if [ -d "$d" ]; then\n'
+    '        find "$d" -depth -type d -name __pycache__ -exec rm -rf {} +\n'
+    "    fi\n"
+    "done\n"
+)
+DEB_POSTINST = (
+    "#!/bin/sh\n"
+    "# remove old byte code, then byte-compile the package, as other Debian Python packages do\n"
+    "set -e\n"
+    'if [ "$1" = configure ]; then\n'
+    + _DEB_RM_PYCACHE
+    + "    if command -v py3compile >/dev/null 2>&1; then\n"
+    f"        py3compile -p {DEB_PACKAGE} || true\n"
+    "    fi\n"
+    "fi\n"
+    "exit 0\n"
+)
+DEB_PRERM = (
+    "#!/bin/sh\n"
+    "# remove the byte code (__pycache__) that Python wrote, so that dpkg can remove the folders\n"
+    "set -e\n" + _DEB_RM_PYCACHE + "exit 0\n"
+)
+
+
 def stage_deb(wheel_root: Path, root: Path, version: str) -> Path:
     site = root / "usr" / "lib" / "python3" / "dist-packages"
     shutil.copytree(wheel_root, site)
@@ -445,6 +498,10 @@ def stage_deb(wheel_root: Path, root: Path, version: str) -> Path:
             p.chmod(0o755)
         elif p.parent != bin_dir:
             p.chmod(0o644)
+    for name, text in (("postinst", DEB_POSTINST), ("prerm", DEB_PRERM)):
+        script = root / "DEBIAN" / name
+        script.write_text(text, encoding="utf-8", newline="\n")
+        script.chmod(0o755)
     return root
 
 
@@ -461,10 +518,123 @@ def build_deb(root: Path, out: Path) -> Path | None:
 
 
 # ---- 3. Windows installer ------------------------------------------------------------------------
+# [Code] of the installer: it puts bin\ on the PATH of this user (HKCU\Environment) so that
+# `harness-design-studio` is found in a new terminal, and takes it off again on uninstall, as the
+# 5.3.0 installer did with its folders. An update of 5.3.0 also takes off the two folders that
+# 5.3.0 put there. This code edits the registry value only: it starts no program and downloads
+# nothing (check_iss refuses Exec, ShellExec and downloads). The helpers are those of 5.3.0.
+ISS_CODE = (
+    "// PATH of this user: add {app}\\bin; take off the folders of 5.3.0\n"
+    + """function SamePath(const A, B: string): Boolean;
+begin
+  Result := CompareText(RemoveBackslash(A), RemoveBackslash(B)) = 0;
+end;
+
+function HasPathEntry(const Paths, Entry: string): Boolean;
+var
+  Rest, Item: string;
+  P: Integer;
+begin
+  Result := False;
+  Rest := Paths;
+  while Rest <> '' do
+  begin
+    P := Pos(';', Rest);
+    if P = 0 then
+    begin
+      Item := Rest;
+      Rest := '';
+    end
+    else
+    begin
+      Item := Copy(Rest, 1, P - 1);
+      Rest := Copy(Rest, P + 1, Length(Rest));
+    end;
+    if (Item <> '') and SamePath(Item, Entry) then
+    begin
+      Result := True;
+      Exit;
+    end;
+  end;
+end;
+
+function WithoutPathEntry(const Paths, Entry: string): string;
+var
+  Rest, Item: string;
+  P: Integer;
+begin
+  Result := '';
+  Rest := Paths;
+  while Rest <> '' do
+  begin
+    P := Pos(';', Rest);
+    if P = 0 then
+    begin
+      Item := Rest;
+      Rest := '';
+    end
+    else
+    begin
+      Item := Copy(Rest, 1, P - 1);
+      Rest := Copy(Rest, P + 1, Length(Rest));
+    end;
+    if (Item <> '') and not SamePath(Item, Entry) then
+    begin
+      if Result <> '' then
+        Result := Result + ';';
+      Result := Result + Item;
+    end;
+  end;
+end;
+
+procedure AddToUserPath(const Entry: string);
+var
+  Paths: string;
+begin
+  if not RegQueryStringValue(HKCU, 'Environment', 'Path', Paths) then
+    Paths := '';
+  if HasPathEntry(Paths, Entry) then
+    Exit;
+  if (Paths <> '') and (Copy(Paths, Length(Paths), 1) <> ';') then
+    Paths := Paths + ';';
+  RegWriteExpandStringValue(HKCU, 'Environment', 'Path', Paths + Entry);
+end;
+
+procedure RemoveFromUserPath(const Entry: string);
+var
+  Paths: string;
+begin
+  if RegQueryStringValue(HKCU, 'Environment', 'Path', Paths) and HasPathEntry(Paths, Entry) then
+    RegWriteExpandStringValue(HKCU, 'Environment', 'Path', WithoutPathEntry(Paths, Entry));
+end;
+"""
+    + """
+procedure CurStepChanged(CurStep: TSetupStep);
+begin
+  if CurStep = ssPostInstall then
+  begin
+    RemoveFromUserPath(ExpandConstant('{app}\\cli'));
+    RemoveFromUserPath(ExpandConstant('{app}'));
+    AddToUserPath(ExpandConstant('{app}\\bin'));
+  end;
+end;
+
+procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
+begin
+  if CurUninstallStep = usPostUninstall then
+    RemoveFromUserPath(ExpandConstant('{app}\\bin'));
+end;
+"""
+)
+# The files and folders of the 5.3.0 installation (a frozen program) that an update removes
+ISS_OLD_53 = ("_internal", "cli", "harness-design-studio-gui.exe", "LICENSES",
+              "THIRD_PARTY_NOTICES.txt", "README-windows.txt")  # fmt: skip
+
+
 def inno_script(stage: Path, version: str, out_dir: Path, base_name: str) -> str:
-    gui = sorted(p.name for p in (stage / "bin").glob("*.pyw"))
+    gui = sorted(p.name for p in (stage / "bin").glob(f"{DIST_NAME}-gui.pyw"))  # not the alias
     icons = "".join(
-        f'Name: "{{group}}\\Harness Design Studio"; Filename: "{{app}}\\bin\\{name}"; '
+        f'Name: "{{group}}\\{APP_NAME}"; Filename: "{{app}}\\bin\\{name}"; '
         'WorkingDir: "{userdocs}"\n'
         for name in gui
     )
@@ -476,7 +646,7 @@ def inno_script(stage: Path, version: str, out_dir: Path, base_name: str) -> str
         f"AppVersion={version}\n"
         f"AppVerName={APP_NAME} {version}\n"
         f"DefaultDirName={{autopf}}\\{INSTALL_DIR}\n"
-        "DefaultGroupName=WireViz HDS\n"
+        f"DefaultGroupName={APP_NAME}\n"
         "DisableProgramGroupPage=yes\n"
         f"LicenseFile={stage / 'LICENSE'}\n"
         f"InfoBeforeFile={stage / 'INSTALL.txt'}\n"
@@ -490,12 +660,22 @@ def inno_script(stage: Path, version: str, out_dir: Path, base_name: str) -> str
         "PrivilegesRequired=lowest\n"
         "PrivilegesRequiredOverridesAllowed=dialog\n"
         "UninstallDisplayName=" + APP_NAME + "\n"
+        "ChangesEnvironment=yes\n"
         "\n[Files]\n"
         f'Source: "{stage}\\*"; DestDir: "{{app}}"; '
         "Flags: ignoreversion recursesubdirs createallsubdirs\n"
         "\n[Icons]\n"
         f"{icons}"
         f'Name: "{{group}}\\Uninstall {APP_NAME}"; Filename: "{{uninstallexe}}"\n'
+        "\n[InstallDelete]\n"
+        "; an update removes the old lib\\ first: old byte code must not stay next to new files\n"
+        'Type: filesandordirs; Name: "{app}\\lib"\n'
+        "; an update of 5.3.0 removes the files of that program\n"
+        + "".join(f'Type: filesandordirs; Name: "{{app}}\\{name}"\n' for name in ISS_OLD_53)
+        + "\n[UninstallDelete]\n"
+        "; Python writes __pycache__ folders into lib\\; the uninstaller does not know them\n"
+        'Type: filesandordirs; Name: "{app}\\lib"\n'
+        "\n[Code]\n" + ISS_CODE
     )
 
 
@@ -542,15 +722,19 @@ def check_iss(text: str) -> list[str]:
             problems.append(f"[Files] entry without a Source: {e}")
         elif not Path(m.group(1).removesuffix("\\*")).exists():
             problems.append(f"[Files] {m.group(1)} does not exist")
-    if "Code" in sections or "Run" in sections:
-        problems.append("no [Code] or [Run]: the installer starts and downloads nothing")
+    if "Run" in sections or "UninstallRun" in sections:
+        problems.append("no [Run]: the installer starts nothing")
+    code = "\n".join(sections.get("Code", []))
+    for word in ("Exec", "ShellExec", "CreateOleObject", "Download", "ITD_"):
+        if re.search(rf"\b{word}", code):
+            problems.append(f"[Code] must not use {word}: setup starts and downloads nothing")
     if re.search(r"https?://", text):
         problems.append("the script must not name a URL")
     return problems
 
 
 def build_windows(stage: Path, dist: Path, version: str, work: Path) -> list[Path]:
-    base = f"{DIST_NAME}-{version}-windows-x64-setup"
+    base = release_file(version, "windows-x86_64-setup")
     iss = work / f"{DIST_NAME}.iss"
     iss.write_text(inno_script(stage, version, dist, base), encoding="utf-8")
     problems = check_iss(iss.read_text(encoding="utf-8"))
@@ -584,17 +768,17 @@ def build(dist: Path, only: set[str]) -> list[Path]:
         if not windows:
             if "tar" in only:
                 stage = stage_bundle(wheel_root, work / "linux", version, windows=False)
-                made.append(make_tar(stage, dist / f"{DIST_NAME}-{version}-linux.tar.gz",
-                                     f"{DIST_NAME}-{version}"))  # fmt: skip
+                tar = dist / (release_file(version, "linux-x86_64") + ".tar.gz")
+                made.append(make_tar(stage, tar, f"{DIST_NAME}-{version}"))
             if "deb" in only:
                 root = stage_deb(wheel_root, work / "deb", version)
-                deb = build_deb(root, dist / f"{DEB_PACKAGE}_{version}_all.deb")
+                deb = build_deb(root, dist / f"{DEB_PACKAGE}_{version}_{DEB_ARCH}.deb")
                 made += [deb] if deb else []
         else:
             stage = stage_bundle(wheel_root, work / "windows", version, windows=True)
             if "zip" in only:
-                made.append(make_zip(stage, dist / f"{DIST_NAME}-{version}-windows-x64.zip",
-                                     f"{DIST_NAME}-{version}"))  # fmt: skip
+                zip_file = dist / (release_file(version, "windows-x86_64") + ".zip")
+                made.append(make_zip(stage, zip_file, f"{DIST_NAME}-{version}"))
             if "iss" in only:
                 made += build_windows(stage, dist, version, work)
     made.append(write_sums(made, dist / "SHA256SUMS"))
@@ -611,7 +795,7 @@ def fake_wheel(folder: Path, version: str) -> Path:
     for extra, items in project.get("optional-dependencies", {}).items():
         reqs += [f'{r}; extra == "{extra}"' if ";" not in r else f'{r} and extra == "{extra}"'
                  for r in items]  # fmt: skip
-    info = f"{DIST_NAME}-{version}.dist-info"
+    info = f"{WHEEL_STEM}-{version}.dist-info"
     eps = "[console_scripts]\n" + "".join(
         f"{k} = {v}\n" for k, v in project.get("scripts", {}).items()
     )
@@ -620,7 +804,7 @@ def fake_wheel(folder: Path, version: str) -> Path:
     )
     meta = (f"Metadata-Version: 2.1\nName: {DIST_NAME}\nVersion: {version}\n"
             + "".join(f"Requires-Dist: {r}\n" for r in reqs))  # fmt: skip
-    wheel = folder / f"{DIST_NAME}-{version}-py3-none-any.whl"
+    wheel = folder / f"{WHEEL_STEM}-{version}-py3-none-any.whl"
     with zipfile.ZipFile(wheel, "w") as zf:
         zf.writestr("hds/__init__.py", f'__version__ = "{version}"\n')
         zf.writestr("wireviz/__init__.py", '__version__ = "0.4.1"\n')
@@ -644,21 +828,33 @@ def selftest() -> int:
         work = Path(tmp)
         wheel_root = unpack_wheel(fake_wheel(work, version), work / "wheel")
         eps = entry_points(wheel_root)
-        for name in ("hds", "wireviz"):
+        for name in ("harness-design-studio", "hds", "wireviz"):
             if name not in eps["console_scripts"]:
                 failures.append(f"entry point {name} is missing")
-        if "hds-gui" not in eps["gui_scripts"]:
-            failures.append("gui entry point hds-gui is missing")
+        for name in ("harness-design-studio-gui", "hds-gui"):
+            if name not in eps["gui_scripts"]:
+                failures.append(f"gui entry point {name} is missing")
         # the Windows installer script
         win = stage_bundle(wheel_root, work / "windows", version, windows=True)
-        iss = inno_script(win, version, work / "out", f"{DIST_NAME}-{version}-windows-x64-setup")
+        iss = inno_script(win, version, work / "out", release_file(version, "windows-x86_64-setup"))
         (work / "selftest.iss").write_text(iss, encoding="utf-8")
         failures += [f".iss: {p}" for p in check_iss(iss)]
         bad = check_iss(iss.replace("MinVersion=10.0", "MinVersion=6.1"))
         if not bad:
             failures.append(".iss check accepts a wrong MinVersion")
-        # the Debian control file
+        if "[UninstallDelete]" not in iss or "[InstallDelete]" not in iss:
+            failures.append(
+                ".iss: the installer and the uninstaller must remove lib/ with its __pycache__"
+            )
+        # the Debian control file and maintainer scripts
         root = stage_deb(wheel_root, work / "deb", version)
+        for name in ("postinst", "prerm"):
+            script = root / "DEBIAN" / name
+            # Windows keeps no executable bit; the Linux build checks it
+            if not script.is_file() or (os.name != "nt" and not script.stat().st_mode & 0o100):
+                failures.append(f"DEBIAN/{name} is missing or not executable")
+        if "__pycache__" not in (root / "DEBIAN" / "prerm").read_text(encoding="utf-8"):
+            failures.append("DEBIAN/prerm does not remove __pycache__")
         control = (root / "DEBIAN" / "control").read_text(encoding="utf-8")
         failures += [f"control: {p}" for p in check_control(control)]
         if not check_control(control.replace("Package: ", "Package: Bad_Name ")):
@@ -681,10 +877,12 @@ def selftest() -> int:
         z = make_zip(win, out / "a.zip", "x")
         with tarfile.open(a) as tf:
             names = tf.getnames()
-            if "x/bin/hds" not in names or not tf.getmember("x/bin/hds").mode & 0o111:
-                failures.append(".tar.gz: bin/hds missing or not executable")
+            launcher = "x/bin/harness-design-studio"
+            if launcher not in names or not tf.getmember(launcher).mode & 0o111:
+                failures.append(".tar.gz: bin/harness-design-studio missing or not executable")
         with zipfile.ZipFile(z) as zf:
-            if "x/bin/hds.cmd" not in zf.namelist() or "x/bin/hds-gui.pyw" not in zf.namelist():
+            want = {"x/bin/harness-design-studio.cmd", "x/bin/harness-design-studio-gui.pyw"}
+            if not want <= set(zf.namelist()):
                 failures.append(".zip: launchers missing")
         sums = write_sums([a, z], out / "SHA256SUMS")
         failures += [f"SHA256SUMS: {p}" for p in check_sums(sums)]

@@ -1,6 +1,6 @@
 # Sidecar and config format
 
-`hds` keeps the WireViz `.yml` file pure. It writes no custom key into it. The data that WireViz does not hold goes into two optional places:
+Harness Design Studio keeps the WireViz `.yml` file pure. It writes no custom key into it. The data that WireViz does not hold goes into two optional places:
 
 - The sidecar `<harness>.meta.yaml`, next to `<harness>.yml`. It holds data per connector, pin and wire, the waivers and the layout.
 - The `config/` folder. It holds the team values that the rules need.
@@ -32,7 +32,7 @@ The schema is strict:
 - Each field is optional. `null` is the same as a missing field.
 - Pin keys and wire keys are text. Pin `1` and pin `"1"` are the same pin.
 
-When `hds` writes the sidecar, it writes only the fields that hold a value, with the keys sorted. If no value is left, it removes the sidecar.
+When Harness Design Studio writes the sidecar, it writes only the fields that hold a value, with the keys sorted. If no value is left, it removes the sidecar.
 
 The file has these top keys:
 
@@ -54,7 +54,7 @@ The file has these top keys:
 | `mates_connector` | text | any | The connector that this connector plugs into. When it names a connector of the same harness, the rules compare the two. |
 | `icd_doc` | text | any | The interface control document (ICD). |
 | `icd_version` | text | any | The version of the ICD. |
-| `icd_link` | text | any | A link to the ICD, as text. `hds` does not open it. |
+| `icd_link` | text | any | A link to the ICD, as text. Harness Design Studio does not open it. |
 | `depth_mm` | number | any number | The depth of the connector, in millimetres. |
 | `length_to` | text | `rear`, `face` | The point of the connector that the wire length is measured to. |
 | `part_id` | text | any | The part ID of the connector in `config/parts.json`. |
@@ -146,7 +146,7 @@ layout:
 
 ## The config folder
 
-The config folder holds the values that the rules need. No tool may invent them. To make the folder, type `hds config config`. To use it, give `--config config` to `drc`, `plan` or `export`, or use **Design > Config and parts…** in the Workbench.
+The config folder holds the values that the rules need. No tool may invent them. To make the folder, type `harness-design-studio config config`. To use it, give `--config config` to `drc`, `plan` or `export`, or use **Design > Config and parts…** in the Workbench.
 
 The folder has these four files. Each file holds one JSON object.
 
@@ -165,7 +165,7 @@ Rules for all files:
 - `_sources` is a mapping of key to the requirement ID and the note of a value. The profile writes it. The rules do not read it.
 - A value that is not correct (for example a factor above 1) is not used. The rule is *not checked* and the report gives the reason.
 
-`hds` writes the files with `placeholder` first, then the keys sorted, in UTF-8.
+Harness Design Studio writes the files with `placeholder` first, then the keys sorted, in UTF-8.
 
 ### derating.json
 
@@ -223,7 +223,7 @@ Rules for all files:
 | `unverified` | `true` or `false` | `true` marks example data that nobody has verified. `part-unapproved` reports such a part. |
 | `ratings` | mapping of name to number | The ratings of the part: `contact_current_a`, `rated_voltage_v`, `dielectric_withstand_v`, `max_temp_c`, `mating_cycles`, `shield_insulated` (1 for yes, 0 for no), `conductive_finish` (1 for yes, 0 for no). |
 
-To fill `parts.json` from a parts list, use `hds import-parts`. See [Command line reference](CLI.md#hds-import-parts). A new `parts.json` from an import has `"placeholder": false`, because each value comes from the named source.
+To fill `parts.json` from a parts list, use `harness-design-studio import-parts`. See [Command line reference](CLI.md#harness-design-studio-import-parts). A new `parts.json` from an import has `"placeholder": false`, because each value comes from the named source.
 
 ### Example
 

@@ -1,18 +1,18 @@
 # Documentation index
 
-This page lists the documents of this repository. The repository holds WireViz (the core engine) and Harness Design Studio (`hds`), a thin layer over it.
+This page lists the documents of this repository. The repository holds WireViz (the core engine) and Harness Design Studio, a thin layer over it.
 
-## Harness Design Studio (`hds`)
+## Harness Design Studio
 
 | Page | What it gives you |
 | --- | --- |
-| [Repository README](../README.md) | What `hds` is, how to install and start it, and the legal notes |
+| [Repository README](../README.md) | What Harness Design Studio is, how to install and start it, and the legal notes |
 | [Getting started](GETTING_STARTED.md) | The first steps in the Workbench and on the command line: a small harness, save, check, waive, export |
-| [Command line reference](CLI.md) | Each command and option of `hds`, the exit codes and the outputs |
+| [Command line reference](CLI.md) | Each command and option of Harness Design Studio, the exit codes and the outputs |
 | [Sidecar and config format](META_FORMAT.md) | Each key of `<harness>.meta.yaml` and of the `config/` files |
 | [ECSS rules](ECSS_RULES.md) | Each design rule with its requirement IDs, the checks that are never done, and the opt-in profile |
-| [WireViz in this repository](WIREVIZ_IN_THIS_REPOSITORY.md) | How `hds` uses WireViz, and the known problems of the bundled WireViz code |
-| [Changelog](../CHANGELOG.md) | The changes of `hds` |
+| [WireViz in this repository](WIREVIZ_IN_THIS_REPOSITORY.md) | How Harness Design Studio uses WireViz, and the known problems of the bundled WireViz code |
+| [Changelog](../CHANGELOG.md) | The changes of Harness Design Studio |
 | [Contributing](../CONTRIBUTING.md) | How to propose a change, the rules and the tests |
 | [Support](../.github/SUPPORT.md), [Security](../.github/SECURITY.md) | What to expect, and how to report a vulnerability |
 

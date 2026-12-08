@@ -20,7 +20,15 @@ from typing import Any
 import yaml
 
 from hds.config import Config, load_config
-from hds.meta import ConnectorMeta, Meta, PinMeta, WireMeta, load_meta, meta_path_for
+from hds.meta import (
+    ConnectorMeta,
+    Meta,
+    PinMeta,
+    WireMeta,
+    load_meta,
+    meta_path_for,
+    yaml_error,
+)
 from wireviz import wireviz  # the core engine: parse() and nothing parallel to it
 from wireviz.Harness import Harness
 
@@ -218,7 +226,10 @@ def load_harness(
     it, when it exists) and the config folder (default: none)."""
     path = Path(yaml_path)
     text = path.read_text(encoding="utf-8")
-    data = yaml.safe_load(text)
+    try:
+        data = yaml.safe_load(text)
+    except yaml.YAMLError as exc:
+        raise HarnessError(yaml_error(path, exc)) from exc
     if not isinstance(data, dict):
         raise HarnessError("The YAML file holds no WireViz harness (no mapping at the top).")
     harness = parse_harness(path)
