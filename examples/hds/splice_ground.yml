@@ -1,0 +1,35 @@
+# EXAMPLE: a fictitious ground lead with a splice. It is not a real design.
+metadata:
+  title: Ground lead with a splice (EXAMPLE)
+connectors:
+  J1:
+    type: Terminal block
+    pins: [1, 2]
+    pinlabels: [GND, GND]
+  J2:
+    type: Terminal block
+    pins: [1]
+    pinlabels: [GND]
+  S1:
+    style: simple
+    type: Splice
+cables:
+  W1:
+    wirecount: 2
+    colors: [GNYE, GNYE]
+    gauge: 0.5 mm2
+    length: 0.4
+    length_unit: m
+  W2:
+    wirecount: 1
+    colors: [GNYE]
+    gauge: 1 mm2
+    length: 0.8
+    length_unit: m
+connections:
+  - - J1: [1, 2]
+    - W1: [1, 2]
+    - S1: [1, 1]
+  - - S1: [1]
+    - W2: [1]
+    - J2: [1]

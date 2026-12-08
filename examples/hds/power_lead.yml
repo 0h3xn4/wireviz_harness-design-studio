@@ -1,0 +1,25 @@
+# EXAMPLE: a fictitious 28 V power lead. It is not a real design.
+metadata:
+  title: Power lead (EXAMPLE)
+connectors:
+  J1:
+    type: D-sub
+    subtype: female
+    pins: [1, 2, 3]
+    pinlabels: [+28V, "", RTN]
+  J2:
+    type: D-sub
+    subtype: female
+    pins: [1, 2, 3]
+    pinlabels: [+28V, "", RTN]
+cables:
+  W1:
+    wirecount: 2
+    colors: [RD, BK]
+    gauge: 20 AWG
+    length: 1.5
+    length_unit: m
+connections:
+  - - J1: [1, 3]
+    - W1: [1, 2]
+    - J2: [1, 3]

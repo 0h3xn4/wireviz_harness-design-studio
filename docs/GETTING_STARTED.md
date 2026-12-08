@@ -270,3 +270,4 @@ All commands and options are in the [Command line reference](CLI.md).
 - Add more data to the sidecar: currents, levels, directions, roles, part IDs. Then more rules can run.
 - Read the rule report. Each item under *Not checked* tells you which value is missing.
 - Open the harness plan (`demo.ods`). Each cell that shows `to fill in` needs a value from you.
+- Open the [examples](EXAMPLES.md). They show the sidecar, the config folder, a splice and a waiver.

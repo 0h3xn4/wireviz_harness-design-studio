@@ -1,0 +1,18 @@
+# EXAMPLE data only. It is not a real design.
+connectors:
+  J1: {mates_device: Unit A (EXAMPLE)}
+  J2: {mates_device: Unit B (EXAMPLE)}
+pins:
+  J1:
+    "1": {direction: bidir, role: signal}
+    "2": {direction: bidir, role: signal}
+    "3": {role: ground}
+  J2:
+    "1": {direction: bidir, role: signal}
+    "2": {direction: bidir, role: signal}
+    "3": {role: ground}
+wires:
+  C1:
+    "1": {twisted_group: TP1}
+    "2": {twisted_group: TP1}
+    s: {shield_end_a: backshell_360, shield_end_b: backshell_360}

@@ -1,0 +1,25 @@
+# EXAMPLE: a fictitious test lead whose pair is not twisted. It is not a real design.
+metadata:
+  title: Test lead with a waiver (EXAMPLE)
+connectors:
+  J1:
+    type: Header
+    subtype: female
+    pins: [1, 2]
+    pinlabels: [SYNC+, SYNC-]
+  J2:
+    type: Header
+    subtype: female
+    pins: [1, 2]
+    pinlabels: [SYNC+, SYNC-]
+cables:
+  W1:
+    wirecount: 2
+    colors: [WH, BN]
+    gauge: 26 AWG
+    length: 0.3
+    length_unit: m
+connections:
+  - - J1: [1, 2]
+    - W1: [1, 2]
+    - J2: [1, 2]
