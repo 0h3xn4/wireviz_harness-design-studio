@@ -533,8 +533,17 @@ class Checker:
         yml = self.copy_bench("offline")
         code = textwrap.dedent(f"""
             import sys
+            # the events that tools/offline_audit.py blocks; socket.gethostname is not one: it
+            # reads the local computer name (on Windows, platform.system() of the graphviz
+            # package calls it), it sends nothing
+            NET = {{
+                "socket.connect", "socket.bind", "socket.sendto", "socket.sendmsg",
+                "socket.getaddrinfo", "socket.gethostbyname", "socket.gethostbyaddr",
+                "socket.getnameinfo", "urllib.Request", "http.client.connect",
+                "http.client.send", "ftplib.connect", "smtplib.connect", "webbrowser.open",
+            }}
             def hook(event, args):
-                if event.startswith(("socket.", "urllib.", "http.", "webbrowser")):
+                if event in NET:
                     raise SystemExit("network use: " + event)
             sys.addaudithook(hook)
             from hds.cli import main
@@ -547,9 +556,13 @@ class Checker:
             r.returncode == 0 and "network use" not in r.stdout + r.stderr,
             f"rc={r.returncode} err={r.stderr[-300:]}",
         )
+        # The baseline: what the standard library loads itself (pathlib loads urllib.parse
+        # before Python 3.12). hds and wireviz must load no network module on top of it.
         code = (
-            "import sys, hds.cli, hds.drc, hds.ods, hds.adapter, hds.yaml_writer, "
-            "hds.wires_io, wireviz.wireviz; bad = sorted(m for m in sys.modules if m.split('.')[0] "
+            "import sys, pathlib; base = set(sys.modules); "
+            "import hds.cli, hds.drc, hds.ods, hds.adapter, hds.yaml_writer, "
+            "hds.wires_io, wireviz.wireviz; bad = sorted(m for m in set(sys.modules) - base "
+            "if m.split('.')[0] "
             "in ('socket', 'ssl', 'http', 'urllib', 'requests', 'webbrowser', 'asyncio')); "
             "print(bad); sys.exit(1 if bad else 0)"
         )

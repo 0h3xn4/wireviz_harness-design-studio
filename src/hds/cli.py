@@ -29,6 +29,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 import hds
+from hds.gui import QT_MISSING
 
 if TYPE_CHECKING:
     from hds.adapter import HarnessView
@@ -99,6 +100,7 @@ def render_files(yml: Path, out_dir: Path, formats: Sequence[str]) -> list[Path]
     """The WireViz outputs of `yml` in `out_dir`, made by `wireviz.parse()` itself. WireViz's
     own messages go to stderr."""
     from hds.adapter import HarnessError
+    from hds.meta import yaml_error
     from wireviz import wireviz
 
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -112,6 +114,8 @@ def render_files(yml: Path, out_dir: Path, formats: Sequence[str]) -> list[Path]
                 image_paths=[yml.parent],
             )
     except Exception as exc:  # WireViz and Graphviz raise plain exceptions
+        if type(exc).__module__.split(".")[0] == "yaml":
+            raise HarnessError(yaml_error(yml, exc)) from exc
         raise HarnessError(f"WireViz cannot render {yml.name}: {exc}") from exc
     finally:
         if buf.getvalue().strip():
@@ -315,9 +319,7 @@ def cmd_gui(args: argparse.Namespace) -> int:
     try:
         app = importlib.import_module("hds.gui.app")
     except ImportError as exc:
-        _err(
-            f'The Workbench needs the Qt binding: pip install -e ".[gui]" (it cannot start: {exc}).'
-        )
+        _err(QT_MISSING.format(exc=exc))
         return USAGE
     gui_main = getattr(app, "main", None)
     if not callable(gui_main):
@@ -411,6 +413,11 @@ def main(argv: Sequence[str] | None = None) -> int:
         return FAIL
     except (OSError, ValueError) as exc:  # HarnessError, DocError, MetaError, ConfigError, ...
         _err(f"hds {args.command}: {exc}")
+        return FAIL
+    except Exception as exc:  # a YAML syntax error that no loader caught: a message, no traceback
+        if type(exc).__module__.split(".")[0] != "yaml":
+            raise
+        _err(f"hds {args.command}: not valid YAML: {str(exc).splitlines()[0]}")
         return FAIL
 
 

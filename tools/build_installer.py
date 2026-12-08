@@ -413,6 +413,37 @@ def check_control(text: str) -> list[str]:
     return problems
 
 
+# The maintainer scripts. Python writes byte code (__pycache__) next to the files of the package;
+# dpkg does not know these files, so without prerm `apt remove` leaves the folders behind. The
+# files of each build have the same fixed time stamp, so Python can take old byte code for a new
+# file of the same size: postinst removes the old byte code before it compiles again.
+DEB_SITE_DIRS = ("hds", "wireviz")
+_DEB_RM_PYCACHE = (
+    "for d in " + " ".join(f"/usr/lib/python3/dist-packages/{d}" for d in DEB_SITE_DIRS) + "; do\n"
+    '    if [ -d "$d" ]; then\n'
+    '        find "$d" -depth -type d -name __pycache__ -exec rm -rf {} +\n'
+    "    fi\n"
+    "done\n"
+)
+DEB_POSTINST = (
+    "#!/bin/sh\n"
+    "# remove old byte code, then byte-compile the package, as other Debian Python packages do\n"
+    "set -e\n"
+    'if [ "$1" = configure ]; then\n'
+    + _DEB_RM_PYCACHE
+    + "    if command -v py3compile >/dev/null 2>&1; then\n"
+    f"        py3compile -p {DEB_PACKAGE} || true\n"
+    "    fi\n"
+    "fi\n"
+    "exit 0\n"
+)
+DEB_PRERM = (
+    "#!/bin/sh\n"
+    "# remove the byte code (__pycache__) that Python wrote, so that dpkg can remove the folders\n"
+    "set -e\n" + _DEB_RM_PYCACHE + "exit 0\n"
+)
+
+
 def stage_deb(wheel_root: Path, root: Path, version: str) -> Path:
     site = root / "usr" / "lib" / "python3" / "dist-packages"
     shutil.copytree(wheel_root, site)
@@ -445,6 +476,10 @@ def stage_deb(wheel_root: Path, root: Path, version: str) -> Path:
             p.chmod(0o755)
         elif p.parent != bin_dir:
             p.chmod(0o644)
+    for name, text in (("postinst", DEB_POSTINST), ("prerm", DEB_PRERM)):
+        script = root / "DEBIAN" / name
+        script.write_text(text, encoding="utf-8", newline="\n")
+        script.chmod(0o755)
     return root
 
 
@@ -496,6 +531,12 @@ def inno_script(stage: Path, version: str, out_dir: Path, base_name: str) -> str
         "\n[Icons]\n"
         f"{icons}"
         f'Name: "{{group}}\\Uninstall {APP_NAME}"; Filename: "{{uninstallexe}}"\n'
+        "\n[InstallDelete]\n"
+        "; an update removes the old lib\\ first: old byte code must not stay next to new files\n"
+        'Type: filesandordirs; Name: "{app}\\lib"\n'
+        "\n[UninstallDelete]\n"
+        "; Python writes __pycache__ folders into lib\\; the uninstaller does not know them\n"
+        'Type: filesandordirs; Name: "{app}\\lib"\n'
     )
 
 
@@ -657,8 +698,18 @@ def selftest() -> int:
         bad = check_iss(iss.replace("MinVersion=10.0", "MinVersion=6.1"))
         if not bad:
             failures.append(".iss check accepts a wrong MinVersion")
-        # the Debian control file
+        if "[UninstallDelete]" not in iss or "[InstallDelete]" not in iss:
+            failures.append(
+                ".iss: the installer and the uninstaller must remove lib/ with its __pycache__"
+            )
+        # the Debian control file and maintainer scripts
         root = stage_deb(wheel_root, work / "deb", version)
+        for name in ("postinst", "prerm"):
+            script = root / "DEBIAN" / name
+            if not script.is_file() or not script.stat().st_mode & 0o100:
+                failures.append(f"DEBIAN/{name} is missing or not executable")
+        if "__pycache__" not in (root / "DEBIAN" / "prerm").read_text(encoding="utf-8"):
+            failures.append("DEBIAN/prerm does not remove __pycache__")
         control = (root / "DEBIAN" / "control").read_text(encoding="utf-8")
         failures += [f"control: {p}" for p in check_control(control)]
         if not check_control(control.replace("Package: ", "Package: Bad_Name ")):

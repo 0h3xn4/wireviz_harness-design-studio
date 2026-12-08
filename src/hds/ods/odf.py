@@ -27,7 +27,6 @@ import re
 import zipfile
 from dataclasses import dataclass
 from decimal import Decimal
-from xml.sax.saxutils import escape
 
 from hds import __version__
 
@@ -125,6 +124,12 @@ class Workbook:
 # ---- text, numbers, names -------------------------------------------------------------------
 
 _ILLEGAL = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\ud800-\udfff￾￿]")
+
+
+def escape(s: str) -> str:
+    """`&`, `<` and `>` as XML entities. Not xml.sax.saxutils: that module loads urllib, http,
+    socket and ssl, and hds loads no network module."""
+    return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
 
 
 def _clean(s: str) -> str:

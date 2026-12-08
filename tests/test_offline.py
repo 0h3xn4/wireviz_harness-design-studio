@@ -78,3 +78,21 @@ def test_wireviz_itself_needs_no_network() -> None:
     for path in sorted(wv.rglob("*.py")):
         mods = _modules(ast.parse(path.read_text(encoding="utf-8")))
         assert not {m.split(".")[0] for m in mods} & (NETWORK - {"asyncio"}), path
+
+
+def test_importing_hds_loads_no_network_module() -> None:
+    """The import of the command line and the plan writer loads no network module (a stdlib
+    module such as xml.sax.saxutils can load urllib, http, socket and ssl)."""
+    import subprocess
+    import sys
+
+    code = (  # the baseline: pathlib itself loads urllib.parse before Python 3.12
+        "import sys, pathlib; base = set(sys.modules); "
+        "import hds.cli, hds.ods, hds.ods.odf, hds.adapter, hds.drc; "
+        "print(sorted(m for m in set(sys.modules) - base if m.split('.')[0] in "
+        "{'urllib','http','socket','ssl','ftplib','smtplib','requests','urllib3'}))"
+    )
+    out = subprocess.run(
+        [sys.executable, "-c", code], capture_output=True, text=True, check=True
+    ).stdout.strip()
+    assert out == "[]", out

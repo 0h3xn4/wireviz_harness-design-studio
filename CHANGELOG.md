@@ -2,7 +2,18 @@
 
 This page lists the changes of Harness Design Studio (`hds`). The changes of WireViz itself are in [`docs/CHANGELOG.md`](docs/CHANGELOG.md), the unchanged upstream file.
 
-`hds --version` shows the `hds` version and the WireViz version, for example `hds 6.0.0 (WireViz 0.4.1)`.
+`hds --version` shows the `hds` version and the WireViz version, for example `hds 6.0.1 (WireViz 0.4.1)`.
+
+## 6.0.1
+
+Fixes from the end-to-end test of the published 6.0.0 files:
+
+- **Release page.** The release has its notes again: the release workflow copies them from this file. The wheel and the source archive now come from the Linux build. In 6.0.0 they came from the Windows build and had CRLF line ends.
+- **YAML syntax errors.** A YAML syntax error in a harness or in its sidecar now gives one line with the file, the line and the column, and exit code 1. In 6.0.0, `hds drc`, `plan`, `export` and `wires` showed a Python traceback.
+- **`hds-gui` without Qt.** Without PySide6, `hds-gui` now tells how to install it (`pip install "hds[gui]"`) and stops with exit code 2. In 6.0.0 it showed a traceback, and `hds gui` advised a developer command.
+- **No network module.** The harness plan writer no longer loads `urllib`, `http`, `socket` and `ssl` (through `xml.sax.saxutils`). It did not use the network in 6.0.0 either.
+- **Clean removal.** `apt remove wireviz-hds` and the Windows uninstaller now also remove the `__pycache__` folders that Python writes. The Debian package compiles its Python files after the install, as other Debian Python packages do.
+- **Updates use the new code.** The files of each build have the same fixed time stamp. After an update over 6.0.0, Python could take the old byte code of a file that kept its size (for example `hds --version` still showed 6.0.0). The Debian package and the Windows installer now remove the old byte code before they install.
 
 ## 6.0.0
 

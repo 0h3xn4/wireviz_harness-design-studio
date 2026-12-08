@@ -25,7 +25,7 @@ from typing import Any
 import yaml
 
 from hds.adapter import parse_harness, pin_key
-from hds.meta import Meta, WireMeta, dump_meta, load_meta, meta_path_for
+from hds.meta import Meta, WireMeta, dump_meta, load_meta, meta_path_for, yaml_error
 from hds.pins import parse_pins
 from wireviz.DataClasses import MatePin
 from wireviz.wv_colors import _color_hex
@@ -109,7 +109,10 @@ class HarnessDoc:
     @classmethod
     def load(cls, yaml_path: str | Path, meta_path: str | Path | None = None) -> HarnessDoc:
         path = Path(yaml_path)
-        raw = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+        try:
+            raw = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+        except yaml.YAMLError as exc:
+            raise DocError(yaml_error(path, exc)) from exc
         if not isinstance(raw, dict):
             raise DocError("The file holds no WireViz harness.")
         meta = load_meta(Path(meta_path) if meta_path else meta_path_for(path))
@@ -117,7 +120,10 @@ class HarnessDoc:
 
     @classmethod
     def from_yaml(cls, text: str) -> HarnessDoc:
-        raw = yaml.safe_load(text) or {}
+        try:
+            raw = yaml.safe_load(text) or {}
+        except yaml.YAMLError as exc:
+            raise DocError(yaml_error("the text", exc)) from exc
         if not isinstance(raw, dict):
             raise DocError("The text holds no WireViz harness.")
         return cls(normalise(raw))
@@ -320,9 +326,7 @@ class HarnessDoc:
         if new == old:
             return
         self._new_id(new)
-        self.data["connectors"] = {
-            (new if k == old else k): v for k, v in self.connectors.items()
-        }
+        self.data["connectors"] = {(new if k == old else k): v for k, v in self.connectors.items()}
         for entry in self.data["connections"]:
             if not isinstance(entry, list):
                 continue
