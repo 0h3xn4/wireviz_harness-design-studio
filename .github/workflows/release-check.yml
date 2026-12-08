@@ -157,7 +157,7 @@ jobs:
           done
           cd rel
           grep -E "  (harness-design-studio_${v}_amd64\.deb|harness_design_studio-$v-py3-none-any\.whl|harness-design-studio-$v-(linux-x86_64\.tar\.gz|release-bundle\.tar))$" SHA256SUMS | sha256sum -c -
-      - name: The release bundle holds the documentation, the SBOMs and the installer script
+      - name: The release bundle holds the documentation, the SBOMs, the installer script and the offline audit
         run: |
           python3 tools/release_bundle.py check "rel/harness-design-studio-$VERSION-release-bundle.tar" --version "$VERSION"
           tar -tf "rel/harness-design-studio-$VERSION-release-bundle.tar"
@@ -179,6 +179,16 @@ jobs:
           QT_QPA_PLATFORM=xcb xvfb-run -a /usr/bin/python3 tools/release_check.py --frozen \
             --version "$VERSION" --work "$RUNNER_TEMP/w-deb" \
             --hds /usr/bin/harness-design-studio --wireviz /usr/bin/wireviz
+      # REQ-OFFLINE-02: the offline audit of the installed .deb again, on the published file
+      # (strace, a network namespace, canaries). strace is a CI tool only.
+      - name: Offline audit of the installed .deb
+        run: |
+          set -euo pipefail
+          sudo apt-get install -y strace
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          python3 tools/offline_audit.py --installed /usr/bin/harness-design-studio --netns \
+            --gui-seconds 10 --out "$RUNNER_TEMP/offline-audit/offline-audit-linux.json"
+          cat "$RUNNER_TEMP/offline-audit/offline-audit-linux.md" >> "$GITHUB_STEP_SUMMARY"
       - name: apt remove leaves no file
         run: |
           sudo DEBIAN_FRONTEND=noninteractive apt-get remove -y harness-design-studio 2>&1 | tee remove.log

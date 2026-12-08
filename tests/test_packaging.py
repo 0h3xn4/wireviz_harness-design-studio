@@ -500,6 +500,15 @@ def _fill_dist(dist: Path, version: str) -> None:
         (dist / f"build-info-{platform}.json").write_text(
             json.dumps(_build_info(version, platform)), encoding="utf-8"
         )
+    (dist / "offline-audit-linux.json").write_text(json.dumps(_audit_report()), encoding="utf-8")
+    (dist / "offline-audit-linux.md").write_text("# Offline audit: clean\n", encoding="utf-8")
+
+
+def _audit_report(verdict: str = "clean") -> dict[str, object]:
+    """EXAMPLE report of tools/offline_audit.py --installed (only the keys that check reads)."""
+    return {"format": "hds-offline-audit", "version": 2, "verdict": verdict,
+            "target": "installed program /usr/bin/harness-design-studio",
+            "lanes": ["installed program", "strace", "canaries"]}  # fmt: skip
 
 
 def test_release_bundle_build_and_check(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -518,6 +527,34 @@ def test_release_bundle_build_and_check(tmp_path: Path, monkeypatch: pytest.Monk
     first = out.read_bytes()
     _fill_dist(dist, "6.1.0")
     assert rb.build(dist, "6.1.0", tmp_path / out.name).read_bytes() == first  # reproducible
+
+
+def test_the_bundle_holds_the_offline_audit_of_the_installed_deb(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """REQ-OFFLINE-02: the release bundle holds the report of the offline audit of the installed
+    .deb and its Markdown summary (not a separate release file), and its verdict is clean."""
+    rb = _tool("release_bundle")
+    monkeypatch.setenv("SOURCE_DATE_EPOCH", "1767225600")
+    dist = tmp_path / "dist"
+    _fill_dist(dist, "6.5.0")
+    (dist / "harness-design-studio_6.5.0_amd64.deb").write_bytes(b"deb")
+    out = rb.build(dist, "6.5.0")
+    assert not list(dist.glob("offline-audit-*")), "the report is in the bundle, not a release file"
+    top = "harness-design-studio-6.5.0-release-bundle"
+    with tarfile.open(out) as tf:
+        names = tf.getnames()
+        readme = tf.extractfile(f"{top}/README.txt")
+        assert readme is not None and b"offline-audit/" in readme.read()
+    assert f"{top}/offline-audit/offline-audit-linux.json" in names
+    assert f"{top}/offline-audit/offline-audit-linux.md" in names
+    assert rb.check(out, "6.5.0") == []
+    members = {"offline-audit/offline-audit-linux.md": b"# Offline audit: clean\n"}
+    assert rb.check_offline_audit(members) == ["offline-audit/offline-audit-linux.json is missing"]
+    for bad in (_audit_report("network attempt"), {**_audit_report(), "target": "source"},
+                {**_audit_report(), "lanes": ["installed program"]}):  # fmt: skip
+        members["offline-audit/offline-audit-linux.json"] = json.dumps(bad).encode()
+        assert rb.check_offline_audit(members), bad
 
 
 def test_each_release_has_a_configuration_file(

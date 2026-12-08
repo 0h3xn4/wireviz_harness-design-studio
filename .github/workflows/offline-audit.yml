@@ -1,7 +1,11 @@
 name: offline-audit
 
-# Checks that hds works without any network access: tools/offline_audit.py on Linux and
-# tools/offline_audit_windows.py on Windows.
+# Checks that hds works without any network access: tools/offline_audit.py on Linux (the audit
+# hook, strace and a network namespace) and tools/offline_audit_windows.py on Windows (the audit
+# hook with Windows Defender Firewall block rules and the event log of the run). Both plant
+# canaries in the design data and scan the files outside the project. The JSON report and its
+# Markdown summary are kept as a workflow artifact; the summary also goes to the job summary.
+# The installed .deb is audited in the package job of ci.yml and in the release.
 on:
   # A push runs CI only on master. A branch is checked through its pull request (no second run
   # of the same commit), or by hand with workflow_dispatch.
@@ -33,7 +37,22 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y graphviz strace libegl1 libxkbcommon0 libgl1 libfontconfig1 libdbus-1-3
       - run: python -m pip install -e ".[dev,gui]"
-      - run: python tools/offline_audit.py
+      # Ubuntu 24.04 stops unprivileged user namespaces (AppArmor); `unshare -rn` needs one
+      - name: Allow the network namespace of the audit
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - name: Offline audit (audit hook, strace, no network, canaries)
+        run: |
+          python tools/offline_audit.py --strace --netns --require-gui \
+            --out offline-audit/offline-audit-linux-source.json
+      - name: Job summary
+        if: always()
+        run: cat offline-audit/*.md >> "$GITHUB_STEP_SUMMARY" || true
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: offline-audit-linux
+          path: offline-audit/
+          if-no-files-found: warn
 
   windows:
     runs-on: windows-2022
@@ -52,4 +71,22 @@ jobs:
           choco install graphviz -y --no-progress
           "C:\Program Files\Graphviz\bin" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
       - run: python -m pip install -e ".[dev,gui]"
-      - run: python tools/offline_audit_windows.py
+      # The runner is an administrator: firewall block rules for python.exe and dot.exe, the
+      # audit policy (Filtering Platform, Process Creation) and the Security events 5156, 5157,
+      # 5152 and 4688 of the run; the loaded DLLs of each step; the canaries in APPDATA,
+      # LOCALAPPDATA, TEMP and HKCU\Software. A part that cannot be collected is named in the
+      # report.
+      - name: Offline audit (audit hook, firewall, event log, DLLs, canaries)
+        run: |
+          python tools/offline_audit_windows.py --windows-evidence --require-gui `
+            --out offline-audit/offline-audit-windows.json
+      - name: Job summary
+        if: always()
+        shell: pwsh
+        run: Get-Content offline-audit/*.md -ErrorAction SilentlyContinue | Add-Content -Path $env:GITHUB_STEP_SUMMARY
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: offline-audit-windows
+          path: offline-audit/
+          if-no-files-found: warn

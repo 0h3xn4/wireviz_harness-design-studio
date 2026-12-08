@@ -15,6 +15,8 @@ files from the folder DIST that the release workflow fills:
 - `DIST/sbom-*.cdx.json` (the CycloneDX SBOM of each platform) -> `sbom/`
 - `DIST/*.iss` (the Inno Setup script of the Windows installer) -> `windows/`
 - `DIST/docs-pdf/*.pdf` (the documentation as PDF documents, tools/build_pdfs.py) -> `docs/`
+- `DIST/offline-audit-*.json` and `.md` (the report of the offline audit of the installed .deb,
+  tools/offline_audit.py --installed, and its Markdown summary) -> `offline-audit/`
 - `DIST/build-info-*.json` (written by `info` in the build job of each platform) -> into the
   configuration file
 
@@ -30,8 +32,9 @@ and group 0, fixed modes and the GNU tar format. It is not compressed. `build` m
 takes out of DIST, so that the release page does not show them twice.
 
 `check` fails unless the archive holds the README, the configuration file (valid, with both
-platforms and the hashes of the bundle files), the two SBOMs and the .iss, and every PDF that was
-in DIST when `--docs` is given. It also compares the hash of each release file that lies next to
+platforms and the hashes of the bundle files), the two SBOMs and the .iss, the offline audit of
+the installed Linux package (JSON and Markdown, verdict clean), and every PDF that was in DIST
+when `--docs` is given. It also compares the hash of each release file that lies next to
 the archive with the configuration file.
 """
 
@@ -60,6 +63,8 @@ PRODUCT = "Harness Design Studio"
 STEM = "harness-design-studio"
 DEFAULT_EPOCH = 1767225600  # 2026-01-01, as tools/build_installer.py
 PLATFORMS = ("linux", "windows")
+# The offline audit of the installed .deb (REQ-OFFLINE-02): the report and its summary
+OFFLINE_AUDIT = ("offline-audit/offline-audit-linux.json", "offline-audit/offline-audit-linux.md")
 
 
 def bundle_name(version: str) -> str:
@@ -156,6 +161,9 @@ def readme(version: str, members: list[str]) -> str:
         "  docs/     the documentation as PDF documents",
         "  sbom/     the software bill of materials (CycloneDX 1.5) of each platform",
         "  windows/  the Inno Setup script of the Windows installer",
+        "  offline-audit/",
+        "            the offline audit of the installed .deb (strace, no network, canaries):",
+        "            the JSON report and its Markdown summary",
         f"  {configuration_name(version)}",
         "            the software configuration: the versions of hds, WireViz, Python, Graphviz",
         "            and the Python packages, and the SHA-256 of each release file",
@@ -179,6 +187,8 @@ def collect(dist: Path) -> dict[str, Path]:
         files[f"windows/{p.name}"] = p
     for p in sorted((dist / "docs-pdf").glob("*.pdf")):
         files[f"docs/{p.name}"] = p
+    for p in sorted([*dist.glob("offline-audit-*.json"), *dist.glob("offline-audit-*.md")]):
+        files[f"offline-audit/{p.name}"] = p
     return files
 
 
@@ -248,9 +258,30 @@ def check(archive: Path, version: str, docs: list[str] | None = None) -> list[st
             problems.append(f"sbom/sbom-{platform}.cdx.json is missing")
     if not any(n.startswith("windows/") and n.endswith(".iss") for n in names):
         problems.append("windows/*.iss is missing")
+    problems += check_offline_audit(data)
     for name in docs or []:
         if f"docs/{name}" not in names:
             problems.append(f"docs/{name} is missing")
+    return problems
+
+
+def check_offline_audit(members: dict[str, bytes]) -> list[str]:
+    """The offline audit of the installed Linux package is in the bundle and clean."""
+    report, summary = OFFLINE_AUDIT
+    problems = [f"{n} is missing" for n in OFFLINE_AUDIT if n not in members]
+    if report in members:
+        try:
+            rep = json.loads(members[report])
+        except ValueError as exc:
+            return [*problems, f"{report} is not JSON: {exc}"]
+        if rep.get("format") != "hds-offline-audit" or rep.get("verdict") != "clean":
+            problems.append(f"{report}: the verdict is {rep.get('verdict')!r}, not 'clean'")
+        if not str(rep.get("target", "")).startswith("installed program"):
+            problems.append(f"{report}: the audit is not of the installed program")
+        if "strace" not in rep.get("lanes", []):
+            problems.append(f"{report}: the audit has no strace lane")
+    if summary in members and not members[summary].startswith(b"# Offline audit: "):
+        problems.append(f"{summary} is not the summary of the audit")
     return problems
 
 
