@@ -116,7 +116,25 @@ def dump_yaml(data: Mapping[str, Any]) -> str:
 
 
 # ---- the document -------------------------------------------------------------------------------
+def leading_comments(text: str) -> str:
+    """The comment lines at the top of a file (blank lines between them included), so that a
+    save keeps them. Empty when the file does not start with a comment."""
+    lines: list[str] = []
+    for line in text.splitlines():
+        if line.lstrip().startswith("#") or (lines and not line.strip()):
+            lines.append(line.rstrip())
+        else:
+            break
+    while lines and not lines[-1]:
+        lines.pop()
+    return "".join(f"{line}\n" for line in lines)
+
+
 class HarnessDoc:
+    #: the comment lines at the top of the .yml and of the sidecar; a save writes them again
+    header_yml = ""
+    header_meta = ""
+
     def __init__(self, data: dict[str, Any] | None = None, meta: Meta | None = None) -> None:
         self.data: dict[str, Any] = data if data is not None else {}
         self.data.setdefault("connectors", {})
@@ -149,6 +167,9 @@ class HarnessDoc:
             raise HarnessError(locate_harness_error(name, text, str(exc))) from exc
         doc = cls(data, meta)
         check_sidecar(parse_harness(data, path.parent), meta, data, mp, name)
+        doc.header_yml = leading_comments(text)
+        if mp.is_file():
+            doc.header_meta = leading_comments(read_utf8(mp, DocError))
         return doc
 
     @classmethod
@@ -164,10 +185,10 @@ class HarnessDoc:
     # ---- writing ----------------------------------------------------------------------------
     def to_yaml(self) -> str:
         out = {k: v for k, v in self.data.items() if v not in ({}, [])}
-        return dump_yaml(out)
+        return self.header_yml + dump_yaml(out)
 
     def to_meta(self) -> str | None:
-        return None if self.meta.is_empty() else dump_meta(self.meta)
+        return None if self.meta.is_empty() else self.header_meta + dump_meta(self.meta)
 
     def save(self, yaml_path: str | Path) -> tuple[Path, Path | None]:
         """Write the `.yml` and, when it holds a value, the `.meta.yaml` (an old sidecar with no
@@ -525,7 +546,9 @@ class HarnessDoc:
         ]
 
     def copy(self) -> HarnessDoc:
-        return HarnessDoc(copy.deepcopy(self.data), copy.deepcopy(self.meta))
+        doc = HarnessDoc(copy.deepcopy(self.data), copy.deepcopy(self.meta))
+        doc.header_yml, doc.header_meta = self.header_yml, self.header_meta
+        return doc
 
 
 # ---- the normal form ----------------------------------------------------------------------------
