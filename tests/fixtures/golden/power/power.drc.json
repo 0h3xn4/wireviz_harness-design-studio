@@ -5,7 +5,7 @@
     "errors": 0,
     "warnings": 0,
     "waived": 0,
-    "not_checked": 22
+    "not_checked": 24
   },
   "findings": [],
   "waived": [],
@@ -35,6 +35,16 @@
       "rule_id": "current-over-wire",
       "requirement": "ECSS-Q-ST-30-11_0140217",
       "reason": "No pin at a wire end states a current, so no wire current is known"
+    },
+    {
+      "rule_id": "voltage-drop",
+      "requirement": "",
+      "reason": "No pin at a wire end states a current, so no wire current is known"
+    },
+    {
+      "rule_id": "current-unbalanced",
+      "requirement": "",
+      "reason": "No pin states a current (sidecar pins.<connector>.<pin>.current_a)"
     },
     {
       "rule_id": "category-mixed",
@@ -161,6 +171,16 @@
     {
       "rule_id": "current-over-wire",
       "requirement": "ECSS-Q-ST-30-11_0140217",
+      "status": "not_checked"
+    },
+    {
+      "rule_id": "voltage-drop",
+      "requirement": "",
+      "status": "not_checked"
+    },
+    {
+      "rule_id": "current-unbalanced",
+      "requirement": "",
       "status": "not_checked"
     },
     {

@@ -1,4 +1,4 @@
-Design rule check of bench: 0 error(s), 0 warning(s), 0 waived, 29 not checked. No open error.
+Design rule check of bench: 0 error(s), 0 warning(s), 0 waived, 32 not checked. No open error.
 
 Waivers without effect:
   wire-direction C1:1: the waiver matches no finding (reason given: Bench lead for a test only (EXAMPLE).)
@@ -11,6 +11,9 @@ Not checked (silence here is not a pass):
   current-over-contact [ECSS-Q-ST-30-11_0140050]: config/derating.json does not exist
   current-over-contact [ECSS-Q-ST-30-11_0140050]: config/parts.json does not exist
   current-over-wire [ECSS-Q-ST-30-11_0140217]: config/derating.json does not exist
+  voltage-drop: config/derating.json does not exist
+  voltage-drop: config/parts.json does not exist
+  current-unbalanced: The current balance was not worked out for 4 net(s) (first: wire C1:1): a pin at an end states no current
   shield-wrong-end [ECSS-E-ST-20-07_0080041, ECSS-E-ST-20-07_0080042]: config/emc.json does not exist
   category-mixed [ECSS-E-ST-20-07_0080034]: config/segregation.json does not exist
   emc-mixed [ECSS-E-ST-20-07_0080034]: EMC classes were not checked: a WireViz harness and its sidecar record no EMC class per wire or signal

@@ -122,6 +122,11 @@ def _factor(v: object) -> bool:
     return n is not None and 0 < n <= 1
 
 
+def _positive(v: object) -> bool:
+    n = number(v)
+    return n is not None and n > 0
+
+
 def _non_negative(v: object) -> bool:
     n = number(v)
     return n is not None and n >= 0
@@ -227,6 +232,7 @@ CHECKS: dict[tuple[str, str], tuple[Callable[[object], bool], str]] = {
         "a temperature in degC above -273.15",
     ),
     ("derating", "contact_rating_key"): (_text, "the name of a part rating"),
+    ("derating", "max_voltage_drop_v"): (_positive, "a voltage in V above 0"),
     ("derating", "ampacity_a_by_awg"): (
         _gauge_table_check("awg"),
         "a table of AWG (0 to 40) and amperes above 0",

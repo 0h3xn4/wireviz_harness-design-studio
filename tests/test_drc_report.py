@@ -21,7 +21,8 @@ FIX = Path(__file__).parent / "fixtures"
 
 ARCHIVE_IDS = [
     "pin-shared", "mate-mismatch", "pair-untwisted", "signal-unshielded", "level-conflict",
-    "wire-direction", "current-over-contact", "current-over-wire", "shield-wrong-end",
+    "wire-direction", "current-over-contact", "current-over-wire", "voltage-drop",
+    "current-unbalanced", "shield-wrong-end",
     "shield-place-not-stated", "shield-pin-missing", "shield-pin-wired", "category-mixed",
     "emc-mixed", "connector-lookalike", "part-unapproved", "depth-missing",
     "connector-check-stale", "connector-voltage", "wire-voltage", "temperature-margin",

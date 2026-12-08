@@ -21,6 +21,7 @@ from collections import defaultdict
 from hds.adapter import WireView
 
 from .context import ESCC, Ctx, E, Out, Q, Rule, and_list, exceeds, gauge_table, number, pin_ref
+from .numbers import exact, text, to_metres
 from .report import natural_key
 
 # ---- connectors ---------------------------------------------------------------------------------
@@ -191,6 +192,94 @@ def _current_over_contact(ctx: Ctx, out: Out) -> None:
             f"Contact current was not checked for {and_list(unrated)}: no contact or connector "
             f"part with the rating {key} in config/parts.json"
         )
+
+
+def _current_unbalanced(ctx: Ctx, out: Out) -> None:
+    """The currents at the ends of a net (pins, splices left out) add up when the largest is the
+    sum of the others, exactly (`numbers.exact`). A net in which an end states no current is not
+    worked out; a current is never guessed."""
+    if not any(c.pin(p).current_a is not None for c in ctx.connectors.values() for p in c.pins):
+        out.skip("No pin states a current (sidecar pins.<connector>.<pin>.current_a)")
+        return
+    unknown: list[str] = []
+    for net in ctx.nets():
+        if net.loose or len(net.ends) < 2:
+            continue
+        found = [ctx.pin(e).current_a for e in net.ends]
+        if any(i is None for i in found):
+            unknown.append(net.wires[0])
+            continue
+        amps = [abs(exact(i)) for i in found if i is not None]
+        top = max(amps)
+        if top == sum(amps) - top:
+            continue
+        ends = and_list([f"{pin_ref(*e)} {text(a)} A" for e, a in zip(net.ends, amps, strict=True)])
+        out.hit(
+            net.wires[0],
+            f"The currents at the ends of {_net_text(net.wires)} do not add up ({ends}): one end "
+            "must carry the sum of the others",
+        )
+    if unknown:
+        out.skip(
+            f"The current balance was not worked out for {len(unknown)} net(s) (first: wire "
+            f"{unknown[0]}): a pin at an end states no current"
+        )
+
+
+def _net_text(wires: tuple[str, ...]) -> str:
+    ids = sorted(wires, key=natural_key)
+    return f"wire {ids[0]}" if len(ids) == 1 else f"the net of the wires {and_list(ids)}"
+
+
+RESISTANCE_KEY = "resistance_ohm_per_km"
+
+
+def _voltage_drop(ctx: Ctx, out: Out) -> None:
+    """The drop over each wire: its current (the largest at its ends) x the resistance of its
+    wire part (parts.json `resistance_ohm_per_km`) x its length (WireViz), worked out exactly and
+    judged against `derating.json` `max_voltage_drop_v`. A missing value is never replaced."""
+    loaded = [(w, i) for w in ctx.conductors() if (i := ctx.wire_current(w)) is not None]
+    if not loaded:
+        out.skip("No pin at a wire end states a current, so no wire current is known")
+        return
+    limit = ctx.need(out, "derating", "max_voltage_drop_v")
+    parts = ctx.parts(out)
+    if limit is None or parts is None:
+        return
+    most = exact(limit)
+    no_part: list[str] = []
+    no_length: list[str] = []
+    for w, current in loaded:
+        ohm = Ctx.rating(parts, w.meta.part_id, RESISTANCE_KEY)
+        metres = to_metres(w.length, w.length_unit) if w.length > 0 else None
+        if ohm is None or ohm <= 0:
+            no_part.append(w.id)
+            continue
+        if metres is None:
+            no_length.append(w.id)
+            continue
+        drop = exact(current) * exact(ohm) * metres / 1000
+        if drop > most:
+            out.hit(
+                w.id,
+                f"Wire {w.id} drops {text(drop)} V ({text(exact(current))} A x "
+                f"{text(exact(ohm))} ohm/km of {w.meta.part_id} x {text(metres)} m), more than "
+                f"the {text(most)} V limit",
+            )
+    if no_part:
+        out.skip(
+            f"Voltage drop was not checked for {and_list(no_part)}: no wire part with a "
+            f"resistance above 0 (sidecar part_id, parts.json rating {RESISTANCE_KEY})"
+        )
+    if no_length:
+        out.skip(
+            f"Voltage drop was not checked for {and_list(no_length)}: the cable gives no length "
+            "in m, cm, mm, km, in or ft"
+        )
+    out.skip(
+        "Each wire is judged alone: the drop over the wire that carries the current back is not "
+        "added, because the harness does not say which wires make one circuit"
+    )
 
 
 def gauge_limit_table(ctx: Ctx, unit: str | None) -> tuple[str, dict[float, float] | None]:
@@ -367,6 +456,19 @@ RULES: tuple[Rule, ...] = (
     Rule("current-over-wire", "error", "Wire current", (Q + "0140217",),
          "An overloaded wire overheats.", "Choose a larger gauge, or lower the current.",
          _current_over_wire),
+    Rule("voltage-drop", "error", "Voltage drop", (),
+         "Too much drop over a wire leaves the load with too low a voltage.",
+         "Choose a larger gauge or a wire part with a lower resistance, or make the wire shorter.",
+         _voltage_drop,
+         basis="The project sets the limit (derating.json max_voltage_drop_v); the design "
+         "assessment has no requirement for it."),
+    Rule("current-unbalanced", "warning", "Net current balance", (),
+         "Pin currents that do not add up in a net mean that a current in the data is wrong, and "
+         "the wire currents taken from it are wrong too.",
+         "Correct current_a of the pins of the net in the sidecar, so that one end carries the "
+         "sum of the others.", _current_unbalanced,
+         basis="It checks that the pin currents that the current rules read are consistent; the "
+         "design assessment has no requirement for it."),
     Rule("shield-wrong-end", "warning", "Shield grounding", (E + "0080041", E + "0080042"),
          "The grounding concept decides which end of a shield is grounded.",
          "Terminate the shield as the grounding concept (emc.json) says, and set shield_end_a "

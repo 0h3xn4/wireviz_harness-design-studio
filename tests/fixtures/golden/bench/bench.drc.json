@@ -5,7 +5,7 @@
     "errors": 0,
     "warnings": 0,
     "waived": 0,
-    "not_checked": 29
+    "not_checked": 32
   },
   "findings": [],
   "waived": [],
@@ -52,6 +52,21 @@
       "rule_id": "current-over-wire",
       "requirement": "ECSS-Q-ST-30-11_0140217",
       "reason": "config/derating.json does not exist"
+    },
+    {
+      "rule_id": "voltage-drop",
+      "requirement": "",
+      "reason": "config/derating.json does not exist"
+    },
+    {
+      "rule_id": "voltage-drop",
+      "requirement": "",
+      "reason": "config/parts.json does not exist"
+    },
+    {
+      "rule_id": "current-unbalanced",
+      "requirement": "",
+      "reason": "The current balance was not worked out for 4 net(s) (first: wire C1:1): a pin at an end states no current"
     },
     {
       "rule_id": "shield-wrong-end",
@@ -203,6 +218,16 @@
     {
       "rule_id": "current-over-wire",
       "requirement": "ECSS-Q-ST-30-11_0140217",
+      "status": "not_checked"
+    },
+    {
+      "rule_id": "voltage-drop",
+      "requirement": "",
+      "status": "not_checked"
+    },
+    {
+      "rule_id": "current-unbalanced",
+      "requirement": "",
       "status": "not_checked"
     },
     {

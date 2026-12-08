@@ -239,7 +239,7 @@ Merges a parts list into `config/parts.json`. The import works offline.
 Rules of the import:
 
 - The first row holds the headings. The command finds the columns by their headings (for example `Part ID`, `Manufacturer`, `Approval`).
-- A column with the name of a rating (`contact_current_a`, `rated_voltage_v`, `dielectric_withstand_v`, `max_temp_c`, `mating_cycles`, `shield_insulated`, `conductive_finish`) goes into the `ratings` of the part. The cell must be a plain number.
+- A column with the name of a rating (`contact_current_a`, `rated_voltage_v`, `dielectric_withstand_v`, `max_temp_c`, `mating_cycles`, `shield_insulated`, `conductive_finish`, `resistance_ohm_per_km`) goes into the `ratings` of the part. The cell must be a plain number.
 - The command merges the rows by part ID. A filled cell replaces the stored value. An empty cell keeps the stored value.
 - The command copies the approval status only when a column states it. It never guesses an approval status.
 - Limits: 8 MB for the file, 20000 rows, 200 columns.

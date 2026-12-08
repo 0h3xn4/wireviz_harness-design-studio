@@ -28,7 +28,7 @@ _ALL = {r.id: r for r in (*_CONNECTOR_RULES, *ELECTRICAL_RULES, *BUILD_RULES, *S
 # the rules on the build data of the sidecar next to the rules on the same things.
 ORDER = (
     "pin-shared", "mate-mismatch", *(r.id for r in ELECTRICAL_RULES),
-    "current-over-contact", "current-over-wire",
+    "current-over-contact", "current-over-wire", "voltage-drop", "current-unbalanced",
     "shield-wrong-end", "shield-place-not-stated", "shield-pin-missing", "shield-pin-wired",
     "category-mixed", "emc-mixed", "connector-lookalike", "part-unapproved",
     "depth-missing", "connector-check-stale",

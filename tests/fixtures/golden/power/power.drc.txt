@@ -1,4 +1,4 @@
-Design rule check of power: 0 error(s), 0 warning(s), 0 waived, 22 not checked. No open error.
+Design rule check of power: 0 error(s), 0 warning(s), 0 waived, 24 not checked. No open error.
 
 Not checked (silence here is not a pass):
   signal-unshielded: config/emc.json does not exist
@@ -6,6 +6,8 @@ Not checked (silence here is not a pass):
   wire-direction: Directions were not checked for 2 net(s) (first: wire W1:1): a pin at an end has no stated direction and its signal name says none
   current-over-contact [ECSS-Q-ST-30-11_0140050]: No pin states a current (sidecar pins.<connector>.<pin>.current_a)
   current-over-wire [ECSS-Q-ST-30-11_0140217]: No pin at a wire end states a current, so no wire current is known
+  voltage-drop: No pin at a wire end states a current, so no wire current is known
+  current-unbalanced: No pin states a current (sidecar pins.<connector>.<pin>.current_a)
   category-mixed [ECSS-E-ST-20-07_0080034]: config/segregation.json does not exist
   emc-mixed [ECSS-E-ST-20-07_0080034]: EMC classes were not checked: a WireViz harness and its sidecar record no EMC class per wire or signal
   connector-lookalike [ECSS-Q-ST-30-11_0140054]: No connector names the device it plugs into (sidecar connectors.<ID>.mates_device), so connectors that could be swapped at one device were not looked for

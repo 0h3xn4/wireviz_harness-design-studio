@@ -66,6 +66,7 @@ RATING_KEYS = (
     "mating_cycles",
     "shield_insulated",
     "conductive_finish",
+    "resistance_ohm_per_km",
 )
 _PLAIN = re.compile(r"[0-9]{1,15}(\.[0-9]{1,12})?")
 

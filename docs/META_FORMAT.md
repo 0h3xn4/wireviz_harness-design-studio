@@ -263,6 +263,7 @@ Harness Design Studio writes the files with `placeholder` first, then the keys s
 | `bundle_derating` | number | above 0, at most 1 | `current-over-wire`, when `bundle_factor_by_count` is not usable |
 | `ampacity_a_by_awg` | mapping: AWG to amperes | AWG 0 to 40 (whole numbers); amperes above 0 | `current-over-wire`, `bundle-current` (wires with an AWG gauge) |
 | `ampacity_a_by_mm2` | mapping: cross-section in mm² to amperes | cross-section above 0; amperes above 0 | `current-over-wire`, `bundle-current` (wires with a mm² gauge) |
+| `max_voltage_drop_v` | number | above 0 | `voltage-drop`. The largest drop over one wire, in volts. No profile writes it: the project sets it. |
 | `rf_power_factor` | number | above 0, at most 1 | No rule uses it now. The profile writes it. |
 | `partial_load_factor` | mapping | as the profile writes it | No rule uses it now. The profile writes it. |
 
@@ -299,7 +300,7 @@ Harness Design Studio writes the files with `placeholder` first, then the keys s
 | `mates_with` | text | The part ID of the mating connector. `mate-mismatch` reads it. |
 | `link` | text | A link to the data sheet. |
 | `unverified` | `true` or `false` | `true` marks example data that nobody has verified. `part-unapproved` reports such a part. |
-| `ratings` | mapping of name to number | The ratings of the part: `contact_current_a`, `rated_voltage_v`, `dielectric_withstand_v`, `max_temp_c`, `mating_cycles`, `shield_insulated` (1 for yes, 0 for no), `conductive_finish` (1 for yes, 0 for no). |
+| `ratings` | mapping of name to number | The ratings of the part: `contact_current_a`, `rated_voltage_v`, `dielectric_withstand_v`, `max_temp_c`, `mating_cycles`, `shield_insulated` (1 for yes, 0 for no), `conductive_finish` (1 for yes, 0 for no), `resistance_ohm_per_km` (the resistance of a wire conductor in ohms per kilometre, for `voltage-drop`). |
 
 To fill `parts.json` from a parts list, use `harness-design-studio import-parts`. See [Command line reference](CLI.md#harness-design-studio-import-parts). A new `parts.json` from an import has `"placeholder": false`, because each value comes from the named source.
 
