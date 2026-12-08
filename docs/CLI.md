@@ -17,6 +17,7 @@ This page describes each command and each option of the Harness Design Studio co
 - [harness-design-studio import-parts](#harness-design-studio-import-parts)
 - [harness-design-studio wires](#harness-design-studio-wires)
 - [harness-design-studio diff](#harness-design-studio-diff)
+- [harness-design-studio schema](#harness-design-studio-schema)
 - [harness-design-studio gui](#harness-design-studio-gui)
 
 ## Exit codes
@@ -25,7 +26,7 @@ This page describes each command and each option of the Harness Design Studio co
 | --- | --- |
 | `0` | The command is done. For `harness-design-studio drc`: no open error. |
 | `1` | The command found a problem: an open DRC error, a file that is missing or not correct, a WireViz error, a failed step of `export`, an output that `export --check` finds stale, modified or missing, a row that `import-parts` or `wires` cannot use. The message is on the standard error stream (for `export --check`, on the standard output stream). |
-| `2` | Wrong use of the command: an unknown command or option, a missing argument, an unknown format or profile, or `--reviewed` without `--apply-profile`. Harness Design Studio without a command also gives `2`. |
+| `2` | Wrong use of the command: an unknown command or option, a missing argument, an unknown format or profile, `--reviewed` without `--apply-profile`, or an unknown file or key for `config --set` or `--unset`. Harness Design Studio without a command also gives `2`. |
 
 The command `diff` is different: it gives `0` when the harnesses are equal, `1` when they are different, and `2` for wrong use or a file that it cannot read. See [harness-design-studio diff](#harness-design-studio-diff).
 
@@ -183,7 +184,7 @@ The export writes `<stem>.provenance.json` next to the outputs. The harness plan
 | `counts` | The number of `connectors`, `cables` and `wires`. |
 | `outputs` | One entry for each output file: `file` and `sha256`. |
 
-The input files are the `.yml` file, the sidecar (when it exists) and each file of the config folder that exists. The file names are relative to the folder of the `.yml` file, for example `config/derating.json`. A file outside that folder has its file name only. The output names are file names in the output folder. The file holds no absolute path, no user name and no host name. It holds no date unless `SOURCE_DATE_EPOCH` is set. Thus the same inputs give the same bytes.
+The input files are the `.yml` file, the sidecar (when it exists) and each file of the config folder that exists, except `naming.json` (only the wire import reads it). The file names are relative to the folder of the `.yml` file, for example `config/derating.json`. A file outside that folder has its file name only. The output names are file names in the output folder. The file holds no absolute path, no user name and no host name. It holds no date unless `SOURCE_DATE_EPOCH` is set. Thus the same inputs give the same bytes.
 
 The WireViz outputs (`.svg`, `.png`, `.html`, `.bom.tsv`) stay as WireViz makes them. Their hashes are in the provenance file only.
 
@@ -213,23 +214,39 @@ The **Export** window of the Workbench does the same check for the folder that y
 
 ```
 harness-design-studio config [--apply-profile NAME] [--reviewed] dir
+harness-design-studio config [--set FILE.KEY VALUE]... [--unset FILE.KEY]... dir
 ```
 
-Makes a config folder. The folder holds the values that the rules need.
+Makes a config folder. The folder holds the values that the rules need. The command also sets or removes one key of a config file.
 
 | Option | Meaning |
 | --- | --- |
 | `dir` | The config folder. The command makes it if it does not exist. |
 | `--apply-profile NAME` | Write the values of a standard profile. The only profile is `ecss-q-st-30-11c`. An unknown name gives code `2`. |
 | `--reviewed` | Use with `--apply-profile` only. It records that a person reviewed the files of the profile. Without `--apply-profile` it gives code `2`. |
+| `--set FILE.KEY VALUE` | Set the key `KEY` of the file `FILE.json`, for example `--set derating.contact_current_factor 0.5`. You can give `--set` and `--unset` more than one time. |
+| `--unset FILE.KEY` | Remove the key `KEY` from the file `FILE.json`. |
 
 What the command does:
 
-1. For each missing file of `derating.json`, `emc.json`, `segregation.json`, `parts.json` and `plan.json`, it writes `{"placeholder": true}`. It does not change a file that exists.
+1. For each missing file of `derating.json`, `emc.json`, `segregation.json`, `parts.json`, `plan.json` and `naming.json`, it writes `{"placeholder": true}`. It does not change a file that exists.
 2. With `--apply-profile NAME`, it writes each value of the profile where the key is missing or `null`. It keeps each value that a person set before, also when that value is different from the profile. It prints `kept <file>.<key> = <value> (the profile has <value>, <requirement ID>)` for each such value. It records the source of each new value under `_sources`. It sets `"placeholder": true` in each file that gets a new value.
 3. With `--apply-profile NAME --reviewed`, it writes no value. It sets `"placeholder": false` only in files of the profile that exist and hold values.
+4. With `--set` and `--unset`, it changes the keys in the order that you give them. See [Set one key](#set-one-key).
 
 The command prints `wrote <path>` for each file, or `<dir>: nothing to write`. The values of the profile are in [ECSS rules](ECSS_RULES.md#the-opt-in-profile).
+
+### Set one key
+
+`--set` and `--unset` use the same checks as the rules and the same function as **Design > Config and parts…** of the Workbench (**Set** and **Unset**).
+
+- `FILE` is the name of a config file without `.json`: `derating`, `emc`, `segregation`, `parts`, `plan` or `naming`. `KEY` is a key of that file. The keys are in [Sidecar and config format](META_FORMAT.md#the-config-folder). An unknown file or key gives code `2`, and the message lists the known names.
+- `VALUE` is JSON: `0.5`, `true`, `["CAN_H", "CAN_L"]`, `{"TEAM_TX": "UART1_TX"}`. For a key that holds a text, write the text as it is, for example `--set emc.shield_end_a pigtail`.
+- A value that the rules cannot use gives code `1` and the message says what a good value is, for example `derating.contact_current_factor: give a number above 0 and at most 1, not 1.5.` The command then writes no file.
+- `placeholder` is a key too. A person who reviewed a file types `--set derating.placeholder false`. A new value does not change `placeholder`. When the file stays a placeholder, the command says that the tools do not use the file yet.
+- In `parts.json`, you can set the keys of the parts library `_library`: `parts._library.name`, `parts._library.version`, `parts._library.source` and `parts._library.date` (a day such as `2026-12-31`). A person types them. No tool fills them in.
+- The command does not set `_sources` (the profile writes it), the table `parts` or `_imports` (`import-parts` writes them).
+- The command prints one line for each key, for example `set derating.contact_current_factor = 0.5 (was not set)`, `unset emc.shield_end_b (was "pigtail")` or `derating.contact_current_factor is already 0.5`. It writes each changed file through a temporary file in the same folder, with `placeholder` first and the keys sorted.
 
 ## harness-design-studio import-parts
 
@@ -237,7 +254,7 @@ The command prints `wrote <path>` for each file, or `<dir>: nothing to write`. T
 harness-design-studio import-parts --config CONFIG file
 ```
 
-Merges a parts list into `config/parts.json`. The import works offline.
+Merges a parts list into `config/parts.json`. The import works offline. It records the file that it read.
 
 | Option | Meaning |
 | --- | --- |
@@ -252,12 +269,14 @@ Rules of the import:
 - The command copies the approval status only when a column states it. It never guesses an approval status.
 - Limits: 8 MB for the file, 20000 rows, 200 columns.
 
+Each import adds the record `{"file": <file name>, "sha256": <SHA-256 of the file>}` to `_imports` in `parts.json`, and prints `recorded <file> (sha256 <hash>) in _imports`. The same file with the same content is recorded one time only. The import does not write `_library`: a person types it with `config --set parts._library.name ...`. See [parts.json](META_FORMAT.md#partsjson).
+
 The command prints `parts: <n> added, <n> updated, <n> unchanged; wrote <path>`. It prints each row that it cannot use on the standard error stream (for example `row 3: no part ID`) and gives code `1`. It writes the other rows.
 
 ## harness-design-studio wires
 
 ```
-harness-design-studio wires (--import FILE | --export FILE) file
+harness-design-studio wires (--import FILE | --export FILE) [--config CONFIG] file
 ```
 
 Imports or exports the wire list of a harness. You must give one of `--import` and `--export`, else the code is `2`.
@@ -267,6 +286,7 @@ Imports or exports the wire list of a harness. You must give one of `--import` a
 | `file` | The WireViz `.yml` file. |
 | `--import FILE` | Read a wire list from `.csv`, `.tsv` (also `.txt`) or `.xlsx` (also `.xlsm`), and apply it to the harness. |
 | `--export FILE` | Write the wire list to `.csv` or `.tsv`. |
+| `--config CONFIG` | The config folder. Use with `--import` only (with `--export` the code is `2`). When the folder has a reviewed `naming.json`, the import renames the signals of its `signal_map`. |
 
 The columns are `From`, `To`, `Cable`, `Signal`, `Colour`, `Gauge`, `Length`, `Part` and `Note`. The headings are not case-sensitive. Some other names are also accepted, for example `Color` and `Part ID`.
 
@@ -280,6 +300,7 @@ Rules of the import:
 - The import is all or nothing. If one row has a problem, the command changes nothing. It prints each problem, then `<file> is not changed: fix the rows above and import again.`, and gives code `1`.
 - A row with the same ends as a wire (and the same cable, when the row gives one) changes that wire. Each other row adds a wire.
 - A column that is not in the file keeps its values. An empty cell clears the value.
+- With `--config`, the import first renames each `Signal` cell that is a team name of `signal_map` in `naming.json` to its project name. The whole cell must be the team name (the spaces at the ends are not used). The command prints one line for each rename, for example `renamed: Row 3: signal EXAMPLE_CANH -> CAN_H`. Without `--config`, without `naming.json` or with a placeholder `naming.json`, it renames nothing. See [naming.json](META_FORMAT.md#namingjson).
 - The import does not set, change or clear the `rows` of a connector. A cell of `From pin row` or `To pin row` must give the row that the sidecar gives, else the row has a problem. An empty cell is not checked.
 - WireViz must accept the result. Then the command writes the `.yml` file and the sidecar, and prints `<n> wires added, <n> changed`.
 - The command keeps the old files as `<file>.bak` (one backup). It writes each file through a temporary file in the same folder.
@@ -338,6 +359,37 @@ The JSON report has the keys `old`, `new`, `equal`, `counts` and `changes`. Each
 - The command calls the local `git` program (`git show`). It reads the repository on your disk only. It does not fetch or push, and it does not use the network.
 - If Git is not installed, or the revision or the file does not exist, the command prints the reason and gives code `2`.
 - A file name that exists, or a Windows path such as `C:\work\harness.yml`, is always a file and never `REV:PATH`.
+
+## harness-design-studio schema
+
+```
+harness-design-studio schema [--out OUT]
+```
+
+Writes the JSON Schemas (draft 2020-12) of the sidecar and of each config file, and a settings file for VS Code. Then an editor can check a file while you type it. The command works offline: it downloads nothing.
+
+| Option | Meaning |
+| --- | --- |
+| `--out OUT` | The folder for the files. Default: `schemas`. The command makes it if it does not exist. |
+
+The command writes these files and prints `wrote <path>` for each:
+
+| File | Schema of |
+| --- | --- |
+| `hds-meta.schema.json` | The sidecar `<harness>.meta.yaml`. |
+| `hds-config-<name>.schema.json` | The config file `<name>.json`, for each of `derating`, `emc`, `segregation`, `parts`, `plan` and `naming`. |
+| `vscode-settings.json` | A part of a VS Code `settings.json`: `yaml.schemas` gives the sidecar schema to each `*.meta.yaml` file, and `json.schemas` gives each config schema to `config/<name>.json`. |
+
+The schemas come from the code that reads the files, so they agree with it. An unknown key is an error in each schema. The schema cannot check all rules of a value, for example that the factors of `bundle_factor_by_count` do not rise. The tools check these.
+
+To use the schemas in VS Code:
+
+1. Open the project folder in VS Code.
+2. In that folder, type `harness-design-studio schema`.
+3. Copy the keys of `schemas/vscode-settings.json` into `.vscode/settings.json` of the project folder. The paths are relative to the folder where you typed the command.
+4. For the sidecar, install a YAML extension that reads `yaml.schemas`. The `$schema` text in each schema only names the draft: VS Code does not download it.
+
+When your config folder has another name than `config`, change the `fileMatch` patterns.
 
 ## harness-design-studio gui
 

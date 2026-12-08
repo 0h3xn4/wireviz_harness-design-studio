@@ -14,7 +14,10 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from hds.adapter import ConnectorView, HarnessView, WireView
+from hds.config import CHECKS as CHECKS
 from hds.config import ConfigFile
+from hds.config import gauge_table as gauge_table
+from hds.config import number as number
 from hds.meta import PinMeta
 
 from .report import Finding, NotChecked, Severity, natural_key
@@ -48,13 +51,6 @@ def exceeds(value: float, limit: float) -> bool:
     if value <= limit or math.isnan(value):
         return False
     return math.isinf(value) or value - limit > REL_TOL * max(abs(value), abs(limit))
-
-
-def number(value: object) -> float | None:
-    if isinstance(value, bool) or not isinstance(value, (int, float)):
-        return None
-    f = float(value)
-    return f if math.isfinite(f) else None
 
 
 def and_list(items: list[str]) -> str:
@@ -115,156 +111,8 @@ class Rule:
 
 
 # ---- config values and their checks ----
-
-
-def _factor(v: object) -> bool:
-    n = number(v)
-    return n is not None and 0 < n <= 1
-
-
-def _positive(v: object) -> bool:
-    n = number(v)
-    return n is not None and n > 0
-
-
-def _non_negative(v: object) -> bool:
-    n = number(v)
-    return n is not None and n >= 0
-
-
-def _whole(low: int, high: int) -> Callable[[object], bool]:
-    def ok(v: object) -> bool:
-        return isinstance(v, int) and not isinstance(v, bool) and low <= v <= high
-
-    return ok
-
-
-def _temperature(v: object) -> bool:
-    n = number(v)
-    return n is not None and n > -273.15
-
-
-def _text(v: object) -> bool:
-    return isinstance(v, str) and bool(v.strip())
-
-
-def _gauge_table_check(kind: str) -> Callable[[object], bool]:
-    def ok(v: object) -> bool:
-        return gauge_table(v, kind) is not None
-
-    return ok
-
-
-def gauge_table(v: object, kind: str) -> dict[float, float] | None:
-    """A table of gauge -> amperes (`awg`: whole gauges 0 to 40; `mm2`: cross-sections above 0)."""
-    if not isinstance(v, dict) or not v:
-        return None
-    out: dict[float, float] = {}
-    for k, x in v.items():
-        try:
-            g = float(k)
-        except (TypeError, ValueError):
-            return None
-        amps = number(x)
-        if amps is None or amps <= 0:
-            return None
-        if kind == "awg" and (not g.is_integer() or not 0 <= g <= 40):
-            return None
-        if kind == "mm2" and not g > 0:
-            return None
-        out[g] = amps
-    return out
-
-
-def _bundle_table(v: object) -> bool:
-    if not isinstance(v, dict) or not v:
-        return False
-    try:
-        points = sorted((int(k), number(x)) for k, x in v.items())
-    except (TypeError, ValueError):
-        return False
-    if any(n < 1 or k is None or not 0 < k <= 1 for n, k in points):
-        return False
-    factors = [k for _n, k in points]
-    return all(b <= a for a, b in zip(factors, factors[1:], strict=False))  # type: ignore[operator]
-
-
-def _pairs(v: object) -> bool:
-    return (
-        isinstance(v, list)
-        and bool(v)
-        and all(
-            isinstance(p, list)
-            and len(p) == 2
-            and all(isinstance(x, str) and x.strip() for x in p)
-            and p[0].strip().casefold() != p[1].strip().casefold()
-            for p in v
-        )
-    )
-
-
-def _names(v: object) -> bool:
-    return isinstance(v, list) and bool(v) and all(isinstance(x, str) and x.strip() for x in v)
-
-
-def _bonding(v: object) -> bool:
-    return v == "both_ends_backshell"
-
-
-def _flag(v: object) -> bool:
-    return isinstance(v, bool)
-
-
-# (file, key) -> (check, what a good value is)
-CHECKS: dict[tuple[str, str], tuple[Callable[[object], bool], str]] = {
-    ("derating", "contact_current_factor"): (_factor, "a number above 0 and at most 1"),
-    ("derating", "connector_voltage_factor_withstand"): (_factor, "a number above 0 and at most 1"),
-    ("derating", "connector_voltage_factor_rated"): (_factor, "a number above 0 and at most 1"),
-    ("derating", "rf_power_factor"): (_factor, "a number above 0 and at most 1"),
-    ("derating", "wire_voltage_factor"): (_factor, "a number above 0 and at most 1"),
-    ("derating", "bundle_derating"): (_factor, "a number above 0 and at most 1"),
-    ("derating", "temperature_derating"): (_factor, "a number above 0 and at most 1"),
-    ("derating", "connector_temperature_margin_c"): (_non_negative, "a number of 0 or more"),
-    ("derating", "wire_temperature_margin_c"): (_non_negative, "a number of 0 or more"),
-    ("derating", "max_mating_cycles"): (_whole(1, 10**9), "a whole number of 1 or more"),
-    ("derating", "max_ambient_temperature_c"): (
-        _temperature,
-        "a temperature in degC above -273.15",
-    ),
-    ("derating", "contact_rating_key"): (_text, "the name of a part rating"),
-    ("derating", "max_voltage_drop_v"): (_positive, "a voltage in V above 0"),
-    ("derating", "ampacity_a_by_awg"): (
-        _gauge_table_check("awg"),
-        "a table of AWG (0 to 40) and amperes above 0",
-    ),
-    ("derating", "ampacity_a_by_mm2"): (
-        _gauge_table_check("mm2"),
-        "a table of cross-section in mm2 and amperes above 0",
-    ),
-    ("derating", "bundle_factor_by_count"): (
-        _bundle_table,
-        "a table of wire count (1 or more) and factor K (above 0, at most 1) that does not rise "
-        "as the count grows",
-    ),
-    ("segregation", "power_return_gap_pins"): (_whole(1, 1000), "a whole number from 1 to 1000"),
-    ("segregation", "category_pairs_to_separate"): (
-        _pairs,
-        'a list of pairs of two different roles, for example [["power", "signal"]]',
-    ),
-    ("segregation", "level_pairs_to_separate"): (
-        _pairs,
-        'a list of pairs of two different levels, for example [["28V", "3V3"]]',
-    ),
-    ("emc", "shield_bonding"): (_bonding, "both_ends_backshell"),
-    ("emc", "shield_end_a"): (_text, "a shield end such as backshell_360, pigtail or floating"),
-    ("emc", "shield_end_b"): (_text, "a shield end such as backshell_360, pigtail or floating"),
-    ("emc", "shielded_signals"): (_names, "a list of signal names"),
-    ("emc", "same_class_one_bundle"): (_flag, "true or false"),
-    ("emc", "conflicting_class_pairs"): (
-        _pairs,
-        'a list of pairs of two different EMC classes, for example [["EXAMPLE-A", "EXAMPLE-B"]]',
-    ),
-}
+# The checks of the config values are in `hds.config` (`CHECKS`), next to the loader, the editor
+# (`config --set`) and the JSON Schema, so that all of them use the same checks.
 
 
 @dataclass(frozen=True)
@@ -403,8 +251,8 @@ class Ctx:
         if v is None:
             return Value(reason=f"config/{file}.json: {key} is not set")
         check = CHECKS.get((file, key))
-        if check is not None and not check[0](v):
-            return Value(reason=f"config/{file}.json: {key} must be {check[1]}, not {v!r}")
+        if check is not None and not check.check(v):
+            return Value(reason=f"config/{file}.json: {key} must be {check.what}, not {v!r}")
         return Value(v)
 
     def need(self, out: Out, file: str, key: str) -> Any:

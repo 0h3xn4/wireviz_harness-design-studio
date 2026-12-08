@@ -2,32 +2,48 @@
 # SPDX-License-Identifier: GPL-3.0-only
 """The optional `config/` folder: team values that the rules need and that no tool may invent.
 
-Files: `derating.json`, `emc.json`, `segregation.json`, `parts.json`, `plan.json`. Each holds one
-JSON object. `"placeholder": true` in a file says that a person has not reviewed its values yet:
-the rules that need them report `not checked` and name the file, and the harness plan does not
-use it. A file that is missing is the same as a file with no values. Nothing here has a built-in
-default.
+Files: `derating.json`, `emc.json`, `segregation.json`, `parts.json`, `plan.json`,
+`naming.json`. Each holds one JSON object. `"placeholder": true` in a file says that a person has
+not reviewed its values yet: the rules that need them report `not checked` and name the file, and
+the harness plan and the wire import do not use it. A file that is missing is the same as a file
+with no values. Nothing here has a built-in default.
 
-Two parts are strict, because the harness plan prints them as they are: the `crimp_tool` of a part
-in `parts.json` is a text, and `plan.json` holds only `placeholder`, `_sources` and
-`label_format` (one of `LABEL_FORMATS`). Anything else there is a `ConfigError`."""
+Each file holds only its own keys (`file_keys`); another key is a `ConfigError`. A value of the
+rules that is not correct is not an error: the rule that reads it is `not checked` and says why
+(`CHECKS`, `hds.drc.context`). Three parts are strict, because a tool uses them as they are: the
+`crimp_tool`, `_library` and `_imports` of `parts.json`, all of `plan.json` and all of
+`naming.json`. `plan_edits` is the one planner of an edit of a single key (`config --set` and the
+Config window of the Workbench)."""
 
 from __future__ import annotations
 
 import copy
+import datetime
 import json
+import math
+import re
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any
+from typing import Any, NamedTuple
 
 from hds.files import atomic_write, disk_message
 
-CONFIG_FILES = ("derating", "emc", "segregation", "parts", "plan")
+CONFIG_FILES = ("derating", "emc", "segregation", "parts", "plan", "naming")
+# The files that an output (diagram, plan, rule report) reads; `naming.json` steers only the wire
+# import, so the provenance of an export does not list it.
+OUTPUT_FILES = ("derating", "emc", "segregation", "parts", "plan")
 # The label formats of the harness plan (`plan.json` `label_format`); the first is the default.
 # `sidecar`: the label of the sidecar. `harness_device_connector`: a connector label
 # HARNESS:DEVICE:DEVICE CONNECTOR, for example W001:MTQ1:J01.
 LABEL_FORMATS = ("sidecar", "harness_device_connector")
-PLAN_KEYS = ("placeholder", "_sources", "label_format")
+STRICT_FILES = ("plan", "naming")  # every value is checked when the file is read
+SOURCES_KEY = "_sources"  # in a file the profile wrote: key -> "requirement ID: note"
+# `parts.json`: the table of parts, the library record that a person types, and the record of
+# each file that `import-parts` read (`hds.drc.parts`).
+PARTS_KEYS = ("parts", "_library", "_imports")
+LIBRARY_FIELDS = ("name", "version", "source", "date")
+IMPORT_FIELDS = ("file", "sha256")
 
 
 class ConfigError(ValueError):
@@ -72,63 +88,7 @@ class Config:
         return self.files.get(name, ConfigFile(name))
 
 
-def load_config(directory: Path | None) -> Config:
-    """The config files of `directory`; an empty `Config` when there is no folder."""
-    if directory is None or not directory.is_dir():
-        return Config(directory)
-    files: dict[str, ConfigFile] = {}
-    for name in CONFIG_FILES:
-        path = directory / f"{name}.json"
-        if not path.is_file():
-            files[name] = ConfigFile(name)
-            continue
-        data = _json(path)
-        if not isinstance(data, dict):
-            raise ConfigError(f"{path.name}: the file holds one JSON object.")
-        placeholder = data.get("placeholder", False)
-        if not isinstance(placeholder, bool):
-            raise ConfigError(f"{path.name}: placeholder is true or false.")
-        if name == "parts":
-            _check_parts(path, data)
-        elif name == "plan":
-            _check_plan(path, data)
-        files[name] = ConfigFile(name, data, True, placeholder)
-    return Config(directory, files)
-
-
-def _check_parts(path: Path, data: dict[str, Any]) -> None:
-    """The `crimp_tool` of each part is a text that is not empty (or `null`)."""
-    parts = data.get("parts")
-    if not isinstance(parts, dict):
-        return
-    for pid, rec in parts.items():
-        tool = rec.get("crimp_tool") if isinstance(rec, dict) else None
-        if tool is not None and (not isinstance(tool, str) or not tool.strip()):
-            raise ConfigError(
-                f"{path.name}: parts.{pid}.crimp_tool: give a text that is not empty."
-            )
-
-
-def _check_plan(path: Path, data: dict[str, Any]) -> None:
-    unknown = sorted(k for k in data if k not in PLAN_KEYS)
-    if unknown:
-        raise ConfigError(
-            f"{path.name}: {unknown[0]}: unknown key; the keys are {', '.join(PLAN_KEYS)}."
-        )
-    fmt = data.get("label_format")
-    if fmt is not None and fmt not in LABEL_FORMATS:
-        raise ConfigError(f"{path.name}: label_format: give one of {', '.join(LABEL_FORMATS)}.")
-
-
-def label_format(config: Config) -> str:
-    """The label format of the harness plan: `plan.json` `label_format` when a person has reviewed
-    the file, else the default (the first of `LABEL_FORMATS`)."""
-    f = config.file("plan")
-    fmt = f.values().get("label_format") if f.usable else None
-    return fmt if isinstance(fmt, str) and fmt in LABEL_FORMATS else LABEL_FORMATS[0]
-
-
-# ---- writing: an empty folder and the opt-in standard profile ----------------------------------
+# ---- the opt-in standard profile -----------------------------------------------------------------
 
 # The standard profiles that `write_profile` knows. A profile is never applied by default.
 PROFILES = ("ecss-q-st-30-11c",)
@@ -188,7 +148,418 @@ PROFILE_SETTINGS: dict[str, tuple[ProfileSetting, ...]] = {
     ),
 }  # fmt: skip
 
-SOURCES_KEY = "_sources"  # in a file the profile wrote: key -> "requirement ID: note"
+
+# ---- the values and their checks -----------------------------------------------------------------
+
+
+def number(value: object) -> float | None:
+    """A finite number of a file (true and false are not numbers), else None."""
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return None
+    f = float(value)
+    return f if math.isfinite(f) else None
+
+
+def _factor(v: object) -> bool:
+    n = number(v)
+    return n is not None and 0 < n <= 1
+
+
+def _positive(v: object) -> bool:
+    n = number(v)
+    return n is not None and n > 0
+
+
+def _non_negative(v: object) -> bool:
+    n = number(v)
+    return n is not None and n >= 0
+
+
+def _whole(low: int, high: int) -> Callable[[object], bool]:
+    def ok(v: object) -> bool:
+        return isinstance(v, int) and not isinstance(v, bool) and low <= v <= high
+
+    return ok
+
+
+def _temperature(v: object) -> bool:
+    n = number(v)
+    return n is not None and n > -273.15
+
+
+def _text(v: object) -> bool:
+    return isinstance(v, str) and bool(v.strip())
+
+
+def _name(v: object) -> bool:
+    """A text that is not empty and has no spaces at the ends."""
+    return isinstance(v, str) and bool(v) and v == v.strip()
+
+
+def gauge_table(v: object, kind: str) -> dict[float, float] | None:
+    """A table of gauge -> amperes (`awg`: whole gauges 0 to 40; `mm2`: cross-sections above 0)."""
+    if not isinstance(v, dict) or not v:
+        return None
+    out: dict[float, float] = {}
+    for k, x in v.items():
+        try:
+            g = float(k)
+        except (TypeError, ValueError):
+            return None
+        amps = number(x)
+        if amps is None or amps <= 0:
+            return None
+        if kind == "awg" and (not g.is_integer() or not 0 <= g <= 40):
+            return None
+        if kind == "mm2" and not g > 0:
+            return None
+        out[g] = amps
+    return out
+
+
+def _gauge_table_check(kind: str) -> Callable[[object], bool]:
+    def ok(v: object) -> bool:
+        return gauge_table(v, kind) is not None
+
+    return ok
+
+
+def _bundle_table(v: object) -> bool:
+    if not isinstance(v, dict) or not v:
+        return False
+    try:
+        points = sorted((int(k), number(x)) for k, x in v.items())
+    except (TypeError, ValueError):
+        return False
+    if any(n < 1 or k is None or not 0 < k <= 1 for n, k in points):
+        return False
+    factors = [k for _n, k in points]
+    return all(b <= a for a, b in zip(factors, factors[1:], strict=False))  # type: ignore[operator]
+
+
+def _partial_table(v: object) -> bool:
+    return (
+        isinstance(v, dict)
+        and bool(v)
+        and all(k in PARTIAL_L and _positive(x) for k, x in v.items())
+    )
+
+
+def _pairs(v: object) -> bool:
+    return (
+        isinstance(v, list)
+        and bool(v)
+        and all(
+            isinstance(p, list)
+            and len(p) == 2
+            and all(isinstance(x, str) and x.strip() for x in p)
+            and p[0].strip().casefold() != p[1].strip().casefold()
+            for p in v
+        )
+    )
+
+
+def _names(v: object) -> bool:
+    return isinstance(v, list) and bool(v) and all(isinstance(x, str) and x.strip() for x in v)
+
+
+def _bonding(v: object) -> bool:
+    return v == "both_ends_backshell"
+
+
+def _flag(v: object) -> bool:
+    return isinstance(v, bool)
+
+
+def _label_format(v: object) -> bool:
+    return v in LABEL_FORMATS
+
+
+def _signal_map(v: object) -> bool:
+    """Team name -> project name: names without spaces at the ends, and no chain (a project name
+    that is also a team name), so that one rename is the whole rename."""
+    return (
+        isinstance(v, dict)
+        and all(_name(k) and _name(x) for k, x in v.items())
+        and not set(v.values()) & set(v)
+    )
+
+
+def day(v: object) -> str | None:
+    """A day in the form 2026-12-31, else None."""
+    if isinstance(v, str) and re.fullmatch(r"\d{4}-\d{2}-\d{2}", v):
+        try:
+            return datetime.date.fromisoformat(v).isoformat()
+        except ValueError:
+            return None
+    return None
+
+
+def _day(v: object) -> bool:
+    return day(v) is not None
+
+
+class ValueCheck(NamedTuple):
+    """The check of a value, what a good value is (in words), and its JSON Schema."""
+
+    check: Callable[[object], bool]
+    what: str
+    schema: dict[str, Any]
+
+
+NAME_PATTERN = r"^\S([\s\S]*\S)?$"  # not empty, no spaces at the ends
+TEXT: dict[str, Any] = {"type": "string", "pattern": r"\S"}
+FACTOR = ValueCheck(
+    _factor,
+    "a number above 0 and at most 1",
+    {"type": "number", "exclusiveMinimum": 0, "maximum": 1},
+)
+_PAIRS: dict[str, Any] = {
+    "type": "array",
+    "minItems": 1,
+    "items": {"type": "array", "items": TEXT, "minItems": 2, "maxItems": 2},
+}
+_SHIELD_END = ValueCheck(_text, "a shield end such as backshell_360, pigtail or floating", TEXT)
+
+# (file, key) -> the check of its value. The rules read these keys (`hds.drc.context`); a value
+# that fails its check makes the rule `not checked`. In `STRICT_FILES` it is an error.
+CHECKS: dict[tuple[str, str], ValueCheck] = {
+    ("derating", "contact_current_factor"): FACTOR,
+    ("derating", "connector_voltage_factor_withstand"): FACTOR,
+    ("derating", "connector_voltage_factor_rated"): FACTOR,
+    ("derating", "rf_power_factor"): FACTOR,
+    ("derating", "wire_voltage_factor"): FACTOR,
+    ("derating", "bundle_derating"): FACTOR,
+    ("derating", "temperature_derating"): FACTOR,
+    ("derating", "connector_temperature_margin_c"): ValueCheck(
+        _non_negative, "a number of 0 or more", {"type": "number", "minimum": 0}
+    ),
+    ("derating", "wire_temperature_margin_c"): ValueCheck(
+        _non_negative, "a number of 0 or more", {"type": "number", "minimum": 0}
+    ),
+    ("derating", "max_mating_cycles"): ValueCheck(
+        _whole(1, 10**9),
+        "a whole number of 1 or more",
+        {"type": "integer", "minimum": 1, "maximum": 10**9},
+    ),
+    ("derating", "max_ambient_temperature_c"): ValueCheck(
+        _temperature,
+        "a temperature in degC above -273.15",
+        {"type": "number", "exclusiveMinimum": -273.15},
+    ),
+    ("derating", "contact_rating_key"): ValueCheck(_text, "the name of a part rating", TEXT),
+    ("derating", "max_voltage_drop_v"): ValueCheck(
+        _positive, "a voltage in V above 0", {"type": "number", "exclusiveMinimum": 0}
+    ),
+    ("derating", "ampacity_a_by_awg"): ValueCheck(
+        _gauge_table_check("awg"),
+        "a table of AWG (0 to 40) and amperes above 0",
+        {
+            "type": "object",
+            "minProperties": 1,
+            "propertyNames": {"pattern": r"^([0-9]|[1-3][0-9]|40)(\.0*)?$"},
+            "additionalProperties": {"type": "number", "exclusiveMinimum": 0},
+        },
+    ),
+    ("derating", "ampacity_a_by_mm2"): ValueCheck(
+        _gauge_table_check("mm2"),
+        "a table of cross-section in mm2 and amperes above 0",
+        {
+            "type": "object",
+            "minProperties": 1,
+            "propertyNames": {"pattern": r"^(?!0*\.?0*$)([0-9]+(\.[0-9]*)?|\.[0-9]+)$"},
+            "additionalProperties": {"type": "number", "exclusiveMinimum": 0},
+        },
+    ),
+    ("derating", "bundle_factor_by_count"): ValueCheck(
+        _bundle_table,
+        "a table of wire count (1 or more) and factor K (above 0, at most 1) that does not rise "
+        "as the count grows",
+        {
+            "type": "object",
+            "minProperties": 1,
+            "propertyNames": {"pattern": "^[1-9][0-9]*$"},
+            "additionalProperties": FACTOR.schema,
+        },
+    ),
+    ("derating", "partial_load_factor"): ValueCheck(
+        _partial_table,
+        f"a table of {', '.join(PARTIAL_L)} and factors above 0",
+        {
+            "type": "object",
+            "minProperties": 1,
+            "properties": {k: {"type": "number", "exclusiveMinimum": 0} for k in PARTIAL_L},
+            "additionalProperties": False,
+        },
+    ),
+    ("segregation", "power_return_gap_pins"): ValueCheck(
+        _whole(1, 1000),
+        "a whole number from 1 to 1000",
+        {"type": "integer", "minimum": 1, "maximum": 1000},
+    ),
+    ("segregation", "category_pairs_to_separate"): ValueCheck(
+        _pairs, 'a list of pairs of two different roles, for example [["power", "signal"]]', _PAIRS
+    ),
+    ("segregation", "level_pairs_to_separate"): ValueCheck(
+        _pairs, 'a list of pairs of two different levels, for example [["28V", "3V3"]]', _PAIRS
+    ),
+    ("emc", "shield_bonding"): ValueCheck(
+        _bonding, "both_ends_backshell", {"const": "both_ends_backshell"}
+    ),
+    ("emc", "shield_end_a"): _SHIELD_END,
+    ("emc", "shield_end_b"): _SHIELD_END,
+    ("emc", "shielded_signals"): ValueCheck(
+        _names, "a list of signal names", {"type": "array", "minItems": 1, "items": TEXT}
+    ),
+    ("emc", "same_class_one_bundle"): ValueCheck(_flag, "true or false", {"type": "boolean"}),
+    ("emc", "conflicting_class_pairs"): ValueCheck(
+        _pairs,
+        'a list of pairs of two different EMC classes, for example [["EXAMPLE-A", "EXAMPLE-B"]]',
+        _PAIRS,
+    ),
+    ("plan", "label_format"): ValueCheck(
+        _label_format, f"one of {', '.join(LABEL_FORMATS)}", {"enum": list(LABEL_FORMATS)}
+    ),
+    ("naming", "signal_map"): ValueCheck(
+        _signal_map,
+        "a mapping of team signal name to project signal name (names with no spaces at the ends; "
+        "a project name that is also a team name is a chain and not allowed)",
+        {
+            "type": "object",
+            "propertyNames": {"pattern": NAME_PATTERN},
+            "additionalProperties": {"type": "string", "pattern": NAME_PATTERN},
+        },
+    ),
+}
+PLACEHOLDER = ValueCheck(_flag, "true or false", {"type": "boolean"})
+# `parts.json` `_library`: typed by a person, never filled in by a tool.
+LIBRARY_CHECKS: dict[str, ValueCheck] = {
+    "name": ValueCheck(_text, "a text that is not empty", TEXT),
+    "version": ValueCheck(_text, "a text that is not empty", TEXT),
+    "source": ValueCheck(_text, "a text that is not empty", TEXT),
+    "date": ValueCheck(
+        _day,
+        "a day in the form 2026-12-31",
+        {"type": "string", "pattern": r"^[0-9]{4}-[0-9]{2}-[0-9]{2}$"},
+    ),
+}
+SHA256_PATTERN = "^[0-9a-f]{64}$"
+
+
+def file_keys(name: str) -> tuple[str, ...]:
+    """The keys that the config file `name` may hold."""
+    own = tuple(k for f, k in CHECKS if f == name)
+    return ("placeholder", SOURCES_KEY, *own, *(PARTS_KEYS if name == "parts" else ()))
+
+
+def settable(name: str) -> dict[str, ValueCheck]:
+    """The keys of file `name` that `plan_edits` may set, with their checks. `_sources` (the
+    profile), the table `parts` and `_imports` (`import-parts`) are written by a tool, not here."""
+    out = {"placeholder": PLACEHOLDER}
+    out.update({k: c for (f, k), c in CHECKS.items() if f == name})
+    if name == "parts":
+        out.update({f"_library.{k}": c for k, c in LIBRARY_CHECKS.items()})
+    return out
+
+
+# ---- reading -------------------------------------------------------------------------------------
+
+
+def load_config(directory: Path | None) -> Config:
+    """The config files of `directory`; an empty `Config` when there is no folder."""
+    if directory is None or not directory.is_dir():
+        return Config(directory)
+    files: dict[str, ConfigFile] = {}
+    for name in CONFIG_FILES:
+        path = directory / f"{name}.json"
+        if not path.is_file():
+            files[name] = ConfigFile(name)
+            continue
+        data = _json(path)
+        check_file(name, data)
+        files[name] = ConfigFile(name, data, True, data.get("placeholder", False))
+    return Config(directory, files)
+
+
+def check_file(name: str, data: object) -> None:
+    """Raise `ConfigError` when `data` cannot be the config file `name`: not one object, an
+    unknown key, a `placeholder` that is not true or false, a value of a strict part that is not
+    correct (see the module)."""
+    fname = f"{name}.json"
+    if not isinstance(data, dict):
+        raise ConfigError(f"{fname}: the file holds one JSON object.")
+    keys = file_keys(name)
+    unknown = sorted(str(k) for k in data if k not in keys)
+    if unknown:
+        raise ConfigError(f"{fname}: {unknown[0]}: unknown key; the keys are {', '.join(keys)}.")
+    if not isinstance(data.get("placeholder", False), bool):
+        raise ConfigError(f"{fname}: placeholder is true or false.")
+    if name in STRICT_FILES:
+        for key, value in data.items():
+            c = CHECKS.get((name, key))
+            if c is not None and value is not None and not c.check(value):
+                raise ConfigError(f"{fname}: {key}: give {c.what}.")
+    if name == "parts":
+        _check_parts(fname, data)
+
+
+def _check_parts(fname: str, data: dict[str, Any]) -> None:
+    """The `crimp_tool` of each part is a text that is not empty (or `null`); `_library` and
+    `_imports` are as `LIBRARY_CHECKS` and `IMPORT_FIELDS` say."""
+    parts = data.get("parts")
+    if isinstance(parts, dict):
+        for pid, rec in parts.items():
+            tool = rec.get("crimp_tool") if isinstance(rec, dict) else None
+            if tool is not None and (not isinstance(tool, str) or not tool.strip()):
+                raise ConfigError(
+                    f"{fname}: parts.{pid}.crimp_tool: give a text that is not empty."
+                )
+    lib = data.get("_library")
+    if lib is not None:
+        if not isinstance(lib, dict):
+            raise ConfigError(f"{fname}: _library: give a mapping of {', '.join(LIBRARY_FIELDS)}.")
+        for key, value in lib.items():
+            c = LIBRARY_CHECKS.get(str(key))
+            if c is None:
+                raise ConfigError(
+                    f"{fname}: _library.{key}: unknown key; the keys are "
+                    f"{', '.join(LIBRARY_FIELDS)}."
+                )
+            if not c.check(value):
+                raise ConfigError(f"{fname}: _library.{key}: give {c.what}.")
+    imports = data.get("_imports")
+    if imports is None:
+        return
+    if not isinstance(imports, list):
+        raise ConfigError(f"{fname}: _imports: give a list of records of file and sha256.")
+    for i, rec in enumerate(imports):
+        if not isinstance(rec, dict) or set(rec) != set(IMPORT_FIELDS):
+            raise ConfigError(f"{fname}: _imports[{i}]: a record has exactly file and sha256.")
+        if not _text(rec["file"]):
+            raise ConfigError(f"{fname}: _imports[{i}].file: give the name of the file.")
+        if not isinstance(rec["sha256"], str) or not re.fullmatch(SHA256_PATTERN, rec["sha256"]):
+            raise ConfigError(
+                f"{fname}: _imports[{i}].sha256: give 64 hexadecimal characters in lower case."
+            )
+
+
+def label_format(config: Config) -> str:
+    """The label format of the harness plan: `plan.json` `label_format` when a person has reviewed
+    the file, else the default (the first of `LABEL_FORMATS`)."""
+    f = config.file("plan")
+    fmt = f.values().get("label_format") if f.usable else None
+    return fmt if isinstance(fmt, str) and fmt in LABEL_FORMATS else LABEL_FORMATS[0]
+
+
+def signal_map(config: Config) -> dict[str, str]:
+    """`naming.json` `signal_map` (team name -> project name) when a person has reviewed the file,
+    else an empty mapping: no rename."""
+    f = config.file("naming")
+    names = f.values().get("signal_map") if f.usable else None
+    return dict(names) if isinstance(names, dict) else {}
+
+
+# ---- writing: an empty folder and the profile ----------------------------------------------------
 
 
 def _read_json(path: Path) -> dict[str, Any]:
@@ -297,3 +668,256 @@ def write_profile(directory: Path, name: str, reviewed: bool = False) -> list[Pa
             write_json(path, data)
             written.append(path)
     return written
+
+
+# ---- one key at a time: `config --set` and the Config window -------------------------------------
+
+
+@dataclass(frozen=True)
+class ConfigEdit:
+    """The change of one key: `old` and `new` are None when the key is not set."""
+
+    file: str
+    key: str
+    old: Any
+    new: Any
+
+    @property
+    def target(self) -> str:
+        return f"{self.file}.{self.key}"
+
+    @property
+    def changed(self) -> bool:
+        return bool(self.old != self.new)
+
+    def text(self) -> str:
+        was = "not set" if self.old is None else show(self.old)
+        if not self.changed:
+            return (
+                f"{self.target} is not set"
+                if self.new is None
+                else (f"{self.target} is already {show(self.new)}")
+            )
+        if self.new is None:
+            return f"unset {self.target} (was {was})"
+        return f"set {self.target} = {show(self.new)} (was {was})"
+
+
+def show(value: object) -> str:
+    """A value as JSON text."""
+    return json.dumps(value, ensure_ascii=False)
+
+
+@dataclass
+class ConfigPlan:
+    """The edits of `plan_edits` and the files as they will be; nothing is written yet."""
+
+    directory: Path
+    edits: list[ConfigEdit]
+    data: dict[str, dict[str, Any]]
+
+    def notes(self) -> list[str]:
+        """A line for each changed file that stays a placeholder: the rules do not use it."""
+        out = []
+        for name in dict.fromkeys(e.file for e in self.edits if e.changed):
+            if self.data[name].get("placeholder") is True:
+                out.append(
+                    f"{name}.json is a placeholder: the tools do not use it until a person "
+                    f"reviews it and sets {name}.placeholder false."
+                )
+        return out
+
+    def write(self) -> list[Path]:
+        """Write each changed file (through a temporary file); returns the files written."""
+        written: list[Path] = []
+        for name in dict.fromkeys(e.file for e in self.edits if e.changed):
+            path = self.directory / f"{name}.json"
+            self.directory.mkdir(parents=True, exist_ok=True)
+            write_json(path, self.data[name])
+            written.append(path)
+        return written
+
+
+def split_target(target: str) -> tuple[str, str, ValueCheck]:
+    """`derating.contact_current_factor` -> (file, key, its check). Raises `ConfigError` for an
+    unknown file or key, with the names that are known."""
+    name, dot, key = target.strip().partition(".")
+    if not dot or not key:
+        raise ConfigError(f"{target}: give FILE.KEY, for example derating.contact_current_factor.")
+    if name not in CONFIG_FILES:
+        raise ConfigError(f"{name}: unknown config file; the files are {', '.join(CONFIG_FILES)}.")
+    keys = settable(name)
+    if key not in keys:
+        if key in file_keys(name):
+            raise ConfigError(
+                f"{target}: a tool writes this key ({_writer(key)}); it cannot be set here."
+            )
+        raise ConfigError(f"{target}: unknown key; the keys are {', '.join(keys)}.")
+    return name, key, keys[key]
+
+
+def _writer(key: str) -> str:
+    return {
+        SOURCES_KEY: "config --apply-profile",
+        "parts": "import-parts, or edit parts.json",
+        "_imports": "import-parts",
+    }.get(key, "a tool")
+
+
+def parse_value(text: str, check: ValueCheck) -> Any:
+    """The value a person typed: JSON (`0.5`, `true`, `["A", "B"]`, `{"A": "B"}`), or, for a key
+    that holds a text, the text as typed. A text that is not JSON stays a text (its check then
+    says what is wrong)."""
+    if check.schema.get("type") == "string" and not text.lstrip().startswith('"'):
+        return text
+    try:
+        return json.loads(text)
+    except (ValueError, RecursionError):
+        return text
+
+
+def plan_edits(directory: Path, changes: Sequence[tuple[str, str | None]]) -> ConfigPlan:
+    """Plan the edits `(FILE.KEY, value text)` of the config folder `directory`; a value of None
+    removes the key. All or nothing: each target, each value and each file as it will be gets
+    the checks of the loader, and the first problem raises `ConfigError`. A file that does not
+    exist starts as `{"placeholder": true}`: a value typed here does not make a file reviewed."""
+    directory = Path(directory)
+    data: dict[str, dict[str, Any]] = {}
+    edits: list[ConfigEdit] = []
+    for target, text in changes:
+        name, key, check = split_target(target)
+        if name not in data:
+            path = directory / f"{name}.json"
+            current = _json(path) if path.is_file() else {"placeholder": True}
+            try:
+                check_file(name, current)
+            except ConfigError as exc:
+                raise ConfigError(f"{exc} Correct the file first.") from None
+            data[name] = copy.deepcopy(current)
+        new = None if text is None else parse_value(text, check)
+        if text is not None and (new is None or not check.check(new)):
+            shown = "null" if new is None else show(new)
+            raise ConfigError(f"{name}.{key}: give {check.what}, not {shown}.")
+        old = _put(data[name], key, new)
+        check_file(name, data[name])
+        edits.append(ConfigEdit(name, key, old, new))
+    return ConfigPlan(directory, edits, data)
+
+
+def _put(data: dict[str, Any], key: str, value: Any) -> Any:
+    """Set (or with None remove) `key` of `data`; `_library.name` is `name` in `_library`.
+    Returns the old value."""
+    head, dot, sub = key.partition(".")
+    if dot:
+        inner = data.get(head)
+        inner = dict(inner) if isinstance(inner, dict) else {}
+        old = inner.get(sub)
+        if value is None:
+            inner.pop(sub, None)
+        else:
+            inner[sub] = value
+        if inner:
+            data[head] = inner
+        else:
+            data.pop(head, None)
+        return old
+    old = data.get(key)
+    if value is None:
+        data.pop(key, None)
+    else:
+        data[key] = value
+    return old
+
+
+def current_value(directory: Path | None, target: str) -> Any:
+    """The value of `FILE.KEY` in the folder (None when it is not set or cannot be read)."""
+    if directory is None:
+        return None
+    try:
+        name, key, _check = split_target(target)
+        data = _read_json(Path(directory) / f"{name}.json")
+    except (ConfigError, OSError):
+        return None
+    head, dot, sub = key.partition(".")
+    value = data.get(head)
+    return (value.get(sub) if isinstance(value, dict) else None) if dot else value
+
+
+def library_record(directory: Path | None) -> tuple[dict[str, str], list[dict[str, str]]]:
+    """`_library` and `_imports` of `parts.json` in `directory`; empty when the file is missing or
+    cannot be read (the loader names the problem)."""
+    if directory is None:
+        return {}, []
+    try:
+        data = _read_json(Path(directory) / "parts.json")
+        check_file("parts", data)
+    except (ConfigError, OSError):
+        return {}, []
+    lib = data.get("_library") or {}
+    return dict(lib), [dict(r) for r in data.get("_imports") or []]
+
+
+# ---- JSON Schema ---------------------------------------------------------------------------------
+
+SCHEMA_DIALECT = "https://json-schema.org/draft/2020-12/schema"  # an identifier, never fetched
+
+
+def _nullable(check: ValueCheck) -> dict[str, Any]:
+    return {"description": f"Give {check.what}.", "anyOf": [check.schema, {"type": "null"}]}
+
+
+def json_schema(name: str, part_record: dict[str, Any] | None = None) -> dict[str, Any]:
+    """The JSON Schema (draft 2020-12) of the config file `name`, made from `file_keys` and the
+    checks above. `part_record` is the schema of one part of `parts.json` (`hds.schema` gives the
+    fields of `hds.drc.parts`)."""
+    if name not in CONFIG_FILES:
+        raise ConfigError(f"{name}: unknown config file; the files are {', '.join(CONFIG_FILES)}.")
+    props: dict[str, Any] = {
+        "placeholder": {
+            "description": "true: a person has not reviewed the values yet; the tools do not "
+            "use the file.",
+            "type": "boolean",
+        },
+        SOURCES_KEY: {
+            "description": "Written by config --apply-profile: key -> requirement ID and note.",
+            "type": "object",
+            "additionalProperties": {"type": "string"},
+        },
+    }
+    for (f, key), check in CHECKS.items():
+        if f == name:
+            props[key] = _nullable(check)
+    if name == "parts":
+        props["parts"] = {
+            "description": "Part ID -> the record of the part.",
+            "type": "object",
+            "additionalProperties": part_record or {"type": "object"},
+        }
+        props["_library"] = {
+            "description": "The parts library, typed by a person: name, version, source, date.",
+            "type": "object",
+            "properties": {k: c.schema for k, c in LIBRARY_CHECKS.items()},
+            "additionalProperties": False,
+        }
+        props["_imports"] = {
+            "description": "Written by import-parts: each file read, with its SHA-256.",
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {
+                    "file": TEXT,
+                    "sha256": {"type": "string", "pattern": SHA256_PATTERN},
+                },
+                "required": list(IMPORT_FIELDS),
+                "additionalProperties": False,
+            },
+        }
+    if list(props) != list(file_keys(name)):  # the schema has each key, and no other
+        raise AssertionError(f"json_schema({name}): {sorted(set(file_keys(name)) ^ set(props))}")
+    return {
+        "$schema": SCHEMA_DIALECT,
+        "title": f"Harness Design Studio config/{name}.json",
+        "type": "object",
+        "properties": props,
+        "additionalProperties": False,
+    }

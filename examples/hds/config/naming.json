@@ -1,0 +1,7 @@
+{
+  "placeholder": false,
+  "signal_map": {
+    "EXAMPLE_CANH": "CAN_H",
+    "EXAMPLE_CANL": "CAN_L"
+  }
+}

@@ -1,0 +1,147 @@
+# SPDX-FileCopyrightText: 2026 0h3xn4
+# SPDX-License-Identifier: GPL-3.0-only
+"""The JSON Schemas (draft 2020-12) of the sidecar and of each config file, for an editor.
+
+They are made from the code that reads the files: the field checks of `hds.meta`, the keys and
+value checks of `hds.config` and the part fields of `hds.drc.parts`. So they cannot drift from
+it. `write_schemas` writes them with a settings fragment for VS Code (`yaml.schemas`,
+`json.schemas`) that names them by relative paths. Nothing is downloaded: `$schema` is the
+identifier of the draft, and no tool fetches it."""
+
+from __future__ import annotations
+
+import dataclasses
+import json
+import os
+from pathlib import Path
+from typing import Any
+
+from hds import config, meta
+from hds.drc.parts import FIELDS, RATING_KEYS
+from hds.files import atomic_write
+
+META_FILE = "hds-meta.schema.json"
+SETTINGS_FILE = "vscode-settings.json"
+META_GLOB = "*.meta.yaml"
+NULL: dict[str, Any] = {"type": "null"}
+
+
+def config_file(name: str) -> str:
+    """The file name of the schema of `config/<name>.json`."""
+    return f"hds-config-{name}.schema.json"
+
+
+def _or_null(schema: dict[str, Any]) -> dict[str, Any]:
+    return {"anyOf": [schema, NULL]}
+
+
+def _record(cls: Any) -> dict[str, Any]:
+    """A record of optional fields (`meta._Record`): each field may also be null."""
+    return {
+        "type": ["object", "null"],
+        "properties": {k: _or_null(meta.field_schema(c)) for k, c in cls.CHECKS.items()},
+        "additionalProperties": False,
+    }
+
+
+def _table(of: dict[str, Any]) -> dict[str, Any]:
+    return {"type": ["object", "null"], "additionalProperties": of}
+
+
+def meta_schema() -> dict[str, Any]:
+    """The schema of the sidecar `<harness>.meta.yaml` (`hds.meta.Meta`)."""
+    text = {**meta.TEXT_OR_NUMBER, "pattern": r"\S"}
+    waiver = {
+        "type": "object",
+        "properties": {f.name: text for f in dataclasses.fields(meta.Waiver)},
+        "required": [f.name for f in dataclasses.fields(meta.Waiver)],
+        "additionalProperties": False,
+    }
+    point = {
+        "type": "object",
+        "properties": {f.name: {"type": "number"} for f in dataclasses.fields(meta.Point)},
+        "required": [f.name for f in dataclasses.fields(meta.Point)],
+        "additionalProperties": False,
+    }
+    props: dict[str, Any] = {
+        "connectors": _table(_record(meta.ConnectorMeta)),
+        "pins": _table(_table(_record(meta.PinMeta))),
+        "wires": _table(_table(_record(meta.WireMeta))),
+        "waivers": {"type": ["array", "null"], "items": waiver},
+        "layout": _table(point),
+    }
+    if list(props) != list(meta.TOP_KEYS):  # a new top key needs its schema here
+        raise AssertionError(f"meta_schema: {sorted(set(meta.TOP_KEYS) ^ set(props))}")
+    return {
+        "$schema": config.SCHEMA_DIALECT,
+        "title": "Harness Design Studio sidecar <harness>.meta.yaml",
+        "type": ["object", "null"],
+        "properties": props,
+        "additionalProperties": False,
+    }
+
+
+def part_schema() -> dict[str, Any]:
+    """One part of `parts.json`. The keys of a part are free (`docs/META_FORMAT.md`); the schema
+    types the keys that the tools read."""
+    props: dict[str, Any] = {key: {"type": "string"} for key in FIELDS}
+    props["crimp_tool"] = _or_null(config.TEXT)
+    props["unverified"] = {"type": "boolean"}
+    props["ratings"] = {
+        "type": "object",
+        "properties": {key: {"type": "number"} for key in RATING_KEYS},
+    }
+    return {"type": "object", "properties": props}
+
+
+def config_schema(name: str) -> dict[str, Any]:
+    """The schema of `config/<name>.json`."""
+    return config.json_schema(name, part_schema() if name == "parts" else None)
+
+
+def schemas() -> dict[str, dict[str, Any]]:
+    """Each schema by its file name: the sidecar, then the config files."""
+    out = {META_FILE: meta_schema()}
+    out.update({config_file(n): config_schema(n) for n in config.CONFIG_FILES})
+    return out
+
+
+def _relative(path: Path, base: Path) -> str:
+    """`path` relative to `base`, with `/`, as VS Code reads a path of a workspace setting."""
+    try:
+        rel = Path(os.path.relpath(Path(path).resolve(), Path(base).resolve())).as_posix()
+    except ValueError:  # another drive on Windows: there is no relative path
+        return Path(path).resolve().as_posix()
+    return rel if rel.startswith(".") else f"./{rel}"
+
+
+def vscode_settings(out: Path, base: Path) -> dict[str, Any]:
+    """The settings of VS Code that give the schemas to the files of the project folder `base`:
+    `yaml.schemas` (the YAML extension) for the sidecars and `json.schemas` for the config files
+    in a folder `config`."""
+    rel = _relative(out, base)
+    return {
+        "yaml.schemas": {f"{rel}/{META_FILE}": [META_GLOB]},
+        "json.schemas": [
+            {"fileMatch": [f"**/config/{n}.json"], "url": f"{rel}/{config_file(n)}"}
+            for n in config.CONFIG_FILES
+        ],
+    }
+
+
+def _text(data: dict[str, Any]) -> str:
+    return json.dumps(data, indent=2, ensure_ascii=False) + "\n"
+
+
+def write_schemas(out: Path, base: Path) -> list[Path]:
+    """Write the schemas and `vscode-settings.json` into the folder `out` (made when it does not
+    exist); the paths of the settings are relative to `base`. Returns the files, in order."""
+    out = Path(out)
+    out.mkdir(parents=True, exist_ok=True)
+    files = {**schemas(), SETTINGS_FILE: vscode_settings(out, base)}
+    written = []
+    for name, data in files.items():
+        path = out / name
+        atomic_write(path, _text(data), backup=False)
+        written.append(path)
+    return written

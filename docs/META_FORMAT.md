@@ -21,6 +21,8 @@ Both are optional. A missing value is never replaced by a default. A rule that n
 - [segregation.json](#segregationjson)
 - [parts.json](#partsjson)
 - [plan.json](#planjson)
+- [naming.json](#namingjson)
+- [JSON Schemas](#json-schemas)
 
 ## The sidecar file
 
@@ -229,7 +231,7 @@ layout:
 
 The config folder holds the values that the rules need. No tool may invent them. To make the folder, type `harness-design-studio config config`. To use it, give `--config config` to `drc`, `plan` or `export`, or use **Design > Config and parts…** in the Workbench.
 
-The folder has these five files. Each file holds one JSON object.
+The folder has these six files. Each file holds one JSON object.
 
 | File | Contents |
 | --- | --- |
@@ -238,16 +240,20 @@ The folder has these five files. Each file holds one JSON object.
 | `segregation.json` | Roles and levels that must stay apart, and the gap between power and return pins. |
 | `parts.json` | The parts list, with approval status and ratings. |
 | `plan.json` | The settings of the harness plan: the label format. |
+| `naming.json` | The signal map of the project: team signal names and the project names that replace them at a wire import. |
 
 Rules for all files:
 
 - A missing file is the same as a file with no values.
 - `"placeholder": true` means that a person has not reviewed the values yet. The rules do not use a placeholder file. Each rule that needs it is *not checked* and names the file.
 - `"placeholder": false` (or no `placeholder` key) means that a person has reviewed the file. `placeholder` must be `true` or `false`.
+- Each file can hold only the keys of its table below, `placeholder` and `_sources`. Another key is an error that names the file and the key, for example `derating.json: contact_curent_factor: unknown key; the keys are ...`.
 - `_sources` is a mapping of key to the requirement ID and the note of a value. The profile writes it. The rules do not read it.
 - A value that is not correct (for example a factor above 1) is not used. The rule is *not checked* and the report gives the reason.
 
 Harness Design Studio writes the files with `placeholder` first, then the keys sorted, in UTF-8.
+
+To set or remove one key, type `harness-design-studio config config --set FILE.KEY VALUE` or `--unset FILE.KEY`, or use **Set** and **Unset** in **Design > Config and parts…** of the Workbench. Both use the checks of the rules and refuse a value that the rules cannot use. See [Set one key](CLI.md#set-one-key).
 
 ### derating.json
 
@@ -292,7 +298,17 @@ Harness Design Studio writes the files with `placeholder` first, then the keys s
 
 ### parts.json
 
-`parts.json` holds `{"placeholder": ..., "parts": {<part ID>: <record>}}`. Each record can hold these keys:
+`parts.json` holds `{"placeholder": ..., "parts": {<part ID>: <record>}}`, and two optional records of the source of the parts:
+
+| Key | Type | Meaning |
+| --- | --- | --- |
+| `parts` | mapping of part ID to record | The parts. The keys of a record are below. |
+| `_library` | mapping | The parts library: `name`, `version` and `source` (texts that are not empty) and `date` (a day such as `2026-12-31`). Each key is optional. Another key is an error. A person types them, for example with `config --set parts._library.version 3`. No tool fills them in. |
+| `_imports` | list of mappings | Each file that `import-parts` read: `{"file": <file name>, "sha256": <SHA-256 of the file, 64 hexadecimal characters in lower case>}`, in the order of the imports. `import-parts` writes it. A record has exactly these two keys. |
+
+The Workbench shows `_library` and the last record of `_imports` in **Design > Config and parts…**.
+
+Each part record can hold these keys:
 
 | Key | Type | Meaning |
 | --- | --- | --- |
@@ -308,7 +324,7 @@ Harness Design Studio writes the files with `placeholder` first, then the keys s
 | `unverified` | `true` or `false` | `true` marks example data that nobody has verified. `part-unapproved` reports such a part. |
 | `ratings` | mapping of name to number | The ratings of the part: `contact_current_a`, `rated_voltage_v`, `dielectric_withstand_v`, `max_temp_c`, `mating_cycles`, `shield_insulated` (1 for yes, 0 for no), `conductive_finish` (1 for yes, 0 for no), `resistance_ohm_per_km` (the resistance of a wire conductor in ohms per kilometre, for `voltage-drop`). |
 
-The keys are free, except `crimp_tool`: a `crimp_tool` that is not a text, or that is empty, is an error with the part ID, for example `parts.json: parts.C-EX-01.crimp_tool: give a text that is not empty.` The harness plan reads `parts.json` only when a person has reviewed it (`"placeholder": false`).
+The keys of a part record are free, except `crimp_tool`: a `crimp_tool` that is not a text, or that is empty, is an error with the part ID, for example `parts.json: parts.C-EX-01.crimp_tool: give a text that is not empty.` The harness plan reads `parts.json` only when a person has reviewed it (`"placeholder": false`).
 
 To fill `parts.json` from a parts list, use `harness-design-studio import-parts`. See [Command line reference](CLI.md#harness-design-studio-import-parts). A new `parts.json` from an import has `"placeholder": false`, because each value comes from the named source.
 
@@ -354,3 +370,26 @@ This example is fictitious (EXAMPLE):
   "label_format": "harness_device_connector"
 }
 ```
+
+### naming.json
+
+`naming.json` holds the signal map of the project. It can hold only `signal_map` (and `placeholder` and `_sources`). A value that is not correct is an error.
+
+| Key | Type | Allowed values | Meaning |
+| --- | --- | --- | --- |
+| `signal_map` | mapping of text to text | team signal name to project signal name; names that are not empty and have no spaces at the ends; a project name must not also be a team name (no chains) | The wire import (`wires --import --config`) and a paste into the **Wires** tab rename each `Signal` cell that is a team name to its project name, and list each rename. |
+
+Without the file, or when the file is a placeholder, nothing is renamed. The import compares the whole cell, with case. The export does not rename back.
+
+This example is fictitious (EXAMPLE):
+
+```json
+{
+  "placeholder": false,
+  "signal_map": {"EXAMPLE_CANH": "CAN_H", "EXAMPLE_CANL": "CAN_L"}
+}
+```
+
+## JSON Schemas
+
+`harness-design-studio schema` writes a JSON Schema (draft 2020-12) of the sidecar and of each config file, and a settings file for VS Code. The schemas come from the code that reads the files. An editor then marks an unknown key or a value of the wrong type while you type. See [harness-design-studio schema](CLI.md#harness-design-studio-schema).

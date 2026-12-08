@@ -20,7 +20,7 @@ A module imports only from its own layer entry and from lower layers. `tests/tes
 | 3 | provenance | `hds.provenance` |
 | 4 | core | `hds.yaml_writer`, `hds.drc`, `hds.diff` |
 | 5 | plan | `hds.ods` |
-| 6 | io | `hds.wires_io` |
+| 6 | io | `hds.wires_io`, `hds.schema` |
 | 7 | cli | `hds.cli` |
 | 8 | gui | `hds.gui` |
 
@@ -32,8 +32,8 @@ The column *Imports* lists the modules of hds and of WireViz that the module imp
 | --- | --- | --- | --- | --- | --- | --- |
 | `hds` | 1 | Harness Design Studio on the WireViz core. | — | The version | — | — |
 | `hds.adapter` | 2 | The one way into a harness: `wireviz.parse()` gives the real WireViz `Harness`, and this module puts the sidecar (`hds.meta`) and the team values (`hds.config`) next to it in one read-only view for the rules and the harness plan. | A WireViz `.yml` file or dict, the sidecar, the config folder | `HarnessView`: the WireViz `Harness` with the sidecar and the config, read only | `hds.config`, `hds.meta`, `wireviz.Harness`, `wireviz.wireviz` | R-CORE-01, R-FILE-01, R-FILE-04, R-FILE-06 |
-| `hds.cli` | 7 | The command line `harness-design-studio` (short alias: `hds`). | Command line arguments, the files they name | Output files, text, exit code | `hds`, `hds.adapter`, `hds.config`, `hds.diff`, `hds.drc`, `hds.drc.parts`, `hds.gui`, `hds.gui.app`, `hds.meta`, `hds.ods`, `hds.provenance`, `hds.wires_io`, `hds.yaml_writer`, `wireviz`, `wireviz.wireviz` | R-CORE-01, R-CLI-01, R-CLI-02, R-CLI-03, R-CLI-04, R-CLI-09, R-OUT-02, R-GUI-02, R-DRC-09 |
-| `hds.config` | 1 | The optional `config/` folder: team values that the rules need and that no tool may invent. | The JSON files of the config folder | `Config`; a new folder of placeholder files; the opt-in profile | `hds.files` | R-CORE-04, R-CLI-05, R-FILE-04, R-PLAN-03, R-PLAN-04 |
+| `hds.cli` | 7 | The command line `harness-design-studio` (short alias: `hds`). | Command line arguments, the files they name | Output files, text, exit code | `hds`, `hds.adapter`, `hds.config`, `hds.diff`, `hds.drc`, `hds.drc.parts`, `hds.gui`, `hds.gui.app`, `hds.meta`, `hds.ods`, `hds.provenance`, `hds.schema`, `hds.wires_io`, `hds.yaml_writer`, `wireviz`, `wireviz.wireviz` | R-CORE-01, R-CLI-01, R-CLI-02, R-CLI-03, R-CLI-04, R-CLI-09, R-OUT-02, R-GUI-02, R-DRC-09 |
+| `hds.config` | 1 | The optional `config/` folder: team values that the rules need and that no tool may invent. | The JSON files of the config folder; the edit of one key | `Config`; a new folder of placeholder files; the opt-in profile; the edited file | `hds.files` | R-CORE-04, R-CLI-05, R-FILE-04, R-PLAN-03, R-PLAN-04 |
 | `hds.diff` | 4 | The difference of two harnesses (`harness-design-studio diff OLD NEW`). | Two harnesses (files, or a file of a Git revision) with their sidecars | The added, removed and changed objects, as text or JSON | `hds.adapter`, `hds.git_show`, `hds.meta` | R-CLI-09 |
 | `hds.drc` | 4 | Design rule check (DRC) of one harness: `run_drc(view)` runs every rule on the `HarnessView` (the WireViz harness, its sidecar and the config folder) and applies the waivers of the sidecar. | `HarnessView` | `DrcReport` | `hds.adapter`, `hds.drc.build_rules`, `hds.drc.context`, `hds.drc.electrical`, `hds.drc.report`, `hds.drc.rules`, `hds.drc.standard_rules`, `hds.provenance` | R-CLI-02 |
 | `hds.drc.build_rules` | 4 | The rules on the build data of the sidecar: where lengths are measured to, where each shield end lands, and the record of a person's check of a connector against its ICD. | The rule context | Findings and not-checked items; the check hash | `hds.adapter`, `hds.drc.context`, `hds.drc.report`, `hds.drc.rules` | R-DRC-02, R-DRC-05, R-DRC-08, R-DRC-09 |
@@ -73,6 +73,7 @@ The column *Imports* lists the modules of hds and of WireViz that the module imp
 | `hds.pin_rows` | 0 | The row layout of a connector face: the sidecar field `connectors.<connector>.rows`. | The rows of a connector face, as text | `RowLayout`; the place of two pins on the face | — | R-ROWS-01, R-ROWS-02 |
 | `hds.pins` | 1 | Pins as a person types them: a count (`12`), a range (`A1-A8`, `1-8`) or a list (`1, 2, 3, GND`). | Pins as a person types them | A list of pin names | — | — |
 | `hds.provenance` | 3 | Provenance of the outputs: which tool made them, from which input files. | `HarnessView`, its input files; the outputs of an export | The stamp (versions, input hashes), `<stem>.provenance.json`, the list of stale outputs | `hds`, `hds.adapter`, `hds.config`, `wireviz` | R-OUT-01, R-OUT-02 |
+| `hds.schema` | 6 | The JSON Schemas (draft 2020-12) of the sidecar and of each config file, for an editor. | The field checks of the sidecar and the keys and checks of the config files | JSON Schemas of the sidecar and the config files; a VS Code settings fragment | `hds.config`, `hds.drc.parts`, `hds.files`, `hds.meta` | — |
 | `hds.wires_io` | 6 | Wire lists in and out: CSV, TSV (also pasted text) and XLSX. | CSV, TSV, XLSX or pasted text; a document | Wire rows; a CSV or TSV file | `hds.adapter`, `hds.meta`, `hds.yaml_writer` | R-CLI-07, R-ROWS-03, R-DRC-07 |
 | `hds.yaml_writer` | 4 | Edit a harness as a pure WireViz document and write it out, deterministically. | A `.yml` file and its sidecar; edits | Pure WireViz YAML and the sidecar, written deterministically | `hds.adapter`, `hds.files`, `hds.meta`, `hds.pins`, `wireviz.DataClasses`, `wireviz.wv_colors`, `wireviz.wv_helper` | R-CORE-03, R-FILE-01, R-FILE-02, R-FILE-06, R-ROWS-01 |
 

@@ -8,8 +8,10 @@
     harness-design-studio plan <file.yml> [--meta PATH] [--config DIR] [-o out.ods]
     harness-design-studio export <file.yml> [--meta PATH] [--config DIR] [-o DIR] [--check]
     harness-design-studio config <dir> [--apply-profile NAME [--reviewed]]
+    harness-design-studio config <dir> [--set FILE.KEY VALUE]... [--unset FILE.KEY]...
     harness-design-studio import-parts <file> --config <dir>
-    harness-design-studio wires <file.yml> (--import FILE | --export FILE)
+    harness-design-studio wires <file.yml> (--import FILE [--config DIR] | --export FILE)
+    harness-design-studio schema [--out DIR]
     harness-design-studio diff OLD NEW | --rev REV <file.yml> [--format text|json]
     harness-design-studio gui [file]
 
@@ -276,6 +278,8 @@ def cmd_export(args: argparse.Namespace) -> int:
 def cmd_config(args: argparse.Namespace) -> int:
     from hds import config
 
+    if args.edits:
+        return config_edit(args)
     if args.reviewed and not args.apply_profile:
         raise UsageError("--reviewed goes with --apply-profile.")
     if args.apply_profile and args.apply_profile not in config.PROFILES:
@@ -295,6 +299,31 @@ def cmd_config(args: argparse.Namespace) -> int:
         _out(f"wrote {p}")
     if not written:
         _out(f"{directory}: nothing to write")
+    return OK
+
+
+def config_edit(args: argparse.Namespace) -> int:
+    """`config DIR --set FILE.KEY VALUE` and `--unset FILE.KEY`: the planner of `hds.config`,
+    the same as the Config window. All or nothing: a refused edit writes no file."""
+    from hds import config
+
+    if args.apply_profile or args.reviewed:
+        raise UsageError("--set and --unset do not go with --apply-profile or --reviewed.")
+    for target, _value in args.edits:
+        try:
+            config.split_target(target)
+        except config.ConfigError as exc:
+            raise UsageError(str(exc)) from None
+    directory = Path(args.dir)
+    plan = config.plan_edits(directory, args.edits)
+    written = config.init_config(directory)
+    for edit in plan.edits:
+        _out(edit.text())
+    written += plan.write()
+    for p in dict.fromkeys(written):
+        _out(f"wrote {p}")
+    for note in plan.notes():
+        _out(note)
     return OK
 
 
@@ -334,24 +363,35 @@ def cmd_import_parts(args: argparse.Namespace) -> int:
     directory = Path(args.config)
     if not directory.is_dir():
         raise FileNotFoundError(f"There is no config folder {directory}.")
-    text, problems = _summary(_import_parts()(src, directory))
+    result = _import_parts()(src, directory)
+    text, problems = _summary(result)
     _out(text)
+    source = getattr(result, "source", None)
+    if getattr(result, "recorded", False) and isinstance(source, dict):
+        _out(f"recorded {source.get('file')} (sha256 {source.get('sha256')}) in _imports")
     for p in problems:
         _err(p)
     return FAIL if problems else OK
 
 
 def cmd_wires(args: argparse.Namespace) -> int:
-    from hds.wires_io import apply_rows, export_wires, read_wires
+    from hds.config import load_config, signal_map
+    from hds.wires_io import apply_rows, export_wires, read_wires, rename_signals
     from hds.yaml_writer import HarnessDoc
 
     yml = _input(args.file)
+    if args.export and args.config:
+        raise UsageError("--config goes with --import (the signal map renames imported signals).")
     doc = HarnessDoc.load(yml)
     if args.export:
         out = export_wires(doc, args.export)
         _out(f"wrote {out} ({len(doc.wires())} wires)")
         return OK
-    result = apply_rows(doc, read_wires(_input(args.import_)))
+    names = signal_map(load_config(_config_dir(args.config)))
+    rows, renames = rename_signals(read_wires(_input(args.import_)), names)
+    for line in renames:
+        _out(f"renamed: {line}")
+    result = apply_rows(doc, rows)
     if not result.ok:
         for p in result.problems:
             _err(p)
@@ -364,6 +404,14 @@ def cmd_wires(args: argparse.Namespace) -> int:
     for written in doc.save(yml):
         if written is not None:
             _out(f"wrote {written}")
+    return OK
+
+
+def cmd_schema(args: argparse.Namespace) -> int:
+    from hds.schema import write_schemas
+
+    for p in write_schemas(Path(args.out), Path.cwd()):
+        _out(f"wrote {p}")
     return OK
 
 
@@ -422,6 +470,24 @@ def cmd_gui(args: argparse.Namespace) -> int:
 
 
 # ---- the parser ---------------------------------------------------------------------------------
+class _Edit(argparse.Action):
+    """`--set FILE.KEY VALUE` and `--unset FILE.KEY` into one list, in the order given."""
+
+    def __call__(
+        self,
+        parser: argparse.ArgumentParser,
+        namespace: argparse.Namespace,
+        values: str | Sequence[Any] | None,
+        option_string: str | None = None,
+    ) -> None:
+        edits = list(getattr(namespace, self.dest) or [])
+        if option_string == "--set" and isinstance(values, (list, tuple)):
+            edits.append((str(values[0]), str(values[1])))
+        else:
+            edits.append((str(values), None))
+        setattr(namespace, self.dest, edits)
+
+
 def _harness_args(p: argparse.ArgumentParser) -> None:
     p.add_argument("file", help="the WireViz .yml file")
     p.add_argument("--meta", help="the sidecar (default: <file>.meta.yaml next to it)")
@@ -478,6 +544,23 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument(
         "--reviewed", action="store_true", help="mark filled-in profile files as reviewed"
     )
+    p.add_argument(
+        "--set",
+        dest="edits",
+        nargs=2,
+        action=_Edit,
+        default=[],
+        metavar=("FILE.KEY", "VALUE"),
+        help="set one key, for example --set derating.contact_current_factor 0.5 (repeatable)",
+    )
+    p.add_argument(
+        "--unset",
+        dest="edits",
+        action=_Edit,
+        default=[],
+        metavar="FILE.KEY",
+        help="remove one key (repeatable)",
+    )
     p.set_defaults(fn=cmd_config)
 
     p = sub.add_parser("import-parts", help="merge a parts list into config/parts.json")
@@ -490,7 +573,14 @@ def build_parser() -> argparse.ArgumentParser:
     g = p.add_mutually_exclusive_group(required=True)
     g.add_argument("--import", dest="import_", metavar="FILE", help=".csv, .tsv or .xlsx")
     g.add_argument("--export", metavar="FILE", help=".csv or .tsv")
+    p.add_argument("--config", help="the config folder: its naming.json renames imported signals")
     p.set_defaults(fn=cmd_wires)
+
+    p = sub.add_parser("schema", help="write JSON Schemas of the sidecar and the config files")
+    p.add_argument(
+        "--out", default="schemas", help="the folder for the schemas (default: %(default)s)"
+    )
+    p.set_defaults(fn=cmd_schema)
 
     p = sub.add_parser("diff", help="list what changed between two harnesses and sidecars")
     p.add_argument("old", help="the old .yml file, or REV:PATH (a file of a Git revision)")

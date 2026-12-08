@@ -29,6 +29,7 @@ The config folder holds these files:
 | `derating.json`, `segregation.json` | The values of the profile `ecss-q-st-30-11c`, as `harness-design-studio config --apply-profile ecss-q-st-30-11c` writes them, then marked as reviewed. |
 | `emc.json` | The grounding concept of a fictitious project: shields bonded at both ends through the backshell, and the signals `CAN_H` and `CAN_L` shielded. |
 | `parts.json` | Two fictitious parts. Their ratings are not real ratings. Each part is marked `unverified`. |
+| `naming.json` | A fictitious signal map: the team names `EXAMPLE_CANH` and `EXAMPLE_CANL` become `CAN_H` and `CAN_L` when you import a wire list. See [naming.json](META_FORMAT.md#namingjson). |
 | `plan.json` | The label format `harness_device_connector` for the harness plan, so that a connector label reads HARNESS:DEVICE:DEVICE CONNECTOR, for example `power_lead:Power unit (EXAMPLE):to fill in` (the sidecar has no `mates_connector`). See [plan.json](META_FORMAT.md#planjson). |
 
 Some values are not in the folder, for example the ampacity tables and the highest ambient temperature. The tool does not invent them. The rules that need them are *not checked*, and the report says why.
@@ -54,9 +55,10 @@ Each command of [the command line](CLI.md) has an entry in the Workbench, or a r
 | `drc` | Checks the design rules. | **Design > Check ECSS rules** (Ctrl+R). Click **Waive…** to add a waiver. | `power_lead.yml`, `waived_lead.yml` |
 | `plan` | Writes the harness plan (`.ods`) and verifies it. | **File > Export…** writes the plan and verifies it. | `splice_ground.yml` |
 | `export` | Writes the diagram, the BOM, the plan, the rule report and the provenance file. With `--check`, it tells whether the outputs in the folder are current. | **File > Export…**. When you choose a folder, the window tells whether its outputs are current. | `power_lead.yml` |
-| `config` | Makes a config folder, or writes the opt-in profile. | **Design > Config and parts…**: **Use folder**, **Write ECSS profile**. The Workbench has no entry for `--reviewed`: review the files, then set `placeholder` to `false` in a text editor. | `config/derating.json` |
+| `config` | Makes a config folder, writes the opt-in profile, or sets and unsets one key (`--set`, `--unset`). | **Design > Config and parts…**: **Use folder**, **Write ECSS profile**, and **Set** and **Unset** for one key. The Workbench has no entry for `--reviewed`: review the files, then set the key `placeholder` of each file to `false` with **Set**. | `config/derating.json` |
 | `import-parts` | Merges a parts list into `config/parts.json`. | **Design > Config and parts…**: **Import parts…** | `config/parts.json` |
-| `wires` | Imports or exports the wire list. | The **Wires** tab: paste rows (Ctrl+V) to import them, copy rows (Ctrl+C) to export them. | `signal_pair.yml` |
+| `wires` | Imports or exports the wire list. With `--config`, the import renames signals with the signal map of `naming.json`. | The **Wires** tab: paste rows (Ctrl+V) to import them, copy rows (Ctrl+C) to export them. A paste uses the signal map of the config folder that you chose in **Design > Config and parts…**. | `signal_pair.yml` |
+| `schema` | Writes the JSON Schemas of the sidecar and the config files, and a settings file for VS Code. | The Workbench has no entry: the schemas are for a text editor. Type the command. | `config/naming.json` |
 | `diff` | Lists what changed between two harnesses and their sidecars, also against a Git revision. | The Workbench has no entry: it edits one harness at a time. Type the command. | `power_lead.yml` |
 | `gui` | Opens the Workbench. | This command starts the Workbench. | `power_lead.yml` |
 
