@@ -92,12 +92,13 @@ The text report has these parts:
 
 1. A summary line: the number of errors, warnings, waived findings and not-checked items.
 2. `Findings`: each open finding with its severity, rule ID, target, text and requirement ID.
-3. `Waived`: each waived warning with the reason of its waiver.
-4. `Waivers without effect`: each waiver that matches no finding, or that names an error.
-5. `Not checked`: each rule (or part of a rule) that did not run, with the reason. Silence is not a pass.
-6. `Made by`: the Harness Design Studio version and the WireViz version. Then `Inputs (SHA-256)`: the name and the SHA-256 hash of each input file. See [Provenance](#provenance).
+3. `How to fix`: for each rule with an open finding, what a person changes by hand. The tool changes nothing.
+4. `Waived`: each waived warning with the reason of its waiver.
+5. `Waivers without effect`: each waiver that matches no finding, or that names an error.
+6. `Not checked`: each rule (or part of a rule) that did not run, with the reason. Silence is not a pass.
+7. `Made by`: the Harness Design Studio version and the WireViz version. Then `Inputs (SHA-256)`: the name and the SHA-256 hash of each input file. See [Provenance](#provenance).
 
-The JSON report has these keys: `harness`, `ok`, `counts` (`errors`, `warnings`, `waived`, `not_checked`), `findings`, `waived`, `ignored_waivers`, `not_checked`, `rules` (the status `pass`, `fail` or `not_checked` of each rule) and `provenance` (`tool`, `tool_version`, `wireviz_version` and `inputs`).
+The JSON report has these keys: `harness`, `ok`, `counts` (`errors`, `warnings`, `waived`, `not_checked`), `findings` (each with `rule_id`, `severity`, `target`, `message`, `requirement` and `fix`, the text on how to fix it), `waived`, `ignored_waivers`, `not_checked`, `rules` (the status `pass`, `fail` or `not_checked` of each rule) and `provenance` (`tool`, `tool_version`, `wireviz_version` and `inputs`).
 
 Exit code: `0` when no open error remains. Warnings and not-checked rules do not change the exit code. `1` when an open error remains, or when a file cannot be read.
 

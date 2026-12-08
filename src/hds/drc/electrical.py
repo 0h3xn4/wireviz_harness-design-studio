@@ -275,23 +275,38 @@ def _link_direction(ctx: Ctx, out: Out) -> None:
         )
 
 
+GOOD_PRACTICE = (
+    "Good practice of electrical design; the design assessment has no requirement for it."
+)
+
 ELECTRICAL_RULES: tuple[Rule, ...] = (
     Rule("pair-untwisted", "warning", "Twisted pairs", (),
          "Two wires of a signal pair that are not twisted together pick up noise and radiate it.",
-         _pair_untwisted),
+         "Twist the two wires together: give them the same twisted_group in the sidecar, or use "
+         "a twisted pair.", _pair_untwisted, basis=GOOD_PRACTICE),
     Rule("signal-unshielded", "warning", "Shielded signals", (),
          "A signal that the project shields picks up and radiates noise when its wire runs "
-         "without a shield.", _signal_unshielded),
+         "without a shield.",
+         "Put the wire into a cable with a shield (WireViz shield), or take the signal off "
+         "emc.json shielded_signals if it needs no shield.", _signal_unshielded,
+         basis="It applies the project's own list of signals to shield (emc.json); the design "
+         "assessment has no requirement for it."),
     Rule("level-conflict", "error", "Signal levels", (),
          "A wire that joins two signal levels the project keeps apart can damage the device on "
-         "the lower level.", _level_conflict),
+         "the lower level.",
+         "Move the wire or the mate to a pin of a level that fits, or correct the level of the "
+         "pin in the sidecar.", _level_conflict, basis=GOOD_PRACTICE),
     Rule("wire-direction", "error", "Directions of wires", (),
          "Two outputs on one wire drive against each other, and two inputs have nothing to drive "
-         "them.", _wire_direction),
+         "them.",
+         "Move the wire to a pin that fits, or correct the direction of the pin in the sidecar.",
+         _wire_direction, basis=GOOD_PRACTICE),
 )  # fmt: skip
 
 LINK_RULES: tuple[Rule, ...] = (
     Rule("link-direction", "error", "Directions across a link", (),
          "Two outputs on one pair drive against each other, and two inputs have nothing to drive "
-         "them.", _link_direction),
+         "them.",
+         "Mate the pin with a pin that fits, or correct the direction or the signal of a pin.",
+         _link_direction, basis=GOOD_PRACTICE),
 )  # fmt: skip

@@ -14,6 +14,7 @@ from test_drc_support import check, reviewed, skipped
 
 from hds.adapter import load_harness
 from hds.drc import ANALYSES, RULES, Finding, NotChecked, run_drc
+from hds.drc.context import ASSESSMENT_IDS
 from hds.meta import Meta, MetaError
 
 FIX = Path(__file__).parent / "fixtures"
@@ -56,6 +57,40 @@ def test_the_rules_keep_the_archive_ids_and_requirements() -> None:
         assert r.requirement == REQUIREMENTS.get(r.id, ""), r.id
         for req in r.requirements:
             assert re.fullmatch(r"ECSS-[QE]-ST-\d\d-\d\d_\d{7}|ESCC3901-4\.\d", req), req
+
+
+def test_each_rule_names_only_ids_of_the_design_assessment_or_gives_a_reason() -> None:
+    """STD-01: a rule names requirement IDs of the design assessment only; a rule that names none
+    gives a written reason why it is a rule. The analyses name assessment IDs too."""
+    allowed = set(ASSESSMENT_IDS)
+    assert len(ASSESSMENT_IDS) == len(allowed) == 41
+    for r in RULES:
+        assert set(r.requirements) <= allowed, r.id
+        if r.requirements:
+            assert r.basis == "", f"{r.id}: names IDs and needs no other reason"
+        else:
+            assert len(r.basis.split()) >= 5, f"{r.id}: no written reason for a rule without an ID"
+    for n in ANALYSES:
+        assert set(n.requirement.split(", ")) <= allowed, n.rule_id
+
+
+def test_each_rule_says_why_and_how_to_fix() -> None:
+    """CHECK-01, DRC-02: each rule has a 'how to fix' text for a person; the tool fixes nothing."""
+    for r in RULES:
+        assert r.why.endswith(".") and r.fix.endswith("."), r.id
+        assert r.fix[0].isupper() and len(r.fix.split()) >= 4, r.id
+
+
+def test_a_finding_carries_how_to_fix_into_the_text_and_the_json(tmp_path: Path) -> None:
+    meta = {"pins": {"J1": {"3": {"direction": "out"}}, "J2": {"3": {"direction": "out"}}}}
+    r = check(tmp_path, meta=meta)
+    f = next(f for f in r.findings if f.rule_id == "wire-direction")
+    fix = next(x.fix for x in RULES if x.id == "wire-direction")
+    assert f.fix == fix and f.to_dict()["fix"] == fix
+    text = r.to_text()
+    assert "How to fix (the tool changes nothing; a person makes the change):" in text
+    assert f"  wire-direction: {fix}" in text
+    assert text.count(f"  wire-direction: {fix}") == 1  # once for each rule, not for each finding
 
 
 def test_the_bench_lead_runs_and_lists_what_was_not_checked() -> None:

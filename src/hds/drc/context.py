@@ -23,6 +23,23 @@ Q = "ECSS-Q-ST-30-11_"
 E = "ECSS-E-ST-20-07_"
 ESCC = "ESCC3901-4.4"
 
+# The requirement IDs that a rule may name: the IDs of the design assessment of 5.3.0
+# (compliance/assessment/design_assessment.csv of the archive branch), and no other.
+ASSESSMENT_IDS: tuple[str, ...] = (
+    *(Q + n for n in (
+        "0140002", "0140050", "0140051", "0140052", "0140053", "0140054", "0140055", "0140056",
+        "0140057", "0140058", "0140059", "0140060", "0140061", "0140179", "0140213", "0140214",
+        "0140215", "0140216", "0140217", "0140218", "0140219", "0140220", "0140221", "0140222",
+        "0140223",
+    )),
+    *(E + n for n in (
+        "0080018", "0080021", "0080033", "0080034", "0080035", "0080036", "0080037", "0080038",
+        "0080039", "0080040", "0080041", "0080042", "0080167", "0080232",
+    )),
+    ESCC,
+    "ESCC3901-4.5",
+)  # fmt: skip
+
 REL_TOL = 1e-9  # a value within a billionth of its limit is at the limit, not over it
 
 
@@ -63,7 +80,8 @@ class Out:
 
     def hit(self, target: str, message: str, severity: str | None = None) -> None:
         sev: Severity = "error" if (severity or self.rule.severity) == "error" else "warning"
-        self.hits.append(Finding(self.rule.id, sev, target, message, self.rule.requirement))
+        r = self.rule
+        self.hits.append(Finding(r.id, sev, target, message, r.requirement, fix=r.fix))
 
     def skip(self, reason: str) -> None:
         n = NotChecked(self.rule.id, self.rule.requirement, reason)
@@ -73,12 +91,18 @@ class Out:
 
 @dataclass(frozen=True)
 class Rule:
+    """A design rule. `requirements` are IDs of `ASSESSMENT_IDS`; a rule that serves none of them
+    says in `basis` why it is a rule all the same. `fix` tells a person how to fix a finding by
+    hand: the tool never changes the harness."""
+
     id: str
     severity: Severity
     title: str
     requirements: tuple[str, ...]
     why: str
+    fix: str
     check: Callable[[Ctx, Out], None]
+    basis: str = ""
 
     @property
     def requirement(self) -> str:

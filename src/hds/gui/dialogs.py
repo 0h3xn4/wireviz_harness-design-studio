@@ -273,6 +273,10 @@ def _drc() -> Any:
     return drc
 
 
+def _fix_text(fix: str) -> str:
+    return f"How to fix: {fix}" if fix else ""
+
+
 class CheckDialog(Dialog):
     """Runs the ECSS rules (`hds.drc.run_drc`) on the document and lists the findings, the
     waived findings with their reason and the rules that are not checked."""
@@ -295,6 +299,8 @@ class CheckDialog(Dialog):
         self.tree.setWordWrap(True)
         self.tree.itemSelectionChanged.connect(self._update_buttons)
         self.box.addWidget(self.tree, 1)
+        self.fix = note_label()  # how to fix the selected finding (the tool changes nothing)
+        self.box.addWidget(self.fix)
         self.run_button = QPushButton(icon("check"), "Check again")
         self.waive_button = QPushButton("Waive…")
         close = QPushButton("Close")
@@ -360,7 +366,8 @@ class CheckDialog(Dialog):
         for f in findings:
             item = QTreeWidgetItem(group, [f"{f.severity}: {f.rule_id}", f.target, f.message])
             item.setIcon(0, icon(*SEVERITY_ICONS.get(f.severity, SEVERITY_ICONS["info"])))
-            item.setToolTip(2, f"{f.message}\n{f.requirement}")
+            fix = getattr(f, "fix", "")
+            item.setToolTip(2, "\n".join(x for x in (f.message, f.requirement, _fix_text(fix)) if x))
             item.setData(0, Qt.ItemDataRole.UserRole, len(self._findings))
             self._findings.append(f)
         reasons = {(w.rule_id, w.target): w.reason for w in self.store.doc.meta.waivers}
@@ -386,6 +393,8 @@ class CheckDialog(Dialog):
     def _update_buttons(self) -> None:
         f = self.selected_finding()
         self.waive_button.setEnabled(f is not None and f.severity == "warning")
+        fix = getattr(f, "fix", "") if f is not None else ""
+        self.fix.setText(_fix_text(fix) if fix else "Select a finding to see how to fix it.")
 
     def waive_selected(self) -> WaiveDialog | None:
         f = self.selected_finding()

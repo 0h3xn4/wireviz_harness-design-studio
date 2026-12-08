@@ -8,7 +8,7 @@ The rules serve requirements of these standards:
 - ECSS-E-ST-20-07C (requirement IDs that start with `ECSS-E-ST-20-07_`).
 - ESCC 3901 (requirement ID `ESCC3901-4.4`).
 
-Some rules serve no requirement ID. They are good practice for electrical design. Their requirement column shows `—`.
+Some rules serve no requirement ID. Their requirement column shows `—`, and [Requirement IDs of the rules](#requirement-ids-of-the-rules) gives the reason for each of them.
 
 The worksheet [Family-group codes](FAMILY_GROUPS.md) maps the family-group codes of ECSS-Q-ST-30-11C to the part classes of `parts.json`.
 
@@ -18,6 +18,8 @@ The worksheet [Family-group codes](FAMILY_GROUPS.md) maps the family-group codes
 
 - [How the rules work](#how-the-rules-work)
 - [The rules](#the-rules)
+- [How to fix a finding](#how-to-fix-a-finding)
+- [Requirement IDs of the rules](#requirement-ids-of-the-rules)
 - [Checks that are never done by the tool](#checks-that-are-never-done-by-the-tool)
 - [The opt-in profile](#the-opt-in-profile)
 
@@ -61,6 +63,95 @@ The rules are in the order of the report.
 | `power-return-adjacent` | ECSS-Q-ST-30-11_0140052 | warning | Two named pins with the role `power`, `return` or `ground` and different signals have fewer unassigned contacts between them than the gap. When the sidecar gives the `rows` of the connector and both pins are in rows, the rule reads the face: along a row (the shorter way round a ring) it counts the unassigned contacts between them; in rows next to each other, two neighbours (the rows centred on each other, the pin straight across and the diagonal pins) have no contact between them. Pins in two rings are not checked. In all other cases the order is the order of the pin list, and without `rows` the neighbours across the rows are not checked. | `segregation.json` `power_return_gap_pins`. Sidecar pin `role`. Sidecar connector `rows`. Signal names. | yes |
 | `bundle-current` | ECSS-Q-ST-30-11_0140217, ECSS-Q-ST-30-11_0140218 | error | The current of a wire is more than its ampacity multiplied by K for a bundle of all the wires of the harness and by the temperature factor. The factor L for partially loaded bundles (Table 6-42) is not applied: the check is the conservative one. | Sidecar pin `current_a`. WireViz `gauge`. `derating.json` `bundle_factor_by_count`, `temperature_derating`, and `ampacity_a_by_awg` or `ampacity_a_by_mm2`. | no |
 | `link-direction` | — | error (warning when a direction comes from a signal name) | A WireViz pin mate (`-->`) pairs two outputs or two inputs. A whole-connector mate (`==>`) pairs no pins and is not checked. | WireViz pin mates. Sidecar pin `direction`, or signal names (as for `wire-direction`). | only the warning |
+
+## How to fix a finding
+
+The tool never changes the harness to fix a finding. This table tells a person what to change by hand. The text report and the JSON report give the same text for each finding (`fix`), and the Workbench check window shows it for the selected finding.
+
+| Rule ID | How to fix |
+| --- | --- |
+| `mate-mismatch` | Choose the mating part: the opposite gender (WireViz subtype), the same pin count and the part that parts.json gives as mates_with. |
+| `pair-untwisted` | Twist the two wires together: give them the same twisted_group in the sidecar, or use a twisted pair. |
+| `signal-unshielded` | Put the wire into a cable with a shield (WireViz shield), or take the signal off emc.json shielded_signals if it needs no shield. |
+| `level-conflict` | Move the wire or the mate to a pin of a level that fits, or correct the level of the pin in the sidecar. |
+| `wire-direction` | Move the wire to a pin that fits, or correct the direction of the pin in the sidecar. |
+| `current-over-contact` | Use a contact with a higher current rating, or split the load over more pins. |
+| `current-over-wire` | Choose a larger gauge, or lower the current. |
+| `shield-wrong-end` | Terminate the shield as the grounding concept (emc.json) says, and set shield_end_a and shield_end_b of the cable in the sidecar to match. |
+| `category-mixed` | Put the pins of the two roles into separate harnesses. |
+| `emc-mixed` | Put the wires of the two EMC classes into separate harnesses. |
+| `connector-lookalike` | Use a different keying, insert or part on one of the connectors. |
+| `part-unapproved` | Approve the part in parts.json, or choose an approved part. |
+| `connector-voltage` | Use a connector with a higher voltage rating, or lower the working voltage. |
+| `wire-voltage` | Use a wire with a higher voltage rating, or lower the working voltage. |
+| `temperature-margin` | Use a part with a higher temperature rating, or lower the ambient temperature. |
+| `mating-cycles` | Choose a connector rated for at least the permitted number of mating cycles. |
+| `connector-manufacturer` | Use mating halves from the same manufacturer. |
+| `wire-specification` | Enter in parts.json the detail specification that the wire is bought to. |
+| `shield-bonding` | Terminate the shield with a 360 degree backshell at both ends (backshell_360). |
+| `shield-parts` | Choose a connector with a conductive finish and a wire with an insulated shield. |
+| `emc-class-split` | Carry the wires of one EMC class between two units in one harness. |
+| `power-return-adjacent` | Move one of the two pins, so that the required number of unassigned contacts is between them. |
+| `bundle-current` | Choose a larger gauge, or split the bundle. |
+| `link-direction` | Mate the pin with a pin that fits, or correct the direction or the signal of a pin. |
+
+## Requirement IDs of the rules
+
+A rule names only requirement IDs of the design assessment of Harness Design Studio 5.3.0. These are the allowed IDs. `tests/test_drc_report.py` refuses a rule that names another ID.
+
+- `ECSS-Q-ST-30-11_0140002`
+- `ECSS-Q-ST-30-11_0140050`
+- `ECSS-Q-ST-30-11_0140051`
+- `ECSS-Q-ST-30-11_0140052`
+- `ECSS-Q-ST-30-11_0140053`
+- `ECSS-Q-ST-30-11_0140054`
+- `ECSS-Q-ST-30-11_0140055`
+- `ECSS-Q-ST-30-11_0140056`
+- `ECSS-Q-ST-30-11_0140057`
+- `ECSS-Q-ST-30-11_0140058`
+- `ECSS-Q-ST-30-11_0140059`
+- `ECSS-Q-ST-30-11_0140060`
+- `ECSS-Q-ST-30-11_0140061`
+- `ECSS-Q-ST-30-11_0140179`
+- `ECSS-Q-ST-30-11_0140213`
+- `ECSS-Q-ST-30-11_0140214`
+- `ECSS-Q-ST-30-11_0140215`
+- `ECSS-Q-ST-30-11_0140216`
+- `ECSS-Q-ST-30-11_0140217`
+- `ECSS-Q-ST-30-11_0140218`
+- `ECSS-Q-ST-30-11_0140219`
+- `ECSS-Q-ST-30-11_0140220`
+- `ECSS-Q-ST-30-11_0140221`
+- `ECSS-Q-ST-30-11_0140222`
+- `ECSS-Q-ST-30-11_0140223`
+- `ECSS-E-ST-20-07_0080018`
+- `ECSS-E-ST-20-07_0080021`
+- `ECSS-E-ST-20-07_0080033`
+- `ECSS-E-ST-20-07_0080034`
+- `ECSS-E-ST-20-07_0080035`
+- `ECSS-E-ST-20-07_0080036`
+- `ECSS-E-ST-20-07_0080037`
+- `ECSS-E-ST-20-07_0080038`
+- `ECSS-E-ST-20-07_0080039`
+- `ECSS-E-ST-20-07_0080040`
+- `ECSS-E-ST-20-07_0080041`
+- `ECSS-E-ST-20-07_0080042`
+- `ECSS-E-ST-20-07_0080167`
+- `ECSS-E-ST-20-07_0080232`
+- `ESCC3901-4.4`
+- `ESCC3901-4.5`
+
+### Rules without a requirement ID
+
+A rule that names no requirement ID gives a written reason why it is a rule. A test refuses a rule without an ID and without a reason.
+
+| Rule ID | Why it is a rule |
+| --- | --- |
+| `pair-untwisted` | Good practice of electrical design; the design assessment has no requirement for it. |
+| `signal-unshielded` | It applies the project's own list of signals to shield (emc.json); the design assessment has no requirement for it. |
+| `level-conflict` | Good practice of electrical design; the design assessment has no requirement for it. |
+| `wire-direction` | Good practice of electrical design; the design assessment has no requirement for it. |
+| `link-direction` | Good practice of electrical design; the design assessment has no requirement for it. |
 
 ## Checks that are never done by the tool
 

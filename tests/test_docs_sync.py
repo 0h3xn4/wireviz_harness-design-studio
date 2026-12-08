@@ -20,7 +20,7 @@ import yaml
 from hds import cli, config, meta
 from hds.adapter import parse_harness, view_of
 from hds.drc import ANALYSES, RULES, run_drc
-from hds.drc.context import CHECKS
+from hds.drc.context import ASSESSMENT_IDS, CHECKS
 from hds.drc.parts import FIELDS as PART_FIELDS
 from hds.drc.parts import RATING_KEYS
 
@@ -316,6 +316,24 @@ def test_rules_doc_lists_each_rule_with_its_requirements() -> None:
             assert cells[5] == "yes"
         else:
             assert cells[5] in ("no", "only the warning")
+
+
+def test_rules_doc_gives_how_to_fix_each_rule() -> None:
+    table = section(read(RULES_MD), "## How to fix a finding")
+    assert first_cells(table) == {r.id for r in RULES}
+    for r in RULES:
+        assert row(table, r.id)[1] == r.fix, f"{r.id}: the text is not the text of the rule"
+
+
+def test_rules_doc_lists_the_allowed_requirement_ids_and_the_rules_without_one() -> None:
+    part = section(read(RULES_MD), "## Requirement IDs of the rules")
+    listed = re.findall(r"^- `([^`]+)`$", part, re.MULTILINE)
+    assert listed == list(ASSESSMENT_IDS)
+    without = section(read(RULES_MD), "### Rules without a requirement ID")
+    assert first_cells(without) == {r.id for r in RULES if not r.requirements}
+    for r in RULES:
+        if not r.requirements:
+            assert row(without, r.id)[1] == r.basis, f"{r.id}: the reason is not the rule's"
 
 
 def test_rules_doc_lists_each_analysis() -> None:
