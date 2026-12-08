@@ -16,6 +16,7 @@ from typing import Any
 
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (
+    QComboBox,
     QDialog,
     QFileDialog,
     QFormLayout,
@@ -619,6 +620,13 @@ def _import_parts() -> Callable[[Path, Path], Any]:
     raise ImportError("The parts import is not installed.")
 
 
+def edit_targets() -> list[str]:
+    """Each FILE.KEY that the Config window can set, as `config --set` takes it."""
+    from hds.config import CONFIG_FILES, settable
+
+    return [f"{name}.{key}" for name in CONFIG_FILES for key in settable(name)]
+
+
 def import_summary(result: Any) -> str:
     """One short text for the result of a parts import."""
     counts = [
@@ -633,8 +641,31 @@ def import_summary(result: Any) -> str:
     return text
 
 
+def library_text(folder: Path | None) -> str:
+    """The parts library of `parts.json` (`_library`, typed by a person) and the last file that
+    `import-parts` read (`_imports`), in one short text."""
+    from hds.config import library_record
+
+    lib, imports = library_record(folder)
+    parts = [f"{k} {lib[k]}" for k in ("name", "version", "source", "date") if k in lib]
+    text = "Parts library: " + (", ".join(parts) if parts else "not stated (_library)") + "."
+    if imports:
+        last = imports[-1]
+        more = f" ({len(imports)} imports)" if len(imports) > 1 else ""
+        text += f" Last import: {last['file']}, SHA-256 {last['sha256'][:12]}…{more}."
+    return text
+
+
+def _value_text(value: object) -> str:
+    """A value as a person types it: a text as it is, anything else as JSON."""
+    if value is None:
+        return ""
+    return value if isinstance(value, str) else json.dumps(value, ensure_ascii=False)
+
+
 class ConfigDialog(Dialog):
-    """Choose the config folder, write the opt-in ECSS profile, import a parts list."""
+    """Choose the config folder, write the opt-in ECSS profile, import a parts list, set or unset
+    one key (the planner of `config --set`)."""
 
     folder_changed = Signal(object)  # Path | None
 
@@ -668,6 +699,26 @@ class ConfigDialog(Dialog):
         self.box.addLayout(
             _button_row(self.use_button, self.profile_button, self.parts_button, close)
         )
+        self.key = QComboBox()
+        self.key.addItems(edit_targets())
+        self.key.setAccessibleName("Key")
+        self.value = QLineEdit()
+        self.value.setPlaceholderText("Value, for example 0.5, true or a text")
+        self.value.setAccessibleName("Value")
+        form = QFormLayout()
+        form.addRow("Key", self.key)
+        form.addRow("Value", self.value)
+        self.box.addLayout(form)
+        self.set_button = QPushButton("Set")
+        self.set_button.setToolTip("Writes the value into the file, with the checks of the rules.")
+        self.unset_button = QPushButton("Unset")
+        self.set_button.clicked.connect(self.set_value)
+        self.unset_button.clicked.connect(self.unset_value)
+        self.key.currentTextChanged.connect(self.show_value)
+        self.box.addLayout(_button_row(self.set_button, self.unset_button))
+        self.library = note_label()
+        self.box.addWidget(self.library)
+        self.show_value()
 
     def _folder(self, create: bool) -> Path | None:
         folder = self.folder.folder()
@@ -686,7 +737,42 @@ class ConfigDialog(Dialog):
         if folder is not None:
             self.folder_changed.emit(folder)
             self.outcome.setText(f"The rules use the config folder {folder}.")
+            self.show_value()
         return folder
+
+    def show_value(self) -> None:
+        """The value of the chosen key in the folder, and the parts library."""
+        from hds.config import current_value
+
+        folder = self.folder.folder()
+        self.value.setText(_value_text(current_value(folder, self.key.currentText())))
+        self.library.setText(library_text(folder))
+
+    def set_value(self) -> list[Path]:
+        return self.edit(self.value.text())
+
+    def unset_value(self) -> list[Path]:
+        return self.edit(None)
+
+    def edit(self, text: str | None) -> list[Path]:
+        """Set (or with None remove) the chosen key: the same planner and checks as
+        `config --set`. A refused value changes no file."""
+        from hds.config import plan_edits
+
+        folder = self._folder(create=True)
+        if folder is None:
+            return []
+        try:
+            plan = plan_edits(folder, [(self.key.currentText(), text)])
+            written = plan.write()
+        except (OSError, ValueError) as exc:
+            self.outcome.setText(f"Not changed: {exc}")
+            return []
+        lines = [e.text()[:1].upper() + e.text()[1:] + "." for e in plan.edits]
+        self.outcome.setText(" ".join(lines + plan.notes()))
+        self.folder_changed.emit(folder)
+        self.show_value()
+        return written
 
     def write_profile(self) -> list[Path]:
         from hds import config
@@ -733,4 +819,5 @@ class ConfigDialog(Dialog):
             return None
         self.outcome.setText(import_summary(result))
         self.folder_changed.emit(folder)
+        self.show_value()
         return result

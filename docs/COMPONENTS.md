@@ -64,7 +64,7 @@ The column *Imports* lists the modules of hds and of WireViz that the module imp
 | `hds.gui.theme.qss` | 8 | The application style sheet, generated from the tokens. | The tokens | The style sheet | `hds.gui.theme.palette`, `hds.gui.theme.tokens` | — |
 | `hds.gui.theme.style` | 8 | The widget style: Fusion, with check boxes and radio buttons drawn from the palette. | The palette | The widget style | `hds.gui.theme.tokens` | — |
 | `hds.gui.theme.tokens` | 8 | Design tokens: the one source of every colour, type size, gap and radius of the Workbench. | — | Colours, type sizes, gaps and radii | — | — |
-| `hds.gui.wires_table` | 8 | The Wires tab: one row per wire, the columns of `hds.wires_io.COLUMNS`. | The document, pasted rows | The Wires tab; edits; copied rows | `hds.gui.commands`, `hds.gui.theme`, `hds.wires_io`, `hds.yaml_writer` | — |
+| `hds.gui.wires_table` | 8 | The Wires tab: one row per wire, the columns of `hds.wires_io.COLUMNS`. | The document, pasted rows | The Wires tab; edits; copied rows | `hds.config`, `hds.gui.commands`, `hds.gui.theme`, `hds.wires_io`, `hds.yaml_writer` | — |
 | `hds.meta` | 1 | The optional sidecar `<harness>.meta.yaml`: engineering data that WireViz does not hold. | `<harness>.meta.yaml` | `Meta`, and the sidecar as text | `hds.pin_rows` | R-CORE-04, R-RULE-02, R-FILE-01, R-FILE-04, R-ROWS-01, R-PLAN-04, R-DRC-07, R-DRC-09 |
 | `hds.ods` | 5 | The harness plan (`.ods`) and its independent verifier. | `HarnessView` | The harness plan and its check | `hds.ods.plan`, `hds.ods.verify` | — |
 | `hds.ods.odf` | 5 | A small writer of OpenDocument spreadsheets (`.ods`, ODF 1.3), standard library only. | Sheets of cells | An `.ods` file | `hds` | R-PLAN-06 |

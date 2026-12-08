@@ -8,13 +8,17 @@
   red and its tooltip tells the reason. Correct a cell and the rows are tried again; Delete
   removes rows that are not added.
 - The selection is the store selection (`wire:W1:1`), the same as on the canvas.
+- A paste applies the signal map of the config folder (`naming.json`, as `wires --import`); the
+  message lists each rename.
 
 Reading and applying the rows is `hds.wires_io`; this file has no parser of its own."""
 
 from __future__ import annotations
 
 import re
+from collections.abc import Callable
 from dataclasses import replace
+from pathlib import Path
 from typing import Any
 
 from PySide6.QtCore import (
@@ -29,6 +33,7 @@ from PySide6.QtGui import QBrush, QGuiApplication, QKeyEvent, QKeySequence
 from PySide6.QtWidgets import QAbstractItemView, QHeaderView, QTableView, QVBoxLayout, QWidget
 
 from hds import wires_io
+from hds.config import ConfigError, load_config, signal_map
 from hds.gui.commands import DocStore, split_id, wire_id
 from hds.gui.theme import current_theme
 from hds.wires_io import COLUMNS, WireRow, WiresError
@@ -221,9 +226,16 @@ class _View(QTableView):
 
 
 class WiresTable(QWidget):
-    def __init__(self, store: DocStore, parent: QWidget | None = None) -> None:
+    def __init__(
+        self,
+        store: DocStore,
+        parent: QWidget | None = None,
+        config_dir: Callable[[], Path | None] = lambda: None,
+    ) -> None:
         super().__init__(parent)
         self.store = store
+        self.config_dir = config_dir
+        self.renames: list[str] = []  # the renames of the signal map in the last paste
         self._syncing = False
         self.model = WiresModel(self)
         self.view = _View(self)
@@ -258,14 +270,23 @@ class WiresTable(QWidget):
         nothing changes, the rows wait in the table (bad rows red) and the result is False."""
         try:
             rows = wires_io.parse_wire_text(text)
-        except WiresError as exc:
+            names = signal_map(load_config(self.config_dir()))
+        except (WiresError, ConfigError) as exc:
             self.store.message.emit(f"Paste: {exc}")
             return False
         if not rows:
             self.store.message.emit("Paste: the text holds no wire.")
             return False
+        rows, self.renames = wires_io.rename_signals(rows, names)
         self._set_waiting(list(rows), {})
         return self.try_waiting()
+
+    def _renamed(self) -> str:
+        """The renames of the signal map, for the message ("" when there is none)."""
+        if not self.renames:
+            return ""
+        lines = [r.removeprefix("Row ").replace(": signal ", ": ") for r in self.renames]
+        return f" Renamed by the signal map (row: team -> project): {'; '.join(lines)}."
 
     def try_waiting(self) -> bool:
         """Apply the waiting rows (all or nothing)."""
@@ -281,7 +302,10 @@ class WiresTable(QWidget):
         if result is None:
             return False
         self._set_waiting([], {})
-        self.store.message.emit(f"{result.added} wires added, {result.updated} changed.")
+        self.store.message.emit(
+            f"{result.added} wires added, {result.updated} changed.{self._renamed()}"
+        )
+        self.renames = []
         return True
 
     def drop_waiting(self) -> bool:
@@ -397,7 +421,7 @@ class WiresTable(QWidget):
         bad = len(self.model.problems)
         self.store.message.emit(
             f"{bad} row{'s' if bad != 1 else ''} with a problem: no wire was added. "
-            "Correct the red rows or delete them."
+            f"Correct the red rows or delete them.{self._renamed()}"
         )
 
     # ---- view ---------------------------------------------------------------------------------
