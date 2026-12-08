@@ -104,7 +104,9 @@ def _check_parts(path: Path, data: dict[str, Any]) -> None:
     for pid, rec in parts.items():
         tool = rec.get("crimp_tool") if isinstance(rec, dict) else None
         if tool is not None and (not isinstance(tool, str) or not tool.strip()):
-            raise ConfigError(f"{path.name}: parts.{pid}.crimp_tool: give a text that is not empty.")
+            raise ConfigError(
+                f"{path.name}: parts.{pid}.crimp_tool: give a text that is not empty."
+            )
 
 
 def _check_plan(path: Path, data: dict[str, Any]) -> None:
@@ -115,9 +117,7 @@ def _check_plan(path: Path, data: dict[str, Any]) -> None:
         )
     fmt = data.get("label_format")
     if fmt is not None and fmt not in LABEL_FORMATS:
-        raise ConfigError(
-            f"{path.name}: label_format: give one of {', '.join(LABEL_FORMATS)}."
-        )
+        raise ConfigError(f"{path.name}: label_format: give one of {', '.join(LABEL_FORMATS)}.")
 
 
 def label_format(config: Config) -> str:

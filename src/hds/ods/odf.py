@@ -15,9 +15,10 @@ The caller fills a frozen model (`Workbook` of `Sheet`s of rows of `Cell`s, styl
 
 `content.xml` turns regular expressions and wildcards off (`CALCULATION_SETTINGS`), so that a
 search text and a formula compare text as typed. Each sheet prints on A4 at a fixed scale with
-its heading rows (`Sheet.repeat_rows`) repeated at the top of every printed page. Ported from the
-writer of HDS 5.3 (`core/outputs/ods.py`) without links, spans, cell formulas and page breaks,
-which the harness plan does not use."""
+its heading rows (`Sheet.repeat_rows`) repeated at the top of every printed page, and a page
+starts before each row of `Sheet.breaks` (a row style with `fo:break-before="page"`). Ported from
+the writer of HDS 5.3 (`core/outputs/ods.py`) without links, spans and cell formulas, which the
+harness plan does not use."""
 
 from __future__ import annotations
 
@@ -40,6 +41,11 @@ PAPERS = {"A4": (210, 297), "A3": (297, 420)}  # mm, portrait
 SCALES = (10, 400)  # the fixed scales a reader takes, in percent
 MARGIN_MM = 10
 ALIGNS = ("", "start", "center", "end")
+# The row style of a row before which a page starts (ODF 1.3, fo:break-before); the row keeps the
+# height a reader gives a row without a style.
+BREAK_ROW = (
+    '<style:table-row-properties fo:break-before="page" style:use-optimal-row-height="true"/>'
+)
 
 _NS = {
     "office": 'xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0"',
@@ -103,7 +109,9 @@ class Page:
 class Sheet:
     """One sheet: `rows[0]` is row 1 and each row starts at column A; None is an empty cell.
     `widths` are column widths in mm from column A. `repeat_rows` (first, last), 0-based, are
-    printed at the top of every page. `print_range` is "A1:N40" or empty for the whole sheet."""
+    printed at the top of every page. `print_range` is "A1:N40" or empty for the whole sheet.
+    `breaks`, 0-based and rising, are the rows before which a printed page starts; a break is
+    never inside the heading rows."""
 
     name: str
     rows: tuple[tuple[Cell | None, ...], ...] = ()
@@ -112,6 +120,7 @@ class Sheet:
     print_range: str = ""
     conditions: tuple[Condition, ...] = ()
     repeat_rows: tuple[int, int] | None = None
+    breaks: tuple[int, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -224,6 +233,10 @@ class _Styles:
         self.columns: dict[float, str] = {}
         self.pages: dict[Page, int] = {}
         self.conditions: dict[Style, str] = {}
+        self.rows: dict[str, str] = {}
+
+    def row(self, props: str) -> str:
+        return self.rows.setdefault(props, f"ro{len(self.rows) + 1}")
 
     def page(self, p: Page) -> int:
         return self.pages.setdefault(p, len(self.pages) + 1)
@@ -337,6 +350,12 @@ def _table_xml(sh: Sheet, styles: _Styles) -> str:
     head = sh.repeat_rows
     if head is not None and not (0 <= head[0] <= head[1] < n):
         raise ValueError(f"{name}: the heading rows {head!r} are not rows of the sheet")
+    if list(sh.breaks) != sorted(set(sh.breaks)) or any(
+        isinstance(b, bool) or not isinstance(b, int) or not 1 <= b < n for b in sh.breaks
+    ):
+        raise ValueError(f"{name}: the page breaks {sh.breaks!r} are not rising rows of the sheet")
+    if head is not None and any(head[0] < b <= head[1] for b in sh.breaks):
+        raise ValueError(f"{name}: a page break {sh.breaks!r} is inside the heading rows")
     out = [f'<table:table table:name="{attr(sh.name)}" table:style-name="ta{styles.page(sh.page)}"']
     if sh.print_range:
         first, _, last = sh.print_range.partition(":")
@@ -363,7 +382,9 @@ def _table_xml(sh: Sheet, styles: _Styles) -> str:
             _check_style(cell.style)
             style = styles.cell(cell.style, maps.get((r, c), ()))
             items.append(_cell_xml(cell, style, f"{name}, cell {column(c)}{r + 1}"))
-        rows.append(f"<table:table-row>{''.join(items) or '<table:table-cell/>'}</table:table-row>")
+        cells = "".join(items) or "<table:table-cell/>"
+        style = f' table:style-name="{styles.row(BREAK_ROW)}"' if r in sh.breaks else ""
+        rows.append(f"<table:table-row{style}>{cells}</table:table-row>")
     if head is None:
         out.extend(rows)
     else:
@@ -391,6 +412,10 @@ def _content(book: Workbook, styles: _Styles) -> str:
         f'<style:style style:name="co{i}" style:family="table-column">'
         f'<style:table-column-properties style:column-width="{number(w)}mm"/></style:style>'
         for i, w in enumerate(styles.columns, 1)
+    ]
+    auto += [
+        f'<style:style style:name="{name}" style:family="table-row">{props}</style:style>'
+        for props, name in styles.rows.items()
     ]
     auto += [
         f'<style:style style:name="ta{n}" style:family="table" style:master-page-name="mp{n}">'

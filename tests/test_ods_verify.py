@@ -133,7 +133,8 @@ def test_an_extra_cell_is_found(plan: Path, bench: HarnessView) -> None:
 
 def test_renamed_or_reordered_sheets_are_found(plan: Path, bench: HarnessView) -> None:
     rewrite(plan, "content.xml", sub(r'table:name="BOM"', 'table:name="Parts"'))
-    assert any("not Production, BOM, Pinout, Test" in p for p in verify_plan(plan, bench))
+    want = "not Start here, Production, Cut list, BOM, Pinout, Labels, Test, Review, Provenance"
+    assert any(want in p for p in verify_plan(plan, bench))
 
 
 def test_a_plan_of_another_harness_is_found(plan: Path, bench: HarnessView) -> None:
@@ -167,7 +168,7 @@ def test_the_messages_are_capped(plan: Path) -> None:
             "repeats no rows on every printed page",
         ),
         (
-            sub(r"Production\.A1:Production\.N\d+", "Production.A1:Production.C3"),
+            sub(r"Production\.A1:Production\.P\d+", "Production.A1:Production.C3"),
             "prints the range",
         ),
     ],

@@ -4,34 +4,58 @@
 
     write_plan(load_harness("bench.yml"), Path("bench_plan.ods"))
 
-Five sheets, each printed on A4 landscape at a fixed scale (the largest whole percent, at most
-100, at which the columns fit one page wide) with rows 1 to 3 (the title, the search boxes and the
-column headings) repeated at the top of every page:
+Nine sheets, each printed on A4 landscape at a fixed scale (the largest whole percent, at most
+100, at which the columns fit one page wide) with the heading rows (the title, the length note on
+the sheets that show lengths, the search boxes and the column headings) repeated at the top of
+every page:
 
+- *Start here*: the open items: the ends that are not decided (a wire end on no connector), the
+  count of the cells that read `to fill in` on each sheet, and the counts of the rule report
+  (open errors, open warnings, waived warnings, waivers without effect, not checked).
 - *Production*: one block per connector (natural ID order, the splices last) with a heading row,
   then one row per wire end at each pin, so both ends of every wire are listed: where it goes, its
   part, colour, gauge, length (as WireViz holds it) and where the length is measured to at each
-  end (`ConnectorMeta.length_to`), the label and the shield end at each end. A run of pins with no
-  wire and no signal is one row "3 to 9 (spare)"; a pin with a signal and no wire is "(no wire)".
-- *BOM*: the WireViz bill of materials (`wireviz.wv_bom`), its own columns and rows.
+  end (`ConnectorMeta.length_to`), the label, the shield end at each end, the strip length at
+  this end (`WireMeta.strip_a_mm` / `strip_b_mm`) and an empty column *Done* to tick by hand. A
+  run of pins with no wire and no signal is one row "3 to 9 (spare)"; a pin with a signal and no
+  wire is "(no wire)". A page starts before a block that does not fit on what is left of a page.
+- *Cut list*: one row per wire: cable, colour, gauge, length, the point each end is measured to,
+  the strip length at each end, both ends and the label.
+- *BOM*: the WireViz bill of materials (`wireviz.wv_bom`), its own columns and rows; under it, a
+  line per contact part of the sidecar (`PinMeta.contact_part`, counted) and a line for the open
+  ends. The WireViz rows are not changed.
 - *Pinout*: one block per connector that is not a splice, one row per pin with the sidecar pin
-  data (direction, level, current, role, termination, contact part, function). When a connector
-  of the harness has rows (sidecar `connectors.<c>.rows`), the last column *Pin row* gives the
-  row of each pin on the face of its connector (counted from 1); it is empty for a pin in no row
-  and for a connector without rows. Without rows the column is not there.
+  data (direction, level, current, role, termination, contact part, the crimp tool of the contact
+  part in `config/parts.json`, function). When a connector of the harness has rows (sidecar
+  `connectors.<c>.rows`), the last column *Pin row* gives the row of each pin on the face of its
+  connector (counted from 1); it is empty for a pin in no row and for a connector without rows.
+  Without rows the column is not there. The page breaks are those of *Production*.
+- *Labels*: the label of each connector that is not a splice, and the label at each end of each
+  wire (an open end is named so). The connector label follows the label format of
+  `config/plan.json` (`hds.config.label_format`): the sidecar `label`, or
+  HARNESS:DEVICE:DEVICE CONNECTOR (`W001:MTQ1:J01`). The heading of a connector block shows it.
 - *Test*: one continuity test per wire, with its two ends; Result and Checked by stay empty for
   the person who tests.
+- *Review*: the rule report (`hds.drc.run_drc`): the open findings, the waived findings with the
+  reason, the waivers without effect and what was not checked; then each cell that reads
+  `to fill in`, by sheet and cell; then the sources: the ICD of each connector and the link of
+  each part the harness uses. It has no release entry and no ticks.
 - *Provenance*: the Harness Design Studio and WireViz versions that made the plan, and the name
   and SHA-256 of each input file (`hds.provenance.stamp`): the `.yml`, the `.meta.yaml` and the
   config files. Names are relative to the harness folder; the sheet holds no date.
 
 A value that neither the `.yml`, the `.meta.yaml` nor the config holds reads exactly `to fill in`:
 nothing is invented. WireViz stores 0 for a cable without a length, so a length of 0 reads
-`to fill in` too.
+`to fill in` too. `parts.json` is read only when a person has reviewed it (not a placeholder).
 
-The search boxes (row 2 above some columns): a text typed there marks the cells of the column below
-that contain it, through a conditional format `AND(box<>"";ISNUMBER(SEARCH(box;cell)))`; the
-document turns regular expressions and wildcards off, so the text is read as typed.
+The search boxes (the row above the column headings): a text typed there marks the cells of the
+column below that contain it, through a conditional format
+`AND(box<>"";ISNUMBER(SEARCH(box;cell)))`; the document turns regular expressions and wildcards
+off, so the text is read as typed.
+
+The page breaks are an estimate, not a measurement: each row is one line of `ROW_MM` (the title
+in proportion to its font size), a column heading as many lines as its text takes in the width
+of its column; a page holds `PAGE_HEIGHT_MM` at the print scale, less the heading rows.
 
 The independent check of a written plan is `hds.ods.verify`; it imports nothing from here."""
 
@@ -40,10 +64,14 @@ from __future__ import annotations
 import math
 import os
 from collections.abc import Sequence
+from fractions import Fraction
 from itertools import groupby
 from pathlib import Path
+from typing import Any
 
 from hds.adapter import ConnectorView, HarnessView, WireView
+from hds.config import LABEL_FORMATS, label_format
+from hds.drc import DrcReport, run_drc
 from hds.ods.odf import (
     Cell,
     Condition,
@@ -58,9 +86,11 @@ from hds.provenance import ROLES, TOOL_NAME, stamp
 from wireviz.wv_bom import bom_list
 
 TO_FILL = "to fill in"
-PRODUCTION, BOM, PINOUT, TEST = "Production", "BOM", "Pinout", "Test"
-PROVENANCE = "Provenance"
-SHEETS = (PRODUCTION, BOM, PINOUT, TEST, PROVENANCE)
+START, PRODUCTION, CUT_LIST, BOM, PINOUT = "Start here", "Production", "Cut list", "BOM", "Pinout"
+LABELS, TEST, REVIEW, PROVENANCE = "Labels", "Test", "Review", "Provenance"
+SHEETS = (START, PRODUCTION, CUT_LIST, BOM, PINOUT, LABELS, TEST, REVIEW, PROVENANCE)
+# The sheets whose `to fill in` cells are counted on Start here and listed on Review.
+OPEN_VALUE_SHEETS = (PRODUCTION, CUT_LIST, BOM, PINOUT, LABELS, TEST)
 DOT = " · "
 SPARE = "(spare)"
 NO_WIRE = "(no wire)"
@@ -70,27 +100,54 @@ SPLICE = "splice"
 CONTINUITY = "continuity"
 NO_TEST = "no continuity test (open end)"
 SEARCH_LABEL = "Search:"
-HEADING_ROWS = (0, 2)  # title, search boxes, column headings: repeated on every printed page
-FIRST_ROW = 3
 PAGE_WIDTH_MM = 276  # A4 landscape less the margins of 10 mm, less 1 mm kept free
+PAGE_HEIGHT_MM = 175  # A4 landscape less the margins and the page header
+ROW_MM = Fraction("4.52")  # one line of 10 pt
+CHAR_MM = Fraction("1.9")  # one character of 10 pt
+PAD_MM = Fraction(2)  # the inner space of a cell
+LENGTH = "Length (end to end)"
+LENGTH_NOTE = (
+    "Length: the cable length of WireViz, between the points of Length to "
+    "(rear: the rear of the connector; face: its mating face)."
+)
 
-PRODUCTION_HEAD = (
-    "Pin", "Signal", "Wire", "Goes to", "Wire part", "Colour", "Gauge", "Length", "Unit",
-    "Length to (here)", "Length to (far end)", "Label", "Shield end (here)",
-    "Shield end (far end)",
+START_HEAD = ("Open item", "Count", "Where")
+START_WIDTHS = (60, 20, 190)
+ENDS_NOT_DECIDED = "Ends not decided"
+VALUES_TO_FILL = "Values to fill in"
+RULE_COUNTS = (
+    "Open errors", "Open warnings", "Waived warnings", "Waivers without effect", "Not checked",
 )  # fmt: skip
-PRODUCTION_WIDTHS = (14, 24, 14, 22, 22, 14, 16, 14, 10, 20, 20, 20, 30, 30)
+SEE_REVIEW = "see the sheet Review"
+PRODUCTION_HEAD = (
+    "Pin", "Signal", "Wire", "Goes to", "Wire part", "Colour", "Gauge", LENGTH, "Unit",
+    "Length to (here)", "Length to (far end)", "Label", "Shield end (here)",
+    "Shield end (far end)", "Strip (here) [mm]", "Done",
+)  # fmt: skip
+PRODUCTION_WIDTHS = (14, 24, 14, 22, 22, 14, 16, 18, 10, 20, 20, 20, 30, 30, 18, 12)
 PRODUCTION_SEARCH = (1, 2, 3, 11)  # Signal, Wire, Goes to, Label
+CUT_HEAD = (
+    "Wire", "Cable", "Colour", "Gauge", LENGTH, "Unit", "Length to (A)", "Length to (B)",
+    "Strip A [mm]", "Strip B [mm]", "From (A)", "To (B)", "Label",
+)  # fmt: skip
+CUT_WIDTHS = (16, 14, 14, 16, 18, 10, 20, 20, 16, 16, 22, 22, 24)
+CUT_SEARCH = (1, 10, 11, 12)  # Cable, From (A), To (B), Label (A holds the word Search:)
 PINOUT_HEAD = (
     "Pin", "Signal", "Direction", "Level", "Current [A]", "Role", "Termination", "Contact part",
-    "Function", "Wires",
+    "Crimp tool", "Function", "Wires",
 )  # fmt: skip
-PINOUT_WIDTHS = (14, 30, 20, 18, 20, 20, 22, 26, 50, 40)
-PINOUT_SEARCH = (1, 8, 9)  # Signal, Function, Wires
+PINOUT_WIDTHS = (14, 30, 20, 18, 20, 20, 22, 26, 26, 50, 40)
+PINOUT_SEARCH = (1, 9, 10)  # Signal, Function, Wires
 PIN_ROW, PIN_ROW_WIDTH = "Pin row", 14  # the last Pinout column, only when a connector has rows
+LABELS_HEAD = ("Item", "Kind", "End", "At", "Label")
+LABELS_WIDTHS = (24, 22, 12, 30, 80)
+LABELS_SEARCH = (3, 4)  # At, Label
 TEST_HEAD = ("Test", "Wire", "From", "To", "Signal", "Expected", "Result", "Checked by")
 TEST_WIDTHS = (12, 18, 30, 30, 34, 50, 40, 40)
 TEST_SEARCH = (1, 4)  # Wire, Signal
+REVIEW_HEAD = ("Kind", "Item", "Rule", "Requirement", "Text")
+REVIEW_WIDTHS = (30, 36, 40, 50, 170)
+REVIEW_SEARCH = (1, 2, 4)  # Item, Rule, Text
 PROVENANCE_HEAD = ("Item", "Value", "SHA-256")
 PROVENANCE_WIDTHS = (34, 80, 150)
 PROVENANCE_SEARCH = (1,)  # Value
@@ -99,9 +156,14 @@ BOM_WIDTHS = {"Id": 10, "Description": 90, "Qty": 14, "Unit": 14, "Designators":
 BOM_WIDTH = 30  # every other column of the WireViz BOM
 BOM_SEARCH = ("Description", "Designators")
 BOM_OPTIONAL_FROM = 5  # the columns after Designators are WireViz's optional part columns
+CONTACTS_BAND = "Contact parts of the sidecar (contact_part); not in the WireViz BOM"
+OPEN_ENDS_BAND = "Open ends (a wire end on no connector); not in the WireViz BOM"
+CONTACT = "Contact part "
+OPEN_ENDS = "Open end"
 
 _BLUE, _GREY, _AMBER, _YELLOW, _GREEN = "#9bc2e6", "#eeeeee", "#ffe699", "#ffff99", "#a9d18e"
 TITLE = Style(bold=True, size_pt=14)
+NOTE = Style(italic=True)
 HEAD = Style(bold=True, background=_BLUE, border=True, wrap=True)
 BAND = Style(bold=True, background=_GREY)
 CELL = Style(border=True)
@@ -110,6 +172,8 @@ BOX = Style(background=_YELLOW, border=True)
 FOUND = Style(background=_GREEN)
 
 Value = str | int | float
+Body = list[tuple[Cell | None, ...]]
+Part = dict[str, Any]
 
 
 # ---- small helpers ------------------------------------------------------------------------------
@@ -140,8 +204,16 @@ def _cell(v: Value) -> Cell:
     return Cell(v, FILL if v == TO_FILL else CELL)
 
 
+def _cells(values: Sequence[Value]) -> tuple[Cell, ...]:
+    return tuple(_cell(v) for v in values)
+
+
 def _wire_key(w: WireView) -> tuple[object, ...]:
     return (natural(w.cable), w.wire == "s", natural(w.wire))
+
+
+def _not_splices(view: HarnessView) -> list[ConnectorView]:
+    return sorted((c for c in view.connectors() if not c.is_splice), key=lambda c: natural(c.id))
 
 
 def print_scale(widths: Sequence[float]) -> int:
@@ -152,10 +224,98 @@ def print_scale(widths: Sequence[float]) -> int:
     return min(100, max(10, math.floor(PAGE_WIDTH_MM * 100 / total)))
 
 
-def search_formula(c: int) -> str:
-    """True for a cell of column `c` that holds the text of the search box above it (row 2)."""
-    box, first = f"[.${column(c)}$2]", f"[.{column(c)}{FIRST_ROW + 1}]"
+def search_formula(c: int, box_row: int = 2, first_row: int = 4) -> str:
+    """True for a cell of column `c` that holds the text of the search box above it; `box_row`
+    and `first_row` (the first row below the column headings) count from 1."""
+    box, first = f"[.${column(c)}${box_row}]", f"[.{column(c)}{first_row}]"
     return f'AND({box}<>"";ISNUMBER(SEARCH({box};{first})))'
+
+
+def _parts(view: HarnessView) -> dict[str, Part]:
+    """The parts of `config/parts.json` when a person has reviewed it, else none."""
+    f = view.config.file("parts")
+    raw = f.values().get("parts") if f.usable else None
+    if not isinstance(raw, dict):
+        return {}
+    return {str(k): v for k, v in raw.items() if isinstance(v, dict)}
+
+
+def _end_text(cid: str | None, pin: str | None) -> str:
+    return OPEN_END if cid is None else f"{cid}.{pin}"
+
+
+def open_ends(view: HarnessView) -> list[str]:
+    """Each wire end on no connector, as "W1:s end B", in wire order."""
+    out = []
+    for w in sorted(view.wires(), key=_wire_key):
+        if w.from_connector is None:
+            out.append(f"{w.id} end A")
+        if w.to_connector is None:
+            out.append(f"{w.id} end B")
+    return out
+
+
+# ---- the print set-up ---------------------------------------------------------------------------
+
+
+def row_heights(rows: Sequence[Sequence[Cell | None]], widths: Sequence[float]) -> list[Fraction]:
+    """The height of each row in mm at 100 %, an estimate: a line per paragraph of a text, a
+    wrapped text as many lines as it takes in the width of its column, each line `ROW_MM` for
+    10 pt and in proportion for a larger font."""
+    width = [Fraction(str(w)) for w in widths]
+    out = []
+    for row in rows:
+        height = ROW_MM
+        for c, cell in enumerate(row):
+            if cell is None or cell.value == "":
+                continue
+            parts = cell.value.split("\n") if isinstance(cell.value, str) else [""]
+            if cell.style.wrap and isinstance(cell.value, str) and c < len(width):
+                room = max(width[c] - PAD_MM, Fraction(1))
+                lines = sum(max(1, math.ceil(len(p) * CHAR_MM / room)) for p in parts)
+            else:
+                lines = len(parts)
+            size = max(Fraction(str(cell.style.size_pt or 10)) / 10, Fraction(1))
+            height = max(height, ROW_MM * lines * size)
+        out.append(height)
+    return out
+
+
+def page_breaks(
+    heights: Sequence[Fraction],
+    heading: tuple[int, int],
+    blocks: Sequence[tuple[int, int]],
+    scale: int,
+) -> tuple[int, ...]:
+    """The rows before which a page starts: the first row of a block (`blocks`: first and last
+    row) that does not fit on what is left of the page, unless the page holds nothing yet. A page
+    holds `PAGE_HEIGHT_MM` at `scale` percent, less the heading rows printed at its top; a block
+    longer than a page is split where it falls."""
+    room = Fraction(PAGE_HEIGHT_MM * 100, scale) - sum(heights[heading[0] : heading[1] + 1])
+    sizes = {first: sum(heights[first : last + 1], Fraction(0)) for first, last in blocks}
+    out: list[int] = []
+    used = Fraction(0)
+    for r in range(heading[1] + 1, len(heights)):
+        if r in sizes and used and used + sizes[r] > room:
+            out.append(r)
+            used = Fraction(0)
+        if used and used + heights[r] > room:
+            used = Fraction(0)
+        used += heights[r]
+    return tuple(out)
+
+
+def _band(cell: Cell | None) -> Cell | None:
+    """The cell itself when it is in the band style, else None."""
+    return cell if cell is not None and cell.style == BAND else None
+
+
+def _blocks(rows: Sequence[Sequence[Cell | None]], first: int) -> list[tuple[int, int]]:
+    """The blocks of a sheet: each from a heading row (one cell in the band style) to the row
+    before the next one."""
+    starts = [r for r in range(first, len(rows)) if len(rows[r]) == 1 and _band(rows[r][0])]
+    ends = [s - 1 for s in starts[1:]] + [len(rows) - 1]
+    return list(zip(starts, ends, strict=True))
 
 
 def _sheet(
@@ -164,35 +324,73 @@ def _sheet(
     head: Sequence[str],
     widths: Sequence[float],
     search: Sequence[int],
-    body: list[tuple[Cell | None, ...]],
+    body: Body,
+    note: str = "",
+    breaks: bool = False,
 ) -> Sheet:
-    """A sheet with the three heading rows, the body, the search boxes and the print set-up."""
+    """A sheet with the heading rows (the title, the note when given, the search boxes, the
+    column headings), the body and the print set-up; with `breaks`, a page break before a block
+    that does not fit on what is left of a page."""
     title = f"{view.name}{DOT}{name}"
-    search_row: list[Cell | None] = [Cell(SEARCH_LABEL, Style(bold=True))]
+    top: list[tuple[Cell | None, ...]] = [(Cell(title, TITLE),)]
+    if note:
+        top.append((Cell(note, NOTE),))
+    search_row: list[Cell | None] = [Cell(SEARCH_LABEL, Style(bold=True)) if search else None]
     search_row += [None] * (len(head) - 1)
     for c in search:
         search_row[c] = Cell("", BOX)
-    rows = [(Cell(title, TITLE),), tuple(search_row), tuple(Cell(h, HEAD) for h in head), *body]
-    last = max(len(rows), FIRST_ROW + 1)
+    top += [tuple(search_row), tuple(Cell(h, HEAD) for h in head)]
+    rows = [*top, *body]
+    box_row, first = len(top) - 2, len(top)  # 0-based: the search boxes, the first body row
+    last = max(len(rows), first + 1)
     conditions = tuple(
-        Condition(f"{column(c)}{FIRST_ROW + 1}:{column(c)}{last}", search_formula(c), FOUND)
+        Condition(
+            f"{column(c)}{first + 1}:{column(c)}{last}",
+            search_formula(c, box_row + 1, first + 1),
+            FOUND,
+        )
         for c in search
     )
+    scale = print_scale(widths)
+    heading = (0, first - 1)
+    cuts: tuple[int, ...] = ()
+    if breaks:
+        cuts = page_breaks(row_heights(rows, widths), heading, _blocks(rows, first), scale)
     return Sheet(
         name=name,
         rows=tuple(rows),
         widths=tuple(widths),
-        page=Page("A4", True, print_scale(widths), title),
+        page=Page("A4", True, scale, title),
         print_range=f"A1:{column(len(head) - 1)}{last}",
         conditions=conditions,
-        repeat_rows=HEADING_ROWS,
+        repeat_rows=heading,
+        breaks=cuts,
     )
 
 
-# ---- Production -----------------------------------------------------------------------------
+# ---- labels -------------------------------------------------------------------------------------
 
 
-def connector_heading(c: ConnectorView, full: bool = False) -> str:
+def connector_label(view: HarnessView, c: ConnectorView) -> str | None:
+    """The label of a connector in the label format of the config: the sidecar `label` (None
+    when there is none); or HARNESS:DEVICE:DEVICE CONNECTOR, `to fill in` for the one of the two
+    that is missing, and HARNESS:ID for a connector that plugs into nothing."""
+    m = c.meta
+    if label_format(view.config) == LABEL_FORMATS[0]:
+        return m.label or None
+    if not m.mates_device and not m.mates_connector:
+        return f"{view.name}:{c.id}"
+    return f"{view.name}:{m.mates_device or TO_FILL}:{m.mates_connector or TO_FILL}"
+
+
+def _wire_label(w: WireView) -> Value:
+    return _or_fill(w.meta.label or w.label)
+
+
+# ---- Production ---------------------------------------------------------------------------------
+
+
+def connector_heading(view: HarnessView, c: ConnectorView, full: bool = False) -> str:
     """The heading of a connector block; `full` adds the data of the Pinout sheet."""
     m = c.meta
     kind = SPLICE if c.is_splice else "connector"
@@ -201,6 +399,9 @@ def connector_heading(c: ConnectorView, full: bool = False) -> str:
     if not c.is_splice:
         parts.append(f"mates: {m.mates_device or TO_FILL} / {m.mates_connector or TO_FILL}")
         parts.append(f"length to: {m.length_to or TO_FILL}")
+        label = connector_label(view, c)
+        if label:
+            parts.append(f"label: {label}")
     if full:
         depth = TO_FILL if m.depth_mm is None else _figure(m.depth_mm)
         cycles = TO_FILL if m.max_mating_cycles is None else str(m.max_mating_cycles)
@@ -243,16 +444,27 @@ def _goes_to(view: HarnessView, cid: str | None, pin: str | None) -> str:
     return f"{cid}.{pin} ({SPLICE})" if far is not None and far.is_splice else f"{cid}.{pin}"
 
 
+def _gauge(w: WireView) -> Value:
+    gauge = None
+    if w.gauge and not w.is_shield:
+        gauge = f"{w.gauge} {w.gauge_unit}" if w.gauge_unit else w.gauge
+    return _or_fill(gauge)
+
+
+def _length(w: WireView) -> tuple[Value, Value]:
+    """The length and its unit; `to fill in` for both when WireViz holds no length (0)."""
+    if w.length > 0:
+        return round(w.length, 9), _or_fill(w.length_unit)
+    return TO_FILL, TO_FILL
+
+
 def _wire_row(
     view: HarnessView, here: ConnectorView, pin: str, w: WireView, end: str
 ) -> tuple[Cell, ...]:
     far_cid, far_pin = (w.to_connector, w.to_pin) if end == "a" else (w.from_connector, w.from_pin)
     far = view.connector(far_cid) if far_cid is not None else None
     signal = view.signal_of(here.id, pin) or view.signal_of(far_cid, far_pin)
-    given = w.length > 0
-    gauge = None
-    if w.gauge and not w.is_shield:
-        gauge = f"{w.gauge} {w.gauge_unit}" if w.gauge_unit else w.gauge
+    strip = w.meta.strip_a_mm if end == "a" else w.meta.strip_b_mm
     values: tuple[Value, ...] = (
         pin,
         _or_fill(signal),
@@ -260,23 +472,23 @@ def _wire_row(
         _goes_to(view, far_cid, far_pin),
         _or_fill(w.meta.part_id),
         _or_fill(w.colour),
-        _or_fill(gauge),
-        round(w.length, 9) if given else TO_FILL,
-        _or_fill(w.length_unit) if given else TO_FILL,
+        _gauge(w),
+        *_length(w),
         _length_to(here),
         _length_to(far),
-        _or_fill(w.meta.label or w.label),
+        _wire_label(w),
         _shield_end(view, w, end),
         _shield_end(view, w, "b" if end == "a" else "a"),
+        _or_fill(strip),
     )
-    return tuple(_cell(v) for v in values)
+    return (*_cells(values), Cell("", CELL))  # Done: an empty box to tick by hand
 
 
 def _plain_row(pin: str, signal: str, what: str) -> tuple[Cell, ...]:
     return (Cell(pin, CELL), Cell(signal, CELL), Cell(what, CELL))
 
 
-def _close_run(body: list[tuple[Cell | None, ...]], spare: list[str]) -> None:
+def _close_run(body: Body, spare: list[str]) -> None:
     """A run of spare pins as one row "3 to 9"; `to` and not a dash: a pin name may hold one."""
     if spare:
         text = spare[0] if len(spare) == 1 else f"{spare[0]} to {spare[-1]}"
@@ -284,11 +496,11 @@ def _close_run(body: list[tuple[Cell | None, ...]], spare: list[str]) -> None:
         spare.clear()
 
 
-def production_body(view: HarnessView) -> list[tuple[Cell | None, ...]]:
+def production_body(view: HarnessView) -> Body:
     wires = view.wires()
-    body: list[tuple[Cell | None, ...]] = []
+    body: Body = []
     for c in sorted(view.connectors(), key=lambda x: (x.is_splice, natural(x.id))):
-        body.append((Cell(connector_heading(c), BAND),))
+        body.append((Cell(connector_heading(view, c), BAND),))
         spare: list[str] = []
         for p in c.pins:
             ends = [(w, "a") for w in wires if (w.from_connector, w.from_pin) == (c.id, p)]
@@ -307,7 +519,33 @@ def production_body(view: HarnessView) -> list[tuple[Cell | None, ...]]:
     return body
 
 
-# ---- BOM, Pinout, Test --------------------------------------------------------------------------
+# ---- Cut list -----------------------------------------------------------------------------------
+
+
+def cut_list_body(view: HarnessView) -> Body:
+    body: Body = []
+    for w in sorted(view.wires(), key=_wire_key):
+        a = view.connector(w.from_connector) if w.from_connector is not None else None
+        b = view.connector(w.to_connector) if w.to_connector is not None else None
+        values: tuple[Value, ...] = (
+            w.id,
+            w.cable,
+            _or_fill(w.colour),
+            _gauge(w),
+            *_length(w),
+            _length_to(a),
+            _length_to(b),
+            _or_fill(w.meta.strip_a_mm),
+            _or_fill(w.meta.strip_b_mm),
+            _end_text(w.from_connector, w.from_pin),
+            _end_text(w.to_connector, w.to_pin),
+            _wire_label(w),
+        )
+        body.append(_cells(values))
+    return body
+
+
+# ---- BOM ----------------------------------------------------------------------------------------
 
 
 def bom_table(view: HarnessView) -> tuple[list[str], list[tuple[Value, ...]]]:
@@ -332,18 +570,69 @@ def bom_table(view: HarnessView) -> tuple[list[str], list[tuple[Value, ...]]]:
     return head, rows
 
 
+def contact_parts(view: HarnessView) -> list[tuple[str, list[str]]]:
+    """Each contact part of the sidecar (in natural order) with the pins that name it."""
+    used: dict[str, list[str]] = {}
+    for c in sorted(view.connectors(), key=lambda x: natural(x.id)):
+        for p in c.pins:
+            part = c.pin(p).contact_part
+            if part:
+                used.setdefault(part, []).append(f"{c.id}.{p}")
+    return sorted(used.items(), key=lambda kv: natural(kv[0]))
+
+
+def bom_extra(view: HarnessView, head: Sequence[str]) -> Body:
+    """The lines under the WireViz BOM: one per contact part, counted, and one for the open
+    ends, each in the columns Description, Qty and Designators."""
+    body: Body = []
+
+    def line(description: str, where: list[str]) -> tuple[Cell | None, ...]:
+        row: list[Cell | None] = [None] * len(head)
+        values: tuple[tuple[str, Value], ...] = (
+            ("Description", description),
+            ("Qty", len(where)),
+            ("Designators", ", ".join(where)),
+        )
+        for name, v in values:
+            if name in head:
+                row[head.index(name)] = Cell(v, CELL)
+        return tuple(row)
+
+    contacts = contact_parts(view)
+    if contacts:
+        body.append((Cell(CONTACTS_BAND, BAND),))
+        body += [line(CONTACT + part, pins) for part, pins in contacts]
+    ends = open_ends(view)
+    if ends:
+        body.append((Cell(OPEN_ENDS_BAND, BAND),))
+        body.append(line(OPEN_ENDS, ends))
+    return body
+
+
+# ---- Pinout, Labels, Test -----------------------------------------------------------------------
+
+
 def has_rows(view: HarnessView) -> bool:
     """True when a connector (not a splice) has rows in the sidecar: the Pinout sheet then has
     the column Pin row."""
     return any(c.meta.rows is not None for c in view.connectors() if not c.is_splice)
 
 
-def pinout_body(view: HarnessView) -> list[tuple[Cell | None, ...]]:
+def crimp_tool(parts: dict[str, Part], termination: str | None, contact: str | None) -> Value:
+    """The crimp tool of the contact part of a pin (`parts.json`); empty for a soldered pin."""
+    if termination == "solder":
+        return ""
+    tool = parts.get(contact or "", {}).get("crimp_tool")
+    return _or_fill(tool if isinstance(tool, str) else None)
+
+
+def pinout_body(view: HarnessView) -> Body:
     wires = view.wires()
     rows = has_rows(view)
-    body: list[tuple[Cell | None, ...]] = []
-    for c in sorted((x for x in view.connectors() if not x.is_splice), key=lambda x: natural(x.id)):
-        body.append((Cell(connector_heading(c, full=True), BAND),))
+    parts = _parts(view)
+    body: Body = []
+    for c in _not_splices(view):
+        body.append((Cell(connector_heading(view, c, full=True), BAND),))
         for p in c.pins:
             m = c.pin(p)
             at = (c.id, p)
@@ -364,22 +653,31 @@ def pinout_body(view: HarnessView) -> list[tuple[Cell | None, ...]]:
                 _or_fill(m.role),
                 _or_fill(m.termination),
                 _or_fill(m.contact_part),
+                crimp_tool(parts, m.termination, m.contact_part),
                 _or_fill(m.function),
                 ", ".join(w.id for w in here) or NO_WIRE,
             )
             if rows:
                 row = c.meta.rows.row_of(p) if c.meta.rows is not None else None
                 values += ("" if row is None else row,)
-            body.append(tuple(_cell(v) for v in values))
+            body.append(_cells(values))
     return body
 
 
-def _end_text(cid: str | None, pin: str | None) -> str:
-    return OPEN_END if cid is None else f"{cid}.{pin}"
+def labels_body(view: HarnessView) -> Body:
+    """A row per connector (not a splice), then a row per end of each wire."""
+    body: Body = []
+    for c in _not_splices(view):
+        body.append(_cells((c.id, "connector", "", "", _or_fill(connector_label(view, c)))))
+    for w in sorted(view.wires(), key=_wire_key):
+        label = _wire_label(w)
+        body.append(_cells((w.id, "wire", "A", _end_text(w.from_connector, w.from_pin), label)))
+        body.append(_cells((w.id, "wire", "B", _end_text(w.to_connector, w.to_pin), label)))
+    return body
 
 
-def continuity_body(view: HarnessView) -> list[tuple[Cell | None, ...]]:
-    body: list[tuple[Cell | None, ...]] = []
+def continuity_body(view: HarnessView) -> Body:
+    body: Body = []
     for n, w in enumerate(sorted(view.wires(), key=_wire_key), 1):
         both = w.from_connector is not None and w.to_connector is not None
         signal = view.signal_of(w.from_connector, w.from_pin) or view.signal_of(
@@ -393,11 +691,88 @@ def continuity_body(view: HarnessView) -> list[tuple[Cell | None, ...]]:
             _or_fill(signal),
             CONTINUITY if both else NO_TEST,
         )
-        body.append((*(_cell(v) for v in values), Cell("", CELL), Cell("", CELL)))
+        body.append((*_cells(values), Cell("", CELL), Cell("", CELL)))
     return body
 
 
-def provenance_body(view: HarnessView) -> list[tuple[Cell | None, ...]]:
+# ---- Review, Start here, Provenance -------------------------------------------------------------
+
+
+def open_values(sheets: Sequence[tuple[Sheet, Sequence[str]]]) -> list[tuple[str, str, str]]:
+    """Each cell that reads `to fill in` below the column headings, as (sheet, cell, heading)."""
+    out = []
+    for sh, head in sheets:
+        first = (sh.repeat_rows or (0, 0))[1] + 1
+        for r in range(first, len(sh.rows)):
+            for c, cell in enumerate(sh.rows[r]):
+                if cell is not None and cell.value == TO_FILL:
+                    out.append((sh.name, f"{column(c)}{r + 1}", head[c]))
+    return out
+
+
+def sources(view: HarnessView) -> list[tuple[str, str]]:
+    """The ICD of each connector (not a splice), then the link of each part the harness names
+    (connector, wire and contact parts)."""
+    out = []
+    for c in _not_splices(view):
+        m = c.meta
+        icd = f"ICD: {m.icd_doc or TO_FILL} version {m.icd_version or TO_FILL}"
+        out.append((c.id, f"{icd}, link: {m.icd_link or TO_FILL}"))
+    named = {c.meta.part_id for c in view.connectors()}
+    named |= {w.meta.part_id for w in view.wires()}
+    named |= {part for part, _ in contact_parts(view)}
+    parts = _parts(view)
+    for pid in sorted((p for p in named if p), key=natural):
+        if pid not in parts:
+            out.append((pid, "part: not in a reviewed config/parts.json"))
+            continue
+        link = parts[pid].get("link")
+        out.append((pid, f"part link: {link if isinstance(link, str) and link else TO_FILL}"))
+    return out
+
+
+def review_body(
+    view: HarnessView, report: DrcReport, values: Sequence[tuple[str, str, str]]
+) -> Body:
+    rows: list[tuple[Value, ...]] = []
+    for f in report.findings:
+        rows.append((f.severity, f.target, f.rule_id, f.requirement, f.message))
+    for f in report.waived:
+        text = f"{f.message} Waived because: {f.waiver_reason}"
+        rows.append(("waived", f.target, f.rule_id, f.requirement, text))
+    for w in report.ignored_waivers:
+        text = f"{w.why} (reason given: {w.waiver.reason})"
+        rows.append(("waiver without effect", w.waiver.target, w.waiver.rule_id, "", text))
+    for n in report.not_checked:
+        rows.append(("not checked", "", n.rule_id, n.requirement, n.reason))
+    for sheet, cell, heading in values:
+        rows.append(("value to fill in", f"{sheet} {cell}", "", "", heading))
+    for item, text in sources(view):
+        rows.append(("source", item, "", "", text))
+    return [tuple(Cell(v, CELL) for v in row) for row in rows]
+
+
+def start_body(
+    view: HarnessView, report: DrcReport, values: Sequence[tuple[str, str, str]]
+) -> Body:
+    ends = open_ends(view)
+    per_sheet = [(s, sum(1 for v in values if v[0] == s)) for s in OPEN_VALUE_SHEETS]
+    counts = (
+        len(report.errors),
+        len(report.warnings),
+        len(report.waived),
+        len(report.ignored_waivers),
+        len(report.not_checked),
+    )
+    rows: list[tuple[Value, ...]] = [
+        (ENDS_NOT_DECIDED, len(ends), ", ".join(ends)),
+        (VALUES_TO_FILL, len(values), ", ".join(f"{s} {n}" for s, n in per_sheet if n)),
+    ]
+    rows += [(t, n, SEE_REVIEW if n else "") for t, n in zip(RULE_COUNTS, counts, strict=True)]
+    return [tuple(Cell(v, CELL) for v in row) for row in rows]
+
+
+def provenance_body(view: HarnessView) -> Body:
     """The versions, then one row per input file: its role, its name and its SHA-256."""
     st = stamp(view)
     rows: list[tuple[Value, ...]] = [
@@ -410,7 +785,7 @@ def provenance_body(view: HarnessView) -> list[tuple[Cell | None, ...]]:
     return [tuple(Cell(v, CELL) for v in row) for row in rows]
 
 
-# ---- the workbook ---------------------------------------------------------------------------
+# ---- the workbook -------------------------------------------------------------------------------
 
 
 def plan_workbook(view: HarnessView) -> Workbook:
@@ -419,20 +794,37 @@ def plan_workbook(view: HarnessView) -> Workbook:
     bom_search = [head.index(h) for h in BOM_SEARCH if h in head]
     pin_row = (PIN_ROW,) if has_rows(view) else ()
     pin_row_width = (PIN_ROW_WIDTH,) if pin_row else ()
-    sheets = (
-        _sheet(
+    pinout_head = (*PINOUT_HEAD, *pin_row)
+    middle = (
+        (_sheet(
             view, PRODUCTION, PRODUCTION_HEAD, PRODUCTION_WIDTHS, PRODUCTION_SEARCH,
-            production_body(view),
-        ),
-        _sheet(
+            production_body(view), LENGTH_NOTE, breaks=True,
+        ), PRODUCTION_HEAD),
+        (_sheet(
+            view, CUT_LIST, CUT_HEAD, CUT_WIDTHS, CUT_SEARCH, cut_list_body(view), LENGTH_NOTE,
+        ), CUT_HEAD),
+        (_sheet(
             view, BOM, head, bom_widths, bom_search,
-            [tuple(_cell(v) for v in row) for row in bom_rows],
-        ),
+            [_cells(row) for row in bom_rows] + bom_extra(view, head),
+        ), head),
+        (_sheet(
+            view, PINOUT, pinout_head, (*PINOUT_WIDTHS, *pin_row_width), PINOUT_SEARCH,
+            pinout_body(view), breaks=True,
+        ), pinout_head),
+        (_sheet(view, LABELS, LABELS_HEAD, LABELS_WIDTHS, LABELS_SEARCH, labels_body(view)),
+         LABELS_HEAD),
+        (_sheet(view, TEST, TEST_HEAD, TEST_WIDTHS, TEST_SEARCH, continuity_body(view)),
+         TEST_HEAD),
+    )  # fmt: skip
+    report = run_drc(view)
+    values = open_values(middle)
+    sheets = (
+        _sheet(view, START, START_HEAD, START_WIDTHS, (), start_body(view, report, values)),
+        *(sh for sh, _ in middle),
         _sheet(
-            view, PINOUT, (*PINOUT_HEAD, *pin_row), (*PINOUT_WIDTHS, *pin_row_width),
-            PINOUT_SEARCH, pinout_body(view),
+            view, REVIEW, REVIEW_HEAD, REVIEW_WIDTHS, REVIEW_SEARCH,
+            review_body(view, report, values),
         ),
-        _sheet(view, TEST, TEST_HEAD, TEST_WIDTHS, TEST_SEARCH, continuity_body(view)),
         _sheet(
             view, PROVENANCE, PROVENANCE_HEAD, PROVENANCE_WIDTHS, PROVENANCE_SEARCH,
             provenance_body(view),

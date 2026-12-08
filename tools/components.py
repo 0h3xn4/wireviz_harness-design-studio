@@ -37,7 +37,8 @@ LAYERS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("base", ("hds", "hds.meta", "hds.config", "hds.pins", "hds.git_show")),
     ("adapter", ("hds.adapter",)),
     ("provenance", ("hds.provenance",)),
-    ("core", ("hds.yaml_writer", "hds.drc", "hds.ods", "hds.diff")),
+    ("core", ("hds.yaml_writer", "hds.drc", "hds.diff")),
+    ("plan", ("hds.ods",)),  # the harness plan holds the rule report: above hds.drc
     ("io", ("hds.wires_io",)),
     ("cli", ("hds.cli",)),
     ("gui", ("hds.gui",)),
@@ -97,8 +98,8 @@ IO: dict[str, tuple[str, str]] = {
     "hds.meta": ("`<harness>.meta.yaml`", "`Meta`, and the sidecar as text"),
     "hds.ods": ("`HarnessView`", "The harness plan and its check"),
     "hds.ods.odf": ("Sheets of cells", "An `.ods` file"),
-    "hds.ods.plan": ("`HarnessView`", "The harness plan (`.ods`)"),
-    "hds.ods.verify": ("An `.ods` file, `HarnessView`", "The list of differences"),
+    "hds.ods.plan": ("`HarnessView`, its `DrcReport`", "The harness plan (`.ods`)"),
+    "hds.ods.verify": ("An `.ods` file, `HarnessView`, its `DrcReport`", "The list of differences"),
     "hds.provenance": (
         "`HarnessView`, its input files; the outputs of an export",
         "The stamp (versions, input hashes), `<stem>.provenance.json`, the list of stale outputs",
