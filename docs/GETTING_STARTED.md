@@ -243,6 +243,16 @@ harness-design-studio export demo.yml --config config -o out
 
 The command writes these files into `out`: `demo.svg`, `demo.png`, `demo.html`, `demo.bom.tsv`, `demo.ods`, `demo.drc.txt` and `demo.drc.json`.
 
+### Compare with a baseline
+
+Keep the harness in Git. Then you can see what changed since a commit or a tag:
+
+```
+harness-design-studio diff --rev HEAD demo.yml
+```
+
+The command lists the connectors, pins, cables, wires, connections and sidecar fields that are added, removed or changed. It gives code `0` when nothing changed and `1` when something changed.
+
 All commands and options are in the [Command line reference](CLI.md).
 
 ## Next steps

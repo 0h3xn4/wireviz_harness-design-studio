@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: GPL-3.0-only
 """Tell whether Graphviz `dot` is installed. WireViz needs it to draw the diagram.
 
-This is the only hds module that starts a process (`dot -V`); `tests/test_offline.py` checks it."""
+This module and `hds.git_show` (the local `git show` of `diff`) are the only hds modules that
+start a process; `tests/test_offline.py` checks it."""
 
 from __future__ import annotations
 
