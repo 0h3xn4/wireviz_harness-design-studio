@@ -1,0 +1,7 @@
+# EXAMPLE data only. It is not a real design.
+pins:
+  J1:
+    "1": {role: ground, function: Chassis ground of unit A (EXAMPLE)}
+    "2": {role: ground, function: Chassis ground of unit B (EXAMPLE)}
+  J2:
+    "1": {role: ground, function: Ground stud (EXAMPLE)}

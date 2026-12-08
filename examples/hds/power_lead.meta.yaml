@@ -1,0 +1,15 @@
+# EXAMPLE data only. It is not a real design.
+connectors:
+  J1: {mates_device: Power unit (EXAMPLE), part_id: EX-CONN-F}
+  J2: {mates_device: Load unit (EXAMPLE), part_id: EX-CONN-F}
+pins:
+  J1:
+    "1": {direction: out, level: 28V, current_a: 1.0, role: power, termination: crimp}
+    "3": {direction: in, role: return, termination: crimp}
+  J2:
+    "1": {direction: in, level: 28V, current_a: 1.0, role: power, termination: crimp}
+    "3": {direction: out, role: return, termination: crimp}
+wires:
+  W1:
+    "1": {part_id: EX-WIRE-20, label: W1-1}
+    "2": {part_id: EX-WIRE-20, label: W1-2}

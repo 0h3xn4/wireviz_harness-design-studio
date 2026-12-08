@@ -1,0 +1,10 @@
+# EXAMPLE data only. It is not a real design.
+pins:
+  J1:
+    "1": {direction: out, role: signal}
+    "2": {direction: out, role: signal}
+  J2:
+    "1": {direction: in, role: signal}
+    "2": {direction: in, role: signal}
+waivers:
+  - {rule_id: pair-untwisted, target: "W1:1+W1:2", reason: "Short lead for a lab test only (EXAMPLE)."}

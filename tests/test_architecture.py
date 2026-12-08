@@ -1,0 +1,179 @@
+# SPDX-FileCopyrightText: 2026 0h3xn4
+# SPDX-License-Identifier: GPL-3.0-only
+"""The import boundaries of `src/hds` (CLAUDE.md, "Layout"). Each module of hds is in one layer of
+`tools/components.py` (LAYERS) and imports only from its own layer entry and the layers below it:
+
+    0 base      hds, hds.meta, hds.config, hds.pins
+    1 adapter   hds.adapter (the only entry to a harness: it calls wireviz.parse())
+    2 core      hds.yaml_writer, hds.drc.*, hds.ods.*
+    3 io        hds.wires_io
+    4 cli       hds.cli
+    5 gui       hds.gui.*
+
+The core (layers 0 to 3) imports no Qt, no command line parser and no hds.gui or hds.cli. Only the
+modules in WIREVIZ_IMPORTS import WireViz, and only what is listed there for them. Only the
+modules in PARSE_CALLERS call `wireviz.parse()`. Outside `hds.drc` and `hds.ods`, only their
+public modules are imported. The network boundary is in tests/test_offline.py."""
+
+from __future__ import annotations
+
+import ast
+import importlib
+import sys
+from pathlib import Path
+from types import ModuleType
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[1]
+TOOLS = ROOT / "tools"
+
+
+def _components() -> ModuleType:
+    if str(TOOLS) not in sys.path:
+        sys.path.insert(0, str(TOOLS))
+    return importlib.import_module("components")
+
+
+C = _components()
+MODULES: dict[str, Path] = C.modules()
+
+# The modules that import WireViz, and what they import. `wireviz.wireviz` is the module of
+# `parse()`; the others are helpers that hds uses as WireViz has them (no copy of their code).
+WIREVIZ_IMPORTS: dict[str, set[str]] = {
+    "hds.adapter": {"wireviz.wireviz", "wireviz.Harness"},  # parse() for the Harness object
+    "hds.cli": {"wireviz", "wireviz.wireviz"},  # the version; parse() writes the outputs
+    "hds.yaml_writer": {"wireviz.DataClasses", "wireviz.wv_colors", "wireviz.wv_helper"},
+    "hds.ods.plan": {"wireviz.wv_bom"},  # the WireViz BOM in the plan
+    "hds.ods.verify": {"wireviz.wv_bom"},
+    "hds.gui.preview_pane": {"wireviz.wireviz"},  # parse() draws the preview
+    "hds.gui.harness_canvas": {"wireviz.wv_colors"},
+    "hds.gui.dialogs": {"wireviz"},  # the version in About
+}
+# The modules that call wireviz.parse(): the adapter for the Harness object, the command line
+# (and the Export of the Workbench through it) for the output files, the preview for its SVG.
+PARSE_CALLERS = {"hds.adapter", "hds.cli", "hds.gui.preview_pane"}
+
+# The public modules of the two packages of the core; the others are internal to them.
+PUBLIC = {"hds.drc": {"hds.drc", "hds.drc.parts"}, "hds.ods": {"hds.ods"}}
+CORE_FORBIDDEN = ("PySide6", "argparse", "hds.gui", "hds.cli")
+CORE = sorted(n for n in MODULES if C.layer(n) <= 3)
+
+
+def _imports(name: str) -> set[str]:
+    return set(C.imports(MODULES[name]))
+
+
+def _of(name: str, top: str) -> set[str]:
+    return {m for m in _imports(name) if m.split(".")[0] == top and C.is_module(m)}
+
+
+def test_each_module_is_in_a_layer() -> None:
+    members = {m for _, layer in C.LAYERS for m in layer}
+    assert members <= set(MODULES)
+    for name in MODULES:
+        assert C.entry(name) in members, f"{name} is in no layer: add it to LAYERS"
+
+
+@pytest.mark.parametrize("name", sorted(MODULES))
+def test_a_module_imports_only_from_lower_layers(name: str) -> None:
+    here = C.layer(name)
+    for mod in _of(name, "hds"):
+        if C.entry(mod) == C.entry(name) or (C.entry(name), C.entry(mod)) in C.UPWARD:
+            continue
+        assert C.layer(mod) < here, f"{name} (layer {here}) imports {mod} (layer {C.layer(mod)})"
+
+
+@pytest.mark.parametrize("name", CORE)
+def test_the_core_imports_no_gui_and_no_command_line(name: str) -> None:
+    for mod in _imports(name):
+        for bad in CORE_FORBIDDEN:
+            assert mod != bad and not mod.startswith(bad + "."), f"{name} imports {mod}"
+
+
+def test_the_gui_package_itself_is_qt_free() -> None:
+    """`hds.cli` imports `hds.gui` for a text: the package must not pull in Qt."""
+    assert not _imports("hds.gui")
+
+
+def test_only_the_gui_imports_qt() -> None:
+    for name in MODULES:
+        if any(m.split(".")[0] == "PySide6" for m in _imports(name)):
+            assert name.startswith("hds.gui."), f"{name} imports Qt"
+
+
+@pytest.mark.parametrize("name", sorted(MODULES))
+def test_only_the_allowed_modules_import_wireviz(name: str) -> None:
+    got = _of(name, "wireviz")
+    allowed = WIREVIZ_IMPORTS.get(name, set())
+    assert got <= allowed, f"{name} imports {sorted(got - allowed)} of WireViz"
+
+
+def test_the_wireviz_list_is_current() -> None:
+    """Each module in WIREVIZ_IMPORTS imports each WireViz module named for it (no stale entry)."""
+    for name, allowed in WIREVIZ_IMPORTS.items():
+        got = _of(name, "wireviz")
+        assert allowed <= got, f"{name}: {sorted(allowed - got)} is no longer imported"
+
+
+def test_the_rules_read_the_harness_only_through_the_adapter() -> None:
+    for name in MODULES:
+        if name.startswith("hds.drc"):
+            assert not _of(name, "wireviz"), name
+
+
+def test_only_the_named_modules_call_wireviz_parse() -> None:
+    for name, path in MODULES.items():
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        calls = [
+            n
+            for n in ast.walk(tree)
+            if isinstance(n, ast.Call)
+            and isinstance(n.func, ast.Attribute)
+            and n.func.attr == "parse"
+            and isinstance(n.func.value, ast.Name)
+            and n.func.value.id == "wireviz"
+        ]
+        assert bool(calls) == (name in PARSE_CALLERS), name
+
+
+@pytest.mark.parametrize("package", sorted(PUBLIC))
+def test_outside_a_core_package_only_its_public_modules_are_imported(package: str) -> None:
+    for name in MODULES:
+        if name == package or name.startswith(package + "."):
+            continue
+        for mod in _of(name, "hds"):
+            if mod == package or mod.startswith(package + "."):
+                assert mod in PUBLIC[package], f"{name} imports {mod}, an internal module"
+
+
+def test_the_lists_name_real_modules() -> None:
+    for name in [*WIREVIZ_IMPORTS, *PARSE_CALLERS]:
+        assert name in MODULES, name
+    for mods in PUBLIC.values():
+        assert mods <= set(MODULES)
+
+
+def test_the_import_reader(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The reader sees plain, relative and lazy imports, so a forbidden import cannot hide."""
+    pkg = tmp_path / "hds" / "drc"
+    pkg.mkdir(parents=True)
+    (tmp_path / "hds" / "gui").mkdir()
+    for p in ("__init__.py", "drc/__init__.py", "drc/report.py", "gui/__init__.py", "gui/app.py"):
+        (tmp_path / "hds" / p).write_text("", encoding="utf-8")
+    mod = pkg / "x.py"
+    mod.write_text(
+        "import PySide6.QtCore\n"
+        "from .report import Finding\n"
+        "from hds import drc\n"
+        "def f():\n"
+        "    import importlib\n"
+        "    for name in ('hds.gui.app', 'hds.nothing'):\n"
+        "        return importlib.import_module(name)\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(C, "SRC", tmp_path)
+    got = C.imports(mod)
+    assert {"PySide6.QtCore", "hds.drc.report", "hds.drc", "hds.gui.app", "importlib"} <= got
+    assert "hds" not in got  # `from hds import drc` imports the package hds.drc
+    assert "hds.nothing" not in got  # no such module

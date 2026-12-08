@@ -41,6 +41,8 @@ The GUI tests use `QT_QPA_PLATFORM=offscreen`. CI runs the same steps (`.github/
 
 When you change a command, a sidecar field, a config key or a rule, update the documents in `docs/`. `tests/test_docs_sync.py` checks that the documents name each command, option, field and rule.
 
+When you add a module to `src/hds`, give it a layer and its inputs and outputs in `tools/components.py`. Then type `python tools/components.py` to make the page [Components](docs/COMPONENTS.md) again. When you add a requirement, add a row to [`docs/traceability.csv`](docs/traceability.csv). The page [Requirement trace](docs/TRACEABILITY.md) tells how.
+
 ## Licence and sign-off
 
 - Each contribution is accepted only under GPL-3.0-only, the licence of this repository ([`LICENSE`](LICENSE)).
