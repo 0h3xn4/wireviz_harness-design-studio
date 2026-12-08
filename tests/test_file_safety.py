@@ -29,7 +29,7 @@ from hds.files import (
     write_autosave,
 )
 from hds.meta import Meta, MetaError, Point, load_meta
-from hds.yaml_writer import DocError, HarnessDoc
+from hds.yaml_writer import DocError, HarnessDoc, leading_comments
 
 FIX = Path(__file__).resolve().parent / "fixtures"
 
@@ -272,6 +272,36 @@ def test_a_key_written_twice_is_an_error(bench: Path, name: str) -> None:
         f"{name}, line {end + 1}, column 3: not valid YAML: the key J1 is written twice "
         f"(first on line {first + 1})"
     )
+
+
+def test_render_refuses_a_key_written_twice(
+    bench: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """`render` gives WireViz the file itself; it reads it strictly first, as the others do."""
+    lines = bench.read_text().splitlines()
+    first = next(i for i, line in enumerate(lines) if line.startswith("  J1:"))
+    bench.write_text("\n".join(lines[: first + 1] + lines[first:]) + "\n")
+    assert main(["render", str(bench), "-o", str(bench.parent / "out")]) == 1
+    err = capsys.readouterr().err
+    assert f"line {first + 2}, column 3: not valid YAML: the key J1 is written twice" in err
+    assert not (bench.parent / "out").exists()
+
+
+def test_a_save_keeps_the_comments_at_the_top(bench: Path) -> None:
+    """The comment lines at the top of the .yml and of the sidecar stay after a save (an undo
+    copy keeps them too); the rest of the file is written in the normal form."""
+    head_yml = "# EXAMPLE: a fictitious harness.\n#\n# second line\n"
+    head_meta = "# EXAMPLE data only.\n"
+    bench.write_text(head_yml + "\n" + bench.read_text())
+    mp = bench.with_name("bench.meta.yaml")
+    mp.write_text(head_meta + "connectors:\n  J1: {mates_device: Unit (EXAMPLE)}\n")
+    doc = HarnessDoc.load(bench).copy()
+    doc.save(bench)
+    text = bench.read_text()
+    assert text.startswith(head_yml) and not text[len(head_yml) :].startswith(("#", "\n"))
+    assert mp.read_text().startswith(head_meta + "connectors:")
+    assert HarnessDoc.load(bench).to_yaml() == bench.read_text()
+    assert leading_comments("a: 1\n# not at the top\n") == ""
 
 
 def test_cli_reports_a_dangling_key(bench: Path, capsys: pytest.CaptureFixture[str]) -> None:
