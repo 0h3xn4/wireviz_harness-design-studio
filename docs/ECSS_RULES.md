@@ -8,7 +8,7 @@ The rules serve requirements of these standards:
 - ECSS-E-ST-20-07C (requirement IDs that start with `ECSS-E-ST-20-07_`).
 - ESCC 3901 (requirement ID `ESCC3901-4.4`).
 
-Some rules serve no requirement ID. They are good practice for electrical design. Their requirement column shows `—`.
+Some rules serve no requirement ID. Their requirement column shows `—`, and [Requirement IDs of the rules](#requirement-ids-of-the-rules) gives the reason for each of them.
 
 The worksheet [Family-group codes](FAMILY_GROUPS.md) maps the family-group codes of ECSS-Q-ST-30-11C to the part classes of `parts.json`.
 
@@ -18,6 +18,8 @@ The worksheet [Family-group codes](FAMILY_GROUPS.md) maps the family-group codes
 
 - [How the rules work](#how-the-rules-work)
 - [The rules](#the-rules)
+- [How to fix a finding](#how-to-fix-a-finding)
+- [Requirement IDs of the rules](#requirement-ids-of-the-rules)
 - [Checks that are never done by the tool](#checks-that-are-never-done-by-the-tool)
 - [The opt-in profile](#the-opt-in-profile)
 
@@ -27,7 +29,7 @@ The worksheet [Family-group codes](FAMILY_GROUPS.md) maps the family-group codes
 - A rule never uses a default for an engineering value. When a value is missing, not correct, or in a placeholder file, the rule says nothing about it. The report lists the rule under **Not checked**, with the reason. Silence in the findings is not a pass.
 - Each finding has a severity: `error` or `warning`.
 - An open error makes `harness-design-studio drc` stop with exit code `1`. Warnings and not-checked rules do not change the exit code.
-- Each finding has a target: a wire `W1:1`, a pin `J1:3`, a pair `C1:1+C1:2`, a connector `J1`, a cable `C1`, a part ID, or two roles `power+signal`.
+- Each finding has a target: a wire `W1:1`, a pin `J1:3`, a pair `C1:1+C1:2`, a connector `J1`, two mated connectors `J1+P1`, a cable `C1`, a shield end `C1:s/a`, a part ID, or two roles or classes `power+signal`.
 - **Waivers.** A person can accept a warning with a waiver in the sidecar: the rule ID, the target and a written reason. A waiver cannot accept an error. The column *Waivable* shows this.
 - Each rule has a status in the JSON report: `pass` (it ran and found nothing), `fail` (an open finding) or `not_checked` (some or all of it could not run).
 
@@ -37,6 +39,7 @@ The rules are in the order of the report.
 
 | Rule ID | Requirement ID(s) | Severity | What it checks | Data it needs | Waivable |
 | --- | --- | --- | --- | --- | --- |
+| `pin-shared` | — | warning | More than one wire end lands on one pin of a connector (the shield of a cable counts too). The finding names the pin and the wires. A splice is left out: it joins wires by design. | WireViz connections. | yes |
 | `mate-mismatch` | ECSS-Q-ST-30-11_0140054 | error | Two connectors that plug into each other do not fit: both have the same gender, the pin counts are different, or a part is not the `mates_with` part of the other. | Mates: a WireViz mate (`-->`, `==>`) or a sidecar `mates_connector` that names a connector of the same harness. Gender: WireViz `subtype` `male` or `female`. Optional: `part_id` and `parts.json` `mates_with`. A mate outside the harness is not checked. | no |
 | `pair-untwisted` | — | warning | Two wires join the same two connectors and carry the two signals of a pair (names that differ only by the endings `+` and `-`, `P` and `N`, or `H` and `L`), but have no common twisted group. | Signal names (WireViz `pinlabels`). Sidecar `twisted_group` of the wires. | yes |
 | `signal-unshielded` | — | warning | A wire carries a signal that must have a shield, but its cable has no shield. | `emc.json` `shielded_signals`. Signal names. WireViz `shield` of the cable. | yes |
@@ -44,11 +47,18 @@ The rules are in the order of the report.
 | `wire-direction` | — | error (warning when a direction comes from a signal name) | A net joins two outputs, or only inputs. A direction that the sidecar states is a fact: a conflict of stated directions is an error. Where a pin states no direction, a transmit or receive word in its signal name (TX, RX, TXD, RXD, DOUT, DIN, MOSI, MISO, SDO, SDI) gives the direction: a conflict that comes from such a name is a warning. | Sidecar pin `direction`, or signal names. | only the warning |
 | `current-over-contact` | ECSS-Q-ST-30-11_0140050 | error | The current at a pin is more than the contact rating multiplied by the derating factor. | Sidecar pin `current_a`. Sidecar `contact_part` (or the connector `part_id`). `parts.json` rating `contact_current_a` (or the rating that `contact_rating_key` names). `derating.json` `contact_current_factor`. | no |
 | `current-over-wire` | ECSS-Q-ST-30-11_0140217 | error | The current of a wire is more than its ampacity multiplied by the bundle factor and the temperature factor. The current of a wire is the largest `current_a` at its two ends. | Sidecar pin `current_a`. WireViz `gauge` of the cable. `derating.json`: `ampacity_a_by_awg` or `ampacity_a_by_mm2`, `temperature_derating`, and `bundle_factor_by_count` (K for the number of wires in the harness) or `bundle_derating`. | no |
+| `voltage-drop` | — | error | The voltage drop over a wire is more than the limit. The drop is the current of the wire (the largest `current_a` at its two ends) multiplied by the resistance of its wire part and by its length. The arithmetic is exact: a drop at the limit passes. Each wire is judged alone: the drop over the wire that carries the current back is not added, and the report says so. | Sidecar pin `current_a`. Sidecar wire `part_id`. `parts.json` rating `resistance_ohm_per_km`. WireViz `length` and `length_unit` of the cable (`m`, `cm`, `mm`, `km`, `in`, `ft`). `derating.json` `max_voltage_drop_v`. | no |
+| `current-unbalanced` | — | warning | The pin currents at the ends of a net (wires joined at pins and splices) do not add up: the largest is not the sum of the others. The arithmetic is exact. A net in which a pin at an end states no current is not worked out, and the report lists it as not checked. | Sidecar pin `current_a`. | yes |
 | `shield-wrong-end` | ECSS-E-ST-20-07_0080041, ECSS-E-ST-20-07_0080042 | warning | The shield ends of a shielded cable are not the ends that the grounding concept gives. | WireViz `shield` of the cable. Sidecar `shield_end_a` and `shield_end_b` of its wires (the wires must agree). `emc.json` `shield_end_a` and `shield_end_b`. | yes |
+| `shield-place-not-stated` | — | warning | A shield end of kind `pigtail` has no pin: the sidecar does not say where the pigtail lands. The target is the shield end, `C1:s/a` (the `from` end) or `C1:s/b`. | WireViz `shield`. Sidecar `shield_end_a`, `shield_end_b`, `shield_pin_a` and `shield_pin_b` of the wires of the cable (they must agree). | yes |
+| `shield-pin-missing` | — | warning | The pin of a shield end (`shield_pin_a` or `shield_pin_b`) is not a pin of the connector at that end. An end at no connector or at more than one connector is not checked. | As for `shield-place-not-stated`. WireViz connections and `pins`. | yes |
+| `shield-pin-wired` | — | warning | A wire ends on the pin of a shield end as well. The shield of the cable itself and the shields of other cables do not count. | As for `shield-pin-missing`. | yes |
 | `category-mixed` | ECSS-E-ST-20-07_0080034 | warning | The harness holds wired pins with two roles that the project keeps apart (for example power and signal). | `segregation.json` `category_pairs_to_separate`. Sidecar pin `role`. | yes |
-| `emc-mixed` | ECSS-E-ST-20-07_0080034 | warning | EMC classes that must stay apart in one harness. This rule is always *not checked*: a WireViz harness and its sidecar hold no EMC class for each wire. | — | yes |
+| `emc-mixed` | ECSS-E-ST-20-07_0080034 | warning | EMC classes that must stay apart in one harness: the harness holds wires of the two classes of a pair. The rule is opt-in: when no wire has an EMC class, it is *not checked*. Wires without a class are left out, and the report says so. | Sidecar wire `emc_class`. `emc.json` `conflicting_class_pairs`. | yes |
 | `connector-lookalike` | ECSS-Q-ST-30-11_0140054 | warning | Two or more connectors plug into the same device and are identical (same part, type, gender and pin count). They could be plugged into the wrong place. | Sidecar `mates_device` and `part_id`. WireViz `type`, `subtype` and `pins`. | yes |
 | `part-unapproved` | ESCC3901-4.4 | warning | A part that the harness uses is not in `parts.json`, has no approval status, is not `approved`, or is marked `unverified`. | Sidecar `part_id` (connector, wire) and `contact_part`. `parts.json` `approval` and `unverified`. | yes |
+| `depth-missing` | — | warning | The lengths at a connector are measured to its face (`length_to: face`), but the sidecar gives no `depth_mm`. The tool never guesses a depth. A connector with wires and no `length_to` is listed as not checked. | Sidecar connector `length_to` and `depth_mm`. | yes |
+| `connector-check-stale` | — | warning | The check record of a connector (`checked_by`, `checked_on`, `checked_sha256`) is not complete, or its hash is not the hash of the connector now: something that the check covers changed. See [The check of a connector](META_FORMAT.md#the-check-of-a-connector). Without a check record, the rule is not checked. | Sidecar connector check record. The `.yml` and the sidecar data that the hash covers. | yes |
 | `connector-voltage` | ECSS-Q-ST-30-11_0140051, ECSS-Q-ST-30-11_0140058 | error | The working voltage of a pin is more than the connector allows after derating: the lower of the withstand voltage multiplied by its factor and the rated voltage multiplied by its factor. | Sidecar pin `level` as a plain voltage (for example `28V`). Connector `part_id`. `parts.json` ratings `dielectric_withstand_v` and/or `rated_voltage_v`. `derating.json` `connector_voltage_factor_withstand` and/or `connector_voltage_factor_rated`. | no |
 | `wire-voltage` | ECSS-Q-ST-30-11_0140213 | error | The working voltage of a wire is more than its rated voltage multiplied by the derating factor. The voltage of a wire is the highest plain voltage at its two ends. | Sidecar pin `level`. Wire `part_id`. `parts.json` rating `rated_voltage_v`. `derating.json` `wire_voltage_factor`. | no |
 | `temperature-margin` | ECSS-Q-ST-30-11_0140051, ECSS-Q-ST-30-11_0140213 | error | The highest ambient temperature is above the maximum rated temperature of a connector or wire part less the margin. Self-heating of the conductor is not included. | Connector and wire `part_id`. `parts.json` rating `max_temp_c`. `derating.json` `max_ambient_temperature_c`, `connector_temperature_margin_c`, `wire_temperature_margin_c`. | no |
@@ -60,7 +70,121 @@ The rules are in the order of the report.
 | `emc-class-split` | ECSS-E-ST-20-07_0080035 | warning | Wires of one EMC class are spread over several bundles. This rule is always *not checked*: it compares all harnesses between two units, and Harness Design Studio checks one harness at a time. | — | yes |
 | `power-return-adjacent` | ECSS-Q-ST-30-11_0140052 | warning | Two named pins with the role `power`, `return` or `ground` and different signals have fewer unassigned contacts between them than the gap. When the sidecar gives the `rows` of the connector and both pins are in rows, the rule reads the face: along a row (the shorter way round a ring) it counts the unassigned contacts between them; in rows next to each other, two neighbours (the rows centred on each other, the pin straight across and the diagonal pins) have no contact between them. Pins in two rings are not checked. In all other cases the order is the order of the pin list, and without `rows` the neighbours across the rows are not checked. | `segregation.json` `power_return_gap_pins`. Sidecar pin `role`. Sidecar connector `rows`. Signal names. | yes |
 | `bundle-current` | ECSS-Q-ST-30-11_0140217, ECSS-Q-ST-30-11_0140218 | error | The current of a wire is more than its ampacity multiplied by K for a bundle of all the wires of the harness and by the temperature factor. The factor L for partially loaded bundles (Table 6-42) is not applied: the check is the conservative one. | Sidecar pin `current_a`. WireViz `gauge`. `derating.json` `bundle_factor_by_count`, `temperature_derating`, and `ampacity_a_by_awg` or `ampacity_a_by_mm2`. | no |
+| `link-unpaired` | — | warning | A pin with a signal name, on a connector that has WireViz pin mates (`-->`), is not in a pin mate. A pin with the role `spare` is left out. | WireViz pin mates and `pinlabels`. Sidecar pin `role`. | yes |
 | `link-direction` | — | error (warning when a direction comes from a signal name) | A WireViz pin mate (`-->`) pairs two outputs or two inputs. A whole-connector mate (`==>`) pairs no pins and is not checked. | WireViz pin mates. Sidecar pin `direction`, or signal names (as for `wire-direction`). | only the warning |
+| `link-signal-mismatch` | — | warning | A WireViz pin mate pairs a pin with a signal name and a pin without one, or two names that are not the same and not the two ends of one line (`UART_TX` and `UART_RX`, `DOUT` and `DIN`; the words of `wire-direction`). Case is ignored. A whole-connector mate (`==>`) is not checked. | WireViz pin mates and `pinlabels`. | yes |
+| `link-power-return` | — | warning | The pin mates of two connectors pair a pin of role `power` but no pin of role `return` or `ground`. Two power pins whose signals are the two ends of a pair (`HTR+` and `HTR-`) are a loop with their own return. Without a role on a mated pin, the mate is not checked. | WireViz pin mates. Sidecar pin `role`. Signal names. | yes |
+
+## How to fix a finding
+
+The tool never changes the harness to fix a finding. This table tells a person what to change by hand. The text report and the JSON report give the same text for each finding (`fix`), and the Workbench check window shows it for the selected finding.
+
+| Rule ID | How to fix |
+| --- | --- |
+| `pin-shared` | Move one wire to a spare pin, or join the wires in a splice; waive the warning with a reason if the design needs it. |
+| `mate-mismatch` | Choose the mating part: the opposite gender (WireViz subtype), the same pin count and the part that parts.json gives as mates_with. |
+| `pair-untwisted` | Twist the two wires together: give them the same twisted_group in the sidecar, or use a twisted pair. |
+| `signal-unshielded` | Put the wire into a cable with a shield (WireViz shield), or take the signal off emc.json shielded_signals if it needs no shield. |
+| `level-conflict` | Move the wire or the mate to a pin of a level that fits, or correct the level of the pin in the sidecar. |
+| `wire-direction` | Move the wire to a pin that fits, or correct the direction of the pin in the sidecar. |
+| `current-over-contact` | Use a contact with a higher current rating, or split the load over more pins. |
+| `current-over-wire` | Choose a larger gauge, or lower the current. |
+| `voltage-drop` | Choose a larger gauge or a wire part with a lower resistance, or make the wire shorter. |
+| `current-unbalanced` | Correct current_a of the pins of the net in the sidecar, so that one end carries the sum of the others. |
+| `shield-wrong-end` | Terminate the shield as the grounding concept (emc.json) says, and set shield_end_a and shield_end_b of the cable in the sidecar to match. |
+| `shield-place-not-stated` | Enter in the sidecar the pin on which the pigtail lands (shield_pin_a or shield_pin_b), or change the shield end. |
+| `shield-pin-missing` | Correct shield_pin_a or shield_pin_b in the sidecar, or add the pin to the connector in the .yml. |
+| `shield-pin-wired` | Land the shield on a free pin, or move the wire; waive the warning with a reason if the design joins them. |
+| `category-mixed` | Put the pins of the two roles into separate harnesses. |
+| `emc-mixed` | Put the wires of the two EMC classes into separate harnesses. |
+| `connector-lookalike` | Use a different keying, insert or part on one of the connectors. |
+| `part-unapproved` | Approve the part in parts.json, or choose an approved part. |
+| `depth-missing` | Enter depth_mm of the connector in the sidecar (from its data sheet), or set length_to to rear if the lengths are measured to the rear. |
+| `connector-check-stale` | Check the connector against its ICD again. Then record your name, the day and the hash that 'harness-design-studio drc FILE --connector-hash ID' prints in the sidecar. |
+| `connector-voltage` | Use a connector with a higher voltage rating, or lower the working voltage. |
+| `wire-voltage` | Use a wire with a higher voltage rating, or lower the working voltage. |
+| `temperature-margin` | Use a part with a higher temperature rating, or lower the ambient temperature. |
+| `mating-cycles` | Choose a connector rated for at least the permitted number of mating cycles. |
+| `connector-manufacturer` | Use mating halves from the same manufacturer. |
+| `wire-specification` | Enter in parts.json the detail specification that the wire is bought to. |
+| `shield-bonding` | Terminate the shield with a 360 degree backshell at both ends (backshell_360). |
+| `shield-parts` | Choose a connector with a conductive finish and a wire with an insulated shield. |
+| `emc-class-split` | Carry the wires of one EMC class between two units in one harness. |
+| `power-return-adjacent` | Move one of the two pins, so that the required number of unassigned contacts is between them. |
+| `bundle-current` | Choose a larger gauge, or split the bundle. |
+| `link-unpaired` | Mate the pin in the .yml (-->), or set its role to spare in the sidecar if it is not used. |
+| `link-direction` | Mate the pin with a pin that fits, or correct the direction or the signal of a pin. |
+| `link-signal-mismatch` | Check the pin mate, or rename a signal so that the two names are the same or the two ends of one line (TX and RX). |
+| `link-power-return` | Mate the return pin too, or set the role of the return pin to return in the sidecar. |
+
+## Requirement IDs of the rules
+
+A rule names only requirement IDs of the design assessment of Harness Design Studio 5.3.0. These are the allowed IDs. `tests/test_drc_report.py` refuses a rule that names another ID.
+
+- `ECSS-Q-ST-30-11_0140002`
+- `ECSS-Q-ST-30-11_0140050`
+- `ECSS-Q-ST-30-11_0140051`
+- `ECSS-Q-ST-30-11_0140052`
+- `ECSS-Q-ST-30-11_0140053`
+- `ECSS-Q-ST-30-11_0140054`
+- `ECSS-Q-ST-30-11_0140055`
+- `ECSS-Q-ST-30-11_0140056`
+- `ECSS-Q-ST-30-11_0140057`
+- `ECSS-Q-ST-30-11_0140058`
+- `ECSS-Q-ST-30-11_0140059`
+- `ECSS-Q-ST-30-11_0140060`
+- `ECSS-Q-ST-30-11_0140061`
+- `ECSS-Q-ST-30-11_0140179`
+- `ECSS-Q-ST-30-11_0140213`
+- `ECSS-Q-ST-30-11_0140214`
+- `ECSS-Q-ST-30-11_0140215`
+- `ECSS-Q-ST-30-11_0140216`
+- `ECSS-Q-ST-30-11_0140217`
+- `ECSS-Q-ST-30-11_0140218`
+- `ECSS-Q-ST-30-11_0140219`
+- `ECSS-Q-ST-30-11_0140220`
+- `ECSS-Q-ST-30-11_0140221`
+- `ECSS-Q-ST-30-11_0140222`
+- `ECSS-Q-ST-30-11_0140223`
+- `ECSS-E-ST-20-07_0080018`
+- `ECSS-E-ST-20-07_0080021`
+- `ECSS-E-ST-20-07_0080033`
+- `ECSS-E-ST-20-07_0080034`
+- `ECSS-E-ST-20-07_0080035`
+- `ECSS-E-ST-20-07_0080036`
+- `ECSS-E-ST-20-07_0080037`
+- `ECSS-E-ST-20-07_0080038`
+- `ECSS-E-ST-20-07_0080039`
+- `ECSS-E-ST-20-07_0080040`
+- `ECSS-E-ST-20-07_0080041`
+- `ECSS-E-ST-20-07_0080042`
+- `ECSS-E-ST-20-07_0080167`
+- `ECSS-E-ST-20-07_0080232`
+- `ESCC3901-4.4`
+- `ESCC3901-4.5`
+
+### Rules without a requirement ID
+
+A rule that names no requirement ID gives a written reason why it is a rule. A test refuses a rule without an ID and without a reason.
+
+| Rule ID | Why it is a rule |
+| --- | --- |
+| `pin-shared` | One wire in each contact is good practice for crimp and solder contacts; the design assessment has no requirement for it. |
+| `pair-untwisted` | Good practice of electrical design; the design assessment has no requirement for it. |
+| `signal-unshielded` | It applies the project's own list of signals to shield (emc.json); the design assessment has no requirement for it. |
+| `level-conflict` | Good practice of electrical design; the design assessment has no requirement for it. |
+| `wire-direction` | Good practice of electrical design; the design assessment has no requirement for it. |
+| `voltage-drop` | The project sets the limit (derating.json max_voltage_drop_v); the design assessment has no requirement for it. |
+| `current-unbalanced` | It checks that the pin currents that the current rules read are consistent; the design assessment has no requirement for it. |
+| `shield-place-not-stated` | The harness plan shows this build data; a value that is missing or names nothing cannot be built. The design assessment has no requirement for it. |
+| `shield-pin-missing` | The harness plan shows this build data; a value that is missing or names nothing cannot be built. The design assessment has no requirement for it. |
+| `shield-pin-wired` | The harness plan shows this build data; a value that is missing or names nothing cannot be built. The design assessment has no requirement for it. |
+| `depth-missing` | The harness plan shows this build data; a value that is missing or names nothing cannot be built. The design assessment has no requirement for it. |
+| `connector-check-stale` | It keeps the record of a person's check of a connector against its ICD true. The design assessment has no requirement for it. |
+| `link-unpaired` | Good practice of electrical design; the design assessment has no requirement for it. |
+| `link-direction` | Good practice of electrical design; the design assessment has no requirement for it. |
+| `link-signal-mismatch` | Good practice of electrical design; the design assessment has no requirement for it. |
+| `link-power-return` | Good practice of electrical design; the design assessment has no requirement for it. |
 
 ## Checks that are never done by the tool
 
@@ -72,7 +196,7 @@ These items need an analysis or data outside the tool. The report always lists t
 | `bundle-separation` | ECSS-E-ST-20-07_0080036 | The separation of bundles of different categories (5 cm or a metallic screen), the DC resistance of shield and housing bonds, and individual shields on external cables. The harness holds no routing geometry and no measurements (ECSS-E-ST-20-07C 4.2.13.1 c, 4.2.13.2 a, d, e). |
 | `multipactor` | ECSS-Q-ST-30-11_0140060 | The RF power and the 6 dB margin before multipactor. It needs an RF analysis (ECSS-Q-ST-30-11C 6.12.3 b). |
 
-The rules `emc-mixed` and `emc-class-split` are also always *not checked* (see the table above).
+The rule `emc-class-split` is also always *not checked*. The rule `emc-mixed` is *not checked* when no wire has an EMC class (see the table above).
 
 ## The opt-in profile
 

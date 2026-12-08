@@ -61,12 +61,12 @@ def test_the_pinout_gives_the_row_of_each_pin(bench: Path, tmp_path: Path) -> No
     bench.with_name("bench.meta.yaml").write_text(ROWS, encoding="utf-8")
     view = load_harness(bench)
     rows = pinout(plan_bytes(view))
-    assert rows[2][-1] == "Pin row" and len(rows[2]) == 11
+    assert rows[2][-1] == "Pin row" and len(rows[2]) == 12
     j1 = rows.index(next(r for r in rows if str(r[0]).startswith("J1 · ")))
-    got = {r[0]: (r[10] if len(r) > 10 else "") for r in rows[j1 + 1 : j1 + 5]}
+    got = {r[0]: (r[11] if len(r) > 11 else "") for r in rows[j1 + 1 : j1 + 5]}
     assert got == {"1": 1.0, "2": 2.0, "3": 1.0, "4": ""}  # pin 4 is in no row
     j2 = rows.index(next(r for r in rows if str(r[0]).startswith("J2 · ")))
-    assert all(len(r) <= 10 for r in rows[j2 + 1 : j2 + 6])  # J2 has no rows: empty cells
+    assert all(len(r) <= 11 for r in rows[j2 + 1 : j2 + 6])  # J2 has no rows: empty cells
     out = write_plan(view, tmp_path / "bench.ods")
     assert verify_plan(out, view) == []
 
@@ -77,10 +77,10 @@ def test_the_verifier_finds_a_wrong_or_a_missing_pin_row(bench: Path, tmp_path: 
     out = write_plan(load_harness(bench), tmp_path / "bench.ods")
     mp.write_text('connectors:\n  J1: {rows: "1 2 / 3"}\n', encoding="utf-8")
     problems = verify_plan(out, load_harness(bench))
-    assert any("Pinout K" in p and "expected 2" in p for p in problems), problems
+    assert any("Pinout L" in p and "expected 2" in p for p in problems), problems
     mp.write_text("", encoding="utf-8")
     problems = verify_plan(out, load_harness(bench))
-    assert any("Pinout K" in p and "where the plan has nothing" in p for p in problems), problems
+    assert any("Pinout L" in p and "where the plan has nothing" in p for p in problems), problems
 
 
 # ---- the wire list -----------------------------------------------------------------------------

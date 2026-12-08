@@ -246,7 +246,7 @@ The warning is now in the part `Waived`, with its reason.
 harness-design-studio config config
 ```
 
-The command writes `derating.json`, `emc.json`, `segregation.json` and `parts.json`, each with `{"placeholder": true}`. Fill in the values of your project. The keys are in [Sidecar and config format](META_FORMAT.md#the-config-folder).
+The command writes `derating.json`, `emc.json`, `segregation.json`, `parts.json` and `plan.json`, each with `{"placeholder": true}`. Fill in the values of your project. The keys are in [Sidecar and config format](META_FORMAT.md#the-config-folder).
 
 To start from the opt-in ECSS profile:
 

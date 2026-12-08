@@ -27,7 +27,7 @@ from hds.ods.odf import (
     parse_range,
     write_ods,
 )
-from hds.ods.plan import plan_bytes, print_scale
+from hds.ods.plan import LENGTH_NOTE, plan_bytes, print_scale
 from wireviz.wv_bom import bom_list
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -138,9 +138,16 @@ def test_the_package_starts_with_the_stored_mimetype(bench: HarnessView) -> None
 
 
 def test_the_sheets_in_their_order(bench_sheets: dict[str, list[Row]]) -> None:
-    assert list(bench_sheets) == ["Production", "BOM", "Pinout", "Test", "Provenance"]
+    assert list(bench_sheets) == [
+        "Start here", "Production", "Cut list", "BOM", "Pinout", "Labels", "Test", "Review",
+        "Provenance",
+    ]  # fmt: skip
     for name, rows in bench_sheets.items():
-        assert rows[0] == [f"bench · {name}"] and rows[1] == ["Search:"]
+        noted = name in ("Production", "Cut list")
+        assert rows[0] == [f"bench · {name}"]
+        assert rows[2 if noted else 1] == ([] if name == "Start here" else ["Search:"])
+        if noted:
+            assert rows[1] == [LENGTH_NOTE] and "Length (end to end)" in rows[3]
 
 
 # ---- Production -------------------------------------------------------------------------------
@@ -150,11 +157,11 @@ def test_production_lists_both_ends_of_every_wire(
     bench: HarnessView, bench_sheets: dict[str, list[Row]]
 ) -> None:
     rows = bench_sheets["Production"]
-    assert rows[2][:4] == ["Pin", "Signal", "Wire", "Goes to"]
-    wire_cells = [r[2] for r in rows[3:] if len(r) > 2]
+    assert rows[3][:4] == ["Pin", "Signal", "Wire", "Goes to"] and rows[3][-1] == "Done"
+    wire_cells = [r[2] for r in rows[4:] if len(r) > 2]
     for w in bench.wires():
         assert wire_cells.count(w.id) == 2, w.id
-    heads = [str(r[0]) for r in rows[3:] if len(r) == 1]
+    heads = [str(r[0]) for r in rows[4:] if len(r) == 1]
     assert [h.split(" · ")[0] for h in heads] == ["J1", "J2", "S1"]  # the splice last
 
 
@@ -162,11 +169,11 @@ def test_production_values_and_to_fill_in(bench_sheets: dict[str, list[Row]]) ->
     j1 = rows_of_block(bench_sheets["Production"], "J1")
     assert j1[0] == [
         "1", "+28V", "W1:1", "J2.1", "WIRE-EX-01", "RD", "0.5 mm²", 1.2, "m", "rear", TO_FILL,
-        "W1-1", "no shield", "no shield",
-    ]  # fmt: skip
+        "W1-1", "no shield", "no shield", TO_FILL,
+    ]  # fmt: skip  # the strip length: to fill in; Done: empty
     c1 = row_of(j1, "3")
     assert c1[4] == TO_FILL and c1[11] == TO_FILL  # no part, no label in the sidecar
-    assert c1[12:] == [TO_FILL, TO_FILL]  # a shielded cable without shield ends
+    assert c1[12:14] == [TO_FILL, TO_FILL]  # a shielded cable without shield ends
     j2 = rows_of_block(bench_sheets["Production"], "J2")
     assert row_of(j2, "1")[9:11] == [TO_FILL, "rear"]  # the length reference of each end
     assert row_of(j2, "5")[3] == "S1.1 (splice)"
@@ -196,7 +203,7 @@ def test_spare_runs_no_wire_and_shield_ends_from_the_sidecar() -> None:
         ["5", "E", "(no wire)"],
         ["6", "SH", "C1:s"],
     ]
-    assert rows[0][12:] == ["grounded (pin 6)", TO_FILL]
+    assert rows[0][12:14] == ["grounded (pin 6)", TO_FILL]
     shield = rows[3]
     assert shield[3] == "open end" and shield[10] == "open end"
     assert shield[5] == TO_FILL and shield[6] == TO_FILL  # no colour or gauge of a shield
@@ -228,11 +235,13 @@ def test_pinout_rows_from_the_sidecar(bench_sheets: dict[str, list[Row]]) -> Non
     rows = bench_sheets["Pinout"]
     assert rows[2] == [
         "Pin", "Signal", "Direction", "Level", "Current [A]", "Role", "Termination",
-        "Contact part", "Function", "Wires",
+        "Contact part", "Crimp tool", "Function", "Wires",
     ]  # fmt: skip
     j1 = rows_of_block(rows, "J1")
-    assert j1[0] == ["1", "+28V", "out", "28V", 1.0, "power", "crimp", TO_FILL, TO_FILL, "W1:1"]
-    assert j1[2][2:9] == [TO_FILL] * 7
+    assert j1[0] == [
+        "1", "+28V", "out", "28V", 1.0, "power", "crimp", TO_FILL, TO_FILL, TO_FILL, "W1:1",
+    ]  # fmt: skip
+    assert j1[2][2:10] == [TO_FILL] * 8
     assert not any(str(r[0]).startswith("S1 · ") for r in rows)  # no splice on the Pinout
 
 
@@ -259,8 +268,8 @@ def test_print_set_up_a4_landscape_fixed_scale_repeated_headings(bench: HarnessV
         for x in layouts
     )
     content = entry(data, "content.xml")
-    assert content.count("<table:table-header-rows>") == 5
-    assert 'table:print-ranges="Production.A1:Production.N' in content
+    assert content.count("<table:table-header-rows>") == 9
+    assert 'table:print-ranges="Production.A1:Production.P' in content
 
 
 def test_the_scale_fits_the_columns_on_one_page() -> None:
@@ -278,8 +287,10 @@ def test_search_boxes_and_calculation_settings(bench: HarnessView) -> None:
         'table:use-wildcards="false"/>'
     ) in content
     formula = "is-true-formula(AND([.$B$2]&lt;&gt;&quot;&quot;;ISNUMBER(SEARCH([.$B$2];[.B4]))))"
-    assert formula in content
-    assert 'style:base-cell-address="Production.B4"' in content
+    assert formula in content and 'style:base-cell-address="Pinout.B4"' in content
+    noted = "is-true-formula(AND([.$B$3]&lt;&gt;&quot;&quot;;ISNUMBER(SEARCH([.$B$3];[.B5]))))"
+    assert noted in content  # below the length note, one row lower
+    assert 'style:base-cell-address="Production.B5"' in content
     assert content.count("ISNUMBER(SEARCH(") >= 4 + 2 + 3 + 2  # one per searched column
 
 

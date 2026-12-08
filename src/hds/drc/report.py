@@ -6,7 +6,7 @@ the rules (or parts of rules) that were not checked, with the reason."""
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any, Literal
 
 from hds.meta import Waiver
@@ -26,7 +26,8 @@ def natural_key(text: str) -> tuple[tuple[int, int, str], ...]:
 class Finding:
     """One problem. `target` names what it is about (a wire `W1:1`, a pin `J1:3`, a pair
     `C1:1+C1:2`, a connector `J1`, a part ID) and is what a waiver names. `requirement` is the ID
-    (or IDs, joined by ", ") of the requirement the rule serves, "" when it serves none."""
+    (or IDs, joined by ", ") of the requirement the rule serves, "" when it serves none. `fix` is
+    the rule's text on how a person fixes it by hand (the tool fixes nothing)."""
 
     rule_id: str
     severity: Severity
@@ -34,6 +35,7 @@ class Finding:
     message: str
     requirement: str
     waiver_reason: str | None = None  # set on a waived finding only
+    fix: str = ""
 
     def to_dict(self) -> dict[str, Any]:
         out: dict[str, Any] = {
@@ -43,6 +45,8 @@ class Finding:
             "message": self.message,
             "requirement": self.requirement,
         }
+        if self.fix:
+            out["fix"] = self.fix
         if self.waiver_reason is not None:
             out["waiver_reason"] = self.waiver_reason
         return out
@@ -170,6 +174,13 @@ class DrcReport:
                     f"  {f.severity.upper():7} {f.rule_id} {f.target}: {f.message}"
                     f"{req(f.requirement)}"
                 )
+        fixes: dict[str, str] = {}
+        for f in self.findings:
+            if f.fix:
+                fixes.setdefault(f.rule_id, f.fix)
+        if fixes:
+            lines += ["", "How to fix (the tool changes nothing; a person makes the change):"]
+            lines += [f"  {rule_id}: {fix}" for rule_id, fix in fixes.items()]
         if self.waived:
             lines += ["", "Waived (a person accepted these warnings):"]
             for f in self.waived:
@@ -211,9 +222,7 @@ def apply_waivers(report: DrcReport, waivers: list[Waiver], found: list[Finding]
             used.add(id(w))
         if f.severity == "warning":
             reason = "; ".join(w.reason for w in ws)
-            report.waived.append(
-                Finding(f.rule_id, f.severity, f.target, f.message, f.requirement, reason)
-            )
+            report.waived.append(replace(f, waiver_reason=reason))
         else:
             report.findings.append(f)
     seen_error: set[int] = set()

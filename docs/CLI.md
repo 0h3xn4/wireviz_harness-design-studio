@@ -78,7 +78,7 @@ The command prints `wrote <path>` for each file. The messages of WireViz go to t
 ## harness-design-studio drc
 
 ```
-harness-design-studio drc [--meta META] [--config CONFIG] [--json] file
+harness-design-studio drc [--meta META] [--config CONFIG] [--json] [--connector-hash ID] file
 ```
 
 Checks the design rules of a harness. The rules are in [ECSS rules](ECSS_RULES.md).
@@ -87,17 +87,19 @@ Checks the design rules of a harness. The rules are in [ECSS rules](ECSS_RULES.m
 | --- | --- |
 | `file`, `--meta`, `--config` | See [Options that many commands share](#options-that-many-commands-share). |
 | `--json` | Print the report as JSON. Default: a text report. |
+| `--connector-hash ID` | Run no rule. Print the hash of what a check of connector `ID` against its ICD covers, as the line to copy into the sidecar (`connectors.ID.checked_sha256: ...`). See [The check of a connector](META_FORMAT.md#the-check-of-a-connector). Exit code `2` when the harness has no connector `ID`. |
 
 The text report has these parts:
 
 1. A summary line: the number of errors, warnings, waived findings and not-checked items.
 2. `Findings`: each open finding with its severity, rule ID, target, text and requirement ID.
-3. `Waived`: each waived warning with the reason of its waiver.
-4. `Waivers without effect`: each waiver that matches no finding, or that names an error.
-5. `Not checked`: each rule (or part of a rule) that did not run, with the reason. Silence is not a pass.
-6. `Made by`: the Harness Design Studio version and the WireViz version. Then `Inputs (SHA-256)`: the name and the SHA-256 hash of each input file. See [Provenance](#provenance).
+3. `How to fix`: for each rule with an open finding, what a person changes by hand. The tool changes nothing.
+4. `Waived`: each waived warning with the reason of its waiver.
+5. `Waivers without effect`: each waiver that matches no finding, or that names an error.
+6. `Not checked`: each rule (or part of a rule) that did not run, with the reason. Silence is not a pass.
+7. `Made by`: the Harness Design Studio version and the WireViz version. Then `Inputs (SHA-256)`: the name and the SHA-256 hash of each input file. See [Provenance](#provenance).
 
-The JSON report has these keys: `harness`, `ok`, `counts` (`errors`, `warnings`, `waived`, `not_checked`), `findings`, `waived`, `ignored_waivers`, `not_checked`, `rules` (the status `pass`, `fail` or `not_checked` of each rule) and `provenance` (`tool`, `tool_version`, `wireviz_version` and `inputs`).
+The JSON report has these keys: `harness`, `ok`, `counts` (`errors`, `warnings`, `waived`, `not_checked`), `findings` (each with `rule_id`, `severity`, `target`, `message`, `requirement` and `fix`, the text on how to fix it), `waived`, `ignored_waivers`, `not_checked`, `rules` (the status `pass`, `fail` or `not_checked` of each rule) and `provenance` (`tool`, `tool_version`, `wireviz_version` and `inputs`).
 
 Exit code: `0` when no open error remains. Warnings and not-checked rules do not change the exit code. `1` when an open error remains, or when a file cannot be read.
 
@@ -114,17 +116,25 @@ Writes the harness plan (`.ods`) and then verifies it with an independent reader
 | `file`, `--meta`, `--config` | See [Options that many commands share](#options-that-many-commands-share). |
 | `-o`, `--output OUTPUT` | The `.ods` file. Default: `<file>.ods` next to the `.yml` file. The command makes the folder if it does not exist. |
 
-The plan has five sheets:
+The plan has nine sheets:
 
 | Sheet | Contents |
 | --- | --- |
-| `Production` | One block for each connector, with one row for each wire end: where the wire goes, its part, colour, gauge, length, label and shield end. |
-| `BOM` | The WireViz bill of materials. |
-| `Pinout` | One block for each connector, with one row for each pin and the pin data of the sidecar. When a connector has `rows` in the sidecar, the last column `Pin row` gives the row of each pin on the face. |
+| `Start here` | The open items: `Ends not decided` (each wire end on no connector), `Values to fill in` (the count of the cells that show `to fill in`, for each sheet), and the counts of the rule report: `Open errors`, `Open warnings`, `Waived warnings`, `Waivers without effect`, `Not checked`. |
+| `Production` | One block for each connector (the splices last), with one row for each wire end: where the wire goes, its part, colour, gauge, length, the point that the length is measured to at each end, label, shield end, the strip length at this end (`Strip (here) [mm]`) and an empty column `Done` to tick by hand. When a wire has an `emc_class` in the sidecar, the last column `EMC class` gives the class of each wire (`to fill in` for a wire without one). |
+| `Cut list` | One row for each wire: wire, cable, colour, gauge, length, the point that the length is measured to at each end, the strip length at end A and end B, both ends and the label. |
+| `BOM` | The WireViz bill of materials. Under it, one line for each contact part of the sidecar (`contact_part`), with the count and the pins, and one line for the open ends. These lines are not in the WireViz BOM. |
+| `Pinout` | One block for each connector, with one row for each pin and the pin data of the sidecar. `Crimp tool` is the `crimp_tool` of the contact part in `config/parts.json` (empty for a soldered pin). When a connector has `rows` in the sidecar, the last column `Pin row` gives the row of each pin on the face. |
+| `Labels` | The label of each connector, and the label at each end of each wire. An open end shows `open end`. The connector label follows the label format of `config/plan.json`. See [plan.json](META_FORMAT.md#planjson). |
 | `Test` | One continuity test for each wire. The columns `Result` and `Checked by` stay empty. |
+| `Review` | The rule report: the open findings, the waived findings with the reason, the waivers without effect and what was not checked. Then each cell that shows `to fill in`, by sheet and cell. Then the sources: the ICD of each connector (`icd_doc`, `icd_version`, `icd_link`) and the `link` of each part that the harness uses. The sheet has no release entry. |
 | `Provenance` | The Harness Design Studio version, the WireViz version, and the name and SHA-256 hash of each input file. See [Provenance](#provenance). |
 
-A value that the `.yml` file, the sidecar and the config do not hold shows `to fill in`. The plan does not invent values.
+A value that the `.yml` file, the sidecar and the config do not hold shows `to fill in`. The plan does not invent values. The plan reads `config/parts.json` only when a person has reviewed it (`"placeholder": false`).
+
+The heading of a connector block shows its label (`label: ...`) when it has one. On `Production` and `Cut list`, a note line under the title tells what a length runs from: the cable length of WireViz, between the points of the `Length to` columns (`rear` is the rear of the connector, `face` is its mating face).
+
+Each sheet prints on A4 landscape at a fixed scale. The title, the note, the search boxes and the column headings print at the top of each page. On `Production` and `Pinout`, a page starts before a connector block that does not fit on what is left of the page. The page break is an estimate from the row heights.
 
 The command prints `wrote <path>`. If the verifier finds a problem, it prints `plan check: <problem>` on the standard error stream and the exit code is `1`. The verifier also hashes the input files again and compares them with the `Provenance` sheet. The same input always gives the same bytes.
 
@@ -215,7 +225,7 @@ Makes a config folder. The folder holds the values that the rules need.
 
 What the command does:
 
-1. For each missing file of `derating.json`, `emc.json`, `segregation.json` and `parts.json`, it writes `{"placeholder": true}`. It does not change a file that exists.
+1. For each missing file of `derating.json`, `emc.json`, `segregation.json`, `parts.json` and `plan.json`, it writes `{"placeholder": true}`. It does not change a file that exists.
 2. With `--apply-profile NAME`, it writes each value of the profile where the key is missing or `null`. It keeps each value that a person set before, also when that value is different from the profile. It prints `kept <file>.<key> = <value> (the profile has <value>, <requirement ID>)` for each such value. It records the source of each new value under `_sources`. It sets `"placeholder": true` in each file that gets a new value.
 3. With `--apply-profile NAME --reviewed`, it writes no value. It sets `"placeholder": false` only in files of the profile that exist and hold values.
 
@@ -237,7 +247,7 @@ Merges a parts list into `config/parts.json`. The import works offline.
 Rules of the import:
 
 - The first row holds the headings. The command finds the columns by their headings (for example `Part ID`, `Manufacturer`, `Approval`).
-- A column with the name of a rating (`contact_current_a`, `rated_voltage_v`, `dielectric_withstand_v`, `max_temp_c`, `mating_cycles`, `shield_insulated`, `conductive_finish`) goes into the `ratings` of the part. The cell must be a plain number.
+- A column with the name of a rating (`contact_current_a`, `rated_voltage_v`, `dielectric_withstand_v`, `max_temp_c`, `mating_cycles`, `shield_insulated`, `conductive_finish`, `resistance_ohm_per_km`) goes into the `ratings` of the part. The cell must be a plain number.
 - The command merges the rows by part ID. A filled cell replaces the stored value. An empty cell keeps the stored value.
 - The command copies the approval status only when a column states it. It never guesses an approval status.
 - Limits: 8 MB for the file, 20000 rows, 200 columns.
@@ -262,6 +272,7 @@ The columns are `From`, `To`, `Cable`, `Signal`, `Colour`, `Gauge`, `Length`, `P
 
 - `From` and `To` are `connector:pin`, for example `J1:3`. You can name a splice alone, for example `S1`.
 - `Signal` is the WireViz wire label. `Length` is in metres. `Part` and `Note` go into the sidecar (`part_id`, `note`).
+- When a wire of the harness has an `emc_class` in the sidecar, the export adds the column `EMC class` after `Note`. The import sets `emc_class` from it, as it sets `part_id` and `note`.
 - When a connector of the harness has `rows` in the sidecar, the export adds the columns `From pin row` and `To pin row`: the row of the pin on the face of its connector, from 1. The cell is empty for a pin in no row. See [Pin rows](META_FORMAT.md#pin-rows).
 
 Rules of the import:

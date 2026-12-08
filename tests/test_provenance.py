@@ -58,7 +58,7 @@ def test_the_stamp_names_versions_and_hashes_each_input(harness: Path) -> None:
     assert files["bench.yml"]["sha256"] == sha(harness)
     assert files["bench.yml"]["role"] == "harness"
     assert files["bench.meta.yaml"]["role"] == "sidecar"
-    for name in ("derating", "emc", "segregation", "parts"):
+    for name in ("derating", "emc", "segregation", "parts", "plan"):
         f = files[f"config/{name}.json"]
         assert f["role"] == "config" and f["placeholder"] is True
         assert f["sha256"] == sha(harness.parent / "config" / f"{name}.json")
@@ -118,7 +118,7 @@ def test_the_plan_has_a_provenance_sheet(harness: Path) -> None:
     assert rows[5] == ["Harness file", "bench.yml", sha(harness)]
     assert rows[6] == ["Sidecar", "bench.meta.yaml", sha(harness.with_name("bench.meta.yaml"))]
     assert rows[7][:2] == ["Config file", "config/derating.json (placeholder)"]
-    assert len(rows) == 3 + 2 + 2 + 4
+    assert len(rows) == 3 + 2 + 2 + 5
 
 
 def test_the_verifier_checks_the_provenance_sheet(harness: Path, tmp_path: Path) -> None:

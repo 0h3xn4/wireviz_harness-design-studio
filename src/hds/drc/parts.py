@@ -46,6 +46,7 @@ FIELDS = (
     "approval",
     "mates_with",
     "link",
+    "crimp_tool",
 )
 _ALIASES: dict[str, tuple[str, ...]] = {
     "id": ("ipn", "partipn", "internalpartnumber", "id", "partid", "part", "item", "ref"),
@@ -57,6 +58,7 @@ _ALIASES: dict[str, tuple[str, ...]] = {
     "approval": ("approval", "status", "approvalstatus", "eppl", "approved", "qualification"),
     "mates_with": ("mateswith", "mate", "mating", "matingpart"),
     "link": ("link", "url", "weblink", "partlink", "parturl"),
+    "crimp_tool": ("crimptool", "crimpingtool"),
 }
 RATING_KEYS = (
     "contact_current_a",
@@ -66,6 +68,7 @@ RATING_KEYS = (
     "mating_cycles",
     "shield_insulated",
     "conductive_finish",
+    "resistance_ohm_per_km",
 )
 _PLAIN = re.compile(r"[0-9]{1,15}(\.[0-9]{1,12})?")
 

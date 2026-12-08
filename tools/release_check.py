@@ -290,9 +290,10 @@ class Checker:
         r = self.run(self.hds, "config", str(cfg))
         files = sorted(p.name for p in cfg.glob("*.json"))
         self.check(
-            "hds config: four placeholder files",
+            "hds config: five placeholder files",
             r.returncode == 0
-            and files == ["derating.json", "emc.json", "parts.json", "segregation.json"],
+            and files
+            == ["derating.json", "emc.json", "parts.json", "plan.json", "segregation.json"],
             f"rc={r.returncode} files={files}",
         )
         self.check(
@@ -355,7 +356,9 @@ class Checker:
         self.run(self.hds, "plan", str(yml), "-o", str(ods))
         self.check("hds plan twice: same bytes", ods.is_file() and _sha(ods) == first)
         content = _ods_text(ods)
-        for sheet in ("Production", "BOM", "Pinout", "Test"):
+        for sheet in (
+            "Start here", "Production", "Cut list", "BOM", "Pinout", "Labels", "Test", "Review",
+        ):  # fmt: skip
             self.check(f"plan: sheet {sheet}", f'table:name="{sheet}"' in content)
         self.check("plan: missing values show 'to fill in'", "to fill in" in content)
         r = self.run(self.hds, "plan", "--config", str(cfg), str(yml), "-o", str(ods))

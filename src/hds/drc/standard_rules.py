@@ -323,7 +323,7 @@ def _shield_parts(ctx: Ctx, out: Out) -> None:
 def _emc_class_split(ctx: Ctx, out: Out) -> None:
     out.skip(
         "One bundle per EMC class was not checked: it compares all harnesses between two units, "
-        "and hds checks one harness at a time with no EMC class per wire"
+        "and hds checks one harness at a time"
     )
 
 
@@ -473,34 +473,46 @@ def _bundle_current(ctx: Ctx, out: Out) -> None:
 STANDARD_RULES: tuple[Rule, ...] = (
     Rule("connector-voltage", "error", "Connector working voltage", (Q + "0140051", Q + "0140058"),
          "A connector worked close to its voltage rating can arc or break down.",
+         "Use a connector with a higher voltage rating, or lower the working voltage.",
          _connector_voltage),
     Rule("wire-voltage", "error", "Wire working voltage", (Q + "0140213",),
-         "A wire worked close to its voltage rating can break down.", _wire_voltage),
+         "A wire worked close to its voltage rating can break down.",
+         "Use a wire with a higher voltage rating, or lower the working voltage.", _wire_voltage),
     Rule("temperature-margin", "error", "Temperature margin", (Q + "0140051", Q + "0140213"),
          "A part used close to its maximum temperature ages faster and fails earlier.",
+         "Use a part with a higher temperature rating, or lower the ambient temperature.",
          _temperature),
     Rule("mating-cycles", "warning", "Mating cycles", (Q + "0140056", Q + "0140061"),
-         "A connector mated more often than it is rated for wears out.", _mating_cycles),
+         "A connector mated more often than it is rated for wears out.",
+         "Choose a connector rated for at least the permitted number of mating cycles.",
+         _mating_cycles),
     Rule("connector-manufacturer", "warning", "One manufacturer per connector pair",
          (Q + "0140055",),
          "Halves from different manufacturers may not mate within the specified tolerances.",
-         _manufacturer),
+         "Use mating halves from the same manufacturer.", _manufacturer),
     Rule("wire-specification", "warning", "Wire specification", (ESCC,),
          "An approved wire that cites no specification cannot be traced to a qualification.",
+         "Enter in parts.json the detail specification that the wire is bought to.",
          _wire_specification),
     Rule("shield-bonding", "warning", "Shield bonding", (E + "0080041", E + "0080042"),
          "A shield that is not bonded to the housing at both ends through the connector does not "
-         "shield reliably.", _shield_bonding),
+         "shield reliably.",
+         "Terminate the shield with a 360 degree backshell at both ends (backshell_360).",
+         _shield_bonding),
     Rule("shield-parts", "warning", "Shield parts", (E + "0080039", E + "0080040"),
          "A connector without a conductive finish cannot bond a shield, and a shield without an "
-         "insulating sheath can ground uncontrolled.", _shield_parts),
+         "insulating sheath can ground uncontrolled.",
+         "Choose a connector with a conductive finish and a wire with an insulated shield.",
+         _shield_parts),
     Rule("emc-class-split", "warning", "One bundle per EMC class", (E + "0080035",),
          "Wires of one EMC category spread over several bundles make the segregation of "
-         "categories harder to keep.", _emc_class_split),
+         "categories harder to keep.",
+         "Carry the wires of one EMC class between two units in one harness.", _emc_class_split),
     Rule("power-return-adjacent", "warning", "Power and return pins", (Q + "0140052",),
          "Power and return on neighbouring contacts raise the risk of a short circuit.",
-         _adjacent_power_return),
+         "Move one of the two pins, so that the required number of unassigned contacts is "
+         "between them.", _adjacent_power_return),
     Rule("bundle-current", "error", "Bundle current", (Q + "0140217", Q + "0140218"),
          "A wire in a large bundle heats more than a single wire and must carry less.",
-         _bundle_current),
+         "Choose a larger gauge, or split the bundle.", _bundle_current),
 )  # fmt: skip

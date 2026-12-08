@@ -2,10 +2,15 @@
 # SPDX-License-Identifier: GPL-3.0-only
 """The optional `config/` folder: team values that the rules need and that no tool may invent.
 
-Files: `derating.json`, `emc.json`, `segregation.json`, `parts.json`. Each holds one JSON object.
-`"placeholder": true` in a file says that a person has not reviewed its values yet: the rules
-that need them report `not checked` and name the file. A file that is missing is the same as a
-file with no values. Nothing here has a built-in default."""
+Files: `derating.json`, `emc.json`, `segregation.json`, `parts.json`, `plan.json`. Each holds one
+JSON object. `"placeholder": true` in a file says that a person has not reviewed its values yet:
+the rules that need them report `not checked` and name the file, and the harness plan does not
+use it. A file that is missing is the same as a file with no values. Nothing here has a built-in
+default.
+
+Two parts are strict, because the harness plan prints them as they are: the `crimp_tool` of a part
+in `parts.json` is a text, and `plan.json` holds only `placeholder`, `_sources` and
+`label_format` (one of `LABEL_FORMATS`). Anything else there is a `ConfigError`."""
 
 from __future__ import annotations
 
@@ -17,7 +22,12 @@ from typing import Any
 
 from hds.files import atomic_write, disk_message
 
-CONFIG_FILES = ("derating", "emc", "segregation", "parts")
+CONFIG_FILES = ("derating", "emc", "segregation", "parts", "plan")
+# The label formats of the harness plan (`plan.json` `label_format`); the first is the default.
+# `sidecar`: the label of the sidecar. `harness_device_connector`: a connector label
+# HARNESS:DEVICE:DEVICE CONNECTOR, for example W001:MTQ1:J01.
+LABEL_FORMATS = ("sidecar", "harness_device_connector")
+PLAN_KEYS = ("placeholder", "_sources", "label_format")
 
 
 class ConfigError(ValueError):
@@ -78,8 +88,44 @@ def load_config(directory: Path | None) -> Config:
         placeholder = data.get("placeholder", False)
         if not isinstance(placeholder, bool):
             raise ConfigError(f"{path.name}: placeholder is true or false.")
+        if name == "parts":
+            _check_parts(path, data)
+        elif name == "plan":
+            _check_plan(path, data)
         files[name] = ConfigFile(name, data, True, placeholder)
     return Config(directory, files)
+
+
+def _check_parts(path: Path, data: dict[str, Any]) -> None:
+    """The `crimp_tool` of each part is a text that is not empty (or `null`)."""
+    parts = data.get("parts")
+    if not isinstance(parts, dict):
+        return
+    for pid, rec in parts.items():
+        tool = rec.get("crimp_tool") if isinstance(rec, dict) else None
+        if tool is not None and (not isinstance(tool, str) or not tool.strip()):
+            raise ConfigError(
+                f"{path.name}: parts.{pid}.crimp_tool: give a text that is not empty."
+            )
+
+
+def _check_plan(path: Path, data: dict[str, Any]) -> None:
+    unknown = sorted(k for k in data if k not in PLAN_KEYS)
+    if unknown:
+        raise ConfigError(
+            f"{path.name}: {unknown[0]}: unknown key; the keys are {', '.join(PLAN_KEYS)}."
+        )
+    fmt = data.get("label_format")
+    if fmt is not None and fmt not in LABEL_FORMATS:
+        raise ConfigError(f"{path.name}: label_format: give one of {', '.join(LABEL_FORMATS)}.")
+
+
+def label_format(config: Config) -> str:
+    """The label format of the harness plan: `plan.json` `label_format` when a person has reviewed
+    the file, else the default (the first of `LABEL_FORMATS`)."""
+    f = config.file("plan")
+    fmt = f.values().get("label_format") if f.usable else None
+    return fmt if isinstance(fmt, str) and fmt in LABEL_FORMATS else LABEL_FORMATS[0]
 
 
 # ---- writing: an empty folder and the opt-in standard profile ----------------------------------

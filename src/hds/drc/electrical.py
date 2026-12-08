@@ -1,7 +1,8 @@
 # SPDX-FileCopyrightText: 2026 0h3xn4
 # SPDX-License-Identifier: GPL-3.0-only
-"""The electrical rules of the archive (`drc/electrical.py`) and its `link-direction`, on a WireViz
-harness and its sidecar:
+"""The electrical rules of the archive (`drc/electrical.py`) and its link rules, on a WireViz
+harness and its sidecar. A link of the archive is, here, the WireViz pin mates (`-->`) between two
+connectors; a whole-connector mate (`==>`) pairs no pins and is not checked.
 
   pair-untwisted     two wires that join the same two connectors and carry the two signals of a
                      pair (names that differ only by the endings + and -, P and N, H and L) and
@@ -11,7 +12,13 @@ harness and its sidecar:
   level-conflict     a net, or a pin mate, that joins two pin levels the project keeps apart
                      (`config/segregation.json` `level_pairs_to_separate`)
   wire-direction     a net that joins two outputs, or only inputs
-  link-direction     a WireViz pin mate (`-->`) that joins two outputs or two inputs
+  link-unpaired         a pin with a signal (not of role spare) on a connector with pin mates,
+                        that no pin mate pairs
+  link-direction        a WireViz pin mate (`-->`) that joins two outputs or two inputs
+  link-signal-mismatch  a pin mate that pairs a named pin with a pin without a name, or two
+                        names that are neither the same nor the two ends of one line (TX, RX)
+  link-power-return     the pin mates of two connectors that pair power (pin role) but no
+                        return or ground; two power signals of a pair (HTR+, HTR-) are a loop
 
 Directions: a direction the sidecar states (`direction` of a pin) is a fact, and a conflict of
 stated directions is an ERROR. Where a pin states none, a transmit or receive word of its signal
@@ -36,6 +43,7 @@ from .context import (
     and_list,
     level_word,
     pin_ref,
+    signal_relation,
 )
 from .report import natural_key
 
@@ -242,13 +250,18 @@ def _wire_direction(ctx: Ctx, out: Out) -> None:
         )
 
 
-def _link_direction(ctx: Ctx, out: Out) -> None:
+def _whole_mates(ctx: Ctx, out: Out, what: str) -> None:
+    """Say that a whole-connector mate (`==>`) was not checked: it pairs no pins."""
     if ctx.component_mates():
         names = and_list([f"{a} and {b}" for a, b in ctx.component_mates()])
         out.skip(
-            f"Directions across the mate of {names} were not checked: a whole-connector mate "
+            f"{what} across the mate of {names} were not checked: a whole-connector mate "
             "(==>) pairs no pins; use a pin mate (-->)"
         )
+
+
+def _link_direction(ctx: Ctx, out: Out) -> None:
+    _whole_mates(ctx, out, "Directions")
     unknown: list[str] = []
     for x, y in ctx.mate_pins():
         dx, dy = ctx.direction(x), ctx.direction(y)
@@ -275,23 +288,139 @@ def _link_direction(ctx: Ctx, out: Out) -> None:
         )
 
 
+GOOD_PRACTICE = (
+    "Good practice of electrical design; the design assessment has no requirement for it."
+)
+
+# ---- link-unpaired, link-signal-mismatch and link-power-return -----------------------------------
+# A "link" of the archive is, on a WireViz harness, the pin mates (-->) between two connectors.
+
+
+def mate_groups(ctx: Ctx) -> dict[tuple[str, str], list[tuple[Node, Node]]]:
+    """The pin mates of the harness by the two connectors they join, in order."""
+    groups: dict[tuple[str, str], list[tuple[Node, Node]]] = {}
+    for x, y in ctx.mate_pins():
+        groups.setdefault((x[0], y[0]), []).append((x, y))
+    return groups
+
+
+def _role(ctx: Ctx, node: Node) -> str:
+    return (ctx.pin(node).role or "").strip().casefold()
+
+
+def _link_unpaired(ctx: Ctx, out: Out) -> None:
+    _whole_mates(ctx, out, "Unpaired pins")
+    partners: dict[str, set[str]] = defaultdict(set)
+    mated: set[Node] = set()
+    for x, y in ctx.mate_pins():
+        partners[x[0]].add(y[0])
+        partners[y[0]].add(x[0])
+        mated.update((x, y))
+    for cid in sorted(partners, key=natural_key):
+        c = ctx.connectors.get(cid)
+        if c is None:
+            continue
+        others = and_list(sorted(partners[cid], key=natural_key))
+        for p in c.pins:
+            sig = c.signals.get(p)
+            if sig and (cid, p) not in mated and _role(ctx, (cid, p)) != "spare":
+                out.hit(
+                    pin_ref(cid, p),
+                    f"Pin {p} of {cid} is named {sig}, but no pin mate of {cid} with {others} "
+                    "pairs it",
+                )
+
+
+def _link_signal_mismatch(ctx: Ctx, out: Out) -> None:
+    _whole_mates(ctx, out, "Signal names")
+    for x, y in ctx.mate_pins():
+        sx, sy = ctx.signal(x), ctx.signal(y)
+        where = (
+            f"The mate of {x[0]} and {y[0]} pairs pin {x[1]} of {x[0]} with pin {y[1]} of {y[0]}"
+        )
+        target = f"{pin_ref(*x)}+{pin_ref(*y)}"
+        if bool(sx) != bool(sy):
+            bare, named = (x, sy) if not sx else (y, sx)
+            out.hit(
+                target,
+                f"{where}, but pin {bare[1]} of {bare[0]} has no signal while the other is named "
+                f"{named}",
+            )
+        elif sx and sy and not signal_relation(sx, sy):
+            out.hit(target, f"{where}, but their signals differ ({sx} and {sy})")
+
+
+RETURN_ROLES = ("return", "ground")
+
+
+def _link_power_return(ctx: Ctx, out: Out) -> None:
+    _whole_mates(ctx, out, "Power and return")
+    groups = mate_groups(ctx)
+    no_role: list[str] = []
+    for (a, b), pairs in groups.items():
+        roles = [{_role(ctx, x), _role(ctx, y)} - {""} for x, y in pairs]
+        if not any(roles):
+            no_role.append(f"{a} and {b}")
+            continue
+        powered = [pair for pair, r in zip(pairs, roles, strict=True) if "power" in r]
+        if not powered or any(r & set(RETURN_ROLES) for r in roles):
+            continue
+        signals = [s for x, y in powered if (s := ctx.signal(x) or ctx.signal(y))]
+        if any(name_pair(s, t) for i, s in enumerate(signals) for t in signals[i + 1 :]):
+            continue  # a two-wire loop (HTR+ and HTR-) has its own return
+        shown = and_list([f"{x[1]}-{y[1]}" for x, y in powered[:4]])
+        out.hit(
+            f"{a}+{b}",
+            f"The mate of {a} and {b} pairs power (pins {shown}) but no return or ground pin",
+        )
+    if no_role:
+        out.skip(
+            f"Power and return across the mate of {and_list(no_role)} were not checked: no mated "
+            "pin has a role (sidecar pins.<connector>.<pin>.role)"
+        )
+
+
 ELECTRICAL_RULES: tuple[Rule, ...] = (
     Rule("pair-untwisted", "warning", "Twisted pairs", (),
          "Two wires of a signal pair that are not twisted together pick up noise and radiate it.",
-         _pair_untwisted),
+         "Twist the two wires together: give them the same twisted_group in the sidecar, or use "
+         "a twisted pair.", _pair_untwisted, basis=GOOD_PRACTICE),
     Rule("signal-unshielded", "warning", "Shielded signals", (),
          "A signal that the project shields picks up and radiates noise when its wire runs "
-         "without a shield.", _signal_unshielded),
+         "without a shield.",
+         "Put the wire into a cable with a shield (WireViz shield), or take the signal off "
+         "emc.json shielded_signals if it needs no shield.", _signal_unshielded,
+         basis="It applies the project's own list of signals to shield (emc.json); the design "
+         "assessment has no requirement for it."),
     Rule("level-conflict", "error", "Signal levels", (),
          "A wire that joins two signal levels the project keeps apart can damage the device on "
-         "the lower level.", _level_conflict),
+         "the lower level.",
+         "Move the wire or the mate to a pin of a level that fits, or correct the level of the "
+         "pin in the sidecar.", _level_conflict, basis=GOOD_PRACTICE),
     Rule("wire-direction", "error", "Directions of wires", (),
          "Two outputs on one wire drive against each other, and two inputs have nothing to drive "
-         "them.", _wire_direction),
+         "them.",
+         "Move the wire to a pin that fits, or correct the direction of the pin in the sidecar.",
+         _wire_direction, basis=GOOD_PRACTICE),
 )  # fmt: skip
 
 LINK_RULES: tuple[Rule, ...] = (
+    Rule("link-unpaired", "warning", "Unpaired pins of a mate", (),
+         "A pin with a signal that no pin mate uses looks connected in the pinout but carries "
+         "nothing across the mate.",
+         "Mate the pin in the .yml (-->), or set its role to spare in the sidecar if it is not "
+         "used.", _link_unpaired, basis=GOOD_PRACTICE),
     Rule("link-direction", "error", "Directions across a link", (),
          "Two outputs on one pair drive against each other, and two inputs have nothing to drive "
-         "them.", _link_direction),
+         "them.",
+         "Mate the pin with a pin that fits, or correct the direction or the signal of a pin.",
+         _link_direction, basis=GOOD_PRACTICE),
+    Rule("link-signal-mismatch", "warning", "Signal names across a mate", (),
+         "A pair whose two signal names differ may join the wrong pins.",
+         "Check the pin mate, or rename a signal so that the two names are the same or the two "
+         "ends of one line (TX and RX).", _link_signal_mismatch, basis=GOOD_PRACTICE),
+    Rule("link-power-return", "warning", "Power and return of a mate", (),
+         "A power pin mated with no return pin on the same mate leaves the current no path back.",
+         "Mate the return pin too, or set the role of the return pin to return in the sidecar.",
+         _link_power_return, basis=GOOD_PRACTICE),
 )  # fmt: skip

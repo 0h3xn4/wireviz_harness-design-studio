@@ -5,7 +5,7 @@ Harness Design Studio is a thin, offline layer over [WireViz](https://github.com
 - WireViz is the core engine. Harness Design Studio calls `wireviz.parse()` for each harness, diagram, BOM and HTML page.
 - Your harness stays a pure WireViz `.yml` file. Standard `wireviz` can read and render it.
 - Harness Design Studio adds a design rule check (DRC) for ECSS-Q-ST-30-11C, ECSS-E-ST-20-07C and ESCC 3901.
-- Harness Design Studio writes a harness plan (`.ods`) with production, BOM, pinout and test sheets.
+- Harness Design Studio writes a harness plan (`.ods`) with open items, production, cut list, BOM, pinout, labels, test and review sheets.
 - Harness Design Studio has a small Qt Workbench (`harness-design-studio-gui`) and a command line (`harness-design-studio`). The short names `hds` and `hds-gui` start the same programs.
 
 > **Important.** Harness Design Studio never invents engineering values. It holds no derating values, no ampacity tables, no strip lengths and no approved parts. When a value is missing, the rule check shows *not checked* and the harness plan shows *to fill in*. Qualified engineers must check each design before it is built.
@@ -92,7 +92,7 @@ WireViz does not hold all the data of a flight harness. Harness Design Studio ke
 | File | What it holds |
 | --- | --- |
 | `<harness>.meta.yaml` (next to `<harness>.yml`) | Data per connector, pin and wire: mating device, ICD, current, level, direction, role, part IDs, shield ends, twisted groups. Also the waivers (each with a written reason) and the layout of the Workbench. |
-| `config/` folder | Team values that the rules need: `derating.json`, `emc.json`, `segregation.json`, `parts.json`. A file with `"placeholder": true` is not reviewed yet, and the rules do not use it. |
+| `config/` folder | Team values that the rules need: `derating.json`, `emc.json`, `segregation.json`, `parts.json`, `plan.json`. A file with `"placeholder": true` is not reviewed yet, and the rules do not use it. |
 
 ## Documents
 

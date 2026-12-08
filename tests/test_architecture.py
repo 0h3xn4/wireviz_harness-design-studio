@@ -8,12 +8,13 @@
     1 base        hds, hds.meta, hds.config, hds.pins, hds.git_show
     2 adapter     hds.adapter (the only entry to a harness: it calls wireviz.parse())
     3 provenance  hds.provenance (the stamp of the plan, the rule report and the export)
-    4 core        hds.yaml_writer, hds.drc.*, hds.ods.*, hds.diff
-    5 io          hds.wires_io
-    6 cli         hds.cli
-    7 gui         hds.gui.*
+    4 core        hds.yaml_writer, hds.drc.*, hds.diff
+    5 plan        hds.ods.* (the harness plan holds the rule report of hds.drc)
+    6 io          hds.wires_io
+    7 cli         hds.cli
+    8 gui         hds.gui.*
 
-The core (layers 0 to 5) imports no Qt, no command line parser and no hds.gui or hds.cli. Only the
+The core (layers 0 to 6) imports no Qt, no command line parser and no hds.gui or hds.cli. Only the
 modules in WIREVIZ_IMPORTS import WireViz, and only what is listed there for them. Only the
 modules in PARSE_CALLERS call `wireviz.parse()`. Outside `hds.drc` and `hds.ods`, only their
 public modules are imported. The network boundary is in tests/test_offline.py."""

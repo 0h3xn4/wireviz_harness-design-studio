@@ -23,6 +23,23 @@ Q = "ECSS-Q-ST-30-11_"
 E = "ECSS-E-ST-20-07_"
 ESCC = "ESCC3901-4.4"
 
+# The requirement IDs that a rule may name: the IDs of the design assessment of 5.3.0
+# (compliance/assessment/design_assessment.csv of the archive branch), and no other.
+ASSESSMENT_IDS: tuple[str, ...] = (
+    *(Q + n for n in (
+        "0140002", "0140050", "0140051", "0140052", "0140053", "0140054", "0140055", "0140056",
+        "0140057", "0140058", "0140059", "0140060", "0140061", "0140179", "0140213", "0140214",
+        "0140215", "0140216", "0140217", "0140218", "0140219", "0140220", "0140221", "0140222",
+        "0140223",
+    )),
+    *(E + n for n in (
+        "0080018", "0080021", "0080033", "0080034", "0080035", "0080036", "0080037", "0080038",
+        "0080039", "0080040", "0080041", "0080042", "0080167", "0080232",
+    )),
+    ESCC,
+    "ESCC3901-4.5",
+)  # fmt: skip
+
 REL_TOL = 1e-9  # a value within a billionth of its limit is at the limit, not over it
 
 
@@ -63,7 +80,8 @@ class Out:
 
     def hit(self, target: str, message: str, severity: str | None = None) -> None:
         sev: Severity = "error" if (severity or self.rule.severity) == "error" else "warning"
-        self.hits.append(Finding(self.rule.id, sev, target, message, self.rule.requirement))
+        r = self.rule
+        self.hits.append(Finding(r.id, sev, target, message, r.requirement, fix=r.fix))
 
     def skip(self, reason: str) -> None:
         n = NotChecked(self.rule.id, self.rule.requirement, reason)
@@ -73,12 +91,18 @@ class Out:
 
 @dataclass(frozen=True)
 class Rule:
+    """A design rule. `requirements` are IDs of `ASSESSMENT_IDS`; a rule that serves none of them
+    says in `basis` why it is a rule all the same. `fix` tells a person how to fix a finding by
+    hand: the tool never changes the harness."""
+
     id: str
     severity: Severity
     title: str
     requirements: tuple[str, ...]
     why: str
+    fix: str
     check: Callable[[Ctx, Out], None]
+    basis: str = ""
 
     @property
     def requirement(self) -> str:
@@ -96,6 +120,11 @@ class Rule:
 def _factor(v: object) -> bool:
     n = number(v)
     return n is not None and 0 < n <= 1
+
+
+def _positive(v: object) -> bool:
+    n = number(v)
+    return n is not None and n > 0
 
 
 def _non_negative(v: object) -> bool:
@@ -203,6 +232,7 @@ CHECKS: dict[tuple[str, str], tuple[Callable[[object], bool], str]] = {
         "a temperature in degC above -273.15",
     ),
     ("derating", "contact_rating_key"): (_text, "the name of a part rating"),
+    ("derating", "max_voltage_drop_v"): (_positive, "a voltage in V above 0"),
     ("derating", "ampacity_a_by_awg"): (
         _gauge_table_check("awg"),
         "a table of AWG (0 to 40) and amperes above 0",
@@ -230,6 +260,10 @@ CHECKS: dict[tuple[str, str], tuple[Callable[[object], bool], str]] = {
     ("emc", "shield_end_b"): (_text, "a shield end such as backshell_360, pigtail or floating"),
     ("emc", "shielded_signals"): (_names, "a list of signal names"),
     ("emc", "same_class_one_bundle"): (_flag, "true or false"),
+    ("emc", "conflicting_class_pairs"): (
+        _pairs,
+        'a list of pairs of two different EMC classes, for example [["EXAMPLE-A", "EXAMPLE-B"]]',
+    ),
 }
 
 
@@ -300,6 +334,29 @@ def name_direction(signal: str | None) -> str:
         if w in _SIDE:
             return _SIDE[w]
     return ""
+
+
+def _tokens(signal: str) -> list[str]:
+    return re.findall(r"[a-z]+|\d+|[^a-z\d]+", signal.strip().casefold())
+
+
+_COUNTER = {frozenset(p) for p in COUNTERPARTS}
+
+
+def signal_relation(a: str | None, b: str | None) -> str:
+    """`equal` when two signal names are the same (case and outer spaces left out), `counterpart`
+    when they are the two ends of one line (UART_TX and UART_RX, SPW_DOUT+ and SPW_DIN+: the
+    names differ only by words of `COUNTERPARTS`), else "". An empty name matches nothing."""
+    x, y = (a or "").strip().casefold(), (b or "").strip().casefold()
+    if not x or not y:
+        return ""
+    if x == y:
+        return "equal"
+    tx, ty = _tokens(x), _tokens(y)
+    if len(tx) != len(ty):
+        return ""
+    other = [(p, q) for p, q in zip(tx, ty, strict=True) if p != q]
+    return "counterpart" if all(frozenset(d) in _COUNTER for d in other) else ""
 
 
 @dataclass(frozen=True)

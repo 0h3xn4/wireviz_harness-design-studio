@@ -29,6 +29,7 @@ The config folder holds these files:
 | `derating.json`, `segregation.json` | The values of the profile `ecss-q-st-30-11c`, as `harness-design-studio config --apply-profile ecss-q-st-30-11c` writes them, then marked as reviewed. |
 | `emc.json` | The grounding concept of a fictitious project: shields bonded at both ends through the backshell, and the signals `CAN_H` and `CAN_L` shielded. |
 | `parts.json` | Two fictitious parts. Their ratings are not real ratings. Each part is marked `unverified`. |
+| `plan.json` | The label format `harness_device_connector` for the harness plan, so that a connector label reads HARNESS:DEVICE:DEVICE CONNECTOR, for example `power_lead:Power unit (EXAMPLE):to fill in` (the sidecar has no `mates_connector`). See [plan.json](META_FORMAT.md#planjson). |
 
 Some values are not in the folder, for example the ampacity tables and the highest ambient temperature. The tool does not invent them. The rules that need them are *not checked*, and the report says why.
 
