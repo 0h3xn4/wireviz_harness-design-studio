@@ -1,7 +1,7 @@
 {
   "format": "hds-offline-audit-allow",
   "version": 1,
-  "about": "What the offline audit (tools/offline_audit.py, tools/offline_audit_windows.py) accepts. Anything else that a step does on the network, or any other program or command line that it starts, is a finding. Each entry needs a reason; a new entry needs a review.",
+  "about": "What the offline audit (tools/offline_audit.py, tools/offline_audit_windows.py) accepts. Anything else that a step does on the network, any other program or command line that it starts, any other file outside the work folder that it opens (strace lane, Linux) and any other place outside the project where a canary of the design data is found is a finding. Each entry needs a reason; a new entry needs a review. A `path` pattern is a glob on the real path (`*` also matches `/`), with the access `read` or `write` (write includes read). A `canary` pattern is a glob on `<ROOT LABEL>/<path in the root>` (HOME, TMP, SYSTEM-TMP, VAR-TMP, SHM, RUNTIME, REAL-HOME, APPDATA, LOCALAPPDATA, TEMP, HKCU). The files of a name look-up (/etc/resolv.conf, /etc/hosts, /etc/nsswitch.conf, /etc/gai.conf) are not listed on purpose: an offline program does not read them.",
   "allow": [
     {
       "kind": "program",
@@ -22,6 +22,120 @@
       "kind": "command",
       "line": "cmd /c \"cmd /c ver\"",
       "reason": "The Windows version probe of the Python standard library (platform._syscmd_ver). platform.uname() and platform.system() start it only when the WMI query for the Windows version fails; the graphviz package calls platform.system() on import. It prints the Windows version and uses no network. Only this exact line is allowed, not cmd.exe with other arguments."
+    },
+    {
+      "kind": "path",
+      "pattern": "/usr/lib/*",
+      "access": "read",
+      "reason": "The libraries and data of Ubuntu that the program loads: the C library, the OpenGL, X11 and font libraries of the computer, the locale data; on the source run also those of Graphviz and Python. Reading them sends nothing."
+    },
+    {
+      "kind": "path",
+      "pattern": "/lib/*",
+      "access": "read",
+      "reason": "The same system libraries by their other path (/lib is /usr/lib on Ubuntu)."
+    },
+    {
+      "kind": "path",
+      "pattern": "/lib64/*",
+      "access": "read",
+      "reason": "The dynamic linker of the computer (/lib64/ld-linux-x86-64.so.2)."
+    },
+    {
+      "kind": "path",
+      "pattern": "/etc/ld.so.cache",
+      "access": "read",
+      "reason": "The list of the system libraries that the dynamic linker reads to find a library."
+    },
+    {
+      "kind": "path",
+      "pattern": "/etc/fonts/*",
+      "access": "read",
+      "reason": "The font configuration (fontconfig) that Qt and Graphviz read to find the fonts of the computer."
+    },
+    {
+      "kind": "path",
+      "pattern": "/usr/share/fontconfig/*",
+      "access": "read",
+      "reason": "The font configuration files of fontconfig."
+    },
+    {
+      "kind": "path",
+      "pattern": "/usr/share/fonts/*",
+      "access": "read",
+      "reason": "The fonts of the computer, for the text of the diagram (Graphviz) and of the Workbench (Qt)."
+    },
+    {
+      "kind": "path",
+      "pattern": "/usr/local/share/fonts/*",
+      "access": "read",
+      "reason": "The fonts that a person installed on the computer (fontconfig reads this folder)."
+    },
+    {
+      "kind": "path",
+      "pattern": "/var/cache/fontconfig/*",
+      "access": "read",
+      "reason": "The font cache of the computer (fontconfig). The audit gives each step its own HOME, so the cache of the user is not used."
+    },
+    {
+      "kind": "path",
+      "pattern": "/usr/share/zoneinfo/*",
+      "access": "read",
+      "reason": "The time zone data: the time of the file stamps and of the plan."
+    },
+    {
+      "kind": "path",
+      "pattern": "/etc/localtime",
+      "access": "read",
+      "reason": "The time zone of the computer."
+    },
+    {
+      "kind": "path",
+      "pattern": "/etc/locale.alias",
+      "access": "read",
+      "reason": "The locale names of the C library."
+    },
+    {
+      "kind": "path",
+      "pattern": "/usr/share/locale/*",
+      "access": "read",
+      "reason": "The translated messages of the C library and of the system libraries."
+    },
+    {
+      "kind": "path",
+      "pattern": "/etc/ssl/openssl.cnf",
+      "access": "read",
+      "reason": "The OpenSSL configuration. libcrypto reads it when Python's hashlib starts (the SHA-256 of hds). The package holds no TLS library (tools/freeze.py REFUSED_FILES), so it opens no TLS connection."
+    },
+    {
+      "kind": "path",
+      "pattern": "/proc/*",
+      "access": "read",
+      "reason": "Facts of the running process from the kernel: its memory map (the loaded libraries), its open files, the CPU and memory limits."
+    },
+    {
+      "kind": "path",
+      "pattern": "/sys/*",
+      "access": "read",
+      "reason": "Facts of the CPU and the devices from the kernel (Qt and the numerical libraries read the CPU features)."
+    },
+    {
+      "kind": "path",
+      "pattern": "/dev/urandom",
+      "access": "read",
+      "reason": "Random numbers from the kernel (the hash seed of Python)."
+    },
+    {
+      "kind": "path",
+      "pattern": "/dev/random",
+      "access": "read",
+      "reason": "Random numbers from the kernel."
+    },
+    {
+      "kind": "path",
+      "pattern": "/dev/null",
+      "access": "write",
+      "reason": "The null device: output that a program discards."
     }
   ]
 }

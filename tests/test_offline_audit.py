@@ -64,6 +64,20 @@ def test_the_hds_workflow_on_the_fixture_is_clean() -> None:
     # the diagram really was drawn: the only program started is Graphviz `dot`
     started = [e for e in steps["export"]["events"] if e["event"] == "subprocess.Popen"]
     assert started and all(e["kind"] == "allowed" for e in started)
+    # REQ-OFFLINE-03: the canaries were in the design data and nowhere outside the project
+    can = rep["canaries"]
+    assert "canaries" in rep["lanes"] and can["token"].startswith("hdscanary")
+    assert len(can["planted"]) == 5 and can["findings"] == [] and can["allowed"] == []
+    labels = {r["label"] for r in can["roots"]}
+    assert {"HOME", "TMP"} <= labels
+    assert (
+        {"APPDATA", "LOCALAPPDATA", "TEMP"} if sys.platform == "win32" else {"SYSTEM-TMP"}
+    ) <= labels
+    # the DLLs / shared libraries of each step
+    if sys.platform in ("win32", "linux"):
+        assert steps["export"]["modules"]
+    if sys.platform == "linux":
+        assert steps["export"]["network_modules"] == []
 
 
 NETWORK_SCRIPT = """\
@@ -204,3 +218,356 @@ def test_the_static_scan(tmp_path: Path) -> None:
     found = oa.static_scan([pkg])
     assert len(found) == 4, found
     assert all("bad.py" in f for f in found)
+
+
+# ---- REQ-OFFLINE-02: the strace lane and the installed program ---------------------------------
+needs_strace = pytest.mark.skipif(
+    not sys.platform.startswith("linux") or shutil.which("strace") is None,
+    reason="the strace lane needs Linux and strace",
+)
+
+# EXAMPLE strace lines (strace -f -ff -qq -yy, as the strace lane runs it)
+STRACE_LINES = (
+    (ROOT / "tests" / "fixtures" / "offline_audit_strace.log")
+    .read_text(encoding="utf-8")
+    .splitlines()
+)
+
+
+def test_the_strace_parser_reads_files_programs_and_network_calls() -> None:
+    oa = _tool("offline_audit")
+    got = oa.parse_strace(STRACE_LINES, "/w")
+    assert got["opened"] == {
+        "/usr/lib/x86_64-linux-gnu/libc.so.6": "read",
+        "/w/out.svg": "write",
+        "/dev/null": "write",
+        "/etc/resolv.conf": "read",
+    }
+    assert got["failed_opens"] == 1
+    assert got["programs"] == ["/usr/bin/dot"]  # the execve that failed started nothing
+    assert got["sockets"] == ["AF_INET"]
+    verdicts = [(c["call"], c["address"], c["port"], c["verdict"]) for c in got["network"]]
+    assert verdicts == [
+        ("connect", "127.0.0.53", 53, "network"),  # DNS, also through the local resolver
+        ("connect", "192.0.2.1", 443, "network"),  # failed, but tried
+        ("connect", "/run/dbus/system_bus_socket", None, "local"),
+        ("connect", "::1", 8080, "local"),
+        ("sendto", "198.51.100.7", 123, "network"),  # the peer of a connected socket
+        ("sendto", "", None, "local"),  # netlink: the kernel
+        ("bind", "0.0.0.0", 5900, "network"),  # a server on every interface
+    ]
+
+
+def test_the_strace_judgement_uses_the_allow_list(tmp_path: Path) -> None:
+    oa = _tool("offline_audit")
+    trace = oa.parse_strace(STRACE_LINES, "/w")
+    step = oa.StepResult("export", ["hds"], 0, "ok", trace=trace)
+    allow = [e for e in oa.load_allow_paths() if e["pattern"] in ("/usr/lib/*", "/dev/null")]
+    judged = oa.judge_trace([step], inside=["/w"], program_roots=["/opt/x"], own_programs=[],
+                            programs=["dot"], allow_paths=allow)  # fmt: skip
+    assert judged["findings"] == ["export: read outside the work folder: /etc/resolv.conf"]
+    assert len(judged["network_findings"]) == 4
+    assert judged["libraries"] == ["/usr/lib/x86_64-linux-gnu/libc.so.6"]
+    assert judged["work_folder"]["files_written"] == ["out.svg"]
+    assert [e["pattern"] for e in judged["files_outside"]] == ["/usr/lib/*", "/dev/null"]
+    # a name look-up reads /etc/resolv.conf: the allow-list does not name it on purpose
+    every = oa.load_allow_paths()
+    assert not any(oa.path_matches("/etc/resolv.conf", e["pattern"]) for e in every)
+    assert not any(oa.path_matches("/etc/hosts", e["pattern"]) for e in every)
+    assert all(e["access"] == "read" for e in every if e["pattern"] != "/dev/null")
+
+
+def test_a_path_or_canary_entry_needs_its_keys(tmp_path: Path) -> None:
+    oa = _tool("offline_audit")
+    bad = tmp_path / "allow.json"
+    for entry in (
+        {"kind": "path", "pattern": "/usr/*", "reason": "no access"},
+        {"kind": "path", "pattern": "/usr/*", "access": "all", "reason": "bad access"},
+        {"kind": "path", "pattern": "/usr/*", "access": "read"},
+        {"kind": "canary", "reason": "no pattern"},
+    ):
+        bad.write_text(json.dumps({"allow": [entry]}), encoding="utf-8")
+        with pytest.raises(ValueError):
+            oa.load_allow_paths(bad)
+
+
+NATIVE_CONNECT = """\
+import ctypes, struct
+libc = ctypes.CDLL(None)
+fd = libc.socket(2, 2, 0)  # AF_INET, SOCK_DGRAM: a native call, the audit hook does not see it
+addr = struct.pack("=H", 2) + struct.pack("!H4s8x", 9, bytes([192, 0, 2, 1]))  # 192.0.2.1:9
+libc.connect(fd, addr, len(addr))  # UDP: sets the peer only, sends no packet
+"""
+
+
+@needs_strace
+def test_the_strace_lane_sees_a_native_connect(tmp_path: Path) -> None:
+    code, rep = _audit("--strace", "--script", _script(tmp_path, "native.py", NATIVE_CONNECT))
+    assert code == 1 and rep["verdict"] == "network attempt"
+    assert not _blocked(rep)  # the hook saw nothing
+    calls = rep["strace"]["network_calls"]
+    assert [(c["call"], c["address"], c["port"]) for c in calls] == [("connect", "192.0.2.1", 9)]
+    assert rep["findings"] == ["script0: network: connect AF_INET 192.0.2.1:9 (ok)"]
+
+
+@needs_strace
+@pytest.mark.skipif(shutil.which("dot") is None, reason="Graphviz `dot` is not installed")
+def test_the_strace_lane_of_the_hds_workflow_is_clean(tmp_path: Path) -> None:
+    out = tmp_path / "report" / "offline-audit-linux.json"
+    code, rep = _audit("--strace", "--gui-seconds", "2", "--out", str(out))
+    assert code == 0, rep["findings"]
+    assert rep["lanes"][:2] == ["audit hook", "strace"]
+    tr = rep["strace"]
+    assert {Path(p).name for p in tr["programs"]} <= {"dot", Path(sys.executable).name}
+    assert any(Path(p).name == "dot" for p in tr["programs"])
+    assert tr["libraries"] and tr["network_calls"] == [] and tr["findings"] == []
+    assert any(f.endswith(".svg") for f in tr["work_folder"]["files_written"])
+    # the JSON report and the Markdown summary next to it
+    assert json.loads(out.read_text(encoding="utf-8"))["verdict"] == "clean"
+    md = out.with_suffix(".md").read_text(encoding="utf-8")
+    assert md.startswith("# Offline audit: clean") and "## strace" in md and "## Canaries" in md
+
+
+# A stand-in for an installed program: shell built-ins only (no other program). It copies the
+# harness file (with the canaries) into the HOME of the user: a leak that the scan must find.
+FAKE_PROGRAM = """\
+#!/bin/sh
+if [ "$1" = gui ]; then while :; do :; done; fi
+while IFS= read -r line; do printf '%s\\n' "$line"; done < "$2" > "$HOME/recent.txt"
+exit 0
+"""
+
+
+def _fake_program(tmp_path: Path) -> str:
+    prog = tmp_path / "bin" / "harness-design-studio"
+    prog.parent.mkdir()
+    prog.write_text(FAKE_PROGRAM, encoding="utf-8")
+    prog.chmod(0o755)
+    return str(prog)
+
+
+@needs_strace
+def test_the_installed_program_lane_finds_a_canary_outside_the_project(tmp_path: Path) -> None:
+    """REQ-OFFLINE-03: a canary of the design data in the HOME of the user is a finding, unless
+    a `canary` entry of the allow-list names that place with a reason."""
+    prog = _fake_program(tmp_path)
+    code, rep = _audit("--installed", prog, "--gui-seconds", "1")
+    assert rep["target"] == f"installed program {prog}"
+    assert rep["lanes"][:2] == ["installed program", "strace"]
+    assert [s["status"] for s in rep["steps"]] == ["ok"] * 4, rep["steps"]
+    assert rep["steps"][3]["exit_code"] == 124  # the Workbench kept running until it was ended
+    assert rep["static_findings"] == []  # no static scan of an installed program
+    assert code == 1 and rep["verdict"] == "finding"
+    assert rep["findings"] == ["canary outside the project: HOME/recent.txt"]
+    allow = json.loads((TOOLS / "offline_audit_allow.json").read_text(encoding="utf-8"))
+    allow["allow"].append({"kind": "canary", "pattern": "HOME/recent.txt",
+                           "reason": "EXAMPLE: the list of recent files"})  # fmt: skip
+    custom = tmp_path / "allow.json"
+    custom.write_text(json.dumps(allow), encoding="utf-8")
+    code, rep = _audit("--installed", prog, "--gui-seconds", "1", "--allow", str(custom))
+    assert code == 0, rep["findings"]
+    assert [a["place"] for a in rep["canaries"]["allowed"]] == ["HOME/recent.txt"]
+
+
+# ---- REQ-OFFLINE-03: the canaries --------------------------------------------------------------
+def test_the_canaries_go_into_the_design_data_of_a_pure_wireviz_file(tmp_path: Path) -> None:
+    oa = _tool("offline_audit")
+    can = oa.make_canaries()
+    yml = oa.plant_canaries(tmp_path, can)
+    assert can["harness name (file name)"] in yml.name
+    text = yml.read_text(encoding="utf-8")
+    meta = yml.with_name(yml.stem + ".meta.yaml").read_text(encoding="utf-8")
+    for key in ("harness title", "signal name (pin label)"):
+        assert can[key] in text
+    for key in ("sidecar note (wire note)", "sidecar note (waiver reason)"):
+        assert can[key] in meta
+    assert oa.make_canaries()["token"] != can["token"]  # unique for each run
+    from hds.meta import load_meta
+    from wireviz import wireviz
+
+    harness = wireviz.parse(yml, return_types="harness")  # rule 3: upstream WireViz reads it
+    assert harness.metadata["title"].startswith("Bench lead")
+    assert load_meta(yml.with_name(yml.stem + ".meta.yaml")).wire("W1", 1).note
+
+
+def test_the_canary_scan(tmp_path: Path) -> None:
+    import os
+    import time
+
+    oa = _tool("offline_audit")
+    token = "hdscanary0123456789ab"
+    home, shared, work = tmp_path / "home", tmp_path / "shared", tmp_path / "shared" / "work"
+    (home / ".config").mkdir(parents=True)
+    work.mkdir(parents=True)
+    (home / ".config" / "app.conf").write_text(f"last={token}s\n", encoding="utf-8")
+    (home / "wide.ini").write_bytes(f"x={token.upper()}".encode("utf-16-le"))
+    (home / f"{token}h.svg").write_text("no token inside", encoding="utf-8")
+    (home / "clean.txt").write_text("nothing", encoding="utf-8")
+    (work / "project.yml").write_text(token, encoding="utf-8")  # pruned: the audit folder
+    old = shared / "old.txt"
+    old.write_text(token, encoding="utf-8")
+    os.utime(old, (time.time() - 3600, time.time() - 3600))
+    time.sleep(0.05)
+    since = time.time()  # the start of the run: old.txt was not changed after it
+    time.sleep(0.05)
+    (shared / "new.txt").write_text(token, encoding="utf-8")
+    roots = [oa.ScanRoot("HOME", home), oa.ScanRoot("SYSTEM-TMP", shared, since)]
+    hits, count = oa.scan_canaries(roots, token, prune=[work])
+    assert sorted(h["place"] for h in hits) == [
+        "HOME/.config/app.conf", f"HOME/{token}h.svg", "HOME/wide.ini", "SYSTEM-TMP/new.txt",
+    ]  # fmt: skip
+    assert count == 5
+    allow = [{"kind": "canary", "pattern": "HOME/.config/*", "reason": "EXAMPLE"}]
+    allowed, findings = oa.judge_canaries(hits, allow)
+    assert [a["place"] for a in allowed] == ["HOME/.config/app.conf"]
+    assert len(findings) == 3
+
+
+def test_the_canary_roots_of_each_platform(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    oa = _tool("offline_audit")
+    for name in ("appdata", "local", "temp", "home", "run"):
+        (tmp_path / name).mkdir()
+    env = {"APPDATA": str(tmp_path / "appdata"), "LOCALAPPDATA": str(tmp_path / "local"),
+           "TEMP": str(tmp_path / "temp"), "HOME": str(tmp_path / "home"),
+           "XDG_RUNTIME_DIR": str(tmp_path / "run")}  # fmt: skip
+    monkeypatch.setattr(oa.sys, "platform", "win32")
+    win = {r.label: r for r in oa.canary_roots(tmp_path / "w", 1.0, env)}
+    assert set(win) == {"HOME", "TMP", "APPDATA", "LOCALAPPDATA", "TEMP"}
+    assert win["HOME"].since is None and win["APPDATA"].since == 1.0
+    monkeypatch.setattr(oa.sys, "platform", "linux")
+    lin = {r.label for r in oa.canary_roots(tmp_path / "w", 1.0, env)}
+    assert {"HOME", "TMP", "SYSTEM-TMP", "RUNTIME", "REAL-HOME"} <= lin
+
+
+# ---- REQ-OFFLINE-06: the Windows evidence ------------------------------------------------------
+PY = r"C:\hostedtoolcache\windows\Python\3.14.0\x64\python.exe"
+DOT = r"C:\Program Files\Graphviz\bin\dot.exe"
+
+
+def _events() -> list[dict[str, Any]]:
+    """EXAMPLE Security events of a run (the fields of Get-WinEvent's EventData)."""
+    vol = r"\device\harddiskvolume4"
+    return [
+        {"Id": 5157, "Application": vol + PY[2:].lower(), "Direction": "%%14593",
+         "SourceAddress": "10.1.0.4", "SourcePort": "50000", "DestAddress": "192.0.2.1",
+         "DestPort": "443", "ProcessID": "4000"},
+        {"Id": 5156, "Application": vol + DOT[2:].lower(), "Direction": "%%14593",
+         "SourceAddress": "127.0.0.1", "SourcePort": "50001", "DestAddress": "127.0.0.1",
+         "DestPort": "50002", "ProcessID": "4100"},
+        {"Id": 5156, "Application": vol + r"\actions-runner\bin\runner.worker.exe",
+         "Direction": "%%14593", "SourceAddress": "10.1.0.4", "SourcePort": "50003",
+         "DestAddress": "140.82.112.3", "DestPort": "443", "ProcessID": "900"},
+        {"Id": 4688, "ProcessId": "0x3e8", "NewProcessId": "0xfa0", "NewProcessName": PY,
+         "ParentProcessName": PY, "CommandLine": "python offline_audit.py --child x.json"},
+        {"Id": 4688, "ProcessId": "0x3e8", "NewProcessId": "0x10", "ParentProcessName": PY,
+         "NewProcessName": r"C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe",
+         "CommandLine": "powershell -Command Get-WinEvent"},
+        {"Id": 4688, "ProcessId": "0xfa0", "NewProcessId": "0x1004", "NewProcessName": DOT,
+         "ParentProcessName": PY, "CommandLine": "dot -Tsvg"},
+        {"Id": 4688, "ProcessId": "0xfa0", "NewProcessId": "0x1005",
+         "NewProcessName": r"C:\Windows\System32\conhost.exe", "ParentProcessName": PY,
+         "CommandLine": "conhost.exe 0xffffffff -ForceV1"},
+        {"Id": 4688, "ProcessId": "0xfa0", "NewProcessId": "0x1006",
+         "NewProcessName": r"C:\Windows\System32\curl.exe", "ParentProcessName": PY,
+         "CommandLine": "curl https://example.invalid/"},
+    ]  # fmt: skip
+
+
+def test_the_windows_events_of_the_audited_programs() -> None:
+    ow = _tool("offline_audit_windows")
+    judged = ow.judge_events(_events(), [PY, DOT], audit_pid=0x3E8, allowed=["dot"])
+    assert [c["event"] for c in judged["connections"]] == [5157, 5156]  # not the runner's own
+    assert judged["network_findings"] == [
+        "Windows event 5157 (blocked, out): python.exe 10.1.0.4:50000 -> 192.0.2.1:443"
+    ]  # a loopback connection of dot.exe is local
+    assert judged["steps"] == 1  # the audit's own PowerShell is not a step
+    assert [Path(p["program"].replace("\\", "/")).name for p in judged["processes"]] == [
+        "python.exe", "dot.exe", "conhost.exe", "curl.exe",
+    ]  # fmt: skip
+    assert judged["findings"] == [
+        r"Windows event 4688: a step started C:\Windows\System32\curl.exe "
+        "(curl https://example.invalid/)"
+    ]
+
+
+def test_the_windows_settings_scripts() -> None:
+    ow = _tool("offline_audit_windows")
+    fw = ow.firewall_script([PY, DOT])
+    assert fw.count("New-NetFirewallRule") == 4 and "-Action Block" in fw
+    assert "-Direction Outbound" in fw and "-Direction Inbound" in fw
+    assert "Set-NetFirewallProfile -Name $off -Enabled True" in fw
+    assert f"-Program '{DOT}'" in fw
+    assert "Remove-NetFirewallRule -Group 'hds-offline-audit'" in ow.firewall_undo_script([])
+    policy = ow.audit_policy_script()
+    for guid in ow.SUBCATEGORIES.values():
+        assert f"/subcategory:'{guid}' /success:enable /failure:enable" in policy
+    assert "ProcessCreationIncludeCmdLine_Enabled" in policy
+    csv_text = (
+        "Machine Name,Policy Target,Subcategory,Subcategory GUID,Inclusion Setting,"
+        "Exclusion Setting\n"
+        "RUNNER,System,Process Creation,{0CCE922B-69AE-11D9-BED3-505054503030},No Auditing,\n"
+        "RUNNER,System,Filtering Platform Connection,{0CCE9226-69AE-11D9-BED3-505054503030},"
+        "Success,\n"
+    )
+    before = ow.parse_auditpol(csv_text)
+    assert before == {"{0CCE922B-69AE-11D9-BED3-505054503030}": "No Auditing",
+                      "{0CCE9226-69AE-11D9-BED3-505054503030}": "Success"}  # fmt: skip
+    undo = ow.audit_policy_undo_script(before, None)
+    assert "{0CCE9226-69AE-11D9-BED3-505054503030}' /success:enable /failure:disable" in undo
+    assert "Remove-ItemProperty" in undo
+    events = ow.events_script(1767225600.0, 1767225700.0)
+    assert "Id=5156,5157,5152,4688" in events and "2026-01-01T00:00:00Z" in events
+
+
+def test_the_windows_evidence_around_the_steps() -> None:
+    """The rules and the audit policy go on before the steps, the events are read and judged
+    after them, and the settings are put back; what cannot be collected is named."""
+    ow = _tool("offline_audit_windows")
+    scripts: list[str] = []
+    events = [e for e in _events() if e["Id"] == 5156]
+
+    def fake(script: str) -> tuple[int, str, str]:
+        scripts.append(script)
+        if "New-NetFirewallRule" in script:
+            rules = [f"{d} Block {p}" for p in (PY, DOT) for d in ("Outbound", "Inbound")]
+            return 0, json.dumps({"off": ["Public"], "rules": rules}), ""
+        if "auditpol /get" in script:
+            return 0, json.dumps({"before": "Machine Name,Subcategory GUID,Inclusion Setting\n"
+                                            "X,{0CCE922B-69AE-11D9-BED3-505054503030},Success",
+                                  "cmdline": None}), ""  # fmt: skip
+        if "Get-WinEvent" in script:
+            return 0, json.dumps(events), ""
+        return 0, "", ""
+
+    ev = ow.WindowsEvidence(run=fake, allowed=["dot"])
+    ev.start([PY, DOT])
+    result = ev.stop()
+    parts = result["parts"]
+    assert parts["firewall"]["status"].startswith("block rules active (4 of 4")
+    assert "Public" in parts["firewall"]["status"]
+    assert parts["audit policy"]["status"].startswith("on for the run")
+    assert parts["network events (5156, 5157, 5152)"]["status"].startswith("1 events")
+    assert parts["process creation (4688)"]["status"].startswith("not collected")
+    assert result["network_findings"] == [] and result["findings"] == []
+    undo = scripts[-1]
+    assert "Remove-NetFirewallRule" in undo and "Set-NetFirewallProfile -Name 'Public'" in undo
+    assert "/subcategory:'{0CCE922B-69AE-11D9-BED3-505054503030}' /success:enable" in undo
+
+    def refused(script: str) -> tuple[int, str, str]:
+        return 1, "", "Access is denied."
+
+    ev = ow.WindowsEvidence(run=refused, allowed=["dot"])
+    ev.start([PY])
+    parts = ev.stop()["parts"]
+    assert parts["firewall"]["status"] == "not collected: Access is denied."
+    assert all(p["status"].startswith("not collected") for p in parts.values())
+
+
+def test_the_markdown_summary_of_a_report(tmp_path: Path) -> None:
+    oa = _tool("offline_audit")
+    code, rep = _audit("--script", _script(tmp_path, "ok.py", "print(1)\n"))
+    md = oa.report_markdown(rep)
+    assert md.startswith("# Offline audit: clean") and "## Steps" in md and "| script0 |" in md
+    rep["windows"] = {"parts": {"firewall": {"status": "not collected: EXAMPLE",
+                                             "details": ["Outbound Block x.exe"]}}}  # fmt: skip
+    assert "- firewall: not collected: EXAMPLE" in oa.report_markdown(rep)
