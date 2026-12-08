@@ -706,7 +706,8 @@ def selftest() -> int:
         root = stage_deb(wheel_root, work / "deb", version)
         for name in ("postinst", "prerm"):
             script = root / "DEBIAN" / name
-            if not script.is_file() or not script.stat().st_mode & 0o100:
+            # Windows keeps no executable bit; the Linux build checks it
+            if not script.is_file() or (os.name != "nt" and not script.stat().st_mode & 0o100):
                 failures.append(f"DEBIAN/{name} is missing or not executable")
         if "__pycache__" not in (root / "DEBIAN" / "prerm").read_text(encoding="utf-8"):
             failures.append("DEBIAN/prerm does not remove __pycache__")

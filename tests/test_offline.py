@@ -86,8 +86,11 @@ def test_importing_hds_loads_no_network_module() -> None:
     import subprocess
     import sys
 
-    code = (  # the baseline: pathlib itself loads urllib.parse before Python 3.12
-        "import sys, pathlib; base = set(sys.modules); "
+    # The baseline is what the standard library loads itself: pathlib loads urllib.parse before
+    # Python 3.12, and platform.system() (the graphviz package calls it) loads socket on Windows
+    # to read the computer name.
+    code = (
+        "import sys, pathlib, platform; platform.system(); base = set(sys.modules); "
         "import hds.cli, hds.ods, hds.ods.odf, hds.adapter, hds.drc; "
         "print(sorted(m for m in set(sys.modules) - base if m.split('.')[0] in "
         "{'urllib','http','socket','ssl','ftplib','smtplib','requests','urllib3'}))"

@@ -557,9 +557,10 @@ class Checker:
             f"rc={r.returncode} err={r.stderr[-300:]}",
         )
         # The baseline: what the standard library loads itself (pathlib loads urllib.parse
-        # before Python 3.12). hds and wireviz must load no network module on top of it.
+        # before Python 3.12; platform.system(), which the graphviz package calls, loads socket
+        # on Windows to read the computer name). hds and wireviz load no network module on top.
         code = (
-            "import sys, pathlib; base = set(sys.modules); "
+            "import sys, pathlib, platform; platform.system(); base = set(sys.modules); "
             "import hds.cli, hds.drc, hds.ods, hds.adapter, hds.yaml_writer, "
             "hds.wires_io, wireviz.wireviz; bad = sorted(m for m in set(sys.modules) - base "
             "if m.split('.')[0] "
