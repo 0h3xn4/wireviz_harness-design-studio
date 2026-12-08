@@ -14,20 +14,28 @@ from __future__ import annotations
 from hds.adapter import HarnessView
 from hds.provenance import stamp
 
+from .build_rules import BUILD_RULES, connector_hash
 from .context import Ctx, E, Q, Rule
 from .electrical import ELECTRICAL_RULES, LINK_RULES
 from .report import DrcReport, Finding, IgnoredWaiver, NotChecked, RuleStatus, apply_waivers
 from .rules import RULES as _CONNECTOR_RULES
 from .standard_rules import STANDARD_RULES
 
-# Report order: the archive's (connectors and parts, electrical, ratings, standards, links).
-RULES: tuple[Rule, ...] = (
-    *_CONNECTOR_RULES[:2],  # pin-shared, mate-mismatch
-    *ELECTRICAL_RULES,
-    *_CONNECTOR_RULES[2:],
-    *STANDARD_RULES,
-    *LINK_RULES,
-)
+_ALL = {r.id: r for r in (*_CONNECTOR_RULES, *ELECTRICAL_RULES, *BUILD_RULES, *STANDARD_RULES,
+                          *LINK_RULES)}  # fmt: skip
+
+# Report order: the archive's (connectors and parts, electrical, ratings, standards, links), with
+# the rules on the build data of the sidecar next to the rules on the same things.
+ORDER = (
+    "pin-shared", "mate-mismatch", *(r.id for r in ELECTRICAL_RULES),
+    "current-over-contact", "current-over-wire",
+    "shield-wrong-end", "shield-place-not-stated", "shield-pin-missing", "shield-pin-wired",
+    "category-mixed", "emc-mixed", "connector-lookalike", "part-unapproved",
+    "depth-missing", "connector-check-stale",
+    *(r.id for r in STANDARD_RULES), *(r.id for r in LINK_RULES),
+)  # fmt: skip
+RULES: tuple[Rule, ...] = tuple(_ALL[i] for i in ORDER)
+assert len(set(ORDER)) == len(ORDER) == len(_ALL), "each rule is in ORDER once"
 
 # Checks that need something outside the tool: always listed as not checked (as the archive did).
 ANALYSES: tuple[NotChecked, ...] = (
@@ -94,6 +102,7 @@ __all__ = [
     "NotChecked",
     "Rule",
     "RuleStatus",
+    "connector_hash",
     "rule",
     "run_drc",
 ]

@@ -73,11 +73,14 @@ The file has these top keys:
 | `icd_version` | text | any | The version of the ICD. |
 | `icd_link` | text | any | A link to the ICD, as text. Harness Design Studio does not open it. |
 | `depth_mm` | number | any number | The depth of the connector, in millimetres. |
-| `length_to` | text | `rear`, `face` | The point of the connector that the wire length is measured to. |
+| `length_to` | text | `rear`, `face` | The point of the connector that the wire length is measured to. With `face` and no `depth_mm`, the rule `depth-missing` gives a warning. |
 | `part_id` | text | any | The part ID of the connector in `config/parts.json`. |
 | `max_mating_cycles` | whole number | 0 or more | The rated number of mating cycles. |
 | `manufacturer` | text | any | The manufacturer of the connector. |
 | `rows` | text | the text form below | The rows of pins on the face of the connector. See [Pin rows](#pin-rows). |
+| `checked_by` | text | any | The person who checked the connector against its ICD. See [The check of a connector](#the-check-of-a-connector). |
+| `checked_on` | text | a day, `2026-12-31` | The day of the check. |
+| `checked_sha256` | text | 64 hexadecimal characters, in quotes | The hash of what the person checked. |
 
 #### Pin rows
 
@@ -107,6 +110,35 @@ Harness Design Studio never guesses the rows. Without `rows`:
 
 When you rename a pin in the Workbench, the pin keeps its place in `rows`.
 
+#### The check of a connector
+
+A person who checks a connector against its interface control document (ICD) records the check in the sidecar: `checked_by`, `checked_on` and `checked_sha256`, next to `icd_doc` and `icd_version`. No tool writes these three fields. Only a person types them, in the sidecar or in the Workbench inspector.
+
+The hash `checked_sha256` covers the interface of the connector as an ICD states it:
+
+- From the `.yml`: the `type`, the `subtype`, and each pin with its pin label, in order.
+- From the sidecar: the record of each pin of the connector (`pins.<connector ID>.<pin>`), and the connector fields `icd_doc`, `icd_version`, `part_id`, `mates_device`, `mates_connector` and `rows`.
+
+The hash does not cover the name of the connector, its wires, its place on the canvas, the build data (`depth_mm`, `length_to`, `manufacturer`, `max_mating_cycles`, `icd_link`) or the check record itself. The hash is the SHA-256 of these values as compact JSON with sorted keys.
+
+To print the hash of a connector now, type:
+
+```
+harness-design-studio drc harness.yml --connector-hash J1
+```
+
+The command prints the line to copy into the sidecar, for example `connectors.J1.checked_sha256: 3f9c...`. When a person changes what the hash covers, the rule `connector-check-stale` gives a warning: the check is stale. The record stays as it is. Check the connector again and record the new hash, the day and your name. The rule also gives a warning for a record that is not complete. Example (EXAMPLE data):
+
+```yaml
+connectors:
+  J1:
+    icd_doc: ICD-EXAMPLE-001
+    icd_version: "2"
+    checked_by: EXAMPLE
+    checked_on: 2026-12-01
+    checked_sha256: "3f9c000000000000000000000000000000000000000000000000000000000000"
+```
+
 ### pins
 
 `pins.<connector ID>.<pin>` holds these fields:
@@ -132,8 +164,8 @@ When you rename a pin in the Workbench, the pin keeps its place in `rows`.
 | `strip_b_mm` | number | any number | The strip length at end B (the `to` end), in millimetres. |
 | `shield_end_a` | text | any, for example `backshell_360`, `pigtail`, `floating` | How the shield ends at end A. |
 | `shield_end_b` | text | any, for example `backshell_360`, `pigtail`, `floating` | How the shield ends at end B. |
-| `shield_pin_a` | text | any | The pin that the shield goes to at end A. |
-| `shield_pin_b` | text | any | The pin that the shield goes to at end B. |
+| `shield_pin_a` | text | any | The pin that the shield goes to at end A. The rules check that the connector at end A has the pin and that no wire ends on it. A `pigtail` end without a pin gives a warning. |
+| `shield_pin_b` | text | any | The pin that the shield goes to at end B (checked as for end A). |
 | `twisted_group` | text | any | A name. Wires with the same name are twisted together. |
 | `label` | text | any | The label printed on the wire. |
 | `note` | text | any | A note. |
@@ -145,7 +177,7 @@ When you rename a pin in the Workbench, the pin keeps its place in `rows`.
 | Field | Type | Allowed values | Meaning |
 | --- | --- | --- | --- |
 | `rule_id` | text | a rule ID, see [ECSS rules](ECSS_RULES.md) | The rule of the finding. |
-| `target` | text | the target of a finding | What the finding is about: a wire `W1:1`, a pin `J1:3`, a pair `C1:1+C1:2`, a connector `J1`, a cable `C1` or a part ID. Copy it from the rule report. |
+| `target` | text | the target of a finding | What the finding is about: a wire `W1:1`, a pin `J1:3`, a pair `C1:1+C1:2`, a connector `J1`, two mated connectors `J1+P1`, a cable `C1`, a shield end `C1:s/a`, two roles or classes `power+signal`, or a part ID. Copy it from the rule report. |
 | `reason` | text | not empty | Why the finding is acceptable. A waiver without a reason is an error. |
 
 A waiver accepts a **warning** only. A waiver on an error has no effect: the error stays open, and the report lists the waiver under *Waivers without effect*. A waiver that matches no finding is also listed there.

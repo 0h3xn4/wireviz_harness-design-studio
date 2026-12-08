@@ -1,4 +1,4 @@
-Design rule check of fanout: 0 error(s), 0 warning(s), 0 waived, 26 not checked. No open error.
+Design rule check of fanout: 0 error(s), 0 warning(s), 0 waived, 28 not checked. No open error.
 
 Not checked (silence here is not a pass):
   mate-mismatch [ECSS-Q-ST-30-11_0140054]: The gender of J2 or J3 is not known (WireViz subtype male or female)
@@ -11,6 +11,8 @@ Not checked (silence here is not a pass):
   emc-mixed [ECSS-E-ST-20-07_0080034]: EMC classes were not checked: a WireViz harness and its sidecar record no EMC class per wire or signal
   connector-lookalike [ECSS-Q-ST-30-11_0140054]: No connector names the device it plugs into (sidecar connectors.<ID>.mates_device), so connectors that could be swapped at one device were not looked for
   part-unapproved [ESCC3901-4.4]: No connector, contact or wire names a part (sidecar part_id, contact_part)
+  depth-missing: The sidecar does not say where the lengths at J1, J2 and J3 are measured to (connectors.<connector>.length_to), so a missing depth was not looked for
+  connector-check-stale: No connector records a check against its ICD (sidecar checked_by, checked_on and checked_sha256)
   connector-voltage [ECSS-Q-ST-30-11_0140051, ECSS-Q-ST-30-11_0140058]: No pin states a voltage as its level (for example 28V)
   wire-voltage [ECSS-Q-ST-30-11_0140213]: No pin at a wire end states a voltage as its level (for example 28V)
   temperature-margin [ECSS-Q-ST-30-11_0140051, ECSS-Q-ST-30-11_0140213]: No connector or wire names a part, so no maximum temperature is known

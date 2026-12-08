@@ -4,6 +4,7 @@
 
     harness-design-studio render <file.yml> [-o DIR] [--format svg,png,html,tsv]
     harness-design-studio drc <file.yml> [--meta PATH] [--config DIR] [--json]
+                              [--connector-hash ID]
     harness-design-studio plan <file.yml> [--meta PATH] [--config DIR] [-o out.ods]
     harness-design-studio export <file.yml> [--meta PATH] [--config DIR] [-o DIR] [--check]
     harness-design-studio config <dir> [--apply-profile NAME [--reviewed]]
@@ -156,9 +157,18 @@ def cmd_render(args: argparse.Namespace) -> int:
 
 
 def cmd_drc(args: argparse.Namespace) -> int:
-    from hds.drc import run_drc
+    from hds.drc import connector_hash, run_drc
 
-    report = run_drc(_view(args))
+    view = _view(args)
+    if args.connector_hash is not None:  # print the hash a person records; run no rule
+        cid = args.connector_hash
+        try:
+            digest = connector_hash(view, cid)
+        except KeyError:
+            raise UsageError(f"There is no connector {cid} in {view.name}.") from None
+        _out(f"connectors.{cid}.checked_sha256: {digest}")
+        return OK
+    report = run_drc(view)
     if args.json:
         _out(json.dumps(report.to_dict(), indent=2, ensure_ascii=False))
     else:
@@ -438,6 +448,11 @@ def build_parser() -> argparse.ArgumentParser:
     p = sub.add_parser("drc", help="check the design rules")
     _harness_args(p)
     p.add_argument("--json", action="store_true", help="the report as JSON")
+    p.add_argument(
+        "--connector-hash",
+        metavar="ID",
+        help="print the hash that a check of connector ID covers (to record it); run no rule",
+    )
     p.set_defaults(fn=cmd_drc)
 
     p = sub.add_parser("plan", help="write the harness plan (.ods) and verify it")

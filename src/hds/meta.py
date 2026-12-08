@@ -9,7 +9,8 @@ Every field is optional. A missing value is never replaced by a default; the rul
     connectors:
       J1: {mates_device: OBC, mates_connector: J5, icd_doc: ICD-001, icd_version: "2",
            icd_link: "ICD-001.pdf", depth_mm: 12.5, length_to: rear, part_id: CONN-001,
-           max_mating_cycles: 50, manufacturer: "EXAMPLE", rows: "1:11 / 12:21"}
+           max_mating_cycles: 50, manufacturer: "EXAMPLE", rows: "1:11 / 12:21",
+           checked_by: "EXAMPLE", checked_on: 2026-12-31, checked_sha256: "<64 hex>"}
     pins:
       J1:
         "1": {direction: out, level: 28V, current_a: 1.5, role: power, termination: crimp,
@@ -27,6 +28,7 @@ Every field is optional. A missing value is never replaced by a default; the rul
 
 from __future__ import annotations
 
+import datetime
 import re
 from collections.abc import Collection, Mapping
 from dataclasses import dataclass, field, fields
@@ -99,6 +101,25 @@ def _rows(path: str, v: object) -> RowLayout:
         raise MetaError(f"{path}: {exc}.") from None
 
 
+def _date(path: str, v: object) -> str:
+    """A day, as YAML reads 2026-12-31 (a date) or as a text in that form; kept as the text."""
+    if isinstance(v, datetime.date) and not isinstance(v, datetime.datetime):
+        return v.isoformat()
+    if isinstance(v, str) and re.fullmatch(r"\d{4}-\d{2}-\d{2}", v.strip()):
+        try:
+            return datetime.date.fromisoformat(v.strip()).isoformat()
+        except ValueError:
+            pass
+    raise MetaError(f"{path}: give a day in the form 2026-12-31.")
+
+
+def _sha256(path: str, v: object) -> str:
+    """A SHA-256 hash: 64 hexadecimal characters (kept in lower case)."""
+    if isinstance(v, str) and re.fullmatch(r"[0-9a-fA-F]{64}", v.strip()):
+        return v.strip().lower()
+    raise MetaError(f"{path}: give a SHA-256 hash of 64 hexadecimal characters, in quotes.")
+
+
 def _int(path: str, v: object) -> int:
     if isinstance(v, bool) or not isinstance(v, int) or v < 0:
         raise MetaError(f"{path}: give a whole number of 0 or more.")
@@ -151,6 +172,11 @@ class ConnectorMeta(_Record):
     max_mating_cycles: int | None = None
     manufacturer: str | None = None
     rows: RowLayout | None = None
+    # The check of the connector against its ICD: who, when, and the hash of what was checked
+    # (`hds.drc.connector_hash`). Only a person writes these; no tool sets them.
+    checked_by: str | None = None
+    checked_on: str | None = None
+    checked_sha256: str | None = None
 
     CHECKS: ClassVar[dict[str, Any]] = {
         "mates_device": _text,
@@ -164,6 +190,9 @@ class ConnectorMeta(_Record):
         "max_mating_cycles": _int,
         "manufacturer": _text,
         "rows": _rows,
+        "checked_by": _text,
+        "checked_on": _date,
+        "checked_sha256": _sha256,
     }
 
 

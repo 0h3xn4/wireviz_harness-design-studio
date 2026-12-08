@@ -5,7 +5,7 @@
     "errors": 0,
     "warnings": 0,
     "waived": 0,
-    "not_checked": 27
+    "not_checked": 29
   },
   "findings": [],
   "waived": [],
@@ -72,6 +72,16 @@
       "rule_id": "part-unapproved",
       "requirement": "ESCC3901-4.4",
       "reason": "config/parts.json does not exist"
+    },
+    {
+      "rule_id": "depth-missing",
+      "requirement": "",
+      "reason": "The sidecar does not say where the lengths at J2 are measured to (connectors.<connector>.length_to), so a missing depth was not looked for"
+    },
+    {
+      "rule_id": "connector-check-stale",
+      "requirement": "",
+      "reason": "No connector records a check against its ICD (sidecar checked_by, checked_on and checked_sha256)"
     },
     {
       "rule_id": "connector-voltage",
@@ -201,6 +211,21 @@
       "status": "not_checked"
     },
     {
+      "rule_id": "shield-place-not-stated",
+      "requirement": "",
+      "status": "pass"
+    },
+    {
+      "rule_id": "shield-pin-missing",
+      "requirement": "",
+      "status": "pass"
+    },
+    {
+      "rule_id": "shield-pin-wired",
+      "requirement": "",
+      "status": "pass"
+    },
+    {
       "rule_id": "category-mixed",
       "requirement": "ECSS-E-ST-20-07_0080034",
       "status": "not_checked"
@@ -218,6 +243,16 @@
     {
       "rule_id": "part-unapproved",
       "requirement": "ESCC3901-4.4",
+      "status": "not_checked"
+    },
+    {
+      "rule_id": "depth-missing",
+      "requirement": "",
+      "status": "not_checked"
+    },
+    {
+      "rule_id": "connector-check-stale",
+      "requirement": "",
       "status": "not_checked"
     },
     {

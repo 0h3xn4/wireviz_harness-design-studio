@@ -64,6 +64,7 @@ IO: dict[str, tuple[str, str]] = {
         "The added, removed and changed objects, as text or JSON",
     ),
     "hds.drc": ("`HarnessView`", "`DrcReport`"),
+    "hds.drc.build_rules": ("The rule context", "Findings and not-checked items; the check hash"),
     "hds.drc.context": ("`HarnessView`", "The rule record and the context the rules share"),
     "hds.drc.electrical": ("The rule context", "Findings and not-checked items of the rules"),
     "hds.drc.parts": ("A CSV, TSV, JSON or XLSX parts list", "`config/parts.json`"),

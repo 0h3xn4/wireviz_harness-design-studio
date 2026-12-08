@@ -78,7 +78,7 @@ The command prints `wrote <path>` for each file. The messages of WireViz go to t
 ## harness-design-studio drc
 
 ```
-harness-design-studio drc [--meta META] [--config CONFIG] [--json] file
+harness-design-studio drc [--meta META] [--config CONFIG] [--json] [--connector-hash ID] file
 ```
 
 Checks the design rules of a harness. The rules are in [ECSS rules](ECSS_RULES.md).
@@ -87,6 +87,7 @@ Checks the design rules of a harness. The rules are in [ECSS rules](ECSS_RULES.m
 | --- | --- |
 | `file`, `--meta`, `--config` | See [Options that many commands share](#options-that-many-commands-share). |
 | `--json` | Print the report as JSON. Default: a text report. |
+| `--connector-hash ID` | Run no rule. Print the hash of what a check of connector `ID` against its ICD covers, as the line to copy into the sidecar (`connectors.ID.checked_sha256: ...`). See [The check of a connector](META_FORMAT.md#the-check-of-a-connector). Exit code `2` when the harness has no connector `ID`. |
 
 The text report has these parts:
 

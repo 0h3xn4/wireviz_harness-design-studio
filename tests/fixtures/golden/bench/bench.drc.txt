@@ -1,4 +1,4 @@
-Design rule check of bench: 0 error(s), 0 warning(s), 0 waived, 27 not checked. No open error.
+Design rule check of bench: 0 error(s), 0 warning(s), 0 waived, 29 not checked. No open error.
 
 Waivers without effect:
   wire-direction C1:1: the waiver matches no finding (reason given: Bench lead for a test only (EXAMPLE).)
@@ -15,6 +15,8 @@ Not checked (silence here is not a pass):
   category-mixed [ECSS-E-ST-20-07_0080034]: config/segregation.json does not exist
   emc-mixed [ECSS-E-ST-20-07_0080034]: EMC classes were not checked: a WireViz harness and its sidecar record no EMC class per wire or signal
   part-unapproved [ESCC3901-4.4]: config/parts.json does not exist
+  depth-missing: The sidecar does not say where the lengths at J2 are measured to (connectors.<connector>.length_to), so a missing depth was not looked for
+  connector-check-stale: No connector records a check against its ICD (sidecar checked_by, checked_on and checked_sha256)
   connector-voltage [ECSS-Q-ST-30-11_0140051, ECSS-Q-ST-30-11_0140058]: config/derating.json does not exist
   wire-voltage [ECSS-Q-ST-30-11_0140213]: config/derating.json does not exist
   wire-voltage [ECSS-Q-ST-30-11_0140213]: config/parts.json does not exist

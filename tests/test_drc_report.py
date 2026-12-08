@@ -21,13 +21,13 @@ FIX = Path(__file__).parent / "fixtures"
 
 ARCHIVE_IDS = [
     "pin-shared", "mate-mismatch", "pair-untwisted", "signal-unshielded", "level-conflict",
-    "wire-direction",
-    "current-over-contact", "current-over-wire", "shield-wrong-end", "category-mixed", "emc-mixed",
-    "connector-lookalike", "part-unapproved", "connector-voltage", "wire-voltage",
-    "temperature-margin", "mating-cycles", "connector-manufacturer", "wire-specification",
-    "shield-bonding", "shield-parts", "emc-class-split", "power-return-adjacent",
-    "bundle-current", "link-unpaired", "link-direction", "link-signal-mismatch",
-    "link-power-return",
+    "wire-direction", "current-over-contact", "current-over-wire", "shield-wrong-end",
+    "shield-place-not-stated", "shield-pin-missing", "shield-pin-wired", "category-mixed",
+    "emc-mixed", "connector-lookalike", "part-unapproved", "depth-missing",
+    "connector-check-stale", "connector-voltage", "wire-voltage", "temperature-margin",
+    "mating-cycles", "connector-manufacturer", "wire-specification", "shield-bonding",
+    "shield-parts", "emc-class-split", "power-return-adjacent", "bundle-current",
+    "link-unpaired", "link-direction", "link-signal-mismatch", "link-power-return",
 ]  # fmt: skip
 
 REQUIREMENTS = {

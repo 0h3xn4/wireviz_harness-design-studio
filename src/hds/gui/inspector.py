@@ -57,6 +57,8 @@ LABELS = {
     "strip_b_mm": "Strip B (mm)",
     "length": "Length (m)",
     "rows": "Pin rows",
+    "checked_on": "Checked on (YYYY-MM-DD)",
+    "checked_sha256": "Check hash (SHA-256)",
 }
 MIXED = "(several values)"
 
