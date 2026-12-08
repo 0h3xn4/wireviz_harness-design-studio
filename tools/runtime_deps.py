@@ -1,8 +1,9 @@
 # SPDX-FileCopyrightText: 2026 0h3xn4
 # SPDX-License-Identifier: GPL-3.0-only
-"""The runtime dependency closure of the `hds` distribution (with the WireViz core), read from the
-metadata of the installed distributions. Shared by gen_sbom.py, collect_licences.py and
-check_vulnerabilities.py. Standard library and `packaging` only; no network."""
+"""The runtime dependency closure of the `harness-design-studio` distribution (with the WireViz
+core), read from the metadata of the installed distributions. Shared by gen_sbom.py,
+collect_licences.py and check_vulnerabilities.py. Standard library and `packaging` only; no
+network."""
 
 from __future__ import annotations
 
@@ -12,7 +13,7 @@ from importlib import metadata
 
 from packaging.requirements import Requirement
 
-ROOT_DIST = "hds"
+ROOT_DIST = "harness-design-studio"
 DEFAULT_EXTRAS = ("gui",)  # the Workbench is part of what is shipped; `dev` never is
 
 

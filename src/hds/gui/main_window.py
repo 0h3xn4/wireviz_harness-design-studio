@@ -224,7 +224,7 @@ class MainWindow(QMainWindow):
         title = self.store.title()
         self.file_label.setText(title)
         self.file_label.setToolTip(str(self.store.path) if self.store.path else "Not saved yet")
-        self.setWindowTitle(f"{title} - hds")
+        self.setWindowTitle(f"{title} - Harness Design Studio")
 
     def show_message(self, text: str) -> None:
         self.statusBar().showMessage(" ".join(text.split()))

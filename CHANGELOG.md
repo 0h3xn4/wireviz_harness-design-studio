@@ -4,6 +4,15 @@ This page lists the changes of Harness Design Studio (`hds`). The changes of Wir
 
 `hds --version` shows the `hds` version and the WireViz version, for example `hds 6.0.1 (WireViz 0.4.1)`.
 
+## 6.1.0
+
+The names, the look and the documentation of Harness Design Studio 5.3.0, on the WireViz core.
+
+- **The names of 5.3.0.** The program is *Harness Design Studio* again. The commands are `harness-design-studio` and `harness-design-studio-gui`; `hds` and `hds-gui` stay as short names of the same commands. Install the wheel with `pip install "harness-design-studio[gui]"`. The Python package keeps the name `hds`.
+- **Release files with the names of 5.3.0.** `harness-design-studio-<version>-linux-x86_64.tar.gz`, `harness-design-studio_<version>_amd64.deb`, `harness-design-studio-<version>-windows-x86_64-setup.exe` and `-windows-x86_64.zip`, the wheel and the sdist (`harness_design_studio-<version>…`), `SHA256SUMS` and `harness-design-studio-<version>-release-bundle.tar`. The release bundle holds the SBOMs and the installer script. The release title is *Harness Design Studio <version>*.
+- **The Debian package `harness-design-studio`** replaces `wireviz-hds` (6.0.x) and an installed 5.3.0 package of the same name.
+- **The Windows installer updates 5.3.0.** It has the id of the 5.3.0 installer, so Windows treats it as an update of that program: it removes the files of 5.3.0 and the two PATH entries that 5.3.0 added. It puts `bin\` on the PATH of the user, so `harness-design-studio` works in a new terminal, and takes it off on uninstall. Remove an installed 6.0.x ("WireViz with Harness Design Studio") in *Settings > Apps* first: it has a different id.
+
 ## 6.0.1
 
 Fixes from the end-to-end test of the published 6.0.0 files:

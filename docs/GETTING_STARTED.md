@@ -1,12 +1,12 @@
 # Getting started
 
-This page shows the first steps with `hds`. You make a small harness, save it, check the rules, accept a warning with a reason, and export the outputs. Part A uses the Workbench (the GUI). Part B does the same on the command line.
+This page shows the first steps with Harness Design Studio. You make a small harness, save it, check the rules, accept a warning with a reason, and export the outputs. Part A uses the Workbench (the GUI). Part B does the same on the command line.
 
 All the data on this page is fictitious (EXAMPLE).
 
 ## Before you start
 
-1. Install `hds` with the Workbench: `pip install ".[gui]"`. The steps are in the [README](../README.md#install).
+1. Install Harness Design Studio with the Workbench: `pip install ".[gui]"`. The steps are in the [README](../README.md#install).
 2. Install Graphviz. Make sure that `dot -V` works.
 3. Make an empty folder for your work, for example `demo`.
 
@@ -14,7 +14,7 @@ All the data on this page is fictitious (EXAMPLE).
 
 ### Start the Workbench
 
-1. Type `hds-gui` (or `hds gui`).
+1. Type `harness-design-studio-gui` (or `harness-design-studio gui`).
 2. The window opens with an empty harness. The Harness tab shows the start card: *The harness is empty. Add a connector or open a WireViz .yml file.*
 3. The start card has two buttons: **Add connector** and **Open .yml**.
 
@@ -87,7 +87,7 @@ The format of the sidecar is in [Sidecar and config format](META_FORMAT.md).
 
 For this harness, the list shows one warning: `pair-untwisted` on `W1:1+W1:2`. The wires carry `TX+` and `TX-`, but they are not twisted together.
 
-Many rules show as **Not checked**. They need values that you did not give yet (for example a current or a config file). This is correct: `hds` does not invent values. Each line gives the reason.
+Many rules show as **Not checked**. They need values that you did not give yet (for example a current or a config file). This is correct: Harness Design Studio does not invent values. Each line gives the reason.
 
 The rules are in [ECSS rules](ECSS_RULES.md).
 
@@ -166,7 +166,7 @@ connections:
 ### Render it
 
 ```
-hds render demo.yml
+harness-design-studio render demo.yml
 ```
 
 The command writes `demo.svg`, `demo.png`, `demo.html` and `demo.bom.tsv`. WireViz makes each file.
@@ -174,7 +174,7 @@ The command writes `demo.svg`, `demo.png`, `demo.html` and `demo.bom.tsv`. WireV
 ### Check the rules
 
 ```
-hds drc demo.yml
+harness-design-studio drc demo.yml
 ```
 
 The first lines of the report:
@@ -203,7 +203,7 @@ waivers:
 Run the check again:
 
 ```
-hds drc demo.yml
+harness-design-studio drc demo.yml
 ```
 
 The warning is now in the part `Waived`, with its reason.
@@ -211,7 +211,7 @@ The warning is now in the part `Waived`, with its reason.
 ### Make a config folder
 
 ```
-hds config config
+harness-design-studio config config
 ```
 
 The command writes `derating.json`, `emc.json`, `segregation.json` and `parts.json`, each with `{"placeholder": true}`. Fill in the values of your project. The keys are in [Sidecar and config format](META_FORMAT.md#the-config-folder).
@@ -219,25 +219,25 @@ The command writes `derating.json`, `emc.json`, `segregation.json` and `parts.js
 To start from the opt-in ECSS profile:
 
 ```
-hds config config --apply-profile ecss-q-st-30-11c
+harness-design-studio config config --apply-profile ecss-q-st-30-11c
 ```
 
 To import a parts list:
 
 ```
-hds import-parts parts.csv --config config
+harness-design-studio import-parts parts.csv --config config
 ```
 
 After a person reviews the profile values:
 
 ```
-hds config config --apply-profile ecss-q-st-30-11c --reviewed
+harness-design-studio config config --apply-profile ecss-q-st-30-11c --reviewed
 ```
 
 ### Export
 
 ```
-hds export demo.yml --config config -o out
+harness-design-studio export demo.yml --config config -o out
 ```
 
 The command writes these files into `out`: `demo.svg`, `demo.png`, `demo.html`, `demo.bom.tsv`, `demo.ods`, `demo.drc.txt` and `demo.drc.json`.

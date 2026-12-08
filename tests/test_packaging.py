@@ -76,7 +76,7 @@ def test_deb_control_is_valid_and_the_check_catches_errors() -> None:
     bi = _tool("build_installer")
     control = bi.deb_control("1.2.3", ["python3 (>= 3.10)", "graphviz"], 100)
     assert bi.check_control(control) == []
-    assert bi.check_control(control.replace("Package: wireviz-hds", "Package: Bad_Name"))
+    assert bi.check_control(control.replace("Package: harness-design-studio", "Package: Bad_Name"))
     assert bi.check_control(control.replace("Version: 1.2.3\n", ""))
     assert bi.check_control(control.replace("python3 (>= 3.10), ", ""))
     assert bi.check_control(control.rstrip("\n"))
@@ -88,7 +88,7 @@ def test_every_runtime_requirement_has_an_ubuntu_package() -> None:
     from packaging.requirements import Requirement
 
     bi = _tool("build_installer")
-    reqs = [Requirement(r) for r in metadata.distribution("hds").requires or []]
+    reqs = [Requirement(r) for r in metadata.distribution("harness-design-studio").requires or []]
     deps = bi.deb_depends(reqs)
     assert "graphviz" in deps and any(d.startswith("python3 ") for d in deps)
     assert "python3-yaml" in deps
@@ -115,7 +115,7 @@ def test_uninstall_leaves_no_pycache() -> None:
     """Python writes __pycache__ folders after the install. The deb removes them in prerm
     (and compiles in postinst); the Windows uninstaller removes lib\\ completely."""
     bi = _tool("build_installer")
-    assert "py3compile -p wireviz-hds" in bi.DEB_POSTINST
+    assert "py3compile -p harness-design-studio" in bi.DEB_POSTINST
     for name in bi.DEB_SITE_DIRS:
         assert name in bi.DEB_PRERM
     assert "__pycache__" in bi.DEB_PRERM and "rm -rf" in bi.DEB_PRERM
@@ -141,7 +141,9 @@ def test_launcher_targets_come_from_the_entry_points(tmp_path: Path) -> None:
     bi = _tool("build_installer")
     root = bi.unpack_wheel(bi.fake_wheel(tmp_path, "1.2.3"), tmp_path / "w")
     eps = bi.entry_points(root)
-    assert eps["console_scripts"]["hds"] == "hds.cli:main"
+    assert eps["console_scripts"]["harness-design-studio"] == "hds.cli:main"
+    assert eps["console_scripts"]["hds"] == "hds.cli:main"  # the short alias
+    assert eps["gui_scripts"]["harness-design-studio-gui"] == "hds.gui.app:main"
     assert eps["gui_scripts"]["hds-gui"] == "hds.gui.app:main"
     assert "from hds.cli import main" in bi.posix_launcher("hds", "hds.cli:main", "$HERE/../lib")
 
@@ -157,7 +159,7 @@ def test_gen_sbom_is_valid_cyclonedx_and_deterministic(tmp_path: Path) -> None:
     assert sbom["bomFormat"] == "CycloneDX"
     assert sbom["specVersion"] == "1.5"
     assert re.fullmatch(r"urn:uuid:[0-9a-f-]{36}", sbom["serialNumber"])
-    assert sbom["metadata"]["component"]["name"] == "hds"
+    assert sbom["metadata"]["component"]["name"] == "harness-design-studio"
     names = [c["name"].lower() for c in sbom["components"]]
     assert "pyyaml" in names and "click" in names
     assert names == sorted(names)
@@ -240,3 +242,61 @@ def test_an_unusable_database_is_not_a_pass(sbom_file: Path, tmp_path: Path) -> 
     bad = tmp_path / "bad.json"
     bad.write_text("{not json", encoding="utf-8")
     assert _run("check_vulnerabilities.py", "--db", str(bad)).returncode == 2
+
+
+# ---- the 5.3.0 names (from 6.1.0) ---------------------------------------------------------------
+def test_release_files_have_the_names_of_5_3_0() -> None:
+    bi = _tool("build_installer")
+    assert bi.release_file("6.1.0", "linux-x86_64") == "harness-design-studio-6.1.0-linux-x86_64"
+    assert bi.DEB_PACKAGE == "harness-design-studio" and bi.DEB_ARCH == "amd64"
+    assert bi.APP_NAME == "Harness Design Studio"
+    control = bi.deb_control("6.1.0", ["python3 (>= 3.10)"], 1)
+    assert "Architecture: amd64" in control
+    assert "Conflicts: wireviz-hds" in control and "Replaces: wireviz-hds" in control
+
+
+def test_setup_updates_5_3_0_and_puts_bin_on_the_path(tmp_path: Path) -> None:
+    bi = _tool("build_installer")
+    stage = tmp_path / "stage"
+    (stage / "bin").mkdir(parents=True)
+    for name in ("harness-design-studio-gui.pyw", "hds-gui.pyw"):
+        (stage / "bin" / name).write_text("", encoding="utf-8")
+    (stage / "LICENSE").write_text("GPL", encoding="utf-8")
+    (stage / "INSTALL.txt").write_text("x", encoding="utf-8")
+    iss = bi.inno_script(stage, "6.1.0", tmp_path / "out", "setup")
+    assert bi.check_iss(iss) == []
+    assert "AppId={{6E1F0C52-3B8A-4D7E-9C41-A5D2B7F84E10}" in iss  # the id of 5.3.0
+    assert iss.count(".pyw") == 1, "one Start menu entry, not one for the alias"
+    delete = iss.split("[InstallDelete]", 1)[1].split("\n[", 1)[0]
+    for name in ("_internal", "cli", "harness-design-studio-gui.exe"):
+        assert f'Name: "{{app}}\\{name}"' in delete
+    code = iss.split("[Code]", 1)[1]
+    assert "AddToUserPath(ExpandConstant('{app}\\bin'))" in code
+    assert "RemoveFromUserPath(ExpandConstant('{app}\\cli'))" in code
+    assert "ChangesEnvironment=yes" in iss
+    assert bi.check_iss(iss + "\nprocedure X; begin Exec('a', '', '', 0, 0, R); end;\n")
+    assert bi.check_iss(iss + '\n[Run]\nFilename: "x"\n')
+
+
+def test_release_bundle_build_and_check(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    rb = _tool("release_bundle")
+    monkeypatch.setenv("SOURCE_DATE_EPOCH", "1767225600")
+    dist = tmp_path / "dist"
+    (dist / "docs-pdf").mkdir(parents=True)
+    for name in ("sbom-linux.cdx.json", "sbom-windows.cdx.json", "harness-design-studio-6.1.0.iss"):
+        (dist / name).write_text("{}", encoding="utf-8")
+    (dist / "docs-pdf" / "HDS-IDX_Index.pdf").write_bytes(b"%PDF-1.4")
+    (dist / "harness-design-studio_6.1.0_amd64.deb").write_bytes(b"deb")
+    out = rb.build(dist, "6.1.0")
+    assert out.name == "harness-design-studio-6.1.0-release-bundle.tar"
+    assert sorted(p.name for p in dist.iterdir()) == sorted(
+        [out.name, "harness-design-studio_6.1.0_amd64.deb"]
+    ), "the bundled files leave dist, the packages stay"
+    assert rb.check(out, "6.1.0", ["HDS-IDX_Index.pdf"]) == []
+    assert rb.check(out, "6.1.0", ["HDS-UM_User-manual.pdf"])
+    first = out.read_bytes()
+    for name in ("sbom-linux.cdx.json", "sbom-windows.cdx.json", "harness-design-studio-6.1.0.iss"):
+        (dist / name).write_text("{}", encoding="utf-8")
+    (dist / "docs-pdf").mkdir()
+    (dist / "docs-pdf" / "HDS-IDX_Index.pdf").write_bytes(b"%PDF-1.4")
+    assert rb.build(dist, "6.1.0", tmp_path / out.name).read_bytes() == first  # reproducible
