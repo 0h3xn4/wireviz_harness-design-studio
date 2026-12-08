@@ -1,0 +1,84 @@
+# Examples
+
+This page lists the examples of Harness Design Studio. It also maps each feature to its command, to its entry in the Workbench and to the example that shows it.
+
+All the data of the examples is fictitious (EXAMPLE). The examples are not real designs.
+
+## Contents
+
+- [The examples](#the-examples)
+- [Use an example](#use-an-example)
+- [Every command and its Workbench entry](#every-command-and-its-workbench-entry)
+- [Every Workbench entry and its command](#every-workbench-entry-and-its-command)
+
+## The examples
+
+The examples are in the folder [`examples/hds`](../examples/hds). Each example is a pure WireViz `.yml` file and its sidecar `<harness>.meta.yaml`. Upstream WireViz can read each `.yml` file. The four examples share the config folder [`examples/hds/config`](../examples/hds/config).
+
+| Example | What it shows | Result of the rules |
+| --- | --- | --- |
+| `power_lead.yml` | A 28 V power lead with a spare contact between power and return. The sidecar gives currents, levels, roles and part IDs. The parts are in `config/parts.json`. The derating rules use the values of the opt-in profile. | No error. Two warnings `part-unapproved`: the example parts are marked `unverified`. |
+| `signal_pair.yml` | A bus lead with a twisted, shielded pair. The sidecar gives the twisted group and the shield ends. `config/emc.json` gives the grounding concept. | No error, no warning. |
+| `splice_ground.yml` | A ground lead with a splice that joins three wires. The sidecar gives the function of each pin. | No error, no warning. |
+| `waived_lead.yml` | A test lead whose pair is not twisted. The sidecar has a waiver with a reason for the warning `pair-untwisted`. | No error. One waived warning. |
+
+The config folder holds these files:
+
+| File | Contents |
+| --- | --- |
+| `derating.json`, `segregation.json` | The values of the profile `ecss-q-st-30-11c`, as `harness-design-studio config --apply-profile ecss-q-st-30-11c` writes them, then marked as reviewed. |
+| `emc.json` | The grounding concept of a fictitious project: shields bonded at both ends through the backshell, and the signals `CAN_H` and `CAN_L` shielded. |
+| `parts.json` | Two fictitious parts. Their ratings are not real ratings. Each part is marked `unverified`. |
+
+Some values are not in the folder, for example the ampacity tables and the highest ambient temperature. The tool does not invent them. The rules that need them are *not checked*, and the report says why.
+
+## Use an example
+
+1. Go to the folder `examples/hds`.
+2. To check the rules, type `harness-design-studio drc power_lead.yml --config config`.
+3. To write every output into a folder, type `harness-design-studio export power_lead.yml --config config -o out`.
+4. To open an example in the Workbench, type `harness-design-studio gui power_lead.yml`. Then click **Design > Config and parts…**, choose the folder `config` and click **Use folder**.
+
+Two exports of the same example give the same bytes. The tests of the repository check this. To see whether the outputs in `out` are still current, type `harness-design-studio export power_lead.yml --config config -o out --check`.
+
+To see what changed in an example, copy it, change the copy, then type `harness-design-studio diff power_lead.yml copy.yml`.
+
+## Every command and its Workbench entry
+
+Each command of [the command line](CLI.md) has an entry in the Workbench, or a reason.
+
+| Command | What it does | Workbench entry | Example |
+| --- | --- | --- | --- |
+| `render` | Makes the diagram, the BOM and the HTML page with WireViz. | **File > Export…** writes the SVG, PNG, HTML and BOM files. The **Preview** tab shows the diagram. | `power_lead.yml` |
+| `drc` | Checks the design rules. | **Design > Check ECSS rules** (Ctrl+R). Click **Waive…** to add a waiver. | `power_lead.yml`, `waived_lead.yml` |
+| `plan` | Writes the harness plan (`.ods`) and verifies it. | **File > Export…** writes the plan and verifies it. | `splice_ground.yml` |
+| `export` | Writes the diagram, the BOM, the plan, the rule report and the provenance file. With `--check`, it tells whether the outputs in the folder are current. | **File > Export…**. When you choose a folder, the window tells whether its outputs are current. | `power_lead.yml` |
+| `config` | Makes a config folder, or writes the opt-in profile. | **Design > Config and parts…**: **Use folder**, **Write ECSS profile**. The Workbench has no entry for `--reviewed`: review the files, then set `placeholder` to `false` in a text editor. | `config/derating.json` |
+| `import-parts` | Merges a parts list into `config/parts.json`. | **Design > Config and parts…**: **Import parts…** | `config/parts.json` |
+| `wires` | Imports or exports the wire list. | The **Wires** tab: paste rows (Ctrl+V) to import them, copy rows (Ctrl+C) to export them. | `signal_pair.yml` |
+| `diff` | Lists what changed between two harnesses and their sidecars, also against a Git revision. | The Workbench has no entry: it edits one harness at a time. Type the command. | `power_lead.yml` |
+| `gui` | Opens the Workbench. | This command starts the Workbench. | `power_lead.yml` |
+
+## Every Workbench entry and its command
+
+Each menu entry of the Workbench has a command, or a reason.
+
+| Workbench entry | Command |
+| --- | --- |
+| **File > New** | No command: the command line does not edit a harness. Write the `.yml` file in a text editor. |
+| **File > Open…** | No command: each command reads the `.yml` file that you give it. |
+| **File > Save** | No command: the command line does not edit a harness. `wires --import` saves the file that it changes. |
+| **File > Save as…** | No command: copy the `.yml` file and its sidecar. |
+| **File > Export…** | `export` |
+| **File > Quit** | No command: a command stops when it is done. |
+| **Edit > Undo** | No command: the command line does not edit a harness. |
+| **Edit > Redo** | No command: the command line does not edit a harness. |
+| **Edit > Add connector** | No command: add the connector to the `.yml` file in a text editor. |
+| **Edit > Add splice** | No command: add the splice to the `.yml` file in a text editor. |
+| **Edit > Wire** | `wires --import` adds the wires of a wire list. |
+| **Edit > Delete** | No command: the command line does not edit a harness. |
+| **Edit > Select all** | No command: the command line has no selection. |
+| **Design > Check ECSS rules** | `drc` |
+| **Design > Config and parts…** | `config`, `import-parts` |
+| **Help > Getting started** | No command: read [Getting started](GETTING_STARTED.md). |
+| **Help > About** | `--version` |

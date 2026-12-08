@@ -4,7 +4,7 @@
 
     write_plan(load_harness("bench.yml"), Path("bench_plan.ods"))
 
-Four sheets, each printed on A4 landscape at a fixed scale (the largest whole percent, at most
+Five sheets, each printed on A4 landscape at a fixed scale (the largest whole percent, at most
 100, at which the columns fit one page wide) with rows 1 to 3 (the title, the search boxes and the
 column headings) repeated at the top of every page:
 
@@ -18,6 +18,9 @@ column headings) repeated at the top of every page:
   data (direction, level, current, role, termination, contact part, function).
 - *Test*: one continuity test per wire, with its two ends; Result and Checked by stay empty for
   the person who tests.
+- *Provenance*: the Harness Design Studio and WireViz versions that made the plan, and the name
+  and SHA-256 of each input file (`hds.provenance.stamp`): the `.yml`, the `.meta.yaml` and the
+  config files. Names are relative to the harness folder; the sheet holds no date.
 
 A value that neither the `.yml`, the `.meta.yaml` nor the config holds reads exactly `to fill in`:
 nothing is invented. WireViz stores 0 for a cable without a length, so a length of 0 reads
@@ -48,11 +51,13 @@ from hds.ods.odf import (
     column,
     write_ods,
 )
+from hds.provenance import ROLES, TOOL_NAME, stamp
 from wireviz.wv_bom import bom_list
 
 TO_FILL = "to fill in"
 PRODUCTION, BOM, PINOUT, TEST = "Production", "BOM", "Pinout", "Test"
-SHEETS = (PRODUCTION, BOM, PINOUT, TEST)
+PROVENANCE = "Provenance"
+SHEETS = (PRODUCTION, BOM, PINOUT, TEST, PROVENANCE)
 DOT = " · "
 SPARE = "(spare)"
 NO_WIRE = "(no wire)"
@@ -82,6 +87,10 @@ PINOUT_SEARCH = (1, 8, 9)  # Signal, Function, Wires
 TEST_HEAD = ("Test", "Wire", "From", "To", "Signal", "Expected", "Result", "Checked by")
 TEST_WIDTHS = (12, 18, 30, 30, 34, 50, 40, 40)
 TEST_SEARCH = (1, 4)  # Wire, Signal
+PROVENANCE_HEAD = ("Item", "Value", "SHA-256")
+PROVENANCE_WIDTHS = (34, 80, 150)
+PROVENANCE_SEARCH = (1,)  # Value
+PLACEHOLDER = " (placeholder)"
 BOM_WIDTHS = {"Id": 10, "Description": 90, "Qty": 14, "Unit": 14, "Designators": 50}
 BOM_WIDTH = 30  # every other column of the WireViz BOM
 BOM_SEARCH = ("Description", "Designators")
@@ -374,6 +383,19 @@ def continuity_body(view: HarnessView) -> list[tuple[Cell | None, ...]]:
     return body
 
 
+def provenance_body(view: HarnessView) -> list[tuple[Cell | None, ...]]:
+    """The versions, then one row per input file: its role, its name and its SHA-256."""
+    st = stamp(view)
+    rows: list[tuple[Value, ...]] = [
+        ("Made by", f"{TOOL_NAME} {st['tool_version']}", ""),
+        ("WireViz", f"WireViz {st['wireviz_version']}", ""),
+    ]
+    for i in st["inputs"]:
+        flag = PLACEHOLDER if i.get("placeholder") else ""
+        rows.append((ROLES[i["role"]], f"{i['file']}{flag}", i["sha256"]))
+    return [tuple(Cell(v, CELL) for v in row) for row in rows]
+
+
 # ---- the workbook ---------------------------------------------------------------------------
 
 
@@ -392,6 +414,10 @@ def plan_workbook(view: HarnessView) -> Workbook:
         ),
         _sheet(view, PINOUT, PINOUT_HEAD, PINOUT_WIDTHS, PINOUT_SEARCH, pinout_body(view)),
         _sheet(view, TEST, TEST_HEAD, TEST_WIDTHS, TEST_SEARCH, continuity_body(view)),
+        _sheet(
+            view, PROVENANCE, PROVENANCE_HEAD, PROVENANCE_WIDTHS, PROVENANCE_SEARCH,
+            provenance_body(view),
+        ),
     )  # fmt: skip
     return Workbook(f"{view.name} harness plan", sheets)
 

@@ -120,9 +120,10 @@ def catalogue(version: str) -> tuple[Document, ...]:
             "HDS-UM",
             "User Manual",
             "What the tool is and where it keeps its data, and the first steps in the Workbench "
-            "and on the command line: make a harness, check the rules, waive a warning, export.",
+            "and on the command line: make a harness, check the rules, waive a warning, export; "
+            "the examples, and each command with its Workbench entry.",
             "Systems, electrical and AIT engineers",
-            ("README.md", "docs/GETTING_STARTED.md"),
+            ("README.md", "docs/GETTING_STARTED.md", "docs/EXAMPLES.md"),
         ),
         Document(
             "HDS-CLI",
@@ -143,10 +144,10 @@ def catalogue(version: str) -> tuple[Document, ...]:
         Document(
             "HDS-RUL",
             "Design Rules Reference",
-            "Every design rule with its requirement IDs, the checks that are never done, and "
-            "the opt-in profile of values.",
+            "Every design rule with its requirement IDs, the checks that are never done, the "
+            "opt-in profile of values, and the worksheet of family-group codes.",
             "Electrical engineers, reviewers",
-            ("docs/ECSS_RULES.md",),
+            ("docs/ECSS_RULES.md", "docs/FAMILY_GROUPS.md"),
         ),
         Document(
             "HDS-WVZ",
@@ -166,10 +167,16 @@ def catalogue(version: str) -> tuple[Document, ...]:
         Document(
             "HDS-DEV",
             "Developer Guide",
-            "How to propose a change, the rules of the repository, the tests, and how the tool "
-            "uses the WireViz code in this repository.",
+            "How to propose a change, the rules of the repository, the tests, how the tool "
+            "uses the WireViz code in this repository, the requirement trace, the components "
+            "and the metrics.",
             "Tool developers",
-            ("CONTRIBUTING.md", "docs/WIREVIZ_IN_THIS_REPOSITORY.md"),
+            (
+                "CONTRIBUTING.md",
+                "docs/WIREVIZ_IN_THIS_REPOSITORY.md",
+                "docs/TRACEABILITY.md",
+                "docs/COMPONENTS.md",
+            ),
         ),
         Document(
             "HDS-SEC",
@@ -255,11 +262,13 @@ def _index_markdown(docs: Sequence[Document], version: str) -> str:
         "| --- | --- |",
         "| install the tool, check the install or remove the tool | HDS-INS |",
         "| learn the tool and make a first harness | HDS-UM |",
+        "| open an example, or find the Workbench entry of a command | HDS-UM |",
         "| look up a command or an option | HDS-CLI |",
         "| write a sidecar file or a config file | HDS-FMT |",
         "| know what a design rule checks and how to fix a finding | HDS-RUL |",
         "| write or read a WireViz harness file | HDS-WVZ |",
         "| change the tool, or know how it uses WireViz | HDS-DEV |",
+        "| trace a requirement to its code and its tests | HDS-DEV |",
         "| get help or report a vulnerability | HDS-SEC |",
         "| see what changed | HDS-RN |",
         "",

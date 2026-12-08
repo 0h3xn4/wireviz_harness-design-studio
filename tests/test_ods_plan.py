@@ -138,7 +138,7 @@ def test_the_package_starts_with_the_stored_mimetype(bench: HarnessView) -> None
 
 
 def test_the_sheets_in_their_order(bench_sheets: dict[str, list[Row]]) -> None:
-    assert list(bench_sheets) == ["Production", "BOM", "Pinout", "Test"]
+    assert list(bench_sheets) == ["Production", "BOM", "Pinout", "Test", "Provenance"]
     for name, rows in bench_sheets.items():
         assert rows[0] == [f"bench · {name}"] and rows[1] == ["Search:"]
 
@@ -259,7 +259,7 @@ def test_print_set_up_a4_landscape_fixed_scale_repeated_headings(bench: HarnessV
         for x in layouts
     )
     content = entry(data, "content.xml")
-    assert content.count("<table:table-header-rows>") == 4
+    assert content.count("<table:table-header-rows>") == 5
     assert 'table:print-ranges="Production.A1:Production.N' in content
 
 

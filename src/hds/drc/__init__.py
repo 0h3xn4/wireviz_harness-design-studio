@@ -12,6 +12,7 @@ Only warnings can be waived."""
 from __future__ import annotations
 
 from hds.adapter import HarnessView
+from hds.provenance import stamp
 
 from .context import Ctx, E, Q, Rule
 from .electrical import ELECTRICAL_RULES, LINK_RULES
@@ -59,9 +60,10 @@ def rule(rule_id: str) -> Rule:
 
 def run_drc(view: HarnessView) -> DrcReport:
     """Run every rule on `view` and apply the sidecar's waivers. The same input gives the same
-    report, in a stable order."""
+    report, in a stable order. The report carries the tool and WireViz versions and the SHA-256
+    of each input file (`hds.provenance.stamp`)."""
     ctx = Ctx(view)
-    report = DrcReport(harness=view.name)
+    report = DrcReport(harness=view.name, provenance=stamp(view))
     found: list[Finding] = []
     for r in RULES:
         out = r.run(ctx)

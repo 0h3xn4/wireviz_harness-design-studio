@@ -66,11 +66,34 @@ def test_no_hds_module_opens_a_url() -> None:
     assert not bad, bad
 
 
-def test_subprocess_is_only_the_graphviz_call() -> None:
-    """hds starts no process itself except `dot -V` to tell whether Graphviz is installed."""
+# The modules that may start a process, and the one function in each that does it:
+# - `dot -V`, to tell whether Graphviz is installed;
+# - the local `git show` of `harness-design-studio diff --rev` (REQ-CC-03): it reads one file of a
+#   revision from the repository on disk, with every Git transport off (`protocol.allow=never`),
+#   so it cannot reach a network (rule 6).
+SUBPROCESS_ALLOWED = {"graphviz_check.py": "dot_available", "git_show.py": "git_show"}
+
+
+def test_subprocess_is_only_the_graphviz_and_the_git_call() -> None:
+    """hds starts no process itself except `dot -V` and the local `git show`, each in one
+    function."""
     for path in sorted(HDS.rglob("*.py")):
-        if "subprocess" in _modules(ast.parse(path.read_text(encoding="utf-8"))):
-            assert path.name in {"graphviz_check.py"}, path
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        if "subprocess" not in _modules(tree):
+            continue
+        assert path.name in SUBPROCESS_ALLOWED, path
+        name = SUBPROCESS_ALLOWED[path.name]
+        fns = [n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == name]
+        assert len(fns) == 1, f"{path}: no function {name}"
+        inside = {id(n) for n in ast.walk(fns[0])}
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Name) and node.id == "subprocess":
+                assert id(node) in inside, f"{path}:{node.lineno}: subprocess outside {name}"
+
+
+def test_the_git_call_turns_every_transport_off() -> None:
+    text = (HDS / "git_show.py").read_text(encoding="utf-8")
+    assert '"protocol.allow=never"' in text and '"GIT_NO_LAZY_FETCH": "1"' in text
 
 
 def test_wireviz_itself_needs_no_network() -> None:

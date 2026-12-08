@@ -128,7 +128,9 @@ A file with `"placeholder": true` is not reviewed yet. The rules do not use it. 
 2. Choose the export folder.
 3. Click **Export**.
 
-The Workbench writes the `.yml` file and the sidecar, the diagram (SVG, PNG, HTML), the BOM (TSV), the harness plan (`.ods`) and the rule report (`.drc.txt`, `.drc.json`) into the folder. If a step fails, the dialog shows it, and the Workbench makes the other files.
+The Workbench writes the `.yml` file and the sidecar, the diagram (SVG, PNG, HTML), the BOM (TSV), the harness plan (`.ods`), the rule report (`.drc.txt`, `.drc.json`) and the provenance file (`.provenance.json`) into the folder. If a step fails, the dialog shows it, and the Workbench makes the other files.
+
+When the folder holds a provenance file, the **Export** window tells you if the outputs are current. If you change the harness after the export, the window shows that the outputs are out of date. Then export again.
 
 The **Preview** tab shows the WireViz diagram. It needs Graphviz.
 
@@ -241,7 +243,25 @@ harness-design-studio config config --apply-profile ecss-q-st-30-11c --reviewed
 harness-design-studio export demo.yml --config config -o out
 ```
 
-The command writes these files into `out`: `demo.svg`, `demo.png`, `demo.html`, `demo.bom.tsv`, `demo.ods`, `demo.drc.txt` and `demo.drc.json`.
+The command writes these files into `out`: `demo.svg`, `demo.png`, `demo.html`, `demo.bom.tsv`, `demo.ods`, `demo.drc.txt`, `demo.drc.json` and `demo.provenance.json`. The provenance file holds the tool versions and the SHA-256 hash of each input and output file.
+
+To find outputs that are out of date, type the same command with `--check`:
+
+```
+harness-design-studio export demo.yml --config config -o out --check
+```
+
+The command writes nothing. It lists each stale, modified or missing output and gives code `1`. When all outputs are current, it gives code `0`.
+
+### Compare with a baseline
+
+Keep the harness in Git. Then you can see what changed since a commit or a tag:
+
+```
+harness-design-studio diff --rev HEAD demo.yml
+```
+
+The command lists the connectors, pins, cables, wires, connections and sidecar fields that are added, removed or changed. It gives code `0` when nothing changed and `1` when something changed.
 
 All commands and options are in the [Command line reference](CLI.md).
 
@@ -250,3 +270,4 @@ All commands and options are in the [Command line reference](CLI.md).
 - Add more data to the sidecar: currents, levels, directions, roles, part IDs. Then more rules can run.
 - Read the rule report. Each item under *Not checked* tells you which value is missing.
 - Open the harness plan (`demo.ods`). Each cell that shows `to fill in` needs a value from you.
+- Open the [examples](EXAMPLES.md). They show the sidecar, the config folder, a splice and a waiver.

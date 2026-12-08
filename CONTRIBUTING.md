@@ -39,7 +39,17 @@ pytest -n auto
 
 The GUI tests use `QT_QPA_PLATFORM=offscreen`. CI runs the same steps (`.github/workflows/ci.yml`).
 
+The golden-file tests (`tests/test_golden.py`) export three reference harnesses and compare the outputs with the files in `tests/fixtures/golden/`. If you change an output on purpose, refresh the golden files:
+
+```
+HDS_UPDATE_GOLDEN=1 pytest tests/test_golden.py
+```
+
+Then read the change with `git diff tests/fixtures/golden` and commit it with your change.
+
 When you change a command, a sidecar field, a config key or a rule, update the documents in `docs/`. `tests/test_docs_sync.py` checks that the documents name each command, option, field and rule.
+
+When you add a module to `src/hds`, give it a layer and its inputs and outputs in `tools/components.py`. Then type `python tools/components.py` to make the page [Components](docs/COMPONENTS.md) again. When you add a requirement, add a row to [`docs/traceability.csv`](docs/traceability.csv). The page [Requirement trace](docs/TRACEABILITY.md) tells how.
 
 ## Licence and sign-off
 

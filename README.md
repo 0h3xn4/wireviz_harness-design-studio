@@ -82,6 +82,7 @@ harness-design-studio plan bench.yml                              # write the ha
 harness-design-studio export bench.yml -o out --config config     # all outputs in one go
 harness-design-studio config config --apply-profile ecss-q-st-30-11c  # opt-in ECSS profile, to review
 harness-design-studio wires bench.yml --export wires.csv          # the wire list as CSV
+harness-design-studio diff --rev HEAD bench.yml                   # what changed since the last commit
 ```
 
 ## Where the extra data goes

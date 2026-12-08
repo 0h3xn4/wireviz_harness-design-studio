@@ -10,6 +10,8 @@ The rules serve requirements of these standards:
 
 Some rules serve no requirement ID. They are good practice for electrical design. Their requirement column shows `—`.
 
+The worksheet [Family-group codes](FAMILY_GROUPS.md) maps the family-group codes of ECSS-Q-ST-30-11C to the part classes of `parts.json`.
+
 > **Important.** Harness Design Studio makes no claim of compliance with a standard. The rules help a person to find problems. A person must check each design.
 
 ## Contents

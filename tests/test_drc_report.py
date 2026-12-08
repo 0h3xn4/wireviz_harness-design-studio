@@ -87,6 +87,7 @@ def test_the_report_is_json_ready_and_stable(tmp_path: Path) -> None:
         "ignored_waivers",
         "not_checked",
         "rules",
+        "provenance",
     ]
     assert a["counts"]["warnings"] == len(a["findings"])
     assert [x["rule_id"] for x in a["rules"]] == ARCHIVE_IDS

@@ -1,0 +1,58 @@
+# SPDX-FileCopyrightText: 2026 0h3xn4
+# SPDX-License-Identifier: GPL-3.0-only
+"""Read one file of a Git revision with the local `git show` (for `harness-design-studio diff`).
+
+This module holds one function and nothing else. It is the second hds module that starts a
+process (the first is `hds.gui.graphviz_check`, `dot -V`); `tests/test_offline.py` checks both.
+The call is local: `git show REV:PATH` reads the object store of the repository on disk. It
+cannot reach a remote: the protocol of every transport is off (`protocol.allow=never`), and a
+partial clone does not fetch a missing object (`GIT_NO_LAZY_FETCH`)."""
+
+from __future__ import annotations
+
+import os
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+
+class GitError(OSError):
+    """Git is not installed, or it cannot give the file. The message says why."""
+
+
+def git_show(rev: str, path: str, cwd: Path) -> str | None:
+    """The text of `path` at revision `rev`, read in the folder `cwd` (a path that starts with
+    `./` is relative to `cwd`, any other is relative to the top of the repository, as in Git).
+
+    None when the revision is valid but has no such file. GitError when Git is missing, `cwd`
+    is not in a repository, or `rev` is not a revision."""
+    if not rev or rev.startswith("-"):
+        raise GitError(f"'{rev}' is not a Git revision.")
+    exe = shutil.which("git")
+    if exe is None:
+        raise GitError("Git is not installed (or not on the PATH), so a revision cannot be read.")
+    flags = getattr(subprocess, "CREATE_NO_WINDOW", 0) if sys.platform == "win32" else 0
+    env = {**os.environ, "GIT_NO_LAZY_FETCH": "1", "GIT_TERMINAL_PROMPT": "0"}
+
+    def run(*args: str) -> subprocess.CompletedProcess[bytes]:
+        try:
+            return subprocess.run(  # noqa: S603 - a fixed local command, no shell
+                [exe, "-c", "protocol.allow=never", "-C", str(cwd), *args],
+                capture_output=True,
+                timeout=60,
+                check=False,
+                env=env,
+                creationflags=flags,
+            )
+        except (OSError, subprocess.SubprocessError) as exc:
+            raise GitError(f"Git cannot run: {exc}") from exc
+
+    commit = run("rev-parse", "--verify", "--quiet", "--end-of-options", f"{rev}^{{commit}}")
+    if commit.returncode != 0:
+        why = commit.stderr.decode("utf-8", "replace").strip().splitlines()
+        raise GitError(why[-1] if why else f"'{rev}' is not a Git revision here ({cwd}).")
+    done = run("show", f"{commit.stdout.decode().strip()}:{path}")
+    if done.returncode != 0:
+        return None
+    return done.stdout.decode("utf-8")
