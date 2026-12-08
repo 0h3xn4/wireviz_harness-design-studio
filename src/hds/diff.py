@@ -36,6 +36,7 @@ KINDS = (
     "wire",
     "connection",
     "mate",
+    "sidecar harness",
     "sidecar connector",
     "sidecar pin",
     "sidecar wire",
@@ -245,6 +246,8 @@ def flatten(view: HarnessView) -> Flat:
 
 def _flatten_meta(flat: Flat, meta: Meta) -> None:
     data = meta.to_dict()
+    if data.get("harness"):
+        flat[("sidecar harness", "harness")] = data["harness"]
     for cid, rec in data.get("connectors", {}).items():
         flat[("sidecar connector", cid)] = rec
     for kind, key in (("sidecar pin", "pins"), ("sidecar wire", "wires")):

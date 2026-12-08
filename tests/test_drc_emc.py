@@ -1,8 +1,9 @@
 # SPDX-FileCopyrightText: 2026 0h3xn4
 # SPDX-License-Identifier: GPL-3.0-only
 """STD-04: the optional sidecar wire field `emc_class`, the rule emc-mixed that reads it, and the
-EMC class in the outputs (the wire list and the Production sheet of the plan) only when a wire
-has a class. All classes and harnesses here are EXAMPLE values for the tests, not a real design."""
+EMC class in the outputs (the wire list, the Production and the Labels sheet of the plan) only
+when a wire has a class. All classes and harnesses here are EXAMPLE values for the tests, not a
+real design."""
 
 from __future__ import annotations
 
@@ -164,6 +165,26 @@ def test_the_verifier_finds_a_wrong_or_a_missing_class(bench: Path, tmp_path: Pa
     doc.set_wire("W1", 1, emc_class=None)
     doc.save(bench)
     assert verify_plan(out, load_harness(bench)) != []  # the plan has a column too many
+
+
+def test_the_labels_give_the_class_only_when_a_wire_has_one(bench: Path, tmp_path: Path) -> None:
+    rows = sheets_of(plan_bytes(load_harness(bench)))["Labels"]
+    assert rows[2] == ["Item", "Kind", "End", "At", "Label"]
+    give_class(bench)
+    view = load_harness(bench)
+    rows = sheets_of(plan_bytes(view))["Labels"]
+    assert rows[2] == ["Item", "Kind", "End", "At", "Label", "EMC class"]
+    ends = {(r[0], r[2]): r[5] for r in rows[3:] if r[1] == "wire"}
+    assert ends[("W1:1", "A")] == ends[("W1:1", "B")] == "EXAMPLE-A"
+    assert ends[("W2:1", "A")] == "to fill in"
+    assert all(len(r) <= 5 or r[5] == "" for r in rows[3:] if r[1] != "wire")
+    out = write_plan(view, tmp_path / "bench.ods")
+    assert verify_plan(out, view) == []
+    doc = HarnessDoc.load(bench)
+    doc.set_wire("W1", 1, emc_class="EXAMPLE-B")
+    doc.save(bench)
+    problems = verify_plan(out, load_harness(bench))
+    assert any(p.startswith("Labels F") and "EXAMPLE-B" in p for p in problems), problems
 
 
 def test_the_wire_list_exports_and_imports_the_class(bench: Path, tmp_path: Path) -> None:

@@ -16,19 +16,22 @@ the bytes of the file and checks:
 4. the sheets *Start here*, *Production*, *Cut list*, *BOM*, *Pinout*, *Labels*, *Test*, *Review*
    and *Provenance* in that order, and every cell of each: the value, its kind (text or number) and
    `to fill in` wherever the view holds no value; nothing more and nothing less. The length note on
-   *Production* and *Cut list*; the strip length at each wire end; the lines of the contact parts
-   and of the open ends under the WireViz BOM; the crimp tool of the contact part of each pin (from
-   a reviewed `config/parts.json`); the labels in the label format of `config/plan.json` (the
-   sidecar label, or HARNESS:DEVICE:DEVICE CONNECTOR), also in the heading of a connector block.
-   *Review* is worked out again from the rule report (`hds.drc.run_drc`), the `to fill in` cells of
-   the other sheets and the sources; *Start here* from the open ends, the same cells and the counts
-   of the rule report. When a connector has rows in the sidecar, *Pinout* has the last column *Pin
-   row*: the row of each pin on the face, empty for a pin in no row. When a wire has an EMC class in
-   the sidecar, *Production* has the last column *EMC class* (after *Done*). On *Provenance*, the
-   versions of Harness Design Studio and WireViz, and the name and SHA-256 of each input file,
-   hashed here again from the files. Then, read from the sheets themselves: each connector has its
-   block, each pin its row, each wire a row at each connected end on *Production*, one row on *Cut
-   list* and *Test*, and a row at each end on *Labels*;
+   *Production* and *Cut list*; the cut length from rear to rear on *Cut list* (the length less the
+   depth of each face end, worked out here again with fractions); the strip length at each wire
+   end; the lines of the contact parts and of the open ends under the WireViz BOM; the crimp tool
+   of the contact part of each pin (from a reviewed `config/parts.json`); the labels in the label
+   format of `config/plan.json` (the sidecar label, or HARNESS:DEVICE:DEVICE CONNECTOR), also in
+   the heading of a connector block, and the label of the harness (sidecar `harness.label`) in the
+   first row of *Labels*. *Review* is worked out again from the rule report (`hds.drc.run_drc`),
+   the `to fill in` cells of the other sheets and the sources; *Start here* from the open ends, the
+   same cells and the counts of the rule report. When a connector has rows in the sidecar,
+   *Pinout* has the last column *Pin row*: the row of each pin on the face, empty for a pin in no
+   row. When a wire has an EMC class in the sidecar, *Production* has the last column *EMC class*
+   (after *Done*), and *Labels* too (the class at each wire end). On *Provenance*, the versions of
+   Harness Design Studio and WireViz, and the name and SHA-256 of each input file, hashed here
+   again from the files. Then, read from the sheets themselves: each connector has its block, each
+   pin its row, each wire a row at each connected end on *Production*, one row on *Cut list* and
+   *Test*, a row at each end on *Labels*, and the harness a row on *Labels*;
 5. the search boxes: on each searched column, every data cell carries the conditional format
    `AND(box<>"";ISNUMBER(SEARCH(box;cell)))` with its base cell;
 6. the print set-up of each sheet: A4 landscape, the fixed scale worked out here from the column
@@ -48,6 +51,7 @@ import math
 import re
 import zipfile
 import zlib
+from collections import Counter
 from collections.abc import Iterable
 from dataclasses import dataclass, field
 from fractions import Fraction
@@ -57,7 +61,7 @@ from typing import Any
 from xml.etree.ElementTree import Element
 
 from hds import __version__ as HDS_VERSION
-from hds.adapter import ConnectorView, HarnessView, WireView
+from hds.adapter import ConnectorView, HarnessView, WireView, snapshot
 from hds.drc import DrcReport, run_drc
 from wireviz import __version__ as WIREVIZ_VERSION
 from wireviz.wv_bom import bom_list, generate_bom
@@ -96,7 +100,12 @@ NOTE = (
     "Length: the cable length of WireViz, between the points of Length to "
     "(rear: the rear of the connector; face: its mating face)."
 )
-NOTED = ("Production", "Cut list")
+CUT = "Cut length (rear to rear)"
+CUT_NOTE = (
+    f"{NOTE} {CUT}: the length less the depth (depth_mm) of each end measured to the face, in "
+    "the unit of the length."
+)
+MM = {"mm": 1, "cm": 10, "m": 1000}
 LABEL_FORMATS = ("sidecar", "harness_device_connector")
 
 HEADS = {
@@ -107,7 +116,7 @@ HEADS = {
         "Shield end (far end)", "Strip (here) [mm]", "Done",
     ),
     "Cut list": (
-        "Wire", "Cable", "Colour", "Gauge", LENGTH, "Unit", "Length to (A)", "Length to (B)",
+        "Wire", "Cable", "Colour", "Gauge", LENGTH, "Unit", "Length to (A)", "Length to (B)", CUT,
         "Strip A [mm]", "Strip B [mm]", "From (A)", "To (B)", "Label",
     ),
     "Pinout": (
@@ -257,9 +266,8 @@ def _ends(view: HarnessView) -> dict[tuple[str, str], list[tuple[WireView, str]]
     return out
 
 
-def _shield(view: HarnessView, w: WireView, end: str) -> Value:
-    shielded = {c.id: c.shield for c in view.cables()}
-    if not shielded.get(w.cable):
+def _shield(view: HarnessView, w: WireView, end: str, shielded: frozenset[str]) -> Value:
+    if w.cable not in shielded:
         return "no shield"
     s = view.meta.wire(w.cable, "s")
     if end == "a":
@@ -296,7 +304,15 @@ def _wire_label(w: WireView) -> Value:
     return _given(w.meta.label or w.label)
 
 
-def _end_row(view: HarnessView, cid: str, pin: str, w: WireView, end: str) -> tuple[Value, ...]:
+def _end_row(
+    view: HarnessView,
+    cid: str,
+    pin: str,
+    w: WireView,
+    end: str,
+    shielded: frozenset[str],
+    emc: bool,
+) -> tuple[Value, ...]:
     if end == "a":
         far, far_pin, strip = w.to_connector, w.to_pin, w.meta.strip_a_mm
     else:
@@ -317,10 +333,10 @@ def _end_row(view: HarnessView, cid: str, pin: str, w: WireView, end: str) -> tu
         _measured_to(view, cid),
         _measured_to(view, far),
         _wire_label(w),
-        _shield(view, w, end),
-        _shield(view, w, {"a": "b", "b": "a"}[end]),
+        _shield(view, w, end, shielded),
+        _shield(view, w, {"a": "b", "b": "a"}[end], shielded),
         _given(strip),
-        *(("", _given(w.meta.emc_class)) if _emc(view) else ()),  # Done is empty, then the class
+        *(("", _given(w.meta.emc_class)) if emc else ()),  # Done is empty, then the class
     )
 
 
@@ -331,6 +347,8 @@ def _emc(view: HarnessView) -> bool:
 
 def _production(view: HarnessView) -> Rows:
     ends = _ends(view)
+    shielded = frozenset(c.id for c in view.cables() if c.shield)
+    emc = _emc(view)
     rows: Rows = []
     order = sorted(view.connectors(), key=lambda c: (c.is_splice, _nat(c.id)))
     for c in order:
@@ -349,8 +367,34 @@ def _production(view: HarnessView) -> Rows:
                 break
             if not here:
                 rows.append((p, signal, "(no wire)"))
-            rows += [_end_row(view, c.id, p, w, end) for w, end in here]
+            rows += [_end_row(view, c.id, p, w, end, shielded, emc) for w, end in here]
     return rows
+
+
+def _off(view: HarnessView, cid: str | None) -> Fraction | None:
+    """What one end takes off the length, in mm: nothing at an open or a rear end, the depth at
+    a face end; None when that is not known."""
+    c = view.connector(cid) if cid else None
+    if c is None or c.meta.length_to == "rear":
+        return Fraction(0)
+    if c.meta.length_to == "face" and c.meta.depth_mm is not None:
+        return Fraction(repr(c.meta.depth_mm))
+    return None
+
+
+def _cut(view: HarnessView, w: WireView) -> Value:
+    """The length from rear to rear, worked out with fractions."""
+    a, b = _off(view, w.from_connector), _off(view, w.to_connector)
+    if not w.length > 0 or a is None or b is None:
+        return TO_FILL
+    rest = Fraction(repr(round(w.length, 9)))
+    if a + b:
+        if w.length_unit not in MM:
+            return TO_FILL
+        rest -= (a + b) / MM[str(w.length_unit)]
+    if rest <= 0:
+        return "not longer than the depths"
+    return float(rest)
 
 
 def _cut_list(view: HarnessView) -> Rows:
@@ -363,6 +407,7 @@ def _cut_list(view: HarnessView) -> Rows:
             *_length(w),
             _measured_to(view, w.from_connector),
             _measured_to(view, w.to_connector),
+            _cut(view, w),
             _given(w.meta.strip_a_mm),
             _given(w.meta.strip_b_mm),
             _at(w.from_connector, w.from_pin),
@@ -476,11 +521,14 @@ def _pinout(view: HarnessView) -> Rows:
 
 
 def _labels(view: HarnessView) -> Rows:
-    rows: Rows = [(c.id, "connector", "", "", _given(_label(view, c))) for c in _plugs(view)]
+    emc = _emc(view)
+    rows: Rows = [(view.name, "harness", "", "", _given(view.meta.harness.label))]
+    rows += [(c.id, "connector", "", "", _given(_label(view, c))) for c in _plugs(view)]
     for w in sorted(view.wires(), key=_wire_order):
         wid, text = f"{w.cable}:{w.wire}", _wire_label(w)
-        rows.append((wid, "wire", "A", _at(w.from_connector, w.from_pin), text))
-        rows.append((wid, "wire", "B", _at(w.to_connector, w.to_pin), text))
+        cls = (_given(w.meta.emc_class),) if emc else ()  # no class cell on the other rows
+        rows.append((wid, "wire", "A", _at(w.from_connector, w.from_pin), text, *cls))
+        rows.append((wid, "wire", "B", _at(w.to_connector, w.to_pin), text, *cls))
     return rows
 
 
@@ -649,10 +697,10 @@ def _expected(view: HarnessView) -> dict[str, _Want]:
         "Production": _Want(
             HEADS["Production"] + (("EMC class",) if _emc(view) else ()), _production(view), NOTE
         ),
-        "Cut list": _Want(HEADS["Cut list"], _cut_list(view), NOTE),
+        "Cut list": _Want(HEADS["Cut list"], _cut_list(view), CUT_NOTE),
         "BOM": _Want(bom_head, bom_rows),
         "Pinout": _Want(HEADS["Pinout"] + pin_row, _pinout(view)),
-        "Labels": _Want(HEADS["Labels"], _labels(view)),
+        "Labels": _Want(HEADS["Labels"] + (("EMC class",) if _emc(view) else ()), _labels(view)),
         "Test": _Want(HEADS["Test"], _test(view)),
     }
     open_cells = [cell for s in OPEN_SHEETS for cell in _open_cells(s, out[s])]
@@ -999,40 +1047,43 @@ def _check_coverage(
 ) -> Iterable[str]:
     """Read from the sheets themselves: every connector, pin and wire is where it belongs."""
 
-    def column_texts(sheet: str, c: int) -> list[str]:
+    def column_texts(sheet: str, c: int) -> Counter[str]:
         t = tables.get(sheet)
         if t is None:
-            return []
+            return Counter()
         first = expected[sheet].first
-        return [str(g.value) for (r, cc), g in sorted(t.cells.items()) if cc == c and r >= first]
+        return Counter(str(g.value) for (r, cc), g in t.cells.items() if cc == c and r >= first)
 
-    bands = column_texts("Production", 0)
-    pin_bands = column_texts("Pinout", 0)
+    bands = {b.split(SEP, 1)[0] for b in column_texts("Production", 0) if SEP in b}
+    pin_bands = {b.split(SEP, 1)[0] for b in column_texts("Pinout", 0) if SEP in b}
     label_items = column_texts("Labels", 0)
     for c in view.connectors():
-        if not any(b.startswith(c.id + SEP) for b in bands):
+        if c.id not in bands:
             yield f"Production: connector {c.id} has no block"
-        if not c.is_splice and not any(b.startswith(c.id + SEP) for b in pin_bands):
+        if not c.is_splice and c.id not in pin_bands:
             yield f"Pinout: connector {c.id} has no block"
-        if not c.is_splice and label_items.count(c.id) != 1:
-            yield f"Labels: connector {c.id} is in {label_items.count(c.id)} row(s), not 1"
+        if not c.is_splice and label_items[c.id] != 1:
+            yield f"Labels: connector {c.id} is in {label_items[c.id]} row(s), not 1"
+    if label_items[view.name] < 1:
+        yield f"Labels: the harness {view.name} has no row"
     wires_prod = column_texts("Production", 2)
     wires_cut = column_texts("Cut list", 0)
     wires_test = column_texts("Test", 1)
     for w in view.wires():
         wid = f"{w.cable}:{w.wire}"
         n = (w.from_connector is not None) + (w.to_connector is not None)
-        if wires_prod.count(wid) != n:
-            found = wires_prod.count(wid)
+        if wires_prod[wid] != n:
+            found = wires_prod[wid]
             yield f"Production: wire {wid} is in {found} row(s), not {n} (one per end)"
         for sheet, texts in (("Cut list", wires_cut), ("Test", wires_test)):
-            if texts.count(wid) != 1:
-                yield f"{sheet}: wire {wid} is in {texts.count(wid)} row(s), not 1"
-        if label_items.count(wid) != 2:
-            yield f"Labels: wire {wid} is in {label_items.count(wid)} row(s), not 2 (one per end)"
+            if texts[wid] != 1:
+                yield f"{sheet}: wire {wid} is in {texts[wid]} row(s), not 1"
+        if label_items[wid] != 2:
+            yield f"Labels: wire {wid} is in {label_items[wid]} row(s), not 2 (one per end)"
 
 
 def _check(path: Path, view: HarnessView) -> list[str]:
+    view = snapshot(view)  # each list of the harness once, not once per row
     try:
         data = Path(path).read_bytes()
     except OSError as exc:

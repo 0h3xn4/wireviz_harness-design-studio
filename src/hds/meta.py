@@ -6,6 +6,7 @@ The schema is strict: an unknown key or a value of the wrong kind is an error wi
 Every field is optional. A missing value is never replaced by a default; the rules list it as
 `not checked`, and the harness plan writes `to fill in`.
 
+    harness: {label: "W001 EXAMPLE"}
     connectors:
       J1: {mates_device: OBC, mates_connector: J5, icd_doc: ICD-001, icd_version: "2",
            icd_link: "ICD-001.pdf", depth_mm: 12.5, length_to: rear, part_id: CONN-001,
@@ -197,6 +198,15 @@ class _Record:
 
 
 @dataclass(frozen=True)
+class HarnessMeta(_Record):
+    """The data of the harness itself."""
+
+    label: str | None = None  # the label printed on the harness (sheet Labels of the plan)
+
+    CHECKS: ClassVar[dict[str, Any]] = {"label": _text}
+
+
+@dataclass(frozen=True)
 class ConnectorMeta(_Record):
     mates_device: str | None = None
     mates_connector: str | None = None
@@ -314,7 +324,7 @@ class Point:
     y: float
 
 
-TOP_KEYS = ("connectors", "pins", "wires", "waivers", "layout")
+TOP_KEYS = ("harness", "connectors", "pins", "wires", "waivers", "layout")
 
 
 @dataclass
@@ -322,6 +332,7 @@ class Meta:
     """The whole sidecar. Keys of `pins` and `wires` are text (`"1"`, `"A3"`), whatever the YAML
     wrote, so that pin 1 and pin "1" are the same pin."""
 
+    harness: HarnessMeta = field(default_factory=HarnessMeta)
     connectors: dict[str, ConnectorMeta] = field(default_factory=dict)
     pins: dict[str, dict[str, PinMeta]] = field(default_factory=dict)
     wires: dict[str, dict[str, WireMeta]] = field(default_factory=dict)
@@ -341,6 +352,7 @@ class Meta:
                 f"{unknown[0]}: unknown key {unknown[0]!r}; the keys are {', '.join(TOP_KEYS)}."
             )
         m = cls()
+        m.harness = HarnessMeta.read("harness", raw.get("harness"))
         for cid, rec in _mapping("connectors", raw.get("connectors")).items():
             m.connectors[str(cid)] = ConnectorMeta.read(f"connectors.{cid}", rec)
         for cid, pins in _mapping("pins", raw.get("pins")).items():
@@ -369,6 +381,8 @@ class Meta:
     def to_dict(self) -> dict[str, Any]:
         """Only what holds a value, in a stable order (keys sorted)."""
         out: dict[str, Any] = {}
+        if self.harness.to_dict():
+            out["harness"] = self.harness.to_dict()
         conns = {k: v.to_dict() for k, v in sorted(self.connectors.items()) if v.to_dict()}
         if conns:
             out["connectors"] = conns

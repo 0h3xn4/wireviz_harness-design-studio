@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 
-from hds.adapter import HarnessError, load_harness, view_of
+from hds.adapter import HarnessError, SnapshotView, load_harness, snapshot, view_of
 from hds.config import ConfigError, load_config
 from hds.meta import Meta, MetaError, load_meta
 from wireviz.Harness import Harness
@@ -86,3 +86,17 @@ def test_config_files_and_the_placeholder_flag(tmp_path: Path) -> None:
     (tmp_path / "emc.json").write_text("[1]")
     with pytest.raises(ConfigError, match="emc.json"):
         load_config(tmp_path)
+
+
+def test_a_snapshot_gives_the_same_view_as_the_harness() -> None:
+    """The snapshot of the plan and its check (REQ-PERF-01) keeps each list; it must give what
+    the view gives."""
+    view = load_harness(FIX / "bench.yml")
+    snap = snapshot(view)
+    assert isinstance(snap, SnapshotView) and snapshot(snap) is snap
+    assert snap.connectors() == view.connectors()
+    assert snap.wires() == view.wires() and snap.cables() == view.cables()
+    assert snap.connector("J2") == view.connector("J2") and snap.connector("X9") is None
+    for cid, pin in [*view.ends(), ("J1", "9"), ("X9", "1"), (None, None)]:
+        assert snap.signal_of(cid, pin) == view.signal_of(cid, pin)
+    assert snap.name == view.name and snap.meta is view.meta

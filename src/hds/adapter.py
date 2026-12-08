@@ -14,7 +14,8 @@ import io
 import re
 from collections.abc import Iterator
 from contextlib import redirect_stdout
-from dataclasses import dataclass
+from dataclasses import dataclass, fields
+from functools import cached_property
 from pathlib import Path
 from typing import Any
 
@@ -298,6 +299,62 @@ class HarnessView:
         for c in self.connectors():
             for p in c.pins:
                 yield c.id, p
+
+
+@dataclass(frozen=True)
+class SnapshotView(HarnessView):
+    """The same view, but each list is made once and kept: for a long read of one harness (the
+    harness plan and its check of 20,000 wires). Use it only while the harness and the sidecar
+    do not change; `snapshot(view)` makes one."""
+
+    @cached_property
+    def _connectors(self) -> tuple[ConnectorView, ...]:
+        return tuple(HarnessView.connectors(self))
+
+    @cached_property
+    def _by_id(self) -> dict[str, ConnectorView]:
+        return {c.id: c for c in self._connectors}
+
+    @cached_property
+    def _wires(self) -> tuple[WireView, ...]:
+        return tuple(HarnessView.wires(self))
+
+    @cached_property
+    def _cables(self) -> tuple[CableView, ...]:
+        return tuple(HarnessView.cables(self))
+
+    def connectors(self) -> list[ConnectorView]:
+        return list(self._connectors)
+
+    def connector(self, cid: str) -> ConnectorView | None:
+        return self._by_id.get(cid)
+
+    def cables(self) -> list[CableView]:
+        return list(self._cables)
+
+    def wires(self) -> list[WireView]:
+        return list(self._wires)
+
+    @cached_property
+    def _signals(self) -> dict[tuple[str, str], str]:
+        out: dict[tuple[str, str], str] = {}
+        for cid, c in self.harness.connectors.items():
+            for p, lab in zip(c.pins, c.pinlabels, strict=False):
+                if lab:
+                    out.setdefault((cid, pin_key(p)), str(lab))  # the first, as signal_of
+        return out
+
+    def signal_of(self, connector: str | None, pin: str | None) -> str | None:
+        if connector is None or pin is None:
+            return None
+        return self._signals.get((connector, pin))
+
+
+def snapshot(view: HarnessView) -> HarnessView:
+    """`view` as a `SnapshotView` (itself when it is one already)."""
+    if isinstance(view, SnapshotView):
+        return view
+    return SnapshotView(**{f.name: getattr(view, f.name) for f in fields(view)})
 
 
 def load_harness(

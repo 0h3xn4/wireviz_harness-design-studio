@@ -27,7 +27,7 @@ from hds.ods.odf import (
     parse_range,
     write_ods,
 )
-from hds.ods.plan import LENGTH_NOTE, plan_bytes, print_scale
+from hds.ods.plan import CUT_NOTE, LENGTH_NOTE, plan_bytes, print_scale
 from wireviz.wv_bom import bom_list
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -147,7 +147,8 @@ def test_the_sheets_in_their_order(bench_sheets: dict[str, list[Row]]) -> None:
         assert rows[0] == [f"bench · {name}"]
         assert rows[2 if noted else 1] == ([] if name == "Start here" else ["Search:"])
         if noted:
-            assert rows[1] == [LENGTH_NOTE] and "Length (end to end)" in rows[3]
+            note = CUT_NOTE if name == "Cut list" else LENGTH_NOTE
+            assert rows[1] == [note] and "Length (end to end)" in rows[3]
 
 
 # ---- Production -------------------------------------------------------------------------------

@@ -124,17 +124,17 @@ The plan has nine sheets:
 | --- | --- |
 | `Start here` | The open items: `Ends not decided` (each wire end on no connector), `Values to fill in` (the count of the cells that show `to fill in`, for each sheet), and the counts of the rule report: `Open errors`, `Open warnings`, `Waived warnings`, `Waivers without effect`, `Not checked`. |
 | `Production` | One block for each connector (the splices last), with one row for each wire end: where the wire goes, its part, colour, gauge, length, the point that the length is measured to at each end, label, shield end, the strip length at this end (`Strip (here) [mm]`) and an empty column `Done` to tick by hand. When a wire has an `emc_class` in the sidecar, the last column `EMC class` gives the class of each wire (`to fill in` for a wire without one). |
-| `Cut list` | One row for each wire: wire, cable, colour, gauge, length, the point that the length is measured to at each end, the strip length at end A and end B, both ends and the label. |
+| `Cut list` | One row for each wire: wire, cable, colour, gauge, length, the point that the length is measured to at each end, the cut length from rear to rear (`Cut length (rear to rear)`: the length less the `depth_mm` of each end measured to the face), the strip length at end A and end B, both ends and the label. See [The cut length](META_FORMAT.md#the-cut-length). |
 | `BOM` | The WireViz bill of materials. Under it, one line for each contact part of the sidecar (`contact_part`), with the count and the pins, and one line for the open ends. These lines are not in the WireViz BOM. |
 | `Pinout` | One block for each connector, with one row for each pin and the pin data of the sidecar. `Crimp tool` is the `crimp_tool` of the contact part in `config/parts.json` (empty for a soldered pin). When a connector has `rows` in the sidecar, the last column `Pin row` gives the row of each pin on the face. |
-| `Labels` | The label of each connector, and the label at each end of each wire. An open end shows `open end`. The connector label follows the label format of `config/plan.json`. See [plan.json](META_FORMAT.md#planjson). |
+| `Labels` | The label of the harness (sidecar `harness.label`, see [harness](META_FORMAT.md#harness)), the label of each connector, and the label at each end of each wire. An open end shows `open end`. The connector label follows the label format of `config/plan.json`. See [plan.json](META_FORMAT.md#planjson). When a wire has an `emc_class` in the sidecar, the last column `EMC class` gives the class at each wire end (`to fill in` for a wire without one). |
 | `Test` | One continuity test for each wire. The columns `Result` and `Checked by` stay empty. |
 | `Review` | The rule report: the open findings, the waived findings with the reason, the waivers without effect and what was not checked. Then each cell that shows `to fill in`, by sheet and cell. Then the sources: the ICD of each connector (`icd_doc`, `icd_version`, `icd_link`) and the `link` of each part that the harness uses. The sheet has no release entry. |
 | `Provenance` | The Harness Design Studio version, the WireViz version, and the name and SHA-256 hash of each input file. See [Provenance](#provenance). |
 
 A value that the `.yml` file, the sidecar and the config do not hold shows `to fill in`. The plan does not invent values. The plan reads `config/parts.json` only when a person has reviewed it (`"placeholder": false`).
 
-The heading of a connector block shows its label (`label: ...`) when it has one. On `Production` and `Cut list`, a note line under the title tells what a length runs from: the cable length of WireViz, between the points of the `Length to` columns (`rear` is the rear of the connector, `face` is its mating face).
+The heading of a connector block shows its label (`label: ...`) when it has one. On `Production` and `Cut list`, a note line under the title tells what a length runs from: the cable length of WireViz, between the points of the `Length to` columns (`rear` is the rear of the connector, `face` is its mating face). On `Cut list`, the note also tells how the cut length is found.
 
 Each sheet prints on A4 landscape at a fixed scale. The title, the note, the search boxes and the column headings print at the top of each page. On `Production` and `Pinout`, a page starts before a connector block that does not fit on what is left of the page. The page break is an estimate from the row heights.
 
@@ -342,7 +342,7 @@ The command compares these objects. Each object is *added*, *removed* or *change
 | `wire` | `colour` and `label`. The ID is `cable:wire`, for example `W1:2`. The shield is wire `s`. |
 | `connection` | `ends`: the ends of the wire, for example `J1:1 -> J2:1`. |
 | `mate` | `shape` (the WireViz mates). |
-| `sidecar connector`, `sidecar pin`, `sidecar wire` | The fields of the sidecar. See [Sidecar and config format](META_FORMAT.md). |
+| `sidecar harness`, `sidecar connector`, `sidecar pin`, `sidecar wire` | The fields of the sidecar. See [Sidecar and config format](META_FORMAT.md). |
 | `waiver` | `reason`. The ID is `rule @ target`. |
 | `layout` | `x` and `y` of the Workbench layout. |
 
