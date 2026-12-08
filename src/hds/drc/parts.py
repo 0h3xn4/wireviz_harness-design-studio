@@ -14,11 +14,16 @@ part ID: a field the file gives replaces the stored one, a field the file leaves
 stored one. The approval status is never guessed: it is copied, as written, only when a column
 (Approval, Status, EPPL, Approved, Qualification) states it for that row, else it is left as it
 was (absent for a new part). A new `parts.json` is written with `"placeholder": false`, because
-every value in it is copied from the named source; an existing file keeps its flag."""
+every value in it is copied from the named source; an existing file keeps its flag.
+
+Each import adds the record `{"file": <name>, "sha256": <hash of its bytes>}` to `_imports` of
+`parts.json` (once: the same file with the same content is not added again). The import never
+writes `_library`: a person types it (`config --set parts._library.name ...`)."""
 
 from __future__ import annotations
 
 import csv
+import hashlib
 import io
 import json
 import re
@@ -28,7 +33,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from hds.config import ConfigError, write_json
+from hds.config import ConfigError, check_file, write_json
 
 Table = list[list[str]]
 
@@ -85,6 +90,8 @@ class ImportResult:
     updated: list[str] = field(default_factory=list)
     unchanged: list[str] = field(default_factory=list)
     problems: list[str] = field(default_factory=list)  # "row N: why" for rows left out
+    source: dict[str, str] = field(default_factory=dict)  # the record of `_imports`
+    recorded: bool = False  # True when `source` is new in `_imports`
 
     @property
     def ok(self) -> bool:
@@ -250,8 +257,7 @@ def _load_parts(path: Path) -> tuple[dict[str, Any], dict[str, dict[str, Any]]]:
         data = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError) as exc:
         raise ConfigError(f"{path.name}: {exc}") from exc
-    if not isinstance(data, dict):
-        raise ConfigError(f"{path.name}: the file holds one JSON object.")
+    check_file("parts", data)
     parts = data.get("parts") or {}
     if not isinstance(parts, dict) or not all(isinstance(p, dict) for p in parts.values()):
         raise ConfigError(f'{path.name}: "parts" must map part IDs to records.')
@@ -271,6 +277,7 @@ def import_parts(source: Path, config_dir: Path) -> ImportResult:
     target = config_dir / "parts.json"
     data, parts = _load_parts(target)
     result = ImportResult(target, f"inventree-{fmt}" if inventree else fmt)
+    result.source = {"file": source.name, "sha256": _sha256(source)}
     seen: set[str] = set()
     for n, row in enumerate(table[1:], start=2):
 
@@ -315,8 +322,19 @@ def import_parts(source: Path, config_dir: Path) -> ImportResult:
         else:
             result.unchanged.append(pid)
         parts[pid] = merged
-    if result.added or result.updated or not target.exists():
+    imports = list(data.get("_imports") or [])
+    result.recorded = result.source not in imports
+    if result.recorded:
+        data["_imports"] = [*imports, result.source]
+    if result.added or result.updated or result.recorded or not target.exists():
         config_dir.mkdir(parents=True, exist_ok=True)
         data["parts"] = {k: parts[k] for k in sorted(parts)}
         write_json(target, data)
     return result
+
+
+def _sha256(path: Path) -> str:
+    try:
+        return hashlib.sha256(path.read_bytes()).hexdigest()
+    except OSError as exc:
+        raise PartsImportError(f"The file could not be read ({exc.strerror}).") from exc

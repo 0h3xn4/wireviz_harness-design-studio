@@ -75,7 +75,9 @@ def test_the_sidecar_round_trips(tmp_path: Path) -> None:
 
 
 def test_config_files_and_the_placeholder_flag(tmp_path: Path) -> None:
-    (tmp_path / "derating.json").write_text(json.dumps({"placeholder": True, "x": 1}))
+    (tmp_path / "derating.json").write_text(
+        json.dumps({"placeholder": True, "contact_current_factor": 0.5})
+    )
     (tmp_path / "parts.json").write_text(json.dumps({"parts": []}))
     c = load_config(tmp_path)
     assert c.file("derating").present and not c.file("derating").usable

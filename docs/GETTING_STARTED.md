@@ -148,8 +148,9 @@ The rules need team values: derating factors, ampacity tables, the shield concep
 2. Choose a folder, for example `demo/config`.
 3. Click **Write ECSS profile** to write the opt-in values of ECSS-Q-ST-30-11C as placeholders. Or click **Use folder** for a folder that you filled in before.
 4. Click **Import parts…** to merge a parts list (CSV, TSV, JSON or XLSX) into `parts.json`.
+5. To change one value, choose the key in **Key** (for example `derating.contact_current_factor`), type the value in **Value** and click **Set**. Click **Unset** to remove the key. A value that the rules cannot use is refused, and the window says why.
 
-A file with `"placeholder": true` is not reviewed yet. The rules do not use it. Review the values, then set `placeholder` to `false`.
+A file with `"placeholder": true` is not reviewed yet. The rules do not use it. Review the values, then set `placeholder` to `false` (for example the key `derating.placeholder` with the value `false`).
 
 ### Export
 

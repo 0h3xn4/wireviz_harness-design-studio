@@ -25,7 +25,7 @@ from pathlib import Path, PurePosixPath
 from typing import TYPE_CHECKING, Any
 
 import hds
-from hds.config import CONFIG_FILES, Config
+from hds.config import OUTPUT_FILES, Config
 
 if TYPE_CHECKING:
     from hds.adapter import HarnessView
@@ -99,7 +99,7 @@ def input_files(
     if meta_path is not None and Path(meta_path).is_file():
         out.append(InputFile(file_label(meta_path, base), "sidecar", sha256_file(meta_path)))
     if config is not None and config.directory is not None:
-        for name in CONFIG_FILES:
+        for name in OUTPUT_FILES:
             f = config.file(name)
             path = config.directory / f"{name}.json"
             if f.present and path.is_file():

@@ -143,7 +143,7 @@ class MainWindow(QMainWindow):
         self.autosave_timer.timeout.connect(self.store.write_autosave)
 
         self.canvas = HarnessCanvas(self.store)
-        self.wires = WiresTable(self.store)
+        self.wires = WiresTable(self.store, config_dir=lambda: self.config_dir)
         self.preview = PreviewPane(self.store)
         self.inspector = Inspector(self.store)
         self.start_card = StartCard()

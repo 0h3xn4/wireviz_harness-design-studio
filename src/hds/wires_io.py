@@ -19,15 +19,19 @@ Applying a list is all or nothing: the rows go into a copy of the document, and 
 changes only when no row has a problem and WireViz accepts the result. A row that matches a wire
 of the document (same ends, and the same cable when one is given) updates that wire; any other
 row adds a wire. A column that is not in the file leaves its values as they are; an empty cell
-clears the value. Nothing is filled in that the list does not hold."""
+clears the value. Nothing is filled in that the list does not hold.
+
+`rename_signals` applies the project signal map (`config/naming.json` `signal_map`, team name ->
+project name) to the rows before they are applied, and lists each rename. Without the file (or
+with a placeholder file) nothing is renamed."""
 
 from __future__ import annotations
 
 import csv
 import io
 import re
-from collections.abc import Iterable, Sequence
-from dataclasses import dataclass
+from collections.abc import Iterable, Mapping, Sequence
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 
@@ -519,6 +523,26 @@ def apply_rows(doc: HarnessDoc, rows: Sequence[WireRow]) -> WireImport:
     return WireImport([], added, updated)
 
 
+def rename_signals(
+    rows: Sequence[WireRow], names: Mapping[str, str]
+) -> tuple[list[WireRow], list[str]]:
+    """The rows with each Signal cell that is a team name of `names` (the whole cell, outer spaces
+    left out) set to its project name, and one line for each rename (`Row 3: signal TX_A ->
+    UART1_TX`). Each name is renamed once: the map has no chains (`hds.config`)."""
+    out: list[WireRow] = []
+    renames: list[str] = []
+    for row in rows:
+        cell = (row.signal or "").strip()
+        new = names.get(cell) if cell else None
+        if new is None:
+            out.append(row)
+            continue
+        out.append(replace(row, signal=new))
+        where = f"Row {row.line}" if row.line else "Row"
+        renames.append(f"{where}: signal {cell} -> {new}")
+    return out, renames
+
+
 def rows_to_doc(doc: HarnessDoc, rows: Sequence[WireRow]) -> list[str]:
     """Apply the rows to `doc` (all or nothing); the problems, an empty list when applied."""
     return apply_rows(doc, rows).problems
@@ -537,6 +561,7 @@ __all__ = [
     "export_wires",
     "parse_wire_text",
     "read_wires",
+    "rename_signals",
     "rows_from_table",
     "rows_to_doc",
     "wires_text",

@@ -80,13 +80,20 @@ def _text(path: str, v: object) -> str:
     return str(v)
 
 
-def _choice(choices: tuple[str, ...]) -> Any:
-    def check(path: str, v: object) -> str:
-        if v not in choices:
-            raise MetaError(f"{path}: give one of {', '.join(choices)}.")
+class _Choice:
+    """The check of a value that is one of `choices`."""
+
+    def __init__(self, choices: tuple[str, ...]) -> None:
+        self.choices = choices
+
+    def __call__(self, path: str, v: object) -> str:
+        if v not in self.choices:
+            raise MetaError(f"{path}: give one of {', '.join(self.choices)}.")
         return str(v)
 
-    return check
+
+def _choice(choices: tuple[str, ...]) -> Any:
+    return _Choice(choices)
 
 
 def _rows(path: str, v: object) -> RowLayout:
@@ -132,6 +139,28 @@ def _int(path: str, v: object) -> int:
     if isinstance(v, bool) or not isinstance(v, int) or v < 0:
         raise MetaError(f"{path}: give a whole number of 0 or more.")
     return v
+
+
+# The JSON Schema (draft 2020-12) of the values that each check accepts, for `hds.schema`. A YAML
+# date (2026-12-31) is a text to an editor.
+TEXT_OR_NUMBER: dict[str, Any] = {"type": ["string", "number"]}
+_SCHEMAS: dict[Any, dict[str, Any]] = {
+    _num: {"type": "number"},
+    _text: TEXT_OR_NUMBER,
+    _rows: {"type": "string", "description": 'The rows of pins, such as "1:11 / 12:21".'},
+    _date: {"type": "string", "pattern": r"^\s*[0-9]{4}-[0-9]{2}-[0-9]{2}\s*$"},
+    _sha256: {"type": "string", "pattern": r"^\s*[0-9a-fA-F]{64}\s*$"},
+    _name: {"anyOf": [{"type": "string", "pattern": r"^\S([\s\S]*\S)?$"}, {"type": "number"}]},
+    _int: {"type": "integer", "minimum": 0},
+}
+
+
+def field_schema(check: Any) -> dict[str, Any]:
+    """The JSON Schema of the values that the field check `check` accepts. A check without a
+    schema raises `KeyError`, so that a new check cannot be left out of the schema."""
+    if isinstance(check, _Choice):
+        return {"enum": list(check.choices)}
+    return _SCHEMAS[check]
 
 
 class _Record:

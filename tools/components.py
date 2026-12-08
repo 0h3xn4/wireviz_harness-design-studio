@@ -39,7 +39,7 @@ LAYERS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("provenance", ("hds.provenance",)),
     ("core", ("hds.yaml_writer", "hds.drc", "hds.diff")),
     ("plan", ("hds.ods",)),  # the harness plan holds the rule report: above hds.drc
-    ("io", ("hds.wires_io", "hds.library")),
+    ("io", ("hds.wires_io", "hds.schema", "hds.library")),
     ("cli", ("hds.cli",)),
     ("gui", ("hds.gui",)),
 )
@@ -57,8 +57,8 @@ IO: dict[str, tuple[str, str]] = {
     ),
     "hds.cli": ("Command line arguments, the files they name", "Output files, text, exit code"),
     "hds.config": (
-        "The JSON files of the config folder",
-        "`Config`; a new folder of placeholder files; the opt-in profile",
+        "The JSON files of the config folder; the edit of one key",
+        "`Config`; a new folder of placeholder files; the opt-in profile; the edited file",
     ),
     "hds.diff": (
         "Two harnesses (files, or a file of a Git revision) with their sidecars",
@@ -119,6 +119,10 @@ IO: dict[str, tuple[str, str]] = {
         "`RowLayout`; the place of two pins on the face",
     ),
     "hds.pins": ("Pins as a person types them", "A list of pin names"),
+    "hds.schema": (
+        "The field checks of the sidecar and the keys and checks of the config files",
+        "JSON Schemas of the sidecar and the config files; a VS Code settings fragment",
+    ),
     "hds.wires_io": ("CSV, TSV, XLSX or pasted text; a document", "Wire rows; a CSV or TSV file"),
     "hds.yaml_writer": (
         "A `.yml` file and its sidecar; edits",
