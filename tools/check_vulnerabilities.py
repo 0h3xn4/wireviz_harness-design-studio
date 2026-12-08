@@ -3,8 +3,12 @@
 """Compare the SBOM with a LOCAL advisory database. No network: the database is a file (or a
 folder of files) that you downloaded yourself, for example the PyPI dump of osv.dev, unzipped.
 
-Without --db nothing is compared: the tool says "not checked" and exits 0 (it never claims
-"no known vulnerabilities" without a database).
+Without --db nothing is compared: the tool says "not checked" and exits 2. A scan that cannot
+run is a failure, never a pass: no database, an unreadable database, a database without
+advisories or an unusable SBOM all exit 2. The release workflow (.github/workflows/release.yml)
+runs this tool on the SBOM of each platform with the PyPI database of osv.dev, which the workflow
+downloads before (the tool itself downloads nothing). Withdrawn advisories (OSV "withdrawn") are
+not compared.
 
 Database format: a JSON file holding one advisory, a list of advisories, or {"advisories": [...]};
 or a folder of such *.json files. An advisory is either OSV
@@ -16,7 +20,8 @@ or the short form {"id", "package", "versions": [...], "specifier": "<1.2,>=1.0"
 
 Usage: python tools/check_vulnerabilities.py [--sbom FILE] [--db FILE|DIR] [--json]
   Without --sbom the SBOM is made from the installed distributions (tools/gen_sbom.py).
-Exit code: 0 nothing found (or not checked), 1 a component is affected, 2 an input is unusable.
+Exit code: 0 nothing found, 1 a component is affected, 2 not checked (no database, or an
+input is unusable).
 """
 
 from __future__ import annotations
@@ -33,6 +38,7 @@ from packaging.version import InvalidVersion, Version
 from runtime_deps import norm
 
 NOT_CHECKED = "not checked: no advisory database given (--db FILE); nothing was compared"
+NOT_CHECKED_EXIT = 2
 
 
 def _version(text: str) -> Version | None:
@@ -63,7 +69,9 @@ def load_db(path: Path) -> list[dict[str, Any]]:
     for a in advisories:
         if not isinstance(a, dict) or not a.get("id"):
             raise ValueError(f"an advisory without an id: {str(a)[:120]}")
-    return advisories
+    if not advisories:
+        raise ValueError(f"{path} holds no advisories")
+    return [a for a in advisories if not a.get("withdrawn")]
 
 
 def _in_ranges(version: str, ranges: list[dict[str, Any]]) -> bool:
@@ -141,7 +149,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.db is None:
         print(json.dumps({"status": "not checked", "reason": NOT_CHECKED}) if args.json
               else NOT_CHECKED)  # fmt: skip
-        return 0
+        return NOT_CHECKED_EXIT
     try:
         if args.sbom:
             sbom = json.loads(args.sbom.read_text(encoding="utf-8"))
@@ -149,13 +157,15 @@ def main(argv: list[str] | None = None) -> int:
                 raise ValueError(f"{args.sbom} is not a CycloneDX SBOM")
         else:
             sbom, _missing = build_sbom()
+        if not components(sbom):
+            raise ValueError("the SBOM lists no components")
         if not args.db.exists():
             raise FileNotFoundError(f"advisory database {args.db} not found")
         advisories = load_db(args.db)
         found = check(sbom, advisories)
     except (OSError, ValueError) as exc:
-        print(f"check_vulnerabilities: cannot check: {exc}", file=sys.stderr)
-        return 2
+        print(f"check_vulnerabilities: not checked: {exc}", file=sys.stderr)
+        return NOT_CHECKED_EXIT
     n = len(components(sbom))
     if args.json:
         status = "affected" if found else "no known vulnerabilities"

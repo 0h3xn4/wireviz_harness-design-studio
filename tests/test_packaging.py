@@ -1,17 +1,23 @@
 # SPDX-FileCopyrightText: 2026 0h3xn4
 # SPDX-License-Identifier: GPL-3.0-only
 """The packaging tools: tools/build_installer.py (self test, SHA256SUMS, the .deb control file and
-the Inno Setup script), tools/gen_sbom.py (CycloneDX) and tools/check_vulnerabilities.py
-(offline). None of them uses the network; nothing heavy is built here."""
+the Inno Setup script, reproducible archives, the pinned versions of packaging/constraints.txt),
+tools/gen_sbom.py (CycloneDX), tools/check_vulnerabilities.py (offline), tools/release_bundle.py
+(the bundle and the configuration file) and the start script packaging/frozen_entry.py. None of
+them uses the network; nothing heavy is built here."""
 
 from __future__ import annotations
 
+import hashlib
 import importlib
 import importlib.util
 import json
+import os
 import re
+import shutil
 import subprocess
 import sys
+import tarfile
 from pathlib import Path
 from types import ModuleType
 
@@ -25,6 +31,16 @@ def _tool(name: str) -> ModuleType:
     if str(TOOLS) not in sys.path:
         sys.path.insert(0, str(TOOLS))
     return importlib.import_module(name)
+
+
+def _entry() -> ModuleType:
+    spec = importlib.util.spec_from_file_location(
+        "frozen_entry", ROOT / "packaging" / "frozen_entry.py"
+    )
+    assert spec and spec.loader
+    entry = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(entry)
+    return entry
 
 
 def _run(name: str, *args: str) -> subprocess.CompletedProcess[str]:
@@ -162,12 +178,7 @@ def test_the_windows_commands_start_the_frozen_programs() -> None:
 def test_the_frozen_program_selects_the_command_by_its_name(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    spec = importlib.util.spec_from_file_location(
-        "frozen_entry", ROOT / "packaging" / "frozen_entry.py"
-    )
-    assert spec and spec.loader
-    entry = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(entry)
+    entry = _entry()
     assert entry._command("/usr/bin/hds") == "cli"
     assert entry._command("/usr/bin/harness-design-studio") == "cli"
     assert entry._command("/usr/bin/hds-gui") == "gui"
@@ -222,11 +233,47 @@ def test_gen_sbom_is_valid_cyclonedx_and_deterministic(tmp_path: Path) -> None:
 
 
 # ---- check_vulnerabilities -----------------------------------------------------------------------
-def test_without_a_database_nothing_is_checked() -> None:
+def test_without_a_database_nothing_is_checked_and_that_is_a_failure() -> None:
+    """A scan that cannot run is not a pass (REQ-SEC-01): exit 2, never "no known ..."."""
     proc = _run("check_vulnerabilities.py")
-    assert proc.returncode == 0
+    assert proc.returncode == 2
     assert "not checked" in proc.stdout
     assert "no known vulnerabilities" not in proc.stdout
+    proc = _run("check_vulnerabilities.py", "--json")
+    assert proc.returncode == 2 and json.loads(proc.stdout)["status"] == "not checked"
+
+
+def test_an_empty_database_or_sbom_is_not_a_pass(sbom_file: Path, tmp_path: Path) -> None:
+    empty = tmp_path / "empty"
+    empty.mkdir()
+    proc = _run("check_vulnerabilities.py", "--sbom", str(sbom_file), "--db", str(empty))
+    assert proc.returncode == 2 and "no advisories" in proc.stderr
+    db = tmp_path / "db.json"
+    db.write_text(json.dumps([{"id": "EXAMPLE-1", "package": "x", "versions": ["1"]}]), "utf-8")
+    bare = tmp_path / "bare.json"
+    bare.write_text(json.dumps({"bomFormat": "CycloneDX", "components": []}), encoding="utf-8")
+    proc = _run("check_vulnerabilities.py", "--sbom", str(bare), "--db", str(db))
+    assert proc.returncode == 2 and "no components" in proc.stderr
+
+
+def test_a_withdrawn_advisory_is_not_reported(sbom_file: Path, tmp_path: Path) -> None:
+    db = tmp_path / "db.json"
+    db.write_text(
+        json.dumps(
+            [
+                {
+                    "id": "EXAMPLE-W",
+                    "package": "PyYAML",
+                    "specifier": ">=0",
+                    "withdrawn": "2026-01-01T00:00:00Z",
+                }
+            ]
+        ),  # fmt: skip
+        encoding="utf-8",
+    )
+    proc = _run("check_vulnerabilities.py", "--sbom", str(sbom_file), "--db", str(db))
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+    assert "no known vulnerabilities" in proc.stdout
 
 
 @pytest.fixture(scope="module")
@@ -347,14 +394,32 @@ def test_setup_updates_5_3_0_and_puts_bin_on_the_path(tmp_path: Path) -> None:
     assert bi.check_iss(iss + '\n[Run]\nFilename: "x"\n')
 
 
+def _build_info(version: str, platform: str) -> dict[str, object]:
+    """EXAMPLE build part of the configuration file (the versions are not those of a release)."""
+    return {"platform": platform, "commit": "0" * 40, "hds": version, "wireviz": "0.4.1",
+            "python": "3.14.0", "graphviz": "9.0.0", "packages": {"pyyaml": "6.0.4"}}  # fmt: skip
+
+
+def _fill_dist(dist: Path, version: str) -> None:
+    (dist / "docs-pdf").mkdir(parents=True, exist_ok=True)
+    for name in (
+        "sbom-linux.cdx.json",
+        "sbom-windows.cdx.json",
+        f"harness-design-studio-{version}.iss",
+    ):
+        (dist / name).write_text("{}", encoding="utf-8")
+    (dist / "docs-pdf" / "HDS-IDX_Index.pdf").write_bytes(b"%PDF-1.4")
+    for platform in ("linux", "windows"):
+        (dist / f"build-info-{platform}.json").write_text(
+            json.dumps(_build_info(version, platform)), encoding="utf-8"
+        )
+
+
 def test_release_bundle_build_and_check(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     rb = _tool("release_bundle")
     monkeypatch.setenv("SOURCE_DATE_EPOCH", "1767225600")
     dist = tmp_path / "dist"
-    (dist / "docs-pdf").mkdir(parents=True)
-    for name in ("sbom-linux.cdx.json", "sbom-windows.cdx.json", "harness-design-studio-6.1.0.iss"):
-        (dist / name).write_text("{}", encoding="utf-8")
-    (dist / "docs-pdf" / "HDS-IDX_Index.pdf").write_bytes(b"%PDF-1.4")
+    _fill_dist(dist, "6.1.0")
     (dist / "harness-design-studio_6.1.0_amd64.deb").write_bytes(b"deb")
     out = rb.build(dist, "6.1.0")
     assert out.name == "harness-design-studio-6.1.0-release-bundle.tar"
@@ -364,8 +429,217 @@ def test_release_bundle_build_and_check(tmp_path: Path, monkeypatch: pytest.Monk
     assert rb.check(out, "6.1.0", ["HDS-IDX_Index.pdf"]) == []
     assert rb.check(out, "6.1.0", ["HDS-UM_User-manual.pdf"])
     first = out.read_bytes()
-    for name in ("sbom-linux.cdx.json", "sbom-windows.cdx.json", "harness-design-studio-6.1.0.iss"):
-        (dist / name).write_text("{}", encoding="utf-8")
-    (dist / "docs-pdf").mkdir()
-    (dist / "docs-pdf" / "HDS-IDX_Index.pdf").write_bytes(b"%PDF-1.4")
+    _fill_dist(dist, "6.1.0")
     assert rb.build(dist, "6.1.0", tmp_path / out.name).read_bytes() == first  # reproducible
+
+
+def test_each_release_has_a_configuration_file(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """REQ-SCF-01: the bundle holds harness-design-studio-<version>-configuration.json with the
+    versions of hds, WireViz, Python, Graphviz and the Python packages (installed and pinned),
+    and the SHA-256 of each release file and of each bundle file."""
+    rb = _tool("release_bundle")
+    monkeypatch.setenv("SOURCE_DATE_EPOCH", "1767225600")
+    dist = tmp_path / "dist"
+    _fill_dist(dist, "6.4.0")
+    deb = dist / "harness-design-studio_6.4.0_amd64.deb"
+    deb.write_bytes(b"deb")
+    (dist / "SHA256SUMS").write_text("", encoding="utf-8")  # not a file of the configuration
+    out = rb.build(dist, "6.4.0")
+    assert not list(dist.glob("build-info-*.json")), "the build parts are in the bundle now"
+    top = "harness-design-studio-6.4.0-release-bundle"
+    with tarfile.open(out) as tf:
+        fh = tf.extractfile(f"{top}/harness-design-studio-6.4.0-configuration.json")
+        assert fh is not None
+        config = json.loads(fh.read())
+        readme = tf.extractfile(f"{top}/README.txt")
+        assert readme is not None and b"configuration.json" in readme.read()
+    assert config["product"] == "Harness Design Studio" and config["version"] == "6.4.0"
+    assert config["wireviz"] == "0.4.1" and config["commit"] == "0" * 40
+    assert set(config["builds"]) == {"linux", "windows"}
+    for build in config["builds"].values():
+        assert build["python"] and build["graphviz"] and build["packages"]
+    assert config["pinned_packages"]["pyside6-essentials"] == "6.11.2"
+    assert config["release_files"] == {
+        deb.name: {"sha256": hashlib.sha256(b"deb").hexdigest(), "size": 3}
+    }
+    assert {"README.txt", "sbom/sbom-linux.cdx.json", "docs/HDS-IDX_Index.pdf"} <= set(
+        config["bundle_files"]
+    )
+    assert rb.check(out, "6.4.0") == []
+    deb.write_bytes(b"another deb")
+    assert any("another SHA-256" in p for p in rb.check(out, "6.4.0"))
+
+
+def test_the_configuration_needs_both_builds_of_the_same_version(tmp_path: Path) -> None:
+    rb = _tool("release_bundle")
+    dist = tmp_path / "dist"
+    _fill_dist(dist, "6.4.0")
+    (dist / "build-info-windows.json").unlink()
+    with pytest.raises(SystemExit, match="build-info-windows.json is missing"):
+        rb.build(dist, "6.4.0")
+    _fill_dist(dist, "6.3.0")
+    with pytest.raises(SystemExit, match="not 6.4.0"):
+        rb.build(dist, "6.4.0")
+
+
+@pytest.mark.skipif(shutil.which("dot") is None, reason="needs Graphviz dot")
+def test_the_build_part_names_python_graphviz_and_the_packages(tmp_path: Path) -> None:
+    out = tmp_path / "build-info-linux.json"
+    proc = _run("release_bundle.py", "info", "--platform", "linux", "--out", str(out))
+    assert proc.returncode == 0, proc.stderr
+    info = json.loads(out.read_text(encoding="utf-8"))
+    rb = _tool("release_bundle")
+    assert info["hds"] == rb._init_version(ROOT / "src" / "hds" / "__init__.py")
+    assert info["wireviz"] == rb._init_version(ROOT / "src" / "wireviz" / "__init__.py")
+    assert info["python"] == ".".join(map(str, sys.version_info[:3]))
+    assert re.match(r"\d+\.\d+", info["graphviz"])
+    assert "pyyaml" in info["packages"]
+
+
+# ---- pinned versions and reproducible packages (REQ-BUILD-01, REQ-M7-04) -------------------------
+# The dependencies of the freeze extra (PyInstaller) on Linux and Windows: the test computers do
+# not install it, so its closure is listed here.
+FREEZE_CLOSURE = ("pyinstaller", "pyinstaller-hooks-contrib", "altgraph", "packaging",
+                  "setuptools", "pefile", "pywin32-ctypes")  # fmt: skip
+
+
+def test_every_dependency_of_the_frozen_program_is_pinned_exactly() -> None:
+    import tomllib
+
+    pins_mod = _tool("pins")
+    text = (ROOT / "packaging" / "constraints.txt").read_text(encoding="utf-8")
+    lines = [ln for ln in text.splitlines() if ln.strip() and not ln.startswith("#")]
+    assert lines and all(re.fullmatch(r"[a-z0-9-]+==[0-9][A-Za-z0-9.]*", ln) for ln in lines)
+    pins = pins_mod.read_pins()
+    project = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]
+    extras = project["optional-dependencies"]
+    from packaging.requirements import Requirement
+
+    for line in [*project["dependencies"], *extras["gui"], *extras["freeze"], *extras["dev"]]:
+        assert pins_mod.norm(Requirement(line).name) in pins, line
+    for line in [*extras["gui"], *extras["freeze"]]:
+        req = Requirement(line)
+        assert [sp.operator for sp in req.specifier] == ["=="], line
+        assert pins[pins_mod.norm(req.name)] == next(iter(req.specifier)).version, line
+    for name in FREEZE_CLOSURE:
+        assert name in pins, name
+    # the runtime closure that is installed here (hds, wireviz and the gui extra)
+    deps = _tool("runtime_deps")
+    closure = deps.runtime_closure()
+    for name in closure.names():
+        assert name == "harness-design-studio" or name in pins, name
+    assert _tool("build_installer").check_pinned_extras() == []
+
+
+def test_a_bad_constraints_line_or_another_version_is_found(tmp_path: Path) -> None:
+    pins_mod = _tool("pins")
+    bad = tmp_path / "c.txt"
+    for text in ("pyyaml>=6\n", "pyyaml==6.0.4\nPyYAML==6.0.4\n"):
+        bad.write_text(text, encoding="utf-8")
+        with pytest.raises(ValueError):
+            pins_mod.read_pins(bad)
+    bi = _tool("build_installer")
+    import yaml
+
+    installed = getattr(yaml, "__version__", "6")
+    assert bi.pin_problems({"pyyaml": installed}) == []
+    assert bi.pin_problems({"pyyaml": "0.0.1"}) == [
+        f"pyyaml {installed} is installed, constraints.txt pins 0.0.1"
+    ]
+    assert bi.pin_problems({"example-not-installed": "1.0"}) == []
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="the .deb is built on Linux (links)")
+@pytest.mark.skipif(shutil.which("dpkg-deb") is None, reason="needs dpkg-deb")
+def test_the_deb_is_reproducible(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Two builds of the .deb with the same SOURCE_DATE_EPOCH have the same bytes, also when the
+    files have other times (older than SOURCE_DATE_EPOCH: dpkg-deb keeps those)."""
+    monkeypatch.setenv("SOURCE_DATE_EPOCH", "1767225600")
+    bi = _tool("build_installer")
+    app = bi.fake_frozen(tmp_path / "app", False)
+    a = bi.build_deb(bi.stage_deb(app, tmp_path / "a", "1.2.3"), tmp_path / "a.deb")
+    bi.touch(app, 1767225600 - 7 * 86400)
+    old = os.umask(0o077)  # another umask: stage_deb sets the modes
+    try:
+        b = bi.build_deb(bi.stage_deb(app, tmp_path / "b", "1.2.3"), tmp_path / "b.deb")
+    finally:
+        os.umask(old)
+    assert a is not None and b is not None
+    assert a.read_bytes() == b.read_bytes()
+
+
+def test_the_zip_is_reproducible(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("SOURCE_DATE_EPOCH", "1767225600")
+    bi = _tool("build_installer")
+    stage = bi.stage_bundle(bi.fake_frozen(tmp_path / "app", True), tmp_path / "s", "1.2.3",
+                            windows=True)  # fmt: skip
+    a = bi.make_zip(stage, tmp_path / "a.zip", "x")
+    bi.touch(stage, 1767225600 - 86400)
+    assert bi.make_zip(stage, tmp_path / "b.zip", "x").read_bytes() == a.read_bytes()
+
+
+# ---- the start check of the Linux packages (REQ-START-01) ----------------------------------------
+def test_the_libraries_of_the_computer_are_those_the_package_does_not_hold() -> None:
+    entry, fz = _entry(), _tool("freeze")
+    for soname, _package in entry.HOST_LIBRARIES:
+        assert fz.SYSTEM_LIB.match(soname), soname  # never bundled
+    packages = {package for _, package in entry.HOST_LIBRARIES}
+    depends = {d.split()[0] for d in fz.DEB_DEPENDS}
+    assert {"libgl1", "libegl1", "libxcb1"} <= packages & depends
+
+
+def test_a_missing_library_names_the_apt_line(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    entry = _entry()
+
+    def load(soname: str) -> object:
+        if soname in ("libEGL.so.1", "libxcb.so.1"):
+            raise OSError(f"{soname}: cannot open shared object file")  # EXAMPLE: not installed
+        return object()
+
+    assert entry.missing_libraries(load) == [("libEGL.so.1", "libegl1"), ("libxcb.so.1", "libxcb1")]
+    assert entry.missing_libraries(lambda s: object()) == []
+
+    class NoWorkbench:
+        @staticmethod
+        def main() -> int:
+            raise AssertionError("Qt must not start")
+
+    monkeypatch.setitem(sys.modules, "hds.gui.app", NoWorkbench)
+    monkeypatch.setattr(entry, "_load", load)
+    monkeypatch.setattr(sys, "platform", "linux")
+    monkeypatch.setenv("PATH", os.environ.get("PATH", ""))
+    monkeypatch.delenv("HDS_FROZEN_COMMAND", raising=False)
+    for argv in (["/usr/bin/hds-gui"], ["/usr/bin/harness-design-studio", "gui"]):
+        monkeypatch.setattr(sys, "argv", argv)
+        assert entry.main() == 2
+        err = capsys.readouterr().err
+        assert "sudo apt install libegl1 libxcb1\n" in err
+        assert "libEGL.so.1, libxcb.so.1" in err
+
+
+def test_the_library_check_is_for_the_linux_workbench_only(monkeypatch: pytest.MonkeyPatch) -> None:
+    entry = _entry()
+    started = []
+
+    class Workbench:
+        @staticmethod
+        def main() -> int:
+            started.append(True)
+            return 0
+
+    def load(soname: str) -> object:
+        raise OSError(soname)
+
+    monkeypatch.setitem(sys.modules, "hds.gui.app", Workbench)
+    monkeypatch.setattr(entry, "_load", load)
+    monkeypatch.setenv("PATH", os.environ.get("PATH", ""))
+    monkeypatch.delenv("HDS_FROZEN_COMMAND", raising=False)
+    monkeypatch.setattr(sys, "platform", "win32")
+    monkeypatch.setattr(sys, "argv", [r"C:\x\harness-design-studio-gui.exe"])
+    assert entry.main() == 0 and started == [True]
+    assert not entry._wants_gui("cli", ["hds", "render", "gui.yml"])
+    assert not entry._wants_gui("wireviz", ["wireviz", "gui"])

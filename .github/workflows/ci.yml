@@ -120,10 +120,11 @@ jobs:
           if (-not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) {
             choco install innosetup -y --no-progress
           }
+      # The exact versions of packaging/constraints.txt, as the release build
       - name: Install
         run: |
           python -m pip install --upgrade pip
-          python -m pip install -e ".[dev,gui,freeze]"
+          python -m pip install -c packaging/constraints.txt -e ".[dev,gui,freeze]"
       - name: Build the packages
         run: python tools/build_installer.py
       - name: Check the packages
