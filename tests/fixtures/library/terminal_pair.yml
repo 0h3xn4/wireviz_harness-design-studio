@@ -1,0 +1,12 @@
+# Connector library entry with two connectors (EXAMPLE data). Pure WireViz YAML.
+connectors:
+  X1:
+    type: Terminal block (EXAMPLE)
+    pins: [A, B]
+    pinlabels: [IN, OUT]
+  TP:
+    type: Test point (EXAMPLE)
+    pins: [1]
+connections:
+- [X1]
+- [TP]

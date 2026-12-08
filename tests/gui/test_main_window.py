@@ -58,6 +58,7 @@ def test_menus_and_toolbar(window: MainWindow) -> None:
             "Redo",
             "Add connector",
             "Add splice",
+            "Connector library…",
             "Wire",
             "Delete",
             "Select all",

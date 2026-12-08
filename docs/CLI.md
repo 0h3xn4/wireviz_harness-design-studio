@@ -18,6 +18,7 @@ This page describes each command and each option of the Harness Design Studio co
 - [harness-design-studio wires](#harness-design-studio-wires)
 - [harness-design-studio diff](#harness-design-studio-diff)
 - [harness-design-studio schema](#harness-design-studio-schema)
+- [harness-design-studio library](#harness-design-studio-library)
 - [harness-design-studio gui](#harness-design-studio-gui)
 
 ## Exit codes
@@ -25,7 +26,7 @@ This page describes each command and each option of the Harness Design Studio co
 | Code | Meaning |
 | --- | --- |
 | `0` | The command is done. For `harness-design-studio drc`: no open error. |
-| `1` | The command found a problem: an open DRC error, a file that is missing or not correct, a WireViz error, a failed step of `export`, an output that `export --check` finds stale, modified or missing, a row that `import-parts` or `wires` cannot use. The message is on the standard error stream (for `export --check`, on the standard output stream). |
+| `1` | The command found a problem: an open DRC error, a file that is missing or not correct, a WireViz error, a failed step of `export`, an output that `export --check` finds stale, modified or missing, a row that `import-parts` or `wires` cannot use, a library entry that cannot be read or saved. The message is on the standard error stream (for `export --check`, on the standard output stream). |
 | `2` | Wrong use of the command: an unknown command or option, a missing argument, an unknown format or profile, `--reviewed` without `--apply-profile`, or an unknown file or key for `config --set` or `--unset`. Harness Design Studio without a command also gives `2`. |
 
 The command `diff` is different: it gives `0` when the harnesses are equal, `1` when they are different, and `2` for wrong use or a file that it cannot read. See [harness-design-studio diff](#harness-design-studio-diff).
@@ -377,7 +378,7 @@ The command writes these files and prints `wrote <path>` for each:
 | File | Schema of |
 | --- | --- |
 | `hds-meta.schema.json` | The sidecar `<harness>.meta.yaml`. |
-| `hds-config-<name>.schema.json` | The config file `<name>.json`, for each of `derating`, `emc`, `segregation`, `parts`, `plan` and `naming`. |
+| `hds-config-<name>.schema.json` | The config file `<name>.json`, for each of `derating`, `emc`, `segregation`, `parts`, `plan` and `naming`, and the optional `library.json` of the connector library. |
 | `vscode-settings.json` | A part of a VS Code `settings.json`: `yaml.schemas` gives the sidecar schema to each `*.meta.yaml` file, and `json.schemas` gives each config schema to `config/<name>.json`. |
 
 The schemas come from the code that reads the files, so they agree with it. An unknown key is an error in each schema. The schema cannot check all rules of a value, for example that the factors of `bundle_factor_by_count` do not rise. The tools check these.
@@ -390,6 +391,65 @@ To use the schemas in VS Code:
 4. For the sidecar, install a YAML extension that reads `yaml.schemas`. The `$schema` text in each schema only names the draft: VS Code does not download it.
 
 When your config folder has another name than `config`, change the `fileMatch` patterns.
+
+## harness-design-studio library
+
+```
+harness-design-studio library list [search] (--dir DIR | --config DIR)
+harness-design-studio library add entry file (--dir DIR | --config DIR)
+harness-design-studio library save file connector (--dir DIR | --config DIR) [--name NAME] [--replace]
+```
+
+Uses a connector library. The `action` is `list`, `add` or `save`.
+
+| Option | Meaning |
+| --- | --- |
+| `action` | `list`: list the entries. `add`: add the connector of an entry to a harness. `save`: save a connector of a harness to the library. |
+| `search` | `list` only: list only the entries that contain each word of `search` in the entry name, the type, the subtype, the sidecar `part_id` or `manufacturer`, a pin or a pin label. Case does not matter. |
+| `entry` | `add` only: the entry name, see below. |
+| `file` | The WireViz `.yml` file of the harness. `add` changes it; `save` reads it. |
+| `connector` | `save` only: the connector of the harness to save, for example `J1`. |
+| `--dir DIR` | The library folder. |
+| `--config DIR` | The config folder. Its file `library.json` gives the library folder. See [library.json](META_FORMAT.md#libraryjson). Give `--dir` or `--config`, not both. If `library.json` gives no folder, the code is `2`. The tool has no default library folder. |
+| `--name NAME` | `save` only: the entry name. Default: the connector name. Use letters, digits, `_`, `+`, `-` and dots inside the name. |
+| `--replace` | `save` only: replace the entry of that name. Without it, a name that the library has already gives code `1`. |
+
+### The library folder
+
+A library is a folder of files. Each entry file is a pure WireViz `.yml` file: standard upstream WireViz reads and draws it. It has only two keys:
+
+- `connectors`: one or more connectors with their WireViz attributes (`type`, `subtype`, `pins`, `pinlabels` and the others).
+- `connections`: one connection set with only the connector, for each connector. With it, WireViz draws the connector. A file without `connections` is also an entry file.
+
+The pin data is in the sidecar `<name>.meta.yaml` next to the entry file. It has the format of each sidecar. See [Sidecar and config format](META_FORMAT.md). An example entry file (EXAMPLE data):
+
+```
+connectors:
+  J1:
+    type: D-sub (EXAMPLE)
+    subtype: female
+    pins: [1, 2, 3, 4]
+    pinlabels: [PWR, RTN, CAN_H, CAN_L]
+connections:
+- [J1]
+```
+
+- The entry name is the file name without `.yml`, for example `dsub9_female`. When a file has more than one connector, each connector is an entry `<name>:<connector>`, for example `terminal_pair:X1`.
+- `list` prints one line for each entry: the name, the type and subtype, the count of pins, and `pin data` when the sidecar has pin data. A file that cannot be read is listed on the standard error stream with the reason, and the code is `1`.
+- `add` gives the connector the next free name with the letters of its name in the library: the entry connector `J1` becomes `J3` in a harness that has `J1` and `J2`. A connector name without letters gets `J`. The command copies the WireViz attributes, the pin data and the part fields of the sidecar. WireViz must accept the result. Then the command writes the `.yml` file and the sidecar (with one `.bak` backup), and prints `added <name> from the library entry <entry>`. The new connector has no wire.
+- `save` writes `<name>.yml` and, when there is data, `<name>.meta.yaml`. It makes the folder when it does not exist. It copies the WireViz attributes of the connector, the sidecar data of its pins, and these sidecar fields of the part: `part_id`, `manufacturer`, `depth_mm`, `length_to`, `max_mating_cycles` and `rows`. The fields of one place in one harness stay in the harness: `mates_device`, `mates_connector`, `label`, `icd_doc`, `icd_version`, `icd_link`, `checked_by`, `checked_on` and `checked_sha256`. The command reads the new file again with WireViz before it stops. The `.yml` file of the harness does not change.
+- An image path of a connector is copied as it is. Make sure that it is correct in the library folder.
+
+In the Workbench, click **Edit > Connector library…** (Ctrl+L). The window does not block the main window. It has the library folder, a search box, the list of entries and a preview of the pins of the selected entry (pin, pin label and pin data). **Add to harness** adds the selected entry in one undo step. **Save selection** saves the selected connector of the harness to the library, with the entry name that you type (default: the connector name). The window takes the folder from `library.json` of the config folder (**Design > Config and parts…**), when there is one.
+
+Examples:
+
+```
+harness-design-studio library save power_lead.yml J1 --dir library --name power_connector
+harness-design-studio library list --dir library
+harness-design-studio library list CAN --config config
+harness-design-studio library add power_connector harness.yml --dir library
+```
 
 ## harness-design-studio gui
 

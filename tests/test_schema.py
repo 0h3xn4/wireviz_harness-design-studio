@@ -185,7 +185,7 @@ def test_the_command_writes_the_schemas_and_a_vscode_fragment(
     out = tmp_path / "editor" / "schemas"
     names = sorted(p.name for p in out.iterdir())
     want = [schema.META_FILE, schema.SETTINGS_FILE]
-    want += [schema.config_file(n) for n in config.CONFIG_FILES]
+    want += [schema.config_file(n) for n in (*config.CONFIG_FILES, schema.LIBRARY)]
     assert names == sorted(want)
     assert capsys.readouterr().out.count("wrote ") == len(want)
     for name in want[:1] + want[2:]:
@@ -196,6 +196,7 @@ def test_the_command_writes_the_schemas_and_a_vscode_fragment(
     assert settings["yaml.schemas"] == {"./editor/schemas/hds-meta.schema.json": ["*.meta.yaml"]}
     urls = {s["url"]: s["fileMatch"] for s in settings["json.schemas"]}
     assert urls["./editor/schemas/hds-config-naming.schema.json"] == ["**/config/naming.json"]
+    assert urls["./editor/schemas/hds-config-library.schema.json"] == ["**/config/library.json"]
     for url in [*urls, *settings["yaml.schemas"]]:
         assert (tmp_path / url).is_file() and not url.startswith(("/", "http"))
     before = {p.name: p.read_bytes() for p in out.iterdir()}
@@ -210,3 +211,16 @@ def test_the_schemas_are_valid_draft_2020_12() -> None:
         for path in CONFIGS:
             if name == schema.config_file(path.stem):
                 jsonschema.validate(json.loads(path.read_text(encoding="utf-8")), s)
+
+
+def test_the_library_schema_agrees_with_the_library_loader(tmp_path: Path) -> None:
+    s = schema.schemas()[schema.config_file(schema.LIBRARY)]
+    good = {"placeholder": False, "folder": "../library"}
+    assert validate(good, s) == []
+    (tmp_path / config.LIBRARY_FILE).write_text(json.dumps(good), encoding="utf-8")
+    assert config.library_folder(tmp_path) == tmp_path / "../library"
+    for bad in ({"folder": "x", "owner": "EXAMPLE"}, {"folder": 3}, {"placeholder": "no"}):
+        assert validate(bad, s), bad
+        (tmp_path / config.LIBRARY_FILE).write_text(json.dumps(bad), encoding="utf-8")
+        with pytest.raises(config.ConfigError):
+            config.library_folder(tmp_path)

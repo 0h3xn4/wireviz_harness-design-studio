@@ -13,6 +13,10 @@
     harness-design-studio wires <file.yml> (--import FILE [--config DIR] | --export FILE)
     harness-design-studio schema [--out DIR]
     harness-design-studio diff OLD NEW | --rev REV <file.yml> [--format text|json]
+    harness-design-studio library list (--dir DIR | --config DIR) [SEARCH]
+    harness-design-studio library add ENTRY <file.yml> (--dir DIR | --config DIR)
+    harness-design-studio library save <file.yml> CONNECTOR (--dir DIR | --config DIR)
+                                       [--name NAME] [--replace]
     harness-design-studio gui [file]
 
 Every diagram, BOM and HTML page comes from `wireviz.parse()`; the rules (`hds.drc`) and the
@@ -453,6 +457,60 @@ def cmd_diff(args: argparse.Namespace) -> int:
     return OK if result.equal else FAIL
 
 
+def _library_dir(args: argparse.Namespace) -> Path:
+    """The library folder: `--dir`, or the `folder` of `library.json` in the `--config` folder."""
+    from hds.config import LIBRARY_FILE, library_folder
+
+    if args.dir is not None:
+        return Path(args.dir)
+    folder = library_folder(_config_dir(args.config))
+    if folder is None:
+        raise UsageError(
+            f"{LIBRARY_FILE} in {args.config} gives no library folder; give --dir DIR, or set "
+            f"folder in {LIBRARY_FILE}."
+        )
+    return folder
+
+
+def cmd_library(args: argparse.Namespace) -> int:
+    from hds.library import add_entry, load_library, save_entry
+    from hds.yaml_writer import HarnessDoc
+
+    folder = _library_dir(args)
+    if args.action == "save":
+        yml = _input(args.file)
+        doc = HarnessDoc.load(yml)
+        written = save_entry(doc, args.connector, folder, args.name, replace_entry=args.replace)
+        for p in written:
+            if p is not None:
+                _out(f"wrote {p}")
+        return OK
+    lib = load_library(folder)
+    if args.action == "add":
+        yml = _input(args.file)
+        doc = HarnessDoc.load(yml)
+        entry = lib.find(args.entry)
+        cid = add_entry(doc, entry)
+        _out(f"added {cid} from the library entry {entry.name}")
+        for p in doc.save(yml):
+            if p is not None:
+                _out(f"wrote {p}")
+        return OK
+    found = lib.search(args.search or "")
+    for e in found:
+        what = ", ".join(x for x in (e.type, e.subtype) if x) or "no type"
+        data = ", pin data" if e.pin_meta else ""
+        pins = f"{len(e.pins)} pin" + ("" if len(e.pins) == 1 else "s")
+        _out(f"{e.name}: {what}; {pins}{data}")
+    if not lib.entries:
+        _out(f"{folder}: the library has no entries")
+    elif not found:
+        _out(f"{folder}: no entry matches {args.search}")
+    for path, why in lib.problems:
+        _err(f"{path.name}: cannot be read: {why}")
+    return FAIL if lib.problems else OK
+
+
 def cmd_gui(args: argparse.Namespace) -> int:
     argv: list[str] = []
     if args.file:
@@ -590,6 +648,31 @@ def build_parser() -> argparse.ArgumentParser:
         "--format", choices=("text", "json"), default="text", help="text (default) or json"
     )
     p.set_defaults(fn=cmd_diff)
+
+    p = sub.add_parser("library", help="list, add and save connectors of a connector library")
+    acts = p.add_subparsers(dest="action", metavar="action", required=True)
+
+    def lib_args(q: argparse.ArgumentParser) -> None:
+        g = q.add_mutually_exclusive_group(required=True)
+        g.add_argument("--dir", metavar="DIR", help="the library folder")
+        g.add_argument(
+            "--config", metavar="DIR", help="the config folder; its library.json names the folder"
+        )
+
+    q = acts.add_parser("list", help="list the entries of the library")
+    q.add_argument("search", nargs="?", help="list only the entries that match these words")
+    lib_args(q)
+    q = acts.add_parser("add", help="add a library connector to a harness (next free name)")
+    q.add_argument("entry", help="the entry name (NAME, or NAME:CONNECTOR)")
+    q.add_argument("file", help="the WireViz .yml file to change")
+    lib_args(q)
+    q = acts.add_parser("save", help="save a connector of a harness to the library")
+    q.add_argument("file", help="the WireViz .yml file")
+    q.add_argument("connector", help="the connector to save")
+    lib_args(q)
+    q.add_argument("--name", help="the entry name (default: the connector name)")
+    q.add_argument("--replace", action="store_true", help="replace an entry of that name")
+    p.set_defaults(fn=cmd_library)
 
     p = sub.add_parser("gui", help="open the Workbench (empty unless a file is given)")
     p.add_argument("file", nargs="?", help="a WireViz .yml file to open")

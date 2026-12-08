@@ -559,6 +559,67 @@ def signal_map(config: Config) -> dict[str, str]:
     return dict(names) if isinstance(names, dict) else {}
 
 
+LIBRARY_FILE = "library.json"
+LIBRARY_KEYS = ("placeholder", "folder")
+
+
+def library_folder(directory: Path | None) -> Path | None:
+    """The connector library folder of `config/library.json` (key `folder`; a relative path is
+    relative to the config folder). None when there is no config folder, no file, no `folder` or
+    a placeholder file. The file is strict: another key, or a `folder` that is not a text, is a
+    `ConfigError`. The folder need not exist yet. The file is optional and is not one of
+    `CONFIG_FILES`: it tells where the library is and is no input of the rules or the plan."""
+    if directory is None:
+        return None
+    path = Path(directory) / LIBRARY_FILE
+    if not path.is_file():
+        return None
+    data = _json(path)
+    if not isinstance(data, dict):
+        raise ConfigError(f"{path.name}: the file holds one JSON object.")
+    unknown = sorted(k for k in data if k not in LIBRARY_KEYS)
+    if unknown:
+        raise ConfigError(
+            f"{path.name}: {unknown[0]}: unknown key; the keys are {', '.join(LIBRARY_KEYS)}."
+        )
+    placeholder = data.get("placeholder", False)
+    if not isinstance(placeholder, bool):
+        raise ConfigError(f"{path.name}: placeholder is true or false.")
+    folder = data.get("folder")
+    if folder is not None and (not isinstance(folder, str) or not folder.strip()):
+        raise ConfigError(f"{path.name}: folder: give the folder as a text that is not empty.")
+    if placeholder or folder is None:
+        return None
+    p = Path(folder.strip())
+    return p if p.is_absolute() else Path(directory) / p
+
+
+def library_json_schema() -> dict[str, Any]:
+    """The JSON Schema (draft 2020-12) of the optional `config/library.json`: the keys of
+    `LIBRARY_KEYS`, as `library_folder` reads them."""
+    props: dict[str, Any] = {
+        "placeholder": {
+            "description": "true: the file gives no library folder.",
+            "type": "boolean",
+        },
+        "folder": {
+            "description": "The connector library folder; a relative path is relative to the "
+            "config folder.",
+            "type": "string",
+            "pattern": "\\S",
+        },
+    }
+    if sorted(props) != sorted(LIBRARY_KEYS):
+        raise AssertionError(f"library_json_schema: {sorted(set(LIBRARY_KEYS) ^ set(props))}")
+    return {
+        "$schema": SCHEMA_DIALECT,
+        "title": f"Harness Design Studio config/{LIBRARY_FILE}",
+        "type": "object",
+        "properties": props,
+        "additionalProperties": False,
+    }
+
+
 # ---- writing: an empty folder and the profile ----------------------------------------------------
 
 

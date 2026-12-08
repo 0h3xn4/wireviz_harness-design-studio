@@ -26,6 +26,10 @@ META_GLOB = "*.meta.yaml"
 NULL: dict[str, Any] = {"type": "null"}
 
 
+# The optional config/library.json (the connector library folder): not one of CONFIG_FILES.
+LIBRARY = config.LIBRARY_FILE.removesuffix(".json")
+
+
 def config_file(name: str) -> str:
     """The file name of the schema of `config/<name>.json`."""
     return f"hds-config-{name}.schema.json"
@@ -103,6 +107,7 @@ def schemas() -> dict[str, dict[str, Any]]:
     """Each schema by its file name: the sidecar, then the config files."""
     out = {META_FILE: meta_schema()}
     out.update({config_file(n): config_schema(n) for n in config.CONFIG_FILES})
+    out[config_file(LIBRARY)] = config.library_json_schema()
     return out
 
 
@@ -124,7 +129,7 @@ def vscode_settings(out: Path, base: Path) -> dict[str, Any]:
         "yaml.schemas": {f"{rel}/{META_FILE}": [META_GLOB]},
         "json.schemas": [
             {"fileMatch": [f"**/config/{n}.json"], "url": f"{rel}/{config_file(n)}"}
-            for n in config.CONFIG_FILES
+            for n in (*config.CONFIG_FILES, LIBRARY)
         ],
     }
 

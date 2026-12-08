@@ -4,8 +4,9 @@
 
 One toolbar (file name and saved state, Undo, Redo, Add connector, Add splice, Wire, Check,
 Export), three tabs (Harness, Wires, Preview), the Inspector on the right and a one-line status
-bar. The window always starts with an empty document; it opens a file only when the person asks
-(File > Open, or a file name on the command line). The look (colours, fonts, icons) comes from
+bar. Edit > Connector library opens the library window (`hds.gui.library_window`). The window
+always starts with an empty document; it opens a file only when the person asks (File > Open,
+or a file name on the command line). The look (colours, fonts, icons) comes from
 `hds.gui.theme` and `hds.gui.icons`.
 
 File safety (`hds.files`): an open file has a lock file next to it, so a second Workbench that
@@ -56,6 +57,7 @@ from hds.gui.dialogs import (
 from hds.gui.harness_canvas import HarnessCanvas
 from hds.gui.icons import icon
 from hds.gui.inspector import Inspector
+from hds.gui.library_window import LibraryWindow
 from hds.gui.preview_pane import PreviewPane
 from hds.gui.theme import current_theme, mark
 from hds.gui.theme.tokens import LOGO_SIZE
@@ -86,6 +88,7 @@ ACTION_ICONS = {
     "redo": "redo",
     "add_connector": "connector",
     "add_splice": "splice",
+    "library": "library",
     "wire": "wire",
     "delete": "delete",
     "select_all": "select-all",
@@ -216,6 +219,13 @@ class MainWindow(QMainWindow):
         a("redo", "Redo", self.store.undo_stack.redo, sk.Redo)
         a("add_connector", "Add connector", self.add_connector, "Ctrl+K", "Add a connector")
         a("add_splice", "Add splice", self.add_splice, "Ctrl+J", "Add a splice")
+        a(
+            "library",
+            "Connector library…",
+            self.show_library,
+            "Ctrl+L",
+            "Add connectors from a library folder, or save one to it",
+        )
         a("wire", "Wire", self.start_wire, "W", "Drag from a pin to a pin to add a wire")
         a("delete", "Delete", self.delete_selection, sk.Delete)
         a("select_all", "Select all", self.select_all, sk.SelectAll)
@@ -242,6 +252,7 @@ class MainWindow(QMainWindow):
                 None,
                 "add_connector",
                 "add_splice",
+                "library",
                 "wire",
                 None,
                 "delete",
@@ -643,6 +654,13 @@ class MainWindow(QMainWindow):
 
         dialog = self._dialog("config", make)
         assert isinstance(dialog, ConfigDialog)
+        return dialog
+
+    def show_library(self) -> LibraryWindow:
+        dialog = self._dialog(
+            "library", lambda: LibraryWindow(self.store, lambda: self.config_dir, self)
+        )
+        assert isinstance(dialog, LibraryWindow)
         return dialog
 
     def set_config_dir(self, folder: object) -> None:
