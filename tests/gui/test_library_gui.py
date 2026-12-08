@@ -108,7 +108,7 @@ def test_save_selection_writes_a_pure_wireviz_entry(
     entry = dialog.selected_entry()
     assert entry is not None and entry.name == "dsub5"
     assert dialog.save_selection() == lib / "J2.yml"  # no name: the connector name
-    assert load_library(lib).names() == ["J2", "dsub5"]
+    assert load_library(lib).names() == ["dsub5", "J2"]  # sorted without case
     dialog.save_name.setText("dsub5")
     assert dialog.save_selection() is None
     assert "has an entry dsub5" in dialog.outcome.text()

@@ -115,14 +115,18 @@ class Library:
 
 
 def entry_files(folder: Path) -> list[Path]:
-    """The entry files of `folder`, sorted by name (no sidecars, no hidden files)."""
+    """The entry files of `folder`, sorted by name without case, the same order on Linux and
+    Windows (no sidecars, no hidden files)."""
     return sorted(
-        p
-        for p in Path(folder).iterdir()
-        if p.is_file()
-        and p.suffix.lower() in ENTRY_SUFFIXES
-        and not p.name.startswith(".")
-        and not p.name.lower().endswith(".meta.yaml")
+        (
+            p
+            for p in Path(folder).iterdir()
+            if p.is_file()
+            and p.suffix.lower() in ENTRY_SUFFIXES
+            and not p.name.startswith(".")
+            and not p.name.lower().endswith(".meta.yaml")
+        ),
+        key=lambda p: (p.name.casefold(), p.name),
     )
 
 
