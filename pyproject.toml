@@ -37,6 +37,7 @@ gui = ["PySide6-Essentials==6.11.2"]  # the Qt binding of the archived HDS 5.3
 dev = [
   "pytest", "pytest-qt", "pytest-xdist", "pytest-timeout", "mypy", "ruff", "types-PyYAML",
   "build", "setuptools",
+  "markdown-it-py", "pypdf",  # tools/build_pdfs.py (the PDF documents; it also needs Playwright)
 ]
 
 [project.urls]
