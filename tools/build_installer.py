@@ -17,6 +17,12 @@ No network, no signing.
    found; and a .zip (the folder, bin\\ with the commands as .cmd files).
 5. SHA256SUMS over the files made by this run.
 
+The build is reproducible from pinned versions: the installed versions of the Python packages
+must be those of packaging/constraints.txt (install with `pip install -c
+packaging/constraints.txt ...`), else the build stops. Every archive has one fixed time
+(SOURCE_DATE_EPOCH, else 2026-01-01), sorted entries and owner root; the self test builds the
+.tar.gz, the .zip and (with dpkg-deb) the .deb twice and compares the bytes.
+
 Usage:
   python tools/build_installer.py [--dist DIR] [--only wheel,deb,tar,iss,zip]
   python tools/build_installer.py --selftest   # check the tool chain; build nothing heavy
@@ -41,12 +47,15 @@ import tarfile
 import tempfile
 import zipfile
 from email.parser import Parser
+from importlib import metadata
 from pathlib import Path
 
 from packaging.requirements import Requirement
+from packaging.version import InvalidVersion, Version
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import freeze  # noqa: E402  (tools/freeze.py)
+from pins import CONSTRAINTS, norm, read_pins  # noqa: E402  (tools/pins.py)
 
 ROOT = Path(__file__).resolve().parents[1]
 DIST_NAME = "harness-design-studio"  # the distribution and the stem of every release file
@@ -74,6 +83,28 @@ DEFAULT_EPOCH = 1767225600
 def _epoch() -> int:
     value = os.environ.get("SOURCE_DATE_EPOCH", "")
     return int(value) if value.isdigit() else DEFAULT_EPOCH
+
+
+# ---- pinned versions -----------------------------------------------------------------------------
+def _same_version(a: str, b: str) -> bool:
+    try:
+        return Version(a) == Version(b)
+    except InvalidVersion:
+        return a == b
+
+
+def pin_problems(pins: dict[str, str]) -> list[str]:
+    """The installed distributions whose version is not the pinned one (not installed is OK:
+    each platform needs only a part of the list)."""
+    problems = []
+    for name, want in sorted(pins.items()):
+        try:
+            have = metadata.version(name)
+        except metadata.PackageNotFoundError:
+            continue
+        if not _same_version(have, want):
+            problems.append(f"{name} {have} is installed, {CONSTRAINTS.name} pins {want}")
+    return problems
 
 
 def project_version() -> str:
@@ -353,6 +384,7 @@ def make_zip(folder: Path, out: Path, top: str) -> Path:
                 continue
             info = zipfile.ZipInfo(f"{top}/{p.relative_to(folder).as_posix()}", stamp)
             info.compress_type = zipfile.ZIP_DEFLATED
+            info.create_system = 3  # the same bytes from Linux and Windows (the modes are Unix)
             info.external_attr = (0o755 if _executable(p) else 0o644) << 16
             zf.writestr(info, p.read_bytes())
     return out
@@ -510,18 +542,28 @@ def stage_deb(app: Path, root: Path, version: str) -> Path:
         f" The licence of each bundled part is in {INSTALL_DIR_LINUX}/LICENSES/.\n",
         encoding="utf-8",
     )
-    for p in root.rglob("*"):
+    size = sum(p.stat().st_size for p in root.rglob("*") if p.is_file() and not p.is_symlink())
+    control = deb_control(version, list(freeze.DEB_DEPENDS), (size + 1023) // 1024)
+    (root / "DEBIAN").mkdir()
+    (root / "DEBIAN" / "control").write_text(control, encoding="utf-8", newline="\n")
+    # fixed modes and times, whatever the umask and the times of the files of the build computer
+    for p in [root, *root.rglob("*")]:
         if p.is_symlink():
             continue
         if p.is_dir():
             p.chmod(0o755)
         else:
             p.chmod(0o755 if p.stat().st_mode & 0o111 else 0o644)
-    size = sum(p.stat().st_size for p in root.rglob("*") if p.is_file() and not p.is_symlink())
-    control = deb_control(version, list(freeze.DEB_DEPENDS), (size + 1023) // 1024)
-    (root / "DEBIAN").mkdir()
-    (root / "DEBIAN" / "control").write_text(control, encoding="utf-8", newline="\n")
+    set_times(root)
     return root
+
+
+def set_times(root: Path) -> None:
+    """Give every file, folder and link below root (and root) the fixed time of the archives:
+    dpkg-deb takes the times of the files (it only lowers those after SOURCE_DATE_EPOCH)."""
+    epoch = _epoch()
+    for p in [*_files(root), root]:
+        os.utime(p, (epoch, epoch), follow_symlinks=False)
 
 
 def build_deb(root: Path, out: Path) -> Path | None:
@@ -532,7 +574,10 @@ def build_deb(root: Path, out: Path) -> Path | None:
     if problems:
         raise SystemExit("DEBIAN/control: " + "; ".join(problems))
     env = {**os.environ, "SOURCE_DATE_EPOCH": str(_epoch())}
-    _run(["dpkg-deb", "--root-owner-group", "-Zxz", "--build", str(root), str(out)], env=env)
+    # reproducible: owner root, the fixed time, and one xz thread (the xz output of several
+    # threads depends on their number, that is on the build computer)
+    _run(["dpkg-deb", "--root-owner-group", "-Zxz", "--threads-max=1", "--build", str(root),
+          str(out)], env=env)  # fmt: skip
     return out
 
 
@@ -777,6 +822,13 @@ def build_windows(stage: Path, dist: Path, version: str, work: Path) -> list[Pat
 
 # ---- the build -----------------------------------------------------------------------------------
 def build(dist: Path, only: set[str]) -> list[Path]:
+    problems = pin_problems(read_pins())
+    if problems:
+        raise SystemExit(
+            "The installed Python packages are not the pinned ones (install with\n"
+            '  python -m pip install -c packaging/constraints.txt -e ".[dev,gui,freeze]"):\n  '
+            + "\n  ".join(problems)
+        )
     dist.mkdir(parents=True, exist_ok=True)
     version = project_version()
     windows = sys.platform == "win32"
@@ -861,6 +913,35 @@ def fake_frozen(folder: Path, windows: bool) -> Path:
     return folder
 
 
+def touch(folder: Path, when: int) -> None:
+    """Give every file and folder below folder (and folder) another time."""
+    for p in [*_files(folder), folder]:
+        os.utime(p, (when, when), follow_symlinks=False)
+
+
+def check_pinned_extras() -> list[str]:
+    """The constraints file is valid, and the pins of pyproject.toml (the gui and freeze extras)
+    are the versions of the constraints file."""
+    import tomllib
+
+    try:
+        pins = read_pins()
+    except (OSError, ValueError) as exc:
+        return [str(exc)]
+    project = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]
+    problems = []
+    for extra in ("gui", "freeze"):
+        for line in project.get("optional-dependencies", {}).get(extra, []):
+            req = Requirement(line)
+            exact = [s.version for s in req.specifier if s.operator == "=="]
+            if not exact:
+                problems.append(f"pyproject.toml [{extra}] {req.name} is not pinned with ==")
+            elif norm(req.name) not in pins or not _same_version(pins[norm(req.name)], exact[0]):
+                problems.append(f"pyproject.toml [{extra}] {req} is not the pin in "
+                                f"{CONSTRAINTS.name}")  # fmt: skip
+    return problems
+
+
 def selftest() -> int:
     version = project_version()
     failures: list[str] = []
@@ -871,6 +952,7 @@ def selftest() -> int:
         print("  note: a real build needs setuptools (and build or pip) installed")
     if not importlib.util.find_spec("PyInstaller"):
         print("  note: a real build needs PyInstaller (pip install -e .[freeze]) and Graphviz")
+    failures += [f"pins: {p}" for p in check_pinned_extras()]
     with tempfile.TemporaryDirectory(prefix="hds-selftest-") as tmp:
         work = Path(tmp)
         wheel_root = unpack_wheel(fake_wheel(work, version), work / "wheel")
@@ -923,6 +1005,12 @@ def selftest() -> int:
                 want = (f"Package: {DEB_PACKAGE}", f"Version: {deb_version(version)}")
                 if not all(w in info.stdout for w in want):
                     failures.append(f"dpkg-deb --field: {info.stdout} {info.stderr}")
+                # reproducible: a second .deb from files with other times (older than the fixed
+                # time: dpkg-deb only lowers newer times to SOURCE_DATE_EPOCH)
+                touch(app, _epoch() - 86400)
+                again = build_deb(stage_deb(app, work / "deb2", version), work / "again.deb")
+                if again is None or deb is None or again.read_bytes() != deb.read_bytes():
+                    failures.append(".deb is not reproducible")
             # the portable archives, reproducible, and SHA256SUMS
             linux = stage_bundle(app, work / "linux", version, windows=False)
             a = make_tar(linux, out / "a.tar.gz", "x")
@@ -939,6 +1027,8 @@ def selftest() -> int:
                     failures.append(".tar.gz: bin/harness-design-studio is not a link")
             made.append(a)
         z = make_zip(win, out / "a.zip", "x")
+        if make_zip(win, work / "b.zip", "x").read_bytes() != z.read_bytes():
+            failures.append(".zip is not reproducible")
         with zipfile.ZipFile(z) as zf:
             want_zip = {f"x/{freeze.APP}.exe", f"x/{freeze.GUI}.exe",
                         "x/bin/harness-design-studio.cmd", "x/bin/wireviz.cmd"}  # fmt: skip

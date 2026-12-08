@@ -1,0 +1,61 @@
+# SPDX-FileCopyrightText: 2026 0h3xn4
+# SPDX-License-Identifier: GPL-3.0-only
+#
+# The exact versions of the Python packages that make the release packages (.deb, .tar.gz,
+# Windows setup and .zip). The package jobs of ci.yml and the build job of release.yml install
+# with `pip install -c packaging/constraints.txt -e ".[dev,gui,freeze]"`, and
+# tools/build_installer.py stops when an installed version is not the one here.
+# These are the versions that pip installed for Python 3.14 on ubuntu-24.04 and windows-2022
+# (wheels for both). Change a version only together with a green package build on both.
+# One `name==version` per line; tests/test_packaging.py checks the format and that every
+# dependency of the frozen program is here. The wheel for pip users keeps the open ranges of
+# pyproject.toml.
+
+# The frozen program: hds, wireviz and their dependencies (pyproject.toml dependencies, gui)
+click==8.5.1
+colorama==0.4.6
+defusedxml==0.7.1
+et-xmlfile==2.0.0
+graphviz==0.21
+openpyxl==3.1.5
+pillow==13.0.0
+pyside6-essentials==6.11.2
+pyyaml==6.0.4
+shiboken6==6.11.2
+
+# The freeze tool and the wheel build (pyproject.toml freeze and dev)
+altgraph==0.17.5
+build==1.6.1
+packaging==26.4
+pefile==2024.8.26
+pyinstaller==6.22.3
+pyinstaller-hooks-contrib==2026.11
+pyproject-hooks==1.3.3
+pywin32-ctypes==0.2.3
+setuptools==84.2.1
+
+# The PDF documents (tools/build_pdfs.py, release only)
+greenlet==3.5.6
+markdown-it-py==4.3.0
+mdurl==0.1.2
+playwright==1.63.0
+pyee==13.0.1
+pypdf==7.3.1
+
+# The checks in the package job (pyproject.toml dev)
+ast-serialize==0.13.1
+execnet==2.1.2
+iniconfig==2.3.1
+librt==0.17.0
+mypy==2.4.1
+mypy-extensions==1.2.0
+pathspec==1.1.1
+pluggy==1.7.0
+pygments==2.21.0
+pytest==9.2.0
+pytest-qt==4.5.0
+pytest-timeout==2.4.0
+pytest-xdist==3.8.0
+ruff==0.17.6
+types-pyyaml==6.0.12.20261206
+typing-extensions==4.16.0
