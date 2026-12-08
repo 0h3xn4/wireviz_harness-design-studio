@@ -1,7 +1,7 @@
 # EXAMPLE data only. It is not a real design.
 connectors:
-  J1: {mates_device: Power unit (EXAMPLE), part_id: EX-CONN-F}
-  J2: {mates_device: Load unit (EXAMPLE), part_id: EX-CONN-F}
+  J1: {mates_device: Power unit (EXAMPLE), part_id: EX-CONN-F, rows: "1:3"}
+  J2: {mates_device: Load unit (EXAMPLE), part_id: EX-CONN-F, rows: "1:3"}
 pins:
   J1:
     "1": {direction: out, level: 28V, current_a: 1.0, role: power, termination: crimp}

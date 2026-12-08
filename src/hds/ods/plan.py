@@ -15,7 +15,10 @@ column headings) repeated at the top of every page:
   wire and no signal is one row "3 to 9 (spare)"; a pin with a signal and no wire is "(no wire)".
 - *BOM*: the WireViz bill of materials (`wireviz.wv_bom`), its own columns and rows.
 - *Pinout*: one block per connector that is not a splice, one row per pin with the sidecar pin
-  data (direction, level, current, role, termination, contact part, function).
+  data (direction, level, current, role, termination, contact part, function). When a connector
+  of the harness has rows (sidecar `connectors.<c>.rows`), the last column *Pin row* gives the
+  row of each pin on the face of its connector (counted from 1); it is empty for a pin in no row
+  and for a connector without rows. Without rows the column is not there.
 - *Test*: one continuity test per wire, with its two ends; Result and Checked by stay empty for
   the person who tests.
 - *Provenance*: the Harness Design Studio and WireViz versions that made the plan, and the name
@@ -84,6 +87,7 @@ PINOUT_HEAD = (
 )  # fmt: skip
 PINOUT_WIDTHS = (14, 30, 20, 18, 20, 20, 22, 26, 50, 40)
 PINOUT_SEARCH = (1, 8, 9)  # Signal, Function, Wires
+PIN_ROW, PIN_ROW_WIDTH = "Pin row", 14  # the last Pinout column, only when a connector has rows
 TEST_HEAD = ("Test", "Wire", "From", "To", "Signal", "Expected", "Result", "Checked by")
 TEST_WIDTHS = (12, 18, 30, 30, 34, 50, 40, 40)
 TEST_SEARCH = (1, 4)  # Wire, Signal
@@ -328,8 +332,15 @@ def bom_table(view: HarnessView) -> tuple[list[str], list[tuple[Value, ...]]]:
     return head, rows
 
 
+def has_rows(view: HarnessView) -> bool:
+    """True when a connector (not a splice) has rows in the sidecar: the Pinout sheet then has
+    the column Pin row."""
+    return any(c.meta.rows is not None for c in view.connectors() if not c.is_splice)
+
+
 def pinout_body(view: HarnessView) -> list[tuple[Cell | None, ...]]:
     wires = view.wires()
+    rows = has_rows(view)
     body: list[tuple[Cell | None, ...]] = []
     for c in sorted((x for x in view.connectors() if not x.is_splice), key=lambda x: natural(x.id)):
         body.append((Cell(connector_heading(c, full=True), BAND),))
@@ -356,6 +367,9 @@ def pinout_body(view: HarnessView) -> list[tuple[Cell | None, ...]]:
                 _or_fill(m.function),
                 ", ".join(w.id for w in here) or NO_WIRE,
             )
+            if rows:
+                row = c.meta.rows.row_of(p) if c.meta.rows is not None else None
+                values += ("" if row is None else row,)
             body.append(tuple(_cell(v) for v in values))
     return body
 
@@ -403,6 +417,8 @@ def plan_workbook(view: HarnessView) -> Workbook:
     head, bom_rows = bom_table(view)
     bom_widths = [BOM_WIDTHS.get(h, BOM_WIDTH) for h in head]
     bom_search = [head.index(h) for h in BOM_SEARCH if h in head]
+    pin_row = (PIN_ROW,) if has_rows(view) else ()
+    pin_row_width = (PIN_ROW_WIDTH,) if pin_row else ()
     sheets = (
         _sheet(
             view, PRODUCTION, PRODUCTION_HEAD, PRODUCTION_WIDTHS, PRODUCTION_SEARCH,
@@ -412,7 +428,10 @@ def plan_workbook(view: HarnessView) -> Workbook:
             view, BOM, head, bom_widths, bom_search,
             [tuple(_cell(v) for v in row) for row in bom_rows],
         ),
-        _sheet(view, PINOUT, PINOUT_HEAD, PINOUT_WIDTHS, PINOUT_SEARCH, pinout_body(view)),
+        _sheet(
+            view, PINOUT, (*PINOUT_HEAD, *pin_row), (*PINOUT_WIDTHS, *pin_row_width),
+            PINOUT_SEARCH, pinout_body(view),
+        ),
         _sheet(view, TEST, TEST_HEAD, TEST_WIDTHS, TEST_SEARCH, continuity_body(view)),
         _sheet(
             view, PROVENANCE, PROVENANCE_HEAD, PROVENANCE_WIDTHS, PROVENANCE_SEARCH,

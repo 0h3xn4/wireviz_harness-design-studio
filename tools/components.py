@@ -33,7 +33,7 @@ PAGE = ROOT / "docs" / "COMPONENTS.md"
 
 # The layers, lowest first. A module imports only from its own entry and from lower layers.
 LAYERS: tuple[tuple[str, tuple[str, ...]], ...] = (
-    ("files", ("hds.files",)),
+    ("files", ("hds.files", "hds.pin_rows")),
     ("base", ("hds", "hds.meta", "hds.config", "hds.pins", "hds.git_show")),
     ("adapter", ("hds.adapter",)),
     ("provenance", ("hds.provenance",)),
@@ -102,6 +102,10 @@ IO: dict[str, tuple[str, str]] = {
     "hds.provenance": (
         "`HarnessView`, its input files; the outputs of an export",
         "The stamp (versions, input hashes), `<stem>.provenance.json`, the list of stale outputs",
+    ),
+    "hds.pin_rows": (
+        "The rows of a connector face, as text",
+        "`RowLayout`; the place of two pins on the face",
     ),
     "hds.pins": ("Pins as a person types them", "A list of pin names"),
     "hds.wires_io": ("CSV, TSV, XLSX or pasted text; a document", "Wire rows; a CSV or TSV file"),

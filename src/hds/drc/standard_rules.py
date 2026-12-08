@@ -21,6 +21,7 @@ from __future__ import annotations
 from collections import defaultdict
 
 from hds.adapter import ConnectorView
+from hds.pin_rows import face_gap
 
 from .context import (
     ESCC,
@@ -332,44 +333,109 @@ def _is_power(c: ConnectorView, pin: str) -> bool:
 
 
 def _adjacent_power_return(ctx: Ctx, out: Out) -> None:
-    """Power and return pins side by side (30-11C 6.11.3 a), in the order of the pin list (the
-    WireViz connector holds no row layout of its face)."""
+    """Power and return pins side by side (30-11C 6.11.3 a). On a connector with rows in the
+    sidecar (`connectors.<c>.rows`), two pins that are both in rows are judged on the face
+    (`hds.pin_rows.face_gap`); any other pair is judged in the order of the pin list. The face of
+    a connector without rows is not guessed."""
     gap = ctx.need(out, "segregation", "power_return_gap_pins")
     if gap is None:
         return
+    need = int(gap)
     used = ctx.used_pins()
     any_role = False
+    no_rows: list[str] = []
     for c in ctx.connectors.values():
         if c.is_splice:
             continue
         order = list(c.pins)
-        for k, p in enumerate(order):
-            if not _is_power(c, p):
-                continue
-            any_role = True
-            for m in range(k + 1, min(k + 2 + int(gap), len(order))):
-                q = order[m]
-                if not _is_power(c, q) or c.signals[q] == c.signals[p]:
-                    continue
-                free = sum(
-                    1 for x in order[k + 1 : m] if not c.signals.get(x) and (c.id, x) not in used
-                )
-                if free < int(gap):
-                    out.hit(
-                        f"{pin_ref(c.id, p)}+{pin_ref(c.id, q)}",
-                        f"{c.id}: {c.signals[p]} (pin {p}) and {c.signals[q]} (pin {q}) have "
-                        f"{free} unassigned contact(s) between them, fewer than the {int(gap)} "
-                        "required",
-                    )
+        power = [p for p in order if _is_power(c, p)]
+        any_role = any_role or bool(power)
+        if len({c.signals[p] for p in power}) < 2:
+            continue
+        layout = c.meta.rows
+        if layout is None:
+            no_rows.append(c.id)
+        _power_pairs(ctx, out, c, order, need, used)
     if not any_role:
         out.skip(
             "No named pin has the role power, return or ground (sidecar pins.<connector>.<pin>"
             ".role), so no power and return pins were compared"
         )
-    else:
+    elif no_rows:
+        names = and_list(sorted(no_rows, key=natural_key))
         out.skip(
-            "Neighbours across rows of a connector face were not checked: the harness holds no "
-            "row layout of the contacts, only the order of the pin list"
+            f"Neighbours across the rows of the face of {names} were not checked: the sidecar "
+            "gives no rows of the face (connectors.<connector>.rows), so only the order of the "
+            "pin list was used"
+        )
+
+
+def _power_pairs(
+    ctx: Ctx, out: Out, c: ConnectorView, order: list[str], need: int, used: set[tuple[str, str]]
+) -> None:
+    """The pairs of power or ground pins of different signals with fewer than `need` free
+    contacts between them, in the order of the pin list."""
+    layout = c.meta.rows
+    placed = set(layout.names()) if layout is not None else set()
+
+    def free(x: str) -> bool:
+        return not c.signals.get(x) and (c.id, x) not in used
+
+    found: list[tuple[tuple[int, int], str, str]] = []
+    rings: list[str] = []
+    outside: set[str] = set()
+    for k, p in enumerate(order):
+        if not _is_power(c, p):
+            continue
+        for m in range(k + 1, len(order)):
+            q = order[m]
+            if not _is_power(c, q) or c.signals[q] == c.signals[p]:
+                continue
+            pair = f"{c.signals[p]} (pin {p}) and {c.signals[q]} (pin {q})"
+            target = f"{pin_ref(c.id, p)}+{pin_ref(c.id, q)}"
+            if p in placed and q in placed:
+                assert layout is not None
+                g = face_gap(layout, p, q, need, free)
+                if g is None or g.free is None or g.free >= need:
+                    if g is not None and g.way == "rings":
+                        rings.append(f"pins {p} and {q}")
+                    continue
+                if g.way == "across":
+                    lo, hi = sorted(g.rows)
+                    text = (
+                        f"{c.id}: {pair} are neighbours on the face of the connector (rows {lo} "
+                        f"and {hi}), with no unassigned contact between them"
+                    )
+                else:
+                    text = (
+                        f"{c.id}: {pair} have {g.free} unassigned contact(s) between them along "
+                        f"{g.way} {g.rows[0]} of the face, fewer than the {need} required"
+                    )
+                found.append(((k, m), target, text))
+                continue
+            if m > k + 1 + need:  # more than `need` contacts between them in the list
+                continue
+            if layout is not None:
+                outside.update(x for x in (p, q) if x not in placed)
+            n_free = sum(1 for x in order[k + 1 : m] if free(x))
+            if n_free < need:
+                text = (
+                    f"{c.id}: {pair} have {n_free} unassigned contact(s) between them, fewer than "
+                    f"the {need} required"
+                )
+                found.append(((k, m), target, text))
+    for _key, target, text in sorted(found):
+        out.hit(target, text)
+    if rings:
+        out.skip(
+            f"{c.id}: {and_list(rings)} are in different rings of the face; the rows do not say "
+            "which contacts of two rings face each other, so these pairs were not checked"
+        )
+    if outside:
+        names = and_list(sorted(outside, key=natural_key))
+        out.skip(
+            f"{c.id}: pin(s) {names} are in no row of connectors.{c.id}.rows; their neighbours "
+            "on the face were not checked, only the order of the pin list"
         )
 
 

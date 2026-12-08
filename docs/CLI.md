@@ -120,7 +120,7 @@ The plan has five sheets:
 | --- | --- |
 | `Production` | One block for each connector, with one row for each wire end: where the wire goes, its part, colour, gauge, length, label and shield end. |
 | `BOM` | The WireViz bill of materials. |
-| `Pinout` | One block for each connector, with one row for each pin and the pin data of the sidecar. |
+| `Pinout` | One block for each connector, with one row for each pin and the pin data of the sidecar. When a connector has `rows` in the sidecar, the last column `Pin row` gives the row of each pin on the face. |
 | `Test` | One continuity test for each wire. The columns `Result` and `Checked by` stay empty. |
 | `Provenance` | The Harness Design Studio version, the WireViz version, and the name and SHA-256 hash of each input file. See [Provenance](#provenance). |
 
@@ -262,12 +262,14 @@ The columns are `From`, `To`, `Cable`, `Signal`, `Colour`, `Gauge`, `Length`, `P
 
 - `From` and `To` are `connector:pin`, for example `J1:3`. You can name a splice alone, for example `S1`.
 - `Signal` is the WireViz wire label. `Length` is in metres. `Part` and `Note` go into the sidecar (`part_id`, `note`).
+- When a connector of the harness has `rows` in the sidecar, the export adds the columns `From pin row` and `To pin row`: the row of the pin on the face of its connector, from 1. The cell is empty for a pin in no row. See [Pin rows](META_FORMAT.md#pin-rows).
 
 Rules of the import:
 
 - The import is all or nothing. If one row has a problem, the command changes nothing. It prints each problem, then `<file> is not changed: fix the rows above and import again.`, and gives code `1`.
 - A row with the same ends as a wire (and the same cable, when the row gives one) changes that wire. Each other row adds a wire.
 - A column that is not in the file keeps its values. An empty cell clears the value.
+- The import does not set, change or clear the `rows` of a connector. A cell of `From pin row` or `To pin row` must give the row that the sidecar gives, else the row has a problem. An empty cell is not checked.
 - WireViz must accept the result. Then the command writes the `.yml` file and the sidecar, and prints `<n> wires added, <n> changed`.
 - The command keeps the old files as `<file>.bak` (one backup). It writes each file through a temporary file in the same folder.
 

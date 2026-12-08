@@ -9,7 +9,7 @@ Every field is optional. A missing value is never replaced by a default; the rul
     connectors:
       J1: {mates_device: OBC, mates_connector: J5, icd_doc: ICD-001, icd_version: "2",
            icd_link: "ICD-001.pdf", depth_mm: 12.5, length_to: rear, part_id: CONN-001,
-           max_mating_cycles: 50, manufacturer: "EXAMPLE"}
+           max_mating_cycles: 50, manufacturer: "EXAMPLE", rows: "1:11 / 12:21"}
     pins:
       J1:
         "1": {direction: out, level: 28V, current_a: 1.5, role: power, termination: crimp,
@@ -36,6 +36,8 @@ from typing import Any, ClassVar
 import yaml
 from yaml.composer import ComposerError
 from yaml.nodes import MappingNode, Node, ScalarNode, SequenceNode
+
+from hds.pin_rows import RowLayout, RowsError, parse_rows
 
 
 class MetaError(ValueError):
@@ -85,6 +87,18 @@ def _choice(choices: tuple[str, ...]) -> Any:
     return check
 
 
+def _rows(path: str, v: object) -> RowLayout:
+    """The row layout of a connector face, in the text form of `hds.pin_rows`."""
+    if not isinstance(v, str):
+        raise MetaError(
+            f'{path}: give the rows as a text in quotes, such as "1:11 / 12:21", not {_kind(v)}.'
+        )
+    try:
+        return parse_rows(v)
+    except RowsError as exc:
+        raise MetaError(f"{path}: {exc}.") from None
+
+
 def _int(path: str, v: object) -> int:
     if isinstance(v, bool) or not isinstance(v, int) or v < 0:
         raise MetaError(f"{path}: give a whole number of 0 or more.")
@@ -117,7 +131,9 @@ class _Record:
         out: dict[str, Any] = {}
         for f in fields(self):  # type: ignore[arg-type]
             v = getattr(self, f.name)
-            if v is not None:
+            if isinstance(v, RowLayout):
+                out[f.name] = v.text
+            elif v is not None:
                 out[f.name] = int(v) if isinstance(v, float) and v.is_integer() else v
         return out
 
@@ -134,6 +150,7 @@ class ConnectorMeta(_Record):
     part_id: str | None = None
     max_mating_cycles: int | None = None
     manufacturer: str | None = None
+    rows: RowLayout | None = None
 
     CHECKS: ClassVar[dict[str, Any]] = {
         "mates_device": _text,
@@ -146,6 +163,7 @@ class ConnectorMeta(_Record):
         "part_id": _text,
         "max_mating_cycles": _int,
         "manufacturer": _text,
+        "rows": _rows,
     }
 
 
@@ -340,6 +358,23 @@ class Meta:
                 out.append((f"layout.{cid}", f"there is no connector {cid}"))
         return out
 
+    def row_problems(self, connectors: Mapping[str, Collection[str]]) -> list[tuple[str, str]]:
+        """The `rows` that name a pin the connector does not have, as (key path, what is
+        missing). A connector that is not in `connectors` is left to `dangling`."""
+        out: list[tuple[str, str]] = []
+        for cid, rec in sorted(self.connectors.items()):
+            if rec.rows is None or cid not in connectors:
+                continue
+            missing = rec.rows.missing(connectors[cid])
+            if missing:
+                more = len(missing) - 1
+                also = {0: "", 1: " (and 1 more name)"}.get(more, f" (and {more} more names)")
+                if "-" in missing[0]:
+                    also += " (a hyphen is part of a pin name; write a run of pins as 1:11)"
+                why = f"connector {cid} has no pin {missing[0]}{also}"
+                out.append((f"connectors.{cid}.rows", why))
+        return out
+
     # ---- look-up ----------------------------------------------------------------------------
     def connector(self, cid: str) -> ConnectorMeta:
         return self.connectors.get(cid, ConnectorMeta())
@@ -515,6 +550,7 @@ def check_keys(
     `Meta.dangling`). With the sidecar `path`, the message gives its line and column."""
     found = meta.dangling(connectors, cables)
     if not found:
+        _check_rows(meta, connectors, path, harness)
         return
     key_path, why = found[0]
     rest = len(found) - 1
@@ -532,6 +568,27 @@ def check_keys(
     except (OSError, UnicodeDecodeError):
         text = None
     raise MetaError(located(Path(path).name, text, message, key=True))
+
+
+def _check_rows(
+    meta: Meta, connectors: Mapping[str, Collection[str]], path: Path | None, harness: str
+) -> None:
+    """Raise `MetaError` when the `rows` of a connector name a pin that it does not have."""
+    found = meta.row_problems(connectors)
+    if not found:
+        return
+    key_path, why = found[0]
+    message = (
+        f"{key_path}: {why} in {harness}. Name only pins of the connector in rows, or add the pin "
+        "to the .yml."
+    )
+    if path is None:
+        raise MetaError(f"sidecar: {message}")
+    try:
+        text: str | None = Path(path).read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError):
+        text = None
+    raise MetaError(located(Path(path).name, text, message))
 
 
 def dump_meta(meta: Meta) -> str:

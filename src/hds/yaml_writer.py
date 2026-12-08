@@ -380,6 +380,9 @@ class HarnessDoc:
         pm = self.meta.pins.get(cid)
         if pm and old in pm:
             pm[new] = pm.pop(old)
+        cm = self.meta.connectors.get(cid)
+        if cm is not None and cm.rows is not None:  # the pin keeps its place on the face
+            self.meta.connectors[cid] = replace(cm, rows=cm.rows.renamed(old, new))
 
     def rename_connector(self, old: str, new: str) -> None:
         """Give connector `old` the name `new`, in the connections and in the sidecar too."""

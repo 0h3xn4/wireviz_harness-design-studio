@@ -335,7 +335,7 @@ def _install_markdown(docs: Sequence[Document], version: str) -> str:
             (
                 "Ubuntu, Windows",
                 f"`{wheel}`",
-                f'For pip users: install Python 3.10 or later and Graphviz, then type `pip install '
+                f"For pip users: install Python 3.10 or later and Graphviz, then type `pip install "
                 f'"./{wheel}[gui]"`. Without `[gui]`, you get the command line only.',
             ),
         ],

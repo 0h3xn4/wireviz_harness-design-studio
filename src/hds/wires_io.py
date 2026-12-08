@@ -6,6 +6,12 @@ One row is one wire. The columns are `COLUMNS` (the same as the Wires table of t
 the header is matched without case, and a few other names are accepted (`Color`, `Part ID`, ...).
 `From` and `To` are `connector:pin` (`J1:3`); a splice may be named alone (`S1`).
 
+When a connector has rows in the sidecar (`connectors.<c>.rows`), the export adds the columns
+`ROW_COLUMNS`: the row of the From pin and of the To pin on the face of its connector, empty for a
+pin in no row. The wire list does not set rows: on import, a cell of these columns must hold the
+row that the sidecar gives (an empty cell is not checked), else the row has a problem. So an
+import never loses rows and never makes rows up.
+
 Applying a list is all or nothing: the rows go into a copy of the document, and the document
 changes only when no row has a problem and WireViz accepts the result. A row that matches a wire
 of the document (same ends, and the same cable when one is given) updates that wire; any other
@@ -27,6 +33,7 @@ from hds.meta import MetaError
 from hds.yaml_writer import DocError, HarnessDoc, check_colour, check_gauge
 
 COLUMNS = ("From", "To", "Cable", "Signal", "Colour", "Gauge", "Length", "Part", "Note")
+ROW_COLUMNS = ("From pin row", "To pin row")  # read only: the rows are in the sidecar
 
 # column -> WireRow attribute
 _ATTR = {
@@ -39,6 +46,8 @@ _ATTR = {
     "Length": "length",
     "Part": "part",
     "Note": "note",
+    "From pin row": "from_row",
+    "To pin row": "to_row",
 }
 
 _ALIASES = {
@@ -51,6 +60,8 @@ _ALIASES = {
     "Length": ("length", "length m", "length (m)"),
     "Part": ("part", "part id", "part no", "part number", "pn"),
     "Note": ("note", "notes", "comment", "remark"),
+    "From pin row": ("from pin row", "from row"),
+    "To pin row": ("to pin row", "to row"),
 }
 _HEADER = {alias: col for col, names in _ALIASES.items() for alias in names}
 
@@ -72,11 +83,17 @@ class WireRow:
     length: str | None = None
     part: str | None = None
     note: str | None = None
+    from_row: str | None = None
+    to_row: str | None = None
     line: int = 0  # row number in the source (1 = the first line), for the messages
 
     def cells(self) -> list[str]:
         """The values in `COLUMNS` order, an absent value as ""."""
-        return [getattr(self, _ATTR[c]) or "" for c in COLUMNS]
+        return self.cells_of(COLUMNS)
+
+    def cells_of(self, columns: Sequence[str]) -> list[str]:
+        """The values of `columns` (names of `COLUMNS` and `ROW_COLUMNS`), an absent one as ""."""
+        return [getattr(self, _ATTR[c]) or "" for c in columns]
 
 
 @dataclass(frozen=True)
@@ -115,7 +132,8 @@ def rows_from_table(table: Iterable[Sequence[object]]) -> list[WireRow]:
         unknown = [c for c in first if c and _key(c) not in _HEADER]
         if unknown:
             names = ", ".join(repr(c) for c in unknown)
-            raise WiresError(f"Unknown column {names}; the columns are {', '.join(COLUMNS)}.")
+            known = ", ".join((*COLUMNS, *ROW_COLUMNS))
+            raise WiresError(f"Unknown column {names}; the columns are {known}.")
         cols = [_HEADER.get(_key(c)) for c in first]
         named = [c for c in cols if c]
         twice = sorted({c for c in named if named.count(c) > 1})
@@ -221,6 +239,25 @@ def _end_text(cid: str | None, pin: str | None) -> str:
     return "" if cid is None else f"{cid}:{pin}"
 
 
+def _pin_row(doc: HarnessDoc, cid: str | None, pin: str | None) -> str:
+    """The row of a pin on the face (sidecar `rows`), as text; "" when it has none."""
+    if cid is None:
+        return ""
+    layout = doc.meta.connector(cid).rows
+    row = layout.row_of(pin) if layout is not None else None
+    return "" if row is None else str(row)
+
+
+def has_rows(doc: HarnessDoc) -> bool:
+    """True when a connector of the document has rows in the sidecar."""
+    return any(rec.rows is not None for rec in doc.meta.connectors.values())
+
+
+def export_columns(doc: HarnessDoc) -> tuple[str, ...]:
+    """The columns of an export: `COLUMNS`, and `ROW_COLUMNS` when a connector has rows."""
+    return (*COLUMNS, *ROW_COLUMNS) if has_rows(doc) else COLUMNS
+
+
 def doc_to_rows(doc: HarnessDoc) -> list[WireRow]:
     """Every wire of the document as a row (in the order of the document)."""
     out = []
@@ -238,6 +275,8 @@ def doc_to_rows(doc: HarnessDoc) -> list[WireRow]:
                 length=_length_text(c),
                 part=str(f.get("part_id") or ""),
                 note=str(f.get("note") or ""),
+                from_row=_pin_row(doc, w.from_connector, w.from_pin),
+                to_row=_pin_row(doc, w.to_connector, w.to_pin),
                 line=n,
             )
         )
@@ -245,16 +284,18 @@ def doc_to_rows(doc: HarnessDoc) -> list[WireRow]:
 
 
 def export_wires(doc: HarnessDoc, path: str | Path) -> Path:
-    """Write the wires as `.csv` (comma) or `.tsv` (tab), with the `COLUMNS` header."""
+    """Write the wires as `.csv` (comma) or `.tsv` (tab), with the header of
+    `export_columns`."""
     p = Path(path)
     suffix = p.suffix.lower()
     if suffix not in (".csv", ".tsv"):
         raise WiresError(f"{p.name}: write .csv or .tsv files.")
     buf = io.StringIO()
     w = csv.writer(buf, delimiter="\t" if suffix == ".tsv" else ",", lineterminator="\n")
-    w.writerow(COLUMNS)
+    columns = export_columns(doc)
+    w.writerow(columns)
     for row in doc_to_rows(doc):
-        w.writerow(row.cells())
+        w.writerow(row.cells_of(columns))
     p.write_text(buf.getvalue(), encoding="utf-8", newline="")
     return p
 
@@ -281,6 +322,33 @@ def _parse_end(doc: HarnessDoc, text: str | None, what: str) -> tuple[str, str] 
     if pin not in doc.pins(cid):
         raise DocError(f"{what}: {cid} has no pin {pin}.")
     return cid, pin
+
+
+def _check_row(doc: HarnessDoc, end: tuple[str, str] | None, cell: str | None, what: str) -> None:
+    """A Pin row cell must hold the row that the sidecar gives; an empty cell is not checked.
+    The wire list never sets or clears rows."""
+    text = (cell or "").strip()
+    if not text:
+        return
+    if end is None:
+        raise DocError(f"{what}: the wire has no pin at this end; leave the cell empty.")
+    cid, pin = end
+    layout = doc.meta.connector(cid).rows
+    row = layout.row_of(pin) if layout is not None else None
+    if row is None:
+        if layout is None:
+            why = f"connector {cid} has no rows in the sidecar (connectors.{cid}.rows)"
+        else:
+            why = f"{cid}:{pin} is in no row of the sidecar connectors.{cid}.rows"
+        raise DocError(
+            f"{what}: {why}. The wire list does not set rows: leave the cell empty, or give the "
+            "rows in the sidecar."
+        )
+    if text != str(row):
+        raise DocError(
+            f"{what}: {cid}:{pin} is in row {row} of the sidecar connectors.{cid}.rows, not in "
+            f"row {text}. The wire list does not change rows: change them in the sidecar."
+        )
 
 
 def _length(text: str) -> str:
@@ -390,6 +458,8 @@ def apply_rows(doc: HarnessDoc, rows: Sequence[WireRow]) -> WireImport:
             b = _parse_end(work, row.to_end, "To")
             if a is None and b is None:
                 raise DocError("give From or To (connector:pin).")
+            _check_row(work, a, row.from_row, "From pin row")
+            _check_row(work, b, row.to_row, "To pin row")
             cable = (row.cable or "").strip()
             found = _match(work, a, b, cable, taken)
             wanted = _wanted(row, None if found is None else _texts(work, *found))
@@ -439,11 +509,13 @@ def rows_to_doc(doc: HarnessDoc, rows: Sequence[WireRow]) -> list[str]:
 
 __all__ = [
     "COLUMNS",
+    "ROW_COLUMNS",
     "WireImport",
     "WireRow",
     "WiresError",
     "apply_rows",
     "doc_to_rows",
+    "export_columns",
     "export_wires",
     "parse_wire_text",
     "read_wires",
