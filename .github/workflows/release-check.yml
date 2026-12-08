@@ -182,7 +182,10 @@ jobs:
       - name: apt remove leaves no file
         run: |
           sudo DEBIAN_FRONTEND=noninteractive apt-get remove -y harness-design-studio 2>&1 | tee remove.log
-          if grep -q "not empty" remove.log; then echo "::error::apt remove left files"; exit 1; fi
+          # /opt itself is shared with other programs: dpkg leaves it when it is not empty
+          if grep "not empty" remove.log | grep -v "directory '/opt' not empty"; then
+            echo "::error::apt remove left files"; exit 1
+          fi
           for d in /opt/harness-design-studio /usr/bin/harness-design-studio /usr/share/doc/harness-design-studio; do
             if [ -e "$d" ]; then find "$d"; echo "::error::$d is still there"; exit 1; fi
           done

@@ -32,7 +32,7 @@ rc=0
 QT_QPA_PLATFORM=offscreen timeout 15 harness-design-studio-gui bench.yml || rc=$?
 if [ "$rc" -ne 124 ]; then echo "FAIL: the Workbench ended after less than 15 s (rc $rc)"; exit 1; fi
 echo "PASS  the Workbench starts and keeps running"
-apt-get remove -y -qq harness-design-studio > /tmp/remove.log
+apt-get remove -y -qq harness-design-studio > /tmp/remove.log 2>&1
 if [ -e /opt/harness-design-studio ] || [ -e /usr/bin/harness-design-studio ]; then
   echo "FAIL: apt remove left files"; exit 1
 fi
