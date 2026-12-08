@@ -52,3 +52,46 @@ distribution is `harness-design-studio`, the Python package stays `hds`. The rel
 - Tests: `pytest -n auto` (GUI tests use `QT_QPA_PLATFORM=offscreen`).
 - The archived standalone tool (HDS 5.3) is on branch `archive/standalone-hds-5.3`. Read files
   from it with `git show archive/standalone-hds-5.3:<path>`. Do not restore it.
+
+## Autonomous workflow
+
+Repository: `0h3xn4/wireviz_harness-design-studio`. Default branch: `master`.
+
+- Work until the task is complete. Do not stop to ask about routine work: commits, pulls,
+  rebases, pushes, PRs, CI fixes, merges. Choose the most reasonable option, record it in the PR
+  description, and continue.
+- Git flow:
+  - Branch from an up-to-date `master` (`git fetch origin master`, then
+    `git switch -c <branch> origin/master`).
+  - Make small commits with conventional messages (`feat: ...`, `fix: ...`, `docs: ...`,
+    `chore: ...`, `test: ...`, `ci: ...`).
+  - Run `git pull --rebase origin master` and resolve conflicts yourself.
+  - Run the checks and fix failures:
+    - Install: `pip install -e ".[gui,dev]"` (Graphviz `dot` on the PATH).
+    - Lint and types: `ruff check src/hds tests tools packaging`,
+      `ruff format --check src/hds tests tools`, `mypy src/hds`, `mypy --platform win32 src/hds`.
+    - Tests: `QT_QPA_PLATFORM=offscreen pytest -n auto`.
+    - Build check: `python tools/build_installer.py --selftest`.
+  - Push with `git push -u origin <branch>`.
+- CI checks on a pull request: workflow `ci` (jobs `test (ubuntu-24.04)`, `test (windows-2022)`,
+  `test (windows-2025)`, `package (ubuntu-24.04)`, `package (windows-2022)`; the `package` jobs
+  take about 20 minutes) and workflow `offline-audit` (jobs `linux`, `windows`).
+- `gh pr` and `gh issue` do not work here: the GitHub proxy blocks GraphQL. Use the built-in
+  GitHub tools or REST through `gh api`. Write each call with the path first and the method
+  after it:
+  - Open a PR: `gh api repos/0h3xn4/wireviz_harness-design-studio/pulls -f title=... -f head=<branch> -f base=master -f body=...`
+  - Checks: `gh api repos/0h3xn4/wireviz_harness-design-studio/commits/<sha>/check-runs`
+  - CI logs: `gh api repos/0h3xn4/wireviz_harness-design-studio/actions/runs/<id>/jobs`
+  - Merge: `gh api repos/0h3xn4/wireviz_harness-design-studio/pulls/<n>/merge -X PUT -f merge_method=squash`
+- When all checks pass, merge the PR yourself with a squash merge. Then check out `master` and
+  pull. Do not delete branches: the proxy blocks that, and GitHub deletes them after the merge.
+- If CI fails, read the logs, fix the cause, and push. Do this up to 3 times, then stop and
+  report.
+- If the permission system blocks an action, do not get around the block with another command.
+  Use a different legitimate approach if one exists. If none exists, finish the rest of the work
+  and list the blocked action in your final report.
+- Stop and ask only when the requirements contradict each other, a secret is missing, data
+  could be lost, or the only fix is a force push or a history rewrite.
+- Never force push. Never use `--no-verify`. Never commit secrets.
+- Final report: what changed, the PR link, the merge commit, the decisions you made, and
+  anything that was blocked.

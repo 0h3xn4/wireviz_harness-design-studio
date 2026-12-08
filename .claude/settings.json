@@ -6,7 +6,40 @@
       "mcp__github__actions_run_trigger",
       "mcp__github__create_pull_request",
       "mcp__github__merge_pull_request",
-      "mcp__github__update_pull_request"
+      "mcp__github__update_pull_request",
+      "Bash(pip install -e \".[gui,dev]\")",
+      "Bash(ruff check src/hds tests tools packaging)",
+      "Bash(ruff check src/hds tests tools)",
+      "Bash(ruff format --check src/hds tests tools)",
+      "Bash(mypy src/hds)",
+      "Bash(mypy --platform win32 src/hds)",
+      "Bash(QT_QPA_PLATFORM=offscreen pytest -n auto)",
+      "Bash(QT_QPA_PLATFORM=offscreen pytest -n auto -q)",
+      "Bash(pytest -n auto)",
+      "Bash(python tools/build_installer.py --selftest)",
+      "Bash(git add *)",
+      "Bash(git commit *)",
+      "Bash(git fetch *)",
+      "Bash(git pull *)",
+      "Bash(git rebase *)",
+      "Bash(git switch *)",
+      "Bash(git checkout *)",
+      "Bash(git push -u origin *)",
+      "Bash(git push origin *)",
+      "Bash(gh api repos/0h3xn4/wireviz_harness-design-studio/pulls*)",
+      "Bash(gh api repos/0h3xn4/wireviz_harness-design-studio/commits/*)",
+      "Bash(gh api repos/0h3xn4/wireviz_harness-design-studio/actions/*)"
+    ],
+    "deny": [
+      "Bash(git push --force*)",
+      "Bash(git push -f*)",
+      "Bash(git push * --force*)",
+      "Bash(git push * -f *)",
+      "Bash(git reset --hard*)",
+      "Bash(git clean *)",
+      "Bash(* --no-verify*)",
+      "Bash(gh api * -X DELETE*)",
+      "Bash(gh api * --method DELETE*)"
     ]
   }
 }
