@@ -558,12 +558,20 @@ def stage_deb(app: Path, root: Path, version: str) -> Path:
     return root
 
 
+def _utime(path: Path, when: int) -> None:
+    """Set the time of path; of a link itself where the platform can (not on Windows)."""
+    if os.utime in os.supports_follow_symlinks:
+        os.utime(path, (when, when), follow_symlinks=False)
+    elif not path.is_symlink():
+        os.utime(path, (when, when))
+
+
 def set_times(root: Path) -> None:
     """Give every file, folder and link below root (and root) the fixed time of the archives:
     dpkg-deb takes the times of the files (it only lowers those after SOURCE_DATE_EPOCH)."""
     epoch = _epoch()
     for p in [*_files(root), root]:
-        os.utime(p, (epoch, epoch), follow_symlinks=False)
+        _utime(p, epoch)
 
 
 def build_deb(root: Path, out: Path) -> Path | None:
@@ -916,7 +924,7 @@ def fake_frozen(folder: Path, windows: bool) -> Path:
 def touch(folder: Path, when: int) -> None:
     """Give every file and folder below folder (and folder) another time."""
     for p in [*_files(folder), folder]:
-        os.utime(p, (when, when), follow_symlinks=False)
+        _utime(p, when)
 
 
 def check_pinned_extras() -> list[str]:
