@@ -80,6 +80,35 @@ The Workbench writes two files:
 
 The format of the sidecar is in [Sidecar and config format](META_FORMAT.md).
 
+Each save keeps the file before as a backup: `demo.yml.bak` and `demo.meta.yaml.bak`. If the disk is full or you cannot write to the folder, the status bar tells you in plain words. The old file then stays as it was.
+
+### Files that the Workbench keeps next to the harness
+
+While `demo.yml` is open, the Workbench writes some small files into the same folder:
+
+- `.demo.yml.lock`: the lock. It tells another Workbench that the file is open. If you open the file a second time, the Workbench asks first. Select **Open anyway** only when you are sure that nobody works on the file. When you close the file, the lock goes. A lock of a Workbench that stopped on this computer is removed automatically.
+- `demo.yml.autosave` and `demo.meta.yaml.autosave`: a copy of the work that you did not save. The Workbench writes it one minute after a change. A save removes it. A harness without a file name gets no copy. Save it once to get one.
+
+### If the file changes on disk
+
+Another program can change `demo.yml` while it is open. When you come back to the Workbench window, it compares the files with the disk:
+
+1. If they changed, the Workbench asks: *demo.yml changed on disk. Reload it?*
+2. Select **Reload** to read the file again. Your changes that are not saved go.
+3. Select **Keep mine** to keep your version. The next save writes it over the file on disk.
+
+If you save and the file changed on disk, the Workbench asks before it writes over it.
+
+### If the Workbench stopped
+
+The Workbench always starts with an empty harness. It does not restore anything at the start. To get your work back:
+
+1. Open `demo.yml` with **File > Open…**.
+2. If an autosave copy holds changes that are not saved, the Workbench asks: *An autosave copy of demo.yml from (time) holds changes that were not saved. Restore it?*
+3. Select **Restore** to load the copy. The harness then shows as not saved. **Undo** goes back to the file on disk.
+4. Select **Delete the copy** to remove it. Select **Not now** to keep it for later.
+5. Save the harness to keep the restored work.
+
 ### Check the rules
 
 1. Click **Check** (Ctrl+R). The dialog **Check ECSS rules** opens.

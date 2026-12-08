@@ -29,6 +29,14 @@ This page describes each command and each option of the Harness Design Studio co
 
 The command `diff` is different: it gives `0` when the harnesses are equal, `1` when they are different, and `2` for wrong use or a file that it cannot read. See [harness-design-studio diff](#harness-design-studio-diff).
 
+A damaged file never gives a traceback. The command prints one message and gives code `1` (`2` for `diff`). The message gives the file, the line and the column when they are known, for example:
+
+```
+harness-design-studio drc: bench.yml, line 3, column 7: not valid YAML: mapping values are not allowed here
+```
+
+These problems give such a message: a YAML syntax error, a key written two times, a file that is not UTF-8 text, a sidecar value of the wrong type, a sidecar key that names no object of the `.yml` file, and a JSON error in a config file. For an error of WireViz, the message gives the line of the connector or cable that WireViz names. The text after the position is the reason of WireViz. See [Sidecar and config format](META_FORMAT.md).
+
 ## Options that many commands share
 
 The commands `drc`, `plan` and `export` read a harness through the sidecar and the config folder. They have these arguments:
@@ -261,6 +269,7 @@ Rules of the import:
 - A row with the same ends as a wire (and the same cable, when the row gives one) changes that wire. Each other row adds a wire.
 - A column that is not in the file keeps its values. An empty cell clears the value.
 - WireViz must accept the result. Then the command writes the `.yml` file and the sidecar, and prints `<n> wires added, <n> changed`.
+- The command keeps the old files as `<file>.bak` (one backup). It writes each file through a temporary file in the same folder.
 
 ## harness-design-studio diff
 

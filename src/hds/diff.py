@@ -23,7 +23,7 @@ from typing import Any
 import yaml
 
 from hds.adapter import HarnessView, load_harness, load_harness_text
-from hds.meta import Meta, MetaError, meta_path_for, yaml_error
+from hds.meta import Meta, MetaError, load_yaml, located, meta_path_for, yaml_error
 
 Flat = dict[tuple[str, str], dict[str, Any]]
 
@@ -335,10 +335,13 @@ def load_revision(rev: str, path: str, cwd: Path, base_dir: Path | None = None) 
     meta = Meta()
     if meta_text is not None:
         try:
-            meta = Meta.from_dict(yaml.safe_load(meta_text))
+            meta = Meta.from_dict(load_yaml(meta_text))
         except yaml.YAMLError as exc:
-            raise MetaError(yaml_error(f"{rev}:{meta_path}", exc)) from exc
+            raise MetaError(yaml_error(f"{rev}:{meta_path}", exc, meta_text)) from exc
         except MetaError as exc:
-            raise MetaError(f"{rev}:{meta_path}: {exc}") from exc
+            unknown = ": unknown " in str(exc)
+            raise MetaError(
+                located(f"{rev}:{meta_path}", meta_text, str(exc), key=unknown)
+            ) from exc
     folder = base_dir if base_dir is not None else cwd / PurePosixPath(path).parent
     return load_harness_text(text, meta, folder, f"{rev}:{path}")

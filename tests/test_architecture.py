@@ -3,15 +3,16 @@
 """The import boundaries of `src/hds` (CLAUDE.md, "Layout"). Each module of hds is in one layer of
 `tools/components.py` (LAYERS) and imports only from its own layer entry and the layers below it:
 
-    0 base        hds, hds.meta, hds.config, hds.pins, hds.git_show
-    1 adapter     hds.adapter (the only entry to a harness: it calls wireviz.parse())
-    2 provenance  hds.provenance (the stamp of the plan, the rule report and the export)
-    3 core        hds.yaml_writer, hds.drc.*, hds.ods.*, hds.diff
-    4 io          hds.wires_io
-    5 cli         hds.cli
-    6 gui         hds.gui.*
+    0 files       hds.files (safe writes, lock files, autosave copies; standard library only)
+    1 base        hds, hds.meta, hds.config, hds.pins, hds.git_show
+    2 adapter     hds.adapter (the only entry to a harness: it calls wireviz.parse())
+    3 provenance  hds.provenance (the stamp of the plan, the rule report and the export)
+    4 core        hds.yaml_writer, hds.drc.*, hds.ods.*, hds.diff
+    5 io          hds.wires_io
+    6 cli         hds.cli
+    7 gui         hds.gui.*
 
-The core (layers 0 to 4) imports no Qt, no command line parser and no hds.gui or hds.cli. Only the
+The core (layers 0 to 5) imports no Qt, no command line parser and no hds.gui or hds.cli. Only the
 modules in WIREVIZ_IMPORTS import WireViz, and only what is listed there for them. Only the
 modules in PARSE_CALLERS call `wireviz.parse()`. Outside `hds.drc` and `hds.ods`, only their
 public modules are imported. The network boundary is in tests/test_offline.py."""

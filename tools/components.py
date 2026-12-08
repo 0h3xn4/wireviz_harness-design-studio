@@ -33,6 +33,7 @@ PAGE = ROOT / "docs" / "COMPONENTS.md"
 
 # The layers, lowest first. A module imports only from its own entry and from lower layers.
 LAYERS: tuple[tuple[str, tuple[str, ...]], ...] = (
+    ("files", ("hds.files",)),
     ("base", ("hds", "hds.meta", "hds.config", "hds.pins", "hds.git_show")),
     ("adapter", ("hds.adapter",)),
     ("provenance", ("hds.provenance",)),
@@ -69,6 +70,10 @@ IO: dict[str, tuple[str, str]] = {
     "hds.drc.report": ("Findings, the waivers of the sidecar", "`DrcReport` as text and JSON"),
     "hds.drc.rules": ("The rule context", "Findings and not-checked items of the rules"),
     "hds.drc.standard_rules": ("The rule context", "Findings and not-checked items of the rules"),
+    "hds.files": (
+        "A file to write or watch; its lock file and autosave copies",
+        "Atomic writes with one `.bak`, lock files, content hashes, disk errors in words",
+    ),
     "hds.git_show": ("A Git revision and a path", "The file of that revision (local `git show`)"),
     "hds.gui": ("—", "The text shown when Qt is missing"),
     "hds.gui.app": ("Command line arguments", "The running Workbench"),

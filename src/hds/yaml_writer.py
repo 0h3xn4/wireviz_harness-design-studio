@@ -16,22 +16,41 @@ The normal form (made on load, kept by every edit):
 from __future__ import annotations
 
 import copy
+import io
 import re
 from collections.abc import Iterator, Mapping, Sequence
+from contextlib import redirect_stdout
 from dataclasses import dataclass, replace
 from pathlib import Path
-from typing import Any
+from typing import Any, TypeVar
 
 import yaml
 
-from hds.adapter import parse_harness, pin_key
-from hds.meta import Meta, WireMeta, dump_meta, load_meta, meta_path_for, yaml_error
+from hds.adapter import (
+    HarnessError,
+    check_sidecar,
+    locate_harness_error,
+    parse_harness,
+    pin_key,
+)
+from hds.files import atomic_write, disk_message, remove_with_backup
+from hds.meta import (
+    Meta,
+    WireMeta,
+    dump_meta,
+    load_meta,
+    load_yaml,
+    meta_path_for,
+    read_utf8,
+    yaml_error,
+)
 from hds.pins import parse_pins
 from wireviz.DataClasses import MatePin
 from wireviz.wv_colors import _color_hex
 from wireviz.wv_helper import expand, is_arrow
 
 WIRE_META_FIELDS = tuple(WireMeta.CHECKS)
+T = TypeVar("T")
 _GAUGE = re.compile(r"^\s*(\d+(?:\.\d+)?)\s*(mm2|mm²|AWG|awg)?\s*$")
 
 
@@ -107,23 +126,37 @@ class HarnessDoc:
 
     # ---- reading ----------------------------------------------------------------------------
     @classmethod
-    def load(cls, yaml_path: str | Path, meta_path: str | Path | None = None) -> HarnessDoc:
+    def load(
+        cls, yaml_path: str | Path, meta_path: str | Path | None = None, name: str | None = None
+    ) -> HarnessDoc:
+        """Read a `.yml` and its sidecar. Every key of the sidecar must name a connector, pin,
+        cable or wire of the `.yml`. `name` is the file name in messages (default: the name of
+        `yaml_path`). Raises DocError, HarnessError or MetaError with the line and column."""
         path = Path(yaml_path)
+        name = name or path.name
+        text = read_utf8(path, DocError)
         try:
-            raw = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+            raw = load_yaml(text) or {}
         except yaml.YAMLError as exc:
-            raise DocError(yaml_error(path, exc)) from exc
+            raise DocError(yaml_error(name, exc, text)) from exc
         if not isinstance(raw, dict):
-            raise DocError("The file holds no WireViz harness.")
-        meta = load_meta(Path(meta_path) if meta_path else meta_path_for(path))
-        return cls(normalise(raw, path.parent), meta)
+            raise DocError(f"{name}: the file holds no WireViz harness.")
+        mp = Path(meta_path) if meta_path else meta_path_for(path)
+        meta = load_meta(mp)
+        try:
+            data = normalise(raw, path.parent)
+        except HarnessError as exc:
+            raise HarnessError(locate_harness_error(name, text, str(exc))) from exc
+        doc = cls(data, meta)
+        check_sidecar(parse_harness(data, path.parent), meta, data, mp, name)
+        return doc
 
     @classmethod
     def from_yaml(cls, text: str) -> HarnessDoc:
         try:
-            raw = yaml.safe_load(text) or {}
+            raw = load_yaml(text) or {}
         except yaml.YAMLError as exc:
-            raise DocError(yaml_error("the text", exc)) from exc
+            raise DocError(yaml_error("the text", exc, text)) from exc
         if not isinstance(raw, dict):
             raise DocError("The text holds no WireViz harness.")
         return cls(normalise(raw))
@@ -138,22 +171,30 @@ class HarnessDoc:
 
     def save(self, yaml_path: str | Path) -> tuple[Path, Path | None]:
         """Write the `.yml` and, when it holds a value, the `.meta.yaml` (an old sidecar with no
-        values left is removed). WireViz checks it first: a file WireViz refuses is not written."""
+        values left is removed). WireViz checks it first: a file WireViz refuses is not written.
+        Each file goes through a temporary file and one replace; the old file stays as
+        `<file>.bak`. A disk error is a `DocError` in plain words."""
         self.check()
         path = Path(yaml_path)
-        path.write_text(self.to_yaml(), encoding="utf-8", newline="\n")
         mp = meta_path_for(path)
         meta = self.to_meta()
-        if meta is None:
-            if mp.exists():
-                mp.unlink()
-            return path, None
-        mp.write_text(meta, encoding="utf-8", newline="\n")
+        try:
+            atomic_write(path, self.to_yaml())
+        except OSError as exc:
+            raise DocError(disk_message(exc, path)) from exc
+        try:
+            if meta is None:
+                remove_with_backup(mp)
+                return path, None
+            atomic_write(mp, meta)
+        except OSError as exc:
+            raise DocError(disk_message(exc, mp)) from exc
         return path, mp
 
     def check(self) -> None:
-        """Raise `hds.adapter.HarnessError` when WireViz refuses the document."""
-        parse_harness(self.data)
+        """Raise `hds.adapter.HarnessError` when WireViz refuses the document, and
+        `hds.meta.MetaError` when a sidecar key names no object of the document."""
+        check_sidecar(parse_harness(self.data), self.meta, self.data)
 
     # ---- look-up ----------------------------------------------------------------------------
     @property
@@ -518,10 +559,12 @@ def _one_wire(
 
 def _templates(raw: Mapping[str, Any]) -> dict[str, str]:
     """Designator -> template, as WireViz resolves them (`T.X1`, `T.`)."""
-    sep = (raw.get("options") or {}).get("template_separator", ".")
+    options = raw.get("options")
+    sep = options.get("template_separator", ".") if isinstance(options, dict) else "."
     out: dict[str, str] = {}
     auto: dict[str, int] = {}
-    for entry in raw.get("connections") or []:
+    connections = raw.get("connections")
+    for entry in connections if isinstance(connections, list) else []:
         for item in entry if isinstance(entry, list) else []:
             names = (
                 list(item.keys())
@@ -550,6 +593,49 @@ def _template_of(name: str, templates: Mapping[str, str]) -> str:
     if name.startswith("__") and "_" in name[2:]:
         return name[2:].rsplit("_", 1)[0]
     return templates.get(name, name)
+
+
+def _source_order(objects: Mapping[str, T], src: object) -> list[tuple[str, T]]:
+    """`objects` in the order of the YAML section `src` (WireViz orders them by the first
+    connection that uses them); names that the section does not hold come last, in their order.
+    With this order, the file of a save after a load is the same each time."""
+    order = {str(k): i for i, k in enumerate(src)} if isinstance(src, Mapping) else {}
+    return sorted(objects.items(), key=lambda kv: order.get(kv[0], len(order)))
+
+
+def _keep_unused(
+    raw: Mapping[str, Any],
+    templates: Mapping[str, str],
+    harness: Any,  # the WireViz `Harness` of `parse_harness`
+    connectors: dict[str, Any],
+    cables: dict[str, Any],
+) -> None:
+    """Keep the connectors and cables that no connection uses (a new splice, a connector with no
+    wire yet). WireViz leaves them out of its harness; it reads each one here, so that a bad
+    one is an error now and not later."""
+    used = set(templates) | set(templates.values())
+    for section, out, add in (
+        ("connectors", connectors, harness.add_connector),
+        ("cables", cables, harness.add_cable),
+    ):
+        src = raw.get(section)
+        for name, attrs in src.items() if isinstance(src, dict) else ():
+            name = str(name)
+            if name in used or name in connectors or name in cables:
+                continue
+            attrs = copy.deepcopy(attrs) if isinstance(attrs, dict) else {}
+            try:
+                with redirect_stdout(io.StringIO()):
+                    add(name, **copy.deepcopy(attrs))
+            except Exception as exc:  # WireViz raises plain Exception for every input problem
+                raise HarnessError(f"{name}: {exc}") from exc
+            obj = (harness.connectors if section == "connectors" else harness.cables)[name]
+            if section == "connectors" and obj.style != "simple" and "pins" not in attrs:
+                attrs.pop("pincount", None)
+                attrs["pins"] = [yaml_pin(p) for p in obj.pins]
+            if section == "cables" and not {"wirecount", "colors", "color_code"} & set(attrs):
+                attrs["wirecount"] = int(obj.wirecount or 0)
+            out[name] = attrs
 
 
 def normalise(raw: dict[str, Any], base_dir: Path | None = None) -> dict[str, Any]:
@@ -582,7 +668,7 @@ def normalise(raw: dict[str, Any], base_dir: Path | None = None) -> dict[str, An
     rename = {k[1:]: v for k, v in templates.items() if k.startswith("@")}
     cables: dict[str, Any] = {}
     connections: list[Any] = []
-    for name, c in harness.cables.items():
+    for name, c in _source_order(harness.cables, src_cab):
         new = name[2:].replace("_", "") if name.startswith("__") else name
         while new != name and (new in harness.cables or new in connectors or new in cables):
             new += "x"
@@ -600,8 +686,9 @@ def normalise(raw: dict[str, Any], base_dir: Path | None = None) -> dict[str, An
             if conn.to_name is not None:
                 entry.append({rename.get(conn.to_name, conn.to_name): [yaml_pin(conn.to_pin)]})
             connections.append(entry)
-    data["connectors"] = connectors
-    data["cables"] = cables
+    _keep_unused(raw, templates, harness, connectors, cables)
+    data["connectors"] = dict(_source_order(connectors, src_conn))
+    data["cables"] = dict(_source_order(cables, src_cab))
     for mate in harness.mates:  # pin mates and connector mates, rebuilt from WireViz
         a, b = rename.get(mate.from_name, mate.from_name), rename.get(mate.to_name, mate.to_name)
         if isinstance(mate, MatePin):

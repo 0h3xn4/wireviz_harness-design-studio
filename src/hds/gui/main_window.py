@@ -6,16 +6,23 @@ One toolbar (file name and saved state, Undo, Redo, Add connector, Add splice, W
 Export), three tabs (Harness, Wires, Preview), the Inspector on the right and a one-line status
 bar. The window always starts with an empty document; it opens a file only when the person asks
 (File > Open, or a file name on the command line). The look (colours, fonts, icons) comes from
-`hds.gui.theme` and `hds.gui.icons`."""
+`hds.gui.theme` and `hds.gui.icons`.
+
+File safety (`hds.files`): an open file has a lock file next to it, so a second Workbench that
+opens it asks first. When the window comes back to the front and the file changed on disk, the
+window asks to reload it; a save over a changed file asks too. Work that is not saved goes into
+an autosave copy next to the file once a minute; the window offers that copy when the person
+opens the file again (never at start-up: the window always starts empty)."""
 
 from __future__ import annotations
 
 from collections.abc import Callable
+from datetime import datetime
 from pathlib import Path
 from typing import Literal
 
 import yaml
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QEvent, Qt, QTimer
 from PySide6.QtGui import QAction, QCloseEvent, QKeySequence
 from PySide6.QtWidgets import (
     QFileDialog,
@@ -32,6 +39,7 @@ from PySide6.QtWidgets import (
 )
 
 from hds.adapter import HarnessError
+from hds.files import FileLock, LockInfo, disk_message
 from hds.gui.appicon import app_icon, logo_pixmap
 from hds.gui.commands import DocStore, conn_id, wire_id
 from hds.gui.dialogs import (
@@ -59,6 +67,12 @@ FILE_FILTER = "WireViz harness (*.yml *.yaml);;All files (*)"
 OPEN_ERRORS = (DocError, HarnessError, MetaError, OSError, yaml.YAMLError, UnicodeDecodeError)
 
 Answer = Literal["save", "discard", "cancel"]
+RestoreAnswer = Literal["restore", "delete", "keep"]
+
+#: Write a lock file next to each open file. (The GUI tests switch it off for the shared fixtures.)
+LOCK_FILES = True
+#: The time from the first change that is not saved to its autosave copy.
+AUTOSAVE_MS = 60_000
 
 # action -> icon (hds.gui.icons)
 ACTION_ICONS = {
@@ -118,6 +132,12 @@ class MainWindow(QMainWindow):
         self.config_dir: Path | None = None
         self.dialogs: dict[str, Dialog] = {}
         self.actions_: dict[str, QAction] = {}
+        self.lock: FileLock | None = None
+        self._checking_disk = False
+        self.autosave_timer = QTimer(self)
+        self.autosave_timer.setSingleShot(True)
+        self.autosave_timer.setInterval(AUTOSAVE_MS)
+        self.autosave_timer.timeout.connect(self.store.write_autosave)
 
         self.canvas = HarnessCanvas(self.store)
         self.wires = WiresTable(self.store)
@@ -155,6 +175,7 @@ class MainWindow(QMainWindow):
         self.start_card.add_button.clicked.connect(self.add_connector)
         self.start_card.open_button.clicked.connect(lambda: self.open_file())
         self.store.changed.connect(self._update_state)
+        self.store.changed.connect(self._start_autosave)
         self.store.path_changed.connect(self._update_title)
         self.store.message.connect(self.show_message)
         self._update_state()
@@ -275,6 +296,10 @@ class MainWindow(QMainWindow):
     def show_message(self, text: str) -> None:
         self.statusBar().showMessage(" ".join(text.split()))
 
+    def _start_autosave(self) -> None:
+        if self.store.path is not None and not self.autosave_timer.isActive():
+            self.autosave_timer.start()
+
     def _tab_changed(self, index: int) -> None:
         if self.tabs.widget(index) is self.preview:
             self.preview.refresh()
@@ -312,6 +337,7 @@ class MainWindow(QMainWindow):
         if not self.confirm_discard():
             return False
         self.store.new()
+        self._hold(None)
         self.show_message("New harness.")
         return True
 
@@ -324,15 +350,156 @@ class MainWindow(QMainWindow):
             if not chosen:
                 return False
             path = chosen
-        try:
-            self.store.open(path)
-        except OPEN_ERRORS as exc:
-            self.show_message(f"Cannot open {Path(path).name}: {exc}")
+        p = Path(path)
+        lock = self._free_lock(p)
+        if lock is False:
             return False
+        try:
+            self.store.open(p)
+        except OSError as exc:
+            self.show_message(f"Cannot open {p.name}: {disk_message(exc, p, writing=False)}")
+            return False
+        except OPEN_ERRORS as exc:
+            self.show_message(f"Cannot open {p.name}: {exc}")
+            return False
+        self._hold(lock)
         self.tabs.setCurrentWidget(self.harness_page)
         self.canvas.fit()
-        self.show_message(f"Opened {Path(path).name}.")
+        self.show_message(f"Opened {p.name}.")
+        self.offer_autosave()
         return True
+
+    # ---- lock, change on disk, autosave -----------------------------------------------------
+    def _free_lock(self, path: Path) -> FileLock | None | Literal[False]:
+        """A new lock for `path` when no other Workbench holds it, or when the person opens it
+        anyway; False when the person cancels; None without lock files."""
+        if not LOCK_FILES:
+            return None
+        if self.lock is not None and self.lock.path == path:
+            return self.lock
+        lock = FileLock(path)
+        holder = lock.holder()
+        if holder is not None and not self.ask_locked(path, holder):
+            self.show_message(f"{path.name} is open in another Workbench; not opened here.")
+            return False
+        return lock
+
+    def _hold(self, lock: FileLock | None) -> None:
+        """Release the lock of the file before and hold `lock`."""
+        if self.lock is not None and self.lock is not lock:
+            self.lock.release()
+        self.lock = lock
+        if lock is not None:
+            lock.acquire()
+
+    def ask_locked(self, path: Path, holder: LockInfo) -> bool:
+        """True when the person opens a file that another Workbench holds."""
+        box = QMessageBox(self)
+        box.setIcon(QMessageBox.Icon.Warning)
+        box.setWindowTitle("File is open")
+        box.setText(
+            f"{path.name} is open in another Workbench ({holder.describe()}). If you open it "
+            "here too, one save can overwrite the changes of the other."
+        )
+        go = box.addButton("Open anyway", QMessageBox.ButtonRole.AcceptRole)
+        box.addButton(QMessageBox.StandardButton.Cancel)
+        box.exec()
+        return box.clickedButton() is go
+
+    def ask_reload(self, path: Path) -> bool:
+        """True when the person reloads a file that changed on disk."""
+        box = QMessageBox(self)
+        box.setIcon(QMessageBox.Icon.Question)
+        box.setWindowTitle("File changed on disk")
+        lose = " Your changes that are not saved go." if not self.store.is_saved else ""
+        box.setText(f"{path.name} changed on disk. Reload it?{lose}")
+        go = box.addButton("Reload", QMessageBox.ButtonRole.AcceptRole)
+        box.addButton("Keep mine", QMessageBox.ButtonRole.RejectRole)
+        box.exec()
+        return box.clickedButton() is go
+
+    def ask_overwrite(self, path: Path) -> bool:
+        """True when the person saves over a file that changed on disk."""
+        box = QMessageBox(self)
+        box.setIcon(QMessageBox.Icon.Warning)
+        box.setWindowTitle("File changed on disk")
+        box.setText(f"{path.name} changed on disk since you opened it. Save your version over it?")
+        go = box.addButton("Save over it", QMessageBox.ButtonRole.AcceptRole)
+        box.addButton(QMessageBox.StandardButton.Cancel)
+        box.exec()
+        return box.clickedButton() is go
+
+    def ask_restore(self, path: Path, when: str) -> RestoreAnswer:
+        """What to do with the autosave copy of `path`."""
+        box = QMessageBox(self)
+        box.setIcon(QMessageBox.Icon.Question)
+        box.setWindowTitle("Autosave copy")
+        box.setText(
+            f"An autosave copy of {path.name} from {when} holds changes that were not saved. "
+            "Restore it?"
+        )
+        restore = box.addButton("Restore", QMessageBox.ButtonRole.AcceptRole)
+        delete = box.addButton("Delete the copy", QMessageBox.ButtonRole.DestructiveRole)
+        box.addButton("Not now", QMessageBox.ButtonRole.RejectRole)
+        box.exec()
+        if box.clickedButton() is restore:
+            return "restore"
+        return "delete" if box.clickedButton() is delete else "keep"
+
+    def offer_autosave(self) -> bool:
+        """Offer the autosave copy of the open file. True when it was restored."""
+        path = self.store.path
+        files = self.store.autosave_files()
+        if path is None or files is None:
+            return False
+        try:
+            doc = self.store.read_autosave()
+        except OPEN_ERRORS as exc:
+            self.show_message(f"The autosave copy {files[0].name} cannot be read: {exc}")
+            return False
+        if doc is None:
+            return False
+        when = datetime.fromtimestamp(files[0].stat().st_mtime).strftime("%Y-%m-%d %H:%M")
+        answer = self.ask_restore(path, when)
+        if answer == "restore":
+            self.store.restore(doc)
+            self.show_message(f"Restored the autosave copy of {path.name}. Save to keep it.")
+            return True
+        if answer == "delete":
+            self.store.drop_autosave()
+            self.show_message(f"Deleted the autosave copy of {path.name}.")
+        return False
+
+    def check_disk(self) -> bool:
+        """Ask to reload when the open file changed on disk. True when it was reloaded."""
+        path = self.store.path
+        if self._checking_disk or path is None or not self.store.disk_changed():
+            return False
+        self._checking_disk = True
+        try:
+            if not path.is_file():
+                self.store.accept_disk()
+                self.show_message(f"{path.name} is no longer on the disk. Save to write it again.")
+                return False
+            if not self.ask_reload(path):
+                self.store.accept_disk()
+                self.show_message(f"Kept your version. A save writes it over {path.name}.")
+                return False
+            try:
+                self.store.reload()
+            except OPEN_ERRORS as exc:
+                self.store.accept_disk()
+                self.show_message(f"Cannot reload {path.name}: {exc}")
+                return False
+            self.show_message(f"Reloaded {path.name}.")
+            return True
+        finally:
+            self._checking_disk = False
+
+    def changeEvent(self, event: QEvent) -> None:
+        super().changeEvent(event)
+        if event.type() == QEvent.Type.ActivationChange and self.isActiveWindow():
+            self.check_disk()
 
     def save(self) -> bool:
         if self.store.path is None:
@@ -352,11 +519,25 @@ class MainWindow(QMainWindow):
         return self._save_to(p)
 
     def _save_to(self, path: Path) -> bool:
+        lock = self.lock
+        if path == self.store.path:
+            if self.store.disk_changed() and not self.ask_overwrite(path):
+                self.show_message(f"Not saved: {path.name} changed on disk.")
+                return False
+        else:
+            free = self._free_lock(path)
+            if free is False:
+                return False
+            lock = free
         try:
             self.store.save(path)
-        except (DocError, HarnessError, MetaError, OSError) as exc:
+        except OSError as exc:
+            self.show_message(f"Cannot save {path.name}: {disk_message(exc, path)}")
+            return False
+        except (DocError, HarnessError, MetaError) as exc:
             self.show_message(f"Cannot save {path.name}: {exc}")
             return False
+        self._hold(lock)
         self.show_message(f"Saved {path.name}.")
         return True
 
@@ -366,6 +547,9 @@ class MainWindow(QMainWindow):
             return
         for dialog in self.dialogs.values():
             dialog.close()
+        self.autosave_timer.stop()
+        self.store.drop_autosave()  # the work is saved, or the person discarded it
+        self._hold(None)
         event.accept()
 
     # ---- edits ------------------------------------------------------------------------------

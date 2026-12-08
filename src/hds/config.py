@@ -15,11 +15,26 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from hds.files import atomic_write, disk_message
+
 CONFIG_FILES = ("derating", "emc", "segregation", "parts")
 
 
 class ConfigError(ValueError):
-    """A config file cannot be read. The message names the file."""
+    """A config file cannot be read. The message names the file (and the line and column)."""
+
+
+def _json(path: Path) -> Any:
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except json.JSONDecodeError as exc:
+        raise ConfigError(
+            f"{path.name}, line {exc.lineno}, column {exc.colno}: not valid JSON: {exc.msg}."
+        ) from exc
+    except UnicodeDecodeError as exc:
+        raise ConfigError(f"{path.name}: the file is not UTF-8 text. Save it as UTF-8.") from exc
+    except OSError as exc:
+        raise ConfigError(disk_message(exc, path, writing=False)) from exc
 
 
 @dataclass(frozen=True)
@@ -57,10 +72,7 @@ def load_config(directory: Path | None) -> Config:
         if not path.is_file():
             files[name] = ConfigFile(name)
             continue
-        try:
-            data = json.loads(path.read_text(encoding="utf-8"))
-        except (OSError, json.JSONDecodeError) as exc:
-            raise ConfigError(f"{path.name}: {exc}") from exc
+        data = _json(path)
         if not isinstance(data, dict):
             raise ConfigError(f"{path.name}: the file holds one JSON object.")
         placeholder = data.get("placeholder", False)
@@ -136,10 +148,7 @@ SOURCES_KEY = "_sources"  # in a file the profile wrote: key -> "requirement ID:
 def _read_json(path: Path) -> dict[str, Any]:
     if not path.is_file():
         return {}
-    try:
-        data = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError) as exc:
-        raise ConfigError(f"{path.name}: {exc}") from exc
+    data = _json(path)
     if not isinstance(data, dict):
         raise ConfigError(f"{path.name}: the file holds one JSON object.")
     return data
@@ -154,7 +163,7 @@ def write_json(path: Path, data: dict[str, Any]) -> None:
     for key in sorted(k for k in data if k != "placeholder"):
         ordered[key] = data[key]
     text = json.dumps(ordered, indent=2, ensure_ascii=False, sort_keys=False) + "\n"
-    path.write_text(text, encoding="utf-8", newline="\n")
+    atomic_write(path, text, backup=False)
 
 
 def _carries_values(data: dict[str, Any]) -> bool:

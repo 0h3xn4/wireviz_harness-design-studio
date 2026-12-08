@@ -27,12 +27,29 @@ The name of the sidecar is the name of the `.yml` file with `.meta.yaml` in plac
 
 The schema is strict:
 
-- An unknown key is an error. The message gives the path of the key, for example `pins.J1.1: unknown field 'colour'`.
+- An unknown key is an error. The message gives the path of the key, for example `pins.J1.1.colour: unknown field 'colour'`.
 - A value of the wrong type is an error. The message gives the path of the value.
+- A key that is written two times in one mapping is an error. This applies to the `.yml` file too.
+- Each key must name an object of the `.yml` file: a connector ID under `connectors`, `pins` and `layout`, a pin of that connector, a cable ID under `wires`, and a wire of that cable (`s` is the shield). A key that names nothing is an error, also when you save. Remove the key, or add the object to the `.yml` file. Waivers are not checked this way: the rule report lists a waiver that matches no finding.
 - Each field is optional. `null` is the same as a missing field.
 - Pin keys and wire keys are text. Pin `1` and pin `"1"` are the same pin.
 
+Each error message gives the file, the line and the column, then the path of the key and the problem. The message does not quote the value of the file. For example:
+
+```
+bench.meta.yaml, line 3, column 5: pins.J1.7: connector J1 has no pin 7 in bench.yml. Remove the key from the sidecar, or add the object to the .yml.
+```
+
 When Harness Design Studio writes the sidecar, it writes only the fields that hold a value, with the keys sorted. If no value is left, it removes the sidecar.
+
+Harness Design Studio writes the `.yml` file and the sidecar safely:
+
+1. It writes a temporary file in the same folder.
+2. It replaces the file in one step. If the disk fails, the old file stays as it was.
+3. It keeps the old file as `<file>.bak`, for example `bench.yml.bak` and `bench.meta.yaml.bak`. There is one backup: the next save replaces it. A save that changes nothing does not touch the files or the backup.
+4. A sidecar with no value left goes to `<file>.bak` too.
+
+A config file has its own message for a JSON error, with the line and the column, for example `emc.json, line 4, column 1: not valid JSON: Expecting value.`
 
 The file has these top keys:
 
