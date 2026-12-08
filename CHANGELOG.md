@@ -2,7 +2,27 @@
 
 This page lists the changes of Harness Design Studio (`hds`). The changes of WireViz itself are in [`docs/CHANGELOG.md`](docs/CHANGELOG.md), the unchanged upstream file.
 
-`harness-design-studio --version` (short: `hds --version`) shows the version of the tool and of WireViz, for example `harness-design-studio 6.2.1 (WireViz 0.4.1)`.
+`harness-design-studio --version` (short: `hds --version`) shows the version of the tool and of WireViz, for example `harness-design-studio 6.3.0 (WireViz 0.4.1)`.
+
+## 6.3.0
+
+The second wave of the 5.3.0 requirements: a larger harness plan, more design rules and the rows of pins on a connector face.
+
+- **The harness plan has nine sheets.** *Start here* lists the open items: the wire ends that are not decided, the count of the cells that show `to fill in`, and the counts of the rule report. *Cut list* has one row per wire with the strip length at each end. *Labels* has the label of each connector and of each wire end. *Review* lists the open, waived and not checked findings of the rules, each `to fill in` cell and the sources (the ICD of each connector, the link of each part). It has no release entry. The verifier checks each new sheet and column.
+- **More data in the plan.** *Production* shows the strip length at each end, an empty column *Done* to tick by hand, the splices last, and a note line on what a length runs from. A page starts before a connector block that does not fit on the page. Under the WireViz BOM, the plan counts the contact parts of the sidecar and lists the open ends. *Pinout* shows the crimp tool of the contact part (new field `crimp_tool` of a part in `config/parts.json`).
+- **Labels.** A connector can have a `label` in the sidecar. The new optional file `config/plan.json` selects the label format: `sidecar` (the default) or `harness_device_connector`, for example `W001:MTQ1:J01`.
+- **Rows of pins on a connector face.** The new sidecar field `rows` gives the rows of pins on the face of a connector, in the text form of 5.3.0, for example `"1:3 / 4:6"`. The rule power-return-adjacent then also finds neighbours across the rows. The plan shows a column *Pin row*, and the wire list export shows *From pin row* and *To pin row*. The Workbench inspector edits it as *Pin rows*.
+- **Each rule tells how to fix a finding.** The text and JSON report, the check window of the Workbench and `docs/ECSS_RULES.md` show it. The tool changes nothing: a person makes the change.
+- **New rules.**
+  - On WireViz pin mates: `link-unpaired`, `link-signal-mismatch` and `link-power-return`.
+  - `pin-shared`: a pin with more than one wire.
+  - `depth-missing`: a length to the face of a connector with no depth.
+  - Shield ends: `shield-place-not-stated`, `shield-pin-missing` and `shield-pin-wired`.
+  - Currents: `current-unbalanced`, and the error `voltage-drop`, from the wire resistance in `parts.json` and the limit in `derating.json`. The arithmetic is exact. Missing data gives `not checked`, never a default value.
+  - `connector-check-stale`.
+- **New sidecar fields.** A wire can have an `emc_class`; the rule `emc-mixed` then runs, and the plan and the wire list show the class. A connector can record its check against the ICD (`checked_by`, `checked_on`, `checked_sha256`). `harness-design-studio drc --connector-hash ID` prints the hash to record. The rule `connector-check-stale` tells when the connector changed after the check.
+- **The offline audit** accepts the Windows version query of Python (`cmd /c ver`), and only that exact command. On Windows, Python sometimes starts it when it reads the Windows version.
+- **The requirements of 5.3.0:** 93 of 187 are met now (was 70).
 
 ## 6.2.1
 
