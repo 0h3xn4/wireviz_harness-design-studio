@@ -91,7 +91,7 @@ jobs:
           ls -l dist
           (cd dist && sha256sum -c SHA256SUMS)
           if [ "$RUNNER_OS" = "Windows" ]; then
-            ls dist/*-windows-x64-setup.exe dist/*.zip
+            ls dist/*-windows-x86_64-setup.exe dist/*-windows-x86_64.zip
           else
-            ls dist/*.deb dist/*-linux.tar.gz dist/*.whl
+            ls dist/*_amd64.deb dist/*-linux-x86_64.tar.gz dist/*.whl
           fi

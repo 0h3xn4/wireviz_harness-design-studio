@@ -253,6 +253,11 @@ def test_release_files_have_the_names_of_5_3_0() -> None:
     control = bi.deb_control("6.1.0", ["python3 (>= 3.10)"], 1)
     assert "Architecture: amd64" in control
     assert "Conflicts: wireviz-hds" in control and "Replaces: wireviz-hds" in control
+    # The workflows look for the release files by these names.
+    for wf in ("ci.yml", "release.yml", "release-check.yml"):
+        text = (ROOT / ".github" / "workflows" / wf).read_text(encoding="utf-8")
+        for old_name in ("windows-x64", "-linux.tar.gz", "wireviz_hds-", "wireviz-hds_"):
+            assert old_name not in text, f"{wf}: {old_name}"
 
 
 def test_setup_updates_5_3_0_and_puts_bin_on_the_path(tmp_path: Path) -> None:
