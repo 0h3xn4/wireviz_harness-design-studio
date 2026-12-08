@@ -50,7 +50,7 @@ The column *Imports* lists the modules of hds and of WireViz that the module imp
 | `hds.gui.app` | 8 | Start the Workbench: `harness-design-studio-gui [file.yml]` or `harness-design-studio gui [file.yml]` (short aliases: `hds-gui`, `hds gui`). | Command line arguments | The running Workbench | `hds.gui`, `hds.gui.appicon`, `hds.gui.main_window`, `hds.gui.theme` | R-CLI-08 |
 | `hds.gui.appicon` | 8 | The application icon and logo (the logo of HDS 5.3). | The logo (package data) | The window icon and the logo | `hds.gui` | — |
 | `hds.gui.commands` | 8 | One undo stack for the whole editor. | Edits of the user | The document, its undo stack and signals | `hds.adapter`, `hds.files`, `hds.meta`, `hds.yaml_writer` | R-GUI-01, R-FILE-05 |
-| `hds.gui.dialogs` | 8 | The small windows of the Workbench. | The document, the config folder | Dialogs; exported files | `hds`, `hds.adapter`, `hds.cli`, `hds.config`, `hds.drc`, `hds.drc.parts`, `hds.gui.commands`, `hds.gui.icons`, `hds.gui.theme`, `hds.meta`, `hds.ods`, `hds.provenance`, `hds.yaml_writer`, `wireviz` | R-OUT-02, R-DRC-01, R-CFG-01, R-CFG-04 |
+| `hds.gui.dialogs` | 8 | The small windows of the Workbench. | The document, the config folder | Dialogs; exported files | `hds`, `hds.adapter`, `hds.cli`, `hds.config`, `hds.drc`, `hds.drc.parts`, `hds.gui.commands`, `hds.gui.icons`, `hds.gui.theme`, `hds.meta`, `hds.ods`, `hds.provenance`, `hds.yaml_writer`, `wireviz` | R-OUT-02, R-DRC-01, R-CFG-01, R-CFG-04, R-OFF-03 |
 | `hds.gui.graphviz_check` | 8 | Tell whether Graphviz `dot` is installed. | The PATH | Whether Graphviz `dot` is installed | — | — |
 | `hds.gui.harness_canvas` | 8 | The Harness tab: an open canvas with one block per connector and the wires between pins. | The document | The Harness tab; edits of the user | `hds.gui.commands`, `hds.gui.theme`, `hds.gui.theme.tokens`, `hds.meta`, `hds.yaml_writer`, `wireviz.wv_colors` | — |
 | `hds.gui.icons` | 8 | The icons of the Workbench (the icon set of HDS 5.3): vector icons painted with QPainter. | The theme | Icons | `hds.gui.theme` | — |
@@ -148,3 +148,7 @@ Each requirement of [the trace](traceability.csv) and the components that its co
 | R-CFG-04 | `hds.drc.parts`, `hds.config`, `hds.gui.dialogs` |
 | R-LIB-01 | `hds.library`, `hds.yaml_writer`, `hds.config`, `hds.cli` |
 | R-LIB-02 | `hds.gui.library_window`, `hds.gui.main_window` |
+| R-OFF-01 | `tools/offline_audit.py`, `tools/offline_audit_allow.json`, `tools/release_bundle.py`, `.github/workflows/release.yml` |
+| R-OFF-02 | `tools/offline_audit.py`, `tools/offline_audit_allow.json` |
+| R-OFF-03 | `tools/freeze.py`, `tools/build_installer.py`, `hds.gui.dialogs` |
+| R-OFF-04 | `tools/offline_audit_windows.py`, `.github/workflows/offline-audit.yml` |
