@@ -346,3 +346,26 @@ def test_strace_and_the_osv_database_are_installed_by_ci_only() -> None:
     text = (ROOT / "tools" / "offline_audit.py").read_text(encoding="utf-8")
     assert "apt-get install" not in text.replace("(sudo apt-get install strace)", "")
     assert "pip install" not in text
+
+
+def test_ci_runs_the_gui_tests_on_the_real_qt_platforms() -> None:
+    """REQ-GUI-26: tests/gui under xcb (an X server, Xvfb) on Ubuntu and under the windows
+    platform on Windows, after a step that fails when Qt starts on another platform."""
+    job = _load(WORKFLOWS / "ci.yml")["jobs"]["gui-platform"]
+    platforms = {(i["os"], i["qpa"]) for i in job["strategy"]["matrix"]["include"]}
+    assert platforms == {("ubuntu-24.04", "xcb"), ("windows-2022", "windows")}
+    assert job["env"]["QT_QPA_PLATFORM"] == "${{ matrix.qpa }}"
+    runs = "\n".join(str(s.get("run", "")) for s in job["steps"])
+    assert "platformName()" in runs and 'os.environ["QT_QPA_PLATFORM"]' in runs
+    assert 'xvfb-run -a -s "-screen 0 1920x1200x24" python -m pytest -n auto tests/gui' in runs
+    assert "else\n  python -m pytest -n auto tests/gui" in runs  # Windows: no X server
+    assert "offscreen" not in yaml.safe_dump(job)
+
+
+def test_ci_runs_the_timed_test_of_a_large_harness() -> None:
+    """REQ-PERF-01: the default run leaves the slow test out; the job performance runs it."""
+    job = _load(WORKFLOWS / "ci.yml")["jobs"]["performance"]
+    runs = "\n".join(str(s.get("run", "")) for s in job["steps"])
+    assert "python -m pytest -m slow -s tests/test_performance.py" in runs
+    text = (ROOT / "pyproject.toml").read_text(encoding="utf-8")
+    assert "addopts = \"-ra --strict-markers -m 'not slow'\"" in text
