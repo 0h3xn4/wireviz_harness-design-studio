@@ -16,6 +16,7 @@ from pathlib import Path
 from typing import Any
 
 from PySide6.QtCore import Qt, Signal
+from PySide6.QtGui import QShowEvent
 from PySide6.QtWidgets import (
     QComboBox,
     QDialog,
@@ -32,6 +33,7 @@ from PySide6.QtWidgets import (
 )
 
 from hds.gui import strings as S
+from hds.gui.a11y import name_controls
 from hds.gui.commands import EDIT_ERRORS, DocStore, conn_id
 from hds.gui.icons import icon
 from hds.gui.theme import current_theme, mark
@@ -139,6 +141,10 @@ class Dialog(QDialog):
         self.show()
         self.raise_()
         self.activateWindow()
+
+    def showEvent(self, event: QShowEvent) -> None:
+        name_controls(self)  # the controls made since the last time have a name too
+        super().showEvent(event)
 
     def exec(self) -> int:
         raise RuntimeError(S.NO_BLOCKING)

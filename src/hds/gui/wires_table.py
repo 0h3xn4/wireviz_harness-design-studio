@@ -241,6 +241,7 @@ class WiresTable(QWidget):
         self.model = WiresModel(self)
         self.view = _View(self)
         self.view.setModel(self.model)
+        self.view.setAccessibleName(S.WIRES_TABLE)
         self.view.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self.view.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
         self.view.setEditTriggers(

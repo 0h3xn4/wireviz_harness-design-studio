@@ -44,6 +44,17 @@ CLEAR_LIST: Final = "Clear list"
 # ---- the main window ----------------------------------------------------------------------------
 TABS: Final = ("Harness", "Wires", "Preview")
 TOOLBAR: Final = "Main"
+# the accessible names and descriptions of the controls without a visible text
+MENU_BAR: Final = "Menu bar"
+TAB_BAR: Final = "Tabs"
+CANVAS: Final = "Harness canvas"
+#: The accessible description of the canvas: what it shows.
+CANVAS_CONTENT: Final = "{connectors} connectors, {splices} splices and {wires} wires."
+CANVAS_EMPTY: Final = "The harness is empty."
+CANVAS_FILTERED: Final = " Show: {what}."
+INLINE_PIN: Final = "Pin name of {cid}:{pin}"
+INLINE_SIGNAL: Final = "Signal of {cid}:{pin}"
+WIRES_TABLE: Final = "Wires"
 
 # (text, tooltip) of each action of the menus and the toolbar
 ACTIONS: Final[dict[str, tuple[str, str]]] = {

@@ -303,6 +303,8 @@ class _InlineEditor(QLineEdit):
         self.kind = field.kind
         self.old = field.value
         self._done = False
+        name = S.INLINE_PIN if field.kind == "pin" else S.INLINE_SIGNAL
+        self.setAccessibleName(name.format(cid=field.cid, pin=field.pin))
         self.editingFinished.connect(self.commit)
 
     def keyPressEvent(self, event: QKeyEvent) -> None:
@@ -372,6 +374,7 @@ class HarnessCanvas(QGraphicsView):
         self._pan: QPoint | None = None
         self._filter: FilterOption | None = None
         self.editor: _InlineEditor | None = None
+        self.setAccessibleName(S.CANVAS)
         store.changed.connect(self.rebuild)
         current_theme().changed.connect(self.rebuild)
         store.selection_changed.connect(self._show_selection)
@@ -431,6 +434,7 @@ class HarnessCanvas(QGraphicsView):
         """Fade what `option` does not keep (None: show all). The document does not change."""
         self._filter = option
         self._apply_filter()
+        self.setAccessibleDescription(self.describe())
 
     def _apply_filter(self) -> None:
         kept = filter_items(self.store.doc, self._filter) if self._filter is not None else None
@@ -524,6 +528,20 @@ class HarnessCanvas(QGraphicsView):
         finally:
             self._syncing = False
         self._show_selection(self.store.selection)
+        self.setAccessibleDescription(self.describe())
+
+    def describe(self) -> str:
+        """What the canvas shows, in one sentence (its accessible description)."""
+        doc = self.store.doc
+        if not doc.connectors:
+            return S.CANVAS_EMPTY
+        splices = sum(1 for c in doc.connectors.values() if c.get("style") == "simple")
+        text = S.CANVAS_CONTENT.format(
+            connectors=len(doc.connectors) - splices, splices=splices, wires=len(self.wires)
+        )
+        if self._filter is not None:
+            text += S.CANVAS_FILTERED.format(what=self._filter.text)
+        return text
 
     def _add_block(self, doc: HarnessDoc, cid: str, font: QFont) -> None:
         block = BlockItem(self, doc, cid, font)

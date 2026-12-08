@@ -56,6 +56,7 @@ from hds.config import ConfigError, load_config, reviewed_parts
 from hds.files import FileLock, LockInfo, disk_message
 from hds.git_author import last_author
 from hds.gui import strings as S
+from hds.gui.a11y import name_controls
 from hds.gui.appicon import app_icon, logo_pixmap
 from hds.gui.commands import DocStore, conn_id, split_id, wire_id
 from hds.gui.dialogs import (
@@ -205,6 +206,7 @@ class MainWindow(QMainWindow):
         self.harness_page.addWidget(self.canvas)
         self.tabs = QTabWidget()
         self.tabs.setDocumentMode(True)
+        self.tabs.tabBar().setAccessibleName(S.TAB_BAR)
         for page, label, name in zip(
             (self.harness_page, self.wires, self.preview),
             S.TABS,
@@ -247,6 +249,8 @@ class MainWindow(QMainWindow):
         self._update_recent()
         self._update_state()
         self._update_title()
+        self.menuBar().setAccessibleName(S.MENU_BAR)
+        name_controls(self)
 
     # ---- actions ----------------------------------------------------------------------------
     def _action(
@@ -504,6 +508,7 @@ class MainWindow(QMainWindow):
             | QMessageBox.StandardButton.Cancel
         )
         box.setDefaultButton(QMessageBox.StandardButton.Save)
+        name_controls(box)
         answer = box.exec()
         if answer == QMessageBox.StandardButton.Save:
             return "save"
@@ -592,6 +597,7 @@ class MainWindow(QMainWindow):
         box.setText(S.LOCKED_TEXT.format(name=path.name, holder=holder.describe()))
         go = box.addButton(S.OPEN_ANYWAY, QMessageBox.ButtonRole.AcceptRole)
         box.addButton(QMessageBox.StandardButton.Cancel)
+        name_controls(box)
         box.exec()
         return box.clickedButton() is go
 
@@ -604,6 +610,7 @@ class MainWindow(QMainWindow):
         box.setText(S.RELOAD_TEXT.format(name=path.name, lose=lose))
         go = box.addButton(S.RELOAD, QMessageBox.ButtonRole.AcceptRole)
         box.addButton(S.KEEP_MINE, QMessageBox.ButtonRole.RejectRole)
+        name_controls(box)
         box.exec()
         return box.clickedButton() is go
 
@@ -615,6 +622,7 @@ class MainWindow(QMainWindow):
         box.setText(S.OVERWRITE_TEXT.format(name=path.name))
         go = box.addButton(S.SAVE_OVER, QMessageBox.ButtonRole.AcceptRole)
         box.addButton(QMessageBox.StandardButton.Cancel)
+        name_controls(box)
         box.exec()
         return box.clickedButton() is go
 
@@ -627,6 +635,7 @@ class MainWindow(QMainWindow):
         restore = box.addButton(S.RESTORE, QMessageBox.ButtonRole.AcceptRole)
         delete = box.addButton(S.DELETE_COPY, QMessageBox.ButtonRole.DestructiveRole)
         box.addButton(S.NOT_NOW, QMessageBox.ButtonRole.RejectRole)
+        name_controls(box)
         box.exec()
         if box.clickedButton() is restore:
             return "restore"
@@ -776,6 +785,7 @@ class MainWindow(QMainWindow):
         box.setText(S.DELETE_PINS_TEXT.format(names=names, wires=wires))
         go = box.addButton(S.DELETE_PINS_AND_WIRES, QMessageBox.ButtonRole.DestructiveRole)
         box.addButton(QMessageBox.StandardButton.Cancel)
+        name_controls(box)
         box.exec()
         return box.clickedButton() is go
 

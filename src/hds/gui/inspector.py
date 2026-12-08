@@ -38,6 +38,7 @@ from PySide6.QtWidgets import (
 )
 
 from hds.gui import strings as S
+from hds.gui.a11y import name_controls
 from hds.gui.commands import DocStore, cable_id, conn_id, split_id, wire_id
 from hds.gui.dialogs import part_details, parts_for
 from hds.gui.lookup import auto_direction
@@ -272,6 +273,7 @@ class Inspector(QWidget):
             old.deleteLater()
         self.scroll_area.setWidget(host)
         self._form_host = host
+        name_controls(host)  # each field has the name of its label
         self.refresh()
 
     def _editor(self, spec: Field) -> QLineEdit | QComboBox:
