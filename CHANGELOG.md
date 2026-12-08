@@ -2,7 +2,24 @@
 
 This page lists the changes of Harness Design Studio (`hds`). The changes of WireViz itself are in [`docs/CHANGELOG.md`](docs/CHANGELOG.md), the unchanged upstream file.
 
-`harness-design-studio --version` (short: `hds --version`) shows the version of the tool and of WireViz, for example `harness-design-studio 6.3.0 (WireViz 0.4.1)`.
+`harness-design-studio --version` (short: `hds --version`) shows the version of the tool and of WireViz, for example `harness-design-studio 6.4.0 (WireViz 0.4.1)`.
+
+## 6.4.0
+
+The third wave of the 5.3.0 requirements: settings from the command line, JSON Schemas, a connector library, and pinned, reproducible and checked release packages.
+
+- **Set one config key.** `harness-design-studio config DIR --set FILE.KEY VALUE` and `--unset FILE.KEY` change one key with the checks of the loader. A refused change writes nothing. The Config window of the Workbench has the same **Set** and **Unset**.
+- **Config files are strict.** Each config file now refuses an unknown key when it is read, as `plan.json` did before. A misspelt key gives a message that names it; before, the key had no effect.
+- **JSON Schemas.** `harness-design-studio schema` writes a JSON Schema of the sidecar and of each config file, and a settings file for VS Code. The schemas come from the code that reads the files. Nothing is downloaded.
+- **Signal map.** The new optional `config/naming.json` renames the signal names of a team to the names of the project when you import or paste a wire list, and lists each rename.
+- **The source of the parts list.** `parts.json` can record the parts library (`_library`: name, version, source and date, typed by a person). `import-parts` records each file that it reads, with its SHA-256 (`_imports`).
+- **Connector library.** A library is a folder of pure WireViz `.yml` entries with their pin data in the sidecar. `harness-design-studio library list`, `add` and `save` use it, and **Edit > Connector library…** opens a window with search, a pin preview, **Add to harness** and **Save selection**. The optional `config/library.json` names the folder.
+- **Pinned and reproducible packages.** The packages are built from the pinned versions of `packaging/constraints.txt`. Two builds of the same commit give the same `.tar.gz`, `.zip` and `.deb`.
+- **A vulnerability scan in the release.** The release workflow scans the SBOM of each platform. A known vulnerability, or a scan that cannot run, stops the release.
+- **The software configuration file.** The release bundle holds `harness-design-studio-<version>-configuration.json`: the versions of each part, the commit and the SHA-256 of each release file.
+- **Start check on Ubuntu.** When an OpenGL or X11 library of the computer is missing, the Workbench names it and the line to type, for example `sudo apt install libegl1`, and does not start. The command line works without them.
+- **A new README** with a picture of the Workbench, the install in one table, the first steps and what the tool can do.
+- **The requirements of 5.3.0:** 104 of 187 are met now (was 93).
 
 ## 6.3.0
 
