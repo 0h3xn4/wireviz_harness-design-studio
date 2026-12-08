@@ -1,0 +1,484 @@
+# SPDX-FileCopyrightText: 2026 0h3xn4
+# SPDX-License-Identifier: GPL-3.0-only
+"""The sheets and columns of the harness plan that 5.3.0 asks for (REQ-OUT-06, OUT-07, OUT-10,
+OUT-11, OUT-13, OUT-14, OUT-15, OUT-16, WIRE-06, PIN-03, LABEL-01, LABEL-02): Start here, Cut list,
+Labels and Review; strip lengths, contact parts, crimp tools and open ends; the column Done, the
+length note and the page breaks; the connector label and its format. Each one is checked by the
+verifier, and a plan changed after writing is found.
+
+All connectors, parts, tools and numbers are EXAMPLE values for the tests, not a real design."""
+
+from __future__ import annotations
+
+import json
+import shutil
+import zipfile
+from pathlib import Path
+
+import pytest
+import yaml
+from test_ods_plan import sheets_of
+from test_ods_verify import rewrite, sub
+
+from hds.adapter import HarnessView, load_harness, view_of
+from hds.config import ConfigError, label_format, load_config
+from hds.drc import run_drc
+from hds.drc.parts import import_parts
+from hds.meta import Meta, MetaError
+from hds.ods import TO_FILL, verify_plan, write_plan
+from hds.ods.plan import LENGTH_NOTE, plan_bytes
+
+FIX = Path(__file__).parent / "fixtures"
+Row = list[str | float]
+
+SIDECAR = {
+    "connectors": {
+        "J1": {
+            "mates_device": "OBC (EXAMPLE)",
+            "mates_connector": "J5",
+            "icd_doc": "ICD-0001",
+            "icd_version": "1",
+            "icd_link": "ICD-0001.pdf",
+            "length_to": "rear",
+            "part_id": "CONN-EX-01",
+            "label": "J1 TO OBC (EXAMPLE)",
+        },
+        "J2": {"mates_device": "PCDU (EXAMPLE)", "length_to": "face"},
+    },
+    "pins": {
+        "J1": {
+            "1": {"termination": "crimp", "contact_part": "C-EX-01"},
+            "2": {"termination": "crimp", "contact_part": "C-EX-01"},
+            "3": {"termination": "solder", "contact_part": "C-EX-02"},
+            "4": {"termination": "crimp", "contact_part": "C-EX-03"},
+        },
+        "J2": {"1": {"contact_part": "C-EX-01"}},
+    },
+    "wires": {
+        "W1": {"1": {"part_id": "WIRE-EX-01", "strip_a_mm": 4, "strip_b_mm": 5.5, "label": "W1-1"}}
+    },
+}
+PARTS = {
+    "placeholder": False,
+    "parts": {
+        "C-EX-01": {"crimp_tool": "TOOL-EX-01 (EXAMPLE)", "link": "C-EX-01.pdf"},
+        "C-EX-02": {"crimp_tool": "TOOL-EX-02 (EXAMPLE)"},
+        "C-EX-03": {"description": "contact without a tool (EXAMPLE)"},
+    },
+}
+
+
+@pytest.fixture
+def bench(tmp_path: Path) -> Path:
+    """The bench lead (EXAMPLE) with a fuller sidecar and a reviewed config folder."""
+    shutil.copy(FIX / "bench.yml", tmp_path / "bench.yml")
+    (tmp_path / "bench.meta.yaml").write_text(yaml.safe_dump(SIDECAR), encoding="utf-8")
+    config = tmp_path / "config"
+    config.mkdir()
+    (config / "parts.json").write_text(json.dumps(PARTS), encoding="utf-8")
+    return tmp_path / "bench.yml"
+
+
+def view_of_bench(bench: Path, label_format: str | None = None) -> HarnessView:
+    config = bench.parent / "config"
+    if label_format is not None:
+        plan = {"placeholder": False, "label_format": label_format}
+        (config / "plan.json").write_text(json.dumps(plan), encoding="utf-8")
+    return load_harness(bench, None, config)
+
+
+def body(rows: list[Row], first: int = 3) -> list[Row]:
+    return rows[first:]
+
+
+def block(rows: list[Row], cid: str) -> list[Row]:
+    start = next(i for i, r in enumerate(rows) if r and str(r[0]).startswith(cid + " · "))
+    out = []
+    for r in rows[start + 1 :]:
+        if len(r) == 1 and " · " in str(r[0]):
+            break
+        out.append(r)
+    return out
+
+
+OPEN = {  # one cable with a loose shield end, from the WireViz example ex01 style
+    "connectors": {"X1": {"pincount": 2, "pinlabels": ["A", "GND"]}, "X2": {"pincount": 1}},
+    "cables": {"C1": {"wirecount": 1, "shield": True, "length": 1, "colors": ["RD"]}},
+    "connections": [[{"X1": [1]}, {"C1": [1]}, {"X2": [1]}], [{"X1": [2]}, {"C1": ["s"]}]],
+}
+
+
+# ---- config and sidecar: strict fields ----------------------------------------------------------
+
+
+def test_the_connector_label_is_a_strict_sidecar_field() -> None:
+    meta = Meta.from_dict({"connectors": {"J1": {"label": "J1 (EXAMPLE)"}}})
+    assert meta.connector("J1").label == "J1 (EXAMPLE)"
+    assert meta.to_dict() == {"connectors": {"J1": {"label": "J1 (EXAMPLE)"}}}
+    with pytest.raises(MetaError, match="connectors.J1.label: give a text"):
+        Meta.from_dict({"connectors": {"J1": {"label": ["a", "b"]}}})
+
+
+@pytest.mark.parametrize(
+    "data, message",
+    [
+        ({"label_format": "standard"}, "label_format: give one of sidecar, harness_device"),
+        ({"label_format": 1}, "label_format: give one of"),
+        ({"labels": "sidecar"}, "labels: unknown key"),
+    ],
+)
+def test_plan_json_is_strict(tmp_path: Path, data: dict[str, object], message: str) -> None:
+    (tmp_path / "plan.json").write_text(json.dumps(data), encoding="utf-8")
+    with pytest.raises(ConfigError, match=message):
+        load_config(tmp_path)
+
+
+@pytest.mark.parametrize("tool", [12, "", "  ", ["T"]])
+def test_the_crimp_tool_of_a_part_is_a_text(tmp_path: Path, tool: object) -> None:
+    parts = {"parts": {"C-EX-01": {"crimp_tool": tool}}}
+    (tmp_path / "parts.json").write_text(json.dumps(parts), encoding="utf-8")
+    with pytest.raises(ConfigError, match=r"parts.C-EX-01.crimp_tool: give a text"):
+        load_config(tmp_path)
+
+
+def test_the_label_format_is_opt_in(tmp_path: Path) -> None:
+    assert label_format(load_config(None)) == "sidecar"
+    path = tmp_path / "plan.json"
+    path.write_text('{"placeholder": true, "label_format": "harness_device_connector"}')
+    assert label_format(load_config(tmp_path)) == "sidecar"  # not reviewed: not used
+    path.write_text('{"placeholder": false, "label_format": "harness_device_connector"}')
+    assert label_format(load_config(tmp_path)) == "harness_device_connector"
+
+
+def test_the_parts_import_reads_a_crimp_tool_column(tmp_path: Path) -> None:
+    src = tmp_path / "parts.csv"
+    src.write_text("Part ID,Description,Crimp tool\nC-EX-01,Contact (EXAMPLE),TOOL-EX-01\n")
+    import_parts(src, tmp_path / "config")
+    parts = json.loads((tmp_path / "config" / "parts.json").read_text(encoding="utf-8"))
+    assert parts["parts"]["C-EX-01"]["crimp_tool"] == "TOOL-EX-01"
+    assert load_config(tmp_path / "config").file("parts").usable
+
+
+# ---- Start here (REQ-OUT-06, REQ-OUT-10) --------------------------------------------------------
+
+
+def test_start_here_lists_the_open_items(bench: Path) -> None:
+    view = view_of_bench(bench)
+    sheets = sheets_of(plan_bytes(view))
+    rows = body(sheets["Start here"])
+    assert rows[0] == ["Ends not decided", 0.0]
+    fill = sum(r.count(TO_FILL) for name, s in sheets.items() if name != "Start here" for r in s)
+    assert rows[1][:2] == ["Values to fill in", float(fill)]
+    assert str(rows[1][2]).startswith("Production ")
+    report = run_drc(view)
+    counts = [r[1] for r in rows[2:]]
+    assert counts == [
+        len(report.errors),
+        len(report.warnings),
+        len(report.waived),
+        len(report.ignored_waivers),
+        len(report.not_checked),
+    ]
+    assert [r[0] for r in rows[2:]] == [
+        "Open errors", "Open warnings", "Waived warnings", "Waivers without effect",
+        "Not checked",
+    ]  # fmt: skip
+    assert not any("release" in str(c).lower() for r in rows for c in r)
+
+
+def test_an_open_end_is_an_end_not_decided_and_named_in_every_sheet() -> None:
+    view = view_of(OPEN)
+    sheets = sheets_of(plan_bytes(view))
+    assert body(sheets["Start here"])[0] == ["Ends not decided", 1.0, "C1:s end B"]
+    bom = sheets["BOM"]
+    i = bom.index(["Open ends (a wire end on no connector); not in the WireViz BOM"])
+    assert bom[i + 1][1:3] == ["Open end", 1.0] and bom[i + 1][4] == "C1:s end B"
+    labels = body(sheets["Labels"])
+    assert ["C1:s", "wire", "B", "open end", TO_FILL] in labels
+    cut = body(sheets["Cut list"], 4)
+    assert next(r for r in cut if r[0] == "C1:s")[7] == "open end"  # Length to (B)
+
+
+# ---- Production and Cut list (REQ-OUT-13, REQ-OUT-14, REQ-WIRE-06) ------------------------------
+
+
+def test_production_has_strip_lengths_done_and_the_splices_last(bench: Path) -> None:
+    rows = sheets_of(plan_bytes(view_of_bench(bench)))["Production"]
+    head = rows[3]
+    assert head[-3:] == ["Shield end (far end)", "Strip (here) [mm]", "Done"]
+    assert head[7] == "Length (end to end)" and rows[1] == [LENGTH_NOTE]
+    j1, j2 = block(rows, "J1"), block(rows, "J2")
+    assert j1[0][2] == "W1:1" and j1[0][14] == 4.0  # strip A at the from end
+    assert next(r for r in j2 if r[2] == "W1:1")[14] == 5.5  # strip B at the to end
+    assert next(r for r in j1 if r[2] == "W2:1")[14] == TO_FILL
+    assert all(len(r) <= 15 for r in j1)  # Done stays empty, to tick by hand
+    bands = [str(r[0]) for r in rows[4:] if len(r) == 1]
+    assert [b.split(" · ")[1] for b in bands] == ["connector", "connector", "splice"]
+
+
+def test_the_cut_list_has_one_row_per_wire(bench: Path) -> None:
+    view = view_of_bench(bench)
+    rows = sheets_of(plan_bytes(view))["Cut list"]
+    assert rows[1] == [LENGTH_NOTE]
+    assert rows[3] == [
+        "Wire", "Cable", "Colour", "Gauge", "Length (end to end)", "Unit", "Length to (A)",
+        "Length to (B)", "Strip A [mm]", "Strip B [mm]", "From (A)", "To (B)", "Label",
+    ]  # fmt: skip
+    data = body(rows, 4)
+    assert sorted(r[0] for r in data) == sorted(w.id for w in view.wires())
+    w1 = next(r for r in data if r[0] == "W1:1")
+    assert w1 == [
+        "W1:1", "W1", "RD", "0.5 mm²", 1.2, "m", "rear", "face", 4.0, 5.5, "J1.1", "J2.1", "W1-1",
+    ]  # fmt: skip
+    c1 = next(r for r in data if r[0] == "C1:1")
+    assert c1[8:10] == [TO_FILL, TO_FILL]
+
+
+# ---- BOM and Pinout (REQ-OUT-07, REQ-PIN-03) ----------------------------------------------------
+
+
+def test_contact_parts_are_bom_lines_beside_the_wireviz_bom(bench: Path) -> None:
+    view = view_of_bench(bench)
+    bom = sheets_of(plan_bytes(view))["BOM"]
+    entries = view.harness.bom()
+    assert [r[0] for r in bom[3 : 3 + len(entries)]] == [float(e["id"]) for e in entries]
+    i = 3 + len(entries)
+    assert bom[i] == ["Contact parts of the sidecar (contact_part); not in the WireViz BOM"]
+    assert bom[i + 1 : i + 4] == [
+        ["", "Contact part C-EX-01", 3.0, "", "J1.1, J1.2, J2.1"],
+        ["", "Contact part C-EX-02", 1.0, "", "J1.3"],
+        ["", "Contact part C-EX-03", 1.0, "", "J1.4"],
+    ]
+    assert len(bom) == i + 4  # no open end in the bench lead
+
+
+def test_the_pinout_shows_the_crimp_tool_of_the_contact_part(bench: Path) -> None:
+    rows = sheets_of(plan_bytes(view_of_bench(bench)))["Pinout"]
+    assert rows[2][7:9] == ["Contact part", "Crimp tool"]
+    j1 = block(rows, "J1")
+    assert [r[7:9] for r in j1] == [
+        ["C-EX-01", "TOOL-EX-01 (EXAMPLE)"],
+        ["C-EX-01", "TOOL-EX-01 (EXAMPLE)"],
+        ["C-EX-02", ""],  # soldered: no crimp tool
+        ["C-EX-03", TO_FILL],  # the part has no tool
+    ]
+    j2 = block(rows, "J2")
+    assert j2[1][7:9] == [TO_FILL, TO_FILL]  # no contact part
+
+
+def test_a_placeholder_parts_file_gives_no_crimp_tool(bench: Path) -> None:
+    parts = bench.parent / "config" / "parts.json"
+    parts.write_text(json.dumps({**PARTS, "placeholder": True}), encoding="utf-8")
+    rows = sheets_of(plan_bytes(view_of_bench(bench)))["Pinout"]
+    assert block(rows, "J1")[0][7:9] == ["C-EX-01", TO_FILL]
+
+
+# ---- Labels (REQ-LABEL-01, REQ-LABEL-02) --------------------------------------------------------
+
+
+def test_the_labels_sheet_in_the_sidecar_format(bench: Path) -> None:
+    sheets = sheets_of(plan_bytes(view_of_bench(bench)))
+    rows = sheets["Labels"]
+    assert rows[2] == ["Item", "Kind", "End", "At", "Label"]
+    data = body(rows)
+    assert data[:2] == [
+        ["J1", "connector", "", "", "J1 TO OBC (EXAMPLE)"],
+        ["J2", "connector", "", "", TO_FILL],
+    ]
+    assert ["W1:1", "wire", "A", "J1.1", "W1-1"] in data
+    assert ["W1:1", "wire", "B", "J2.1", "W1-1"] in data
+    assert not any(r[0] == "S1" for r in data)  # a splice has no label
+    j1 = next(str(r[0]) for r in sheets["Production"] if str(r[0]).startswith("J1 · "))
+    j2 = next(str(r[0]) for r in sheets["Production"] if str(r[0]).startswith("J2 · "))
+    assert j1.endswith(" · label: J1 TO OBC (EXAMPLE)") and "label:" not in j2
+
+
+def test_the_harness_device_connector_format(bench: Path) -> None:
+    sheets = sheets_of(plan_bytes(view_of_bench(bench, "harness_device_connector")))
+    data = body(sheets["Labels"])
+    assert data[:2] == [
+        ["J1", "connector", "", "", "bench:OBC (EXAMPLE):J5"],
+        ["J2", "connector", "", "", f"bench:PCDU (EXAMPLE):{TO_FILL}"],
+    ]
+    assert ["W1:1", "wire", "A", "J1.1", "W1-1"] in data  # a wire label stays as it is
+    heads = [str(r[0]) for r in sheets["Pinout"] if " · label: " in str(r[0])]
+    assert [h.split(" · label: ")[1].split(" · ")[0] for h in heads] == [
+        "bench:OBC (EXAMPLE):J5",
+        f"bench:PCDU (EXAMPLE):{TO_FILL}",
+    ]
+
+
+def test_a_connector_that_plugs_into_nothing_gets_harness_and_id(bench: Path) -> None:
+    sidecar = {**SIDECAR, "connectors": {"J1": SIDECAR["connectors"]["J1"]}}
+    bench.with_name("bench.meta.yaml").write_text(yaml.safe_dump(sidecar), encoding="utf-8")
+    data = body(sheets_of(plan_bytes(view_of_bench(bench, "harness_device_connector")))["Labels"])
+    assert data[1] == ["J2", "connector", "", "", "bench:J2"]
+
+
+# ---- Review (REQ-OUT-16) ------------------------------------------------------------------------
+
+
+def test_the_review_sheet(bench: Path) -> None:
+    view = view_of_bench(bench)
+    sheets = sheets_of(plan_bytes(view))
+    rows = sheets["Review"]
+    assert rows[2] == ["Kind", "Item", "Rule", "Requirement", "Text"]
+    data = body(rows)
+    report = run_drc(view)
+    kinds = [r[0] for r in data]
+    assert kinds.count("not checked") == len(report.not_checked)
+    assert kinds.count("waived") == len(report.waived)
+    assert kinds.count("error") + kinds.count("warning") == len(report.findings)
+    fill = [r for r in data if r[0] == "value to fill in"]
+    assert len(fill) == sum(r.count(TO_FILL) for s in sheets.values() for r in s)
+    production = sheets["Production"]
+    r, c = next(
+        (r, c)
+        for r in range(4, len(production))
+        for c, v in enumerate(production[r])
+        if v == TO_FILL
+    )
+    assert fill[0][1] == f"Production {'ABCDEFGHIJKLMNOP'[c]}{r + 1}"
+    assert fill[0][4] == production[3][c]  # the heading of its column
+    sources = [r for r in data if r[0] == "source"]
+    assert ["source", "J1", "", "", "ICD: ICD-0001 version 1, link: ICD-0001.pdf"] in [
+        [*r[:2], "", "", r[4]] for r in sources
+    ]
+    texts = {r[1]: r[4] for r in sources}
+    assert texts["C-EX-01"] == "part link: C-EX-01.pdf"
+    assert texts["C-EX-02"] == f"part link: {TO_FILL}"
+    assert texts["WIRE-EX-01"] == "part: not in a reviewed config/parts.json"
+    assert not any("release" in str(c).lower() for r in data for c in r)
+
+
+def test_a_waived_finding_shows_its_reason() -> None:
+    view = load_harness(FIX.parent.parent / "examples" / "hds" / "waived_lead.yml")
+    data = body(sheets_of(plan_bytes(view))["Review"])
+    waived = [r for r in data if r[0] == "waived"]
+    assert waived and all("Waived because: " in str(r[4]) for r in waived)
+
+
+# ---- page breaks (REQ-OUT-15) -------------------------------------------------------------------
+
+
+def big(n: int = 8, pins: int = 30) -> dict[str, object]:
+    """n connectors of `pins` pins each, wired one to the next (EXAMPLE)."""
+    ids = [f"J{i}" for i in range(1, n + 1)]
+    data: dict[str, object] = {
+        "connectors": {c: {"pincount": pins} for c in ids},
+        "cables": {f"W{i}": {"wirecount": pins, "length": 1} for i in range(1, n)},
+        "connections": [
+            [{ids[i - 1]: list(range(1, pins + 1))}, {f"W{i}": list(range(1, pins + 1))},
+             {ids[i]: list(range(1, pins + 1))}]
+            for i in range(1, n)
+        ],
+    }  # fmt: skip
+    return data
+
+
+def test_a_block_that_does_not_fit_starts_a_page(tmp_path: Path) -> None:
+    view = view_of(big())
+    out = write_plan(view, tmp_path / "big.ods")
+    rows = sheets_of(out.read_bytes())["Production"]
+    content = zipfile.ZipFile(out).read("content.xml").decode("utf-8")
+    assert 'fo:break-before="page"' in content
+    production = content[content.index('table:name="Production"') :]
+    production = production[: production.index("</table:table>")]
+    row_xml = production.split("<table:table-row")[1:]
+    breaks = [i for i, r in enumerate(row_xml) if r.startswith(" table:style-name=")]
+    assert breaks and all(len(rows[i]) == 1 and " · connector · " in rows[i][0] for i in breaks)
+    assert verify_plan(out, view) == []
+    small = write_plan(load_harness(FIX / "bench.yml"), tmp_path / "small.ods")
+    assert 'fo:break-before="page"' not in small.read_bytes().decode("utf-8", "replace")
+
+
+def test_a_moved_or_removed_page_break_is_found(tmp_path: Path) -> None:
+    view = view_of(big())
+    out = write_plan(view, tmp_path / "big.ods")
+    rewrite(
+        out, "content.xml", sub(r'<table:table-row table:style-name="ro1">', "<table:table-row>")
+    )
+    assert any("starts a page before the rows" in p for p in verify_plan(out, view))
+    out = write_plan(view, tmp_path / "big2.ods")
+    rewrite(
+        out,
+        "content.xml",
+        sub(r"(table:name=\"Cut list\".*?)<table:table-row>(<table:table-cell)",
+            r'\1<table:table-row table:style-name="ro1">\2'),
+    )  # fmt: skip
+    assert any(p.startswith("Cut list: starts a page") for p in verify_plan(out, view))
+
+
+# ---- the verifier finds a changed plan ----------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "change, message",
+    [
+        (sub(r">TOOL-EX-01 \(EXAMPLE\)<", ">TOOL-EX-99<"), "Pinout I"),
+        (sub(r">J1 TO OBC \(EXAMPLE\)<", ">J1 TO PCDU<"), "Labels E4"),
+        (sub(r">Contact part C-EX-02<", ">Contact part C-EX-09<"), "BOM B"),
+        (sub(r'office:value="5.5"><text:p>5.5<', 'office:value="7"><text:p>7<'), "Production O"),
+        (
+            sub(
+                r'(table:name="Cut list".*?)office:value="5.5"><text:p>5.5<',
+                r'\1office:value="7"><text:p>7<',
+            ),
+            "Cut list J",
+        ),
+        (sub(r">Ends not decided<", ">Ends decided<"), "Start here A4"),
+        (sub(r">value to fill in<", ">value given<"), "Review A"),
+        (sub(r">part link: C-EX-01.pdf<", ">part link: other.pdf<"), "Review E"),
+        (sub(r">Strip \(here\) \[mm\]<", ">Strip [mm]<"), "Production O4"),
+        (sub(r">Done<", ">OK<"), "Production P4"),
+        (sub(r">Length: the cable length", ">The cable length"), "Production A2"),
+    ],
+)
+def test_a_changed_cell_of_a_new_sheet_or_column_is_found(
+    bench: Path, tmp_path: Path, change: object, message: str
+) -> None:
+    view = view_of_bench(bench)
+    out = write_plan(view, tmp_path / "bench.ods")
+    assert verify_plan(out, view) == []
+    rewrite(out, "content.xml", change)  # type: ignore[arg-type]
+    assert any(p.startswith(message) for p in verify_plan(out, view)), verify_plan(out, view)
+
+
+def test_a_changed_count_on_start_here_is_found(bench: Path, tmp_path: Path) -> None:
+    view = view_of_bench(bench)
+    out = write_plan(view, tmp_path / "bench.ods")
+    rewrite(
+        out,
+        "content.xml",
+        sub(r'(>Values to fill in</text:p></table:table-cell><table:table-cell[^>]*'
+            r'office:value=")\d+', r"\g<1>1"),
+    )  # fmt: skip
+    assert any(p.startswith("Start here B5: expected") for p in verify_plan(out, view))
+
+
+def test_a_plan_of_another_label_format_is_found(bench: Path, tmp_path: Path) -> None:
+    out = write_plan(view_of_bench(bench), tmp_path / "bench.ods")
+    problems = verify_plan(out, view_of_bench(bench, "harness_device_connector"))
+    assert any("expected 'bench:OBC (EXAMPLE):J5'" in p for p in problems), problems
+    assert any("label: bench:OBC (EXAMPLE):J5" in p for p in problems)
+
+
+def test_a_new_finding_of_the_rules_is_found_on_review(bench: Path, tmp_path: Path) -> None:
+    view = view_of_bench(bench)
+    out = write_plan(view, tmp_path / "bench.ods")
+    (bench.parent / "config" / "segregation.json").write_text(
+        '{"placeholder": false, "power_return_gap_pins": 1}', encoding="utf-8"
+    )
+    problems = verify_plan(out, view_of_bench(bench))
+    assert any(p.startswith(("Review ", "Start here ")) for p in problems), problems
+
+
+@pytest.mark.parametrize("yml", ["power_lead", "signal_pair", "splice_ground", "waived_lead"])
+def test_the_example_plans_verify_with_their_config(yml: str, tmp_path: Path) -> None:
+    folder = FIX.parent.parent / "examples" / "hds"
+    view = load_harness(folder / f"{yml}.yml", None, folder / "config")
+    assert label_format(view.config) == "harness_device_connector"
+    out = write_plan(view, tmp_path / f"{yml}.ods")
+    assert verify_plan(out, view) == []
+    labels = body(sheets_of(out.read_bytes())["Labels"])
+    assert all(str(r[4]).startswith(f"{yml}:") for r in labels if r[1] == "connector")
