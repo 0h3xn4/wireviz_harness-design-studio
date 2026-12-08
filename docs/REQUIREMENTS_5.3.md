@@ -6,9 +6,9 @@ This page maps the 187 requirements of Harness Design Studio 5.3.0 onto the new 
 
 | Status | Count | Meaning |
 | --- | --- | --- |
-| `met` | 26 | The new tool satisfies it. Tests or files show it. |
-| `met-wireviz-way` | 23 | The intent is satisfied: the WireViz YAML is the model, the sidecar holds the extra data. |
-| `gap-fits` | 83 | Not satisfied yet. It can be built within the 8 rules. |
+| `met` | 37 | The new tool satisfies it. Tests or files show it. |
+| `met-wireviz-way` | 25 | The intent is satisfied: the WireViz YAML is the model, the sidecar holds the extra data. |
+| `gap-fits` | 70 | Not satisfied yet. It can be built within the 8 rules. |
 | `not-on-core` | 42 | It cannot be met without breaking a rule. |
 | `not-applicable` | 13 | It refers to old-program internals with no counterpart. |
 | Total | 187 | |
@@ -24,6 +24,8 @@ Requirements: INTEGRITY-01 (S), ATOMIC-01 (S), LOCK-01 (S), LOC-01 (S), SOAK-01 
 Check that each sidecar key names an object of the .yml. Save through a temporary file and keep one backup. Detect a second open and a change on disk. Give the line and column of each file error. Add soak and fuzz tests. Add an autosave copy that the Workbench offers when you open the file.
 
 ### WP-B Output provenance (size M)
+
+**Done in 6.2.0** (all four requirements are met).
 
 Requirements: OUT-01 (S), PROV-01 (S), OUT-02 (S), OUT-04 (M).
 
@@ -73,6 +75,8 @@ Keep connectors (pure WireViz YAML entries and sidecar pin data) in a library fo
 
 ### WP-J Harness diff (size M)
 
+**Done in 6.2.0** (`harness-design-studio diff`).
+
 Requirements: CC-03 (M).
 
 Add `diff OLD.yml NEW.yml`. It compares two parsed harnesses and their sidecars. Use Git revisions as baselines.
@@ -85,11 +89,15 @@ Run the audit on the installed package. Add a strace lane, canaries, a Markdown 
 
 ### WP-L Packaging and release (size M)
 
+**PKG-01 done in 6.2.0**: each package holds Python, Qt and Graphviz, and the .tar.gz has install.sh and uninstall.sh.
+
 Requirements: PKG-01 (M), BUILD-01 (S), M7-04 (S), SEC-01 (S), START-01 (S), SCF-01 (S).
 
 Bundle the dependency wheels in the portable archives. Pin all versions and compare two builds. Add install and uninstall scripts to the .tar.gz. Run the vulnerability scan in the release and fail when it cannot run. Check the Qt system libraries before start. Add a configuration file to each release.
 
 ### WP-M Traceability and examples (size M)
+
+**Done in 6.2.0** (EX-01 and REACH-01 the WireViz way: an example folder and a checked feature table).
 
 Requirements: ARCH-01 (S), TRACE-01 (S), TRACE-02 (S), MET-01 (S), STD-06 (S), EX-01 (S), EX-02 (S), REACH-01 (S).
 
