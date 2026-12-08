@@ -29,7 +29,8 @@ every page:
   part in `config/parts.json`, function). When a connector of the harness has rows (sidecar
   `connectors.<c>.rows`), the last column *Pin row* gives the row of each pin on the face of its
   connector (counted from 1); it is empty for a pin in no row and for a connector without rows.
-  Without rows the column is not there. The page breaks are those of *Production*.
+  Without rows the column is not there. A page starts before a block that does not fit, as on
+  *Production*.
 - *Labels*: the label of each connector that is not a splice, and the label at each end of each
   wire (an open end is named so). The connector label follows the label format of
   `config/plan.json` (`hds.config.label_format`): the sidecar `label`, or
