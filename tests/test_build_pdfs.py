@@ -102,11 +102,13 @@ def test_generated_documents() -> None:
     for d in docs:
         assert f"| `{d.number}` | {d.title} |" in index
     install = bp._install_markdown(docs, version)
-    assert f"hds-{version}-py3-none-any.whl" in install
-    assert f"wireviz-hds_{version}_all.deb" in install
+    assert f"harness_design_studio-{version}-py3-none-any.whl" in install
+    assert f"harness-design-studio_{version}_amd64.deb" in install
+    assert f"harness-design-studio-{version}-linux-x86_64.tar.gz" in install
+    assert f"harness-design-studio-{version}-windows-x86_64-setup.exe" in install
     assert "sudo apt install graphviz" in install  # the INSTALL.txt of the Linux archive
     assert "winget install Graphviz.Graphviz" in install  # and of Windows
-    assert "hds --version" in install
+    assert "harness-design-studio --version" in install
     assert "python3 -m venv .venv" in install  # the section Install of the README
 
 

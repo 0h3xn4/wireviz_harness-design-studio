@@ -126,8 +126,8 @@ def catalogue(version: str) -> tuple[Document, ...]:
         Document(
             "HDS-CLI",
             "Command Line Reference",
-            "Every command and option of hds, the exit codes and the files that each command "
-            "writes.",
+            "Every command and option of harness-design-studio, the exit codes and the files "
+            "that each command writes.",
             "Users who script the tool, CI engineers",
             ("docs/CLI.md",),
         ),
@@ -165,8 +165,8 @@ def catalogue(version: str) -> tuple[Document, ...]:
         Document(
             "HDS-DEV",
             "Developer Guide",
-            "How to propose a change, the rules of the repository, the tests, and how hds uses "
-            "the WireViz code in this repository.",
+            "How to propose a change, the rules of the repository, the tests, and how the tool "
+            "uses the WireViz code in this repository.",
             "Tool developers",
             ("CONTRIBUTING.md", "docs/WIREVIZ_IN_THIS_REPOSITORY.md"),
         ),
@@ -177,6 +177,14 @@ def catalogue(version: str) -> tuple[Document, ...]:
             "tool does about security.",
             "Everyone, IT departments, security officers",
             (".github/SUPPORT.md", ".github/SECURITY.md"),
+        ),
+        Document(
+            "HDS-REQ",
+            "Requirements Traceability to 5.3.0",
+            "How each of the 187 requirements of Harness Design Studio 5.3.0 maps onto this tool: "
+            "met, still to build, or not possible on the WireViz core.",
+            "Systems engineers, reviewers, quality assurance",
+            ("docs/REQUIREMENTS_5.3.md",),
         ),
         Document(
             "HDS-RN",
@@ -221,9 +229,10 @@ def _index_markdown(docs: Sequence[Document], version: str) -> str:
         "",
         "## How to use this set",
         "",
-        f"{PRODUCT} (`hds`) is a thin, offline layer over WireViz. Each document of this set has "
-        "a number of the form `HDS-XXX`. The issue of each document is the version of the tool "
-        f"that it describes, here {version}. Use the documents of one issue together.",
+        f"{PRODUCT} (`harness-design-studio`, short `hds`) is a thin, offline layer over "
+        "WireViz. Each document of this set has a number of the form `HDS-XXX`. The issue of "
+        f"each document is the version of the tool that it describes, here {version}. Use the "
+        "documents of one issue together.",
         "",
         "1. Read the *Installation Guide* (HDS-INS) to install the tool.",
         "2. Read the *User Manual* (HDS-UM) to make your first harness.",
@@ -298,8 +307,8 @@ def _install_markdown(docs: Sequence[Document], version: str) -> str:
 
     reqs = _requirements()
     dist, deb = bi.DIST_NAME, bi.DEB_PACKAGE
-    wheel = f"{dist}-{version}-py3-none-any.whl"
-    deb_file = f"{deb}_{version}_all.deb"
+    wheel = f"{bi.WHEEL_STEM}-{version}-py3-none-any.whl"
+    deb_file = f"{deb}_{version}_{bi.DEB_ARCH}.deb"
     unpack = "Unpack the archive. Then read `INSTALL.txt` in the folder (the text is below)."
     packages = _table(
         ("Computer", "Package", "How to install"),
@@ -314,14 +323,15 @@ def _install_markdown(docs: Sequence[Document], version: str) -> str:
                 "Ubuntu",
                 f"`{deb_file}`",
                 f"Type `sudo apt install ./{deb_file}`. The package depends on Graphviz and on "
-                "the Ubuntu packages of the Python libraries. The Workbench (`hds-gui`) also "
-                "needs the Python package PySide6-Essentials.",
+                "the Ubuntu packages of the Python libraries. The Workbench "
+                "(`harness-design-studio-gui`) also needs the Python package "
+                "PySide6-Essentials.",
             ),
-            ("Ubuntu", f"`{dist}-{version}-linux.tar.gz`", unpack),
-            ("Windows", f"`{dist}-{version}-windows-x64.zip`", unpack),
+            ("Ubuntu", f"`{bi.release_file(version, 'linux-x86_64')}.tar.gz`", unpack),
+            ("Windows", f"`{bi.release_file(version, 'windows-x86_64')}.zip`", unpack),
             (
                 "Windows",
-                f"`{dist}-{version}-windows-x64-setup.exe`",
+                f"`{bi.release_file(version, 'windows-x86_64-setup')}.exe`",
                 "Start the file and follow the steps. It shows the text of `INSTALL.txt` "
                 "before it installs.",
             ),
@@ -380,8 +390,8 @@ dot -V
 {dist} --version
 ```
 
-The first command shows the version of Graphviz. The second command shows the `hds` version
-and the WireViz version, for example `hds {version} (WireViz {wireviz})`.
+The first command shows the version of Graphviz. The second command shows the version of the
+tool and of WireViz, for example `{dist} {version} (WireViz {wireviz})`.
 
 ## Remove the tool
 
