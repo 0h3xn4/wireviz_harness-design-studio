@@ -11,7 +11,8 @@ an audit hook (`sys.addaudithook`, PEP 578). The hook records and BLOCKS (raises
   poplib, imaplib, nntplib, telnetlib;
 - webbrowser.open, os.startfile, Qt's QDesktopServices.openUrl (replaced by a recorder);
 - programs: subprocess.Popen, os.system, os.exec*, os.spawn*, os.posix_spawn, except the programs
-  in tools/offline_audit_allow.json (only Graphviz `dot`);
+  in tools/offline_audit_allow.json (only Graphviz `dot`) and the exact command lines in it (only
+  the Windows version probe `cmd /c "ver"` of the standard library `platform` module);
 - the import of Qt's network modules (QtNetwork, QtWebEngine*, QtWebSockets).
 
 The steps (the fixture tests/fixtures/bench.yml is copied to a temporary folder first):
@@ -71,8 +72,9 @@ QT_NETWORK_IMPORTS = (
 # ---- the child side: the audit hook --------------------------------------------------------------
 # This function runs in the audited process. It uses only `sys`, `os` and `json`, which are imported
 # before the hook is installed.
-def install_hook(log_path: str, programs: list[str]) -> None:
+def install_hook(log_path: str, programs: list[str], commands: list[str] | None = None) -> None:
     allowed = {p.lower() for p in programs}
+    allowed_lines = {c.lower() for c in commands or []}
     state = {"busy": False}
     network_events = {
         "socket.connect", "socket.bind", "socket.sendto", "socket.sendmsg", "socket.getaddrinfo",
@@ -86,7 +88,7 @@ def install_hook(log_path: str, programs: list[str]) -> None:
     def program_name(prog: Any) -> str:
         if isinstance(prog, (bytes, bytearray)):
             prog = os.fsdecode(bytes(prog))
-        name = os.path.basename(str(prog)).lower()
+        name = str(prog).replace("\\", "/").rsplit("/", 1)[-1].lower()  # also a Windows path
         return name[:-4] if name.endswith(".exe") else name
 
     def first(args: Any) -> Any:
@@ -96,6 +98,17 @@ def install_hook(log_path: str, programs: list[str]) -> None:
             return list(args)[0]
         except (TypeError, IndexError):
             return ""
+
+    def command_line(prog: Any, argv: Any) -> str:
+        """`C:\\Windows\\system32\\cmd.exe /c "ver"` -> `cmd /c "ver"`: the program name and its
+        arguments, as an allowed command line is written."""
+        if isinstance(argv, (bytes, bytearray)):
+            argv = os.fsdecode(bytes(argv))
+        if isinstance(argv, str):
+            rest = argv.split(None, 1)[1] if len(argv.split(None, 1)) > 1 else ""
+        else:
+            rest = " ".join(str(a) for a in list(argv)[1:])
+        return f"{program_name(prog)} {rest}".strip().lower()
 
     def write(kind: str, event: str, detail: str, blocked: bool) -> None:
         line = {"kind": kind, "event": event, "detail": detail[:500], "blocked": blocked}
@@ -114,7 +127,7 @@ def install_hook(log_path: str, programs: list[str]) -> None:
         if event == "subprocess.Popen":
             executable, argv = args[0], args[1]
             prog = executable or first(argv)
-            if program_name(prog) in allowed:
+            if program_name(prog) in allowed or command_line(prog, argv) in allowed_lines:
                 return "allowed", f"{prog} {argv!r}"
             return "program", f"{prog} {argv!r}"
         if event in ("os.system", "os.exec", "os.spawn", "os.posix_spawn"):
@@ -187,7 +200,7 @@ def _child(config_path: str) -> int:
     for p in reversed(cfg.get("sys_path", [])):
         sys.path.insert(0, p)
     _patch_webbrowser()
-    install_hook(cfg["log"], cfg["programs"])
+    install_hook(cfg["log"], cfg["programs"], cfg.get("commands", []))
     kind = cfg["kind"]
     if kind == "script":
         import runpy
@@ -272,15 +285,30 @@ class Step:
     seconds: float = 3.0
 
 
-def load_allow(path: Path = ALLOW_FILE) -> list[str]:
-    """The programs a step may start (only `kind: program` entries, each with a reason)."""
+def _allow_entries(path: Path) -> list[dict[str, Any]]:
     data = json.loads(path.read_text(encoding="utf-8"))
-    programs = []
-    for entry in data.get("allow", []):
-        if entry.get("kind") != "program" or not entry.get("reason"):
-            raise ValueError(f"{path}: every entry needs kind 'program' and a reason: {entry}")
-        programs.append(str(entry["name"]))
-    return programs
+    entries = list(data.get("allow", []))
+    for entry in entries:
+        kind = entry.get("kind")
+        key = {"program": "name", "command": "line"}.get(str(kind))
+        if key is None or not entry.get(key) or not entry.get("reason"):
+            raise ValueError(
+                f"{path}: every entry needs kind 'program' (with a name) or 'command' (with a "
+                f"line), and a reason: {entry}"
+            )
+    return entries
+
+
+def load_allow(path: Path = ALLOW_FILE) -> list[str]:
+    """The programs a step may start (the `kind: program` entries, each with a reason)."""
+    return [str(e["name"]) for e in _allow_entries(path) if e["kind"] == "program"]
+
+
+def load_allow_commands(path: Path = ALLOW_FILE) -> list[str]:
+    """The exact command lines a step may start (the `kind: command` entries, each with a reason),
+    written as `<program> <arguments>`, for example `cmd /c "ver"`. Only that line is allowed, not
+    the program with other arguments."""
+    return [str(e["line"]) for e in _allow_entries(path) if e["kind"] == "command"]
 
 
 def _netns_prefix() -> list[str]:
@@ -295,7 +323,13 @@ def _netns_prefix() -> list[str]:
     return ["unshare", "-rn"]
 
 
-def run_step(step: Step, work: Path, programs: list[str], prefix: list[str]) -> StepResult:
+def run_step(
+    step: Step,
+    work: Path,
+    programs: list[str],
+    prefix: list[str],
+    commands: list[str] | None = None,
+) -> StepResult:
     log = work / f"{step.name}.events.jsonl"
     cfg = {
         "kind": step.kind,
@@ -304,6 +338,7 @@ def run_step(step: Step, work: Path, programs: list[str], prefix: list[str]) -> 
         "seconds": step.seconds,
         "log": str(log),
         "programs": programs,
+        "commands": commands or [],
         "sys_path": [str(ROOT / "src")] if (ROOT / "src" / "hds").is_dir() else [],
     }
     cfg_path = work / f"{step.name}.json"
@@ -411,12 +446,13 @@ def audit(
     work: Path,
     *,
     programs: list[str],
+    commands: list[str] | None = None,
     netns: bool = False,
     scan: bool = True,
     require_gui: bool = False,
 ) -> dict[str, Any]:
     prefix = _netns_prefix() if netns else []
-    results = [run_step(s, work, programs, prefix) for s in steps]
+    results = [run_step(s, work, programs, prefix, commands) for s in steps]
     static = static_scan() if scan else []
     network = [r for r in results if r.status == "network"]
     failed = [r for r in results if r.status == "failed"]
@@ -435,6 +471,7 @@ def audit(
         "python": sys.version.split()[0],
         "isolation": "audit hook" + (" + network namespace (unshare -rn)" if prefix else ""),
         "allowed_programs": programs,
+        "allowed_commands": commands or [],
         "verdict": verdict,
         "exit_code": code,
         "steps": [r.to_dict() for r in results],
@@ -458,6 +495,7 @@ def report_text(rep: dict[str, Any]) -> str:
     else:
         lines.append("  static scan: no network module, no URL call")
     lines.append(f"  allowed programs: {', '.join(rep['allowed_programs']) or 'none'}")
+    lines.append(f"  allowed command lines: {'; '.join(rep.get('allowed_commands', [])) or 'none'}")
     return "\n".join(lines)
 
 
@@ -480,6 +518,7 @@ def parse_args(argv: list[str] | None, *, windows: bool = False) -> argparse.Nam
 def main(argv: list[str] | None = None, *, windows: bool = False) -> int:
     args = parse_args(argv, windows=windows)
     programs = load_allow(args.allow)
+    commands = load_allow_commands(args.allow)
     work = Path(tempfile.mkdtemp(prefix="hds-offline-audit-"))
     try:
         if args.script:
@@ -493,6 +532,7 @@ def main(argv: list[str] | None = None, *, windows: bool = False) -> int:
             steps,
             work,
             programs=programs,
+            commands=commands,
             netns=bool(getattr(args, "netns", False)),
             scan=not (args.no_static or args.script),
             require_gui=args.require_gui,
