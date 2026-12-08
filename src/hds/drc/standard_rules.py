@@ -323,7 +323,7 @@ def _shield_parts(ctx: Ctx, out: Out) -> None:
 def _emc_class_split(ctx: Ctx, out: Out) -> None:
     out.skip(
         "One bundle per EMC class was not checked: it compares all harnesses between two units, "
-        "and hds checks one harness at a time with no EMC class per wire"
+        "and hds checks one harness at a time"
     )
 
 

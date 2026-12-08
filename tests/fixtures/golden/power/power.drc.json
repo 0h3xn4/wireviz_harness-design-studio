@@ -54,7 +54,7 @@
     {
       "rule_id": "emc-mixed",
       "requirement": "ECSS-E-ST-20-07_0080034",
-      "reason": "EMC classes were not checked: a WireViz harness and its sidecar record no EMC class per wire or signal"
+      "reason": "No wire has an EMC class (sidecar wires.<cable>.<wire>.emc_class)"
     },
     {
       "rule_id": "connector-lookalike",
@@ -104,7 +104,7 @@
     {
       "rule_id": "emc-class-split",
       "requirement": "ECSS-E-ST-20-07_0080035",
-      "reason": "One bundle per EMC class was not checked: it compares all harnesses between two units, and hds checks one harness at a time with no EMC class per wire"
+      "reason": "One bundle per EMC class was not checked: it compares all harnesses between two units, and hds checks one harness at a time"
     },
     {
       "rule_id": "power-return-adjacent",

@@ -12,6 +12,9 @@ pin in no row. The wire list does not set rows: on import, a cell of these colum
 row that the sidecar gives (an empty cell is not checked), else the row has a problem. So an
 import never loses rows and never makes rows up.
 
+When a wire has an EMC class in the sidecar (`wires.<cable>.<wire>.emc_class`), the export adds
+the column `EMC_COLUMN`. An import sets the class from it, as it sets Part and Note.
+
 Applying a list is all or nothing: the rows go into a copy of the document, and the document
 changes only when no row has a problem and WireViz accepts the result. A row that matches a wire
 of the document (same ends, and the same cable when one is given) updates that wire; any other
@@ -34,6 +37,7 @@ from hds.yaml_writer import DocError, HarnessDoc, check_colour, check_gauge
 
 COLUMNS = ("From", "To", "Cable", "Signal", "Colour", "Gauge", "Length", "Part", "Note")
 ROW_COLUMNS = ("From pin row", "To pin row")  # read only: the rows are in the sidecar
+EMC_COLUMN = "EMC class"  # the sidecar emc_class of the wire: exported only when a wire has one
 
 # column -> WireRow attribute
 _ATTR = {
@@ -46,6 +50,7 @@ _ATTR = {
     "Length": "length",
     "Part": "part",
     "Note": "note",
+    "EMC class": "emc_class",
     "From pin row": "from_row",
     "To pin row": "to_row",
 }
@@ -60,6 +65,7 @@ _ALIASES = {
     "Length": ("length", "length m", "length (m)"),
     "Part": ("part", "part id", "part no", "part number", "pn"),
     "Note": ("note", "notes", "comment", "remark"),
+    "EMC class": ("emc class", "emc"),
     "From pin row": ("from pin row", "from row"),
     "To pin row": ("to pin row", "to row"),
 }
@@ -83,6 +89,7 @@ class WireRow:
     length: str | None = None
     part: str | None = None
     note: str | None = None
+    emc_class: str | None = None
     from_row: str | None = None
     to_row: str | None = None
     line: int = 0  # row number in the source (1 = the first line), for the messages
@@ -132,7 +139,7 @@ def rows_from_table(table: Iterable[Sequence[object]]) -> list[WireRow]:
         unknown = [c for c in first if c and _key(c) not in _HEADER]
         if unknown:
             names = ", ".join(repr(c) for c in unknown)
-            known = ", ".join((*COLUMNS, *ROW_COLUMNS))
+            known = ", ".join((*COLUMNS, EMC_COLUMN, *ROW_COLUMNS))
             raise WiresError(f"Unknown column {names}; the columns are {known}.")
         cols = [_HEADER.get(_key(c)) for c in first]
         named = [c for c in cols if c]
@@ -253,9 +260,16 @@ def has_rows(doc: HarnessDoc) -> bool:
     return any(rec.rows is not None for rec in doc.meta.connectors.values())
 
 
+def has_emc_class(doc: HarnessDoc) -> bool:
+    """True when a wire of the document has an EMC class in the sidecar."""
+    return any(rec.emc_class for wires in doc.meta.wires.values() for rec in wires.values())
+
+
 def export_columns(doc: HarnessDoc) -> tuple[str, ...]:
-    """The columns of an export: `COLUMNS`, and `ROW_COLUMNS` when a connector has rows."""
-    return (*COLUMNS, *ROW_COLUMNS) if has_rows(doc) else COLUMNS
+    """The columns of an export: `COLUMNS`, `EMC_COLUMN` when a wire has an EMC class, and
+    `ROW_COLUMNS` when a connector has rows."""
+    emc = (EMC_COLUMN,) if has_emc_class(doc) else ()
+    return (*COLUMNS, *emc, *(ROW_COLUMNS if has_rows(doc) else ()))
 
 
 def doc_to_rows(doc: HarnessDoc) -> list[WireRow]:
@@ -275,6 +289,7 @@ def doc_to_rows(doc: HarnessDoc) -> list[WireRow]:
                 length=_length_text(c),
                 part=str(f.get("part_id") or ""),
                 note=str(f.get("note") or ""),
+                emc_class=str(f.get("emc_class") or ""),
                 from_row=_pin_row(doc, w.from_connector, w.from_pin),
                 to_row=_pin_row(doc, w.to_connector, w.to_pin),
                 line=n,
@@ -371,6 +386,7 @@ def _wanted(row: WireRow, old: dict[str, str] | None = None) -> dict[str, str]:
         "length": ("length", _length),
         "part": ("part_id", str.strip),
         "note": ("note", str.strip),
+        "emc_class": ("emc_class", str.strip),
     }
     for attr, (key, check) in checks.items():
         cell: str | None = getattr(row, attr)
@@ -391,6 +407,7 @@ def _texts(doc: HarnessDoc, cable: str, wire: int) -> dict[str, str]:
         "length": _length_text(c),
         "part_id": str(f.get("part_id") or ""),
         "note": str(f.get("note") or ""),
+        "emc_class": str(f.get("emc_class") or ""),
     }
 
 
@@ -509,6 +526,7 @@ def rows_to_doc(doc: HarnessDoc, rows: Sequence[WireRow]) -> list[str]:
 
 __all__ = [
     "COLUMNS",
+    "EMC_COLUMN",
     "ROW_COLUMNS",
     "WireImport",
     "WireRow",

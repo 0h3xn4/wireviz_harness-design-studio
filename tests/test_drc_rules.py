@@ -225,11 +225,4 @@ def test_categories_are_not_checked_without_pairs(tmp_path: Path) -> None:
     ]
 
 
-# ---- emc-mixed -------------------------------------------------------------------------------
-
-
-def test_emc_classes_are_always_named_as_not_checked(tmp_path: Path) -> None:
-    r = check(tmp_path, config=reviewed(emc={"conflicting_class_pairs": [["A", "B"]]}))
-    assert hits(r, "emc-mixed") == []
-    assert r.status("emc-mixed") == "not_checked"
-    assert "no EMC class" in skipped(r, "emc-mixed")[0]
+# ---- emc-mixed: see test_drc_emc.py ---------------------------------------------------------

@@ -9,7 +9,7 @@ Not checked (silence here is not a pass):
   voltage-drop: No pin at a wire end states a current, so no wire current is known
   current-unbalanced: No pin states a current (sidecar pins.<connector>.<pin>.current_a)
   category-mixed [ECSS-E-ST-20-07_0080034]: config/segregation.json does not exist
-  emc-mixed [ECSS-E-ST-20-07_0080034]: EMC classes were not checked: a WireViz harness and its sidecar record no EMC class per wire or signal
+  emc-mixed [ECSS-E-ST-20-07_0080034]: No wire has an EMC class (sidecar wires.<cable>.<wire>.emc_class)
   connector-lookalike [ECSS-Q-ST-30-11_0140054]: No connector names the device it plugs into (sidecar connectors.<ID>.mates_device), so connectors that could be swapped at one device were not looked for
   part-unapproved [ESCC3901-4.4]: No connector, contact or wire names a part (sidecar part_id, contact_part)
   depth-missing: The sidecar does not say where the lengths at J1 and J2 are measured to (connectors.<connector>.length_to), so a missing depth was not looked for
@@ -19,7 +19,7 @@ Not checked (silence here is not a pass):
   temperature-margin [ECSS-Q-ST-30-11_0140051, ECSS-Q-ST-30-11_0140213]: No connector or wire names a part, so no maximum temperature is known
   mating-cycles [ECSS-Q-ST-30-11_0140056, ECSS-Q-ST-30-11_0140061]: config/derating.json does not exist
   wire-specification [ESCC3901-4.4]: No wire names a part (sidecar wires.<cable>.<wire>.part_id)
-  emc-class-split [ECSS-E-ST-20-07_0080035]: One bundle per EMC class was not checked: it compares all harnesses between two units, and hds checks one harness at a time with no EMC class per wire
+  emc-class-split [ECSS-E-ST-20-07_0080035]: One bundle per EMC class was not checked: it compares all harnesses between two units, and hds checks one harness at a time
   power-return-adjacent [ECSS-Q-ST-30-11_0140052]: config/segregation.json does not exist
   bundle-current [ECSS-Q-ST-30-11_0140217, ECSS-Q-ST-30-11_0140218]: No pin at a wire end states a current, so no wire current is known
   bundle-separation [ECSS-E-ST-20-07_0080036]: Separation of bundles of different categories (5 cm or a metallic screen), the DC resistance of shield and housing bonds, and individual shields on external cables were not checked: the harness holds no routing geometry or measurements (ECSS-E-ST-20-07C 4.2.13.1 c, 4.2.13.2 a, d, e)

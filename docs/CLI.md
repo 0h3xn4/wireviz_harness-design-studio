@@ -120,7 +120,7 @@ The plan has five sheets:
 
 | Sheet | Contents |
 | --- | --- |
-| `Production` | One block for each connector, with one row for each wire end: where the wire goes, its part, colour, gauge, length, label and shield end. |
+| `Production` | One block for each connector, with one row for each wire end: where the wire goes, its part, colour, gauge, length, label and shield end. When a wire has an `emc_class` in the sidecar, the last column `EMC class` gives the class of each wire (`to fill in` for a wire without one). |
 | `BOM` | The WireViz bill of materials. |
 | `Pinout` | One block for each connector, with one row for each pin and the pin data of the sidecar. When a connector has `rows` in the sidecar, the last column `Pin row` gives the row of each pin on the face. |
 | `Test` | One continuity test for each wire. The columns `Result` and `Checked by` stay empty. |
@@ -264,6 +264,7 @@ The columns are `From`, `To`, `Cable`, `Signal`, `Colour`, `Gauge`, `Length`, `P
 
 - `From` and `To` are `connector:pin`, for example `J1:3`. You can name a splice alone, for example `S1`.
 - `Signal` is the WireViz wire label. `Length` is in metres. `Part` and `Note` go into the sidecar (`part_id`, `note`).
+- When a wire of the harness has an `emc_class` in the sidecar, the export adds the column `EMC class` after `Note`. The import sets `emc_class` from it, as it sets `part_id` and `note`.
 - When a connector of the harness has `rows` in the sidecar, the export adds the columns `From pin row` and `To pin row`: the row of the pin on the face of its connector, from 1. The cell is empty for a pin in no row. See [Pin rows](META_FORMAT.md#pin-rows).
 
 Rules of the import:

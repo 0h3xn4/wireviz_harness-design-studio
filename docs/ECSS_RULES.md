@@ -54,7 +54,7 @@ The rules are in the order of the report.
 | `shield-pin-missing` | — | warning | The pin of a shield end (`shield_pin_a` or `shield_pin_b`) is not a pin of the connector at that end. An end at no connector or at more than one connector is not checked. | As for `shield-place-not-stated`. WireViz connections and `pins`. | yes |
 | `shield-pin-wired` | — | warning | A wire ends on the pin of a shield end as well. The shield of the cable itself and the shields of other cables do not count. | As for `shield-pin-missing`. | yes |
 | `category-mixed` | ECSS-E-ST-20-07_0080034 | warning | The harness holds wired pins with two roles that the project keeps apart (for example power and signal). | `segregation.json` `category_pairs_to_separate`. Sidecar pin `role`. | yes |
-| `emc-mixed` | ECSS-E-ST-20-07_0080034 | warning | EMC classes that must stay apart in one harness. This rule is always *not checked*: a WireViz harness and its sidecar hold no EMC class for each wire. | — | yes |
+| `emc-mixed` | ECSS-E-ST-20-07_0080034 | warning | EMC classes that must stay apart in one harness: the harness holds wires of the two classes of a pair. The rule is opt-in: when no wire has an EMC class, it is *not checked*. Wires without a class are left out, and the report says so. | Sidecar wire `emc_class`. `emc.json` `conflicting_class_pairs`. | yes |
 | `connector-lookalike` | ECSS-Q-ST-30-11_0140054 | warning | Two or more connectors plug into the same device and are identical (same part, type, gender and pin count). They could be plugged into the wrong place. | Sidecar `mates_device` and `part_id`. WireViz `type`, `subtype` and `pins`. | yes |
 | `part-unapproved` | ESCC3901-4.4 | warning | A part that the harness uses is not in `parts.json`, has no approval status, is not `approved`, or is marked `unverified`. | Sidecar `part_id` (connector, wire) and `contact_part`. `parts.json` `approval` and `unverified`. | yes |
 | `depth-missing` | — | warning | The lengths at a connector are measured to its face (`length_to: face`), but the sidecar gives no `depth_mm`. The tool never guesses a depth. A connector with wires and no `length_to` is listed as not checked. | Sidecar connector `length_to` and `depth_mm`. | yes |
@@ -196,7 +196,7 @@ These items need an analysis or data outside the tool. The report always lists t
 | `bundle-separation` | ECSS-E-ST-20-07_0080036 | The separation of bundles of different categories (5 cm or a metallic screen), the DC resistance of shield and housing bonds, and individual shields on external cables. The harness holds no routing geometry and no measurements (ECSS-E-ST-20-07C 4.2.13.1 c, 4.2.13.2 a, d, e). |
 | `multipactor` | ECSS-Q-ST-30-11_0140060 | The RF power and the 6 dB margin before multipactor. It needs an RF analysis (ECSS-Q-ST-30-11C 6.12.3 b). |
 
-The rules `emc-mixed` and `emc-class-split` are also always *not checked* (see the table above).
+The rule `emc-class-split` is also always *not checked*. The rule `emc-mixed` is *not checked* when no wire has an EMC class (see the table above).
 
 ## The opt-in profile
 

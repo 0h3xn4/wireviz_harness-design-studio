@@ -19,7 +19,7 @@ Every field is optional. A missing value is never replaced by a default; the rul
       W1:
         "1": {part_id: WIRE-001, strip_a_mm: 5, strip_b_mm: 5, shield_end_a: grounded,
               shield_end_b: floating, shield_pin_a: "4", shield_pin_b: null,
-              twisted_group: TP1, label: "W1-1", note: ""}
+              twisted_group: TP1, label: "W1-1", note: "", emc_class: EXAMPLE-A}
     waivers:
       - {rule_id: wire-direction, target: "W1:1", reason: "Bench test only"}
     layout:
@@ -118,6 +118,14 @@ def _sha256(path: str, v: object) -> str:
     if isinstance(v, str) and re.fullmatch(r"[0-9a-fA-F]{64}", v.strip()):
         return v.strip().lower()
     raise MetaError(f"{path}: give a SHA-256 hash of 64 hexadecimal characters, in quotes.")
+
+
+def _name(path: str, v: object) -> str:
+    """A short name: a text that is not empty, with no spaces at the ends."""
+    t = _text(path, v)
+    if not t.strip() or t != t.strip():
+        raise MetaError(f"{path}: give a name that is not empty and has no spaces at the ends.")
+    return t
 
 
 def _int(path: str, v: object) -> int:
@@ -229,6 +237,7 @@ class WireMeta(_Record):
     twisted_group: str | None = None
     label: str | None = None
     note: str | None = None
+    emc_class: str | None = None  # the EMC class of the wire (rule emc-mixed); optional
 
     CHECKS: ClassVar[dict[str, Any]] = {
         "part_id": _text,
@@ -241,6 +250,7 @@ class WireMeta(_Record):
         "twisted_group": _text,
         "label": _text,
         "note": _text,
+        "emc_class": _name,
     }
 
 

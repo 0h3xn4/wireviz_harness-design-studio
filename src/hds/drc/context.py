@@ -260,6 +260,10 @@ CHECKS: dict[tuple[str, str], tuple[Callable[[object], bool], str]] = {
     ("emc", "shield_end_b"): (_text, "a shield end such as backshell_360, pigtail or floating"),
     ("emc", "shielded_signals"): (_names, "a list of signal names"),
     ("emc", "same_class_one_bundle"): (_flag, "true or false"),
+    ("emc", "conflicting_class_pairs"): (
+        _pairs,
+        'a list of pairs of two different EMC classes, for example [["EXAMPLE-A", "EXAMPLE-B"]]',
+    ),
 }
 
 

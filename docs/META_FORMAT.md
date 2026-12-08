@@ -169,6 +169,7 @@ connectors:
 | `twisted_group` | text | any | A name. Wires with the same name are twisted together. |
 | `label` | text | any | The label printed on the wire. |
 | `note` | text | any | A note. |
+| `emc_class` | text | a name, not empty, no spaces at the ends | The EMC class of the wire, for example `EXAMPLE-A`. The project names the classes. The rule `emc-mixed` compares the classes of the wires with `conflicting_class_pairs` in `config/emc.json`. When a wire has a class, the wire list has the column `EMC class` and the sheet *Production* of the plan has the last column *EMC class*. When no wire has a class, these columns are not there. |
 
 ### waivers
 
@@ -276,6 +277,7 @@ Harness Design Studio writes the files with `placeholder` first, then the keys s
 | `shield_end_b` | text | a shield end, for example `backshell_360`, `pigtail`, `floating` | `shield-wrong-end` |
 | `shielded_signals` | list of text | signal names, not empty | `signal-unshielded` |
 | `same_class_one_bundle` | `true` or `false` | `true`, `false` | No rule uses it now. |
+| `conflicting_class_pairs` | list of pairs of text | two different EMC classes in each pair, for example `[["EXAMPLE-A", "EXAMPLE-B"]]` | `emc-mixed`. The classes are compared without case. No profile writes it: the project sets it. |
 
 ### segregation.json
 

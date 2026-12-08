@@ -16,7 +16,7 @@ Not checked (silence here is not a pass):
   current-unbalanced: The current balance was not worked out for 4 net(s) (first: wire C1:1): a pin at an end states no current
   shield-wrong-end [ECSS-E-ST-20-07_0080041, ECSS-E-ST-20-07_0080042]: config/emc.json does not exist
   category-mixed [ECSS-E-ST-20-07_0080034]: config/segregation.json does not exist
-  emc-mixed [ECSS-E-ST-20-07_0080034]: EMC classes were not checked: a WireViz harness and its sidecar record no EMC class per wire or signal
+  emc-mixed [ECSS-E-ST-20-07_0080034]: No wire has an EMC class (sidecar wires.<cable>.<wire>.emc_class)
   part-unapproved [ESCC3901-4.4]: config/parts.json does not exist
   depth-missing: The sidecar does not say where the lengths at J2 are measured to (connectors.<connector>.length_to), so a missing depth was not looked for
   connector-check-stale: No connector records a check against its ICD (sidecar checked_by, checked_on and checked_sha256)
@@ -30,7 +30,7 @@ Not checked (silence here is not a pass):
   wire-specification [ESCC3901-4.4]: config/parts.json does not exist
   shield-bonding [ECSS-E-ST-20-07_0080041, ECSS-E-ST-20-07_0080042]: config/emc.json does not exist
   shield-parts [ECSS-E-ST-20-07_0080039, ECSS-E-ST-20-07_0080040]: config/emc.json does not exist
-  emc-class-split [ECSS-E-ST-20-07_0080035]: One bundle per EMC class was not checked: it compares all harnesses between two units, and hds checks one harness at a time with no EMC class per wire
+  emc-class-split [ECSS-E-ST-20-07_0080035]: One bundle per EMC class was not checked: it compares all harnesses between two units, and hds checks one harness at a time
   power-return-adjacent [ECSS-Q-ST-30-11_0140052]: config/segregation.json does not exist
   bundle-current [ECSS-Q-ST-30-11_0140217, ECSS-Q-ST-30-11_0140218]: config/derating.json does not exist
   bundle-separation [ECSS-E-ST-20-07_0080036]: Separation of bundles of different categories (5 cm or a metallic screen), the DC resistance of shield and housing bonds, and individual shields on external cables were not checked: the harness holds no routing geometry or measurements (ECSS-E-ST-20-07C 4.2.13.1 c, 4.2.13.2 a, d, e)

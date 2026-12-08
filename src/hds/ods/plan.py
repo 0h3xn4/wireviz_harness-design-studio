@@ -13,6 +13,8 @@ column headings) repeated at the top of every page:
   part, colour, gauge, length (as WireViz holds it) and where the length is measured to at each
   end (`ConnectorMeta.length_to`), the label and the shield end at each end. A run of pins with no
   wire and no signal is one row "3 to 9 (spare)"; a pin with a signal and no wire is "(no wire)".
+  When a wire of the harness has an EMC class (sidecar `emc_class`), the last column *EMC class*
+  gives the class of each wire row (`to fill in` for a wire without one); else it is not there.
 - *BOM*: the WireViz bill of materials (`wireviz.wv_bom`), its own columns and rows.
 - *Pinout*: one block per connector that is not a splice, one row per pin with the sidecar pin
   data (direction, level, current, role, termination, contact part, function). When a connector
@@ -81,6 +83,7 @@ PRODUCTION_HEAD = (
 )  # fmt: skip
 PRODUCTION_WIDTHS = (14, 24, 14, 22, 22, 14, 16, 14, 10, 20, 20, 20, 30, 30)
 PRODUCTION_SEARCH = (1, 2, 3, 11)  # Signal, Wire, Goes to, Label
+EMC_CLASS, EMC_CLASS_WIDTH = "EMC class", 18  # the last Production column, only when used
 PINOUT_HEAD = (
     "Pin", "Signal", "Direction", "Level", "Current [A]", "Role", "Termination", "Contact part",
     "Function", "Wires",
@@ -269,6 +272,8 @@ def _wire_row(
         _shield_end(view, w, end),
         _shield_end(view, w, "b" if end == "a" else "a"),
     )
+    if has_emc_class(view):
+        values += (_or_fill(w.meta.emc_class),)
     return tuple(_cell(v) for v in values)
 
 
@@ -330,6 +335,12 @@ def bom_table(view: HarnessView) -> tuple[list[str], list[tuple[Value, ...]]]:
                 row.append(str(text))
         rows.append(tuple(row))
     return head, rows
+
+
+def has_emc_class(view: HarnessView) -> bool:
+    """True when a wire has an EMC class in the sidecar: the Production sheet then has the
+    column EMC class."""
+    return any(w.meta.emc_class for w in view.wires())
 
 
 def has_rows(view: HarnessView) -> bool:
@@ -419,10 +430,12 @@ def plan_workbook(view: HarnessView) -> Workbook:
     bom_search = [head.index(h) for h in BOM_SEARCH if h in head]
     pin_row = (PIN_ROW,) if has_rows(view) else ()
     pin_row_width = (PIN_ROW_WIDTH,) if pin_row else ()
+    emc = (EMC_CLASS,) if has_emc_class(view) else ()
+    emc_width = (EMC_CLASS_WIDTH,) if emc else ()
     sheets = (
         _sheet(
-            view, PRODUCTION, PRODUCTION_HEAD, PRODUCTION_WIDTHS, PRODUCTION_SEARCH,
-            production_body(view),
+            view, PRODUCTION, (*PRODUCTION_HEAD, *emc), (*PRODUCTION_WIDTHS, *emc_width),
+            PRODUCTION_SEARCH, production_body(view),
         ),
         _sheet(
             view, BOM, head, bom_widths, bom_search,

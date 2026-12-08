@@ -431,10 +431,39 @@ def _category_mixed(ctx: Ctx, out: Out) -> None:
 
 
 def _emc_mixed(ctx: Ctx, out: Out) -> None:
-    out.skip(
-        "EMC classes were not checked: a WireViz harness and its sidecar record no EMC class "
-        "per wire or signal"
-    )
+    """The EMC classes of the wires (sidecar `emc_class`) against the pairs that the project
+    keeps apart (`config/emc.json` `conflicting_class_pairs`). Opt-in: without classes the rule
+    is not checked."""
+    found: dict[str, list[str]] = defaultdict(list)
+    names: dict[str, str] = {}
+    without: list[str] = []
+    for w in ctx.conductors():
+        cls = w.meta.emc_class
+        if cls:
+            key = cls.strip().casefold()
+            found[key].append(w.id)
+            names.setdefault(key, cls)
+        else:
+            without.append(w.id)
+    if not found:
+        out.skip("No wire has an EMC class (sidecar wires.<cable>.<wire>.emc_class)")
+        return
+    pairs = ctx.need(out, "emc", "conflicting_class_pairs")
+    if pairs is None:
+        return
+    for a, b in pairs:
+        x, y = a.strip().casefold(), b.strip().casefold()
+        if x in found and y in found:
+            out.hit(
+                f"{a}+{b}",
+                f"The harness mixes the EMC classes {names[x]} ({and_list(found[x][:3])}) and "
+                f"{names[y]} ({and_list(found[y][:3])}), which the project keeps apart",
+            )
+    if without:
+        out.skip(
+            f"{len(without)} wire(s) have no EMC class (first: {without[0]}); only the wires with "
+            "a class were compared"
+        )
 
 
 RULES: tuple[Rule, ...] = (

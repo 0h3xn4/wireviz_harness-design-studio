@@ -16,7 +16,8 @@ the bytes of the file and checks:
 4. the sheets *Production*, *BOM*, *Pinout*, *Test* and *Provenance* in that order, and every cell
    of each: the value, its kind (text or number) and `to fill in` wherever the view holds no value;
    nothing more and nothing less. When a connector has rows in the sidecar, *Pinout* has the last
-   column *Pin row*: the row of each pin on the face, empty for a pin in no row. On *Provenance*,
+   column *Pin row*: the row of each pin on the face, empty for a pin in no row. When a wire has
+   an EMC class in the sidecar, *Production* has the last column *EMC class*. On *Provenance*,
    the versions of Harness Design Studio and WireViz, and the name and SHA-256 of each input
    file, hashed here again from the files. Then, read from the sheets themselves: each connector
    has its block, each pin its row, each wire a row at each connected end on *Production* and one
@@ -221,7 +222,13 @@ def _end_row(view: HarnessView, cid: str, pin: str, w: WireView, end: str) -> tu
         _given(w.meta.label or w.label),
         _shield(view, w, end),
         _shield(view, w, {"a": "b", "b": "a"}[end]),
+        *((_given(w.meta.emc_class),) if _emc(view) else ()),
     )
+
+
+def _emc(view: HarnessView) -> bool:
+    """Whether a wire has an EMC class in the sidecar (then Production has the last column)."""
+    return any(w.meta.emc_class for w in view.wires())
 
 
 def _production(view: HarnessView) -> Rows:
@@ -381,7 +388,9 @@ class _Want:
 def _expected(view: HarnessView) -> dict[str, _Want]:
     bom_head, bom_rows = _bom(view)
     return {
-        "Production": _Want(HEADS["Production"], _production(view)),
+        "Production": _Want(
+            HEADS["Production"] + (("EMC class",) if _emc(view) else ()), _production(view)
+        ),
         "BOM": _Want(bom_head, bom_rows),
         "Pinout": _Want(HEADS["Pinout"] + (("Pin row",) if _faced(view) else ()), _pinout(view)),
         "Test": _Want(HEADS["Test"], _test(view)),
