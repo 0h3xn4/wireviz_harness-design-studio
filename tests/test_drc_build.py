@@ -282,9 +282,10 @@ def test_the_command_prints_the_hash_to_record(
 def test_no_tool_writes_the_check_fields() -> None:
     """Only a person sets checked_by, checked_on and checked_sha256: no module of hds names
     them except the sidecar schema, the rule that reads them, the Workbench labels (a person
-    types the values) and the command that prints the hash (it writes no file)."""
+    types the values; the texts are in gui/strings.py) and the command that prints the hash (it
+    writes no file)."""
     src = Path(__file__).resolve().parents[1] / "src" / "hds"
-    allowed = {"meta.py", "build_rules.py", "inspector.py", "cli.py"}
+    allowed = {"meta.py", "build_rules.py", "inspector.py", "strings.py", "cli.py"}
     for path in src.rglob("*.py"):
         if path.name in allowed:
             continue

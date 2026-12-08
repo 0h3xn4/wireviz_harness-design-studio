@@ -14,14 +14,15 @@ from pathlib import Path
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import QLineEdit, QPushButton, QTreeWidget, QTreeWidgetItem, QWidget
 
+from hds.gui import strings as S
 from hds.gui.commands import EDIT_ERRORS, DocStore, conn_id, split_id
 from hds.gui.dialogs import Dialog, _button_row, _FolderRow, note_label, place_new
 from hds.gui.theme import mark
 from hds.library import Library, LibraryEntry, add_entry, load_library, save_entry
 from hds.yaml_writer import HarnessDoc
 
-ENTRY_COLUMNS = ("Entry", "Type", "Pins")
-PIN_COLUMNS = ("Pin", "Pin label", "Pin data")
+ENTRY_COLUMNS = S.ENTRY_COLUMNS
+PIN_COLUMNS = S.PIN_COLUMNS
 
 
 def pin_data(entry: LibraryEntry, pin: str) -> str:
@@ -41,42 +42,41 @@ class LibraryWindow(Dialog):
         config_folder: Callable[[], Path | None] = lambda: None,
         parent: QWidget | None = None,
     ) -> None:
-        super().__init__("Connector library", parent)
+        super().__init__(S.LIBRARY_TITLE, parent)
         self.store = store
         self.config_folder = config_folder
         self.library: Library | None = None
-        self.box.addWidget(
-            note_label(
-                "The library is a folder of WireViz .yml files. Each connector in them is an "
-                "entry. Its pin data is in the .meta.yaml file next to it."
-            )
-        )
-        self.folder = _FolderRow("Library folder")
+        self.box.addWidget(note_label(S.LIBRARY_TEXT))
+        self.folder = _FolderRow(S.LIBRARY_FOLDER)
         self.box.addWidget(self.folder)
         self.search = QLineEdit()
-        self.search.setPlaceholderText("Search: name, type, part, pin or pin label")
+        self.search.setPlaceholderText(S.LIBRARY_SEARCH)
+        self.search.setAccessibleName(S.LIBRARY_SEARCH_NAME)
         self.search.setClearButtonEnabled(True)
         self.box.addWidget(self.search)
         self.entries = QTreeWidget()
         self.entries.setHeaderLabels(list(ENTRY_COLUMNS))
         self.entries.setRootIsDecorated(False)
+        self.entries.setAccessibleName(S.LIBRARY_ENTRIES)
         self.box.addWidget(self.entries, 1)
         self.preview = QTreeWidget()
         self.preview.setHeaderLabels(list(PIN_COLUMNS))
         self.preview.setRootIsDecorated(False)
+        self.preview.setAccessibleName(S.LIBRARY_PREVIEW)
         self.box.addWidget(self.preview, 1)
         self.outcome = note_label()
         # a line of about 70 characters; a width in characters follows the font and the scale
         self.outcome.setMinimumWidth(self.outcome.fontMetrics().averageCharWidth() * 70)
         self.box.addWidget(self.outcome)
         self.save_name = QLineEdit()
-        self.save_name.setPlaceholderText("Entry name for Save selection (default: connector)")
+        self.save_name.setPlaceholderText(S.SAVE_NAME_PLACEHOLDER)
+        self.save_name.setAccessibleName(S.SAVE_NAME)
         self.box.addWidget(self.save_name)
-        self.add_button = QPushButton("Add to harness")
+        self.add_button = QPushButton(S.ADD_TO_HARNESS)
         mark(self.add_button, "primary")
-        self.save_button = QPushButton("Save selection")
-        self.save_button.setToolTip("Save the selected connector of the harness to the library")
-        close = QPushButton("Close")
+        self.save_button = QPushButton(S.SAVE_SELECTION)
+        self.save_button.setToolTip(S.SAVE_SELECTION_TIP)
+        close = QPushButton(S.CLOSE)
         self.add_button.clicked.connect(self.add_selected)
         self.save_button.clicked.connect(self.save_selection)
         close.clicked.connect(self.close)
@@ -108,21 +108,21 @@ class LibraryWindow(Dialog):
         folder = self.folder.folder()
         self.library = None
         if folder is None:
-            self.outcome.setText("Choose the library folder.")
+            self.outcome.setText(S.CHOOSE_LIBRARY)
         elif not folder.is_dir():
-            self.outcome.setText(f"There is no folder {folder}.")
+            self.outcome.setText(S.NO_FOLDER.format(folder=folder))
         else:
             try:
                 self.library = load_library(folder)
             except (OSError, ValueError) as exc:
-                self.outcome.setText(f"Cannot read the library: {exc}")
+                self.outcome.setText(S.CANNOT_READ_LIBRARY.format(error=exc))
                 self.fill()
                 return None
             problems = self.library.problems
-            text = f"{len(self.library.entries)} entries."
+            text = S.N_ENTRIES.format(n=len(self.library.entries))
             if problems:
                 path, why = problems[0]
-                text += f" {len(problems)} files cannot be read. First: {path.name}: {why}"
+                text += S.UNREADABLE_FILES.format(n=len(problems), name=path.name, why=why)
             self.outcome.setText(text)
         self.fill()
         return self.library
@@ -190,7 +190,7 @@ class LibraryWindow(Dialog):
         """Add the selected entry to the harness in one undo step. Returns the new name."""
         entry = self.selected_entry()
         if entry is None:
-            self.outcome.setText("Select an entry.")
+            self.outcome.setText(S.SELECT_ENTRY)
             return None
 
         def edit(doc: HarnessDoc) -> str:
@@ -198,13 +198,13 @@ class LibraryWindow(Dialog):
             place_new(doc, cid)
             return cid
 
-        cid = self.store.apply(f"Add {entry.name} from the library", edit)
+        cid = self.store.apply(S.UNDO_ADD_ENTRY.format(entry=entry.name), edit)
         if cid is None:
-            self.outcome.setText(f"Cannot add {entry.name}; see the status bar.")
+            self.outcome.setText(S.CANNOT_ADD_ENTRY.format(entry=entry.name))
             return None
         self.store.select([conn_id(cid)])
-        self.outcome.setText(f"Added {cid} from the entry {entry.name}.")
-        self.store.message.emit(f"Added connector {cid} from the library.")
+        self.outcome.setText(S.ADDED_FROM_ENTRY.format(cid=cid, entry=entry.name))
+        self.store.message.emit(S.ADDED_FROM_LIBRARY.format(cid=cid))
         self.added.emit(cid)
         return cid
 
@@ -213,21 +213,21 @@ class LibraryWindow(Dialog):
         cid = self.selected_connector()
         folder = self.folder.folder()
         if cid is None:
-            self.outcome.setText("Select a connector of the harness.")
+            self.outcome.setText(S.SELECT_HARNESS_CONNECTOR)
             return None
         if folder is None:
-            self.outcome.setText("Choose the library folder.")
+            self.outcome.setText(S.CHOOSE_LIBRARY)
             return None
         name = self.save_name.text().strip() or None
         try:
             path, _ = save_entry(self.store.doc, cid, folder, name)
         except (*EDIT_ERRORS, OSError) as exc:
-            self.outcome.setText(f"Cannot save {cid}: {exc}")
+            self.outcome.setText(S.CANNOT_SAVE_ENTRY.format(cid=cid, error=exc))
             return None
         self.save_name.clear()
         self.search.clear()
         self.refresh()
         self.select_entry(path.stem)
-        self.outcome.setText(f"Saved {cid} to the library as {path.name}.")
-        self.store.message.emit(f"Saved connector {cid} to the library.")
+        self.outcome.setText(S.SAVED_ENTRY.format(cid=cid, name=path.name))
+        self.store.message.emit(S.SAVED_TO_LIBRARY.format(cid=cid))
         return path

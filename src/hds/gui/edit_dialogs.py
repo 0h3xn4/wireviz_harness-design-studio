@@ -32,6 +32,7 @@ from PySide6.QtWidgets import (
 )
 
 from hds.example_copy import Example, ExampleError, copy_example, list_examples
+from hds.gui import strings as S
 from hds.gui.commands import DocStore, wire_id
 from hds.gui.dialogs import Dialog, _button_row, _FolderRow, note_label
 from hds.gui.lookup import Match, find_items, signal_matches
@@ -47,20 +48,20 @@ class FindDialog(Dialog):
     show_items = Signal(list)  # list[str] of selection ids
 
     def __init__(self, store: DocStore, parent: QWidget | None = None) -> None:
-        super().__init__("Find", parent)
+        super().__init__(S.FIND_TITLE, parent)
         self.store = store
         self.text = QLineEdit()
-        self.text.setPlaceholderText("A name or a signal, for example J1, J1:3, CAN_H or W2")
-        self.text.setAccessibleName("Find")
+        self.text.setPlaceholderText(S.FIND_PLACEHOLDER)
+        self.text.setAccessibleName(S.FIND)
         self.box.addWidget(self.text)
         self.results = QListWidget()
-        self.results.setAccessibleName("Found items")
+        self.results.setAccessibleName(S.FOUND_ITEMS)
         self.box.addWidget(self.results, 1)
         self.note = note_label()
         self.box.addWidget(self.note)
-        self.show_button = QPushButton("Show")
+        self.show_button = QPushButton(S.SHOW)
         mark(self.show_button, "primary")
-        close = QPushButton("Close")
+        close = QPushButton(S.CLOSE)
         self.show_button.clicked.connect(self.show_current)
         close.clicked.connect(self.close)
         self.box.addLayout(_button_row(self.show_button, close))
@@ -85,9 +86,9 @@ class FindDialog(Dialog):
             item.setData(ITEM, f.item)
             self.results.addItem(item)
         if not self.text.text().strip():
-            self.note.setText("Type a part of a name or a signal.")
+            self.note.setText(S.FIND_HINT)
         else:
-            self.note.setText(f"{len(found)} found." if found else "Nothing found.")
+            self.note.setText(S.N_FOUND.format(n=len(found)) if found else S.NOTHING_FOUND)
         self.show_button.setEnabled(bool(found))
         return len(found)
 
@@ -115,39 +116,36 @@ class ExampleDialog(Dialog):
         parent: QWidget | None = None,
         examples: list[Example] | None = None,
     ) -> None:
-        super().__init__("Open example", parent)
+        super().__init__(S.EXAMPLE_TITLE, parent)
         self.open_copy = open_copy
         self.examples = examples if examples is not None else list_examples()
-        self.box.addWidget(
-            note_label(
-                "Choose an example and a folder. The example, its sidecar and its config folder "
-                "are copied into the folder, then the copy opens. All data of the examples is "
-                "fictitious (EXAMPLE)."
-            )
-        )
+        self.box.addWidget(note_label(S.EXAMPLE_TEXT))
         self.list = QListWidget()
-        self.list.setAccessibleName("Examples")
+        self.list.setAccessibleName(S.EXAMPLES)
         for ex in self.examples:
-            item = QListWidgetItem(f"{ex.path.name}: {ex.about}" if ex.about else ex.path.name)
+            name = ex.path.name
+            item = QListWidgetItem(
+                S.EXAMPLE_ITEM.format(name=name, about=ex.about) if ex.about else name
+            )
             item.setData(ITEM, ex.name)
             self.list.addItem(item)
         if self.examples:
             self.list.setCurrentRow(0)
         self.box.addWidget(self.list, 1)
-        self.folder = _FolderRow("Folder for the copy")
+        self.folder = _FolderRow(S.COPY_FOLDER)
         form = QFormLayout()
-        form.addRow("Copy into", self.folder)
+        form.addRow(S.COPY_INTO, self.folder)
         self.box.addLayout(form)
         self.outcome = note_label()
         self.box.addWidget(self.outcome)
-        self.copy_button = QPushButton("Copy and open")
+        self.copy_button = QPushButton(S.COPY_AND_OPEN)
         mark(self.copy_button, "primary")
-        close = QPushButton("Close")
+        close = QPushButton(S.CLOSE)
         self.copy_button.clicked.connect(self.copy)
         close.clicked.connect(self.close)
         self.box.addLayout(_button_row(self.copy_button, close))
         if not self.examples:
-            self.outcome.setText("The examples are not installed.")
+            self.outcome.setText(S.NO_EXAMPLES)
             self.copy_button.setEnabled(False)
 
     def chosen(self) -> Example | None:
@@ -162,10 +160,10 @@ class ExampleDialog(Dialog):
         example = self.chosen()
         folder = self.folder.folder()
         if example is None:
-            self.outcome.setText("Choose an example.")
+            self.outcome.setText(S.CHOOSE_EXAMPLE)
             return None
         if folder is None:
-            self.outcome.setText("Choose a folder for the copy.")
+            self.outcome.setText(S.CHOOSE_COPY_FOLDER)
             return None
         try:
             yml, config = copy_example(example, folder)
@@ -173,9 +171,9 @@ class ExampleDialog(Dialog):
             self.outcome.setText(str(exc))
             return None
         if not self.open_copy(yml, config):
-            self.outcome.setText(f"Copied to {folder}. The copy is not open.")
+            self.outcome.setText(S.COPIED_NOT_OPEN.format(folder=folder))
             return yml
-        self.outcome.setText(f"Copied {example.path.name} to {folder} and opened it.")
+        self.outcome.setText(S.COPIED.format(name=example.path.name, folder=folder))
         self.close()
         return yml
 
@@ -184,25 +182,21 @@ class ConnectDialog(Dialog):
     """The wires between two connectors by equal (or matching) signal names."""
 
     def __init__(self, store: DocStore, a: str, b: str, parent: QWidget | None = None) -> None:
-        super().__init__("Connect by signal names", parent)
+        super().__init__(S.CONNECT_TITLE, parent)
         self.store = store
         self.a, self.b = a, b
-        self.box.addWidget(
-            note_label(
-                f"Wires between {a} and {b}, by signal names. Each wire is a cable of its own. "
-                "Clear the rows you do not want."
-            )
-        )
+        self.box.addWidget(note_label(S.CONNECT_TEXT.format(a=a, b=b)))
         self.tree = QTreeWidget()
-        self.tree.setHeaderLabels([f"{a} pin", "Signal", f"{b} pin", "Signal", "Match"])
+        pin_a, pin_b = S.CONNECT_PIN.format(cid=a), S.CONNECT_PIN.format(cid=b)
+        self.tree.setHeaderLabels([pin_a, S.SIGNAL, pin_b, S.SIGNAL, S.MATCH])
         self.tree.setRootIsDecorated(False)
-        self.tree.setAccessibleName("Proposed wires")
+        self.tree.setAccessibleName(S.PROPOSED_WIRES)
         self.box.addWidget(self.tree, 1)
         self.outcome = note_label()
         self.box.addWidget(self.outcome)
-        self.add_button = QPushButton("Add wires")
+        self.add_button = QPushButton(S.ADD_WIRES)
         mark(self.add_button, "primary")
-        close = QPushButton("Close")
+        close = QPushButton(S.CLOSE)
         self.add_button.clicked.connect(self.add)
         close.clicked.connect(self.close)
         self.box.addLayout(_button_row(self.add_button, close))
@@ -216,19 +210,15 @@ class ConnectDialog(Dialog):
         doc = self.store.doc
         if self.a not in doc.connectors or self.b not in doc.connectors:
             self.matches = []
-            self.outcome.setText("A connector is no longer in the harness.")
+            self.outcome.setText(S.CONNECTOR_GONE)
         else:
             self.matches = signal_matches(doc, self.a, self.b)
-            words = {"equal": "same name", "counterpart": "two ends of a line"}
             for m in self.matches:
-                row = [m.pin_a, m.signal_a, m.pin_b, m.signal_b, words[m.relation]]
+                row = [m.pin_a, m.signal_a, m.pin_b, m.signal_b, S.MATCH_WORDS[m.relation]]
                 item = QTreeWidgetItem(self.tree, row)
                 item.setCheckState(0, Qt.CheckState.Checked)
             self.outcome.setText(
-                f"{len(self.matches)} wires to add."
-                if self.matches
-                else "No pins of the two connectors have matching signal names (or they have "
-                "wires between them already)."
+                S.N_WIRES_TO_ADD.format(n=len(self.matches)) if self.matches else S.NO_MATCHES
             )
         for col in range(self.tree.columnCount()):
             self.tree.resizeColumnToContents(col)
@@ -247,18 +237,18 @@ class ConnectDialog(Dialog):
         """Add the checked wires in one undo step. Returns the new wires."""
         chosen = self.chosen()
         if not chosen:
-            self.outcome.setText("Check at least one row.")
+            self.outcome.setText(S.CHECK_A_ROW)
             return []
         a, b = self.a, self.b
 
         def edit(doc: HarnessDoc) -> list[tuple[str, int]]:
             return [doc.add_wire((a, m.pin_a), (b, m.pin_b)) for m in chosen]
 
-        made = self.store.apply(f"Connect {a} and {b} by signal names", edit)
+        made = self.store.apply(S.UNDO_CONNECT.format(a=a, b=b), edit)
         if made is None:
             return []
         self.store.select([wire_id(*w) for w in made])
-        self.store.message.emit(f"Added {len(made)} wires between {a} and {b}.")
+        self.store.message.emit(S.ADDED_WIRES_BETWEEN.format(n=len(made), a=a, b=b))
         self.fill()
-        self.outcome.setText(f"Added {len(made)} wires. " + self.outcome.text())
+        self.outcome.setText(S.ADDED_WIRES.format(n=len(made)) + self.outcome.text())
         return made

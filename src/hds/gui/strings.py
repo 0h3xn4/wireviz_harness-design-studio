@@ -1,0 +1,513 @@
+# SPDX-FileCopyrightText: 2026 0h3xn4
+# SPDX-License-Identifier: GPL-3.0-only
+"""Every text that the Workbench shows: window titles, menus, buttons, labels, tooltips, place
+holders, status bar messages, undo texts and the texts of the question boxes.
+
+The GUI modules import the texts from here (`from hds.gui import strings as S`); they do not
+write a text of their own. `tests/test_gui_strings.py` reads the GUI modules (AST) and fails on
+a text in a Qt text call outside this module. A text with values is a template for
+`str.format` with named fields (`S.OPENED.format(name=...)`).
+
+English only; there is no translation framework. No Qt import: the tests read this module
+without a display. Values that come from the data (names, signals, the choices of the sidecar,
+the column names of the wire list of `hds.wires_io`) are not texts of the program and are not
+here."""
+
+from __future__ import annotations
+
+from typing import Final
+
+# ---- the program ---------------------------------------------------------------------------------
+APP_NAME: Final = "Harness Design Studio"
+WINDOW_TITLE: Final = "{title} - Harness Design Studio"
+UNTITLED: Final = "Untitled"
+READ_ONLY_SUFFIX: Final = " (read-only)"
+UNSAVED_SUFFIX: Final = "{name} *"
+NOT_GIVEN: Final = "not given"  # the place holder of an empty field
+CLOSE: Final = "Close"
+CANCEL: Final = "Cancel"
+SHOW: Final = "Show"
+FOLDER: Final = "Folder"
+CHOOSE: Final = "Choose…"
+CHOOSE_A_FOLDER: Final = "Choose a folder."
+NO_FOLDER: Final = "There is no folder {folder}."
+AND: Final = " and "
+
+# ---- the start card -----------------------------------------------------------------------------
+START_EMPTY: Final = "The harness is empty. Add a connector or open a WireViz .yml file."
+START_ADD: Final = "Add connector"
+START_OPEN: Final = "Open .yml"
+RECENT_FILES: Final = "Recent files"
+RECENT_ITEM: Final = "{name}  ({folder})"
+CLEAR_LIST: Final = "Clear list"
+
+# ---- the main window ----------------------------------------------------------------------------
+TABS: Final = ("Harness", "Wires", "Preview")
+TOOLBAR: Final = "Main"
+
+# (text, tooltip) of each action of the menus and the toolbar
+ACTIONS: Final[dict[str, tuple[str, str]]] = {
+    "new": ("New", ""),
+    "open": ("Open…", ""),
+    "open_example": ("Open example…", "Copy an example into a folder and open the copy"),
+    "save": ("Save", ""),
+    "save_as": ("Save as…", ""),
+    "export": ("Export…", "Write the outputs into a folder"),
+    "quit": ("Quit", ""),
+    "undo": ("Undo", ""),
+    "redo": ("Redo", ""),
+    "add_connector": ("Add connector", "Add a connector"),
+    "add_splice": ("Add splice", "Add a splice"),
+    "library": ("Connector library…", "Add connectors from a library folder, or save one to it"),
+    "wire": ("Wire", "Drag from a pin to a pin to add a wire"),
+    "connect_signals": (
+        "Connect by signal names…",
+        "Add wires between the pins of two selected connectors with matching signal names",
+    ),
+    "find": ("Find…", "Find a connector, pin, cable or wire"),
+    "delete": ("Delete", ""),
+    "select_all": ("Select all", ""),
+    "check": ("Check", "Check the ECSS rules"),
+    "config": ("Config and parts…", ""),
+    "help": ("Getting started", ""),
+    "about": ("About", ""),
+}
+CHECK_MENU: Final = "Check ECSS rules"  # the Check action in the Design menu
+CHECK_ICON_TEXT: Final = "Check"
+EXPORT_ICON_TEXT: Final = "Export"
+OPEN_RECENT: Final = "Open recent"
+RECENT_MENU_ITEM: Final = "&{n} {name}  ({folder})"
+NO_RECENT: Final = "No recent files"
+UNDO_TIP: Final = "Undo {what}"
+REDO_TIP: Final = "Redo {what}"
+MENU_FILE: Final = "&File"
+MENU_EDIT: Final = "&Edit"
+MENU_DESIGN: Final = "&Design"
+MENU_HELP: Final = "&Help"
+
+SHOW_LABEL: Final = "Show"
+SHOW_TIP: Final = (
+    "Fade what one pin role, connector or cable does not use. The file does not change."
+)
+SHOW_ALL: Final = "All"
+SHOWING: Final = "Show: {what}."
+SHOWING_ALL: Final = "Show: all."
+
+NOT_SAVED_YET: Final = "Not saved yet"
+READ_ONLY_TIP: Final = "\nRead-only: the file cannot be written. Save as writes a copy."
+LAST_COMMIT: Final = "Last commit: {author}"
+LAST_COMMIT_TIP: Final = "The author of the last Git commit of this folder (read from .git)"
+
+FILE_FILTER: Final = "WireViz harness (*.yml *.yaml);;All files (*)"
+DEFAULT_FILE_NAME: Final = "harness.yml"
+OPEN_TITLE: Final = "Open harness"
+SAVE_TITLE: Final = "Save harness"
+
+# status bar messages of the files
+NO_LONGER_ON_DISK_LIST: Final = "{name} is no longer on the disk; it is off the list now."
+NEW_HARNESS: Final = "New harness."
+CANNOT_OPEN: Final = "Cannot open {name}: {error}"
+OPENED_READ_ONLY: Final = (
+    "Opened {name} read-only: the file cannot be written. Save as writes a copy."
+)
+OPENED: Final = "Opened {name}."
+OPEN_ELSEWHERE: Final = "{name} is open in another Workbench; not opened here."
+AUTOSAVE_UNREADABLE: Final = "The autosave copy {name} cannot be read: {error}"
+RESTORED: Final = "Restored the autosave copy of {name}. Save to keep it."
+DELETED_AUTOSAVE: Final = "Deleted the autosave copy of {name}."
+NO_LONGER_ON_DISK: Final = "{name} is no longer on the disk. Save to write it again."
+KEPT_MINE: Final = "Kept your version. A save writes it over {name}."
+CANNOT_RELOAD: Final = "Cannot reload {name}: {error}"
+RELOADED: Final = "Reloaded {name}."
+NOT_SAVED_CHANGED: Final = "Not saved: {name} changed on disk."
+CANNOT_SAVE: Final = "Cannot save {name}: {error}"
+SAVED: Final = "Saved {name}."
+OPENED_EXAMPLE: Final = "Opened {name}. The rules use the config folder {config}."
+PARTS_UNREADABLE: Final = "The parts list cannot be read: {error}"
+
+# the question boxes
+UNSAVED_TITLE: Final = "Unsaved changes"
+UNSAVED_TEXT: Final = "{name} has changes that are not saved."
+LOCKED_TITLE: Final = "File is open"
+LOCKED_TEXT: Final = (
+    "{name} is open in another Workbench ({holder}). If you open it here too, one save can "
+    "overwrite the changes of the other."
+)
+OPEN_ANYWAY: Final = "Open anyway"
+CHANGED_TITLE: Final = "File changed on disk"
+RELOAD_LOSES: Final = " Your changes that are not saved go."
+RELOAD_TEXT: Final = "{name} changed on disk. Reload it?{lose}"
+RELOAD: Final = "Reload"
+KEEP_MINE: Final = "Keep mine"
+OVERWRITE_TEXT: Final = "{name} changed on disk since you opened it. Save your version over it?"
+SAVE_OVER: Final = "Save over it"
+AUTOSAVE_TITLE: Final = "Autosave copy"
+AUTOSAVE_TEXT: Final = (
+    "An autosave copy of {name} from {when} holds changes that were not saved. Restore it?"
+)
+RESTORE: Final = "Restore"
+DELETE_COPY: Final = "Delete the copy"
+NOT_NOW: Final = "Not now"
+DELETE_PINS_TITLE: Final = "Delete pins"
+DELETE_PINS_TEXT: Final = "Pins {names} have {wires} wires. Delete the pins and their wires?"
+DELETE_PINS_AND_WIRES: Final = "Delete pins and wires"
+
+# edits of the main window
+UNDO_ADD_SPLICE: Final = "Add splice"
+ADDED_SPLICE: Final = "Added splice {cid}."
+SELECT_TO_DELETE: Final = "Select connectors, pins or wires to delete."
+NOTHING_DELETED: Final = "Nothing deleted."
+N_CONNECTORS: Final = "{n} connectors"
+N_PINS: Final = "{n} pins"
+N_WIRES: Final = "{n} wires"
+UNDO_DELETE: Final = "Delete {what}"
+DELETED: Final = "Deleted {what}."
+NOT_IN_HARNESS: Final = "The item is not in the harness."
+AND_MORE: Final = " and {n} more"
+SELECTED: Final = "Selected {what}{more}."
+SELECT_TWO: Final = "Select exactly two connectors, then connect them by signal names."
+
+# ---- the canvas ----------------------------------------------------------------------------------
+ADD_PIN_ROW: Final = "+ pin"
+ADD_PIN_TIP: Final = "Add a pin."
+RENAME_PIN_TIP: Final = "Double-click to rename the pin."
+SET_SIGNAL_TIP: Final = "Double-click to set the signal."
+UNDO_RENAME_PIN: Final = "Rename pin {cid}:{pin}"
+UNDO_SET_SIGNAL: Final = "Set signal of {cid}:{pin}"
+UNDO_ADD_WIRE_PINS: Final = "Add wire {a} - {b}"
+UNDO_ADD_PIN: Final = "Add pin to {cid}"
+UNDO_MOVE: Final = "Move {names}"
+WIRE_MODE: Final = "Wire: click a pin, then click a second pin. Esc stops."
+WIRE_STOPPED: Final = "Wire stopped."
+
+# ---- the Wires tab -------------------------------------------------------------------------------
+NEW_WIRE_HINT: Final = "new wire: J1:1"
+PASTE_PROBLEM: Final = "Paste: {error}"
+PASTE_NO_WIRE: Final = "Paste: the text holds no wire."
+RENAMED_BY_MAP: Final = " Renamed by the signal map (row: team -> project): {renames}."
+UNDO_PASTE_ONE: Final = "Paste {n} wire"
+UNDO_PASTE: Final = "Paste {n} wires"
+PASTED: Final = "{added} wires added, {updated} changed.{renamed}"
+UNDO_SET_CELL: Final = "Set {column} of {cable}:{wire}"
+UNDO_CHANGE_CELL: Final = "Change {column} of {cable}:{wire}"
+NEW_WIRE_PROBLEM: Final = "New wire: {problem}"
+UNDO_ADD_WIRE: Final = "Add wire"
+END_NO_CONNECTOR: Final = "{end}: there is no connector {cid}."
+END_NO_PIN: Final = "{end}: {cid} has no pin {pin}."
+END_FROM: Final = "From"
+END_TO: Final = "To"
+WIRE_NEEDS_END: Final = "A wire needs at least one end on a pin."
+WIRE_SAME_PIN: Final = "A wire cannot start and end on the same pin."
+ROWS_WITH_PROBLEM_ONE: Final = (
+    "{n} row with a problem: no wire was added. Correct the red rows or delete them.{renamed}"
+)
+ROWS_WITH_PROBLEM: Final = (
+    "{n} rows with a problem: no wire was added. Correct the red rows or delete them.{renamed}"
+)
+
+# ---- the Preview tab ----------------------------------------------------------------------------
+PREVIEW_EMPTY: Final = "Add a connector to see the diagram."
+PREVIEW_FAILED: Final = "WireViz cannot draw this harness: {error}"
+GRAPHVIZ_MISSING: Final = (
+    "Graphviz is not installed, so there is no preview. Install it "
+    "(Ubuntu: sudo apt install graphviz; Windows: winget install graphviz), then start again."
+)
+
+# ---- the document store -------------------------------------------------------------------------
+EDIT_FAILED: Final = "{what}: {error}"
+NO_FILE_YET: Final = "The harness has no file yet."
+GIVE_FILE_NAME: Final = "Give a file name."
+FILE_READ_ONLY: Final = "{name} is read-only. Save it with Save as under a new name."
+NO_AUTOSAVE: Final = "No autosave copy: {error}"
+UNDO_RESTORE: Final = "Restore autosave copy"
+
+# ---- the Inspector -------------------------------------------------------------------------------
+FIELD_LABELS: Final[dict[str, str]] = {
+    "id": "Name",
+    "icd_doc": "ICD document",
+    "icd_version": "ICD version",
+    "icd_link": "ICD link",
+    "depth_mm": "Depth (mm)",
+    "part_id": "Part",
+    "max_mating_cycles": "Max mating cycles",
+    "current_a": "Current (A)",
+    "strip_a_mm": "Strip A (mm)",
+    "strip_b_mm": "Strip B (mm)",
+    "length": "Length (m)",
+    "rows": "Pin rows",
+    "checked_on": "Checked on (YYYY-MM-DD)",
+    "emc_class": "EMC class",
+    "checked_sha256": "Check hash (SHA-256)",
+}
+MIXED: Final = "(several values)"
+AUTO: Final = "(auto)"
+AUTO_VALUE: Final = "{value} (auto)"
+YES: Final = "yes"
+NO: Final = "no"
+A_WHOLE_NUMBER: Final = "a whole number"
+A_NUMBER: Final = "a number"
+NOT_A_NUMBER: Final = "{label}: '{text}' is not {kind}."
+NO_CONNECTOR: Final = "There is no connector {cid}."
+PIN_ROWS_NO_PIN: Final = "Pin rows: {cid} has no pin {pin}."
+NO_PIN: Final = "There is no pin {cid}:{pin}."
+NAME_THE_CONNECTOR: Final = "Give the connector a name."
+INSPECTOR_EMPTY: Final = "Select a connector, a pin or wires to change their values."
+INSPECTOR_MIXED: Final = "{n} items are selected. Select only wires to change them together."
+INSPECTOR_CONNECTOR: Final = "Connector {cid}"
+INSPECTOR_PIN: Final = "Pin {cid}:{pin}"
+INSPECTOR_CABLE: Final = "Cable {cable}"
+INSPECTOR_WIRE: Final = "Wire {cable}:{wire}"
+INSPECTOR_WIRES: Final = "{n} wires"
+EDIT_CABLE: Final = "Edit cable {cable}"
+EDIT_CABLE_TIP: Final = "Select the cable: its shield and shield ends"
+AUTO_DIRECTION_TIP: Final = (
+    "Read from the signal name; not written. Choose a direction to state it."
+)
+UNDO_RENAME: Final = "Rename {old} to {new}"
+UNDO_MOVE_WIRES: Final = "Move {n} wires into {cable}"
+OWN_CABLES: Final = "cables of their own"
+UNDO_SET_FIELD: Final = "Set {label}"
+
+# ---- the dialogs ---------------------------------------------------------------------------------
+GETTING_STARTED_TITLE: Final = "Getting started"
+GETTING_STARTED: Final = """\
+1. Click "Add connector". Type a name and the pins, for example 1-8, A1-A8 or 1, 2, GND. \
+Click "Add". The dialog stays open for the next connector.
+2. Click "Add splice" to add a splice.
+3. Click "Wire", then drag from one pin to a different pin. You can also drag from a pin \
+without "Wire". Drag again from the same pin to add more wires to it.
+4. On the Wires tab, you can paste a wire list from a spreadsheet. The columns are From, To, \
+Cable, Signal, Colour, Gauge, Length, Part and Note. From and To are connector:pin, for \
+example J1:3.
+5. Select an item to change its values in the panel on the right. An empty field means \
+"not given". The tool does not fill in values for you.
+6. Click "Check" to apply the ECSS rules. A rule that needs a missing value shows as \
+"not checked".
+7. Click "Export" to write the diagram, the BOM, the harness plan (.ods) and the rule report.
+8. "Save" writes a pure WireViz .yml file. Extra data goes to a .meta.yaml file next to it.
+9. "File > Open example…" copies an example into a folder and opens it. "Edit > Find…" \
+(Ctrl+F) finds an item by name or signal.
+
+The Preview tab needs Graphviz (the "dot" program)."""
+ABOUT_TITLE: Final = "About hds"
+ABOUT: Final = (
+    "Harness Design Studio {version}\n"
+    "WireViz {wireviz}\n\n"
+    "Harness Design Studio edits WireViz harness files.\n"
+    "WireViz makes the diagram and the BOM.\n"
+    "Licence: GNU General Public License version 3 (GPL-3.0). "
+    "This program comes with no warranty."
+)
+NO_BLOCKING: Final = "hds dialogs do not block; call present()."
+
+# a part of a reviewed parts.json
+PART_NOT_LISTED: Final = "{pid} is not in the parts list (config/parts.json)."
+PART_NUMBER: Final = ", part number {number}"
+NOT_RECORDED: Final = "not recorded"
+NO_DESCRIPTION: Final = "no description"
+PART_WHAT: Final = "{pid}: {description}."
+PART_MAKER: Final = "Maker: {maker}."
+PART_APPROVAL: Final = "Approval: {approval}."
+PART_UNVERIFIED: Final = "Unverified example data."
+PART_RATINGS: Final = "Ratings: {ratings}."
+PART_ITEM: Final = "{pid}: {description}"
+PART_NO_RATINGS: Final = "Ratings: not given."
+
+# Add connector
+ADD_CONNECTOR_TITLE: Final = "Add connector"
+PINS_PLACEHOLDER: Final = "8, 1-8, A1-A8 or 1, 2, GND"
+NAME: Final = "Name"
+PINS: Final = "Pins"
+TYPE: Final = "Type"
+SUBTYPE: Final = "Subtype"
+PART: Final = "Part"
+ADD: Final = "Add"
+UNDO_ADD_CONNECTOR: Final = "Add connector {cid}"
+ADDED: Final = "Added {cid}."
+ADDED_CONNECTOR: Final = "Added connector {cid}."
+
+# Waive
+WAIVE_TITLE: Final = "Waive a warning"
+WAIVE_TEXT: Final = "Rule {rule} on {target}. Write why it is acceptable."
+REASON_PLACEHOLDER: Final = "Reason (required)"
+REASON: Final = "Reason"
+WAIVE: Final = "Waive"
+REASON_MISSING: Final = "Write a reason. A waiver without a reason is not permitted."
+UNDO_WAIVE: Final = "Waive {rule} on {target}"
+
+# Check
+CHECK_TITLE: Final = "Check ECSS rules"
+CHECK_COLUMNS: Final = ("Rule", "Target", "Text")
+FINDINGS: Final = "Findings"
+CHECK_AGAIN: Final = "Check again"
+SHOW_FINDING_TIP: Final = "Select the target of the finding on the canvas"
+WAIVE_MORE: Final = "Waive…"
+CHECK_STALE: Final = 'The harness changed. Click "Check again".'
+CHECK_MISSING: Final = "The rule check is not installed."
+CHECK_CANNOT_RUN: Final = "The check cannot run: {error}"
+CHECK_SUMMARY: Final = (
+    "{errors} errors, {warnings} warnings, {waived} waived, {not_checked} rules not checked."
+)
+GROUP_FINDINGS: Final = "Findings ({n})"
+GROUP_WAIVED: Final = "Waived ({n})"
+GROUP_NOT_CHECKED: Final = "Not checked ({n})"
+FINDING_RULE: Final = "{severity}: {rule}"
+WAIVED_REASON: Final = "Reason: {reason}"
+HOW_TO_FIX: Final = "How to fix: {fix}"
+SELECT_A_FINDING: Final = "Select a finding to see how to fix it."
+TARGET_NOT_ON_CANVAS: Final = "The target of this finding is not on the canvas."
+
+# Export
+EXPORT_TITLE: Final = "Export"
+EXPORT_TEXT: Final = (
+    "Writes the .yml file, the diagram (SVG, PNG, HTML), the BOM (TSV), the harness plan "
+    "(.ods), the rule report and the provenance file into the folder."
+)
+EXPORT_FOLDER: Final = "Export folder"
+EXPORT: Final = "Export"
+EXPORT_EMPTY: Final = "The harness is empty. Add a connector first."
+EXPORT_STOPPED: Final = "Export stopped: {error}"
+EXPORT_WROTE: Final = "Wrote {n} files to {folder}."
+EXPORT_NOT_DONE: Final = "Not done: {step}"
+EXPORT_SOME_FAILED: Final = "Export: some steps failed."
+STEP_FAILED: Final = "{step}: {error}"
+STEP_RENDER: Final = "diagram and BOM"
+STEP_PLAN: Final = "harness plan"
+STEP_RULES: Final = "design rules"
+STEP_PROVENANCE: Final = "provenance"
+PLAN_CHECK: Final = "plan check: {problem}"
+OUTPUTS_UNCHECKED: Final = "The outputs in this folder cannot be checked: {error}"
+OUTPUTS_CURRENT: Final = "The {n} outputs in this folder are current."
+OUTPUTS_OUT_OF_DATE: Final = "The outputs in this folder are out of date ({first}). Export again."
+
+# Config and parts
+CONFIG_TITLE: Final = "Config and parts"
+CONFIG_TEXT: Final = (
+    "The config folder holds the values that the rules need (derating, EMC, segregation, "
+    "parts) and the label format of the harness plan. The tool does not invent values: a rule "
+    "without them is not checked."
+)
+CONFIG_FOLDER: Final = "Config folder"
+USE_FOLDER: Final = "Use folder"
+WRITE_PROFILE: Final = "Write ECSS profile"
+WRITE_PROFILE_TIP: Final = (
+    "Writes the ECSS-Q-ST-30-11C files as placeholders. A person must review them."
+)
+IMPORT_PARTS: Final = "Import parts…"
+KEY: Final = "Key"
+VALUE: Final = "Value"
+VALUE_PLACEHOLDER: Final = "Value, for example 0.5, true or a text"
+SET: Final = "Set"
+SET_TIP: Final = "Writes the value into the file, with the checks of the rules."
+UNSET: Final = "Unset"
+RULES_USE_FOLDER: Final = "The rules use the config folder {folder}."
+NOT_CHANGED: Final = "Not changed: {error}"
+PROFILE_MISSING: Final = "The ECSS profile is not installed."
+CANNOT_WRITE_PROFILE: Final = "Cannot write the profile: {error}"
+PROFILE_WRITTEN: Final = (
+    "Wrote {n} files with placeholder values to {folder}. Review the values, then set "
+    "placeholder to false."
+)
+IMPORT_PARTS_TITLE: Final = "Import parts"
+PARTS_FILTER: Final = "Parts lists (*.csv *.tsv *.json *.xlsx);;All files (*)"
+PARTS_IMPORT_MISSING: Final = "The parts import is not installed."
+CANNOT_IMPORT_PARTS: Final = "Cannot import the parts: {error}"
+IMPORT_COUNT: Final = "{n} {what}"
+IMPORT_SUMMARY: Final = "Parts: {counts}."
+IMPORT_LEFT_OUT: Final = " {n} rows were left out. First: {first}"
+LIBRARY_RECORD: Final = "Parts library: {record}."
+LIBRARY_NOT_STATED: Final = "not stated (_library)"
+LAST_IMPORT: Final = " Last import: {file}, SHA-256 {sha}…{more}."
+N_IMPORTS: Final = " ({n} imports)"
+
+# Find
+FIND_TITLE: Final = "Find"
+FIND_PLACEHOLDER: Final = "A name or a signal, for example J1, J1:3, CAN_H or W2"
+FIND: Final = "Find"
+FOUND_ITEMS: Final = "Found items"
+FIND_HINT: Final = "Type a part of a name or a signal."
+N_FOUND: Final = "{n} found."
+NOTHING_FOUND: Final = "Nothing found."
+FOUND_CONNECTOR: Final = "Connector {cid}{what}"
+FOUND_SPLICE: Final = "Splice {cid}{what}"
+FOUND_PIN: Final = "Pin {cid}:{pin}  {signal}"
+FOUND_CABLE: Final = "Cable {cable} ({n} wires{shield})"
+FOUND_SHIELD: Final = ", shield"
+FOUND_WIRE: Final = "Wire {cable}:{wire}{signal}  {ends}"
+OPEN_END: Final = "(open)"
+
+# the Show filter of the canvas: the kinds of an option
+FILTER_KINDS: Final[dict[str, str]] = {"role": "Role", "connector": "Connector", "cable": "Cable"}
+FILTER_OPTION: Final = "{kind}: {value}"
+
+# Open example
+EXAMPLE_TITLE: Final = "Open example"
+EXAMPLE_TEXT: Final = (
+    "Choose an example and a folder. The example, its sidecar and its config folder are copied "
+    "into the folder, then the copy opens. All data of the examples is fictitious (EXAMPLE)."
+)
+EXAMPLES: Final = "Examples"
+EXAMPLE_ITEM: Final = "{name}: {about}"
+COPY_FOLDER: Final = "Folder for the copy"
+COPY_INTO: Final = "Copy into"
+COPY_AND_OPEN: Final = "Copy and open"
+NO_EXAMPLES: Final = "The examples are not installed."
+CHOOSE_EXAMPLE: Final = "Choose an example."
+CHOOSE_COPY_FOLDER: Final = "Choose a folder for the copy."
+COPIED_NOT_OPEN: Final = "Copied to {folder}. The copy is not open."
+COPIED: Final = "Copied {name} to {folder} and opened it."
+
+# Connect by signal names
+CONNECT_TITLE: Final = "Connect by signal names"
+CONNECT_TEXT: Final = (
+    "Wires between {a} and {b}, by signal names. Each wire is a cable of its own. Clear the "
+    "rows you do not want."
+)
+CONNECT_PIN: Final = "{cid} pin"
+SIGNAL: Final = "Signal"
+MATCH: Final = "Match"
+PROPOSED_WIRES: Final = "Proposed wires"
+ADD_WIRES: Final = "Add wires"
+CONNECTOR_GONE: Final = "A connector is no longer in the harness."
+MATCH_WORDS: Final[dict[str, str]] = {"equal": "same name", "counterpart": "two ends of a line"}
+N_WIRES_TO_ADD: Final = "{n} wires to add."
+NO_MATCHES: Final = (
+    "No pins of the two connectors have matching signal names (or they have wires between "
+    "them already)."
+)
+CHECK_A_ROW: Final = "Check at least one row."
+UNDO_CONNECT: Final = "Connect {a} and {b} by signal names"
+ADDED_WIRES_BETWEEN: Final = "Added {n} wires between {a} and {b}."
+ADDED_WIRES: Final = "Added {n} wires. "
+
+# Connector library
+LIBRARY_TITLE: Final = "Connector library"
+LIBRARY_TEXT: Final = (
+    "The library is a folder of WireViz .yml files. Each connector in them is an entry. Its "
+    "pin data is in the .meta.yaml file next to it."
+)
+LIBRARY_FOLDER: Final = "Library folder"
+LIBRARY_SEARCH: Final = "Search: name, type, part, pin or pin label"
+LIBRARY_SEARCH_NAME: Final = "Search the library"
+ENTRY_COLUMNS: Final = ("Entry", "Type", "Pins")
+PIN_COLUMNS: Final = ("Pin", "Pin label", "Pin data")
+LIBRARY_ENTRIES: Final = "Library entries"
+LIBRARY_PREVIEW: Final = "Pins of the entry"
+SAVE_NAME_PLACEHOLDER: Final = "Entry name for Save selection (default: connector)"
+SAVE_NAME: Final = "Entry name"
+ADD_TO_HARNESS: Final = "Add to harness"
+SAVE_SELECTION: Final = "Save selection"
+SAVE_SELECTION_TIP: Final = "Save the selected connector of the harness to the library"
+CHOOSE_LIBRARY: Final = "Choose the library folder."
+CANNOT_READ_LIBRARY: Final = "Cannot read the library: {error}"
+N_ENTRIES: Final = "{n} entries."
+UNREADABLE_FILES: Final = " {n} files cannot be read. First: {name}: {why}"
+SELECT_ENTRY: Final = "Select an entry."
+UNDO_ADD_ENTRY: Final = "Add {entry} from the library"
+CANNOT_ADD_ENTRY: Final = "Cannot add {entry}; see the status bar."
+ADDED_FROM_ENTRY: Final = "Added {cid} from the entry {entry}."
+ADDED_FROM_LIBRARY: Final = "Added connector {cid} from the library."
+SELECT_HARNESS_CONNECTOR: Final = "Select a connector of the harness."
+CANNOT_SAVE_ENTRY: Final = "Cannot save {cid}: {error}"
+SAVED_ENTRY: Final = "Saved {cid} to the library as {name}."
+SAVED_TO_LIBRARY: Final = "Saved connector {cid} to the library."

@@ -20,12 +20,13 @@ from PySide6.QtSvgWidgets import QSvgWidget
 from PySide6.QtWidgets import QLabel, QVBoxLayout, QWidget
 
 from hds.gui import graphviz_check
+from hds.gui import strings as S
 from hds.gui.commands import DocStore
 from hds.gui.theme import current_theme, mark
 from wireviz import wireviz  # the core engine draws the diagram
 
 DELAY_MS = 400
-EMPTY_TEXT = "Add a connector to see the diagram."
+EMPTY_TEXT = S.PREVIEW_EMPTY
 
 
 class _QuietThreads(io.TextIOBase):
@@ -95,7 +96,7 @@ class _Job(QRunnable):
             svg = render_svg(self.data, self.base)
         except Exception as exc:  # WireViz raises plain Exception for every input problem
             text = " ".join(str(exc).split()) or type(exc).__name__
-            self.relay.done.emit(self.generation, "", f"WireViz cannot draw this harness: {text}")
+            self.relay.done.emit(self.generation, "", S.PREVIEW_FAILED.format(error=text))
             return
         self.relay.done.emit(self.generation, svg, "")
 

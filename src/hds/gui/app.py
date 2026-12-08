@@ -30,13 +30,14 @@ def application() -> QApplication:
     from PySide6.QtWidgets import QApplication
 
     from hds.gui.appicon import app_icon
+    from hds.gui.strings import APP_NAME
     from hds.gui.theme import apply_theme
 
     app = QApplication.instance()
     if isinstance(app, QApplication):
         return app
     app = QApplication([sys.argv[0] if sys.argv else "harness-design-studio-gui"])
-    app.setApplicationName("Harness Design Studio")
+    app.setApplicationName(APP_NAME)
     app.setOrganizationName("harness-design-studio")
     app.setDesktopFileName("harness-design-studio")  # the .desktop file of the .deb
     app.setWindowIcon(app_icon())

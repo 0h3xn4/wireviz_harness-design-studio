@@ -10,11 +10,10 @@ import shutil
 import subprocess
 import sys
 
+from hds.gui.strings import GRAPHVIZ_MISSING
+
 #: One line for the user when `dot` is missing.
-INSTALL_HINT = (
-    "Graphviz is not installed, so there is no preview. Install it "
-    "(Ubuntu: sudo apt install graphviz; Windows: winget install graphviz), then start again."
-)
+INSTALL_HINT = GRAPHVIZ_MISSING
 
 
 def dot_available(timeout: float = 5.0) -> bool:

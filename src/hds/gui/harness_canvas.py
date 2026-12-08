@@ -50,6 +50,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from hds.gui import strings as S
 from hds.gui.commands import DocStore, conn_id, pin_id, split_id, wire_id
 from hds.gui.lookup import FilterOption, filter_items
 from hds.gui.theme import current_theme
@@ -139,11 +140,7 @@ class PinField(QGraphicsRectItem):
             label.setBrush(QBrush(_c("canvas.ink")))
         h = QFontMetricsF(font).height()
         label.setPos(rect.left() + 2, rect.top() + (rect.height() - h) / 2)
-        self.setToolTip(
-            "Double-click to rename the pin."
-            if kind == "pin"
-            else "Double-click to set the signal."
-        )
+        self.setToolTip(S.RENAME_PIN_TIP if kind == "pin" else S.SET_SIGNAL_TIP)
 
 
 class AddPinItem(QGraphicsRectItem):
@@ -153,13 +150,13 @@ class AddPinItem(QGraphicsRectItem):
         super().__init__(rect, block)
         self.cid = block.cid
         self.setPen(QPen(Qt.PenStyle.NoPen))
-        label = QGraphicsSimpleTextItem("+ pin", self)
+        label = QGraphicsSimpleTextItem(S.ADD_PIN_ROW, self)
         label.setFont(font)
         label.setBrush(QBrush(_c("text.muted")))
         h = QFontMetricsF(font).height()
         label.setPos(rect.left() + 2, rect.top() + (rect.height() - h) / 2)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.setToolTip("Add a pin.")
+        self.setToolTip(S.ADD_PIN_TIP)
 
 
 class BlockItem(QGraphicsRectItem):
@@ -329,10 +326,11 @@ class _InlineEditor(QLineEdit):
                 d.rename_pin(cid, pin, new)
                 return True
 
-            if store.apply(f"Rename pin {cid}:{pin}", rename):
+            if store.apply(S.UNDO_RENAME_PIN.format(cid=cid, pin=pin), rename):
                 store.select([pin_id(cid, new)])
         else:
-            store.apply(f"Set signal of {cid}:{pin}", lambda d: d.set_signal(cid, pin, new))
+            what = S.UNDO_SET_SIGNAL.format(cid=cid, pin=pin)
+            store.apply(what, lambda d: d.set_signal(cid, pin, new))
 
     def close_editor(self) -> None:
         if self._done:
@@ -395,7 +393,7 @@ class HarnessCanvas(QGraphicsView):
         self._cancel_wire()
         self._wire_mode = True
         self.viewport().setCursor(Qt.CursorShape.CrossCursor)
-        self.store.message.emit("Wire: click a pin, then click a second pin. Esc stops.")
+        self.store.message.emit(S.WIRE_MODE)
         self.setFocus()
 
     def fit(self) -> None:
@@ -673,9 +671,8 @@ class HarnessCanvas(QGraphicsView):
         a, b = self._src.end, target.end
         self._cancel_wire()
         self._stop_wire_mode()
-        made = self.store.apply(
-            f"Add wire {a[0]}:{a[1]} - {b[0]}:{b[1]}", lambda d: d.add_wire(a, b)
-        )
+        what = S.UNDO_ADD_WIRE_PINS.format(a=f"{a[0]}:{a[1]}", b=f"{b[0]}:{b[1]}")
+        made = self.store.apply(what, lambda d: d.add_wire(a, b))
         if made is not None:
             self.store.select([wire_id(*made)])
 
@@ -714,7 +711,7 @@ class HarnessCanvas(QGraphicsView):
                 return
             if isinstance(item, AddPinItem):
                 cid = item.cid
-                pin = self.store.apply(f"Add pin to {cid}", lambda d: d.add_pin(cid))
+                pin = self.store.apply(S.UNDO_ADD_PIN.format(cid=cid), lambda d: d.add_pin(cid))
                 if pin is not None:
                     self.store.select([pin_id(cid, pin)])
                 event.accept()
@@ -788,7 +785,7 @@ class HarnessCanvas(QGraphicsView):
                 for cid, p in moved_to.items():
                     d.meta.layout[cid] = Point(p.x(), p.y())
 
-            self.store.apply(f"Move {names}", move)
+            self.store.apply(S.UNDO_MOVE.format(names=names), move)
 
     def mouseDoubleClickEvent(self, event: QMouseEvent) -> None:
         item = self._item_at(event.position().toPoint())
@@ -815,7 +812,7 @@ class HarnessCanvas(QGraphicsView):
         if event.key() == Qt.Key.Key_Escape and (self._src is not None or self._wire_mode):
             self._cancel_wire()
             self._stop_wire_mode()
-            self.store.message.emit("Wire stopped.")
+            self.store.message.emit(S.WIRE_STOPPED)
             event.accept()
             return
         super().keyPressEvent(event)
