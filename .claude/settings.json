@@ -28,13 +28,18 @@
       "Bash(git push origin *)",
       "Bash(gh api repos/0h3xn4/wireviz_harness-design-studio/pulls*)",
       "Bash(gh api repos/0h3xn4/wireviz_harness-design-studio/commits/*)",
-      "Bash(gh api repos/0h3xn4/wireviz_harness-design-studio/actions/*)"
+      "Bash(gh api repos/0h3xn4/wireviz_harness-design-studio/actions/*)",
+      "Bash(gh api \"repos/0h3xn4/wireviz_harness-design-studio/actions/*)",
+      "Bash(gh api repos/0h3xn4/wireviz_harness-design-studio/releases*)",
+      "Bash(gh api repos/0h3xn4/wireviz_harness-design-studio/tags*)"
     ],
     "deny": [
       "Bash(git push --force*)",
       "Bash(git push -f*)",
       "Bash(git push * --force*)",
       "Bash(git push * -f *)",
+      "Bash(git push --tags*)",
+      "Bash(git push * --tags*)",
       "Bash(git reset --hard*)",
       "Bash(git clean *)",
       "Bash(* --no-verify*)",
