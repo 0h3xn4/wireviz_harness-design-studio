@@ -68,6 +68,7 @@ def meta_schema() -> dict[str, Any]:
         "additionalProperties": False,
     }
     props: dict[str, Any] = {
+        "harness": _record(meta.HarnessMeta),
         "connectors": _table(_record(meta.ConnectorMeta)),
         "pins": _table(_table(_record(meta.PinMeta))),
         "wires": _table(_table(_record(meta.WireMeta))),

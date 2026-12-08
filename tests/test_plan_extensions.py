@@ -21,13 +21,15 @@ import yaml
 from test_ods_plan import sheets_of
 from test_ods_verify import rewrite, sub
 
+from hds import schema
 from hds.adapter import HarnessView, load_harness, view_of
 from hds.config import ConfigError, label_format, load_config
+from hds.diff import diff_views
 from hds.drc import run_drc
 from hds.drc.parts import import_parts
-from hds.meta import Meta, MetaError
+from hds.meta import Meta, MetaError, dump_meta
 from hds.ods import TO_FILL, verify_plan, write_plan
-from hds.ods.plan import LENGTH_NOTE, plan_bytes
+from hds.ods.plan import CUT_NOTE, LENGTH_NOTE, NOT_LONGER, plan_bytes
 
 FIX = Path(__file__).parent / "fixtures"
 Row = list[str | float]
@@ -220,19 +222,92 @@ def test_production_has_strip_lengths_done_and_the_splices_last(bench: Path) -> 
 def test_the_cut_list_has_one_row_per_wire(bench: Path) -> None:
     view = view_of_bench(bench)
     rows = sheets_of(plan_bytes(view))["Cut list"]
-    assert rows[1] == [LENGTH_NOTE]
+    assert rows[1] == [CUT_NOTE] and CUT_NOTE.startswith(LENGTH_NOTE)
     assert rows[3] == [
         "Wire", "Cable", "Colour", "Gauge", "Length (end to end)", "Unit", "Length to (A)",
-        "Length to (B)", "Strip A [mm]", "Strip B [mm]", "From (A)", "To (B)", "Label",
+        "Length to (B)", "Cut length (rear to rear)", "Strip A [mm]", "Strip B [mm]", "From (A)",
+        "To (B)", "Label",
     ]  # fmt: skip
     data = body(rows, 4)
     assert sorted(r[0] for r in data) == sorted(w.id for w in view.wires())
     w1 = next(r for r in data if r[0] == "W1:1")
-    assert w1 == [
-        "W1:1", "W1", "RD", "0.5 mm²", 1.2, "m", "rear", "face", 4.0, 5.5, "J1.1", "J2.1", "W1-1",
+    assert w1 == [  # J2 is measured to its face and has no depth: no cut length
+        "W1:1", "W1", "RD", "0.5 mm²", 1.2, "m", "rear", "face", TO_FILL, 4.0, 5.5, "J1.1",
+        "J2.1", "W1-1",
     ]  # fmt: skip
     c1 = next(r for r in data if r[0] == "C1:1")
-    assert c1[8:10] == [TO_FILL, TO_FILL]
+    assert c1[9:11] == [TO_FILL, TO_FILL]
+
+
+def cut_lengths(harness: dict[str, object], sidecar: dict[str, object]) -> dict[str, object]:
+    """The column Cut length (rear to rear) of each wire, by wire."""
+    rows = sheets_of(plan_bytes(view_of(harness, Meta.from_dict(sidecar))))["Cut list"]
+    col = rows[3].index("Cut length (rear to rear)")
+    return {str(r[0]): r[col] for r in rows[4:]}
+
+
+def lead(length: object, unit: str | None = "m") -> dict[str, object]:
+    """One wire from J1 to J2 (EXAMPLE)."""
+    cable: dict[str, object] = {"wirecount": 1, "length": length, "colors": ["RD"]}
+    if unit is not None:
+        cable["length_unit"] = unit
+    return {
+        "connectors": {"J1": {"pincount": 1}, "J2": {"pincount": 1}},
+        "cables": {"W1": cable},
+        "connections": [[{"J1": [1]}, {"W1": [1]}, {"J2": [1]}]],
+    }
+
+
+REAR = {"length_to": "rear"}
+FACE = {"length_to": "face", "depth_mm": 12.5}  # EXAMPLE depth
+
+
+@pytest.mark.parametrize(
+    "length, unit, j1, j2, want",
+    [
+        (1.2, "m", REAR, REAR, 1.2),  # nothing to take off
+        (1.2, "m", REAR, FACE, 1.1875),  # 1.2 m - 12.5 mm
+        (1.2, "m", {"length_to": "face", "depth_mm": 10}, FACE, 1.1775),
+        (0.3, "m", FACE, FACE, 0.275),  # exact decimals: not 0.27499999999999997
+        (300, "mm", FACE, REAR, 287.5),
+        (30, "cm", FACE, REAR, 28.75),
+        (2, "ft", REAR, REAR, 2),  # no depth: any unit
+        (2, "ft", FACE, REAR, TO_FILL),  # no mm in a foot here: nothing is guessed
+        (0.02, "m", FACE, FACE, NOT_LONGER),
+        (1.2, "m", REAR, {"length_to": "face"}, TO_FILL),  # depth-missing
+        (1.2, "m", REAR, {"depth_mm": 12.5}, TO_FILL),  # the point is not known
+        (0, "m", REAR, REAR, TO_FILL),  # no length
+    ],
+)
+def test_the_cut_length_takes_the_depth_of_each_face_end_off(
+    length: float, unit: str, j1: dict[str, object], j2: dict[str, object], want: object
+) -> None:
+    assert cut_lengths(lead(length, unit), {"connectors": {"J1": j1, "J2": j2}}) == {"W1:1": want}
+
+
+def test_an_open_end_takes_nothing_off() -> None:
+    harness = {
+        "connectors": {"J1": {"pincount": 1}},
+        "cables": {"W1": {"wirecount": 1, "length": 1, "length_unit": "m"}},
+        "connections": [[{"J1": [1]}, {"W1": [1]}]],
+    }
+    assert cut_lengths(harness, {"connectors": {"J1": FACE}}) == {"W1:1": 0.9875}
+
+
+def test_the_verifier_checks_the_cut_length(bench: Path, tmp_path: Path) -> None:
+    sidecar = {**SIDECAR, "connectors": {**SIDECAR["connectors"]}}
+    sidecar["connectors"]["J2"] = {**SIDECAR["connectors"]["J2"], "depth_mm": 12.5}
+    bench.with_name("bench.meta.yaml").write_text(yaml.safe_dump(sidecar), encoding="utf-8")
+    view = view_of_bench(bench)
+    rows = sheets_of(plan_bytes(view))["Cut list"]
+    assert next(r for r in rows if r[0] == "W1:1")[8] == 1.1875
+    assert not any(f.rule_id == "depth-missing" for f in run_drc(view).findings)
+    out = write_plan(view, tmp_path / "bench.ods")
+    assert verify_plan(out, view) == []
+    sidecar["connectors"]["J2"]["depth_mm"] = 20
+    bench.with_name("bench.meta.yaml").write_text(yaml.safe_dump(sidecar), encoding="utf-8")
+    problems = verify_plan(out, view_of_bench(bench))
+    assert any(p.startswith("Cut list I") and "1.18" in p for p in problems), problems
 
 
 # ---- BOM and Pinout (REQ-OUT-07, REQ-PIN-03) ----------------------------------------------------
@@ -282,7 +357,8 @@ def test_the_labels_sheet_in_the_sidecar_format(bench: Path) -> None:
     rows = sheets["Labels"]
     assert rows[2] == ["Item", "Kind", "End", "At", "Label"]
     data = body(rows)
-    assert data[:2] == [
+    assert data[:3] == [
+        ["bench", "harness", "", "", TO_FILL],
         ["J1", "connector", "", "", "J1 TO OBC (EXAMPLE)"],
         ["J2", "connector", "", "", TO_FILL],
     ]
@@ -297,7 +373,7 @@ def test_the_labels_sheet_in_the_sidecar_format(bench: Path) -> None:
 def test_the_harness_device_connector_format(bench: Path) -> None:
     sheets = sheets_of(plan_bytes(view_of_bench(bench, "harness_device_connector")))
     data = body(sheets["Labels"])
-    assert data[:2] == [
+    assert data[1:3] == [
         ["J1", "connector", "", "", "bench:OBC (EXAMPLE):J5"],
         ["J2", "connector", "", "", f"bench:PCDU (EXAMPLE):{TO_FILL}"],
     ]
@@ -313,7 +389,43 @@ def test_a_connector_that_plugs_into_nothing_gets_harness_and_id(bench: Path) ->
     sidecar = {**SIDECAR, "connectors": {"J1": SIDECAR["connectors"]["J1"]}}
     bench.with_name("bench.meta.yaml").write_text(yaml.safe_dump(sidecar), encoding="utf-8")
     data = body(sheets_of(plan_bytes(view_of_bench(bench, "harness_device_connector")))["Labels"])
-    assert data[1] == ["J2", "connector", "", "", "bench:J2"]
+    assert data[2] == ["J2", "connector", "", "", "bench:J2"]
+
+
+def test_the_harness_label_is_a_strict_sidecar_field() -> None:
+    meta = Meta.from_dict({"harness": {"label": "W001 (EXAMPLE)"}, "connectors": {}})
+    assert meta.harness.label == "W001 (EXAMPLE)"
+    assert meta.to_dict() == {"harness": {"label": "W001 (EXAMPLE)"}}
+    assert dump_meta(meta).startswith("harness:")
+    assert Meta.from_dict({"harness": None}).to_dict() == {}
+    with pytest.raises(MetaError, match="harness.label: give a text"):
+        Meta.from_dict({"harness": {"label": ["a", "b"]}})
+    with pytest.raises(MetaError, match="harness.colour: unknown field"):
+        Meta.from_dict({"harness": {"colour": "RD"}})
+    with pytest.raises(MetaError, match="harness: give a mapping"):
+        Meta.from_dict({"harness": "W001"})
+    node = schema.meta_schema()["properties"]["harness"]
+    assert list(node["properties"]) == ["label"] and node["additionalProperties"] is False
+
+
+def test_the_labels_sheet_gives_the_harness_label(bench: Path, tmp_path: Path) -> None:
+    side = bench.with_name("bench.meta.yaml")
+    old = load_harness(bench)
+    sidecar = {"harness": {"label": "BENCH LEAD (EXAMPLE)"}, **SIDECAR}
+    side.write_text(yaml.safe_dump(sidecar), encoding="utf-8")
+    view = view_of_bench(bench)
+    data = body(sheets_of(plan_bytes(view))["Labels"])
+    assert data[0] == ["bench", "harness", "", "", "BENCH LEAD (EXAMPLE)"]
+    out = write_plan(view, tmp_path / "bench.ods")
+    assert verify_plan(out, view) == []
+    sidecar["harness"]["label"] = "OTHER LEAD (EXAMPLE)"
+    side.write_text(yaml.safe_dump(sidecar), encoding="utf-8")
+    problems = verify_plan(out, view_of_bench(bench))
+    assert any(p.startswith("Labels E4: expected 'OTHER LEAD") for p in problems), problems
+    changes = diff_views(old, view, "old", "new").changes
+    assert [(c.kind, c.change) for c in changes if c.kind == "sidecar harness"] == [
+        ("sidecar harness", "added")
+    ]
 
 
 # ---- Review (REQ-OUT-16) ------------------------------------------------------------------------
@@ -417,7 +529,7 @@ def test_a_moved_or_removed_page_break_is_found(tmp_path: Path) -> None:
     "change, message",
     [
         (sub(r">TOOL-EX-01 \(EXAMPLE\)<", ">TOOL-EX-99<"), "Pinout I"),
-        (sub(r">J1 TO OBC \(EXAMPLE\)<", ">J1 TO PCDU<"), "Labels E4"),
+        (sub(r">J1 TO OBC \(EXAMPLE\)<", ">J1 TO PCDU<"), "Labels E5"),
         (sub(r">Contact part C-EX-02<", ">Contact part C-EX-09<"), "BOM B"),
         (sub(r'office:value="5.5"><text:p>5.5<', 'office:value="7"><text:p>7<'), "Production O"),
         (
@@ -425,7 +537,7 @@ def test_a_moved_or_removed_page_break_is_found(tmp_path: Path) -> None:
                 r'(table:name="Cut list".*?)office:value="5.5"><text:p>5.5<',
                 r'\1office:value="7"><text:p>7<',
             ),
-            "Cut list J",
+            "Cut list K",
         ),
         (sub(r">Ends not decided<", ">Ends decided<"), "Start here A4"),
         (sub(r">value to fill in<", ">value given<"), "Review A"),

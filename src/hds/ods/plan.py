@@ -22,7 +22,12 @@ every page:
   run of pins with no wire and no signal is one row "3 to 9 (spare)"; a pin with a signal and no
   wire is "(no wire)". A page starts before a block that does not fit on what is left of a page.
 - *Cut list*: one row per wire: cable, colour, gauge, length, the point each end is measured to,
-  the strip length at each end, both ends and the label.
+  the cut length from rear to rear, the strip length at each end, both ends and the label. The cut
+  length is the length less the depth (`ConnectorMeta.depth_mm`) of each end measured to the face,
+  in the unit of the length, worked out with exact decimals. It reads `to fill in` when the length,
+  the point of an end or the depth of a face end is missing, or when the unit is not mm, cm or m
+  and a depth is to be taken off. An open end takes nothing off. A length that is not longer than
+  the depths reads `not longer than the depths`.
 - *BOM*: the WireViz bill of materials (`wireviz.wv_bom`), its own columns and rows; under it, a
   line per contact part of the sidecar (`PinMeta.contact_part`, counted) and a line for the open
   ends. The WireViz rows are not changed.
@@ -33,8 +38,11 @@ every page:
   connector (counted from 1); it is empty for a pin in no row and for a connector without rows.
   Without rows the column is not there. A page starts before a block that does not fit, as on
   *Production*.
-- *Labels*: the label of each connector that is not a splice, and the label at each end of each
-  wire (an open end is named so). The connector label follows the label format of
+- *Labels*: the label of the harness itself (sidecar `harness.label`), the label of each connector
+  that is not a splice, and the label at each end of each wire (an open end is named so). When a
+  wire of the harness has an EMC class, the last column *EMC class* gives the class of each wire
+  end (`to fill in` for a wire without one; empty on the harness and connector rows); else it is
+  not there. The connector label follows the label format of
   `config/plan.json` (`hds.config.label_format`): the sidecar `label`, or
   HARNESS:DEVICE:DEVICE CONNECTOR (`W001:MTQ1:J01`). The heading of a connector block shows it.
 - *Test*: one continuity test per wire, with its two ends; Result and Checked by stay empty for
@@ -67,12 +75,13 @@ from __future__ import annotations
 import math
 import os
 from collections.abc import Sequence
+from decimal import Decimal
 from fractions import Fraction
 from itertools import groupby
 from pathlib import Path
 from typing import Any
 
-from hds.adapter import ConnectorView, HarnessView, WireView
+from hds.adapter import ConnectorView, HarnessView, WireView, snapshot
 from hds.config import LABEL_FORMATS, label_format
 from hds.drc import DrcReport, run_drc
 from hds.ods.odf import (
@@ -113,6 +122,13 @@ LENGTH_NOTE = (
     "Length: the cable length of WireViz, between the points of Length to "
     "(rear: the rear of the connector; face: its mating face)."
 )
+CUT_LENGTH = "Cut length (rear to rear)"
+CUT_NOTE = (
+    f"{LENGTH_NOTE} {CUT_LENGTH}: the length less the depth (depth_mm) of each end measured to "
+    "the face, in the unit of the length."
+)
+NOT_LONGER = "not longer than the depths"
+MM_PER_UNIT = {"mm": Decimal(1), "cm": Decimal(10), "m": Decimal(1000)}  # by definition
 
 START_HEAD = ("Open item", "Count", "Where")
 START_WIDTHS = (60, 20, 190)
@@ -131,11 +147,11 @@ PRODUCTION_WIDTHS = (14, 24, 14, 22, 22, 14, 16, 18, 10, 20, 20, 20, 30, 30, 18,
 PRODUCTION_SEARCH = (1, 2, 3, 11)  # Signal, Wire, Goes to, Label
 CUT_HEAD = (
     "Wire", "Cable", "Colour", "Gauge", LENGTH, "Unit", "Length to (A)", "Length to (B)",
-    "Strip A [mm]", "Strip B [mm]", "From (A)", "To (B)", "Label",
+    CUT_LENGTH, "Strip A [mm]", "Strip B [mm]", "From (A)", "To (B)", "Label",
 )  # fmt: skip
-CUT_WIDTHS = (16, 14, 14, 16, 18, 10, 20, 20, 16, 16, 22, 22, 24)
-CUT_SEARCH = (1, 10, 11, 12)  # Cable, From (A), To (B), Label (A holds the word Search:)
-EMC_CLASS, EMC_CLASS_WIDTH = "EMC class", 18  # the last Production column, only when used
+CUT_WIDTHS = (16, 14, 14, 16, 18, 10, 20, 20, 22, 16, 16, 22, 22, 24)
+CUT_SEARCH = (1, 11, 12, 13)  # Cable, From (A), To (B), Label (A holds the word Search:)
+EMC_CLASS, EMC_CLASS_WIDTH = "EMC class", 18  # the last Production and Labels column, when used
 PINOUT_HEAD = (
     "Pin", "Signal", "Direction", "Level", "Current [A]", "Role", "Termination", "Contact part",
     "Crimp tool", "Function", "Wires",
@@ -424,10 +440,15 @@ def _length_to(c: ConnectorView | None) -> Value:
     return _or_fill(c.meta.length_to)
 
 
-def _shield_end(view: HarnessView, w: WireView, end: str) -> Value:
+def _shielded(view: HarnessView) -> frozenset[str]:
+    """The cables that have a shield."""
+    return frozenset(c.id for c in view.cables() if c.shield)
+
+
+def _shield_end(view: HarnessView, w: WireView, end: str, shielded: frozenset[str]) -> Value:
     """How the shield ends at end `a` (from) or `b` (to): the wire's own sidecar record first,
-    then the record of the cable's shield (wire `s`)."""
-    if not any(c.shield for c in view.cables() if c.id == w.cable):
+    then the record of the cable's shield (wire `s`). `shielded`: `_shielded(view)`."""
+    if w.cable not in shielded:
         return NO_SHIELD
     records = (w.meta, view.meta.wire(w.cable, "s"))
     kind = next(
@@ -463,7 +484,13 @@ def _length(w: WireView) -> tuple[Value, Value]:
 
 
 def _wire_row(
-    view: HarnessView, here: ConnectorView, pin: str, w: WireView, end: str
+    view: HarnessView,
+    here: ConnectorView,
+    pin: str,
+    w: WireView,
+    end: str,
+    shielded: frozenset[str],
+    emc: bool,
 ) -> tuple[Cell, ...]:
     far_cid, far_pin = (w.to_connector, w.to_pin) if end == "a" else (w.from_connector, w.from_pin)
     far = view.connector(far_cid) if far_cid is not None else None
@@ -481,12 +508,12 @@ def _wire_row(
         _length_to(here),
         _length_to(far),
         _wire_label(w),
-        _shield_end(view, w, end),
-        _shield_end(view, w, "b" if end == "a" else "a"),
+        _shield_end(view, w, end, shielded),
+        _shield_end(view, w, "b" if end == "a" else "a", shielded),
         _or_fill(strip),
     )
     cells = (*_cells(values), Cell("", CELL))  # Done: an empty box to tick by hand
-    if has_emc_class(view):
+    if emc:
         cells += _cells((_or_fill(w.meta.emc_class),))
     return cells
 
@@ -503,16 +530,29 @@ def _close_run(body: Body, spare: list[str]) -> None:
         spare.clear()
 
 
+def wire_ends(view: HarnessView) -> dict[tuple[str, str], list[tuple[WireView, str]]]:
+    """(connector, pin) -> the wire ends there, end `a` (from) or `b` (to), in wire order."""
+    out: dict[tuple[str, str], list[tuple[WireView, str]]] = {}
+    for w in view.wires():
+        if w.from_connector is not None and w.from_pin is not None:
+            out.setdefault((w.from_connector, w.from_pin), []).append((w, "a"))
+        if w.to_connector is not None and w.to_pin is not None:
+            out.setdefault((w.to_connector, w.to_pin), []).append((w, "b"))
+    for ends in out.values():
+        ends.sort(key=lambda e: (_wire_key(e[0]), e[1]))
+    return out
+
+
 def production_body(view: HarnessView) -> Body:
-    wires = view.wires()
+    at = wire_ends(view)
+    shielded = _shielded(view)
+    emc = has_emc_class(view)
     body: Body = []
     for c in sorted(view.connectors(), key=lambda x: (x.is_splice, natural(x.id))):
         body.append((Cell(connector_heading(view, c), BAND),))
         spare: list[str] = []
         for p in c.pins:
-            ends = [(w, "a") for w in wires if (w.from_connector, w.from_pin) == (c.id, p)]
-            ends += [(w, "b") for w in wires if (w.to_connector, w.to_pin) == (c.id, p)]
-            ends.sort(key=lambda e: (_wire_key(e[0]), e[1]))
+            ends = at.get((c.id, p), [])
             signal = c.signals.get(p, "")
             if not ends and not signal:
                 spare.append(p)
@@ -521,12 +561,41 @@ def production_body(view: HarnessView) -> Body:
             if not ends:
                 body.append(_plain_row(p, signal, NO_WIRE))
             for w, end in ends:
-                body.append(_wire_row(view, c, p, w, end))
+                body.append(_wire_row(view, c, p, w, end, shielded, emc))
         _close_run(body, spare)
     return body
 
 
 # ---- Cut list -----------------------------------------------------------------------------------
+
+
+def _taken_off(c: ConnectorView | None) -> Decimal | None:
+    """The depth in mm that an end takes off the length: 0 for an open end and a rear end, the
+    sidecar `depth_mm` for a face end; None when it is not known."""
+    if c is None or c.meta.length_to == "rear":
+        return Decimal(0)
+    if c.meta.length_to == "face" and c.meta.depth_mm is not None:
+        return Decimal(repr(c.meta.depth_mm))
+    return None
+
+
+def cut_length(w: WireView, a: ConnectorView | None, b: ConnectorView | None) -> Value:
+    """The length from rear to rear: the WireViz length less the depth of each face end, in the
+    unit of the length, with exact decimals (REQ-WIRE-09). `to fill in` when a value is missing
+    or a depth is to be taken off a length in a unit other than mm, cm or m."""
+    depths = (_taken_off(a), _taken_off(b))
+    if w.length <= 0 or depths[0] is None or depths[1] is None:
+        return TO_FILL
+    depth_mm = depths[0] + depths[1]
+    length = Decimal(repr(round(w.length, 9)))
+    if depth_mm:
+        per_unit = MM_PER_UNIT.get(w.length_unit or "")
+        if per_unit is None:
+            return TO_FILL
+        length -= depth_mm / per_unit
+    if length <= 0:
+        return NOT_LONGER
+    return int(length) if length == length.to_integral_value() else float(length)
 
 
 def cut_list_body(view: HarnessView) -> Body:
@@ -542,6 +611,7 @@ def cut_list_body(view: HarnessView) -> Body:
             *_length(w),
             _length_to(a),
             _length_to(b),
+            cut_length(w, a, b),
             _or_fill(w.meta.strip_a_mm),
             _or_fill(w.meta.strip_b_mm),
             _end_text(w.from_connector, w.from_pin),
@@ -638,7 +708,7 @@ def crimp_tool(parts: dict[str, Part], termination: str | None, contact: str | N
 
 
 def pinout_body(view: HarnessView) -> Body:
-    wires = view.wires()
+    at = wire_ends(view)
     rows = has_rows(view)
     parts = _parts(view)
     body: Body = []
@@ -646,15 +716,7 @@ def pinout_body(view: HarnessView) -> Body:
         body.append((Cell(connector_heading(view, c, full=True), BAND),))
         for p in c.pins:
             m = c.pin(p)
-            at = (c.id, p)
-            here = sorted(
-                {
-                    w.id: w
-                    for w in wires
-                    if at in ((w.from_connector, w.from_pin), (w.to_connector, w.to_pin))
-                }.values(),
-                key=_wire_key,
-            )
+            here = sorted({w.id: w for w, _ in at.get((c.id, p), [])}.values(), key=_wire_key)
             values: tuple[Value, ...] = (
                 p,
                 _or_fill(c.signals.get(p)),
@@ -676,14 +738,19 @@ def pinout_body(view: HarnessView) -> Body:
 
 
 def labels_body(view: HarnessView) -> Body:
-    """A row per connector (not a splice), then a row per end of each wire."""
-    body: Body = []
+    """A row for the harness, a row per connector (not a splice), then a row per end of each
+    wire; with the column EMC class when a wire has one."""
+    emc = has_emc_class(view)
+    blank: tuple[Value, ...] = ("",) if emc else ()
+    body: Body = [_cells((view.name, "harness", "", "", _or_fill(view.meta.harness.label), *blank))]
     for c in _not_splices(view):
-        body.append(_cells((c.id, "connector", "", "", _or_fill(connector_label(view, c)))))
+        label = _or_fill(connector_label(view, c))
+        body.append(_cells((c.id, "connector", "", "", label, *blank)))
     for w in sorted(view.wires(), key=_wire_key):
         label = _wire_label(w)
-        body.append(_cells((w.id, "wire", "A", _end_text(w.from_connector, w.from_pin), label)))
-        body.append(_cells((w.id, "wire", "B", _end_text(w.to_connector, w.to_pin), label)))
+        cls: tuple[Value, ...] = (_or_fill(w.meta.emc_class),) if emc else ()
+        for end, cid, pin in (("A", w.from_connector, w.from_pin), ("B", w.to_connector, w.to_pin)):
+            body.append(_cells((w.id, "wire", end, _end_text(cid, pin), label, *cls)))
     return body
 
 
@@ -800,6 +867,7 @@ def provenance_body(view: HarnessView) -> Body:
 
 
 def plan_workbook(view: HarnessView) -> Workbook:
+    view = snapshot(view)  # each list of the harness once, not once per row
     head, bom_rows = bom_table(view)
     bom_widths = [BOM_WIDTHS.get(h, BOM_WIDTH) for h in head]
     bom_search = [head.index(h) for h in BOM_SEARCH if h in head]
@@ -809,13 +877,14 @@ def plan_workbook(view: HarnessView) -> Workbook:
     emc = (EMC_CLASS,) if has_emc_class(view) else ()
     emc_width = (EMC_CLASS_WIDTH,) if emc else ()
     production_head = (*PRODUCTION_HEAD, *emc)
+    labels_head = (*LABELS_HEAD, *emc)
     middle = (
         (_sheet(
             view, PRODUCTION, production_head, (*PRODUCTION_WIDTHS, *emc_width),
             PRODUCTION_SEARCH, production_body(view), LENGTH_NOTE, breaks=True,
         ), production_head),
         (_sheet(
-            view, CUT_LIST, CUT_HEAD, CUT_WIDTHS, CUT_SEARCH, cut_list_body(view), LENGTH_NOTE,
+            view, CUT_LIST, CUT_HEAD, CUT_WIDTHS, CUT_SEARCH, cut_list_body(view), CUT_NOTE,
         ), CUT_HEAD),
         (_sheet(
             view, BOM, head, bom_widths, bom_search,
@@ -825,8 +894,10 @@ def plan_workbook(view: HarnessView) -> Workbook:
             view, PINOUT, pinout_head, (*PINOUT_WIDTHS, *pin_row_width), PINOUT_SEARCH,
             pinout_body(view), breaks=True,
         ), pinout_head),
-        (_sheet(view, LABELS, LABELS_HEAD, LABELS_WIDTHS, LABELS_SEARCH, labels_body(view)),
-         LABELS_HEAD),
+        (_sheet(
+            view, LABELS, labels_head, (*LABELS_WIDTHS, *emc_width), LABELS_SEARCH,
+            labels_body(view),
+        ), labels_head),
         (_sheet(view, TEST, TEST_HEAD, TEST_WIDTHS, TEST_SEARCH, continuity_body(view)),
          TEST_HEAD),
     )  # fmt: skip

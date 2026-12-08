@@ -10,6 +10,7 @@ Both are optional. A missing value is never replaced by a default. A rule that n
 ## Contents
 
 - [The sidecar file](#the-sidecar-file)
+- [harness](#harness)
 - [connectors](#connectors)
 - [pins](#pins)
 - [wires](#wires)
@@ -59,11 +60,22 @@ The file has these top keys:
 
 | Key | Type | Contents |
 | --- | --- | --- |
+| `harness` | a record | Data of the harness itself. |
 | `connectors` | mapping: connector ID to a record | Data of a connector. |
 | `pins` | mapping: connector ID to a mapping of pin to a record | Data of a pin. |
 | `wires` | mapping: cable ID to a mapping of wire number to a record | Data of a wire. |
 | `waivers` | list of records | Warnings that a person accepted, each with a reason. |
 | `layout` | mapping: connector ID to a position | The position of each block in the Workbench. |
+
+### harness
+
+`harness` holds the data of the harness itself. It names no object of the `.yml` file.
+
+| Field | Type | Allowed values | Meaning |
+| --- | --- | --- | --- |
+| `label` | text | any | The label printed on the harness. The sheet *Labels* of the harness plan shows it in its first row. When the sidecar has no label, the plan shows *to fill in*. The label format of [plan.json](#planjson) applies to connector labels only. |
+
+To set the label, write it in the sidecar, for example `harness: {label: "W001 EXAMPLE"}`. The Workbench does not edit it yet.
 
 ### connectors
 
@@ -76,8 +88,8 @@ The file has these top keys:
 | `icd_doc` | text | any | The interface control document (ICD). |
 | `icd_version` | text | any | The version of the ICD. |
 | `icd_link` | text | any | A link to the ICD, as text. Harness Design Studio does not open it. |
-| `depth_mm` | number | any number | The depth of the connector, in millimetres. |
-| `length_to` | text | `rear`, `face` | The point of the connector that the wire length is measured to. With `face` and no `depth_mm`, the rule `depth-missing` gives a warning. |
+| `depth_mm` | number | any number | The depth of the connector, in millimetres: the length of a wire inside the connector, from its rear to its mating face. |
+| `length_to` | text | `rear`, `face` | The point of the connector that the wire length is measured to. With `face` and no `depth_mm`, the rule `depth-missing` gives a warning. With `face` and `depth_mm`, the sheet *Cut list* of the harness plan takes the depth off the length. See [The cut length](#the-cut-length). |
 | `part_id` | text | any | The part ID of the connector in `config/parts.json`. |
 | `max_mating_cycles` | whole number | 0 or more | The rated number of mating cycles. |
 | `manufacturer` | text | any | The manufacturer of the connector. |
@@ -86,6 +98,19 @@ The file has these top keys:
 | `checked_by` | text | any | The person who checked the connector against its ICD. See [The check of a connector](#the-check-of-a-connector). |
 | `checked_on` | text | a day, `2026-12-31` | The day of the check. |
 | `checked_sha256` | text | 64 hexadecimal characters, in quotes | The hash of what the person checked. |
+
+#### The cut length
+
+WireViz holds one length for a cable. The sidecar says where the length is measured to at each connector (`length_to`). The sheet *Cut list* of the harness plan gives the length from rear to rear in the column *Cut length (rear to rear)*:
+
+- cut length = length − the depth of end A − the depth of end B.
+- An end with `length_to: rear` takes nothing off. An open end (a wire end on no connector) takes nothing off.
+- An end with `length_to: face` takes its `depth_mm` off.
+- The cut length has the unit of the length (column *Unit*). The tool changes the depth from mm to that unit for `mm`, `cm` and `m` only. The arithmetic uses exact decimals.
+
+The cell shows *to fill in* when the length is missing, when an end has no `length_to`, when a face end has no `depth_mm` (the rule `depth-missing` reports it), or when a depth is to be taken off a length in another unit. It shows *not longer than the depths* when the result is 0 or less. The tool never guesses a depth.
+
+Example (EXAMPLE data): a cable of `1.5 m` from J1 (`length_to: face`, `depth_mm: 12.5`) to J2 (`length_to: rear`) has the cut length 1.4875 m.
 
 #### Pin rows
 
@@ -174,7 +199,7 @@ connectors:
 | `twisted_group` | text | any | A name. Wires with the same name are twisted together. |
 | `label` | text | any | The label printed on the wire. The sheet *Labels* of the harness plan shows it at each end. |
 | `note` | text | any | A note. |
-| `emc_class` | text | a name, not empty, no spaces at the ends | The EMC class of the wire, for example `EXAMPLE-A`. The project names the classes. The rule `emc-mixed` compares the classes of the wires with `conflicting_class_pairs` in `config/emc.json`. When a wire has a class, the wire list has the column `EMC class` and the sheet *Production* of the plan has the last column *EMC class*. When no wire has a class, these columns are not there. |
+| `emc_class` | text | a name, not empty, no spaces at the ends | The EMC class of the wire, for example `EXAMPLE-A`. The project names the classes. The rule `emc-mixed` compares the classes of the wires with `conflicting_class_pairs` in `config/emc.json`. When a wire has a class, the wire list has the column `EMC class`, and the sheets *Production* and *Labels* of the plan have the last column *EMC class*. When no wire has a class, these columns are not there. |
 
 ### waivers
 
@@ -205,6 +230,7 @@ This example is fictitious (EXAMPLE). It is `bench.meta.yaml` for the harness `b
 
 ```yaml
 # EXAMPLE data only. It is not a real design.
+harness: {label: "bench lead EXAMPLE"}
 connectors:
   J1: {mates_device: OBC (EXAMPLE), mates_connector: J5, icd_doc: ICD-0001, icd_version: "1",
        length_to: rear, part_id: CONN-EX-01}
