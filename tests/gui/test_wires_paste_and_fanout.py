@@ -7,12 +7,13 @@ from typing import Any
 
 import pytest
 from PySide6.QtCore import QPoint, QPointF, Qt
-from PySide6.QtGui import QColor, QGuiApplication
+from PySide6.QtGui import QGuiApplication
 from PySide6.QtWidgets import QApplication
 
 from hds.gui.commands import DocStore
 from hds.gui.harness_canvas import HarnessCanvas
-from hds.gui.wires_table import WiresTable
+from hds.gui.theme import current_theme
+from hds.gui.wires_table import BAD, WiresTable
 from hds.wires_io import COLUMNS
 from hds.yaml_writer import HarnessDoc
 
@@ -86,7 +87,7 @@ def test_bad_row_is_red_and_nothing_is_applied(table: WiresTable, store: DocStor
     model = table.model
     assert model.rowCount() == 4  # 3 waiting rows and the new line
     assert [model.kind(r) for r in range(4)] == ["waiting", "waiting", "waiting", "new"]
-    red = QColor("#f6c9c9")
+    red = current_theme().color(BAD)
     assert cell(table, 1, "From", Qt.ItemDataRole.BackgroundRole).color() == red
     assert "no connector J9" in cell(table, 1, "To", Qt.ItemDataRole.ToolTipRole)
     assert "colour" in cell(table, 2, "From", Qt.ItemDataRole.ToolTipRole)

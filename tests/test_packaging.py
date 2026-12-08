@@ -260,6 +260,17 @@ def test_release_files_have_the_names_of_5_3_0() -> None:
             assert old_name not in text, f"{wf}: {old_name}"
 
 
+def test_deb_has_a_menu_entry_with_the_logo(tmp_path: Path) -> None:
+    bi = _tool("build_installer")
+    entry = bi.DESKTOP_ENTRY
+    assert "Name=Harness Design Studio" in entry and "Icon=harness-design-studio" in entry
+    assert "Exec=harness-design-studio-gui %f" in entry
+    for rel in (bi.APP_ICON_SVG, bi.APP_ICON_ICO):
+        assert (ROOT / "src" / rel).is_file(), rel
+    ico = (ROOT / "src" / bi.APP_ICON_ICO).read_bytes()
+    assert ico[:4] == b"\x00\x00\x01\x00" and int.from_bytes(ico[4:6], "little") >= 4
+
+
 def test_setup_updates_5_3_0_and_puts_bin_on_the_path(tmp_path: Path) -> None:
     bi = _tool("build_installer")
     stage = tmp_path / "stage"
@@ -272,6 +283,8 @@ def test_setup_updates_5_3_0_and_puts_bin_on_the_path(tmp_path: Path) -> None:
     assert bi.check_iss(iss) == []
     assert "AppId={{6E1F0C52-3B8A-4D7E-9C41-A5D2B7F84E10}" in iss  # the id of 5.3.0
     assert iss.count(".pyw") == 1, "one Start menu entry, not one for the alias"
+    assert 'IconFilename: "{app}\\lib\\hds\\gui\\resources\\harness-design-studio.ico"' in iss
+    assert "SetupIconFile=" in iss and "UninstallDisplayIcon=" in iss
     delete = iss.split("[InstallDelete]", 1)[1].split("\n[", 1)[0]
     for name in ("_internal", "cli", "harness-design-studio-gui.exe"):
         assert f'Name: "{{app}}\\{name}"' in delete

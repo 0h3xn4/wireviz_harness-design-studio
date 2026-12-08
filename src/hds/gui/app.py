@@ -25,8 +25,12 @@ USAGE = "usage: harness-design-studio-gui [file.yml]"
 
 
 def application() -> QApplication:
-    """The running QApplication, or a new one."""
+    """The running QApplication, or a new one, with the theme (light or dark, as the system
+    asks), the bundled fonts and the application icon."""
     from PySide6.QtWidgets import QApplication
+
+    from hds.gui.appicon import app_icon
+    from hds.gui.theme import apply_theme
 
     app = QApplication.instance()
     if isinstance(app, QApplication):
@@ -34,6 +38,9 @@ def application() -> QApplication:
     app = QApplication([sys.argv[0] if sys.argv else "harness-design-studio-gui"])
     app.setApplicationName("Harness Design Studio")
     app.setOrganizationName("harness-design-studio")
+    app.setDesktopFileName("harness-design-studio")  # the .desktop file of the .deb
+    app.setWindowIcon(app_icon())
+    apply_theme(app)
     return app
 
 

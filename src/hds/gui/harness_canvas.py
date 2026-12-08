@@ -48,6 +48,8 @@ from PySide6.QtWidgets import (
 )
 
 from hds.gui.commands import DocStore, conn_id, pin_id, split_id, wire_id
+from hds.gui.theme import current_theme
+from hds.gui.theme.tokens import RADIUS_CONTROL
 from hds.meta import Point
 from hds.yaml_writer import HarnessDoc
 from wireviz.wv_colors import _color_hex
@@ -60,12 +62,10 @@ STUB = 40.0  # length of a wire with one end only
 
 End = tuple[str, str]  # (connector, pin)
 
-_INK = QColor("#333333")
-_BLOCK = QColor("#f4f6f8")
-_SPLICE = QColor("#e8e8e8")
-_TARGET = QColor("#3cb371")
-_HOVER = QColor("#1e7b45")
-_SELECT = QColor("#2f7ad8")
+
+def _c(token: str) -> QColor:
+    """The colour of a theme token now (the canvas is drawn again when the theme changes)."""
+    return current_theme().color(token)
 
 
 def wire_colours(code: str | None) -> list[QColor]:
@@ -103,13 +103,13 @@ class PinDot(QGraphicsEllipseItem):
     def set_state(self, state: str) -> None:
         """normal, target (a valid drop), hover (the drop under the mouse) or selected."""
         self.state = state
-        fill = {
-            "target": _TARGET,
-            "hover": _HOVER,
-            "selected": _SELECT,
-        }.get(state, _INK if self.wired else QColor("white"))
-        self.setBrush(QBrush(fill))
-        self.setPen(QPen(_INK, 1.2))
+        token = {
+            "target": "canvas.target",
+            "hover": "canvas.drop",
+            "selected": "accent",
+        }.get(state, "canvas.ink" if self.wired else "canvas.block")
+        self.setBrush(QBrush(_c(token)))
+        self.setPen(QPen(_c("canvas.ink"), 1.2))
         scale = 1.5 if state in ("target", "hover") else 1.0
         self.setScale(scale * (1.3 if state == "hover" else 1.0))
 
@@ -129,7 +129,9 @@ class PinField(QGraphicsRectItem):
         label = QGraphicsSimpleTextItem(text, self)
         label.setFont(font)
         if kind == "signal":
-            label.setBrush(QBrush(QColor("#1d4f91")))
+            label.setBrush(QBrush(_c("canvas.signal")))
+        else:
+            label.setBrush(QBrush(_c("canvas.ink")))
         h = QFontMetricsF(font).height()
         label.setPos(rect.left() + 2, rect.top() + (rect.height() - h) / 2)
         self.setToolTip(
@@ -148,7 +150,7 @@ class AddPinItem(QGraphicsRectItem):
         self.setPen(QPen(Qt.PenStyle.NoPen))
         label = QGraphicsSimpleTextItem("+ pin", self)
         label.setFont(font)
-        label.setBrush(QBrush(QColor("#777777")))
+        label.setBrush(QBrush(_c("text.muted")))
         h = QFontMetricsF(font).height()
         label.setPos(rect.left() + 2, rect.top() + (rect.height() - h) / 2)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
@@ -183,8 +185,8 @@ class BlockItem(QGraphicsRectItem):
             width = max(130.0, pin_w + sig_w + 16, title_w)
         rows = len(pins) + (0 if self.is_splice else 1)
         self.setRect(QRectF(0, 0, width, HEAD + ROW * rows))
-        self.setBrush(QBrush(_SPLICE if self.is_splice else _BLOCK))
-        self.setPen(QPen(_INK, 1.2))
+        self.setBrush(QBrush(_c("canvas.splice" if self.is_splice else "canvas.block")))
+        self.setPen(QPen(_c("border.control"), 1.2))
         self.setFlags(
             QGraphicsItem.GraphicsItemFlag.ItemIsMovable
             | QGraphicsItem.GraphicsItemFlag.ItemIsSelectable
@@ -195,6 +197,7 @@ class BlockItem(QGraphicsRectItem):
             self.setToolTip(f"{cid}: {c['type']}")
         head = QGraphicsSimpleTextItem(title, self)
         head.setFont(bold)
+        head.setBrush(QBrush(_c("canvas.ink")))
         head.setPos(10, (HEAD - QFontMetricsF(bold).height()) / 2)
         for i, p in enumerate(pins):
             top = HEAD + i * ROW
@@ -216,6 +219,24 @@ class BlockItem(QGraphicsRectItem):
 
     def dot(self, pin: str, side: int) -> PinDot:
         return self.dots[(pin, side)]
+
+    def paint(
+        self,
+        painter: QPainter,
+        option: QStyleOptionGraphicsItem,
+        widget: QWidget | None = None,
+    ) -> None:
+        """A card with rounded corners and a line under the title; the accent marks a selected
+        block (the look of HDS 5.3)."""
+        r = self.rect()
+        selected = bool(option.state & QStyle.StateFlag.State_Selected)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        painter.setBrush(self.brush())
+        painter.setPen(QPen(_c("accent"), 2.5) if selected else self.pen())
+        painter.drawRoundedRect(r, RADIUS_CONTROL, RADIUS_CONTROL)
+        if not self.is_splice:
+            painter.setPen(QPen(_c("border.strong"), 1))
+            painter.drawLine(QPointF(r.left() + 1, HEAD), QPointF(r.right() - 1, HEAD))
 
     def itemChange(self, change: QGraphicsItem.GraphicsItemChange, value: Any) -> Any:
         if change == QGraphicsItem.GraphicsItemChange.ItemPositionHasChanged:
@@ -252,11 +273,11 @@ class WireItem(QGraphicsPathItem):
         path = self.path()
         painter.setBrush(Qt.BrushStyle.NoBrush)
         if option.state & QStyle.StateFlag.State_Selected:
-            painter.setPen(QPen(_SELECT, 8, c=Qt.PenCapStyle.RoundCap))
+            painter.setPen(QPen(_c("accent"), 8, c=Qt.PenCapStyle.RoundCap))
             painter.drawPath(path)
-        painter.setPen(QPen(_INK, 4.5, c=Qt.PenCapStyle.RoundCap))
+        painter.setPen(QPen(_c("wire.casing"), 4.5, c=Qt.PenCapStyle.RoundCap))
         painter.drawPath(path)
-        main = self.colours[0] if self.colours else QColor("#8a8a8a")
+        main = self.colours[0] if self.colours else _c("wire.none")
         painter.setPen(QPen(main, 2.5, c=Qt.PenCapStyle.RoundCap))
         painter.drawPath(path)
         if len(self.colours) > 1:
@@ -345,6 +366,7 @@ class HarnessCanvas(QGraphicsView):
         self._pan: QPoint | None = None
         self.editor: _InlineEditor | None = None
         store.changed.connect(self.rebuild)
+        current_theme().changed.connect(self.rebuild)
         store.selection_changed.connect(self._show_selection)
         self._scene.selectionChanged.connect(self._scene_selection)
         self.rebuild()
@@ -535,7 +557,7 @@ class HarnessCanvas(QGraphicsView):
         for d in self._targets:
             d.set_state("target")
         self._temp = QGraphicsPathItem()
-        self._temp.setPen(QPen(_TARGET, 2, Qt.PenStyle.DashLine))
+        self._temp.setPen(QPen(_c("canvas.target"), 2, Qt.PenStyle.DashLine))
         self._temp.setZValue(10)
         self._scene.addItem(self._temp)
         self._draw_temp(dot.scenePos())
