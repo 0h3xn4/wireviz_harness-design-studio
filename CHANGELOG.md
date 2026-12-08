@@ -2,7 +2,23 @@
 
 This page lists the changes of Harness Design Studio (`hds`). The changes of WireViz itself are in [`docs/CHANGELOG.md`](docs/CHANGELOG.md), the unchanged upstream file.
 
-`harness-design-studio --version` (short: `hds --version`) shows the version of the tool and of WireViz, for example `harness-design-studio 6.4.0 (WireViz 0.4.1)`.
+`harness-design-studio --version` (short: `hds --version`) shows the version of the tool and of WireViz, for example `harness-design-studio 6.5.0 (WireViz 0.4.1)`.
+
+## 6.5.0
+
+The fourth wave of the 5.3.0 requirements: more editing in the Workbench, and evidence that the installed program works offline.
+
+- **Find and read-only open.** **Edit > Find** (Ctrl+F) selects and shows a connector, a pin, a cable or a wire. A file that cannot be written opens read-only: the title says so, and **Save** goes to **Save as**.
+- **Open an example.** **File > Open example…** copies an example (with its sidecar and config folder) into a folder that you choose and opens the copy. The examples are now in the program (`src/hds/examples`, was `examples/hds`), so the installed packages have them too.
+- **Recent files.** The start card and **File > Open recent** list the files that you opened last, with **Clear list**. The Workbench still starts empty and opens nothing by itself.
+- **Show filter.** A **Show** box on the Harness tab shows one pin role, connector or cable and fades the rest. It changes no file.
+- **Part picker.** **Add connector** and the Inspector field **Part** list the parts of a reviewed `parts.json`.
+- **Connect by signal names.** **Edit > Connect by signal names** proposes the wires between the pins of two connectors with equal or counterpart signal names, and adds the chosen wires in one undo step.
+- **More editing.** Delete a pin (one undo step; the Workbench asks before it deletes its wires). A cable selection edits the shield, the shield ends and moves wires into another cable. **Show** in the check window selects the target of a finding. The status bar shows the name of the last Git author, read from `.git` without Git and without the network.
+- **The offline audit of the installed program.** CI and the release audit the installed `.deb` with strace and with no network. Each file that the program opens outside the work folder must be on the allow-list with a reason. Canary strings in the design data must not show up outside the project. The report is in the release bundle (`offline-audit/`). A finding stops the release.
+- **Windows evidence.** The Windows audit adds firewall block rules for the run and reads the network and process events of the Windows event log, and the loaded DLLs.
+- **No network-capable files in the packages.** The packages leave out QtNetwork, the TLS plug-ins and the SSL modules, and the build stops if one is still there. Getting started and About are plain text with no links.
+- **The requirements of 5.3.0:** 119 of 187 are met now (was 104).
 
 ## 6.4.0
 
