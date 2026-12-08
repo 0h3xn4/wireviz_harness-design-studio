@@ -1,8 +1,9 @@
 # SPDX-FileCopyrightText: 2026 0h3xn4
 # SPDX-License-Identifier: GPL-3.0-only
-"""The examples of hds (examples/hds): each one is a pure WireViz file that upstream WireViz parses,
-with a sidecar; all data is marked EXAMPLE. The rules give the result that docs/EXAMPLES.md
-states (no open error), the harness plan verifies, and two exports are byte for byte the same.
+"""The examples of hds (src/hds/examples, package data): each one is a pure WireViz file that
+upstream WireViz parses, with a sidecar; all data is marked EXAMPLE. The rules give the result that
+docs/EXAMPLES.md states (no open error), the harness plan verifies, and two exports are byte for
+byte the same.
 The page docs/EXAMPLES.md names every example and maps every command to a Workbench entry."""
 
 from __future__ import annotations
@@ -24,7 +25,7 @@ from hds.yaml_writer import HarnessDoc
 from wireviz import wireviz
 
 ROOT = Path(__file__).resolve().parents[1]
-FOLDER = ROOT / "examples" / "hds"
+FOLDER = ROOT / "src" / "hds" / "examples"
 CONFIG = FOLDER / "config"
 PAGE = ROOT / "docs" / "EXAMPLES.md"
 EXAMPLES = sorted(FOLDER.glob("*.yml"))
@@ -142,7 +143,7 @@ def test_two_exports_of_an_example_are_byte_identical(
     assert outputs[0] == outputs[1]
     check = ["export", "--check", str(path), "--config", str(CONFIG), "-o", str(tmp_path / "a")]
     assert cli.main(check) == 0, "export --check finds the outputs of the export not current"
-    assert sorted(FOLDER.rglob("*")) == before, "an export wrote into examples/hds"
+    assert sorted(FOLDER.rglob("*")) == before, "an export wrote into src/hds/examples"
 
 
 # ---- the page docs/EXAMPLES.md ------------------------------------------------------------------

@@ -11,6 +11,7 @@ from __future__ import annotations
 import importlib
 import json
 from collections.abc import Callable
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -62,6 +63,8 @@ example J1:3.
 "not checked".
 7. Click "Export" to write the diagram, the BOM, the harness plan (.ods) and the rule report.
 8. "Save" writes a pure WireViz .yml file. Extra data goes to a .meta.yaml file next to it.
+9. "File > Open example…" copies an example into a folder and opens it. "Edit > Find…" \
+(Ctrl+F) finds an item by name or signal.
 
 The Preview tab needs Graphviz (the "dot" program)."""
 
@@ -72,6 +75,47 @@ def place_new(doc: HarnessDoc, cid: str) -> None:
         return
     xs = [p.x for k, p in doc.meta.layout.items() if k != cid]
     doc.meta.layout[cid] = Point(max(xs) + BLOCK_STEP if xs else 0.0, 0.0)
+
+
+# ---- parts of a reviewed parts.json ------------------------------------------------------------
+PART_KINDS = {"connector": ("connector",), "wire": ("wire", "cable")}
+
+
+def parts_for(parts: dict[str, dict[str, Any]], kind: str) -> dict[str, dict[str, Any]]:
+    """The parts that can be a `kind` ("connector" or "wire"): those whose category says so, and
+    those with no category."""
+    words = PART_KINDS.get(kind, ())
+    out = {}
+    for pid, rec in sorted(parts.items()):
+        category = str(rec.get("category") or "").casefold()
+        if not category or any(w in category for w in words):
+            out[pid] = rec
+    return out
+
+
+def part_details(pid: str, rec: dict[str, Any] | None) -> str:
+    """What a part of parts.json is, in one short text: description, maker, approval and
+    ratings, as written. A value that the file does not give is "not given"; nothing is filled
+    in."""
+    if rec is None:
+        return f"{pid} is not in the parts list (config/parts.json)."
+    maker = rec.get("manufacturer") or "not given"
+    if rec.get("part_number"):
+        maker += f", part number {rec['part_number']}"
+    approval = rec.get("approval") or "not recorded"
+    parts = [
+        f"{pid}: {rec.get('description') or 'no description'}.",
+        f"Maker: {maker}.",
+        f"Approval: {approval}.",
+    ]
+    if rec.get("unverified") is True:
+        parts.append("Unverified example data.")
+    ratings = rec.get("ratings")
+    if isinstance(ratings, dict) and ratings:
+        parts.append("Ratings: " + ", ".join(f"{k} {v}" for k, v in sorted(ratings.items())) + ".")
+    else:
+        parts.append("Ratings: not given.")
+    return " ".join(parts)
 
 
 def note_label(text: str = "") -> QLabel:
@@ -149,14 +193,21 @@ def about_text() -> str:
 
 # ---- add a connector ----------------------------------------------------------------------------
 class AddConnectorDialog(Dialog):
-    """Name, pins (`8`, `1-8`, `A1-A8`, `1, 2, GND`), type and subtype. "Add" adds one connector
-    in one undo step; the dialog stays open for the next one."""
+    """Name, pins (`8`, `1-8`, `A1-A8`, `1, 2, GND`), type, subtype and, when a reviewed
+    `parts.json` is loaded, the part (the sidecar `part_id`). "Add" adds one connector in one
+    undo step; the dialog stays open for the next one."""
 
     added = Signal(str)
 
-    def __init__(self, store: DocStore, parent: QWidget | None = None) -> None:
+    def __init__(
+        self,
+        store: DocStore,
+        parent: QWidget | None = None,
+        parts: Callable[[], dict[str, dict[str, Any]]] = dict,
+    ) -> None:
         super().__init__("Add connector", parent)
         self.store = store
+        self.parts = parts
         form = QFormLayout()
         form.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.AllNonFixedFieldsGrow)
         self.name = QLineEdit()
@@ -166,11 +217,26 @@ class AddConnectorDialog(Dialog):
         self.type.setPlaceholderText("not given")
         self.subtype = QLineEdit()
         self.subtype.setPlaceholderText("not given")
+        self._parts: dict[str, dict[str, Any]] = {}
+        self.part = QComboBox()
+        self.part.setAccessibleName("Part")
+        # a long description must not make the dialog wider than the screen
+        self.part.setSizeAdjustPolicy(
+            QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon
+        )
+        self.part.setMinimumContentsLength(24)
+        self.part.currentIndexChanged.connect(self._show_part)
+        self.part_note = note_label()
+        # about 60 characters a line: the text of a part stays short in height
+        self.part_note.setMinimumWidth(self.part_note.fontMetrics().averageCharWidth() * 60)
         form.addRow("Name", self.name)
         form.addRow("Pins", self.pins)
         form.addRow("Type", self.type)
         form.addRow("Subtype", self.subtype)
+        form.addRow("Part", self.part)
+        self.form = form
         self.box.addLayout(form)
+        self.box.addWidget(self.part_note)
         self.note = note_label()
         self.box.addWidget(self.note)
         self.add_button = QPushButton("Add")
@@ -187,8 +253,32 @@ class AddConnectorDialog(Dialog):
         self.name.setText(self.store.doc.next_id("J"))
         for edit in (self.pins, self.type, self.subtype):
             edit.clear()
+        self.fill_parts()
         self.name.setFocus()
         self.name.selectAll()
+
+    def fill_parts(self) -> int:
+        """The part list from the reviewed parts.json; the Part row is hidden without one."""
+        parts = parts_for(self.parts(), "connector")
+        self._parts = parts
+        self.part.blockSignals(True)
+        self.part.clear()
+        self.part.addItem("not given", "")
+        for pid, rec in parts.items():
+            desc = rec.get("description")
+            self.part.addItem(f"{pid}: {desc}" if desc else pid, pid)
+            self.part.setItemData(
+                self.part.count() - 1, part_details(pid, rec), Qt.ItemDataRole.ToolTipRole
+            )
+        self.part.blockSignals(False)
+        self.form.setRowVisible(self.part, bool(parts))
+        self._show_part()
+        return len(parts)
+
+    def _show_part(self) -> None:
+        pid = self.part.currentData() or ""
+        self.part_note.setText(part_details(pid, self._parts.get(pid)) if pid else "")
+        self.part_note.setVisible(bool(pid))
 
     def present(self) -> None:
         if not self.isVisible():
@@ -202,10 +292,13 @@ class AddConnectorDialog(Dialog):
         pins = self.pins.text()
         ctype = self.type.text().strip() or None
         subtype = self.subtype.text().strip() or None
+        part = str(self.part.currentData() or "") if self.form.isRowVisible(self.part) else ""
 
         def edit(doc: HarnessDoc) -> list[str]:
             notes = doc.add_connector(cid, pins, type=ctype, subtype=subtype)
             place_new(doc, cid)
+            if part:
+                doc.meta.connectors[cid] = replace(doc.meta.connector(cid), part_id=part)
             return notes
 
         try:
@@ -283,7 +376,10 @@ def _fix_text(fix: str) -> str:
 
 class CheckDialog(Dialog):
     """Runs the ECSS rules (`hds.drc.run_drc`) on the document and lists the findings, the
-    waived findings with their reason and the rules that are not checked."""
+    waived findings with their reason and the rules that are not checked. "Show" selects the
+    target of the selected finding on the canvas (`show_items`)."""
+
+    show_items = Signal(list)  # list[str] of selection ids
 
     def __init__(
         self,
@@ -306,12 +402,15 @@ class CheckDialog(Dialog):
         self.fix = note_label()  # how to fix the selected finding (the tool changes nothing)
         self.box.addWidget(self.fix)
         self.run_button = QPushButton(icon("check"), "Check again")
+        self.show_button = QPushButton("Show")
+        self.show_button.setToolTip("Select the target of the finding on the canvas")
         self.waive_button = QPushButton("Waive…")
         close = QPushButton("Close")
         self.run_button.clicked.connect(self.run)
+        self.show_button.clicked.connect(self.show_selected)
         self.waive_button.clicked.connect(self.waive_selected)
         close.clicked.connect(self.close)
-        self.box.addLayout(_button_row(self.run_button, self.waive_button, close))
+        self.box.addLayout(_button_row(self.run_button, self.show_button, self.waive_button, close))
         self.waive_dialog: WaiveDialog | None = None
         self._findings: list[Any] = []
         store.changed.connect(self._stale)
@@ -397,8 +496,24 @@ class CheckDialog(Dialog):
     def _update_buttons(self) -> None:
         f = self.selected_finding()
         self.waive_button.setEnabled(f is not None and f.severity == "warning")
+        self.show_button.setEnabled(f is not None and bool(self.targets_of(f)))
         fix = getattr(f, "fix", "") if f is not None else ""
         self.fix.setText(_fix_text(fix) if fix else "Select a finding to see how to fix it.")
+
+    def targets_of(self, finding: Any) -> list[str]:
+        from hds.gui.lookup import target_items
+
+        return target_items(self.store.doc, str(getattr(finding, "target", "")))
+
+    def show_selected(self) -> list[str]:
+        """Select the target of the selected finding on the canvas. Returns the selection ids."""
+        f = self.selected_finding()
+        ids = self.targets_of(f) if f is not None else []
+        if not ids:
+            self.fix.setText("The target of this finding is not on the canvas.")
+            return []
+        self.show_items.emit(ids)
+        return ids
 
     def waive_selected(self) -> WaiveDialog | None:
         f = self.selected_finding()

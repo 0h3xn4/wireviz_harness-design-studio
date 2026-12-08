@@ -9,10 +9,12 @@ Selection ids are text:
   ``conn:J1``     a connector or splice
   ``pin:J1:3``    a pin
   ``wire:W1:2``   wire 2 of cable W1
+  ``cable:W1``    cable W1 (its shield)
 
 The store also keeps the state of the files: the content hash of the `.yml` and `.meta.yaml` at
-the last open or save (to see a change on disk), and the autosave copies
-(`<file>.autosave`, `hds.files`) of work that is not saved yet.
+the last open or save (to see a change on disk), the autosave copies
+(`<file>.autosave`, `hds.files`) of work that is not saved yet, and whether the file is
+read-only (it cannot be written: a save needs a new name, and no autosave copy is written).
 """
 
 from __future__ import annotations
@@ -25,7 +27,14 @@ from PySide6.QtCore import QObject, Signal
 from PySide6.QtGui import QUndoCommand, QUndoStack
 
 from hds.adapter import HarnessError
-from hds.files import autosave_paths, disk_message, disk_state, remove_autosave, write_autosave
+from hds.files import (
+    autosave_paths,
+    can_write,
+    disk_message,
+    disk_state,
+    remove_autosave,
+    write_autosave,
+)
 from hds.meta import MetaError, meta_path_for
 from hds.yaml_writer import DocError, HarnessDoc
 
@@ -47,10 +56,14 @@ def wire_id(cable: str, wire: int) -> str:
     return f"wire:{cable}:{wire}"
 
 
+def cable_id(cable: str) -> str:
+    return f"cable:{cable}"
+
+
 def split_id(item: str) -> tuple[str, ...]:
-    """``"wire:W1:2"`` -> ``("wire", "W1", "2")``. Connector ids hold no colon."""
+    """``"wire:W1:2"`` -> ``("wire", "W1", "2")``. Connector and cable ids hold no colon."""
     kind, _, rest = item.partition(":")
-    if kind == "conn":
+    if kind in ("conn", "cable"):
         return (kind, rest)
     head, _, tail = rest.rpartition(":")
     return (kind, head, tail)
@@ -83,6 +96,7 @@ class DocStore(QObject):
         self._doc = HarnessDoc()
         self._path: Path | None = None
         self._disk: tuple[str | None, ...] = ()
+        self._read_only = False
         self._selection: list[str] = []
         self.undo_stack = QUndoStack(self)
         self.undo_stack.cleanChanged.connect(self.path_changed)
@@ -98,6 +112,11 @@ class DocStore(QObject):
         return self._path
 
     @property
+    def read_only(self) -> bool:
+        """True when the open file cannot be written (Save needs a new name)."""
+        return self._read_only
+
+    @property
     def is_empty(self) -> bool:
         return not self._doc.connectors and not self._doc.cables
 
@@ -107,6 +126,8 @@ class DocStore(QObject):
 
     def title(self) -> str:
         name = self._path.name if self._path else "Untitled"
+        if self._read_only:
+            name += " (read-only)"
         return name if self.is_saved else f"{name} *"
 
     def _set(self, doc: HarnessDoc) -> None:
@@ -135,6 +156,7 @@ class DocStore(QObject):
         self.drop_autosave()
         self._path = None
         self._disk = ()
+        self._read_only = False
         self.undo_stack.clear()
         self._set(HarnessDoc())
         self.path_changed.emit()
@@ -147,6 +169,7 @@ class DocStore(QObject):
         self.drop_autosave()
         self._path = p
         self._disk = disk_state(self._files(p))
+        self._read_only = not can_write(*self._files(p))
         self.undo_stack.clear()
         self._set(doc)
         self.path_changed.emit()
@@ -162,10 +185,13 @@ class DocStore(QObject):
         p = Path(path) if path is not None else self._path
         if p is None:
             raise DocError("Give a file name.")
+        if self._read_only and p == self._path:
+            raise DocError(f"{p.name} is read-only. Save it with Save as under a new name.")
         self._doc.save(p)
         self.drop_autosave()  # the copy of the old name (Save as)
         self._path = p
         self._disk = disk_state(self._files(p))
+        self._read_only = False
         self.drop_autosave()  # the copy of the new name
         self.undo_stack.setClean()
         self.path_changed.emit()
@@ -196,7 +222,7 @@ class DocStore(QObject):
     def write_autosave(self) -> bool:
         """Write the autosave copy of work that is not saved; remove it when all is saved.
         Returns True when a copy was written. A file that has no name yet gets no copy."""
-        if self._path is None:
+        if self._path is None or self._read_only:
             return False
         if self.is_saved:
             self.drop_autosave()
@@ -209,7 +235,7 @@ class DocStore(QObject):
         return True
 
     def drop_autosave(self) -> None:
-        if self._path is not None:
+        if self._path is not None and not self._read_only:
             remove_autosave(*self._files(self._path))
 
     def read_autosave(self) -> HarnessDoc | None:
@@ -241,6 +267,10 @@ class DocStore(QObject):
             self._selection = new
             self.selection_changed.emit(list(new))
 
+    def exists(self, item: str) -> bool:
+        """True when the selection id `item` names an item of the document."""
+        return self._exists(item)
+
     def _exists(self, item: str) -> bool:
         parts = split_id(item)
         doc = self._doc
@@ -250,6 +280,8 @@ class DocStore(QObject):
             return parts[1] in doc.connectors and parts[2] in doc.pins(parts[1])
         if parts[0] == "wire":
             return any(w.cable == parts[1] and str(w.wire) == parts[2] for w in doc.wires())
+        if parts[0] == "cable":
+            return parts[1] in doc.cables
         return False
 
     def _prune_selection(self) -> None:

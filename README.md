@@ -97,7 +97,7 @@ Without `[gui]`, you get the command line only.
 5. Click **Check** (`Ctrl+R`). The check window shows the findings and the rules that are *not checked*.
 
 The same on the command line, with the example config folder of
-[`examples/hds/`](examples/hds):
+[`src/hds/examples/`](src/hds/examples):
 
 ```
 harness-design-studio render demo.yml                           # diagram (SVG, PNG), HTML page and BOM
@@ -146,7 +146,7 @@ The next steps (signals, waivers, the config folder and the export) are in
 | [`src/hds/`](src/hds) | The app: the command line, the Workbench, the rules, the harness plan |
 | [`tests/`](tests) | The tests of the app, and the check that WireViz is not changed |
 | [`tools/`](tools), [`packaging/`](packaging) | The package build, the release checks, the PDF documents, the offline audit |
-| [`examples/hds/`](examples/hds) | The example harnesses, with their sidecars and config folder |
+| [`src/hds/examples/`](src/hds/examples) | The example harnesses, with their sidecars and config folder |
 | `docs/` (the files in [the index](docs/INDEX.md#harness-design-studio)) | The documents of the app |
 | [`.github/`](.github) | CI, release and check workflows |
 

@@ -353,7 +353,7 @@ def test_the_review_sheet(bench: Path) -> None:
 
 
 def test_a_waived_finding_shows_its_reason() -> None:
-    view = load_harness(FIX.parent.parent / "examples" / "hds" / "waived_lead.yml")
+    view = load_harness(FIX.parent.parent / "src" / "hds" / "examples" / "waived_lead.yml")
     data = body(sheets_of(plan_bytes(view))["Review"])
     waived = [r for r in data if r[0] == "waived"]
     assert waived and all("Waived because: " in str(r[4]) for r in waived)
@@ -476,7 +476,7 @@ def test_a_new_finding_of_the_rules_is_found_on_review(bench: Path, tmp_path: Pa
 
 @pytest.mark.parametrize("yml", ["power_lead", "signal_pair", "splice_ground", "waived_lead"])
 def test_the_example_plans_verify_with_their_config(yml: str, tmp_path: Path) -> None:
-    folder = FIX.parent.parent / "examples" / "hds"
+    folder = FIX.parent.parent / "src" / "hds" / "examples"
     view = load_harness(folder / f"{yml}.yml", None, folder / "config")
     assert label_format(view.config) == "harness_device_connector"
     out = write_plan(view, tmp_path / f"{yml}.ods")

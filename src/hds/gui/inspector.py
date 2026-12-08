@@ -4,11 +4,20 @@
 
 - one connector: name, type, subtype and the sidecar fields (`ConnectorMeta`);
 - one pin: signal and the sidecar fields (`PinMeta`);
-- one or more wires: signal, colour, gauge, length and the sidecar fields (`WireMeta`). With
-  more than one wire, a value goes to all of them.
+- one or more wires: cable, signal, colour, gauge, length and the sidecar fields (`WireMeta`).
+  With more than one wire, a value goes to all of them; a new cable name moves the wires into
+  that cable. "Edit cable" selects the cable of the wires;
+- one cable: the WireViz `shield` (yes or no) and the sidecar data of the shield ends
+  (`wires.<cable>.s`).
 
 Every edit is one `store.apply` (one undo step). An empty field means "not given": the panel
-never fills in a default."""
+never fills in a default. Two read-only helps:
+- with a reviewed `parts.json` (`hds.config.reviewed_parts`), the Part field lists its parts and
+  tells what the chosen one is (description, maker, approval, ratings); a part ID that is not
+  in the list can still be typed;
+- for a pin with no stated direction, the empty choice of Direction shows the direction that
+  the rules read from the signal name, as `out (auto)`. It is not written to the sidecar: choose
+  `out` to state it."""
 
 from __future__ import annotations
 
@@ -22,12 +31,15 @@ from PySide6.QtWidgets import (
     QFormLayout,
     QLabel,
     QLineEdit,
+    QPushButton,
     QScrollArea,
     QVBoxLayout,
     QWidget,
 )
 
-from hds.gui.commands import DocStore, conn_id, split_id
+from hds.gui.commands import DocStore, cable_id, conn_id, split_id, wire_id
+from hds.gui.dialogs import part_details, parts_for
+from hds.gui.lookup import auto_direction
 from hds.gui.theme import current_theme, mark
 from hds.meta import (
     DIRECTIONS,
@@ -37,7 +49,7 @@ from hds.meta import (
     PinMeta,
     WireMeta,
 )
-from hds.yaml_writer import DocError, HarnessDoc
+from hds.yaml_writer import SHIELD_FIELDS, DocError, HarnessDoc
 
 CHOICES: dict[str, tuple[str, ...]] = {
     "direction": DIRECTIONS,
@@ -62,6 +74,8 @@ LABELS = {
     "checked_sha256": "Check hash (SHA-256)",
 }
 MIXED = "(several values)"
+AUTO = "(auto)"
+YES_NO = ("yes", "no")
 
 
 def label_of(key: str) -> str:
@@ -102,12 +116,14 @@ def _meta_fields(cls: type) -> list[Field]:
 CONNECTOR_FIELDS = [Field("id"), Field("type"), Field("subtype"), *_meta_fields(ConnectorMeta)]
 PIN_FIELDS = [Field("signal"), *_meta_fields(PinMeta)]
 WIRE_FIELDS = [
+    Field("cable"),
     Field("signal"),
     Field("colour"),
     Field("gauge"),
     Field("length"),
     *_meta_fields(WireMeta),
 ]
+CABLE_FIELDS = [Field("shield", YES_NO), *(Field(k) for k in SHIELD_FIELDS)]
 
 
 def _record(cls: Any, path: str, old: Any, key: str, value: Any) -> Any:
@@ -156,9 +172,18 @@ def _text(value: Any) -> str:
 class Inspector(QWidget):
     """Edits the selection of the store. See the module text."""
 
-    def __init__(self, store: DocStore, parent: QWidget | None = None) -> None:
+    def __init__(
+        self,
+        store: DocStore,
+        parent: QWidget | None = None,
+        parts: Callable[[], dict[str, dict[str, Any]]] = dict,
+    ) -> None:
         super().__init__(parent)
         self.store = store
+        self.parts = parts
+        self._part_list: dict[str, dict[str, Any]] = {}
+        self.part_note: QLabel | None = None
+        self.cable_button: QPushButton | None = None
         self.editors: dict[str, QLineEdit | QComboBox] = {}
         self._fields: dict[str, Field] = {}
         self._kind = ""
@@ -190,7 +215,7 @@ class Inspector(QWidget):
             return "", []
         if kinds == {"wire"}:
             return "wire", parts
-        if len(parts) == 1 and kinds <= {"conn", "pin"}:
+        if len(parts) == 1 and kinds <= {"conn", "pin", "cable"}:
             return parts[0][0], parts
         return "mixed", parts
 
@@ -204,6 +229,7 @@ class Inspector(QWidget):
         form.setContentsMargins(0, 0, 0, 0)
         form.setVerticalSpacing(current_theme().space(8))
         specs: list[Field] = []
+        self.part_note = None
         if self._kind == "":
             self.title.setText("Select a connector, a pin or wires to change their values.")
         elif self._kind == "mixed":
@@ -218,6 +244,9 @@ class Inspector(QWidget):
             cid, pin = self._targets[0][1], self._targets[0][2]
             self.title.setText(f"Pin {cid}:{pin}")
             specs = PIN_FIELDS
+        elif self._kind == "cable":
+            self.title.setText(f"Cable {self._targets[0][1]}")
+            specs = CABLE_FIELDS
         else:
             n = len(self._targets)
             self.title.setText(
@@ -225,6 +254,8 @@ class Inspector(QWidget):
             )
             specs = WIRE_FIELDS
         heading = bool(specs)
+        kind = {"conn": "connector", "wire": "wire"}.get(self._kind, "")
+        self._part_list = parts_for(self.parts(), kind) if kind else {}
         mark(self.title, "muted", not heading)
         self.title.setFont(
             current_theme().font("section" if heading else "base", weight=600 if heading else 400)
@@ -234,6 +265,21 @@ class Inspector(QWidget):
             self.editors[spec.key] = editor
             self._fields[spec.key] = spec
             form.addRow(label_of(spec.key), editor)
+            if spec.key == "part_id" and self._part_list:
+                self.part_note = QLabel()
+                self.part_note.setWordWrap(True)
+                self.part_note.setObjectName("inspector_part_note")
+                mark(self.part_note, "muted")
+                form.addRow("", self.part_note)
+        self.cable_button = None
+        cables = {t[1] for t in self._targets} if self._kind == "wire" else set()
+        if len(cables) == 1:
+            cable = next(iter(cables))
+            self.cable_button = QPushButton(f"Edit cable {cable}")
+            self.cable_button.setObjectName("inspector_edit_cable")
+            self.cable_button.setToolTip("Select the cable: its shield and shield ends")
+            self.cable_button.clicked.connect(lambda: self.store.select([cable_id(cable)]))
+            form.addRow("", self.cable_button)
         old = self.scroll_area.takeWidget()
         if old is not None:
             old.deleteLater()
@@ -247,6 +293,26 @@ class Inspector(QWidget):
             box.addItems(["", *spec.choices])
             box.setObjectName(f"inspector_{spec.key}")
             box.activated.connect(lambda _i, k=spec.key: self._commit_choice(k))
+            return box
+        if spec.key == "part_id" and self._part_list:
+            box = QComboBox()
+            box.setEditable(True)
+            box.setInsertPolicy(QComboBox.InsertPolicy.NoInsert)
+            box.setSizeAdjustPolicy(
+                QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon
+            )
+            box.setMinimumContentsLength(8)
+            box.setObjectName(f"inspector_{spec.key}")
+            box.addItem("")
+            for pid, rec in self._part_list.items():
+                box.addItem(pid)
+                tip = part_details(pid, rec)
+                box.setItemData(box.count() - 1, tip, Qt.ItemDataRole.ToolTipRole)
+            line = box.lineEdit()
+            if line is not None:
+                line.setPlaceholderText("not given")
+                line.editingFinished.connect(lambda k=spec.key: self._commit_part(k))
+            box.activated.connect(lambda _i, k=spec.key: self._commit_part(k))
             return box
         edit = QLineEdit()
         edit.setObjectName(f"inspector_{spec.key}")
@@ -272,7 +338,13 @@ class Inspector(QWidget):
                         {"signal": doc.signals(t[1]).get(t[2])} | doc.meta.pin(t[1], t[2]).to_dict()
                     )
                 elif t[0] == "wire":
-                    out.append(doc.wire_fields(t[1], int(t[2])))
+                    out.append({"cable": t[1]} | doc.wire_fields(t[1], int(t[2])))
+                elif t[0] == "cable":
+                    c = doc.cables[t[1]]
+                    out.append(
+                        {"shield": "yes" if c.get("shield") else "no"}
+                        | doc.meta.wire(t[1], "s").to_dict()
+                    )
             except (KeyError, ValueError):
                 continue
         return out
@@ -284,7 +356,14 @@ class Inspector(QWidget):
             mixed = len(texts) > 1
             text = "" if mixed or not texts else next(iter(texts))
             editor.blockSignals(True)
-            if isinstance(editor, QComboBox):
+            if isinstance(editor, QComboBox) and editor.isEditable():
+                line = editor.lineEdit()
+                if line is None or not line.isModified():
+                    index = editor.findText(text)
+                    editor.setCurrentIndex(index)
+                    editor.setEditText(text)
+                editor.setToolTip(MIXED if mixed else "")
+            elif isinstance(editor, QComboBox):
                 index = editor.findText(text)
                 editor.setCurrentIndex(max(index, 0))
                 editor.setToolTip(MIXED if mixed else "")
@@ -292,6 +371,41 @@ class Inspector(QWidget):
                 editor.setText(text)
                 editor.setPlaceholderText(MIXED if mixed else "not given")
             editor.blockSignals(False)
+        self._show_auto()
+        self._show_part(values)
+
+    def auto_direction(self) -> str:
+        """The direction read from the signal name of the selected pin ("" when the sidecar
+        states one, or the name says none)."""
+        if self._kind != "pin" or not self._targets:
+            return ""
+        _, cid, pin = self._targets[0]
+        try:
+            return auto_direction(self.store.doc, cid, pin)
+        except (KeyError, DocError):
+            return ""
+
+    def _show_auto(self) -> None:
+        box = self.editors.get("direction")
+        if not isinstance(box, QComboBox):
+            return
+        auto = self.auto_direction()
+        box.setItemText(0, f"{auto} {AUTO}" if auto else "")
+        box.setItemData(
+            0,
+            "Read from the signal name; not written. Choose a direction to state it."
+            if auto
+            else None,
+            Qt.ItemDataRole.ToolTipRole,
+        )
+
+    def _show_part(self, values: list[dict[str, Any]]) -> None:
+        if self.part_note is None:
+            return
+        ids = {str(v.get("part_id") or "") for v in values}
+        pid = next(iter(ids)) if len(ids) == 1 else ""
+        self.part_note.setText(part_details(pid, self._part_list.get(pid)) if pid else "")
+        self.part_note.setVisible(bool(pid))
 
     # ---- edits ------------------------------------------------------------------------------
     def _commit_text(self, key: str) -> None:
@@ -303,8 +417,21 @@ class Inspector(QWidget):
 
     def _commit_choice(self, key: str) -> None:
         editor = self.editors.get(key)
-        if isinstance(editor, QComboBox):
-            self.set_value(key, editor.currentText())
+        if isinstance(editor, QComboBox):  # the first entry is "not given" (or an auto value)
+            self.set_value(key, "" if editor.currentIndex() <= 0 else editor.currentText())
+
+    def _commit_part(self, key: str) -> None:
+        editor = self.editors.get(key)
+        if not isinstance(editor, QComboBox):
+            return
+        line = editor.lineEdit()
+        if line is not None:
+            line.setModified(False)
+        text = editor.currentText().strip()
+        values = {str(v.get(key) or "") for v in self._values()}
+        if values == {text}:
+            return
+        self.set_value(key, text)
 
     def set_value(self, key: str, text: str) -> bool:
         """Set field `key` of every selected item to `text` ("" = not given), in one undo
@@ -315,7 +442,10 @@ class Inspector(QWidget):
         targets = list(self._targets)
         kind = self._kind
 
-        def edit(doc: HarnessDoc) -> bool:
+        def edit(doc: HarnessDoc) -> object:
+            if kind == "wire" and key == "cable":  # the wires move: they get new ids
+                new = text.strip() or None
+                return [wire_id(*doc.move_wire(t[1], int(t[2]), new)) for t in targets]
             value = spec.value(text)
             for t in targets:
                 _EDITS[kind](doc, t, key, value)
@@ -323,13 +453,18 @@ class Inspector(QWidget):
 
         if kind == "conn" and key == "id":
             what = f"Rename {targets[0][1]} to {text.strip()}"
+        elif kind == "wire" and key == "cable":
+            what = f"Move {len(targets)} wires into {text.strip() or 'cables of their own'}"
         else:
             what = f"Set {label_of(key).lower()}"
-        ok = self.store.apply(what, edit) is not None
+        result = self.store.apply(what, edit)
+        ok = result is not None
         if not ok:
             self.refresh()
         elif kind == "conn" and key == "id":
             self.store.select([conn_id(text.strip())])
+        elif kind == "wire" and key == "cable" and isinstance(result, list):
+            self.store.select(result)
         return ok
 
 
@@ -357,8 +492,16 @@ def _edit_wire(doc: HarnessDoc, t: tuple[str, ...], key: str, value: Any) -> Non
     doc.set_wire(t[1], int(t[2]), **{key: value})
 
 
+def _edit_cable(doc: HarnessDoc, t: tuple[str, ...], key: str, value: Any) -> None:
+    if key == "shield":
+        doc.set_shield(t[1], value == "yes")
+    else:
+        doc.set_shield_meta(t[1], key, value)
+
+
 _EDITS: dict[str, Callable[[HarnessDoc, tuple[str, ...], str, Any], None]] = {
     "conn": _edit_conn,
     "pin": _edit_pin,
     "wire": _edit_wire,
+    "cable": _edit_cable,
 }

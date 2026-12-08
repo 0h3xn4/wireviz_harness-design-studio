@@ -67,7 +67,9 @@ def test_the_hds_workflow_on_the_fixture_is_clean() -> None:
     # REQ-OFFLINE-03: the canaries were in the design data and nowhere outside the project
     can = rep["canaries"]
     assert "canaries" in rep["lanes"] and can["token"].startswith("hdscanary")
-    assert len(can["planted"]) == 5 and can["findings"] == [] and can["allowed"] == []
+    assert len(can["planted"]) == 5 and can["findings"] == []
+    # only the recent-files list of the Workbench settings may name the harness file (GUI-29)
+    assert all(a["pattern"] == "*/harness-design-studio/Workbench.ini" for a in can["allowed"])
     labels = {r["label"] for r in can["roots"]}
     assert {"HOME", "TMP"} <= labels
     assert (

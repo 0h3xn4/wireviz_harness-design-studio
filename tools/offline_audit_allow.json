@@ -136,6 +136,17 @@
       "pattern": "/dev/null",
       "access": "write",
       "reason": "The null device: output that a program discards."
+    },
+    {
+      "kind": "path",
+      "pattern": "/var/lib/dbus/machine-id",
+      "access": "read",
+      "reason": "The machine ID of the computer. Qt reads this local file when the Workbench reads or writes its settings (the recent-files list). Reading it sends nothing."
+    },
+    {
+      "kind": "canary",
+      "pattern": "*/harness-design-studio/Workbench.ini",
+      "reason": "The settings file of the Workbench (QSettings, user scope). It holds the recent-files list (File > Open recent, REQ-GUI-29): the paths of the files that a person opened or saved, so a harness file name can be in it. It holds no other design data, and File > Open recent > Clear list empties it."
     }
   ]
 }

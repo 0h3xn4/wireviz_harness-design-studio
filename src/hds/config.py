@@ -559,6 +559,16 @@ def signal_map(config: Config) -> dict[str, str]:
     return dict(names) if isinstance(names, dict) else {}
 
 
+def reviewed_parts(config: Config) -> dict[str, dict[str, Any]]:
+    """The parts of `parts.json` (part ID -> record) when a person has reviewed the file, else an
+    empty mapping: the part picker of the Workbench offers no part that nobody reviewed."""
+    f = config.file("parts")
+    parts = f.values().get("parts") if f.usable else None
+    if not isinstance(parts, dict):
+        return {}
+    return {str(k): dict(v) for k, v in parts.items() if isinstance(v, dict)}
+
+
 LIBRARY_FILE = "library.json"
 LIBRARY_KEYS = ("placeholder", "folder")
 

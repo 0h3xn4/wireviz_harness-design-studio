@@ -11,6 +11,9 @@
   `wire:W1:1`; a click on a pin dot selects `pin:J1:3`).
 - Double-click a pin name to rename the pin, or the space after it to set the signal.
 - Ctrl+wheel zooms, the middle button pans, `fit()` shows all.
+- `set_filter()` (the Show box of the Harness tab) fades what one pin role, connector or cable
+  does not use; the file does not change. `show_items()` scrolls to the items of a selection
+  (Edit > Find, Show in the Check window).
 
 The canvas only reads the document; every change goes through `DocStore.apply`."""
 
@@ -48,6 +51,7 @@ from PySide6.QtWidgets import (
 )
 
 from hds.gui.commands import DocStore, conn_id, pin_id, split_id, wire_id
+from hds.gui.lookup import FilterOption, filter_items
 from hds.gui.theme import current_theme
 from hds.gui.theme.tokens import RADIUS_CONTROL
 from hds.meta import Point
@@ -59,6 +63,7 @@ HEAD = 26.0  # height of the block title
 DOT = 5.0  # radius of a pin dot
 GAP = 90.0  # space between blocks placed by the canvas
 STUB = 40.0  # length of a wire with one end only
+FADE = 0.18  # the opacity of what the Show filter does not keep
 
 End = tuple[str, str]  # (connector, pin)
 
@@ -165,6 +170,7 @@ class BlockItem(QGraphicsRectItem):
         self.canvas = canvas
         self.cid = cid
         self.dots: dict[tuple[str, int], PinDot] = {}
+        self.fields: dict[str, list[PinField]] = {}
         c = doc.connectors[cid]
         self.is_splice = c.get("style") == "simple"
         pins = doc.pins(cid)
@@ -203,15 +209,17 @@ class BlockItem(QGraphicsRectItem):
             top = HEAD + i * ROW
             y = top + ROW / 2
             if not self.is_splice:
-                PinField(self, p, "pin", QRectF(8, top, pin_w, ROW), p, font)
-                PinField(
-                    self,
-                    p,
-                    "signal",
-                    QRectF(8 + pin_w, top, width - 16 - pin_w, ROW),
-                    signals.get(p, ""),
-                    font,
-                )
+                self.fields[p] = [
+                    PinField(self, p, "pin", QRectF(8, top, pin_w, ROW), p, font),
+                    PinField(
+                        self,
+                        p,
+                        "signal",
+                        QRectF(8 + pin_w, top, width - 16 - pin_w, ROW),
+                        signals.get(p, ""),
+                        font,
+                    ),
+                ]
             for side, x in ((-1, 0.0), (1, width)):
                 self.dots[(p, side)] = PinDot(self, p, side, QPointF(x, y))
         if not self.is_splice:
@@ -364,6 +372,7 @@ class HarnessCanvas(QGraphicsView):
         self._hover: PinDot | None = None
         self._moves: dict[str, QPointF] | None = None
         self._pan: QPoint | None = None
+        self._filter: FilterOption | None = None
         self.editor: _InlineEditor | None = None
         store.changed.connect(self.rebuild)
         current_theme().changed.connect(self.rebuild)
@@ -415,6 +424,65 @@ class HarnessCanvas(QGraphicsView):
         """The pin dots you can drop the wire on now (empty when no wire is being drawn)."""
         return list(self._targets)
 
+    # ---- the Show filter and show items -------------------------------------------------------
+    @property
+    def filter(self) -> FilterOption | None:
+        return self._filter
+
+    def set_filter(self, option: FilterOption | None) -> None:
+        """Fade what `option` does not keep (None: show all). The document does not change."""
+        self._filter = option
+        self._apply_filter()
+
+    def _apply_filter(self) -> None:
+        kept = filter_items(self.store.doc, self._filter) if self._filter is not None else None
+        for cid, block in self.blocks.items():
+            block.setOpacity(1.0 if kept is None or cid in kept.connectors else FADE)
+            for pin, items in block.fields.items():
+                on = kept is None or kept.pins is None or (cid, pin) in kept.pins
+                for item in items:
+                    item.setOpacity(1.0 if on else FADE)
+        for key, wire in self.wires.items():
+            wire.setOpacity(1.0 if kept is None or key in kept.wires else FADE)
+
+    def faded(self, item: QGraphicsItem) -> bool:
+        """True when the Show filter fades `item` (a block, a pin field or a wire)."""
+        return item.effectiveOpacity() < 1.0
+
+    def items_rect(self, ids: list[str]) -> QRectF:
+        """The scene rectangle of the items of the selection ids (empty when none is drawn)."""
+        rect = QRectF()
+        for item in ids:
+            parts = split_id(item)
+            shapes: list[QGraphicsItem] = []
+            if parts[0] == "conn" and parts[1] in self.blocks:
+                shapes.append(self.blocks[parts[1]])
+            elif parts[0] == "pin" and parts[1] in self.blocks:
+                block = self.blocks[parts[1]]
+                shapes += [d for (p, _), d in block.dots.items() if p == parts[2]]
+            elif parts[0] == "wire":
+                found = self.wires.get((parts[1], int(parts[2]))) if parts[2].isdigit() else None
+                if found is not None:
+                    shapes.append(found)
+            elif parts[0] == "cable":
+                shapes += [w for (c, _), w in self.wires.items() if c == parts[1]]
+            for shape in shapes:
+                rect = rect.united(shape.sceneBoundingRect())
+        return rect
+
+    def show_items(self, ids: list[str]) -> bool:
+        """Scroll so that the items of `ids` are in view (zoom out when they do not fit).
+        Returns False when none of them is drawn."""
+        rect = self.items_rect(ids)
+        if rect.isNull():
+            return False
+        rect = rect.adjusted(-40, -40, 40, 40)
+        view = self.mapToScene(self.viewport().rect()).boundingRect()
+        if rect.width() > view.width() or rect.height() > view.height():
+            self.fitInView(rect, Qt.AspectRatioMode.KeepAspectRatio)
+        self.centerOn(rect.center())
+        return True
+
     # ---- build --------------------------------------------------------------------------------
     def rebuild(self) -> None:
         """Draw the document again (after each change, undo and redo)."""
@@ -454,6 +522,7 @@ class HarnessCanvas(QGraphicsView):
                 for dot in block.dots.values():
                     dot.wired = dot.end in wired
                     dot.set_state("normal")
+            self._apply_filter()
         finally:
             self._syncing = False
         self._show_selection(self.store.selection)
@@ -520,7 +589,11 @@ class HarnessCanvas(QGraphicsView):
             return
         ids = [conn_id(b.cid) for b in self.blocks.values() if b.isSelected()]
         ids += [wire_id(w.cable, w.wire) for w in self.wires.values() if w.isSelected()]
-        shown = {s for s in self.store.selection if s.startswith(("conn:", "wire:"))}
+        selection = self.store.selection
+        shown = {s for s in selection if s.startswith(("conn:", "wire:"))}
+        shown |= {
+            wire_id(w.cable, w.wire) for w in self.wires.values() if f"cable:{w.cable}" in selection
+        }
         if set(ids) == shown:  # e.g. Qt tells late about items of the last drawing
             return
         self.store.select(ids)
@@ -528,6 +601,7 @@ class HarnessCanvas(QGraphicsView):
     def _show_selection(self, ids: list[str]) -> None:
         chosen = set(ids)
         pins = {split_id(i)[1:] for i in ids if i.startswith("pin:")}
+        cables = {split_id(i)[1] for i in ids if i.startswith("cable:")}
         self._syncing = True
         try:
             for b in self.blocks.values():
@@ -536,7 +610,7 @@ class HarnessCanvas(QGraphicsView):
                     if dot.state in ("normal", "selected"):
                         dot.set_state("selected" if dot.end in pins else "normal")
             for w in self.wires.values():
-                w.setSelected(wire_id(w.cable, w.wire) in chosen)
+                w.setSelected(wire_id(w.cable, w.wire) in chosen or w.cable in cables)
         finally:
             self._syncing = False
 

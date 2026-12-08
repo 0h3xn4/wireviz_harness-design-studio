@@ -5,12 +5,12 @@
 
     0 files       hds.files (safe writes, lock files, autosave copies), hds.pin_rows (the rows of
                   a connector face); standard library only
-    1 base        hds, hds.meta, hds.config, hds.pins, hds.git_show
+    1 base        hds, hds.meta, hds.config, hds.pins, hds.git_show, hds.git_author
     2 adapter     hds.adapter (the only entry to a harness: it calls wireviz.parse())
     3 provenance  hds.provenance (the stamp of the plan, the rule report and the export)
     4 core        hds.yaml_writer, hds.drc.*, hds.diff
     5 plan        hds.ods.* (the harness plan holds the rule report of hds.drc)
-    6 io          hds.wires_io, hds.schema, hds.library (a connector library)
+    6 io          hds.wires_io, hds.schema, hds.library (a connector library), hds.example_copy
     7 cli         hds.cli
     8 gui         hds.gui.*
 

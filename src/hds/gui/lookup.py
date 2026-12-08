@@ -1,0 +1,233 @@
+# SPDX-FileCopyrightText: 2026 0h3xn4
+# SPDX-License-Identifier: GPL-3.0-only
+"""Look-ups on the document for the Workbench; they only read it.
+
+- `find_items`: the connectors, pins, wires and cables whose name or signal holds a text
+  (Edit > Find).
+- `target_items`: the items on the canvas that the target of a rule finding names (the Show
+  button of the Check window).
+- `filter_options` and `filter_items`: the choices of the Show filter of the canvas (a pin role
+  of the sidecar, a connector, a cable) and the items that each one keeps.
+- `signal_matches`: the pins of two connectors with the same signal name, or with the names of
+  the two ends of one line (TX and RX), for "Connect by signal names". The names are compared as
+  the rules compare them (`hds.drc.context.signal_relation`).
+
+Selection ids are those of `hds.gui.commands` (`conn:J1`, `pin:J1:3`, `wire:W1:2`, `cable:W1`)."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+from hds.drc import name_direction, signal_relation
+from hds.gui.commands import cable_id, conn_id, pin_id, wire_id
+from hds.yaml_writer import HarnessDoc
+
+MAX_FOUND = 200
+
+
+@dataclass(frozen=True)
+class Found:
+    item: str  # a selection id
+    text: str  # one line for the list
+
+
+def _cable_text(doc: HarnessDoc, cable: str) -> str:
+    c = doc.cables[cable]
+    n = len([w for w in doc.wires() if w.cable == cable])
+    shield = ", shield" if c.get("shield") else ""
+    return f"Cable {cable} ({n} wires{shield})"
+
+
+def _end(cid: str | None, pin: str | None) -> str:
+    return f"{cid}:{pin}" if cid is not None else "(open)"
+
+
+def find_items(doc: HarnessDoc, text: str) -> list[Found]:
+    """The items whose name, type or signal holds `text` (case is not compared), connectors
+    first, then pins, cables and wires. An empty text finds nothing."""
+    want = text.strip().casefold()
+    if not want:
+        return []
+
+    def has(*values: object) -> bool:
+        return any(want in str(v).casefold() for v in values if v not in (None, ""))
+
+    out: list[Found] = []
+    for cid, c in doc.connectors.items():
+        if has(cid, c.get("type")):
+            kind = "Splice" if c.get("style") == "simple" else "Connector"
+            what = f" ({c['type']})" if c.get("type") else ""
+            out.append(Found(conn_id(cid), f"{kind} {cid}{what}"))
+    for cid in doc.connectors:
+        signals = doc.signals(cid)
+        for pin in doc.pins(cid):
+            sig = signals.get(pin)
+            if has(f"{cid}:{pin}", sig):
+                out.append(Found(pin_id(cid, pin), f"Pin {cid}:{pin}  {sig or ''}".rstrip()))
+    for cable, c in doc.cables.items():
+        many = int(c.get("wirecount", 0) or 0) > 1 or c.get("shield")
+        if many and has(cable):
+            out.append(Found(cable_id(cable), _cable_text(doc, cable)))
+    for w in doc.wires():
+        f = doc.wire_fields(w.cable, w.wire)
+        if has(f"{w.cable}:{w.wire}", f["signal"], f.get("label")):
+            ends = f"{_end(w.from_connector, w.from_pin)} - {_end(w.to_connector, w.to_pin)}"
+            sig = f"  {f['signal']}" if f["signal"] else ""
+            out.append(Found(wire_id(w.cable, w.wire), f"Wire {w.cable}:{w.wire}{sig}  {ends}"))
+    return out[:MAX_FOUND]
+
+
+def target_items(doc: HarnessDoc, target: str) -> list[str]:
+    """The selection ids of what the target of a finding names: a connector `J1`, a pin `J1:3`,
+    a wire `W1:1`, a cable `C1`, a shield end `C1:s/a`, two of them joined by `+`, or a part ID
+    (the connectors and wires with that `part_id`, the pins with that `contact_part`). Empty when
+    the target names nothing on the canvas (two roles, a rule of the whole harness)."""
+    out: list[str] = []
+    wires = {(w.cable, str(w.wire)) for w in doc.wires()}
+    for part in (p.strip() for p in target.split("+")):
+        if not part:
+            continue
+        if part in doc.connectors:
+            out.append(conn_id(part))
+            continue
+        if part in doc.cables:
+            out.append(cable_id(part))
+            continue
+        head, sep, tail = part.partition(":")
+        if sep and head in doc.connectors and tail in doc.pins(head):
+            out.append(pin_id(head, tail))
+            continue
+        if sep and (head, tail) in wires:
+            out.append(wire_id(head, int(tail)))
+            continue
+        if sep and head in doc.cables and tail.startswith("s"):
+            out.append(cable_id(head))
+            continue
+        meta = doc.meta
+        out += [conn_id(c) for c, m in meta.connectors.items() if m.part_id == part]
+        out += [
+            wire_id(cable, int(n))
+            for cable, recs in meta.wires.items()
+            for n, m in recs.items()
+            if m.part_id == part and (cable, n) in wires
+        ]
+        out += [
+            pin_id(cid, p)
+            for cid, recs in meta.pins.items()
+            for p, m in recs.items()
+            if m.contact_part == part
+        ]
+    return list(dict.fromkeys(out))
+
+
+# ---- the Show filter of the canvas ---------------------------------------------------------------
+@dataclass(frozen=True)
+class FilterOption:
+    kind: str  # "role", "connector" or "cable"
+    value: str
+
+    @property
+    def text(self) -> str:
+        return f"{self.kind.capitalize()}: {self.value}"
+
+
+def _role(doc: HarnessDoc, cid: str, pin: str) -> str:
+    return (doc.meta.pin(cid, pin).role or "").strip().casefold()
+
+
+def filter_options(doc: HarnessDoc) -> list[FilterOption]:
+    """The pin roles of the sidecar, the connectors and the cables, in that order."""
+    roles = sorted(
+        {
+            r
+            for cid, recs in doc.meta.pins.items()
+            if cid in doc.connectors
+            for p in recs
+            if (r := _role(doc, cid, p))
+        }
+    )
+    return (
+        [FilterOption("role", r) for r in roles]
+        + [FilterOption("connector", c) for c in doc.connectors]
+        + [FilterOption("cable", c) for c in doc.cables]
+    )
+
+
+@dataclass(frozen=True)
+class Kept:
+    """What the filter keeps: blocks, wires `(cable, wire)` and, for a role, the pins."""
+
+    connectors: frozenset[str]
+    wires: frozenset[tuple[str, int]]
+    pins: frozenset[tuple[str, str]] | None = None  # None: every pin of a kept block
+
+
+def filter_items(doc: HarnessDoc, option: FilterOption) -> Kept:
+    wires = doc.wires()
+    if option.kind == "role":
+        pins = frozenset(
+            (cid, p)
+            for cid in doc.connectors
+            for p in doc.pins(cid)
+            if _role(doc, cid, p) == option.value
+        )
+        kept = [
+            w
+            for w in wires
+            if (w.from_connector, w.from_pin) in pins or (w.to_connector, w.to_pin) in pins
+        ]
+        return Kept(frozenset(c for c, _ in pins), frozenset((w.cable, w.wire) for w in kept), pins)
+    if option.kind == "connector":
+        kept = [w for w in wires if option.value in (w.from_connector, w.to_connector)]
+        return Kept(frozenset([option.value]), frozenset((w.cable, w.wire) for w in kept))
+    kept = [w for w in wires if w.cable == option.value]
+    ends = {c for w in kept for c in (w.from_connector, w.to_connector) if c is not None}
+    return Kept(frozenset(ends), frozenset((w.cable, w.wire) for w in kept))
+
+
+# ---- connect by signal names ---------------------------------------------------------------------
+@dataclass(frozen=True)
+class Match:
+    pin_a: str
+    signal_a: str
+    pin_b: str
+    signal_b: str
+    relation: str  # "equal" or "counterpart"
+
+
+def signal_matches(doc: HarnessDoc, a: str, b: str) -> list[Match]:
+    """The wires that "Connect by signal names" proposes between connectors `a` and `b`: each
+    named pin of `a` with the first free pin of `b` whose signal name is the same, else whose
+    name is the other end of the same line (UART_TX and UART_RX). A pin that a wire joins to the
+    other connector already is left out; each pin is used once."""
+    sig_a, sig_b = doc.signals(a), doc.signals(b)
+    done_a: set[str] = set()  # pins that a wire joins to the other connector already
+    used: set[str] = set()
+    for w in doc.wires():
+        ends = {w.from_connector: w.from_pin, w.to_connector: w.to_pin}
+        if a != b and a in ends and b in ends:
+            done_a.add(str(ends[a]))
+            used.add(str(ends[b]))
+    out: list[Match] = []
+    for relation in ("equal", "counterpart"):
+        for pa in doc.pins(a):
+            if pa in done_a or not sig_a.get(pa):
+                continue
+            for pb in doc.pins(b):
+                if pb in used or not sig_b.get(pb):
+                    continue
+                if signal_relation(sig_a[pa], sig_b[pb]) == relation:
+                    used.add(pb)
+                    done_a.add(pa)
+                    out.append(Match(pa, sig_a[pa], pb, sig_b[pb], relation))
+                    break
+    order = {p: i for i, p in enumerate(doc.pins(a))}
+    return sorted(out, key=lambda m: order[m.pin_a])
+
+
+def auto_direction(doc: HarnessDoc, cid: str, pin: str) -> str:
+    """The direction that the rules read from the signal name of a pin when the sidecar states
+    none (`hds.drc.context.name_direction`): `out`, `in` or ""."""
+    if doc.meta.pin(cid, pin).direction:
+        return ""
+    return name_direction(doc.signals(cid).get(pin))

@@ -23,7 +23,7 @@ from hds import config, meta, schema
 from hds.cli import main
 
 ROOT = Path(__file__).resolve().parents[1]
-EXAMPLES = ROOT / "examples" / "hds"
+EXAMPLES = ROOT / "src" / "hds" / "examples"
 SIDECARS = sorted([*EXAMPLES.glob("*.meta.yaml"), ROOT / "tests" / "fixtures" / "bench.meta.yaml"])
 CONFIGS = sorted((EXAMPLES / "config").glob("*.json"))
 KEYWORDS = {
