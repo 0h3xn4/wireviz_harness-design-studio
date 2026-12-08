@@ -25,7 +25,8 @@ from collections.abc import Callable
 from dataclasses import dataclass, fields
 from typing import Any
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QSize, Qt
+from PySide6.QtGui import QPaintEvent
 from PySide6.QtWidgets import (
     QComboBox,
     QFormLayout,
@@ -33,12 +34,18 @@ from PySide6.QtWidgets import (
     QLineEdit,
     QPushButton,
     QScrollArea,
+    QSizePolicy,
+    QStyle,
+    QStyleOptionButton,
+    QStylePainter,
     QVBoxLayout,
     QWidget,
 )
 
+from hds.gui import strings as S
+from hds.gui.a11y import name_controls
 from hds.gui.commands import DocStore, cable_id, conn_id, split_id, wire_id
-from hds.gui.dialogs import part_details, parts_for
+from hds.gui.dialogs import breakable, part_details, parts_for
 from hds.gui.lookup import auto_direction
 from hds.gui.theme import current_theme, mark
 from hds.meta import (
@@ -56,26 +63,10 @@ CHOICES: dict[str, tuple[str, ...]] = {
     "termination": TERMINATIONS,
     "length_to": LENGTH_TO,
 }
-LABELS = {
-    "id": "Name",
-    "icd_doc": "ICD document",
-    "icd_version": "ICD version",
-    "icd_link": "ICD link",
-    "depth_mm": "Depth (mm)",
-    "part_id": "Part",
-    "max_mating_cycles": "Max mating cycles",
-    "current_a": "Current (A)",
-    "strip_a_mm": "Strip A (mm)",
-    "strip_b_mm": "Strip B (mm)",
-    "length": "Length (m)",
-    "rows": "Pin rows",
-    "checked_on": "Checked on (YYYY-MM-DD)",
-    "emc_class": "EMC class",
-    "checked_sha256": "Check hash (SHA-256)",
-}
-MIXED = "(several values)"
-AUTO = "(auto)"
-YES_NO = ("yes", "no")
+LABELS = S.FIELD_LABELS
+MIXED = S.MIXED
+AUTO = S.AUTO
+YES_NO = (S.YES, S.NO)
 
 
 def label_of(key: str) -> str:
@@ -97,8 +88,10 @@ class Field:
             try:
                 return self.number(text)
             except ValueError:
-                kind = "a whole number" if self.number is int else "a number"
-                raise DocError(f"{label_of(self.key)}: '{text}' is not {kind}.") from None
+                kind = S.A_WHOLE_NUMBER if self.number is int else S.A_NUMBER
+                raise DocError(
+                    S.NOT_A_NUMBER.format(label=label_of(self.key), text=text, kind=kind)
+                ) from None
         return text
 
 
@@ -137,11 +130,11 @@ def _record(cls: Any, path: str, old: Any, key: str, value: Any) -> Any:
 
 def set_connector_meta(doc: HarnessDoc, cid: str, key: str, value: Any) -> None:
     if cid not in doc.connectors:
-        raise DocError(f"There is no connector {cid}.")
+        raise DocError(S.NO_CONNECTOR.format(cid=cid))
     rec = _record(ConnectorMeta, f"connectors.{cid}", doc.meta.connector(cid), key, value)
     missing = rec.rows.missing(doc.pins(cid)) if rec.rows is not None else []
     if missing:
-        raise DocError(f"Pin rows: {cid} has no pin {missing[0]}.")
+        raise DocError(S.PIN_ROWS_NO_PIN.format(cid=cid, pin=missing[0]))
     if rec.to_dict():
         doc.meta.connectors[cid] = rec
     else:
@@ -150,7 +143,7 @@ def set_connector_meta(doc: HarnessDoc, cid: str, key: str, value: Any) -> None:
 
 def set_pin_meta(doc: HarnessDoc, cid: str, pin: str, key: str, value: Any) -> None:
     if cid not in doc.connectors or pin not in doc.pins(cid):
-        raise DocError(f"There is no pin {cid}:{pin}.")
+        raise DocError(S.NO_PIN.format(cid=cid, pin=pin))
     rec = _record(PinMeta, f"pins.{cid}.{pin}", doc.meta.pin(cid, pin), key, value)
     pins = doc.meta.pins.setdefault(cid, {})
     if rec.to_dict():
@@ -167,6 +160,42 @@ def _text(value: Any) -> str:
     if isinstance(value, float) and value.is_integer():
         return str(int(value))
     return str(value)
+
+
+class ElidedButton(QPushButton):
+    """A button whose text is shortened in the middle ("…") when the panel is narrower than
+    the text (a long cable name at a large text size). `text()` and the accessible name are the
+    whole text."""
+
+    MIN_CHARS = 12
+
+    def __init__(self, text: str, parent: QWidget | None = None) -> None:
+        super().__init__(text, parent)
+        policy = self.sizePolicy()
+        policy.setHorizontalPolicy(QSizePolicy.Policy.Preferred)  # it may be narrower than its text
+        self.setSizePolicy(policy)
+
+    def minimumSizeHint(self) -> QSize:
+        hint = super().minimumSizeHint()
+        short = self.fontMetrics().averageCharWidth() * self.MIN_CHARS
+        return QSize(min(hint.width(), short), hint.height())
+
+    def _option(self) -> QStyleOptionButton:
+        option = QStyleOptionButton()
+        self.initStyleOption(option)
+        room = self.style().subElementRect(QStyle.SubElement.SE_PushButtonContents, option, self)
+        if self.fontMetrics().horizontalAdvance(option.text) > room.width():
+            option.text = self.fontMetrics().elidedText(
+                option.text, Qt.TextElideMode.ElideMiddle, room.width()
+            )
+        return option
+
+    def shown_text(self) -> str:
+        """The text as the button paints it."""
+        return self._option().text
+
+    def paintEvent(self, event: QPaintEvent) -> None:
+        QStylePainter(self).drawControl(QStyle.ControlElement.CE_PushButton, self._option())
 
 
 class Inspector(QWidget):
@@ -207,6 +236,19 @@ class Inspector(QWidget):
         store.changed.connect(self.refresh)
         self.rebuild()
 
+    def minimumSizeHint(self) -> QSize:
+        """At least as wide as the fields need (the labels and the shortest fields), so that the
+        panel never scrolls sideways; at a large text size the tabs give it the room."""
+        hint = super().minimumSizeHint()
+        host = self.scroll_area.widget()
+        layout = self.layout()
+        if host is None or layout is None:
+            return hint
+        m = layout.contentsMargins()
+        bar = self.scroll_area.verticalScrollBar().sizeHint().width()
+        need = host.minimumSizeHint().width() + m.left() + m.right() + bar
+        return QSize(max(hint.width(), need + 2 * self.scroll_area.frameWidth()), hint.height())
+
     # ---- what is selected -------------------------------------------------------------------
     def _read_selection(self) -> tuple[str, list[tuple[str, ...]]]:
         parts = [split_id(s) for s in self.store.selection]
@@ -231,28 +273,29 @@ class Inspector(QWidget):
         specs: list[Field] = []
         self.part_note = None
         if self._kind == "":
-            self.title.setText("Select a connector, a pin or wires to change their values.")
+            self.title.setText(S.INSPECTOR_EMPTY)
         elif self._kind == "mixed":
-            self.title.setText(
-                f"{len(self._targets)} items are selected. Select only wires to change "
-                "them together."
-            )
+            self.title.setText(S.INSPECTOR_MIXED.format(n=len(self._targets)))
         elif self._kind == "conn":
-            self.title.setText(f"Connector {self._targets[0][1]}")
+            self.title.setText(S.INSPECTOR_CONNECTOR.format(cid=self._targets[0][1]))
             specs = CONNECTOR_FIELDS
         elif self._kind == "pin":
             cid, pin = self._targets[0][1], self._targets[0][2]
-            self.title.setText(f"Pin {cid}:{pin}")
+            self.title.setText(S.INSPECTOR_PIN.format(cid=cid, pin=pin))
             specs = PIN_FIELDS
         elif self._kind == "cable":
-            self.title.setText(f"Cable {self._targets[0][1]}")
+            self.title.setText(S.INSPECTOR_CABLE.format(cable=self._targets[0][1]))
             specs = CABLE_FIELDS
         else:
             n = len(self._targets)
+            cable, wire = self._targets[0][1], self._targets[0][2]
             self.title.setText(
-                f"Wire {self._targets[0][1]}:{self._targets[0][2]}" if n == 1 else f"{n} wires"
+                S.INSPECTOR_WIRE.format(cable=cable, wire=wire)
+                if n == 1
+                else S.INSPECTOR_WIRES.format(n=n)
             )
             specs = WIRE_FIELDS
+        self.title.setText(breakable(self.title.text()))  # a long name wraps in the panel
         heading = bool(specs)
         kind = {"conn": "connector", "wire": "wire"}.get(self._kind, "")
         self._part_list = parts_for(self.parts(), kind) if kind else {}
@@ -275,9 +318,9 @@ class Inspector(QWidget):
         cables = {t[1] for t in self._targets} if self._kind == "wire" else set()
         if len(cables) == 1:
             cable = next(iter(cables))
-            self.cable_button = QPushButton(f"Edit cable {cable}")
+            self.cable_button = ElidedButton(S.EDIT_CABLE.format(cable=cable))
             self.cable_button.setObjectName("inspector_edit_cable")
-            self.cable_button.setToolTip("Select the cable: its shield and shield ends")
+            self.cable_button.setToolTip(S.EDIT_CABLE_TIP)
             self.cable_button.clicked.connect(lambda: self.store.select([cable_id(cable)]))
             form.addRow("", self.cable_button)
         old = self.scroll_area.takeWidget()
@@ -285,6 +328,8 @@ class Inspector(QWidget):
             old.deleteLater()
         self.scroll_area.setWidget(host)
         self._form_host = host
+        name_controls(host)  # each field has the name of its label
+        self.updateGeometry()  # the splitter gives the panel the width of its fields
         self.refresh()
 
     def _editor(self, spec: Field) -> QLineEdit | QComboBox:
@@ -310,13 +355,13 @@ class Inspector(QWidget):
                 box.setItemData(box.count() - 1, tip, Qt.ItemDataRole.ToolTipRole)
             line = box.lineEdit()
             if line is not None:
-                line.setPlaceholderText("not given")
+                line.setPlaceholderText(S.NOT_GIVEN)
                 line.editingFinished.connect(lambda k=spec.key: self._commit_part(k))
             box.activated.connect(lambda _i, k=spec.key: self._commit_part(k))
             return box
         edit = QLineEdit()
         edit.setObjectName(f"inspector_{spec.key}")
-        edit.setPlaceholderText("not given")
+        edit.setPlaceholderText(S.NOT_GIVEN)
         edit.editingFinished.connect(lambda k=spec.key: self._commit_text(k))
         return edit
 
@@ -342,7 +387,7 @@ class Inspector(QWidget):
                 elif t[0] == "cable":
                     c = doc.cables[t[1]]
                     out.append(
-                        {"shield": "yes" if c.get("shield") else "no"}
+                        {"shield": S.YES if c.get("shield") else S.NO}
                         | doc.meta.wire(t[1], "s").to_dict()
                     )
             except (KeyError, ValueError):
@@ -369,7 +414,7 @@ class Inspector(QWidget):
                 editor.setToolTip(MIXED if mixed else "")
             elif not editor.isModified():
                 editor.setText(text)
-                editor.setPlaceholderText(MIXED if mixed else "not given")
+                editor.setPlaceholderText(MIXED if mixed else S.NOT_GIVEN)
             editor.blockSignals(False)
         self._show_auto()
         self._show_part(values)
@@ -390,14 +435,8 @@ class Inspector(QWidget):
         if not isinstance(box, QComboBox):
             return
         auto = self.auto_direction()
-        box.setItemText(0, f"{auto} {AUTO}" if auto else "")
-        box.setItemData(
-            0,
-            "Read from the signal name; not written. Choose a direction to state it."
-            if auto
-            else None,
-            Qt.ItemDataRole.ToolTipRole,
-        )
+        box.setItemText(0, S.AUTO_VALUE.format(value=auto) if auto else "")
+        box.setItemData(0, S.AUTO_DIRECTION_TIP if auto else None, Qt.ItemDataRole.ToolTipRole)
 
     def _show_part(self, values: list[dict[str, Any]]) -> None:
         if self.part_note is None:
@@ -452,11 +491,12 @@ class Inspector(QWidget):
             return True
 
         if kind == "conn" and key == "id":
-            what = f"Rename {targets[0][1]} to {text.strip()}"
+            what = S.UNDO_RENAME.format(old=targets[0][1], new=text.strip())
         elif kind == "wire" and key == "cable":
-            what = f"Move {len(targets)} wires into {text.strip() or 'cables of their own'}"
+            into = text.strip() or S.OWN_CABLES
+            what = S.UNDO_MOVE_WIRES.format(n=len(targets), cable=into)
         else:
-            what = f"Set {label_of(key).lower()}"
+            what = S.UNDO_SET_FIELD.format(label=label_of(key).lower())
         result = self.store.apply(what, edit)
         ok = result is not None
         if not ok:
@@ -472,7 +512,7 @@ def _edit_conn(doc: HarnessDoc, t: tuple[str, ...], key: str, value: Any) -> Non
     cid = t[1]
     if key == "id":
         if value is None:
-            raise DocError("Give the connector a name.")
+            raise DocError(S.NAME_THE_CONNECTOR)
         doc.rename_connector(cid, value)
     elif key in ("type", "subtype"):
         doc.set_connector(cid, **{key: value})
@@ -494,7 +534,7 @@ def _edit_wire(doc: HarnessDoc, t: tuple[str, ...], key: str, value: Any) -> Non
 
 def _edit_cable(doc: HarnessDoc, t: tuple[str, ...], key: str, value: Any) -> None:
     if key == "shield":
-        doc.set_shield(t[1], value == "yes")
+        doc.set_shield(t[1], value == S.YES)
     else:
         doc.set_shield_meta(t[1], key, value)
 

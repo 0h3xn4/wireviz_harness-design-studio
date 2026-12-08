@@ -5,7 +5,10 @@
 - One token source: every colour, type size and gap of `hds.gui` comes from
   `hds/gui/theme/tokens.py`; no other GUI module writes a colour, a font family or a font size.
 - WCAG 2.2 AA in the light and the dark theme: text and icon colours 4.5:1 on every surface,
-  outlines and canvas marks 3:1; the severities stay apart for colour-blind people.
+  outlines and canvas marks 3:1; the severities stay apart for colour-blind people; the category
+  colours of the canvas stay CIEDE2000 20 apart for normal sight and in the simulated protan,
+  deutan and tritan colour blindness (REQ-UX-01).
+- Gaps come from the spacing scale of the tokens (REQ-UX-04).
 - The logo: one SVG, in the brand colours, with a rim that stays visible on dark panels.
 - The bundled fonts, the logo and the licence texts are package data of the wheel, have REUSE
   statements and are listed by tools/collect_licences.py."""
@@ -28,6 +31,8 @@ pytest.importorskip("PySide6")  # hds.gui.theme imports Qt; tokens.py itself doe
 
 from hds.gui.theme.tokens import (  # noqa: E402
     BRAND,
+    CATEGORY_DELTA_E,
+    CATEGORY_TOKENS,
     CONTROL_HEIGHT,
     DARK,
     DISTINCT_TOKENS,
@@ -151,6 +156,95 @@ def test_severities_and_selection_stay_apart_for_colour_blind_people(theme: str)
             assert a in icon_of and b in icon_of and icon_of[a] != icon_of[b], (theme, a, b)
 
 
+def _de2000(lab1: tuple[float, float, float], lab2: tuple[float, float, float]) -> float:
+    """The CIEDE2000 colour difference (CIE 142-2001; Sharma, Wu and Dalal, 2005)."""
+    l1, a1, b1 = lab1
+    l2, a2, b2 = lab2
+    c_bar = (math.hypot(a1, b1) + math.hypot(a2, b2)) / 2
+    g = 0.5 * (1 - math.sqrt(c_bar**7 / (c_bar**7 + 25**7)))
+    a1p, a2p = (1 + g) * a1, (1 + g) * a2
+    c1p, c2p = math.hypot(a1p, b1), math.hypot(a2p, b2)
+    h1p = math.degrees(math.atan2(b1, a1p)) % 360 if c1p else 0.0
+    h2p = math.degrees(math.atan2(b2, a2p)) % 360 if c2p else 0.0
+    dh = 0.0
+    if c1p * c2p:
+        dh = h2p - h1p
+        dh = dh - 360 if dh > 180 else dh + 360 if dh < -180 else dh
+    d_l, d_c = l2 - l1, c2p - c1p
+    d_h = 2 * math.sqrt(c1p * c2p) * math.sin(math.radians(dh / 2))
+    l_bar, cp_bar = (l1 + l2) / 2, (c1p + c2p) / 2
+    if not c1p * c2p:
+        h_bar = h1p + h2p
+    elif abs(h1p - h2p) <= 180:
+        h_bar = (h1p + h2p) / 2
+    else:
+        h_bar = (h1p + h2p + (360 if h1p + h2p < 360 else -360)) / 2
+    t = (
+        1
+        - 0.17 * math.cos(math.radians(h_bar - 30))
+        + 0.24 * math.cos(math.radians(2 * h_bar))
+        + 0.32 * math.cos(math.radians(3 * h_bar + 6))
+        - 0.20 * math.cos(math.radians(4 * h_bar - 63))
+    )
+    s_l = 1 + 0.015 * (l_bar - 50) ** 2 / math.sqrt(20 + (l_bar - 50) ** 2)
+    s_c = 1 + 0.045 * cp_bar
+    s_h = 1 + 0.015 * cp_bar * t
+    r_c = 2 * math.sqrt(cp_bar**7 / (cp_bar**7 + 25**7))
+    r_t = -math.sin(math.radians(60 * math.exp(-(((h_bar - 275) / 25) ** 2)))) * r_c
+    return math.sqrt(
+        (d_l / s_l) ** 2 + (d_c / s_c) ** 2 + (d_h / s_h) ** 2 + r_t * (d_c / s_c) * (d_h / s_h)
+    )
+
+
+# Pairs of the test data of Sharma, Wu and Dalal (2005): L*a*b* 1, L*a*b* 2, CIEDE2000.
+SHARMA = [
+    ((50.0, 2.6772, -79.7751), (50.0, 0.0, -82.7485), 2.0425),
+    ((50.0, -1.0, 2.0), (50.0, 0.0, 0.0), 2.3669),
+    ((50.0, 2.5, 0.0), (73.0, 25.0, -18.0), 27.1492),
+    ((50.0, 2.5, 0.0), (50.0, 3.2592, 0.335), 1.0),
+    ((60.2574, -34.0099, 36.2677), (60.4626, -34.1751, 39.4387), 1.2644),
+    ((22.7233, 20.0904, -46.694), (23.0331, 14.973, -42.5619), 2.0373),
+    ((2.0776, 0.0795, -1.135), (0.9033, -0.0636, -0.5514), 0.9082),
+]
+
+
+@pytest.mark.parametrize(("lab1", "lab2", "want"), SHARMA)
+def test_the_ciede2000_formula(
+    lab1: tuple[float, float, float], lab2: tuple[float, float, float], want: float
+) -> None:
+    assert _de2000(lab1, lab2) == pytest.approx(want, abs=1e-4)
+    assert _de2000(lab2, lab1) == pytest.approx(want, abs=1e-4)
+
+
+def test_the_simulation_keeps_grey_and_merges_red_and_green_for_protans() -> None:
+    grey = _views("#777777")
+    assert all(_de2000(grey[0], v) < 1 for v in grey[1:])  # grey stays grey
+    red, green = _views("#D00000"), _views("#00A000")
+    assert _de2000(red[0], green[0]) > 50 and _de2000(red[1], green[1]) < _de2000(red[0], green[0])
+
+
+@pytest.mark.parametrize("theme", THEMES)
+def test_category_colours_stay_apart_for_colour_blind_people(theme: str) -> None:
+    """The fills of a pin dot (no wire, wired, a valid drop, the drop under the pointer,
+    selected) differ by CIEDE2000 20 or more for normal sight and for protan, deutan and tritan
+    colour blindness (full severity). The WireViz wire colours are data and are not checked."""
+    t = THEMES[theme]
+    views = {c: _views(t[c]) for c in CATEGORY_TOKENS}
+    sights = ("normal", *CVD)
+    for a, b in itertools.combinations(CATEGORY_TOKENS, 2):
+        for i, sight in enumerate(sights):
+            d = _de2000(views[a][i], views[b][i])
+            assert d >= CATEGORY_DELTA_E, f"{theme}, {sight}: {a} and {b} (dE00 {d:.1f})"
+
+
+def test_the_canvas_paints_the_pin_states_in_the_category_colours() -> None:
+    """Each category token is painted by the canvas, so the set is the one on the screen."""
+    text = (GUI / "harness_canvas.py").read_text(encoding="utf-8")
+    for token in CATEGORY_TOKENS:
+        assert f'"{token}"' in text, token
+    assert CATEGORY_DELTA_E == 20.0
+
+
 @pytest.mark.parametrize("theme", THEMES)
 def test_a_drop_target_under_the_pointer_differs_from_the_others(theme: str) -> None:
     t = THEMES[theme]
@@ -174,10 +268,19 @@ FAMILIES = {
     "Courier New", "Times New Roman", "monospace", "sans-serif", "system-ui",
 }  # fmt: skip
 SIZE_SETTERS = {"setPixelSize", "setPointSize", "setPointSizeF"}
+GAP_SETTERS = {
+    "setSpacing", "setContentsMargins", "addSpacing", "setHorizontalSpacing",
+    "setVerticalSpacing", "insertSpacing",
+}  # fmt: skip
 
 
 def _is_number(node: ast.expr) -> bool:
     return isinstance(node, ast.Constant) and isinstance(node.value, int | float)
+
+
+def _is_gap_number(node: ast.expr) -> bool:
+    """A gap written as a number other than 0 (a gap is `theme.space(n)` or 0)."""
+    return _is_number(node) and isinstance(node, ast.Constant) and node.value != 0
 
 
 def _violations(path: Path) -> list[str]:
@@ -218,7 +321,15 @@ def _violations(path: Path) -> list[str]:
                 found.append(f"{where}: {name} with a literal")
             if name == "setStyleSheet":
                 found.append(f"{where}: setStyleSheet outside the theme")
+            if name in GAP_SETTERS and any(_is_gap_number(a) for a in node.args):
+                found.append(f"{where}: {name} with a number (use theme.space(n))")
     return found
+
+
+def test_the_gap_check_finds_a_number() -> None:
+    tree = ast.parse("box.setSpacing(6)\nbox.setContentsMargins(0, 0, 0, 0)\n")
+    calls = [n for n in ast.walk(tree) if isinstance(n, ast.Call)]
+    assert [any(_is_gap_number(a) for a in c.args) for c in calls] == [True, False]
 
 
 def test_no_colour_font_or_style_sheet_outside_the_theme_package() -> None:

@@ -10,6 +10,8 @@ The values are the look of HDS 5.3: the text-like colours reach 4.5:1 (WCAG 2.2 
 surface (`bg.canvas`, `bg.surface`, `bg.raised`, `bg.hover`) in both themes; the dark accent takes
 dark text. The status colours are named by severity (critical, serious, caution, normal,
 standby, off). Colour is never the only carrier of meaning: a finding also has an icon and a word.
+The category colours of the canvas (`CATEGORY_TOKENS`, the states of a pin dot) stay CIEDE2000 20
+apart for normal sight and for protan, deutan and tritan colour blindness.
 """
 
 from __future__ import annotations
@@ -48,8 +50,8 @@ LIGHT: Final[dict[str, str]] = {
     "canvas.block": "#FFFFFF",
     "canvas.splice": "#F0F1F3",
     "canvas.signal": "#0B6DB2",  # the signal name of a pin
-    "canvas.target": "#19784A",  # a pin you can drop a wire on
-    "canvas.drop": "#0E5233",  # the drop target under the pointer
+    "canvas.target": "#005A1E",  # a pin you can drop a wire on
+    "canvas.drop": "#AE8400",  # the drop target under the pointer
     "wire.casing": "#16181D",  # the thin outline that keeps a white or yellow wire visible
     "wire.none": "#646A72",  # a wire without a colour code
 }
@@ -83,8 +85,8 @@ DARK: Final[dict[str, str]] = {
     "canvas.block": "#171B21",
     "canvas.splice": "#1D222A",
     "canvas.signal": "#56B4F5",
-    "canvas.target": "#3DD68C",
-    "canvas.drop": "#A6F0CB",
+    "canvas.target": "#42EA90",
+    "canvas.drop": "#8A6600",
     "wire.casing": "#A1A8B3",
     "wire.none": "#868E99",
 }
@@ -133,6 +135,19 @@ DISTINCT_TOKENS: Final[tuple[str, ...]] = (
     "status.normal",
     "accent",
 )
+# The category colours: the fills of a pin dot on the canvas, which tell its state (no wire,
+# wired, a valid drop, the drop under the pointer, selected). They are shown side by side and
+# stay apart by CIEDE2000 20 or more for normal sight and in the simulated protan, deutan and
+# tritan colour blindness (tests/test_theme_tokens.py). The WireViz wire colours are data, not
+# categories of the Workbench, and are not in this set.
+CATEGORY_TOKENS: Final[tuple[str, ...]] = (
+    "canvas.block",
+    "canvas.ink",
+    "canvas.target",
+    "canvas.drop",
+    "accent",
+)
+CATEGORY_DELTA_E: Final[float] = 20.0  # the least CIEDE2000 distance between two categories
 
 # ---- type, space, shape -------------------------------------------------------------------------
 

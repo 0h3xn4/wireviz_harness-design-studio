@@ -16,6 +16,7 @@ from pathlib import Path
 from typing import Any
 
 from PySide6.QtCore import Qt, Signal
+from PySide6.QtGui import QShowEvent
 from PySide6.QtWidgets import (
     QComboBox,
     QDialog,
@@ -31,6 +32,8 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from hds.gui import strings as S
+from hds.gui.a11y import name_controls
 from hds.gui.commands import EDIT_ERRORS, DocStore, conn_id
 from hds.gui.icons import icon
 from hds.gui.theme import current_theme, mark
@@ -48,25 +51,7 @@ SEVERITY_ICONS = {
 #: Space between two new blocks on the canvas (scene units).
 BLOCK_STEP = 260.0
 
-GETTING_STARTED = """\
-1. Click "Add connector". Type a name and the pins, for example 1-8, A1-A8 or 1, 2, GND. \
-Click "Add". The dialog stays open for the next connector.
-2. Click "Add splice" to add a splice.
-3. Click "Wire", then drag from one pin to a different pin. You can also drag from a pin \
-without "Wire". Drag again from the same pin to add more wires to it.
-4. On the Wires tab, you can paste a wire list from a spreadsheet. The columns are From, To, \
-Cable, Signal, Colour, Gauge, Length, Part and Note. From and To are connector:pin, for \
-example J1:3.
-5. Select an item to change its values in the panel on the right. An empty field means \
-"not given". The tool does not fill in values for you.
-6. Click "Check" to apply the ECSS rules. A rule that needs a missing value shows as \
-"not checked".
-7. Click "Export" to write the diagram, the BOM, the harness plan (.ods) and the rule report.
-8. "Save" writes a pure WireViz .yml file. Extra data goes to a .meta.yaml file next to it.
-9. "File > Open example…" copies an example into a folder and opens it. "Edit > Find…" \
-(Ctrl+F) finds an item by name or signal.
-
-The Preview tab needs Graphviz (the "dot" program)."""
+GETTING_STARTED = S.GETTING_STARTED
 
 
 def place_new(doc: HarnessDoc, cid: str) -> None:
@@ -98,23 +83,24 @@ def part_details(pid: str, rec: dict[str, Any] | None) -> str:
     ratings, as written. A value that the file does not give is "not given"; nothing is filled
     in."""
     if rec is None:
-        return f"{pid} is not in the parts list (config/parts.json)."
-    maker = rec.get("manufacturer") or "not given"
+        return S.PART_NOT_LISTED.format(pid=pid)
+    maker = rec.get("manufacturer") or S.NOT_GIVEN
     if rec.get("part_number"):
-        maker += f", part number {rec['part_number']}"
-    approval = rec.get("approval") or "not recorded"
+        maker += S.PART_NUMBER.format(number=rec["part_number"])
+    approval = rec.get("approval") or S.NOT_RECORDED
     parts = [
-        f"{pid}: {rec.get('description') or 'no description'}.",
-        f"Maker: {maker}.",
-        f"Approval: {approval}.",
+        S.PART_WHAT.format(pid=pid, description=rec.get("description") or S.NO_DESCRIPTION),
+        S.PART_MAKER.format(maker=maker),
+        S.PART_APPROVAL.format(approval=approval),
     ]
     if rec.get("unverified") is True:
-        parts.append("Unverified example data.")
+        parts.append(S.PART_UNVERIFIED)
     ratings = rec.get("ratings")
     if isinstance(ratings, dict) and ratings:
-        parts.append("Ratings: " + ", ".join(f"{k} {v}" for k, v in sorted(ratings.items())) + ".")
+        rated = ", ".join(f"{k} {v}" for k, v in sorted(ratings.items()))
+        parts.append(S.PART_RATINGS.format(ratings=rated))
     else:
-        parts.append("Ratings: not given.")
+        parts.append(S.PART_NO_RATINGS)
     return " ".join(parts)
 
 
@@ -124,6 +110,19 @@ def note_label(text: str = "") -> QLabel:
     label.setWordWrap(True)
     label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
     return label
+
+
+def breakable(text: str, longest: int = 16) -> str:
+    """`text` with a zero-width space after `_ : - / .` in each word longer than `longest`
+    characters, so that a word-wrapped label can break a long name (a 40-character connector
+    ID) instead of growing wider than its panel."""
+
+    def word(w: str) -> str:
+        if len(w) <= longest:
+            return w
+        return "".join(c + "\u200b" if c in "_:-/." else c for c in w)
+
+    return " ".join(word(w) for w in text.split(" "))
 
 
 def _button_row(*buttons: QPushButton) -> QHBoxLayout:
@@ -156,8 +155,33 @@ class Dialog(QDialog):
         self.raise_()
         self.activateWindow()
 
+    def adjustSize(self) -> None:
+        """The size of the content, as `QWidget.adjustSize`, but as high as the word-wrapped
+        texts need up to the height of the screen: Qt stops at two thirds of the screen, which
+        cuts texts off at a large text size (175 and 200 %)."""
+        super().adjustSize()
+        self.fit_height()
+
+    def fit_height(self) -> None:
+        """Make the dialog higher when its word-wrapped texts need it (up to the screen)."""
+        layout = self.layout()
+        screen = self.screen()
+        if layout is None or screen is None or not layout.hasHeightForWidth():
+            return
+        need = layout.totalHeightForWidth(self.width())
+        if need > self.height():
+            room = (
+                screen.availableGeometry().height() - self.frameGeometry().height() + self.height()
+            )
+            self.resize(self.width(), min(need, room))
+
+    def showEvent(self, event: QShowEvent) -> None:
+        name_controls(self)  # the controls made since the last time have a name too
+        super().showEvent(event)
+        self.fit_height()
+
     def exec(self) -> int:
-        raise RuntimeError("hds dialogs do not block; call present().")
+        raise RuntimeError(S.NO_BLOCKING)
 
 
 class TextDialog(Dialog):
@@ -172,7 +196,7 @@ class TextDialog(Dialog):
         # a line of about 70 characters; a width in characters follows the font and the scale
         self.text.setMinimumWidth(self.text.fontMetrics().averageCharWidth() * 70)
         self.box.addWidget(self.text)
-        close = QPushButton("Close")
+        close = QPushButton(S.CLOSE)
         close.clicked.connect(self.close)
         self.box.addLayout(_button_row(close))
 
@@ -181,14 +205,7 @@ def about_text() -> str:
     import hds
     import wireviz
 
-    return (
-        f"Harness Design Studio {hds.__version__}\n"
-        f"WireViz {wireviz.__version__}\n\n"
-        "Harness Design Studio edits WireViz harness files.\n"
-        "WireViz makes the diagram and the BOM.\n"
-        "Licence: GNU General Public License version 3 (GPL-3.0). "
-        "This program comes with no warranty."
-    )
+    return S.ABOUT.format(version=hds.__version__, wireviz=wireviz.__version__)
 
 
 # ---- add a connector ----------------------------------------------------------------------------
@@ -205,21 +222,21 @@ class AddConnectorDialog(Dialog):
         parent: QWidget | None = None,
         parts: Callable[[], dict[str, dict[str, Any]]] = dict,
     ) -> None:
-        super().__init__("Add connector", parent)
+        super().__init__(S.ADD_CONNECTOR_TITLE, parent)
         self.store = store
         self.parts = parts
         form = QFormLayout()
         form.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.AllNonFixedFieldsGrow)
         self.name = QLineEdit()
         self.pins = QLineEdit()
-        self.pins.setPlaceholderText("8, 1-8, A1-A8 or 1, 2, GND")
+        self.pins.setPlaceholderText(S.PINS_PLACEHOLDER)
         self.type = QLineEdit()
-        self.type.setPlaceholderText("not given")
+        self.type.setPlaceholderText(S.NOT_GIVEN)
         self.subtype = QLineEdit()
-        self.subtype.setPlaceholderText("not given")
+        self.subtype.setPlaceholderText(S.NOT_GIVEN)
         self._parts: dict[str, dict[str, Any]] = {}
         self.part = QComboBox()
-        self.part.setAccessibleName("Part")
+        self.part.setAccessibleName(S.PART)
         # a long description must not make the dialog wider than the screen
         self.part.setSizeAdjustPolicy(
             QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon
@@ -229,19 +246,19 @@ class AddConnectorDialog(Dialog):
         self.part_note = note_label()
         # about 60 characters a line: the text of a part stays short in height
         self.part_note.setMinimumWidth(self.part_note.fontMetrics().averageCharWidth() * 60)
-        form.addRow("Name", self.name)
-        form.addRow("Pins", self.pins)
-        form.addRow("Type", self.type)
-        form.addRow("Subtype", self.subtype)
-        form.addRow("Part", self.part)
+        form.addRow(S.NAME, self.name)
+        form.addRow(S.PINS, self.pins)
+        form.addRow(S.TYPE, self.type)
+        form.addRow(S.SUBTYPE, self.subtype)
+        form.addRow(S.PART, self.part)
         self.form = form
         self.box.addLayout(form)
         self.box.addWidget(self.part_note)
         self.note = note_label()
         self.box.addWidget(self.note)
-        self.add_button = QPushButton("Add")
+        self.add_button = QPushButton(S.ADD)
         mark(self.add_button, "primary")
-        self.close_button = QPushButton("Close")
+        self.close_button = QPushButton(S.CLOSE)
         self.add_button.clicked.connect(self.submit)
         self.close_button.clicked.connect(self.close)
         self.box.addLayout(_button_row(self.add_button, self.close_button))
@@ -263,10 +280,10 @@ class AddConnectorDialog(Dialog):
         self._parts = parts
         self.part.blockSignals(True)
         self.part.clear()
-        self.part.addItem("not given", "")
+        self.part.addItem(S.NOT_GIVEN, "")
         for pid, rec in parts.items():
             desc = rec.get("description")
-            self.part.addItem(f"{pid}: {desc}" if desc else pid, pid)
+            self.part.addItem(S.PART_ITEM.format(pid=pid, description=desc) if desc else pid, pid)
             self.part.setItemData(
                 self.part.count() - 1, part_details(pid, rec), Qt.ItemDataRole.ToolTipRole
             )
@@ -306,12 +323,12 @@ class AddConnectorDialog(Dialog):
         except EDIT_ERRORS as exc:
             self.note.setText(str(exc).strip("'\""))
             return None
-        notes = self.store.apply(f"Add connector {cid}", edit)
+        notes = self.store.apply(S.UNDO_ADD_CONNECTOR.format(cid=cid), edit)
         if notes is None:
             return None
         self.store.select([conn_id(cid)])
-        self.note.setText(" ".join([f"Added {cid}.", *notes]))
-        self.store.message.emit(f"Added connector {cid}.")
+        self.note.setText(" ".join([S.ADDED.format(cid=cid), *notes]))
+        self.store.message.emit(S.ADDED_CONNECTOR.format(cid=cid))
         self.added.emit(cid)
         self.reset()
         return cid
@@ -326,21 +343,22 @@ class WaiveDialog(Dialog):
     def __init__(
         self, store: DocStore, rule_id: str, target: str, parent: QWidget | None = None
     ) -> None:
-        super().__init__("Waive a warning", parent)
+        super().__init__(S.WAIVE_TITLE, parent)
         self.store = store
         self.rule_id = rule_id
         self.target = target
         # A target such as CONNECTOR:PIN is one long word; let the label break it after ":".
         shown = target.replace(":", ":\u200b")
-        self.box.addWidget(note_label(f"Rule {rule_id} on {shown}. Write why it is acceptable."))
+        self.box.addWidget(note_label(S.WAIVE_TEXT.format(rule=rule_id, target=shown)))
         self.reason = QLineEdit()
-        self.reason.setPlaceholderText("Reason (required)")
+        self.reason.setPlaceholderText(S.REASON_PLACEHOLDER)
+        self.reason.setAccessibleName(S.REASON)
         self.box.addWidget(self.reason)
         self.error = note_label()
         self.box.addWidget(self.error)
-        self.ok_button = QPushButton("Waive")
+        self.ok_button = QPushButton(S.WAIVE)
         mark(self.ok_button, "primary")
-        cancel = QPushButton("Cancel")
+        cancel = QPushButton(S.CANCEL)
         self.ok_button.clicked.connect(self.submit)
         cancel.clicked.connect(self.close)
         self.reason.returnPressed.connect(self.submit)
@@ -349,14 +367,14 @@ class WaiveDialog(Dialog):
     def submit(self) -> bool:
         reason = self.reason.text().strip()
         if not reason:
-            self.error.setText("Write a reason. A waiver without a reason is not permitted.")
+            self.error.setText(S.REASON_MISSING)
             return False
         waiver = Waiver(self.rule_id, self.target, reason)
 
         def edit(doc: HarnessDoc) -> None:
             doc.meta.waivers.append(waiver)
 
-        self.store.apply(f"Waive {self.rule_id} on {self.target}", edit)
+        self.store.apply(S.UNDO_WAIVE.format(rule=self.rule_id, target=self.target), edit)
         self.waived.emit()
         self.close()
         return True
@@ -371,7 +389,7 @@ def _drc() -> Any:
 
 
 def _fix_text(fix: str) -> str:
-    return f"How to fix: {fix}" if fix else ""
+    return S.HOW_TO_FIX.format(fix=fix) if fix else ""
 
 
 class CheckDialog(Dialog):
@@ -387,25 +405,26 @@ class CheckDialog(Dialog):
         config_dir: Callable[[], Path | None] = lambda: None,
         parent: QWidget | None = None,
     ) -> None:
-        super().__init__("Check ECSS rules", parent)
+        super().__init__(S.CHECK_TITLE, parent)
         self.store = store
         self.config_dir = config_dir
         self.report: Any = None
         self.summary = note_label()
         self.box.addWidget(self.summary)
         self.tree = QTreeWidget()
-        self.tree.setHeaderLabels(["Rule", "Target", "Text"])
+        self.tree.setHeaderLabels(list(S.CHECK_COLUMNS))
+        self.tree.setAccessibleName(S.FINDINGS)
         self.tree.setRootIsDecorated(True)
         self.tree.setWordWrap(True)
         self.tree.itemSelectionChanged.connect(self._update_buttons)
         self.box.addWidget(self.tree, 1)
         self.fix = note_label()  # how to fix the selected finding (the tool changes nothing)
         self.box.addWidget(self.fix)
-        self.run_button = QPushButton(icon("check"), "Check again")
-        self.show_button = QPushButton("Show")
-        self.show_button.setToolTip("Select the target of the finding on the canvas")
-        self.waive_button = QPushButton("Waive…")
-        close = QPushButton("Close")
+        self.run_button = QPushButton(icon("check"), S.CHECK_AGAIN)
+        self.show_button = QPushButton(S.SHOW)
+        self.show_button.setToolTip(S.SHOW_FINDING_TIP)
+        self.waive_button = QPushButton(S.WAIVE_MORE)
+        close = QPushButton(S.CLOSE)
         self.run_button.clicked.connect(self.run)
         self.show_button.clicked.connect(self.show_selected)
         self.waive_button.clicked.connect(self.waive_selected)
@@ -422,7 +441,7 @@ class CheckDialog(Dialog):
 
     def _stale(self) -> None:
         if self.report is not None:
-            self.summary.setText('The harness changed. Click "Check again".')
+            self.summary.setText(S.CHECK_STALE)
 
     def run(self) -> Any:
         """Run the rules. Returns the report, or None when the check cannot run."""
@@ -436,14 +455,14 @@ class CheckDialog(Dialog):
         try:
             drc = _drc()
         except ImportError:
-            self.summary.setText("The rule check is not installed.")
+            self.summary.setText(S.CHECK_MISSING)
             return None
         doc = self.store.doc
         try:
             view = view_of(doc.data, doc.meta, load_config(self.config_dir()))
             report = drc.run_drc(view)
         except (HarnessError, ConfigError, OSError) as exc:
-            self.summary.setText(f"The check cannot run: {exc}")
+            self.summary.setText(S.CHECK_CANNOT_RUN.format(error=exc))
             return None
         self.report = report
         self._fill(report)
@@ -462,24 +481,31 @@ class CheckDialog(Dialog):
         not_checked = list(report.not_checked)
         errors = sum(1 for f in findings if f.severity == "error")
         self.summary.setText(
-            f"{errors} errors, {len(findings) - errors} warnings, {len(waived)} waived, "
-            f"{len(not_checked)} rules not checked."
+            S.CHECK_SUMMARY.format(
+                errors=errors,
+                warnings=len(findings) - errors,
+                waived=len(waived),
+                not_checked=len(not_checked),
+            )
         )
-        group = self._group(f"Findings ({len(findings)})")
+        group = self._group(S.GROUP_FINDINGS.format(n=len(findings)))
         for f in findings:
-            item = QTreeWidgetItem(group, [f"{f.severity}: {f.rule_id}", f.target, f.message])
+            rule = S.FINDING_RULE.format(severity=f.severity, rule=f.rule_id)
+            item = QTreeWidgetItem(group, [rule, f.target, f.message])
             item.setIcon(0, icon(*SEVERITY_ICONS.get(f.severity, SEVERITY_ICONS["info"])))
             tip = (f.message, f.requirement, _fix_text(getattr(f, "fix", "")))
             item.setToolTip(2, "\n".join(x for x in tip if x))
             item.setData(0, Qt.ItemDataRole.UserRole, len(self._findings))
             self._findings.append(f)
         reasons = {(w.rule_id, w.target): w.reason for w in self.store.doc.meta.waivers}
-        group = self._group(f"Waived ({len(waived)})")
+        group = self._group(S.GROUP_WAIVED.format(n=len(waived)))
         for f in waived:
             reason = reasons.get((f.rule_id, f.target), "")
-            item = QTreeWidgetItem(group, [f.rule_id, f.target, f"Reason: {reason}"])
+            item = QTreeWidgetItem(
+                group, [f.rule_id, f.target, S.WAIVED_REASON.format(reason=reason)]
+            )
             item.setIcon(0, icon("pass", "status.normal"))
-        group = self._group(f"Not checked ({len(not_checked)})")
+        group = self._group(S.GROUP_NOT_CHECKED.format(n=len(not_checked)))
         for n in not_checked:
             item = QTreeWidgetItem(group, [n.rule_id, "", n.reason])
             item.setIcon(0, icon("not-checked", "state.notchecked"))
@@ -498,7 +524,7 @@ class CheckDialog(Dialog):
         self.waive_button.setEnabled(f is not None and f.severity == "warning")
         self.show_button.setEnabled(f is not None and bool(self.targets_of(f)))
         fix = getattr(f, "fix", "") if f is not None else ""
-        self.fix.setText(_fix_text(fix) if fix else "Select a finding to see how to fix it.")
+        self.fix.setText(_fix_text(fix) if fix else S.SELECT_A_FINDING)
 
     def targets_of(self, finding: Any) -> list[str]:
         from hds.gui.lookup import target_items
@@ -510,7 +536,7 @@ class CheckDialog(Dialog):
         f = self.selected_finding()
         ids = self.targets_of(f) if f is not None else []
         if not ids:
-            self.fix.setText("The target of this finding is not on the canvas.")
+            self.fix.setText(S.TARGET_NOT_ON_CANVAS)
             return []
         self.show_items.emit(ids)
         return ids
@@ -554,7 +580,7 @@ def export_all(
         try:
             written.extend(fn())
         except Exception as exc:  # report every step that fails, make the others
-            failed.append(f"{name}: {exc}")
+            failed.append(S.STEP_FAILED.format(step=name, error=exc))
 
     def render() -> list[Path]:
         from hds.cli import DEFAULT_FORMATS, render_files
@@ -572,7 +598,7 @@ def export_all(
         from hds.ods import verify_plan, write_plan
 
         out = write_plan(get_view(), folder / f"{stem}.ods")
-        failed.extend(f"plan check: {p}" for p in verify_plan(out, get_view()))
+        failed.extend(S.PLAN_CHECK.format(problem=p) for p in verify_plan(out, get_view()))
         return [out]
 
     def drc() -> list[Path]:
@@ -592,10 +618,10 @@ def export_all(
 
         return [write_provenance(get_view(), folder, written[inputs:])]
 
-    step("diagram and BOM", render)
-    step("harness plan", plan)
-    step("design rules", drc)
-    step("provenance", provenance)
+    step(S.STEP_RENDER, render)
+    step(S.STEP_PLAN, plan)
+    step(S.STEP_RULES, drc)
+    step(S.STEP_PROVENANCE, provenance)
     return written, failed
 
 
@@ -626,11 +652,11 @@ def folder_state(store: DocStore, folder: Path | None, config_dir: Path | None =
         config = input_files(None, None, load_config(config_dir), base=folder)
         result = check_outputs(prov, [*doc, *config])
     except (OSError, ValueError) as exc:
-        return f"The outputs in this folder cannot be checked: {exc}"
+        return S.OUTPUTS_UNCHECKED.format(error=exc)
     if result.ok:
-        return f"The {len(result.current)} outputs in this folder are current."
+        return S.OUTPUTS_CURRENT.format(n=len(result.current))
     first = (result.lines() or [""])[0]
-    return f"The outputs in this folder are out of date ({first}). Export again."
+    return S.OUTPUTS_OUT_OF_DATE.format(first=first)
 
 
 class _FolderRow(QWidget):
@@ -642,8 +668,10 @@ class _FolderRow(QWidget):
         row = QHBoxLayout(self)
         row.setContentsMargins(0, 0, 0, 0)
         self.edit = QLineEdit()
-        self.edit.setPlaceholderText("Folder")
-        self.button = QPushButton(icon("open"), "Choose…")
+        self.edit.setPlaceholderText(S.FOLDER)
+        self.edit.setAccessibleName(title)
+        self.button = QPushButton(icon("open"), S.CHOOSE)
+        self.button.setAccessibleDescription(title)
         self.button.setAutoDefault(False)
         self.button.clicked.connect(self.choose)
         row.addWidget(self.edit, 1)
@@ -668,25 +696,20 @@ class ExportDialog(Dialog):
         config_dir: Callable[[], Path | None] = lambda: None,
         parent: QWidget | None = None,
     ) -> None:
-        super().__init__("Export", parent)
+        super().__init__(S.EXPORT_TITLE, parent)
         self.store = store
         self.config_dir = config_dir
-        self.box.addWidget(
-            note_label(
-                "Writes the .yml file, the diagram (SVG, PNG, HTML), the BOM (TSV), the "
-                "harness plan (.ods), the rule report and the provenance file into the folder."
-            )
-        )
-        self.folder = _FolderRow("Export folder")
+        self.box.addWidget(note_label(S.EXPORT_TEXT))
+        self.folder = _FolderRow(S.EXPORT_FOLDER)
         self.box.addWidget(self.folder)
         self.state = note_label()
         self.box.addWidget(self.state)
         self.folder.edit.textChanged.connect(self.check_folder)
         self.outcome = note_label()
         self.box.addWidget(self.outcome)
-        self.export_button = QPushButton("Export")
+        self.export_button = QPushButton(S.EXPORT)
         mark(self.export_button, "primary")
-        close = QPushButton("Close")
+        close = QPushButton(S.CLOSE)
         self.export_button.clicked.connect(self.export)
         close.clicked.connect(self.close)
         self.box.addLayout(_button_row(self.export_button, close))
@@ -707,21 +730,21 @@ class ExportDialog(Dialog):
     def export(self) -> list[Path]:
         folder = self.folder.folder()
         if folder is None:
-            self.outcome.setText("Choose a folder.")
+            self.outcome.setText(S.CHOOSE_A_FOLDER)
             return []
         if self.store.is_empty:
-            self.outcome.setText("The harness is empty. Add a connector first.")
+            self.outcome.setText(S.EXPORT_EMPTY)
             return []
         try:
             written, failed = export_all(self.store, folder, self.config_dir())
         except (*EDIT_ERRORS, OSError) as exc:
-            self.outcome.setText(f"Export stopped: {exc}")
+            self.outcome.setText(S.EXPORT_STOPPED.format(error=exc))
             return []
-        lines = [f"Wrote {len(written)} files to {folder}."]
-        lines += [f"Not done: {f}" for f in failed]
+        lines = [S.EXPORT_WROTE.format(n=len(written), folder=folder)]
+        lines += [S.EXPORT_NOT_DONE.format(step=f) for f in failed]
         self.outcome.setText("\n".join(lines))
         self.check_folder()
-        self.store.message.emit(lines[0] if not failed else "Export: some steps failed.")
+        self.store.message.emit(lines[0] if not failed else S.EXPORT_SOME_FAILED)
         return written
 
 
@@ -735,7 +758,7 @@ def _import_parts() -> Callable[[Path, Path], Any]:
         fn = getattr(mod, "import_parts", None)
         if callable(fn):
             return fn  # type: ignore[no-any-return]
-    raise ImportError("The parts import is not installed.")
+    raise ImportError(S.PARTS_IMPORT_MISSING)
 
 
 def edit_targets() -> list[str]:
@@ -748,14 +771,14 @@ def edit_targets() -> list[str]:
 def import_summary(result: Any) -> str:
     """One short text for the result of a parts import."""
     counts = [
-        f"{len(getattr(result, key))} {key}"
+        S.IMPORT_COUNT.format(n=len(getattr(result, key)), what=key)
         for key in ("added", "updated", "unchanged")
         if isinstance(getattr(result, key, None), list)
     ]
-    text = f"Parts: {', '.join(counts)}." if counts else str(result)
+    text = S.IMPORT_SUMMARY.format(counts=", ".join(counts)) if counts else str(result)
     problems = getattr(result, "problems", None) or []
     if problems:
-        text += f" {len(problems)} rows were left out. First: {problems[0]}"
+        text += S.IMPORT_LEFT_OUT.format(n=len(problems), first=problems[0])
     return text
 
 
@@ -766,11 +789,11 @@ def library_text(folder: Path | None) -> str:
 
     lib, imports = library_record(folder)
     parts = [f"{k} {lib[k]}" for k in ("name", "version", "source", "date") if k in lib]
-    text = "Parts library: " + (", ".join(parts) if parts else "not stated (_library)") + "."
+    text = S.LIBRARY_RECORD.format(record=", ".join(parts) if parts else S.LIBRARY_NOT_STATED)
     if imports:
         last = imports[-1]
-        more = f" ({len(imports)} imports)" if len(imports) > 1 else ""
-        text += f" Last import: {last['file']}, SHA-256 {last['sha256'][:12]}…{more}."
+        more = S.N_IMPORTS.format(n=len(imports)) if len(imports) > 1 else ""
+        text += S.LAST_IMPORT.format(file=last["file"], sha=last["sha256"][:12], more=more)
     return text
 
 
@@ -788,28 +811,20 @@ class ConfigDialog(Dialog):
     folder_changed = Signal(object)  # Path | None
 
     def __init__(self, folder: Path | None = None, parent: QWidget | None = None) -> None:
-        super().__init__("Config and parts", parent)
-        self.box.addWidget(
-            note_label(
-                "The config folder holds the values that the rules need (derating, EMC, "
-                "segregation, parts) and the label format of the harness plan. The tool does "
-                "not invent values: a rule without them is not checked."
-            )
-        )
-        self.folder = _FolderRow("Config folder")
+        super().__init__(S.CONFIG_TITLE, parent)
+        self.box.addWidget(note_label(S.CONFIG_TEXT))
+        self.folder = _FolderRow(S.CONFIG_FOLDER)
         if folder is not None:
             self.folder.edit.setText(str(folder))
         self.box.addWidget(self.folder)
         self.outcome = note_label()
         self.box.addWidget(self.outcome)
-        self.use_button = QPushButton("Use folder")
+        self.use_button = QPushButton(S.USE_FOLDER)
         mark(self.use_button, "primary")
-        self.profile_button = QPushButton("Write ECSS profile")
-        self.profile_button.setToolTip(
-            "Writes the ECSS-Q-ST-30-11C files as placeholders. A person must review them."
-        )
-        self.parts_button = QPushButton("Import parts…")
-        close = QPushButton("Close")
+        self.profile_button = QPushButton(S.WRITE_PROFILE)
+        self.profile_button.setToolTip(S.WRITE_PROFILE_TIP)
+        self.parts_button = QPushButton(S.IMPORT_PARTS)
+        close = QPushButton(S.CLOSE)
         self.use_button.clicked.connect(self.use_folder)
         self.profile_button.clicked.connect(self.write_profile)
         self.parts_button.clicked.connect(self.choose_parts)
@@ -819,17 +834,17 @@ class ConfigDialog(Dialog):
         )
         self.key = QComboBox()
         self.key.addItems(edit_targets())
-        self.key.setAccessibleName("Key")
+        self.key.setAccessibleName(S.KEY)
         self.value = QLineEdit()
-        self.value.setPlaceholderText("Value, for example 0.5, true or a text")
-        self.value.setAccessibleName("Value")
+        self.value.setPlaceholderText(S.VALUE_PLACEHOLDER)
+        self.value.setAccessibleName(S.VALUE)
         form = QFormLayout()
-        form.addRow("Key", self.key)
-        form.addRow("Value", self.value)
+        form.addRow(S.KEY, self.key)
+        form.addRow(S.VALUE, self.value)
         self.box.addLayout(form)
-        self.set_button = QPushButton("Set")
-        self.set_button.setToolTip("Writes the value into the file, with the checks of the rules.")
-        self.unset_button = QPushButton("Unset")
+        self.set_button = QPushButton(S.SET)
+        self.set_button.setToolTip(S.SET_TIP)
+        self.unset_button = QPushButton(S.UNSET)
         self.set_button.clicked.connect(self.set_value)
         self.unset_button.clicked.connect(self.unset_value)
         self.key.currentTextChanged.connect(self.show_value)
@@ -841,12 +856,12 @@ class ConfigDialog(Dialog):
     def _folder(self, create: bool) -> Path | None:
         folder = self.folder.folder()
         if folder is None:
-            self.outcome.setText("Choose a folder.")
+            self.outcome.setText(S.CHOOSE_A_FOLDER)
             return None
         if create:
             folder.mkdir(parents=True, exist_ok=True)
         elif not folder.is_dir():
-            self.outcome.setText(f"There is no folder {folder}.")
+            self.outcome.setText(S.NO_FOLDER.format(folder=folder))
             return None
         return folder
 
@@ -854,7 +869,7 @@ class ConfigDialog(Dialog):
         folder = self._folder(create=False)
         if folder is not None:
             self.folder_changed.emit(folder)
-            self.outcome.setText(f"The rules use the config folder {folder}.")
+            self.outcome.setText(S.RULES_USE_FOLDER.format(folder=folder))
             self.show_value()
         return folder
 
@@ -884,7 +899,7 @@ class ConfigDialog(Dialog):
             plan = plan_edits(folder, [(self.key.currentText(), text)])
             written = plan.write()
         except (OSError, ValueError) as exc:
-            self.outcome.setText(f"Not changed: {exc}")
+            self.outcome.setText(S.NOT_CHANGED.format(error=exc))
             return []
         lines = [e.text()[:1].upper() + e.text()[1:] + "." for e in plan.edits]
         self.outcome.setText(" ".join(lines + plan.notes()))
@@ -898,7 +913,7 @@ class ConfigDialog(Dialog):
         writer = getattr(config, "write_profile", None)
         profiles = getattr(config, "PROFILES", ())
         if writer is None or not profiles:
-            self.outcome.setText("The ECSS profile is not installed.")
+            self.outcome.setText(S.PROFILE_MISSING)
             return []
         try:
             folder = self._folder(create=True)
@@ -907,22 +922,14 @@ class ConfigDialog(Dialog):
             written = list(getattr(config, "init_config", lambda d: [])(folder))
             written += list(writer(folder, profiles[0], False))
         except (OSError, ValueError) as exc:
-            self.outcome.setText(f"Cannot write the profile: {exc}")
+            self.outcome.setText(S.CANNOT_WRITE_PROFILE.format(error=exc))
             return []
         self.folder_changed.emit(folder)
-        self.outcome.setText(
-            f"Wrote {len(set(written))} files with placeholder values to {folder}. "
-            "Review the values, then set placeholder to false."
-        )
+        self.outcome.setText(S.PROFILE_WRITTEN.format(n=len(set(written)), folder=folder))
         return written
 
     def choose_parts(self) -> None:
-        source, _ = QFileDialog.getOpenFileName(
-            self,
-            "Import parts",
-            "",
-            "Parts lists (*.csv *.tsv *.json *.xlsx);;All files (*)",
-        )
+        source, _ = QFileDialog.getOpenFileName(self, S.IMPORT_PARTS_TITLE, "", S.PARTS_FILTER)
         if source:
             self.import_parts(Path(source))
 
@@ -933,7 +940,7 @@ class ConfigDialog(Dialog):
         try:
             result = _import_parts()(source, folder)
         except (ImportError, OSError, ValueError) as exc:
-            self.outcome.setText(f"Cannot import the parts: {exc}")
+            self.outcome.setText(S.CANNOT_IMPORT_PARTS.format(error=exc))
             return None
         self.outcome.setText(import_summary(result))
         self.folder_changed.emit(folder)

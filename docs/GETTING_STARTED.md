@@ -18,6 +18,7 @@ All the data on this page is fictitious (EXAMPLE).
 2. The window opens with an empty harness. The Harness tab shows the start card: *The harness is empty. Add a connector or open a WireViz .yml file.*
 3. The start card has two buttons: **Add connector** and **Open .yml**. Below them, it lists the files that you opened or saved last. Click a file to open it. Click **Clear list** to empty the list. The same list is in **File > Open recent**. The Workbench never opens a file by itself.
 4. The window follows the light or dark colour scheme of your system. It uses the fonts that come with it (Inter and JetBrains Mono, SIL Open Font License 1.1).
+5. The window works with a screen reader: each button, field and list has a name, and the canvas tells how many connectors, splices and wires it shows. At a large text size of the system, a long file name in the toolbar and a long cable name in the Inspector are shortened in the middle (`…`). Hold the pointer on the file name to see all of it.
 
 The window has these parts:
 

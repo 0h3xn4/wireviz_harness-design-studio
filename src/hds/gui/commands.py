@@ -35,6 +35,7 @@ from hds.files import (
     remove_autosave,
     write_autosave,
 )
+from hds.gui import strings as S
 from hds.meta import MetaError, meta_path_for
 from hds.yaml_writer import DocError, HarnessDoc
 
@@ -125,10 +126,10 @@ class DocStore(QObject):
         return self.undo_stack.isClean()
 
     def title(self) -> str:
-        name = self._path.name if self._path else "Untitled"
+        name = self._path.name if self._path else S.UNTITLED
         if self._read_only:
-            name += " (read-only)"
-        return name if self.is_saved else f"{name} *"
+            name += S.READ_ONLY_SUFFIX
+        return name if self.is_saved else S.UNSAVED_SUFFIX.format(name=name)
 
     def _set(self, doc: HarnessDoc) -> None:
         self._doc = doc
@@ -144,7 +145,7 @@ class DocStore(QObject):
         try:
             result = edit(work)
         except EDIT_ERRORS as exc:
-            self.message.emit(f"{text}: {exc}")
+            self.message.emit(S.EDIT_FAILED.format(what=text, error=exc))
             return None
         self.undo_stack.push(_Swap(self, text, before, work))
         return result
@@ -177,16 +178,16 @@ class DocStore(QObject):
     def reload(self) -> None:
         """Read the file again from the disk; the changes that are not saved go."""
         if self._path is None:
-            raise DocError("The harness has no file yet.")
+            raise DocError(S.NO_FILE_YET)
         self.open(self._path)
 
     def save(self, path: str | Path | None = None) -> Path:
         """Write the `.yml` and `.meta.yaml`. Raises on a document WireViz refuses."""
         p = Path(path) if path is not None else self._path
         if p is None:
-            raise DocError("Give a file name.")
+            raise DocError(S.GIVE_FILE_NAME)
         if self._read_only and p == self._path:
-            raise DocError(f"{p.name} is read-only. Save it with Save as under a new name.")
+            raise DocError(S.FILE_READ_ONLY.format(name=p.name))
         self._doc.save(p)
         self.drop_autosave()  # the copy of the old name (Save as)
         self._path = p
@@ -230,7 +231,7 @@ class DocStore(QObject):
         try:
             write_autosave(*self._files(self._path), self._doc.to_yaml(), self._doc.to_meta())
         except OSError as exc:
-            self.message.emit(f"No autosave copy: {disk_message(exc, self._path)}")
+            self.message.emit(S.NO_AUTOSAVE.format(error=disk_message(exc, self._path)))
             return False
         return True
 
@@ -252,7 +253,7 @@ class DocStore(QObject):
             return None
         return doc
 
-    def restore(self, doc: HarnessDoc, text: str = "Restore autosave copy") -> None:
+    def restore(self, doc: HarnessDoc, text: str = S.UNDO_RESTORE) -> None:
         """Put `doc` in place of the document as one undo step (not saved)."""
         self.undo_stack.push(_Swap(self, text, self._doc.copy(), doc.copy()))
 

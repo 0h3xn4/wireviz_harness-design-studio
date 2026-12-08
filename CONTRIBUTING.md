@@ -61,6 +61,13 @@ When you change a command, a sidecar field, a config key or a rule, update the d
 
 When you add a module to `src/hds`, give it a layer and its inputs and outputs in `tools/components.py`. Then type `python tools/components.py` to make the page [Components](docs/COMPONENTS.md) again. When you add a requirement, add a row to [`docs/traceability.csv`](docs/traceability.csv). The page [Requirement trace](docs/TRACEABILITY.md) tells how.
 
+### Texts, colours and names in the Workbench
+
+- Put each text that the Workbench shows into `src/hds/gui/strings.py` as a constant. Use a `str.format` template for a text with a value. `tests/test_gui_strings.py` fails on literal text in a Qt text call outside this module. Do not add to its short list of exceptions without a reason in the pull request.
+- Take each colour, font, type size and gap from the theme package (`src/hds/gui/theme/tokens.py`). Use `theme.space(n)` or 0 for a gap. Give the light and the dark theme the same tokens. `tests/test_theme_tokens.py` fails on a colour, a font, a style sheet or a gap number outside the theme package, on a contrast below WCAG 2.2 AA, and on canvas category colours that come closer than CIEDE2000 20 for colour-blind people.
+- Give each new control an accessible name. A button, a check box and a field with a form label or a buddy label get it from `a11y.name_controls`. Set the other names by hand with a text from `strings.py`. `tests/gui/test_accessibility.py` fails on a control without a name and on text smaller than 10 px.
+- Test a new dialog at 100 to 200 % in `tests/gui/test_dialogs_layout.py`, with 40-character names.
+
 ## Licence and sign-off
 
 - Each contribution is accepted only under GPL-3.0-only, the licence of this repository ([`LICENSE`](LICENSE)).

@@ -34,6 +34,7 @@ from PySide6.QtWidgets import QAbstractItemView, QHeaderView, QTableView, QVBoxL
 
 from hds import wires_io
 from hds.config import ConfigError, load_config, signal_map
+from hds.gui import strings as S
 from hds.gui.commands import DocStore, split_id, wire_id
 from hds.gui.theme import current_theme
 from hds.wires_io import COLUMNS, WireRow, WiresError
@@ -158,7 +159,7 @@ class WiresModel(QAbstractTableModel):
         problem = self.problem(row)
         if role == Qt.ItemDataRole.DisplayRole:
             if kind == "new" and not text and col == "From" and not self._draft_has_text():
-                return "new wire: J1:1"
+                return S.NEW_WIRE_HINT
             return text
         if role == Qt.ItemDataRole.EditRole:
             return text
@@ -240,6 +241,7 @@ class WiresTable(QWidget):
         self.model = WiresModel(self)
         self.view = _View(self)
         self.view.setModel(self.model)
+        self.view.setAccessibleName(S.WIRES_TABLE)
         self.view.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self.view.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
         self.view.setEditTriggers(
@@ -272,10 +274,10 @@ class WiresTable(QWidget):
             rows = wires_io.parse_wire_text(text)
             names = signal_map(load_config(self.config_dir()))
         except (WiresError, ConfigError) as exc:
-            self.store.message.emit(f"Paste: {exc}")
+            self.store.message.emit(S.PASTE_PROBLEM.format(error=exc))
             return False
         if not rows:
-            self.store.message.emit("Paste: the text holds no wire.")
+            self.store.message.emit(S.PASTE_NO_WIRE)
             return False
         rows, self.renames = wires_io.rename_signals(rows, names)
         self._set_waiting(list(rows), {})
@@ -286,7 +288,7 @@ class WiresTable(QWidget):
         if not self.renames:
             return ""
         lines = [r.removeprefix("Row ").replace(": signal ", ": ") for r in self.renames]
-        return f" Renamed by the signal map (row: team -> project): {'; '.join(lines)}."
+        return S.RENAMED_BY_MAP.format(renames="; ".join(lines))
 
     def try_waiting(self) -> bool:
         """Apply the waiting rows (all or nothing)."""
@@ -296,14 +298,13 @@ class WiresTable(QWidget):
             self._keep(rows, problems)
             return False
         n = len(rows)
-        result = self.store.apply(
-            f"Paste {n} wire{'s' if n != 1 else ''}", lambda d: self._apply(d, rows)
-        )
+        what = (S.UNDO_PASTE if n != 1 else S.UNDO_PASTE_ONE).format(n=n)
+        result = self.store.apply(what, lambda d: self._apply(d, rows))
         if result is None:
             return False
         self._set_waiting([], {})
         self.store.message.emit(
-            f"{result.added} wires added, {result.updated} changed.{self._renamed()}"
+            S.PASTED.format(added=result.added, updated=result.updated, renamed=self._renamed())
         )
         self.renames = []
         return True
@@ -333,12 +334,12 @@ class WiresTable(QWidget):
             value = _length(text) if column == "Length" else text
             field = _FIELD[column]
             self.store.apply(
-                f"Set {column.lower()} of {cable}:{wire}",
+                S.UNDO_SET_CELL.format(column=column.lower(), cable=cable, wire=wire),
                 lambda d: d.set_wire(cable, wire, **{field: value}),
             )
             return
         self.store.apply(
-            f"Change {column.lower()} of {cable}:{wire}",
+            S.UNDO_CHANGE_CELL.format(column=column.lower(), cable=cable, wire=wire),
             lambda d: self._move_wire(d, cable, wire, column, text),
         )
 
@@ -348,10 +349,10 @@ class WiresTable(QWidget):
         problems = wires_io.apply_rows(self.store.doc.copy(), [draft]).problems
         if problems:
             self.model.problems[0] = "\n".join(p.removeprefix("Row: ") for p in problems)
-            self.store.message.emit(f"New wire: {self.model.problems[0]}")
+            self.store.message.emit(S.NEW_WIRE_PROBLEM.format(problem=self.model.problems[0]))
             self._refresh_row(self.model.rowCount() - 1)
             return
-        result = self.store.apply("Add wire", lambda d: self._apply(d, [draft]))
+        result = self.store.apply(S.UNDO_ADD_WIRE, lambda d: self._apply(d, [draft]))
         if result is not None:
             self.model.draft = WireRow(line=0)
             self.model.problems.pop(0, None)
@@ -378,16 +379,16 @@ class WiresTable(QWidget):
             a = _end(text)
         else:
             b = _end(text)
-        for end, what in ((a, "From"), (b, "To")):
+        for end, what in ((a, S.END_FROM), (b, S.END_TO)):
             if end is not None:
                 if end[0] not in doc.connectors:
-                    raise DocError(f"{what}: there is no connector {end[0]}.")
+                    raise DocError(S.END_NO_CONNECTOR.format(end=what, cid=end[0]))
                 if end[1] not in doc.pins(end[0]):
-                    raise DocError(f"{what}: {end[0]} has no pin {end[1]}.")
+                    raise DocError(S.END_NO_PIN.format(end=what, cid=end[0], pin=end[1]))
         if a is None and b is None:
-            raise DocError("A wire needs at least one end on a pin.")
+            raise DocError(S.WIRE_NEEDS_END)
         if a == b:
-            raise DocError("A wire cannot start and end on the same pin.")
+            raise DocError(S.WIRE_SAME_PIN)
         entry: list[dict[str, list[Any]]] = []
         if a is not None:
             entry.append({a[0]: [yaml_pin(a[1])]})
@@ -411,10 +412,8 @@ class WiresTable(QWidget):
                 mapped.setdefault(line, []).extend(general)
         self._set_waiting(rows, {k: "\n".join(v) for k, v in mapped.items()})
         bad = len(self.model.problems)
-        self.store.message.emit(
-            f"{bad} row{'s' if bad != 1 else ''} with a problem: no wire was added. "
-            f"Correct the red rows or delete them.{self._renamed()}"
-        )
+        text = S.ROWS_WITH_PROBLEM if bad != 1 else S.ROWS_WITH_PROBLEM_ONE
+        self.store.message.emit(text.format(n=bad, renamed=self._renamed()))
 
     # ---- view ---------------------------------------------------------------------------------
     def _set_waiting(self, rows: list[WireRow], problems: dict[int, str]) -> None:

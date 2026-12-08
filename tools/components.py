@@ -84,6 +84,7 @@ IO: dict[str, tuple[str, str]] = {
     "hds.git_author": ("The `.git` files of a folder", "The author name of the last commit"),
     "hds.git_show": ("A Git revision and a path", "The file of that revision (local `git show`)"),
     "hds.gui": ("—", "The text shown when Qt is missing"),
+    "hds.gui.a11y": ("The widgets of a window", "The accessible names of its controls"),
     "hds.gui.app": ("Command line arguments", "The running Workbench"),
     "hds.gui.appicon": ("The logo (package data)", "The window icon and the logo"),
     "hds.gui.commands": ("Edits of the user", "The document, its undo stack and signals"),
@@ -101,6 +102,7 @@ IO: dict[str, tuple[str, str]] = {
         "Found items, the items of a finding, filter choices, signal matches",
     ),
     "hds.gui.recent": ("The settings of the Workbench", "The list of recent files"),
+    "hds.gui.strings": ("—", "Every text that the Workbench shows"),
     "hds.gui.library_window": (
         "A connector library folder, the document, the selection",
         "The library window; added connectors; library entries",

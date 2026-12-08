@@ -19,6 +19,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from hds.drc import name_direction, signal_relation
+from hds.gui import strings as S
 from hds.gui.commands import cable_id, conn_id, pin_id, wire_id
 from hds.yaml_writer import HarnessDoc
 
@@ -34,12 +35,12 @@ class Found:
 def _cable_text(doc: HarnessDoc, cable: str) -> str:
     c = doc.cables[cable]
     n = len([w for w in doc.wires() if w.cable == cable])
-    shield = ", shield" if c.get("shield") else ""
-    return f"Cable {cable} ({n} wires{shield})"
+    shield = S.FOUND_SHIELD if c.get("shield") else ""
+    return S.FOUND_CABLE.format(cable=cable, n=n, shield=shield)
 
 
 def _end(cid: str | None, pin: str | None) -> str:
-    return f"{cid}:{pin}" if cid is not None else "(open)"
+    return f"{cid}:{pin}" if cid is not None else S.OPEN_END
 
 
 def find_items(doc: HarnessDoc, text: str) -> list[Found]:
@@ -55,15 +56,16 @@ def find_items(doc: HarnessDoc, text: str) -> list[Found]:
     out: list[Found] = []
     for cid, c in doc.connectors.items():
         if has(cid, c.get("type")):
-            kind = "Splice" if c.get("style") == "simple" else "Connector"
+            kind = S.FOUND_SPLICE if c.get("style") == "simple" else S.FOUND_CONNECTOR
             what = f" ({c['type']})" if c.get("type") else ""
-            out.append(Found(conn_id(cid), f"{kind} {cid}{what}"))
+            out.append(Found(conn_id(cid), kind.format(cid=cid, what=what)))
     for cid in doc.connectors:
         signals = doc.signals(cid)
         for pin in doc.pins(cid):
             sig = signals.get(pin)
             if has(f"{cid}:{pin}", sig):
-                out.append(Found(pin_id(cid, pin), f"Pin {cid}:{pin}  {sig or ''}".rstrip()))
+                text = S.FOUND_PIN.format(cid=cid, pin=pin, signal=sig or "").rstrip()
+                out.append(Found(pin_id(cid, pin), text))
     for cable, c in doc.cables.items():
         many = int(c.get("wirecount", 0) or 0) > 1 or c.get("shield")
         if many and has(cable):
@@ -73,7 +75,8 @@ def find_items(doc: HarnessDoc, text: str) -> list[Found]:
         if has(f"{w.cable}:{w.wire}", f["signal"], f.get("label")):
             ends = f"{_end(w.from_connector, w.from_pin)} - {_end(w.to_connector, w.to_pin)}"
             sig = f"  {f['signal']}" if f["signal"] else ""
-            out.append(Found(wire_id(w.cable, w.wire), f"Wire {w.cable}:{w.wire}{sig}  {ends}"))
+            text = S.FOUND_WIRE.format(cable=w.cable, wire=w.wire, signal=sig, ends=ends)
+            out.append(Found(wire_id(w.cable, w.wire), text))
     return out[:MAX_FOUND]
 
 
@@ -128,7 +131,8 @@ class FilterOption:
 
     @property
     def text(self) -> str:
-        return f"{self.kind.capitalize()}: {self.value}"
+        kind = S.FILTER_KINDS.get(self.kind, self.kind.capitalize())
+        return S.FILTER_OPTION.format(kind=kind, value=self.value)
 
 
 def _role(doc: HarnessDoc, cid: str, pin: str) -> str:

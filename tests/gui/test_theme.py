@@ -113,6 +113,26 @@ def test_light_and_dark_set_the_palette_from_the_tokens(
     assert current_theme().name == "light"
 
 
+def test_the_system_scheme_is_followed_while_the_program_runs(
+    window: MainWindow, qapp: QApplication, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from hds.gui.theme import manager
+
+    apply_theme(qapp, "system")
+    try:
+        assert current_theme().name == manager.os_scheme()
+        monkeypatch.setattr(manager, "os_scheme", lambda: "dark")
+        current_theme()._os_changed()  # what the system signal calls
+        assert current_theme().name == "dark"
+        pal = QApplication.palette()
+        assert pal.color(QPalette.ColorRole.Window).name().upper() == DARK["bg.canvas"]
+        apply_theme(qapp, "light")  # a fixed choice does not follow the system
+        current_theme()._os_changed()
+        assert current_theme().name == "light"
+    finally:
+        apply_theme(qapp, "light")
+
+
 def test_the_canvas_is_drawn_again_in_the_new_theme(window: MainWindow, qapp: QApplication) -> None:
     window.store.apply("add", lambda d: d.add_connector("J1", "1-2"))
     block = window.canvas.block("J1")

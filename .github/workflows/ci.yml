@@ -123,13 +123,17 @@ jobs:
         run: |
           choco install graphviz -y --no-progress
           "C:\Program Files\Graphviz\bin" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+      - name: A screen of 1920 x 1080 (Windows), as the Xvfb screen on Linux
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: Set-DisplayResolution -Width 1920 -Height 1080 -Force
       - name: Install
         run: |
           python -m pip install --upgrade pip
           python -m pip install -e ".[dev,gui]"
       - name: Qt starts on the real platform
         run: |
-          check='import os; from PySide6.QtWidgets import QApplication; p = QApplication([]).platformName(); print("Qt platform:", p); assert p == os.environ["QT_QPA_PLATFORM"], p'
+          check='import os; from PySide6.QtWidgets import QApplication; a = QApplication([]); p = a.platformName(); s = a.primaryScreen().availableGeometry(); print("Qt platform:", p, "screen:", s.width(), "x", s.height()); assert p == os.environ["QT_QPA_PLATFORM"], p'
           if [ "$RUNNER_OS" = "Linux" ]; then
             xvfb-run -a -s "-screen 0 1920x1200x24" python -c "$check"
           else

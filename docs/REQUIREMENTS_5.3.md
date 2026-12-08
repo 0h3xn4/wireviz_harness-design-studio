@@ -6,9 +6,9 @@ This page maps the 187 requirements of Harness Design Studio 5.3.0 onto the new 
 
 | Status | Count | Meaning |
 | --- | --- | --- |
-| `met` | 96 | The new tool satisfies it. Tests or files show it. |
+| `met` | 101 | The new tool satisfies it. Tests or files show it. |
 | `met-wireviz-way` | 28 | The intent is satisfied: the WireViz YAML is the model, the sidecar holds the extra data. |
-| `gap-fits` | 8 | Not satisfied yet. It can be built within the 8 rules. |
+| `gap-fits` | 3 | Not satisfied yet. It can be built within the 8 rules. |
 | `not-on-core` | 42 | It cannot be met without breaking a rule. |
 | `not-applicable` | 13 | It refers to old-program internals with no counterpart. |
 | Total | 187 | |
@@ -76,6 +76,8 @@ Requirements: UX-01 (M), UX-04 (M), I18N-01 (M), M7-01 (S), GUI-23 (S), GUI-26 (
 Add one colour token module with light and dark themes and contrast tests. Move the UI strings into one module. Add accessible names. Test the layout at 175 and 200 % and on the real xcb and windows platforms. Add a performance test and a small usability kit.
 
 **Done in 6.6.0** (GUI-26, PERF-01 and M7-05): the CI job `gui-platform` runs `tests/gui` on xcb (Xvfb) and on windows; `tools/usability_kit.py` gives the SUS score and the success rate and writes the task sheets (M7-05 met); `tools/make_large_harness.py` and `tests/test_performance.py` (marker `slow`, CI job `performance`) time 20,000 wires. REQ-PERF-01 stays `gap-fits`: one Workbench edit of 20,000 wires takes about 15 s, because each edit rebuilds the whole canvas (see the note of the row).
+
+**Done in 6.6.0** for UX-01, UX-04, I18N-01, M7-01 and GUI-23: the canvas category colours stay apart by CIEDE2000 >= 20 for colour-blind people, light and dark follow the system scheme, every text is in `src/hds/gui/strings.py`, every control has an accessible name (`src/hds/gui/a11y.py`), the canvas describes its content, and the dialogs and the main window are tested at 100 to 200 %.
 
 ### WP-H Config, schema and import (size M)
 

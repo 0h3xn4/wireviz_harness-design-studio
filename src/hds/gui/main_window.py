@@ -30,8 +30,8 @@ from pathlib import Path
 from typing import Literal
 
 import yaml
-from PySide6.QtCore import QEvent, Qt, QTimer
-from PySide6.QtGui import QAction, QCloseEvent, QKeySequence
+from PySide6.QtCore import QEvent, QObject, QSize, Qt, QTimer
+from PySide6.QtGui import QAction, QCloseEvent, QKeySequence, QPainter, QPaintEvent
 from PySide6.QtWidgets import (
     QComboBox,
     QFileDialog,
@@ -45,6 +45,7 @@ from PySide6.QtWidgets import (
     QPushButton,
     QSplitter,
     QStackedWidget,
+    QStyle,
     QTabWidget,
     QToolBar,
     QVBoxLayout,
@@ -55,10 +56,11 @@ from hds.adapter import HarnessError
 from hds.config import ConfigError, load_config, reviewed_parts
 from hds.files import FileLock, LockInfo, disk_message
 from hds.git_author import last_author
+from hds.gui import strings as S
+from hds.gui.a11y import name_controls
 from hds.gui.appicon import app_icon, logo_pixmap
 from hds.gui.commands import DocStore, conn_id, split_id, wire_id
 from hds.gui.dialogs import (
-    GETTING_STARTED,
     AddConnectorDialog,
     CheckDialog,
     ConfigDialog,
@@ -82,7 +84,7 @@ from hds.gui.wires_table import WiresTable
 from hds.meta import MetaError
 from hds.yaml_writer import DocError, HarnessDoc
 
-FILE_FILTER = "WireViz harness (*.yml *.yaml);;All files (*)"
+FILE_FILTER = S.FILE_FILTER
 OPEN_ERRORS = (DocError, HarnessError, MetaError, OSError, yaml.YAMLError, UnicodeDecodeError)
 
 Answer = Literal["save", "discard", "cancel"]
@@ -121,6 +123,59 @@ ACTION_ICONS = {
 TAB_ICONS = ("harness", "wires", "preview")
 
 
+class FileLabel(QLabel):
+    """The file name at the left of the toolbar. It gives way to the buttons: when the toolbar
+    is too narrow for both (a long name at a large text size), the name is shortened in the
+    middle with "…". `text()` is the whole name; the tooltip and the window title show it too."""
+
+    MIN_CHARS = 8  # the shortest name shown
+
+    def __init__(self, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self.room = 0  # the width the toolbar leaves for the name (0: no limit)
+
+    def minimumSizeHint(self) -> QSize:
+        m = self.contentsMargins()
+        width = self.fontMetrics().averageCharWidth() * self.MIN_CHARS + m.left() + m.right()
+        return QSize(width, super().minimumSizeHint().height())
+
+    def sizeHint(self) -> QSize:
+        hint = super().sizeHint()
+        if self.room > 0:
+            hint.setWidth(max(min(hint.width(), self.room), self.minimumSizeHint().width()))
+        return hint
+
+    def shown_text(self) -> str:
+        """The name as it is drawn: whole, or shortened in the middle to the width."""
+        width = self.contentsRect().width()
+        return self.fontMetrics().elidedText(self.text(), Qt.TextElideMode.ElideMiddle, width)
+
+    def paintEvent(self, event: QPaintEvent) -> None:
+        painter = QPainter(self)
+        self.style().drawItemText(
+            painter,
+            self.contentsRect(),
+            int(self.alignment()),
+            self.palette(),
+            self.isEnabled(),
+            self.shown_text(),
+            self.foregroundRole(),
+        )
+
+
+class Tabs(QTabWidget):
+    """The tabs. They are at least as wide as the tab bar and the Show box at its right, so the
+    box never covers a tab (a large text size gives the Inspector more room)."""
+
+    def minimumSizeHint(self) -> QSize:
+        hint = super().minimumSizeHint()
+        corner = self.cornerWidget(Qt.Corner.TopRightCorner)
+        if corner is None or corner.isHidden():
+            return hint
+        need = self.tabBar().sizeHint().width() + corner.sizeHint().width()
+        return QSize(max(hint.width(), need), hint.height())
+
+
 class StartCard(QWidget):
     """Shown on the Harness tab while the document is empty."""
 
@@ -136,25 +191,25 @@ class StartCard(QWidget):
         logo.setPixmap(logo_pixmap(LOGO_SIZE, self.devicePixelRatioF()))
         logo.setAlignment(Qt.AlignmentFlag.AlignCenter)
         box.addWidget(logo)
-        text = QLabel("The harness is empty. Add a connector or open a WireViz .yml file.")
+        text = QLabel(S.START_EMPTY)
         text.setWordWrap(True)
         text.setAlignment(Qt.AlignmentFlag.AlignCenter)
         mark(text, "muted")
         box.addWidget(text)
-        self.add_button = QPushButton(icon("connector", "accent.text"), "Add connector")
+        self.add_button = QPushButton(icon("connector", "accent.text"), S.START_ADD)
         mark(self.add_button, "primary")
-        self.open_button = QPushButton(icon("open"), "Open .yml")
+        self.open_button = QPushButton(icon("open"), S.START_OPEN)
         for b in (self.add_button, self.open_button):
             box.addWidget(b, 0, Qt.AlignmentFlag.AlignHCenter)
         # the recent files: names only; nothing opens until the person chooses one
-        self.recent_label = QLabel("Recent files")
+        self.recent_label = QLabel(S.RECENT_FILES)
         self.recent_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
         mark(self.recent_label, "muted")
         self.recent_list = QListWidget()
         self.recent_list.setObjectName("recent_files")
-        self.recent_list.setAccessibleName("Recent files")
+        self.recent_list.setAccessibleName(S.RECENT_FILES)
         self.recent_list.setMaximumWidth(theme.space(12) * 40)
-        self.clear_button = QPushButton("Clear list")
+        self.clear_button = QPushButton(S.CLEAR_LIST)
         box.addWidget(self.recent_label)
         box.addWidget(self.recent_list, 0, Qt.AlignmentFlag.AlignHCenter)
         box.addWidget(self.clear_button, 0, Qt.AlignmentFlag.AlignHCenter)
@@ -165,7 +220,7 @@ class StartCard(QWidget):
         """Show the recent files (hidden when there are none)."""
         self.recent_list.clear()
         for f in files:
-            item = QListWidgetItem(f"{f.name}  ({f.parent})")
+            item = QListWidgetItem(S.RECENT_ITEM.format(name=f.name, folder=f.parent))
             item.setData(Qt.ItemDataRole.UserRole, str(f))
             item.setToolTip(str(f))
             self.recent_list.addItem(item)
@@ -203,11 +258,12 @@ class MainWindow(QMainWindow):
         self.harness_page = QStackedWidget()
         self.harness_page.addWidget(self.start_card)
         self.harness_page.addWidget(self.canvas)
-        self.tabs = QTabWidget()
+        self.tabs = Tabs()
         self.tabs.setDocumentMode(True)
+        self.tabs.tabBar().setAccessibleName(S.TAB_BAR)
         for page, label, name in zip(
             (self.harness_page, self.wires, self.preview),
-            ("Harness", "Wires", "Preview"),
+            S.TABS,
             TAB_ICONS,
             strict=True,
         ):
@@ -247,16 +303,18 @@ class MainWindow(QMainWindow):
         self._update_recent()
         self._update_state()
         self._update_title()
+        self.menuBar().setAccessibleName(S.MENU_BAR)
+        name_controls(self)
 
     # ---- actions ----------------------------------------------------------------------------
     def _action(
         self,
         key: str,
-        text: str,
         slot: Callable[[], object],
         shortcut: QKeySequence.StandardKey | str | None = None,
-        tip: str = "",
     ) -> QAction:
+        """The action `key`; its text and tooltip are those of `S.ACTIONS`."""
+        text, tip = S.ACTIONS[key]
         act = QAction(text, self)
         act.setObjectName(f"action_{key}")
         if shortcut is not None:
@@ -273,44 +331,28 @@ class MainWindow(QMainWindow):
     def _make_actions(self) -> None:
         sk = QKeySequence.StandardKey
         a = self._action
-        a("new", "New", self.new_file, sk.New)
-        a("open", "Open…", lambda: self.open_file(), sk.Open)
-        a(
-            "open_example",
-            "Open example…",
-            self.show_examples,
-            tip="Copy an example into a folder and open the copy",
-        )
-        a("save", "Save", self.save, sk.Save)
-        a("save_as", "Save as…", lambda: self.save_as(), sk.SaveAs)
-        a("export", "Export…", self.show_export, "Ctrl+E", "Write the outputs into a folder")
-        a("quit", "Quit", self.close, sk.Quit)
-        a("undo", "Undo", self.store.undo_stack.undo, sk.Undo)
-        a("redo", "Redo", self.store.undo_stack.redo, sk.Redo)
-        a("add_connector", "Add connector", self.add_connector, "Ctrl+K", "Add a connector")
-        a("add_splice", "Add splice", self.add_splice, "Ctrl+J", "Add a splice")
-        a(
-            "library",
-            "Connector library…",
-            self.show_library,
-            "Ctrl+L",
-            "Add connectors from a library folder, or save one to it",
-        )
-        a("wire", "Wire", self.start_wire, "W", "Drag from a pin to a pin to add a wire")
-        a(
-            "connect_signals",
-            "Connect by signal names…",
-            self.connect_by_signals,
-            tip="Add wires between the pins of two selected connectors with matching signal names",
-        )
-        a("find", "Find…", self.show_find, sk.Find, "Find a connector, pin, cable or wire")
-        a("delete", "Delete", self.delete_selection, sk.Delete)
-        a("select_all", "Select all", self.select_all, sk.SelectAll)
-        a("check", "Check", self.show_check, "Ctrl+R", "Check the ECSS rules")
-        a("config", "Config and parts…", self.show_config)
-        a("help", "Getting started", self.show_getting_started, sk.HelpContents)
-        a("about", "About", self.show_about)
-        self.recent_menu = QMenu("Open recent", self)
+        a("new", self.new_file, sk.New)
+        a("open", lambda: self.open_file(), sk.Open)
+        a("open_example", self.show_examples)
+        a("save", self.save, sk.Save)
+        a("save_as", lambda: self.save_as(), sk.SaveAs)
+        a("export", self.show_export, "Ctrl+E")
+        a("quit", self.close, sk.Quit)
+        a("undo", self.store.undo_stack.undo, sk.Undo)
+        a("redo", self.store.undo_stack.redo, sk.Redo)
+        a("add_connector", self.add_connector, "Ctrl+K")
+        a("add_splice", self.add_splice, "Ctrl+J")
+        a("library", self.show_library, "Ctrl+L")
+        a("wire", self.start_wire, "W")
+        a("connect_signals", self.connect_by_signals)
+        a("find", self.show_find, sk.Find)
+        a("delete", self.delete_selection, sk.Delete)
+        a("select_all", self.select_all, sk.SelectAll)
+        a("check", self.show_check, "Ctrl+R")
+        a("config", self.show_config)
+        a("help", self.show_getting_started, sk.HelpContents)
+        a("about", self.show_about)
+        self.recent_menu = QMenu(S.OPEN_RECENT, self)
         self.recent_menu.setObjectName("menu_open_recent")
         recent = self.recent_menu.menuAction()
         recent.setObjectName("action_open_recent")
@@ -322,13 +364,13 @@ class MainWindow(QMainWindow):
         redo.setEnabled(stack.canRedo())
         stack.canUndoChanged.connect(undo.setEnabled)
         stack.canRedoChanged.connect(redo.setEnabled)
-        stack.undoTextChanged.connect(lambda t: undo.setToolTip(f"Undo {t}".strip()))
-        stack.redoTextChanged.connect(lambda t: redo.setToolTip(f"Redo {t}".strip()))
+        stack.undoTextChanged.connect(lambda t: undo.setToolTip(S.UNDO_TIP.format(what=t).strip()))
+        stack.redoTextChanged.connect(lambda t: redo.setToolTip(S.REDO_TIP.format(what=t).strip()))
 
     def _make_menus(self) -> None:
         bar = self.menuBar()
         groups: dict[str, list[str | None]] = {
-            "&File": [
+            S.MENU_FILE: [
                 "new",
                 "open",
                 "open_example",
@@ -339,7 +381,7 @@ class MainWindow(QMainWindow):
                 None,
                 "quit",
             ],
-            "&Edit": [
+            S.MENU_EDIT: [
                 "undo",
                 "redo",
                 None,
@@ -354,8 +396,8 @@ class MainWindow(QMainWindow):
                 "delete",
                 "select_all",
             ],
-            "&Design": ["check", "config"],
-            "&Help": ["help", "about"],
+            S.MENU_DESIGN: ["check", "config"],
+            S.MENU_HELP: ["help", "about"],
         }
         for title, keys in groups.items():
             menu = bar.addMenu(title)
@@ -364,17 +406,17 @@ class MainWindow(QMainWindow):
                     menu.addSeparator()
                 else:
                     menu.addAction(self.actions_[key])
-        self.actions_["check"].setText("Check ECSS rules")
-        self.actions_["check"].setIconText("Check")
+        self.actions_["check"].setText(S.CHECK_MENU)
+        self.actions_["check"].setIconText(S.CHECK_ICON_TEXT)
 
     def _make_toolbar(self) -> None:
-        bar = QToolBar("Main")
+        bar = QToolBar(S.TOOLBAR)
         bar.setObjectName("main_toolbar")
         bar.setMovable(False)
         bar.setFloatable(False)
         bar.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
         theme = current_theme()
-        self.file_label = QLabel()
+        self.file_label = FileLabel()
         self.file_label.setObjectName("file_label")
         self.file_label.setContentsMargins(theme.space(4), 0, theme.space(12), 0)
         mark(self.file_label, "heading")
@@ -383,22 +425,53 @@ class MainWindow(QMainWindow):
             if key in ("add_connector", "check"):
                 bar.addSeparator()
             bar.addAction(self.actions_[key])
-        self.actions_["export"].setIconText("Export")
+        self.actions_["export"].setIconText(S.EXPORT_ICON_TEXT)
         self.addToolBar(bar)
         self.toolbar = bar
+        bar.installEventFilter(self)
+
+    def eventFilter(self, watched: QObject, event: QEvent) -> bool:
+        if watched is getattr(self, "toolbar", None) and event.type() in (
+            QEvent.Type.Resize,
+            QEvent.Type.LayoutRequest,
+            QEvent.Type.FontChange,
+        ):
+            self._fit_file_label()
+        return super().eventFilter(watched, event)
+
+    def _fit_file_label(self) -> int:
+        """Leave the buttons of the toolbar their whole width; the file name gets the rest.
+        Returns the width for the name."""
+        bar = self.toolbar
+        layout = bar.layout()
+        if layout is None:
+            return 0
+        style = bar.style()
+        others = sum(
+            w.sizeHint().width()
+            for a in bar.actions()
+            if (w := bar.widgetForAction(a)) is not None and w is not self.file_label
+        )
+        m = layout.contentsMargins()
+        others += layout.spacing() * len(bar.actions()) + m.left() + m.right()
+        others += style.pixelMetric(QStyle.PixelMetric.PM_ToolBarExtensionExtent, None, bar)
+        others += 2 * style.pixelMetric(QStyle.PixelMetric.PM_ToolBarFrameWidth, None, bar)
+        room = max(bar.width() - others, 0)
+        if room != self.file_label.room:
+            self.file_label.room = room
+            self.file_label.updateGeometry()
+        return room
 
     def _make_filter(self) -> None:
         """The Show box at the right of the tab bar: all, a pin role, a connector or a cable."""
         self.filter_box = QWidget()
         row = QHBoxLayout(self.filter_box)
         row.setContentsMargins(0, 0, current_theme().space(4), 0)
-        label = QLabel("Show")
+        label = QLabel(S.SHOW_LABEL)
         self.show_filter = QComboBox()
         self.show_filter.setObjectName("show_filter")
-        self.show_filter.setAccessibleName("Show")
-        self.show_filter.setToolTip(
-            "Fade what one pin role, connector or cable does not use. The file does not change."
-        )
+        self.show_filter.setAccessibleName(S.SHOW_LABEL)
+        self.show_filter.setToolTip(S.SHOW_TIP)
         self.show_filter.setSizeAdjustPolicy(
             QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon
         )
@@ -419,7 +492,7 @@ class MainWindow(QMainWindow):
         self._options = filter_options(self.store.doc)
         self.show_filter.blockSignals(True)
         self.show_filter.clear()
-        self.show_filter.addItem("All")
+        self.show_filter.addItem(S.SHOW_ALL)
         for option in self._options:
             self.show_filter.addItem(option.text)
         index = self._options.index(current) + 1 if current in self._options else 0
@@ -433,7 +506,9 @@ class MainWindow(QMainWindow):
         self.canvas.set_filter(option)
         index = self._options.index(option) + 1 if option in self._options else 0
         self.show_filter.setCurrentIndex(index)
-        self.show_message(f"Show: {option.text}." if option is not None else "Show: all.")
+        self.show_message(
+            S.SHOWING.format(what=option.text) if option is not None else S.SHOWING_ALL
+        )
 
     # ---- state ------------------------------------------------------------------------------
     def _update_state(self) -> None:
@@ -447,11 +522,11 @@ class MainWindow(QMainWindow):
         title = self.store.title()
         path = self.store.path
         self.file_label.setText(title)
-        tip = str(path) if path else "Not saved yet"
+        tip = str(path) if path else S.NOT_SAVED_YET
         if self.store.read_only:
-            tip += "\nRead-only: the file cannot be written. Save as writes a copy."
+            tip += S.READ_ONLY_TIP
         self.file_label.setToolTip(tip)
-        self.setWindowTitle(f"{title} - Harness Design Studio")
+        self.setWindowTitle(S.WINDOW_TITLE.format(title=title))
         self.show_git_author()
 
     def show_git_author(self, again: bool = False) -> str | None:
@@ -462,10 +537,8 @@ class MainWindow(QMainWindow):
             self._git_path = path
             self._git_author = last_author(path.parent) if path is not None else None
         author = self._git_author
-        self.git_label.setText(f"Last commit: {author}" if author else "")
-        self.git_label.setToolTip(
-            "The author of the last Git commit of this folder (read from .git)" if author else ""
-        )
+        self.git_label.setText(S.LAST_COMMIT.format(author=author) if author else "")
+        self.git_label.setToolTip(S.LAST_COMMIT_TIP if author else "")
         return author
 
     def _update_recent(self) -> None:
@@ -474,14 +547,14 @@ class MainWindow(QMainWindow):
         menu = self.recent_menu
         menu.clear()
         for i, f in enumerate(files, start=1):
-            act = menu.addAction(f"&{i} {f.name}  ({f.parent})")
+            act = menu.addAction(S.RECENT_MENU_ITEM.format(n=i, name=f.name, folder=f.parent))
             act.setToolTip(str(f))
             act.triggered.connect(lambda _c=False, p=f: self.open_recent(p))
         if not files:
-            none = menu.addAction("No recent files")
+            none = menu.addAction(S.NO_RECENT)
             none.setEnabled(False)
         menu.addSeparator()
-        clear = menu.addAction("Clear list")
+        clear = menu.addAction(S.CLEAR_LIST)
         clear.setObjectName("action_clear_recent")
         clear.setEnabled(bool(files))
         clear.triggered.connect(lambda _c=False: self.recent.clear())
@@ -493,7 +566,7 @@ class MainWindow(QMainWindow):
         """Open a file of the recent list; a file that is gone is taken off the list."""
         if not path.is_file():
             self.recent.remove(path)
-            self.show_message(f"{path.name} is no longer on the disk; it is off the list now.")
+            self.show_message(S.NO_LONGER_ON_DISK_LIST.format(name=path.name))
             return False
         return self.open_file(path)
 
@@ -514,14 +587,15 @@ class MainWindow(QMainWindow):
         """Ask once what to do with unsaved changes."""
         box = QMessageBox(self)
         box.setIcon(QMessageBox.Icon.Question)
-        box.setWindowTitle("Unsaved changes")
-        box.setText(f"{self.store.title().rstrip(' *')} has changes that are not saved.")
+        box.setWindowTitle(S.UNSAVED_TITLE)
+        box.setText(S.UNSAVED_TEXT.format(name=self.store.title().rstrip(" *")))
         box.setStandardButtons(
             QMessageBox.StandardButton.Save
             | QMessageBox.StandardButton.Discard
             | QMessageBox.StandardButton.Cancel
         )
         box.setDefaultButton(QMessageBox.StandardButton.Save)
+        name_controls(box)
         answer = box.exec()
         if answer == QMessageBox.StandardButton.Save:
             return "save"
@@ -543,7 +617,7 @@ class MainWindow(QMainWindow):
             return False
         self.store.new()
         self._hold(None)
-        self.show_message("New harness.")
+        self.show_message(S.NEW_HARNESS)
         return True
 
     def open_file(self, path: str | Path | None = None) -> bool:
@@ -551,7 +625,7 @@ class MainWindow(QMainWindow):
             return False
         if path is None:
             start = str(self.store.path.parent) if self.store.path else ""
-            chosen, _ = QFileDialog.getOpenFileName(self, "Open harness", start, FILE_FILTER)
+            chosen, _ = QFileDialog.getOpenFileName(self, S.OPEN_TITLE, start, FILE_FILTER)
             if not chosen:
                 return False
             path = chosen
@@ -562,21 +636,20 @@ class MainWindow(QMainWindow):
         try:
             self.store.open(p)
         except OSError as exc:
-            self.show_message(f"Cannot open {p.name}: {disk_message(exc, p, writing=False)}")
+            error = disk_message(exc, p, writing=False)
+            self.show_message(S.CANNOT_OPEN.format(name=p.name, error=error))
             return False
         except OPEN_ERRORS as exc:
-            self.show_message(f"Cannot open {p.name}: {exc}")
+            self.show_message(S.CANNOT_OPEN.format(name=p.name, error=exc))
             return False
         self._hold(lock if not self.store.read_only else None)
         self.recent.add(p)
         self.tabs.setCurrentWidget(self.harness_page)
         self.canvas.fit()
         if self.store.read_only:
-            self.show_message(
-                f"Opened {p.name} read-only: the file cannot be written. Save as writes a copy."
-            )
+            self.show_message(S.OPENED_READ_ONLY.format(name=p.name))
         else:
-            self.show_message(f"Opened {p.name}.")
+            self.show_message(S.OPENED.format(name=p.name))
         self.offer_autosave()
         return True
 
@@ -591,7 +664,7 @@ class MainWindow(QMainWindow):
         lock = FileLock(path)
         holder = lock.holder()
         if holder is not None and not self.ask_locked(path, holder):
-            self.show_message(f"{path.name} is open in another Workbench; not opened here.")
+            self.show_message(S.OPEN_ELSEWHERE.format(name=path.name))
             return False
         return lock
 
@@ -607,13 +680,11 @@ class MainWindow(QMainWindow):
         """True when the person opens a file that another Workbench holds."""
         box = QMessageBox(self)
         box.setIcon(QMessageBox.Icon.Warning)
-        box.setWindowTitle("File is open")
-        box.setText(
-            f"{path.name} is open in another Workbench ({holder.describe()}). If you open it "
-            "here too, one save can overwrite the changes of the other."
-        )
-        go = box.addButton("Open anyway", QMessageBox.ButtonRole.AcceptRole)
+        box.setWindowTitle(S.LOCKED_TITLE)
+        box.setText(S.LOCKED_TEXT.format(name=path.name, holder=holder.describe()))
+        go = box.addButton(S.OPEN_ANYWAY, QMessageBox.ButtonRole.AcceptRole)
         box.addButton(QMessageBox.StandardButton.Cancel)
+        name_controls(box)
         box.exec()
         return box.clickedButton() is go
 
@@ -621,11 +692,12 @@ class MainWindow(QMainWindow):
         """True when the person reloads a file that changed on disk."""
         box = QMessageBox(self)
         box.setIcon(QMessageBox.Icon.Question)
-        box.setWindowTitle("File changed on disk")
-        lose = " Your changes that are not saved go." if not self.store.is_saved else ""
-        box.setText(f"{path.name} changed on disk. Reload it?{lose}")
-        go = box.addButton("Reload", QMessageBox.ButtonRole.AcceptRole)
-        box.addButton("Keep mine", QMessageBox.ButtonRole.RejectRole)
+        box.setWindowTitle(S.CHANGED_TITLE)
+        lose = S.RELOAD_LOSES if not self.store.is_saved else ""
+        box.setText(S.RELOAD_TEXT.format(name=path.name, lose=lose))
+        go = box.addButton(S.RELOAD, QMessageBox.ButtonRole.AcceptRole)
+        box.addButton(S.KEEP_MINE, QMessageBox.ButtonRole.RejectRole)
+        name_controls(box)
         box.exec()
         return box.clickedButton() is go
 
@@ -633,10 +705,11 @@ class MainWindow(QMainWindow):
         """True when the person saves over a file that changed on disk."""
         box = QMessageBox(self)
         box.setIcon(QMessageBox.Icon.Warning)
-        box.setWindowTitle("File changed on disk")
-        box.setText(f"{path.name} changed on disk since you opened it. Save your version over it?")
-        go = box.addButton("Save over it", QMessageBox.ButtonRole.AcceptRole)
+        box.setWindowTitle(S.CHANGED_TITLE)
+        box.setText(S.OVERWRITE_TEXT.format(name=path.name))
+        go = box.addButton(S.SAVE_OVER, QMessageBox.ButtonRole.AcceptRole)
         box.addButton(QMessageBox.StandardButton.Cancel)
+        name_controls(box)
         box.exec()
         return box.clickedButton() is go
 
@@ -644,14 +717,12 @@ class MainWindow(QMainWindow):
         """What to do with the autosave copy of `path`."""
         box = QMessageBox(self)
         box.setIcon(QMessageBox.Icon.Question)
-        box.setWindowTitle("Autosave copy")
-        box.setText(
-            f"An autosave copy of {path.name} from {when} holds changes that were not saved. "
-            "Restore it?"
-        )
-        restore = box.addButton("Restore", QMessageBox.ButtonRole.AcceptRole)
-        delete = box.addButton("Delete the copy", QMessageBox.ButtonRole.DestructiveRole)
-        box.addButton("Not now", QMessageBox.ButtonRole.RejectRole)
+        box.setWindowTitle(S.AUTOSAVE_TITLE)
+        box.setText(S.AUTOSAVE_TEXT.format(name=path.name, when=when))
+        restore = box.addButton(S.RESTORE, QMessageBox.ButtonRole.AcceptRole)
+        delete = box.addButton(S.DELETE_COPY, QMessageBox.ButtonRole.DestructiveRole)
+        box.addButton(S.NOT_NOW, QMessageBox.ButtonRole.RejectRole)
+        name_controls(box)
         box.exec()
         if box.clickedButton() is restore:
             return "restore"
@@ -666,7 +737,7 @@ class MainWindow(QMainWindow):
         try:
             doc = self.store.read_autosave()
         except OPEN_ERRORS as exc:
-            self.show_message(f"The autosave copy {files[0].name} cannot be read: {exc}")
+            self.show_message(S.AUTOSAVE_UNREADABLE.format(name=files[0].name, error=exc))
             return False
         if doc is None:
             return False
@@ -674,11 +745,11 @@ class MainWindow(QMainWindow):
         answer = self.ask_restore(path, when)
         if answer == "restore":
             self.store.restore(doc)
-            self.show_message(f"Restored the autosave copy of {path.name}. Save to keep it.")
+            self.show_message(S.RESTORED.format(name=path.name))
             return True
         if answer == "delete":
             self.store.drop_autosave()
-            self.show_message(f"Deleted the autosave copy of {path.name}.")
+            self.show_message(S.DELETED_AUTOSAVE.format(name=path.name))
         return False
 
     def check_disk(self) -> bool:
@@ -690,19 +761,19 @@ class MainWindow(QMainWindow):
         try:
             if not path.is_file():
                 self.store.accept_disk()
-                self.show_message(f"{path.name} is no longer on the disk. Save to write it again.")
+                self.show_message(S.NO_LONGER_ON_DISK.format(name=path.name))
                 return False
             if not self.ask_reload(path):
                 self.store.accept_disk()
-                self.show_message(f"Kept your version. A save writes it over {path.name}.")
+                self.show_message(S.KEPT_MINE.format(name=path.name))
                 return False
             try:
                 self.store.reload()
             except OPEN_ERRORS as exc:
                 self.store.accept_disk()
-                self.show_message(f"Cannot reload {path.name}: {exc}")
+                self.show_message(S.CANNOT_RELOAD.format(name=path.name, error=exc))
                 return False
-            self.show_message(f"Reloaded {path.name}.")
+            self.show_message(S.RELOADED.format(name=path.name))
             return True
         finally:
             self._checking_disk = False
@@ -721,8 +792,8 @@ class MainWindow(QMainWindow):
 
     def save_as(self, path: str | Path | None = None) -> bool:
         if path is None:
-            start = str(self.store.path) if self.store.path else "harness.yml"
-            chosen, _ = QFileDialog.getSaveFileName(self, "Save harness", start, FILE_FILTER)
+            start = str(self.store.path) if self.store.path else S.DEFAULT_FILE_NAME
+            chosen, _ = QFileDialog.getSaveFileName(self, S.SAVE_TITLE, start, FILE_FILTER)
             if not chosen:
                 return False
             path = chosen
@@ -735,7 +806,7 @@ class MainWindow(QMainWindow):
         lock = self.lock
         if path == self.store.path:
             if self.store.disk_changed() and not self.ask_overwrite(path):
-                self.show_message(f"Not saved: {path.name} changed on disk.")
+                self.show_message(S.NOT_SAVED_CHANGED.format(name=path.name))
                 return False
         else:
             free = self._free_lock(path)
@@ -745,14 +816,14 @@ class MainWindow(QMainWindow):
         try:
             self.store.save(path)
         except OSError as exc:
-            self.show_message(f"Cannot save {path.name}: {disk_message(exc, path)}")
+            self.show_message(S.CANNOT_SAVE.format(name=path.name, error=disk_message(exc, path)))
             return False
         except (DocError, HarnessError, MetaError) as exc:
-            self.show_message(f"Cannot save {path.name}: {exc}")
+            self.show_message(S.CANNOT_SAVE.format(name=path.name, error=exc))
             return False
         self._hold(lock)
         self.recent.add(path)
-        self.show_message(f"Saved {path.name}.")
+        self.show_message(S.SAVED.format(name=path.name))
         return True
 
     def closeEvent(self, event: QCloseEvent) -> None:
@@ -781,10 +852,10 @@ class MainWindow(QMainWindow):
             place_new(doc, cid)
             return cid
 
-        cid = self.store.apply("Add splice", edit)
+        cid = self.store.apply(S.UNDO_ADD_SPLICE, edit)
         if cid is not None:
             self.store.select([conn_id(cid)])
-            self.show_message(f"Added splice {cid}.")
+            self.show_message(S.ADDED_SPLICE.format(cid=cid))
         return cid
 
     def start_wire(self) -> None:
@@ -797,10 +868,11 @@ class MainWindow(QMainWindow):
         names = ", ".join(f"{c}:{p}" for c, p in pins)
         box = QMessageBox(self)
         box.setIcon(QMessageBox.Icon.Question)
-        box.setWindowTitle("Delete pins")
-        box.setText(f"Pins {names} have {wires} wires. Delete the pins and their wires?")
-        go = box.addButton("Delete pins and wires", QMessageBox.ButtonRole.DestructiveRole)
+        box.setWindowTitle(S.DELETE_PINS_TITLE)
+        box.setText(S.DELETE_PINS_TEXT.format(names=names, wires=wires))
+        go = box.addButton(S.DELETE_PINS_AND_WIRES, QMessageBox.ButtonRole.DestructiveRole)
         box.addButton(QMessageBox.StandardButton.Cancel)
+        name_controls(box)
         box.exec()
         return box.clickedButton() is go
 
@@ -820,7 +892,7 @@ class MainWindow(QMainWindow):
                 wires.append((kind[1], int(kind[2])))
         pins = [(c, p) for c, p in pins if c not in conns]
         if not conns and not wires and not pins:
-            self.show_message("Select connectors, pins or wires to delete.")
+            self.show_message(S.SELECT_TO_DELETE)
             return False
         doc = self.store.doc
         on_pins = {
@@ -831,7 +903,7 @@ class MainWindow(QMainWindow):
             if (w.cable, w.wire) not in wires
         }
         if on_pins and not self.ask_delete_pin_wires(pins, len(on_pins)):
-            self.show_message("Nothing deleted.")
+            self.show_message(S.NOTHING_DELETED)
             return False
 
         def edit(doc: HarnessDoc) -> bool:
@@ -845,13 +917,14 @@ class MainWindow(QMainWindow):
                     doc.remove_connector(cid)
             return True
 
-        parts = [f"{len(conns)} connectors"] if conns else []
-        parts += [f"{len(pins)} pins"] if pins else []
-        parts += [f"{len(wires) + len(on_pins)} wires"] if wires or on_pins else []
-        if self.store.apply(f"Delete {' and '.join(parts)}", edit) is None:
+        parts = [S.N_CONNECTORS.format(n=len(conns))] if conns else []
+        parts += [S.N_PINS.format(n=len(pins))] if pins else []
+        parts += [S.N_WIRES.format(n=len(wires) + len(on_pins))] if wires or on_pins else []
+        what = S.AND.join(parts)
+        if self.store.apply(S.UNDO_DELETE.format(what=what), edit) is None:
             return False
         self.store.select([])
-        self.show_message(f"Deleted {' and '.join(parts)}.")
+        self.show_message(S.DELETED.format(what=what))
         return True
 
     def show_items(self, ids: list[str]) -> bool:
@@ -859,7 +932,7 @@ class MainWindow(QMainWindow):
         window). A filter that would fade them is turned off."""
         ids = [i for i in ids if self.store.exists(i)]
         if not ids:
-            self.show_message("The item is not in the harness.")
+            self.show_message(S.NOT_IN_HARNESS)
             return False
         self.tabs.setCurrentWidget(self.harness_page)
         if self.canvas.filter is not None:
@@ -868,8 +941,8 @@ class MainWindow(QMainWindow):
         self.canvas.show_items(ids)
         first = split_id(ids[0])
         what = ":".join(first[1:]).lstrip(":")
-        more = f" and {len(ids) - 1} more" if len(ids) > 1 else ""
-        self.show_message(f"Selected {what}{more}.")
+        more = S.AND_MORE.format(n=len(ids) - 1) if len(ids) > 1 else ""
+        self.show_message(S.SELECTED.format(what=what, more=more))
         return True
 
     def select_all(self) -> None:
@@ -917,14 +990,14 @@ class MainWindow(QMainWindow):
             return False
         if config is not None:
             self.set_config_dir(config)
-            self.show_message(f"Opened {path.name}. The rules use the config folder {config}.")
+            self.show_message(S.OPENED_EXAMPLE.format(name=path.name, config=config))
         return True
 
     def connect_by_signals(self) -> ConnectDialog | None:
         """The proposal of wires between the two selected connectors."""
         conns = [split_id(i)[1] for i in self.store.selection if i.startswith("conn:")]
         if len(conns) != 2 or len(self.store.selection) != 2:
-            self.show_message("Select exactly two connectors, then connect them by signal names.")
+            self.show_message(S.SELECT_TWO)
             return None
         old = self.dialogs.pop("connect", None)
         if old is not None:
@@ -974,17 +1047,19 @@ class MainWindow(QMainWindow):
             self.parts = dict(reviewed_parts(load_config(self.config_dir)))
         except (ConfigError, OSError) as exc:
             self.parts = {}
-            self.show_message(f"The parts list cannot be read: {exc}")
+            self.show_message(S.PARTS_UNREADABLE.format(error=exc))
         self.inspector.rebuild()
         self.add_connector_parts()
         return len(self.parts)
 
     def show_getting_started(self) -> TextDialog:
-        dialog = self._dialog("help", lambda: TextDialog("Getting started", GETTING_STARTED, self))
+        dialog = self._dialog(
+            "help", lambda: TextDialog(S.GETTING_STARTED_TITLE, S.GETTING_STARTED, self)
+        )
         assert isinstance(dialog, TextDialog)
         return dialog
 
     def show_about(self) -> TextDialog:
-        dialog = self._dialog("about", lambda: TextDialog("About hds", about_text(), self))
+        dialog = self._dialog("about", lambda: TextDialog(S.ABOUT_TITLE, about_text(), self))
         assert isinstance(dialog, TextDialog)
         return dialog
