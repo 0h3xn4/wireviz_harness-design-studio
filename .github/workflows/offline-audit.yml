@@ -3,7 +3,10 @@ name: offline-audit
 # Checks that hds works without any network access: tools/offline_audit.py on Linux and
 # tools/offline_audit_windows.py on Windows.
 on:
+  # A push runs CI only on master. A branch is checked through its pull request (no second run
+  # of the same commit), or by hand with workflow_dispatch.
   push:
+    branches: [master]
   pull_request:
   workflow_dispatch:
 
@@ -21,8 +24,8 @@ jobs:
     env:
       QT_QPA_PLATFORM: offscreen
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
         with:
           python-version: "3.14"
       - name: Graphviz and Qt system libraries
@@ -39,8 +42,8 @@ jobs:
       QT_QPA_PLATFORM: offscreen
       PYTHONUTF8: "1"
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
         with:
           python-version: "3.14"
       - name: Graphviz

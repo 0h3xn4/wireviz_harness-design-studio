@@ -46,8 +46,8 @@ jobs:
       run:
         shell: bash
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
         with:
           python-version: ${{ matrix.python }}
       - name: Download the release files and check SHA256SUMS
@@ -145,7 +145,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
       - name: Download the release files and check SHA256SUMS
         run: |
           set -euo pipefail
@@ -206,7 +206,7 @@ jobs:
           if [ -n "$left" ]; then echo "$left"; echo "::error::uninstall.sh left files"; exit 1; fi
       - name: Graphviz and the Qt system libraries for the wheel (pip users install Graphviz)
         run: sudo apt-get install -y graphviz libegl1 libxkbcommon0 libgl1 libfontconfig1 libdbus-1-3
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: "3.14"
       - name: The wheel in a new virtual environment
