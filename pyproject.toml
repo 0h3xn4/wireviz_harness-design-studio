@@ -70,8 +70,11 @@ profile = "black"
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["src"]
-addopts = "-ra --strict-markers"
-markers = ["gui: needs Qt (QT_QPA_PLATFORM=offscreen)"]
+addopts = "-ra --strict-markers -m 'not slow'"
+markers = [
+    "gui: needs Qt (QT_QPA_PLATFORM=offscreen)",
+    "slow: the timed test of a large harness (REQ-PERF-01); run it with pytest -m slow",
+]
 
 [tool.ruff]
 line-length = 100
