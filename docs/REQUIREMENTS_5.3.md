@@ -1,0 +1,167 @@
+# The requirements of 5.3.0 on the WireViz core
+
+This page maps the 187 requirements of Harness Design Studio 5.3.0 onto the new tool (WireViz core, `src/hds`). The full table is [`requirements_5.3_map.csv`](requirements_5.3_map.csv): the requirement, its status, the evidence (files and tests of this repository) and a note. `tests/test_requirements_map.py` checks that each evidence file and test exists. The 8 architecture rules of the repository win on a conflict.
+
+## Counts
+
+| Status | Count | Meaning |
+| --- | --- | --- |
+| `met` | 25 | The new tool satisfies it. Tests or files show it. |
+| `met-wireviz-way` | 23 | The intent is satisfied: the WireViz YAML is the model, the sidecar holds the extra data. |
+| `gap-fits` | 84 | Not satisfied yet. It can be built within the 8 rules. |
+| `not-on-core` | 42 | It cannot be met without breaking a rule. |
+| `not-applicable` | 13 | It refers to old-program internals with no counterpart. |
+| Total | 187 | |
+
+Size: S small, M medium, L large. The size of a package is the sum of its items.
+
+## Proposed work packages (gap-fits)
+
+### WP-A File safety and robustness (size M)
+
+Requirements: INTEGRITY-01 (S), ATOMIC-01 (S), LOCK-01 (S), LOC-01 (S), SOAK-01 (S), M7-02 (S), FUZZ-01 (S), JOURNAL-01 (M).
+
+Check that each sidecar key names an object of the .yml. Save through a temporary file and keep one backup. Detect a second open and a change on disk. Give the line and column of each file error. Add soak and fuzz tests. Add an autosave copy that the Workbench offers when you open the file.
+
+### WP-B Output provenance (size M)
+
+Requirements: OUT-01 (S), PROV-01 (S), OUT-02 (S), OUT-04 (M).
+
+Write the versions and the input hashes into the plan and the rule report. Write a provenance file at export. Add golden outputs for three fixtures. Add `export --check` for stale outputs.
+
+### WP-C Harness plan extensions (size L)
+
+Requirements: OUT-06 (M), OUT-07 (S), OUT-10 (S), OUT-11 (S), OUT-13 (S), OUT-14 (S), OUT-15 (S), OUT-16 (M), WIRE-06 (S), PIN-03 (S), LABEL-01 (S), LABEL-02 (S).
+
+Add the sheets Start here, Cut list, Labels and Review to the .ods plan. Show strip lengths, contact parts, crimp tools and open ends. Add a Done column, length notes and page breaks. Extend the verifier for each change.
+
+### WP-D Design rule extensions (size L)
+
+Requirements: CHECK-01 (S), DRC-02 (S), DRC-05 (M), WIRE-04 (S), WIRE-09 (S), WIRE-10 (S), NUM-01 (M), STD-01 (S), STD-04 (M), OUT-17 (S), LIB-08 (S).
+
+Add a 'how to fix' text to each rule. Add the mate rules link-signal-mismatch, link-unpaired and link-power-return, and the rules pin-shared, voltage-drop and net current balance. Add depth and shield-place checks. Add the sidecar fields emc_class and the connector check record. Control the requirement IDs of the rules.
+
+### WP-E Connector row layout (size M)
+
+Requirements: PIN-05 (M), PIN-06 (M), PIN-07 (S), OUT-12 (S).
+
+Add an optional sidecar field `rows` for a connector. Check it. Let power-return-adjacent use the face. Show a Pin row column in the plan and the wire list.
+
+### WP-F Workbench editing (size L)
+
+Requirements: GUI-01 (S), GUI-03 (S), GUI-04 (M), GUI-05 (S), GUI-11 (M), GUI-19 (S), GUI-29 (S), HARN-02 (S), WIRE-05 (S), WIRE-07 (S), DRC-04 (S), VCS-01 (S).
+
+Add find, read-only open, Open example, a recent-files list and a canvas filter. Add a part picker, delete pin, cable and shield editing, and 'Connect by signal names'. Add Show in the Check window, the (auto) pin role and the last Git author.
+
+### WP-G Workbench foundation (size L)
+
+Requirements: UX-01 (M), UX-04 (M), I18N-01 (M), M7-01 (S), GUI-23 (S), GUI-26 (S), PERF-01 (M), M7-05 (S).
+
+Add one colour token module with light and dark themes and contrast tests. Move the UI strings into one module. Add accessible names. Test the layout at 175 and 200 % and on the real xcb and windows platforms. Add a performance test and a small usability kit.
+
+### WP-H Config, schema and import (size M)
+
+Requirements: REACH-03 (M), SCHEMA-01 (S), IMPORT-02 (M), LIB-02 (S).
+
+Add `config --set` and the same edit in the Config window. Write JSON Schemas of the sidecar and config files. Add a signal map in config for the wire import. Record the source of the parts list.
+
+### WP-I Connector library (size M)
+
+Requirements: LIB-03 (M), LIB-06 (S).
+
+Keep connectors (pure WireViz YAML entries and sidecar pin data) in a library folder. Add a non-modal library window with search, preview and Add to harness.
+
+### WP-J Harness diff (size M)
+
+Requirements: CC-03 (M).
+
+Add `diff OLD.yml NEW.yml`. It compares two parsed harnesses and their sidecars. Use Git revisions as baselines.
+
+### WP-K Offline evidence (size L)
+
+Requirements: OFFLINE-02 (M), OFFLINE-03 (M), OFFLINE-04 (S), OFFLINE-06 (M).
+
+Run the audit on the installed package. Add a strace lane, canaries, a Markdown summary and the release attachment. Refuse network-capable files in the packages. Add firewall and event-log evidence on Windows.
+
+### WP-L Packaging and release (size M)
+
+Requirements: PKG-01 (M), BUILD-01 (S), M7-04 (S), SEC-01 (S), START-01 (S), SCF-01 (S).
+
+Bundle the dependency wheels in the portable archives. Pin all versions and compare two builds. Add install and uninstall scripts to the .tar.gz. Run the vulnerability scan in the release and fail when it cannot run. Check the Qt system libraries before start. Add a configuration file to each release.
+
+### WP-M Traceability and examples (size M)
+
+Requirements: ARCH-01 (S), TRACE-01 (S), TRACE-02 (S), MET-01 (S), STD-06 (S), EX-01 (S), EX-02 (S), REACH-01 (S).
+
+Add an import-boundary test, a requirement trace CSV with a test, a component table, a metrics tool and the family-group worksheet. Ship hds examples with tests and an Examples page. Add a feature table that maps each command to a Workbench entry.
+
+## Requirements that break a rule (not-on-core)
+
+Do not build these. The note in the CSV gives the reason for each.
+
+### Rule 1: WireViz is the only model, generator and renderer (22)
+
+| Requirement | What it asks | Why it breaks the rule |
+| --- | --- | --- |
+| REQ-IO-02 | Connections stored in logical/links.json with pin roles, sparse; read by validate/check/drc. | device-to-device links are a second connection model beside the WireViz harness. Pin roles are already a sidecar field (pins.<c>.<p>.role). |
+| REQ-GEN-01 | Regeneration of an unchanged project is byte-identical and gives an empty plan. | no second harness generator; the WireViz YAML is written by a person. |
+| REQ-GEN-02 | Generated harnesses keep stable IDs; released items and locked wires/pins never change. | needs the generator. |
+| REQ-GEN-04 | Generate makes the overall shield of every interface whose type shields overall. | needs interface types and the generator. |
+| REQ-VER-01 | An independent verifier detects missing, swapped, duplicated and outdated wiring against the design. | the WireViz YAML is the single design; there is no second design (interfaces) to verify the harness against. |
+| REQ-PERF-02 | Generating 2,000 interfaces and 20,000 wires takes under 10 s. | needs the generator. |
+| REQ-GUI-02 | Generate shows a preview, applies as one undo step, shows status, the check and Explain. | needs the generator. |
+| REQ-GUI-12 | Only the Create harness button makes a harness from a connection. | connections as a model and harness creation from them. |
+| REQ-HARN-05 | A connection may hold junctions and parallel pairs; the harness made from it gets splices. | connections and harness creation from them. |
+| REQ-GUI-13 | The block diagram shows the connector at both ends of each connection; labels slide along lines. | block diagram of devices and connections. |
+| REQ-GUI-20 | Devices on the block diagram show a picture of their kind and a family colour. | devices and the block diagram renderer. |
+| REQ-GUI-24 | Set the kind of a device by hand. | devices. |
+| REQ-GUI-25 | The written block diagram draws the device looks. | a second renderer for the block diagram. |
+| REQ-GUI-28 | A cable dropped on empty ground of the block diagram is a saved loose end. | block diagram of devices; harness origin. |
+| REQ-GUI-32 | Settings for far-device signal names and the signal map in the editor. | far-device names steer the port allocation of the generator. The signal map is REQ-IMPORT-02. |
+| REQ-LIB-05 | A subsystem library of devices and connections in a shared folder. | devices and connections between devices. |
+| REQ-LIB-09 | The library comparison counts the ICD fields and the pin level. | depends on the device library of REQ-LIB-07. |
+| REQ-EDIT-03 | Redundancy as a number of devices (ID-R, ID-3 …). | devices and redundant chains. |
+| REQ-OUT-09 | A project with connections gets an ICD-style connection list. | device connections. Per harness, hds wires --export writes the wire list. |
+| REQ-PIN-04 | Ports on a fixed pinout: Generate gives each interface one complete port. | port allocation by the generator. |
+| REQ-PIN-08 | With far_device_names, an interface gets the port named after its far device. | port allocation by the generator. |
+| REQ-PIN-09 | Pairing reads the far device's name. | device links and their pairing. |
+
+### Rule 7: no roles, wizards, rails, release journals or background chips (16)
+
+| Requirement | What it asks | Why it breaks the rule |
+| --- | --- | --- |
+| REQ-MIGRATE-06 | Change journal journal.jsonl merges across Git branches; merge-fix. | a change journal is a release journal. Git history holds the change record of the .yml and .meta.yaml files. |
+| REQ-CC-01 | Releasing needs a name and comment, is blocked by errors and gaps, writes a baseline and change log entry. | no release journals. A release of a harness is a Git tag of its .yml and .meta.yaml. |
+| REQ-CC-04 | A released harness that no longer matches its baseline is reported. | needs the release record. With CC-03 a person can diff against a Git tag. |
+| REQ-CC-05 | Title blocks, change log table and revision report come from the data; editor offers review/release. | release and change log. Title blocks exist the WireViz way (metadata and the din-6771 HTML template). |
+| REQ-CC-06 | Release blocked while a config file is a placeholder, unless a written reason is given. | no release step. Placeholder files already make the rules 'not checked'. |
+| REQ-CC-07 | Release blocked while a part is not approved or is example data, unless a reason is given. | no release step. part-unapproved reports such parts. |
+| REQ-CC-08 | Author, checker and releaser can be required to be three different people. | user roles and release journals. |
+| REQ-CC-10 | A harness with a loose end cannot be released without a recorded reason. | no release step. |
+| REQ-CC-11 | A release records the ticked points of the review checklist. | release journal. |
+| REQ-GUI-07 | Next step page and the lean Simple/Systems engineer window. | next-step wizard, roles and Quick/Full layouts. |
+| REQ-GUI-14 | Two roles, Systems engineer and Electrical/AIT engineer, with their own layouts. | user roles. |
+| REQ-GUI-15 | First start asks 'Who are you working as?'. | user roles. |
+| REQ-GUI-17 | The Next step page shows the first open problem with Show, Waive and Approve. | next-step page and background problem cards. |
+| REQ-GUI-18 | The Systems engineer role hides engineering menu entries; role tour. | user roles. |
+| REQ-GUI-31 | A Review page per harness with checklist ticks, findings, open values and sources. | a review page with release ticks is a release journal and a further area. Findings are in the Check window; see REQ-OUT-16 for a Review sheet. |
+| REQ-REACH-02 | Every area is in the Go menu and Ctrl+K of every role and Quick mode. | roles, Quick mode and areas. The Workbench has three tabs and one menu bar. |
+
+### Rules 1 and 7 (4)
+
+| Requirement | What it asks | Why it breaks the rule |
+| --- | --- | --- |
+| REQ-CC-02 | Released harnesses, their interfaces and pins cannot be edited; a new revision unlocks. | needs the release record; interfaces also need rule 1. |
+| REQ-CC-09 | Box pins reached by a released harness are frozen. | rule 7 (small UI) (release) and rule 1 (WireViz is the only model and generator) (box pins of devices). |
+| REQ-GUI-16 | A Systems engineer goes from a blank project to a connection without the Devices tab. | rule 7 (small UI) (roles) and rule 1 (WireViz is the only model and generator) (devices, connections). |
+| REQ-LIB-07 | A project device follows its library device (state, diff, update). | device identity; release locks are rule 7. |
+
+## Not applicable
+
+These refer to the old project formats 1 to 5, the HTML prototype, plug-ins and the unit/device wording: REQ-OFFLINE-05, REQ-MIGRATE-01, REQ-MIGRATE-02, REQ-MIGRATE-03, REQ-MIGRATE-04, REQ-MIGRATE-05, REQ-MIGRATE-07, REQ-MIGRATE-08, REQ-MIGRATE-09, REQ-MIGRATE-10, REQ-UX-02, REQ-UX-03, REQ-GUI-10.
+
+## Method
+
+- The evidence of each `met` and `met-wireviz-way` row names files and test functions. A script checked that each file and each test function exists in the repository.
+- A row is `met` only when the main content of the requirement exists. When a part is missing, the row is `gap-fits` and the note says what exists.
+- Release, baseline and lock parts of a requirement are not on core (rule 7). Device, interface, link and Generate parts are not on core (rule 1).
