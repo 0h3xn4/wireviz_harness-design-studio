@@ -6,9 +6,9 @@ This page maps the 187 requirements of Harness Design Studio 5.3.0 onto the new 
 
 | Status | Count | Meaning |
 | --- | --- | --- |
-| `met` | 25 | The new tool satisfies it. Tests or files show it. |
+| `met` | 26 | The new tool satisfies it. Tests or files show it. |
 | `met-wireviz-way` | 23 | The intent is satisfied: the WireViz YAML is the model, the sidecar holds the extra data. |
-| `gap-fits` | 84 | Not satisfied yet. It can be built within the 8 rules. |
+| `gap-fits` | 83 | Not satisfied yet. It can be built within the 8 rules. |
 | `not-on-core` | 42 | It cannot be met without breaking a rule. |
 | `not-applicable` | 13 | It refers to old-program internals with no counterpart. |
 | Total | 187 | |

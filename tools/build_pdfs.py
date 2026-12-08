@@ -273,18 +273,6 @@ def _index_markdown(docs: Sequence[Document], version: str) -> str:
     return "\n".join(lines) + "\n"
 
 
-def _requirements() -> list[object]:
-    """The requirements of the package (base and `gui`), as the wheel declares them."""
-    import tomllib
-    from packaging.requirements import Requirement
-
-    project = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]
-    reqs: list[object] = [Requirement(r) for r in project["dependencies"]]
-    for r in project.get("optional-dependencies", {}).get("gui", []):
-        reqs.append(Requirement(f'{r}; extra == "gui"'))
-    return reqs
-
-
 def _table(head: Sequence[str], rows: Iterable[Sequence[str]]) -> str:
     """A Markdown table."""
     lines = ["| " + " | ".join(head) + " |", "|" + " --- |" * len(head)]
@@ -306,35 +294,40 @@ def _install_markdown(docs: Sequence[Document], version: str) -> str:
         sys.path.insert(0, str(ROOT / "tools"))
     import build_installer as bi
 
-    reqs = _requirements()
     dist, deb = bi.DIST_NAME, bi.DEB_PACKAGE
     wheel = f"{bi.WHEEL_STEM}-{version}-py3-none-any.whl"
     deb_file = f"{deb}_{version}_{bi.DEB_ARCH}.deb"
     unpack = "Unpack the archive. Then read `INSTALL.txt` in the folder (the text is below)."
+    tar = f"{bi.release_file(version, 'linux-x86_64')}.tar.gz"
     packages = _table(
         ("Computer", "Package", "How to install"),
         [
             (
-                "Ubuntu, Windows",
-                f"`{wheel}`",
-                f'Install Graphviz, then type `pip install "./{wheel}[gui]"`. '
-                "Without `[gui]`, you get the command line only.",
+                "Ubuntu",
+                f"`{deb_file}`",
+                f"Type `sudo apt install ./{deb_file}` (or `sudo dpkg -i {deb_file}`). The "
+                f"package installs the program in `{bi.INSTALL_DIR_LINUX}`, the commands, a "
+                "menu entry and the logo.",
             ),
             (
                 "Ubuntu",
-                f"`{deb_file}`",
-                f"Type `sudo apt install ./{deb_file}`. The package depends on Graphviz and on "
-                "the Ubuntu packages of the Python libraries. The Workbench "
-                "(`harness-design-studio-gui`) also needs the Python package "
-                "PySide6-Essentials.",
+                f"`{tar}`",
+                f"{unpack} Type `./install.sh` to install it for your user (no administrator "
+                "rights).",
             ),
-            ("Ubuntu", f"`{bi.release_file(version, 'linux-x86_64')}.tar.gz`", unpack),
+            ("Windows", f"`{bi.release_file(version, 'windows-x86_64')}.zip`", unpack),
             ("Windows", f"`{bi.release_file(version, 'windows-x86_64')}.zip`", unpack),
             (
                 "Windows",
                 f"`{bi.release_file(version, 'windows-x86_64-setup')}.exe`",
                 "Start the file and follow the steps. It shows the text of `INSTALL.txt` "
                 "before it installs.",
+            ),
+            (
+                "Ubuntu, Windows",
+                f"`{wheel}`",
+                f'For pip users: install Python 3.10 or later and Graphviz, then type `pip install '
+                f'"./{wheel}[gui]"`. Without `[gui]`, you get the command line only.',
             ),
         ],
     )
@@ -343,6 +336,7 @@ def _install_markdown(docs: Sequence[Document], version: str) -> str:
         [
             ("from the source or from the wheel", f"Type `pip uninstall {dist}`."),
             ("the `.deb` package", f"Type `sudo apt remove {deb}`."),
+            ("with `install.sh` of the `.tar.gz`", "Type `./uninstall.sh` in the folder."),
             ("an archive (`.tar.gz` or `.zip`)", "Delete the folder."),
             (
                 "with the Windows installer",
@@ -350,8 +344,8 @@ def _install_markdown(docs: Sequence[Document], version: str) -> str:
             ),
         ],
     )
-    linux = bi.install_text(version, reqs, windows=False).rstrip()
-    windows = bi.install_text(version, reqs, windows=True).rstrip()
+    linux = bi.install_text(version, windows=False).rstrip()
+    windows = bi.install_text(version, windows=True).rstrip()
     wireviz = _version_of(ROOT / "src" / "wireviz" / "__init__.py")
     readme_install = section(ROOT / "README.md", "Install")
     # one level lower: the README section is a chapter of its own here
@@ -363,9 +357,14 @@ def _install_markdown(docs: Sequence[Document], version: str) -> str:
 {readme_install}
 ## Install a release package
 
-Each release has these packages. The names below are those of version {version}.
+Each release has these packages. The names below are those of version {version}. The `.deb`,
+the `.tar.gz`, the Windows setup and the `.zip` are complete: each holds Python, the Python
+packages, Qt and Graphviz. They need no Python and no Graphviz on the computer.
 
 {packages}
+
+If `dpkg -i` stops with "dependency problems" (an older package of version 6.1.0 or before
+depended on other packages), type `sudo apt --fix-broken install`. Then install the new package.
 
 The file `SHA256SUMS` of the release holds the SHA-256 checksum of each package. Make sure
 that the checksum of your file is the same before you install it.
@@ -384,15 +383,15 @@ that the checksum of your file is the same before you install it.
 
 ## Check the install
 
-Type these commands:
+Type this command:
 
 ```
-dot -V
 {dist} --version
 ```
 
-The first command shows the version of Graphviz. The second command shows the version of the
-tool and of WireViz, for example `{dist} {version} (WireViz {wireviz})`.
+It shows the version of the tool and of WireViz, for example
+`{dist} {version} (WireViz {wireviz})`. When you installed from the source or the wheel, also
+type `dot -V`: it shows the version of Graphviz.
 
 ## Remove the tool
 
