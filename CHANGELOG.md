@@ -2,7 +2,24 @@
 
 This page lists the changes of Harness Design Studio (`hds`). The changes of WireViz itself are in [`docs/CHANGELOG.md`](docs/CHANGELOG.md), the unchanged upstream file.
 
-`harness-design-studio --version` (short: `hds --version`) shows the version of the tool and of WireViz, for example `harness-design-studio 6.5.0 (WireViz 0.4.1)`.
+`harness-design-studio --version` (short: `hds --version`) shows the version of the tool and of WireViz, for example `harness-design-studio 6.6.0 (WireViz 0.4.1)`.
+
+## 6.6.0
+
+The fifth wave of the 5.3.0 requirements: a Workbench that is easier to read and to use with a screen reader, more data on the labels and the cut list, and a time test of a large harness.
+
+- **Colours for colour-blind users.** The canvas colours for the target and the drop stay apart for protan, deutan and tritan colour vision, in the light and the dark theme. A test simulates each type and measures the colour difference.
+- **Screen readers.** Each control, dialog and question box of the Workbench has an accessible name, and the canvas tells its counts of connectors, cables and wires.
+- **Large text sizes.** The toolbar, the tabs, the Inspector and the dialogs stay complete at a text scale of 100 to 200 %. A long file or cable name is shortened in the middle only when there is no room; the full name stays in the accessible name.
+- **All texts in one place.** The texts of the Workbench are in one module (`hds.gui.strings`), ready for a translation. The texts did not change. The theme follows the colour scheme of the system while the program runs.
+- **Harness label.** The new sidecar key `harness: {label: ...}` holds the label of the harness. The Labels sheet of the plan starts with it, or shows `to fill in`. `diff` shows a change of it.
+- **EMC class on the labels.** The Labels sheet shows the EMC class of each wire that has one.
+- **Cut length.** The Cut list has a new column *Cut length (rear to rear)*: the length less the `depth_mm` of each face end. When a value is missing, or the units do not agree, it shows `to fill in`. The plan check computes it again.
+- **Faster plans.** A plan of 2,000 wires takes about 3 s (500 wires took about 40 s before).
+- **Time test of a large harness.** `tools/make_large_harness.py` makes a harness of 20,000 wires, and a CI job times each step. The rules and the plan work at this size. One edit in the Workbench takes about 15 s, so this requirement stays open.
+- **Usability test kit.** `tools/usability_kit.py` writes the task sheets of a usability test and computes the SUS score and the task success rate. It takes participant codes (`P01`), not names.
+- **GUI tests on the real platforms.** CI runs the Workbench tests on X11 (Xvfb) on Ubuntu and on the Windows platform, in addition to the offscreen platform.
+- **The requirements of 5.3.0:** 129 of 187 are met now (was 119).
 
 ## 6.5.0
 
