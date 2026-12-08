@@ -1,0 +1,64 @@
++ S
++28V
++28V
+0.25 mm²
+0.3 m
+0.5 mm²
+0.5 mm²
+0.5 mm²
+1
+1
+1
+1.2 m
+1.2 m
+1.2 m
+1:BK
+1:GNYE
+1:RD
+1:WH
+1x
+1x
+1x
+2
+2
+2
+2:GN
+2x
+3
+3
+3
+4
+4
+4
+4-pin
+5
+5
+5-pin
+C1
+CAN_H
+CAN_H
+CAN_L
+CAN_L
+D-sub
+D-sub
+J1
+J1:1:+28V
+J1:2:RTN
+J1:3:CAN_H
+J1:4:CAN_L
+J2
+J2:1:+28V
+J2:2:RTN
+J2:3:CAN_H
+J2:4:CAN_L
+J2:5:SHLD
+RTN
+RTN
+SHLD
+Shield
+Splice
+W1
+W2
+W3
+female
+male

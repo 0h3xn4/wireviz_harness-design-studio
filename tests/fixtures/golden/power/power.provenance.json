@@ -1,0 +1,50 @@
+{
+  "format": "harness-design-studio-provenance",
+  "format_version": 1,
+  "tool": "harness-design-studio",
+  "tool_version": "<version>",
+  "wireviz_version": "<version>",
+  "harness": "power",
+  "inputs": [
+    {
+      "file": "power.yml",
+      "role": "harness",
+      "sha256": "63f21a1d855f3d5d9b03c2aa2ab7905fc1b7daaab6c0fcc31b16a7411508ca5b"
+    }
+  ],
+  "counts": {
+    "connectors": 2,
+    "cables": 1,
+    "wires": 2
+  },
+  "outputs": [
+    {
+      "file": "power.bom.tsv",
+      "sha256": "<sha256 of the output>"
+    },
+    {
+      "file": "power.drc.json",
+      "sha256": "<sha256 of the output>"
+    },
+    {
+      "file": "power.drc.txt",
+      "sha256": "<sha256 of the output>"
+    },
+    {
+      "file": "power.html",
+      "sha256": "<sha256 of the output>"
+    },
+    {
+      "file": "power.ods",
+      "sha256": "<sha256 of the output>"
+    },
+    {
+      "file": "power.png",
+      "sha256": "<sha256 of the output>"
+    },
+    {
+      "file": "power.svg",
+      "sha256": "<sha256 of the output>"
+    }
+  ]
+}

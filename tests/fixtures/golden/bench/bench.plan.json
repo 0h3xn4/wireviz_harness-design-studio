@@ -1,0 +1,65 @@
+{
+  "Production": [
+    ["bench · Production"],
+    ["Search:"],
+    ["Pin", "Signal", "Wire", "Goes to", "Wire part", "Colour", "Gauge", "Length", "Unit", "Length to (here)", "Length to (far end)", "Label", "Shield end (here)", "Shield end (far end)"],
+    ["J1 · connector · type: D-sub female · part: CONN-EX-01 · mates: OBC (EXAMPLE) / J5 · length to: rear"],
+    ["1", "+28V", "W1:1", "J2.1", "WIRE-EX-01", "RD", "0.5 mm²", 1.2, "m", "rear", "to fill in", "W1-1", "no shield", "no shield"],
+    ["2", "RTN", "W2:1", "J2.2", "to fill in", "BK", "0.5 mm²", 1.2, "m", "rear", "to fill in", "to fill in", "no shield", "no shield"],
+    ["3", "CAN_H", "C1:1", "J2.3", "to fill in", "WH", "0.25 mm²", 1.2, "m", "rear", "to fill in", "to fill in", "to fill in", "to fill in"],
+    ["4", "CAN_L", "C1:2", "J2.4", "to fill in", "GN", "0.25 mm²", 1.2, "m", "rear", "to fill in", "to fill in", "to fill in", "to fill in"],
+    ["J2 · connector · type: D-sub male · part: to fill in · mates: to fill in / to fill in · length to: to fill in"],
+    ["1", "+28V", "W1:1", "J1.1", "WIRE-EX-01", "RD", "0.5 mm²", 1.2, "m", "to fill in", "rear", "W1-1", "no shield", "no shield"],
+    ["2", "RTN", "W2:1", "J1.2", "to fill in", "BK", "0.5 mm²", 1.2, "m", "to fill in", "rear", "to fill in", "no shield", "no shield"],
+    ["3", "CAN_H", "C1:1", "J1.3", "to fill in", "WH", "0.25 mm²", 1.2, "m", "to fill in", "rear", "to fill in", "to fill in", "to fill in"],
+    ["4", "CAN_L", "C1:2", "J1.4", "to fill in", "GN", "0.25 mm²", 1.2, "m", "to fill in", "rear", "to fill in", "to fill in", "to fill in"],
+    ["5", "SHLD", "W3:1", "S1.1 (splice)", "to fill in", "GNYE", "0.5 mm²", 0.3, "m", "to fill in", "to fill in", "to fill in", "no shield", "no shield"],
+    ["S1 · splice · type: Splice · part: to fill in"],
+    ["1", "SHLD", "W3:1", "J2.5", "to fill in", "GNYE", "0.5 mm²", 0.3, "m", "to fill in", "to fill in", "to fill in", "no shield", "no shield"]
+  ],
+  "BOM": [
+    ["bench · BOM"],
+    ["Search:"],
+    ["Id", "Description", "Qty", "Unit", "Designators"],
+    [1.0, "Cable, 1 x 0.5 mm²", 2.7, "m", "W1, W2, W3"],
+    [2.0, "Cable, 2 x 0.25 mm² shielded", 1.2, "m", "C1"],
+    [3.0, "Connector, D-sub, female, 4 pins", 1.0, "", "J1"],
+    [4.0, "Connector, D-sub, male, 5 pins", 1.0, "", "J2"],
+    [5.0, "Connector, Splice", 1.0]
+  ],
+  "Pinout": [
+    ["bench · Pinout"],
+    ["Search:"],
+    ["Pin", "Signal", "Direction", "Level", "Current [A]", "Role", "Termination", "Contact part", "Function", "Wires"],
+    ["J1 · connector · type: D-sub female · part: CONN-EX-01 · mates: OBC (EXAMPLE) / J5 · length to: rear · manufacturer: to fill in · ICD: ICD-0001 version 1 · depth [mm]: to fill in · max mating cycles: to fill in"],
+    ["1", "+28V", "out", "28V", 1.0, "power", "crimp", "to fill in", "to fill in", "W1:1"],
+    ["2", "RTN", "in", "to fill in", "to fill in", "return", "crimp", "to fill in", "to fill in", "W2:1"],
+    ["3", "CAN_H", "to fill in", "to fill in", "to fill in", "to fill in", "to fill in", "to fill in", "to fill in", "C1:1"],
+    ["4", "CAN_L", "to fill in", "to fill in", "to fill in", "to fill in", "to fill in", "to fill in", "to fill in", "C1:2"],
+    ["J2 · connector · type: D-sub male · part: to fill in · mates: to fill in / to fill in · length to: to fill in · manufacturer: to fill in · ICD: to fill in version to fill in · depth [mm]: to fill in · max mating cycles: to fill in"],
+    ["1", "+28V", "in", "28V", "to fill in", "power", "to fill in", "to fill in", "to fill in", "W1:1"],
+    ["2", "RTN", "to fill in", "to fill in", "to fill in", "to fill in", "to fill in", "to fill in", "to fill in", "W2:1"],
+    ["3", "CAN_H", "to fill in", "to fill in", "to fill in", "to fill in", "to fill in", "to fill in", "to fill in", "C1:1"],
+    ["4", "CAN_L", "to fill in", "to fill in", "to fill in", "to fill in", "to fill in", "to fill in", "to fill in", "C1:2"],
+    ["5", "SHLD", "to fill in", "to fill in", "to fill in", "to fill in", "to fill in", "to fill in", "to fill in", "W3:1"]
+  ],
+  "Test": [
+    ["bench · Test"],
+    ["Search:"],
+    ["Test", "Wire", "From", "To", "Signal", "Expected", "Result", "Checked by"],
+    [1.0, "C1:1", "J1.3", "J2.3", "CAN_H", "continuity"],
+    [2.0, "C1:2", "J1.4", "J2.4", "CAN_L", "continuity"],
+    [3.0, "W1:1", "J1.1", "J2.1", "+28V", "continuity"],
+    [4.0, "W2:1", "J1.2", "J2.2", "RTN", "continuity"],
+    [5.0, "W3:1", "J2.5", "S1.1", "SHLD", "continuity"]
+  ],
+  "Provenance": [
+    ["bench · Provenance"],
+    ["Search:"],
+    ["Item", "Value", "SHA-256"],
+    ["Made by", "Harness Design Studio <version>"],
+    ["WireViz", "WireViz <version>"],
+    ["Harness file", "bench.yml", "1e3b826e9f0fea11c4416a8194d07a861e73375043713378a86dd21eef80471b"],
+    ["Sidecar", "bench.meta.yaml", "ef1e409b4c3b48c1eae62a7c1890d7330bd1b33dd766b0b2dbae2dea23b6baa9"]
+  ]
+}

@@ -1,0 +1,23 @@
+0.25 mm²
+0.5 m
+1
+1
+1
+1-pin
+1-pin
+1-pin
+1:WH
+2:WH
+3:WH
+3x
+CMD
+CMD
+CMD
+J1
+J1:1:CMD
+J2
+J2:1:CMD
+J3
+J3:1:CMD
+Splice
+W1

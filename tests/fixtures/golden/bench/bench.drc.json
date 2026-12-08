@@ -1,0 +1,296 @@
+{
+  "harness": "bench",
+  "ok": true,
+  "counts": {
+    "errors": 0,
+    "warnings": 0,
+    "waived": 0,
+    "not_checked": 27
+  },
+  "findings": [],
+  "waived": [],
+  "ignored_waivers": [
+    {
+      "rule_id": "wire-direction",
+      "target": "C1:1",
+      "reason": "Bench lead for a test only (EXAMPLE).",
+      "why": "the waiver matches no finding"
+    }
+  ],
+  "not_checked": [
+    {
+      "rule_id": "mate-mismatch",
+      "requirement": "ECSS-Q-ST-30-11_0140054",
+      "reason": "J1 plugs into J5 of OBC (EXAMPLE), which is outside this harness: gender, pin count and mating part were not compared"
+    },
+    {
+      "rule_id": "signal-unshielded",
+      "requirement": "",
+      "reason": "config/emc.json does not exist"
+    },
+    {
+      "rule_id": "level-conflict",
+      "requirement": "",
+      "reason": "config/segregation.json does not exist"
+    },
+    {
+      "rule_id": "wire-direction",
+      "requirement": "",
+      "reason": "Directions were not checked for 3 net(s) (first: wire C1:1): a pin at an end has no stated direction and its signal name says none"
+    },
+    {
+      "rule_id": "current-over-contact",
+      "requirement": "ECSS-Q-ST-30-11_0140050",
+      "reason": "config/derating.json does not exist"
+    },
+    {
+      "rule_id": "current-over-contact",
+      "requirement": "ECSS-Q-ST-30-11_0140050",
+      "reason": "config/parts.json does not exist"
+    },
+    {
+      "rule_id": "current-over-wire",
+      "requirement": "ECSS-Q-ST-30-11_0140217",
+      "reason": "config/derating.json does not exist"
+    },
+    {
+      "rule_id": "shield-wrong-end",
+      "requirement": "ECSS-E-ST-20-07_0080041, ECSS-E-ST-20-07_0080042",
+      "reason": "config/emc.json does not exist"
+    },
+    {
+      "rule_id": "category-mixed",
+      "requirement": "ECSS-E-ST-20-07_0080034",
+      "reason": "config/segregation.json does not exist"
+    },
+    {
+      "rule_id": "emc-mixed",
+      "requirement": "ECSS-E-ST-20-07_0080034",
+      "reason": "EMC classes were not checked: a WireViz harness and its sidecar record no EMC class per wire or signal"
+    },
+    {
+      "rule_id": "part-unapproved",
+      "requirement": "ESCC3901-4.4",
+      "reason": "config/parts.json does not exist"
+    },
+    {
+      "rule_id": "connector-voltage",
+      "requirement": "ECSS-Q-ST-30-11_0140051, ECSS-Q-ST-30-11_0140058",
+      "reason": "config/derating.json does not exist"
+    },
+    {
+      "rule_id": "wire-voltage",
+      "requirement": "ECSS-Q-ST-30-11_0140213",
+      "reason": "config/derating.json does not exist"
+    },
+    {
+      "rule_id": "wire-voltage",
+      "requirement": "ECSS-Q-ST-30-11_0140213",
+      "reason": "config/parts.json does not exist"
+    },
+    {
+      "rule_id": "temperature-margin",
+      "requirement": "ECSS-Q-ST-30-11_0140051, ECSS-Q-ST-30-11_0140213",
+      "reason": "config/derating.json does not exist"
+    },
+    {
+      "rule_id": "temperature-margin",
+      "requirement": "ECSS-Q-ST-30-11_0140051, ECSS-Q-ST-30-11_0140213",
+      "reason": "config/parts.json does not exist"
+    },
+    {
+      "rule_id": "mating-cycles",
+      "requirement": "ECSS-Q-ST-30-11_0140056, ECSS-Q-ST-30-11_0140061",
+      "reason": "config/derating.json does not exist"
+    },
+    {
+      "rule_id": "connector-manufacturer",
+      "requirement": "ECSS-Q-ST-30-11_0140055",
+      "reason": "J1 plugs into J5, which is outside this harness: its manufacturer is not known here"
+    },
+    {
+      "rule_id": "wire-specification",
+      "requirement": "ESCC3901-4.4",
+      "reason": "config/parts.json does not exist"
+    },
+    {
+      "rule_id": "shield-bonding",
+      "requirement": "ECSS-E-ST-20-07_0080041, ECSS-E-ST-20-07_0080042",
+      "reason": "config/emc.json does not exist"
+    },
+    {
+      "rule_id": "shield-parts",
+      "requirement": "ECSS-E-ST-20-07_0080039, ECSS-E-ST-20-07_0080040",
+      "reason": "config/emc.json does not exist"
+    },
+    {
+      "rule_id": "emc-class-split",
+      "requirement": "ECSS-E-ST-20-07_0080035",
+      "reason": "One bundle per EMC class was not checked: it compares all harnesses between two units, and hds checks one harness at a time with no EMC class per wire"
+    },
+    {
+      "rule_id": "power-return-adjacent",
+      "requirement": "ECSS-Q-ST-30-11_0140052",
+      "reason": "config/segregation.json does not exist"
+    },
+    {
+      "rule_id": "bundle-current",
+      "requirement": "ECSS-Q-ST-30-11_0140217, ECSS-Q-ST-30-11_0140218",
+      "reason": "config/derating.json does not exist"
+    },
+    {
+      "rule_id": "bundle-separation",
+      "requirement": "ECSS-E-ST-20-07_0080036",
+      "reason": "Separation of bundles of different categories (5 cm or a metallic screen), the DC resistance of shield and housing bonds, and individual shields on external cables were not checked: the harness holds no routing geometry or measurements (ECSS-E-ST-20-07C 4.2.13.1 c, 4.2.13.2 a, d, e)"
+    },
+    {
+      "rule_id": "multipactor",
+      "requirement": "ECSS-Q-ST-30-11_0140060",
+      "reason": "RF power and the 6 dB margin before multipactor were not checked: they need an RF analysis outside the tool (ECSS-Q-ST-30-11C 6.12.3 b)"
+    },
+    {
+      "rule_id": "thermal-analysis",
+      "requirement": "ECSS-Q-ST-30-11_0140215, ECSS-Q-ST-30-11_0140221",
+      "reason": "Wire surface temperature under load was not checked: it needs a thermal analysis outside the tool (ECSS-Q-ST-30-11C 6.32.4 b, c)"
+    }
+  ],
+  "rules": [
+    {
+      "rule_id": "mate-mismatch",
+      "requirement": "ECSS-Q-ST-30-11_0140054",
+      "status": "not_checked"
+    },
+    {
+      "rule_id": "pair-untwisted",
+      "requirement": "",
+      "status": "pass"
+    },
+    {
+      "rule_id": "signal-unshielded",
+      "requirement": "",
+      "status": "not_checked"
+    },
+    {
+      "rule_id": "level-conflict",
+      "requirement": "",
+      "status": "not_checked"
+    },
+    {
+      "rule_id": "wire-direction",
+      "requirement": "",
+      "status": "not_checked"
+    },
+    {
+      "rule_id": "current-over-contact",
+      "requirement": "ECSS-Q-ST-30-11_0140050",
+      "status": "not_checked"
+    },
+    {
+      "rule_id": "current-over-wire",
+      "requirement": "ECSS-Q-ST-30-11_0140217",
+      "status": "not_checked"
+    },
+    {
+      "rule_id": "shield-wrong-end",
+      "requirement": "ECSS-E-ST-20-07_0080041, ECSS-E-ST-20-07_0080042",
+      "status": "not_checked"
+    },
+    {
+      "rule_id": "category-mixed",
+      "requirement": "ECSS-E-ST-20-07_0080034",
+      "status": "not_checked"
+    },
+    {
+      "rule_id": "emc-mixed",
+      "requirement": "ECSS-E-ST-20-07_0080034",
+      "status": "not_checked"
+    },
+    {
+      "rule_id": "connector-lookalike",
+      "requirement": "ECSS-Q-ST-30-11_0140054",
+      "status": "pass"
+    },
+    {
+      "rule_id": "part-unapproved",
+      "requirement": "ESCC3901-4.4",
+      "status": "not_checked"
+    },
+    {
+      "rule_id": "connector-voltage",
+      "requirement": "ECSS-Q-ST-30-11_0140051, ECSS-Q-ST-30-11_0140058",
+      "status": "not_checked"
+    },
+    {
+      "rule_id": "wire-voltage",
+      "requirement": "ECSS-Q-ST-30-11_0140213",
+      "status": "not_checked"
+    },
+    {
+      "rule_id": "temperature-margin",
+      "requirement": "ECSS-Q-ST-30-11_0140051, ECSS-Q-ST-30-11_0140213",
+      "status": "not_checked"
+    },
+    {
+      "rule_id": "mating-cycles",
+      "requirement": "ECSS-Q-ST-30-11_0140056, ECSS-Q-ST-30-11_0140061",
+      "status": "not_checked"
+    },
+    {
+      "rule_id": "connector-manufacturer",
+      "requirement": "ECSS-Q-ST-30-11_0140055",
+      "status": "not_checked"
+    },
+    {
+      "rule_id": "wire-specification",
+      "requirement": "ESCC3901-4.4",
+      "status": "not_checked"
+    },
+    {
+      "rule_id": "shield-bonding",
+      "requirement": "ECSS-E-ST-20-07_0080041, ECSS-E-ST-20-07_0080042",
+      "status": "not_checked"
+    },
+    {
+      "rule_id": "shield-parts",
+      "requirement": "ECSS-E-ST-20-07_0080039, ECSS-E-ST-20-07_0080040",
+      "status": "not_checked"
+    },
+    {
+      "rule_id": "emc-class-split",
+      "requirement": "ECSS-E-ST-20-07_0080035",
+      "status": "not_checked"
+    },
+    {
+      "rule_id": "power-return-adjacent",
+      "requirement": "ECSS-Q-ST-30-11_0140052",
+      "status": "not_checked"
+    },
+    {
+      "rule_id": "bundle-current",
+      "requirement": "ECSS-Q-ST-30-11_0140217, ECSS-Q-ST-30-11_0140218",
+      "status": "not_checked"
+    },
+    {
+      "rule_id": "link-direction",
+      "requirement": "",
+      "status": "pass"
+    }
+  ],
+  "provenance": {
+    "tool": "harness-design-studio",
+    "tool_version": "<version>",
+    "wireviz_version": "<version>",
+    "inputs": [
+      {
+        "file": "bench.yml",
+        "role": "harness",
+        "sha256": "1e3b826e9f0fea11c4416a8194d07a861e73375043713378a86dd21eef80471b"
+      },
+      {
+        "file": "bench.meta.yaml",
+        "role": "sidecar",
+        "sha256": "ef1e409b4c3b48c1eae62a7c1890d7330bd1b33dd766b0b2dbae2dea23b6baa9"
+      }
+    ]
+  }
+}

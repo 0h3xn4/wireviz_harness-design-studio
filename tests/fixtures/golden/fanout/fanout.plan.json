@@ -1,0 +1,52 @@
+{
+  "Production": [
+    ["fanout · Production"],
+    ["Search:"],
+    ["Pin", "Signal", "Wire", "Goes to", "Wire part", "Colour", "Gauge", "Length", "Unit", "Length to (here)", "Length to (far end)", "Label", "Shield end (here)", "Shield end (far end)"],
+    ["J1 · connector · type: to fill in · part: to fill in · mates: to fill in / to fill in · length to: to fill in"],
+    ["1", "CMD", "W1:1", "S1.1 (splice)", "to fill in", "WH", "0.25 mm²", 0.5, "m", "to fill in", "to fill in", "to fill in", "no shield", "no shield"],
+    ["J2 · connector · type: to fill in · part: to fill in · mates: to fill in / to fill in · length to: to fill in"],
+    ["1", "CMD", "W1:2", "S1.1 (splice)", "to fill in", "WH", "0.25 mm²", 0.5, "m", "to fill in", "to fill in", "to fill in", "no shield", "no shield"],
+    ["J3 · connector · type: to fill in · part: to fill in · mates: to fill in / to fill in · length to: to fill in"],
+    ["1", "CMD", "W1:3", "S1.1 (splice)", "to fill in", "WH", "0.25 mm²", 0.5, "m", "to fill in", "to fill in", "to fill in", "no shield", "no shield"],
+    ["S1 · splice · type: Splice · part: to fill in"],
+    ["1", "CMD", "W1:1", "J1.1", "to fill in", "WH", "0.25 mm²", 0.5, "m", "to fill in", "to fill in", "to fill in", "no shield", "no shield"],
+    ["1", "CMD", "W1:2", "J2.1", "to fill in", "WH", "0.25 mm²", 0.5, "m", "to fill in", "to fill in", "to fill in", "no shield", "no shield"],
+    ["1", "CMD", "W1:3", "J3.1", "to fill in", "WH", "0.25 mm²", 0.5, "m", "to fill in", "to fill in", "to fill in", "no shield", "no shield"]
+  ],
+  "BOM": [
+    ["fanout · BOM"],
+    ["Search:"],
+    ["Id", "Description", "Qty", "Unit", "Designators"],
+    [1.0, "Cable, 3 x 0.25 mm²", 0.5, "m", "W1"],
+    [2.0, "Connector, 1 pins", 3.0, "", "J1, J2, J3"],
+    [3.0, "Connector, Splice", 1.0]
+  ],
+  "Pinout": [
+    ["fanout · Pinout"],
+    ["Search:"],
+    ["Pin", "Signal", "Direction", "Level", "Current [A]", "Role", "Termination", "Contact part", "Function", "Wires"],
+    ["J1 · connector · type: to fill in · part: to fill in · mates: to fill in / to fill in · length to: to fill in · manufacturer: to fill in · ICD: to fill in version to fill in · depth [mm]: to fill in · max mating cycles: to fill in"],
+    ["1", "CMD", "to fill in", "to fill in", "to fill in", "to fill in", "to fill in", "to fill in", "to fill in", "W1:1"],
+    ["J2 · connector · type: to fill in · part: to fill in · mates: to fill in / to fill in · length to: to fill in · manufacturer: to fill in · ICD: to fill in version to fill in · depth [mm]: to fill in · max mating cycles: to fill in"],
+    ["1", "CMD", "to fill in", "to fill in", "to fill in", "to fill in", "to fill in", "to fill in", "to fill in", "W1:2"],
+    ["J3 · connector · type: to fill in · part: to fill in · mates: to fill in / to fill in · length to: to fill in · manufacturer: to fill in · ICD: to fill in version to fill in · depth [mm]: to fill in · max mating cycles: to fill in"],
+    ["1", "CMD", "to fill in", "to fill in", "to fill in", "to fill in", "to fill in", "to fill in", "to fill in", "W1:3"]
+  ],
+  "Test": [
+    ["fanout · Test"],
+    ["Search:"],
+    ["Test", "Wire", "From", "To", "Signal", "Expected", "Result", "Checked by"],
+    [1.0, "W1:1", "J1.1", "S1.1", "CMD", "continuity"],
+    [2.0, "W1:2", "S1.1", "J2.1", "CMD", "continuity"],
+    [3.0, "W1:3", "S1.1", "J3.1", "CMD", "continuity"]
+  ],
+  "Provenance": [
+    ["fanout · Provenance"],
+    ["Search:"],
+    ["Item", "Value", "SHA-256"],
+    ["Made by", "Harness Design Studio <version>"],
+    ["WireViz", "WireViz <version>"],
+    ["Harness file", "fanout.yml", "1fb85e5919f75fba198e55b634bed24aab78aee1dc9ce20d13ac46eed871f7dc"]
+  ]
+}
