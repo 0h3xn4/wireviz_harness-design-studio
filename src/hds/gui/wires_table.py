@@ -25,11 +25,12 @@ from PySide6.QtCore import (
     QPersistentModelIndex,
     Qt,
 )
-from PySide6.QtGui import QBrush, QColor, QGuiApplication, QKeyEvent, QKeySequence
+from PySide6.QtGui import QBrush, QGuiApplication, QKeyEvent, QKeySequence
 from PySide6.QtWidgets import QAbstractItemView, QHeaderView, QTableView, QVBoxLayout, QWidget
 
 from hds import wires_io
 from hds.gui.commands import DocStore, split_id, wire_id
+from hds.gui.theme import current_theme
 from hds.wires_io import COLUMNS, WireRow, WiresError
 from hds.yaml_writer import DocError, HarnessDoc, yaml_pin
 
@@ -53,9 +54,8 @@ _FIELD = {  # column -> `HarnessDoc.set_wire` field
     "Note": "note",
 }
 _ROW_PROBLEM = re.compile(r"^Row (\d+): (.*)$", re.S)
-_BAD = QColor("#f6c9c9")
-_WAITING = QColor("#fff4d6")
-_HINT = QColor("#8a8a8a")
+# theme tokens: a row with a problem, a row that waits, the hint in the new line
+BAD, WAITING, HINT = "diff.removed", "diff.changed", "text.muted"
 _Index = QModelIndex | QPersistentModelIndex
 
 
@@ -161,13 +161,13 @@ class WiresModel(QAbstractTableModel):
             return problem
         if role == Qt.ItemDataRole.BackgroundRole:
             if problem:
-                return QBrush(_BAD)
+                return QBrush(current_theme().color(BAD))
             if kind == "waiting":
-                return QBrush(_WAITING)
+                return QBrush(current_theme().color(WAITING))
             return None
         if role == Qt.ItemDataRole.ForegroundRole:
             if kind == "new" and not text:
-                return QBrush(_HINT)
+                return QBrush(current_theme().color(HINT))
             return None
         return None
 

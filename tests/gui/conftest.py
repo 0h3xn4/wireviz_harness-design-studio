@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2026 0h3xn4
 # SPDX-License-Identifier: GPL-3.0-only
-"""Shared set-up of the GUI tests: Qt runs off screen, every test here has the `gui` marker, and
-no test can block on a question box or a file dialog."""
+"""Shared set-up of the GUI tests: Qt runs off screen with the theme of the program, every test
+here has the `gui` marker, and no test can block on a question box or a file dialog."""
 
 from __future__ import annotations
 
@@ -21,6 +21,7 @@ from PySide6.QtWidgets import QApplication, QMessageBox, QWidget  # noqa: E402
 
 from hds.gui.commands import DocStore  # noqa: E402
 from hds.gui.main_window import MainWindow  # noqa: E402
+from hds.gui.theme import apply_theme  # noqa: E402
 
 FIXTURES = Path(__file__).resolve().parents[1] / "fixtures"
 SCREEN = (1440, 900)
@@ -31,6 +32,12 @@ def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
     for item in items:
         if here in Path(str(item.fspath)).parents:
             item.add_marker(pytest.mark.gui)
+
+
+@pytest.fixture(autouse=True, scope="session")
+def _theme(qapp: QApplication) -> None:
+    """Every GUI test runs with the look of the program (fonts, style, style sheet, palette)."""
+    apply_theme(qapp, "light")
 
 
 @pytest.fixture(autouse=True)

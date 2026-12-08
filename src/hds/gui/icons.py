@@ -1,0 +1,494 @@
+# SPDX-FileCopyrightText: 2026 0h3xn4
+# SPDX-License-Identifier: GPL-3.0-only
+# ruff: noqa: E501  (one icon path per line)
+"""The icons of the Workbench (the icon set of HDS 5.3): vector icons painted with QPainter.
+
+Each icon is a few SVG path strings in a 24 x 24 grid, turned into a `QPainterPath` once and
+drawn as strokes with round caps, in any colour and size. A `QIcon` made here paints itself in
+the colour of a theme token at paint time, so it follows the light and the dark theme.
+
+    icon("undo")                      -> QIcon in the text colour
+    icon("error", "status.critical")  -> QIcon in a status colour
+    pixmap("info", 16, colour)        -> QPixmap
+
+The geometry is from the Lucide icon set (ISC licence), which includes icons from Feather (MIT
+licence). Both licence texts, with their copyright notices, ship as package data in
+`hds/gui/resources/LICENSE-icons.txt`.
+"""
+
+from __future__ import annotations
+
+import math
+import re
+from typing import Final
+
+from PySide6.QtCore import QPointF, QRect, QRectF, QSize, Qt
+from PySide6.QtGui import QColor, QIcon, QIconEngine, QPainter, QPainterPath, QPen, QPixmap
+
+from hds.gui.theme import ThemeManager, current_theme
+
+GRID: Final = 24.0  # the drawing grid of the icons
+
+# name -> path strings in the 24 x 24 grid (the comment names the Lucide icon)
+ICONS: Final[dict[str, tuple[str, ...]]] = {
+    # ---- files ----
+    # file-plus
+    "new": (
+        "M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z",
+        "M14 2v5a1 1 0 0 0 1 1h5",
+        "M9 15h6",
+        "M12 18v-6",
+    ),
+    # folder-open
+    "open": (
+        "m6 14 1.5-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.54 6a2 2 0 0 1-1.95 1.5H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H18a2 2 0 0 1 2 2v2",
+    ),
+    # save
+    "save": (
+        "M15.2 3a2 2 0 0 1 1.4.6l3.8 3.8a2 2 0 0 1 .6 1.4V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z",
+        "M17 21v-7a1 1 0 0 0-1-1H8a1 1 0 0 0-1 1v7",
+        "M7 3v4a1 1 0 0 0 1 1h7",
+    ),
+    # file-pen
+    "save-as": (
+        "M12.659 22H18a2 2 0 0 0 2-2V8a2.4 2.4 0 0 0-.706-1.706l-3.588-3.588A2.4 2.4 0 0 0 14 2H6a2 2 0 0 0-2 2v9.34",
+        "M14 2v5a1 1 0 0 0 1 1h5",
+        "M10.378 12.622a1 1 0 0 1 3 3.003L8.36 20.637a2 2 0 0 1-.854.506l-2.867.837a.5.5 0 0 1-.62-.62l.836-2.869a2 2 0 0 1 .506-.853z",
+    ),
+    # file-output
+    "export": (
+        "M4.226 20.925A2 2 0 0 0 6 22h12a2 2 0 0 0 2-2V8a2.4 2.4 0 0 0-.706-1.706l-3.588-3.588A2.4 2.4 0 0 0 14 2H6a2 2 0 0 0-2 2v3.127",
+        "M14 2v5a1 1 0 0 0 1 1h5",
+        "m5 11-3 3",
+        "m5 17-3-3h10",
+    ),
+    # log-out
+    "quit": (
+        "m16 17 5-5-5-5",
+        "M21 12H9",
+        "M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4",
+    ),
+    # ---- edit ----
+    # undo-2
+    "undo": (
+        "M9 14 4 9l5-5",
+        "M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11",
+    ),
+    # redo-2
+    "redo": (
+        "m15 14 5-5-5-5",
+        "M20 9H9.5A5.5 5.5 0 0 0 4 14.5A5.5 5.5 0 0 0 9.5 20H13",
+    ),
+    # plug
+    "connector": (
+        "M12 22v-5",
+        "M15 8V2",
+        "M17 8a1 1 0 0 1 1 1v4a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V9a1 1 0 0 1 1-1z",
+        "M9 8V2",
+    ),
+    # link (two ends joined)
+    "splice": (
+        "M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71",
+        "M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71",
+    ),
+    # cable
+    "wire": (
+        "M17 19a1 1 0 0 1-1-1v-2a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2a1 1 0 0 1-1 1z",
+        "M17 21v-2",
+        "M19 14V6.5a1 1 0 0 0-7 0v11a1 1 0 0 1-7 0V10",
+        "M21 21v-2",
+        "M3 5V3",
+        "M4 10a2 2 0 0 1-2-2V6a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2a2 2 0 0 1-2 2z",
+        "M7 5V3",
+    ),
+    # trash-2
+    "delete": (
+        "M10 11v6",
+        "M14 11v6",
+        "M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6",
+        "M3 6h18",
+        "M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2",
+    ),
+    # square-dashed
+    "select-all": (
+        "M5 3a2 2 0 0 0-2 2",
+        "M19 3a2 2 0 0 1 2 2",
+        "M21 19a2 2 0 0 1-2 2",
+        "M5 21a2 2 0 0 1-2-2",
+        "M9 3h1",
+        "M9 21h1",
+        "M14 3h1",
+        "M14 21h1",
+        "M3 9v1",
+        "M21 9v1",
+        "M3 14v1",
+        "M21 14v1",
+    ),
+    # ---- design ----
+    # list-checks
+    "check": (
+        "M13 5h8",
+        "M13 12h8",
+        "M13 19h8",
+        "m3 17 2 2 4-4",
+        "m3 7 2 2 4-4",
+    ),
+    # sliders-horizontal
+    "config": (
+        "M10 5H3",
+        "M12 19H3",
+        "M14 3v4",
+        "M16 17v4",
+        "M21 12h-9",
+        "M21 19h-5",
+        "M21 5h-7",
+        "M8 10v4",
+        "M8 12H3",
+    ),
+    # ---- help ----
+    # circle-help
+    "help": (
+        "M2 12a10 10 0 1 0 20 0a10 10 0 1 0 -20 0",
+        "M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3",
+        "M12 17h.01",
+    ),
+    # info
+    "info": (
+        "M2 12a10 10 0 1 0 20 0a10 10 0 1 0 -20 0",
+        "M12 16v-4",
+        "M12 8h.01",
+    ),
+    # ---- tabs ----
+    # workflow
+    "harness": (
+        "M5 3h4a2 2 0 0 1 2 2v4a2 2 0 0 1 -2 2h-4a2 2 0 0 1 -2 -2v-4a2 2 0 0 1 2 -2z",
+        "M7 11v4a2 2 0 0 0 2 2h4",
+        "M15 13h4a2 2 0 0 1 2 2v4a2 2 0 0 1 -2 2h-4a2 2 0 0 1 -2 -2v-4a2 2 0 0 1 2 -2z",
+    ),
+    # table
+    "wires": (
+        "M12 3v18",
+        "M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1 -2 2h-14a2 2 0 0 1 -2 -2v-14a2 2 0 0 1 2 -2z",
+        "M3 9h18",
+        "M3 15h18",
+    ),
+    # eye
+    "preview": (
+        "M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0",
+        "M9 12a3 3 0 1 0 6 0a3 3 0 1 0 -6 0",
+    ),
+    # ---- states of a finding ----
+    # octagon-x
+    "error": (
+        "m15 9-6 6",
+        "M2.586 16.726A2 2 0 0 1 2 15.312V8.688a2 2 0 0 1 .586-1.414l4.688-4.688A2 2 0 0 1 8.688 2h6.624a2 2 0 0 1 1.414.586l4.688 4.688A2 2 0 0 1 22 8.688v6.624a2 2 0 0 1-.586 1.414l-4.688 4.688a2 2 0 0 1-1.414.586H8.688a2 2 0 0 1-1.414-.586z",
+        "m9 9 6 6",
+    ),
+    # triangle-alert
+    "warning": (
+        "m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3",
+        "M12 9v4",
+        "M12 17h.01",
+    ),
+    # circle-check
+    "pass": (
+        "M2 12a10 10 0 1 0 20 0a10 10 0 1 0 -20 0",
+        "m16 9-5.5 5.5L8 12",
+    ),
+    # circle-dashed
+    "not-checked": (
+        "M10.1 2.182a10 10 0 0 1 3.8 0",
+        "M13.9 21.818a10 10 0 0 1-3.8 0",
+        "M17.609 3.721a10 10 0 0 1 2.69 2.7",
+        "M2.182 13.9a10 10 0 0 1 0-3.8",
+        "M20.279 17.609a10 10 0 0 1-2.7 2.69",
+        "M21.818 10.1a10 10 0 0 1 0 3.8",
+        "M3.721 6.391a10 10 0 0 1 2.7-2.69",
+        "M6.391 20.279a10 10 0 0 1-2.69-2.7",
+    ),
+}
+
+ICON_NAMES: Final[tuple[str, ...]] = tuple(ICONS)
+
+_TOKEN = re.compile(r"\s*,?\s*([MmLlHhVvCcSsQqTtAaZz])")
+_NUMBER = re.compile(r"\s*,?\s*([-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?)")
+_FLAG = re.compile(r"\s*,?\s*([01])")
+_ARGS = {"M": 2, "L": 2, "H": 1, "V": 1, "C": 6, "S": 4, "Q": 4, "T": 2, "A": 7, "Z": 0}
+
+
+def _arc(
+    path: QPainterPath,
+    p1: tuple[float, float],
+    radii: tuple[float, float],
+    rotation: float,
+    large: bool,
+    sweep: bool,
+    p2: tuple[float, float],
+) -> None:
+    """Add an SVG elliptical arc (end-point form) to a path as cubic curves."""
+    (x1, y1), (x2, y2) = p1, p2
+    rx, ry = abs(radii[0]), abs(radii[1])
+    if (x1, y1) == (x2, y2):
+        return
+    if rx == 0 or ry == 0:
+        path.lineTo(x2, y2)
+        return
+    phi = math.radians(rotation)
+    cp, sp = math.cos(phi), math.sin(phi)
+    dx, dy = (x1 - x2) / 2, (y1 - y2) / 2
+    x1p, y1p = cp * dx + sp * dy, -sp * dx + cp * dy
+    scale = (x1p / rx) ** 2 + (y1p / ry) ** 2
+    if scale > 1:
+        rx, ry = rx * math.sqrt(scale), ry * math.sqrt(scale)
+    num = rx * rx * ry * ry - rx * rx * y1p * y1p - ry * ry * x1p * x1p
+    den = rx * rx * y1p * y1p + ry * ry * x1p * x1p
+    coef = math.sqrt(max(0.0, num / den)) * (-1 if large == sweep else 1)
+    cxp, cyp = coef * rx * y1p / ry, -coef * ry * x1p / rx
+    cx, cy = cp * cxp - sp * cyp + (x1 + x2) / 2, sp * cxp + cp * cyp + (y1 + y2) / 2
+    ux, uy = (x1p - cxp) / rx, (y1p - cyp) / ry
+    vx, vy = (-x1p - cxp) / rx, (-y1p - cyp) / ry
+    theta = math.atan2(uy, ux)
+    delta = math.atan2(vy, vx) - theta
+    if not sweep and delta > 0:
+        delta -= 2 * math.pi
+    elif sweep and delta < 0:
+        delta += 2 * math.pi
+    n = max(1, math.ceil(abs(delta) / (math.pi / 2) - 1e-9))
+    step = delta / n
+    k = 4 / 3 * math.tan(step / 4)
+
+    def point(angle: float, dr: float = 0.0) -> tuple[float, float]:
+        ex, ey = rx * math.cos(angle), ry * math.sin(angle)
+        tx, ty = -rx * math.sin(angle), ry * math.cos(angle)
+        return (
+            cx + cp * (ex + dr * tx) - sp * (ey + dr * ty),
+            cy + sp * (ex + dr * tx) + cp * (ey + dr * ty),
+        )
+
+    for i in range(n):
+        a0, a1 = theta + i * step, theta + (i + 1) * step
+        c1, c2, end = point(a0, k), point(a1, -k), point(a1)
+        path.cubicTo(QPointF(*c1), QPointF(*c2), QPointF(*end))
+
+
+def parse_path(d: str) -> QPainterPath:
+    """An SVG path string (M L H V C S Q T A Z, absolute and relative) as a `QPainterPath`."""
+    path = QPainterPath()
+    pos, n = 0, len(d)
+    cmd = ""
+    cur = start = (0.0, 0.0)
+    last_c: tuple[float, float] | None = None  # last cubic control point (for S)
+    last_q: tuple[float, float] | None = None  # last quadratic control point (for T)
+
+    def number() -> float:
+        nonlocal pos
+        m = _NUMBER.match(d, pos)
+        if m is None:
+            raise ValueError(f"bad icon path at {pos}: {d!r}")
+        pos = m.end()
+        return float(m.group(1))
+
+    def flag() -> bool:
+        nonlocal pos
+        m = _FLAG.match(d, pos)
+        if m is None:
+            raise ValueError(f"bad arc flag at {pos}: {d!r}")
+        pos = m.end()
+        return m.group(1) == "1"
+
+    first = True
+    while True:
+        m = _TOKEN.match(d, pos)
+        if m is not None:
+            cmd, pos = m.group(1), m.end()
+            first = True
+        elif d[pos:].strip() == "":
+            break
+        elif not cmd or cmd in "Zz":
+            raise ValueError(f"bad icon path at {pos}: {d!r}")
+        rel = cmd.islower()
+        up = cmd.upper()
+        ox, oy = cur if rel else (0.0, 0.0)
+        if up == "Z":
+            path.closeSubpath()
+            cur = start
+            last_c = last_q = None
+            cmd = "Z" if cmd == "Z" else "z"
+            if d[pos:].strip() == "":
+                break
+            continue
+        if up == "M":
+            x, y = number() + ox, number() + oy
+            if first:
+                path.moveTo(x, y)
+                start = (x, y)
+            else:
+                path.lineTo(x, y)
+            cur, last_c, last_q = (x, y), None, None
+            cmd = "l" if rel else "L"  # further pairs after a moveto are line-tos
+        elif up == "L":
+            cur = (number() + ox, number() + oy)
+            path.lineTo(*cur)
+            last_c = last_q = None
+        elif up == "H":
+            cur = (number() + ox, cur[1])
+            path.lineTo(*cur)
+            last_c = last_q = None
+        elif up == "V":
+            cur = (cur[0], number() + oy)
+            path.lineTo(*cur)
+            last_c = last_q = None
+        elif up == "C":
+            c1 = (number() + ox, number() + oy)
+            c2 = (number() + ox, number() + oy)
+            end = (number() + ox, number() + oy)
+            path.cubicTo(QPointF(*c1), QPointF(*c2), QPointF(*end))
+            cur, last_c, last_q = end, c2, None
+        elif up == "S":
+            c1 = (2 * cur[0] - last_c[0], 2 * cur[1] - last_c[1]) if last_c else cur
+            c2 = (number() + ox, number() + oy)
+            end = (number() + ox, number() + oy)
+            path.cubicTo(QPointF(*c1), QPointF(*c2), QPointF(*end))
+            cur, last_c, last_q = end, c2, None
+        elif up == "Q":
+            q = (number() + ox, number() + oy)
+            end = (number() + ox, number() + oy)
+            path.quadTo(QPointF(*q), QPointF(*end))
+            cur, last_c, last_q = end, None, q
+        elif up == "T":
+            q = (2 * cur[0] - last_q[0], 2 * cur[1] - last_q[1]) if last_q else cur
+            end = (number() + ox, number() + oy)
+            path.quadTo(QPointF(*q), QPointF(*end))
+            cur, last_c, last_q = end, None, q
+        else:  # "A"
+            rx, ry, rot = number(), number(), number()
+            large, sweep = flag(), flag()
+            end = (number() + ox, number() + oy)
+            _arc(path, cur, (rx, ry), rot, large, sweep, end)
+            cur, last_c, last_q = end, None, None
+        first = False
+        if pos >= n:
+            break
+    return path
+
+
+_PATHS: dict[str, QPainterPath] = {}
+
+
+def icon_path(name: str) -> QPainterPath:
+    """The outline of an icon in the 24 x 24 grid (cached)."""
+    path = _PATHS.get(name)
+    if path is None:
+        path = QPainterPath()
+        for part in ICONS[name]:
+            path.addPath(parse_path(part))
+        _PATHS[name] = path
+    return path
+
+
+def stroke_width(size_px: float) -> float:
+    """Line width in px for an icon of this size: Lucide's 2/24 of the size, never thinner than
+    1.5 px, so small icons stay legible."""
+    return max(1.5, size_px * 2 / GRID)
+
+
+def draw_icon(
+    painter: QPainter,
+    name: str,
+    rect: QRectF | tuple[float, float, float, float],
+    colour: QColor,
+    *,
+    stroke: float | None = None,
+) -> None:
+    """Paint an icon centred in `rect`, as large as fits, in `colour`. `stroke` is the line width
+    in px (default: `stroke_width` of the size)."""
+    r = rect if isinstance(rect, QRectF) else QRectF(*rect)
+    size = min(r.width(), r.height())
+    if size <= 0:
+        return
+    scale = size / GRID
+    width = stroke if stroke is not None else stroke_width(size)
+    painter.save()
+    painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+    painter.translate(r.center().x() - size / 2, r.center().y() - size / 2)
+    painter.scale(scale, scale)
+    pen = QPen(colour, width / scale)
+    pen.setCapStyle(Qt.PenCapStyle.RoundCap)
+    pen.setJoinStyle(Qt.PenJoinStyle.RoundJoin)
+    painter.setPen(pen)
+    painter.setBrush(Qt.BrushStyle.NoBrush)
+    painter.drawPath(icon_path(name))
+    painter.restore()
+
+
+def pixmap(name: str, size: int, colour: QColor, dpr: float = 1.0) -> QPixmap:
+    """An icon as a square pixmap of `size` logical px."""
+    pm = QPixmap(round(size * dpr), round(size * dpr))
+    pm.setDevicePixelRatio(dpr)
+    pm.fill(Qt.GlobalColor.transparent)
+    p = QPainter(pm)
+    draw_icon(p, name, QRectF(0, 0, size, size), colour)
+    p.end()
+    return pm
+
+
+class ThemedIconEngine(QIconEngine):
+    """Paints one icon at whatever size and in whatever colour the theme says at that moment, so
+    a `QIcon` made once follows light and dark. Normal and active use `token`, disabled the muted
+    tone, selected (a highlighted row or menu entry) the text colour."""
+
+    def __init__(self, name: str, token: str = "text.primary", theme: ThemeManager | None = None):
+        super().__init__()
+        if name not in ICONS:
+            raise KeyError(f"no icon named {name!r}")
+        self.name, self.token, self._theme = name, token, theme
+
+    @property
+    def theme(self) -> ThemeManager:
+        return self._theme if self._theme is not None else current_theme()
+
+    def colour(self, mode: QIcon.Mode) -> QColor:
+        if mode == QIcon.Mode.Disabled:
+            c = self.theme.color("text.muted")
+            c.setAlphaF(0.6)
+            return c
+        if mode == QIcon.Mode.Selected:
+            return self.theme.color("text.primary")
+        return self.theme.color(self.token)
+
+    def paint(self, painter: QPainter, rect: QRect, mode: QIcon.Mode, state: QIcon.State) -> None:
+        draw_icon(painter, self.name, QRectF(rect), self.colour(mode))
+
+    def pixmap(self, size: QSize, mode: QIcon.Mode, state: QIcon.State) -> QPixmap:
+        pm = QPixmap(size)
+        pm.fill(Qt.GlobalColor.transparent)
+        p = QPainter(pm)
+        self.paint(p, QRect(0, 0, size.width(), size.height()), mode, state)
+        p.end()
+        return pm
+
+    def scaledPixmap(  # noqa: N802
+        self, size: QSize, mode: QIcon.Mode, state: QIcon.State, scale: float
+    ) -> QPixmap:
+        """A sharp pixmap on a high-density display (2x: twice the pixels, same logical size)."""
+        side = round(min(size.width(), size.height()) * scale)
+        pm = QPixmap(side, side)
+        pm.fill(Qt.GlobalColor.transparent)
+        p = QPainter(pm)
+        self.paint(p, QRect(0, 0, side, side), mode, state)
+        p.end()
+        pm.setDevicePixelRatio(scale)
+        return pm
+
+    def actualSize(self, size: QSize, mode: QIcon.Mode, state: QIcon.State) -> QSize:  # noqa: N802
+        side = min(size.width(), size.height())
+        return QSize(side, side)
+
+    def clone(self) -> ThemedIconEngine:
+        return ThemedIconEngine(self.name, self.token, self._theme)
+
+
+def icon(name: str, token: str = "text.primary", theme: ThemeManager | None = None) -> QIcon:
+    """A `QIcon` for the named icon in a token colour (default: the text colour). Without
+    `theme` it follows the theme that was applied last (`current_theme()`)."""
+    return QIcon(ThemedIconEngine(name, token, theme))

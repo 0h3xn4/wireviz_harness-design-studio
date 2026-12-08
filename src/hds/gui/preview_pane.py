@@ -21,6 +21,7 @@ from PySide6.QtWidgets import QLabel, QVBoxLayout, QWidget
 
 from hds.gui import graphviz_check
 from hds.gui.commands import DocStore
+from hds.gui.theme import current_theme, mark
 from wireviz import wireviz  # the core engine draws the diagram
 
 DELAY_MS = 400
@@ -119,10 +120,13 @@ class PreviewPane(QWidget):
         self.message_label = QLabel(EMPTY_TEXT, self)
         self.message_label.setWordWrap(True)
         self.message_label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        mark(self.message_label, "muted")
         self.svg_widget = QSvgWidget(self)
         self.svg_widget.renderer().setAspectRatioMode(Qt.AspectRatioMode.KeepAspectRatio)
         self.svg_widget.hide()
         layout = QVBoxLayout(self)
+        gap = current_theme().space(16)
+        layout.setContentsMargins(gap, gap, gap, gap)
         layout.addWidget(self.message_label)
         layout.addWidget(self.svg_widget, 1)
         self._timer = QTimer(self)

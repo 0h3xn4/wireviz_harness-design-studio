@@ -10,9 +10,15 @@ OR GPL-3.0-only", colorama on Windows BSD) plus the other common GPL-3.0-compati
 A licence that is not on the list, an empty or unknown licence, and an exception (WITH) are
 rejected: a person must check it and extend the list.
 
+The third-party works bundled inside the `hds` package itself (the Inter and JetBrains Mono fonts,
+SIL OFL 1.1; the icon geometry of Lucide, ISC, with parts from Feather, MIT) are listed in
+`BUNDLED`, with the licence text that ships beside them as package data.
+
 Usage: python tools/collect_licences.py [--json] [--no-extras] [--dest DIR]
-  --dest DIR copies the licence files that each distribution ships into DIR/<name>/.
-Exit code: 0 every licence is allowed, 1 a licence is rejected or a dependency is not installed.
+  --dest DIR copies the licence files that each distribution ships into DIR/<name>/, and the
+  licence texts of the bundled works into DIR/hds-bundled/.
+Exit code: 0 every licence is allowed, 1 a licence is rejected, a dependency is not installed or
+the licence text of a bundled work is missing.
 """
 
 from __future__ import annotations
@@ -33,7 +39,7 @@ ALLOWED = frozenset(
     for s in (
         "MIT", "MIT-CMU", "BSD", "BSD-2-Clause", "BSD-3-Clause", "Apache-2.0", "PSF-2.0",
         "Python-2.0", "ISC", "HPND", "MPL-2.0", "LGPL-3.0-only", "LGPL-3.0-or-later",
-        "GPL-3.0-only", "GPL-3.0-or-later",
+        "GPL-3.0-only", "GPL-3.0-or-later", "OFL-1.1",
     )
 )  # fmt: skip
 # Names that distributions write into the License field instead of an SPDX id
@@ -51,6 +57,14 @@ ALIASES = {
     "GNU GENERAL PUBLIC LICENSE V3 (GPLV3)": "GPL-3.0-only",
     "GNU LESSER GENERAL PUBLIC LICENSE V3 (LGPLV3)": "LGPL-3.0-only",
 }
+ROOT = Path(__file__).resolve().parents[1]
+RESOURCES = ROOT / "src" / "hds" / "gui" / "resources"
+# Third-party works inside the hds package: (name, licence, licence text shipped beside it)
+BUNDLED: tuple[tuple[str, str, Path], ...] = (
+    ("Inter (font)", "OFL-1.1", RESOURCES / "fonts" / "OFL-1.1-Inter.txt"),
+    ("JetBrains Mono (font)", "OFL-1.1", RESOURCES / "fonts" / "OFL-1.1-JetBrains-Mono.txt"),
+    ("Lucide and Feather (icon geometry)", "ISC AND MIT", RESOURCES / "LICENSE-icons.txt"),
+)
 LICENCE_FILE = re.compile(r"(^|/)(licen[sc]e|copying|notice)[^/]*$", re.IGNORECASE)
 
 
@@ -129,6 +143,22 @@ def collect(extras: tuple[str, ...] = DEFAULT_EXTRAS) -> tuple[list[dict[str, An
     return rows, closure.missing
 
 
+def bundled() -> list[dict[str, Any]]:
+    """One row per bundled third-party work: its licence, the verdict and the licence text."""
+    rows = []
+    for name, lic, text in BUNDLED:
+        present = text.is_file()
+        rows.append(
+            {
+                "name": name,
+                "licence": lic,
+                "verdict": classify(lic) if present else "missing licence text",
+                "files": [text.relative_to(ROOT).as_posix()],
+            }
+        )
+    return rows
+
+
 def copy_files(dest: Path, extras: tuple[str, ...] = DEFAULT_EXTRAS) -> None:
     closure = runtime_closure(extras=extras)
     for key in closure.names():
@@ -140,6 +170,11 @@ def copy_files(dest: Path, extras: tuple[str, ...] = DEFAULT_EXTRAS) -> None:
                     target = dest / key / src.name
                     target.parent.mkdir(parents=True, exist_ok=True)
                     shutil.copyfile(src, target)
+    for _name, _lic, text in BUNDLED:
+        if text.is_file():
+            target = dest / "hds-bundled" / text.name
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(text, target)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -152,15 +187,21 @@ def main(argv: list[str] | None = None) -> int:
     rows, missing = collect(extras)
     if args.dest:
         copy_files(args.dest, extras)
-    rejected = [r for r in rows if r["verdict"] != "allowed"]
+    inside = bundled()
+    rejected = [r for r in rows + inside if r["verdict"] != "allowed"]
     if args.json:
-        print(json.dumps({"dependencies": rows, "missing": missing}, indent=2))
+        print(json.dumps({"dependencies": rows, "bundled": inside, "missing": missing}, indent=2))
     else:
         for r in rows:
             print(f"{r['verdict']:<9} {r['name']} {r['version']}: {r['licence']}")
+        for r in inside:
+            print(f"{r['verdict']:<9} bundled {r['name']}: {r['licence']} ({r['files'][0]})")
         for m in missing:
             print(f"missing   {m}: not installed, licence not checked")
-        print(f"{len(rows)} distributions, {len(rejected)} rejected, {len(missing)} not installed")
+        print(
+            f"{len(rows)} distributions, {len(inside)} bundled works, {len(rejected)} rejected, "
+            f"{len(missing)} not installed"
+        )
     return 1 if rejected or missing else 0
 
 

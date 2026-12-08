@@ -1,0 +1,180 @@
+# SPDX-FileCopyrightText: 2026 0h3xn4
+# SPDX-License-Identifier: GPL-3.0-only
+"""Design tokens: the one source of every colour, type size, gap and radius of the Workbench.
+
+No Qt import on purpose: the style sheet (`qss.py`), the palette (`palette.py`) and every painter
+read these values, and the tests read them without a display. Nothing else in `hds.gui` names a
+colour, a font family or a font size (tests/gui/test_theme.py fails if it does).
+
+The values are the look of HDS 5.3: the text-like colours reach 4.5:1 (WCAG 2.2 AA) on every
+surface (`bg.canvas`, `bg.surface`, `bg.raised`, `bg.hover`) in both themes; the dark accent takes
+dark text. The status colours are named by severity (critical, serious, caution, normal,
+standby, off). Colour is never the only carrier of meaning: a finding also has an icon and a word.
+"""
+
+from __future__ import annotations
+
+from typing import Final
+
+# ---- colours ------------------------------------------------------------------------------------
+
+LIGHT: Final[dict[str, str]] = {
+    "bg.canvas": "#F7F7F8",
+    "bg.surface": "#FFFFFF",
+    "bg.raised": "#FFFFFF",  # lifted by its border, not by a colour
+    "bg.hover": "#F0F1F3",
+    "bg.selected": "#E9EFFD",  # the accent at 10 % over the surface
+    "border.subtle": "#E4E5E9",
+    "border.strong": "#D0D3D9",
+    "border.control": "#838B95",  # outline of an input or a check box (3:1, WCAG 1.4.11)
+    "text.primary": "#16181D",
+    "text.secondary": "#50565F",
+    "text.muted": "#646A72",
+    "accent": "#1E5EEA",
+    "accent.text": "#FFFFFF",  # text and icons on an accent fill
+    "accent.hover": "#1A52D0",  # an accent fill under the pointer or pressed
+    "focus": "#1E5EEA",
+    "status.critical": "#D40002",
+    "status.serious": "#B24700",
+    "status.caution": "#8D6007",
+    "status.normal": "#19784A",
+    "status.standby": "#0B6DB2",
+    "status.off": "#646A72",
+    "state.notchecked": "#5C626F",
+    "diff.removed": "#F9DBDC",  # tinted rows: the status colour at 14 % over the surface
+    "diff.changed": "#EFE9DC",
+    # the Harness canvas
+    "canvas.ink": "#16181D",  # block outline, block title, a wired pin dot
+    "canvas.block": "#FFFFFF",
+    "canvas.splice": "#F0F1F3",
+    "canvas.signal": "#0B6DB2",  # the signal name of a pin
+    "canvas.target": "#19784A",  # a pin you can drop a wire on
+    "canvas.drop": "#0E5233",  # the drop target under the pointer
+    "wire.casing": "#16181D",  # the thin outline that keeps a white or yellow wire visible
+    "wire.none": "#646A72",  # a wire without a colour code
+}
+
+DARK: Final[dict[str, str]] = {
+    "bg.canvas": "#0B0D10",
+    "bg.surface": "#111418",
+    "bg.raised": "#171B21",
+    "bg.hover": "#1D222A",
+    "bg.selected": "#1A273D",  # the accent at 16 % over the surface
+    "border.subtle": "#222832",
+    "border.strong": "#2E3540",
+    "border.control": "#6B7380",
+    "text.primary": "#E7E9EC",
+    "text.secondary": "#A1A8B3",
+    "text.muted": "#868E99",
+    "accent": "#4C8DFF",
+    "accent.text": "#0B0D10",
+    "accent.hover": "#78A3FF",
+    "focus": "#4C8DFF",
+    "status.critical": "#FF4D4F",
+    "status.serious": "#FF8A3D",
+    "status.caution": "#F5B83D",
+    "status.normal": "#3DD68C",
+    "status.standby": "#56B4F5",
+    "status.off": "#868E99",
+    "state.notchecked": "#C1C7CD",
+    "diff.removed": "#321C20",
+    "diff.changed": "#312B1D",
+    "canvas.ink": "#E7E9EC",
+    "canvas.block": "#171B21",
+    "canvas.splice": "#1D222A",
+    "canvas.signal": "#56B4F5",
+    "canvas.target": "#3DD68C",
+    "canvas.drop": "#A6F0CB",
+    "wire.casing": "#A1A8B3",
+    "wire.none": "#868E99",
+}
+
+# The colours of the logo (resources/harness-design-studio.svg); the same in both themes.
+BRAND: Final[dict[str, str]] = {
+    "purple": "#4a1fb8",
+    "amber": "#f2b04a",
+    "white": "#ffffff",
+    "lavender": "#b8a4ff",  # the third wire
+    "orbit": "#6b45d6",  # the orbit line behind the harness
+    "rim": "#8f75ec",  # the tile edge: at least 3:1 on light and dark panels
+}
+
+# Tokens that carry text or icons (4.5:1 on every surface) and the surfaces they sit on.
+SURFACES: Final[tuple[str, ...]] = ("bg.canvas", "bg.surface", "bg.raised", "bg.hover")
+TEXT_TOKENS: Final[tuple[str, ...]] = (
+    "text.primary",
+    "text.secondary",
+    "text.muted",
+    "accent",
+    "status.critical",
+    "status.serious",
+    "status.caution",
+    "status.normal",
+    "status.standby",
+    "status.off",
+    "state.notchecked",
+    "canvas.ink",
+    "canvas.signal",
+)
+# Graphics (3:1 on every surface, WCAG 1.4.11): outlines, the focus ring and the canvas marks.
+GRAPHIC_TOKENS: Final[tuple[str, ...]] = (
+    "border.control",
+    "focus",
+    "canvas.target",
+    "canvas.drop",
+    "wire.casing",
+    "wire.none",
+)
+# Colours that are shown side by side and must stay apart for colour-blind people too: the
+# severities of the rule check and the selection.
+DISTINCT_TOKENS: Final[tuple[str, ...]] = (
+    "status.critical",
+    "status.caution",
+    "status.normal",
+    "accent",
+)
+
+# ---- type, space, shape -------------------------------------------------------------------------
+
+FONT_UI: Final[str] = "Inter"  # bundled (resources/fonts), registered by theme/fonts.py
+FONT_MONO: Final[str] = "JetBrains Mono"  # IDs, pin numbers, part numbers, paths
+# Sizes in px at 100 %: caption, small and table cells, body (the base), section title, page
+# title, display. Weights are 400, 500 and 600 only. Code asks the theme (`theme.font(name)`).
+TYPE_SCALE: Final[dict[str, int]] = {
+    "caption": 11,
+    "small": 12,
+    "base": 13,
+    "section": 15,
+    "title": 18,
+    "display": 22,
+}
+WEIGHTS: Final[tuple[int, ...]] = (400, 500, 600)
+SPACING: Final[tuple[int, ...]] = (4, 8, 12, 16, 24, 32)  # the 4 px grid; `theme.space(n)`
+CONTROL_HEIGHT: Final[int] = 32  # buttons, combo boxes and line edits at 100 %
+ROW_HEIGHT: Final[int] = 26  # table rows
+ICON_SIZE: Final[int] = 16  # icons in buttons, menus, tabs and the toolbar
+LOGO_SIZE: Final[int] = 64  # the logo on the empty Harness tab
+RADIUS_CONTROL: Final[int] = 6
+RADIUS_PANEL: Final[int] = 8  # panels, popovers, dialogs
+FOCUS_RING: Final[int] = 2
+PX_PER_PT: Final[float] = 96 / 72  # Qt's logical px per point
+
+
+# ---- contrast helpers ---------------------------------------------------------------------------
+
+
+def _lin(c: int) -> float:
+    s = c / 255
+    return s / 12.92 if s <= 0.04045 else ((s + 0.055) / 1.055) ** 2.4
+
+
+def luminance(hex_colour: str) -> float:
+    """WCAG 2.x relative luminance of `#RRGGBB`."""
+    r, g, b = (int(hex_colour[i : i + 2], 16) for i in (1, 3, 5))
+    return 0.2126 * _lin(r) + 0.7152 * _lin(g) + 0.0722 * _lin(b)
+
+
+def contrast(a: str, b: str) -> float:
+    """WCAG 2.x contrast ratio between two #RRGGBB colours."""
+    hi, lo = sorted((luminance(a), luminance(b)), reverse=True)
+    return (hi + 0.05) / (lo + 0.05)
