@@ -3,14 +3,15 @@
 """The import boundaries of `src/hds` (CLAUDE.md, "Layout"). Each module of hds is in one layer of
 `tools/components.py` (LAYERS) and imports only from its own layer entry and the layers below it:
 
-    0 base      hds, hds.meta, hds.config, hds.pins
-    1 adapter   hds.adapter (the only entry to a harness: it calls wireviz.parse())
-    2 core      hds.yaml_writer, hds.drc.*, hds.ods.*
-    3 io        hds.wires_io
-    4 cli       hds.cli
-    5 gui       hds.gui.*
+    0 base        hds, hds.meta, hds.config, hds.pins, hds.git_show
+    1 adapter     hds.adapter (the only entry to a harness: it calls wireviz.parse())
+    2 provenance  hds.provenance (the stamp of the plan, the rule report and the export)
+    3 core        hds.yaml_writer, hds.drc.*, hds.ods.*, hds.diff
+    4 io          hds.wires_io
+    5 cli         hds.cli
+    6 gui         hds.gui.*
 
-The core (layers 0 to 3) imports no Qt, no command line parser and no hds.gui or hds.cli. Only the
+The core (layers 0 to 4) imports no Qt, no command line parser and no hds.gui or hds.cli. Only the
 modules in WIREVIZ_IMPORTS import WireViz, and only what is listed there for them. Only the
 modules in PARSE_CALLERS call `wireviz.parse()`. Outside `hds.drc` and `hds.ods`, only their
 public modules are imported. The network boundary is in tests/test_offline.py."""
@@ -45,7 +46,8 @@ WIREVIZ_IMPORTS: dict[str, set[str]] = {
     "hds.cli": {"wireviz", "wireviz.wireviz"},  # the version; parse() writes the outputs
     "hds.yaml_writer": {"wireviz.DataClasses", "wireviz.wv_colors", "wireviz.wv_helper"},
     "hds.ods.plan": {"wireviz.wv_bom"},  # the WireViz BOM in the plan
-    "hds.ods.verify": {"wireviz.wv_bom"},
+    "hds.ods.verify": {"wireviz", "wireviz.wv_bom"},  # and the version of the provenance sheet
+    "hds.provenance": {"wireviz"},  # the version in the stamp
     "hds.gui.preview_pane": {"wireviz.wireviz"},  # parse() draws the preview
     "hds.gui.harness_canvas": {"wireviz.wv_colors"},
     "hds.gui.dialogs": {"wireviz"},  # the version in About
@@ -57,7 +59,7 @@ PARSE_CALLERS = {"hds.adapter", "hds.cli", "hds.gui.preview_pane"}
 # The public modules of the two packages of the core; the others are internal to them.
 PUBLIC = {"hds.drc": {"hds.drc", "hds.drc.parts"}, "hds.ods": {"hds.ods"}}
 CORE_FORBIDDEN = ("PySide6", "argparse", "hds.gui", "hds.cli")
-CORE = sorted(n for n in MODULES if C.layer(n) <= 3)
+CORE = sorted(n for n in MODULES if C.layer(n) < C.layer("hds.cli"))
 
 
 def _imports(name: str) -> set[str]:

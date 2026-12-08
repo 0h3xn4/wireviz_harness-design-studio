@@ -14,12 +14,13 @@ A module imports only from its own layer entry and from lower layers. `tests/tes
 
 | Layer | Name | Modules |
 | --- | --- | --- |
-| 0 | base | `hds`, `hds.meta`, `hds.config`, `hds.pins` |
+| 0 | base | `hds`, `hds.meta`, `hds.config`, `hds.pins`, `hds.git_show` |
 | 1 | adapter | `hds.adapter` |
-| 2 | core | `hds.yaml_writer`, `hds.drc`, `hds.ods` |
-| 3 | io | `hds.wires_io` |
-| 4 | cli | `hds.cli` |
-| 5 | gui | `hds.gui` |
+| 2 | provenance | `hds.provenance` |
+| 3 | core | `hds.yaml_writer`, `hds.drc`, `hds.ods`, `hds.diff` |
+| 4 | io | `hds.wires_io` |
+| 5 | cli | `hds.cli` |
+| 6 | gui | `hds.gui` |
 
 ## The modules
 
@@ -29,42 +30,45 @@ The column *Imports* lists the modules of hds and of WireViz that the module imp
 | --- | --- | --- | --- | --- | --- | --- |
 | `hds` | 0 | Harness Design Studio on the WireViz core. | — | The version | — | — |
 | `hds.adapter` | 1 | The one way into a harness: `wireviz.parse()` gives the real WireViz `Harness`, and this module puts the sidecar (`hds.meta`) and the team values (`hds.config`) next to it in one read-only view for the rules and the harness plan. | A WireViz `.yml` file or dict, the sidecar, the config folder | `HarnessView`: the WireViz `Harness` with the sidecar and the config, read only | `hds.config`, `hds.meta`, `wireviz.Harness`, `wireviz.wireviz` | R-CORE-01 |
-| `hds.cli` | 4 | The command line `harness-design-studio` (short alias: `hds`). | Command line arguments, the files they name | Output files, text, exit code | `hds`, `hds.adapter`, `hds.config`, `hds.drc`, `hds.drc.parts`, `hds.gui`, `hds.gui.app`, `hds.meta`, `hds.ods`, `hds.wires_io`, `hds.yaml_writer`, `wireviz`, `wireviz.wireviz` | R-CORE-01, R-CLI-01, R-CLI-02, R-CLI-03, R-CLI-04, R-GUI-02 |
+| `hds.cli` | 5 | The command line `harness-design-studio` (short alias: `hds`). | Command line arguments, the files they name | Output files, text, exit code | `hds`, `hds.adapter`, `hds.config`, `hds.diff`, `hds.drc`, `hds.drc.parts`, `hds.gui`, `hds.gui.app`, `hds.meta`, `hds.ods`, `hds.provenance`, `hds.wires_io`, `hds.yaml_writer`, `wireviz`, `wireviz.wireviz` | R-CORE-01, R-CLI-01, R-CLI-02, R-CLI-03, R-CLI-04, R-CLI-09, R-OUT-02, R-GUI-02 |
 | `hds.config` | 0 | The optional `config/` folder: team values that the rules need and that no tool may invent. | The JSON files of the config folder | `Config`; a new folder of placeholder files; the opt-in profile | — | R-CORE-04, R-CLI-05 |
-| `hds.drc` | 2 | Design rule check (DRC) of one harness: `run_drc(view)` runs every rule on the `HarnessView` (the WireViz harness, its sidecar and the config folder) and applies the waivers of the sidecar. | `HarnessView` | `DrcReport` | `hds.adapter`, `hds.drc.context`, `hds.drc.electrical`, `hds.drc.report`, `hds.drc.rules`, `hds.drc.standard_rules` | R-CLI-02 |
-| `hds.drc.context` | 2 | What the rules share: the rule record, the collector of one rule's results, and a read-only context over the `HarnessView` (config values with their checks, parts, nets, mates, levels and directions). | `HarnessView` | The rule record and the context the rules share | `hds.adapter`, `hds.config`, `hds.drc.report`, `hds.meta` | — |
-| `hds.drc.electrical` | 2 | The electrical rules of the archive (`drc/electrical.py`) and its `link-direction`, on a WireViz harness and its sidecar. | The rule context | Findings and not-checked items of the rules | `hds.adapter`, `hds.drc.context`, `hds.drc.report` | R-RULE-01 |
-| `hds.drc.parts` | 2 | Import a parts list into `config/parts.json`, offline: CSV, TSV, JSON (a list of flat records, or one list inside an object such as a paged export) and XLSX (the first visible sheet), and an InvenTree part export in CSV or JSON. | A CSV, TSV, JSON or XLSX parts list | `config/parts.json` | `hds.config` | R-CLI-06 |
-| `hds.drc.report` | 2 | What a design rule check returns: findings, waived findings, waivers that did not apply, and the rules (or parts of rules) that were not checked, with the reason. | Findings, the waivers of the sidecar | `DrcReport` as text and JSON | `hds.meta` | R-CORE-05, R-RULE-02 |
-| `hds.drc.rules` | 2 | The rules of the archive's `drc/rules.py` that serve a requirement of ECSS-Q-ST-30-11C, ECSS-E-ST-20-07C or ESCC 3901: mating halves, look-alike connectors, approved parts, contact and wire current, shield grounding, category and EMC class separation. | The rule context | Findings and not-checked items of the rules | `hds.adapter`, `hds.drc.context`, `hds.drc.report` | R-RULE-01 |
-| `hds.drc.standard_rules` | 2 | The rules of the archive's `drc/standard_rules.py`: requirements of ECSS-Q-ST-30-11C, ECSS-E-ST-20-07C and ESCC 3901. | The rule context | Findings and not-checked items of the rules | `hds.adapter`, `hds.drc.context`, `hds.drc.report`, `hds.drc.rules` | R-RULE-01 |
-| `hds.gui` | 5 | The hds desktop editor (PySide6). | — | The text shown when Qt is missing | — | — |
-| `hds.gui.app` | 5 | Start the Workbench: `harness-design-studio-gui [file.yml]` or `harness-design-studio gui [file.yml]` (short aliases: `hds-gui`, `hds gui`). | Command line arguments | The running Workbench | `hds.gui`, `hds.gui.appicon`, `hds.gui.main_window`, `hds.gui.theme` | R-CLI-08 |
-| `hds.gui.appicon` | 5 | The application icon and logo (the logo of HDS 5.3). | The logo (package data) | The window icon and the logo | `hds.gui` | — |
-| `hds.gui.commands` | 5 | One undo stack for the whole editor. | Edits of the user | The document, its undo stack and signals | `hds.adapter`, `hds.meta`, `hds.yaml_writer` | R-GUI-01 |
-| `hds.gui.dialogs` | 5 | The small windows of the Workbench. | The document, the config folder | Dialogs; exported files | `hds`, `hds.adapter`, `hds.cli`, `hds.config`, `hds.drc`, `hds.drc.parts`, `hds.gui.commands`, `hds.gui.icons`, `hds.gui.theme`, `hds.meta`, `hds.ods`, `hds.yaml_writer`, `wireviz` | — |
-| `hds.gui.graphviz_check` | 5 | Tell whether Graphviz `dot` is installed. | The PATH | Whether Graphviz `dot` is installed | — | — |
-| `hds.gui.harness_canvas` | 5 | The Harness tab: an open canvas with one block per connector and the wires between pins. | The document | The Harness tab; edits of the user | `hds.gui.commands`, `hds.gui.theme`, `hds.gui.theme.tokens`, `hds.meta`, `hds.yaml_writer`, `wireviz.wv_colors` | — |
-| `hds.gui.icons` | 5 | The icons of the Workbench (the icon set of HDS 5.3): vector icons painted with QPainter. | The theme | Icons | `hds.gui.theme` | — |
-| `hds.gui.inspector` | 5 | The panel on the right: it edits what is selected. | The selection, the document | The panel on the right; edits | `hds.gui.commands`, `hds.gui.theme`, `hds.meta`, `hds.yaml_writer` | — |
-| `hds.gui.main_window` | 5 | The main window of the Workbench. | The document | The window, its menus, toolbar and tabs | `hds.adapter`, `hds.gui.appicon`, `hds.gui.commands`, `hds.gui.dialogs`, `hds.gui.harness_canvas`, `hds.gui.icons`, `hds.gui.inspector`, `hds.gui.preview_pane`, `hds.gui.theme`, `hds.gui.theme.tokens`, `hds.gui.wires_table`, `hds.meta`, `hds.yaml_writer` | R-CORE-07, R-GUI-02 |
-| `hds.gui.preview_pane` | 5 | The Preview tab: the WireViz diagram of the document, drawn by `wireviz.parse()`. | The document | The Preview tab: the SVG of `wireviz.parse()` | `hds.gui.commands`, `hds.gui.graphviz_check`, `hds.gui.theme`, `wireviz.wireviz` | R-CORE-01 |
-| `hds.gui.theme` | 5 | The look of the Workbench (the design of HDS 5.3): tokens, palette, style sheet, widget style, bundled fonts and the manager that follows the light or dark scheme of the system. | The colour scheme of the system | The look of the Workbench | `hds.gui.theme.manager`, `hds.gui.theme.palette`, `hds.gui.theme.qss` | — |
-| `hds.gui.theme.fonts` | 5 | The bundled fonts: Inter for the interface and JetBrains Mono for IDs, pin numbers and paths. | The bundled fonts (package data) | The font families | `hds.gui`, `hds.gui.theme.tokens` | — |
-| `hds.gui.theme.manager` | 5 | The theme manager: light or dark (following the system), the fonts and the units. | The colour scheme of the system | The applied theme | `hds.gui.theme.fonts`, `hds.gui.theme.palette`, `hds.gui.theme.qss`, `hds.gui.theme.style`, `hds.gui.theme.tokens` | — |
-| `hds.gui.theme.palette` | 5 | The token-to-palette table and the `QPalette` built from it. | The tokens | `QPalette` | — | — |
-| `hds.gui.theme.qss` | 5 | The application style sheet, generated from the tokens. | The tokens | The style sheet | `hds.gui.theme.palette`, `hds.gui.theme.tokens` | — |
-| `hds.gui.theme.style` | 5 | The widget style: Fusion, with check boxes and radio buttons drawn from the palette. | The palette | The widget style | `hds.gui.theme.tokens` | — |
-| `hds.gui.theme.tokens` | 5 | Design tokens: the one source of every colour, type size, gap and radius of the Workbench. | — | Colours, type sizes, gaps and radii | — | — |
-| `hds.gui.wires_table` | 5 | The Wires tab: one row per wire, the columns of `hds.wires_io.COLUMNS`. | The document, pasted rows | The Wires tab; edits; copied rows | `hds.gui.commands`, `hds.gui.theme`, `hds.wires_io`, `hds.yaml_writer` | — |
+| `hds.diff` | 3 | The difference of two harnesses (`harness-design-studio diff OLD NEW`). | Two harnesses (files, or a file of a Git revision) with their sidecars | The added, removed and changed objects, as text or JSON | `hds.adapter`, `hds.git_show`, `hds.meta` | R-CLI-09 |
+| `hds.drc` | 3 | Design rule check (DRC) of one harness: `run_drc(view)` runs every rule on the `HarnessView` (the WireViz harness, its sidecar and the config folder) and applies the waivers of the sidecar. | `HarnessView` | `DrcReport` | `hds.adapter`, `hds.drc.context`, `hds.drc.electrical`, `hds.drc.report`, `hds.drc.rules`, `hds.drc.standard_rules`, `hds.provenance` | R-CLI-02 |
+| `hds.drc.context` | 3 | What the rules share: the rule record, the collector of one rule's results, and a read-only context over the `HarnessView` (config values with their checks, parts, nets, mates, levels and directions). | `HarnessView` | The rule record and the context the rules share | `hds.adapter`, `hds.config`, `hds.drc.report`, `hds.meta` | — |
+| `hds.drc.electrical` | 3 | The electrical rules of the archive (`drc/electrical.py`) and its `link-direction`, on a WireViz harness and its sidecar. | The rule context | Findings and not-checked items of the rules | `hds.adapter`, `hds.drc.context`, `hds.drc.report` | R-RULE-01 |
+| `hds.drc.parts` | 3 | Import a parts list into `config/parts.json`, offline: CSV, TSV, JSON (a list of flat records, or one list inside an object such as a paged export) and XLSX (the first visible sheet), and an InvenTree part export in CSV or JSON. | A CSV, TSV, JSON or XLSX parts list | `config/parts.json` | `hds.config` | R-CLI-06 |
+| `hds.drc.report` | 3 | What a design rule check returns: findings, waived findings, waivers that did not apply, and the rules (or parts of rules) that were not checked, with the reason. | Findings, the waivers of the sidecar | `DrcReport` as text and JSON | `hds.meta`, `hds.provenance` | R-CORE-05, R-OUT-01, R-RULE-02 |
+| `hds.drc.rules` | 3 | The rules of the archive's `drc/rules.py` that serve a requirement of ECSS-Q-ST-30-11C, ECSS-E-ST-20-07C or ESCC 3901: mating halves, look-alike connectors, approved parts, contact and wire current, shield grounding, category and EMC class separation. | The rule context | Findings and not-checked items of the rules | `hds.adapter`, `hds.drc.context`, `hds.drc.report` | R-RULE-01 |
+| `hds.drc.standard_rules` | 3 | The rules of the archive's `drc/standard_rules.py`: requirements of ECSS-Q-ST-30-11C, ECSS-E-ST-20-07C and ESCC 3901. | The rule context | Findings and not-checked items of the rules | `hds.adapter`, `hds.drc.context`, `hds.drc.report`, `hds.drc.rules` | R-RULE-01 |
+| `hds.git_show` | 0 | Read one file of a Git revision with the local `git show` (for `harness-design-studio diff`). | A Git revision and a path | The file of that revision (local `git show`) | — | R-CLI-09 |
+| `hds.gui` | 6 | The hds desktop editor (PySide6). | — | The text shown when Qt is missing | — | — |
+| `hds.gui.app` | 6 | Start the Workbench: `harness-design-studio-gui [file.yml]` or `harness-design-studio gui [file.yml]` (short aliases: `hds-gui`, `hds gui`). | Command line arguments | The running Workbench | `hds.gui`, `hds.gui.appicon`, `hds.gui.main_window`, `hds.gui.theme` | R-CLI-08 |
+| `hds.gui.appicon` | 6 | The application icon and logo (the logo of HDS 5.3). | The logo (package data) | The window icon and the logo | `hds.gui` | — |
+| `hds.gui.commands` | 6 | One undo stack for the whole editor. | Edits of the user | The document, its undo stack and signals | `hds.adapter`, `hds.meta`, `hds.yaml_writer` | R-GUI-01 |
+| `hds.gui.dialogs` | 6 | The small windows of the Workbench. | The document, the config folder | Dialogs; exported files | `hds`, `hds.adapter`, `hds.cli`, `hds.config`, `hds.drc`, `hds.drc.parts`, `hds.gui.commands`, `hds.gui.icons`, `hds.gui.theme`, `hds.meta`, `hds.ods`, `hds.provenance`, `hds.yaml_writer`, `wireviz` | R-OUT-02 |
+| `hds.gui.graphviz_check` | 6 | Tell whether Graphviz `dot` is installed. | The PATH | Whether Graphviz `dot` is installed | — | — |
+| `hds.gui.harness_canvas` | 6 | The Harness tab: an open canvas with one block per connector and the wires between pins. | The document | The Harness tab; edits of the user | `hds.gui.commands`, `hds.gui.theme`, `hds.gui.theme.tokens`, `hds.meta`, `hds.yaml_writer`, `wireviz.wv_colors` | — |
+| `hds.gui.icons` | 6 | The icons of the Workbench (the icon set of HDS 5.3): vector icons painted with QPainter. | The theme | Icons | `hds.gui.theme` | — |
+| `hds.gui.inspector` | 6 | The panel on the right: it edits what is selected. | The selection, the document | The panel on the right; edits | `hds.gui.commands`, `hds.gui.theme`, `hds.meta`, `hds.yaml_writer` | — |
+| `hds.gui.main_window` | 6 | The main window of the Workbench. | The document | The window, its menus, toolbar and tabs | `hds.adapter`, `hds.gui.appicon`, `hds.gui.commands`, `hds.gui.dialogs`, `hds.gui.harness_canvas`, `hds.gui.icons`, `hds.gui.inspector`, `hds.gui.preview_pane`, `hds.gui.theme`, `hds.gui.theme.tokens`, `hds.gui.wires_table`, `hds.meta`, `hds.yaml_writer` | R-CORE-07, R-GUI-02 |
+| `hds.gui.preview_pane` | 6 | The Preview tab: the WireViz diagram of the document, drawn by `wireviz.parse()`. | The document | The Preview tab: the SVG of `wireviz.parse()` | `hds.gui.commands`, `hds.gui.graphviz_check`, `hds.gui.theme`, `wireviz.wireviz` | R-CORE-01 |
+| `hds.gui.theme` | 6 | The look of the Workbench (the design of HDS 5.3): tokens, palette, style sheet, widget style, bundled fonts and the manager that follows the light or dark scheme of the system. | The colour scheme of the system | The look of the Workbench | `hds.gui.theme.manager`, `hds.gui.theme.palette`, `hds.gui.theme.qss` | — |
+| `hds.gui.theme.fonts` | 6 | The bundled fonts: Inter for the interface and JetBrains Mono for IDs, pin numbers and paths. | The bundled fonts (package data) | The font families | `hds.gui`, `hds.gui.theme.tokens` | — |
+| `hds.gui.theme.manager` | 6 | The theme manager: light or dark (following the system), the fonts and the units. | The colour scheme of the system | The applied theme | `hds.gui.theme.fonts`, `hds.gui.theme.palette`, `hds.gui.theme.qss`, `hds.gui.theme.style`, `hds.gui.theme.tokens` | — |
+| `hds.gui.theme.palette` | 6 | The token-to-palette table and the `QPalette` built from it. | The tokens | `QPalette` | — | — |
+| `hds.gui.theme.qss` | 6 | The application style sheet, generated from the tokens. | The tokens | The style sheet | `hds.gui.theme.palette`, `hds.gui.theme.tokens` | — |
+| `hds.gui.theme.style` | 6 | The widget style: Fusion, with check boxes and radio buttons drawn from the palette. | The palette | The widget style | `hds.gui.theme.tokens` | — |
+| `hds.gui.theme.tokens` | 6 | Design tokens: the one source of every colour, type size, gap and radius of the Workbench. | — | Colours, type sizes, gaps and radii | — | — |
+| `hds.gui.wires_table` | 6 | The Wires tab: one row per wire, the columns of `hds.wires_io.COLUMNS`. | The document, pasted rows | The Wires tab; edits; copied rows | `hds.gui.commands`, `hds.gui.theme`, `hds.wires_io`, `hds.yaml_writer` | — |
 | `hds.meta` | 0 | The optional sidecar `<harness>.meta.yaml`: engineering data that WireViz does not hold. | `<harness>.meta.yaml` | `Meta`, and the sidecar as text | — | R-CORE-04, R-RULE-02 |
-| `hds.ods` | 2 | The harness plan (`.ods`) and its independent verifier. | `HarnessView` | The harness plan and its check | `hds.ods.plan`, `hds.ods.verify` | — |
-| `hds.ods.odf` | 2 | A small writer of OpenDocument spreadsheets (`.ods`, ODF 1.3), standard library only. | Sheets of cells | An `.ods` file | `hds` | — |
-| `hds.ods.plan` | 2 | The harness plan: one `.ods` per harness, from the WireViz harness, the sidecar and the config. | `HarnessView` | The harness plan (`.ods`) | `hds.adapter`, `hds.ods.odf`, `wireviz.wv_bom` | R-CORE-05, R-CLI-03 |
-| `hds.ods.verify` | 2 | The independent check of a harness plan (`.ods`) against the harness it was written from. | An `.ods` file, `HarnessView` | The list of differences | `hds.adapter`, `wireviz.wv_bom` | R-CLI-03 |
+| `hds.ods` | 3 | The harness plan (`.ods`) and its independent verifier. | `HarnessView` | The harness plan and its check | `hds.ods.plan`, `hds.ods.verify` | — |
+| `hds.ods.odf` | 3 | A small writer of OpenDocument spreadsheets (`.ods`, ODF 1.3), standard library only. | Sheets of cells | An `.ods` file | `hds` | — |
+| `hds.ods.plan` | 3 | The harness plan: one `.ods` per harness, from the WireViz harness, the sidecar and the config. | `HarnessView` | The harness plan (`.ods`) | `hds.adapter`, `hds.ods.odf`, `hds.provenance`, `wireviz.wv_bom` | R-CORE-05, R-CLI-03, R-OUT-01 |
+| `hds.ods.verify` | 3 | The independent check of a harness plan (`.ods`) against the harness it was written from. | An `.ods` file, `HarnessView` | The list of differences | `hds`, `hds.adapter`, `wireviz`, `wireviz.wv_bom` | R-CLI-03, R-OUT-01 |
 | `hds.pins` | 0 | Pins as a person types them: a count (`12`), a range (`A1-A8`, `1-8`) or a list (`1, 2, 3, GND`). | Pins as a person types them | A list of pin names | — | — |
-| `hds.wires_io` | 3 | Wire lists in and out: CSV, TSV (also pasted text) and XLSX. | CSV, TSV, XLSX or pasted text; a document | Wire rows; a CSV or TSV file | `hds.adapter`, `hds.meta`, `hds.yaml_writer` | R-CLI-07 |
-| `hds.yaml_writer` | 2 | Edit a harness as a pure WireViz document and write it out, deterministically. | A `.yml` file and its sidecar; edits | Pure WireViz YAML and the sidecar, written deterministically | `hds.adapter`, `hds.meta`, `hds.pins`, `wireviz.DataClasses`, `wireviz.wv_colors`, `wireviz.wv_helper` | R-CORE-03 |
+| `hds.provenance` | 2 | Provenance of the outputs: which tool made them, from which input files. | `HarnessView`, its input files; the outputs of an export | The stamp (versions, input hashes), `<stem>.provenance.json`, the list of stale outputs | `hds`, `hds.adapter`, `hds.config`, `wireviz` | R-OUT-01, R-OUT-02 |
+| `hds.wires_io` | 4 | Wire lists in and out: CSV, TSV (also pasted text) and XLSX. | CSV, TSV, XLSX or pasted text; a document | Wire rows; a CSV or TSV file | `hds.adapter`, `hds.meta`, `hds.yaml_writer` | R-CLI-07 |
+| `hds.yaml_writer` | 3 | Edit a harness as a pure WireViz document and write it out, deterministically. | A `.yml` file and its sidecar; edits | Pure WireViz YAML and the sidecar, written deterministically | `hds.adapter`, `hds.meta`, `hds.pins`, `wireviz.DataClasses`, `wireviz.wv_colors`, `wireviz.wv_helper` | R-CORE-03 |
 
 ## Requirements and components
 
@@ -89,6 +93,10 @@ Each requirement of [the trace](traceability.csv) and the components that its co
 | R-CLI-06 | `hds.drc.parts` |
 | R-CLI-07 | `hds.wires_io` |
 | R-CLI-08 | `hds.gui.app` |
+| R-CLI-09 | `hds.diff`, `hds.git_show`, `hds.cli` |
+| R-OUT-01 | `hds.provenance`, `hds.ods.plan`, `hds.ods.verify`, `hds.drc.report` |
+| R-OUT-02 | `hds.provenance`, `hds.cli`, `hds.gui.dialogs` |
+| R-OUT-03 | `tests/fixtures/golden` |
 | R-RULE-01 | `hds.drc.rules`, `hds.drc.electrical`, `hds.drc.standard_rules` |
 | R-RULE-02 | `hds.drc.report`, `hds.meta` |
 | R-RULE-03 | `docs/FAMILY_GROUPS.md` |

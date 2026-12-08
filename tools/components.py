@@ -33,9 +33,10 @@ PAGE = ROOT / "docs" / "COMPONENTS.md"
 
 # The layers, lowest first. A module imports only from its own entry and from lower layers.
 LAYERS: tuple[tuple[str, tuple[str, ...]], ...] = (
-    ("base", ("hds", "hds.meta", "hds.config", "hds.pins")),
+    ("base", ("hds", "hds.meta", "hds.config", "hds.pins", "hds.git_show")),
     ("adapter", ("hds.adapter",)),
-    ("core", ("hds.yaml_writer", "hds.drc", "hds.ods")),
+    ("provenance", ("hds.provenance",)),
+    ("core", ("hds.yaml_writer", "hds.drc", "hds.ods", "hds.diff")),
     ("io", ("hds.wires_io",)),
     ("cli", ("hds.cli",)),
     ("gui", ("hds.gui",)),
@@ -57,6 +58,10 @@ IO: dict[str, tuple[str, str]] = {
         "The JSON files of the config folder",
         "`Config`; a new folder of placeholder files; the opt-in profile",
     ),
+    "hds.diff": (
+        "Two harnesses (files, or a file of a Git revision) with their sidecars",
+        "The added, removed and changed objects, as text or JSON",
+    ),
     "hds.drc": ("`HarnessView`", "`DrcReport`"),
     "hds.drc.context": ("`HarnessView`", "The rule record and the context the rules share"),
     "hds.drc.electrical": ("The rule context", "Findings and not-checked items of the rules"),
@@ -64,6 +69,7 @@ IO: dict[str, tuple[str, str]] = {
     "hds.drc.report": ("Findings, the waivers of the sidecar", "`DrcReport` as text and JSON"),
     "hds.drc.rules": ("The rule context", "Findings and not-checked items of the rules"),
     "hds.drc.standard_rules": ("The rule context", "Findings and not-checked items of the rules"),
+    "hds.git_show": ("A Git revision and a path", "The file of that revision (local `git show`)"),
     "hds.gui": ("—", "The text shown when Qt is missing"),
     "hds.gui.app": ("Command line arguments", "The running Workbench"),
     "hds.gui.appicon": ("The logo (package data)", "The window icon and the logo"),
@@ -88,6 +94,10 @@ IO: dict[str, tuple[str, str]] = {
     "hds.ods.odf": ("Sheets of cells", "An `.ods` file"),
     "hds.ods.plan": ("`HarnessView`", "The harness plan (`.ods`)"),
     "hds.ods.verify": ("An `.ods` file, `HarnessView`", "The list of differences"),
+    "hds.provenance": (
+        "`HarnessView`, its input files; the outputs of an export",
+        "The stamp (versions, input hashes), `<stem>.provenance.json`, the list of stale outputs",
+    ),
     "hds.pins": ("Pins as a person types them", "A list of pin names"),
     "hds.wires_io": ("CSV, TSV, XLSX or pasted text; a document", "Wire rows; a CSV or TSV file"),
     "hds.yaml_writer": (

@@ -137,8 +137,11 @@ def test_two_exports_of_an_example_are_byte_identical(
         outputs.append({p.name: p.read_bytes() for p in sorted(out.iterdir())})
     capsys.readouterr()
     suffixes = (".svg", ".png", ".html", ".bom.tsv", ".ods", ".drc.txt", ".drc.json")
+    suffixes += (".provenance.json",)
     assert sorted(outputs[0]) == sorted(path.stem + s for s in suffixes)
     assert outputs[0] == outputs[1]
+    check = ["export", "--check", str(path), "--config", str(CONFIG), "-o", str(tmp_path / "a")]
+    assert cli.main(check) == 0, "export --check finds the outputs of the export not current"
     assert sorted(FOLDER.rglob("*")) == before, "an export wrote into examples/hds"
 
 

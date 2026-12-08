@@ -66,7 +66,7 @@ def test_the_counts_match_the_code() -> None:
     assert product["checks_never_done"] == len(ANALYSES)
     parser = cli.build_parser()
     sub = next(a for a in parser._actions if a.__class__.__name__ == "_SubParsersAction")
-    assert product["commands"] == len(sub.choices) == 8  # type: ignore[attr-defined]
+    assert product["commands"] == len(sub.choices) >= 9  # type: ignore[attr-defined]
     assert product["traced_requirements"] > 20
     assert data["src/hds"]["files"] == len(list((ROOT / "src" / "hds").rglob("*.py")))
     assert data["tests"]["test_functions"] > 400

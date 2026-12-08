@@ -39,7 +39,9 @@ Some values are not in the folder, for example the ampacity tables and the highe
 3. To write every output into a folder, type `harness-design-studio export power_lead.yml --config config -o out`.
 4. To open an example in the Workbench, type `harness-design-studio gui power_lead.yml`. Then click **Design > Config and parts…**, choose the folder `config` and click **Use folder**.
 
-Two exports of the same example give the same bytes. The tests of the repository check this.
+Two exports of the same example give the same bytes. The tests of the repository check this. To see whether the outputs in `out` are still current, type `harness-design-studio export power_lead.yml --config config -o out --check`.
+
+To see what changed in an example, copy it, change the copy, then type `harness-design-studio diff power_lead.yml copy.yml`.
 
 ## Every command and its Workbench entry
 
@@ -50,10 +52,11 @@ Each command of [the command line](CLI.md) has an entry in the Workbench, or a r
 | `render` | Makes the diagram, the BOM and the HTML page with WireViz. | **File > Export…** writes the SVG, PNG, HTML and BOM files. The **Preview** tab shows the diagram. | `power_lead.yml` |
 | `drc` | Checks the design rules. | **Design > Check ECSS rules** (Ctrl+R). Click **Waive…** to add a waiver. | `power_lead.yml`, `waived_lead.yml` |
 | `plan` | Writes the harness plan (`.ods`) and verifies it. | **File > Export…** writes the plan and verifies it. | `splice_ground.yml` |
-| `export` | Writes the diagram, the BOM, the plan and the rule report. | **File > Export…** | `power_lead.yml` |
+| `export` | Writes the diagram, the BOM, the plan, the rule report and the provenance file. With `--check`, it tells whether the outputs in the folder are current. | **File > Export…**. When you choose a folder, the window tells whether its outputs are current. | `power_lead.yml` |
 | `config` | Makes a config folder, or writes the opt-in profile. | **Design > Config and parts…**: **Use folder**, **Write ECSS profile**. The Workbench has no entry for `--reviewed`: review the files, then set `placeholder` to `false` in a text editor. | `config/derating.json` |
 | `import-parts` | Merges a parts list into `config/parts.json`. | **Design > Config and parts…**: **Import parts…** | `config/parts.json` |
 | `wires` | Imports or exports the wire list. | The **Wires** tab: paste rows (Ctrl+V) to import them, copy rows (Ctrl+C) to export them. | `signal_pair.yml` |
+| `diff` | Lists what changed between two harnesses and their sidecars, also against a Git revision. | The Workbench has no entry: it edits one harness at a time. Type the command. | `power_lead.yml` |
 | `gui` | Opens the Workbench. | This command starts the Workbench. | `power_lead.yml` |
 
 ## Every Workbench entry and its command
