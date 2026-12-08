@@ -123,6 +123,22 @@ def test_ci_runs_lint_types_tests_and_upstream_examples() -> None:
     assert '"3.14"' in (WORKFLOWS / "ci.yml").read_text(encoding="utf-8")
 
 
+@pytest.mark.parametrize("name", ("ci.yml", "offline-audit.yml"))
+def test_a_push_runs_only_on_master(name: str) -> None:
+    """A branch is checked through its pull request; a push to it would test the commit twice."""
+    data = _load(WORKFLOWS / name)
+    assert data["on"]["push"] == {"branches": ["master"]}
+    assert "pull_request" in data["on"] and "workflow_dispatch" in data["on"]
+
+
+def test_ci_runs_lint_and_types_once_for_both_platforms() -> None:
+    steps = _steps(_load(WORKFLOWS / "ci.yml"))
+    lint = [s for s in steps if any(c in str(s.get("run", "")) for c in ("ruff check", "mypy"))]
+    assert lint and all(s.get("if") == "runner.os == 'Linux'" for s in lint)
+    runs = "\n".join(str(s.get("run", "")) for s in lint)
+    assert "mypy --platform win32 src/hds" in runs
+
+
 def test_offline_audit_references_both_tools() -> None:
     data = _load(WORKFLOWS / "offline-audit.yml")
     runs = _runs(data)

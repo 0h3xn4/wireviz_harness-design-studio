@@ -38,7 +38,7 @@ jobs:
       sha: ${{ steps.tag.outputs.sha }}
       prerelease: ${{ steps.tag.outputs.prerelease }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
       - name: Check the version and make the tag
         id: tag
         env:
@@ -101,10 +101,10 @@ jobs:
       run:
         shell: bash
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           ref: ${{ needs.tag.outputs.sha }}
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: "3.14"
       # The packages hold a frozen program (tools/freeze.py): Python, the packages, Qt and the
@@ -144,7 +144,7 @@ jobs:
           # line ends, and files with the same name would overwrite each other in the release.
           if [ "$RUNNER_OS" = "Windows" ]; then rm -f dist/*.whl dist/harness_design_studio-*[0-9].tar.gz; fi
           ls -l dist
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: dist-${{ matrix.platform }}
           if-no-files-found: error
@@ -157,14 +157,14 @@ jobs:
     permissions:
       contents: write  # create the release and attach the files
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           ref: ${{ needs.tag.outputs.sha }}
           sparse-checkout: |
             CHANGELOG.md
             tools/release_bundle.py
           sparse-checkout-cone-mode: false
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v7
         with:
           pattern: dist-*
           merge-multiple: true

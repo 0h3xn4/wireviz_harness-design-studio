@@ -1,11 +1,14 @@
 name: ci
 
-# Lint, type check and test `hds` on every push and pull request, and build the upstream WireViz
-# examples to prove the engine still works. The engine itself (src/wireviz) must stay untouched:
-# tests/test_wireviz_core.py compares its files with tests/wireviz_upstream.sha256 and is part of
-# the pytest run below.
+# Lint, type check and test `hds` on each pull request and each push to master, and build the
+# upstream WireViz examples to prove the engine still works. The engine itself (src/wireviz) must
+# stay untouched: tests/test_wireviz_core.py compares its files with
+# tests/wireviz_upstream.sha256 and is part of the pytest run below.
 on:
+  # A push runs CI only on master. A branch is checked through its pull request (no second run
+  # of the same commit), or by hand with workflow_dispatch.
   push:
+    branches: [master]
   pull_request:
   workflow_dispatch:
 
@@ -28,8 +31,8 @@ jobs:
       QT_QPA_PLATFORM: offscreen
       PYTHONUTF8: "1"
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
         with:
           python-version: "3.14"
       - name: Graphviz and Qt system libraries (Linux)
@@ -55,10 +58,16 @@ jobs:
           python -m pip install "playwright==1.63.0"
           python -m playwright install --with-deps chromium
       - run: dot -V
-      - name: Ruff
+      # Lint and types do not depend on the runner: run them once, on Linux. Mypy also checks the
+      # Windows code paths (--platform win32).
+      - name: Ruff (Linux)
+        if: runner.os == 'Linux'
         run: python -m ruff check src/hds tests tools
-      - name: Mypy
-        run: python -m mypy src/hds
+      - name: Mypy, Linux and Windows code paths (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          python -m mypy src/hds
+          python -m mypy --platform win32 src/hds
       - name: Pytest (includes the src/wireviz hash check)
         run: python -m pytest -n auto
       - name: Upstream WireViz example build
@@ -69,7 +78,7 @@ jobs:
         run: python tools/build_pdfs.py --out dist/docs-pdf
       - name: Upload the PDF documents (Linux)
         if: runner.os == 'Linux'
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4.6.2
+        uses: actions/upload-artifact@v6
         with:
           name: docs-pdf
           path: dist/docs-pdf/*.pdf
@@ -91,8 +100,8 @@ jobs:
     env:
       PYTHONUTF8: "1"
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
         with:
           python-version: "3.14"
       - name: Graphviz and the X11 libraries of Qt (Linux)
