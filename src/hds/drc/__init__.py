@@ -22,9 +22,9 @@ from .standard_rules import STANDARD_RULES
 
 # Report order: the archive's (connectors and parts, electrical, ratings, standards, links).
 RULES: tuple[Rule, ...] = (
-    *_CONNECTOR_RULES[:1],  # mate-mismatch
+    *_CONNECTOR_RULES[:2],  # pin-shared, mate-mismatch
     *ELECTRICAL_RULES,
-    *_CONNECTOR_RULES[1:],
+    *_CONNECTOR_RULES[2:],
     *STANDARD_RULES,
     *LINK_RULES,
 )

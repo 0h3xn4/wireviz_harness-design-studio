@@ -366,8 +366,8 @@ class CheckDialog(Dialog):
         for f in findings:
             item = QTreeWidgetItem(group, [f"{f.severity}: {f.rule_id}", f.target, f.message])
             item.setIcon(0, icon(*SEVERITY_ICONS.get(f.severity, SEVERITY_ICONS["info"])))
-            fix = getattr(f, "fix", "")
-            item.setToolTip(2, "\n".join(x for x in (f.message, f.requirement, _fix_text(fix)) if x))
+            tip = (f.message, f.requirement, _fix_text(getattr(f, "fix", "")))
+            item.setToolTip(2, "\n".join(x for x in tip if x))
             item.setData(0, Qt.ItemDataRole.UserRole, len(self._findings))
             self._findings.append(f)
         reasons = {(w.rule_id, w.target): w.reason for w in self.store.doc.meta.waivers}

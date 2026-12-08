@@ -1,4 +1,4 @@
-Design rule check of fanout: 0 error(s), 0 warning(s), 0 waived, 23 not checked. No open error.
+Design rule check of fanout: 0 error(s), 0 warning(s), 0 waived, 26 not checked. No open error.
 
 Not checked (silence here is not a pass):
   mate-mismatch [ECSS-Q-ST-30-11_0140054]: The gender of J2 or J3 is not known (WireViz subtype male or female)
@@ -20,7 +20,10 @@ Not checked (silence here is not a pass):
   emc-class-split [ECSS-E-ST-20-07_0080035]: One bundle per EMC class was not checked: it compares all harnesses between two units, and hds checks one harness at a time with no EMC class per wire
   power-return-adjacent [ECSS-Q-ST-30-11_0140052]: config/segregation.json does not exist
   bundle-current [ECSS-Q-ST-30-11_0140217, ECSS-Q-ST-30-11_0140218]: No pin at a wire end states a current, so no wire current is known
+  link-unpaired: Unpaired pins across the mate of J2 and J3 were not checked: a whole-connector mate (==>) pairs no pins; use a pin mate (-->)
   link-direction: Directions across the mate of J2 and J3 were not checked: a whole-connector mate (==>) pairs no pins; use a pin mate (-->)
+  link-signal-mismatch: Signal names across the mate of J2 and J3 were not checked: a whole-connector mate (==>) pairs no pins; use a pin mate (-->)
+  link-power-return: Power and return across the mate of J2 and J3 were not checked: a whole-connector mate (==>) pairs no pins; use a pin mate (-->)
   bundle-separation [ECSS-E-ST-20-07_0080036]: Separation of bundles of different categories (5 cm or a metallic screen), the DC resistance of shield and housing bonds, and individual shields on external cables were not checked: the harness holds no routing geometry or measurements (ECSS-E-ST-20-07C 4.2.13.1 c, 4.2.13.2 a, d, e)
   multipactor [ECSS-Q-ST-30-11_0140060]: RF power and the 6 dB margin before multipactor were not checked: they need an RF analysis outside the tool (ECSS-Q-ST-30-11C 6.12.3 b)
   thermal-analysis [ECSS-Q-ST-30-11_0140215, ECSS-Q-ST-30-11_0140221]: Wire surface temperature under load was not checked: it needs a thermal analysis outside the tool (ECSS-Q-ST-30-11C 6.32.4 b, c)

@@ -39,6 +39,7 @@ The rules are in the order of the report.
 
 | Rule ID | Requirement ID(s) | Severity | What it checks | Data it needs | Waivable |
 | --- | --- | --- | --- | --- | --- |
+| `pin-shared` | — | warning | More than one wire end lands on one pin of a connector (the shield of a cable counts too). The finding names the pin and the wires. A splice is left out: it joins wires by design. | WireViz connections. | yes |
 | `mate-mismatch` | ECSS-Q-ST-30-11_0140054 | error | Two connectors that plug into each other do not fit: both have the same gender, the pin counts are different, or a part is not the `mates_with` part of the other. | Mates: a WireViz mate (`-->`, `==>`) or a sidecar `mates_connector` that names a connector of the same harness. Gender: WireViz `subtype` `male` or `female`. Optional: `part_id` and `parts.json` `mates_with`. A mate outside the harness is not checked. | no |
 | `pair-untwisted` | — | warning | Two wires join the same two connectors and carry the two signals of a pair (names that differ only by the endings `+` and `-`, `P` and `N`, or `H` and `L`), but have no common twisted group. | Signal names (WireViz `pinlabels`). Sidecar `twisted_group` of the wires. | yes |
 | `signal-unshielded` | — | warning | A wire carries a signal that must have a shield, but its cable has no shield. | `emc.json` `shielded_signals`. Signal names. WireViz `shield` of the cable. | yes |
@@ -62,7 +63,10 @@ The rules are in the order of the report.
 | `emc-class-split` | ECSS-E-ST-20-07_0080035 | warning | Wires of one EMC class are spread over several bundles. This rule is always *not checked*: it compares all harnesses between two units, and Harness Design Studio checks one harness at a time. | — | yes |
 | `power-return-adjacent` | ECSS-Q-ST-30-11_0140052 | warning | Two named pins with the role `power`, `return` or `ground` and different signals have fewer unassigned contacts between them than the gap. When the sidecar gives the `rows` of the connector and both pins are in rows, the rule reads the face: along a row (the shorter way round a ring) it counts the unassigned contacts between them; in rows next to each other, two neighbours (the rows centred on each other, the pin straight across and the diagonal pins) have no contact between them. Pins in two rings are not checked. In all other cases the order is the order of the pin list, and without `rows` the neighbours across the rows are not checked. | `segregation.json` `power_return_gap_pins`. Sidecar pin `role`. Sidecar connector `rows`. Signal names. | yes |
 | `bundle-current` | ECSS-Q-ST-30-11_0140217, ECSS-Q-ST-30-11_0140218 | error | The current of a wire is more than its ampacity multiplied by K for a bundle of all the wires of the harness and by the temperature factor. The factor L for partially loaded bundles (Table 6-42) is not applied: the check is the conservative one. | Sidecar pin `current_a`. WireViz `gauge`. `derating.json` `bundle_factor_by_count`, `temperature_derating`, and `ampacity_a_by_awg` or `ampacity_a_by_mm2`. | no |
+| `link-unpaired` | — | warning | A pin with a signal name, on a connector that has WireViz pin mates (`-->`), is not in a pin mate. A pin with the role `spare` is left out. | WireViz pin mates and `pinlabels`. Sidecar pin `role`. | yes |
 | `link-direction` | — | error (warning when a direction comes from a signal name) | A WireViz pin mate (`-->`) pairs two outputs or two inputs. A whole-connector mate (`==>`) pairs no pins and is not checked. | WireViz pin mates. Sidecar pin `direction`, or signal names (as for `wire-direction`). | only the warning |
+| `link-signal-mismatch` | — | warning | A WireViz pin mate pairs a pin with a signal name and a pin without one, or two names that are not the same and not the two ends of one line (`UART_TX` and `UART_RX`, `DOUT` and `DIN`; the words of `wire-direction`). Case is ignored. A whole-connector mate (`==>`) is not checked. | WireViz pin mates and `pinlabels`. | yes |
+| `link-power-return` | — | warning | The pin mates of two connectors pair a pin of role `power` but no pin of role `return` or `ground`. Two power pins whose signals are the two ends of a pair (`HTR+` and `HTR-`) are a loop with their own return. Without a role on a mated pin, the mate is not checked. | WireViz pin mates. Sidecar pin `role`. Signal names. | yes |
 
 ## How to fix a finding
 
@@ -70,6 +74,7 @@ The tool never changes the harness to fix a finding. This table tells a person w
 
 | Rule ID | How to fix |
 | --- | --- |
+| `pin-shared` | Move one wire to a spare pin, or join the wires in a splice; waive the warning with a reason if the design needs it. |
 | `mate-mismatch` | Choose the mating part: the opposite gender (WireViz subtype), the same pin count and the part that parts.json gives as mates_with. |
 | `pair-untwisted` | Twist the two wires together: give them the same twisted_group in the sidecar, or use a twisted pair. |
 | `signal-unshielded` | Put the wire into a cable with a shield (WireViz shield), or take the signal off emc.json shielded_signals if it needs no shield. |
@@ -93,7 +98,10 @@ The tool never changes the harness to fix a finding. This table tells a person w
 | `emc-class-split` | Carry the wires of one EMC class between two units in one harness. |
 | `power-return-adjacent` | Move one of the two pins, so that the required number of unassigned contacts is between them. |
 | `bundle-current` | Choose a larger gauge, or split the bundle. |
+| `link-unpaired` | Mate the pin in the .yml (-->), or set its role to spare in the sidecar if it is not used. |
 | `link-direction` | Mate the pin with a pin that fits, or correct the direction or the signal of a pin. |
+| `link-signal-mismatch` | Check the pin mate, or rename a signal so that the two names are the same or the two ends of one line (TX and RX). |
+| `link-power-return` | Mate the return pin too, or set the role of the return pin to return in the sidecar. |
 
 ## Requirement IDs of the rules
 
@@ -147,11 +155,15 @@ A rule that names no requirement ID gives a written reason why it is a rule. A t
 
 | Rule ID | Why it is a rule |
 | --- | --- |
+| `pin-shared` | One wire in each contact is good practice for crimp and solder contacts; the design assessment has no requirement for it. |
 | `pair-untwisted` | Good practice of electrical design; the design assessment has no requirement for it. |
 | `signal-unshielded` | It applies the project's own list of signals to shield (emc.json); the design assessment has no requirement for it. |
 | `level-conflict` | Good practice of electrical design; the design assessment has no requirement for it. |
 | `wire-direction` | Good practice of electrical design; the design assessment has no requirement for it. |
+| `link-unpaired` | Good practice of electrical design; the design assessment has no requirement for it. |
 | `link-direction` | Good practice of electrical design; the design assessment has no requirement for it. |
+| `link-signal-mismatch` | Good practice of electrical design; the design assessment has no requirement for it. |
+| `link-power-return` | Good practice of electrical design; the design assessment has no requirement for it. |
 
 ## Checks that are never done by the tool
 

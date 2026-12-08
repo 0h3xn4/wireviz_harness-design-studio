@@ -5,7 +5,7 @@
     "errors": 0,
     "warnings": 0,
     "waived": 0,
-    "not_checked": 23
+    "not_checked": 26
   },
   "findings": [],
   "waived": [],
@@ -107,9 +107,24 @@
       "reason": "No pin at a wire end states a current, so no wire current is known"
     },
     {
+      "rule_id": "link-unpaired",
+      "requirement": "",
+      "reason": "Unpaired pins across the mate of J2 and J3 were not checked: a whole-connector mate (==>) pairs no pins; use a pin mate (-->)"
+    },
+    {
       "rule_id": "link-direction",
       "requirement": "",
       "reason": "Directions across the mate of J2 and J3 were not checked: a whole-connector mate (==>) pairs no pins; use a pin mate (-->)"
+    },
+    {
+      "rule_id": "link-signal-mismatch",
+      "requirement": "",
+      "reason": "Signal names across the mate of J2 and J3 were not checked: a whole-connector mate (==>) pairs no pins; use a pin mate (-->)"
+    },
+    {
+      "rule_id": "link-power-return",
+      "requirement": "",
+      "reason": "Power and return across the mate of J2 and J3 were not checked: a whole-connector mate (==>) pairs no pins; use a pin mate (-->)"
     },
     {
       "rule_id": "bundle-separation",
@@ -128,6 +143,11 @@
     }
   ],
   "rules": [
+    {
+      "rule_id": "pin-shared",
+      "requirement": "",
+      "status": "pass"
+    },
     {
       "rule_id": "mate-mismatch",
       "requirement": "ECSS-Q-ST-30-11_0140054",
@@ -244,7 +264,22 @@
       "status": "not_checked"
     },
     {
+      "rule_id": "link-unpaired",
+      "requirement": "",
+      "status": "not_checked"
+    },
+    {
       "rule_id": "link-direction",
+      "requirement": "",
+      "status": "not_checked"
+    },
+    {
+      "rule_id": "link-signal-mismatch",
+      "requirement": "",
+      "status": "not_checked"
+    },
+    {
+      "rule_id": "link-power-return",
       "requirement": "",
       "status": "not_checked"
     }

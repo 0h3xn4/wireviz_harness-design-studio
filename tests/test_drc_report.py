@@ -20,12 +20,14 @@ from hds.meta import Meta, MetaError
 FIX = Path(__file__).parent / "fixtures"
 
 ARCHIVE_IDS = [
-    "mate-mismatch", "pair-untwisted", "signal-unshielded", "level-conflict", "wire-direction",
+    "pin-shared", "mate-mismatch", "pair-untwisted", "signal-unshielded", "level-conflict",
+    "wire-direction",
     "current-over-contact", "current-over-wire", "shield-wrong-end", "category-mixed", "emc-mixed",
     "connector-lookalike", "part-unapproved", "connector-voltage", "wire-voltage",
     "temperature-margin", "mating-cycles", "connector-manufacturer", "wire-specification",
     "shield-bonding", "shield-parts", "emc-class-split", "power-return-adjacent",
-    "bundle-current", "link-direction",
+    "bundle-current", "link-unpaired", "link-direction", "link-signal-mismatch",
+    "link-power-return",
 ]  # fmt: skip
 
 REQUIREMENTS = {

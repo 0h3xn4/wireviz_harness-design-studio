@@ -1,8 +1,8 @@
 # SPDX-FileCopyrightText: 2026 0h3xn4
 # SPDX-License-Identifier: GPL-3.0-only
-"""The rules of the archive's `drc/rules.py` that serve a requirement of ECSS-Q-ST-30-11C,
-ECSS-E-ST-20-07C or ESCC 3901: mating halves, look-alike connectors, approved parts, contact and
-wire current, shield grounding, category and EMC class separation. Rule IDs are the archive's.
+"""The rules of the archive's `drc/rules.py`: several wires on one pin, mating halves, look-alike
+connectors, approved parts, contact and wire current, shield grounding, category and EMC class
+separation. Rule IDs are the archive's.
 
 How the archive's data maps onto a WireViz harness:
   device connector / cable connector   a connector of the harness and its sidecar record
@@ -24,6 +24,27 @@ from .context import ESCC, Ctx, E, Out, Q, Rule, and_list, exceeds, gauge_table,
 from .report import natural_key
 
 # ---- connectors ---------------------------------------------------------------------------------
+
+
+def _pin_shared(ctx: Ctx, out: Out) -> None:
+    """Pins on which more than one wire end lands (the shield too). A splice joins wires by design
+    and is left out."""
+    on: dict[tuple[str, str], list[str]] = defaultdict(list)
+    for w in ctx.wires:
+        for cid, pid in ((w.from_connector, w.from_pin), (w.to_connector, w.to_pin)):
+            c = ctx.connectors.get(cid or "")
+            if c is not None and pid is not None and not c.is_splice:
+                on[(c.id, pid)].append(w.id)
+    for (cid, pid), ids in sorted(
+        on.items(), key=lambda kv: (natural_key(kv[0][0]), natural_key(kv[0][1]))
+    ):
+        if len(ids) < 2:
+            continue
+        names = [f"{i} (both ends)" if ids.count(i) > 1 else i for i in dict.fromkeys(ids)]
+        out.hit(
+            pin_ref(cid, pid),
+            f"{len(ids)} wire ends land on pin {pid} of {cid}: {and_list(names)}",
+        )
 
 
 def _mate_mismatch(ctx: Ctx, out: Out) -> None:
@@ -328,6 +349,13 @@ def _emc_mixed(ctx: Ctx, out: Out) -> None:
 
 
 RULES: tuple[Rule, ...] = (
+    Rule("pin-shared", "warning", "Several wires on one pin", (),
+         "Two wires in one contact need a contact that holds both, and a fault on that pin is "
+         "harder to find.",
+         "Move one wire to a spare pin, or join the wires in a splice; waive the warning with a "
+         "reason if the design needs it.", _pin_shared,
+         basis="One wire in each contact is good practice for crimp and solder contacts; the "
+         "design assessment has no requirement for it."),
     Rule("mate-mismatch", "error", "Mating halves", (Q + "0140054",),
          "Connectors that do not fit, or fit only by force, damage hardware.",
          "Choose the mating part: the opposite gender (WireViz subtype), the same pin count and "

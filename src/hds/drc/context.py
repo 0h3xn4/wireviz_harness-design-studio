@@ -326,6 +326,29 @@ def name_direction(signal: str | None) -> str:
     return ""
 
 
+def _tokens(signal: str) -> list[str]:
+    return re.findall(r"[a-z]+|\d+|[^a-z\d]+", signal.strip().casefold())
+
+
+_COUNTER = {frozenset(p) for p in COUNTERPARTS}
+
+
+def signal_relation(a: str | None, b: str | None) -> str:
+    """`equal` when two signal names are the same (case and outer spaces left out), `counterpart`
+    when they are the two ends of one line (UART_TX and UART_RX, SPW_DOUT+ and SPW_DIN+: the
+    names differ only by words of `COUNTERPARTS`), else "". An empty name matches nothing."""
+    x, y = (a or "").strip().casefold(), (b or "").strip().casefold()
+    if not x or not y:
+        return ""
+    if x == y:
+        return "equal"
+    tx, ty = _tokens(x), _tokens(y)
+    if len(tx) != len(ty):
+        return ""
+    other = [(p, q) for p, q in zip(tx, ty, strict=True) if p != q]
+    return "counterpart" if all(frozenset(d) in _COUNTER for d in other) else ""
+
+
 @dataclass(frozen=True)
 class Direction:
     value: str  # in, out, bidir or "" (not known)

@@ -156,6 +156,11 @@
   ],
   "rules": [
     {
+      "rule_id": "pin-shared",
+      "requirement": "",
+      "status": "pass"
+    },
+    {
       "rule_id": "mate-mismatch",
       "requirement": "ECSS-Q-ST-30-11_0140054",
       "status": "not_checked"
@@ -271,7 +276,22 @@
       "status": "not_checked"
     },
     {
+      "rule_id": "link-unpaired",
+      "requirement": "",
+      "status": "pass"
+    },
+    {
       "rule_id": "link-direction",
+      "requirement": "",
+      "status": "pass"
+    },
+    {
+      "rule_id": "link-signal-mismatch",
+      "requirement": "",
+      "status": "pass"
+    },
+    {
+      "rule_id": "link-power-return",
       "requirement": "",
       "status": "pass"
     }
