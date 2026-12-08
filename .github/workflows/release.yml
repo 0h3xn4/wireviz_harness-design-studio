@@ -5,8 +5,10 @@ name: release
 # - "Run workflow" (workflow_dispatch) on master with the version, for example 6.0.0rc1. The tag
 #   job then makes the annotated tag v<version> on the master head and pushes it.
 # In both cases the version must be the one in src/hds/__init__.py. Then the build job makes the
-# packages on Linux and Windows (tools/build_installer.py, output in dist/) and an SBOM per
-# platform, and one job writes SHA256SUMS over all files and publishes the GitHub release.
+# packages on Linux and Windows (tools/build_installer.py, output in dist/) with the pinned Python
+# packages (packaging/constraints.txt), an SBOM per platform with its vulnerability scan, and the
+# build part of the configuration file; one job writes the release bundle (with the configuration
+# file) and SHA256SUMS over all files and publishes the GitHub release.
 # No signing. A tag that this workflow pushes does not start the workflow a second time (a push
 # made with GITHUB_TOKEN starts no workflow).
 on:
@@ -122,20 +124,39 @@ jobs:
         run: |
           choco install graphviz -y --no-progress
           "C:\Program Files\Graphviz\bin" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
-      - run: python -m pip install -e ".[dev,gui,freeze]"
+      # The exact versions of packaging/constraints.txt: build_installer.py stops on another one
+      - run: python -m pip install -c packaging/constraints.txt -e ".[dev,gui,freeze]"
       - name: Build the packages
         run: python tools/build_installer.py
+      - name: The build part of the configuration file (versions of Python, Graphviz, packages)
+        env:
+          SHA: ${{ needs.tag.outputs.sha }}
+        run: |
+          python tools/release_bundle.py info --platform "${{ matrix.platform }}" \
+            --out "dist/build-info-${{ matrix.platform }}.json" --commit "$SHA"
       # The documentation as PDF (tools/build_pdfs.py). It prints with the Chromium of Playwright,
       # a build tool only; the product works offline and never starts a browser.
       - name: The documentation as PDF (Linux)
         if: runner.os == 'Linux'
         run: |
-          python -m pip install "playwright==1.63.0"
+          python -m pip install -c packaging/constraints.txt "playwright==1.63.0"
           python -m playwright install --with-deps chromium
           python tools/build_pdfs.py --out dist/docs-pdf
           ls -l dist/docs-pdf
       - name: SBOM
         run: python tools/gen_sbom.py -o "dist/sbom-${{ matrix.platform }}.cdx.json"
+      # The vulnerability scan of the SBOM. tools/check_vulnerabilities.py works offline on a
+      # local file: this CI step downloads that file first (the PyPI advisories of osv.dev; the
+      # product never downloads anything). A known vulnerability (exit 1) or a scan that cannot
+      # run (exit 2) stops the release.
+      - name: Vulnerability scan of the SBOM (the PyPI advisories of osv.dev)
+        run: |
+          set -euo pipefail
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/osv-pypi.zip" \
+            https://osv-vulnerabilities.storage.googleapis.com/PyPI/all.zip
+          python -m zipfile -e "$RUNNER_TEMP/osv-pypi.zip" "$RUNNER_TEMP/osv-pypi"
+          python tools/check_vulnerabilities.py --sbom "dist/sbom-${{ matrix.platform }}.cdx.json" \
+            --db "$RUNNER_TEMP/osv-pypi"
       - name: Drop the per-platform SHA256SUMS (the release job writes one over all files)
         shell: bash
         run: |
@@ -162,6 +183,8 @@ jobs:
           ref: ${{ needs.tag.outputs.sha }}
           sparse-checkout: |
             CHANGELOG.md
+            packaging/constraints.txt
+            tools/pins.py
             tools/release_bundle.py
           sparse-checkout-cone-mode: false
       - uses: actions/download-artifact@v7
@@ -197,10 +220,12 @@ jobs:
                 + "_amd64.deb` (or `sudo dpkg -i`). The wheel is for pip users "
                 "(Python 3.10 or later and Graphviz needed). The release bundle "
                 "(harness-design-studio-" + version + "-release-bundle.tar) holds the "
-                "documentation as PDF, the SBOMs and the installer script.")
+                "documentation as PDF, the SBOMs, the installer script and the software "
+                "configuration file (harness-design-studio-" + version + "-configuration.json: "
+                "the versions of each part and the SHA-256 of each file).")
           EOF
           cat notes.md
-      - name: The release bundle (documentation, SBOMs, installer script)
+      - name: The release bundle (documentation, SBOMs, installer script, configuration file)
         env:
           VERSION: ${{ needs.tag.outputs.version }}
         run: |
