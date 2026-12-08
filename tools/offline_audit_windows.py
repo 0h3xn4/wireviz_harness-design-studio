@@ -140,7 +140,7 @@ def audit_policy_script() -> str:
             'if ($LASTEXITCODE) { throw "auditpol /get: $before" }',
             *(
                 auditpol_set(g, "Success and Failure")
-                + "; if ($LASTEXITCODE) { throw 'auditpol /set' }"
+                + " | Out-Null; if ($LASTEXITCODE) { throw 'auditpol /set' }"
                 for g in SUBCATEGORIES.values()
             ),
             f"if (-not (Test-Path {_q(CMDLINE_KEY)})) {{ New-Item -Path {_q(CMDLINE_KEY)} -Force "
@@ -280,10 +280,16 @@ class WindowsEvidence(Evidence):
         code, out, err = self.run(script)
         if code != 0:
             return None, (err or out).strip()[-600:] or f"exit code {code}"
+        text = out.strip()
         try:
-            return json.loads(out.strip() or "null"), ""
+            return json.loads(text or "null"), ""
         except ValueError as exc:
-            return None, f"the output is not JSON ({exc}): {out.strip()[-300:]}"
+            # a program can print lines before the JSON: the JSON is the last line
+            last = text.splitlines()[-1] if text else ""
+            try:
+                return json.loads(last), ""
+            except ValueError:
+                return None, f"the output is not JSON ({exc}): {text[-300:]}"
 
     def start(self, programs: list[str]) -> None:
         self.programs = programs

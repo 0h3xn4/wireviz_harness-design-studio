@@ -532,9 +532,12 @@ def test_the_windows_evidence_around_the_steps() -> None:
             rules = [f"{d} Block {p}" for p in (PY, DOT) for d in ("Outbound", "Inbound")]
             return 0, json.dumps({"off": ["Public"], "rules": rules}), ""
         if "auditpol /get" in script:
-            return 0, json.dumps({"before": "Machine Name,Subcategory GUID,Inclusion Setting\n"
-                                            "X,{0CCE922B-69AE-11D9-BED3-505054503030},Success",
-                                  "cmdline": None}), ""  # fmt: skip
+            # auditpol prints lines before the JSON; its CSV has blank lines between the rows
+            said = "The command was successfully executed.\r\n" * 3
+            return 0, said + json.dumps({"before": "\nMachine Name,Subcategory GUID,Inclusion "
+                                                   "Setting\n\nX,{0CCE922B-69AE-11D9-BED3-"
+                                                   "505054503030},Success\n",
+                                         "cmdline": None}), ""  # fmt: skip
         if "Get-WinEvent" in script:
             return 0, json.dumps(events), ""
         return 0, "", ""
