@@ -6,17 +6,16 @@ No network, no signing.
 
 1. wheel and sdist: `python -m build --no-isolation` when the `build` module is installed, else
    `pip wheel --no-deps --no-build-isolation` and the sdist hook of setuptools. The build backend
-   (setuptools) must be installed: this tool downloads nothing.
-2. Linux: a .deb (with dpkg-deb; without it the .deb is skipped with a message) that installs the
-   packages into /usr/lib/python3/dist-packages and depends on the Ubuntu packages of the runtime
-   dependencies and Graphviz; and a .tar.gz (the packages, launchers in bin/, the licence).
-3. Windows: an Inno Setup script (.iss), compiled to a setup .exe only on Windows when ISCC is
-   found; and a .zip (the packages, .cmd and .pyw launchers, the licence).
-4. SHA256SUMS over the files made by this run.
-
-The .tar.gz, the .zip and the .deb need Python 3.10 or later on the computer (Ubuntu 24.04 has
-3.12). The Workbench (harness-design-studio-gui) needs PySide6-Essentials 6.11.2
-(`pip install "harness-design-studio[gui]"`).
+   (setuptools) must be installed: this tool downloads nothing. They are for pip users.
+2. The frozen program (tools/freeze.py, PyInstaller): one folder with Python, the packages, Qt and
+   Graphviz `dot`. Every installer below holds it, so it works without anything else on the
+   computer (no Python, no PySide6, no Graphviz).
+3. Linux: a .deb (with dpkg-deb; without it the .deb is skipped with a message) that installs the
+   folder into /opt/harness-design-studio, with the commands in /usr/bin, a menu entry and the
+   logo; and a .tar.gz (the folder, bin/ with the commands, install.sh and uninstall.sh).
+4. Windows: an Inno Setup script (.iss), compiled to a setup .exe only on Windows when ISCC is
+   found; and a .zip (the folder, bin\\ with the commands as .cmd files).
+5. SHA256SUMS over the files made by this run.
 
 Usage:
   python tools/build_installer.py [--dist DIR] [--only wheel,deb,tar,iss,zip]
@@ -46,6 +45,9 @@ from pathlib import Path
 
 from packaging.requirements import Requirement
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import freeze  # noqa: E402  (tools/freeze.py)
+
 ROOT = Path(__file__).resolve().parents[1]
 DIST_NAME = "harness-design-studio"  # the distribution and the stem of every release file
 WHEEL_STEM = "harness_design_studio"  # the same name in the form of wheel and sdist file names
@@ -65,16 +67,6 @@ def release_file(version: str, kind: str) -> str:
     return f"{DIST_NAME}-{version}-{kind}"
 
 
-# Requires-Dist name -> the Ubuntu 24.04 package that provides it
-DEB_PACKAGES = {
-    "click": "python3-click",
-    "pyyaml": "python3-yaml",
-    "pillow": "python3-pil",
-    "graphviz": "python3-graphviz",
-    "openpyxl": "python3-openpyxl",
-    "defusedxml": "python3-defusedxml",
-}
-DEB_EXTRA_DEPENDS = ["python3 (>= 3.10)", "graphviz"]  # the interpreter and Graphviz `dot`
 # The default time stamp of the files in the archives (2026-01-01), for reproducible archives
 DEFAULT_EPOCH = 1767225600
 
@@ -113,6 +105,8 @@ def toolchain() -> dict[str, str | None]:
         "build (module)": has("build"),
         "setuptools (module)": has("setuptools"),
         "pip (module)": has("pip"),
+        "PyInstaller (module)": has("PyInstaller"),
+        "Graphviz dot": shutil.which("dot"),
         "dpkg-deb": shutil.which("dpkg-deb"),
         "ISCC (Inno Setup)": find_iscc(),
     }
@@ -177,100 +171,133 @@ def unpack_wheel(wheel: Path, dest: Path) -> Path:
     return dest
 
 
-def _call(target: str) -> str:
-    module, func = target.split(":")
-    return f"from {module} import {func.strip()}"
+COMMANDS = (freeze.APP, freeze.GUI, "hds", "hds-gui", "wireviz")  # the names in bin/ and /usr/bin
+INSTALL_DIR_LINUX = f"/opt/{DEB_PACKAGE}"
 
 
-def posix_launcher(name: str, target: str, lib: str) -> str:
-    module_import = _call(target)
-    func = target.split(":")[1].strip()
-    return (
-        "#!/bin/sh\n"
-        f"# {name}: starts {target} with the packages of this folder\n"
-        'HERE="$(dirname "$(readlink -f "$0")")"\n'
-        f'PYTHONPATH="{lib}${{PYTHONPATH:+:$PYTHONPATH}}" exec python3 -c '
-        f'\'import sys; sys.argv[0] = "{name}"; {module_import}; sys.exit({func}())\' "$@"\n'
-    )
-
-
-def windows_cmd(name: str, target: str) -> str:
-    module_import = _call(target)
-    func = target.split(":")[1].strip()
+def windows_cmd(name: str) -> str:
+    """bin\\<name>.cmd of the Windows packages: it starts the program in the folder above."""
+    if name in (freeze.GUI, "hds-gui"):
+        return (
+            "@echo off\r\n"
+            f"rem {name}: starts the Workbench\r\n"
+            f'start "" "%~dp0..\\{freeze.GUI}.exe" %*\r\n'
+        )
+    command = 'set "HDS_FROZEN_COMMAND=wireviz"\r\n' if name == "wireviz" else ""
     return (
         "@echo off\r\n"
-        f"rem {name}: starts {target} with the packages of this folder\r\n"
-        'set "PYTHONPATH=%~dp0..\\lib;%PYTHONPATH%"\r\n'
-        f"python -c \"import sys; sys.argv[0] = '{name}'; {module_import}; "
-        f'sys.exit({func}())" %*\r\n'
+        f"rem {name}: starts the command line of Harness Design Studio\r\n"
+        "setlocal\r\n"
+        f"{command}"
+        f'"%~dp0..\\{freeze.APP}.exe" %*\r\n'
+        "exit /b %ERRORLEVEL%\r\n"
     )
 
 
-def windows_pyw(name: str, target: str) -> str:
-    func = target.split(":")[1].strip()
-    return (
-        f"# {name}: starts {target} without a console window (pythonw)\n"
-        "import os\nimport sys\n\n"
-        "HERE = os.path.dirname(os.path.abspath(__file__))\n"
-        'sys.path.insert(0, os.path.join(HERE, "..", "lib"))\n'
-        f"{_call(target)}  # noqa: E402\n\n"
-        f"sys.exit({func}())\n"
-    )
-
-
-def install_text(version: str, reqs: list[Requirement], windows: bool) -> str:
-    base = [
-        f"{r.name}{r.specifier}"
-        for r in reqs
-        if r.marker is None or r.marker.evaluate({"extra": ""})
-    ]
-    gui = [f"{r.name}{r.specifier}" for r in reqs
-           if r.marker is not None and r.marker.evaluate({"extra": "gui"})
-           and not r.marker.evaluate({"extra": ""})]  # fmt: skip
-    graphviz = "winget install Graphviz.Graphviz" if windows else "sudo apt install graphviz"
-    run = (
-        "bin\\harness-design-studio.cmd, bin\\wireviz.cmd, bin\\harness-design-studio-gui.pyw"
-        if windows
-        else "bin/harness-design-studio, bin/wireviz, bin/harness-design-studio-gui"
-    )
+def install_text(version: str, windows: bool) -> str:
+    if windows:
+        how = (
+            "The setup puts bin\\ on the PATH of your user. From the .zip: unpack it, then\n"
+            "start harness-design-studio-gui.exe, or add its bin\\ folder to the PATH.\n"
+            "Commands (bin\\): harness-design-studio, harness-design-studio-gui, hds, hds-gui,\n"
+            "wireviz.\n"
+        )
+    else:
+        how = (
+            "Start it in this folder: ./harness-design-studio-gui (Workbench) or\n"
+            "./bin/harness-design-studio (command line). To install it for your user (the\n"
+            "commands in ~/.local/bin, a menu entry and the logo): ./install.sh. To remove it\n"
+            "again: ./uninstall.sh. Or install the .deb: sudo apt install ./<file>.deb.\n"
+        )
     return (
         f"{APP_NAME} {version}\n\n"
-        "This folder holds the Python packages `wireviz` and `hds` (lib/) and their launchers "
-        f"(bin/: {run}).\n"
-        "It needs on this computer:\n"
-        "  - Python 3.10 or later (64-bit) on the PATH;\n"
-        f"  - Graphviz (`dot` on the PATH): {graphviz};\n"
-        "  - these Python packages: " + ", ".join(base) + ";\n"
-        "  - for the Workbench (harness-design-studio-gui) also: "
-        + (", ".join(gui) or "nothing")
-        + ".\n"
-        "Install the Python packages with pip, or install the wheel instead: "
-        f'pip install "{DIST_NAME}[gui]" from the wheel file of the same release.\n\n'
-        "Licence: GNU General Public License version 3 only (LICENSE).\n"
+        "This folder holds the complete program: Python, the Python packages (wireviz, hds),\n"
+        "Qt and Graphviz. It needs nothing else on the computer: no Python, no Graphviz.\n\n"
+        + how
+        + "\nLicence: GNU General Public License version 3 only (LICENSE). The licences of the\n"
+        "bundled parts are in LICENSES/.\n"
     )
 
 
-def stage_bundle(wheel_root: Path, stage: Path, version: str, *, windows: bool) -> Path:
-    """The portable folder: lib/ (the unpacked wheel), bin/ (launchers), LICENSE, INSTALL.txt."""
-    shutil.copytree(wheel_root, stage / "lib")
+INSTALL_SH = f"""#!/bin/sh
+# SPDX-FileCopyrightText: 2026 0h3xn4
+# SPDX-License-Identifier: GPL-3.0-only
+# Install {APP_NAME} for the current user (no administrator rights): the program goes to
+# ~/.local/opt/{DEB_PACKAGE}, the commands to ~/.local/bin, the menu entry and the logo to
+# ~/.local/share. ./uninstall.sh removes them again.
+set -eu
+here=$(cd "$(dirname "$0")" && pwd -P)
+dest="$HOME/.local/opt/{DEB_PACKAGE}"
+bindir="$HOME/.local/bin"
+share="${{XDG_DATA_HOME:-$HOME/.local/share}}"
+if [ ! -x "$here/{freeze.APP}" ] || [ ! -d "$here/_internal" ]; then
+  echo "Run install.sh from the unpacked {DEB_PACKAGE}-<version>-linux-x86_64.tar.gz." >&2
+  exit 1
+fi
+case "$here/" in "$dest/"*) echo "This folder is the install folder already." >&2; exit 2 ;; esac
+mkdir -p "$dest" "$bindir" "$share/applications" "$share/icons/hicolor/scalable/apps"
+rm -rf "$dest.new"
+cp -a "$here" "$dest.new"
+rm -rf "$dest"
+mv "$dest.new" "$dest"
+for name in {" ".join(COMMANDS)}; do
+  link="$bindir/$name"
+  if [ -e "$link" ] && [ ! -L "$link" ]; then
+    echo "skip $link: a file that is not a link of this program" >&2; continue
+  fi
+  ln -sfn "$dest/{freeze.APP}" "$link"
+done
+sed "s|^Exec=.*|Exec=$dest/{freeze.GUI} %f|" "$dest/share/{DEB_PACKAGE}.desktop" \
+  > "$share/applications/{DEB_PACKAGE}.desktop"
+cp "$dest/share/{DEB_PACKAGE}.svg" "$share/icons/hicolor/scalable/apps/{DEB_PACKAGE}.svg"
+echo "Installed in $dest. The commands are in $bindir (add it to the PATH if needed)."
+"""
+
+UNINSTALL_SH = f"""#!/bin/sh
+# SPDX-FileCopyrightText: 2026 0h3xn4
+# SPDX-License-Identifier: GPL-3.0-only
+# Remove what install.sh installed for the current user.
+set -eu
+dest="$HOME/.local/opt/{DEB_PACKAGE}"
+bindir="$HOME/.local/bin"
+share="${{XDG_DATA_HOME:-$HOME/.local/share}}"
+for name in {" ".join(COMMANDS)}; do
+  link="$bindir/$name"
+  if [ -L "$link" ] && [ "$(readlink "$link")" = "$dest/{freeze.APP}" ]; then rm -f "$link"; fi
+done
+rm -f "$share/applications/{DEB_PACKAGE}.desktop" \
+  "$share/icons/hicolor/scalable/apps/{DEB_PACKAGE}.svg"
+rm -rf "$dest"
+echo "Removed {APP_NAME} from $dest."
+"""
+
+
+def _icon_svg(app: Path) -> Path:
+    return app / "_internal" / APP_ICON_SVG
+
+
+def stage_bundle(app: Path, stage: Path, version: str, *, windows: bool) -> Path:
+    """The portable folder: the frozen program, bin/ with the commands, INSTALL.txt; on Linux
+    also install.sh, uninstall.sh and share/ (the menu entry and the logo for install.sh)."""
+    shutil.copytree(app, stage, symlinks=True)
     bin_dir = stage / "bin"
-    bin_dir.mkdir(parents=True)
-    eps = entry_points(wheel_root)
-    scripts = {**eps["console_scripts"], **eps["gui_scripts"]}
-    for name, target in scripts.items():
+    bin_dir.mkdir()
+    for name in COMMANDS:
         if windows:
-            if name in eps["gui_scripts"]:
-                (bin_dir / f"{name}.pyw").write_text(windows_pyw(name, target), encoding="utf-8")
-            else:
-                (bin_dir / f"{name}.cmd").write_bytes(windows_cmd(name, target).encode("utf-8"))
+            (bin_dir / f"{name}.cmd").write_bytes(windows_cmd(name).encode("utf-8"))
         else:
-            path = bin_dir / name
-            path.write_text(posix_launcher(name, target, "$HERE/../lib"), encoding="utf-8")
-            path.chmod(0o755)
-    for doc in ("LICENSE", "README.md"):
-        if (ROOT / doc).is_file():
-            shutil.copyfile(ROOT / doc, stage / doc)
-    text = install_text(version, requires(wheel_root), windows)
+            (bin_dir / name).symlink_to(f"../{freeze.APP}")
+    if not windows:
+        (stage / freeze.GUI).symlink_to(freeze.APP)
+        share = stage / "share"
+        share.mkdir()
+        (share / f"{DEB_PACKAGE}.desktop").write_text(DESKTOP_ENTRY, encoding="utf-8",
+                                                      newline="\n")  # fmt: skip
+        shutil.copyfile(_icon_svg(app), share / f"{DEB_PACKAGE}.svg")
+        for name, text in (("install.sh", INSTALL_SH), ("uninstall.sh", UNINSTALL_SH)):
+            (stage / name).write_text(text, encoding="utf-8", newline="\n")
+            (stage / name).chmod(0o755)
+    text = install_text(version, windows)
     (stage / "INSTALL.txt").write_bytes(
         (text.replace("\n", "\r\n") if windows else text).encode("utf-8")
     )
@@ -279,12 +306,17 @@ def stage_bundle(wheel_root: Path, stage: Path, version: str, *, windows: bool) 
 
 # ---- reproducible archives -----------------------------------------------------------------------
 def _files(folder: Path) -> list[Path]:
-    return sorted((p for p in folder.rglob("*") if p.is_file() or p.is_dir()),
+    """Every file, folder and link below folder (links are not followed)."""
+    found = []
+    for base, dirs, files in os.walk(folder):
+        for name in dirs + files:
+            found.append(Path(base) / name)
+    return sorted(found,
                   key=lambda p: p.relative_to(folder).as_posix())  # fmt: skip
 
 
 def _executable(path: Path) -> bool:
-    return bool(path.stat().st_mode & stat.S_IXUSR) or path.parent.name == "bin"
+    return bool(path.stat().st_mode & stat.S_IXUSR)
 
 
 def make_tar(folder: Path, out: Path, top: str) -> Path:
@@ -295,7 +327,11 @@ def make_tar(folder: Path, out: Path, top: str) -> Path:
             rel = p.relative_to(folder).as_posix()
             info = tarfile.TarInfo(top if rel == "." else f"{top}/{rel}")
             info.mtime, info.uid, info.gid, info.uname, info.gname = mtime, 0, 0, "root", "root"
-            if p.is_dir():
+            if p.is_symlink():
+                info.type, info.mode = tarfile.SYMTYPE, 0o777
+                info.linkname = os.readlink(p)
+                tf.addfile(info)
+            elif p.is_dir():
                 info.type, info.mode = tarfile.DIRTYPE, 0o755
                 tf.addfile(info)
             else:
@@ -313,7 +349,7 @@ def make_zip(folder: Path, out: Path, top: str) -> Path:
     stamp = time.gmtime(max(_epoch(), 315532800))[:6]  # zip cannot hold dates before 1980
     with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as zf:
         for p in _files(folder):
-            if p.is_dir():
+            if p.is_dir() or p.is_symlink():
                 continue
             info = zipfile.ZipInfo(f"{top}/{p.relative_to(folder).as_posix()}", stamp)
             info.compress_type = zipfile.ZIP_DEFLATED
@@ -353,21 +389,6 @@ def check_sums(path: Path) -> list[str]:
 
 
 # ---- 2. Debian package ---------------------------------------------------------------------------
-def deb_depends(reqs: list[Requirement]) -> list[str]:
-    out = list(DEB_EXTRA_DEPENDS)
-    for r in reqs:
-        if r.marker is not None and not r.marker.evaluate({"extra": ""}):
-            continue  # an extra (gui, dev): not a dependency of the .deb
-        key = re.sub(r"[-_.]+", "-", r.name).lower()
-        if key not in DEB_PACKAGES:
-            raise SystemExit(f"no Ubuntu package is known for the dependency {r.name}: "
-                             "add it to DEB_PACKAGES in tools/build_installer.py")  # fmt: skip
-        dep = DEB_PACKAGES[key]
-        lower = [s.version for s in r.specifier if s.operator in (">=", "==", "~=")]
-        out.append(f"{dep} (>= {lower[0]})" if lower else dep)
-    return out
-
-
 def deb_version(version: str) -> str:
     """The Debian form of a Python version: a pre-release sorts before the release (6.0.0~rc1).
     Only the control file uses it; the file name keeps the Python form, as a release page can
@@ -393,8 +414,8 @@ def deb_control(version: str, depends: list[str], installed_kib: int) -> str:
         " wiring harnesses offline on the WireViz core: diagrams, BOM, design rule checks and\n"
         " the harness plan (.ods). The wireviz command is included.\n"
         " .\n"
-        " The Workbench (harness-design-studio-gui) needs PySide6-Essentials 6.11.2:\n"
-        ' pip install "harness-design-studio[gui]".\n'
+        " The package is complete: it holds Python, the Python packages, Qt and Graphviz in\n"
+        f" {INSTALL_DIR_LINUX}, and needs no Python and no Graphviz of the computer.\n"
     )
 
 
@@ -430,40 +451,12 @@ def check_control(text: str) -> list[str]:
         problems.append(f"bad version {fields['Version']!r}")
     if fields.get("Architecture") not in (None, "all", "amd64"):
         problems.append("Architecture must be all or amd64")
-    if "python3" not in fields.get("Depends", ""):
-        problems.append("Depends must name python3")
+    for dep in re.split(r",\s*", fields.get("Depends", "")):
+        if re.match(r"(python3|graphviz|pyside)", dep.strip(), re.I):
+            problems.append(f"Depends must not name {dep.strip()}: the package holds it")
+    if "libc6" not in fields.get("Depends", ""):
+        problems.append("Depends must name libc6 (the C library of the program)")
     return problems
-
-
-# The maintainer scripts. Python writes byte code (__pycache__) next to the files of the package;
-# dpkg does not know these files, so without prerm `apt remove` leaves the folders behind. The
-# files of each build have the same fixed time stamp, so Python can take old byte code for a new
-# file of the same size: postinst removes the old byte code before it compiles again.
-DEB_SITE_DIRS = ("hds", "wireviz")
-_DEB_RM_PYCACHE = (
-    "for d in " + " ".join(f"/usr/lib/python3/dist-packages/{d}" for d in DEB_SITE_DIRS) + "; do\n"
-    '    if [ -d "$d" ]; then\n'
-    '        find "$d" -depth -type d -name __pycache__ -exec rm -rf {} +\n'
-    "    fi\n"
-    "done\n"
-)
-DEB_POSTINST = (
-    "#!/bin/sh\n"
-    "# remove old byte code, then byte-compile the package, as other Debian Python packages do\n"
-    "set -e\n"
-    'if [ "$1" = configure ]; then\n'
-    + _DEB_RM_PYCACHE
-    + "    if command -v py3compile >/dev/null 2>&1; then\n"
-    f"        py3compile -p {DEB_PACKAGE} || true\n"
-    "    fi\n"
-    "fi\n"
-    "exit 0\n"
-)
-DEB_PRERM = (
-    "#!/bin/sh\n"
-    "# remove the byte code (__pycache__) that Python wrote, so that dpkg can remove the folders\n"
-    "set -e\n" + _DEB_RM_PYCACHE + "exit 0\n"
-)
 
 
 # The application menu entry of the .deb (from the 5.3.0 desktop file) and the logo of the
@@ -484,19 +477,16 @@ StartupWMClass={DIST_NAME}-gui
 """
 
 
-def stage_deb(wheel_root: Path, root: Path, version: str) -> Path:
-    site = root / "usr" / "lib" / "python3" / "dist-packages"
-    shutil.copytree(wheel_root, site)
-    for cache in site.rglob("__pycache__"):
-        shutil.rmtree(cache)
+def stage_deb(app: Path, root: Path, version: str) -> Path:
+    """The tree of the .deb: the frozen program in /opt/harness-design-studio, the commands in
+    /usr/bin (links), the menu entry, the logo and the copyright file. No maintainer scripts:
+    the program writes nothing into its folder."""
+    opt = root / INSTALL_DIR_LINUX.lstrip("/")
+    shutil.copytree(app, opt, symlinks=True)
     bin_dir = root / "usr" / "bin"
     bin_dir.mkdir(parents=True)
-    eps = entry_points(wheel_root)
-    for name, target in {**eps["console_scripts"], **eps["gui_scripts"]}.items():
-        func = target.split(":")[1].strip()
-        script = f"#!/usr/bin/python3\nimport sys\n\n{_call(target)}\n\nsys.exit({func}())\n"
-        (bin_dir / name).write_text(script, encoding="utf-8")
-        (bin_dir / name).chmod(0o755)
+    for name in COMMANDS:
+        (bin_dir / name).symlink_to(f"{INSTALL_DIR_LINUX}/{freeze.APP}")
     share = root / "usr" / "share"
     (share / "applications").mkdir(parents=True)
     (share / "applications" / f"{DEB_PACKAGE}.desktop").write_text(
@@ -504,30 +494,33 @@ def stage_deb(wheel_root: Path, root: Path, version: str) -> Path:
     )
     icon_dir = share / "icons" / "hicolor" / "scalable" / "apps"
     icon_dir.mkdir(parents=True)
-    shutil.copyfile(wheel_root / APP_ICON_SVG, icon_dir / f"{DEB_PACKAGE}.svg")
-    doc = root / "usr" / "share" / "doc" / DEB_PACKAGE
+    shutil.copyfile(_icon_svg(app), icon_dir / f"{DEB_PACKAGE}.svg")
+    doc = share / "doc" / DEB_PACKAGE
     doc.mkdir(parents=True)
     (doc / "copyright").write_text(
         "Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/\n"
         f"Upstream-Name: {DIST_NAME}\nSource: {HOMEPAGE}\n\n"
         "Files: *\nCopyright: the WireViz and Harness Design Studio contributors\n"
         "License: GPL-3.0-only\n"
-        " On Debian and Ubuntu the full text is in /usr/share/common-licenses/GPL-3.\n",
+        " On Debian and Ubuntu the full text is in /usr/share/common-licenses/GPL-3.\n\n"
+        f"Files: {INSTALL_DIR_LINUX.lstrip('/')}/_internal/* "
+        f"{INSTALL_DIR_LINUX.lstrip('/')}/graphviz/*\n"
+        "Copyright: the authors of Python, the Python packages, Qt and Graphviz\n"
+        "License: various\n"
+        f" The licence of each bundled part is in {INSTALL_DIR_LINUX}/LICENSES/.\n",
         encoding="utf-8",
     )
-    size = sum(p.stat().st_size for p in root.rglob("*") if p.is_file())
-    control = deb_control(version, deb_depends(requires(wheel_root)), (size + 1023) // 1024)
-    (root / "DEBIAN").mkdir()
-    (root / "DEBIAN" / "control").write_text(control, encoding="utf-8", newline="\n")
     for p in root.rglob("*"):
+        if p.is_symlink():
+            continue
         if p.is_dir():
             p.chmod(0o755)
-        elif p.parent != bin_dir:
-            p.chmod(0o644)
-    for name, text in (("postinst", DEB_POSTINST), ("prerm", DEB_PRERM)):
-        script = root / "DEBIAN" / name
-        script.write_text(text, encoding="utf-8", newline="\n")
-        script.chmod(0o755)
+        else:
+            p.chmod(0o755 if p.stat().st_mode & 0o111 else 0o644)
+    size = sum(p.stat().st_size for p in root.rglob("*") if p.is_file() and not p.is_symlink())
+    control = deb_control(version, list(freeze.DEB_DEPENDS), (size + 1023) // 1024)
+    (root / "DEBIAN").mkdir()
+    (root / "DEBIAN" / "control").write_text(control, encoding="utf-8", newline="\n")
     return root
 
 
@@ -658,12 +651,11 @@ ISS_OLD_53 = ("_internal", "cli", "harness-design-studio-gui.exe", "LICENSES",
 
 
 def inno_script(stage: Path, version: str, out_dir: Path, base_name: str) -> str:
-    gui = sorted(p.name for p in (stage / "bin").glob(f"{DIST_NAME}-gui.pyw"))  # not the alias
-    ico = "{app}\\lib\\" + APP_ICON_ICO.replace("/", "\\")
-    icons = "".join(
-        f'Name: "{{group}}\\{APP_NAME}"; Filename: "{{app}}\\bin\\{name}"; '
-        f'WorkingDir: "{{userdocs}}"; IconFilename: "{ico}"\n'
-        for name in gui
+    # one Start menu entry (not one for the alias): the Workbench program, with its own icon
+    gui = f"{{app}}\\{freeze.GUI}.exe"
+    icons = (
+        f'Name: "{{group}}\\{APP_NAME}"; Filename: "{gui}"; '
+        f'WorkingDir: "{{userdocs}}"; IconFilename: "{gui}"\n'
     )
     return (
         "; Inno Setup 6 script, generated by tools/build_installer.py. Do not edit.\n"
@@ -687,8 +679,8 @@ def inno_script(stage: Path, version: str, out_dir: Path, base_name: str) -> str
         "PrivilegesRequired=lowest\n"
         "PrivilegesRequiredOverridesAllowed=dialog\n"
         "UninstallDisplayName=" + APP_NAME + "\n"
-        f"UninstallDisplayIcon={ico}\n"
-        f"SetupIconFile={stage / 'lib' / APP_ICON_ICO}\n"
+        f"UninstallDisplayIcon={gui}\n"
+        f"SetupIconFile={ROOT / 'src' / APP_ICON_ICO}\n"
         "ChangesEnvironment=yes\n"
         "\n[Files]\n"
         f'Source: "{stage}\\*"; DestDir: "{{app}}"; '
@@ -697,12 +689,15 @@ def inno_script(stage: Path, version: str, out_dir: Path, base_name: str) -> str
         f"{icons}"
         f'Name: "{{group}}\\Uninstall {APP_NAME}"; Filename: "{{uninstallexe}}"\n'
         "\n[InstallDelete]\n"
-        "; an update removes the old lib\\ first: old byte code must not stay next to new files\n"
+        "; an update removes the old program first: no old file stays next to the new ones\n"
+        "; (lib\\ is the folder of 6.0 and 6.1, which needed Python on the computer)\n"
         'Type: filesandordirs; Name: "{app}\\lib"\n'
+        'Type: filesandordirs; Name: "{app}\\bin"\n'
+        'Type: filesandordirs; Name: "{app}\\graphviz"\n'
         "; an update of 5.3.0 removes the files of that program\n"
         + "".join(f'Type: filesandordirs; Name: "{{app}}\\{name}"\n' for name in ISS_OLD_53)
         + "\n[UninstallDelete]\n"
-        "; Python writes __pycache__ folders into lib\\; the uninstaller does not know them\n"
+        "; the lib\\ folder of a 6.0 or 6.1 install, with the __pycache__ that Python wrote\n"
         'Type: filesandordirs; Name: "{app}\\lib"\n'
         "\n[Code]\n" + ISS_CODE
     )
@@ -786,25 +781,23 @@ def build(dist: Path, only: set[str]) -> list[Path]:
     version = project_version()
     windows = sys.platform == "win32"
     made: list[Path] = []
-    if only & {"wheel", "deb", "tar", "iss", "zip"}:
+    if "wheel" in only:
         made += build_python(dist)
-    wheels = [p for p in made if p.suffix == ".whl"]
-    if not wheels:
-        raise SystemExit("no wheel was made")
     with tempfile.TemporaryDirectory(prefix="hds-build-") as tmp:
         work = Path(tmp)
-        wheel_root = unpack_wheel(wheels[0], work / "wheel")
+        if only & {"deb", "tar", "iss", "zip"}:
+            app = freeze.freeze(work / "freeze", windows)
         if not windows:
             if "tar" in only:
-                stage = stage_bundle(wheel_root, work / "linux", version, windows=False)
+                stage = stage_bundle(app, work / "linux", version, windows=False)
                 tar = dist / (release_file(version, "linux-x86_64") + ".tar.gz")
                 made.append(make_tar(stage, tar, f"{DIST_NAME}-{version}"))
             if "deb" in only:
-                root = stage_deb(wheel_root, work / "deb", version)
+                root = stage_deb(app, work / "deb", version)
                 deb = build_deb(root, dist / f"{DEB_PACKAGE}_{version}_{DEB_ARCH}.deb")
                 made += [deb] if deb else []
-        else:
-            stage = stage_bundle(wheel_root, work / "windows", version, windows=True)
+        elif only & {"zip", "iss"}:
+            stage = stage_bundle(app, work / "windows", version, windows=True)
             if "zip" in only:
                 zip_file = dist / (release_file(version, "windows-x86_64") + ".zip")
                 made.append(make_zip(stage, zip_file, f"{DIST_NAME}-{version}"))
@@ -847,6 +840,27 @@ def fake_wheel(folder: Path, version: str) -> Path:
     return wheel
 
 
+def fake_frozen(folder: Path, windows: bool) -> Path:
+    """A small stand-in for the frozen folder of tools/freeze.py (no PyInstaller run)."""
+    suffix = ".exe" if windows else ""
+    folder.mkdir(parents=True)
+    for name in (freeze.APP, *((freeze.GUI,) if windows else ())):
+        exe = folder / f"{name}{suffix}"
+        exe.write_bytes(b"#!/bin/sh\necho fake\n")
+        exe.chmod(0o755)
+    res = folder / "_internal" / "hds" / "gui" / "resources"
+    res.mkdir(parents=True)
+    for icon in (APP_ICON_SVG, APP_ICON_ICO):
+        shutil.copyfile(ROOT / "src" / icon, folder / "_internal" / icon)
+    (folder / "graphviz" / "bin").mkdir(parents=True)
+    (folder / "graphviz" / "bin" / f"dot{suffix}").write_bytes(b"fake")
+    (folder / "LICENSES").mkdir()
+    (folder / "LICENSES" / "README.txt").write_text("licences", encoding="utf-8")
+    for doc in ("LICENSE", "README.md"):
+        shutil.copyfile(ROOT / doc, folder / doc)
+    return folder
+
+
 def selftest() -> int:
     version = project_version()
     failures: list[str] = []
@@ -855,71 +869,82 @@ def selftest() -> int:
         print(f"  {tool:<20} {where or 'not found'}")
     if not importlib.util.find_spec("setuptools"):
         print("  note: a real build needs setuptools (and build or pip) installed")
+    if not importlib.util.find_spec("PyInstaller"):
+        print("  note: a real build needs PyInstaller (pip install -e .[freeze]) and Graphviz")
     with tempfile.TemporaryDirectory(prefix="hds-selftest-") as tmp:
         work = Path(tmp)
         wheel_root = unpack_wheel(fake_wheel(work, version), work / "wheel")
         eps = entry_points(wheel_root)
-        for name in ("harness-design-studio", "hds", "wireviz"):
-            if name not in eps["console_scripts"]:
-                failures.append(f"entry point {name} is missing")
-        for name in ("harness-design-studio-gui", "hds-gui"):
-            if name not in eps["gui_scripts"]:
-                failures.append(f"gui entry point {name} is missing")
-        # the Windows installer script
-        win = stage_bundle(wheel_root, work / "windows", version, windows=True)
+        scripts = {**eps["console_scripts"], **eps["gui_scripts"]}
+        if set(scripts) != set(COMMANDS):
+            failures.append(f"the entry points {sorted(scripts)} are not the commands {COMMANDS}")
+        # the Windows packages
+        win = stage_bundle(fake_frozen(work / "frozen-win", True), work / "windows", version,
+                           windows=True)  # fmt: skip
+        for name in COMMANDS:
+            if not (win / "bin" / f"{name}.cmd").is_file():
+                failures.append(f"windows: bin/{name}.cmd is missing")
         iss = inno_script(win, version, work / "out", release_file(version, "windows-x86_64-setup"))
         (work / "selftest.iss").write_text(iss, encoding="utf-8")
         failures += [f".iss: {p}" for p in check_iss(iss)]
-        bad = check_iss(iss.replace("MinVersion=10.0", "MinVersion=6.1"))
-        if not bad:
+        if not check_iss(iss.replace("MinVersion=10.0", "MinVersion=6.1")):
             failures.append(".iss check accepts a wrong MinVersion")
-        if "[UninstallDelete]" not in iss or "[InstallDelete]" not in iss:
-            failures.append(
-                ".iss: the installer and the uninstaller must remove lib/ with its __pycache__"
-            )
-        # the Debian control file and maintainer scripts
-        root = stage_deb(wheel_root, work / "deb", version)
-        for name in ("postinst", "prerm"):
-            script = root / "DEBIAN" / name
-            # Windows keeps no executable bit; the Linux build checks it
-            if not script.is_file() or (os.name != "nt" and not script.stat().st_mode & 0o100):
-                failures.append(f"DEBIAN/{name} is missing or not executable")
-        if "__pycache__" not in (root / "DEBIAN" / "prerm").read_text(encoding="utf-8"):
-            failures.append("DEBIAN/prerm does not remove __pycache__")
-        for rel in (f"usr/share/applications/{DEB_PACKAGE}.desktop",
-                    f"usr/share/icons/hicolor/scalable/apps/{DEB_PACKAGE}.svg"):  # fmt: skip
-            if not (root / rel).is_file():
-                failures.append(f".deb: {rel} is missing")
-        control = (root / "DEBIAN" / "control").read_text(encoding="utf-8")
-        failures += [f"control: {p}" for p in check_control(control)]
-        if not check_control(control.replace("Package: ", "Package: Bad_Name ")):
-            failures.append("control check accepts a bad package name")
-        if shutil.which("dpkg-deb"):
-            deb = build_deb(root, work / "selftest.deb")
-            info = subprocess.run(["dpkg-deb", "--field", str(deb), "Package", "Version"],
-                                  capture_output=True, text=True, check=False)  # fmt: skip
-            want = (f"Package: {DEB_PACKAGE}", f"Version: {deb_version(version)}")
-            if not all(w in info.stdout for w in want):
-                failures.append(f"dpkg-deb --field: {info.stdout} {info.stderr}")
-        # the portable archives, reproducible, and SHA256SUMS
-        linux = stage_bundle(wheel_root, work / "linux", version, windows=False)
         out = work / "out"
         out.mkdir()
-        a = make_tar(linux, out / "a.tar.gz", "x")
-        b = make_tar(linux, work / "b.tar.gz", "x")
-        if a.read_bytes() != b.read_bytes():
-            failures.append(".tar.gz is not reproducible")
+        made = []
+        # the Linux packages hold links: they are built (and checked) on Linux only
+        if os.name != "nt":
+            # the Debian package
+            app = fake_frozen(work / "frozen-linux", False)
+            root = stage_deb(app, work / "deb", version)
+            for rel in (f"usr/share/applications/{DEB_PACKAGE}.desktop",
+                        f"usr/share/icons/hicolor/scalable/apps/{DEB_PACKAGE}.svg",
+                        f"opt/{DEB_PACKAGE}/{freeze.APP}", f"opt/{DEB_PACKAGE}/LICENSES/README.txt",
+                        f"opt/{DEB_PACKAGE}/graphviz/bin/dot"):  # fmt: skip
+                if not (root / rel).is_file():
+                    failures.append(f".deb: {rel} is missing")
+            target = f"{INSTALL_DIR_LINUX}/{freeze.APP}"
+            for name in COMMANDS:
+                link = root / "usr" / "bin" / name
+                if not link.is_symlink() or os.readlink(link) != target:
+                    failures.append(f".deb: /usr/bin/{name} is not a link to the program")
+            if list((root / "DEBIAN").glob("p*")):
+                failures.append(".deb: no maintainer scripts are needed")
+            control = (root / "DEBIAN" / "control").read_text(encoding="utf-8")
+            failures += [f"control: {p}" for p in check_control(control)]
+            if not check_control(control.replace("Package: ", "Package: Bad_Name ")):
+                failures.append("control check accepts a bad package name")
+            if not check_control(control.replace("Depends: ", "Depends: python3, ")):
+                failures.append("control check accepts a dependency on python3")
+            if shutil.which("dpkg-deb"):
+                deb = build_deb(root, work / "selftest.deb")
+                info = subprocess.run(["dpkg-deb", "--field", str(deb), "Package", "Version"],
+                                      capture_output=True, text=True, check=False)  # fmt: skip
+                want = (f"Package: {DEB_PACKAGE}", f"Version: {deb_version(version)}")
+                if not all(w in info.stdout for w in want):
+                    failures.append(f"dpkg-deb --field: {info.stdout} {info.stderr}")
+            # the portable archives, reproducible, and SHA256SUMS
+            linux = stage_bundle(app, work / "linux", version, windows=False)
+            a = make_tar(linux, out / "a.tar.gz", "x")
+            b = make_tar(linux, work / "b.tar.gz", "x")
+            if a.read_bytes() != b.read_bytes():
+                failures.append(".tar.gz is not reproducible")
+            with tarfile.open(a) as tf:
+                names = tf.getnames()
+                for want in (f"x/{freeze.APP}", "x/install.sh", "x/uninstall.sh"):
+                    if want not in names or not tf.getmember(want).mode & 0o111:
+                        failures.append(f".tar.gz: {want} missing or not executable")
+                link = "x/bin/harness-design-studio"
+                if link not in names or not tf.getmember(link).issym():
+                    failures.append(".tar.gz: bin/harness-design-studio is not a link")
+            made.append(a)
         z = make_zip(win, out / "a.zip", "x")
-        with tarfile.open(a) as tf:
-            names = tf.getnames()
-            launcher = "x/bin/harness-design-studio"
-            if launcher not in names or not tf.getmember(launcher).mode & 0o111:
-                failures.append(".tar.gz: bin/harness-design-studio missing or not executable")
         with zipfile.ZipFile(z) as zf:
-            want = {"x/bin/harness-design-studio.cmd", "x/bin/harness-design-studio-gui.pyw"}
-            if not want <= set(zf.namelist()):
-                failures.append(".zip: launchers missing")
-        sums = write_sums([a, z], out / "SHA256SUMS")
+            want_zip = {f"x/{freeze.APP}.exe", f"x/{freeze.GUI}.exe",
+                        "x/bin/harness-design-studio.cmd", "x/bin/wireviz.cmd"}  # fmt: skip
+            if not want_zip <= set(zf.namelist()):
+                failures.append(".zip: programs or commands missing")
+        sums = write_sums([*made, z], out / "SHA256SUMS")
         failures += [f"SHA256SUMS: {p}" for p in check_sums(sums)]
     for f in failures:
         print(f"  FAIL {f}")

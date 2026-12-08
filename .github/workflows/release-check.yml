@@ -3,10 +3,13 @@ name: release-check
 # End-to-end check of a PUBLISHED release: it downloads the files of the GitHub release, checks
 # them against SHA256SUMS, installs them as a user does and runs tools/release_check.py against
 # each installation. Start it with "Run workflow" and the tag (for example v6.0.1).
-#   - Windows 10/11 (windows-2022 and windows-2025 runners, Python 3.10 and 3.14):
-#     the setup.exe (silent install for the current user, Start menu entry, uninstall entry,
-#     the GUI starts, uninstall), the portable zip, and the wheel.
-#   - Ubuntu 24.04: the .deb (apt install, then apt remove leaves no file), and the wheel.
+#   - Windows 10/11 (windows-2022 and windows-2025 runners): the setup.exe (silent install for
+#     the current user, Start menu entry, uninstall entry, the Workbench starts, uninstall) and
+#     the portable zip, both with no Python and no Graphviz on the PATH (they hold their own);
+#     then the wheel (Python 3.10 and 3.14, with Graphviz installed).
+#   - Ubuntu 24.04: the .deb on a clean container (no Python, no Graphviz), the .deb with
+#     `dpkg -i` on the runner (the Workbench on an X server), the .tar.gz with install.sh, and
+#     the wheel.
 on:
   workflow_dispatch:
     inputs:
@@ -47,11 +50,6 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python }}
-      - name: Graphviz
-        shell: pwsh
-        run: |
-          choco install graphviz -y --no-progress
-          "C:\Program Files\Graphviz\bin" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
       - name: Download the release files and check SHA256SUMS
         run: |
           set -euo pipefail
@@ -63,26 +61,6 @@ jobs:
           done
           cd rel
           grep -E "  (harness-design-studio-$v-windows-x86_64(-setup\.exe|\.zip)|harness_design_studio-$v-py3-none-any\.whl)$" SHA256SUMS | sha256sum -c -
-      - name: The Python packages the installer needs (from the wheel metadata)
-        run: |
-          set -euo pipefail
-          python -m venv "$RUNNER_TEMP/deps"
-          "$RUNNER_TEMP/deps/Scripts/python" -m pip install --quiet --upgrade pip
-          python - "rel/harness_design_studio-$VERSION-py3-none-any.whl" > "$RUNNER_TEMP/deps.txt" <<'EOF'
-          import re, sys, zipfile
-          from email.parser import Parser
-          with zipfile.ZipFile(sys.argv[1]) as z:
-              name = next(n for n in z.namelist() if n.endswith(".dist-info/METADATA"))
-              meta = Parser().parsestr(z.read(name).decode("utf-8"))
-          for req in meta.get_all("Requires-Dist") or []:
-              m = re.search(r'extra == "([^"]+)"', req)
-              if m and m.group(1) != "gui":
-                  continue
-              req = re.sub(r'\s*(and\s+)?extra == "[^"]+"', "", req).strip().rstrip(";").strip()
-              print(req)
-          EOF
-          cat "$RUNNER_TEMP/deps.txt"
-          "$RUNNER_TEMP/deps/Scripts/python" -m pip install --quiet -r "$RUNNER_TEMP/deps.txt"
       - name: Install with setup.exe (silent, current user)
         shell: pwsh
         run: |
@@ -91,7 +69,7 @@ jobs:
           $p = Start-Process -FilePath "rel\harness-design-studio-$env:VERSION-windows-x86_64-setup.exe" -Wait -PassThru `
             -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/CURRENTUSER', "/DIR=$app", "/LOG=$env:RUNNER_TEMP\setup.log"
           if ($p.ExitCode -ne 0) { Get-Content "$env:RUNNER_TEMP\setup.log"; throw "setup.exe exit code $($p.ExitCode)" }
-          foreach ($f in 'bin\harness-design-studio.cmd', 'bin\harness-design-studio-gui.pyw', 'bin\hds.cmd', 'bin\hds-gui.pyw', 'bin\wireviz.cmd', 'lib\hds\cli.py', 'lib\wireviz\wireviz.py', 'LICENSE', 'INSTALL.txt', 'unins000.exe') {
+          foreach ($f in 'harness-design-studio.exe', 'harness-design-studio-gui.exe', '_internal', 'graphviz\bin\dot.exe', 'bin\harness-design-studio.cmd', 'bin\harness-design-studio-gui.cmd', 'bin\hds.cmd', 'bin\hds-gui.cmd', 'bin\wireviz.cmd', 'LICENSE', 'LICENSES', 'INSTALL.txt', 'unins000.exe') {
             if (-not (Test-Path (Join-Path $app $f))) { throw "missing after install: $f" }
           }
           $lnk = Get-ChildItem -Recurse "$env:APPDATA\Microsoft\Windows\Start Menu\Programs" -Filter *.lnk |
@@ -107,21 +85,20 @@ jobs:
           $path = (Get-ItemProperty 'HKCU:\Environment').Path
           if (-not (($path -split ';') -contains (Join-Path $app 'bin'))) { throw "bin is not on the PATH of the user: $path" }
           "PATH of the user has $(Join-Path $app 'bin')"
-      - name: Check the installed program (harness-design-studio.cmd, wireviz.cmd, GUI)
+      - name: Check the installed program with no Python and no Graphviz on the PATH
         run: |
-          export PATH="$RUNNER_TEMP/deps/Scripts:$PATH"
-          python tools/release_check.py --version "$VERSION" --work "$RUNNER_TEMP/w-setup" \
-            --hds "$APP\\bin\\harness-design-studio.cmd" --wireviz "$APP\\bin\\wireviz.cmd" \
-            --python "$RUNNER_TEMP\\deps\\Scripts\\python.exe" --pythonpath "$APP\\lib"
-      - name: The Start menu program (harness-design-studio-gui.pyw) starts and keeps running
+          python tools/release_check.py --frozen --version "$VERSION" --work "$RUNNER_TEMP/w-setup" \
+            --hds "$APP\\bin\\harness-design-studio.cmd" --wireviz "$APP\\bin\\wireviz.cmd"
+      - name: The Start menu program (harness-design-studio-gui.exe) starts and keeps running
         shell: pwsh
         run: |
-          $pyw = Join-Path $env:RUNNER_TEMP "deps\Scripts\pythonw.exe"
-          $p = Start-Process -FilePath $pyw -ArgumentList "`"$env:APP\bin\harness-design-studio-gui.pyw`"" -PassThru
+          $env:PATH = "$env:SystemRoot\System32"
+          $p = Start-Process -FilePath "$env:APP\harness-design-studio-gui.exe" -PassThru
           Start-Sleep -Seconds 15
-          if ($p.HasExited) { throw "harness-design-studio-gui.pyw stopped with exit code $($p.ExitCode)" }
+          if ($p.HasExited) { throw "harness-design-studio-gui.exe stopped with exit code $($p.ExitCode)" }
           Stop-Process -Id $p.Id -Force
-          "harness-design-studio-gui.pyw ran for 15 s"
+          Start-Sleep -Seconds 2
+          "harness-design-studio-gui.exe ran for 15 s"
       - name: Uninstall (silent) removes the program, the Start menu entry and the uninstall entry
         shell: pwsh
         run: |
@@ -144,13 +121,16 @@ jobs:
       - name: The portable zip
         run: |
           set -euo pipefail
-          export PATH="$RUNNER_TEMP/deps/Scripts:$PATH"
           mkdir -p "$RUNNER_TEMP/zip"
           unzip -q "rel/harness-design-studio-$VERSION-windows-x86_64.zip" -d "$RUNNER_TEMP/zip"
           z="$RUNNER_TEMP\\zip\\harness-design-studio-$VERSION"
-          python tools/release_check.py --version "$VERSION" --work "$RUNNER_TEMP/w-zip" --no-gui \
-            --hds "$z\\bin\\harness-design-studio.cmd" --wireviz "$z\\bin\\wireviz.cmd" \
-            --python "$RUNNER_TEMP\\deps\\Scripts\\python.exe" --pythonpath "$z\\lib"
+          python tools/release_check.py --frozen --version "$VERSION" --work "$RUNNER_TEMP/w-zip" \
+            --hds "$z\\bin\\harness-design-studio.cmd" --wireviz "$z\\bin\\wireviz.cmd"
+      - name: Graphviz
+        shell: pwsh
+        run: |
+          choco install graphviz -y --no-progress
+          "C:\Program Files\Graphviz\bin" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
       - name: The wheel in a new virtual environment
         run: |
           set -euo pipefail
@@ -181,22 +161,49 @@ jobs:
         run: |
           python3 tools/release_bundle.py check "rel/harness-design-studio-$VERSION-release-bundle.tar" --version "$VERSION"
           tar -tf "rel/harness-design-studio-$VERSION-release-bundle.tar"
-      - name: Install the .deb with apt (the system Python of Ubuntu 24.04)
+      - name: The .deb on a clean Ubuntu 24.04 container (no Python, no Graphviz)
+        run: |
+          docker run --rm -v "$PWD:/src:ro" -v "$PWD/rel:/dist:ro" ubuntu:24.04 \
+            sh /src/packaging/clean-machine-test.sh "/dist/harness-design-studio_${VERSION}_amd64.deb"
+      - name: The X server and the libraries of a desktop (for the Workbench checks)
         run: |
           sudo apt-get update
-          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y "./rel/harness-design-studio_${VERSION}_amd64.deb"
-          dpkg -s harness-design-studio | grep -E '^(Status|Version)'
-      - name: Check the .deb install
+          sudo apt-get install -y xvfb libgl1 libegl1 libxcb1
+      - name: Install the .deb with dpkg -i (it needs nothing from apt)
         run: |
-          /usr/bin/python3 tools/release_check.py --version "$VERSION" --work "$RUNNER_TEMP/w-deb" \
-            --hds /usr/bin/harness-design-studio --wireviz /usr/bin/wireviz --python /usr/bin/python3 --no-gui
+          sudo dpkg -i "rel/harness-design-studio_${VERSION}_amd64.deb"
+          dpkg -s harness-design-studio | grep -E '^(Status|Version)'
+          desktop-file-validate /usr/share/applications/harness-design-studio.desktop || true
+      - name: Check the .deb install (no Python and no Graphviz on the PATH, on an X server)
+        run: |
+          QT_QPA_PLATFORM=xcb xvfb-run -a /usr/bin/python3 tools/release_check.py --frozen \
+            --version "$VERSION" --work "$RUNNER_TEMP/w-deb" \
+            --hds /usr/bin/harness-design-studio --wireviz /usr/bin/wireviz
       - name: apt remove leaves no file
         run: |
           sudo DEBIAN_FRONTEND=noninteractive apt-get remove -y harness-design-studio 2>&1 | tee remove.log
-          if grep -q "not empty" remove.log; then echo "::error::apt remove left files"; exit 1; fi
-          for d in /usr/lib/python3/dist-packages/hds /usr/lib/python3/dist-packages/wireviz /usr/share/doc/harness-design-studio; do
+          # /opt itself is shared with other programs: dpkg leaves it when it is not empty
+          if grep "not empty" remove.log | grep -v "directory '/opt' not empty"; then
+            echo "::error::apt remove left files"; exit 1
+          fi
+          for d in /opt/harness-design-studio /usr/bin/harness-design-studio /usr/share/doc/harness-design-studio; do
             if [ -e "$d" ]; then find "$d"; echo "::error::$d is still there"; exit 1; fi
           done
+      - name: The .tar.gz, its install.sh and uninstall.sh
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/tar" "$RUNNER_TEMP/home"
+          tar xzf "rel/harness-design-studio-$VERSION-linux-x86_64.tar.gz" -C "$RUNNER_TEMP/tar"
+          t="$RUNNER_TEMP/tar/harness-design-studio-$VERSION"
+          QT_QPA_PLATFORM=xcb xvfb-run -a /usr/bin/python3 tools/release_check.py --frozen \
+            --version "$VERSION" --work "$RUNNER_TEMP/w-tar" \
+            --hds "$t/bin/harness-design-studio" --wireviz "$t/bin/wireviz"
+          HOME="$RUNNER_TEMP/home" sh "$t/install.sh"
+          env -i PATH=/nonexistent "$RUNNER_TEMP/home/.local/bin/hds" --version
+          test -f "$RUNNER_TEMP/home/.local/share/applications/harness-design-studio.desktop"
+          HOME="$RUNNER_TEMP/home" sh "$RUNNER_TEMP/home/.local/opt/harness-design-studio/uninstall.sh"
+          left=$(find "$RUNNER_TEMP/home" -type f -o -type l)
+          if [ -n "$left" ]; then echo "$left"; echo "::error::uninstall.sh left files"; exit 1; fi
       - name: Qt system libraries for the GUI of the wheel
         run: sudo apt-get install -y libegl1 libxkbcommon0 libgl1 libfontconfig1 libdbus-1-3
       - uses: actions/setup-python@v5
