@@ -9,6 +9,10 @@ Selection ids are text:
   ``conn:J1``     a connector or splice
   ``pin:J1:3``    a pin
   ``wire:W1:2``   wire 2 of cable W1
+
+The store also keeps the state of the files: the content hash of the `.yml` and `.meta.yaml` at
+the last open or save (to see a change on disk), and the autosave copies
+(`<file>.autosave`, `hds.files`) of work that is not saved yet.
 """
 
 from __future__ import annotations
@@ -21,7 +25,8 @@ from PySide6.QtCore import QObject, Signal
 from PySide6.QtGui import QUndoCommand, QUndoStack
 
 from hds.adapter import HarnessError
-from hds.meta import MetaError
+from hds.files import autosave_paths, disk_message, disk_state, remove_autosave, write_autosave
+from hds.meta import MetaError, meta_path_for
 from hds.yaml_writer import DocError, HarnessDoc
 
 T = TypeVar("T")
@@ -77,6 +82,7 @@ class DocStore(QObject):
         super().__init__(parent)
         self._doc = HarnessDoc()
         self._path: Path | None = None
+        self._disk: tuple[str | None, ...] = ()
         self._selection: list[str] = []
         self.undo_stack = QUndoStack(self)
         self.undo_stack.cleanChanged.connect(self.path_changed)
@@ -124,7 +130,11 @@ class DocStore(QObject):
 
     # ---- files ------------------------------------------------------------------------------
     def new(self) -> None:
+        """An empty document. The autosave copy of the file before is removed (its work was
+        saved or discarded)."""
+        self.drop_autosave()
         self._path = None
+        self._disk = ()
         self.undo_stack.clear()
         self._set(HarnessDoc())
         self.path_changed.emit()
@@ -134,10 +144,18 @@ class DocStore(QObject):
         p = Path(path)
         doc = HarnessDoc.load(p)
         doc.check()
+        self.drop_autosave()
         self._path = p
+        self._disk = disk_state(self._files(p))
         self.undo_stack.clear()
         self._set(doc)
         self.path_changed.emit()
+
+    def reload(self) -> None:
+        """Read the file again from the disk; the changes that are not saved go."""
+        if self._path is None:
+            raise DocError("The harness has no file yet.")
+        self.open(self._path)
 
     def save(self, path: str | Path | None = None) -> Path:
         """Write the `.yml` and `.meta.yaml`. Raises on a document WireViz refuses."""
@@ -145,10 +163,72 @@ class DocStore(QObject):
         if p is None:
             raise DocError("Give a file name.")
         self._doc.save(p)
+        self.drop_autosave()  # the copy of the old name (Save as)
         self._path = p
+        self._disk = disk_state(self._files(p))
+        self.drop_autosave()  # the copy of the new name
         self.undo_stack.setClean()
         self.path_changed.emit()
         return p
+
+    @staticmethod
+    def _files(path: Path) -> tuple[Path, Path]:
+        return path, meta_path_for(path)
+
+    # ---- a change on disk -------------------------------------------------------------------
+    def disk_changed(self) -> bool:
+        """True when the `.yml` or `.meta.yaml` on disk is not what this store read or wrote
+        last (another program changed, removed or wrote it)."""
+        if self._path is None:
+            return False
+        return disk_state(self._files(self._path)) != self._disk
+
+    def accept_disk(self) -> None:
+        """Take the files on disk as seen: the next check compares with them."""
+        if self._path is not None:
+            self._disk = disk_state(self._files(self._path))
+
+    # ---- autosave ---------------------------------------------------------------------------
+    def autosave_files(self) -> tuple[Path, Path] | None:
+        """The autosave copies of the open file (they need not exist)."""
+        return autosave_paths(*self._files(self._path)) if self._path is not None else None
+
+    def write_autosave(self) -> bool:
+        """Write the autosave copy of work that is not saved; remove it when all is saved.
+        Returns True when a copy was written. A file that has no name yet gets no copy."""
+        if self._path is None:
+            return False
+        if self.is_saved:
+            self.drop_autosave()
+            return False
+        try:
+            write_autosave(*self._files(self._path), self._doc.to_yaml(), self._doc.to_meta())
+        except OSError as exc:
+            self.message.emit(f"No autosave copy: {disk_message(exc, self._path)}")
+            return False
+        return True
+
+    def drop_autosave(self) -> None:
+        if self._path is not None:
+            remove_autosave(*self._files(self._path))
+
+    def read_autosave(self) -> HarnessDoc | None:
+        """The autosave copy of the open file, when there is one that differs from the file.
+        A copy that is the same as the file is removed. Raises DocError, HarnessError or
+        MetaError for a damaged copy."""
+        files = self.autosave_files()
+        if files is None or self._path is None or not files[0].is_file():
+            return None
+        a_yml, a_meta = files
+        doc = HarnessDoc.load(a_yml, a_meta, name=a_yml.name)
+        if doc.to_yaml() == self._doc.to_yaml() and doc.to_meta() == self._doc.to_meta():
+            self.drop_autosave()
+            return None
+        return doc
+
+    def restore(self, doc: HarnessDoc, text: str = "Restore autosave copy") -> None:
+        """Put `doc` in place of the document as one undo step (not saved)."""
+        self.undo_stack.push(_Swap(self, text, self._doc.copy(), doc.copy()))
 
     # ---- selection --------------------------------------------------------------------------
     @property

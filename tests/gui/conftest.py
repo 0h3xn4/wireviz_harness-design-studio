@@ -19,6 +19,7 @@ pytest.importorskip("pytestqt")
 
 from PySide6.QtWidgets import QApplication, QMessageBox, QWidget  # noqa: E402
 
+from hds.gui import main_window  # noqa: E402
 from hds.gui.commands import DocStore  # noqa: E402
 from hds.gui.main_window import MainWindow  # noqa: E402
 from hds.gui.theme import apply_theme  # noqa: E402
@@ -50,6 +51,13 @@ def _no_blocking_boxes(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(QMessageBox, "exec", refuse)
     for name in ("question", "warning", "critical", "information"):
         monkeypatch.setattr(QMessageBox, name, refuse)
+
+
+@pytest.fixture(autouse=True)
+def _no_lock_files(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Parallel tests open the shared fixture files at the same time: no lock files there. The
+    tests of the lock switch it on in their own folder."""
+    monkeypatch.setattr(main_window, "LOCK_FILES", False)
 
 
 @pytest.fixture

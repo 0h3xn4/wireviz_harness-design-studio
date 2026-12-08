@@ -27,12 +27,15 @@ Every field is optional. A missing value is never replaced by a default; the rul
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+import re
+from collections.abc import Collection, Mapping
 from dataclasses import dataclass, field, fields
 from pathlib import Path
 from typing import Any, ClassVar
 
 import yaml
+from yaml.composer import ComposerError
+from yaml.nodes import MappingNode, Node, ScalarNode, SequenceNode
 
 
 class MetaError(ValueError):
@@ -44,22 +47,39 @@ LENGTH_TO = ("rear", "face")
 TERMINATIONS = ("crimp", "solder")
 
 
+def _kind(v: object) -> str:
+    """What kind of value `v` is, in words (an error message never quotes the value)."""
+    if v is None:
+        return "nothing"
+    if isinstance(v, bool):
+        return "true or false"
+    if isinstance(v, (int, float)):
+        return "a number"
+    if isinstance(v, str):
+        return "a text"
+    if isinstance(v, list):
+        return "a list"
+    if isinstance(v, Mapping):
+        return "a mapping"
+    return "a value of another kind"
+
+
 def _num(path: str, v: object) -> float:
     if isinstance(v, bool) or not isinstance(v, (int, float)):
-        raise MetaError(f"{path}: give a number, not {v!r}.")
+        raise MetaError(f"{path}: give a number, not {_kind(v)}.")
     return float(v)
 
 
 def _text(path: str, v: object) -> str:
     if isinstance(v, bool) or not isinstance(v, (str, int, float)):
-        raise MetaError(f"{path}: give a text, not {v!r}.")
+        raise MetaError(f"{path}: give a text, not {_kind(v)}.")
     return str(v)
 
 
 def _choice(choices: tuple[str, ...]) -> Any:
     def check(path: str, v: object) -> str:
         if v not in choices:
-            raise MetaError(f"{path}: give one of {', '.join(choices)}, not {v!r}.")
+            raise MetaError(f"{path}: give one of {', '.join(choices)}.")
         return str(v)
 
     return check
@@ -67,7 +87,7 @@ def _choice(choices: tuple[str, ...]) -> Any:
 
 def _int(path: str, v: object) -> int:
     if isinstance(v, bool) or not isinstance(v, int) or v < 0:
-        raise MetaError(f"{path}: give a whole number of 0 or more, not {v!r}.")
+        raise MetaError(f"{path}: give a whole number of 0 or more.")
     return v
 
 
@@ -82,10 +102,11 @@ class _Record:
             raw = {}
         if not isinstance(raw, Mapping):
             raise MetaError(f"{path}: give a mapping of fields.")
-        unknown = sorted(set(raw) - set(cls.CHECKS))
+        unknown = sorted(str(k) for k in set(raw) - set(cls.CHECKS))
         if unknown:
             raise MetaError(
-                f"{path}: unknown field {unknown[0]!r}; the fields are {', '.join(cls.CHECKS)}."
+                f"{path}.{unknown[0]}: unknown field {unknown[0]!r}; the fields are "
+                f"{', '.join(cls.CHECKS)}."
             )
         values = {
             k: (None if v is None else cls.CHECKS[k](f"{path}.{k}", v)) for k, v in raw.items()
@@ -226,10 +247,10 @@ class Meta:
             return cls()
         if not isinstance(raw, Mapping):
             raise MetaError("meta: the file holds a mapping at the top.")
-        unknown = sorted(set(raw) - set(TOP_KEYS))
+        unknown = sorted(str(k) for k in set(raw) - set(TOP_KEYS))
         if unknown:
             raise MetaError(
-                f"meta: unknown key {unknown[0]!r}; the keys are {', '.join(TOP_KEYS)}."
+                f"{unknown[0]}: unknown key {unknown[0]!r}; the keys are {', '.join(TOP_KEYS)}."
             )
         m = cls()
         for cid, rec in _mapping("connectors", raw.get("connectors")).items():
@@ -288,6 +309,37 @@ class Meta:
     def is_empty(self) -> bool:
         return not self.to_dict()
 
+    def dangling(
+        self, connectors: Mapping[str, Collection[str]], cables: Mapping[str, Collection[str]]
+    ) -> list[tuple[str, str]]:
+        """The keys that name nothing of the harness, as (key path, what is missing).
+        `connectors`: each connector of the harness and its pins; `cables`: each cable and its
+        wires (`"1"`, `"2"`, ... and `"s"` for a shield). Waivers are not checked here: a waiver
+        names a finding (also a pair or a part ID), and the rule report lists a waiver that
+        matches no finding."""
+        out: list[tuple[str, str]] = []
+        for cid in sorted(self.connectors):
+            if cid not in connectors:
+                out.append((f"connectors.{cid}", f"there is no connector {cid}"))
+        for cid, pins in sorted(self.pins.items()):
+            if cid not in connectors:
+                out.append((f"pins.{cid}", f"there is no connector {cid}"))
+                continue
+            for pin in sorted(pins, key=lambda k: _natural((k, None))):
+                if pin not in connectors[cid]:
+                    out.append((f"pins.{cid}.{pin}", f"connector {cid} has no pin {pin}"))
+        for cab, wires in sorted(self.wires.items()):
+            if cab not in cables:
+                out.append((f"wires.{cab}", f"there is no cable {cab}"))
+                continue
+            for wire in sorted(wires, key=lambda k: _natural((k, None))):
+                if wire not in cables[cab]:
+                    out.append((f"wires.{cab}.{wire}", f"cable {cab} has no wire {wire}"))
+        for cid in sorted(self.layout):
+            if cid not in connectors:
+                out.append((f"layout.{cid}", f"there is no connector {cid}"))
+        return out
+
     # ---- look-up ----------------------------------------------------------------------------
     def connector(self, cid: str) -> ConnectorMeta:
         return self.connectors.get(cid, ConnectorMeta())
@@ -321,24 +373,165 @@ def meta_path_for(yaml_path: Path) -> Path:
     return yaml_path.with_name(f"{yaml_path.stem}.meta.yaml")
 
 
-def yaml_error(path: str | Path, exc: Exception) -> str:
-    """One line for a YAML syntax error in `path`: the file, the line, the column, the problem."""
+# ---- reading files: strict YAML, and the line and column of each error ----------------------
+class StrictLoader(yaml.SafeLoader):
+    """The safe YAML loader, but a key written twice in one mapping is an error (plain YAML
+    keeps the last value and says nothing)."""
+
+    def compose_mapping_node(self, anchor: Any) -> MappingNode:
+        node: MappingNode = super().compose_mapping_node(anchor)
+        seen: dict[tuple[str, str], Node] = {}
+        for key, _ in node.value:
+            if not isinstance(key, ScalarNode) or key.tag == "tag:yaml.org,2002:merge":
+                continue
+            first = seen.setdefault((key.tag, key.value), key)
+            if first is not key:
+                raise ComposerError(
+                    "while reading a mapping",
+                    node.start_mark,
+                    f"the key {key.value} is written twice (first on line "
+                    f"{first.start_mark.line + 1})",
+                    key.start_mark,
+                )
+        return node
+
+
+def load_yaml(text: str) -> Any:
+    """`text` read with `StrictLoader`. Raises `yaml.YAMLError` (also for a file that is nested
+    too deep to read)."""
+    try:
+        return yaml.load(text, Loader=StrictLoader)  # noqa: S506 (a SafeLoader)
+    except RecursionError:
+        raise yaml.YAMLError("the file is nested too deep") from None
+
+
+def _line_column(text: str, index: int) -> tuple[int, int]:
+    before = text[:index]
+    return before.count("\n") + 1, index - (before.rfind("\n") + 1) + 1
+
+
+def read_utf8(path: Path, error: type[ValueError]) -> str:
+    """The text of `path`. A file that is not UTF-8 raises `error` with the line and column of
+    the first bad byte. Raises `OSError` when the file cannot be read."""
+    data = Path(path).read_bytes()
+    try:
+        return data.decode("utf-8")
+    except UnicodeDecodeError as exc:
+        good = data[: exc.start].decode("utf-8", "replace")
+        line, column = _line_column(good, len(good))
+        raise error(
+            f"{Path(path).name}, line {line}, column {column}: the file is not UTF-8 text. "
+            "Save it as UTF-8."
+        ) from exc
+
+
+def yaml_error(path: str | Path, exc: Exception, text: str | None = None) -> str:
+    """One line for a YAML syntax error in `path`: the file, the line, the column, the problem.
+    `text` gives the position of an error that has only an index (a forbidden character)."""
     mark = getattr(exc, "problem_mark", None)
+    position = getattr(exc, "position", None)
     problem = getattr(exc, "problem", None) or (str(exc).splitlines() or ["syntax error"])[0]
-    where = f", line {mark.line + 1}, column {mark.column + 1}" if mark is not None else ""
+    where = ""
+    if mark is not None:
+        where = f", line {mark.line + 1}, column {mark.column + 1}"
+    elif text is not None and isinstance(position, int):
+        where = ", line {}, column {}".format(*_line_column(text, position))
     return f"{Path(path).name}{where}: not valid YAML: {problem}"
 
 
+def _walk(node: Node, rest: str) -> tuple[Node, Node] | None:
+    """The (key, value) nodes at the key path `rest` (`pins.J1.3`, `waivers[0].reason`)."""
+    if isinstance(node, MappingNode):
+        for k, v in node.value:
+            if not isinstance(k, ScalarNode):
+                continue
+            name = str(k.value)
+            if rest == name:
+                return k, v
+            if rest.startswith(name + "."):
+                found = _walk(v, rest[len(name) + 1 :])
+            elif rest.startswith(name + "["):
+                found = _walk(v, rest[len(name) :])
+            else:
+                continue
+            if found is not None:
+                return found
+    elif isinstance(node, SequenceNode):
+        m = re.match(r"\[(\d+)\]\.?", rest)
+        if m and int(m.group(1)) < len(node.value):
+            item = node.value[int(m.group(1))]
+            tail = rest[m.end() :]
+            return (item, item) if not tail else _walk(item, tail)
+    return None
+
+
+def locate(text: str, key_path: str, *, key: bool = False) -> tuple[int, int] | None:
+    """The line and column (from 1) of the value at `key_path` in the YAML `text` (of its key
+    with `key=True`), or None when the text has no such path."""
+    try:
+        root = yaml.compose(text, Loader=StrictLoader)  # noqa: S506 (a SafeLoader)
+    except (yaml.YAMLError, RecursionError):
+        return None
+    found = _walk(root, key_path) if root is not None else None
+    if found is None:
+        return None
+    mark = (found[0] if key else found[1]).start_mark
+    return mark.line + 1, mark.column + 1
+
+
+def located(name: str, text: str | None, message: str, *, key: bool = False) -> str:
+    """`message` (`<key path>: <problem>`) with the file name and, when the key path is in
+    `text`, the line and column in front."""
+    pos = locate(text, message.split(": ", 1)[0], key=key) if text is not None else None
+    where = f", line {pos[0]}, column {pos[1]}" if pos else ""
+    return f"{name}{where}: {message}"
+
+
 def load_meta(path: Path | None) -> Meta:
-    """The sidecar at `path`; an empty `Meta` when there is no file."""
+    """The sidecar at `path`; an empty `Meta` when there is no file. Every error names the file,
+    the line and the column, and never quotes a value of the file."""
     if path is None or not path.is_file():
         return Meta()
-    with path.open(encoding="utf-8") as fh:
-        try:
-            data = yaml.safe_load(fh)
-        except yaml.YAMLError as exc:
-            raise MetaError(yaml_error(path, exc)) from exc
-    return Meta.from_dict(data)
+    text = read_utf8(path, MetaError)
+    try:
+        data = load_yaml(text)
+    except yaml.YAMLError as exc:
+        raise MetaError(yaml_error(path, exc, text)) from exc
+    try:
+        return Meta.from_dict(data)
+    except MetaError as exc:
+        unknown = ": unknown " in str(exc)  # point at the key, else at the value
+        raise MetaError(located(path.name, text, str(exc), key=unknown)) from exc
+
+
+def check_keys(
+    meta: Meta,
+    connectors: Mapping[str, Collection[str]],
+    cables: Mapping[str, Collection[str]],
+    path: Path | None = None,
+    harness: str = "the harness",
+) -> None:
+    """Raise `MetaError` when a key of the sidecar names no object of the harness (see
+    `Meta.dangling`). With the sidecar `path`, the message gives its line and column."""
+    found = meta.dangling(connectors, cables)
+    if not found:
+        return
+    key_path, why = found[0]
+    rest = len(found) - 1
+    more = {0: "", 1: " 1 more key also names nothing."}.get(
+        rest, f" {rest} more keys also name nothing."
+    )
+    message = (
+        f"{key_path}: {why} in {harness}. Remove the key from the sidecar, or add the object "
+        f"to the .yml.{more}"
+    )
+    if path is None:
+        raise MetaError(f"sidecar: {message}")
+    try:
+        text: str | None = Path(path).read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError):
+        text = None
+    raise MetaError(located(Path(path).name, text, message, key=True))
 
 
 def dump_meta(meta: Meta) -> str:

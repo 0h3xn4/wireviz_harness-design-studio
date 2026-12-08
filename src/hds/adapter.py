@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import copy
 import io
+import re
 from collections.abc import Iterator
 from contextlib import redirect_stdout
 from dataclasses import dataclass
@@ -25,8 +26,12 @@ from hds.meta import (
     Meta,
     PinMeta,
     WireMeta,
+    check_keys,
     load_meta,
+    load_yaml,
+    locate,
     meta_path_for,
+    read_utf8,
     yaml_error,
 )
 from wireviz import wireviz  # the core engine: parse() and nothing parallel to it
@@ -55,6 +60,81 @@ def parse_harness(data: dict[str, Any] | str | Path, base_dir: Path | None = Non
         raise HarnessError(str(exc)) from exc
     assert isinstance(harness, Harness)
     return harness
+
+
+def _count(value: object) -> int:
+    """A count from the YAML: a whole number, or the length of a list; else 0."""
+    if isinstance(value, list):
+        return len(value)
+    return value if isinstance(value, int) and not isinstance(value, bool) else 0
+
+
+def harness_keys(
+    harness: Harness, data: dict[str, Any] | None = None
+) -> tuple[dict[str, set[str]], dict[str, set[str]]]:
+    """Each connector with its pins, and each cable with its wires (`"s"` for a shield): the
+    names that a sidecar key may use. WireViz keeps only the connectors and cables that a
+    connection uses; `data` (the YAML) adds the others."""
+    connectors = {cid: {pin_key(p) for p in c.pins} for cid, c in harness.connectors.items()}
+    cables: dict[str, set[str]] = {}
+    for cid, c in harness.cables.items():
+        wires = {str(n) for n in range(1, int(c.wirecount or 0) + 1)}
+        wires |= {pin_key(conn.via_port) for conn in c.connections}
+        if c.shield:
+            wires.add("s")
+        cables[cid] = wires
+    data = data or {}
+    declared = data.get("connectors")
+    for cid, attrs in declared.items() if isinstance(declared, dict) else ():
+        a = attrs if isinstance(attrs, dict) else {}
+        if isinstance(a.get("pins"), list):
+            pins = {pin_key(x) for x in a["pins"]}
+        elif a.get("style") == "simple":
+            pins = {"1"}
+        else:
+            n = _count(a.get("pincount")) or _count(a.get("pinlabels"))
+            pins = {str(i) for i in range(1, n + 1)}
+        connectors.setdefault(str(cid), set()).update(pins)
+    declared = data.get("cables")
+    for cid, attrs in declared.items() if isinstance(declared, dict) else ():
+        a = attrs if isinstance(attrs, dict) else {}
+        n = _count(a.get("wirecount")) or _count(a.get("colors"))
+        wires = {str(i) for i in range(1, n + 1)} | ({"s"} if a.get("shield") else set())
+        cables.setdefault(str(cid), set()).update(wires)
+    return connectors, cables
+
+
+def check_sidecar(
+    harness: Harness,
+    meta: Meta,
+    data: dict[str, Any] | None = None,
+    meta_path: Path | None = None,
+    name: str = "the harness",
+) -> None:
+    """Raise `hds.meta.MetaError` when a key of the sidecar names no connector, pin, cable or
+    wire of the harness (`harness` and its YAML `data`)."""
+    connectors, cables = harness_keys(harness, data)
+    check_keys(meta, connectors, cables, meta_path, name)
+
+
+def locate_harness_error(name: str, text: str, message: str) -> str:
+    """A WireViz error of the file `name` with the line and column of the connector or cable
+    that it names (the first one it names), when the text holds one."""
+    try:
+        root = load_yaml(text)
+    except yaml.YAMLError:
+        root = None
+    best: tuple[int, str] | None = None
+    if isinstance(root, dict):
+        for section in ("connectors", "cables"):
+            names = root.get(section)
+            for key in names if isinstance(names, dict) else {}:
+                m = re.search(rf"(?<![\w.-]){re.escape(str(key))}(?![\w-])", message)
+                if m and (best is None or m.start() < best[0]):
+                    best = (m.start(), f"{section}.{key}")
+    pos = locate(text, best[1], key=True) if best else None
+    where = f", line {pos[0]}, column {pos[1]}" if pos else ""
+    return f"{name}{where}: {message}"
 
 
 @dataclass(frozen=True)
@@ -225,16 +305,20 @@ def load_harness(
     """Parse `yaml_path` with WireViz and add the sidecar (default: `<name>.meta.yaml` next to
     it, when it exists) and the config folder (default: none)."""
     path = Path(yaml_path)
-    text = path.read_text(encoding="utf-8")
+    text = read_utf8(path, HarnessError)
     try:
-        data = yaml.safe_load(text)
+        data = load_yaml(text)
     except yaml.YAMLError as exc:
-        raise HarnessError(yaml_error(path, exc)) from exc
+        raise HarnessError(yaml_error(path, exc, text)) from exc
     if not isinstance(data, dict):
-        raise HarnessError("The YAML file holds no WireViz harness (no mapping at the top).")
-    harness = parse_harness(path)
+        raise HarnessError(f"{path.name}: the file holds no WireViz harness (no mapping at top).")
+    try:
+        harness = parse_harness(path)
+    except HarnessError as exc:
+        raise HarnessError(locate_harness_error(path.name, text, str(exc))) from exc
     mp = Path(meta_path) if meta_path is not None else meta_path_for(path)
     meta = load_meta(mp)
+    check_sidecar(harness, meta, data, mp, path.name)
     config = load_config(Path(config_dir) if config_dir is not None else None)
     return HarnessView(harness, data, meta, config, path)
 
