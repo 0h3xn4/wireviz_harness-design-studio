@@ -99,6 +99,8 @@ class LibraryWindow(Dialog):
                 folder = None
             if folder is not None:
                 self.folder.edit.setText(str(folder))  # refresh() follows
+        else:
+            self.refresh()  # the files can have changed since the window was open
         super().present()
 
     def refresh(self) -> Library | None:

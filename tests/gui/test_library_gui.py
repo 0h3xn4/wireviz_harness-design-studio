@@ -130,3 +130,14 @@ def test_a_missing_folder_is_a_message(window: MainWindow, tmp_path: Path) -> No
     assert "There is no folder" in dialog.outcome.text()
     assert dialog.entries.topLevelItemCount() == 0
     assert dialog.add_selected() is None
+
+
+def test_the_window_reads_the_folder_again_when_it_opens(
+    window: MainWindow, tmp_path: Path
+) -> None:
+    dialog = _open(window, tmp_path)
+    assert dialog.entries.topLevelItemCount() == 0
+    shutil.copy(EXAMPLE_LIBRARY / "dsub9_female.yml", tmp_path / "dsub9_female.yml")
+    dialog.close()
+    window.show_library()
+    assert dialog.entries.topLevelItemCount() == 1
