@@ -27,7 +27,9 @@ from hds.gui.dialogs import (
     WaiveDialog,
     about_text,
 )
+from hds.gui.edit_dialogs import ConnectDialog, ExampleDialog, FindDialog
 from hds.gui.library_window import LibraryWindow
+from hds.yaml_writer import HarnessDoc
 
 SCREEN_W, SCREEN_H = 1440, 900
 NAME = "CONNECTOR_TO_THE_ONBOARD_COMPUTER_J0001"  # 40 characters with the digit below
@@ -124,7 +126,55 @@ def _about(store: DocStore) -> Dialog:
     return d
 
 
+def _add_connector_parts(store: DocStore) -> Dialog:
+    rec = {
+        "description": f"{NAME} {NAME}",
+        "manufacturer": NAME,
+        "approval": NAME,
+        "ratings": {NAME: 1, "rated_voltage_v": 100},
+        "unverified": True,
+    }
+    d = AddConnectorDialog(store, parts=lambda: {NAME: rec, f"{NAME}2": rec})
+    d.present()
+    d.part.setCurrentIndex(1)
+    return d
+
+
+def _find(store: DocStore) -> Dialog:
+    d = FindDialog(store)
+    d.present()
+    d.text.setText(NAME[:20])
+    return d
+
+
+def _example(store: DocStore) -> Dialog:
+    d = ExampleDialog(lambda path, config: True)
+    d.present()
+    d.folder.edit.setText(str(Path("/tmp") / NAME / NAME))
+    d.outcome.setText(f"/{NAME}/{NAME}/power_lead.yml is there already. " * 2)
+    return d
+
+
+def _connect(store: DocStore) -> Dialog:
+    other = NAME[:-1] + "9"
+
+    def edit(doc: HarnessDoc) -> None:
+        doc.add_connector(other, "1-4")
+        for p in ("1", "2"):
+            doc.set_signal(NAME, p, f"{NAME[:30]}_{p}")
+            doc.set_signal(other, p, f"{NAME[:30]}_{p}")
+
+    store.apply("set-up", edit)
+    d = ConnectDialog(store, NAME, other)
+    d.present()
+    return d
+
+
 DIALOGS: dict[str, Callable[[DocStore], Dialog]] = {
+    "add_connector_parts": _add_connector_parts,
+    "find": _find,
+    "open_example": _example,
+    "connect": _connect,
     "add_connector": _add_connector,
     "check": _check,
     "waive": _waive,

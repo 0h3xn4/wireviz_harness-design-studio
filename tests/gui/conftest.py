@@ -19,7 +19,7 @@ pytest.importorskip("pytestqt")
 
 from PySide6.QtWidgets import QApplication, QMessageBox, QWidget  # noqa: E402
 
-from hds.gui import main_window  # noqa: E402
+from hds.gui import main_window, recent  # noqa: E402
 from hds.gui.commands import DocStore  # noqa: E402
 from hds.gui.main_window import MainWindow  # noqa: E402
 from hds.gui.theme import apply_theme  # noqa: E402
@@ -58,6 +58,13 @@ def _no_lock_files(monkeypatch: pytest.MonkeyPatch) -> None:
     """Parallel tests open the shared fixture files at the same time: no lock files there. The
     tests of the lock switch it on in their own folder."""
     monkeypatch.setattr(main_window, "LOCK_FILES", False)
+
+
+@pytest.fixture(autouse=True)
+def _own_settings(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    """Each test has its own settings file (the recent files): no test reads or changes the
+    settings of the person who runs the tests."""
+    monkeypatch.setattr(recent, "SETTINGS_FILE", tmp_path / "settings.ini")
 
 
 @pytest.fixture

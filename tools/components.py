@@ -34,12 +34,12 @@ PAGE = ROOT / "docs" / "COMPONENTS.md"
 # The layers, lowest first. A module imports only from its own entry and from lower layers.
 LAYERS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("files", ("hds.files", "hds.pin_rows")),
-    ("base", ("hds", "hds.meta", "hds.config", "hds.pins", "hds.git_show")),
+    ("base", ("hds", "hds.meta", "hds.config", "hds.pins", "hds.git_show", "hds.git_author")),
     ("adapter", ("hds.adapter",)),
     ("provenance", ("hds.provenance",)),
     ("core", ("hds.yaml_writer", "hds.drc", "hds.diff")),
     ("plan", ("hds.ods",)),  # the harness plan holds the rule report: above hds.drc
-    ("io", ("hds.wires_io", "hds.schema", "hds.library")),
+    ("io", ("hds.wires_io", "hds.schema", "hds.library", "hds.example_copy")),
     ("cli", ("hds.cli",)),
     ("gui", ("hds.gui",)),
 )
@@ -77,16 +77,30 @@ IO: dict[str, tuple[str, str]] = {
         "A file to write or watch; its lock file and autosave copies",
         "Atomic writes with one `.bak`, lock files, content hashes, disk errors in words",
     ),
+    "hds.example_copy": (
+        "The examples (package data), a folder",
+        "The list of the examples; a copy of one with its sidecar and config folder",
+    ),
+    "hds.git_author": ("The `.git` files of a folder", "The author name of the last commit"),
     "hds.git_show": ("A Git revision and a path", "The file of that revision (local `git show`)"),
     "hds.gui": ("—", "The text shown when Qt is missing"),
     "hds.gui.app": ("Command line arguments", "The running Workbench"),
     "hds.gui.appicon": ("The logo (package data)", "The window icon and the logo"),
     "hds.gui.commands": ("Edits of the user", "The document, its undo stack and signals"),
     "hds.gui.dialogs": ("The document, the config folder", "Dialogs; exported files"),
+    "hds.gui.edit_dialogs": (
+        "The document, the selection, the examples",
+        "The Find, Open example and Connect by signal names windows; edits",
+    ),
     "hds.gui.graphviz_check": ("The PATH", "Whether Graphviz `dot` is installed"),
     "hds.gui.harness_canvas": ("The document", "The Harness tab; edits of the user"),
     "hds.gui.icons": ("The theme", "Icons"),
     "hds.gui.inspector": ("The selection, the document", "The panel on the right; edits"),
+    "hds.gui.lookup": (
+        "The document",
+        "Found items, the items of a finding, filter choices, signal matches",
+    ),
+    "hds.gui.recent": ("The settings of the Workbench", "The list of recent files"),
     "hds.gui.library_window": (
         "A connector library folder, the document, the selection",
         "The library window; added connectors; library entries",
