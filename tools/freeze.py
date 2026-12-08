@@ -17,6 +17,12 @@ Ubuntu package `graphviz` (the `dot` program, the plug-ins core, dot_layout, nea
 pango, and each library they load except the C library, the C++ run time and the graphics
 drivers, which every Ubuntu has), on Windows the bin folder of the Graphviz installation.
 
+The folder holds no network-capable native file (REQ-OFFLINE-04): Qt Network with its TLS,
+network-status, VNC and TUIO plug-ins, Python's `ssl`, OpenSSL libssl and Kerberos are left out
+(NETWORK_EXCLUDES, REFUSED_FILES, each with its reason), and the build stops when one is still
+there. KEPT_FILES names the files that can use a network but that the program needs, with the
+evidence.
+
 Needs PyInstaller (a build tool only). Downloads nothing.
 """
 
@@ -54,6 +60,96 @@ DEB_DEPENDS = ["libc6 (>= 2.39)", "libstdc++6", "libgcc-s1", "libgl1", "libegl1"
 # computer; Qt uses its own dialogs (or the desktop portal) without them
 QT_PLUGIN_EXCLUDES = ("platformthemes/libqgtk3",)
 
+# ---- no network-capable native files (REQ-OFFLINE-04) --------------------------------------------
+# The program works offline (rule 6). The package must not hold a native file whose purpose is the
+# network. PyInstaller does not collect these Python modules (each importer of `ssl` in the
+# standard library guards the import with `try`, so nothing else breaks):
+NETWORK_EXCLUDES = (
+    "ssl", "_ssl", "PySide6.QtNetwork", "PySide6.QtNetworkAuth", "PySide6.QtWebEngineCore",
+    "PySide6.QtWebEngineWidgets", "PySide6.QtWebEngineQuick", "PySide6.QtWebSockets",
+    "PySide6.QtWebChannel", "PySide6.QtWebView", "PySide6.QtHttpServer",
+    "PySide6.QtRemoteObjects", "PySide6.QtMqtt", "PySide6.QtCoap",
+)  # fmt: skip
+# The native files that the build refuses: (pattern on the path in the folder, reason). The
+# pattern is searched in the path with "/" and in lower case. The spec drops them from the
+# PyInstaller output, and check_no_network_files() stops the build when one is still there.
+REFUSED_FILES: tuple[tuple[str, str], ...] = (
+    (r"(^|/)(lib)?qt6network[^/]*\.(so[.\d]*|dll)$",
+     "Qt Network: TCP, UDP, HTTP, DNS and TLS of Qt. hds uses none of it."),
+    (r"(^|/)qtnetwork(auth)?[^/]*\.(so|pyd)$",
+     "PySide6.QtNetwork, the Python module of Qt Network."),
+    (r"(^|/)(lib)?qt6?(webengine|websockets|webchannel|webview|httpserver|remoteobjects|mqtt"
+     r"|coap)[^/]*\.(so[.\d]*|dll|pyd)$",
+     "Qt web, web socket, HTTP server and remote object modules: they open network connections."),
+    (r"(^|/)plugins/tls/", "The TLS back ends of Qt Network (OpenSSL, certificates only)."),
+    (r"(^|/)plugins/networkinformation/",
+     "The network status back ends of Qt Network (NetworkManager, connman, GLib)."),
+    (r"(^|/)plugins/platforms/(lib)?qvnc[^/]*$",
+     "The VNC platform plug-in of Qt: it opens a TCP server for a remote screen."),
+    (r"(^|/)plugins/generic/(lib)?qtuiotouchplugin[^/]*$",
+     "The TUIO touch plug-in of Qt: it reads touch input from UDP packets."),
+    (r"(^|/)_ssl[^/]*\.(so|pyd)$", "The TLS module of Python (`ssl`). hds uses no TLS."),
+    (r"(^|/)lib(ssl)(-[\d_]+)?(-x64)?\.(so[.\d]*|dll)$",
+     "OpenSSL libssl, the TLS protocol library. Only Qt Network and `ssl` load it."),
+    (r"(^|/)lib(gssapi_krb5|krb5|k5crypto|krb5support)\.so[.\d]*$",
+     "Kerberos, the network authentication of Qt Network. Nothing else loads it."),
+    (r"(^|/)lib(curl|nghttp2|nghttp3|ngtcp2|ssh|ssh2|psl|ldap|lber)[-.\d]*\.(so[.\d]*|dll)$",
+     "Network client libraries (HTTP, SSH, LDAP). hds and Graphviz use none of them."),
+)  # fmt: skip
+# Native files that can use the network but that the program needs, with the evidence. The
+# run-time audit (tools/offline_audit.py: audit hook, strace, firewall) watches them.
+KEPT_FILES: tuple[tuple[str, str], ...] = (
+    (r"(^|/)_socket[^/]*\.(so|pyd)$",
+     "Python `socket`: the standard library loads it on import (importlib.metadata loads "
+     "email.utils, which imports socket; platform.system() loads it on Windows). Without it "
+     "Python cannot start hds (tests/test_offline.py::"
+     "test_importing_hds_loads_no_network_module)."),
+    (r"(^|/)lib(crypto)(-[\d_]+)?(-x64)?\.(so[.\d]*|dll)$",
+     "OpenSSL libcrypto: the hash functions of `hashlib` (_hashlib), for the SHA-256 of hds. "
+     "It holds no network code."),
+    (r"(^|/)(lib)?qt6dbus[^/]*\.(so[.\d]*|dll)$|(^|/)libdbus-1\.so[.\d]*$",
+     "D-Bus: local messages to the desktop session (a local socket), for the Linux platform "
+     "plug-in of Qt. It cannot reach another computer."),
+    (r"(^|/)libgio-2\.0\.so[.\d]*$",
+     "GLib GIO, the file and stream library of pango and gdk-pixbuf (drawing of text and "
+     "images). hds starts none of its network functions."),
+)  # fmt: skip
+
+
+def _refused_pattern() -> str:
+    return "|".join(f"(?:{p})" for p, _ in REFUSED_FILES)
+
+
+def refused_reason(path: str) -> str | None:
+    """The reason why the build refuses the file `path` (relative, any separator), else None."""
+    rel = path.replace("\\", "/").lower()
+    for pattern, reason in REFUSED_FILES:
+        if re.search(pattern, rel):
+            return reason
+    return None
+
+
+def network_files(app: Path) -> list[tuple[str, str]]:
+    """(path in the folder, reason) of each network-capable native file in the frozen folder."""
+    found = []
+    for p in sorted(app.rglob("*")):
+        if p.is_file() or p.is_symlink():
+            rel = p.relative_to(app).as_posix()
+            reason = refused_reason(rel)
+            if reason:
+                found.append((rel, reason))
+    return found
+
+
+def check_no_network_files(app: Path) -> None:
+    """Stop the build when the frozen folder holds a network-capable native file."""
+    found = network_files(app)
+    if found:
+        raise SystemExit(
+            "The package must not hold network-capable files (REQ-OFFLINE-04; tools/freeze.py "
+            "REFUSED_FILES):\n  " + "\n  ".join(f"{rel}: {why}" for rel, why in found)
+        )
+
 
 def spec_text(windows: bool) -> str:
     """The PyInstaller spec: one Analysis, one program (Linux) or two (Windows: console and
@@ -70,10 +166,14 @@ def spec_text(windows: bool) -> str:
         "from PyInstaller.utils.hooks import collect_data_files, collect_submodules\n"
         'hidden = collect_submodules("hds") + collect_submodules("wireviz") + ["PySide6.QtSvg"]\n'
         'datas = collect_data_files("hds") + collect_data_files("wireviz")\n'
+        "import re\n"
+        f"refused = re.compile({_refused_pattern()!r})\n"
         f"a = Analysis([{str(ENTRY)!r}], hiddenimports=hidden, datas=datas,\n"
-        '             excludes=["tkinter", "pytest", "PyInstaller"])\n'
+        f"             excludes={['tkinter', 'pytest', 'PyInstaller', *NETWORK_EXCLUDES]!r})\n"
         f"a.binaries = [b for b in a.binaries if not any(x in b[0].replace('\\\\', '/') "
-        f"for x in {QT_PLUGIN_EXCLUDES!r})]\n"
+        f"for x in {QT_PLUGIN_EXCLUDES!r})\n"
+        "              and not refused.search(b[0].replace('\\\\', '/').lower())]\n"
+        "a.datas = [d for d in a.datas if not refused.search(d[0].replace('\\\\', '/').lower())]\n"
         "pyz = PYZ(a.pure)\n"
         f"cli = EXE(pyz, a.scripts, [], exclude_binaries=True, name={APP!r}, console=True,\n"
         f"          strip=False, upx=False{icon})\n"
@@ -255,6 +355,7 @@ def freeze(work: Path, windows: bool | None = None) -> Path:
         bundle_graphviz_windows(app)
     else:
         bundle_graphviz_linux(app)
+    check_no_network_files(app)
     collect_licences(app, windows)
     return app
 

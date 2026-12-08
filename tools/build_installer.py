@@ -9,7 +9,9 @@ No network, no signing.
    (setuptools) must be installed: this tool downloads nothing. They are for pip users.
 2. The frozen program (tools/freeze.py, PyInstaller): one folder with Python, the packages, Qt and
    Graphviz `dot`. Every installer below holds it, so it works without anything else on the
-   computer (no Python, no PySide6, no Graphviz).
+   computer (no Python, no PySide6, no Graphviz). It holds no network-capable native file (Qt
+   Network and its plug-ins, TLS, Kerberos): the build stops when one is there
+   (freeze.REFUSED_FILES).
 3. Linux: a .deb (with dpkg-deb; without it the .deb is skipped with a message) that installs the
    folder into /opt/harness-design-studio, with the commands in /usr/bin, a menu entry and the
    logo; and a .tar.gz (the folder, bin/ with the commands, install.sh and uninstall.sh).
@@ -974,6 +976,14 @@ def selftest() -> int:
         for name in COMMANDS:
             if not (win / "bin" / f"{name}.cmd").is_file():
                 failures.append(f"windows: bin/{name}.cmd is missing")
+        # no network-capable native file in a package (REQ-OFFLINE-04), and the check works
+        failures += [f"network-capable file: {rel}" for rel, _ in freeze.network_files(win)]
+        probe = work / "network-probe" / "_internal" / "PySide6"
+        probe.mkdir(parents=True)
+        for name in ("Qt6Network.dll", "QtNetwork.pyd"):
+            (probe / name).write_bytes(b"x")
+        if len(freeze.network_files(probe.parent.parent)) != 2:
+            failures.append("the package check accepts Qt6Network.dll or QtNetwork.pyd")
         iss = inno_script(win, version, work / "out", release_file(version, "windows-x86_64-setup"))
         (work / "selftest.iss").write_text(iss, encoding="utf-8")
         failures += [f".iss: {p}" for p in check_iss(iss)]
