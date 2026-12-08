@@ -107,18 +107,22 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.14"
-      - name: Graphviz and Qt system libraries (Linux)
+      # The packages hold a frozen program (tools/freeze.py): Python, the packages, Qt and the
+      # Graphviz of this computer, with the X11 libraries that Qt loads.
+      - name: Graphviz and the X11 libraries of Qt (Linux)
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y graphviz libegl1 libxkbcommon0 libgl1 libfontconfig1 libdbus-1-3
+          sudo apt-get install -y graphviz libegl1 libgl1 libxkbcommon0 libxkbcommon-x11-0 \
+            libfontconfig1 libdbus-1-3 libxcb-cursor0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 \
+            libxcb-randr0 libxcb-render-util0 libxcb-shape0 libxcb-xinerama0 libxcb-xkb1
       - name: Graphviz (Windows)
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
           choco install graphviz -y --no-progress
           "C:\Program Files\Graphviz\bin" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
-      - run: python -m pip install -e ".[dev,gui]"
+      - run: python -m pip install -e ".[dev,gui,freeze]"
       - name: Build the packages
         run: python tools/build_installer.py
       # The documentation as PDF (tools/build_pdfs.py). It prints with the Chromium of Playwright,
@@ -187,9 +191,11 @@ jobs:
               sys.exit(f"CHANGELOG.md has no section '## {version}'")
           print(m.group(1).strip())
           print()
-          print("Check the files with `sha256sum -c SHA256SUMS`. The Windows installer needs Python "
-                "3.10 or later and Graphviz; see INSTALL.txt. Ubuntu: `sudo apt install "
-                "./harness-design-studio_" + version + "_amd64.deb`. The release bundle "
+          print("Check the files with `sha256sum -c SHA256SUMS`. The .deb, the .tar.gz, the "
+                "Windows setup and the .zip are complete: they hold Python, Qt and Graphviz and "
+                "need nothing else. Ubuntu: `sudo apt install ./harness-design-studio_" + version
+                + "_amd64.deb` (or `sudo dpkg -i`). The wheel is for pip users "
+                "(Python 3.10 or later and Graphviz needed). The release bundle "
                 "(harness-design-studio-" + version + "-release-bundle.tar) holds the "
                 "documentation as PDF, the SBOMs and the installer script.")
           EOF

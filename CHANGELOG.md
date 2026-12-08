@@ -2,7 +2,22 @@
 
 This page lists the changes of Harness Design Studio (`hds`). The changes of WireViz itself are in [`docs/CHANGELOG.md`](docs/CHANGELOG.md), the unchanged upstream file.
 
-`harness-design-studio --version` (short: `hds --version`) shows the version of the tool and of WireViz, for example `harness-design-studio 6.1.0 (WireViz 0.4.1)`.
+`harness-design-studio --version` (short: `hds --version`) shows the version of the tool and of WireViz, for example `harness-design-studio 6.2.0 (WireViz 0.4.1)`.
+
+## 6.2.0
+
+Complete release packages, and the first work packages of the 5.3.0 requirements.
+
+- **The packages need nothing else.** The `.deb`, the Linux `.tar.gz`, the Windows setup and the Windows `.zip` now hold the complete program: Python, the Python packages, Qt and Graphviz. They need no Python, no PySide6 and no Graphviz on the computer, and the Workbench starts from the menu at once. In 6.1.0, `dpkg -i` stopped with "dependency problems" (the package needed `python3-graphviz` and other packages of Ubuntu universe), and the Workbench of the `.deb` could not start (Ubuntu has no PySide6 package). The wheel stays the package for pip users.
+- **The Debian package** installs the program in `/opt/harness-design-studio`, with the five commands in `/usr/bin`, the menu entry and the logo. It depends only on base libraries of every Ubuntu desktop (`libc6`, `libstdc++6`, `libgcc-s1`, `libgl1`, `libegl1`, `libxcb1`), so `sudo dpkg -i` works as well as `sudo apt install ./…deb`. It replaces the 6.1.0 package. If `dpkg -i` of 6.1.0 left the package unconfigured, type `sudo apt --fix-broken install` first.
+- **The Linux archive** has `install.sh` (for your user, no administrator rights: the commands in `~/.local/bin`, a menu entry, the logo) and `uninstall.sh`.
+- **The Windows packages** have `harness-design-studio-gui.exe` (no console window, with the logo) and `harness-design-studio.exe`. The setup puts `bin\` with all five commands on the PATH of the user, as before.
+- **Licences.** `LICENSES/` in each package holds the licence of Python, of each Python package, of Qt (LGPL-3.0), of Graphviz (EPL-1.0) and of each bundled Ubuntu library.
+- **Compare harnesses.** `harness-design-studio diff OLD.yml NEW.yml` lists the added, removed and changed connectors, cables, wires, connections and sidecar data. `--rev REV` compares with a Git revision (a local `git show`, no network). Text or `--format json`.
+- **Provenance.** `export` writes `<harness>.provenance.json`: the tool and WireViz versions and the SHA-256 of each input and output. The harness plan has a fifth sheet, *Provenance*, and the rule report carries the same stamp. `export --check` tells whether the outputs are current; the Export window of the Workbench says it too.
+- **Examples.** `examples/hds/` holds four fictitious harnesses (marked EXAMPLE) with their sidecars and config. [`docs/EXAMPLES.md`](docs/EXAMPLES.md) shows each command with its Workbench entry.
+- **Traceability.** [`docs/TRACEABILITY.md`](docs/TRACEABILITY.md) traces the requirements of the tool to code and tests, [`docs/COMPONENTS.md`](docs/COMPONENTS.md) lists each module with its inputs and outputs, `tools/metrics.py` measures the code, and [`docs/FAMILY_GROUPS.md`](docs/FAMILY_GROUPS.md) is the family-group worksheet. A test keeps the import layers of the code.
+- **The requirements of 5.3.0:** 62 of 187 are met now (was 48).
 
 ## 6.1.0
 

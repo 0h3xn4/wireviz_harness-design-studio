@@ -10,7 +10,12 @@ Use it after the install of a wheel, the .deb, a portable archive or the Windows
 
 `--hds`, `--wireviz` and `--python` are the commands to start (for example the full path of
 `bin\\harness-design-studio.cmd` of the Windows installer). The script runs only the installed
-commands. It reads
+commands.
+
+The release packages (.deb, .tar.gz, Windows setup and .zip) hold a frozen program with its own
+Python, Qt and Graphviz. Check them with `--frozen`: then no check needs a Python that imports
+hds; instead the program must work with an empty PATH (no Python and no Graphviz of the
+computer), and the Workbench must start and keep running. It reads
 the examples, the tutorial and tests/fixtures of this repository as input files. Standard library
 only; no network. Exit code 0 when every check passes, else 1. Each check prints PASS or FAIL.
 """
@@ -21,6 +26,7 @@ import argparse
 import hashlib
 import json
 import os
+import re
 import shlex
 import shutil
 import subprocess
@@ -53,6 +59,7 @@ class Checker:
         self.hds = _split(args.hds)
         self.wireviz = _split(args.wireviz)
         self.python = _split(args.python)
+        self.frozen = bool(args.frozen)
         self.version = args.version
         self.work = Path(args.work).resolve()
         self.results: list[tuple[str, bool, str]] = []
@@ -118,6 +125,9 @@ class Checker:
             r.returncode == 0 and WIREVIZ_VERSION in r.stdout,
             f"rc={r.returncode} out={r.stdout.strip()!r}",
         )
+        if self.frozen:
+            self.self_contained()
+            return
         code = (
             "import hds, wireviz, importlib.metadata as m; "
             "print(hds.__version__, wireviz.__version__, m.version('harness-design-studio'), "
@@ -445,25 +455,13 @@ class Checker:
                 f"rc={r.returncode} out={r.stdout.strip()} err={r.stderr[-200:]}",
             )
         xlsx = d / "parts.xlsx"
-        r = self.run(
-            self.python,
-            "-c",
-            textwrap.dedent(f"""
-            import openpyxl
-            wb = openpyxl.Workbook(); ws = wb.active
-            ws.append(["Part ID", "Manufacturer"]); ws.append(["EXAMPLE-5", "EXAMPLE maker"])
-            wb.save({str(xlsx)!r})
-        """),
+        _write_xlsx(xlsx, [["Part ID", "Manufacturer"], ["EXAMPLE-5", "EXAMPLE maker"]])
+        r = self.run(self.hds, "import-parts", "--config", str(cfg), str(xlsx))
+        self.check(
+            "hds import-parts parts.xlsx",
+            r.returncode == 0 and "1 added" in r.stdout,
+            f"rc={r.returncode} out={r.stdout.strip()} err={r.stderr[-200:]}",
         )
-        if r.returncode == 0:
-            r = self.run(self.hds, "import-parts", "--config", str(cfg), str(xlsx))
-            self.check(
-                "hds import-parts parts.xlsx",
-                r.returncode == 0 and "1 added" in r.stdout,
-                f"rc={r.returncode} out={r.stdout.strip()} err={r.stderr[-200:]}",
-            )
-        else:
-            self.check("openpyxl is installed with hds", False, r.stderr[-200:])
         stored = _json(cfg / "parts.json")
         text = json.dumps(stored)
         self.check(
@@ -533,6 +531,11 @@ class Checker:
         self.check("hds gui with two files gives 2", r.returncode == 2)
 
     def offline(self) -> None:
+        if self.frozen:
+            # the audit hook needs a Python that imports hds; the frozen program holds the same
+            # packages, which the wheel check covers
+            print("      (frozen program: the network audit runs in the wheel check)")
+            return
         yml = self.copy_bench("offline")
         code = textwrap.dedent(f"""
             import sys
@@ -578,6 +581,9 @@ class Checker:
         )
 
     def gui(self) -> None:
+        if self.frozen:
+            self.gui_frozen()
+            return
         r = self.run(self.python, "-c", "import PySide6, sys; print(PySide6.__version__)")
         if not self.check(
             "PySide6 is installed (the gui extra)", r.returncode == 0, r.stderr[-200:]
@@ -599,6 +605,64 @@ class Checker:
             r.returncode == 0 and bool(lines),
             f"rc={r.returncode} err={r.stderr[-600:]}",
         )
+
+    # ---- the frozen program -------------------------------------------------------------------
+    def bare_env(self) -> dict[str, str]:
+        """The environment of a computer without Python and Graphviz: PATH holds only the system
+        folder (Windows) or nothing (Linux), and no Python variable is set."""
+        env = {
+            k: v
+            for k, v in self.env.items()
+            if not k.upper().startswith(("PYTHON", "GVBINDIR", "LD_LIBRARY_PATH", "QT_"))
+        }
+        env["PATH"] = (os.path.join(os.environ.get("SYSTEMROOT", r"C:\Windows"), "System32")
+                       if os.name == "nt" else "/nonexistent")  # fmt: skip
+        env["PYTHONUTF8"] = "1"
+        env["QT_QPA_PLATFORM"] = self.env.get("QT_QPA_PLATFORM", "offscreen")
+        return env
+
+    def self_contained(self) -> None:
+        bare = self.bare_env()
+        r = self.run(self.hds, "--version", env=bare)
+        self.check(
+            "frozen: --version with an empty PATH (no Python of the computer)",
+            r.returncode == 0 and self.version in r.stdout,
+            f"rc={r.returncode} out={r.stdout.strip()!r} err={r.stderr[-300:]}",
+        )
+        yml = self.copy_bench("bare")
+        out = yml.parent / "out"
+        r = self.run(self.hds, "export", str(yml), "-o", str(out), env=bare)
+        stem = out / yml.stem
+        self.check(
+            "frozen: export with an empty PATH uses the bundled Graphviz (SVG and PNG)",
+            r.returncode in (0, 1)
+            and _svg_ok(Path(f"{stem}.svg"))
+            and _png_ok(Path(f"{stem}.png"))
+            and _ods_ok(Path(f"{stem}.ods")),
+            f"rc={r.returncode} err={r.stderr[-400:]}",
+        )
+        r = self.run(self.wireviz, "--version", env=bare)
+        self.check(
+            "frozen: wireviz --version with an empty PATH",
+            r.returncode == 0 and WIREVIZ_VERSION in r.stdout,
+            f"rc={r.returncode} out={r.stdout.strip()!r} err={r.stderr[-300:]}",
+        )
+
+    def gui_frozen(self) -> None:
+        """The Workbench starts with the bench harness and keeps running for 15 s (it shows a
+        window and waits); a missing Qt library or plug-in ends it at once."""
+        yml = self.copy_bench("gui")
+        cmd = [*self.hds, "gui", str(yml)]
+        proc = subprocess.Popen(cmd, cwd=self.work, env=self.bare_env(), stdout=subprocess.PIPE,
+                                stderr=subprocess.PIPE, text=True, errors="replace")  # fmt: skip
+        try:
+            out, err = proc.communicate(timeout=15)
+            self.check("frozen: the Workbench starts and keeps running", False,
+                       f"ended with rc={proc.returncode}: {err[-600:]} {out[-200:]}")  # fmt: skip
+        except subprocess.TimeoutExpired:
+            proc.kill()
+            proc.communicate()
+            self.check("frozen: the Workbench starts and keeps running", True)
 
     # ---- main ---------------------------------------------------------------------------------
     def all(self, gui: bool) -> int:
@@ -715,10 +779,67 @@ QApplication.processEvents()
 """
 
 
+def _write_xlsx(path: Path, rows: list[list[str]]) -> None:
+    """A minimal .xlsx with one sheet of text cells (standard library only)."""
+    from xml.sax.saxutils import escape
+
+    def col(i: int) -> str:
+        return chr(ord("A") + i)
+
+    cells = "".join(
+        f'<row r="{r + 1}">'
+        + "".join(
+            f'<c r="{col(c)}{r + 1}" t="inlineStr"><is><t>{escape(v)}</t></is></c>'
+            for c, v in enumerate(row)
+        )
+        + "</row>"
+        for r, row in enumerate(rows)
+    )
+    ns = "http://schemas.openxmlformats.org"
+    files = {
+        "[Content_Types].xml": (
+            f'<?xml version="1.0" encoding="UTF-8"?><Types xmlns="{ns}/package/2006/content-types">'
+            '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.'
+            'relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>'
+            '<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-'
+            'officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/'
+            'sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.'
+            'spreadsheetml.worksheet+xml"/></Types>'
+        ),
+        "_rels/.rels": (
+            f'<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="{ns}/package/2006/'
+            f'relationships"><Relationship Id="rId1" Type="{ns}/officeDocument/2006/'
+            'relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>'
+        ),
+        "xl/workbook.xml": (
+            f'<?xml version="1.0" encoding="UTF-8"?><workbook xmlns="{ns}/spreadsheetml/2006/main"'
+            f' xmlns:r="{ns}/officeDocument/2006/relationships"><sheets><sheet name="Parts" '
+            'sheetId="1" r:id="rId1"/></sheets></workbook>'
+        ),
+        "xl/_rels/workbook.xml.rels": (
+            f'<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="{ns}/package/2006/'
+            f'relationships"><Relationship Id="rId1" Type="{ns}/officeDocument/2006/'
+            'relationships/worksheet" Target="worksheets/sheet1.xml"/></Relationships>'
+        ),
+        "xl/worksheets/sheet1.xml": (
+            f'<?xml version="1.0" encoding="UTF-8"?><worksheet xmlns="{ns}/spreadsheetml/2006/'
+            f'main"><sheetData>{cells}</sheetData></worksheet>'
+        ),
+    }
+    with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as zf:
+        for name, text in files.items():
+            zf.writestr(name, text)
+
+
 def _split(cmd: str) -> list[str]:
+    """The command as a list, its program as a full path (the checks with an empty PATH must
+    still find it)."""
     if os.name == "nt":
-        return [cmd] if Path(cmd).exists() else cmd.split()
-    return shlex.split(cmd)
+        parts = [cmd] if Path(cmd).exists() else cmd.split()
+    else:
+        parts = shlex.split(cmd)
+    found = shutil.which(parts[0]) if parts else None
+    return [found, *parts[1:]] if found else parts
 
 
 def _sha(p: Path) -> str:
@@ -772,12 +893,14 @@ def _loads(text: str) -> object:
 
 
 def _top_keys(c: Checker, yml: Path) -> set[str]:
-    r = c.run(
-        c.python,
-        "-c",
-        f"import yaml; print(','.join(yaml.safe_load(open({str(yml)!r}, encoding='utf-8'))))",
-    )
-    return set(r.stdout.strip().split(",")) if r.returncode == 0 else {"<unreadable>"}
+    """The top-level keys of a block-style YAML file (standard library only: the keys at the
+    start of a line; comments, list items and indented lines are not keys)."""
+    del c
+    try:
+        text = yml.read_text(encoding="utf-8")
+    except OSError:
+        return {"<unreadable>"}
+    return {m.group(1) for m in re.finditer(r"^([A-Za-z_][\w-]*):", text, re.M)}
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -791,6 +914,11 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--python", default=sys.executable, help="a Python that imports hds")
     ap.add_argument("--pythonpath", help="lib/ folder of a portable install, for --python")
     ap.add_argument("--no-gui", action="store_true", help="skip the Workbench checks")
+    ap.add_argument(
+        "--frozen",
+        action="store_true",
+        help="the frozen program of a release package (own Python, Qt, Graphviz)",
+    )
     args = ap.parse_args(argv)
     return Checker(args).all(gui=not args.no_gui)
 

@@ -10,9 +10,22 @@ Harness Design Studio is a thin, offline layer over [WireViz](https://github.com
 
 > **Important.** Harness Design Studio never invents engineering values. It holds no derating values, no ampacity tables, no strip lengths and no approved parts. When a value is missing, the rule check shows *not checked* and the harness plan shows *to fill in*. Qualified engineers must check each design before it is built.
 
+## Install a release package
+
+Download the package for your computer from the release page. Each package is complete: it holds Python, Qt and Graphviz, and needs nothing else on the computer.
+
+| Computer | Package | How to install |
+| --- | --- | --- |
+| Ubuntu 24.04 or later | `harness-design-studio_X_amd64.deb` | `sudo apt install ./harness-design-studio_X_amd64.deb` (or `sudo dpkg -i`). It adds a menu entry. |
+| Ubuntu 24.04 or later | `harness-design-studio-X-linux-x86_64.tar.gz` | Unpack it, then type `./install.sh` (for your user, no administrator rights). |
+| Windows 10 or 11 | `harness-design-studio-X-windows-x86_64-setup.exe` | Start it and follow the steps. It adds a Start menu entry. |
+| Windows 10 or 11 | `harness-design-studio-X-windows-x86_64.zip` | Unpack it, then start `harness-design-studio-gui.exe`. |
+
+If `dpkg -i` of an older package (6.1.0 or before) stopped with "dependency problems", type `sudo apt --fix-broken install`, then install the new package.
+
 ## Install
 
-You need one of these computers:
+To install from the source, you need one of these computers:
 
 - Ubuntu 24.04 or later, 64-bit.
 - Windows 10 or 11, 64-bit.

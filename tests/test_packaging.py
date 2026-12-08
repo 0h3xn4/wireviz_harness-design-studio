@@ -7,6 +7,7 @@ the Inno Setup script), tools/gen_sbom.py (CycloneDX) and tools/check_vulnerabil
 from __future__ import annotations
 
 import importlib
+import importlib.util
 import json
 import re
 import subprocess
@@ -74,32 +75,37 @@ def test_the_sums_file_does_not_list_itself(tmp_path: Path) -> None:
 
 def test_deb_control_is_valid_and_the_check_catches_errors() -> None:
     bi = _tool("build_installer")
-    control = bi.deb_control("1.2.3", ["python3 (>= 3.10)", "graphviz"], 100)
+    control = bi.deb_control("1.2.3", ["libc6 (>= 2.39)", "libgl1"], 100)
     assert bi.check_control(control) == []
     assert bi.check_control(control.replace("Package: harness-design-studio", "Package: Bad_Name"))
     assert bi.check_control(control.replace("Version: 1.2.3\n", ""))
-    assert bi.check_control(control.replace("python3 (>= 3.10), ", ""))
+    assert bi.check_control(control.replace("libc6 (>= 2.39), ", ""))
+    assert bi.check_control(control.replace("Depends: ", "Depends: python3, "))
+    assert bi.check_control(control.replace("Depends: ", "Depends: graphviz, "))
     assert bi.check_control(control.rstrip("\n"))
 
 
-def test_every_runtime_requirement_has_an_ubuntu_package() -> None:
-    from importlib import metadata
-
-    from packaging.requirements import Requirement
-
-    bi = _tool("build_installer")
-    reqs = [Requirement(r) for r in metadata.distribution("harness-design-studio").requires or []]
-    deps = bi.deb_depends(reqs)
-    assert "graphviz" in deps and any(d.startswith("python3 ") for d in deps)
-    assert "python3-yaml" in deps
-    assert not any("pyside" in d.lower() or "pytest" in d for d in deps)  # extras stay out
+def test_the_deb_needs_nothing_but_the_base_libraries_of_ubuntu() -> None:
+    """The .deb holds Python, the packages, Qt and Graphviz: `dpkg -i` must work on a desktop
+    without Python packages, PySide6 or Graphviz (the 6.1.0 package depended on universe
+    packages and had no Qt)."""
+    fz = _tool("freeze")
+    deps = " ".join(fz.DEB_DEPENDS)
+    assert "libc6 (>= 2.39)" in fz.DEB_DEPENDS
+    for word in ("python", "graphviz", "pyside", "qt6", "xcb-cursor"):
+        assert word not in deps.lower(), word
+    for lib in ("libc.so.6", "libstdc++.so.6", "libGL.so.1", "libEGL.so.1", "libxcb.so.1"):
+        assert fz.SYSTEM_LIB.match(lib), lib
+    for lib in ("libgvc.so.6", "libcairo.so.2", "libpango-1.0.so.0", "libxcb-cursor.so.0",
+                "libQt6Core.so.6", "libfontconfig.so.1"):  # fmt: skip
+        assert not fz.SYSTEM_LIB.match(lib), lib
 
 
 def test_iss_check_catches_errors(tmp_path: Path) -> None:
     bi = _tool("build_installer")
     stage = tmp_path / "stage"
     (stage / "bin").mkdir(parents=True)
-    (stage / "bin" / "hds-gui.pyw").write_text("", encoding="utf-8")
+    (stage / "bin" / "hds-gui.cmd").write_text("", encoding="utf-8")
     (stage / "LICENSE").write_text("GPL", encoding="utf-8")
     (stage / "INSTALL.txt").write_text("x", encoding="utf-8")
     iss = bi.inno_script(stage, "1.2.3", tmp_path / "out", "setup")
@@ -111,17 +117,62 @@ def test_iss_check_catches_errors(tmp_path: Path) -> None:
     assert bi.check_iss(iss.replace("[Icons]", "[Other]"))
 
 
-def test_uninstall_leaves_no_pycache() -> None:
-    """Python writes __pycache__ folders after the install. The deb removes them in prerm
-    (and compiles in postinst); the Windows uninstaller removes lib\\ completely."""
+@pytest.mark.skipif(sys.platform == "win32", reason="the .deb is built on Linux (links)")
+def test_the_deb_holds_the_frozen_program_and_links_the_commands(tmp_path: Path) -> None:
+    import os
+
     bi = _tool("build_installer")
-    assert "py3compile -p harness-design-studio" in bi.DEB_POSTINST
-    for name in bi.DEB_SITE_DIRS:
-        assert name in bi.DEB_PRERM
-    assert "__pycache__" in bi.DEB_PRERM and "rm -rf" in bi.DEB_PRERM
-    assert bi.DEB_POSTINST.startswith("#!/bin/sh") and bi.DEB_PRERM.startswith("#!/bin/sh")
-    # every build has the same file time stamps: old byte code goes before the new compile
-    assert bi.DEB_POSTINST.index("__pycache__") < bi.DEB_POSTINST.index("py3compile -p")
+    app = bi.fake_frozen(tmp_path / "app", False)
+    root = bi.stage_deb(app, tmp_path / "deb", "1.2.3")
+    assert (root / "opt/harness-design-studio/harness-design-studio").is_file()
+    assert (root / "opt/harness-design-studio/LICENSES").is_dir()
+    for name in ("harness-design-studio", "harness-design-studio-gui", "hds", "hds-gui", "wireviz"):
+        link = root / "usr" / "bin" / name
+        assert os.readlink(link) == "/opt/harness-design-studio/harness-design-studio", name
+    assert not list((root / "DEBIAN").glob("p*")), "no maintainer scripts"
+    assert (root / "opt/harness-design-studio/harness-design-studio").stat().st_mode & 0o111
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="the .tar.gz is built on Linux (links)")
+def test_the_tar_has_the_commands_and_the_user_install_scripts(tmp_path: Path) -> None:
+    bi = _tool("build_installer")
+    app = bi.fake_frozen(tmp_path / "app", False)
+    stage = bi.stage_bundle(app, tmp_path / "stage", "1.2.3", windows=False)
+    tar = bi.make_tar(stage, tmp_path / "a.tar.gz", "x")
+    import tarfile
+
+    with tarfile.open(tar) as tf:
+        assert tf.getmember("x/bin/hds-gui").linkname == "../harness-design-studio"
+        assert tf.getmember("x/harness-design-studio-gui").issym()
+        assert tf.getmember("x/install.sh").mode & 0o111
+    assert "~/.local/opt/harness-design-studio" in bi.INSTALL_SH.replace("$HOME", "~")
+    assert "is not a link of this program" in bi.INSTALL_SH  # never replaces a user's file
+    assert "nothing else on the computer" in (stage / "INSTALL.txt").read_text(encoding="utf-8")
+
+
+def test_the_windows_commands_start_the_frozen_programs() -> None:
+    bi = _tool("build_installer")
+    assert '"%~dp0..\\harness-design-studio.exe" %*' in bi.windows_cmd("hds")
+    assert 'start "" "%~dp0..\\harness-design-studio-gui.exe"' in bi.windows_cmd("hds-gui")
+    wv = bi.windows_cmd("wireviz")
+    assert 'set "HDS_FROZEN_COMMAND=wireviz"' in wv and "setlocal" in wv
+    assert "exit /b %ERRORLEVEL%" in bi.windows_cmd("harness-design-studio")
+
+
+def test_the_frozen_program_selects_the_command_by_its_name(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    spec = importlib.util.spec_from_file_location(
+        "frozen_entry", ROOT / "packaging" / "frozen_entry.py"
+    )
+    assert spec and spec.loader
+    entry = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(entry)
+    assert entry._command("/usr/bin/hds") == "cli"
+    assert entry._command("/usr/bin/harness-design-studio") == "cli"
+    assert entry._command("/usr/bin/hds-gui") == "gui"
+    assert entry._command(r"C:\x\harness-design-studio-gui.exe") == "gui"
+    assert entry._command("/usr/bin/wireviz") == "wireviz"
 
 
 def test_iss_removes_the_lib_folder_on_update_and_uninstall(tmp_path: Path) -> None:
@@ -145,7 +196,6 @@ def test_launcher_targets_come_from_the_entry_points(tmp_path: Path) -> None:
     assert eps["console_scripts"]["hds"] == "hds.cli:main"  # the short alias
     assert eps["gui_scripts"]["harness-design-studio-gui"] == "hds.gui.app:main"
     assert eps["gui_scripts"]["hds-gui"] == "hds.gui.app:main"
-    assert "from hds.cli import main" in bi.posix_launcher("hds", "hds.cli:main", "$HERE/../lib")
 
 
 # ---- gen_sbom ------------------------------------------------------------------------------------
@@ -250,7 +300,7 @@ def test_release_files_have_the_names_of_5_3_0() -> None:
     assert bi.release_file("6.1.0", "linux-x86_64") == "harness-design-studio-6.1.0-linux-x86_64"
     assert bi.DEB_PACKAGE == "harness-design-studio" and bi.DEB_ARCH == "amd64"
     assert bi.APP_NAME == "Harness Design Studio"
-    control = bi.deb_control("6.1.0", ["python3 (>= 3.10)"], 1)
+    control = bi.deb_control("6.1.0", ["libc6 (>= 2.39)"], 1)
     assert "Architecture: amd64" in control
     assert "Conflicts: wireviz-hds" in control and "Replaces: wireviz-hds" in control
     # The workflows look for the release files by these names.
@@ -275,15 +325,16 @@ def test_setup_updates_5_3_0_and_puts_bin_on_the_path(tmp_path: Path) -> None:
     bi = _tool("build_installer")
     stage = tmp_path / "stage"
     (stage / "bin").mkdir(parents=True)
-    for name in ("harness-design-studio-gui.pyw", "hds-gui.pyw"):
+    for name in ("harness-design-studio-gui.cmd", "hds-gui.cmd"):
         (stage / "bin" / name).write_text("", encoding="utf-8")
     (stage / "LICENSE").write_text("GPL", encoding="utf-8")
     (stage / "INSTALL.txt").write_text("x", encoding="utf-8")
     iss = bi.inno_script(stage, "6.1.0", tmp_path / "out", "setup")
     assert bi.check_iss(iss) == []
     assert "AppId={{6E1F0C52-3B8A-4D7E-9C41-A5D2B7F84E10}" in iss  # the id of 5.3.0
-    assert iss.count(".pyw") == 1, "one Start menu entry, not one for the alias"
-    assert 'IconFilename: "{app}\\lib\\hds\\gui\\resources\\harness-design-studio.ico"' in iss
+    assert iss.count('Name: "{group}\\Harness Design Studio"') == 1, "one entry, not the alias"
+    assert 'Filename: "{app}\\harness-design-studio-gui.exe"' in iss
+    assert 'IconFilename: "{app}\\harness-design-studio-gui.exe"' in iss
     assert "SetupIconFile=" in iss and "UninstallDisplayIcon=" in iss
     delete = iss.split("[InstallDelete]", 1)[1].split("\n[", 1)[0]
     for name in ("_internal", "cli", "harness-design-studio-gui.exe"):
