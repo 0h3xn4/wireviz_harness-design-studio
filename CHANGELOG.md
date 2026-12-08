@@ -2,7 +2,15 @@
 
 This page lists the changes of Harness Design Studio (`hds`). The changes of WireViz itself are in [`docs/CHANGELOG.md`](docs/CHANGELOG.md), the unchanged upstream file.
 
-`harness-design-studio --version` (short: `hds --version`) shows the version of the tool and of WireViz, for example `harness-design-studio 6.2.0 (WireViz 0.4.1)`.
+`harness-design-studio --version` (short: `hds --version`) shows the version of the tool and of WireViz, for example `harness-design-studio 6.2.1 (WireViz 0.4.1)`.
+
+## 6.2.1
+
+Fixes from the end-to-end test of 6.2.0.
+
+- **A save keeps your comments at the top.** The Workbench, `wires --import` and the other commands that save a harness kept only the data: the comment lines at the top of the `.yml` and of the `.meta.yaml` (for example the EXAMPLE marking) were lost. They stay now, also through undo. Comments further down the file are still not kept.
+- **`render` reads the file as strictly as the other commands.** A key written two times in the `.yml` (the second one wins in plain YAML) is now an error with the line and the column in `render` too, as it was already in `drc`, `plan` and `export`.
+- **Release check.** The check of the published files installs Graphviz for the wheel (pip users install it themselves), after the checks that show the `.deb` and the `.tar.gz` need no Graphviz.
 
 ## 6.2.0
 
