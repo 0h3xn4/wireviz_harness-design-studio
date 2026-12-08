@@ -2,7 +2,13 @@
 
 This page lists the changes of Harness Design Studio (`hds`). The changes of WireViz itself are in [`docs/CHANGELOG.md`](docs/CHANGELOG.md), the unchanged upstream file.
 
-`hds --version` shows the `hds` version and the WireViz version, for example `hds 6.0.0rc1 (WireViz 0.4.1)`.
+`hds --version` shows the `hds` version and the WireViz version, for example `hds 6.0.0 (WireViz 0.4.1)`.
+
+## 6.0.0
+
+The same content as the release candidate 6.0.0rc1, plus one change of the release process:
+
+- **Release with "Run workflow".** The release workflow can start from the Actions page: "Run workflow" on `master` with the version. It makes the tag `v<version>` only when the version is the one in `src/hds/__init__.py` and the tag does not exist yet. A tag push starts a release as before.
 
 ## 6.0.0rc1 (release candidate)
 

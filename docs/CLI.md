@@ -3,7 +3,7 @@
 This page describes each command and each option of the `hds` command line. The command line works offline.
 
 - To see the help, type `hds --help` or `hds <command> --help`.
-- To see the version, type `hds --version`. It shows the `hds` version and the WireViz version, for example `hds 6.0.0rc1 (WireViz 0.4.1)`.
+- To see the version, type `hds --version`. It shows the `hds` version and the WireViz version, for example `hds 6.0.0 (WireViz 0.4.1)`.
 - `python -m hds.cli` is the same as `hds`.
 
 ## Contents
