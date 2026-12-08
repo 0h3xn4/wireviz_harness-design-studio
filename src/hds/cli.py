@@ -9,12 +9,14 @@
     harness-design-studio config <dir> [--apply-profile NAME [--reviewed]]
     harness-design-studio import-parts <file> --config <dir>
     harness-design-studio wires <file.yml> (--import FILE | --export FILE)
+    harness-design-studio diff OLD NEW | --rev REV <file.yml> [--format text|json]
     harness-design-studio gui [file]
 
 Every diagram, BOM and HTML page comes from `wireviz.parse()`; the rules (`hds.drc`) and the
 harness plan (`hds.ods`) read the harness through `hds.adapter`.
 
-Exit codes: 0 done, 1 findings or an error, 2 wrong use of the command."""
+Exit codes: 0 done, 1 findings or an error, 2 wrong use of the command. `diff` gives 0 for
+equal harnesses, 1 for different ones and 2 for wrong use or a file that it cannot read."""
 
 from __future__ import annotations
 
@@ -314,6 +316,44 @@ def cmd_wires(args: argparse.Namespace) -> int:
     return OK
 
 
+def _diff_side(arg: str) -> tuple[HarnessView, str]:
+    """A harness for `diff`: a file, or `REV:PATH` (a file of a Git revision)."""
+    from hds.diff import load_file, load_revision, split_rev
+
+    rev = split_rev(arg)
+    if rev is None:
+        return load_file(Path(arg)), arg
+    return load_revision(rev[0], rev[1], Path.cwd()), arg
+
+
+def cmd_diff(args: argparse.Namespace) -> int:
+    from hds.diff import diff_views, load_file, load_revision
+
+    if args.rev is not None and args.new is not None:
+        raise UsageError("give one file with --rev, or OLD and NEW without --rev.")
+    if args.rev is None and args.new is None:
+        raise UsageError("give OLD and NEW, or --rev REV and one file.")
+    try:
+        if args.rev is not None:
+            path = Path(args.old)
+            new, new_name = load_file(path), args.old
+            folder = path.resolve().parent
+            old = load_revision(args.rev, f"./{path.name}", folder, folder)
+            old_name = f"{args.rev}:{args.old}"
+        else:
+            old, old_name = _diff_side(args.old)
+            new, new_name = _diff_side(args.new)
+    except (OSError, ValueError) as exc:  # 1 means "different", so a read error is 2
+        _err(f"{PROG} diff: {exc}")
+        return USAGE
+    result = diff_views(old, new, old_name, new_name)
+    if args.format == "json":
+        _out(json.dumps(result.to_dict(), indent=2, ensure_ascii=False))
+    else:
+        _out(result.to_text())
+    return OK if result.equal else FAIL
+
+
 def cmd_gui(args: argparse.Namespace) -> int:
     argv: list[str] = []
     if args.file:
@@ -388,6 +428,15 @@ def build_parser() -> argparse.ArgumentParser:
     g.add_argument("--import", dest="import_", metavar="FILE", help=".csv, .tsv or .xlsx")
     g.add_argument("--export", metavar="FILE", help=".csv or .tsv")
     p.set_defaults(fn=cmd_wires)
+
+    p = sub.add_parser("diff", help="list what changed between two harnesses and sidecars")
+    p.add_argument("old", help="the old .yml file, or REV:PATH (a file of a Git revision)")
+    p.add_argument("new", nargs="?", help="the new .yml file, or REV:PATH")
+    p.add_argument("--rev", metavar="REV", help="compare the file with its version in Git REV")
+    p.add_argument(
+        "--format", choices=("text", "json"), default="text", help="text (default) or json"
+    )
+    p.set_defaults(fn=cmd_diff)
 
     p = sub.add_parser("gui", help="open the Workbench (empty unless a file is given)")
     p.add_argument("file", nargs="?", help="a WireViz .yml file to open")

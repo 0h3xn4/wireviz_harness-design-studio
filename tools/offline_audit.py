@@ -378,7 +378,8 @@ def default_steps(work: Path, gui_seconds: float) -> list[Step]:
 
 def static_scan(roots: list[Path] | None = None) -> list[str]:
     """Imports of network modules and URL-opening calls in src/hds and src/wireviz; `subprocess`
-    in hds outside graphviz_check.py."""
+    in hds outside graphviz_check.py (`dot -V`) and git_show.py (the local `git show` of
+    `harness-design-studio diff`, with every Git transport off)."""
     roots = roots or [ROOT / "src" / "hds", ROOT / "src" / "wireviz"]
     found = []
     for root in roots:
@@ -399,7 +400,7 @@ def static_scan(roots: list[Path] | None = None) -> list[str]:
                     if (
                         mod == "subprocess"
                         and root.name == "hds"
-                        and path.name != "graphviz_check.py"
+                        and path.name not in ("graphviz_check.py", "git_show.py")
                     ):
                         found.append(f"{rel}:{getattr(node, 'lineno', 0)}: imports subprocess")
     return sorted(set(found))

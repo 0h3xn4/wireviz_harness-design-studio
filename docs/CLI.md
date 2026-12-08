@@ -16,6 +16,7 @@ This page describes each command and each option of the Harness Design Studio co
 - [harness-design-studio config](#harness-design-studio-config)
 - [harness-design-studio import-parts](#harness-design-studio-import-parts)
 - [harness-design-studio wires](#harness-design-studio-wires)
+- [harness-design-studio diff](#harness-design-studio-diff)
 - [harness-design-studio gui](#harness-design-studio-gui)
 
 ## Exit codes
@@ -25,6 +26,8 @@ This page describes each command and each option of the Harness Design Studio co
 | `0` | The command is done. For `harness-design-studio drc`: no open error. |
 | `1` | The command found a problem: an open DRC error, a file that is missing or not correct, a WireViz error, a failed step of `export`, a row that `import-parts` or `wires` cannot use. The message is on the standard error stream. |
 | `2` | Wrong use of the command: an unknown command or option, a missing argument, an unknown format or profile, or `--reviewed` without `--apply-profile`. Harness Design Studio without a command also gives `2`. |
+
+The command `diff` is different: it gives `0` when the harnesses are equal, `1` when they are different, and `2` for wrong use or a file that it cannot read. See [harness-design-studio diff](#harness-design-studio-diff).
 
 ## Options that many commands share
 
@@ -213,6 +216,61 @@ Rules of the import:
 - A row with the same ends as a wire (and the same cable, when the row gives one) changes that wire. Each other row adds a wire.
 - A column that is not in the file keeps its values. An empty cell clears the value.
 - WireViz must accept the result. Then the command writes the `.yml` file and the sidecar, and prints `<n> wires added, <n> changed`.
+
+## harness-design-studio diff
+
+```
+harness-design-studio diff [--format {text,json}] old new
+harness-design-studio diff --rev REV [--format {text,json}] old
+```
+
+Lists what changed between two harnesses. The command reads each harness through WireViz (`wireviz.parse()`) and reads its sidecar. It does not read the config folder.
+
+| Option | Meaning |
+| --- | --- |
+| `old` | The old harness: a `.yml` file, or `REV:PATH`, a file of a Git revision (for example `HEAD~1:harness.yml`). With `--rev`, the file to compare. |
+| `new` | The new harness: a `.yml` file, or `REV:PATH`. Do not give it with `--rev`. |
+| `--rev REV` | Compare the file `old` with its version in the Git revision `REV` (a commit, a branch or a tag). |
+| `--format {text,json}` | `text` (default): a report to read. `json`: the same data as JSON. |
+
+Examples:
+
+```
+harness-design-studio diff old/harness.yml harness.yml
+harness-design-studio diff --rev HEAD harness.yml
+harness-design-studio diff --rev v6.1.0 harness.yml --format json
+harness-design-studio diff HEAD~1:harness.yml harness.yml
+```
+
+The command compares these objects. Each object is *added*, *removed* or *changed*. For a changed object, the report gives each changed field with its old and new value.
+
+| Object | Fields |
+| --- | --- |
+| `harness` | The WireViz `metadata`, `options`, `tweak` and `additional_bom_items`. |
+| `connector` | The WireViz attributes, for example `type`, `subtype`, `pincount`, `manufacturer`, `mpn`, `pn`, `color`, `notes`. |
+| `pin` | `label` (the WireViz pin label) and `colour`. The ID is `connector:pin`, for example `J1:3`. |
+| `cable` | The WireViz attributes, for example `wirecount`, `gauge`, `length`, `shield`, `color_code`. In WireViz, gauge and length are values of the cable. |
+| `wire` | `colour` and `label`. The ID is `cable:wire`, for example `W1:2`. The shield is wire `s`. |
+| `connection` | `ends`: the ends of the wire, for example `J1:1 -> J2:1`. |
+| `mate` | `shape` (the WireViz mates). |
+| `sidecar connector`, `sidecar pin`, `sidecar wire` | The fields of the sidecar. See [Sidecar and config format](META_FORMAT.md). |
+| `waiver` | `reason`. The ID is `rule @ target`. |
+| `layout` | `x` and `y` of the Workbench layout. |
+
+A field without a value and a field that is not there are equal. WireViz keeps only the connectors and cables that a connection uses, so the command does the same.
+
+The text report starts with `Harness diff: <old> -> <new>`. Then it gives the counts (`<n> added, <n> removed, <n> changed`) and the objects by kind. When the harnesses are equal, it prints `The harnesses are equal.`
+
+The JSON report has the keys `old`, `new`, `equal`, `counts` and `changes`. Each change has `kind`, `id`, `change` (`added`, `removed` or `changed`) and `fields` (each with `name`, `old` and `new`).
+
+### A baseline in Git
+
+- `REV:PATH` reads `PATH` as Git does: from the top of the repository. Start `PATH` with `./` to read it from the current folder.
+- `--rev REV file` reads the file of the same name in the same folder of `REV`.
+- The command also reads the sidecar `<name>.meta.yaml` of the same revision. If the revision has no sidecar, the old harness has no sidecar data.
+- The command calls the local `git` program (`git show`). It reads the repository on your disk only. It does not fetch or push, and it does not use the network.
+- If Git is not installed, or the revision or the file does not exist, the command prints the reason and gives code `2`.
+- A file name that exists, or a Windows path such as `C:\work\harness.yml`, is always a file and never `REV:PATH`.
 
 ## harness-design-studio gui
 
