@@ -58,6 +58,7 @@ Each command of [the command line](CLI.md) has an entry in the Workbench, or a r
 | `import-parts` | Merges a parts list into `config/parts.json`. | **Design > Config and parts…**: **Import parts…** | `config/parts.json` |
 | `wires` | Imports or exports the wire list. | The **Wires** tab: paste rows (Ctrl+V) to import them, copy rows (Ctrl+C) to export them. | `signal_pair.yml` |
 | `diff` | Lists what changed between two harnesses and their sidecars, also against a Git revision. | The Workbench has no entry: it edits one harness at a time. Type the command. | `power_lead.yml` |
+| `library` | Lists the entries of a connector library, adds a library connector to a harness, or saves a connector of a harness to the library. | **Edit > Connector library…**: the search box, **Add to harness** and **Save selection**. | `power_lead.yml` |
 | `gui` | Opens the Workbench. | This command starts the Workbench. | `power_lead.yml` |
 
 ## Every Workbench entry and its command
@@ -76,6 +77,7 @@ Each menu entry of the Workbench has a command, or a reason.
 | **Edit > Redo** | No command: the command line does not edit a harness. |
 | **Edit > Add connector** | No command: add the connector to the `.yml` file in a text editor. |
 | **Edit > Add splice** | No command: add the splice to the `.yml` file in a text editor. |
+| **Edit > Connector library…** | `library` |
 | **Edit > Wire** | `wires --import` adds the wires of a wire list. |
 | **Edit > Delete** | No command: the command line does not edit a harness. |
 | **Edit > Select all** | No command: the command line has no selection. |

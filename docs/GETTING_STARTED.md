@@ -292,6 +292,17 @@ harness-design-studio diff --rev HEAD demo.yml
 
 The command lists the connectors, pins, cables, wires, connections and sidecar fields that are added, removed or changed. It gives code `0` when nothing changed and `1` when something changed.
 
+### Reuse a connector
+
+Keep connectors that you use again in a library folder. Each entry is a pure WireViz `.yml` file, with its pin data in the sidecar next to it:
+
+```
+harness-design-studio library save demo.yml J1 --dir library --name my_connector
+harness-design-studio library add my_connector other.yml --dir library
+```
+
+`add` gives the connector the next free name, for example `J3`. In the Workbench, click **Edit > Connector library…**. See [harness-design-studio library](CLI.md#harness-design-studio-library).
+
 All commands and options are in the [Command line reference](CLI.md).
 
 ## Next steps

@@ -21,6 +21,7 @@ Both are optional. A missing value is never replaced by a default. A rule that n
 - [segregation.json](#segregationjson)
 - [parts.json](#partsjson)
 - [plan.json](#planjson)
+- [library.json](#libraryjson)
 
 ## The sidecar file
 
@@ -239,6 +240,8 @@ The folder has these five files. Each file holds one JSON object.
 | `parts.json` | The parts list, with approval status and ratings. |
 | `plan.json` | The settings of the harness plan: the label format. |
 
+The folder can also hold `library.json`: the folder of the connector library. It is optional, and `harness-design-studio config` does not write it. See [library.json](#libraryjson).
+
 Rules for all files:
 
 - A missing file is the same as a file with no values.
@@ -352,5 +355,25 @@ This example is fictitious (EXAMPLE):
 {
   "placeholder": false,
   "label_format": "harness_device_connector"
+}
+```
+
+### library.json
+
+`library.json` tells where the connector library is. The command `harness-design-studio library --config DIR` and the library window of the Workbench read it. It is not an input of the rules or of the harness plan, so the provenance file does not list it. It can hold only these keys. Another key is an error.
+
+| Key | Type | Allowed values | Meaning |
+| --- | --- | --- | --- |
+| `folder` | text | a folder | The library folder. A relative path is relative to the config folder. |
+| `placeholder` | true or false | `true`, `false` | With `true`, the file gives no folder. |
+
+When the file is missing, has no `folder` or is a placeholder, there is no library folder: give `--dir DIR`, or choose the folder in the window. The tool has no default library folder. The format of the library is in [harness-design-studio library](CLI.md#harness-design-studio-library).
+
+This example is fictitious (EXAMPLE):
+
+```json
+{
+  "placeholder": false,
+  "folder": "../library"
 }
 ```
