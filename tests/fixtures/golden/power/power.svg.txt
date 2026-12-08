@@ -1,0 +1,23 @@
++28V
++28V
+1
+1
+1 m
+1:RD
+2
+2
+2-pin
+20 AWG
+2:BK
+2x
+3
+3-pin
+J1
+J1:1:+28V
+J1:3:RTN
+J2
+J2:1:+28V
+J2:2:RTN
+RTN
+RTN
+W1

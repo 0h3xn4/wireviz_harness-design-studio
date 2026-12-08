@@ -478,6 +478,26 @@ def test_export_into_the_folder_of_the_file_saves_it(window: MainWindow, tmp_pat
     assert "S1" in (tmp_path / "lead.yml").read_text(encoding="utf-8")
 
 
+def test_export_writes_provenance_and_the_window_says_if_outputs_are_current(
+    window: MainWindow, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.delenv("SOURCE_DATE_EPOCH", raising=False)
+    _two_connectors(window.store)
+    dialog = window.show_export()
+    out = tmp_path / "out"
+    dialog.folder.edit.setText(str(out))
+    assert dialog.state.text() == ""  # no provenance file in the folder yet
+    written = dialog.export()
+    assert out / "harness.provenance.json" in written
+    assert dialog.state.text() == "The 7 outputs in this folder are current."
+    window.add_splice()  # the document of the editor is now different from the export
+    assert "out of date (harness.yml: changed since the export)" in dialog.check_folder()
+    (out / "harness.provenance.json").write_text("{", encoding="utf-8")
+    assert "cannot be checked" in dialog.check_folder()
+    dialog.folder.edit.setText(str(tmp_path / "elsewhere"))
+    assert dialog.state.text() == ""
+
+
 def test_export_an_empty_harness(window: MainWindow, tmp_path: Path) -> None:
     dialog = window.show_export()
     dialog.folder.edit.setText(str(tmp_path))

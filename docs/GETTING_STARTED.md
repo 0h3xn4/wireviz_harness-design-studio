@@ -128,7 +128,9 @@ A file with `"placeholder": true` is not reviewed yet. The rules do not use it. 
 2. Choose the export folder.
 3. Click **Export**.
 
-The Workbench writes the `.yml` file and the sidecar, the diagram (SVG, PNG, HTML), the BOM (TSV), the harness plan (`.ods`) and the rule report (`.drc.txt`, `.drc.json`) into the folder. If a step fails, the dialog shows it, and the Workbench makes the other files.
+The Workbench writes the `.yml` file and the sidecar, the diagram (SVG, PNG, HTML), the BOM (TSV), the harness plan (`.ods`), the rule report (`.drc.txt`, `.drc.json`) and the provenance file (`.provenance.json`) into the folder. If a step fails, the dialog shows it, and the Workbench makes the other files.
+
+When the folder holds a provenance file, the **Export** window tells you if the outputs are current. If you change the harness after the export, the window shows that the outputs are out of date. Then export again.
 
 The **Preview** tab shows the WireViz diagram. It needs Graphviz.
 
@@ -241,7 +243,15 @@ harness-design-studio config config --apply-profile ecss-q-st-30-11c --reviewed
 harness-design-studio export demo.yml --config config -o out
 ```
 
-The command writes these files into `out`: `demo.svg`, `demo.png`, `demo.html`, `demo.bom.tsv`, `demo.ods`, `demo.drc.txt` and `demo.drc.json`.
+The command writes these files into `out`: `demo.svg`, `demo.png`, `demo.html`, `demo.bom.tsv`, `demo.ods`, `demo.drc.txt`, `demo.drc.json` and `demo.provenance.json`. The provenance file holds the tool versions and the SHA-256 hash of each input and output file.
+
+To find outputs that are out of date, type the same command with `--check`:
+
+```
+harness-design-studio export demo.yml --config config -o out --check
+```
+
+The command writes nothing. It lists each stale, modified or missing output and gives code `1`. When all outputs are current, it gives code `0`.
 
 All commands and options are in the [Command line reference](CLI.md).
 

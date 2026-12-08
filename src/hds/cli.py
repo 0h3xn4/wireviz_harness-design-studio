@@ -5,7 +5,7 @@
     harness-design-studio render <file.yml> [-o DIR] [--format svg,png,html,tsv]
     harness-design-studio drc <file.yml> [--meta PATH] [--config DIR] [--json]
     harness-design-studio plan <file.yml> [--meta PATH] [--config DIR] [-o out.ods]
-    harness-design-studio export <file.yml> [--meta PATH] [--config DIR] [-o DIR]
+    harness-design-studio export <file.yml> [--meta PATH] [--config DIR] [-o DIR] [--check]
     harness-design-studio config <dir> [--apply-profile NAME [--reviewed]]
     harness-design-studio import-parts <file> --config <dir>
     harness-design-studio wires <file.yml> (--import FILE | --export FILE)
@@ -173,7 +173,32 @@ def cmd_plan(args: argparse.Namespace) -> int:
     return FAIL if problems else OK
 
 
+def export_check(args: argparse.Namespace) -> int:
+    """`export --check`: compare the provenance file of the output folder with the inputs as
+    they are now and with the outputs. Writes nothing and does not run WireViz."""
+    from hds.config import load_config
+    from hds.meta import meta_path_for
+    from hds.provenance import check_outputs, input_files, provenance_path
+
+    yml = _input(args.file)
+    if args.meta is not None and not Path(args.meta).is_file():
+        raise FileNotFoundError(f"There is no meta file {args.meta}.")
+    meta = Path(args.meta) if args.meta is not None else meta_path_for(yml)
+    config = load_config(_config_dir(args.config))
+    out_dir = Path(args.output) if args.output else yml.parent
+    prov = provenance_path(out_dir, yml.stem)
+    if not prov.is_file():
+        _out(f"{prov}: there is no provenance file. Export first.")
+        return FAIL
+    result = check_outputs(prov, input_files(yml, meta, config))
+    for line in result.lines():
+        _out(line)
+    return OK if result.ok else FAIL
+
+
 def cmd_export(args: argparse.Namespace) -> int:
+    if args.check:
+        return export_check(args)
     view = _view(args)
     yml = Path(args.file)
     out_dir = Path(args.output) if args.output else yml.parent
@@ -213,6 +238,13 @@ def cmd_export(args: argparse.Namespace) -> int:
         return [txt, js]
 
     step("design rules", drc)
+
+    def provenance() -> list[Path]:
+        from hds.provenance import write_provenance
+
+        return [write_provenance(view, out_dir, written)]
+
+    step("provenance", provenance)
     for p in written:
         _out(f"wrote {p}")
     for f in failed:
@@ -364,9 +396,16 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("-o", "--output", help="the .ods file (default: <file>.ods)")
     p.set_defaults(fn=cmd_plan)
 
-    p = sub.add_parser("export", help="diagram, BOM, harness plan and rule report in one go")
+    p = sub.add_parser(
+        "export", help="diagram, BOM, harness plan, rule report and provenance in one go"
+    )
     _harness_args(p)
     p.add_argument("-o", "--output", help="output folder (default: next to the file)")
+    p.add_argument(
+        "--check",
+        action="store_true",
+        help="write nothing; list the outputs that are stale, modified or missing",
+    )
     p.set_defaults(fn=cmd_export)
 
     p = sub.add_parser("config", help="make a config folder (files to fill in)")

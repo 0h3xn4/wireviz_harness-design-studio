@@ -1,0 +1,50 @@
+{
+  "format": "harness-design-studio-provenance",
+  "format_version": 1,
+  "tool": "harness-design-studio",
+  "tool_version": "<version>",
+  "wireviz_version": "<version>",
+  "harness": "fanout",
+  "inputs": [
+    {
+      "file": "fanout.yml",
+      "role": "harness",
+      "sha256": "1fb85e5919f75fba198e55b634bed24aab78aee1dc9ce20d13ac46eed871f7dc"
+    }
+  ],
+  "counts": {
+    "connectors": 4,
+    "cables": 1,
+    "wires": 3
+  },
+  "outputs": [
+    {
+      "file": "fanout.bom.tsv",
+      "sha256": "<sha256 of the output>"
+    },
+    {
+      "file": "fanout.drc.json",
+      "sha256": "<sha256 of the output>"
+    },
+    {
+      "file": "fanout.drc.txt",
+      "sha256": "<sha256 of the output>"
+    },
+    {
+      "file": "fanout.html",
+      "sha256": "<sha256 of the output>"
+    },
+    {
+      "file": "fanout.ods",
+      "sha256": "<sha256 of the output>"
+    },
+    {
+      "file": "fanout.png",
+      "sha256": "<sha256 of the output>"
+    },
+    {
+      "file": "fanout.svg",
+      "sha256": "<sha256 of the output>"
+    }
+  ]
+}
