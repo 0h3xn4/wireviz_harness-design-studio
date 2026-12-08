@@ -23,6 +23,7 @@ only; no network. Exit code 0 when every check passes, else 1. Each check prints
 from __future__ import annotations
 
 import argparse
+import contextlib
 import hashlib
 import json
 import os
@@ -660,8 +661,9 @@ class Checker:
             self.check("frozen: the Workbench starts and keeps running", False,
                        f"ended with rc={proc.returncode}: {err[-600:]} {out[-200:]}")  # fmt: skip
         except subprocess.TimeoutExpired:
-            proc.kill()
-            proc.communicate()
+            _kill_tree(proc)
+            with contextlib.suppress(subprocess.TimeoutExpired):
+                proc.communicate(timeout=60)
             self.check("frozen: the Workbench starts and keeps running", True)
 
     # ---- main ---------------------------------------------------------------------------------
@@ -681,7 +683,7 @@ class Checker:
         if gui:
             steps.append(("gui", self.gui))
         for name, fn in steps:
-            print(f"---- {name}")
+            print(f"---- {name}", flush=True)
             self.step(name, fn)
         failed = [r for r in self.results if not r[1]]
         print(f"\nrelease check: {len(self.results) - len(failed)} passed, {len(failed)} failed")
@@ -829,6 +831,15 @@ def _write_xlsx(path: Path, rows: list[list[str]]) -> None:
     with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as zf:
         for name, text in files.items():
             zf.writestr(name, text)
+
+
+def _kill_tree(proc: subprocess.Popen[str]) -> None:
+    """Stop the process and its children. On Windows the command is a .cmd file: a kill stops
+    cmd.exe only, and the program it started keeps the pipes open."""
+    if os.name == "nt":
+        subprocess.run(["taskkill", "/F", "/T", "/PID", str(proc.pid)],
+                       capture_output=True, check=False)  # fmt: skip
+    proc.kill()
 
 
 def _split(cmd: str) -> list[str]:
