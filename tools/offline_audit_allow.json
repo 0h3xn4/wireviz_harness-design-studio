@@ -1,12 +1,27 @@
 {
   "format": "hds-offline-audit-allow",
   "version": 1,
-  "about": "What the offline audit (tools/offline_audit.py, tools/offline_audit_windows.py) accepts. Anything else that a step does on the network, or any other program that it starts, is a finding. Each entry needs a reason; a new entry needs a review.",
+  "about": "What the offline audit (tools/offline_audit.py, tools/offline_audit_windows.py) accepts. Anything else that a step does on the network, or any other program or command line that it starts, is a finding. Each entry needs a reason; a new entry needs a review.",
   "allow": [
     {
       "kind": "program",
       "name": "dot",
       "reason": "Graphviz `dot` (dot.exe on Windows), the local program that WireViz and hds call to draw the diagram and to tell whether Graphviz is installed (dot -V). It reads and writes local files only."
+    },
+    {
+      "kind": "command",
+      "line": "cmd /c \"ver\"",
+      "reason": "The Windows version probe of the Python standard library (platform._syscmd_ver). platform.uname() and platform.system() start it only when the WMI query for the Windows version fails; the graphviz package calls platform.system() on import. It prints the Windows version and uses no network. Only this exact line is allowed, not cmd.exe with other arguments."
+    },
+    {
+      "kind": "command",
+      "line": "cmd /c \"command /c ver\"",
+      "reason": "The Windows version probe of the Python standard library (platform._syscmd_ver). platform.uname() and platform.system() start it only when the WMI query for the Windows version fails; the graphviz package calls platform.system() on import. It prints the Windows version and uses no network. Only this exact line is allowed, not cmd.exe with other arguments."
+    },
+    {
+      "kind": "command",
+      "line": "cmd /c \"cmd /c ver\"",
+      "reason": "The Windows version probe of the Python standard library (platform._syscmd_ver). platform.uname() and platform.system() start it only when the WMI query for the Windows version fails; the graphviz package calls platform.system() on import. It prints the Windows version and uses no network. Only this exact line is allowed, not cmd.exe with other arguments."
     }
   ]
 }
