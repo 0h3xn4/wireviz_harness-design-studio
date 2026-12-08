@@ -112,6 +112,19 @@ def note_label(text: str = "") -> QLabel:
     return label
 
 
+def breakable(text: str, longest: int = 16) -> str:
+    """`text` with a zero-width space after `_ : - / .` in each word longer than `longest`
+    characters, so that a word-wrapped label can break a long name (a 40-character connector
+    ID) instead of growing wider than its panel."""
+
+    def word(w: str) -> str:
+        if len(w) <= longest:
+            return w
+        return "".join(c + "\u200b" if c in "_:-/." else c for c in w)
+
+    return " ".join(word(w) for w in text.split(" "))
+
+
 def _button_row(*buttons: QPushButton) -> QHBoxLayout:
     row = QHBoxLayout()
     row.setSpacing(current_theme().space(8))
@@ -142,9 +155,30 @@ class Dialog(QDialog):
         self.raise_()
         self.activateWindow()
 
+    def adjustSize(self) -> None:
+        """The size of the content, as `QWidget.adjustSize`, but as high as the word-wrapped
+        texts need up to the height of the screen: Qt stops at two thirds of the screen, which
+        cuts texts off at a large text size (175 and 200 %)."""
+        super().adjustSize()
+        self.fit_height()
+
+    def fit_height(self) -> None:
+        """Make the dialog higher when its word-wrapped texts need it (up to the screen)."""
+        layout = self.layout()
+        screen = self.screen()
+        if layout is None or screen is None or not layout.hasHeightForWidth():
+            return
+        need = layout.totalHeightForWidth(self.width())
+        if need > self.height():
+            room = (
+                screen.availableGeometry().height() - self.frameGeometry().height() + self.height()
+            )
+            self.resize(self.width(), min(need, room))
+
     def showEvent(self, event: QShowEvent) -> None:
         name_controls(self)  # the controls made since the last time have a name too
         super().showEvent(event)
+        self.fit_height()
 
     def exec(self) -> int:
         raise RuntimeError(S.NO_BLOCKING)

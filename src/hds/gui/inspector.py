@@ -25,7 +25,8 @@ from collections.abc import Callable
 from dataclasses import dataclass, fields
 from typing import Any
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QSize, Qt
+from PySide6.QtGui import QPaintEvent
 from PySide6.QtWidgets import (
     QComboBox,
     QFormLayout,
@@ -33,6 +34,10 @@ from PySide6.QtWidgets import (
     QLineEdit,
     QPushButton,
     QScrollArea,
+    QSizePolicy,
+    QStyle,
+    QStyleOptionButton,
+    QStylePainter,
     QVBoxLayout,
     QWidget,
 )
@@ -40,7 +45,7 @@ from PySide6.QtWidgets import (
 from hds.gui import strings as S
 from hds.gui.a11y import name_controls
 from hds.gui.commands import DocStore, cable_id, conn_id, split_id, wire_id
-from hds.gui.dialogs import part_details, parts_for
+from hds.gui.dialogs import breakable, part_details, parts_for
 from hds.gui.lookup import auto_direction
 from hds.gui.theme import current_theme, mark
 from hds.meta import (
@@ -157,6 +162,42 @@ def _text(value: Any) -> str:
     return str(value)
 
 
+class ElidedButton(QPushButton):
+    """A button whose text is shortened in the middle ("…") when the panel is narrower than
+    the text (a long cable name at a large text size). `text()` and the accessible name are the
+    whole text."""
+
+    MIN_CHARS = 12
+
+    def __init__(self, text: str, parent: QWidget | None = None) -> None:
+        super().__init__(text, parent)
+        policy = self.sizePolicy()
+        policy.setHorizontalPolicy(QSizePolicy.Policy.Preferred)  # it may be narrower than its text
+        self.setSizePolicy(policy)
+
+    def minimumSizeHint(self) -> QSize:
+        hint = super().minimumSizeHint()
+        short = self.fontMetrics().averageCharWidth() * self.MIN_CHARS
+        return QSize(min(hint.width(), short), hint.height())
+
+    def _option(self) -> QStyleOptionButton:
+        option = QStyleOptionButton()
+        self.initStyleOption(option)
+        room = self.style().subElementRect(QStyle.SubElement.SE_PushButtonContents, option, self)
+        if self.fontMetrics().horizontalAdvance(option.text) > room.width():
+            option.text = self.fontMetrics().elidedText(
+                option.text, Qt.TextElideMode.ElideMiddle, room.width()
+            )
+        return option
+
+    def shown_text(self) -> str:
+        """The text as the button paints it."""
+        return self._option().text
+
+    def paintEvent(self, event: QPaintEvent) -> None:
+        QStylePainter(self).drawControl(QStyle.ControlElement.CE_PushButton, self._option())
+
+
 class Inspector(QWidget):
     """Edits the selection of the store. See the module text."""
 
@@ -194,6 +235,19 @@ class Inspector(QWidget):
         store.selection_changed.connect(self.rebuild)
         store.changed.connect(self.refresh)
         self.rebuild()
+
+    def minimumSizeHint(self) -> QSize:
+        """At least as wide as the fields need (the labels and the shortest fields), so that the
+        panel never scrolls sideways; at a large text size the tabs give it the room."""
+        hint = super().minimumSizeHint()
+        host = self.scroll_area.widget()
+        layout = self.layout()
+        if host is None or layout is None:
+            return hint
+        m = layout.contentsMargins()
+        bar = self.scroll_area.verticalScrollBar().sizeHint().width()
+        need = host.minimumSizeHint().width() + m.left() + m.right() + bar
+        return QSize(max(hint.width(), need + 2 * self.scroll_area.frameWidth()), hint.height())
 
     # ---- what is selected -------------------------------------------------------------------
     def _read_selection(self) -> tuple[str, list[tuple[str, ...]]]:
@@ -241,6 +295,7 @@ class Inspector(QWidget):
                 else S.INSPECTOR_WIRES.format(n=n)
             )
             specs = WIRE_FIELDS
+        self.title.setText(breakable(self.title.text()))  # a long name wraps in the panel
         heading = bool(specs)
         kind = {"conn": "connector", "wire": "wire"}.get(self._kind, "")
         self._part_list = parts_for(self.parts(), kind) if kind else {}
@@ -263,7 +318,7 @@ class Inspector(QWidget):
         cables = {t[1] for t in self._targets} if self._kind == "wire" else set()
         if len(cables) == 1:
             cable = next(iter(cables))
-            self.cable_button = QPushButton(S.EDIT_CABLE.format(cable=cable))
+            self.cable_button = ElidedButton(S.EDIT_CABLE.format(cable=cable))
             self.cable_button.setObjectName("inspector_edit_cable")
             self.cable_button.setToolTip(S.EDIT_CABLE_TIP)
             self.cable_button.clicked.connect(lambda: self.store.select([cable_id(cable)]))
@@ -274,6 +329,7 @@ class Inspector(QWidget):
         self.scroll_area.setWidget(host)
         self._form_host = host
         name_controls(host)  # each field has the name of its label
+        self.updateGeometry()  # the splitter gives the panel the width of its fields
         self.refresh()
 
     def _editor(self, spec: Field) -> QLineEdit | QComboBox:

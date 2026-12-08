@@ -30,8 +30,8 @@ from pathlib import Path
 from typing import Literal
 
 import yaml
-from PySide6.QtCore import QEvent, Qt, QTimer
-from PySide6.QtGui import QAction, QCloseEvent, QKeySequence
+from PySide6.QtCore import QEvent, QObject, QSize, Qt, QTimer
+from PySide6.QtGui import QAction, QCloseEvent, QKeySequence, QPainter, QPaintEvent
 from PySide6.QtWidgets import (
     QComboBox,
     QFileDialog,
@@ -45,6 +45,7 @@ from PySide6.QtWidgets import (
     QPushButton,
     QSplitter,
     QStackedWidget,
+    QStyle,
     QTabWidget,
     QToolBar,
     QVBoxLayout,
@@ -120,6 +121,59 @@ ACTION_ICONS = {
     "connect_signals": "connect",
 }
 TAB_ICONS = ("harness", "wires", "preview")
+
+
+class FileLabel(QLabel):
+    """The file name at the left of the toolbar. It gives way to the buttons: when the toolbar
+    is too narrow for both (a long name at a large text size), the name is shortened in the
+    middle with "…". `text()` is the whole name; the tooltip and the window title show it too."""
+
+    MIN_CHARS = 8  # the shortest name shown
+
+    def __init__(self, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self.room = 0  # the width the toolbar leaves for the name (0: no limit)
+
+    def minimumSizeHint(self) -> QSize:
+        m = self.contentsMargins()
+        width = self.fontMetrics().averageCharWidth() * self.MIN_CHARS + m.left() + m.right()
+        return QSize(width, super().minimumSizeHint().height())
+
+    def sizeHint(self) -> QSize:
+        hint = super().sizeHint()
+        if self.room > 0:
+            hint.setWidth(max(min(hint.width(), self.room), self.minimumSizeHint().width()))
+        return hint
+
+    def shown_text(self) -> str:
+        """The name as it is drawn: whole, or shortened in the middle to the width."""
+        width = self.contentsRect().width()
+        return self.fontMetrics().elidedText(self.text(), Qt.TextElideMode.ElideMiddle, width)
+
+    def paintEvent(self, event: QPaintEvent) -> None:
+        painter = QPainter(self)
+        self.style().drawItemText(
+            painter,
+            self.contentsRect(),
+            int(self.alignment()),
+            self.palette(),
+            self.isEnabled(),
+            self.shown_text(),
+            self.foregroundRole(),
+        )
+
+
+class Tabs(QTabWidget):
+    """The tabs. They are at least as wide as the tab bar and the Show box at its right, so the
+    box never covers a tab (a large text size gives the Inspector more room)."""
+
+    def minimumSizeHint(self) -> QSize:
+        hint = super().minimumSizeHint()
+        corner = self.cornerWidget(Qt.Corner.TopRightCorner)
+        if corner is None or corner.isHidden():
+            return hint
+        need = self.tabBar().sizeHint().width() + corner.sizeHint().width()
+        return QSize(max(hint.width(), need), hint.height())
 
 
 class StartCard(QWidget):
@@ -204,7 +258,7 @@ class MainWindow(QMainWindow):
         self.harness_page = QStackedWidget()
         self.harness_page.addWidget(self.start_card)
         self.harness_page.addWidget(self.canvas)
-        self.tabs = QTabWidget()
+        self.tabs = Tabs()
         self.tabs.setDocumentMode(True)
         self.tabs.tabBar().setAccessibleName(S.TAB_BAR)
         for page, label, name in zip(
@@ -362,7 +416,7 @@ class MainWindow(QMainWindow):
         bar.setFloatable(False)
         bar.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
         theme = current_theme()
-        self.file_label = QLabel()
+        self.file_label = FileLabel()
         self.file_label.setObjectName("file_label")
         self.file_label.setContentsMargins(theme.space(4), 0, theme.space(12), 0)
         mark(self.file_label, "heading")
@@ -374,6 +428,39 @@ class MainWindow(QMainWindow):
         self.actions_["export"].setIconText(S.EXPORT_ICON_TEXT)
         self.addToolBar(bar)
         self.toolbar = bar
+        bar.installEventFilter(self)
+
+    def eventFilter(self, watched: QObject, event: QEvent) -> bool:
+        if watched is getattr(self, "toolbar", None) and event.type() in (
+            QEvent.Type.Resize,
+            QEvent.Type.LayoutRequest,
+            QEvent.Type.FontChange,
+        ):
+            self._fit_file_label()
+        return super().eventFilter(watched, event)
+
+    def _fit_file_label(self) -> int:
+        """Leave the buttons of the toolbar their whole width; the file name gets the rest.
+        Returns the width for the name."""
+        bar = self.toolbar
+        layout = bar.layout()
+        if layout is None:
+            return 0
+        style = bar.style()
+        others = sum(
+            w.sizeHint().width()
+            for a in bar.actions()
+            if (w := bar.widgetForAction(a)) is not None and w is not self.file_label
+        )
+        m = layout.contentsMargins()
+        others += layout.spacing() * len(bar.actions()) + m.left() + m.right()
+        others += style.pixelMetric(QStyle.PixelMetric.PM_ToolBarExtensionExtent, None, bar)
+        others += 2 * style.pixelMetric(QStyle.PixelMetric.PM_ToolBarFrameWidth, None, bar)
+        room = max(bar.width() - others, 0)
+        if room != self.file_label.room:
+            self.file_label.room = room
+            self.file_label.updateGeometry()
+        return room
 
     def _make_filter(self) -> None:
         """The Show box at the right of the tab bar: all, a pin role, a connector or a cable."""
