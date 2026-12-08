@@ -37,7 +37,15 @@ mypy src/hds
 pytest -n auto
 ```
 
-The GUI tests use `QT_QPA_PLATFORM=offscreen`. CI runs the same steps (`.github/workflows/ci.yml`).
+The GUI tests use `QT_QPA_PLATFORM=offscreen`. CI runs the same steps (`.github/workflows/ci.yml`). The CI job `gui-platform` also runs `tests/gui` on the real Qt platforms: `xcb` on an X server on Ubuntu and `windows` on Windows. To do the same on Linux, type:
+
+```
+QT_QPA_PLATFORM=xcb xvfb-run -a -s "-screen 0 1920x1200x24" pytest -n auto tests/gui
+```
+
+The timed test of a large harness (`tests/test_performance.py`, marker `slow`) is not in the default run. It makes a harness of 200 connectors, 2,000 cables and 20,000 wires with `tools/make_large_harness.py`, and times the parse, the rules, the plan and its check, and the Workbench (open, one edit, redraw). The CI job `performance` runs it. To run it, type `pytest -m slow -s tests/test_performance.py`. To make a large harness of another size, type `python tools/make_large_harness.py big.yml --units 50 --cables 500 --meta`.
+
+For a usability test of the Workbench, `python tools/usability_kit.py sheets OUT_DIR` writes the task sheets (from the Workbench tasks of [Getting started](docs/GETTING_STARTED.md)) and an empty table of answers. `python tools/usability_kit.py score answers.csv` gives the SUS score and the success rate of each task. The table holds participant codes such as `P01` only, never names.
 
 The offline audit (`python tools/offline_audit.py --strace --netns`) runs the steps of a user with the network blocked, plants canaries in the design data and scans the files outside the project. The section [The offline audit](.github/SECURITY.md#the-offline-audit) tells how it works. When a change makes the program open a new file outside the work folder, add an entry with its reason to `tools/offline_audit_allow.json`, and say why in the pull request.
 
