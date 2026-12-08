@@ -39,7 +39,7 @@ LAYERS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("provenance", ("hds.provenance",)),
     ("core", ("hds.yaml_writer", "hds.drc", "hds.diff")),
     ("plan", ("hds.ods",)),  # the harness plan holds the rule report: above hds.drc
-    ("io", ("hds.wires_io",)),
+    ("io", ("hds.wires_io", "hds.library")),
     ("cli", ("hds.cli",)),
     ("gui", ("hds.gui",)),
 )
@@ -87,6 +87,10 @@ IO: dict[str, tuple[str, str]] = {
     "hds.gui.harness_canvas": ("The document", "The Harness tab; edits of the user"),
     "hds.gui.icons": ("The theme", "Icons"),
     "hds.gui.inspector": ("The selection, the document", "The panel on the right; edits"),
+    "hds.gui.library_window": (
+        "A connector library folder, the document, the selection",
+        "The library window; added connectors; library entries",
+    ),
     "hds.gui.main_window": ("The document", "The window, its menus, toolbar and tabs"),
     "hds.gui.preview_pane": ("The document", "The Preview tab: the SVG of `wireviz.parse()`"),
     "hds.gui.theme": ("The colour scheme of the system", "The look of the Workbench"),
@@ -97,6 +101,10 @@ IO: dict[str, tuple[str, str]] = {
     "hds.gui.theme.style": ("The palette", "The widget style"),
     "hds.gui.theme.tokens": ("—", "Colours, type sizes, gaps and radii"),
     "hds.gui.wires_table": ("The document, pasted rows", "The Wires tab; edits; copied rows"),
+    "hds.library": (
+        "A library folder of WireViz `.yml` entries and their sidecars; a document",
+        "Library entries; a connector added to a document; a new entry file and sidecar",
+    ),
     "hds.meta": ("`<harness>.meta.yaml`", "`Meta`, and the sidecar as text"),
     "hds.ods": ("`HarnessView`", "The harness plan and its check"),
     "hds.ods.odf": ("Sheets of cells", "An `.ods` file"),
