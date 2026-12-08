@@ -63,6 +63,8 @@ example J1:3.
 "not checked".
 7. Click "Export" to write the diagram, the BOM, the harness plan (.ods) and the rule report.
 8. "Save" writes a pure WireViz .yml file. Extra data goes to a .meta.yaml file next to it.
+9. "File > Open example…" copies an example into a folder and opens it. "Edit > Find…" \
+(Ctrl+F) finds an item by name or signal.
 
 The Preview tab needs Graphviz (the "dot" program)."""
 

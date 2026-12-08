@@ -16,7 +16,7 @@ All the data on this page is fictitious (EXAMPLE).
 
 1. Type `harness-design-studio-gui` (or `harness-design-studio gui`).
 2. The window opens with an empty harness. The Harness tab shows the start card: *The harness is empty. Add a connector or open a WireViz .yml file.*
-3. The start card has two buttons: **Add connector** and **Open .yml**.
+3. The start card has two buttons: **Add connector** and **Open .yml**. Below them, it lists the files that you opened or saved last. Click a file to open it. Click **Clear list** to empty the list. The same list is in **File > Open recent**. The Workbench never opens a file by itself.
 4. The window follows the light or dark colour scheme of your system. It uses the fonts that come with it (Inter and JetBrains Mono, SIL Open Font License 1.1).
 
 The window has these parts:
@@ -25,6 +25,9 @@ The window has these parts:
 - Three tabs: **Harness** (the canvas), **Wires** (one row for each wire) and **Preview** (the WireViz diagram).
 - The **Inspector** on the right. It shows the values of the selected item.
 - The menus **File**, **Edit**, **Design** and **Help**. **Help > Getting started** shows a short version of this page.
+- The status bar. It shows messages. When the folder of the file is in a Git repository, it also shows the author of the last commit, for example *Last commit: EXAMPLE Author*. The Workbench reads the files of `.git` for this. It does not start Git, and it does not use the network. It shows the name only, not the e-mail address.
+
+To start from an example, select **File > Open example…**. Select an example, click **Choose…** and select an empty folder. Click **Copy and open**. The Workbench copies the example, its sidecar and its config folder into the folder, and opens the copy. The rules then use the copied config folder. The Workbench never writes over a file.
 
 ### Add two connectors
 
@@ -109,6 +112,38 @@ The Workbench always starts with an empty harness. It does not restore anything 
 4. Select **Delete the copy** to remove it. Select **Not now** to keep it for later.
 5. Save the harness to keep the restored work.
 
+### Find an item and show a part of the harness
+
+1. Select **Edit > Find…** (Ctrl+F).
+2. Type a part of a name or a signal, for example `J2`, `J1:3`, `CAN_H` or `W1`.
+3. Click a row. The Workbench selects the connector, pin, cable or wire and scrolls the canvas to it.
+
+To see one part of the harness, use the box **Show** at the right of the tabs. Select a pin role (from the sidecar), a connector or a cable. The canvas fades all the other items. Select **All** to show everything again. The box does not change the file.
+
+### Edit pins, cables and shields
+
+- To delete a pin, select it (click its dot) and push Delete. If wires use the pin, the Workbench asks first; the wires then go with the pin. A splice keeps its pin, and a connector keeps at least one pin. A pin of a mate or of the pin rows of the face is not deleted: change the mate or the rows first.
+- To move wires into a cable, select the wires. In the Inspector, type the cable name in **Cable**. A new name makes a new cable. A cable that exists keeps its gauge and length.
+- To edit a cable, select one of its wires and click **Edit cable** in the Inspector. Set **Shield** to `yes` or `no` (the WireViz `shield`). **Shield end A**, **Shield end B**, **Shield pin A** and **Shield pin B** go into the sidecar (`wires.<cable>.s`). When you set **Shield** to `no`, the shield ends go too.
+- A pin with no **Direction** in the sidecar shows the direction that the rules read from its signal name, for example `out (auto)` for `UART_TX`. The Workbench does not write this value. Select `out` to state it.
+
+Each of these edits is one step of **Undo**.
+
+### Connect two connectors by signal names
+
+1. Select two connectors (Ctrl+click on the canvas).
+2. Select **Edit > Connect by signal names…**.
+3. The list shows the proposed wires: pins with the same signal name, or with the names of the two ends of one line (for example `UART_TX` and `UART_RX`). Pins that a wire joins already are not in the list.
+4. Clear the rows that you do not want. Click **Add wires**. All the wires come in one step of **Undo**.
+
+### Choose a part
+
+When the config folder holds a reviewed `parts.json` (see [Give the config folder](#give-the-config-folder)), **Add connector** has a field **Part**, and the field **Part** of the Inspector lists the parts. The text below the field tells what the part is: the description, the maker, the approval and the ratings, as `parts.json` gives them. A part that is not in the list can still be typed in the Inspector. Without a reviewed `parts.json`, there is no list: the Workbench does not offer parts that nobody reviewed.
+
+### Read-only files
+
+If the Workbench cannot write a file (a read-only file or folder), it opens the file read-only. The title shows *(read-only)*, and the status bar says so. **File > Save** then asks for a new name, as **Save as…** does. The Workbench writes no lock file and no autosave copy next to a read-only file.
+
 ### Check the rules
 
 1. Click **Check** (Ctrl+R). The dialog **Check ECSS rules** opens.
@@ -139,6 +174,8 @@ Or you can accept the warning with a written reason (a waiver):
 The warning moves to the group **Waived**, with its reason. The waiver goes into the sidecar. Save the harness again.
 
 You cannot waive an error. The button **Waive…** is available for warnings only. A waiver without a reason is not permitted.
+
+To find the item of a finding, select the finding and click **Show**. The Workbench selects the connector, pin, wire or cable on the canvas. **Show** is not available for a finding whose target is not on the canvas, for example two roles.
 
 ### Give the config folder
 
@@ -203,6 +240,38 @@ harness-design-studio render demo.yml
 ```
 
 The command writes `demo.svg`, `demo.png`, `demo.html` and `demo.bom.tsv`. WireViz makes each file.
+
+### Find an item and show a part of the harness
+
+1. Select **Edit > Find…** (Ctrl+F).
+2. Type a part of a name or a signal, for example `J2`, `J1:3`, `CAN_H` or `W1`.
+3. Click a row. The Workbench selects the connector, pin, cable or wire and scrolls the canvas to it.
+
+To see one part of the harness, use the box **Show** at the right of the tabs. Select a pin role (from the sidecar), a connector or a cable. The canvas fades all the other items. Select **All** to show everything again. The box does not change the file.
+
+### Edit pins, cables and shields
+
+- To delete a pin, select it (click its dot) and push Delete. If wires use the pin, the Workbench asks first; the wires then go with the pin. A splice keeps its pin, and a connector keeps at least one pin. A pin of a mate or of the pin rows of the face is not deleted: change the mate or the rows first.
+- To move wires into a cable, select the wires. In the Inspector, type the cable name in **Cable**. A new name makes a new cable. A cable that exists keeps its gauge and length.
+- To edit a cable, select one of its wires and click **Edit cable** in the Inspector. Set **Shield** to `yes` or `no` (the WireViz `shield`). **Shield end A**, **Shield end B**, **Shield pin A** and **Shield pin B** go into the sidecar (`wires.<cable>.s`). When you set **Shield** to `no`, the shield ends go too.
+- A pin with no **Direction** in the sidecar shows the direction that the rules read from its signal name, for example `out (auto)` for `UART_TX`. The Workbench does not write this value. Select `out` to state it.
+
+Each of these edits is one step of **Undo**.
+
+### Connect two connectors by signal names
+
+1. Select two connectors (Ctrl+click on the canvas).
+2. Select **Edit > Connect by signal names…**.
+3. The list shows the proposed wires: pins with the same signal name, or with the names of the two ends of one line (for example `UART_TX` and `UART_RX`). Pins that a wire joins already are not in the list.
+4. Clear the rows that you do not want. Click **Add wires**. All the wires come in one step of **Undo**.
+
+### Choose a part
+
+When the config folder holds a reviewed `parts.json` (see [Give the config folder](#give-the-config-folder)), **Add connector** has a field **Part**, and the field **Part** of the Inspector lists the parts. The text below the field tells what the part is: the description, the maker, the approval and the ratings, as `parts.json` gives them. A part that is not in the list can still be typed in the Inspector. Without a reviewed `parts.json`, there is no list: the Workbench does not offer parts that nobody reviewed.
+
+### Read-only files
+
+If the Workbench cannot write a file (a read-only file or folder), it opens the file read-only. The title shows *(read-only)*, and the status bar says so. **File > Save** then asks for a new name, as **Save as…** does. The Workbench writes no lock file and no autosave copy next to a read-only file.
 
 ### Check the rules
 
