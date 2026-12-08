@@ -28,6 +28,7 @@ import re
 import zipfile
 from dataclasses import dataclass
 from decimal import Decimal
+from functools import lru_cache
 
 from hds import __version__
 
@@ -161,6 +162,7 @@ def _spaces(m: re.Match[str]) -> str:
     return (" " if middle else "") + _space_run(n - 1 if middle else n)
 
 
+@lru_cache(maxsize=65536)  # a plan repeats its words (`to fill in`, `rear`) many times
 def paragraphs(text: str) -> str:
     """`text:p` elements of a text, one per line; spaces a reader would collapse as elements."""
     out = []
@@ -371,10 +373,13 @@ def _table_xml(sh: Sheet, styles: _Styles) -> str:
             if w
             else "<table:table-column/>"
         )
+    mapped: dict[int, int] = {}  # row -> the columns up to its last conditional format
+    for r, c in maps:
+        mapped[r] = max(mapped.get(r, 0), c + 1)
     rows: list[str] = []
     for r in range(n):
         row = sh.rows[r] if r < len(sh.rows) else ()
-        length = max([len(row), *(c + 1 for rr, c in maps if rr == r)])
+        length = max(len(row), mapped.get(r, 0))
         items = []
         for c in range(length):
             cell = row[c] if c < len(row) else None
