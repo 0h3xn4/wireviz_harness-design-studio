@@ -13,11 +13,12 @@ Complete release packages, and the first work packages of the 5.3.0 requirements
 - **The Linux archive** has `install.sh` (for your user, no administrator rights: the commands in `~/.local/bin`, a menu entry, the logo) and `uninstall.sh`.
 - **The Windows packages** have `harness-design-studio-gui.exe` (no console window, with the logo) and `harness-design-studio.exe`. The setup puts `bin\` with all five commands on the PATH of the user, as before.
 - **Licences.** `LICENSES/` in each package holds the licence of Python, of each Python package, of Qt (LGPL-3.0), of Graphviz (EPL-1.0) and of each bundled Ubuntu library.
+- **Safe files.** Each key of the sidecar must name a connector, pin, cable or wire of the `.yml`, on load and on save; a YAML key written two times is an error. A save goes through a temporary file and keeps the old file as `<file>.bak`; a full disk or a missing right is a message in plain words. The Workbench tells you when the same file is open in a second Workbench and when the file changed on disk. A message about a damaged file gives the file, the line and the column, and never quotes the file. Work that is not saved goes into `<file>.yml.autosave`; the Workbench offers it when you open that file (it still starts empty). Soak and fuzz tests check random edits and damaged input.
 - **Compare harnesses.** `harness-design-studio diff OLD.yml NEW.yml` lists the added, removed and changed connectors, cables, wires, connections and sidecar data. `--rev REV` compares with a Git revision (a local `git show`, no network). Text or `--format json`.
 - **Provenance.** `export` writes `<harness>.provenance.json`: the tool and WireViz versions and the SHA-256 of each input and output. The harness plan has a fifth sheet, *Provenance*, and the rule report carries the same stamp. `export --check` tells whether the outputs are current; the Export window of the Workbench says it too.
 - **Examples.** `examples/hds/` holds four fictitious harnesses (marked EXAMPLE) with their sidecars and config. [`docs/EXAMPLES.md`](docs/EXAMPLES.md) shows each command with its Workbench entry.
 - **Traceability.** [`docs/TRACEABILITY.md`](docs/TRACEABILITY.md) traces the requirements of the tool to code and tests, [`docs/COMPONENTS.md`](docs/COMPONENTS.md) lists each module with its inputs and outputs, `tools/metrics.py` measures the code, and [`docs/FAMILY_GROUPS.md`](docs/FAMILY_GROUPS.md) is the family-group worksheet. A test keeps the import layers of the code.
-- **The requirements of 5.3.0:** 62 of 187 are met now (was 48).
+- **The requirements of 5.3.0:** 70 of 187 are met now (was 48).
 
 ## 6.1.0
 

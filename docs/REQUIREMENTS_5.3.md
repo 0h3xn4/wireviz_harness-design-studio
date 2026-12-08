@@ -6,9 +6,9 @@ This page maps the 187 requirements of Harness Design Studio 5.3.0 onto the new 
 
 | Status | Count | Meaning |
 | --- | --- | --- |
-| `met` | 37 | The new tool satisfies it. Tests or files show it. |
+| `met` | 45 | The new tool satisfies it. Tests or files show it. |
 | `met-wireviz-way` | 25 | The intent is satisfied: the WireViz YAML is the model, the sidecar holds the extra data. |
-| `gap-fits` | 70 | Not satisfied yet. It can be built within the 8 rules. |
+| `gap-fits` | 62 | Not satisfied yet. It can be built within the 8 rules. |
 | `not-on-core` | 42 | It cannot be met without breaking a rule. |
 | `not-applicable` | 13 | It refers to old-program internals with no counterpart. |
 | Total | 187 | |
@@ -22,6 +22,8 @@ Size: S small, M medium, L large. The size of a package is the sum of its items.
 Requirements: INTEGRITY-01 (S), ATOMIC-01 (S), LOCK-01 (S), LOC-01 (S), SOAK-01 (S), M7-02 (S), FUZZ-01 (S), JOURNAL-01 (M).
 
 Check that each sidecar key names an object of the .yml. Save through a temporary file and keep one backup. Detect a second open and a change on disk. Give the line and column of each file error. Add soak and fuzz tests. Add an autosave copy that the Workbench offers when you open the file.
+
+**Done in 6.2.0** (all eight requirements are met; see the R-FILE rows of `docs/traceability.csv`).
 
 ### WP-B Output provenance (size M)
 
