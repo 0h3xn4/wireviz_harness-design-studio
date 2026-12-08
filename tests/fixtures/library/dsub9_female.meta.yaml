@@ -1,0 +1,8 @@
+# Pin data of the library entry dsub9_female (EXAMPLE).
+connectors:
+  J1: {part_id: EX-CONN-09, manufacturer: EXAMPLE}
+pins:
+  J1:
+    "1": {direction: out, role: power, function: Power out (EXAMPLE)}
+    "2": {direction: in, role: return}
+    "9": {role: shield}

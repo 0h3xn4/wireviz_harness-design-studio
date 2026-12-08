@@ -10,7 +10,7 @@
     3 provenance  hds.provenance (the stamp of the plan, the rule report and the export)
     4 core        hds.yaml_writer, hds.drc.*, hds.diff
     5 plan        hds.ods.* (the harness plan holds the rule report of hds.drc)
-    6 io          hds.wires_io
+    6 io          hds.wires_io, hds.library (a connector library)
     7 cli         hds.cli
     8 gui         hds.gui.*
 

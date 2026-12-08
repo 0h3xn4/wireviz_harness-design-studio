@@ -35,7 +35,9 @@ from hds.adapter import (
 )
 from hds.files import atomic_write, disk_message, remove_with_backup
 from hds.meta import (
+    ConnectorMeta,
     Meta,
+    PinMeta,
     WireMeta,
     dump_meta,
     load_meta,
@@ -303,6 +305,33 @@ class HarnessDoc:
             entry["pinlabels"] = [r.signal or "" for r in rows]
         self.connectors[cid] = entry
         return notes
+
+    def insert_connector(
+        self,
+        attrs: Mapping[str, Any],
+        prefix: str,
+        *,
+        connector_meta: ConnectorMeta | None = None,
+        pin_meta: Mapping[str, PinMeta] | None = None,
+    ) -> str:
+        """A copy of the WireViz attributes `attrs` of a connector (from a connector library) as
+        a new connector with the next free name `<prefix><n>`, with its sidecar record and pin
+        data. WireViz checks the result; on an error the document does not change. Returns the
+        new name."""
+        cid = self.next_id(prefix)
+        self._new_id(cid)
+        entry = copy.deepcopy(dict(attrs))
+        parse_harness({"connectors": {cid: entry}, "connections": [[cid]]})  # WireViz checks it
+        self.connectors[cid] = entry
+        unknown = sorted(set(pin_meta or {}) - set(self.pins(cid)))
+        if unknown:
+            del self.connectors[cid]
+            raise DocError(f"The pin data names pin {unknown[0]}, which {cid} does not have.")
+        if connector_meta is not None and connector_meta.to_dict():
+            self.meta.connectors[cid] = connector_meta
+        if pin_meta:
+            self.meta.pins[cid] = {p: r for p, r in pin_meta.items() if r.to_dict()}
+        return cid
 
     def add_splice(self, cid: str | None = None) -> str:
         cid = (cid or self.next_id("S")).strip()

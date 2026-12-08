@@ -6,9 +6,9 @@ This page maps the 187 requirements of Harness Design Studio 5.3.0 onto the new 
 
 | Status | Count | Meaning |
 | --- | --- | --- |
-| `met` | 71 | The new tool satisfies it. Tests or files show it. |
-| `met-wireviz-way` | 27 | The intent is satisfied: the WireViz YAML is the model, the sidecar holds the extra data. |
-| `gap-fits` | 34 | Not satisfied yet. It can be built within the 8 rules. |
+| `met` | 72 | The new tool satisfies it. Tests or files show it. |
+| `met-wireviz-way` | 28 | The intent is satisfied: the WireViz YAML is the model, the sidecar holds the extra data. |
+| `gap-fits` | 32 | Not satisfied yet. It can be built within the 8 rules. |
 | `not-on-core` | 42 | It cannot be met without breaking a rule. |
 | `not-applicable` | 13 | It refers to old-program internals with no counterpart. |
 | Total | 187 | |
@@ -76,6 +76,8 @@ Requirements: REACH-03 (M), SCHEMA-01 (S), IMPORT-02 (M), LIB-02 (S).
 Add `config --set` and the same edit in the Config window. Write JSON Schemas of the sidecar and config files. Add a signal map in config for the wire import. Record the source of the parts list.
 
 ### WP-I Connector library (size M)
+
+**Done in 6.4.0** (`harness-design-studio library`, **Edit > Connector library…**).
 
 Requirements: LIB-03 (M), LIB-06 (S).
 
