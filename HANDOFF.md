@@ -143,7 +143,11 @@ E2E of 6.2.0 and 6.2.1 (published files):
 - Commits: `git commit -s`, trailers `Co-Authored-By` and `Claude-Session` as in the history.
   Merge PRs with a merge commit. A tag push from a session is blocked: release through the
   workflow_dispatch of `release.yml`.
-- Never read or edit (also not with `git show`): `AUDIT.md`,
-  `HarnessDesignStudio/CHANGELOG.md`, `HarnessDesignStudio/THIRD_PARTY_NOTICES.txt`,
-  `HarnessDesignStudio/docs/`, `HarnessDesignStudio/compliance/SIGNOFF.md`,
-  `HarnessDesignStudio/compliance/legal/`. Never edit `src/wireviz/`.
+- Never read or edit `AUDIT.md`, and never read these files of the archive branch (also not
+  with `git show`):
+  - `archive/standalone-hds-5.3:HarnessDesignStudio/CHANGELOG.md`
+  - `archive/standalone-hds-5.3:HarnessDesignStudio/THIRD_PARTY_NOTICES.txt`
+  - `archive/standalone-hds-5.3:HarnessDesignStudio/docs/` (all of it)
+  - `archive/standalone-hds-5.3:HarnessDesignStudio/compliance/SIGNOFF.md`
+  - `archive/standalone-hds-5.3:HarnessDesignStudio/compliance/legal/` (all of it)
+- Never edit `src/wireviz/`.

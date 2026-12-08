@@ -73,7 +73,7 @@ def test_every_hds_document_is_in_the_set() -> None:
             continue
         assert rel in sources, f"{rel} is in no PDF of the set (tools/build_pdfs.py)"
     for path in sorted(ROOT.glob("*.md")):
-        if path.name == "CLAUDE.md":  # the rules for the agents, not a document for users
+        if path.name in ("CLAUDE.md", "HANDOFF.md"):  # notes for the agents, not for users
             continue
         assert path.name in sources, f"{path.name} is in no PDF of the set"
     for name in (".github/SUPPORT.md", ".github/SECURITY.md"):
