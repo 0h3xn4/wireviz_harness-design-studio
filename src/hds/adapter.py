@@ -239,6 +239,23 @@ def load_harness(
     return HarnessView(harness, data, meta, config, path)
 
 
+def load_harness_text(
+    text: str,
+    meta: Meta | None = None,
+    base_dir: Path | None = None,
+    label: str = "harness",
+) -> HarnessView:
+    """The same view for the text of a harness file that is not on disk (for example a file of
+    a Git revision). `label` names it in a message; `base_dir` resolves its image paths."""
+    try:
+        data = yaml.safe_load(text)
+    except yaml.YAMLError as exc:
+        raise HarnessError(yaml_error(label, exc)) from exc
+    if not isinstance(data, dict):
+        raise HarnessError(f"{label} holds no WireViz harness (no mapping at the top).")
+    return HarnessView(parse_harness(data, base_dir), data, meta or Meta(), Config())
+
+
 def view_of(
     data: dict[str, Any], meta: Meta | None = None, config: Config | None = None
 ) -> HarnessView:
