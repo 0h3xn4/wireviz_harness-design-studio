@@ -13,10 +13,12 @@ the bytes of the file and checks:
    the date 1980-01-01, and a manifest that lists them;
 2. the XML, parsed with `defusedxml` (a DOCTYPE or entity declaration is refused);
 3. `table:calculation-settings` with regular expressions and wildcards off;
-4. the sheets *Production*, *BOM*, *Pinout* and *Test* in that order, and every cell of each: the
-   value, its kind (text or number) and `to fill in` wherever the view holds no value; nothing more
-   and nothing less. Then, read from the sheets themselves: each connector has its block, each pin
-   its row, each wire a row at each connected end on *Production* and one row on *Test*;
+4. the sheets *Production*, *BOM*, *Pinout*, *Test* and *Provenance* in that order, and every cell
+   of each: the value, its kind (text or number) and `to fill in` wherever the view holds no value;
+   nothing more and nothing less. On *Provenance*, the versions of Harness Design Studio and
+   WireViz, and the name and SHA-256 of each input file, hashed here again from the files. Then,
+   read from the sheets themselves: each connector has its block, each pin its row, each wire a
+   row at each connected end on *Production* and one row on *Test*;
 5. the search boxes: on each searched column, every data cell carries the conditional format
    `AND(box<>"";ISNUMBER(SEARCH(box;cell)))` with its base cell;
 6. the print set-up of each sheet: A4 landscape, the fixed scale worked out here from the column
@@ -27,6 +29,7 @@ Not checked: the cell styles and how a program shows the file."""
 
 from __future__ import annotations
 
+import hashlib
 import io
 import math
 import re
@@ -38,7 +41,9 @@ from itertools import groupby
 from pathlib import Path
 from xml.etree.ElementTree import Element
 
+from hds import __version__ as HDS_VERSION
 from hds.adapter import HarnessView, WireView
+from wireviz import __version__ as WIREVIZ_VERSION
 from wireviz.wv_bom import bom_list, generate_bom
 
 try:  # defusedxml refuses entity expansion and DTDs
@@ -52,7 +57,7 @@ MIMETYPE = "application/vnd.oasis.opendocument.spreadsheet"
 ENTRIES = ("mimetype", "META-INF/manifest.xml", "meta.xml", "styles.xml", "content.xml")
 ZIP_DATE = (1980, 1, 1, 0, 0, 0)
 TO_FILL = "to fill in"
-SHEETS = ("Production", "BOM", "Pinout", "Test")
+SHEETS = ("Production", "BOM", "Pinout", "Test", "Provenance")
 SEP = " · "
 SEARCH = "Search:"
 PAGE_MM = 276  # the printable width of A4 landscape, as the plan states it
@@ -73,12 +78,14 @@ HEADS = {
         "Contact part", "Function", "Wires",
     ),
     "Test": ("Test", "Wire", "From", "To", "Signal", "Expected", "Result", "Checked by"),
+    "Provenance": ("Item", "Value", "SHA-256"),
 }  # fmt: skip
 SEARCHED = {
     "Production": ("Signal", "Wire", "Goes to", "Label"),
     "BOM": ("Description", "Designators"),
     "Pinout": ("Signal", "Function", "Wires"),
     "Test": ("Wire", "Signal"),
+    "Provenance": ("Value",),
 }
 BOM_PART_COLUMNS = ("P/N", "Manufacturer", "MPN", "Supplier", "SPN")
 
@@ -300,6 +307,41 @@ def _test(view: HarnessView) -> Rows:
     return rows
 
 
+def _sha256(path: Path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def _name(path: Path, folder: Path | None) -> str:
+    """The name of an input: relative to the harness folder, else its file name."""
+    if folder is not None:
+        try:
+            return path.resolve().relative_to(folder.resolve()).as_posix()
+        except ValueError:
+            pass
+    return path.name
+
+
+def _provenance(view: HarnessView) -> Rows:
+    rows: Rows = [
+        ("Made by", f"Harness Design Studio {HDS_VERSION}", ""),
+        ("WireViz", f"WireViz {WIREVIZ_VERSION}", ""),
+    ]
+    folder = view.path.parent if view.path is not None else None
+    if view.path is not None:
+        rows.append(("Harness file", _name(view.path, folder), _sha256(view.path)))
+    if view.meta_path is not None and view.meta_path.is_file():
+        rows.append(("Sidecar", _name(view.meta_path, folder), _sha256(view.meta_path)))
+    directory = view.config.directory
+    for name in ("derating", "emc", "segregation", "parts"):
+        f = view.config.files.get(name)
+        path = directory / f"{name}.json" if directory is not None else None
+        if f is None or not f.present or path is None or not path.is_file():
+            continue
+        flag = " (placeholder)" if f.placeholder else ""
+        rows.append(("Config file", _name(path, folder) + flag, _sha256(path)))
+    return rows
+
+
 @dataclass
 class _Want:
     head: tuple[str, ...]
@@ -328,6 +370,7 @@ def _expected(view: HarnessView) -> dict[str, _Want]:
         "BOM": _Want(bom_head, bom_rows),
         "Pinout": _Want(HEADS["Pinout"], _pinout(view)),
         "Test": _Want(HEADS["Test"], _test(view)),
+        "Provenance": _Want(HEADS["Provenance"], _provenance(view)),
     }
 
 

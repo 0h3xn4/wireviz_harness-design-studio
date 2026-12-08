@@ -196,13 +196,16 @@ class WireView:
 
 @dataclass(frozen=True)
 class HarnessView:
-    """Read-only: the WireViz harness, the YAML it came from, the sidecar and the config."""
+    """Read-only: the WireViz harness, the YAML it came from, the sidecar and the config.
+    `path` and `meta_path` are the files that were read (None for a harness held in memory, or
+    when there is no sidecar file)."""
 
     harness: Harness
     yaml_data: dict[str, Any]
     meta: Meta
     config: Config
     path: Path | None = None
+    meta_path: Path | None = None
 
     @property
     def name(self) -> str:
@@ -320,7 +323,30 @@ def load_harness(
     meta = load_meta(mp)
     check_sidecar(harness, meta, data, mp, path.name)
     config = load_config(Path(config_dir) if config_dir is not None else None)
-    return HarnessView(harness, data, meta, config, path)
+    return HarnessView(harness, data, meta, config, path, mp if mp.is_file() else None)
+
+
+def load_harness_text(
+    text: str,
+    meta: Meta | None = None,
+    base_dir: Path | None = None,
+    label: str = "harness",
+) -> HarnessView:
+    """The same view for the text of a harness file that is not on disk (for example a file of
+    a Git revision). `label` names it in a message; `base_dir` resolves its image paths."""
+    try:
+        data = load_yaml(text)
+    except yaml.YAMLError as exc:
+        raise HarnessError(yaml_error(label, exc, text)) from exc
+    if not isinstance(data, dict):
+        raise HarnessError(f"{label} holds no WireViz harness (no mapping at the top).")
+    try:
+        harness = parse_harness(data, base_dir)
+    except HarnessError as exc:
+        raise HarnessError(locate_harness_error(label, text, str(exc))) from exc
+    meta = meta or Meta()
+    check_sidecar(harness, meta, data, None, label)
+    return HarnessView(harness, data, meta, Config())
 
 
 def view_of(

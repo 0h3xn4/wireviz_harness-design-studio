@@ -1,0 +1,49 @@
+{
+  "Production": [
+    ["power · Production"],
+    ["Search:"],
+    ["Pin", "Signal", "Wire", "Goes to", "Wire part", "Colour", "Gauge", "Length", "Unit", "Length to (here)", "Length to (far end)", "Label", "Shield end (here)", "Shield end (far end)"],
+    ["J1 · connector · type: to fill in · part: to fill in · mates: to fill in / to fill in · length to: to fill in"],
+    ["1", "+28V", "W1:1", "J2.1", "to fill in", "RD", "20 AWG", 1.0, "m", "to fill in", "to fill in", "to fill in", "no shield", "no shield"],
+    ["2", "", "(spare)"],
+    ["3", "RTN", "W1:2", "J2.2", "to fill in", "BK", "20 AWG", 1.0, "m", "to fill in", "to fill in", "to fill in", "no shield", "no shield"],
+    ["J2 · connector · type: to fill in · part: to fill in · mates: to fill in / to fill in · length to: to fill in"],
+    ["1", "+28V", "W1:1", "J1.1", "to fill in", "RD", "20 AWG", 1.0, "m", "to fill in", "to fill in", "to fill in", "no shield", "no shield"],
+    ["2", "RTN", "W1:2", "J1.3", "to fill in", "BK", "20 AWG", 1.0, "m", "to fill in", "to fill in", "to fill in", "no shield", "no shield"]
+  ],
+  "BOM": [
+    ["power · BOM"],
+    ["Search:"],
+    ["Id", "Description", "Qty", "Unit", "Designators"],
+    [1.0, "Cable, 2 x 20 AWG", 1.0, "m", "W1"],
+    [2.0, "Connector, 2 pins", 1.0, "", "J2"],
+    [3.0, "Connector, 3 pins", 1.0, "", "J1"]
+  ],
+  "Pinout": [
+    ["power · Pinout"],
+    ["Search:"],
+    ["Pin", "Signal", "Direction", "Level", "Current [A]", "Role", "Termination", "Contact part", "Function", "Wires"],
+    ["J1 · connector · type: to fill in · part: to fill in · mates: to fill in / to fill in · length to: to fill in · manufacturer: to fill in · ICD: to fill in version to fill in · depth [mm]: to fill in · max mating cycles: to fill in"],
+    ["1", "+28V", "to fill in", "to fill in", "to fill in", "to fill in", "to fill in", "to fill in", "to fill in", "W1:1"],
+    ["2", "to fill in", "to fill in", "to fill in", "to fill in", "to fill in", "to fill in", "to fill in", "to fill in", "(no wire)"],
+    ["3", "RTN", "to fill in", "to fill in", "to fill in", "to fill in", "to fill in", "to fill in", "to fill in", "W1:2"],
+    ["J2 · connector · type: to fill in · part: to fill in · mates: to fill in / to fill in · length to: to fill in · manufacturer: to fill in · ICD: to fill in version to fill in · depth [mm]: to fill in · max mating cycles: to fill in"],
+    ["1", "+28V", "to fill in", "to fill in", "to fill in", "to fill in", "to fill in", "to fill in", "to fill in", "W1:1"],
+    ["2", "RTN", "to fill in", "to fill in", "to fill in", "to fill in", "to fill in", "to fill in", "to fill in", "W1:2"]
+  ],
+  "Test": [
+    ["power · Test"],
+    ["Search:"],
+    ["Test", "Wire", "From", "To", "Signal", "Expected", "Result", "Checked by"],
+    [1.0, "W1:1", "J1.1", "J2.1", "+28V", "continuity"],
+    [2.0, "W1:2", "J1.3", "J2.2", "RTN", "continuity"]
+  ],
+  "Provenance": [
+    ["power · Provenance"],
+    ["Search:"],
+    ["Item", "Value", "SHA-256"],
+    ["Made by", "Harness Design Studio <version>"],
+    ["WireViz", "WireViz <version>"],
+    ["Harness file", "power.yml", "63f21a1d855f3d5d9b03c2aa2ab7905fc1b7daaab6c0fcc31b16a7411508ca5b"]
+  ]
+}

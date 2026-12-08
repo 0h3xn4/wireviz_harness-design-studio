@@ -1,0 +1,16 @@
+{
+  "placeholder": false,
+  "_sources": {
+    "shield_bonding": "EXAMPLE: the grounding concept of a fictitious project",
+    "shield_end_a": "EXAMPLE: the grounding concept of a fictitious project",
+    "shield_end_b": "EXAMPLE: the grounding concept of a fictitious project",
+    "shielded_signals": "EXAMPLE: the signals that a fictitious project shields"
+  },
+  "shield_bonding": "both_ends_backshell",
+  "shield_end_a": "backshell_360",
+  "shield_end_b": "backshell_360",
+  "shielded_signals": [
+    "CAN_H",
+    "CAN_L"
+  ]
+}

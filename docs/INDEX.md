@@ -10,8 +10,12 @@ This page lists the documents of this repository. The repository holds WireViz (
 | [Getting started](GETTING_STARTED.md) | The first steps in the Workbench and on the command line: a small harness, save, check, waive, export |
 | [Command line reference](CLI.md) | Each command and option of Harness Design Studio, the exit codes and the outputs |
 | [Sidecar and config format](META_FORMAT.md) | Each key of `<harness>.meta.yaml` and of the `config/` files |
+| [Examples](EXAMPLES.md) | The example harnesses of Harness Design Studio, and each command with its Workbench entry and its example |
 | [ECSS rules](ECSS_RULES.md) | Each design rule with its requirement IDs, the checks that are never done, and the opt-in profile |
+| [Family-group codes](FAMILY_GROUPS.md) | A worksheet that maps the family-group codes of ECSS-Q-ST-30-11C to the part classes of `parts.json` |
 | [WireViz in this repository](WIREVIZ_IN_THIS_REPOSITORY.md) | How Harness Design Studio uses WireViz, and the known problems of the bundled WireViz code |
+| [Requirement trace](TRACEABILITY.md) | How each requirement of the tool traces to its code and its tests ([table](traceability.csv)), and the metrics tool |
+| [Components](COMPONENTS.md) | Each module of `src/hds`: its layer, purpose, inputs, outputs and imports, made from the code |
 | [Requirements of 5.3.0](REQUIREMENTS_5.3.md) | How each of the 187 requirements of Harness Design Studio 5.3.0 maps onto this tool: met, still to build, or not possible on the WireViz core ([table](requirements_5.3_map.csv)) |
 | [Changelog](../CHANGELOG.md) | The changes of Harness Design Studio |
 | [Contributing](../CONTRIBUTING.md) | How to propose a change, the rules and the tests |

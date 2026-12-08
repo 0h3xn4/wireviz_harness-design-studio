@@ -1,0 +1,326 @@
+# SPDX-FileCopyrightText: 2026 0h3xn4
+# SPDX-License-Identifier: GPL-3.0-only
+"""The component table of hds (docs/COMPONENTS.md), made from the code: each module of `src/hds`
+with its layer, its purpose (the first sentence of its docstring), its inputs and outputs, the
+modules it imports and the requirements of docs/traceability.csv that name it; then the trace from
+each requirement to its components.
+
+The layers (LAYERS) are the import boundaries that tests/test_architecture.py checks. The inputs
+and outputs of each module are in IO below; a module without an entry fails the test.
+
+This is a build tool, not a part of the product. Standard library only; it imports no hds code.
+
+Usage: python tools/components.py [--check]
+       (writes docs/COMPONENTS.md; with --check it writes nothing and exits 1 when the page is
+       not current)
+"""
+
+from __future__ import annotations
+
+import argparse
+import ast
+import csv
+import re
+import sys
+from collections.abc import Sequence
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+SRC = ROOT / "src"
+HDS = SRC / "hds"
+TRACE = ROOT / "docs" / "traceability.csv"
+PAGE = ROOT / "docs" / "COMPONENTS.md"
+
+# The layers, lowest first. A module imports only from its own entry and from lower layers.
+LAYERS: tuple[tuple[str, tuple[str, ...]], ...] = (
+    ("files", ("hds.files",)),
+    ("base", ("hds", "hds.meta", "hds.config", "hds.pins", "hds.git_show")),
+    ("adapter", ("hds.adapter",)),
+    ("provenance", ("hds.provenance",)),
+    ("core", ("hds.yaml_writer", "hds.drc", "hds.ods", "hds.diff")),
+    ("io", ("hds.wires_io",)),
+    ("cli", ("hds.cli",)),
+    ("gui", ("hds.gui",)),
+)
+# The exceptions to the order: the command line reads the text QT_MISSING from the package
+# `hds.gui` (its __init__ holds no Qt import), and its command `gui` imports `hds.gui.app` only
+# when it runs.
+UPWARD = {("hds.cli", "hds.gui")}
+
+# What each module reads and what it gives. Keep each text short.
+IO: dict[str, tuple[str, str]] = {
+    "hds": ("—", "The version"),
+    "hds.adapter": (
+        "A WireViz `.yml` file or dict, the sidecar, the config folder",
+        "`HarnessView`: the WireViz `Harness` with the sidecar and the config, read only",
+    ),
+    "hds.cli": ("Command line arguments, the files they name", "Output files, text, exit code"),
+    "hds.config": (
+        "The JSON files of the config folder",
+        "`Config`; a new folder of placeholder files; the opt-in profile",
+    ),
+    "hds.diff": (
+        "Two harnesses (files, or a file of a Git revision) with their sidecars",
+        "The added, removed and changed objects, as text or JSON",
+    ),
+    "hds.drc": ("`HarnessView`", "`DrcReport`"),
+    "hds.drc.context": ("`HarnessView`", "The rule record and the context the rules share"),
+    "hds.drc.electrical": ("The rule context", "Findings and not-checked items of the rules"),
+    "hds.drc.parts": ("A CSV, TSV, JSON or XLSX parts list", "`config/parts.json`"),
+    "hds.drc.report": ("Findings, the waivers of the sidecar", "`DrcReport` as text and JSON"),
+    "hds.drc.rules": ("The rule context", "Findings and not-checked items of the rules"),
+    "hds.drc.standard_rules": ("The rule context", "Findings and not-checked items of the rules"),
+    "hds.files": (
+        "A file to write or watch; its lock file and autosave copies",
+        "Atomic writes with one `.bak`, lock files, content hashes, disk errors in words",
+    ),
+    "hds.git_show": ("A Git revision and a path", "The file of that revision (local `git show`)"),
+    "hds.gui": ("—", "The text shown when Qt is missing"),
+    "hds.gui.app": ("Command line arguments", "The running Workbench"),
+    "hds.gui.appicon": ("The logo (package data)", "The window icon and the logo"),
+    "hds.gui.commands": ("Edits of the user", "The document, its undo stack and signals"),
+    "hds.gui.dialogs": ("The document, the config folder", "Dialogs; exported files"),
+    "hds.gui.graphviz_check": ("The PATH", "Whether Graphviz `dot` is installed"),
+    "hds.gui.harness_canvas": ("The document", "The Harness tab; edits of the user"),
+    "hds.gui.icons": ("The theme", "Icons"),
+    "hds.gui.inspector": ("The selection, the document", "The panel on the right; edits"),
+    "hds.gui.main_window": ("The document", "The window, its menus, toolbar and tabs"),
+    "hds.gui.preview_pane": ("The document", "The Preview tab: the SVG of `wireviz.parse()`"),
+    "hds.gui.theme": ("The colour scheme of the system", "The look of the Workbench"),
+    "hds.gui.theme.fonts": ("The bundled fonts (package data)", "The font families"),
+    "hds.gui.theme.manager": ("The colour scheme of the system", "The applied theme"),
+    "hds.gui.theme.palette": ("The tokens", "`QPalette`"),
+    "hds.gui.theme.qss": ("The tokens", "The style sheet"),
+    "hds.gui.theme.style": ("The palette", "The widget style"),
+    "hds.gui.theme.tokens": ("—", "Colours, type sizes, gaps and radii"),
+    "hds.gui.wires_table": ("The document, pasted rows", "The Wires tab; edits; copied rows"),
+    "hds.meta": ("`<harness>.meta.yaml`", "`Meta`, and the sidecar as text"),
+    "hds.ods": ("`HarnessView`", "The harness plan and its check"),
+    "hds.ods.odf": ("Sheets of cells", "An `.ods` file"),
+    "hds.ods.plan": ("`HarnessView`", "The harness plan (`.ods`)"),
+    "hds.ods.verify": ("An `.ods` file, `HarnessView`", "The list of differences"),
+    "hds.provenance": (
+        "`HarnessView`, its input files; the outputs of an export",
+        "The stamp (versions, input hashes), `<stem>.provenance.json`, the list of stale outputs",
+    ),
+    "hds.pins": ("Pins as a person types them", "A list of pin names"),
+    "hds.wires_io": ("CSV, TSV, XLSX or pasted text; a document", "Wire rows; a CSV or TSV file"),
+    "hds.yaml_writer": (
+        "A `.yml` file and its sidecar; edits",
+        "Pure WireViz YAML and the sidecar, written deterministically",
+    ),
+}
+
+
+# ---- the code ------------------------------------------------------------------------------------
+
+
+def module_name(path: Path) -> str:
+    parts = list(path.relative_to(SRC).with_suffix("").parts)
+    if parts[-1] == "__init__":
+        parts.pop()
+    return ".".join(parts)
+
+
+def _package(path: Path) -> str:
+    name = module_name(path)
+    return name if path.name == "__init__.py" else name.rpartition(".")[0]
+
+
+def is_module(mod: str) -> bool:
+    """True for a module or package of `src/` (hds or wireviz), and for any other module."""
+    parts = mod.split(".")
+    if parts[0] not in ("hds", "wireviz"):
+        return True
+    base = SRC.joinpath(*parts)
+    return base.with_suffix(".py").is_file() or (base / "__init__.py").is_file()
+
+
+_MODULE_TEXT = re.compile(r"(?:hds|wireviz|PySide6)(?:\.\w+)+")
+
+
+def imports(path: Path) -> set[str]:
+    """Every module that `path` imports: plain and relative imports, each imported name that is
+    a module, and each text that names a module of hds, WireViz or Qt (the names given to
+    importlib.import_module(), also through a variable)."""
+    tree = ast.parse(path.read_text(encoding="utf-8"))
+    out: set[str] = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            out |= {a.name for a in node.names}
+        elif isinstance(node, ast.ImportFrom):
+            if node.level:
+                base = _package(path).split(".")
+                base = base[: len(base) - node.level + 1]
+                module = ".".join([*base, *([node.module] if node.module else [])])
+            else:
+                module = node.module or ""
+            # `from x import sub` imports the module x.sub; `from x import name` imports x
+            names = {f"{module}.{a.name}" for a in node.names}
+            subs = {n for n in names if n.split(".")[0] in ("hds", "wireviz") and is_module(n)}
+            out |= subs
+            if subs != names:
+                out.add(module)
+        elif (
+            isinstance(node, ast.Constant)
+            and isinstance(node.value, str)
+            and _MODULE_TEXT.fullmatch(node.value)
+            and is_module(node.value)
+        ):
+            out.add(node.value)
+    return out
+
+
+def modules() -> dict[str, Path]:
+    """Each module of hds, by name, sorted."""
+    return {module_name(p): p for p in sorted(HDS.rglob("*.py"), key=module_name)}
+
+
+def entry(name: str) -> str:
+    """The entry of LAYERS that holds the module `name`."""
+    for _, members in LAYERS:
+        for m in members:
+            if m != "hds" and (name == m or name.startswith(m + ".")):
+                return m
+    return "hds"
+
+
+def layer(name: str) -> int:
+    top = entry(name)
+    return next(n for n, (_, members) in enumerate(LAYERS) if top in members)
+
+
+def purpose(path: Path) -> str:
+    """The first sentence of the docstring of a module."""
+    doc = ast.get_docstring(ast.parse(path.read_text(encoding="utf-8"))) or ""
+    para = " ".join(doc.split("\n\n", 1)[0].split())
+    m = re.match(r"(.+?\.)(\s|$)", para)
+    text = m.group(1) if m else para
+    return text[:-1] + "." if text.endswith(":") else text
+
+
+# ---- the trace -----------------------------------------------------------------------------------
+
+
+def trace_rows() -> list[dict[str, str]]:
+    with TRACE.open(encoding="utf-8", newline="") as fh:
+        return list(csv.DictReader(fh))
+
+
+def split(cell: str) -> list[str]:
+    return [x.strip() for x in cell.split(";") if x.strip()]
+
+
+def components_of(code: str) -> str:
+    """The module of hds that a file of the column `code` names, or the path itself (a folder, or
+    a file outside `src/hds`)."""
+    path = ROOT / code
+    if path.is_file() and path.suffix == ".py" and path.is_relative_to(HDS):
+        return module_name(path)
+    return code
+
+
+def _cell(text: str) -> str:
+    return text.replace("|", "\\|")
+
+
+def render() -> str:
+    mods = modules()
+    rows = trace_rows()
+    reqs: dict[str, list[str]] = {n: [] for n in mods}
+    trace: list[tuple[str, list[str]]] = []
+    for r in rows:
+        comps: list[str] = []
+        for code in split(r["code"]):
+            c = components_of(code)
+            if c not in comps:
+                comps.append(c)
+            if c in reqs and r["id"] not in reqs[c]:
+                reqs[c].append(r["id"])
+        trace.append((r["id"], comps))
+    lines = [
+        "# Components",
+        "",
+        "This page lists each module of Harness Design Studio (`src/hds`): its layer, its "
+        "purpose, its inputs and outputs, the modules it imports and the requirements that "
+        "name it. `tools/components.py` makes this page from the code and from "
+        "[the requirement trace](TRACEABILITY.md). Do not edit the page by hand: change the "
+        "code or the trace, then type `python tools/components.py`. A test fails when the page "
+        "is not current.",
+        "",
+        "## Contents",
+        "",
+        "- [The layers](#the-layers)",
+        "- [The modules](#the-modules)",
+        "- [Requirements and components](#requirements-and-components)",
+        "",
+        "## The layers",
+        "",
+        "A module imports only from its own layer entry and from lower layers. "
+        "`tests/test_architecture.py` checks this. WireViz (`src/wireviz`) is below all layers. "
+        "The command line may read the package `hds.gui` (a text, and the Workbench when the "
+        "command `gui` starts it).",
+        "",
+        "| Layer | Name | Modules |",
+        "| --- | --- | --- |",
+    ]
+    for n, (lname, members) in enumerate(LAYERS):
+        lines.append(f"| {n} | {lname} | {', '.join(f'`{m}`' for m in members)} |")
+    lines += [
+        "",
+        "## The modules",
+        "",
+        "The column *Imports* lists the modules of hds and of WireViz that the module imports.",
+        "",
+        "| Module | Layer | Purpose | Inputs | Outputs | Imports | Requirements |",
+        "| --- | --- | --- | --- | --- | --- | --- |",
+    ]
+    for name, path in mods.items():
+        inp, outp = IO.get(name, ("?", "?"))
+        deps = sorted(
+            m
+            for m in imports(path)
+            if m.split(".")[0] in ("hds", "wireviz") and is_module(m) and m != name
+        )
+        cells = [
+            f"`{name}`",
+            str(layer(name)),
+            _cell(purpose(path)),
+            _cell(inp),
+            _cell(outp),
+            ", ".join(f"`{d}`" for d in deps) or "—",
+            ", ".join(reqs[name]) or "—",
+        ]
+        lines.append("| " + " | ".join(cells) + " |")
+    lines += [
+        "",
+        "## Requirements and components",
+        "",
+        "Each requirement of [the trace](traceability.csv) and the components that its column "
+        "*code* names: a module of hds, or a folder or file of the repository.",
+        "",
+        "| Requirement | Components |",
+        "| --- | --- |",
+    ]
+    for rid, comps in trace:
+        lines.append(f"| {rid} | {', '.join(f'`{c}`' for c in comps) or '—'} |")
+    return "\n".join(lines) + "\n"
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(description=__doc__.split("\n\n", 1)[0])
+    ap.add_argument("--check", action="store_true", help="only check that the page is current")
+    args = ap.parse_args(argv)
+    text = render()
+    if args.check:
+        current = PAGE.is_file() and PAGE.read_text(encoding="utf-8") == text
+        if not current:
+            print(f"{PAGE.relative_to(ROOT)} is not current: type python tools/components.py")
+        return 0 if current else 1
+    PAGE.write_text(text, encoding="utf-8", newline="\n")
+    print(f"wrote {PAGE.relative_to(ROOT)}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

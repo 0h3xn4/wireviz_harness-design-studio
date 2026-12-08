@@ -16,6 +16,7 @@ This page describes each command and each option of the Harness Design Studio co
 - [harness-design-studio config](#harness-design-studio-config)
 - [harness-design-studio import-parts](#harness-design-studio-import-parts)
 - [harness-design-studio wires](#harness-design-studio-wires)
+- [harness-design-studio diff](#harness-design-studio-diff)
 - [harness-design-studio gui](#harness-design-studio-gui)
 
 ## Exit codes
@@ -23,10 +24,12 @@ This page describes each command and each option of the Harness Design Studio co
 | Code | Meaning |
 | --- | --- |
 | `0` | The command is done. For `harness-design-studio drc`: no open error. |
-| `1` | The command found a problem: an open DRC error, a file that is missing or not correct, a WireViz error, a failed step of `export`, a row that `import-parts` or `wires` cannot use. The message is on the standard error stream. |
+| `1` | The command found a problem: an open DRC error, a file that is missing or not correct, a WireViz error, a failed step of `export`, an output that `export --check` finds stale, modified or missing, a row that `import-parts` or `wires` cannot use. The message is on the standard error stream (for `export --check`, on the standard output stream). |
 | `2` | Wrong use of the command: an unknown command or option, a missing argument, an unknown format or profile, or `--reviewed` without `--apply-profile`. Harness Design Studio without a command also gives `2`. |
 
-A damaged file never gives a traceback. The command prints one message and gives code `1`. The message gives the file, the line and the column when they are known, for example:
+The command `diff` is different: it gives `0` when the harnesses are equal, `1` when they are different, and `2` for wrong use or a file that it cannot read. See [harness-design-studio diff](#harness-design-studio-diff).
+
+A damaged file never gives a traceback. The command prints one message and gives code `1` (`2` for `diff`). The message gives the file, the line and the column when they are known, for example:
 
 ```
 harness-design-studio drc: bench.yml, line 3, column 7: not valid YAML: mapping values are not allowed here
@@ -92,8 +95,9 @@ The text report has these parts:
 3. `Waived`: each waived warning with the reason of its waiver.
 4. `Waivers without effect`: each waiver that matches no finding, or that names an error.
 5. `Not checked`: each rule (or part of a rule) that did not run, with the reason. Silence is not a pass.
+6. `Made by`: the Harness Design Studio version and the WireViz version. Then `Inputs (SHA-256)`: the name and the SHA-256 hash of each input file. See [Provenance](#provenance).
 
-The JSON report has these keys: `harness`, `ok`, `counts` (`errors`, `warnings`, `waived`, `not_checked`), `findings`, `waived`, `ignored_waivers`, `not_checked` and `rules` (the status `pass`, `fail` or `not_checked` of each rule).
+The JSON report has these keys: `harness`, `ok`, `counts` (`errors`, `warnings`, `waived`, `not_checked`), `findings`, `waived`, `ignored_waivers`, `not_checked`, `rules` (the status `pass`, `fail` or `not_checked` of each rule) and `provenance` (`tool`, `tool_version`, `wireviz_version` and `inputs`).
 
 Exit code: `0` when no open error remains. Warnings and not-checked rules do not change the exit code. `1` when an open error remains, or when a file cannot be read.
 
@@ -110,7 +114,7 @@ Writes the harness plan (`.ods`) and then verifies it with an independent reader
 | `file`, `--meta`, `--config` | See [Options that many commands share](#options-that-many-commands-share). |
 | `-o`, `--output OUTPUT` | The `.ods` file. Default: `<file>.ods` next to the `.yml` file. The command makes the folder if it does not exist. |
 
-The plan has four sheets:
+The plan has five sheets:
 
 | Sheet | Contents |
 | --- | --- |
@@ -118,23 +122,25 @@ The plan has four sheets:
 | `BOM` | The WireViz bill of materials. |
 | `Pinout` | One block for each connector, with one row for each pin and the pin data of the sidecar. |
 | `Test` | One continuity test for each wire. The columns `Result` and `Checked by` stay empty. |
+| `Provenance` | The Harness Design Studio version, the WireViz version, and the name and SHA-256 hash of each input file. See [Provenance](#provenance). |
 
 A value that the `.yml` file, the sidecar and the config do not hold shows `to fill in`. The plan does not invent values.
 
-The command prints `wrote <path>`. If the verifier finds a problem, it prints `plan check: <problem>` on the standard error stream and the exit code is `1`. The same input always gives the same bytes.
+The command prints `wrote <path>`. If the verifier finds a problem, it prints `plan check: <problem>` on the standard error stream and the exit code is `1`. The verifier also hashes the input files again and compares them with the `Provenance` sheet. The same input always gives the same bytes.
 
 ## harness-design-studio export
 
 ```
-harness-design-studio export [--meta META] [--config CONFIG] [-o OUTPUT] file
+harness-design-studio export [--meta META] [--config CONFIG] [-o OUTPUT] [--check] file
 ```
 
-Makes all outputs in one step: the WireViz outputs, the harness plan and the rule report.
+Makes all outputs in one step: the WireViz outputs, the harness plan, the rule report and the provenance file.
 
 | Option | Meaning |
 | --- | --- |
 | `file`, `--meta`, `--config` | See [Options that many commands share](#options-that-many-commands-share). |
 | `-o`, `--output OUTPUT` | The output folder. Default: the folder of the `.yml` file. The command makes the folder if it does not exist. |
+| `--check` | Write nothing. Compare the provenance file in the output folder with the input files as they are now, and with the outputs. See [Check the outputs](#check-the-outputs). |
 
 Outputs (`<stem>` is the name of the `.yml` file without its extension):
 
@@ -146,10 +152,52 @@ Outputs (`<stem>` is the name of the `.yml` file without its extension):
 | `<stem>.ods` | Harness Design Studio: the harness plan (see [harness-design-studio plan](#harness-design-studio-plan)) |
 | `<stem>.drc.txt` | Harness Design Studio: the rule report as text (see [harness-design-studio drc](#harness-design-studio-drc)) |
 | `<stem>.drc.json` | Harness Design Studio: the rule report as JSON |
+| `<stem>.provenance.json` | Harness Design Studio: the provenance of the outputs (see [Provenance](#provenance)) |
 
 The command prints `wrote <path>` for each file. If one step fails, the command makes the other outputs, prints `harness-design-studio export: <step>: <reason>` and gives code `1`. A plan check problem also gives code `1`.
 
 DRC findings do not stop the export and do not change the exit code. The command then prints `design rules: findings, see the report (export goes on)`. Read `<stem>.drc.txt`.
+
+### Provenance
+
+The export writes `<stem>.provenance.json` next to the outputs. The harness plan (sheet `Provenance`) and the rule report hold the same versions and input hashes. The file holds:
+
+| Key | Meaning |
+| --- | --- |
+| `format`, `format_version` | `harness-design-studio-provenance` and `1`. |
+| `tool`, `tool_version` | `harness-design-studio` and its version. |
+| `wireviz_version` | The version of WireViz that made the diagram and the BOM. |
+| `harness` | The name of the `.yml` file without its extension. |
+| `source_date` | Only when the environment variable `SOURCE_DATE_EPOCH` is set: that time in UTC, for example `2023-11-14T22:13:20Z`. If the value is not a whole number of seconds, the step `provenance` fails. |
+| `inputs` | One entry for each input file: `file`, `role` (`harness`, `sidecar` or `config`) and `sha256`. A config file also has `placeholder` (`true` or `false`). |
+| `counts` | The number of `connectors`, `cables` and `wires`. |
+| `outputs` | One entry for each output file: `file` and `sha256`. |
+
+The input files are the `.yml` file, the sidecar (when it exists) and each file of the config folder that exists. The file names are relative to the folder of the `.yml` file, for example `config/derating.json`. A file outside that folder has its file name only. The output names are file names in the output folder. The file holds no absolute path, no user name and no host name. It holds no date unless `SOURCE_DATE_EPOCH` is set. Thus the same inputs give the same bytes.
+
+The WireViz outputs (`.svg`, `.png`, `.html`, `.bom.tsv`) stay as WireViz makes them. Their hashes are in the provenance file only.
+
+### Check the outputs
+
+```
+harness-design-studio export --check [--meta META] [--config CONFIG] [-o OUTPUT] file
+```
+
+Give the same `file`, `--meta`, `--config` and `-o` as for the export. The command writes nothing and does not run WireViz. It reads `<stem>.provenance.json` in the output folder and prints one line for each problem:
+
+| Line | Meaning |
+| --- | --- |
+| `<input>: changed since the export` | The SHA-256 of the input file is different now. |
+| `<input>: is a new input since the export` | The export did not use this file. For example, you added a sidecar or a config file. |
+| `<input>: was an input of the export, is not an input now` | The file is gone, or you did not give the same `--meta` or `--config`. |
+| `made by ...; this is ...` | A different version of Harness Design Studio or WireViz made the outputs. |
+| `stale: <output>` | The output is as the export wrote it, but an input or a version changed. |
+| `modified: <output> (changed after the export)` | A person or a program changed the output file. |
+| `missing: <output>` | The output file is not in the folder. |
+
+The last line is `<n> output(s) are current.` when all outputs are current. Then the exit code is `0`. Else the last line is `<n> of <m> output(s) are current. Export again.` and the exit code is `1`. When there is no provenance file, the command prints `<path>: there is no provenance file. Export first.` and gives code `1`.
+
+The **Export** window of the Workbench does the same check for the folder that you choose. It compares the provenance file with the harness in the editor and shows one line: the outputs are current, or they are out of date.
 
 ## harness-design-studio config
 
@@ -222,6 +270,61 @@ Rules of the import:
 - A column that is not in the file keeps its values. An empty cell clears the value.
 - WireViz must accept the result. Then the command writes the `.yml` file and the sidecar, and prints `<n> wires added, <n> changed`.
 - The command keeps the old files as `<file>.bak` (one backup). It writes each file through a temporary file in the same folder.
+
+## harness-design-studio diff
+
+```
+harness-design-studio diff [--format {text,json}] old new
+harness-design-studio diff --rev REV [--format {text,json}] old
+```
+
+Lists what changed between two harnesses. The command reads each harness through WireViz (`wireviz.parse()`) and reads its sidecar. It does not read the config folder.
+
+| Option | Meaning |
+| --- | --- |
+| `old` | The old harness: a `.yml` file, or `REV:PATH`, a file of a Git revision (for example `HEAD~1:harness.yml`). With `--rev`, the file to compare. |
+| `new` | The new harness: a `.yml` file, or `REV:PATH`. Do not give it with `--rev`. |
+| `--rev REV` | Compare the file `old` with its version in the Git revision `REV` (a commit, a branch or a tag). |
+| `--format {text,json}` | `text` (default): a report to read. `json`: the same data as JSON. |
+
+Examples:
+
+```
+harness-design-studio diff old/harness.yml harness.yml
+harness-design-studio diff --rev HEAD harness.yml
+harness-design-studio diff --rev v6.1.0 harness.yml --format json
+harness-design-studio diff HEAD~1:harness.yml harness.yml
+```
+
+The command compares these objects. Each object is *added*, *removed* or *changed*. For a changed object, the report gives each changed field with its old and new value.
+
+| Object | Fields |
+| --- | --- |
+| `harness` | The WireViz `metadata`, `options`, `tweak` and `additional_bom_items`. |
+| `connector` | The WireViz attributes, for example `type`, `subtype`, `pincount`, `manufacturer`, `mpn`, `pn`, `color`, `notes`. |
+| `pin` | `label` (the WireViz pin label) and `colour`. The ID is `connector:pin`, for example `J1:3`. |
+| `cable` | The WireViz attributes, for example `wirecount`, `gauge`, `length`, `shield`, `color_code`. In WireViz, gauge and length are values of the cable. |
+| `wire` | `colour` and `label`. The ID is `cable:wire`, for example `W1:2`. The shield is wire `s`. |
+| `connection` | `ends`: the ends of the wire, for example `J1:1 -> J2:1`. |
+| `mate` | `shape` (the WireViz mates). |
+| `sidecar connector`, `sidecar pin`, `sidecar wire` | The fields of the sidecar. See [Sidecar and config format](META_FORMAT.md). |
+| `waiver` | `reason`. The ID is `rule @ target`. |
+| `layout` | `x` and `y` of the Workbench layout. |
+
+A field without a value and a field that is not there are equal. WireViz keeps only the connectors and cables that a connection uses, so the command does the same.
+
+The text report starts with `Harness diff: <old> -> <new>`. Then it gives the counts (`<n> added, <n> removed, <n> changed`) and the objects by kind. When the harnesses are equal, it prints `The harnesses are equal.`
+
+The JSON report has the keys `old`, `new`, `equal`, `counts` and `changes`. Each change has `kind`, `id`, `change` (`added`, `removed` or `changed`) and `fields` (each with `name`, `old` and `new`).
+
+### A baseline in Git
+
+- `REV:PATH` reads `PATH` as Git does: from the top of the repository. Start `PATH` with `./` to read it from the current folder.
+- `--rev REV file` reads the file of the same name in the same folder of `REV`.
+- The command also reads the sidecar `<name>.meta.yaml` of the same revision. If the revision has no sidecar, the old harness has no sidecar data.
+- The command calls the local `git` program (`git show`). It reads the repository on your disk only. It does not fetch or push, and it does not use the network.
+- If Git is not installed, or the revision or the file does not exist, the command prints the reason and gives code `2`.
+- A file name that exists, or a Windows path such as `C:\work\harness.yml`, is always a file and never `REV:PATH`.
 
 ## harness-design-studio gui
 

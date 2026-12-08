@@ -46,7 +46,6 @@ from hds.meta import (
 )
 from hds.pins import parse_pins
 from wireviz.DataClasses import MatePin
-from wireviz.Harness import Harness
 from wireviz.wv_colors import _color_hex
 from wireviz.wv_helper import expand, is_arrow
 
@@ -607,7 +606,7 @@ def _source_order(objects: Mapping[str, T], src: object) -> list[tuple[str, T]]:
 def _keep_unused(
     raw: Mapping[str, Any],
     templates: Mapping[str, str],
-    harness: Harness,
+    harness: Any,  # the WireViz `Harness` of `parse_harness`
     connectors: dict[str, Any],
     cables: dict[str, Any],
 ) -> None:

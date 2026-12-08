@@ -10,6 +10,7 @@ from dataclasses import dataclass, field
 from typing import Any, Literal
 
 from hds.meta import Waiver
+from hds.provenance import stamp_lines
 
 Severity = Literal["error", "warning"]
 _SEVERITY_ORDER = {"error": 0, "warning": 1}
@@ -95,7 +96,8 @@ def _finding_key(f: Finding, order: dict[str, int]) -> tuple[Any, ...]:
 
 @dataclass
 class DrcReport:
-    """`findings` are the open ones (not waived); `waived` carry their waiver's reason."""
+    """`findings` are the open ones (not waived); `waived` carry their waiver's reason.
+    `provenance` is the stamp of `hds.provenance.stamp` (versions and input hashes), or None."""
 
     harness: str = "harness"
     findings: list[Finding] = field(default_factory=list)
@@ -103,6 +105,7 @@ class DrcReport:
     not_checked: list[NotChecked] = field(default_factory=list)
     ignored_waivers: list[IgnoredWaiver] = field(default_factory=list)
     rules: list[RuleStatus] = field(default_factory=list)
+    provenance: dict[str, Any] | None = None
 
     @property
     def errors(self) -> list[Finding]:
@@ -128,7 +131,7 @@ class DrcReport:
 
     def to_dict(self) -> dict[str, Any]:
         """JSON-ready, in a stable order."""
-        return {
+        out: dict[str, Any] = {
             "harness": self.harness,
             "ok": self.ok,
             "counts": {
@@ -143,6 +146,9 @@ class DrcReport:
             "not_checked": [n.to_dict() for n in self.not_checked],
             "rules": [r.to_dict() for r in self.rules],
         }
+        if self.provenance is not None:
+            out["provenance"] = self.provenance
+        return out
 
     def to_text(self) -> str:
         """The report for a person: the findings, the waived findings with their reason, the
@@ -183,6 +189,8 @@ class DrcReport:
             lines += ["", "Not checked (silence here is not a pass):"]
             for n in self.not_checked:
                 lines.append(f"  {n.rule_id}{req(n.requirement)}: {n.reason}")
+        if self.provenance is not None:
+            lines += ["", *stamp_lines(self.provenance)]
         return "\n".join(lines) + "\n"
 
 
