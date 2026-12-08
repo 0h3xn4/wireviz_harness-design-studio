@@ -121,6 +121,15 @@ jobs:
       - run: python -m pip install -e ".[dev,gui]"
       - name: Build the packages
         run: python tools/build_installer.py
+      # The documentation as PDF (tools/build_pdfs.py). It prints with the Chromium of Playwright,
+      # a build tool only; the product works offline and never starts a browser.
+      - name: The documentation as PDF (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          python -m pip install "playwright==1.63.0"
+          python -m playwright install --with-deps chromium
+          python tools/build_pdfs.py --out dist/docs-pdf
+          ls -l dist/docs-pdf
       - name: SBOM
         run: python tools/gen_sbom.py -o "dist/sbom-${{ matrix.platform }}.cdx.json"
       - name: Drop the per-platform SHA256SUMS (the release job writes one over all files)
@@ -189,8 +198,11 @@ jobs:
         env:
           VERSION: ${{ needs.tag.outputs.version }}
         run: |
+          DOCS=$(cd dist/docs-pdf && ls *.pdf)
+          test -n "$DOCS" || { echo "no PDF documents in dist/docs-pdf"; exit 1; }
           python3 tools/release_bundle.py build dist --version "$VERSION"
-          python3 tools/release_bundle.py check "dist/harness-design-studio-$VERSION-release-bundle.tar" --version "$VERSION"
+          # shellcheck disable=SC2086  # one argument per PDF file name
+          python3 tools/release_bundle.py check "dist/harness-design-studio-$VERSION-release-bundle.tar" --version "$VERSION" --docs $DOCS
       - name: Checksums
         working-directory: dist
         run: |

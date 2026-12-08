@@ -1,0 +1,88 @@
+/* SPDX-FileCopyrightText: 2026 0h3xn4
+   SPDX-License-Identifier: GPL-3.0-only
+
+   The page layout of the PDF documents (tools/build_pdfs.py). This file is a Python
+   string.Template: the tool fills in each word that starts with a dollar sign (the URI of the
+   font folder, the accent colour, the running header and footer, and the code colours). */
+@font-face { font-family: "Inter"; src: url("$fonts/Inter-Regular.ttf"); font-weight: 400; }
+@font-face { font-family: "Inter"; src: url("$fonts/Inter-Medium.ttf"); font-weight: 500; }
+@font-face { font-family: "Inter"; src: url("$fonts/Inter-SemiBold.ttf"); font-weight: 600 700; }
+@font-face { font-family: "JetBrains Mono"; src: url("$fonts/JetBrainsMono-Regular.ttf"); font-weight: 400; }
+@font-face { font-family: "JetBrains Mono"; src: url("$fonts/JetBrainsMono-Medium.ttf"); font-weight: 500 700; }
+@page {
+  size: A4; margin: 24mm 18mm 20mm 20mm;
+  @top-left { content: "$head_left"; font: 500 7.5pt "Inter", sans-serif; color: #555; vertical-align: bottom; padding-bottom: 3mm; }
+  @top-right { content: "$head_right"; font: 500 7.5pt "Inter", sans-serif; color: #555; vertical-align: bottom; padding-bottom: 3mm; }
+  @bottom-left { content: "$foot_left"; font: 7.5pt "Inter", sans-serif; color: #777; vertical-align: top; padding-top: 3mm; }
+  @bottom-right { content: "Page " counter(page) " of " counter(pages); font: 7.5pt "Inter", sans-serif; color: #777; vertical-align: top; padding-top: 3mm; }
+}
+@page :first { margin: 0; @top-left { content: none; } @top-right { content: none; } @bottom-left { content: none; } @bottom-right { content: none; } }
+/* no contextual alternates or ligatures: their glyphs have no Unicode value, so a copied
+   command or number would come out wrong (Inter's hyphen between capitals, for example) */
+* { font-feature-settings: "calt" 0, "case" 0, "liga" 0, "dlig" 0; font-variant-ligatures: none; }
+html { font-family: "Inter", "DejaVu Sans", sans-serif; font-size: 9.6pt; line-height: 1.45; color: #1d1d24; }
+body { margin: 0; }
+a { color: $accent; text-decoration: none; }
+a.ext { text-decoration: underline; text-decoration-color: #b9a8ee; }
+.docref { color: #555; font-size: 0.92em; }
+p, li { orphans: 3; widows: 3; }
+h1, h2, h3, h4, h5, h6 { font-weight: 600; line-height: 1.25; break-after: avoid; color: #14141c; }
+h1 { break-before: page; font-size: 19pt; color: $accent; margin: 0 0 6mm; padding-bottom: 2.5mm; border-bottom: 1.5pt solid $accent; }
+h2 { font-size: 13.5pt; margin: 7mm 0 2.5mm; }
+h3 { font-size: 11.2pt; margin: 5.5mm 0 2mm; }
+h4 { font-size: 10pt; margin: 4.5mm 0 1.5mm; }
+h5, h6 { font-size: 9.6pt; margin: 4mm 0 1.5mm; color: #333; }
+.num { display: inline-block; min-width: 2.2em; margin-right: 0.15em; color: $accent; }
+h1 .num { min-width: 1.4em; }
+code { font-family: "JetBrains Mono", "DejaVu Sans Mono", monospace; font-size: 0.86em; background: #f2f0f8; padding: 0.05em 0.25em; border-radius: 2px; overflow-wrap: anywhere; }
+pre { font-family: "JetBrains Mono", "DejaVu Sans Mono", monospace; font-size: 7.8pt; line-height: 1.4; background: #f7f6fb; border: 0.5pt solid #ddd8ee; border-left: 2pt solid $accent; padding: 2.5mm 3mm; white-space: pre-wrap; overflow-wrap: anywhere; break-inside: auto; }
+pre code { background: none; padding: 0; font-size: inherit; }
+table { border-collapse: collapse; width: 100%; margin: 2.5mm 0 4mm; font-size: 8.4pt; line-height: 1.35; }
+thead { display: table-header-group; }
+tr { break-inside: avoid; }
+th { background: #ece8f8; color: #14141c; font-weight: 600; text-align: left; }
+th, td { border: 0.5pt solid #cfc9e2; padding: 1.3mm 1.8mm; vertical-align: top; overflow-wrap: anywhere; }
+td:first-child, th:first-child, td:first-child code { overflow-wrap: normal; }
+.nb { white-space: nowrap; }
+tbody tr:nth-child(even) td { background: #faf9fd; }
+blockquote { margin: 3mm 0; padding: 2mm 4mm; border-left: 2.5pt solid #9a86de; background: #f6f4fc; color: #2a2a35; }
+blockquote p { margin: 1mm 0; }
+hr { border: none; border-top: 0.5pt solid #ccc; margin: 5mm 0; }
+ul, ol { padding-left: 6mm; }
+li { margin: 0.6mm 0; }
+figure { margin: 4mm 0; break-inside: avoid; text-align: center; }
+figure img { max-width: 100%; max-height: 150mm; border: 0.5pt solid #ddd; }
+figcaption { font-size: 8pt; color: #444; text-align: left; margin-top: 1.5mm; }
+img { max-width: 100%; }
+main { break-before: page; }
+main.flow h1 { break-before: auto; margin-top: 9mm; }
+main.flow > section:first-child h1:first-child { margin-top: 0; }
+
+/* cover */
+.cover { height: 297mm; width: 210mm; position: relative; overflow: hidden; break-after: page; }
+.cover .band { background: $accent; color: white; padding: 26mm 22mm 14mm; }
+.cover .band img { width: 22mm; height: 22mm; float: right; border-radius: 4mm; background: white; padding: 1.5mm; }
+.cover .product { font-size: 13pt; font-weight: 500; letter-spacing: 0.04em; opacity: 0.92; }
+.cover .title { font-size: 30pt; font-weight: 700; line-height: 1.12; margin-top: 18mm; }
+.cover .purpose { font-size: 11pt; line-height: 1.45; margin-top: 6mm; max-width: 150mm; opacity: 0.95; }
+.cover .meta { margin: 14mm 22mm 0; font-size: 10pt; border-collapse: collapse; width: auto; }
+.cover .meta td { border: none; padding: 1.6mm 8mm 1.6mm 0; background: none !important; }
+.cover .meta td:first-child { color: #666; }
+.cover .foot { position: absolute; bottom: 16mm; left: 22mm; right: 22mm; font-size: 8pt; color: #666; border-top: 0.5pt solid #ccc; padding-top: 3mm; line-height: 1.5; }
+
+/* front matter */
+.set td:first-child, .set th:first-child { white-space: nowrap; width: 18mm; }
+.set td:first-child code { overflow-wrap: normal; }
+.control td:first-child { width: 42mm; color: #444; font-weight: 500; }
+.notices p { font-size: 8.2pt; color: #333; margin: 1.2mm 0; }
+.toc { font-size: 9.4pt; }
+.toc .entry { display: flex; align-items: baseline; margin: 0.9mm 0; }
+.toc .entry .t { flex: 0 1 auto; }
+.toc .entry .dots { flex: 1 1 auto; border-bottom: 0.8pt dotted #aaa; margin: 0 1.5mm; min-width: 6mm; transform: translateY(-0.8mm); }
+.toc .entry .p { flex: 0 0 10mm; text-align: right; }
+.toc .l1 { font-weight: 600; margin-top: 2.6mm; }
+.toc .l2 { padding-left: 7mm; }
+.toc .l3 { padding-left: 14mm; font-size: 8.8pt; color: #333; }
+.toc .n { display: inline-block; min-width: 9mm; color: $accent; }
+.toc .l3 .n { min-width: 11mm; }
+$code_css

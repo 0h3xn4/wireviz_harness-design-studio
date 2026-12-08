@@ -47,6 +47,13 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           python -m pip install -e ".[dev,gui]"
+      # The PDF documents (tools/build_pdfs.py) print with the Chromium of Playwright. It is a build
+      # tool only; the product works offline and never starts a browser.
+      - name: Playwright and Chromium for the PDF documents (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          python -m pip install "playwright==1.63.0"
+          python -m playwright install --with-deps chromium
       - run: dot -V
       - name: Ruff
         run: python -m ruff check src/hds tests tools
@@ -57,6 +64,16 @@ jobs:
       - name: Upstream WireViz example build
         working-directory: src/wireviz
         run: python build_examples.py
+      - name: Build the PDF documents (Linux)
+        if: runner.os == 'Linux'
+        run: python tools/build_pdfs.py --out dist/docs-pdf
+      - name: Upload the PDF documents (Linux)
+        if: runner.os == 'Linux'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4.6.2
+        with:
+          name: docs-pdf
+          path: dist/docs-pdf/*.pdf
+          if-no-files-found: error
 
   # Build every package once per platform, so a packaging problem shows before a release tag.
   # On Windows this compiles the setup .exe with Inno Setup 6.
