@@ -103,10 +103,19 @@ def _formats(text: str) -> tuple[str, ...]:
 def render_files(yml: Path, out_dir: Path, formats: Sequence[str]) -> list[Path]:
     """The WireViz outputs of `yml` in `out_dir`, made by `wireviz.parse()` itself. WireViz's
     own messages go to stderr."""
+    import yaml
+
     from hds.adapter import HarnessError
-    from hds.meta import yaml_error
+    from hds.meta import load_yaml, yaml_error
     from wireviz import wireviz
 
+    # the same strict read as the other commands (a key written twice is an error), before
+    # WireViz reads the file itself
+    text = yml.read_text(encoding="utf-8")
+    try:
+        load_yaml(text)
+    except yaml.YAMLError as exc:
+        raise HarnessError(yaml_error(yml, exc, text)) from exc
     out_dir.mkdir(parents=True, exist_ok=True)
     buf = io.StringIO()
     try:
