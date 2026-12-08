@@ -9,7 +9,7 @@ Every field is optional. A missing value is never replaced by a default; the rul
     connectors:
       J1: {mates_device: OBC, mates_connector: J5, icd_doc: ICD-001, icd_version: "2",
            icd_link: "ICD-001.pdf", depth_mm: 12.5, length_to: rear, part_id: CONN-001,
-           max_mating_cycles: 50, manufacturer: "EXAMPLE", rows: "1:11 / 12:21"}
+           max_mating_cycles: 50, manufacturer: "EXAMPLE", label: "J1 OBC", rows: "1:11 / 12:21"}
     pins:
       J1:
         "1": {direction: out, level: 28V, current_a: 1.5, role: power, termination: crimp,
@@ -150,6 +150,7 @@ class ConnectorMeta(_Record):
     part_id: str | None = None
     max_mating_cycles: int | None = None
     manufacturer: str | None = None
+    label: str | None = None
     rows: RowLayout | None = None
 
     CHECKS: ClassVar[dict[str, Any]] = {
@@ -163,6 +164,7 @@ class ConnectorMeta(_Record):
         "part_id": _text,
         "max_mating_cycles": _int,
         "manufacturer": _text,
+        "label": _text,
         "rows": _rows,
     }
 

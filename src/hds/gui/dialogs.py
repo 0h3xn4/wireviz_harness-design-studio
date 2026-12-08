@@ -634,8 +634,8 @@ class ConfigDialog(Dialog):
         self.box.addWidget(
             note_label(
                 "The config folder holds the values that the rules need (derating, EMC, "
-                "segregation, parts). The tool does not invent values: a rule without them "
-                "is not checked."
+                "segregation, parts) and the label format of the harness plan. The tool does "
+                "not invent values: a rule without them is not checked."
             )
         )
         self.folder = _FolderRow("Config folder")

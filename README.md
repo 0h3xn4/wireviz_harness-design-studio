@@ -92,7 +92,7 @@ WireViz does not hold all the data of a flight harness. Harness Design Studio ke
 | File | What it holds |
 | --- | --- |
 | `<harness>.meta.yaml` (next to `<harness>.yml`) | Data per connector, pin and wire: mating device, ICD, current, level, direction, role, part IDs, shield ends, twisted groups. Also the waivers (each with a written reason) and the layout of the Workbench. |
-| `config/` folder | Team values that the rules need: `derating.json`, `emc.json`, `segregation.json`, `parts.json`. A file with `"placeholder": true` is not reviewed yet, and the rules do not use it. |
+| `config/` folder | Team values that the rules need: `derating.json`, `emc.json`, `segregation.json`, `parts.json`, `plan.json`. A file with `"placeholder": true` is not reviewed yet, and the rules do not use it. |
 
 ## Documents
 

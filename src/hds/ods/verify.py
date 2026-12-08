@@ -347,7 +347,7 @@ def _provenance(view: HarnessView) -> Rows:
     if view.meta_path is not None and view.meta_path.is_file():
         rows.append(("Sidecar", _name(view.meta_path, folder), _sha256(view.meta_path)))
     directory = view.config.directory
-    for name in ("derating", "emc", "segregation", "parts"):
+    for name in ("derating", "emc", "segregation", "parts", "plan"):
         f = view.config.files.get(name)
         path = directory / f"{name}.json" if directory is not None else None
         if f is None or not f.present or path is None or not path.is_file():

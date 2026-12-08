@@ -20,6 +20,7 @@ Both are optional. A missing value is never replaced by a default. A rule that n
 - [emc.json](#emcjson)
 - [segregation.json](#segregationjson)
 - [parts.json](#partsjson)
+- [plan.json](#planjson)
 
 ## The sidecar file
 
@@ -77,6 +78,7 @@ The file has these top keys:
 | `part_id` | text | any | The part ID of the connector in `config/parts.json`. |
 | `max_mating_cycles` | whole number | 0 or more | The rated number of mating cycles. |
 | `manufacturer` | text | any | The manufacturer of the connector. |
+| `label` | text | any | The label printed on the connector. The sheet *Labels* of the harness plan shows it. See [plan.json](#planjson) for the other label format. |
 | `rows` | text | the text form below | The rows of pins on the face of the connector. See [Pin rows](#pin-rows). |
 
 #### Pin rows
@@ -194,7 +196,7 @@ layout:
 
 The config folder holds the values that the rules need. No tool may invent them. To make the folder, type `harness-design-studio config config`. To use it, give `--config config` to `drc`, `plan` or `export`, or use **Design > Config and parts…** in the Workbench.
 
-The folder has these four files. Each file holds one JSON object.
+The folder has these five files. Each file holds one JSON object.
 
 | File | Contents |
 | --- | --- |
@@ -202,6 +204,7 @@ The folder has these four files. Each file holds one JSON object.
 | `emc.json` | The grounding concept of shields, and the signals that need a shield. |
 | `segregation.json` | Roles and levels that must stay apart, and the gap between power and return pins. |
 | `parts.json` | The parts list, with approval status and ratings. |
+| `plan.json` | The settings of the harness plan: the label format. |
 
 Rules for all files:
 
@@ -265,9 +268,12 @@ Harness Design Studio writes the files with `placeholder` first, then the keys s
 | `specification` | text | The specification of the part. `wire-specification` reads it. |
 | `approval` | text | The approval status. Only `approved` (not case-sensitive) is approved. `part-unapproved` reads it. |
 | `mates_with` | text | The part ID of the mating connector. `mate-mismatch` reads it. |
-| `link` | text | A link to the data sheet. |
+| `link` | text | A link to the data sheet. The sheet *Review* of the harness plan lists it as a source. |
+| `crimp_tool` | text | The crimp tool of a contact part. It is not empty. The sheet *Pinout* of the harness plan shows it for the contact part of each pin. |
 | `unverified` | `true` or `false` | `true` marks example data that nobody has verified. `part-unapproved` reports such a part. |
 | `ratings` | mapping of name to number | The ratings of the part: `contact_current_a`, `rated_voltage_v`, `dielectric_withstand_v`, `max_temp_c`, `mating_cycles`, `shield_insulated` (1 for yes, 0 for no), `conductive_finish` (1 for yes, 0 for no). |
+
+The keys are free, except `crimp_tool`: a `crimp_tool` that is not a text, or that is empty, is an error with the part ID, for example `parts.json: parts.C-EX-01.crimp_tool: give a text that is not empty.` The harness plan reads `parts.json` only when a person has reviewed it (`"placeholder": false`).
 
 To fill `parts.json` from a parts list, use `harness-design-studio import-parts`. See [Command line reference](CLI.md#harness-design-studio-import-parts). A new `parts.json` from an import has `"placeholder": false`, because each value comes from the named source.
 
@@ -287,5 +293,29 @@ This example is fictitious (EXAMPLE). The values are not real ratings.
       "ratings": {"contact_current_a": 5, "max_temp_c": 150, "mating_cycles": 500}
     }
   }
+}
+```
+
+### plan.json
+
+`plan.json` holds the settings of the harness plan. It can hold only these keys (and `placeholder` and `_sources`). Another key is an error.
+
+| Key | Type | Allowed values | Meaning |
+| --- | --- | --- | --- |
+| `label_format` | text | `sidecar`, `harness_device_connector` | The text of a connector label on the harness plan. |
+
+The label formats:
+
+- `sidecar` (the default, also when the file is missing or a placeholder): the `label` of the connector in the sidecar. When the sidecar has no label, the plan shows *to fill in*.
+- `harness_device_connector`: the harness name, the device and the device connector, with `:` between them, for example `W001:MTQ1:J01` for the harness `W001.yml` and a connector with `mates_device: MTQ1` and `mates_connector: J01`. A connector without `mates_device` and `mates_connector` plugs into nothing: its label is the harness name and the connector ID, for example `W001:P3`. When only one of the two is given, the other shows *to fill in*. The `label` of the sidecar is not used in this format: the form is fixed, so that the bench can rely on it.
+
+The wire labels are the same in both formats: the `label` of the wire in the sidecar, else the WireViz wire label.
+
+This example is fictitious (EXAMPLE):
+
+```json
+{
+  "placeholder": false,
+  "label_format": "harness_device_connector"
 }
 ```

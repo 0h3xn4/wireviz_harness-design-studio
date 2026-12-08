@@ -215,7 +215,7 @@ Makes a config folder. The folder holds the values that the rules need.
 
 What the command does:
 
-1. For each missing file of `derating.json`, `emc.json`, `segregation.json` and `parts.json`, it writes `{"placeholder": true}`. It does not change a file that exists.
+1. For each missing file of `derating.json`, `emc.json`, `segregation.json`, `parts.json` and `plan.json`, it writes `{"placeholder": true}`. It does not change a file that exists.
 2. With `--apply-profile NAME`, it writes each value of the profile where the key is missing or `null`. It keeps each value that a person set before, also when that value is different from the profile. It prints `kept <file>.<key> = <value> (the profile has <value>, <requirement ID>)` for each such value. It records the source of each new value under `_sources`. It sets `"placeholder": true` in each file that gets a new value.
 3. With `--apply-profile NAME --reviewed`, it writes no value. It sets `"placeholder": false` only in files of the profile that exist and hold values.
 
