@@ -151,6 +151,24 @@ jobs:
           v=$(sed -n 's/^__version__ = "\(.*\)"$/\1/p' src/hds/__init__.py)
           QT_QPA_PLATFORM=xcb xvfb-run -a python tools/release_check.py --frozen --version "$v" \
             --work "$RUNNER_TEMP/w-tar" --hds "$t/bin/harness-design-studio" --wireviz "$t/bin/wireviz"
+      # REQ-OFFLINE-02: the offline audit of the INSTALLED .deb (each step under strace, in a
+      # network namespace, with canaries in the design data). strace is a CI tool only.
+      - name: Offline audit of the installed .deb (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          set -euo pipefail
+          sudo apt-get install -y strace
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          sudo dpkg -i dist/harness-design-studio_*_amd64.deb
+          python tools/offline_audit.py --installed /usr/bin/harness-design-studio --netns \
+            --gui-seconds 10 --out "$RUNNER_TEMP/offline-audit/offline-audit-linux.json"
+      - name: The offline audit report (Linux)
+        if: always() && runner.os == 'Linux'
+        uses: actions/upload-artifact@v6
+        with:
+          name: offline-audit-deb
+          path: ${{ runner.temp }}/offline-audit/
+          if-no-files-found: warn
       - name: The .zip with only the Windows folder on the PATH
         if: runner.os == 'Windows'
         shell: bash

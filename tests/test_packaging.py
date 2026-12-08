@@ -117,6 +117,93 @@ def test_the_deb_needs_nothing_but_the_base_libraries_of_ubuntu() -> None:
         assert not fz.SYSTEM_LIB.match(lib), lib
 
 
+def test_the_package_refuses_network_capable_files(tmp_path: Path) -> None:
+    """REQ-OFFLINE-04: the frozen program holds no network-capable native file. The spec of
+    PyInstaller leaves them out, and the build stops when one is still in the folder."""
+    fz = _tool("freeze")
+    refused = [
+        "_internal/PySide6/Qt/lib/libQt6Network.so.6",
+        "_internal/libQt6Network.so.6",
+        "_internal/PySide6/QtNetwork.abi3.so",
+        "_internal/PySide6/Qt/plugins/tls/libqopensslbackend.so",
+        "_internal/PySide6/Qt/plugins/networkinformation/libqnetworkmanager.so",
+        "_internal/PySide6/Qt/plugins/platforms/libqvnc.so",
+        "_internal/PySide6/Qt/plugins/generic/libqtuiotouchplugin.so",
+        "_internal/libssl.so.3",
+        "_internal/libgssapi_krb5.so.2",
+        "_internal\\PySide6\\Qt6Network.dll",
+        "_internal\\PySide6\\QtNetwork.pyd",
+        "_internal\\PySide6\\plugins\\tls\\qschannelbackend.dll",
+        "_internal\\_ssl.pyd",
+        "_internal\\libssl-3.dll",
+        "_internal\\libssl-3-x64.dll",
+        "_internal/python3.14/lib-dynload/_ssl.cpython-314-x86_64-linux-gnu.so",
+    ]
+    kept = [
+        "_internal/PySide6/Qt/lib/libQt6Core.so.6",
+        "_internal/PySide6/Qt/lib/libQt6DBus.so.6",
+        "_internal/PySide6/Qt/plugins/platforms/libqoffscreen.so",
+        "_internal/PySide6/Qt/plugins/platforms/libqxcb.so",
+        "_internal/libcrypto.so.3",
+        "_internal\\libcrypto-3.dll",
+        "_internal\\_socket.pyd",
+        "_internal\\_hashlib.pyd",
+        "_internal/python3.14/lib-dynload/_socket.cpython-314-x86_64-linux-gnu.so",
+        "graphviz/bin/dot",
+        "graphviz/lib/libgvc.so.6",
+    ]
+    for rel in refused:
+        assert fz.refused_reason(rel), rel
+    for rel in kept:
+        assert fz.refused_reason(rel) is None, rel
+    # every decision has a reason
+    assert all(reason for _, reason in (*fz.REFUSED_FILES, *fz.KEPT_FILES))
+    for module in ("ssl", "_ssl", "PySide6.QtNetwork", "PySide6.QtWebEngineCore"):
+        assert module in fz.NETWORK_EXCLUDES
+    spec = fz.spec_text(windows=False)
+    assert "refused = re.compile(" in spec and "'PySide6.QtNetwork'" in spec
+    assert "a.binaries = [b for b in a.binaries" in spec and "a.datas = [d for d in a.datas" in spec
+    # the check of the frozen folder
+    app = tmp_path / "app"
+    (app / "_internal" / "PySide6" / "Qt" / "lib").mkdir(parents=True)
+    (app / "_internal" / "PySide6" / "Qt" / "lib" / "libQt6Core.so.6").write_bytes(b"x")
+    fz.check_no_network_files(app)
+    (app / "_internal" / "libQt6Network.so.6").symlink_to("PySide6/Qt/lib/libQt6Network.so.6")
+    with pytest.raises(SystemExit, match="libQt6Network"):
+        fz.check_no_network_files(app)
+    assert fz.network_files(app) == [
+        ("_internal/libQt6Network.so.6", fz.refused_reason("libQt6Network.so.6"))
+    ]
+
+
+def test_the_ssl_importers_of_the_standard_library_guard_the_import() -> None:
+    """The evidence for leaving `ssl` out of the package: each module of the standard library
+    that imports it does so in a `try` block, so it still loads without it."""
+    import ast
+    import sysconfig
+
+    stdlib = Path(sysconfig.get_paths()["stdlib"])
+    unguarded = []
+    for path in sorted(stdlib.glob("*.py")) + sorted(stdlib.glob("*/*.py")):
+        if path.name == "ssl.py" or "test" in path.parts[-2:-1] or path.parent.name == "test":
+            continue
+        try:
+            tree = ast.parse(path.read_text(encoding="utf-8", errors="replace"))
+        except SyntaxError:
+            continue
+        guarded = {id(n) for t in ast.walk(tree) if isinstance(t, ast.Try) for b in t.body
+                   for n in ast.walk(b)}  # fmt: skip
+        for node in tree.body:
+            names = []
+            if isinstance(node, ast.Import):
+                names = [a.name for a in node.names]
+            elif isinstance(node, ast.ImportFrom) and node.level == 0:
+                names = [node.module or ""]
+            if any(n in ("ssl", "_ssl") for n in names) and id(node) not in guarded:
+                unguarded.append(str(path.relative_to(stdlib)))
+    assert unguarded == [], unguarded
+
+
 def test_iss_check_catches_errors(tmp_path: Path) -> None:
     bi = _tool("build_installer")
     stage = tmp_path / "stage"
@@ -413,6 +500,15 @@ def _fill_dist(dist: Path, version: str) -> None:
         (dist / f"build-info-{platform}.json").write_text(
             json.dumps(_build_info(version, platform)), encoding="utf-8"
         )
+    (dist / "offline-audit-linux.json").write_text(json.dumps(_audit_report()), encoding="utf-8")
+    (dist / "offline-audit-linux.md").write_text("# Offline audit: clean\n", encoding="utf-8")
+
+
+def _audit_report(verdict: str = "clean") -> dict[str, object]:
+    """EXAMPLE report of tools/offline_audit.py --installed (only the keys that check reads)."""
+    return {"format": "hds-offline-audit", "version": 2, "verdict": verdict,
+            "target": "installed program /usr/bin/harness-design-studio",
+            "lanes": ["installed program", "strace", "canaries"]}  # fmt: skip
 
 
 def test_release_bundle_build_and_check(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -431,6 +527,34 @@ def test_release_bundle_build_and_check(tmp_path: Path, monkeypatch: pytest.Monk
     first = out.read_bytes()
     _fill_dist(dist, "6.1.0")
     assert rb.build(dist, "6.1.0", tmp_path / out.name).read_bytes() == first  # reproducible
+
+
+def test_the_bundle_holds_the_offline_audit_of_the_installed_deb(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """REQ-OFFLINE-02: the release bundle holds the report of the offline audit of the installed
+    .deb and its Markdown summary (not a separate release file), and its verdict is clean."""
+    rb = _tool("release_bundle")
+    monkeypatch.setenv("SOURCE_DATE_EPOCH", "1767225600")
+    dist = tmp_path / "dist"
+    _fill_dist(dist, "6.5.0")
+    (dist / "harness-design-studio_6.5.0_amd64.deb").write_bytes(b"deb")
+    out = rb.build(dist, "6.5.0")
+    assert not list(dist.glob("offline-audit-*")), "the report is in the bundle, not a release file"
+    top = "harness-design-studio-6.5.0-release-bundle"
+    with tarfile.open(out) as tf:
+        names = tf.getnames()
+        readme = tf.extractfile(f"{top}/README.txt")
+        assert readme is not None and b"offline-audit/" in readme.read()
+    assert f"{top}/offline-audit/offline-audit-linux.json" in names
+    assert f"{top}/offline-audit/offline-audit-linux.md" in names
+    assert rb.check(out, "6.5.0") == []
+    members = {"offline-audit/offline-audit-linux.md": b"# Offline audit: clean\n"}
+    assert rb.check_offline_audit(members) == ["offline-audit/offline-audit-linux.json is missing"]
+    for bad in (_audit_report("network attempt"), {**_audit_report(), "target": "source"},
+                {**_audit_report(), "lanes": ["installed program"]}):  # fmt: skip
+        members["offline-audit/offline-audit-linux.json"] = json.dumps(bad).encode()
+        assert rb.check_offline_audit(members), bad
 
 
 def test_each_release_has_a_configuration_file(

@@ -273,3 +273,76 @@ def test_the_release_bundle_holds_the_configuration_file() -> None:
     run = _job_runs(data, "release")
     assert run.index("release_bundle.py build") < run.index("sha256sum > SHA256SUMS")
     assert "configuration.json" in run  # named in the release notes
+
+
+def _step_index(steps: list[dict[str, Any]], text: str) -> int:
+    return next(i for i, s in enumerate(steps) if text in str(s.get("run", "")))
+
+
+def test_the_offline_audit_workflow_runs_every_lane() -> None:
+    """REQ-OFFLINE-02, -03, -06: Linux runs the audit hook with strace in a network namespace
+    (strace from apt, CI only); Windows adds the firewall rules and the event log. Both keep
+    the JSON report and the Markdown summary as an artifact."""
+    data = _load(WORKFLOWS / "offline-audit.yml")
+    linux, windows = data["jobs"]["linux"], data["jobs"]["windows"]
+    run = _job_runs(data, "linux")
+    assert "apt-get install -y" in run and " strace " in run
+    assert "sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0" in run
+    audit = next(s for s in linux["steps"] if "tools/offline_audit.py" in str(s.get("run")))
+    for flag in ("--strace", "--netns", "--require-gui", "--out offline-audit/"):
+        assert flag in audit["run"], flag
+    win = next(s for s in windows["steps"] if "offline_audit_windows.py" in str(s.get("run")))
+    for flag in ("--windows-evidence", "--require-gui", "--out offline-audit/"):
+        assert flag in win["run"], flag
+    assert windows["runs-on"].startswith("windows-")
+    for job in (linux, windows):
+        upload = [s for s in job["steps"] if "upload-artifact" in str(s.get("uses"))]
+        assert upload and upload[0]["if"] == "always()"
+        assert upload[0]["with"]["path"] == "offline-audit/"
+        assert any("GITHUB_STEP_SUMMARY" in str(s.get("run")) for s in job["steps"])
+
+
+def _deb_audit(steps: list[dict[str, Any]]) -> dict[str, Any]:
+    return next(
+        s for s in steps if "--installed /usr/bin/harness-design-studio" in str(s.get("run"))
+    )
+
+
+def test_the_installed_deb_is_audited_in_ci_and_in_the_release() -> None:
+    """REQ-OFFLINE-02: the audit runs on the INSTALLED .deb (dpkg -i, then the program in
+    /usr/bin) with strace and a network namespace: in the package job of each pull request, in
+    the release (its report goes into the release bundle) and in the check of a release."""
+    ci = _load(WORKFLOWS / "ci.yml")["jobs"]["package"]["steps"]
+    step = _deb_audit(ci)
+    assert step["if"] == "runner.os == 'Linux'"
+    for part in ("apt-get install -y strace", "sudo dpkg -i dist/harness-design-studio_*_amd64.deb",
+                 "--netns", "apparmor_restrict_unprivileged_userns=0", "--out "):  # fmt: skip
+        assert part in step["run"], part
+    assert ci.index(step) > _step_index(ci, "tools/build_installer.py")
+    assert any("offline-audit" in str(s.get("with", {}).get("name")) for s in ci)
+
+    release = _load(WORKFLOWS / "release.yml")
+    build = release["jobs"]["build"]["steps"]
+    step = _deb_audit(build)
+    assert step["if"] == "runner.os == 'Linux'"
+    assert "sudo dpkg -i dist/harness-design-studio_*_amd64.deb" in step["run"]
+    assert "--out dist/offline-audit-linux.json" in step["run"] and "--netns" in step["run"]
+    assert "continue-on-error" not in step  # a finding stops the release
+    assert _step_index(build, "tools/build_installer.py") < build.index(step)
+    upload = next(i for i, s in enumerate(build) if "upload-artifact" in str(s.get("uses")))
+    assert build.index(step) < upload  # dist/* goes to the release job, into the bundle
+    notes = _job_runs(release, "release")
+    assert "(offline-audit/: JSON report and summary)" in notes  # in the release notes
+    assert "release_bundle.py check" in notes
+
+    check = _load(WORKFLOWS / "release-check.yml")["jobs"]["ubuntu"]["steps"]
+    step = _deb_audit(check)
+    assert "apt-get install -y strace" in step["run"] and "--netns" in step["run"]
+    assert _step_index(check, "dpkg -i") < check.index(step) < _step_index(check, "apt-get remove")
+
+
+def test_strace_and_the_osv_database_are_installed_by_ci_only() -> None:
+    """The product works offline; tools that a CI step installs stay in CI."""
+    text = (ROOT / "tools" / "offline_audit.py").read_text(encoding="utf-8")
+    assert "apt-get install" not in text.replace("(sudo apt-get install strace)", "")
+    assert "pip install" not in text

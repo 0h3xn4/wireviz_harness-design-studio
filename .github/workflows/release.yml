@@ -7,8 +7,9 @@ name: release
 # In both cases the version must be the one in src/hds/__init__.py. Then the build job makes the
 # packages on Linux and Windows (tools/build_installer.py, output in dist/) with the pinned Python
 # packages (packaging/constraints.txt), an SBOM per platform with its vulnerability scan, and the
-# build part of the configuration file; one job writes the release bundle (with the configuration
-# file) and SHA256SUMS over all files and publishes the GitHub release.
+# build part of the configuration file, and on Linux the offline audit of the installed .deb; one
+# job writes the release bundle (with the configuration file and the offline audit report) and
+# SHA256SUMS over all files and publishes the GitHub release.
 # No signing. A tag that this workflow pushes does not start the workflow a second time (a push
 # made with GITHUB_TOKEN starts no workflow).
 on:
@@ -157,6 +158,20 @@ jobs:
           python -m zipfile -e "$RUNNER_TEMP/osv-pypi.zip" "$RUNNER_TEMP/osv-pypi"
           python tools/check_vulnerabilities.py --sbom "dist/sbom-${{ matrix.platform }}.cdx.json" \
             --db "$RUNNER_TEMP/osv-pypi"
+      # REQ-OFFLINE-02: the offline audit of the INSTALLED .deb: each step under strace (files,
+      # libraries, programs, socket calls), in a network namespace, with canaries in the design
+      # data. The JSON report and its Markdown summary go into the release bundle
+      # (offline-audit/). A finding stops the release. strace is a CI tool only.
+      - name: Offline audit of the installed .deb (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          set -euo pipefail
+          sudo apt-get install -y strace
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          sudo dpkg -i dist/harness-design-studio_*_amd64.deb
+          python tools/offline_audit.py --installed /usr/bin/harness-design-studio --netns \
+            --gui-seconds 10 --out dist/offline-audit-linux.json
+          cat dist/offline-audit-linux.md >> "$GITHUB_STEP_SUMMARY"
       - name: Drop the per-platform SHA256SUMS (the release job writes one over all files)
         shell: bash
         run: |
@@ -220,12 +235,13 @@ jobs:
                 + "_amd64.deb` (or `sudo dpkg -i`). The wheel is for pip users "
                 "(Python 3.10 or later and Graphviz needed). The release bundle "
                 "(harness-design-studio-" + version + "-release-bundle.tar) holds the "
-                "documentation as PDF, the SBOMs, the installer script and the software "
+                "documentation as PDF, the SBOMs, the installer script, the software "
                 "configuration file (harness-design-studio-" + version + "-configuration.json: "
-                "the versions of each part and the SHA-256 of each file).")
+                "the versions of each part and the SHA-256 of each file) and the offline "
+                "audit of the installed .deb (offline-audit/: JSON report and summary).")
           EOF
           cat notes.md
-      - name: The release bundle (documentation, SBOMs, installer script, configuration file)
+      - name: The release bundle (documentation, SBOMs, installer script, configuration file, offline audit)
         env:
           VERSION: ${{ needs.tag.outputs.version }}
         run: |

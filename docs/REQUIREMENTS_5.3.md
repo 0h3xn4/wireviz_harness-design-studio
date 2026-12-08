@@ -6,9 +6,9 @@ This page maps the 187 requirements of Harness Design Studio 5.3.0 onto the new 
 
 | Status | Count | Meaning |
 | --- | --- | --- |
-| `met` | 87 | The new tool satisfies it. Tests or files show it. |
+| `met` | 91 | The new tool satisfies it. Tests or files show it. |
 | `met-wireviz-way` | 28 | The intent is satisfied: the WireViz YAML is the model, the sidecar holds the extra data. |
-| `gap-fits` | 17 | Not satisfied yet. It can be built within the 8 rules. |
+| `gap-fits` | 13 | Not satisfied yet. It can be built within the 8 rules. |
 | `not-on-core` | 42 | It cannot be met without breaking a rule. |
 | `not-applicable` | 13 | It refers to old-program internals with no counterpart. |
 | Total | 187 | |
@@ -96,6 +96,8 @@ Requirements: CC-03 (M).
 Add `diff OLD.yml NEW.yml`. It compares two parsed harnesses and their sidecars. Use Git revisions as baselines.
 
 ### WP-K Offline evidence (size L)
+
+**Done in 6.5.0** (all four requirements are met): `tools/offline_audit.py --installed /usr/bin/harness-design-studio` audits the installed .deb in the package job of CI, in the release and in the release check, each step under strace in a network namespace, with canaries in the design data; the JSON report and its Markdown summary are in the release bundle (`offline-audit/`). `tools/freeze.py` refuses network-capable native files. `tools/offline_audit_windows.py --windows-evidence` adds firewall block rules, the Filtering Platform and process-creation events, the loaded DLLs and the canaries; see [The offline audit](../.github/SECURITY.md#the-offline-audit).
 
 Requirements: OFFLINE-02 (M), OFFLINE-03 (M), OFFLINE-04 (S), OFFLINE-06 (M).
 

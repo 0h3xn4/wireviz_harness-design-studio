@@ -166,6 +166,9 @@ class TextDialog(Dialog):
     def __init__(self, title: str, text: str, parent: QWidget | None = None) -> None:
         super().__init__(title, parent)
         self.text = note_label(text)
+        # plain text: Qt shows no HTML, so the text cannot load an image or open a link
+        self.text.setTextFormat(Qt.TextFormat.PlainText)
+        self.text.setOpenExternalLinks(False)
         # a line of about 70 characters; a width in characters follows the font and the scale
         self.text.setMinimumWidth(self.text.fontMetrics().averageCharWidth() * 70)
         self.box.addWidget(self.text)

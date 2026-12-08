@@ -39,6 +39,8 @@ pytest -n auto
 
 The GUI tests use `QT_QPA_PLATFORM=offscreen`. CI runs the same steps (`.github/workflows/ci.yml`).
 
+The offline audit (`python tools/offline_audit.py --strace --netns`) runs the steps of a user with the network blocked, plants canaries in the design data and scans the files outside the project. The section [The offline audit](.github/SECURITY.md#the-offline-audit) tells how it works. When a change makes the program open a new file outside the work folder, add an entry with its reason to `tools/offline_audit_allow.json`, and say why in the pull request.
+
 The golden-file tests (`tests/test_golden.py`) export three reference harnesses and compare the outputs with the files in `tests/fixtures/golden/`. If you change an output on purpose, refresh the golden files:
 
 ```
