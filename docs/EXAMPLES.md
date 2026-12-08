@@ -17,7 +17,7 @@ The examples are in the folder [`examples/hds`](../examples/hds). Each example i
 
 | Example | What it shows | Result of the rules |
 | --- | --- | --- |
-| `power_lead.yml` | A 28 V power lead with a spare contact between power and return. The sidecar gives currents, levels, roles and part IDs. The parts are in `config/parts.json`. The derating rules use the values of the opt-in profile. | No error. Two warnings `part-unapproved`: the example parts are marked `unverified`. |
+| `power_lead.yml` | A 28 V power lead with a spare contact between power and return. The sidecar gives currents, levels, roles, part IDs and the row of contacts on the face of each connector (`rows`). The parts are in `config/parts.json`. The derating rules use the values of the opt-in profile. | No error. Two warnings `part-unapproved`: the example parts are marked `unverified`. |
 | `signal_pair.yml` | A bus lead with a twisted, shielded pair. The sidecar gives the twisted group and the shield ends. `config/emc.json` gives the grounding concept. | No error, no warning. |
 | `splice_ground.yml` | A ground lead with a splice that joins three wires. The sidecar gives the function of each pin. | No error, no warning. |
 | `waived_lead.yml` | A test lead whose pair is not twisted. The sidecar has a waiver with a reason for the warning `pair-untwisted`. | No error. One waived warning. |

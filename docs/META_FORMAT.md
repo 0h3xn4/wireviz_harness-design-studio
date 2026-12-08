@@ -77,6 +77,35 @@ The file has these top keys:
 | `part_id` | text | any | The part ID of the connector in `config/parts.json`. |
 | `max_mating_cycles` | whole number | 0 or more | The rated number of mating cycles. |
 | `manufacturer` | text | any | The manufacturer of the connector. |
+| `rows` | text | the text form below | The rows of pins on the face of the connector. See [Pin rows](#pin-rows). |
+
+#### Pin rows
+
+WireViz holds the pins of a connector as a list. It does not hold where each contact is on the face. The field `rows` gives the rows of the face. Write it in quotes, for example `rows: "1:11 / 12:21"` for a 21-way connector with a row of 11 contacts above a row of 10 contacts.
+
+The text form:
+
+- Separate the rows with `/`. Start at the top of the face (for a circular insert, at the outer ring).
+- Separate the pins of a row with spaces or commas. Write them in their order along the row.
+- Write a run of whole-number pins as `1:11` or `1–11` (an en dash). A run can count down, for example `11:1`. A hyphen `-` is a part of a pin name: `1-11` is the pin named `1-11`, not a run.
+- Write `(rings)` at the end when each row is a ring of a circular insert. Then the last pin of a ring is next to its first pin.
+- A row is not empty. A pin is in one row only. Each name must be a pin of the connector. There are at most 64 rows and 1000 pins.
+- A pin of the connector can be in no row.
+
+The checks give the file, the line and the column, for example:
+
+```
+h.meta.yaml, line 3, column 11: connectors.J1.rows: pin 3 is in rows 1 and 2; a pin is in one row only.
+h.meta.yaml, line 3, column 11: connectors.J1.rows: connector J1 has no pin 22 in h.yml. Name only pins of the connector in rows, or add the pin to the .yml.
+```
+
+Harness Design Studio never guesses the rows. Without `rows`:
+
+- The rule `power-return-adjacent` reads the order of the pin list and says that the neighbours across the rows were *not checked*. With `rows`, it reads the face. See [ECSS rules](ECSS_RULES.md).
+- The harness plan has no column *Pin row*. When one connector of the harness has `rows`, the sheet *Pinout* has the last column *Pin row*: the row of each pin, from 1. The cell is empty for a pin in no row and for a connector without `rows`.
+- The wire list of `harness-design-studio wires --export` has no row columns. When one connector has `rows`, it has the columns `From pin row` and `To pin row`. An import does not change the rows. See [harness-design-studio wires](CLI.md#harness-design-studio-wires).
+
+When you rename a pin in the Workbench, the pin keeps its place in `rows`.
 
 ### pins
 

@@ -15,10 +15,12 @@ the bytes of the file and checks:
 3. `table:calculation-settings` with regular expressions and wildcards off;
 4. the sheets *Production*, *BOM*, *Pinout*, *Test* and *Provenance* in that order, and every cell
    of each: the value, its kind (text or number) and `to fill in` wherever the view holds no value;
-   nothing more and nothing less. On *Provenance*, the versions of Harness Design Studio and
-   WireViz, and the name and SHA-256 of each input file, hashed here again from the files. Then,
-   read from the sheets themselves: each connector has its block, each pin its row, each wire a
-   row at each connected end on *Production* and one row on *Test*;
+   nothing more and nothing less. When a connector has rows in the sidecar, *Pinout* has the last
+   column *Pin row*: the row of each pin on the face, empty for a pin in no row. On *Provenance*,
+   the versions of Harness Design Studio and WireViz, and the name and SHA-256 of each input
+   file, hashed here again from the files. Then, read from the sheets themselves: each connector
+   has its block, each pin its row, each wire a row at each connected end on *Production* and one
+   row on *Test*;
 5. the search boxes: on each searched column, every data cell carries the conditional format
    `AND(box<>"";ISNUMBER(SEARCH(box;cell)))` with its base cell;
 6. the print set-up of each sheet: A4 landscape, the fixed scale worked out here from the column
@@ -266,12 +268,24 @@ def _bom(view: HarnessView) -> tuple[tuple[str, ...], Rows]:
     return head, rows
 
 
+def _faced(view: HarnessView) -> bool:
+    """Whether a connector that is not a splice has rows in the sidecar."""
+    return any(not c.is_splice and c.meta.rows is not None for c in view.connectors())
+
+
+def _face_row(rows: tuple[tuple[str, ...], ...], pin: str) -> Value:
+    """The row of `pin` (from 1), read here again from the rows; "" for a pin in no row."""
+    return next((n for n, row in enumerate(rows, start=1) if pin in row), "")
+
+
 def _pinout(view: HarnessView) -> Rows:
     ends = _ends(view)
+    faced = _faced(view)
     rows: Rows = []
     for c in sorted(view.connectors(), key=lambda x: _nat(x.id)):
         if c.is_splice:
             continue
+        face = c.meta.rows.rows if c.meta.rows is not None else ()
         rows.append((_heading(view, c.id, True),))
         for p in c.pins:
             m = c.pin(p)
@@ -288,6 +302,7 @@ def _pinout(view: HarnessView) -> Rows:
                     _given(m.contact_part),
                     _given(m.function),
                     ", ".join(ids) if ids else "(no wire)",
+                    *((_face_row(face, p),) if faced else ()),
                 )
             )
     return rows
@@ -368,7 +383,7 @@ def _expected(view: HarnessView) -> dict[str, _Want]:
     return {
         "Production": _Want(HEADS["Production"], _production(view)),
         "BOM": _Want(bom_head, bom_rows),
-        "Pinout": _Want(HEADS["Pinout"], _pinout(view)),
+        "Pinout": _Want(HEADS["Pinout"] + (("Pin row",) if _faced(view) else ()), _pinout(view)),
         "Test": _Want(HEADS["Test"], _test(view)),
         "Provenance": _Want(HEADS["Provenance"], _provenance(view)),
     }

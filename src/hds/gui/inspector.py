@@ -56,6 +56,7 @@ LABELS = {
     "strip_a_mm": "Strip A (mm)",
     "strip_b_mm": "Strip B (mm)",
     "length": "Length (m)",
+    "rows": "Pin rows",
 }
 MIXED = "(several values)"
 
@@ -119,6 +120,9 @@ def set_connector_meta(doc: HarnessDoc, cid: str, key: str, value: Any) -> None:
     if cid not in doc.connectors:
         raise DocError(f"There is no connector {cid}.")
     rec = _record(ConnectorMeta, f"connectors.{cid}", doc.meta.connector(cid), key, value)
+    missing = rec.rows.missing(doc.pins(cid)) if rec.rows is not None else []
+    if missing:
+        raise DocError(f"Pin rows: {cid} has no pin {missing[0]}.")
     if rec.to_dict():
         doc.meta.connectors[cid] = rec
     else:

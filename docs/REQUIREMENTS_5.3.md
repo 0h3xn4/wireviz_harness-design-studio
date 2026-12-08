@@ -6,9 +6,9 @@ This page maps the 187 requirements of Harness Design Studio 5.3.0 onto the new 
 
 | Status | Count | Meaning |
 | --- | --- | --- |
-| `met` | 45 | The new tool satisfies it. Tests or files show it. |
+| `met` | 49 | The new tool satisfies it. Tests or files show it. |
 | `met-wireviz-way` | 25 | The intent is satisfied: the WireViz YAML is the model, the sidecar holds the extra data. |
-| `gap-fits` | 62 | Not satisfied yet. It can be built within the 8 rules. |
+| `gap-fits` | 58 | Not satisfied yet. It can be built within the 8 rules. |
 | `not-on-core` | 42 | It cannot be met without breaking a rule. |
 | `not-applicable` | 13 | It refers to old-program internals with no counterpart. |
 | Total | 187 | |
@@ -50,6 +50,8 @@ Add a 'how to fix' text to each rule. Add the mate rules link-signal-mismatch, l
 Requirements: PIN-05 (M), PIN-06 (M), PIN-07 (S), OUT-12 (S).
 
 Add an optional sidecar field `rows` for a connector. Check it. Let power-return-adjacent use the face. Show a Pin row column in the plan and the wire list.
+
+**Done in 6.3.0** (all four requirements are met; see the R-ROWS rows of `docs/traceability.csv`).
 
 ### WP-F Workbench editing (size L)
 

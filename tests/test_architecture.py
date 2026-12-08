@@ -3,7 +3,8 @@
 """The import boundaries of `src/hds` (CLAUDE.md, "Layout"). Each module of hds is in one layer of
 `tools/components.py` (LAYERS) and imports only from its own layer entry and the layers below it:
 
-    0 files       hds.files (safe writes, lock files, autosave copies; standard library only)
+    0 files       hds.files (safe writes, lock files, autosave copies), hds.pin_rows (the rows of
+                  a connector face); standard library only
     1 base        hds, hds.meta, hds.config, hds.pins, hds.git_show
     2 adapter     hds.adapter (the only entry to a harness: it calls wireviz.parse())
     3 provenance  hds.provenance (the stamp of the plan, the rule report and the export)

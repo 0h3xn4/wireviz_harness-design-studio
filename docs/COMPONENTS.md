@@ -14,7 +14,7 @@ A module imports only from its own layer entry and from lower layers. `tests/tes
 
 | Layer | Name | Modules |
 | --- | --- | --- |
-| 0 | files | `hds.files` |
+| 0 | files | `hds.files`, `hds.pin_rows` |
 | 1 | base | `hds`, `hds.meta`, `hds.config`, `hds.pins`, `hds.git_show` |
 | 2 | adapter | `hds.adapter` |
 | 3 | provenance | `hds.provenance` |
@@ -40,7 +40,7 @@ The column *Imports* lists the modules of hds and of WireViz that the module imp
 | `hds.drc.parts` | 4 | Import a parts list into `config/parts.json`, offline: CSV, TSV, JSON (a list of flat records, or one list inside an object such as a paged export) and XLSX (the first visible sheet), and an InvenTree part export in CSV or JSON. | A CSV, TSV, JSON or XLSX parts list | `config/parts.json` | `hds.config` | R-CLI-06 |
 | `hds.drc.report` | 4 | What a design rule check returns: findings, waived findings, waivers that did not apply, and the rules (or parts of rules) that were not checked, with the reason. | Findings, the waivers of the sidecar | `DrcReport` as text and JSON | `hds.meta`, `hds.provenance` | R-CORE-05, R-OUT-01, R-RULE-02 |
 | `hds.drc.rules` | 4 | The rules of the archive's `drc/rules.py` that serve a requirement of ECSS-Q-ST-30-11C, ECSS-E-ST-20-07C or ESCC 3901: mating halves, look-alike connectors, approved parts, contact and wire current, shield grounding, category and EMC class separation. | The rule context | Findings and not-checked items of the rules | `hds.adapter`, `hds.drc.context`, `hds.drc.report` | R-RULE-01 |
-| `hds.drc.standard_rules` | 4 | The rules of the archive's `drc/standard_rules.py`: requirements of ECSS-Q-ST-30-11C, ECSS-E-ST-20-07C and ESCC 3901. | The rule context | Findings and not-checked items of the rules | `hds.adapter`, `hds.drc.context`, `hds.drc.report`, `hds.drc.rules` | R-RULE-01 |
+| `hds.drc.standard_rules` | 4 | The rules of the archive's `drc/standard_rules.py`: requirements of ECSS-Q-ST-30-11C, ECSS-E-ST-20-07C and ESCC 3901. | The rule context | Findings and not-checked items of the rules | `hds.adapter`, `hds.drc.context`, `hds.drc.report`, `hds.drc.rules`, `hds.pin_rows` | R-RULE-01, R-ROWS-02 |
 | `hds.files` | 0 | Safe file handling for the `.yml` and the `.meta.yaml` of a harness. | A file to write or watch; its lock file and autosave copies | Atomic writes with one `.bak`, lock files, content hashes, disk errors in words | — | R-FILE-02, R-FILE-03, R-FILE-05 |
 | `hds.git_show` | 1 | Read one file of a Git revision with the local `git show` (for `harness-design-studio diff`). | A Git revision and a path | The file of that revision (local `git show`) | — | R-CLI-09 |
 | `hds.gui` | 7 | The hds desktop editor (PySide6). | — | The text shown when Qt is missing | — | — |
@@ -62,15 +62,16 @@ The column *Imports* lists the modules of hds and of WireViz that the module imp
 | `hds.gui.theme.style` | 7 | The widget style: Fusion, with check boxes and radio buttons drawn from the palette. | The palette | The widget style | `hds.gui.theme.tokens` | — |
 | `hds.gui.theme.tokens` | 7 | Design tokens: the one source of every colour, type size, gap and radius of the Workbench. | — | Colours, type sizes, gaps and radii | — | — |
 | `hds.gui.wires_table` | 7 | The Wires tab: one row per wire, the columns of `hds.wires_io.COLUMNS`. | The document, pasted rows | The Wires tab; edits; copied rows | `hds.gui.commands`, `hds.gui.theme`, `hds.wires_io`, `hds.yaml_writer` | — |
-| `hds.meta` | 1 | The optional sidecar `<harness>.meta.yaml`: engineering data that WireViz does not hold. | `<harness>.meta.yaml` | `Meta`, and the sidecar as text | — | R-CORE-04, R-RULE-02, R-FILE-01, R-FILE-04 |
+| `hds.meta` | 1 | The optional sidecar `<harness>.meta.yaml`: engineering data that WireViz does not hold. | `<harness>.meta.yaml` | `Meta`, and the sidecar as text | `hds.pin_rows` | R-CORE-04, R-RULE-02, R-FILE-01, R-FILE-04, R-ROWS-01 |
 | `hds.ods` | 4 | The harness plan (`.ods`) and its independent verifier. | `HarnessView` | The harness plan and its check | `hds.ods.plan`, `hds.ods.verify` | — |
 | `hds.ods.odf` | 4 | A small writer of OpenDocument spreadsheets (`.ods`, ODF 1.3), standard library only. | Sheets of cells | An `.ods` file | `hds` | — |
-| `hds.ods.plan` | 4 | The harness plan: one `.ods` per harness, from the WireViz harness, the sidecar and the config. | `HarnessView` | The harness plan (`.ods`) | `hds.adapter`, `hds.ods.odf`, `hds.provenance`, `wireviz.wv_bom` | R-CORE-05, R-CLI-03, R-OUT-01 |
-| `hds.ods.verify` | 4 | The independent check of a harness plan (`.ods`) against the harness it was written from. | An `.ods` file, `HarnessView` | The list of differences | `hds`, `hds.adapter`, `wireviz`, `wireviz.wv_bom` | R-CLI-03, R-OUT-01 |
+| `hds.ods.plan` | 4 | The harness plan: one `.ods` per harness, from the WireViz harness, the sidecar and the config. | `HarnessView` | The harness plan (`.ods`) | `hds.adapter`, `hds.ods.odf`, `hds.provenance`, `wireviz.wv_bom` | R-CORE-05, R-CLI-03, R-OUT-01, R-ROWS-04 |
+| `hds.ods.verify` | 4 | The independent check of a harness plan (`.ods`) against the harness it was written from. | An `.ods` file, `HarnessView` | The list of differences | `hds`, `hds.adapter`, `wireviz`, `wireviz.wv_bom` | R-CLI-03, R-OUT-01, R-ROWS-04 |
+| `hds.pin_rows` | 0 | The row layout of a connector face: the sidecar field `connectors.<connector>.rows`. | The rows of a connector face, as text | `RowLayout`; the place of two pins on the face | — | R-ROWS-01, R-ROWS-02 |
 | `hds.pins` | 1 | Pins as a person types them: a count (`12`), a range (`A1-A8`, `1-8`) or a list (`1, 2, 3, GND`). | Pins as a person types them | A list of pin names | — | — |
 | `hds.provenance` | 3 | Provenance of the outputs: which tool made them, from which input files. | `HarnessView`, its input files; the outputs of an export | The stamp (versions, input hashes), `<stem>.provenance.json`, the list of stale outputs | `hds`, `hds.adapter`, `hds.config`, `wireviz` | R-OUT-01, R-OUT-02 |
-| `hds.wires_io` | 5 | Wire lists in and out: CSV, TSV (also pasted text) and XLSX. | CSV, TSV, XLSX or pasted text; a document | Wire rows; a CSV or TSV file | `hds.adapter`, `hds.meta`, `hds.yaml_writer` | R-CLI-07 |
-| `hds.yaml_writer` | 4 | Edit a harness as a pure WireViz document and write it out, deterministically. | A `.yml` file and its sidecar; edits | Pure WireViz YAML and the sidecar, written deterministically | `hds.adapter`, `hds.files`, `hds.meta`, `hds.pins`, `wireviz.DataClasses`, `wireviz.wv_colors`, `wireviz.wv_helper` | R-CORE-03, R-FILE-01, R-FILE-02, R-FILE-06 |
+| `hds.wires_io` | 5 | Wire lists in and out: CSV, TSV (also pasted text) and XLSX. | CSV, TSV, XLSX or pasted text; a document | Wire rows; a CSV or TSV file | `hds.adapter`, `hds.meta`, `hds.yaml_writer` | R-CLI-07, R-ROWS-03 |
+| `hds.yaml_writer` | 4 | Edit a harness as a pure WireViz document and write it out, deterministically. | A `.yml` file and its sidecar; edits | Pure WireViz YAML and the sidecar, written deterministically | `hds.adapter`, `hds.files`, `hds.meta`, `hds.pins`, `wireviz.DataClasses`, `wireviz.wv_colors`, `wireviz.wv_helper` | R-CORE-03, R-FILE-01, R-FILE-02, R-FILE-06, R-ROWS-01 |
 
 ## Requirements and components
 
@@ -116,3 +117,7 @@ Each requirement of [the trace](traceability.csv) and the components that its co
 | R-FILE-04 | `hds.meta`, `hds.adapter`, `hds.config` |
 | R-FILE-05 | `hds.files`, `hds.gui.commands`, `hds.gui.main_window` |
 | R-FILE-06 | `hds.yaml_writer`, `hds.adapter` |
+| R-ROWS-01 | `hds.pin_rows`, `hds.meta`, `hds.yaml_writer` |
+| R-ROWS-02 | `hds.drc.standard_rules`, `hds.pin_rows` |
+| R-ROWS-03 | `hds.wires_io` |
+| R-ROWS-04 | `hds.ods.plan`, `hds.ods.verify` |
