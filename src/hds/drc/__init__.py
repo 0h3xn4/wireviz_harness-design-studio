@@ -15,7 +15,7 @@ from hds.adapter import HarnessView
 from hds.provenance import stamp
 
 from .build_rules import BUILD_RULES, connector_hash
-from .context import Ctx, E, Q, Rule
+from .context import Ctx, E, Q, Rule, name_direction, signal_relation
 from .electrical import ELECTRICAL_RULES, LINK_RULES
 from .report import DrcReport, Finding, IgnoredWaiver, NotChecked, RuleStatus, apply_waivers
 from .rules import RULES as _CONNECTOR_RULES
@@ -103,6 +103,8 @@ __all__ = [
     "Rule",
     "RuleStatus",
     "connector_hash",
+    "name_direction",
     "rule",
     "run_drc",
+    "signal_relation",
 ]

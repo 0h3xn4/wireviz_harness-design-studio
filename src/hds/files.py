@@ -9,6 +9,8 @@
 - `disk_state`: the content hash of files, to see a change on disk.
 - `autosave_paths`: the crash-recovery copies `<file>.autosave` of the Workbench.
 - `disk_message`: an `OSError` in plain words.
+- `can_write`: whether a save can write a file and its sidecar (else the Workbench opens the file
+  read-only).
 
 Only the standard library; nothing here knows the harness."""
 
@@ -92,6 +94,15 @@ def disk_message(exc: OSError, path: Path, *, writing: bool = True) -> str:
 
 
 # ---- a change on disk ---------------------------------------------------------------------------
+def can_write(path: Path, *others: Path) -> bool:
+    """True when a save can replace `path` (and each of `others` that exists): the folder takes
+    new files (the temporary file and the `.bak` copy) and no file is read-only."""
+    folder = path.parent if str(path.parent) else Path(".")
+    if not os.access(folder, os.W_OK | os.X_OK):
+        return False
+    return all(not p.exists() or os.access(p, os.W_OK) for p in (path, *others))
+
+
 def disk_state(paths: Iterable[Path]) -> tuple[str | None, ...]:
     """The SHA-256 of each file (None for a file that is not there)."""
     out: list[str | None] = []

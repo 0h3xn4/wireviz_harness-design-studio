@@ -13,7 +13,7 @@ All the data of the examples is fictitious (EXAMPLE). The examples are not real 
 
 ## The examples
 
-The examples are in the folder [`examples/hds`](../examples/hds). Each example is a pure WireViz `.yml` file and its sidecar `<harness>.meta.yaml`. Upstream WireViz can read each `.yml` file. The four examples share the config folder [`examples/hds/config`](../examples/hds/config).
+The examples are in the folder [`src/hds/examples`](../src/hds/examples). The packages install them with the program. Each example is a pure WireViz `.yml` file and its sidecar `<harness>.meta.yaml`. Upstream WireViz can read each `.yml` file. The four examples share the config folder [`src/hds/examples/config`](../src/hds/examples/config).
 
 | Example | What it shows | Result of the rules |
 | --- | --- | --- |
@@ -36,10 +36,20 @@ Some values are not in the folder, for example the ampacity tables and the highe
 
 ## Use an example
 
-1. Go to the folder `examples/hds`.
+In the Workbench:
+
+1. Click **File > Open example…**.
+2. Select an example. Click **Choose…** and select an empty folder.
+3. Click **Copy and open**. The Workbench copies the `.yml` file, its sidecar and the folder `config` into the folder. Then it opens the copy, and the rules use the copied folder `config`.
+
+The Workbench never writes over a file. If the folder holds a file with the same name and other contents, the copy stops.
+
+On the command line:
+
+1. Copy the folder `src/hds/examples` of the repository, or use a folder that **File > Open example…** wrote. Go to that folder.
 2. To check the rules, type `harness-design-studio drc power_lead.yml --config config`.
 3. To write every output into a folder, type `harness-design-studio export power_lead.yml --config config -o out`.
-4. To open an example in the Workbench, type `harness-design-studio gui power_lead.yml`. Then click **Design > Config and parts…**, choose the folder `config` and click **Use folder**.
+4. To open the example in the Workbench, type `harness-design-studio gui power_lead.yml`. Then click **Design > Config and parts…**, choose the folder `config` and click **Use folder**.
 
 Two exports of the same example give the same bytes. The tests of the repository check this. To see whether the outputs in `out` are still current, type `harness-design-studio export power_lead.yml --config config -o out --check`.
 
@@ -71,16 +81,20 @@ Each menu entry of the Workbench has a command, or a reason.
 | --- | --- |
 | **File > New** | No command: the command line does not edit a harness. Write the `.yml` file in a text editor. |
 | **File > Open…** | No command: each command reads the `.yml` file that you give it. |
+| **File > Open example…** | No command: copy an example and its `config` folder from the folder of the examples (see [The examples](#the-examples)). |
+| **File > Open recent** | No command: give the file name to the command. |
 | **File > Save** | No command: the command line does not edit a harness. `wires --import` saves the file that it changes. |
 | **File > Save as…** | No command: copy the `.yml` file and its sidecar. |
 | **File > Export…** | `export` |
 | **File > Quit** | No command: a command stops when it is done. |
 | **Edit > Undo** | No command: the command line does not edit a harness. |
 | **Edit > Redo** | No command: the command line does not edit a harness. |
+| **Edit > Find…** | No command: search the `.yml` file in a text editor. |
 | **Edit > Add connector** | No command: add the connector to the `.yml` file in a text editor. |
 | **Edit > Add splice** | No command: add the splice to the `.yml` file in a text editor. |
 | **Edit > Connector library…** | `library` |
 | **Edit > Wire** | `wires --import` adds the wires of a wire list. |
+| **Edit > Connect by signal names…** | `wires --import` adds the wires of a wire list. The command does not compare signal names. |
 | **Edit > Delete** | No command: the command line does not edit a harness. |
 | **Edit > Select all** | No command: the command line has no selection. |
 | **Design > Check ECSS rules** | `drc` |

@@ -52,6 +52,8 @@ from wireviz.wv_colors import _color_hex
 from wireviz.wv_helper import expand, is_arrow
 
 WIRE_META_FIELDS = tuple(WireMeta.CHECKS)
+# The sidecar fields of the shield of a cable (`wires.<cable>.s`).
+SHIELD_FIELDS = ("shield_end_a", "shield_end_b", "shield_pin_a", "shield_pin_b")
 T = TypeVar("T")
 _GAUGE = re.compile(r"^\s*(\d+(?:\.\d+)?)\s*(mm2|mm²|AWG|awg)?\s*$")
 
@@ -413,6 +415,65 @@ class HarnessDoc:
         if cm is not None and cm.rows is not None:  # the pin keeps its place on the face
             self.meta.connectors[cid] = replace(cm, rows=cm.rows.renamed(old, new))
 
+    def _mated(self, cid: str, pin: str) -> bool:
+        """True when a mate (a connection set with an arrow) names pin `pin` of `cid`."""
+        for entry in self.data["connections"]:
+            if not isinstance(entry, list) or not any(
+                isinstance(x, str) and is_arrow(x) for x in entry
+            ):
+                continue
+            for item in entry:
+                if isinstance(item, dict) and cid in item:
+                    pins = item[cid] if isinstance(item[cid], list) else [item[cid]]
+                    if any(pin_key(p) == pin for p in pins):
+                        return True
+        return False
+
+    def remove_pin(self, cid: str, pin: str, *, with_wires: bool = False) -> int:
+        """Remove pin `pin` of `cid`, with its signal and its sidecar data. A pin that has wires
+        is removed only `with_wires` (its wires go too); the count of wires removed is returned.
+        A splice keeps its one pin; a connector keeps at least one pin; a pin of a mate or of the
+        pin rows of the face is not removed (change those first)."""
+        c = self._connector(cid)
+        pin = pin_key(pin)
+        pins = self.pins(cid)
+        if pin not in pins:
+            raise DocError(f"{cid} has no pin {pin}.")
+        if c.get("style") == "simple":
+            raise DocError("A splice has one pin; delete the splice instead.")
+        if len(pins) == 1:
+            raise DocError(f"{pin} is the last pin of {cid}; delete the connector instead.")
+        if self._mated(cid, pin):
+            raise DocError(f"A mate uses pin {pin} of {cid}; remove the mate first.")
+        rows = self.meta.connector(cid).rows
+        if rows is not None and pin in rows.names():
+            raise DocError(f"Pin {pin} is in the pin rows of {cid}; change the pin rows first.")
+        wires = self.wires_at(cid, pin)
+        if wires and not with_wires:
+            raise DocError(f"Pin {pin} of {cid} has {len(wires)} wires; delete them first.")
+        for w in sorted(wires, key=lambda x: x.index, reverse=True):
+            self.remove_wire(w.cable, w.wire)
+        i = pins.index(pin)
+        labels = list(c.get("pinlabels", []))
+        c.pop("pincount", None)
+        c["pins"] = [yaml_pin(p) for p in pins if p != pin]
+        if "pinlabels" in c:
+            del labels[i : i + 1]
+            if any(labels):
+                c["pinlabels"] = labels
+            else:
+                c.pop("pinlabels", None)
+        for key in ("pincolors",):  # a WireViz list with one value per pin
+            values = c.get(key)
+            if isinstance(values, list) and len(values) > i:
+                c[key] = values[:i] + values[i + 1 :]
+        pm = self.meta.pins.get(cid)
+        if pm is not None:
+            pm.pop(pin, None)
+            if not pm:
+                del self.meta.pins[cid]
+        return len(wires)
+
     def rename_connector(self, old: str, new: str) -> None:
         """Give connector `old` the name `new`, in the connections and in the sidecar too."""
         self._connector(old)
@@ -565,6 +626,74 @@ class HarnessDoc:
             self.meta.wires.pop(cable, None)
         else:
             self.meta.wires.get(cable, {}).pop(str(wire), None)
+
+    def move_wire(self, cable: str, wire: int, new: str | None) -> tuple[str, int]:
+        """Make wire `cable:wire` again in cable `new` (None: a one-wire cable of its own), with
+        its signal, colour and sidecar data. Gauge and length belong to a cable: a wire that
+        goes into a cable that exists takes the gauge and length of that cable. Returns the new
+        (cable, wire)."""
+        w = self.wire(cable, wire)
+        if new is not None:
+            new = new.strip() or None
+        if new == cable:
+            return cable, wire
+        a = None if w.from_connector is None else (w.from_connector, str(w.from_pin))
+        b = None if w.to_connector is None else (w.to_connector, str(w.to_pin))
+        fields = {k: v for k, v in self.wire_fields(cable, wire).items() if v not in (None, "")}
+        if new is not None and new in self.cables:  # gauge and length belong to that cable
+            fields.pop("gauge", None)
+            fields.pop("length", None)
+        if new is not None and new in self.connectors:
+            raise DocError(f"{new} is a connector, not a cable.")
+        self.remove_wire(cable, wire)
+        return self.add_wire(a, b, cable=new, **fields)
+
+    def set_shield(self, cable: str, on: bool) -> None:
+        """Give cable `cable` an overall shield (WireViz `shield: true`) or take it away. A
+        shield that a connection uses stays; taking a shield away removes the data of its ends
+        in the sidecar (`wires.<cable>.s`)."""
+        c = self.cables.get(cable)
+        if c is None:
+            raise DocError(f"There is no cable {cable}.")
+        if on:
+            c["shield"] = True
+            return
+        for entry in self.data["connections"]:
+            for item in entry if isinstance(entry, list) else []:
+                if isinstance(item, dict) and cable in item:
+                    via = item[cable] if isinstance(item[cable], list) else [item[cable]]
+                    if any(str(v) == "s" for v in via):
+                        raise DocError(f"A connection uses the shield of {cable}; remove it first.")
+        c.pop("shield", None)
+        records = self.meta.wires.get(cable)
+        if records is not None:
+            records.pop("s", None)
+            if not records:
+                del self.meta.wires[cable]
+
+    def set_shield_meta(self, cable: str, key: str, value: Any) -> None:
+        """Set one sidecar field of the shield of `cable` (`wires.<cable>.s`: `shield_end_a`,
+        `shield_end_b`, `shield_pin_a`, `shield_pin_b`); None removes it."""
+        c = self.cables.get(cable)
+        if c is None:
+            raise DocError(f"There is no cable {cable}.")
+        if not c.get("shield"):
+            raise DocError(f"{cable} has no shield. Set Shield to yes first.")
+        if key not in SHIELD_FIELDS:
+            raise DocError(f"A shield has no field '{key}'.")
+        raw = self.meta.wire(cable, "s").to_dict()
+        if value is None or value == "":
+            raw.pop(key, None)
+        else:
+            raw[key] = value
+        rec = WireMeta.read(f"wires.{cable}.s", raw)
+        records = self.meta.wires.setdefault(cable, {})
+        if rec.to_dict():
+            records["s"] = rec
+        else:
+            records.pop("s", None)
+            if not records:
+                del self.meta.wires[cable]
 
     def wires_at(self, cid: str, pin: str) -> list[Wire]:
         return [

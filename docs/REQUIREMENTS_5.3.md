@@ -6,9 +6,9 @@ This page maps the 187 requirements of Harness Design Studio 5.3.0 onto the new 
 
 | Status | Count | Meaning |
 | --- | --- | --- |
-| `met` | 76 | The new tool satisfies it. Tests or files show it. |
+| `met` | 87 | The new tool satisfies it. Tests or files show it. |
 | `met-wireviz-way` | 28 | The intent is satisfied: the WireViz YAML is the model, the sidecar holds the extra data. |
-| `gap-fits` | 28 | Not satisfied yet. It can be built within the 8 rules. |
+| `gap-fits` | 17 | Not satisfied yet. It can be built within the 8 rules. |
 | `not-on-core` | 42 | It cannot be met without breaking a rule. |
 | `not-applicable` | 13 | It refers to old-program internals with no counterpart. |
 | Total | 187 | |
@@ -62,6 +62,8 @@ Add an optional sidecar field `rows` for a connector. Check it. Let power-return
 Requirements: GUI-01 (S), GUI-03 (S), GUI-04 (M), GUI-05 (S), GUI-11 (M), GUI-19 (S), GUI-29 (S), HARN-02 (S), WIRE-05 (S), WIRE-07 (S), DRC-04 (S), VCS-01 (S).
 
 Add find, read-only open, Open example, a recent-files list and a canvas filter. Add a part picker, delete pin, cable and shield editing, and 'Connect by signal names'. Add Show in the Check window, the (auto) pin role and the last Git author.
+
+**Done in 6.5.0** (eleven of the twelve requirements are met; see the R-GUI-03 to R-GUI-10 rows of `docs/traceability.csv`). REQ-GUI-19 stays `gap-fits`: the codebase takes only the pin direction from a signal name, and the Inspector shows it as (auto) and writes it only when the person chooses it. A pin role taken from a name would be an invented value (rule 5).
 
 ### WP-G Workbench foundation (size L)
 

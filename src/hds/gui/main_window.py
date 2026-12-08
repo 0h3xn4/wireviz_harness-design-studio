@@ -6,8 +6,15 @@ One toolbar (file name and saved state, Undo, Redo, Add connector, Add splice, W
 Export), three tabs (Harness, Wires, Preview), the Inspector on the right and a one-line status
 bar. Edit > Connector library opens the library window (`hds.gui.library_window`). The window
 always starts with an empty document; it opens a file only when the person asks (File > Open,
-or a file name on the command line). The look (colours, fonts, icons) comes from
-`hds.gui.theme` and `hds.gui.icons`.
+File > Open example…, a file of File > Open recent or of the start card, or a file name on the
+command line). The look (colours, fonts, icons) comes from `hds.gui.theme` and `hds.gui.icons`.
+
+More on the Harness tab: the Show box (`hds.gui.lookup` filter options) fades what one pin role,
+connector or cable does not use; Edit > Find and Show in the Check window select an item and
+scroll to it. The status bar shows the author of the last Git commit of the folder of the file
+(`hds.git_author`, read from `.git` without Git and without the network).
+
+A file that cannot be written opens read-only: the title says so, and Save is Save as.
 
 File safety (`hds.files`): an open file has a lock file next to it, so a second Workbench that
 opens it asks first. When the window comes back to the front and the file changed on disk, the
@@ -26,9 +33,14 @@ import yaml
 from PySide6.QtCore import QEvent, Qt, QTimer
 from PySide6.QtGui import QAction, QCloseEvent, QKeySequence
 from PySide6.QtWidgets import (
+    QComboBox,
     QFileDialog,
+    QHBoxLayout,
     QLabel,
+    QListWidget,
+    QListWidgetItem,
     QMainWindow,
+    QMenu,
     QMessageBox,
     QPushButton,
     QSplitter,
@@ -40,9 +52,11 @@ from PySide6.QtWidgets import (
 )
 
 from hds.adapter import HarnessError
+from hds.config import ConfigError, load_config, reviewed_parts
 from hds.files import FileLock, LockInfo, disk_message
+from hds.git_author import last_author
 from hds.gui.appicon import app_icon, logo_pixmap
-from hds.gui.commands import DocStore, conn_id, wire_id
+from hds.gui.commands import DocStore, conn_id, split_id, wire_id
 from hds.gui.dialogs import (
     GETTING_STARTED,
     AddConnectorDialog,
@@ -54,11 +68,14 @@ from hds.gui.dialogs import (
     about_text,
     place_new,
 )
+from hds.gui.edit_dialogs import ConnectDialog, ExampleDialog, FindDialog
 from hds.gui.harness_canvas import HarnessCanvas
 from hds.gui.icons import icon
 from hds.gui.inspector import Inspector
 from hds.gui.library_window import LibraryWindow
+from hds.gui.lookup import FilterOption, filter_options
 from hds.gui.preview_pane import PreviewPane
+from hds.gui.recent import RecentFiles
 from hds.gui.theme import current_theme, mark
 from hds.gui.theme.tokens import LOGO_SIZE
 from hds.gui.wires_table import WiresTable
@@ -96,6 +113,10 @@ ACTION_ICONS = {
     "config": "config",
     "help": "help",
     "about": "info",
+    "open_example": "example",
+    "open_recent": "recent",
+    "find": "search",
+    "connect_signals": "connect",
 }
 TAB_ICONS = ("harness", "wires", "preview")
 
@@ -125,7 +146,35 @@ class StartCard(QWidget):
         self.open_button = QPushButton(icon("open"), "Open .yml")
         for b in (self.add_button, self.open_button):
             box.addWidget(b, 0, Qt.AlignmentFlag.AlignHCenter)
+        # the recent files: names only; nothing opens until the person chooses one
+        self.recent_label = QLabel("Recent files")
+        self.recent_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        mark(self.recent_label, "muted")
+        self.recent_list = QListWidget()
+        self.recent_list.setObjectName("recent_files")
+        self.recent_list.setAccessibleName("Recent files")
+        self.recent_list.setMaximumWidth(theme.space(12) * 40)
+        self.clear_button = QPushButton("Clear list")
+        box.addWidget(self.recent_label)
+        box.addWidget(self.recent_list, 0, Qt.AlignmentFlag.AlignHCenter)
+        box.addWidget(self.clear_button, 0, Qt.AlignmentFlag.AlignHCenter)
         box.addStretch(2)
+        self.set_recent([])
+
+    def set_recent(self, files: list[Path]) -> None:
+        """Show the recent files (hidden when there are none)."""
+        self.recent_list.clear()
+        for f in files:
+            item = QListWidgetItem(f"{f.name}  ({f.parent})")
+            item.setData(Qt.ItemDataRole.UserRole, str(f))
+            item.setToolTip(str(f))
+            self.recent_list.addItem(item)
+        rows = max(1, min(len(files), 5))
+        self.recent_list.setFixedHeight(
+            self.recent_list.sizeHintForRow(0) * rows + 2 * self.recent_list.frameWidth()
+        )
+        for w in (self.recent_label, self.recent_list, self.clear_button):
+            w.setVisible(bool(files))
 
 
 class MainWindow(QMainWindow):
@@ -136,6 +185,10 @@ class MainWindow(QMainWindow):
         self.dialogs: dict[str, Dialog] = {}
         self.actions_: dict[str, QAction] = {}
         self.lock: FileLock | None = None
+        self.parts: dict[str, dict[str, object]] = {}
+        self.recent = RecentFiles(self)
+        self._git_path: Path | None = None
+        self._git_author: str | None = None
         self._checking_disk = False
         self.autosave_timer = QTimer(self)
         self.autosave_timer.setSingleShot(True)
@@ -145,7 +198,7 @@ class MainWindow(QMainWindow):
         self.canvas = HarnessCanvas(self.store)
         self.wires = WiresTable(self.store, config_dir=lambda: self.config_dir)
         self.preview = PreviewPane(self.store)
-        self.inspector = Inspector(self.store)
+        self.inspector = Inspector(self.store, parts=lambda: self.parts)
         self.start_card = StartCard()
         self.harness_page = QStackedWidget()
         self.harness_page.addWidget(self.start_card)
@@ -160,6 +213,7 @@ class MainWindow(QMainWindow):
         ):
             self.tabs.addTab(page, icon(name), label)
         self.tabs.currentChanged.connect(self._tab_changed)
+        self._make_filter()
         self.splitter = QSplitter(Qt.Orientation.Horizontal)
         self.splitter.setChildrenCollapsible(False)
         self.splitter.addWidget(self.tabs)
@@ -173,14 +227,24 @@ class MainWindow(QMainWindow):
         self._make_menus()
         self._make_toolbar()
         self.statusBar().setSizeGripEnabled(False)
+        self.git_label = QLabel()
+        self.git_label.setObjectName("git_author")
+        mark(self.git_label, "muted")
+        self.statusBar().addPermanentWidget(self.git_label)
         self.setWindowIcon(app_icon())
 
         self.start_card.add_button.clicked.connect(self.add_connector)
         self.start_card.open_button.clicked.connect(lambda: self.open_file())
+        self.start_card.recent_list.itemActivated.connect(self._open_recent_item)
+        self.start_card.recent_list.itemClicked.connect(self._open_recent_item)
+        self.start_card.clear_button.clicked.connect(self.recent.clear)
+        self.recent.changed.connect(self._update_recent)
         self.store.changed.connect(self._update_state)
         self.store.changed.connect(self._start_autosave)
         self.store.path_changed.connect(self._update_title)
         self.store.message.connect(self.show_message)
+        self.store.changed.connect(self._fill_filter)
+        self._update_recent()
         self._update_state()
         self._update_title()
 
@@ -211,6 +275,12 @@ class MainWindow(QMainWindow):
         a = self._action
         a("new", "New", self.new_file, sk.New)
         a("open", "Open…", lambda: self.open_file(), sk.Open)
+        a(
+            "open_example",
+            "Open example…",
+            self.show_examples,
+            tip="Copy an example into a folder and open the copy",
+        )
         a("save", "Save", self.save, sk.Save)
         a("save_as", "Save as…", lambda: self.save_as(), sk.SaveAs)
         a("export", "Export…", self.show_export, "Ctrl+E", "Write the outputs into a folder")
@@ -227,12 +297,25 @@ class MainWindow(QMainWindow):
             "Add connectors from a library folder, or save one to it",
         )
         a("wire", "Wire", self.start_wire, "W", "Drag from a pin to a pin to add a wire")
+        a(
+            "connect_signals",
+            "Connect by signal names…",
+            self.connect_by_signals,
+            tip="Add wires between the pins of two selected connectors with matching signal names",
+        )
+        a("find", "Find…", self.show_find, sk.Find, "Find a connector, pin, cable or wire")
         a("delete", "Delete", self.delete_selection, sk.Delete)
         a("select_all", "Select all", self.select_all, sk.SelectAll)
         a("check", "Check", self.show_check, "Ctrl+R", "Check the ECSS rules")
         a("config", "Config and parts…", self.show_config)
         a("help", "Getting started", self.show_getting_started, sk.HelpContents)
         a("about", "About", self.show_about)
+        self.recent_menu = QMenu("Open recent", self)
+        self.recent_menu.setObjectName("menu_open_recent")
+        recent = self.recent_menu.menuAction()
+        recent.setObjectName("action_open_recent")
+        recent.setIcon(icon(ACTION_ICONS["open_recent"]))
+        self.actions_["open_recent"] = recent
         stack = self.store.undo_stack
         undo, redo = self.actions_["undo"], self.actions_["redo"]
         undo.setEnabled(stack.canUndo())
@@ -245,15 +328,28 @@ class MainWindow(QMainWindow):
     def _make_menus(self) -> None:
         bar = self.menuBar()
         groups: dict[str, list[str | None]] = {
-            "&File": ["new", "open", "save", "save_as", "export", None, "quit"],
+            "&File": [
+                "new",
+                "open",
+                "open_example",
+                "open_recent",
+                "save",
+                "save_as",
+                "export",
+                None,
+                "quit",
+            ],
             "&Edit": [
                 "undo",
                 "redo",
+                None,
+                "find",
                 None,
                 "add_connector",
                 "add_splice",
                 "library",
                 "wire",
+                "connect_signals",
                 None,
                 "delete",
                 "select_all",
@@ -291,18 +387,115 @@ class MainWindow(QMainWindow):
         self.addToolBar(bar)
         self.toolbar = bar
 
+    def _make_filter(self) -> None:
+        """The Show box at the right of the tab bar: all, a pin role, a connector or a cable."""
+        self.filter_box = QWidget()
+        row = QHBoxLayout(self.filter_box)
+        row.setContentsMargins(0, 0, current_theme().space(4), 0)
+        label = QLabel("Show")
+        self.show_filter = QComboBox()
+        self.show_filter.setObjectName("show_filter")
+        self.show_filter.setAccessibleName("Show")
+        self.show_filter.setToolTip(
+            "Fade what one pin role, connector or cable does not use. The file does not change."
+        )
+        self.show_filter.setSizeAdjustPolicy(
+            QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon
+        )
+        self.show_filter.setMinimumContentsLength(16)
+        label.setBuddy(self.show_filter)
+        row.addWidget(label)
+        row.addWidget(self.show_filter)
+        self.tabs.setCornerWidget(self.filter_box, Qt.Corner.TopRightCorner)
+        self._options: list[FilterOption] = []
+        self.show_filter.activated.connect(lambda i: self.set_filter(self._option(i)))
+        self._fill_filter()
+
+    def _option(self, index: int) -> FilterOption | None:
+        return self._options[index - 1] if 0 < index <= len(self._options) else None
+
+    def _fill_filter(self) -> None:
+        current = self.canvas.filter
+        self._options = filter_options(self.store.doc)
+        self.show_filter.blockSignals(True)
+        self.show_filter.clear()
+        self.show_filter.addItem("All")
+        for option in self._options:
+            self.show_filter.addItem(option.text)
+        index = self._options.index(current) + 1 if current in self._options else 0
+        self.show_filter.setCurrentIndex(index)
+        self.show_filter.blockSignals(False)
+        if index == 0 and current is not None:
+            self.canvas.set_filter(None)
+
+    def set_filter(self, option: FilterOption | None) -> None:
+        """Show what `option` keeps on the canvas and fade the rest (None: all)."""
+        self.canvas.set_filter(option)
+        index = self._options.index(option) + 1 if option in self._options else 0
+        self.show_filter.setCurrentIndex(index)
+        self.show_message(f"Show: {option.text}." if option is not None else "Show: all.")
+
     # ---- state ------------------------------------------------------------------------------
     def _update_state(self) -> None:
         empty = self.store.is_empty
         self.harness_page.setCurrentWidget(self.start_card if empty else self.canvas)
-        for key in ("delete", "select_all", "wire", "check", "export"):
+        for key in ("delete", "select_all", "wire", "check", "export", "find", "connect_signals"):
             self.actions_[key].setEnabled(not empty)
+        self.filter_box.setVisible(not empty and self.tabs.currentWidget() is self.harness_page)
 
     def _update_title(self) -> None:
         title = self.store.title()
+        path = self.store.path
         self.file_label.setText(title)
-        self.file_label.setToolTip(str(self.store.path) if self.store.path else "Not saved yet")
+        tip = str(path) if path else "Not saved yet"
+        if self.store.read_only:
+            tip += "\nRead-only: the file cannot be written. Save as writes a copy."
+        self.file_label.setToolTip(tip)
         self.setWindowTitle(f"{title} - Harness Design Studio")
+        self.show_git_author()
+
+    def show_git_author(self, again: bool = False) -> str | None:
+        """The author of the last Git commit of the folder of the file, in the status bar. The
+        `.git` files are read when the file changes (or `again`), not at each edit."""
+        path = self.store.path
+        if path != self._git_path or again:
+            self._git_path = path
+            self._git_author = last_author(path.parent) if path is not None else None
+        author = self._git_author
+        self.git_label.setText(f"Last commit: {author}" if author else "")
+        self.git_label.setToolTip(
+            "The author of the last Git commit of this folder (read from .git)" if author else ""
+        )
+        return author
+
+    def _update_recent(self) -> None:
+        files = self.recent.files()
+        self.start_card.set_recent(files)
+        menu = self.recent_menu
+        menu.clear()
+        for i, f in enumerate(files, start=1):
+            act = menu.addAction(f"&{i} {f.name}  ({f.parent})")
+            act.setToolTip(str(f))
+            act.triggered.connect(lambda _c=False, p=f: self.open_recent(p))
+        if not files:
+            none = menu.addAction("No recent files")
+            none.setEnabled(False)
+        menu.addSeparator()
+        clear = menu.addAction("Clear list")
+        clear.setObjectName("action_clear_recent")
+        clear.setEnabled(bool(files))
+        clear.triggered.connect(lambda _c=False: self.recent.clear())
+
+    def _open_recent_item(self, item: QListWidgetItem) -> None:
+        self.open_recent(Path(str(item.data(Qt.ItemDataRole.UserRole))))
+
+    def open_recent(self, path: Path) -> bool:
+        """Open a file of the recent list; a file that is gone is taken off the list."""
+        if not path.is_file():
+            self.recent.remove(path)
+            self.show_message(f"{path.name} is no longer on the disk; it is off the list now.")
+            return False
+        return self.open_file(path)
 
     def show_message(self, text: str) -> None:
         self.statusBar().showMessage(" ".join(text.split()))
@@ -314,6 +507,7 @@ class MainWindow(QMainWindow):
     def _tab_changed(self, index: int) -> None:
         if self.tabs.widget(index) is self.preview:
             self.preview.refresh()
+        self._update_state()
 
     # ---- files ------------------------------------------------------------------------------
     def ask_unsaved(self) -> Answer:
@@ -373,10 +567,16 @@ class MainWindow(QMainWindow):
         except OPEN_ERRORS as exc:
             self.show_message(f"Cannot open {p.name}: {exc}")
             return False
-        self._hold(lock)
+        self._hold(lock if not self.store.read_only else None)
+        self.recent.add(p)
         self.tabs.setCurrentWidget(self.harness_page)
         self.canvas.fit()
-        self.show_message(f"Opened {p.name}.")
+        if self.store.read_only:
+            self.show_message(
+                f"Opened {p.name} read-only: the file cannot be written. Save as writes a copy."
+            )
+        else:
+            self.show_message(f"Opened {p.name}.")
         self.offer_autosave()
         return True
 
@@ -511,9 +711,11 @@ class MainWindow(QMainWindow):
         super().changeEvent(event)
         if event.type() == QEvent.Type.ActivationChange and self.isActiveWindow():
             self.check_disk()
+            if self.store.path is not None:
+                self.show_git_author(again=True)  # a commit made while the window was away
 
     def save(self) -> bool:
-        if self.store.path is None:
+        if self.store.path is None or self.store.read_only:
             return self.save_as()
         return self._save_to(self.store.path)
 
@@ -549,6 +751,7 @@ class MainWindow(QMainWindow):
             self.show_message(f"Cannot save {path.name}: {exc}")
             return False
         self._hold(lock)
+        self.recent.add(path)
         self.show_message(f"Saved {path.name}.")
         return True
 
@@ -565,7 +768,10 @@ class MainWindow(QMainWindow):
 
     # ---- edits ------------------------------------------------------------------------------
     def add_connector(self) -> AddConnectorDialog:
-        dialog = self._dialog("add_connector", lambda: AddConnectorDialog(self.store, self))
+        dialog = self._dialog(
+            "add_connector",
+            lambda: AddConnectorDialog(self.store, self, parts=lambda: self.parts),
+        )
         assert isinstance(dialog, AddConnectorDialog)
         return dialog
 
@@ -586,36 +792,84 @@ class MainWindow(QMainWindow):
         self.tabs.setCurrentWidget(self.harness_page)
         self.canvas.start_wire()
 
+    def ask_delete_pin_wires(self, pins: list[tuple[str, str]], wires: int) -> bool:
+        """True when the person deletes pins together with the wires on them."""
+        names = ", ".join(f"{c}:{p}" for c, p in pins)
+        box = QMessageBox(self)
+        box.setIcon(QMessageBox.Icon.Question)
+        box.setWindowTitle("Delete pins")
+        box.setText(f"Pins {names} have {wires} wires. Delete the pins and their wires?")
+        go = box.addButton("Delete pins and wires", QMessageBox.ButtonRole.DestructiveRole)
+        box.addButton(QMessageBox.StandardButton.Cancel)
+        box.exec()
+        return box.clickedButton() is go
+
     def delete_selection(self) -> bool:
-        """Remove the selected connectors and wires in one undo step."""
+        """Remove the selected connectors, pins and wires in one undo step. A pin with wires
+        goes only when the person says so; its wires go with it."""
         conns: list[str] = []
+        pins: list[tuple[str, str]] = []
         wires: list[tuple[str, int]] = []
         for item in self.store.selection:
-            kind, _, rest = item.partition(":")
-            if kind == "conn":
-                conns.append(rest)
-            elif kind == "wire":
-                cable, _, n = rest.rpartition(":")
-                wires.append((cable, int(n)))
-        if not conns and not wires:
-            self.show_message("Select connectors or wires to delete.")
+            kind = split_id(item)
+            if kind[0] == "conn":
+                conns.append(kind[1])
+            elif kind[0] == "pin":
+                pins.append((kind[1], kind[2]))
+            elif kind[0] == "wire":
+                wires.append((kind[1], int(kind[2])))
+        pins = [(c, p) for c, p in pins if c not in conns]
+        if not conns and not wires and not pins:
+            self.show_message("Select connectors, pins or wires to delete.")
+            return False
+        doc = self.store.doc
+        on_pins = {
+            (w.cable, w.wire)
+            for c, p in pins
+            if c in doc.connectors
+            for w in doc.wires_at(c, p)
+            if (w.cable, w.wire) not in wires
+        }
+        if on_pins and not self.ask_delete_pin_wires(pins, len(on_pins)):
+            self.show_message("Nothing deleted.")
             return False
 
         def edit(doc: HarnessDoc) -> bool:
             for cable, n in wires:
                 if any((w.cable, w.wire) == (cable, n) for w in doc.wires()):
                     doc.remove_wire(cable, n)
+            for cid, pin in pins:
+                doc.remove_pin(cid, pin, with_wires=True)
             for cid in conns:
                 if cid in doc.connectors:
                     doc.remove_connector(cid)
             return True
 
         parts = [f"{len(conns)} connectors"] if conns else []
-        parts += [f"{len(wires)} wires"] if wires else []
+        parts += [f"{len(pins)} pins"] if pins else []
+        parts += [f"{len(wires) + len(on_pins)} wires"] if wires or on_pins else []
         if self.store.apply(f"Delete {' and '.join(parts)}", edit) is None:
             return False
         self.store.select([])
         self.show_message(f"Deleted {' and '.join(parts)}.")
+        return True
+
+    def show_items(self, ids: list[str]) -> bool:
+        """Select the items of `ids` and show them on the canvas (Find, Show in the Check
+        window). A filter that would fade them is turned off."""
+        ids = [i for i in ids if self.store.exists(i)]
+        if not ids:
+            self.show_message("The item is not in the harness.")
+            return False
+        self.tabs.setCurrentWidget(self.harness_page)
+        if self.canvas.filter is not None:
+            self.set_filter(None)
+        self.store.select(ids)
+        self.canvas.show_items(ids)
+        first = split_id(ids[0])
+        what = ":".join(first[1:]).lstrip(":")
+        more = f" and {len(ids) - 1} more" if len(ids) > 1 else ""
+        self.show_message(f"Selected {what}{more}.")
         return True
 
     def select_all(self) -> None:
@@ -633,10 +887,52 @@ class MainWindow(QMainWindow):
         return dialog
 
     def show_check(self) -> CheckDialog:
-        dialog = self._dialog(
-            "check", lambda: CheckDialog(self.store, lambda: self.config_dir, self)
-        )
+        def make() -> CheckDialog:
+            d = CheckDialog(self.store, lambda: self.config_dir, self)
+            d.show_items.connect(self.show_items)
+            return d
+
+        dialog = self._dialog("check", make)
         assert isinstance(dialog, CheckDialog)
+        return dialog
+
+    def show_find(self) -> FindDialog:
+        def make() -> FindDialog:
+            d = FindDialog(self.store, self)
+            d.show_items.connect(self.show_items)
+            return d
+
+        dialog = self._dialog("find", make)
+        assert isinstance(dialog, FindDialog)
+        return dialog
+
+    def show_examples(self) -> ExampleDialog:
+        dialog = self._dialog("examples", lambda: ExampleDialog(self.open_example_copy, self))
+        assert isinstance(dialog, ExampleDialog)
+        return dialog
+
+    def open_example_copy(self, path: Path, config: Path | None) -> bool:
+        """Open the copy of an example and use its config folder."""
+        if not self.open_file(path):
+            return False
+        if config is not None:
+            self.set_config_dir(config)
+            self.show_message(f"Opened {path.name}. The rules use the config folder {config}.")
+        return True
+
+    def connect_by_signals(self) -> ConnectDialog | None:
+        """The proposal of wires between the two selected connectors."""
+        conns = [split_id(i)[1] for i in self.store.selection if i.startswith("conn:")]
+        if len(conns) != 2 or len(self.store.selection) != 2:
+            self.show_message("Select exactly two connectors, then connect them by signal names.")
+            return None
+        old = self.dialogs.pop("connect", None)
+        if old is not None:
+            old.close()
+            old.deleteLater()
+        a, b = conns
+        dialog = self._dialog("connect", lambda: ConnectDialog(self.store, a, b, self))
+        assert isinstance(dialog, ConnectDialog)
         return dialog
 
     def show_export(self) -> ExportDialog:
@@ -656,6 +952,11 @@ class MainWindow(QMainWindow):
         assert isinstance(dialog, ConfigDialog)
         return dialog
 
+    def add_connector_parts(self) -> None:
+        dialog = self.dialogs.get("add_connector")
+        if isinstance(dialog, AddConnectorDialog):
+            dialog.fill_parts()
+
     def show_library(self) -> LibraryWindow:
         dialog = self._dialog(
             "library", lambda: LibraryWindow(self.store, lambda: self.config_dir, self)
@@ -665,6 +966,18 @@ class MainWindow(QMainWindow):
 
     def set_config_dir(self, folder: object) -> None:
         self.config_dir = Path(str(folder)) if folder is not None else None
+        self.load_parts()
+
+    def load_parts(self) -> int:
+        """The parts of the reviewed parts.json of the config folder, for the part pickers."""
+        try:
+            self.parts = dict(reviewed_parts(load_config(self.config_dir)))
+        except (ConfigError, OSError) as exc:
+            self.parts = {}
+            self.show_message(f"The parts list cannot be read: {exc}")
+        self.inspector.rebuild()
+        self.add_connector_parts()
+        return len(self.parts)
 
     def show_getting_started(self) -> TextDialog:
         dialog = self._dialog("help", lambda: TextDialog("Getting started", GETTING_STARTED, self))

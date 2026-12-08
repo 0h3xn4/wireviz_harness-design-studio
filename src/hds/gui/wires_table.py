@@ -372,15 +372,7 @@ class WiresTable(QWidget):
         a = None if w.from_connector is None else (w.from_connector, str(w.from_pin))
         b = None if w.to_connector is None else (w.to_connector, str(w.to_pin))
         if column == "Cable":  # the wire moves: make it again in the other cable
-            new = text or None
-            if new == cable:
-                return
-            fields = {k: v for k, v in doc.wire_fields(cable, wire).items() if v not in (None, "")}
-            if new is not None and new in doc.cables:  # gauge and length belong to that cable
-                fields.pop("gauge", None)
-                fields.pop("length", None)
-            doc.remove_wire(cable, wire)
-            doc.add_wire(a, b, cable=new, **fields)
+            doc.move_wire(cable, wire, text or None)
             return
         if column == "From":
             a = _end(text)

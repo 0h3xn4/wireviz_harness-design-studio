@@ -52,14 +52,25 @@ def test_menus_and_toolbar(window: MainWindow) -> None:
         for a in window.menuBar().actions()
     }
     assert menus == {
-        "File": ["New", "Open…", "Save", "Save as…", "Export…", "Quit"],
+        "File": [
+            "New",
+            "Open…",
+            "Open example…",
+            "Open recent",
+            "Save",
+            "Save as…",
+            "Export…",
+            "Quit",
+        ],
         "Edit": [
             "Undo",
             "Redo",
+            "Find…",
             "Add connector",
             "Add splice",
             "Connector library…",
             "Wire",
+            "Connect by signal names…",
             "Delete",
             "Select all",
         ],
