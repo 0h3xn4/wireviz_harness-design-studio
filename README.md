@@ -23,6 +23,12 @@ Download the package for your computer from the release page. Each package is co
 
 If `dpkg -i` of an older package (6.1.0 or before) stopped with "dependency problems", type `sudo apt --fix-broken install`, then install the new package.
 
+On Ubuntu, the Workbench needs the OpenGL and X11 libraries of the computer (`libgl1`, `libegl1`, `libxcb1`). Each Ubuntu desktop has them, and the `.deb` installs them. If one is missing, the Workbench does not start: it names the missing library and the line to type, for example `sudo apt install libegl1`. The command line works without them.
+
+Check the files with `sha256sum -c SHA256SUMS`. The release bundle (`harness-design-studio-X-release-bundle.tar`) also holds the software configuration file `harness-design-studio-X-configuration.json`. It names the versions of Harness Design Studio, WireViz, Python, Graphviz and each Python package of the build, the pinned versions, the commit, and the SHA-256 of each release file.
+
+The packages are built from pinned versions (`packaging/constraints.txt`). Two builds from the same commit with the same `SOURCE_DATE_EPOCH` give the same `.tar.gz`, `.zip` and `.deb` (`python tools/build_installer.py --selftest` checks this). Before each release, the release workflow scans the SBOM for known vulnerabilities (`tools/check_vulnerabilities.py`). A known vulnerability, or a scan that cannot run, stops the release.
+
 ## Install
 
 To install from the source, you need one of these computers:
