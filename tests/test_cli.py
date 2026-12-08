@@ -376,5 +376,46 @@ def test_gui_without_qt_says_so(
     assert "gui" in capsys.readouterr().err
 
 
+@pytest.mark.parametrize(
+    "command",
+    [["render"], ["drc"], ["plan"], ["export"], ["wires", "--export", "w.csv"]],
+)
+def test_yaml_syntax_error_is_a_message(
+    command: list[str], tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """A YAML syntax error in the harness gives exit 1 and one line, not a traceback."""
+    bad = tmp_path / "bad.yml"
+    bad.write_text("connectors:\n  J1: [\n", encoding="utf-8")
+    args = [
+        command[0],
+        str(bad),
+        *[str(tmp_path / a) if a.endswith(".csv") else a for a in command[1:]],
+    ]
+    assert main(args) == 1
+    err = capsys.readouterr().err
+    assert "not valid YAML" in err and "bad.yml" in err
+    assert "Traceback" not in err
+
+
+def test_sidecar_syntax_error_is_a_message(bench: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    bench.with_name("bench.meta.yaml").write_text("connectors: {J1: [\n", encoding="utf-8")
+    assert main(["drc", str(bench)]) == 1
+    err = capsys.readouterr().err
+    assert "bench.meta.yaml" in err and "not valid YAML" in err
+
+
+def test_gui_app_without_qt_says_how_to_install(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """`hds-gui` without PySide6: exit 2 and the pip command, no traceback."""
+    from hds.gui import app
+
+    monkeypatch.setitem(sys.modules, "PySide6.QtWidgets", None)
+    assert app.main([]) == 2
+    err = capsys.readouterr().err
+    assert 'pip install "hds[gui]"' in err
+    assert "-e" not in err.split("Install it with:")[1].split("(")[0]
+
+
 def test_gui_missing_file(tmp_path: Path) -> None:
     assert main(["gui", str(tmp_path / "none.yml")]) == 1

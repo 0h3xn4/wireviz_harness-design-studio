@@ -123,7 +123,12 @@ jobs:
         run: python tools/gen_sbom.py -o "dist/sbom-${{ matrix.platform }}.cdx.json"
       - name: Drop the per-platform SHA256SUMS (the release job writes one over all files)
         shell: bash
-        run: rm -f dist/SHA256SUMS && ls -l dist
+        run: |
+          rm -f dist/SHA256SUMS
+          # The wheel and the sdist come from the Linux build only. The Windows checkout has CRLF
+          # line ends, and files with the same name would overwrite each other in the release.
+          if [ "$RUNNER_OS" = "Windows" ]; then rm -f dist/*.whl dist/hds-*[0-9].tar.gz; fi
+          ls -l dist
       - uses: actions/upload-artifact@v4
         with:
           name: dist-${{ matrix.platform }}
@@ -137,11 +142,43 @@ jobs:
     permissions:
       contents: write  # create the release and attach the files
     steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.tag.outputs.sha }}
+          sparse-checkout: CHANGELOG.md
+          sparse-checkout-cone-mode: false
       - uses: actions/download-artifact@v4
         with:
           pattern: dist-*
           merge-multiple: true
           path: dist
+      - name: The wheel is the Linux build (LF line ends, as in git)
+        run: |
+          python3 - dist/*.whl <<'EOF'
+          import sys, zipfile
+          with zipfile.ZipFile(sys.argv[1]) as z:
+              crlf = [n for n in z.namelist() if n.endswith(".py") and b"\r\n" in z.read(n)]
+          if crlf:
+              sys.exit(f"the wheel has CRLF line ends: {crlf[:3]}")
+          EOF
+      - name: Release notes from CHANGELOG.md
+        env:
+          TAG: ${{ needs.tag.outputs.tag }}
+        run: |
+          python3 - "${TAG#v}" > notes.md <<'EOF'
+          import re, sys
+          version = sys.argv[1]
+          text = open("CHANGELOG.md", encoding="utf-8").read()
+          m = re.search(rf"^## {re.escape(version)}(?=[ \n(]).*?$\n(.*?)(?=^## |\Z)", text, re.M | re.S)
+          if not m:
+              sys.exit(f"CHANGELOG.md has no section '## {version}'")
+          print(m.group(1).strip())
+          print()
+          print("Check the files with `sha256sum -c SHA256SUMS`. The Windows installer needs Python "
+                "3.10 or later and Graphviz; see INSTALL.txt. Ubuntu: `sudo apt install "
+                "./wireviz-hds_" + version + "_all.deb`.")
+          EOF
+          cat notes.md
       - name: Checksums
         working-directory: dist
         run: |
@@ -153,4 +190,5 @@ jobs:
           files: dist/*
           fail_on_unmatched_files: true
           tag_name: ${{ needs.tag.outputs.tag }}
+          body_path: notes.md
           prerelease: ${{ needs.tag.outputs.prerelease == 'true' }}

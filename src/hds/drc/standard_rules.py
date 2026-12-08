@@ -297,9 +297,7 @@ def _shield_parts(ctx: Ctx, out: Out) -> None:
     checks: list[tuple[str, str, str]] = []  # (kind, part, rating)
     for pid in sorted(_connector_parts(ctx)):
         checks.append(("connector", pid, "conductive_finish"))
-    wire_parts = sorted(
-        {w.meta.part_id for w in ctx.wires if w.cable in cables and w.meta.part_id}
-    )
+    wire_parts = sorted({w.meta.part_id for w in ctx.wires if w.cable in cables and w.meta.part_id})
     for pid in wire_parts:
         checks.append(("wire", pid, "shield_insulated"))
     unknown = []
@@ -354,9 +352,7 @@ def _adjacent_power_return(ctx: Ctx, out: Out) -> None:
                 if not _is_power(c, q) or c.signals[q] == c.signals[p]:
                     continue
                 free = sum(
-                    1
-                    for x in order[k + 1 : m]
-                    if not c.signals.get(x) and (c.id, x) not in used
+                    1 for x in order[k + 1 : m] if not c.signals.get(x) and (c.id, x) not in used
                 )
                 if free < int(gap):
                     out.hit(

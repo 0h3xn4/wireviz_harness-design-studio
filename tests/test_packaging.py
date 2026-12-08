@@ -111,6 +111,32 @@ def test_iss_check_catches_errors(tmp_path: Path) -> None:
     assert bi.check_iss(iss.replace("[Icons]", "[Other]"))
 
 
+def test_uninstall_leaves_no_pycache() -> None:
+    """Python writes __pycache__ folders after the install. The deb removes them in prerm
+    (and compiles in postinst); the Windows uninstaller removes lib\\ completely."""
+    bi = _tool("build_installer")
+    assert "py3compile -p wireviz-hds" in bi.DEB_POSTINST
+    for name in bi.DEB_SITE_DIRS:
+        assert name in bi.DEB_PRERM
+    assert "__pycache__" in bi.DEB_PRERM and "rm -rf" in bi.DEB_PRERM
+    assert bi.DEB_POSTINST.startswith("#!/bin/sh") and bi.DEB_PRERM.startswith("#!/bin/sh")
+    # every build has the same file time stamps: old byte code goes before the new compile
+    assert bi.DEB_POSTINST.index("__pycache__") < bi.DEB_POSTINST.index("py3compile -p")
+
+
+def test_iss_removes_the_lib_folder_on_update_and_uninstall(tmp_path: Path) -> None:
+    bi = _tool("build_installer")
+    stage = tmp_path / "stage"
+    (stage / "bin").mkdir(parents=True)
+    (stage / "bin" / "hds-gui.pyw").write_text("", encoding="utf-8")
+    (stage / "LICENSE").write_text("GPL", encoding="utf-8")
+    (stage / "INSTALL.txt").write_text("x", encoding="utf-8")
+    iss = bi.inno_script(stage, "1.2.3", tmp_path / "out", "setup")
+    for section in ("[InstallDelete]", "[UninstallDelete]"):
+        tail = iss.split(section, 1)[1].split("\n[", 1)[0]
+        assert 'Type: filesandordirs; Name: "{app}\\lib"' in tail, section
+
+
 def test_launcher_targets_come_from_the_entry_points(tmp_path: Path) -> None:
     bi = _tool("build_installer")
     root = bi.unpack_wheel(bi.fake_wheel(tmp_path, "1.2.3"), tmp_path / "w")
