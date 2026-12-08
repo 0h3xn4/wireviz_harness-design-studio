@@ -286,3 +286,11 @@ def _flat(items: list) -> list:  # type: ignore[type-arg]
 def test_an_unknown_number_is_refused(capsys: pytest.CaptureFixture[str]) -> None:
     assert _bp().main(["--only", "HDS-NOPE"]) == 2
     assert "HDS-NOPE" in capsys.readouterr().err
+
+
+def test_the_pdf_leaves_out_the_banner_of_the_readme() -> None:
+    bp = _bp()
+    text = (ROOT / "README.md").read_text(encoding="utf-8")
+    assert text.startswith("![") and "docs/images/banner.svg" in text.splitlines()[0]
+    assert "banner.svg" not in bp.prepare(text)
+    assert bp.prepare(text).startswith("# Harness Design Studio")

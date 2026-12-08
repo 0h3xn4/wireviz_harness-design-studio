@@ -6,7 +6,7 @@ This page lists the documents of this repository. The repository holds WireViz (
 
 | Page | What it gives you |
 | --- | --- |
-| [Repository README](../README.md) | What Harness Design Studio is, how to install and start it, and the legal notes |
+| [Repository README](../README.md) | What Harness Design Studio is, how to install and start it, what it can do, and its status and licence |
 | [Getting started](GETTING_STARTED.md) | The first steps in the Workbench and on the command line: a small harness, save, check, waive, export |
 | [Command line reference](CLI.md) | Each command and option of Harness Design Studio, the exit codes and the outputs |
 | [Sidecar and config format](META_FORMAT.md) | Each key of `<harness>.meta.yaml` and of the `config/` files |

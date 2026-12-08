@@ -1,37 +1,56 @@
-# Harness Design Studio on WireViz
+![Harness Design Studio: design and check wiring harnesses, on the WireViz engine](docs/images/banner.svg)
 
-Harness Design Studio is a thin, offline layer over [WireViz](https://github.com/wireviz/WireViz). It helps you design and check a wiring harness.
+# Harness Design Studio
 
-- WireViz is the core engine. Harness Design Studio calls `wireviz.parse()` for each harness, diagram, BOM and HTML page.
-- Your harness stays a pure WireViz `.yml` file. Standard `wireviz` can read and render it.
-- Harness Design Studio adds a design rule check (DRC) for ECSS-Q-ST-30-11C, ECSS-E-ST-20-07C and ESCC 3901.
-- Harness Design Studio writes a harness plan (`.ods`) with open items, production, cut list, BOM, pinout, labels, test and review sheets.
-- Harness Design Studio has a small Qt Workbench (`harness-design-studio-gui`) and a command line (`harness-design-studio`). The short names `hds` and `hds-gui` start the same programs.
+[![CI](https://github.com/0h3xn4/wireviz_harness-design-studio/actions/workflows/ci.yml/badge.svg?branch=master)](https://github.com/0h3xn4/wireviz_harness-design-studio/actions/workflows/ci.yml)
+[![Latest release](https://img.shields.io/github/v/release/0h3xn4/wireviz_harness-design-studio?label=version)](https://github.com/0h3xn4/wireviz_harness-design-studio/releases/latest)
+![WireViz 0.4.1](https://img.shields.io/badge/WireViz-0.4.1-informational)
+![Licence GPL-3.0-only](https://img.shields.io/badge/licence-GPL--3.0--only-green)
 
-> **Important.** Harness Design Studio never invents engineering values. It holds no derating values, no ampacity tables, no strip lengths and no approved parts. When a value is missing, the rule check shows *not checked* and the harness plan shows *to fill in*. Qualified engineers must check each design before it is built.
+Harness Design Studio is a desktop app to design and check a wiring harness. You draw the
+harness in the Workbench or write it as YAML, check it against the design rules of
+ECSS-Q-ST-30-11C, ECSS-E-ST-20-07C and ESCC 3901, and export the outputs for production.
+[WireViz](https://github.com/wireviz/WireViz) is the engine: Harness Design Studio calls
+`wireviz.parse()` for each harness, diagram, BOM and HTML page.
 
-## Install a release package
+This repository is a fork of WireViz. The app is in [`src/hds/`](src/hds). WireViz is not
+changed: its README is [below](#original-wireviz-readme). Your harness stays a pure WireViz
+`.yml` file, and standard `wireviz` can read and render it.
 
-Download the package for your computer from the release page. Each package is complete: it holds Python, Qt and Graphviz, and needs nothing else on the computer.
+> **Important.** Harness Design Studio never invents engineering values. It holds no derating
+> values, no ampacity tables, no strip lengths and no approved parts. When a value is missing,
+> the rule check shows *not checked* and the harness plan shows *to fill in*. Qualified
+> engineers must check each design before it is built.
 
-| Computer | Package | How to install |
-| --- | --- | --- |
-| Ubuntu 24.04 or later | `harness-design-studio_X_amd64.deb` | `sudo apt install ./harness-design-studio_X_amd64.deb` (or `sudo dpkg -i`). It adds a menu entry. |
-| Ubuntu 24.04 or later | `harness-design-studio-X-linux-x86_64.tar.gz` | Unpack it, then type `./install.sh` (for your user, no administrator rights). |
-| Windows 10 or 11 | `harness-design-studio-X-windows-x86_64-setup.exe` | Start it and follow the steps. It adds a Start menu entry. |
-| Windows 10 or 11 | `harness-design-studio-X-windows-x86_64.zip` | Unpack it, then start `harness-design-studio-gui.exe`. |
-
-If `dpkg -i` of an older package (6.1.0 or before) stopped with "dependency problems", type `sudo apt --fix-broken install`, then install the new package.
-
-On Ubuntu, the Workbench needs the OpenGL and X11 libraries of the computer (`libgl1`, `libegl1`, `libxcb1`). Each Ubuntu desktop has them, and the `.deb` installs them. If one is missing, the Workbench does not start: it names the missing library and the line to type, for example `sudo apt install libegl1`. The command line works without them.
-
-Check the files with `sha256sum -c SHA256SUMS`. The release bundle (`harness-design-studio-X-release-bundle.tar`) also holds the software configuration file `harness-design-studio-X-configuration.json`. It names the versions of Harness Design Studio, WireViz, Python, Graphviz and each Python package of the build, the pinned versions, the commit, and the SHA-256 of each release file.
-
-The packages are built from pinned versions (`packaging/constraints.txt`). Two builds from the same commit with the same `SOURCE_DATE_EPOCH` give the same `.tar.gz`, `.zip` and `.deb` (`python tools/build_installer.py --selftest` checks this). Before each release, the release workflow scans the SBOM for known vulnerabilities (`tools/check_vulnerabilities.py`). A known vulnerability, or a scan that cannot run, stops the release.
+![The Workbench with the example signal_pair.yml open: the toolbar, the Harness, Wires and Preview tabs, two connectors with a twisted pair and the Inspector at the right](docs/images/workbench.png)
 
 ## Install
 
-To install from the source, you need one of these computers:
+| System | Get | Install |
+|---|---|---|
+| Ubuntu 24.04 or later | The `.deb` from the [releases page](https://github.com/0h3xn4/wireviz_harness-design-studio/releases) | `sudo apt install ./harness-design-studio_<version>_amd64.deb` |
+| Ubuntu 24.04 or later, no administrator rights | The `.tar.gz` from the [releases page](https://github.com/0h3xn4/wireviz_harness-design-studio/releases) | Unpack it, then type `./install.sh` |
+| Windows 10 or 11 | The setup program from the [releases page](https://github.com/0h3xn4/wireviz_harness-design-studio/releases) | Double-click `harness-design-studio-<version>-windows-x86_64-setup.exe` |
+| Windows 10 or 11, no installation | The `.zip` from the [releases page](https://github.com/0h3xn4/wireviz_harness-design-studio/releases) | Unpack it, then start `harness-design-studio-gui.exe` |
+| From source, Python 3.10 or later | A clone of this repository, and Graphviz (`dot`) | `pip install ".[gui]"` |
+
+The packages hold Python, Qt and Graphviz. They need nothing else on the computer and no
+internet. The Python wheel and the source need Python 3.10 or later and Graphviz.
+
+- **Check the files** with `sha256sum -c SHA256SUMS`. The release bundle
+  (`harness-design-studio-<version>-release-bundle.tar`) holds the documents as PDF, the SBOMs
+  and the software configuration file `harness-design-studio-<version>-configuration.json`: the
+  versions of each part, the commit and the SHA-256 of each release file.
+- **On Ubuntu,** the Workbench needs the OpenGL and X11 libraries of the computer (`libgl1`,
+  `libegl1`, `libxcb1`). Each Ubuntu desktop has them, and the `.deb` installs them. If one is
+  missing, the Workbench names it and the line to type, for example `sudo apt install libegl1`.
+  The command line works without them.
+- **An older package** (6.1.0 or before): if `dpkg -i` stopped with "dependency problems", type
+  `sudo apt --fix-broken install`, then install the new package.
+
+### Install from the source
+
+You need one of these computers:
 
 - Ubuntu 24.04 or later, 64-bit.
 - Windows 10 or 11, 64-bit.
@@ -68,63 +87,86 @@ harness-design-studio --version
 
 Without `[gui]`, you get the command line only.
 
-## Start
+## Your first harness
 
-Start the Workbench with one of these commands:
+1. Start the Workbench: `harness-design-studio-gui` (or `harness-design-studio gui`; the short
+   names are `hds-gui` and `hds`). It opens with an empty harness.
+2. Click **Add connector** (`Ctrl+K`). Add `J1` and `J2`, each with the pins `1-3`.
+3. Click **Wire** (`W`). Click pin 1 of `J1`, then pin 1 of `J2`.
+4. Select **File > Save as…** and save `demo.yml`. The extra data goes to `demo.meta.yaml`.
+5. Click **Check** (`Ctrl+R`). The check window shows the findings and the rules that are *not checked*.
+
+The same on the command line, with the example config folder of
+[`examples/hds/`](examples/hds):
 
 ```
-harness-design-studio-gui
-harness-design-studio gui
+harness-design-studio render demo.yml                           # diagram (SVG, PNG), HTML page and BOM
+harness-design-studio drc demo.yml --config config              # check the design rules
+harness-design-studio export demo.yml -o out --config config    # all outputs in one go
 ```
 
-The Workbench always starts with an empty harness. To open a file, give its name: `harness-design-studio gui bench.yml`.
+The next steps (signals, waivers, the config folder and the export) are in
+[Getting started](docs/GETTING_STARTED.md).
 
-Command line examples:
+## What you can do
 
-```
-harness-design-studio render bench.yml                            # diagram (SVG, PNG), HTML page and BOM from WireViz
-harness-design-studio drc bench.yml --config config               # check the design rules
-harness-design-studio plan bench.yml                              # write the harness plan bench.ods
-harness-design-studio export bench.yml -o out --config config     # all outputs in one go
-harness-design-studio config config --apply-profile ecss-q-st-30-11c  # opt-in ECSS profile, to review
-harness-design-studio wires bench.yml --export wires.csv          # the wire list as CSV
-harness-design-studio diff --rev HEAD bench.yml                   # what changed since the last commit
-harness-design-studio library save bench.yml J1 --dir library    # keep a connector in a library
-```
+| Area | What | How-to |
+|---|---|---|
+| Workbench | Draw connectors, splices and wires; edit the values in the Inspector; undo and redo | [Getting started](docs/GETTING_STARTED.md#part-a-the-workbench) |
+| Wire list | Paste or import a wire list; export it as CSV | [`wires`](docs/CLI.md#harness-design-studio-wires) |
+| Diagram and BOM | SVG, PNG, HTML page and BOM, made by WireViz | [`render`](docs/CLI.md#harness-design-studio-render) |
+| Design rules | Rules of ECSS-Q-ST-30-11C, ECSS-E-ST-20-07C and ESCC 3901; waivers with a reason | [ECSS rules](docs/ECSS_RULES.md) |
+| Harness plan | An `.ods` file: open items, production, cut list, BOM, pinout, labels, test, review | [`plan`](docs/CLI.md#harness-design-studio-plan) |
+| Export | All outputs in one go, with a provenance file that shows if they are current | [`export`](docs/CLI.md#harness-design-studio-export) |
+| Extra data | Currents, levels, roles, shield ends, twisted groups and waivers in the sidecar | [The sidecar file](docs/META_FORMAT.md#the-sidecar-file) |
+| Team values | Derating, EMC, segregation, parts and plan settings in a config folder | [The config folder](docs/META_FORMAT.md#the-config-folder) |
+| Settings | Set one config key from the command line or the Config window; JSON Schemas for the editor | [`config`](docs/CLI.md#harness-design-studio-config), [`schema`](docs/CLI.md#harness-design-studio-schema) |
+| Parts | Import a parts list (CSV, TSV, JSON or XLSX) into `parts.json`, with its source | [`import-parts`](docs/CLI.md#harness-design-studio-import-parts) |
+| Connector library | Keep connectors with their pin data in a folder; add them to a harness | [`library`](docs/CLI.md#harness-design-studio-library) |
+| Changes | Compare two harnesses, or a harness with a Git revision | [`diff`](docs/CLI.md#harness-design-studio-diff) |
+| Examples | Four example harnesses with a shared config folder | [Examples](docs/EXAMPLES.md) |
+| Offline | Nothing goes over a network; an audit checks each release | [Security](.github/SECURITY.md#what-hds-does-about-security) |
 
-## Where the extra data goes
+## Where to go next
 
-WireViz does not hold all the data of a flight harness. Harness Design Studio keeps the extra data in two optional places. It never writes custom keys into the `.yml` file.
-
-| File | What it holds |
-| --- | --- |
-| `<harness>.meta.yaml` (next to `<harness>.yml`) | Data per connector, pin and wire: mating device, ICD, current, level, direction, role, part IDs, shield ends, twisted groups. Also the waivers (each with a written reason) and the layout of the Workbench. |
-| `config/` folder | Team values that the rules need: `derating.json`, `emc.json`, `segregation.json`, `parts.json`, `plan.json`. A file with `"placeholder": true` is not reviewed yet, and the rules do not use it. |
-
-## Documents
-
-| You want to | Read |
-| --- | --- |
-| Make your first harness | [Getting started](docs/GETTING_STARTED.md) |
+| To | Read |
+|---|---|
+| Learn the app | [Getting started](docs/GETTING_STARTED.md) |
 | Use the command line | [Command line reference](docs/CLI.md) |
 | Write a sidecar or a config file | [Sidecar and config format](docs/META_FORMAT.md) |
 | Know what each rule checks | [ECSS rules](docs/ECSS_RULES.md) |
-| Find all documents | [Documentation index](docs/INDEX.md) |
-| Know how Harness Design Studio relates to WireViz | [WireViz in this repository](docs/WIREVIZ_IN_THIS_REPOSITORY.md) |
+| See all documents | [Documentation index](docs/INDEX.md) |
 | See what changed | [Changelog](CHANGELOG.md) |
-| Work on the code | [Contributing](CONTRIBUTING.md) |
+| Contribute | [Contributing](CONTRIBUTING.md) |
 
-The older standalone program (HDS 5.3) is no longer on this branch. Its code and history are on the branch `archive/standalone-hds-5.3`.
+## What this fork adds
 
-## Legal notes
+| Path | What it is |
+|---|---|
+| [`src/hds/`](src/hds) | The app: the command line, the Workbench, the rules, the harness plan |
+| [`tests/`](tests) | The tests of the app, and the check that WireViz is not changed |
+| [`tools/`](tools), [`packaging/`](packaging) | The package build, the release checks, the PDF documents, the offline audit |
+| [`examples/hds/`](examples/hds) | The example harnesses, with their sidecars and config folder |
+| `docs/` (the files in [the index](docs/INDEX.md#harness-design-studio)) | The documents of the app |
+| [`.github/`](.github) | CI, release and check workflows |
 
+Everything else is upstream WireViz. [`src/wireviz/`](src/wireviz) is not changed:
+`tests/test_wireviz_core.py` holds the hash of each upstream file. How the app uses WireViz is in
+[WireViz in this repository](docs/WIREVIZ_IN_THIS_REPOSITORY.md).
+
+## Status and licence
+
+- **Version.** The [latest release](https://github.com/0h3xn4/wireviz_harness-design-studio/releases/latest) and the [changelog](CHANGELOG.md).
+- **Platforms.** Ubuntu 24.04 or later and Windows 10 or 11, 64-bit. CI runs the tests on both, and the release workflow builds, installs and checks each package. macOS is not supported.
+- **Builds.** The packages are built from pinned versions (`packaging/constraints.txt`). Two builds of the same commit give the same `.tar.gz`, `.zip` and `.deb`. Before each release, the release workflow scans the SBOM for known vulnerabilities; a known vulnerability, or a scan that cannot run, stops the release.
 - **Licence.** This repository is licensed under the GNU General Public Licence, version 3 only (GPL-3.0-only). The full text is in [`LICENSE`](LICENSE).
+- **WireViz.** Harness Design Studio uses WireViz (GPL-3.0) as its engine and does not change it. This project is not affiliated with the WireViz project.
 - **No warranty.** The software is provided as is, without warranty of any kind. See sections 15 and 16 of the GPL-3.0. Check all results before you use them.
 - **Intended use.** Harness Design Studio supports harness design work. It makes no claim of compliance with a standard. Qualified engineers must check each design under their own processes.
 - **Status.** This is a free, non-commercial project. There is no support, no service level and no promise of updates.
 - **How it was made.** An AI coding assistant generated most of the Harness Design Studio code, tests and documents. The owner of the repository set the requirements and reviewed the work.
-- **WireViz.** Harness Design Studio uses WireViz (GPL-3.0) as its engine and does not change it. This project is not affiliated with the WireViz project.
 - **Privacy.** Harness Design Studio works offline. It collects no personal data and sends nothing over a network.
+- **The older program.** The standalone program HDS 5.3 is no longer on this branch. Its code and history are on the branch `archive/standalone-hds-5.3`. Its requirements on the new tool are in [Requirements of 5.3.0](docs/REQUIREMENTS_5.3.md).
 
 ---
 
