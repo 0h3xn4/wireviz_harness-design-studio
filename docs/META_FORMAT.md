@@ -74,12 +74,15 @@ The file has these top keys:
 | `icd_version` | text | any | The version of the ICD. |
 | `icd_link` | text | any | A link to the ICD, as text. Harness Design Studio does not open it. |
 | `depth_mm` | number | any number | The depth of the connector, in millimetres. |
-| `length_to` | text | `rear`, `face` | The point of the connector that the wire length is measured to. |
+| `length_to` | text | `rear`, `face` | The point of the connector that the wire length is measured to. With `face` and no `depth_mm`, the rule `depth-missing` gives a warning. |
 | `part_id` | text | any | The part ID of the connector in `config/parts.json`. |
 | `max_mating_cycles` | whole number | 0 or more | The rated number of mating cycles. |
 | `manufacturer` | text | any | The manufacturer of the connector. |
 | `label` | text | any | The label printed on the connector. The sheet *Labels* of the harness plan shows it. See [plan.json](#planjson) for the other label format. |
 | `rows` | text | the text form below | The rows of pins on the face of the connector. See [Pin rows](#pin-rows). |
+| `checked_by` | text | any | The person who checked the connector against its ICD. See [The check of a connector](#the-check-of-a-connector). |
+| `checked_on` | text | a day, `2026-12-31` | The day of the check. |
+| `checked_sha256` | text | 64 hexadecimal characters, in quotes | The hash of what the person checked. |
 
 #### Pin rows
 
@@ -109,6 +112,35 @@ Harness Design Studio never guesses the rows. Without `rows`:
 
 When you rename a pin in the Workbench, the pin keeps its place in `rows`.
 
+#### The check of a connector
+
+A person who checks a connector against its interface control document (ICD) records the check in the sidecar: `checked_by`, `checked_on` and `checked_sha256`, next to `icd_doc` and `icd_version`. No tool writes these three fields. Only a person types them, in the sidecar or in the Workbench inspector.
+
+The hash `checked_sha256` covers the interface of the connector as an ICD states it:
+
+- From the `.yml`: the `type`, the `subtype`, and each pin with its pin label, in order.
+- From the sidecar: the record of each pin of the connector (`pins.<connector ID>.<pin>`), and the connector fields `icd_doc`, `icd_version`, `part_id`, `mates_device`, `mates_connector` and `rows`.
+
+The hash does not cover the name of the connector, its wires, its place on the canvas, the build data (`depth_mm`, `length_to`, `manufacturer`, `max_mating_cycles`, `icd_link`) or the check record itself. The hash is the SHA-256 of these values as compact JSON with sorted keys.
+
+To print the hash of a connector now, type:
+
+```
+harness-design-studio drc harness.yml --connector-hash J1
+```
+
+The command prints the line to copy into the sidecar, for example `connectors.J1.checked_sha256: 3f9c...`. When a person changes what the hash covers, the rule `connector-check-stale` gives a warning: the check is stale. The record stays as it is. Check the connector again and record the new hash, the day and your name. The rule also gives a warning for a record that is not complete. Example (EXAMPLE data):
+
+```yaml
+connectors:
+  J1:
+    icd_doc: ICD-EXAMPLE-001
+    icd_version: "2"
+    checked_by: EXAMPLE
+    checked_on: 2026-12-01
+    checked_sha256: "3f9c000000000000000000000000000000000000000000000000000000000000"
+```
+
 ### pins
 
 `pins.<connector ID>.<pin>` holds these fields:
@@ -134,11 +166,12 @@ When you rename a pin in the Workbench, the pin keeps its place in `rows`.
 | `strip_b_mm` | number | any number | The strip length at end B (the `to` end), in millimetres. The sheets *Production* and *Cut list* of the harness plan show it. |
 | `shield_end_a` | text | any, for example `backshell_360`, `pigtail`, `floating` | How the shield ends at end A. |
 | `shield_end_b` | text | any, for example `backshell_360`, `pigtail`, `floating` | How the shield ends at end B. |
-| `shield_pin_a` | text | any | The pin that the shield goes to at end A. |
-| `shield_pin_b` | text | any | The pin that the shield goes to at end B. |
+| `shield_pin_a` | text | any | The pin that the shield goes to at end A. The rules check that the connector at end A has the pin and that no wire ends on it. A `pigtail` end without a pin gives a warning. |
+| `shield_pin_b` | text | any | The pin that the shield goes to at end B (checked as for end A). |
 | `twisted_group` | text | any | A name. Wires with the same name are twisted together. |
 | `label` | text | any | The label printed on the wire. The sheet *Labels* of the harness plan shows it at each end. |
 | `note` | text | any | A note. |
+| `emc_class` | text | a name, not empty, no spaces at the ends | The EMC class of the wire, for example `EXAMPLE-A`. The project names the classes. The rule `emc-mixed` compares the classes of the wires with `conflicting_class_pairs` in `config/emc.json`. When a wire has a class, the wire list has the column `EMC class` and the sheet *Production* of the plan has the last column *EMC class*. When no wire has a class, these columns are not there. |
 
 ### waivers
 
@@ -147,7 +180,7 @@ When you rename a pin in the Workbench, the pin keeps its place in `rows`.
 | Field | Type | Allowed values | Meaning |
 | --- | --- | --- | --- |
 | `rule_id` | text | a rule ID, see [ECSS rules](ECSS_RULES.md) | The rule of the finding. |
-| `target` | text | the target of a finding | What the finding is about: a wire `W1:1`, a pin `J1:3`, a pair `C1:1+C1:2`, a connector `J1`, a cable `C1` or a part ID. Copy it from the rule report. |
+| `target` | text | the target of a finding | What the finding is about: a wire `W1:1`, a pin `J1:3`, a pair `C1:1+C1:2`, a connector `J1`, two mated connectors `J1+P1`, a cable `C1`, a shield end `C1:s/a`, two roles or classes `power+signal`, or a part ID. Copy it from the rule report. |
 | `reason` | text | not empty | Why the finding is acceptable. A waiver without a reason is an error. |
 
 A waiver accepts a **warning** only. A waiver on an error has no effect: the error stays open, and the report lists the waiver under *Waivers without effect*. A waiver that matches no finding is also listed there.
@@ -234,6 +267,7 @@ Harness Design Studio writes the files with `placeholder` first, then the keys s
 | `bundle_derating` | number | above 0, at most 1 | `current-over-wire`, when `bundle_factor_by_count` is not usable |
 | `ampacity_a_by_awg` | mapping: AWG to amperes | AWG 0 to 40 (whole numbers); amperes above 0 | `current-over-wire`, `bundle-current` (wires with an AWG gauge) |
 | `ampacity_a_by_mm2` | mapping: cross-section in mm² to amperes | cross-section above 0; amperes above 0 | `current-over-wire`, `bundle-current` (wires with a mm² gauge) |
+| `max_voltage_drop_v` | number | above 0 | `voltage-drop`. The largest drop over one wire, in volts. No profile writes it: the project sets it. |
 | `rf_power_factor` | number | above 0, at most 1 | No rule uses it now. The profile writes it. |
 | `partial_load_factor` | mapping | as the profile writes it | No rule uses it now. The profile writes it. |
 
@@ -246,6 +280,7 @@ Harness Design Studio writes the files with `placeholder` first, then the keys s
 | `shield_end_b` | text | a shield end, for example `backshell_360`, `pigtail`, `floating` | `shield-wrong-end` |
 | `shielded_signals` | list of text | signal names, not empty | `signal-unshielded` |
 | `same_class_one_bundle` | `true` or `false` | `true`, `false` | No rule uses it now. |
+| `conflicting_class_pairs` | list of pairs of text | two different EMC classes in each pair, for example `[["EXAMPLE-A", "EXAMPLE-B"]]` | `emc-mixed`. The classes are compared without case. No profile writes it: the project sets it. |
 
 ### segregation.json
 
@@ -271,7 +306,7 @@ Harness Design Studio writes the files with `placeholder` first, then the keys s
 | `link` | text | A link to the data sheet. The sheet *Review* of the harness plan lists it as a source. |
 | `crimp_tool` | text | The crimp tool of a contact part. It is not empty. The sheet *Pinout* of the harness plan shows it for the contact part of each pin. |
 | `unverified` | `true` or `false` | `true` marks example data that nobody has verified. `part-unapproved` reports such a part. |
-| `ratings` | mapping of name to number | The ratings of the part: `contact_current_a`, `rated_voltage_v`, `dielectric_withstand_v`, `max_temp_c`, `mating_cycles`, `shield_insulated` (1 for yes, 0 for no), `conductive_finish` (1 for yes, 0 for no). |
+| `ratings` | mapping of name to number | The ratings of the part: `contact_current_a`, `rated_voltage_v`, `dielectric_withstand_v`, `max_temp_c`, `mating_cycles`, `shield_insulated` (1 for yes, 0 for no), `conductive_finish` (1 for yes, 0 for no), `resistance_ohm_per_km` (the resistance of a wire conductor in ohms per kilometre, for `voltage-drop`). |
 
 The keys are free, except `crimp_tool`: a `crimp_tool` that is not a text, or that is empty, is an error with the part ID, for example `parts.json: parts.C-EX-01.crimp_tool: give a text that is not empty.` The harness plan reads `parts.json` only when a person has reviewed it (`"placeholder": false`).
 

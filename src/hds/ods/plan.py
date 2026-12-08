@@ -14,9 +14,11 @@ every page:
   (open errors, open warnings, waived warnings, waivers without effect, not checked).
 - *Production*: one block per connector (natural ID order, the splices last) with a heading row,
   then one row per wire end at each pin, so both ends of every wire are listed: where it goes, its
-  part, colour, gauge, length (as WireViz holds it) and where the length is measured to at each
-  end (`ConnectorMeta.length_to`), the label, the shield end at each end, the strip length at
-  this end (`WireMeta.strip_a_mm` / `strip_b_mm`) and an empty column *Done* to tick by hand. A
+  part, colour, gauge, length (as WireViz holds it) and where the length is measured to at each end
+  (`ConnectorMeta.length_to`), the label, the shield end at each end, the strip length at this end
+  (`WireMeta.strip_a_mm` / `strip_b_mm`) and an empty column *Done* to tick by hand. When a wire of
+  the harness has an EMC class (sidecar `emc_class`), the last column *EMC class* (after *Done*)
+  gives the class of each wire row (`to fill in` for a wire without one); else it is not there. A
   run of pins with no wire and no signal is one row "3 to 9 (spare)"; a pin with a signal and no
   wire is "(no wire)". A page starts before a block that does not fit on what is left of a page.
 - *Cut list*: one row per wire: cable, colour, gauge, length, the point each end is measured to,
@@ -133,6 +135,7 @@ CUT_HEAD = (
 )  # fmt: skip
 CUT_WIDTHS = (16, 14, 14, 16, 18, 10, 20, 20, 16, 16, 22, 22, 24)
 CUT_SEARCH = (1, 10, 11, 12)  # Cable, From (A), To (B), Label (A holds the word Search:)
+EMC_CLASS, EMC_CLASS_WIDTH = "EMC class", 18  # the last Production column, only when used
 PINOUT_HEAD = (
     "Pin", "Signal", "Direction", "Level", "Current [A]", "Role", "Termination", "Contact part",
     "Crimp tool", "Function", "Wires",
@@ -482,7 +485,10 @@ def _wire_row(
         _shield_end(view, w, "b" if end == "a" else "a"),
         _or_fill(strip),
     )
-    return (*_cells(values), Cell("", CELL))  # Done: an empty box to tick by hand
+    cells = (*_cells(values), Cell("", CELL))  # Done: an empty box to tick by hand
+    if has_emc_class(view):
+        cells += _cells((_or_fill(w.meta.emc_class),))
+    return cells
 
 
 def _plain_row(pin: str, signal: str, what: str) -> tuple[Cell, ...]:
@@ -611,6 +617,10 @@ def bom_extra(view: HarnessView, head: Sequence[str]) -> Body:
 
 
 # ---- Pinout, Labels, Test -----------------------------------------------------------------------
+def has_emc_class(view: HarnessView) -> bool:
+    """True when a wire has an EMC class in the sidecar: the Production sheet then has the
+    column EMC class."""
+    return any(w.meta.emc_class for w in view.wires())
 
 
 def has_rows(view: HarnessView) -> bool:
@@ -796,11 +806,14 @@ def plan_workbook(view: HarnessView) -> Workbook:
     pin_row = (PIN_ROW,) if has_rows(view) else ()
     pin_row_width = (PIN_ROW_WIDTH,) if pin_row else ()
     pinout_head = (*PINOUT_HEAD, *pin_row)
+    emc = (EMC_CLASS,) if has_emc_class(view) else ()
+    emc_width = (EMC_CLASS_WIDTH,) if emc else ()
+    production_head = (*PRODUCTION_HEAD, *emc)
     middle = (
         (_sheet(
-            view, PRODUCTION, PRODUCTION_HEAD, PRODUCTION_WIDTHS, PRODUCTION_SEARCH,
-            production_body(view), LENGTH_NOTE, breaks=True,
-        ), PRODUCTION_HEAD),
+            view, PRODUCTION, production_head, (*PRODUCTION_WIDTHS, *emc_width),
+            PRODUCTION_SEARCH, production_body(view), LENGTH_NOTE, breaks=True,
+        ), production_head),
         (_sheet(
             view, CUT_LIST, CUT_HEAD, CUT_WIDTHS, CUT_SEARCH, cut_list_body(view), LENGTH_NOTE,
         ), CUT_HEAD),

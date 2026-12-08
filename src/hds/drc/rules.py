@@ -1,8 +1,8 @@
 # SPDX-FileCopyrightText: 2026 0h3xn4
 # SPDX-License-Identifier: GPL-3.0-only
-"""The rules of the archive's `drc/rules.py` that serve a requirement of ECSS-Q-ST-30-11C,
-ECSS-E-ST-20-07C or ESCC 3901: mating halves, look-alike connectors, approved parts, contact and
-wire current, shield grounding, category and EMC class separation. Rule IDs are the archive's.
+"""The rules of the archive's `drc/rules.py`: several wires on one pin, mating halves, look-alike
+connectors, approved parts, contact and wire current, shield grounding, category and EMC class
+separation. Rule IDs are the archive's.
 
 How the archive's data maps onto a WireViz harness:
   device connector / cable connector   a connector of the harness and its sidecar record
@@ -21,9 +21,31 @@ from collections import defaultdict
 from hds.adapter import WireView
 
 from .context import ESCC, Ctx, E, Out, Q, Rule, and_list, exceeds, gauge_table, number, pin_ref
+from .numbers import exact, text, to_metres
 from .report import natural_key
 
 # ---- connectors ---------------------------------------------------------------------------------
+
+
+def _pin_shared(ctx: Ctx, out: Out) -> None:
+    """Pins on which more than one wire end lands (the shield too). A splice joins wires by design
+    and is left out."""
+    on: dict[tuple[str, str], list[str]] = defaultdict(list)
+    for w in ctx.wires:
+        for cid, pid in ((w.from_connector, w.from_pin), (w.to_connector, w.to_pin)):
+            c = ctx.connectors.get(cid or "")
+            if c is not None and pid is not None and not c.is_splice:
+                on[(c.id, pid)].append(w.id)
+    for (cid, pid), ids in sorted(
+        on.items(), key=lambda kv: (natural_key(kv[0][0]), natural_key(kv[0][1]))
+    ):
+        if len(ids) < 2:
+            continue
+        names = [f"{i} (both ends)" if ids.count(i) > 1 else i for i in dict.fromkeys(ids)]
+        out.hit(
+            pin_ref(cid, pid),
+            f"{len(ids)} wire ends land on pin {pid} of {cid}: {and_list(names)}",
+        )
 
 
 def _mate_mismatch(ctx: Ctx, out: Out) -> None:
@@ -170,6 +192,94 @@ def _current_over_contact(ctx: Ctx, out: Out) -> None:
             f"Contact current was not checked for {and_list(unrated)}: no contact or connector "
             f"part with the rating {key} in config/parts.json"
         )
+
+
+def _current_unbalanced(ctx: Ctx, out: Out) -> None:
+    """The currents at the ends of a net (pins, splices left out) add up when the largest is the
+    sum of the others, exactly (`numbers.exact`). A net in which an end states no current is not
+    worked out; a current is never guessed."""
+    if not any(c.pin(p).current_a is not None for c in ctx.connectors.values() for p in c.pins):
+        out.skip("No pin states a current (sidecar pins.<connector>.<pin>.current_a)")
+        return
+    unknown: list[str] = []
+    for net in ctx.nets():
+        if net.loose or len(net.ends) < 2:
+            continue
+        found = [ctx.pin(e).current_a for e in net.ends]
+        if any(i is None for i in found):
+            unknown.append(net.wires[0])
+            continue
+        amps = [abs(exact(i)) for i in found if i is not None]
+        top = max(amps)
+        if top == sum(amps) - top:
+            continue
+        ends = and_list([f"{pin_ref(*e)} {text(a)} A" for e, a in zip(net.ends, amps, strict=True)])
+        out.hit(
+            net.wires[0],
+            f"The currents at the ends of {_net_text(net.wires)} do not add up ({ends}): one end "
+            "must carry the sum of the others",
+        )
+    if unknown:
+        out.skip(
+            f"The current balance was not worked out for {len(unknown)} net(s) (first: wire "
+            f"{unknown[0]}): a pin at an end states no current"
+        )
+
+
+def _net_text(wires: tuple[str, ...]) -> str:
+    ids = sorted(wires, key=natural_key)
+    return f"wire {ids[0]}" if len(ids) == 1 else f"the net of the wires {and_list(ids)}"
+
+
+RESISTANCE_KEY = "resistance_ohm_per_km"
+
+
+def _voltage_drop(ctx: Ctx, out: Out) -> None:
+    """The drop over each wire: its current (the largest at its ends) x the resistance of its
+    wire part (parts.json `resistance_ohm_per_km`) x its length (WireViz), worked out exactly and
+    judged against `derating.json` `max_voltage_drop_v`. A missing value is never replaced."""
+    loaded = [(w, i) for w in ctx.conductors() if (i := ctx.wire_current(w)) is not None]
+    if not loaded:
+        out.skip("No pin at a wire end states a current, so no wire current is known")
+        return
+    limit = ctx.need(out, "derating", "max_voltage_drop_v")
+    parts = ctx.parts(out)
+    if limit is None or parts is None:
+        return
+    most = exact(limit)
+    no_part: list[str] = []
+    no_length: list[str] = []
+    for w, current in loaded:
+        ohm = Ctx.rating(parts, w.meta.part_id, RESISTANCE_KEY)
+        metres = to_metres(w.length, w.length_unit) if w.length > 0 else None
+        if ohm is None or ohm <= 0:
+            no_part.append(w.id)
+            continue
+        if metres is None:
+            no_length.append(w.id)
+            continue
+        drop = exact(current) * exact(ohm) * metres / 1000
+        if drop > most:
+            out.hit(
+                w.id,
+                f"Wire {w.id} drops {text(drop)} V ({text(exact(current))} A x "
+                f"{text(exact(ohm))} ohm/km of {w.meta.part_id} x {text(metres)} m), more than "
+                f"the {text(most)} V limit",
+            )
+    if no_part:
+        out.skip(
+            f"Voltage drop was not checked for {and_list(no_part)}: no wire part with a "
+            f"resistance above 0 (sidecar part_id, parts.json rating {RESISTANCE_KEY})"
+        )
+    if no_length:
+        out.skip(
+            f"Voltage drop was not checked for {and_list(no_length)}: the cable gives no length "
+            "in m, cm, mm, km, in or ft"
+        )
+    out.skip(
+        "Each wire is judged alone: the drop over the wire that carries the current back is not "
+        "added, because the harness does not say which wires make one circuit"
+    )
 
 
 def gauge_limit_table(ctx: Ctx, unit: str | None) -> tuple[str, dict[float, float] | None]:
@@ -321,27 +431,87 @@ def _category_mixed(ctx: Ctx, out: Out) -> None:
 
 
 def _emc_mixed(ctx: Ctx, out: Out) -> None:
-    out.skip(
-        "EMC classes were not checked: a WireViz harness and its sidecar record no EMC class "
-        "per wire or signal"
-    )
+    """The EMC classes of the wires (sidecar `emc_class`) against the pairs that the project
+    keeps apart (`config/emc.json` `conflicting_class_pairs`). Opt-in: without classes the rule
+    is not checked."""
+    found: dict[str, list[str]] = defaultdict(list)
+    names: dict[str, str] = {}
+    without: list[str] = []
+    for w in ctx.conductors():
+        cls = w.meta.emc_class
+        if cls:
+            key = cls.strip().casefold()
+            found[key].append(w.id)
+            names.setdefault(key, cls)
+        else:
+            without.append(w.id)
+    if not found:
+        out.skip("No wire has an EMC class (sidecar wires.<cable>.<wire>.emc_class)")
+        return
+    pairs = ctx.need(out, "emc", "conflicting_class_pairs")
+    if pairs is None:
+        return
+    for a, b in pairs:
+        x, y = a.strip().casefold(), b.strip().casefold()
+        if x in found and y in found:
+            out.hit(
+                f"{a}+{b}",
+                f"The harness mixes the EMC classes {names[x]} ({and_list(found[x][:3])}) and "
+                f"{names[y]} ({and_list(found[y][:3])}), which the project keeps apart",
+            )
+    if without:
+        out.skip(
+            f"{len(without)} wire(s) have no EMC class (first: {without[0]}); only the wires with "
+            "a class were compared"
+        )
 
 
 RULES: tuple[Rule, ...] = (
+    Rule("pin-shared", "warning", "Several wires on one pin", (),
+         "Two wires in one contact need a contact that holds both, and a fault on that pin is "
+         "harder to find.",
+         "Move one wire to a spare pin, or join the wires in a splice; waive the warning with a "
+         "reason if the design needs it.", _pin_shared,
+         basis="One wire in each contact is good practice for crimp and solder contacts; the "
+         "design assessment has no requirement for it."),
     Rule("mate-mismatch", "error", "Mating halves", (Q + "0140054",),
-         "Connectors that do not fit, or fit only by force, damage hardware.", _mate_mismatch),
+         "Connectors that do not fit, or fit only by force, damage hardware.",
+         "Choose the mating part: the opposite gender (WireViz subtype), the same pin count and "
+         "the part that parts.json gives as mates_with.", _mate_mismatch),
     Rule("current-over-contact", "error", "Contact current", (Q + "0140050",),
-         "An overloaded contact overheats.", _current_over_contact),
+         "An overloaded contact overheats.",
+         "Use a contact with a higher current rating, or split the load over more pins.",
+         _current_over_contact),
     Rule("current-over-wire", "error", "Wire current", (Q + "0140217",),
-         "An overloaded wire overheats.", _current_over_wire),
+         "An overloaded wire overheats.", "Choose a larger gauge, or lower the current.",
+         _current_over_wire),
+    Rule("voltage-drop", "error", "Voltage drop", (),
+         "Too much drop over a wire leaves the load with too low a voltage.",
+         "Choose a larger gauge or a wire part with a lower resistance, or make the wire shorter.",
+         _voltage_drop,
+         basis="The project sets the limit (derating.json max_voltage_drop_v); the design "
+         "assessment has no requirement for it."),
+    Rule("current-unbalanced", "warning", "Net current balance", (),
+         "Pin currents that do not add up in a net mean that a current in the data is wrong, and "
+         "the wire currents taken from it are wrong too.",
+         "Correct current_a of the pins of the net in the sidecar, so that one end carries the "
+         "sum of the others.", _current_unbalanced,
+         basis="It checks that the pin currents that the current rules read are consistent; the "
+         "design assessment has no requirement for it."),
     Rule("shield-wrong-end", "warning", "Shield grounding", (E + "0080041", E + "0080042"),
-         "The grounding concept decides which end of a shield is grounded.", _shield_wrong_end),
+         "The grounding concept decides which end of a shield is grounded.",
+         "Terminate the shield as the grounding concept (emc.json) says, and set shield_end_a "
+         "and shield_end_b of the cable in the sidecar to match.", _shield_wrong_end),
     Rule("category-mixed", "warning", "Category separation", (E + "0080034",),
-         "Noisy and sensitive interfaces in one bundle couple into each other.", _category_mixed),
+         "Noisy and sensitive interfaces in one bundle couple into each other.",
+         "Put the pins of the two roles into separate harnesses.", _category_mixed),
     Rule("emc-mixed", "warning", "EMC classes", (E + "0080034",),
-         "EMC classes that must stay apart couple when bundled.", _emc_mixed),
+         "EMC classes that must stay apart couple when bundled.",
+         "Put the wires of the two EMC classes into separate harnesses.", _emc_mixed),
     Rule("connector-lookalike", "warning", "Look-alike connectors", (Q + "0140054",),
-         "Identical connectors on one unit can be swapped by mistake.", _lookalike),
+         "Identical connectors on one unit can be swapped by mistake.",
+         "Use a different keying, insert or part on one of the connectors.", _lookalike),
     Rule("part-unapproved", "warning", "Approved parts", (ESCC,),
-         "Only approved parts may be built into flight hardware.", _unapproved_parts),
+         "Only approved parts may be built into flight hardware.",
+         "Approve the part in parts.json, or choose an approved part.", _unapproved_parts),
 )  # fmt: skip

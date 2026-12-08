@@ -5,7 +5,7 @@
     "errors": 0,
     "warnings": 0,
     "waived": 0,
-    "not_checked": 20
+    "not_checked": 24
   },
   "findings": [],
   "waived": [],
@@ -37,6 +37,16 @@
       "reason": "No pin at a wire end states a current, so no wire current is known"
     },
     {
+      "rule_id": "voltage-drop",
+      "requirement": "",
+      "reason": "No pin at a wire end states a current, so no wire current is known"
+    },
+    {
+      "rule_id": "current-unbalanced",
+      "requirement": "",
+      "reason": "No pin states a current (sidecar pins.<connector>.<pin>.current_a)"
+    },
+    {
       "rule_id": "category-mixed",
       "requirement": "ECSS-E-ST-20-07_0080034",
       "reason": "config/segregation.json does not exist"
@@ -44,7 +54,7 @@
     {
       "rule_id": "emc-mixed",
       "requirement": "ECSS-E-ST-20-07_0080034",
-      "reason": "EMC classes were not checked: a WireViz harness and its sidecar record no EMC class per wire or signal"
+      "reason": "No wire has an EMC class (sidecar wires.<cable>.<wire>.emc_class)"
     },
     {
       "rule_id": "connector-lookalike",
@@ -55,6 +65,16 @@
       "rule_id": "part-unapproved",
       "requirement": "ESCC3901-4.4",
       "reason": "No connector, contact or wire names a part (sidecar part_id, contact_part)"
+    },
+    {
+      "rule_id": "depth-missing",
+      "requirement": "",
+      "reason": "The sidecar does not say where the lengths at J1 and J2 are measured to (connectors.<connector>.length_to), so a missing depth was not looked for"
+    },
+    {
+      "rule_id": "connector-check-stale",
+      "requirement": "",
+      "reason": "No connector records a check against its ICD (sidecar checked_by, checked_on and checked_sha256)"
     },
     {
       "rule_id": "connector-voltage",
@@ -84,7 +104,7 @@
     {
       "rule_id": "emc-class-split",
       "requirement": "ECSS-E-ST-20-07_0080035",
-      "reason": "One bundle per EMC class was not checked: it compares all harnesses between two units, and hds checks one harness at a time with no EMC class per wire"
+      "reason": "One bundle per EMC class was not checked: it compares all harnesses between two units, and hds checks one harness at a time"
     },
     {
       "rule_id": "power-return-adjacent",
@@ -113,6 +133,11 @@
     }
   ],
   "rules": [
+    {
+      "rule_id": "pin-shared",
+      "requirement": "",
+      "status": "pass"
+    },
     {
       "rule_id": "mate-mismatch",
       "requirement": "ECSS-Q-ST-30-11_0140054",
@@ -149,8 +174,33 @@
       "status": "not_checked"
     },
     {
+      "rule_id": "voltage-drop",
+      "requirement": "",
+      "status": "not_checked"
+    },
+    {
+      "rule_id": "current-unbalanced",
+      "requirement": "",
+      "status": "not_checked"
+    },
+    {
       "rule_id": "shield-wrong-end",
       "requirement": "ECSS-E-ST-20-07_0080041, ECSS-E-ST-20-07_0080042",
+      "status": "pass"
+    },
+    {
+      "rule_id": "shield-place-not-stated",
+      "requirement": "",
+      "status": "pass"
+    },
+    {
+      "rule_id": "shield-pin-missing",
+      "requirement": "",
+      "status": "pass"
+    },
+    {
+      "rule_id": "shield-pin-wired",
+      "requirement": "",
       "status": "pass"
     },
     {
@@ -171,6 +221,16 @@
     {
       "rule_id": "part-unapproved",
       "requirement": "ESCC3901-4.4",
+      "status": "not_checked"
+    },
+    {
+      "rule_id": "depth-missing",
+      "requirement": "",
+      "status": "not_checked"
+    },
+    {
+      "rule_id": "connector-check-stale",
+      "requirement": "",
       "status": "not_checked"
     },
     {
@@ -229,7 +289,22 @@
       "status": "not_checked"
     },
     {
+      "rule_id": "link-unpaired",
+      "requirement": "",
+      "status": "pass"
+    },
+    {
       "rule_id": "link-direction",
+      "requirement": "",
+      "status": "pass"
+    },
+    {
+      "rule_id": "link-signal-mismatch",
+      "requirement": "",
+      "status": "pass"
+    },
+    {
+      "rule_id": "link-power-return",
       "requirement": "",
       "status": "pass"
     }

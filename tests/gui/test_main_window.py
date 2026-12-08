@@ -381,6 +381,7 @@ class _FakeDrc:
             target="W1:1",
             message="m",
             requirement="r",
+            fix="Move the wire to a pin that fits (EXAMPLE).",
         )
         self.error = SimpleNamespace(**{**vars(self.warning), "severity": "error"})
         self.error.rule_id = "pin-unknown"
@@ -437,6 +438,21 @@ def test_waive_a_warning_needs_a_reason(
     assert "1 waived" in dialog.summary.text()
     waived = dialog.tree.topLevelItem(1)
     assert waived.child(0).text(2) == "Reason: Accepted for a bench test (EXAMPLE)."
+
+
+def test_the_check_window_shows_how_to_fix_the_selected_finding(
+    window: MainWindow, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import hds.gui.dialogs as dialogs
+
+    monkeypatch.setattr(dialogs, "_drc", _FakeDrc)
+    _two_connectors(window.store)
+    dialog = window.show_check()
+    assert dialog.fix.text() == "Select a finding to see how to fix it."
+    _select_finding(dialog, "warning")
+    assert dialog.fix.text() == "How to fix: Move the wire to a pin that fits (EXAMPLE)."
+    item = dialog.tree.currentItem()
+    assert "How to fix: Move the wire" in item.toolTip(2)
 
 
 def test_check_dialog_without_drc(window: MainWindow, monkeypatch: pytest.MonkeyPatch) -> None:

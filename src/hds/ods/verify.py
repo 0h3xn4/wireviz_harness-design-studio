@@ -14,20 +14,21 @@ the bytes of the file and checks:
 2. the XML, parsed with `defusedxml` (a DOCTYPE or entity declaration is refused);
 3. `table:calculation-settings` with regular expressions and wildcards off;
 4. the sheets *Start here*, *Production*, *Cut list*, *BOM*, *Pinout*, *Labels*, *Test*, *Review*
-   and *Provenance* in that order, and every cell of each: the value, its kind (text or number)
-   and `to fill in` wherever the view holds no value; nothing more and nothing less. The length
-   note on *Production* and *Cut list*; the strip length at each wire end; the lines of the
-   contact parts and of the open ends under the WireViz BOM; the crimp tool of the contact part
-   of each pin (from a reviewed `config/parts.json`); the labels in the label format of
-   `config/plan.json` (the sidecar label, or HARNESS:DEVICE:DEVICE CONNECTOR), also in the heading
-   of a connector block. *Review* is worked out again from the rule report (`hds.drc.run_drc`),
-   the `to fill in` cells of the other sheets and the sources; *Start here* from the open ends,
-   the same cells and the counts of the rule report. When a connector has rows in the sidecar,
-   *Pinout* has the last column *Pin row*: the row of each pin on the face, empty for a pin in
-   no row. On *Provenance*, the versions of Harness Design Studio and WireViz, and the name and
-   SHA-256 of each input file, hashed here again from the files. Then, read from the sheets
-   themselves: each connector has its block, each pin its row, each wire a row at each connected
-   end on *Production*, one row on *Cut list* and *Test*, and a row at each end on *Labels*;
+   and *Provenance* in that order, and every cell of each: the value, its kind (text or number) and
+   `to fill in` wherever the view holds no value; nothing more and nothing less. The length note on
+   *Production* and *Cut list*; the strip length at each wire end; the lines of the contact parts
+   and of the open ends under the WireViz BOM; the crimp tool of the contact part of each pin (from
+   a reviewed `config/parts.json`); the labels in the label format of `config/plan.json` (the
+   sidecar label, or HARNESS:DEVICE:DEVICE CONNECTOR), also in the heading of a connector block.
+   *Review* is worked out again from the rule report (`hds.drc.run_drc`), the `to fill in` cells of
+   the other sheets and the sources; *Start here* from the open ends, the same cells and the counts
+   of the rule report. When a connector has rows in the sidecar, *Pinout* has the last column *Pin
+   row*: the row of each pin on the face, empty for a pin in no row. When a wire has an EMC class in
+   the sidecar, *Production* has the last column *EMC class* (after *Done*). On *Provenance*, the
+   versions of Harness Design Studio and WireViz, and the name and SHA-256 of each input file,
+   hashed here again from the files. Then, read from the sheets themselves: each connector has its
+   block, each pin its row, each wire a row at each connected end on *Production*, one row on *Cut
+   list* and *Test*, and a row at each end on *Labels*;
 5. the search boxes: on each searched column, every data cell carries the conditional format
    `AND(box<>"";ISNUMBER(SEARCH(box;cell)))` with its base cell;
 6. the print set-up of each sheet: A4 landscape, the fixed scale worked out here from the column
@@ -319,7 +320,13 @@ def _end_row(view: HarnessView, cid: str, pin: str, w: WireView, end: str) -> tu
         _shield(view, w, end),
         _shield(view, w, {"a": "b", "b": "a"}[end]),
         _given(strip),
+        *(("", _given(w.meta.emc_class)) if _emc(view) else ()),  # Done is empty, then the class
     )
+
+
+def _emc(view: HarnessView) -> bool:
+    """Whether a wire has an EMC class in the sidecar (then Production has the last column)."""
+    return any(w.meta.emc_class for w in view.wires())
 
 
 def _production(view: HarnessView) -> Rows:
@@ -639,7 +646,9 @@ def _expected(view: HarnessView) -> dict[str, _Want]:
     bom_head, bom_rows = _bom(view)
     pin_row = ("Pin row",) if _faced(view) else ()
     out = {
-        "Production": _Want(HEADS["Production"], _production(view), NOTE),
+        "Production": _Want(
+            HEADS["Production"] + (("EMC class",) if _emc(view) else ()), _production(view), NOTE
+        ),
         "Cut list": _Want(HEADS["Cut list"], _cut_list(view), NOTE),
         "BOM": _Want(bom_head, bom_rows),
         "Pinout": _Want(HEADS["Pinout"] + pin_row, _pinout(view)),
