@@ -136,11 +136,51 @@ def test_a_clean_script_passes(tmp_path: Path) -> None:
     assert rep["steps"][0]["status"] == "ok"
 
 
-def test_the_allow_list_holds_only_dot() -> None:
+def test_the_allow_list_holds_only_dot_and_the_windows_version_probe() -> None:
     oa = _tool("offline_audit")
     assert oa.load_allow() == ["dot"]
+    # platform._syscmd_ver of the standard library, in the three forms that it tries
+    assert oa.load_allow_commands() == [
+        'cmd /c "ver"',
+        'cmd /c "command /c ver"',
+        'cmd /c "cmd /c ver"',
+    ]
     data = json.loads((TOOLS / "offline_audit_allow.json").read_text(encoding="utf-8"))
     assert all(e["reason"] for e in data["allow"])
+
+
+_POPEN = (
+    "import sys\n"
+    "try:\n"
+    "    sys.audit('subprocess.Popen', r'C:\\Windows\\system32\\cmd.exe', {argv!r}, None, None)\n"
+    "except PermissionError:\n"
+    "    pass\n"
+)
+
+
+def test_the_windows_version_probe_is_allowed(tmp_path: Path) -> None:
+    """The command line that platform.uname() starts on Windows when its WMI query fails
+    (subprocess with shell=True: the executable is %COMSPEC%)."""
+    argv = 'C:\\Windows\\system32\\cmd.exe /c "ver"'
+    code, rep = _audit("--script", _script(tmp_path, "ver.py", _POPEN.format(argv=argv)))
+    assert code == 0, rep
+    assert [e["kind"] for e in rep["steps"][0]["events"]] == ["allowed"]
+
+
+def test_cmd_with_other_arguments_is_blocked(tmp_path: Path) -> None:
+    argv = 'C:\\Windows\\system32\\cmd.exe /c "curl example.invalid"'
+    code, rep = _audit("--script", _script(tmp_path, "cmd.py", _POPEN.format(argv=argv)))
+    assert code == 1
+    assert [e["kind"] for e in rep["steps"][0]["events"]] == ["program"]
+
+
+def test_an_allowed_command_needs_its_line(tmp_path: Path) -> None:
+    oa = _tool("offline_audit")
+    bad = tmp_path / "allow.json"
+    entry = {"kind": "command", "reason": "no line"}
+    bad.write_text(json.dumps({"allow": [entry]}), encoding="utf-8")
+    with pytest.raises(ValueError):
+        oa.load_allow_commands(bad)
 
 
 def test_an_allow_entry_without_a_reason_is_refused(tmp_path: Path) -> None:

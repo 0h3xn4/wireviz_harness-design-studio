@@ -52,3 +52,93 @@ distribution is `harness-design-studio`, the Python package stays `hds`. The rel
 - Tests: `pytest -n auto` (GUI tests use `QT_QPA_PLATFORM=offscreen`).
 - The archived standalone tool (HDS 5.3) is on branch `archive/standalone-hds-5.3`. Read files
   from it with `git show archive/standalone-hds-5.3:<path>`. Do not restore it.
+
+## Autonomous workflow
+
+Repository: `0h3xn4/wireviz_harness-design-studio`. Default branch: `master`.
+
+- Work until the task is complete. Do not stop to ask about routine work: commits, pulls,
+  rebases, pushes, PRs, CI fixes, merges, version bumps, tags and releases. Choose the most
+  reasonable option, record it in the PR description, and continue.
+- Git flow:
+  - Branch from an up-to-date `master` (`git fetch origin master`, then
+    `git switch -c <branch> origin/master`).
+  - Make small commits with conventional messages (`feat: ...`, `fix: ...`, `perf: ...`,
+    `docs: ...`, `chore: ...`, `test: ...`, `ci: ...`, `style: ...`; `!` or a
+    `BREAKING CHANGE:` footer for a breaking change). Sign each commit (`git commit -s`).
+  - Run `git pull --rebase origin master` and resolve conflicts yourself.
+  - Run the checks and fix failures:
+    - Install: `pip install -e ".[gui,dev]"` (Graphviz `dot` on the PATH).
+    - Lint and types: `ruff check src/hds tests tools packaging`,
+      `ruff format --check src/hds tests tools`, `mypy src/hds`, `mypy --platform win32 src/hds`.
+    - Tests: `QT_QPA_PLATFORM=offscreen pytest -n auto`.
+    - Build check: `python tools/build_installer.py --selftest`.
+  - Push with `git push -u origin <branch>`.
+- CI checks on a pull request: workflow `ci` (jobs `test (ubuntu-24.04)`, `test (windows-2022)`,
+  `test (windows-2025)`, `package (ubuntu-24.04)`, `package (windows-2022)`; the `package` jobs
+  take about 20 minutes) and workflow `offline-audit` (jobs `linux`, `windows`).
+- `gh pr` and `gh issue` do not work here: the GitHub proxy blocks GraphQL. Use the built-in
+  GitHub tools or REST through `gh api`. Write each call with the path first and the method
+  after it:
+  - Open a PR: `gh api repos/0h3xn4/wireviz_harness-design-studio/pulls -f title=... -f head=<branch> -f base=master -f body=...`
+  - Checks: `gh api repos/0h3xn4/wireviz_harness-design-studio/commits/<sha>/check-runs`
+  - CI logs: `gh api repos/0h3xn4/wireviz_harness-design-studio/actions/runs/<id>/jobs`
+  - Merge: `gh api repos/0h3xn4/wireviz_harness-design-studio/pulls/<n>/merge -X PUT -f merge_method=squash`
+- When all checks pass, merge the PR yourself with a squash merge. Then check out `master` and
+  pull. Do not delete branches: the proxy blocks that, and GitHub deletes them after the merge.
+- If CI fails, read the logs, fix the cause, and push. Do this up to 3 times, then stop and
+  report.
+
+## Releases
+
+- Release tool: none of release-please, semantic-release, changesets or goreleaser. The
+  repository has its own release workflow, `.github/workflows/release.yml`, and you must use
+  it. It runs on `workflow_dispatch` (input `version`) and on a pushed `v*` tag. It checks that
+  the version is the one in `src/hds/__init__.py`, creates the annotated tag `v<version>` on
+  the `master` head, builds the packages on Linux and Windows (the `.deb`, `.tar.gz`, Windows
+  setup and `.zip`, the wheel, the sdist, the PDFs, the SBOMs and `SHA256SUMS`), and publishes
+  the GitHub release. The release notes come from the `## <version>` section of `CHANGELOG.md`.
+  Do not create a tag or a release by hand (no `POST .../releases`, no `git tag` push): a
+  release made that way has no packages.
+- After each merge to `master`, check the commits since the latest tag
+  (`git log v<latest>..origin/master`). Publish a release if they contain feat, fix, perf or a
+  breaking change. Skip the release if they contain only docs, chore, test, ci or style. For
+  older commits without a conventional type, decide from their content.
+- Choose the version with semver from the conventional commits: a breaking change = major
+  (minor while the version is 0.x), feat = minor, fix or perf = patch. Tag format: `vX.Y.Z`;
+  a pre-release is `vX.Y.ZrcN` (PEP 440, for example `6.3.0rc1`; the workflow marks it as a
+  pre-release). Latest version at the time of writing: `6.2.1` (tag `v6.2.1`).
+- Open a release PR named `chore(release): <version>`. In it, set `__version__` in
+  `src/hds/__init__.py` (the only version file; `pyproject.toml` reads it) and add a section
+  `## <version>` at the top of `CHANGELOG.md` (below the introduction), in the style of the
+  sections below it: one summary line, then one bullet per change with a bold lead-in. Update
+  the counts in `docs/REQUIREMENTS_5.3.md` if requirements changed. Merge it when CI passes.
+- The proxy rejects tag pushes. Never run `git push` with a tag. Start the release workflow on
+  `master` after the release PR is merged:
+  - `gh api repos/0h3xn4/wireviz_harness-design-studio/actions/workflows/release.yml/dispatches -X POST -f ref=master -f inputs[version]=<version>`
+- Verify the result:
+  - The workflow run: `gh api "repos/0h3xn4/wireviz_harness-design-studio/actions/runs?event=workflow_dispatch&branch=master"`,
+    then its jobs (`tag`, `build (ubuntu-24.04, linux)`, `build (windows-2022, windows)`,
+    `release`) with `.../actions/runs/<id>/jobs`.
+  - The release: `gh api repos/0h3xn4/wireviz_harness-design-studio/releases/tags/v<version>` (assets present, body from the
+    CHANGELOG).
+  - Then run the check of the published files:
+    `gh api repos/0h3xn4/wireviz_harness-design-studio/actions/workflows/release-check.yml/dispatches -X POST -f ref=master -f inputs[tag]=v<version>`
+    and check that its run succeeds (`.../actions/runs?event=workflow_dispatch`).
+  - No workflow of this repository runs on the `release` event; `gh api "repos/0h3xn4/wireviz_harness-design-studio/actions/runs?event=release"`
+    shows nothing to check.
+  - If a workflow fails, read the logs and report the cause. If the cause is a missing secret,
+    tell the owner: you cannot add secrets.
+- Never delete, move or overwrite a published tag or release. If a release is wrong, fix the
+  problem and publish a new patch version.
+
+## General rules for autonomous work
+
+- If the permission system blocks an action, do not get around the block with another command.
+  Use a different legitimate approach if one exists. If none exists, finish the rest of the work
+  and list the blocked action in your final report.
+- Stop and ask only when the requirements contradict each other, a secret is missing, data
+  could be lost, or the only fix is a force push or a history rewrite.
+- Never force push. Never use `--no-verify`. Never commit secrets.
+- Final report: what changed, the PR links, the merge commits, the version and the release
+  link, the decisions you made, and anything that was blocked.
