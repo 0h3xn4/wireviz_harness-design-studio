@@ -61,6 +61,7 @@ where = ["src"]
 
 [tool.setuptools.package-data]
 wireviz = ["templates/*.html"]
+hds = ["examples/*.yml", "examples/*.yaml", "examples/config/*.json"]
 "hds.gui" = ["resources/*.svg", "resources/*.ico", "resources/*.txt", "resources/fonts/*.ttf", "resources/fonts/*.txt"]
 
 [tool.isort]
