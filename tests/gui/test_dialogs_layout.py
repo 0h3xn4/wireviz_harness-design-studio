@@ -1,10 +1,12 @@
 # SPDX-FileCopyrightText: 2026 0h3xn4
 # SPDX-License-Identifier: GPL-3.0-only
-"""Every dialog fits a 1440 x 900 screen at 100, 125 and 150 % scale with 40-character names,
-and no label or button is cut off.
+"""Every dialog and the areas of the main window (toolbar, tabs, Inspector) fit a 1440 x 900
+screen at 100, 125, 150, 175 and 200 % scale with 40-character names, and no label, button,
+tab or toolbar action is cut off (REQ-GUI-23).
 
 The scale is made with the application font (point size x scale): the dialogs have no fixed
-pixel sizes, so a larger font is what a higher display scale does to them."""
+pixel sizes, so a larger font is what a higher display scale does to them. The dialogs include
+the Check and library windows and the Find, Open example and Connect windows."""
 
 from __future__ import annotations
 
@@ -13,7 +15,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
-from PySide6.QtWidgets import QAbstractButton, QApplication, QLabel
+from PySide6.QtWidgets import QAbstractButton, QApplication, QLabel, QToolButton, QWidget
 
 from hds.gui.commands import DocStore
 from hds.gui.dialogs import (
@@ -28,16 +30,19 @@ from hds.gui.dialogs import (
     about_text,
 )
 from hds.gui.edit_dialogs import ConnectDialog, ExampleDialog, FindDialog
+from hds.gui.inspector import ElidedButton
 from hds.gui.library_window import LibraryWindow
+from hds.gui.main_window import MainWindow
 from hds.yaml_writer import HarnessDoc
 
 SCREEN_W, SCREEN_H = 1440, 900
 NAME = "CONNECTOR_TO_THE_ONBOARD_COMPUTER_J0001"  # 40 characters with the digit below
 NAME = NAME + "1"
 assert len(NAME) == 40
+SCALES = [1.0, 1.25, 1.5, 1.75, 2.0]
 
 
-@pytest.fixture(params=[1.0, 1.25, 1.5], ids=["100%", "125%", "150%"])
+@pytest.fixture(params=SCALES, ids=[f"{round(s * 100)}%" for s in SCALES])
 def scale(request: pytest.FixtureRequest, qapp: QApplication) -> Iterator[float]:
     old = qapp.font()
     font = qapp.font()
@@ -186,7 +191,7 @@ DIALOGS: dict[str, Callable[[DocStore], Dialog]] = {
 }
 
 
-def _clipped(dialog: Dialog) -> list[str]:
+def _clipped(dialog: QWidget) -> list[str]:
     out = []
     for label in dialog.findChildren(QLabel):
         if not label.isVisible() or not label.text():
@@ -200,6 +205,14 @@ def _clipped(dialog: Dialog) -> list[str]:
             if label.width() < hint.width() or label.height() < hint.height():
                 out.append(f"label {label.text()[:30]!r}: {label.size()} < {hint}")
     for button in dialog.findChildren(QAbstractButton):
+        if isinstance(button, ElidedButton) and button.isVisible():
+            # it may shorten its text in the middle, but not below its minimum
+            shown = button.shown_text()
+            if button.width() < button.minimumSizeHint().width() or (
+                shown != button.text() and "\u2026" not in shown
+            ):
+                out.append(f"button {button.text()!r}: {button.width()} shows {shown!r}")
+            continue
         if button.isVisible() and button.text() and button.width() < button.sizeHint().width():
             out.append(f"button {button.text()!r}: {button.width()} < {button.sizeHint()}")
     return out
@@ -219,3 +232,79 @@ def test_dialog_fits_the_screen(name: str, scale: float, qtbot: object) -> None:
     assert dialog.minimumSizeHint().width() <= SCREEN_W
     assert not _clipped(dialog), _clipped(dialog)
     dialog.close()
+
+
+# ---- the main window -----------------------------------------------------------------------------
+
+
+CABLE = "CABLE_FROM_THE_ONBOARD_COMPUTER_HARNESS1"
+assert len(CABLE) == 40
+
+
+def _window(tmp_path: Path, selection: str) -> MainWindow:
+    """The window at 1440 x 900 with a 40-character connector, cable and file name."""
+    window = MainWindow()
+    window.resize(SCREEN_W, SCREEN_H)
+    window.show()
+
+    def edit(doc: HarnessDoc) -> bool:
+        doc.add_connector(NAME, "1-4", type=NAME, subtype=NAME)
+        doc.set_signal(NAME, "1", NAME)
+        doc.add_wire((NAME, "1"), (NAME, "2"), cable=CABLE)
+        return True
+
+    assert window.store.apply("set-up", edit)
+    assert window.save_as(tmp_path / f"{NAME}.yml")
+    window.store.select([selection])
+    QApplication.processEvents()
+    return window
+
+
+@pytest.mark.parametrize("selection", [f"conn:{NAME}", f"wire:{CABLE}:1"], ids=["conn", "wire"])
+def test_the_main_window_fits_the_screen(
+    selection: str, scale: float, qtbot: object, tmp_path: Path
+) -> None:
+    window = _window(tmp_path, selection)
+    qtbot.addWidget(window)  # type: ignore[attr-defined]
+    hint = window.minimumSizeHint()
+    assert hint.width() <= SCREEN_W and hint.height() <= SCREEN_H, (scale, hint)
+    assert (window.width(), window.height()) == (SCREEN_W, SCREEN_H)
+
+    # the toolbar: every action has its button, none is in the extension menu, the file name
+    # gives way (shortened in the middle, whole in the tooltip and the window title)
+    bar = window.toolbar
+    for action in bar.actions():
+        widget = bar.widgetForAction(action)
+        assert widget is not None and widget.isVisible(), (scale, action.text())
+        if isinstance(widget, QToolButton):
+            assert widget.width() >= widget.sizeHint().width(), (scale, action.text())
+    extension = bar.findChild(QToolButton, "qt_toolbar_ext_button")
+    assert extension is None or not extension.isVisible(), scale
+    label = window.file_label
+    assert label.text() == f"{NAME}.yml" and label.shown_text()
+    assert label.shown_text() == label.text() or "…" in label.shown_text()
+    assert NAME in label.toolTip() and NAME in window.windowTitle()
+    if scale == 1.0:
+        assert label.shown_text() == label.text()  # nothing is shortened at 100 %
+
+    # the tabs and the Show box at their right
+    tabs = window.tabs.tabBar()
+    for i in range(tabs.count()):
+        assert tabs.tabRect(i).width() >= tabs.tabSizeHint(i).width(), (scale, tabs.tabText(i))
+    box = window.filter_box
+    assert box.isVisible() and box.width() >= box.sizeHint().width(), scale
+    assert box.geometry().left() >= tabs.tabRect(tabs.count() - 1).right(), scale
+
+    # the Inspector: no label, button or field is cut off, nothing scrolls sideways
+    inspector = window.inspector
+    assert inspector.editors and not _clipped(inspector), (scale, _clipped(inspector))
+    title = inspector.title
+    assert title.height() >= title.heightForWidth(title.width()), scale
+    assert not inspector.scroll_area.horizontalScrollBar().isVisible(), scale
+    viewport = inspector.scroll_area.viewport().rect()
+    for key, editor in inspector.editors.items():
+        left = editor.mapTo(inspector.scroll_area.viewport(), editor.rect().topLeft()).x()
+        assert 0 <= left and left + editor.width() <= viewport.width(), (scale, key)
+    assert (inspector.cable_button is not None) == selection.startswith("wire:")
+    window.ask_unsaved = lambda: "discard"  # type: ignore[method-assign]
+    window.close()
