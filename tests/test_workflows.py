@@ -199,3 +199,12 @@ def test_release_has_the_5_3_0_title_and_bundle() -> None:
     assert "tools/release_bundle.py build dist" in run
     assert "tools/release_bundle.py check" in run
     assert run.index("release_bundle.py build") < run.index("sha256sum > SHA256SUMS")
+
+
+def test_release_builds_the_pdf_documents_into_the_bundle() -> None:
+    data = _load(WORKFLOWS / "release.yml")
+    build = "\n".join(str(s.get("run", "")) for s in data["jobs"]["build"]["steps"])
+    assert "tools/build_pdfs.py --out dist/docs-pdf" in build
+    assert build.index("build_installer.py") < build.index("build_pdfs.py")
+    release = "\n".join(str(s.get("run", "")) for s in data["jobs"]["release"]["steps"])
+    assert "--docs $DOCS" in release  # the bundle must hold every PDF that was built

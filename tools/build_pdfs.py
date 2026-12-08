@@ -48,9 +48,10 @@ FONT_FILES = (
     "JetBrainsMono-Regular.ttf",
     "JetBrainsMono-Medium.ttf",
 )
-# The fonts of the Workbench when they are in the package, else the copy of this tool.
-FONT_DIRS = (ROOT / "src" / "hds" / "gui" / "resources" / "fonts", ASSETS / "fonts")
-LOGO = ASSETS / "logo.svg"
+# The fonts and the logo of the Workbench (package data of hds.gui)
+RESOURCES = ROOT / "src" / "hds" / "gui" / "resources"
+FONT_DIRS = (RESOURCES / "fonts",)
+LOGO = RESOURCES / "harness-design-studio.svg"
 STYLE = ASSETS / "style.css"  # a string.Template
 PRODUCT = "Harness Design Studio"
 ACCENT = "#4a1fb8"  # the colour of the logo
