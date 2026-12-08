@@ -6,9 +6,9 @@ This page maps the 187 requirements of Harness Design Studio 5.3.0 onto the new 
 
 | Status | Count | Meaning |
 | --- | --- | --- |
-| `met` | 49 | The new tool satisfies it. Tests or files show it. |
-| `met-wireviz-way` | 25 | The intent is satisfied: the WireViz YAML is the model, the sidecar holds the extra data. |
-| `gap-fits` | 58 | Not satisfied yet. It can be built within the 8 rules. |
+| `met` | 56 | The new tool satisfies it. Tests or files show it. |
+| `met-wireviz-way` | 27 | The intent is satisfied: the WireViz YAML is the model, the sidecar holds the extra data. |
+| `gap-fits` | 49 | Not satisfied yet. It can be built within the 8 rules. |
 | `not-on-core` | 42 | It cannot be met without breaking a rule. |
 | `not-applicable` | 13 | It refers to old-program internals with no counterpart. |
 | Total | 187 | |
@@ -44,6 +44,8 @@ Add the sheets Start here, Cut list, Labels and Review to the .ods plan. Show st
 Requirements: CHECK-01 (S), DRC-02 (S), DRC-05 (M), WIRE-04 (S), WIRE-09 (S), WIRE-10 (S), NUM-01 (M), STD-01 (S), STD-04 (M), OUT-17 (S), LIB-08 (S).
 
 Add a 'how to fix' text to each rule. Add the mate rules link-signal-mismatch, link-unpaired and link-power-return, and the rules pin-shared, voltage-drop and net current balance. Add depth and shield-place checks. Add the sidecar fields emc_class and the connector check record. Control the requirement IDs of the rules.
+
+**Done** (CHECK-01, DRC-02, WIRE-04, WIRE-10, NUM-01, STD-01 and OUT-17 are met; DRC-05 and LIB-08 are met the WireViz way: pin mates and the sidecar connector record. Open: WIRE-09 needs the depth taken off the cut length, and STD-04 the EMC class on the labels; both belong to WP-C. See the R-DRC rows of `docs/traceability.csv`).
 
 ### WP-E Connector row layout (size M)
 
