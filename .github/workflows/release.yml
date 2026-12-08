@@ -15,7 +15,7 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: "The version in src/hds/__init__.py, for example 6.0.0rc1"
+        description: "The version in src/hds/__init__.py, for example 6.1.0"
         required: true
         type: string
 
@@ -34,6 +34,7 @@ jobs:
       contents: write  # push the tag (workflow_dispatch only)
     outputs:
       tag: ${{ steps.tag.outputs.tag }}
+      version: ${{ steps.tag.outputs.version }}
       sha: ${{ steps.tag.outputs.sha }}
       prerelease: ${{ steps.tag.outputs.prerelease }}
     steps:
@@ -68,13 +69,14 @@ jobs:
             fi
             git -c user.name="github-actions[bot]" \
                 -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
-                tag -a "$tag" -m "hds $version" "$GITHUB_SHA"
+                tag -a "$tag" -m "Harness Design Studio $version" "$GITHUB_SHA"
             git push origin "refs/tags/$tag"
           fi
           pre=false
           [[ "$version" =~ (a|b|rc)[0-9]+$ ]] && pre=true
           {
             echo "tag=$tag"
+            echo "version=$version"
             echo "sha=$GITHUB_SHA"
             echo "prerelease=$pre"
           } >> "$GITHUB_OUTPUT"
@@ -127,7 +129,7 @@ jobs:
           rm -f dist/SHA256SUMS
           # The wheel and the sdist come from the Linux build only. The Windows checkout has CRLF
           # line ends, and files with the same name would overwrite each other in the release.
-          if [ "$RUNNER_OS" = "Windows" ]; then rm -f dist/*.whl dist/hds-*[0-9].tar.gz; fi
+          if [ "$RUNNER_OS" = "Windows" ]; then rm -f dist/*.whl dist/harness_design_studio-*[0-9].tar.gz; fi
           ls -l dist
       - uses: actions/upload-artifact@v4
         with:
@@ -145,7 +147,9 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: ${{ needs.tag.outputs.sha }}
-          sparse-checkout: CHANGELOG.md
+          sparse-checkout: |
+            CHANGELOG.md
+            tools/release_bundle.py
           sparse-checkout-cone-mode: false
       - uses: actions/download-artifact@v4
         with:
@@ -176,9 +180,17 @@ jobs:
           print()
           print("Check the files with `sha256sum -c SHA256SUMS`. The Windows installer needs Python "
                 "3.10 or later and Graphviz; see INSTALL.txt. Ubuntu: `sudo apt install "
-                "./wireviz-hds_" + version + "_all.deb`.")
+                "./harness-design-studio_" + version + "_amd64.deb`. The release bundle "
+                "(harness-design-studio-" + version + "-release-bundle.tar) holds the "
+                "documentation as PDF, the SBOMs and the installer script.")
           EOF
           cat notes.md
+      - name: The release bundle (documentation, SBOMs, installer script)
+        env:
+          VERSION: ${{ needs.tag.outputs.version }}
+        run: |
+          python3 tools/release_bundle.py build dist --version "$VERSION"
+          python3 tools/release_bundle.py check "dist/harness-design-studio-$VERSION-release-bundle.tar" --version "$VERSION"
       - name: Checksums
         working-directory: dist
         run: |
@@ -190,5 +202,6 @@ jobs:
           files: dist/*
           fail_on_unmatched_files: true
           tag_name: ${{ needs.tag.outputs.tag }}
+          name: Harness Design Studio ${{ needs.tag.outputs.version }}
           body_path: notes.md
           prerelease: ${{ needs.tag.outputs.prerelease == 'true' }}

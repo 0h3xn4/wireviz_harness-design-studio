@@ -138,29 +138,33 @@ def test_cli_doc_has_a_section_for_each_command() -> None:
     text = read(CLI_MD)
     commands = subcommands()
     assert commands, "the parser has no subcommands"
-    documented = set(re.findall(r"^## hds (\S+)$", text, re.MULTILINE))
+    documented = set(re.findall(r"^## harness-design-studio (\S+)$", text, re.MULTILINE))
     assert documented == set(commands)
 
 
 @pytest.mark.parametrize("name", sorted(subcommands()))
 def test_cli_doc_names_each_option_and_argument(name: str) -> None:
-    part = section(read(CLI_MD), f"## hds {name}")
+    part = section(read(CLI_MD), f"## harness-design-studio {name}")
     shared = section(read(CLI_MD), "## Options that many commands share")
     for action in subcommands()[name]._actions:
         if isinstance(action, argparse._HelpAction):
             continue
         if action.option_strings:
             for opt in action.option_strings:
-                assert re.search(rf"`{re.escape(opt)}[` ]", part), f"hds {name}: {opt} is missing"
+                assert re.search(rf"`{re.escape(opt)}[` ]", part), (
+                    f"harness-design-studio {name}: {opt} is missing"
+                )
                 if opt in ("--meta", "--config"):
                     assert re.search(rf"\| `{re.escape(opt)} [A-Z]+` \|", shared)
         else:
-            assert f"`{action.dest}`" in part, f"hds {name}: argument {action.dest} is missing"
+            assert f"`{action.dest}`" in part, (
+                f"harness-design-studio {name}: argument {action.dest} is missing"
+            )
 
 
 def test_cli_doc_top_options_and_exit_codes() -> None:
     text = read(CLI_MD)
-    assert "`hds --version`" in text and "`hds --help`" in text
+    assert "`harness-design-studio --version`" in text and "`harness-design-studio --help`" in text
     codes = section(text, "## Exit codes")
     assert (cli.OK, cli.FAIL, cli.USAGE) == (0, 1, 2)
     for code in (cli.OK, cli.FAIL, cli.USAGE):
@@ -169,19 +173,19 @@ def test_cli_doc_top_options_and_exit_codes() -> None:
 
 def test_cli_doc_render_formats_and_profiles() -> None:
     text = read(CLI_MD)
-    render = section(text, "## hds render")
+    render = section(text, "## harness-design-studio render")
     assert f"`{','.join(cli.DEFAULT_FORMATS)}`" in render
     for fmt, suffix in cli.RENDER_FORMATS.items():
         assert f"| `{fmt}` | `<stem>{suffix}`" in render
-    export = section(text, "## hds export")
+    export = section(text, "## harness-design-studio export")
     for suffix in (".svg", ".png", ".html", ".bom.tsv", ".ods", ".drc.txt", ".drc.json"):
         assert f"`<stem>{suffix}`" in export
     for name in config.PROFILES:
-        assert f"`{name}`" in section(text, "## hds config")
+        assert f"`{name}`" in section(text, "## harness-design-studio config")
     for name in config.CONFIG_FILES:
-        assert f"`{name}.json`" in section(text, "## hds config")
+        assert f"`{name}.json`" in section(text, "## harness-design-studio config")
     for key in RATING_KEYS:
-        assert f"`{key}`" in section(text, "## hds import-parts")
+        assert f"`{key}`" in section(text, "## harness-design-studio import-parts")
 
 
 # ---- the sidecar and the config folder ----------------------------------------------------------
@@ -382,8 +386,9 @@ def test_readme_head_describes_hds_and_links_the_docs() -> None:
     head = readme_head()
     for words in (
         "wireviz.parse()",
-        "hds-gui",
-        "hds gui",
+        "harness-design-studio-gui",
+        "harness-design-studio gui",
+        "`hds`",
         ".meta.yaml",
         "GPL-3.0",
         "never invents",
@@ -424,12 +429,9 @@ def test_no_document_points_to_the_removed_folder() -> None:
                 assert not any(OLD_FOLDER in t for t in LINK.findall(line)), f"{where} links it"
 
 
-# Names that must not be in the hds documents (stored as ROT13 so that this file names nobody),
-# and the old program names.
-FORBIDDEN = (
-    *(codecs.decode(n, "rot13") for n in ("Nagubcvp", "Pynhqr")),
-    "harness-design-studio",
-)
+# Names that must not be in the documents (stored as ROT13 so that this file names nobody). From
+# 6.1.0 the program has the names of 5.3.0 again (`harness-design-studio`), on the owner's request.
+FORBIDDEN = tuple(codecs.decode(n, "rot13") for n in ("Nagubcvp", "Pynhqr"))
 EMAIL = re.compile(r"[\w.+-]+@[\w-]+\.[\w.-]+")
 
 

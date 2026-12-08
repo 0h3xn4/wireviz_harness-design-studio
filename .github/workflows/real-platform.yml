@@ -58,20 +58,22 @@ jobs:
         run: |
           mkdir -p "$RUNNER_TEMP/work"
           cp tests/fixtures/bench.yml tests/fixtures/bench.meta.yaml "$RUNNER_TEMP/work/"
-      - name: hds --version
-        working-directory: ${{ runner.temp }}/work
-        run: hds --version
-      - name: hds export
+      - name: harness-design-studio --version (and the short alias hds)
         working-directory: ${{ runner.temp }}/work
         run: |
-          hds export bench.yml -o out
+          harness-design-studio --version
+          hds --version
+      - name: harness-design-studio export
+        working-directory: ${{ runner.temp }}/work
+        run: |
+          harness-design-studio export bench.yml -o out
           ls -l out
-      - name: hds drc
+      - name: harness-design-studio drc
         working-directory: ${{ runner.temp }}/work
         run: |
           # exit code 1 means DRC findings, which is a valid result here; anything else is a crash
           set +e
-          hds drc bench.yml --json > drc.json
+          harness-design-studio drc bench.yml --json > drc.json
           rc=$?
           set -e
           cat drc.json

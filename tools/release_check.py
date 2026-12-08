@@ -1,14 +1,16 @@
 # SPDX-FileCopyrightText: 2026 0h3xn4
 # SPDX-License-Identifier: GPL-3.0-only
-"""End-to-end check of an INSTALLED hds release, as a user runs it (no source tree on sys.path).
+"""End-to-end check of an INSTALLED Harness Design Studio release, as a user runs it (no source
+tree on sys.path).
 
 Use it after the install of a wheel, the .deb, a portable archive or the Windows installer:
 
     python tools/release_check.py --version 6.0.0 --work /tmp/check \\
-        --hds "hds" --wireviz "wireviz" --python python3
+        --hds "harness-design-studio" --wireviz "wireviz" --python python3
 
 `--hds`, `--wireviz` and `--python` are the commands to start (for example the full path of
-`bin\\hds.cmd` of the Windows installer). The script runs only the installed commands. It reads
+`bin\\harness-design-studio.cmd` of the Windows installer). The script runs only the installed
+commands. It reads
 the examples, the tutorial and tests/fixtures of this repository as input files. Standard library
 only; no network. Exit code 0 when every check passes, else 1. Each check prints PASS or FAIL.
 """
@@ -104,7 +106,7 @@ class Checker:
     # ---- the checks ---------------------------------------------------------------------------
     def versions(self) -> None:
         r = self.run(self.hds, "--version")
-        want = f"hds {self.version} (WireViz {WIREVIZ_VERSION})"
+        want = f"harness-design-studio {self.version} (WireViz {WIREVIZ_VERSION})"
         self.check(
             "hds --version",
             r.returncode == 0 and r.stdout.strip() == want,
@@ -118,7 +120,8 @@ class Checker:
         )
         code = (
             "import hds, wireviz, importlib.metadata as m; "
-            "print(hds.__version__, wireviz.__version__, m.version('hds'), hds.__file__)"
+            "print(hds.__version__, wireviz.__version__, m.version('harness-design-studio'), "
+            "hds.__file__)"
         )
         r = self.run(self.python, "-c", code)
         parts = r.stdout.split()
@@ -781,7 +784,9 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--version", required=True, help="the expected hds version, e.g. 6.0.0")
     ap.add_argument("--work", required=True, help="an empty work folder")
-    ap.add_argument("--hds", default="hds", help="the command that starts hds")
+    ap.add_argument(
+        "--hds", default="harness-design-studio", help="the command line program to start"
+    )
     ap.add_argument("--wireviz", default="wireviz", help="the command that starts wireviz")
     ap.add_argument("--python", default=sys.executable, help="a Python that imports hds")
     ap.add_argument("--pythonpath", help="lib/ folder of a portable install, for --python")

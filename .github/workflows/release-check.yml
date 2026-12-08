@@ -58,17 +58,17 @@ jobs:
           v="${TAG#v}"
           echo "VERSION=$v" >> "$GITHUB_ENV"
           mkdir rel
-          for f in SHA256SUMS "hds-$v-windows-x64-setup.exe" "hds-$v-windows-x64.zip" "hds-$v-py3-none-any.whl"; do
+          for f in SHA256SUMS "harness-design-studio-$v-windows-x86_64-setup.exe" "harness-design-studio-$v-windows-x86_64.zip" "harness_design_studio-$v-py3-none-any.whl"; do
             curl -fsSL -o "rel/$f" "https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG/$f"
           done
           cd rel
-          grep -E "  hds-$v-(windows-x64-setup\.exe|windows-x64\.zip|py3-none-any\.whl)$" SHA256SUMS | sha256sum -c -
+          grep -E "  (harness-design-studio-$v-windows-x86_64(-setup\.exe|\.zip)|harness_design_studio-$v-py3-none-any\.whl)$" SHA256SUMS | sha256sum -c -
       - name: The Python packages the installer needs (from the wheel metadata)
         run: |
           set -euo pipefail
           python -m venv "$RUNNER_TEMP/deps"
           "$RUNNER_TEMP/deps/Scripts/python" -m pip install --quiet --upgrade pip
-          python - "rel/hds-$VERSION-py3-none-any.whl" > "$RUNNER_TEMP/deps.txt" <<'EOF'
+          python - "rel/harness_design_studio-$VERSION-py3-none-any.whl" > "$RUNNER_TEMP/deps.txt" <<'EOF'
           import re, sys, zipfile
           from email.parser import Parser
           with zipfile.ZipFile(sys.argv[1]) as z:
@@ -88,37 +88,40 @@ jobs:
         run: |
           $app = Join-Path $env:RUNNER_TEMP "hds-app"
           "APP=$app" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
-          $p = Start-Process -FilePath "rel\hds-$env:VERSION-windows-x64-setup.exe" -Wait -PassThru `
+          $p = Start-Process -FilePath "rel\harness-design-studio-$env:VERSION-windows-x86_64-setup.exe" -Wait -PassThru `
             -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/CURRENTUSER', "/DIR=$app", "/LOG=$env:RUNNER_TEMP\setup.log"
           if ($p.ExitCode -ne 0) { Get-Content "$env:RUNNER_TEMP\setup.log"; throw "setup.exe exit code $($p.ExitCode)" }
-          foreach ($f in 'bin\hds.cmd', 'bin\wireviz.cmd', 'bin\hds-gui.pyw', 'lib\hds\cli.py', 'lib\wireviz\wireviz.py', 'LICENSE', 'INSTALL.txt', 'unins000.exe') {
+          foreach ($f in 'bin\harness-design-studio.cmd', 'bin\harness-design-studio-gui.pyw', 'bin\hds.cmd', 'bin\hds-gui.pyw', 'bin\wireviz.cmd', 'lib\hds\cli.py', 'lib\wireviz\wireviz.py', 'LICENSE', 'INSTALL.txt', 'unins000.exe') {
             if (-not (Test-Path (Join-Path $app $f))) { throw "missing after install: $f" }
           }
           $lnk = Get-ChildItem -Recurse "$env:APPDATA\Microsoft\Windows\Start Menu\Programs" -Filter *.lnk |
-            Where-Object { $_.FullName -like '*WireViz HDS*' }
+            Where-Object { $_.FullName -like '*Harness Design Studio*' }
           $lnk | ForEach-Object { "Start menu: $($_.FullName)" }
           if (-not ($lnk | Where-Object { $_.Name -eq 'Harness Design Studio.lnk' })) { throw "no Start menu entry" }
           $key = Get-ChildItem 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall' |
-            Where-Object { (Get-ItemProperty $_.PSPath).DisplayName -eq 'WireViz with Harness Design Studio' }
+            Where-Object { (Get-ItemProperty $_.PSPath).DisplayName -eq 'Harness Design Studio' }
           if (-not $key) { throw "no uninstall entry" }
           $ver = (Get-ItemProperty $key.PSPath).DisplayVersion
           "Uninstall entry: $($key.PSChildName) version $ver"
           if ($ver -ne $env:VERSION) { throw "uninstall entry version $ver, not $env:VERSION" }
-      - name: Check the installed program (hds.cmd, wireviz.cmd, GUI)
+          $path = (Get-ItemProperty 'HKCU:\Environment').Path
+          if (-not (($path -split ';') -contains (Join-Path $app 'bin'))) { throw "bin is not on the PATH of the user: $path" }
+          "PATH of the user has $(Join-Path $app 'bin')"
+      - name: Check the installed program (harness-design-studio.cmd, wireviz.cmd, GUI)
         run: |
           export PATH="$RUNNER_TEMP/deps/Scripts:$PATH"
           python tools/release_check.py --version "$VERSION" --work "$RUNNER_TEMP/w-setup" \
-            --hds "$APP\\bin\\hds.cmd" --wireviz "$APP\\bin\\wireviz.cmd" \
+            --hds "$APP\\bin\\harness-design-studio.cmd" --wireviz "$APP\\bin\\wireviz.cmd" \
             --python "$RUNNER_TEMP\\deps\\Scripts\\python.exe" --pythonpath "$APP\\lib"
-      - name: The Start menu program (hds-gui.pyw) starts and keeps running
+      - name: The Start menu program (harness-design-studio-gui.pyw) starts and keeps running
         shell: pwsh
         run: |
           $pyw = Join-Path $env:RUNNER_TEMP "deps\Scripts\pythonw.exe"
-          $p = Start-Process -FilePath $pyw -ArgumentList "`"$env:APP\bin\hds-gui.pyw`"" -PassThru
+          $p = Start-Process -FilePath $pyw -ArgumentList "`"$env:APP\bin\harness-design-studio-gui.pyw`"" -PassThru
           Start-Sleep -Seconds 15
-          if ($p.HasExited) { throw "hds-gui.pyw stopped with exit code $($p.ExitCode)" }
+          if ($p.HasExited) { throw "harness-design-studio-gui.pyw stopped with exit code $($p.ExitCode)" }
           Stop-Process -Id $p.Id -Force
-          "hds-gui.pyw ran for 15 s"
+          "harness-design-studio-gui.pyw ran for 15 s"
       - name: Uninstall (silent) removes the program, the Start menu entry and the uninstall entry
         shell: pwsh
         run: |
@@ -130,31 +133,33 @@ jobs:
             throw "the program folder is still there after uninstall"
           }
           $lnk = Get-ChildItem -Recurse "$env:APPDATA\Microsoft\Windows\Start Menu\Programs" -Filter *.lnk |
-            Where-Object { $_.FullName -like '*WireViz HDS*' }
+            Where-Object { $_.FullName -like '*Harness Design Studio*' }
           if ($lnk) { throw "Start menu entry still there" }
           $key = Get-ChildItem 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall' |
-            Where-Object { (Get-ItemProperty $_.PSPath).DisplayName -eq 'WireViz with Harness Design Studio' }
+            Where-Object { (Get-ItemProperty $_.PSPath).DisplayName -eq 'Harness Design Studio' }
           if ($key) { throw "uninstall entry still there" }
+          $path = (Get-ItemProperty 'HKCU:\Environment').Path
+          if (($path -split ';') -contains (Join-Path $env:APP 'bin')) { throw "bin is still on the PATH of the user" }
           "uninstall: nothing left"
       - name: The portable zip
         run: |
           set -euo pipefail
           export PATH="$RUNNER_TEMP/deps/Scripts:$PATH"
           mkdir -p "$RUNNER_TEMP/zip"
-          unzip -q "rel/hds-$VERSION-windows-x64.zip" -d "$RUNNER_TEMP/zip"
-          z="$RUNNER_TEMP\\zip\\hds-$VERSION"
+          unzip -q "rel/harness-design-studio-$VERSION-windows-x86_64.zip" -d "$RUNNER_TEMP/zip"
+          z="$RUNNER_TEMP\\zip\\harness-design-studio-$VERSION"
           python tools/release_check.py --version "$VERSION" --work "$RUNNER_TEMP/w-zip" --no-gui \
-            --hds "$z\\bin\\hds.cmd" --wireviz "$z\\bin\\wireviz.cmd" \
+            --hds "$z\\bin\\harness-design-studio.cmd" --wireviz "$z\\bin\\wireviz.cmd" \
             --python "$RUNNER_TEMP\\deps\\Scripts\\python.exe" --pythonpath "$z\\lib"
       - name: The wheel in a new virtual environment
         run: |
           set -euo pipefail
           python -m venv "$RUNNER_TEMP/wheel"
           "$RUNNER_TEMP/wheel/Scripts/python" -m pip install --quiet --upgrade pip
-          "$RUNNER_TEMP/wheel/Scripts/python" -m pip install --quiet "rel/hds-$VERSION-py3-none-any.whl[gui]"
+          "$RUNNER_TEMP/wheel/Scripts/python" -m pip install --quiet "rel/harness_design_studio-$VERSION-py3-none-any.whl[gui]"
           s="$RUNNER_TEMP\\wheel\\Scripts"
           python tools/release_check.py --version "$VERSION" --work "$RUNNER_TEMP/w-wheel" \
-            --hds "$s\\hds.exe" --wireviz "$s\\wireviz.exe" --python "$s\\python.exe"
+            --hds "$s\\harness-design-studio.exe" --wireviz "$s\\wireviz.exe" --python "$s\\python.exe"
 
   ubuntu:
     runs-on: ubuntu-24.04
@@ -167,25 +172,29 @@ jobs:
           v="${TAG#v}"
           echo "VERSION=$v" >> "$GITHUB_ENV"
           mkdir rel
-          for f in SHA256SUMS "wireviz-hds_${v}_all.deb" "hds-$v-py3-none-any.whl" "hds-$v-linux.tar.gz"; do
+          for f in SHA256SUMS "harness-design-studio_${v}_amd64.deb" "harness_design_studio-$v-py3-none-any.whl" "harness-design-studio-$v-linux-x86_64.tar.gz" "harness-design-studio-$v-release-bundle.tar"; do
             curl -fsSL -o "rel/$f" "https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG/$f"
           done
           cd rel
-          grep -E "  (wireviz-hds_${v}_all\.deb|hds-$v-py3-none-any\.whl|hds-$v-linux\.tar\.gz)$" SHA256SUMS | sha256sum -c -
+          grep -E "  (harness-design-studio_${v}_amd64\.deb|harness_design_studio-$v-py3-none-any\.whl|harness-design-studio-$v-(linux-x86_64\.tar\.gz|release-bundle\.tar))$" SHA256SUMS | sha256sum -c -
+      - name: The release bundle holds the documentation, the SBOMs and the installer script
+        run: |
+          python3 tools/release_bundle.py check "rel/harness-design-studio-$VERSION-release-bundle.tar" --version "$VERSION"
+          tar -tf "rel/harness-design-studio-$VERSION-release-bundle.tar"
       - name: Install the .deb with apt (the system Python of Ubuntu 24.04)
         run: |
           sudo apt-get update
-          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y "./rel/wireviz-hds_${VERSION}_all.deb"
-          dpkg -s wireviz-hds | grep -E '^(Status|Version)'
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y "./rel/harness-design-studio_${VERSION}_amd64.deb"
+          dpkg -s harness-design-studio | grep -E '^(Status|Version)'
       - name: Check the .deb install
         run: |
           /usr/bin/python3 tools/release_check.py --version "$VERSION" --work "$RUNNER_TEMP/w-deb" \
-            --hds /usr/bin/hds --wireviz /usr/bin/wireviz --python /usr/bin/python3 --no-gui
+            --hds /usr/bin/harness-design-studio --wireviz /usr/bin/wireviz --python /usr/bin/python3 --no-gui
       - name: apt remove leaves no file
         run: |
-          sudo DEBIAN_FRONTEND=noninteractive apt-get remove -y wireviz-hds 2>&1 | tee remove.log
+          sudo DEBIAN_FRONTEND=noninteractive apt-get remove -y harness-design-studio 2>&1 | tee remove.log
           if grep -q "not empty" remove.log; then echo "::error::apt remove left files"; exit 1; fi
-          for d in /usr/lib/python3/dist-packages/hds /usr/lib/python3/dist-packages/wireviz /usr/share/doc/wireviz-hds; do
+          for d in /usr/lib/python3/dist-packages/hds /usr/lib/python3/dist-packages/wireviz /usr/share/doc/harness-design-studio; do
             if [ -e "$d" ]; then find "$d"; echo "::error::$d is still there"; exit 1; fi
           done
       - name: Qt system libraries for the GUI of the wheel
@@ -197,13 +206,13 @@ jobs:
         run: |
           set -euo pipefail
           python -m venv "$RUNNER_TEMP/wheel"
-          "$RUNNER_TEMP/wheel/bin/python" -m pip install --quiet "rel/hds-$VERSION-py3-none-any.whl[gui]"
+          "$RUNNER_TEMP/wheel/bin/python" -m pip install --quiet "rel/harness_design_studio-$VERSION-py3-none-any.whl[gui]"
           b="$RUNNER_TEMP/wheel/bin"
           python tools/release_check.py --version "$VERSION" --work "$RUNNER_TEMP/w-wheel" \
-            --hds "$b/hds" --wireviz "$b/wireviz" --python "$b/python"
+            --hds "$b/harness-design-studio" --wireviz "$b/wireviz" --python "$b/python"
       - name: The wheel and sdist are the Linux build (LF line ends, as in git)
         run: |
-          python - "rel/hds-$VERSION-py3-none-any.whl" <<'EOF'
+          python - "rel/harness_design_studio-$VERSION-py3-none-any.whl" <<'EOF'
           import sys, zipfile
           with zipfile.ZipFile(sys.argv[1]) as z:
               crlf = [n for n in z.namelist() if n.endswith(".py") and b"\r\n" in z.read(n)]

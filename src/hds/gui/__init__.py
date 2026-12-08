@@ -3,6 +3,6 @@
 
 QT_MISSING = (
     "The Workbench needs the Qt binding PySide6-Essentials 6.11.2. Install it with: "
-    'pip install "hds[gui]" (or: pip install PySide6-Essentials==6.11.2). '
+    'pip install "harness-design-studio[gui]" (or: pip install PySide6-Essentials==6.11.2). '
     "It cannot start: {exc}."
 )
