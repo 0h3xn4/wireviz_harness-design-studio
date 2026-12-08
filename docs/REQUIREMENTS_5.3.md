@@ -6,9 +6,9 @@ This page maps the 187 requirements of Harness Design Studio 5.3.0 onto the new 
 
 | Status | Count | Meaning |
 | --- | --- | --- |
-| `met` | 49 | The new tool satisfies it. Tests or files show it. |
+| `met` | 59 | The new tool satisfies it. Tests or files show it. |
 | `met-wireviz-way` | 25 | The intent is satisfied: the WireViz YAML is the model, the sidecar holds the extra data. |
-| `gap-fits` | 58 | Not satisfied yet. It can be built within the 8 rules. |
+| `gap-fits` | 48 | Not satisfied yet. It can be built within the 8 rules. |
 | `not-on-core` | 42 | It cannot be met without breaking a rule. |
 | `not-applicable` | 13 | It refers to old-program internals with no counterpart. |
 | Total | 187 | |
@@ -38,6 +38,8 @@ Write the versions and the input hashes into the plan and the rule report. Write
 Requirements: OUT-06 (M), OUT-07 (S), OUT-10 (S), OUT-11 (S), OUT-13 (S), OUT-14 (S), OUT-15 (S), OUT-16 (M), WIRE-06 (S), PIN-03 (S), LABEL-01 (S), LABEL-02 (S).
 
 Add the sheets Start here, Cut list, Labels and Review to the .ods plan. Show strip lengths, contact parts, crimp tools and open ends. Add a Done column, length notes and page breaks. Extend the verifier for each change.
+
+**Done in 6.3.0** (ten of the twelve requirements are met; see the R-PLAN rows of `docs/traceability.csv`). Two rows stay `gap-fits`: REQ-OUT-16 has the Review sheet but no release entry and no checklist ticks (rule 7); REQ-LABEL-01 has the connector label and the Labels sheet but no label of the harness itself.
 
 ### WP-D Design rule extensions (size L)
 

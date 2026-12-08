@@ -11,6 +11,7 @@ All connectors, parts, tools and numbers are EXAMPLE values for the tests, not a
 from __future__ import annotations
 
 import json
+import re
 import shutil
 import zipfile
 from pathlib import Path
@@ -482,3 +483,29 @@ def test_the_example_plans_verify_with_their_config(yml: str, tmp_path: Path) ->
     assert verify_plan(out, view) == []
     labels = body(sheets_of(out.read_bytes())["Labels"])
     assert all(str(r[4]).startswith(f"{yml}:") for r in labels if r[1] == "connector")
+
+
+# ---- the documents name the sheets and columns of the plan ------------------------------------
+
+
+def test_the_cli_doc_lists_each_sheet_in_order_and_the_new_columns() -> None:
+    from hds.ods import plan, verify
+
+    text = (FIX.parent.parent / "docs" / "CLI.md").read_text(encoding="utf-8")
+    part = text[
+        text.index("## harness-design-studio plan") : text.index("## harness-design-studio export")
+    ]
+    listed = [m for m in re.findall(r"^\| `([^`]+)` \|", part, flags=re.MULTILINE)]
+    assert [x for x in listed if x in plan.SHEETS] == list(plan.SHEETS) == list(verify.SHEETS)
+    assert (
+        f"The plan has {['five', 'six', 'seven', 'eight', 'nine'][len(plan.SHEETS) - 5]} sheets"
+        in part
+    )
+    for name in (
+        "Strip (here) [mm]",
+        "Done",
+        "Crimp tool",
+        "Ends not decided",
+        "Values to fill in",
+    ):
+        assert f"`{name}`" in part, name

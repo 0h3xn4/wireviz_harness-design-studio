@@ -114,17 +114,25 @@ Writes the harness plan (`.ods`) and then verifies it with an independent reader
 | `file`, `--meta`, `--config` | See [Options that many commands share](#options-that-many-commands-share). |
 | `-o`, `--output OUTPUT` | The `.ods` file. Default: `<file>.ods` next to the `.yml` file. The command makes the folder if it does not exist. |
 
-The plan has five sheets:
+The plan has nine sheets:
 
 | Sheet | Contents |
 | --- | --- |
-| `Production` | One block for each connector, with one row for each wire end: where the wire goes, its part, colour, gauge, length, label and shield end. |
-| `BOM` | The WireViz bill of materials. |
-| `Pinout` | One block for each connector, with one row for each pin and the pin data of the sidecar. When a connector has `rows` in the sidecar, the last column `Pin row` gives the row of each pin on the face. |
+| `Start here` | The open items: `Ends not decided` (each wire end on no connector), `Values to fill in` (the count of the cells that show `to fill in`, for each sheet), and the counts of the rule report: `Open errors`, `Open warnings`, `Waived warnings`, `Waivers without effect`, `Not checked`. |
+| `Production` | One block for each connector (the splices last), with one row for each wire end: where the wire goes, its part, colour, gauge, length, the point that the length is measured to at each end, label, shield end, the strip length at this end (`Strip (here) [mm]`) and an empty column `Done` to tick by hand. |
+| `Cut list` | One row for each wire: wire, cable, colour, gauge, length, the point that the length is measured to at each end, the strip length at end A and end B, both ends and the label. |
+| `BOM` | The WireViz bill of materials. Under it, one line for each contact part of the sidecar (`contact_part`), with the count and the pins, and one line for the open ends. These lines are not in the WireViz BOM. |
+| `Pinout` | One block for each connector, with one row for each pin and the pin data of the sidecar. `Crimp tool` is the `crimp_tool` of the contact part in `config/parts.json` (empty for a soldered pin). When a connector has `rows` in the sidecar, the last column `Pin row` gives the row of each pin on the face. |
+| `Labels` | The label of each connector, and the label at each end of each wire. An open end shows `open end`. The connector label follows the label format of `config/plan.json`. See [plan.json](META_FORMAT.md#planjson). |
 | `Test` | One continuity test for each wire. The columns `Result` and `Checked by` stay empty. |
+| `Review` | The rule report: the open findings, the waived findings with the reason, the waivers without effect and what was not checked. Then each cell that shows `to fill in`, by sheet and cell. Then the sources: the ICD of each connector (`icd_doc`, `icd_version`, `icd_link`) and the `link` of each part that the harness uses. The sheet has no release entry. |
 | `Provenance` | The Harness Design Studio version, the WireViz version, and the name and SHA-256 hash of each input file. See [Provenance](#provenance). |
 
-A value that the `.yml` file, the sidecar and the config do not hold shows `to fill in`. The plan does not invent values.
+A value that the `.yml` file, the sidecar and the config do not hold shows `to fill in`. The plan does not invent values. The plan reads `config/parts.json` only when a person has reviewed it (`"placeholder": false`).
+
+The heading of a connector block shows its label (`label: ...`) when it has one. On `Production` and `Cut list`, a note line under the title tells what a length runs from: the cable length of WireViz, between the points of the `Length to` columns (`rear` is the rear of the connector, `face` is its mating face).
+
+Each sheet prints on A4 landscape at a fixed scale. The title, the note, the search boxes and the column headings print at the top of each page. On `Production` and `Pinout`, a page starts before a connector block that does not fit on what is left of the page. The page break is an estimate from the row heights.
 
 The command prints `wrote <path>`. If the verifier finds a problem, it prints `plan check: <problem>` on the standard error stream and the exit code is `1`. The verifier also hashes the input files again and compares them with the `Provenance` sheet. The same input always gives the same bytes.
 

@@ -120,7 +120,7 @@ When you rename a pin in the Workbench, the pin keeps its place in `rows`.
 | `current_a` | number | any number | The current at this pin, in amperes. |
 | `role` | text | any | The interface category, for example `power`, `return`, `ground` or `signal`. |
 | `termination` | text | `crimp`, `solder` | How the wire is attached to the contact. |
-| `contact_part` | text | any | The part ID of the contact in `config/parts.json`. |
+| `contact_part` | text | any | The part ID of the contact in `config/parts.json`. The sheet *BOM* of the harness plan counts each contact part. |
 | `function` | text | any | The function of the pin, in words. |
 
 ### wires
@@ -130,14 +130,14 @@ When you rename a pin in the Workbench, the pin keeps its place in `rows`.
 | Field | Type | Allowed values | Meaning |
 | --- | --- | --- | --- |
 | `part_id` | text | any | The part ID of the wire in `config/parts.json`. |
-| `strip_a_mm` | number | any number | The strip length at end A (the `from` end), in millimetres. |
-| `strip_b_mm` | number | any number | The strip length at end B (the `to` end), in millimetres. |
+| `strip_a_mm` | number | any number | The strip length at end A (the `from` end), in millimetres. The sheets *Production* and *Cut list* of the harness plan show it. |
+| `strip_b_mm` | number | any number | The strip length at end B (the `to` end), in millimetres. The sheets *Production* and *Cut list* of the harness plan show it. |
 | `shield_end_a` | text | any, for example `backshell_360`, `pigtail`, `floating` | How the shield ends at end A. |
 | `shield_end_b` | text | any, for example `backshell_360`, `pigtail`, `floating` | How the shield ends at end B. |
 | `shield_pin_a` | text | any | The pin that the shield goes to at end A. |
 | `shield_pin_b` | text | any | The pin that the shield goes to at end B. |
 | `twisted_group` | text | any | A name. Wires with the same name are twisted together. |
-| `label` | text | any | The label printed on the wire. |
+| `label` | text | any | The label printed on the wire. The sheet *Labels* of the harness plan shows it at each end. |
 | `note` | text | any | A note. |
 
 ### waivers
