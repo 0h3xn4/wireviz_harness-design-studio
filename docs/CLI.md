@@ -1,30 +1,30 @@
 # Command line reference
 
-This page describes each command and each option of the `hds` command line. The command line works offline.
+This page describes each command and each option of the Harness Design Studio command line. The command line works offline.
 
-- To see the help, type `hds --help` or `hds <command> --help`.
-- To see the version, type `hds --version`. It shows the `hds` version and the WireViz version, for example `hds 6.0.1 (WireViz 0.4.1)`.
-- `python -m hds.cli` is the same as `hds`.
+- To see the help, type `harness-design-studio --help` or `harness-design-studio <command> --help`.
+- To see the version, type `harness-design-studio --version`. It shows the Harness Design Studio version and the WireViz version, for example `harness-design-studio 6.1.0 (WireViz 0.4.1)`.
+- `hds` is a short name of the same command: `hds render` is the same as `harness-design-studio render`. `python -m hds.cli` is the same too.
 
 ## Contents
 
 - [Exit codes](#exit-codes)
-- [hds render](#hds-render)
-- [hds drc](#hds-drc)
-- [hds plan](#hds-plan)
-- [hds export](#hds-export)
-- [hds config](#hds-config)
-- [hds import-parts](#hds-import-parts)
-- [hds wires](#hds-wires)
-- [hds gui](#hds-gui)
+- [harness-design-studio render](#harness-design-studio-render)
+- [harness-design-studio drc](#harness-design-studio-drc)
+- [harness-design-studio plan](#harness-design-studio-plan)
+- [harness-design-studio export](#harness-design-studio-export)
+- [harness-design-studio config](#harness-design-studio-config)
+- [harness-design-studio import-parts](#harness-design-studio-import-parts)
+- [harness-design-studio wires](#harness-design-studio-wires)
+- [harness-design-studio gui](#harness-design-studio-gui)
 
 ## Exit codes
 
 | Code | Meaning |
 | --- | --- |
-| `0` | The command is done. For `hds drc`: no open error. |
+| `0` | The command is done. For `harness-design-studio drc`: no open error. |
 | `1` | The command found a problem: an open DRC error, a file that is missing or not correct, a WireViz error, a failed step of `export`, a row that `import-parts` or `wires` cannot use. The message is on the standard error stream. |
-| `2` | Wrong use of the command: an unknown command or option, a missing argument, an unknown format or profile, or `--reviewed` without `--apply-profile`. `hds` without a command also gives `2`. |
+| `2` | Wrong use of the command: an unknown command or option, a missing argument, an unknown format or profile, or `--reviewed` without `--apply-profile`. Harness Design Studio without a command also gives `2`. |
 
 ## Options that many commands share
 
@@ -38,10 +38,10 @@ The commands `drc`, `plan` and `export` read a harness through the sidecar and t
 
 The format of the sidecar and of the config folder is in [Sidecar and config format](META_FORMAT.md).
 
-## hds render
+## harness-design-studio render
 
 ```
-hds render [-o OUTPUT] [--format FORMAT] file
+harness-design-studio render [-o OUTPUT] [--format FORMAT] file
 ```
 
 Makes the WireViz outputs of a harness. WireViz (`wireviz.parse()`) makes each file. This command does not read the sidecar or the config folder.
@@ -64,10 +64,10 @@ Formats and the files they make (`<stem>` is the name of the `.yml` file without
 
 The command prints `wrote <path>` for each file. The messages of WireViz go to the standard error stream. An unknown format gives code `2`. A WireViz or Graphviz error gives code `1`.
 
-## hds drc
+## harness-design-studio drc
 
 ```
-hds drc [--meta META] [--config CONFIG] [--json] file
+harness-design-studio drc [--meta META] [--config CONFIG] [--json] file
 ```
 
 Checks the design rules of a harness. The rules are in [ECSS rules](ECSS_RULES.md).
@@ -89,10 +89,10 @@ The JSON report has these keys: `harness`, `ok`, `counts` (`errors`, `warnings`,
 
 Exit code: `0` when no open error remains. Warnings and not-checked rules do not change the exit code. `1` when an open error remains, or when a file cannot be read.
 
-## hds plan
+## harness-design-studio plan
 
 ```
-hds plan [--meta META] [--config CONFIG] [-o OUTPUT] file
+harness-design-studio plan [--meta META] [--config CONFIG] [-o OUTPUT] file
 ```
 
 Writes the harness plan (`.ods`) and then verifies it with an independent reader.
@@ -115,10 +115,10 @@ A value that the `.yml` file, the sidecar and the config do not hold shows `to f
 
 The command prints `wrote <path>`. If the verifier finds a problem, it prints `plan check: <problem>` on the standard error stream and the exit code is `1`. The same input always gives the same bytes.
 
-## hds export
+## harness-design-studio export
 
 ```
-hds export [--meta META] [--config CONFIG] [-o OUTPUT] file
+harness-design-studio export [--meta META] [--config CONFIG] [-o OUTPUT] file
 ```
 
 Makes all outputs in one step: the WireViz outputs, the harness plan and the rule report.
@@ -135,18 +135,18 @@ Outputs (`<stem>` is the name of the `.yml` file without its extension):
 | `<stem>.svg`, `<stem>.png` | WireViz: the diagram |
 | `<stem>.html` | WireViz: the diagram with the BOM |
 | `<stem>.bom.tsv` | WireViz: the bill of materials |
-| `<stem>.ods` | `hds`: the harness plan (see [hds plan](#hds-plan)) |
-| `<stem>.drc.txt` | `hds`: the rule report as text (see [hds drc](#hds-drc)) |
-| `<stem>.drc.json` | `hds`: the rule report as JSON |
+| `<stem>.ods` | Harness Design Studio: the harness plan (see [harness-design-studio plan](#harness-design-studio-plan)) |
+| `<stem>.drc.txt` | Harness Design Studio: the rule report as text (see [harness-design-studio drc](#harness-design-studio-drc)) |
+| `<stem>.drc.json` | Harness Design Studio: the rule report as JSON |
 
-The command prints `wrote <path>` for each file. If one step fails, the command makes the other outputs, prints `hds export: <step>: <reason>` and gives code `1`. A plan check problem also gives code `1`.
+The command prints `wrote <path>` for each file. If one step fails, the command makes the other outputs, prints `harness-design-studio export: <step>: <reason>` and gives code `1`. A plan check problem also gives code `1`.
 
 DRC findings do not stop the export and do not change the exit code. The command then prints `design rules: findings, see the report (export goes on)`. Read `<stem>.drc.txt`.
 
-## hds config
+## harness-design-studio config
 
 ```
-hds config [--apply-profile NAME] [--reviewed] dir
+harness-design-studio config [--apply-profile NAME] [--reviewed] dir
 ```
 
 Makes a config folder. The folder holds the values that the rules need.
@@ -165,10 +165,10 @@ What the command does:
 
 The command prints `wrote <path>` for each file, or `<dir>: nothing to write`. The values of the profile are in [ECSS rules](ECSS_RULES.md#the-opt-in-profile).
 
-## hds import-parts
+## harness-design-studio import-parts
 
 ```
-hds import-parts --config CONFIG file
+harness-design-studio import-parts --config CONFIG file
 ```
 
 Merges a parts list into `config/parts.json`. The import works offline.
@@ -188,10 +188,10 @@ Rules of the import:
 
 The command prints `parts: <n> added, <n> updated, <n> unchanged; wrote <path>`. It prints each row that it cannot use on the standard error stream (for example `row 3: no part ID`) and gives code `1`. It writes the other rows.
 
-## hds wires
+## harness-design-studio wires
 
 ```
-hds wires (--import FILE | --export FILE) file
+harness-design-studio wires (--import FILE | --export FILE) file
 ```
 
 Imports or exports the wire list of a harness. You must give one of `--import` and `--export`, else the code is `2`.
@@ -214,12 +214,12 @@ Rules of the import:
 - A column that is not in the file keeps its values. An empty cell clears the value.
 - WireViz must accept the result. Then the command writes the `.yml` file and the sidecar, and prints `<n> wires added, <n> changed`.
 
-## hds gui
+## harness-design-studio gui
 
 ```
-hds gui [file]
+harness-design-studio gui [file]
 ```
 
-Opens the Workbench. The Workbench starts with an empty harness. If you give `file` (a WireViz `.yml` file), it opens that file. `hds-gui [file]` does the same.
+Opens the Workbench. The Workbench starts with an empty harness. If you give `file` (a WireViz `.yml` file), it opens that file. `harness-design-studio-gui [file]` does the same.
 
 The Workbench needs the Qt binding (`pip install ".[gui]"`). Without it, the command prints a message and gives code `2`. See [Getting started](GETTING_STARTED.md).

@@ -407,13 +407,13 @@ def test_sidecar_syntax_error_is_a_message(bench: Path, capsys: pytest.CaptureFi
 def test_gui_app_without_qt_says_how_to_install(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    """`hds-gui` without PySide6: exit 2 and the pip command, no traceback."""
+    """`harness-design-studio-gui` without PySide6: exit 2 and the pip command, no traceback."""
     from hds.gui import app
 
     monkeypatch.setitem(sys.modules, "PySide6.QtWidgets", None)
     assert app.main([]) == 2
     err = capsys.readouterr().err
-    assert 'pip install "hds[gui]"' in err
+    assert 'pip install "harness-design-studio[gui]"' in err
     assert "-e" not in err.split("Install it with:")[1].split("(")[0]
 
 

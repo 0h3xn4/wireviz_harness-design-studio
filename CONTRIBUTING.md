@@ -9,13 +9,13 @@ This page tells you how to propose a change to this repository.
 | Part | Folder | Rules |
 | --- | --- | --- |
 | WireViz, the core engine (upstream) | `src/wireviz/`, `docs/` (upstream files), `examples/`, `tutorial/` | Do not change these files. Changes to WireViz itself go to the [WireViz project](https://github.com/wireviz/WireViz). Its own guide is [`docs/CONTRIBUTING.md`](docs/CONTRIBUTING.md). |
-| Harness Design Studio (`hds`) | `src/hds/`, `tests/`, `tools/` | This page. |
+| Harness Design Studio | `src/hds/`, `tests/`, `tools/` | This page. |
 
 ## The rules
 
 The full rules are in [`CLAUDE.md`](CLAUDE.md). In short:
 
-1. WireViz is the core engine. `hds` calls `wireviz.parse()`. Do not make a second harness model, generator or renderer.
+1. WireViz is the core engine. Harness Design Studio calls `wireviz.parse()`. Do not make a second harness model, generator or renderer.
 2. Do not change `src/wireviz`. `tests/test_wireviz_core.py` compares the hash of each upstream file.
 3. Keep the WireViz `.yml` files pure. Put extra data into the sidecar `<harness>.meta.yaml` or the `config/` folder.
 4. Do not invent engineering values. A missing value gives *not checked* or *to fill in*.
@@ -59,6 +59,6 @@ When you change a command, a sidecar field, a config key or a rule, update the d
 
 ## Report a problem
 
-Open an issue on GitHub. See [`.github/SUPPORT.md`](.github/SUPPORT.md). Report a vulnerability privately: see [`.github/SECURITY.md`](.github/SECURITY.md). Give the output of `hds --version`, your system, what you did, what you expected and what happened.
+Open an issue on GitHub. See [`.github/SUPPORT.md`](.github/SUPPORT.md). Report a vulnerability privately: see [`.github/SECURITY.md`](.github/SECURITY.md). Give the output of `harness-design-studio --version`, your system, what you did, what you expected and what happened.
 
 The older standalone program (HDS 5.3) is on the branch `archive/standalone-hds-5.3`. It is not maintained on this branch.

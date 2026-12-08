@@ -2,15 +2,15 @@
 
 This page tells how this repository relates to [WireViz](https://github.com/wireviz/WireViz). It is for people who also use WireViz, or who work on this repository.
 
-## How `hds` uses WireViz
+## How Harness Design Studio uses WireViz
 
 - This repository is a fork of WireViz. The WireViz package is in `src/wireviz`. It is WireViz 0.4.1 (commit `e4fe099`), unchanged. `tests/test_wireviz_core.py` compares the hash of each upstream file with `tests/wireviz_upstream.sha256`.
-- WireViz is the core engine of `hds`. `hds` calls `wireviz.parse()` for each harness, diagram, BOM and HTML page. It has no second data model and no second renderer.
-- A harness is a pure WireViz `.yml` file. Standard `wireviz` can read and render each file that `hds` writes.
+- WireViz is the core engine of Harness Design Studio. Harness Design Studio calls `wireviz.parse()` for each harness, diagram, BOM and HTML page. It has no second data model and no second renderer.
+- A harness is a pure WireViz `.yml` file. Standard `wireviz` can read and render each file that Harness Design Studio writes.
 - The data that WireViz does not hold goes into the sidecar `<harness>.meta.yaml` and the `config/` folder. See [Sidecar and config format](META_FORMAT.md).
-- One install gives two commands: `wireviz` (upstream) and `hds`. `wireviz --version` shows the WireViz version. `hds --version` shows both versions.
+- One install gives two commands: `wireviz` (upstream) and Harness Design Studio. `wireviz --version` shows the WireViz version. `harness-design-studio --version` shows both versions.
 
-| | WireViz (upstream) | `hds` |
+| | WireViz (upstream) | Harness Design Studio |
 | --- | --- | --- |
 | Code | `src/wireviz` | `src/hds` |
 | Documents | `docs/README.md`, `docs/syntax.md`, `docs/advanced_image_usage.md`, `docs/buildscript.md`, `docs/CONTRIBUTING.md`, `docs/CHANGELOG.md`, `tutorial/`, `examples/` | The root `README.md`, `docs/GETTING_STARTED.md`, `docs/CLI.md`, `docs/META_FORMAT.md`, `docs/ECSS_RULES.md` |
@@ -34,7 +34,7 @@ To refresh it:
 
 The WireViz code in `src/wireviz` is never changed here. These problems of WireViz 0.4.1 remain. The workaround is given where there is one.
 
-The problems of the input data (H-2 to H-5, H-9) also apply to a harness that you open in `hds`. `hds` avoids H-7 and H-8: it gives `parse()` a tuple of formats, a copy of the dict and a new list of image paths each time.
+The problems of the input data (H-2 to H-5, H-9) also apply to a harness that you open in Harness Design Studio. Harness Design Studio avoids H-7 and H-8: it gives `parse()` a tuple of formats, a copy of the dict and a new list of image paths each time.
 
 - **PNG output can delete your input file (H-1).** If the input file has no extension (for example `harness`) and you write PNG (`-f p`), the input is gone afterwards (only `harness.png` and `harness.orig` remain). Give input files a `.yml` extension.
 - **One connector at both ends of a cable, addressed by pin labels, is wired wrongly (H-2).** `X1: A, W1: 1, X1: B` becomes a wire from pin 2 to pin 2. Numeric pins work; use pin numbers for such a connection.

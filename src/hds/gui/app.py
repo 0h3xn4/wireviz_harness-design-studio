@@ -1,10 +1,11 @@
 # SPDX-FileCopyrightText: 2026 0h3xn4
 # SPDX-License-Identifier: GPL-3.0-only
-"""Start the Workbench: `hds-gui [file.yml]` or `hds gui [file.yml]`.
+"""Start the Workbench: `harness-design-studio-gui [file.yml]` or
+`harness-design-studio gui [file.yml]` (short aliases: `hds-gui`, `hds gui`).
 
 The window starts with an empty document. It opens a file only when one is given here.
-This module imports Qt only inside its functions: without PySide6, `hds-gui` prints how to
-install it and stops with code 2, without a traceback."""
+This module imports Qt only inside its functions: without PySide6, `harness-design-studio-gui`
+prints how to install it and stops with code 2, without a traceback."""
 
 from __future__ import annotations
 
@@ -20,7 +21,7 @@ if TYPE_CHECKING:
 
     from hds.gui.main_window import MainWindow
 
-USAGE = "usage: hds-gui [file.yml]"
+USAGE = "usage: harness-design-studio-gui [file.yml]"
 
 
 def application() -> QApplication:
@@ -30,9 +31,9 @@ def application() -> QApplication:
     app = QApplication.instance()
     if isinstance(app, QApplication):
         return app
-    app = QApplication([sys.argv[0] if sys.argv else "hds-gui"])
-    app.setApplicationName("hds")
-    app.setOrganizationName("hds")
+    app = QApplication([sys.argv[0] if sys.argv else "harness-design-studio-gui"])
+    app.setApplicationName("Harness Design Studio")
+    app.setOrganizationName("harness-design-studio")
     return app
 
 

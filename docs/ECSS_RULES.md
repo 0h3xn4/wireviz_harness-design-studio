@@ -1,6 +1,6 @@
 # ECSS rules
 
-This page lists each design rule of `hds` (the design rule check, DRC). To run the rules, type `hds drc <file.yml> --config <dir>`, or click **Check** in the Workbench.
+This page lists each design rule of Harness Design Studio (the design rule check, DRC). To run the rules, type `harness-design-studio drc <file.yml> --config <dir>`, or click **Check** in the Workbench.
 
 The rules serve requirements of these standards:
 
@@ -10,7 +10,7 @@ The rules serve requirements of these standards:
 
 Some rules serve no requirement ID. They are good practice for electrical design. Their requirement column shows `—`.
 
-> **Important.** `hds` makes no claim of compliance with a standard. The rules help a person to find problems. A person must check each design.
+> **Important.** Harness Design Studio makes no claim of compliance with a standard. The rules help a person to find problems. A person must check each design.
 
 ## Contents
 
@@ -24,7 +24,7 @@ Some rules serve no requirement ID. They are good practice for electrical design
 - A rule reads the WireViz harness, the sidecar `<harness>.meta.yaml` and the `config/` folder. The format of the sidecar and the config files is in [Sidecar and config format](META_FORMAT.md).
 - A rule never uses a default for an engineering value. When a value is missing, not correct, or in a placeholder file, the rule says nothing about it. The report lists the rule under **Not checked**, with the reason. Silence in the findings is not a pass.
 - Each finding has a severity: `error` or `warning`.
-- An open error makes `hds drc` stop with exit code `1`. Warnings and not-checked rules do not change the exit code.
+- An open error makes `harness-design-studio drc` stop with exit code `1`. Warnings and not-checked rules do not change the exit code.
 - Each finding has a target: a wire `W1:1`, a pin `J1:3`, a pair `C1:1+C1:2`, a connector `J1`, a cable `C1`, a part ID, or two roles `power+signal`.
 - **Waivers.** A person can accept a warning with a waiver in the sidecar: the rule ID, the target and a written reason. A waiver cannot accept an error. The column *Waivable* shows this.
 - Each rule has a status in the JSON report: `pass` (it ran and found nothing), `fail` (an open finding) or `not_checked` (some or all of it could not run).
@@ -55,7 +55,7 @@ The rules are in the order of the report.
 | `wire-specification` | ESCC3901-4.4 | warning | An approved wire part cites no specification. | Wire `part_id`. `parts.json` `approval` and `specification`. | yes |
 | `shield-bonding` | ECSS-E-ST-20-07_0080041, ECSS-E-ST-20-07_0080042 | warning | A shield is not bonded at both ends through the connector body or backshell (`backshell_360` at both ends). | `emc.json` `shield_bonding` set to `both_ends_backshell`. WireViz `shield`. Sidecar `shield_end_a` and `shield_end_b`. | yes |
 | `shield-parts` | ECSS-E-ST-20-07_0080039, ECSS-E-ST-20-07_0080040 | warning | A connector part has no conductive finish, or a wire part in a shielded cable has no insulating sheath over the shield. | `emc.json` `shield_bonding`. Connector and wire `part_id`. `parts.json` ratings `conductive_finish` and `shield_insulated` (1 for yes, 0 for no). | yes |
-| `emc-class-split` | ECSS-E-ST-20-07_0080035 | warning | Wires of one EMC class are spread over several bundles. This rule is always *not checked*: it compares all harnesses between two units, and `hds` checks one harness at a time. | — | yes |
+| `emc-class-split` | ECSS-E-ST-20-07_0080035 | warning | Wires of one EMC class are spread over several bundles. This rule is always *not checked*: it compares all harnesses between two units, and Harness Design Studio checks one harness at a time. | — | yes |
 | `power-return-adjacent` | ECSS-Q-ST-30-11_0140052 | warning | Two named pins with the role `power`, `return` or `ground` and different signals have fewer unassigned contacts between them than the gap. The order is the order of the pin list. Neighbours across the rows of a connector face are not checked. | `segregation.json` `power_return_gap_pins`. Sidecar pin `role`. Signal names. | yes |
 | `bundle-current` | ECSS-Q-ST-30-11_0140217, ECSS-Q-ST-30-11_0140218 | error | The current of a wire is more than its ampacity multiplied by K for a bundle of all the wires of the harness and by the temperature factor. The factor L for partially loaded bundles (Table 6-42) is not applied: the check is the conservative one. | Sidecar pin `current_a`. WireViz `gauge`. `derating.json` `bundle_factor_by_count`, `temperature_derating`, and `ampacity_a_by_awg` or `ampacity_a_by_mm2`. | no |
 | `link-direction` | — | error (warning when a direction comes from a signal name) | A WireViz pin mate (`-->`) pairs two outputs or two inputs. A whole-connector mate (`==>`) pairs no pins and is not checked. | WireViz pin mates. Sidecar pin `direction`, or signal names (as for `wire-direction`). | only the warning |
@@ -74,12 +74,12 @@ The rules `emc-mixed` and `emc-class-split` are also always *not checked* (see t
 
 ## The opt-in profile
 
-`hds` has one standard profile: `ecss-q-st-30-11c`. It holds values that ECSS-Q-ST-30-11C states. `hds` never applies it automatically.
+Harness Design Studio has one standard profile: `ecss-q-st-30-11c`. It holds values that ECSS-Q-ST-30-11C states. Harness Design Studio never applies it automatically.
 
 To write the profile into a config folder:
 
 ```
-hds config config --apply-profile ecss-q-st-30-11c
+harness-design-studio config config --apply-profile ecss-q-st-30-11c
 ```
 
 In the Workbench, use **Design > Config and parts…** and click **Write ECSS profile**.
@@ -94,7 +94,7 @@ What the profile does:
 After you review the files, type:
 
 ```
-hds config config --apply-profile ecss-q-st-30-11c --reviewed
+harness-design-studio config config --apply-profile ecss-q-st-30-11c --reviewed
 ```
 
 This sets `"placeholder": false` in the profile files that exist and hold values. It writes no value.
