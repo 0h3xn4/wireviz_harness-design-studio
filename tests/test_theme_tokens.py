@@ -288,7 +288,11 @@ def test_the_wheel_package_data_holds_the_fonts_the_logo_and_the_licences() -> N
     base = GUI
     shipped = {p.relative_to(base).as_posix() for pat in patterns for p in base.glob(pat)}
     wanted = {f"resources/fonts/{n}" for n in FONT_FILES | FONT_LICENCES}
-    wanted |= {"resources/harness-design-studio.svg", "resources/LICENSE-icons.txt"}
+    wanted |= {
+        "resources/harness-design-studio.svg",
+        "resources/harness-design-studio.ico",
+        "resources/LICENSE-icons.txt",
+    }
     assert wanted <= shipped, wanted - shipped
     every = {p.relative_to(base).as_posix() for p in RESOURCES.rglob("*") if p.is_file()}
     assert every == shipped, every ^ shipped  # nothing in resources/ is left out of the wheel

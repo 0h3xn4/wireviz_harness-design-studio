@@ -466,6 +466,24 @@ DEB_PRERM = (
 )
 
 
+# The application menu entry of the .deb (from the 5.3.0 desktop file) and the logo of the
+# Workbench, which the wheel holds. The .ico is for the Windows Start menu and the setup.
+APP_ICON_SVG = "hds/gui/resources/harness-design-studio.svg"
+APP_ICON_ICO = "hds/gui/resources/harness-design-studio.ico"
+DESKTOP_ENTRY = f"""[Desktop Entry]
+Type=Application
+Name={APP_NAME}
+GenericName=Harness design
+Comment=Design electrical harnesses as WireViz files, offline
+Exec={DIST_NAME}-gui %f
+Icon={DEB_PACKAGE}
+Terminal=false
+Categories=Engineering;Science;
+Keywords=harness;wiring;WireViz;
+StartupWMClass={DIST_NAME}-gui
+"""
+
+
 def stage_deb(wheel_root: Path, root: Path, version: str) -> Path:
     site = root / "usr" / "lib" / "python3" / "dist-packages"
     shutil.copytree(wheel_root, site)
@@ -479,6 +497,14 @@ def stage_deb(wheel_root: Path, root: Path, version: str) -> Path:
         script = f"#!/usr/bin/python3\nimport sys\n\n{_call(target)}\n\nsys.exit({func}())\n"
         (bin_dir / name).write_text(script, encoding="utf-8")
         (bin_dir / name).chmod(0o755)
+    share = root / "usr" / "share"
+    (share / "applications").mkdir(parents=True)
+    (share / "applications" / f"{DEB_PACKAGE}.desktop").write_text(
+        DESKTOP_ENTRY, encoding="utf-8", newline="\n"
+    )
+    icon_dir = share / "icons" / "hicolor" / "scalable" / "apps"
+    icon_dir.mkdir(parents=True)
+    shutil.copyfile(wheel_root / APP_ICON_SVG, icon_dir / f"{DEB_PACKAGE}.svg")
     doc = root / "usr" / "share" / "doc" / DEB_PACKAGE
     doc.mkdir(parents=True)
     (doc / "copyright").write_text(
@@ -633,9 +659,10 @@ ISS_OLD_53 = ("_internal", "cli", "harness-design-studio-gui.exe", "LICENSES",
 
 def inno_script(stage: Path, version: str, out_dir: Path, base_name: str) -> str:
     gui = sorted(p.name for p in (stage / "bin").glob(f"{DIST_NAME}-gui.pyw"))  # not the alias
+    ico = "{app}\\lib\\" + APP_ICON_ICO.replace("/", "\\")
     icons = "".join(
         f'Name: "{{group}}\\{APP_NAME}"; Filename: "{{app}}\\bin\\{name}"; '
-        'WorkingDir: "{userdocs}"\n'
+        f'WorkingDir: "{{userdocs}}"; IconFilename: "{ico}"\n'
         for name in gui
     )
     return (
@@ -660,6 +687,8 @@ def inno_script(stage: Path, version: str, out_dir: Path, base_name: str) -> str
         "PrivilegesRequired=lowest\n"
         "PrivilegesRequiredOverridesAllowed=dialog\n"
         "UninstallDisplayName=" + APP_NAME + "\n"
+        f"UninstallDisplayIcon={ico}\n"
+        f"SetupIconFile={stage / 'lib' / APP_ICON_ICO}\n"
         "ChangesEnvironment=yes\n"
         "\n[Files]\n"
         f'Source: "{stage}\\*"; DestDir: "{{app}}"; '
@@ -808,6 +837,8 @@ def fake_wheel(folder: Path, version: str) -> Path:
     with zipfile.ZipFile(wheel, "w") as zf:
         zf.writestr("hds/__init__.py", f'__version__ = "{version}"\n')
         zf.writestr("wireviz/__init__.py", '__version__ = "0.4.1"\n')
+        for icon in (APP_ICON_SVG, APP_ICON_ICO):
+            zf.writestr(icon, (ROOT / "src" / icon).read_bytes())
         zf.writestr(f"{info}/METADATA", meta)
         zf.writestr(f"{info}/entry_points.txt", eps)
         zf.writestr(
@@ -855,6 +886,10 @@ def selftest() -> int:
                 failures.append(f"DEBIAN/{name} is missing or not executable")
         if "__pycache__" not in (root / "DEBIAN" / "prerm").read_text(encoding="utf-8"):
             failures.append("DEBIAN/prerm does not remove __pycache__")
+        for rel in (f"usr/share/applications/{DEB_PACKAGE}.desktop",
+                    f"usr/share/icons/hicolor/scalable/apps/{DEB_PACKAGE}.svg"):  # fmt: skip
+            if not (root / rel).is_file():
+                failures.append(f".deb: {rel} is missing")
         control = (root / "DEBIAN" / "control").read_text(encoding="utf-8")
         failures += [f"control: {p}" for p in check_control(control)]
         if not check_control(control.replace("Package: ", "Package: Bad_Name ")):

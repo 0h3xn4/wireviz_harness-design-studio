@@ -38,6 +38,7 @@ def application() -> QApplication:
     app = QApplication([sys.argv[0] if sys.argv else "harness-design-studio-gui"])
     app.setApplicationName("Harness Design Studio")
     app.setOrganizationName("harness-design-studio")
+    app.setDesktopFileName("harness-design-studio")  # the .desktop file of the .deb
     app.setWindowIcon(app_icon())
     apply_theme(app)
     return app
