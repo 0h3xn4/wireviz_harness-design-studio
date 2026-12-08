@@ -6,9 +6,9 @@ This page maps the 187 requirements of Harness Design Studio 5.3.0 onto the new 
 
 | Status | Count | Meaning |
 | --- | --- | --- |
-| `met` | 70 | The new tool satisfies it. Tests or files show it. |
+| `met` | 75 | The new tool satisfies it. Tests or files show it. |
 | `met-wireviz-way` | 27 | The intent is satisfied: the WireViz YAML is the model, the sidecar holds the extra data. |
-| `gap-fits` | 35 | Not satisfied yet. It can be built within the 8 rules. |
+| `gap-fits` | 30 | Not satisfied yet. It can be built within the 8 rules. |
 | `not-on-core` | 42 | It cannot be met without breaking a rule. |
 | `not-applicable` | 13 | It refers to old-program internals with no counterpart. |
 | Total | 187 | |
@@ -100,6 +100,8 @@ Run the audit on the installed package. Add a strace lane, canaries, a Markdown 
 ### WP-L Packaging and release (size M)
 
 **PKG-01 done in 6.2.0**: each package holds Python, Qt and Graphviz, and the .tar.gz has install.sh and uninstall.sh.
+
+**Done in 6.4.0** (BUILD-01, M7-04, SEC-01, START-01, SCF-01): the package builds install the exact versions of `packaging/constraints.txt`, and `tools/build_installer.py --selftest` builds the .tar.gz, the .zip and the .deb twice and compares the bytes. The release workflow scans the SBOM of each platform for known vulnerabilities (a scan that cannot run fails). The Linux Workbench names the `sudo apt install` line when a library of the computer is missing. The release bundle holds the software configuration file `harness-design-studio-<version>-configuration.json`.
 
 Requirements: PKG-01 (M), BUILD-01 (S), M7-04 (S), SEC-01 (S), START-01 (S), SCF-01 (S).
 

@@ -3,8 +3,9 @@
 """The release bundle: one archive on the release page for everything but the packages, as in
 Harness Design Studio 5.3.0.
 
+    python tools/release_bundle.py info --platform linux|windows --out FILE [--commit SHA]
     python tools/release_bundle.py build DIST --version VERSION [--out FILE]
-    python tools/release_bundle.py check FILE --version VERSION
+    python tools/release_bundle.py check FILE --version VERSION [--docs PDF ...]
 
 The release page carries the packages (the .deb, the .tar.gz, the Windows setup .exe and .zip, the
 wheel and the sdist), `SHA256SUMS` and one plain tar archive,
@@ -14,24 +15,46 @@ files from the folder DIST that the release workflow fills:
 - `DIST/sbom-*.cdx.json` (the CycloneDX SBOM of each platform) -> `sbom/`
 - `DIST/*.iss` (the Inno Setup script of the Windows installer) -> `windows/`
 - `DIST/docs-pdf/*.pdf` (the documentation as PDF documents, tools/build_pdfs.py) -> `docs/`
+- `DIST/build-info-*.json` (written by `info` in the build job of each platform) -> into the
+  configuration file
 
-and a `README.txt`, all under one top folder named like the archive without `.tar`. The archive is
+and a `README.txt` and the software configuration file
+`harness-design-studio-<version>-configuration.json`, all under one top folder named like the
+archive without `.tar`. The configuration file names the versions of hds, WireViz, Python and the
+bundled Graphviz of each build, the installed and the pinned versions of the Python packages
+(packaging/constraints.txt), the commit, and the SHA-256 and size of each release file and of each
+file of the bundle. `info` writes the build part on the build computer (the Graphviz `dot` on the
+PATH is the one that tools/freeze.py bundles). The archive is
 reproducible: entries sorted by name, one fixed time (`SOURCE_DATE_EPOCH`, else 2026-01-01), owner
 and group 0, fixed modes and the GNU tar format. It is not compressed. `build` moves the files it
 takes out of DIST, so that the release page does not show them twice.
 
-`check` fails unless the archive holds the README, the two SBOMs and the .iss, and every PDF that
-was in DIST when `--docs` is given.
+`check` fails unless the archive holds the README, the configuration file (valid, with both
+platforms and the hashes of the bundle files), the two SBOMs and the .iss, and every PDF that was
+in DIST when `--docs` is given. It also compares the hash of each release file that lies next to
+the archive with the configuration file.
 """
 
 from __future__ import annotations
 
 import argparse
+import hashlib
 import io
+import json
 import os
+import platform as platform_module
+import re
+import shutil
+import subprocess
 import sys
 import tarfile
+from importlib import metadata
 from pathlib import Path
+from typing import Any
+
+from pins import read_pins
+
+ROOT = Path(__file__).resolve().parents[1]
 
 PRODUCT = "Harness Design Studio"
 STEM = "harness-design-studio"
@@ -41,6 +64,83 @@ PLATFORMS = ("linux", "windows")
 
 def bundle_name(version: str) -> str:
     return f"{STEM}-{version}-release-bundle"
+
+
+def configuration_name(version: str) -> str:
+    return f"{STEM}-{version}-configuration.json"
+
+
+# ---- the build part of the configuration (on each build computer) --------------------------------
+def _init_version(path: Path) -> str:
+    m = re.search(r'^__version__\s*=\s*"([^"]+)"', path.read_text(encoding="utf-8"), re.M)
+    if not m:
+        raise SystemExit(f"no __version__ in {path}")
+    return m.group(1)
+
+
+def graphviz_version() -> str:
+    """The version of the Graphviz `dot` on the PATH (`dot -V`): tools/freeze.py bundles it."""
+    dot = shutil.which("dot")
+    if not dot:
+        raise SystemExit("Graphviz dot is not on the PATH: the build bundles it")
+    done = subprocess.run([dot, "-V"], capture_output=True, text=True, check=False)
+    m = re.search(r"graphviz version (\S+)", done.stderr + done.stdout)
+    if not m:
+        raise SystemExit(f"dot -V gave no version: {(done.stderr + done.stdout).strip()!r}")
+    return m.group(1)
+
+
+def build_info(platform: str, commit: str = "") -> dict[str, Any]:
+    """What one build computer used: the versions of hds, WireViz, Python, the bundled Graphviz,
+    and the installed version of each pinned Python package."""
+    packages = {}
+    for name in sorted(read_pins()):
+        try:
+            packages[name] = metadata.version(name)
+        except metadata.PackageNotFoundError:
+            continue
+    return {
+        "platform": platform,
+        "commit": commit,
+        "hds": _init_version(ROOT / "src" / "hds" / "__init__.py"),
+        "wireviz": _init_version(ROOT / "src" / "wireviz" / "__init__.py"),
+        "python": platform_module.python_version(),
+        "graphviz": graphviz_version(),
+        "packages": packages,
+    }
+
+
+def _json(data: Any) -> bytes:
+    return (json.dumps(data, indent=2, sort_keys=True, ensure_ascii=False) + "\n").encode("utf-8")
+
+
+def _file_entry(data: bytes) -> dict[str, Any]:
+    return {"sha256": hashlib.sha256(data).hexdigest(), "size": len(data)}
+
+
+def configuration(version: str, infos: dict[str, dict[str, Any]], release_files: dict[str, bytes],
+                  bundle_files: dict[str, bytes]) -> dict[str, Any]:  # fmt: skip
+    """The software configuration of one release (the content of the configuration file)."""
+    for name, info in infos.items():
+        if info.get("hds") != version:
+            raise SystemExit(f"build-info-{name}.json is of hds {info.get('hds')}, not {version}")
+    wireviz = sorted({str(i.get("wireviz")) for i in infos.values()})
+    commits = sorted({str(i.get("commit")) for i in infos.values() if i.get("commit")})
+    if len(wireviz) > 1 or len(commits) > 1:
+        raise SystemExit(f"the builds differ: WireViz {wireviz}, commits {commits}")
+    return {
+        "product": PRODUCT,
+        "version": version,
+        "wireviz": wireviz[0] if wireviz else "",
+        "commit": commits[0] if commits else "",
+        "builds": {
+            name: {k: info[k] for k in ("python", "graphviz", "packages") if k in info}
+            for name, info in sorted(infos.items())
+        },
+        "pinned_packages": read_pins(),
+        "release_files": {n: _file_entry(d) for n, d in sorted(release_files.items())},
+        "bundle_files": {n: _file_entry(d) for n, d in sorted(bundle_files.items())},
+    }
 
 
 def _epoch() -> int:
@@ -56,6 +156,9 @@ def readme(version: str, members: list[str]) -> str:
         "  docs/     the documentation as PDF documents",
         "  sbom/     the software bill of materials (CycloneDX 1.5) of each platform",
         "  windows/  the Inno Setup script of the Windows installer",
+        f"  {configuration_name(version)}",
+        "            the software configuration: the versions of hds, WireViz, Python, Graphviz",
+        "            and the Python packages, and the SHA-256 of each release file",
         "",
         "The packages and SHA256SUMS are separate files on the release page.",
         "Check them with: sha256sum -c SHA256SUMS",
@@ -79,13 +182,29 @@ def collect(dist: Path) -> dict[str, Path]:
     return files
 
 
+def build_infos(dist: Path) -> dict[str, Path]:
+    """{platform: DIST/build-info-<platform>.json}; each platform must have one."""
+    found = {p.name[len("build-info-") : -len(".json")]: p for p in dist.glob("build-info-*.json")}
+    missing = [p for p in PLATFORMS if p not in found]
+    if missing:
+        raise SystemExit(f"{dist}: build-info-{missing[0]}.json is missing (release_bundle info)")
+    return dict(sorted(found.items()))
+
+
 def build(dist: Path, version: str, out: Path | None = None) -> Path:
     files = collect(dist)
+    info_files = build_infos(dist)
     top = bundle_name(version)
     out = out or dist / f"{top}.tar"
     epoch = _epoch()
     entries = {name: path.read_bytes() for name, path in files.items()}
-    entries["README.txt"] = readme(version, sorted(entries)).encode("utf-8")
+    taken = {*files.values(), *info_files.values()}
+    release_files = {p.name: p.read_bytes() for p in sorted(dist.iterdir()) if p.is_file()
+                     and p not in taken and p.name not in ("SHA256SUMS", f"{top}.tar")}  # fmt: skip
+    infos = {k: json.loads(p.read_text(encoding="utf-8")) for k, p in info_files.items()}
+    config = configuration_name(version)
+    entries["README.txt"] = readme(version, sorted([*entries, config])).encode("utf-8")
+    entries[config] = _json(configuration(version, infos, release_files, dict(entries)))
     with tarfile.open(out, "w", format=tarfile.GNU_FORMAT) as tf:
         dirs = sorted({str(Path(n).parent) for n in entries if "/" in n})
         for d in [""] + dirs:
@@ -97,7 +216,7 @@ def build(dist: Path, version: str, out: Path | None = None) -> Path:
             info = tarfile.TarInfo(f"{top}/{name}")
             info.size, info.mode, info.mtime = len(data), 0o644, epoch
             tf.addfile(info, io.BytesIO(data))
-    for path in files.values():  # the bundle holds them now
+    for path in [*files.values(), *info_files.values()]:  # the bundle holds them now
         path.unlink()
     docs = dist / "docs-pdf"
     if docs.is_dir() and not any(docs.iterdir()):
@@ -110,10 +229,20 @@ def check(archive: Path, version: str, docs: list[str] | None = None) -> list[st
     if archive.name != f"{top}.tar":
         return [f"the archive must be named {top}.tar"]
     with tarfile.open(archive) as tf:
-        names = {m.name.removeprefix(top + "/") for m in tf.getmembers() if m.isfile()}
+        data = {}
+        for m in tf.getmembers():
+            fh = tf.extractfile(m) if m.isfile() else None
+            if fh is not None:
+                data[m.name.removeprefix(top + "/")] = fh.read()
+    names = set(data)
     problems = []
     if "README.txt" not in names:
         problems.append("README.txt is missing")
+    config = configuration_name(version)
+    if config not in data:
+        problems.append(f"{config} is missing")
+    else:
+        problems += check_configuration(json.loads(data[config]), version, data, archive.parent)
     for platform in PLATFORMS:
         if f"sbom/sbom-{platform}.cdx.json" not in names:
             problems.append(f"sbom/sbom-{platform}.cdx.json is missing")
@@ -125,9 +254,45 @@ def check(archive: Path, version: str, docs: list[str] | None = None) -> list[st
     return problems
 
 
+def check_configuration(config: dict[str, Any], version: str, members: dict[str, bytes],
+                        folder: Path) -> list[str]:  # fmt: skip
+    """Problems of a configuration file: version, both builds with their versions, the pins, the
+    hashes of the bundle files, and of each release file found in folder."""
+    problems = []
+    if config.get("version") != version:
+        problems.append(f"configuration: version {config.get('version')}, not {version}")
+    if not config.get("wireviz"):
+        problems.append("configuration: no WireViz version")
+    builds = config.get("builds", {})
+    for platform in PLATFORMS:
+        build = builds.get(platform, {})
+        for key in ("python", "graphviz", "packages"):
+            if not build.get(key):
+                problems.append(f"configuration: builds.{platform}.{key} is missing")
+    if not config.get("pinned_packages"):
+        problems.append("configuration: no pinned packages")
+    if not config.get("release_files"):
+        problems.append("configuration: no release files")
+    listed = config.get("bundle_files", {})
+    for name, data in members.items():
+        if name == configuration_name(version):
+            continue
+        if listed.get(name, {}).get("sha256") != hashlib.sha256(data).hexdigest():
+            problems.append(f"configuration: {name} is not listed with its SHA-256")
+    for name, entry in config.get("release_files", {}).items():
+        path = folder / name
+        if path.is_file() and hashlib.sha256(path.read_bytes()).hexdigest() != entry.get("sha256"):
+            problems.append(f"configuration: {name} has another SHA-256")
+    return problems
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     sub = ap.add_subparsers(dest="cmd", required=True)
+    i = sub.add_parser("info", help="the build part of the configuration file")
+    i.add_argument("--platform", required=True, choices=PLATFORMS)
+    i.add_argument("--out", type=Path, required=True)
+    i.add_argument("--commit", default="")
     b = sub.add_parser("build")
     b.add_argument("dist", type=Path)
     b.add_argument("--version", required=True)
@@ -137,6 +302,10 @@ def main(argv: list[str] | None = None) -> int:
     c.add_argument("--version", required=True)
     c.add_argument("--docs", nargs="*", default=[], help="PDF file names that must be in docs/")
     args = ap.parse_args(argv)
+    if args.cmd == "info":
+        args.out.write_bytes(_json(build_info(args.platform, args.commit)))
+        print(args.out)
+        return 0
     if args.cmd == "build":
         print(build(args.dist, args.version, args.out))
         return 0

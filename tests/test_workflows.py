@@ -224,3 +224,52 @@ def test_release_builds_the_pdf_documents_into_the_bundle() -> None:
     assert build.index("build_installer.py") < build.index("build_pdfs.py")
     release = "\n".join(str(s.get("run", "")) for s in data["jobs"]["release"]["steps"])
     assert "--docs $DOCS" in release  # the bundle must hold every PDF that was built
+
+
+def _job_runs(data: dict[str, Any], job: str) -> str:
+    return "\n".join(str(s.get("run", "")) for s in data["jobs"][job]["steps"])
+
+
+def test_the_packages_are_built_with_the_pinned_versions() -> None:
+    """REQ-BUILD-01: the package builds of CI and of the release install the exact versions of
+    packaging/constraints.txt (tools/build_installer.py stops on another version)."""
+    pin = '-c packaging/constraints.txt -e ".[dev,gui,freeze]"'
+    assert pin in _job_runs(_load(WORKFLOWS / "ci.yml"), "package")
+    build = _job_runs(_load(WORKFLOWS / "release.yml"), "build")
+    assert pin in build
+    assert '-c packaging/constraints.txt "playwright==' in build
+    assert (ROOT / "packaging" / "constraints.txt").is_file()
+
+
+def test_the_release_scans_each_sbom_for_vulnerabilities() -> None:
+    """REQ-SEC-01: the release runs tools/check_vulnerabilities.py on the SBOM of each platform
+    with a database (without one the tool exits 2). Only this CI step downloads the database."""
+    data = _load(WORKFLOWS / "release.yml")
+    build = _job_runs(data, "build")
+    scan = next(
+        s for s in data["jobs"]["build"]["steps"] if "check_vulnerabilities" in str(s.get("run"))
+    )
+    run = str(scan["run"])
+    assert '--sbom "dist/sbom-${{ matrix.platform }}.cdx.json"' in run and "--db " in run
+    assert "osv-vulnerabilities.storage.googleapis.com/PyPI/all.zip" in run
+    assert "set -euo pipefail" in run and "continue-on-error" not in scan and "if" not in scan
+    assert build.index("tools/gen_sbom.py") < build.index("tools/check_vulnerabilities.py")
+    for name in ("ci.yml", "offline-audit.yml", "real-platform.yml"):
+        assert "osv-vulnerabilities" not in (WORKFLOWS / name).read_text(encoding="utf-8")
+
+
+def test_the_release_bundle_holds_the_configuration_file() -> None:
+    """REQ-SCF-01: each build job writes its part of the configuration file; the release job
+    puts the configuration file into the bundle before SHA256SUMS."""
+    data = _load(WORKFLOWS / "release.yml")
+    build = _job_runs(data, "build")
+    assert 'release_bundle.py info --platform "${{ matrix.platform }}"' in build
+    assert '--out "dist/build-info-${{ matrix.platform }}.json"' in build
+    assert build.index("build_installer.py") < build.index("release_bundle.py info")
+    steps = data["jobs"]["release"]["steps"]
+    checkout = next(s for s in steps if "actions/checkout" in s.get("uses", ""))
+    sparse = checkout["with"]["sparse-checkout"].split()
+    assert {"packaging/constraints.txt", "tools/pins.py", "tools/release_bundle.py"} <= set(sparse)
+    run = _job_runs(data, "release")
+    assert run.index("release_bundle.py build") < run.index("sha256sum > SHA256SUMS")
+    assert "configuration.json" in run  # named in the release notes
