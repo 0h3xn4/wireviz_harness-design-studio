@@ -152,3 +152,80 @@ def test_rename_connector_refuses_a_name_in_use() -> None:
         doc.rename_connector("J1", "J2")
     with pytest.raises(DocError):
         doc.rename_connector("J9", "J10")
+
+
+def _pins_doc() -> HarnessDoc:
+    doc = HarnessDoc()
+    doc.add_connector("J1", "1, 2, 3, 4")
+    doc.add_connector("J2", "1, 2, 3, 4")
+    doc.set_signal("J1", "2", "TX")
+    doc.set_signal("J1", "3", "RX")
+    doc.add_wire(("J1", "1"), ("J2", "1"))
+    return doc
+
+
+def test_remove_pin_keeps_pure_wireviz_and_the_sidecar_in_step() -> None:
+    from hds.meta import PinMeta
+
+    doc = _pins_doc()
+    doc.meta.pins["J1"] = {"2": PinMeta(role="signal"), "3": PinMeta(role="signal")}
+    assert doc.remove_pin("J1", "2") == 0
+    assert doc.pins("J1") == ["1", "3", "4"]
+    assert doc.signals("J1") == {"3": "RX"}
+    assert set(doc.meta.pins["J1"]) == {"3"}
+    with pytest.raises(DocError, match="has 1 wires"):
+        doc.remove_pin("J1", "1")
+    assert doc.remove_pin("J1", "1", with_wires=True) == 1
+    assert doc.wires() == []
+    doc.check()
+    parse_harness(yaml.safe_load(doc.to_yaml()))
+
+
+def test_remove_pin_refuses_what_it_cannot_remove() -> None:
+    from dataclasses import replace
+
+    from hds.pin_rows import parse_rows
+
+    doc = _pins_doc()
+    with pytest.raises(DocError, match="no pin 9"):
+        doc.remove_pin("J1", "9")
+    sid = doc.add_splice()
+    with pytest.raises(DocError, match="splice"):
+        doc.remove_pin(sid, "1")
+    doc.add_connector("J3", "1")
+    with pytest.raises(DocError, match="last pin"):
+        doc.remove_pin("J3", "1")
+    doc.meta.connectors["J2"] = replace(doc.meta.connector("J2"), rows=parse_rows("1:4"))
+    with pytest.raises(DocError, match="pin rows"):
+        doc.remove_pin("J2", "4")
+    doc.data["connections"].append([{"J1": [4]}, "-->", {"J2": [3]}])
+    with pytest.raises(DocError, match="mate"):
+        doc.remove_pin("J1", "4")
+
+
+def test_move_wire_and_the_shield_of_a_cable() -> None:
+    doc = _pins_doc()
+    doc.set_wire("W1", 1, signal="PWR", colour="RD", gauge="0.5 mm2")
+    assert doc.move_wire("W1", 1, "C1") == ("C1", 1)
+    assert "W1" not in doc.cables
+    assert doc.wire_fields("C1", 1)["signal"] == "PWR"
+    assert doc.wire_fields("C1", 1)["gauge"] == "0.5 mm2"  # a new cable takes it
+    doc.add_wire(("J1", "2"), ("J2", "2"))
+    assert doc.move_wire("W1", 1, "C1") == ("C1", 2)
+    with pytest.raises(DocError, match="is a connector"):
+        doc.move_wire("C1", 2, "J1")
+    with pytest.raises(DocError, match="no shield"):
+        doc.set_shield_meta("C1", "shield_end_a", "grounded")
+    doc.set_shield("C1", True)
+    doc.set_shield_meta("C1", "shield_end_a", "grounded")
+    assert doc.meta.wire("C1", "s").shield_end_a == "grounded"
+    doc.check()
+    doc.set_shield_meta("C1", "shield_end_a", None)
+    assert "C1" not in doc.meta.wires
+    doc.set_shield_meta("C1", "shield_end_b", "floating")
+    doc.set_shield("C1", False)
+    assert "shield" not in doc.cables["C1"] and "C1" not in doc.meta.wires
+    doc.set_shield("C1", True)
+    doc.data["connections"].append([{"J1": [4]}, {"C1": ["s"]}])
+    with pytest.raises(DocError, match="uses the shield"):
+        doc.set_shield("C1", False)
