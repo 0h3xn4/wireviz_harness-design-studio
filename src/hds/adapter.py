@@ -116,13 +116,16 @@ class WireView:
 
 @dataclass(frozen=True)
 class HarnessView:
-    """Read-only: the WireViz harness, the YAML it came from, the sidecar and the config."""
+    """Read-only: the WireViz harness, the YAML it came from, the sidecar and the config.
+    `path` and `meta_path` are the files that were read (None for a harness held in memory, or
+    when there is no sidecar file)."""
 
     harness: Harness
     yaml_data: dict[str, Any]
     meta: Meta
     config: Config
     path: Path | None = None
+    meta_path: Path | None = None
 
     @property
     def name(self) -> str:
@@ -236,7 +239,7 @@ def load_harness(
     mp = Path(meta_path) if meta_path is not None else meta_path_for(path)
     meta = load_meta(mp)
     config = load_config(Path(config_dir) if config_dir is not None else None)
-    return HarnessView(harness, data, meta, config, path)
+    return HarnessView(harness, data, meta, config, path, mp if mp.is_file() else None)
 
 
 def load_harness_text(

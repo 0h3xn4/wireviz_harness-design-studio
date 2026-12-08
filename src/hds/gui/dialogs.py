@@ -420,6 +420,7 @@ def export_all(
     else:
         path, meta = store.doc.save(yml)
         written += [p for p in (path, meta) if p is not None]
+    inputs = len(written)
 
     def step(name: str, fn: Callable[[], list[Path]]) -> None:
         try:
@@ -458,10 +459,50 @@ def export_all(
         )
         return [txt, js]
 
+    def provenance() -> list[Path]:
+        from hds.provenance import write_provenance
+
+        return [write_provenance(get_view(), folder, written[inputs:])]
+
     step("diagram and BOM", render)
     step("harness plan", plan)
     step("design rules", drc)
+    step("provenance", provenance)
     return written, failed
+
+
+def folder_state(store: DocStore, folder: Path | None, config_dir: Path | None = None) -> str:
+    """One line on the outputs in `folder`, from its provenance file: current, or out of date
+    against the document of the editor (as the export would write it) and the config folder.
+    Empty when the folder holds no provenance file of this harness."""
+    from hds.config import load_config
+    from hds.provenance import (
+        InputFile,
+        check_outputs,
+        input_files,
+        provenance_path,
+        sha256_bytes,
+    )
+
+    if folder is None:
+        return ""
+    stem = store.path.stem if store.path else "harness"
+    prov = provenance_path(folder, stem)
+    if not prov.is_file():
+        return ""
+    try:
+        doc = [InputFile(f"{stem}.yml", "harness", sha256_bytes(store.doc.to_yaml().encode()))]
+        meta = store.doc.to_meta()
+        if meta is not None:
+            doc.append(InputFile(f"{stem}.meta.yaml", "sidecar", sha256_bytes(meta.encode())))
+        config = input_files(None, None, load_config(config_dir), base=folder)
+        result = check_outputs(prov, [*doc, *config])
+    except (OSError, ValueError) as exc:
+        return f"The outputs in this folder cannot be checked: {exc}"
+    if result.ok:
+        return f"The {len(result.current)} outputs in this folder are current."
+    first = (result.lines() or [""])[0]
+    return f"The outputs in this folder are out of date ({first}). Export again."
 
 
 class _FolderRow(QWidget):
@@ -505,11 +546,14 @@ class ExportDialog(Dialog):
         self.box.addWidget(
             note_label(
                 "Writes the .yml file, the diagram (SVG, PNG, HTML), the BOM (TSV), the "
-                "harness plan (.ods) and the rule report into the folder."
+                "harness plan (.ods), the rule report and the provenance file into the folder."
             )
         )
         self.folder = _FolderRow("Export folder")
         self.box.addWidget(self.folder)
+        self.state = note_label()
+        self.box.addWidget(self.state)
+        self.folder.edit.textChanged.connect(self.check_folder)
         self.outcome = note_label()
         self.box.addWidget(self.outcome)
         self.export_button = QPushButton("Export")
@@ -522,7 +566,15 @@ class ExportDialog(Dialog):
     def present(self) -> None:
         if not self.folder.edit.text() and self.store.path is not None:
             self.folder.edit.setText(str(self.store.path.parent))
+        self.check_folder()
         super().present()
+
+    def check_folder(self) -> str:
+        """Show whether the outputs in the folder are current (from its provenance file)."""
+        text = folder_state(self.store, self.folder.folder(), self.config_dir())
+        self.state.setText(text)
+        self.state.setVisible(bool(text))
+        return text
 
     def export(self) -> list[Path]:
         folder = self.folder.folder()
@@ -540,6 +592,7 @@ class ExportDialog(Dialog):
         lines = [f"Wrote {len(written)} files to {folder}."]
         lines += [f"Not done: {f}" for f in failed]
         self.outcome.setText("\n".join(lines))
+        self.check_folder()
         self.store.message.emit(lines[0] if not failed else "Export: some steps failed.")
         return written
 

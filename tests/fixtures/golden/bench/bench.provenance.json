@@ -1,0 +1,55 @@
+{
+  "format": "harness-design-studio-provenance",
+  "format_version": 1,
+  "tool": "harness-design-studio",
+  "tool_version": "<version>",
+  "wireviz_version": "<version>",
+  "harness": "bench",
+  "inputs": [
+    {
+      "file": "bench.yml",
+      "role": "harness",
+      "sha256": "1e3b826e9f0fea11c4416a8194d07a861e73375043713378a86dd21eef80471b"
+    },
+    {
+      "file": "bench.meta.yaml",
+      "role": "sidecar",
+      "sha256": "ef1e409b4c3b48c1eae62a7c1890d7330bd1b33dd766b0b2dbae2dea23b6baa9"
+    }
+  ],
+  "counts": {
+    "connectors": 3,
+    "cables": 4,
+    "wires": 5
+  },
+  "outputs": [
+    {
+      "file": "bench.bom.tsv",
+      "sha256": "<sha256 of the output>"
+    },
+    {
+      "file": "bench.drc.json",
+      "sha256": "<sha256 of the output>"
+    },
+    {
+      "file": "bench.drc.txt",
+      "sha256": "<sha256 of the output>"
+    },
+    {
+      "file": "bench.html",
+      "sha256": "<sha256 of the output>"
+    },
+    {
+      "file": "bench.ods",
+      "sha256": "<sha256 of the output>"
+    },
+    {
+      "file": "bench.png",
+      "sha256": "<sha256 of the output>"
+    },
+    {
+      "file": "bench.svg",
+      "sha256": "<sha256 of the output>"
+    }
+  ]
+}
