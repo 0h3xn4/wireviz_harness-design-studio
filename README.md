@@ -1,14 +1,14 @@
-# Harness Design Studio (`hds`) on WireViz
+# Harness Design Studio on WireViz
 
-`hds` is a thin, offline layer over [WireViz](https://github.com/wireviz/WireViz). It helps you design and check a wiring harness.
+Harness Design Studio is a thin, offline layer over [WireViz](https://github.com/wireviz/WireViz). It helps you design and check a wiring harness.
 
-- WireViz is the core engine. `hds` calls `wireviz.parse()` for each harness, diagram, BOM and HTML page.
+- WireViz is the core engine. Harness Design Studio calls `wireviz.parse()` for each harness, diagram, BOM and HTML page.
 - Your harness stays a pure WireViz `.yml` file. Standard `wireviz` can read and render it.
-- `hds` adds a design rule check (DRC) for ECSS-Q-ST-30-11C, ECSS-E-ST-20-07C and ESCC 3901.
-- `hds` writes a harness plan (`.ods`) with production, BOM, pinout and test sheets.
-- `hds` has a small Qt Workbench (`hds-gui`) and a command line (`hds`).
+- Harness Design Studio adds a design rule check (DRC) for ECSS-Q-ST-30-11C, ECSS-E-ST-20-07C and ESCC 3901.
+- Harness Design Studio writes a harness plan (`.ods`) with production, BOM, pinout and test sheets.
+- Harness Design Studio has a small Qt Workbench (`harness-design-studio-gui`) and a command line (`harness-design-studio`). The short names `hds` and `hds-gui` start the same programs.
 
-> **Important.** `hds` never invents engineering values. It holds no derating values, no ampacity tables, no strip lengths and no approved parts. When a value is missing, the rule check shows *not checked* and the harness plan shows *to fill in*. Qualified engineers must check each design before it is built.
+> **Important.** Harness Design Studio never invents engineering values. It holds no derating values, no ampacity tables, no strip lengths and no approved parts. When a value is missing, the rule check shows *not checked* and the harness plan shows *to fill in*. Qualified engineers must check each design before it is built.
 
 ## Install
 
@@ -44,7 +44,7 @@ Make sure that the install is correct:
 
 ```
 dot -V
-hds --version
+harness-design-studio --version
 ```
 
 Without `[gui]`, you get the command line only.
@@ -54,26 +54,26 @@ Without `[gui]`, you get the command line only.
 Start the Workbench with one of these commands:
 
 ```
-hds-gui
-hds gui
+harness-design-studio-gui
+harness-design-studio gui
 ```
 
-The Workbench always starts with an empty harness. To open a file, give its name: `hds gui bench.yml`.
+The Workbench always starts with an empty harness. To open a file, give its name: `harness-design-studio gui bench.yml`.
 
 Command line examples:
 
 ```
-hds render bench.yml                      # diagram (SVG, PNG), HTML page and BOM from WireViz
-hds drc bench.yml --config config         # check the design rules
-hds plan bench.yml                        # write the harness plan bench.ods
-hds export bench.yml -o out --config config   # all outputs in one go
-hds config config --apply-profile ecss-q-st-30-11c   # opt-in ECSS profile, to review
-hds wires bench.yml --export wires.csv    # the wire list as CSV
+harness-design-studio render bench.yml                            # diagram (SVG, PNG), HTML page and BOM from WireViz
+harness-design-studio drc bench.yml --config config               # check the design rules
+harness-design-studio plan bench.yml                              # write the harness plan bench.ods
+harness-design-studio export bench.yml -o out --config config     # all outputs in one go
+harness-design-studio config config --apply-profile ecss-q-st-30-11c  # opt-in ECSS profile, to review
+harness-design-studio wires bench.yml --export wires.csv          # the wire list as CSV
 ```
 
 ## Where the extra data goes
 
-WireViz does not hold all the data of a flight harness. `hds` keeps the extra data in two optional places. It never writes custom keys into the `.yml` file.
+WireViz does not hold all the data of a flight harness. Harness Design Studio keeps the extra data in two optional places. It never writes custom keys into the `.yml` file.
 
 | File | What it holds |
 | --- | --- |
@@ -89,7 +89,7 @@ WireViz does not hold all the data of a flight harness. `hds` keeps the extra da
 | Write a sidecar or a config file | [Sidecar and config format](docs/META_FORMAT.md) |
 | Know what each rule checks | [ECSS rules](docs/ECSS_RULES.md) |
 | Find all documents | [Documentation index](docs/INDEX.md) |
-| Know how `hds` relates to WireViz | [WireViz in this repository](docs/WIREVIZ_IN_THIS_REPOSITORY.md) |
+| Know how Harness Design Studio relates to WireViz | [WireViz in this repository](docs/WIREVIZ_IN_THIS_REPOSITORY.md) |
 | See what changed | [Changelog](CHANGELOG.md) |
 | Work on the code | [Contributing](CONTRIBUTING.md) |
 
@@ -99,11 +99,11 @@ The older standalone program (HDS 5.3) is no longer on this branch. Its code and
 
 - **Licence.** This repository is licensed under the GNU General Public Licence, version 3 only (GPL-3.0-only). The full text is in [`LICENSE`](LICENSE).
 - **No warranty.** The software is provided as is, without warranty of any kind. See sections 15 and 16 of the GPL-3.0. Check all results before you use them.
-- **Intended use.** `hds` supports harness design work. It makes no claim of compliance with a standard. Qualified engineers must check each design under their own processes.
+- **Intended use.** Harness Design Studio supports harness design work. It makes no claim of compliance with a standard. Qualified engineers must check each design under their own processes.
 - **Status.** This is a free, non-commercial project. There is no support, no service level and no promise of updates.
-- **How it was made.** An AI coding assistant generated most of the `hds` code, tests and documents. The owner of the repository set the requirements and reviewed the work.
-- **WireViz.** `hds` uses WireViz (GPL-3.0) as its engine and does not change it. This project is not affiliated with the WireViz project.
-- **Privacy.** `hds` works offline. It collects no personal data and sends nothing over a network.
+- **How it was made.** An AI coding assistant generated most of the Harness Design Studio code, tests and documents. The owner of the repository set the requirements and reviewed the work.
+- **WireViz.** Harness Design Studio uses WireViz (GPL-3.0) as its engine and does not change it. This project is not affiliated with the WireViz project.
+- **Privacy.** Harness Design Studio works offline. It collects no personal data and sends nothing over a network.
 
 ---
 

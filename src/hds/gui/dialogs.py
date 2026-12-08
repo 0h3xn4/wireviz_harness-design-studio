@@ -119,9 +119,10 @@ def about_text() -> str:
     import wireviz
 
     return (
-        f"hds {hds.__version__} (Harness Design Studio)\n"
+        f"Harness Design Studio {hds.__version__}\n"
         f"WireViz {wireviz.__version__}\n\n"
-        "hds edits WireViz harness files. WireViz makes the diagram and the BOM.\n"
+        "Harness Design Studio edits WireViz harness files.\n"
+        "WireViz makes the diagram and the BOM.\n"
         "Licence: GNU General Public License version 3 (GPL-3.0). "
         "This program comes with no warranty."
     )

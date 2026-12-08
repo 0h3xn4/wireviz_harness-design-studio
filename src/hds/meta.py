@@ -321,12 +321,24 @@ def meta_path_for(yaml_path: Path) -> Path:
     return yaml_path.with_name(f"{yaml_path.stem}.meta.yaml")
 
 
+def yaml_error(path: str | Path, exc: Exception) -> str:
+    """One line for a YAML syntax error in `path`: the file, the line, the column, the problem."""
+    mark = getattr(exc, "problem_mark", None)
+    problem = getattr(exc, "problem", None) or (str(exc).splitlines() or ["syntax error"])[0]
+    where = f", line {mark.line + 1}, column {mark.column + 1}" if mark is not None else ""
+    return f"{Path(path).name}{where}: not valid YAML: {problem}"
+
+
 def load_meta(path: Path | None) -> Meta:
     """The sidecar at `path`; an empty `Meta` when there is no file."""
     if path is None or not path.is_file():
         return Meta()
     with path.open(encoding="utf-8") as fh:
-        return Meta.from_dict(yaml.safe_load(fh))
+        try:
+            data = yaml.safe_load(fh)
+        except yaml.YAMLError as exc:
+            raise MetaError(yaml_error(path, exc)) from exc
+    return Meta.from_dict(data)
 
 
 def dump_meta(meta: Meta) -> str:
