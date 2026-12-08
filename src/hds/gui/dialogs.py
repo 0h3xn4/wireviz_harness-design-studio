@@ -30,8 +30,18 @@ from PySide6.QtWidgets import (
 )
 
 from hds.gui.commands import EDIT_ERRORS, DocStore, conn_id
+from hds.gui.icons import icon
+from hds.gui.theme import current_theme, mark
 from hds.meta import Point, Waiver
 from hds.yaml_writer import HarnessDoc
+
+# severity of a finding -> (icon, colour token); the word is in the row too, so colour is not the
+# only carrier of the meaning
+SEVERITY_ICONS = {
+    "error": ("error", "status.critical"),
+    "warning": ("warning", "status.caution"),
+    "info": ("info", "status.standby"),
+}
 
 #: Space between two new blocks on the canvas (scene units).
 BLOCK_STEP = 260.0
@@ -73,6 +83,7 @@ def note_label(text: str = "") -> QLabel:
 
 def _button_row(*buttons: QPushButton) -> QHBoxLayout:
     row = QHBoxLayout()
+    row.setSpacing(current_theme().space(8))
     row.addStretch(1)
     for b in buttons:
         b.setAutoDefault(False)
@@ -89,7 +100,11 @@ class Dialog(QDialog):
         self.setModal(False)
         self.setWindowModality(Qt.WindowModality.NonModal)
         self.setSizeGripEnabled(True)
+        theme = current_theme()
         self.box = QVBoxLayout(self)
+        gap = theme.space(16)
+        self.box.setContentsMargins(gap, gap, gap, gap)
+        self.box.setSpacing(theme.space(12))
 
     def present(self) -> None:
         self.show()
@@ -154,6 +169,7 @@ class AddConnectorDialog(Dialog):
         self.note = note_label()
         self.box.addWidget(self.note)
         self.add_button = QPushButton("Add")
+        mark(self.add_button, "primary")
         self.close_button = QPushButton("Close")
         self.add_button.clicked.connect(self.submit)
         self.close_button.clicked.connect(self.close)
@@ -225,6 +241,7 @@ class WaiveDialog(Dialog):
         self.error = note_label()
         self.box.addWidget(self.error)
         self.ok_button = QPushButton("Waive")
+        mark(self.ok_button, "primary")
         cancel = QPushButton("Cancel")
         self.ok_button.clicked.connect(self.submit)
         cancel.clicked.connect(self.close)
@@ -277,7 +294,7 @@ class CheckDialog(Dialog):
         self.tree.setWordWrap(True)
         self.tree.itemSelectionChanged.connect(self._update_buttons)
         self.box.addWidget(self.tree, 1)
-        self.run_button = QPushButton("Check again")
+        self.run_button = QPushButton(icon("check"), "Check again")
         self.waive_button = QPushButton("Waive…")
         close = QPushButton("Close")
         self.run_button.clicked.connect(self.run)
@@ -326,6 +343,7 @@ class CheckDialog(Dialog):
         item = QTreeWidgetItem(self.tree, [text])
         item.setFirstColumnSpanned(True)
         item.setExpanded(True)
+        item.setFont(0, current_theme().font(weight=600))
         return item
 
     def _fill(self, report: Any) -> None:
@@ -340,6 +358,7 @@ class CheckDialog(Dialog):
         group = self._group(f"Findings ({len(findings)})")
         for f in findings:
             item = QTreeWidgetItem(group, [f"{f.severity}: {f.rule_id}", f.target, f.message])
+            item.setIcon(0, icon(*SEVERITY_ICONS.get(f.severity, SEVERITY_ICONS["info"])))
             item.setToolTip(2, f"{f.message}\n{f.requirement}")
             item.setData(0, Qt.ItemDataRole.UserRole, len(self._findings))
             self._findings.append(f)
@@ -347,10 +366,12 @@ class CheckDialog(Dialog):
         group = self._group(f"Waived ({len(waived)})")
         for f in waived:
             reason = reasons.get((f.rule_id, f.target), "")
-            QTreeWidgetItem(group, [f.rule_id, f.target, f"Reason: {reason}"])
+            item = QTreeWidgetItem(group, [f.rule_id, f.target, f"Reason: {reason}"])
+            item.setIcon(0, icon("pass", "status.normal"))
         group = self._group(f"Not checked ({len(not_checked)})")
         for n in not_checked:
             item = QTreeWidgetItem(group, [n.rule_id, "", n.reason])
+            item.setIcon(0, icon("not-checked", "state.notchecked"))
             item.setToolTip(2, f"{n.reason}\n{n.requirement}")
         self._update_buttons()
 
@@ -452,7 +473,7 @@ class _FolderRow(QWidget):
         row.setContentsMargins(0, 0, 0, 0)
         self.edit = QLineEdit()
         self.edit.setPlaceholderText("Folder")
-        self.button = QPushButton("Choose…")
+        self.button = QPushButton(icon("open"), "Choose…")
         self.button.setAutoDefault(False)
         self.button.clicked.connect(self.choose)
         row.addWidget(self.edit, 1)
@@ -491,6 +512,7 @@ class ExportDialog(Dialog):
         self.outcome = note_label()
         self.box.addWidget(self.outcome)
         self.export_button = QPushButton("Export")
+        mark(self.export_button, "primary")
         close = QPushButton("Close")
         self.export_button.clicked.connect(self.export)
         close.clicked.connect(self.close)
@@ -569,6 +591,7 @@ class ConfigDialog(Dialog):
         self.outcome = note_label()
         self.box.addWidget(self.outcome)
         self.use_button = QPushButton("Use folder")
+        mark(self.use_button, "primary")
         self.profile_button = QPushButton("Write ECSS profile")
         self.profile_button.setToolTip(
             "Writes the ECSS-Q-ST-30-11C files as placeholders. A person must review them."

@@ -5,7 +5,8 @@
 One toolbar (file name and saved state, Undo, Redo, Add connector, Add splice, Wire, Check,
 Export), three tabs (Harness, Wires, Preview), the Inspector on the right and a one-line status
 bar. The window always starts with an empty document; it opens a file only when the person asks
-(File > Open, or a file name on the command line)."""
+(File > Open, or a file name on the command line). The look (colours, fonts, icons) comes from
+`hds.gui.theme` and `hds.gui.icons`."""
 
 from __future__ import annotations
 
@@ -31,6 +32,7 @@ from PySide6.QtWidgets import (
 )
 
 from hds.adapter import HarnessError
+from hds.gui.appicon import app_icon, logo_pixmap
 from hds.gui.commands import DocStore, conn_id, wire_id
 from hds.gui.dialogs import (
     GETTING_STARTED,
@@ -44,8 +46,11 @@ from hds.gui.dialogs import (
     place_new,
 )
 from hds.gui.harness_canvas import HarnessCanvas
+from hds.gui.icons import icon
 from hds.gui.inspector import Inspector
 from hds.gui.preview_pane import PreviewPane
+from hds.gui.theme import current_theme, mark
+from hds.gui.theme.tokens import LOGO_SIZE
 from hds.gui.wires_table import WiresTable
 from hds.meta import MetaError
 from hds.yaml_writer import DocError, HarnessDoc
@@ -55,20 +60,52 @@ OPEN_ERRORS = (DocError, HarnessError, MetaError, OSError, yaml.YAMLError, Unico
 
 Answer = Literal["save", "discard", "cancel"]
 
+# action -> icon (hds.gui.icons)
+ACTION_ICONS = {
+    "new": "new",
+    "open": "open",
+    "save": "save",
+    "save_as": "save-as",
+    "export": "export",
+    "quit": "quit",
+    "undo": "undo",
+    "redo": "redo",
+    "add_connector": "connector",
+    "add_splice": "splice",
+    "wire": "wire",
+    "delete": "delete",
+    "select_all": "select-all",
+    "check": "check",
+    "config": "config",
+    "help": "help",
+    "about": "info",
+}
+TAB_ICONS = ("harness", "wires", "preview")
+
 
 class StartCard(QWidget):
     """Shown on the Harness tab while the document is empty."""
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
+        self.setObjectName("start-card")
+        self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
+        theme = current_theme()
         box = QVBoxLayout(self)
+        box.setSpacing(theme.space(12))
         box.addStretch(1)
+        logo = QLabel()
+        logo.setPixmap(logo_pixmap(LOGO_SIZE, self.devicePixelRatioF()))
+        logo.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        box.addWidget(logo)
         text = QLabel("The harness is empty. Add a connector or open a WireViz .yml file.")
         text.setWordWrap(True)
         text.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        mark(text, "muted")
         box.addWidget(text)
-        self.add_button = QPushButton("Add connector")
-        self.open_button = QPushButton("Open .yml")
+        self.add_button = QPushButton(icon("connector", "accent.text"), "Add connector")
+        mark(self.add_button, "primary")
+        self.open_button = QPushButton(icon("open"), "Open .yml")
         for b in (self.add_button, self.open_button):
             box.addWidget(b, 0, Qt.AlignmentFlag.AlignHCenter)
         box.addStretch(2)
@@ -92,9 +129,13 @@ class MainWindow(QMainWindow):
         self.harness_page.addWidget(self.canvas)
         self.tabs = QTabWidget()
         self.tabs.setDocumentMode(True)
-        self.tabs.addTab(self.harness_page, "Harness")
-        self.tabs.addTab(self.wires, "Wires")
-        self.tabs.addTab(self.preview, "Preview")
+        for page, label, name in zip(
+            (self.harness_page, self.wires, self.preview),
+            ("Harness", "Wires", "Preview"),
+            TAB_ICONS,
+            strict=True,
+        ):
+            self.tabs.addTab(page, icon(name), label)
         self.tabs.currentChanged.connect(self._tab_changed)
         self.splitter = QSplitter(Qt.Orientation.Horizontal)
         self.splitter.setChildrenCollapsible(False)
@@ -109,6 +150,7 @@ class MainWindow(QMainWindow):
         self._make_menus()
         self._make_toolbar()
         self.statusBar().setSizeGripEnabled(False)
+        self.setWindowIcon(app_icon())
 
         self.start_card.add_button.clicked.connect(self.add_connector)
         self.start_card.open_button.clicked.connect(lambda: self.open_file())
@@ -135,6 +177,8 @@ class MainWindow(QMainWindow):
             act.setToolTip(tip)
             act.setStatusTip(tip)
         act.triggered.connect(lambda _checked=False: slot())
+        if key in ACTION_ICONS:
+            act.setIcon(icon(ACTION_ICONS[key]))
         self.actions_[key] = act
         return act
 
@@ -200,10 +244,12 @@ class MainWindow(QMainWindow):
         bar.setObjectName("main_toolbar")
         bar.setMovable(False)
         bar.setFloatable(False)
-        bar.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextOnly)
+        bar.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
+        theme = current_theme()
         self.file_label = QLabel()
         self.file_label.setObjectName("file_label")
-        self.file_label.setContentsMargins(6, 0, 12, 0)
+        self.file_label.setContentsMargins(theme.space(4), 0, theme.space(12), 0)
+        mark(self.file_label, "heading")
         bar.addWidget(self.file_label)
         for key in ("undo", "redo", "add_connector", "add_splice", "wire", "check", "export"):
             if key in ("add_connector", "check"):

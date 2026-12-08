@@ -57,6 +57,7 @@ where = ["src"]
 
 [tool.setuptools.package-data]
 wireviz = ["templates/*.html"]
+"hds.gui" = ["resources/*.svg", "resources/*.txt", "resources/fonts/*.ttf", "resources/fonts/*.txt"]
 
 [tool.isort]
 profile = "black"

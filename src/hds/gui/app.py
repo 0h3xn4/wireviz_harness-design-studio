@@ -12,19 +12,24 @@ from pathlib import Path
 
 from PySide6.QtWidgets import QApplication
 
+from hds.gui.appicon import app_icon
 from hds.gui.main_window import MainWindow
+from hds.gui.theme import apply_theme
 
 USAGE = "usage: hds-gui [file.yml]"
 
 
 def application() -> QApplication:
-    """The running QApplication, or a new one."""
+    """The running QApplication, or a new one, with the theme (light or dark, as the system
+    asks), the bundled fonts and the application icon."""
     app = QApplication.instance()
     if isinstance(app, QApplication):
         return app
     app = QApplication([sys.argv[0] if sys.argv else "hds-gui"])
     app.setApplicationName("hds")
     app.setOrganizationName("hds")
+    app.setWindowIcon(app_icon())
+    apply_theme(app)
     return app
 
 

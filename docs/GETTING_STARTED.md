@@ -17,6 +17,7 @@ All the data on this page is fictitious (EXAMPLE).
 1. Type `hds-gui` (or `hds gui`).
 2. The window opens with an empty harness. The Harness tab shows the start card: *The harness is empty. Add a connector or open a WireViz .yml file.*
 3. The start card has two buttons: **Add connector** and **Open .yml**.
+4. The window follows the light or dark colour scheme of your system. It uses the fonts that come with it (Inter and JetBrains Mono, SIL Open Font License 1.1).
 
 The window has these parts:
 

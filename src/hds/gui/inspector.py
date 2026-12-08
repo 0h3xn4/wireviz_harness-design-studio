@@ -16,6 +16,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, fields
 from typing import Any
 
+from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
     QComboBox,
     QFormLayout,
@@ -27,6 +28,7 @@ from PySide6.QtWidgets import (
 )
 
 from hds.gui.commands import DocStore, conn_id, split_id
+from hds.gui.theme import current_theme, mark
 from hds.meta import (
     DIRECTIONS,
     LENGTH_TO,
@@ -154,8 +156,13 @@ class Inspector(QWidget):
         self._fields: dict[str, Field] = {}
         self._kind = ""
         self._targets: list[tuple[str, ...]] = []
+        self.setObjectName("inspector")
+        self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
+        theme = current_theme()
         outer = QVBoxLayout(self)
-        outer.setContentsMargins(6, 6, 6, 6)
+        gap = theme.space(12)
+        outer.setContentsMargins(gap, gap, gap, gap)
+        outer.setSpacing(theme.space(8))
         self.title = QLabel()
         self.title.setWordWrap(True)
         outer.addWidget(self.title)
@@ -187,6 +194,8 @@ class Inspector(QWidget):
         host = QWidget()
         form = QFormLayout(host)
         form.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.AllNonFixedFieldsGrow)
+        form.setContentsMargins(0, 0, 0, 0)
+        form.setVerticalSpacing(current_theme().space(8))
         specs: list[Field] = []
         if self._kind == "":
             self.title.setText("Select a connector, a pin or wires to change their values.")
@@ -208,6 +217,11 @@ class Inspector(QWidget):
                 f"Wire {self._targets[0][1]}:{self._targets[0][2]}" if n == 1 else f"{n} wires"
             )
             specs = WIRE_FIELDS
+        heading = bool(specs)
+        mark(self.title, "muted", not heading)
+        self.title.setFont(
+            current_theme().font("section" if heading else "base", weight=600 if heading else 400)
+        )
         for spec in specs:
             editor = self._editor(spec)
             self.editors[spec.key] = editor
