@@ -356,7 +356,7 @@ def _install_markdown(docs: Sequence[Document], version: str) -> str:
     linux = bi.install_text(version, windows=False).rstrip()
     windows = bi.install_text(version, windows=True).rstrip()
     wireviz = _version_of(ROOT / "src" / "wireviz" / "__init__.py")
-    readme_install = section(ROOT / "README.md", "Install")
+    readme_install = section(ROOT / "README.md", "Install from the source")
     # one level lower: the README section is a chapter of its own here
     readme_install = re.sub(r"^(#{2,5}) ", r"#\1 ", readme_install, flags=re.MULTILINE)
     return f"""# Installation Guide
@@ -467,9 +467,13 @@ _REMOTE = re.compile(r"^[a-z][a-z0-9+.-]*:", re.IGNORECASE)
 _DETAILS = re.compile(r"(?:^---[ \t]*\n\s*)?<details>.*?</details>[ \t]*\n?", re.S | re.M)
 
 
+# The banner at the top of the README: each PDF has its own title band, so it is left out.
+_BANNER = re.compile(r"\A!\[[^\]]*\]\(docs/images/banner\.svg\)[ \t]*\n\s*")
+
+
 def prepare(text: str) -> str:
     """The Markdown of a source as the PDF shows it."""
-    return _DETAILS.sub("", text)
+    return _BANNER.sub("", _DETAILS.sub("", text))
 
 
 class _Renderer:
@@ -875,12 +879,12 @@ def _control(doc: Document, docs: Sequence[Document], ed: Edition) -> str:
 
 
 def notices() -> str:
-    """The legal notes, word for word from their one source: the section *Legal notes* of the
+    """The legal notes, word for word from their one source: the section *Status and licence* of the
     README."""
-    text = section(ROOT / "README.md", "Legal notes")
+    text = section(ROOT / "README.md", "Status and licence")
     items = [m.strip() for m in re.split(r"^- ", text, flags=re.MULTILINE) if m.strip()]
     if not items:
-        raise SystemExit("README.md: the section 'Legal notes' has no items")
+        raise SystemExit("README.md: the section 'Status and licence' has no items")
     md = _parser()
     paras = []
     for item in items:

@@ -30,3 +30,9 @@ path = ["src/hds/gui/resources/LICENSE-icons.txt"]
 precedence = "override"
 SPDX-FileCopyrightText = "2022 Lucide Contributors"
 SPDX-License-Identifier = "ISC AND MIT"
+
+[[annotations]]
+path = ["docs/images/workbench.png"]
+precedence = "override"
+SPDX-FileCopyrightText = "2026 0h3xn4"
+SPDX-License-Identifier = "GPL-3.0-only"
