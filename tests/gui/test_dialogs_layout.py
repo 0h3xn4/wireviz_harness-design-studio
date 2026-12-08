@@ -27,6 +27,7 @@ from hds.gui.dialogs import (
     WaiveDialog,
     about_text,
 )
+from hds.gui.library_window import LibraryWindow
 
 SCREEN_W, SCREEN_H = 1440, 900
 NAME = "CONNECTOR_TO_THE_ONBOARD_COMPUTER_J0001"  # 40 characters with the digit below
@@ -102,6 +103,15 @@ def _config(store: DocStore) -> Dialog:
     return d
 
 
+def _library(store: DocStore) -> Dialog:
+    d = LibraryWindow(store)
+    d.present()
+    d.folder.edit.setText(str(Path("/tmp") / NAME / NAME))
+    d.save_name.setText(NAME)
+    d.outcome.setText(f"Saved {NAME} to the library as {NAME}.yml.")
+    return d
+
+
 def _help(store: DocStore) -> Dialog:
     d = TextDialog("Getting started", GETTING_STARTED)
     d.present()
@@ -120,6 +130,7 @@ DIALOGS: dict[str, Callable[[DocStore], Dialog]] = {
     "waive": _waive,
     "export": _export,
     "config": _config,
+    "library": _library,
     "getting_started": _help,
     "about": _about,
 }
