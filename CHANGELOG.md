@@ -2,7 +2,7 @@
 
 This page lists the changes of Harness Design Studio (`hds`). The changes of WireViz itself are in [`docs/CHANGELOG.md`](docs/CHANGELOG.md), the unchanged upstream file.
 
-`hds --version` shows the `hds` version and the WireViz version, for example `hds 6.0.1 (WireViz 0.4.1)`.
+`harness-design-studio --version` (short: `hds --version`) shows the version of the tool and of WireViz, for example `harness-design-studio 6.1.0 (WireViz 0.4.1)`.
 
 ## 6.1.0
 
@@ -12,6 +12,10 @@ The names, the look and the documentation of Harness Design Studio 5.3.0, on the
 - **Release files with the names of 5.3.0.** `harness-design-studio-<version>-linux-x86_64.tar.gz`, `harness-design-studio_<version>_amd64.deb`, `harness-design-studio-<version>-windows-x86_64-setup.exe` and `-windows-x86_64.zip`, the wheel and the sdist (`harness_design_studio-<version>…`), `SHA256SUMS` and `harness-design-studio-<version>-release-bundle.tar`. The release bundle holds the SBOMs and the installer script. The release title is *Harness Design Studio <version>*.
 - **The Debian package `harness-design-studio`** replaces `wireviz-hds` (6.0.x) and an installed 5.3.0 package of the same name.
 - **The Windows installer updates 5.3.0.** It has the id of the 5.3.0 installer, so Windows treats it as an update of that program: it removes the files of 5.3.0 and the two PATH entries that 5.3.0 added. It puts `bin\` on the PATH of the user, so `harness-design-studio` works in a new terminal, and takes it off on uninstall. Remove an installed 6.0.x ("WireViz with Harness Design Studio") in *Settings > Apps* first: it has a different id.
+- **The look of 5.3.0.** The Workbench has the colours, fonts (Inter and JetBrains Mono, in the package), icons and logo of 5.3.0. It follows the light or dark scheme of the system. The text and the marks meet the WCAG 2.2 AA contrast in both schemes. There are no roles, side rails or extra pages: the window starts empty, as before.
+- **The logo in the menus.** The Debian package adds *Harness Design Studio* to the application menu of Ubuntu, with the logo. The Windows Start menu entry, the setup and the entry in *Settings > Apps* show the logo.
+- **The documentation as PDF.** The release bundle holds 11 PDF documents in the layout of 5.3.0: index, installation guide, user manual, command line reference, format specification, design rules, WireViz syntax and tutorial, developer guide, support and security, requirements traceability and release notes. `python tools/build_pdfs.py` makes them from the Markdown files.
+- **The requirements of 5.3.0.** [`docs/REQUIREMENTS_5.3.md`](docs/REQUIREMENTS_5.3.md) and its table show how each of the 187 requirements of 5.3.0 maps onto this tool: 48 are met, 84 can be built in later versions, 42 cannot be met on the WireViz core and 13 do not apply. A test checks that each file and test named as evidence exists.
 
 ## 6.0.1
 
