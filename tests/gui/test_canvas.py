@@ -265,9 +265,8 @@ def test_double_click_signal_sets_the_signal(
 def test_inline_editor_esc_and_bad_name(qtbot: Any, canvas: HarnessCanvas, store: DocStore) -> None:
     messages: list[str] = []
     store.message.connect(messages.append)
-    field = next(
-        c for c in canvas.block("J1").rows.childItems() if isinstance(c, PinField) and c.kind == "pin"
-    )
+    rows = canvas.block("J1").rows.childItems()
+    field = next(c for c in rows if isinstance(c, PinField) and c.kind == "pin")
     editor = canvas.edit_field(field)
     editor.setText("X9")
     qtbot.keyClick(editor, Qt.Key.Key_Escape)
