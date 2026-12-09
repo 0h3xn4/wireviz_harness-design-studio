@@ -13,9 +13,9 @@
     harness-design-studio wires <file.yml> (--import FILE [--config DIR] | --export FILE)
     harness-design-studio schema [--out DIR]
     harness-design-studio diff OLD NEW | --rev REV <file.yml> [--format text|json]
-    harness-design-studio library list (--dir DIR | --config DIR) [SEARCH]
+    harness-design-studio library list (--dir DIR | --config DIR) [SEARCH] [--search TEXT]
     harness-design-studio library add ENTRY <file.yml> (--dir DIR | --config DIR)
-    harness-design-studio library save <file.yml> CONNECTOR (--dir DIR | --config DIR)
+    harness-design-studio library save <file.yml> ITEM (--dir DIR | --config DIR)
                                        [--name NAME] [--replace]
     harness-design-studio library devices (--dir DIR | --config DIR)
     harness-design-studio library add-device <file.yml> DEVICE (--dir DIR | --config DIR)
@@ -47,6 +47,7 @@ from hds.gui import QT_MISSING
 
 if TYPE_CHECKING:
     from hds.adapter import HarnessView
+    from hds.library import LibraryItem
 
 OK, FAIL, USAGE = 0, 1, 2
 
@@ -492,8 +493,44 @@ def _library_dir(args: argparse.Namespace) -> Path:
     return folder
 
 
+def _count_of(n: int, word: str) -> str:
+    return f"{n} {word}" + ("" if n == 1 else "s")
+
+
+def library_line(item: LibraryItem) -> str:
+    """One line of `library list`: the kind (connector, cable or device), the name and what the
+    entry is (type, count of pins or wires, part numbers)."""
+    from hds.library import CableEntry, LibraryEntry
+
+    e = item.item
+    numbers: list[str] = []
+    if isinstance(e, LibraryEntry):
+        what = ", ".join(x for x in (e.type, e.subtype) if x) or "no type"
+        data = ", pin data" if e.pin_meta else ""
+        parts = [what, _count_of(len(e.pins), "pin") + data]
+        numbers = e.part_numbers()
+    elif isinstance(e, CableEntry):
+        parts = [e.type or "no type", _count_of(e.wirecount, "wire")]
+        if e.gauge:
+            parts.append(f"gauge {e.gauge}")
+        numbers = e.part_numbers()
+    else:  # a device
+        parts = [_count_of(len(e.connectors), "connector")]
+    if numbers:
+        parts.append("part " + ", ".join(numbers))
+    return f"{item.kind:<9} {item.name}: {'; '.join(parts)}"
+
+
 def cmd_library(args: argparse.Namespace) -> int:
-    from hds.library import add_entry, load_library, save_entry
+    from hds.library import (
+        CableEntry,
+        add_cable,
+        add_entry,
+        load_library,
+        save_cable,
+        save_entry,
+        search_library,
+    )
     from hds.yaml_writer import HarnessDoc
 
     folder = _library_dir(args)
@@ -502,7 +539,8 @@ def cmd_library(args: argparse.Namespace) -> int:
     if args.action == "save":
         yml = _input(args.file)
         doc = HarnessDoc.load(yml)
-        written = save_entry(doc, args.connector, folder, args.name, replace_entry=args.replace)
+        save = save_cable if args.item in doc.cables else save_entry
+        written = save(doc, args.item, folder, args.name, replace_entry=args.replace)
         for p in written:
             if p is not None:
                 _out(f"wrote {p}")
@@ -511,23 +549,32 @@ def cmd_library(args: argparse.Namespace) -> int:
     if args.action == "add":
         yml = _input(args.file)
         doc = HarnessDoc.load(yml)
-        entry = lib.find(args.entry)
-        cid = add_entry(doc, entry)
-        _out(f"added {cid} from the library entry {entry.name}")
+        entry = lib.find_any(args.entry)
+        if isinstance(entry, CableEntry):
+            cid = add_cable(doc, entry)
+            _out(f"added the cable {cid} from the library entry {entry.name}")
+        else:
+            cid = add_entry(doc, entry)
+            _out(f"added {cid} from the library entry {entry.name}")
         for p in doc.save(yml):
             if p is not None:
                 _out(f"wrote {p}")
         return OK
-    found = lib.search(args.search or "")
-    for e in found:
-        what = ", ".join(x for x in (e.type, e.subtype) if x) or "no type"
-        data = ", pin data" if e.pin_meta else ""
-        pins = f"{len(e.pins)} pin" + ("" if len(e.pins) == 1 else "s")
-        _out(f"{e.name}: {what}; {pins}{data}")
-    if not lib.entries:
+    if args.search and args.search_text:
+        raise UsageError("give the search text once: SEARCH or --search TEXT.")
+    text = args.search or args.search_text or ""
+    exclude: tuple[str, ...] = ()
+    if args.config is not None:
+        from hds.config import library_exclude
+
+        exclude = library_exclude(_config_dir(args.config))
+    found = search_library(lib, text, exclude)
+    for item in found:
+        _out(library_line(item))
+    if not lib.entries and not lib.cables:
         _out(f"{folder}: the library has no entries")
     elif not found:
-        _out(f"{folder}: no entry matches {args.search}")
+        _out(f"{folder}: no entry matches {text}")
     for path, why in lib.problems:
         _err(f"{path.name}: cannot be read: {why}")
     return FAIL if lib.problems else OK
@@ -731,16 +778,24 @@ def build_parser() -> argparse.ArgumentParser:
             "--config", metavar="DIR", help="the config folder; its library.json names the folder"
         )
 
-    q = acts.add_parser("list", help="list the entries of the library")
+    q = acts.add_parser("list", help="list the connectors, cables and devices of the library")
     q.add_argument("search", nargs="?", help="list only the entries that match these words")
+    q.add_argument(
+        "--search",
+        dest="search_text",
+        metavar="TEXT",
+        help="the same as SEARCH: a name or a part number (pn, mpn, part_id)",
+    )
     lib_args(q)
-    q = acts.add_parser("add", help="add a library connector to a harness (next free name)")
-    q.add_argument("entry", help="the entry name (NAME, or NAME:CONNECTOR)")
+    q = acts.add_parser(
+        "add", help="add a library connector or cable to a harness (next free name)"
+    )
+    q.add_argument("entry", help="the entry name (NAME, or NAME:ITEM)")
     q.add_argument("file", help="the WireViz .yml file to change")
     lib_args(q)
-    q = acts.add_parser("save", help="save a connector of a harness to the library")
+    q = acts.add_parser("save", help="save a connector or cable of a harness to the library")
     q.add_argument("file", help="the WireViz .yml file")
-    q.add_argument("connector", help="the connector to save")
+    q.add_argument("item", help="the connector or cable to save")
     lib_args(q)
     q.add_argument("--name", help="the entry name (default: the connector name)")
     q.add_argument("--replace", action="store_true", help="replace an entry of that name")

@@ -139,11 +139,11 @@ def test_the_package_starts_with_the_stored_mimetype(bench: HarnessView) -> None
 
 def test_the_sheets_in_their_order(bench_sheets: dict[str, list[Row]]) -> None:
     assert list(bench_sheets) == [
-        "Start here", "Production", "Cut list", "BOM", "Pinout", "Labels", "Test", "Review",
-        "Provenance",
+        "Start here", "Production", "Pin matrix", "Cut list", "BOM", "Pinout", "Labels", "Test",
+        "Review", "Provenance",
     ]  # fmt: skip
     for name, rows in bench_sheets.items():
-        noted = name in ("Production", "Cut list")
+        noted = name in ("Production", "Pin matrix", "Cut list")
         assert rows[0] == [f"bench · {name}"]
         assert rows[2 if noted else 1] == ([] if name == "Start here" else ["Search:"])
         if noted:
@@ -169,14 +169,14 @@ def test_production_lists_both_ends_of_every_wire(
 def test_production_values_and_to_fill_in(bench_sheets: dict[str, list[Row]]) -> None:
     j1 = rows_of_block(bench_sheets["Production"], "J1")
     assert j1[0] == [
-        "1", "+28V", "W1:1", "J2.1", "WIRE-EX-01", "RD", "0.5 mm²", 1.2, "m", "rear", TO_FILL,
-        "W1-1", "no shield", "no shield", TO_FILL,
+        "1", "+28V", "W1:1", "J2.1", "WIRE-EX-01", "RD", "red", "0.5 mm²", 1.2, "m", "rear",
+        TO_FILL, "W1-1", "no shield", "no shield", TO_FILL,
     ]  # fmt: skip  # the strip length: to fill in; Done: empty
     c1 = row_of(j1, "3")
-    assert c1[4] == TO_FILL and c1[11] == TO_FILL  # no part, no label in the sidecar
-    assert c1[12:14] == [TO_FILL, TO_FILL]  # a shielded cable without shield ends
+    assert c1[4] == TO_FILL and c1[12] == TO_FILL  # no part, no label in the sidecar
+    assert c1[13:15] == [TO_FILL, TO_FILL]  # a shielded cable without shield ends
     j2 = rows_of_block(bench_sheets["Production"], "J2")
-    assert row_of(j2, "1")[9:11] == [TO_FILL, "rear"]  # the length reference of each end
+    assert row_of(j2, "1")[10:12] == [TO_FILL, "rear"]  # the length reference of each end
     assert row_of(j2, "5")[3] == "S1.1 (splice)"
     head = next(str(r[0]) for r in bench_sheets["Production"] if str(r[0]).startswith("J2 · "))
     assert "part: to fill in" in head and "length to: to fill in" in head
@@ -204,16 +204,16 @@ def test_spare_runs_no_wire_and_shield_ends_from_the_sidecar() -> None:
         ["5", "E", "(no wire)"],
         ["6", "SH", "C1:s"],
     ]
-    assert rows[0][12:14] == ["grounded (pin 6)", TO_FILL]
+    assert rows[0][13:15] == ["grounded (pin 6)", TO_FILL]
     shield = rows[3]
-    assert shield[3] == "open end" and shield[10] == "open end"
-    assert shield[5] == TO_FILL and shield[6] == TO_FILL  # no colour or gauge of a shield
+    assert shield[3] == "open end" and shield[11] == "open end"
+    assert shield[5] == TO_FILL and shield[6] == "" and shield[7] == TO_FILL  # no colour, gauge
 
 
 def test_a_missing_length_and_gauge_read_to_fill_in() -> None:
     rows = sheets_of(plan_bytes(load_harness(ROOT / "examples" / "ex13.yml")))["Production"]
     wire = next(r for r in rows if len(r) > 2 and r[2] == "C1:1")
-    assert wire[6:9] == [TO_FILL, TO_FILL, TO_FILL]
+    assert wire[7:10] == [TO_FILL, TO_FILL, TO_FILL]
 
 
 # ---- BOM, Pinout, Test --------------------------------------------------------------------------
@@ -269,8 +269,8 @@ def test_print_set_up_a4_landscape_fixed_scale_repeated_headings(bench: HarnessV
         for x in layouts
     )
     content = entry(data, "content.xml")
-    assert content.count("<table:table-header-rows>") == 9
-    assert 'table:print-ranges="Production.A1:Production.P' in content
+    assert content.count("<table:table-header-rows>") == 10
+    assert 'table:print-ranges="Production.A1:Production.Q' in content
 
 
 def test_the_scale_fits_the_columns_on_one_page() -> None:
