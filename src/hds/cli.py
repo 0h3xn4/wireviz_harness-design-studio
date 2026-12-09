@@ -20,8 +20,10 @@
     harness-design-studio library devices (--dir DIR | --config DIR)
     harness-design-studio library add-device <file.yml> DEVICE (--dir DIR | --config DIR)
                                        [--connector ID]... [--all]
-    harness-design-studio library import-device TABLE.csv --name NAME (--dir DIR | --config DIR)
-                                       [--replace]
+    harness-design-studio library import-device TABLE.csv|TABLE.ods --name NAME
+                                       (--dir DIR | --config DIR) [--replace]
+    harness-design-studio library import-kicad NETLIST.net --name NAME [--connector REF]...
+                                       [--all] [--list] [--replace] [--dir DIR] [--config DIR]
     harness-design-studio gui [file]
 
 Every diagram, BOM and HTML page comes from `wireviz.parse()`; the rules (`hds.drc`) and the
@@ -324,6 +326,9 @@ def cmd_config(args: argparse.Namespace) -> int:
         _out(
             f"checked {config.KINDS_DIR}/{kind}/{p.name}: replaces {p.name} for harness kind {kind}"
         )
+    if (directory / config.LIBRARY_FILE).is_file():
+        config.library_kicad(directory)  # the whole file is strict: folder, exclude and kicad
+        _out(f"checked {config.LIBRARY_FILE}")
     return OK
 
 
@@ -533,6 +538,8 @@ def cmd_library(args: argparse.Namespace) -> int:
     )
     from hds.yaml_writer import HarnessDoc
 
+    if args.action == "import-kicad":
+        return library_kicad(args)
     folder = _library_dir(args)
     if args.action in ("devices", "add-device", "import-device"):
         return library_devices(args, folder)
@@ -626,6 +633,65 @@ def library_devices(args: argparse.Namespace, folder: Path) -> int:
     for path, why in lib.problems:
         _err(f"{path.name}: cannot be read: {why}")
     return FAIL if lib.problems else OK
+
+
+def library_kicad(args: argparse.Namespace) -> int:
+    """`library import-kicad`: list the connector parts of a KiCad netlist (`--list`), or write
+    the chosen ones (`--connector`, `--all`, default: the parts that start ticked) as a device."""
+    from hds.config import library_exclude, library_kicad
+    from hds.library import (
+        import_kicad,
+        kicad_default_selection,
+        kicad_unticked_reason,
+        read_kicad_netlist,
+    )
+
+    if args.all and args.connector:
+        raise UsageError("give --connector or --all, not both.")
+    config = _config_dir(args.config)
+    settings = library_kicad(config)
+    exclude = library_exclude(config)
+    netlist = _input(args.netlist)
+    if args.list:
+        board = read_kicad_netlist(netlist, settings)
+        title = board.title or "no title"
+        _out(f"{netlist.name}: {title}; {_count_of(len(board.connectors), 'connector part')}")
+        for c in board.connectors:
+            why = kicad_unticked_reason(c, settings, exclude)
+            ticked = "yes" if why is None else f"no ({why})"
+            _out(
+                f"  {c.ref}: ticked {ticked}; value {c.value or '-'}; "
+                f"footprint {c.footprint or '-'}; {_count_of(len(c.pins), 'pin')}"
+            )
+        return OK
+    if not args.name:
+        raise UsageError("give the device name: --name NAME.")
+    if args.dir is None and args.config is None:
+        raise UsageError("give the library folder: --dir DIR, or --config DIR with library.json.")
+    folder = _library_dir(args)
+    refs: list[str] | None = args.connector or None
+    board = read_kicad_netlist(netlist, settings)
+    if args.all:
+        refs = [c.ref for c in board.connectors]
+    written = import_kicad(
+        netlist,
+        folder,
+        args.name,
+        refs=refs,
+        settings=settings,
+        exclude=exclude,
+        replace_device=args.replace,
+    )
+    chosen = refs if refs is not None else kicad_default_selection(board, settings, exclude)
+    order = [c.ref for c in board.connectors if c.ref in chosen]
+    _out(f"imported {', '.join(order)} from {netlist.name} as the device {args.name}")
+    left = [c.ref for c in board.connectors if c.ref not in chosen]
+    if left:
+        _out(f"left out: {', '.join(left)}")
+    for p in written:
+        if p is not None:
+            _out(f"wrote {p}")
+    return OK
 
 
 def cmd_gui(args: argparse.Namespace) -> int:
@@ -814,11 +880,33 @@ def build_parser() -> argparse.ArgumentParser:
         help="add this connector of the device, also an excluded one (repeatable)",
     )
     q.add_argument("--all", action="store_true", help="add every connector, also the excluded ones")
-    q = acts.add_parser("import-device", help="write a device from a table (CSV) to the library")
-    q.add_argument("table", help="the device table (.csv, UTF-8)")
+    q = acts.add_parser(
+        "import-device", help="write a device from a table (CSV or .ods) to the library"
+    )
+    q.add_argument("table", help="the device table (.csv in UTF-8, or .ods: its first sheet)")
     q.add_argument("--name", required=True, help="the device name (the entry file name)")
     lib_args(q)
     q.add_argument("--replace", action="store_true", help="replace a device of that name")
+    q = acts.add_parser(
+        "import-kicad", help="write the connectors of a KiCad netlist to the library as a device"
+    )
+    q.add_argument("netlist", help="the KiCad netlist (.net, S-expression, KiCad 5 to 9)")
+    q.add_argument("--name", help="the device name (the entry file name)")
+    q.add_argument(
+        "--connector",
+        action="append",
+        metavar="REF",
+        help="import this connector part (repeatable); default: the parts that start ticked",
+    )
+    q.add_argument("--all", action="store_true", help="import every connector part")
+    q.add_argument("--list", action="store_true", help="list the connector parts and write nothing")
+    q.add_argument("--replace", action="store_true", help="replace a device of that name")
+    q.add_argument("--dir", "--library", dest="dir", metavar="DIR", help="the library folder")
+    q.add_argument(
+        "--config",
+        metavar="DIR",
+        help="the config folder: its library.json gives the folder, exclude and kicad",
+    )
     p.set_defaults(fn=cmd_library)
 
     p = sub.add_parser("gui", help="open the Workbench (empty unless a file is given)")

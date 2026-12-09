@@ -129,8 +129,8 @@ def test_a_bad_table_says_why_with_the_row_and_writes_nothing(
 
 
 def test_a_table_must_be_csv_in_utf8(tmp_path: Path) -> None:
-    with pytest.raises(DeviceTableError, match=r"give a \.csv file"):
-        read_device_table(tmp_path / "t.ods")
+    with pytest.raises(DeviceTableError, match=r"give a \.csv file \(UTF-8\) or an \.ods file"):
+        read_device_table(tmp_path / "t.xlsx")
     path = tmp_path / "t.csv"
     path.write_bytes(b"connector,pin\nJ\xe91,1\n")
     with pytest.raises(DeviceTableError, match="not UTF-8"):
