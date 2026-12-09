@@ -24,7 +24,7 @@ The window has these parts:
 
 - The toolbar: the file name, **Undo**, **Redo**, **Add connector**, **Add splice**, **Wire**, **Check** and **Export**.
 - Three tabs: **Harness** (the canvas), **Wires** (one row for each wire) and **Preview** (the WireViz diagram).
-- The **Inspector** on the right. It shows the values of the selected item.
+- The **Inspector** on the right. It shows the values of the selected item. When nothing is selected, it shows the field **Harness label**.
 - The menus **File**, **Edit**, **Design** and **Help**. **Help > Getting started** shows a short version of this page.
 - The status bar. It shows messages. When the folder of the file is in a Git repository, it also shows the author of the last commit, for example *Last commit: EXAMPLE Author*. The Workbench reads the files of `.git` for this. It does not start Git, and it does not use the network. It shows the name only, not the e-mail address.
 
@@ -127,8 +127,11 @@ To see one part of the harness, use the box **Show** at the right of the tabs. S
 - To move wires into a cable, select the wires. In the Inspector, type the cable name in **Cable**. A new name makes a new cable. A cable that exists keeps its gauge and length.
 - To edit a cable, select one of its wires and click **Edit cable** in the Inspector. Set **Shield** to `yes` or `no` (the WireViz `shield`). **Shield end A**, **Shield end B**, **Shield pin A** and **Shield pin B** go into the sidecar (`wires.<cable>.s`). When you set **Shield** to `no`, the shield ends go too.
 - A pin with no **Direction** in the sidecar shows the direction that the rules read from its signal name, for example `out (auto)` for `UART_TX`. The Workbench does not write this value. Select `out` to state it.
+- To give the harness its label, click an empty place of the canvas, so that nothing is selected. In the Inspector, type the label in **Harness label**, for example `W001 (EXAMPLE)`. The label goes into the sidecar (`harness.label`) and into the first row of the sheet *Labels* of the plan. To remove the label, clear the field.
 
 Each of these edits is one step of **Undo**.
+
+A large harness stays fast: an edit changes only the items on the canvas and the rows of the **Wires** tab that it touches. When you zoom out far, the blocks show only their names, because the pin rows are too small to read. Zoom in (Ctrl+wheel) to see the pins again.
 
 ### Connect two connectors by signal names
 
