@@ -302,7 +302,7 @@ jobs:
         shell: bash
         run: |
           mkdir -p "$RUNNER_TEMP/zip"
-          unzip -q dist/*-windows-x86_64.zip -d "$RUNNER_TEMP/zip"
+          python -m zipfile -e dist/*-windows-x86_64.zip "$RUNNER_TEMP/zip"  # Python: windows-2025 lacks the zip tool
           v=$(sed -n 's/^__version__ = "\(.*\)"$/\1/p' src/hds/__init__.py)
           z="$RUNNER_TEMP\\zip\\harness-design-studio-$v"
           QT_QPA_PLATFORM=offscreen python tools/release_check.py --frozen --version "$v" \

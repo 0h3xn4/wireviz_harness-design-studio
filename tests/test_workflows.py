@@ -490,3 +490,15 @@ def test_the_generated_pages_are_checked_in_a_release_pr() -> None:
     assert "python tools/components.py --check" in run and "pytest -m generated" in run
     # pytest-qt of the dev extra refuses to load without Qt, so the job installs the GUI extra
     assert '".[dev,gui]"' in run and job["env"]["QT_QPA_PLATFORM"] == "offscreen"
+
+
+def test_no_windows_job_needs_unzip() -> None:
+    """The Git Bash of the windows-2025 image has no `unzip` (the release check of 6.8.0 failed
+    on it). A job that can run on Windows unpacks a zip with `python -m zipfile -e`."""
+    for path in sorted(WORKFLOWS.glob("*.yml")):
+        for name, job in _load(path)["jobs"].items():
+            if "windows" not in str(job.get("runs-on", "")) + str(job.get("strategy", "")):
+                continue
+            for step in job.get("steps", []):
+                run = str(step.get("run", ""))
+                assert not re.search(r"(^|[\s;|&])unzip\s", run), f"{path.name}: {name}: {run}"
