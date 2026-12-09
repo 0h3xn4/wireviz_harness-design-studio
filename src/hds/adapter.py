@@ -363,7 +363,8 @@ def load_harness(
     config_dir: str | Path | None = None,
 ) -> HarnessView:
     """Parse `yaml_path` with WireViz and add the sidecar (default: `<name>.meta.yaml` next to
-    it, when it exists) and the config folder (default: none)."""
+    it, when it exists) and the config folder (default: none). The kind of the harness (sidecar
+    `harness.kind`) chooses the config files (`config_for`)."""
     path = Path(yaml_path)
     text = read_utf8(path, HarnessError)
     try:
@@ -379,7 +380,7 @@ def load_harness(
     mp = Path(meta_path) if meta_path is not None else meta_path_for(path)
     meta = load_meta(mp)
     check_sidecar(harness, meta, data, mp, path.name)
-    config = load_config(Path(config_dir) if config_dir is not None else None)
+    config = config_for(config_dir, meta)
     return HarnessView(harness, data, meta, config, path, mp if mp.is_file() else None)
 
 
@@ -404,6 +405,13 @@ def load_harness_text(
     meta = meta or Meta()
     check_sidecar(harness, meta, data, None, label)
     return HarnessView(harness, data, meta, Config())
+
+
+def config_for(config_dir: str | Path | None, meta: Meta) -> Config:
+    """The config files of the folder `config_dir` for a harness with the sidecar `meta`: the
+    base files, and the files of `config/kinds/<KIND>/` for the kind of the harness (sidecar
+    `harness.kind`), each of which replaces the base file of the same name."""
+    return load_config(Path(config_dir) if config_dir is not None else None, meta.harness.kind)
 
 
 def view_of(
