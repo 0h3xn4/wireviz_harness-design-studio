@@ -6,9 +6,9 @@ This page maps the 187 requirements of Harness Design Studio 5.3.0 onto the new 
 
 | Status | Count | Meaning |
 | --- | --- | --- |
-| `met` | 101 | The new tool satisfies it. Tests or files show it. |
+| `met` | 102 | The new tool satisfies it. Tests or files show it. |
 | `met-wireviz-way` | 28 | The intent is satisfied: the WireViz YAML is the model, the sidecar holds the extra data. |
-| `gap-fits` | 3 | Not satisfied yet. It can be built within the 8 rules. |
+| `gap-fits` | 2 | Not satisfied yet. It can be built within the 8 rules. |
 | `not-on-core` | 42 | It cannot be met without breaking a rule. |
 | `not-applicable` | 13 | It refers to old-program internals with no counterpart. |
 | Total | 187 | |
@@ -43,6 +43,8 @@ Add the sheets Start here, Cut list, Labels and Review to the .ods plan. Show st
 
 **Done in 6.6.0**: REQ-LABEL-01 is met: the strict sidecar field `harness.label` is printed in the first row of the Labels sheet and checked by the verifier (the Workbench edit is left for later; the sidecar file holds it). REQ-OUT-16 stays `gap-fits` (rule 7).
 
+**Done in 6.7.0**: the Inspector shows the field **Harness label** when nothing is selected. Each change is one undo step, and an empty field removes `harness.label` from the sidecar file.
+
 ### WP-D Design rule extensions (size L)
 
 Requirements: CHECK-01 (S), DRC-02 (S), DRC-05 (M), WIRE-04 (S), WIRE-09 (S), WIRE-10 (S), NUM-01 (M), STD-01 (S), STD-04 (M), OUT-17 (S), LIB-08 (S).
@@ -76,6 +78,8 @@ Requirements: UX-01 (M), UX-04 (M), I18N-01 (M), M7-01 (S), GUI-23 (S), GUI-26 (
 Add one colour token module with light and dark themes and contrast tests. Move the UI strings into one module. Add accessible names. Test the layout at 175 and 200 % and on the real xcb and windows platforms. Add a performance test and a small usability kit.
 
 **Done in 6.6.0** (GUI-26, PERF-01 and M7-05): the CI job `gui-platform` runs `tests/gui` on xcb (Xvfb) and on windows; `tools/usability_kit.py` gives the SUS score and the success rate and writes the task sheets (M7-05 met); `tools/make_large_harness.py` and `tests/test_performance.py` (marker `slow`, CI job `performance`) time 20,000 wires. REQ-PERF-01 stays `gap-fits`: one Workbench edit of 20,000 wires takes about 15 s, because each edit rebuilds the whole canvas (see the note of the row).
+
+**Done in 6.7.0**: REQ-PERF-01 is met. An edit updates only the changed items of the canvas and the changed rows of the Wires table, an undo step keeps a compressed snapshot of the document, and the canvas hides the pin rows below 30 % zoom. At 20,000 wires one edit, undo or redo takes 0.4 to 0.9 s (before: 9 to 10 s), a selection change 0.15 s (before: 1.1 s), and the Workbench opens in about 8 s (before: 11.6 s). `tests/gui/test_canvas_sync.py` compares the incremental canvas and table with a full build after each edit, undo and redo.
 
 **Done in 6.6.0** for UX-01, UX-04, I18N-01, M7-01 and GUI-23: the canvas category colours stay apart by CIEDE2000 >= 20 for colour-blind people, light and dark follow the system scheme, every text is in `src/hds/gui/strings.py`, every control has an accessible name (`src/hds/gui/a11y.py`), the canvas describes its content, and the dialogs and the main window are tested at 100 to 200 %.
 

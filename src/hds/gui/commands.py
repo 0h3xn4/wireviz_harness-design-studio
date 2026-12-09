@@ -5,6 +5,12 @@ function that edits a copy of the document; `DocStore.apply` runs it and pushes 
 that holds the document before and after. Undo and redo swap the whole document, so every action
 (a drag of a wire, a paste of 40 rows, a rename) is exactly one step.
 
+An undo step does not keep the documents as objects: it keeps each one as a `Snapshot` (the
+document packed into bytes, about 170 KB for 20,000 wires instead of about 18 MB of objects that
+the garbage collector must walk). An edit packs the document, unpacks it as the copy to change,
+and packs the result; undo and redo unpack one snapshot (REQ-PERF-01). A document in the store is
+never changed in place: read `doc`; change it only through `apply`.
+
 Selection ids are text:
   ``conn:J1``     a connector or splice
   ``pin:J1:3``    a pin
@@ -19,6 +25,8 @@ read-only (it cannot be written: a save needs a new name, and no autosave copy i
 
 from __future__ import annotations
 
+import pickle
+import zlib
 from collections.abc import Callable, Iterable
 from pathlib import Path
 from typing import TypeVar
@@ -37,7 +45,7 @@ from hds.files import (
 )
 from hds.gui import strings as S
 from hds.meta import MetaError, meta_path_for
-from hds.yaml_writer import DocError, HarnessDoc
+from hds.yaml_writer import DocError, HarnessDoc, Wire
 
 T = TypeVar("T")
 
@@ -70,18 +78,45 @@ def split_id(item: str) -> tuple[str, ...]:
     return (kind, head, tail)
 
 
+class Snapshot:
+    """A document packed into bytes (pickle, then zlib). `doc()` gives a new document that is
+    equal to the one packed, with all its values (the same as `copy.deepcopy`). The bytes are
+    made by this program in memory and never read from a file."""
+
+    def __init__(self, doc: HarnessDoc) -> None:
+        self._data = zlib.compress(pickle.dumps(doc, protocol=pickle.HIGHEST_PROTOCOL), 1)
+
+    def doc(self) -> HarnessDoc:
+        doc = pickle.loads(zlib.decompress(self._data))
+        assert isinstance(doc, HarnessDoc)
+        return doc
+
+    def __len__(self) -> int:
+        return len(self._data)
+
+
 class _Swap(QUndoCommand):
-    def __init__(self, store: DocStore, text: str, before: HarnessDoc, after: HarnessDoc) -> None:
+    """One undo step: the document before and after, as snapshots. The first redo (the push)
+    puts the edited document itself in place and packs it."""
+
+    def __init__(self, store: DocStore, text: str, before: Snapshot, after: HarnessDoc) -> None:
         super().__init__(text)
         self._store = store
         self._before = before
-        self._after = after
+        self._edited: HarnessDoc | None = after
+        self._after: Snapshot | None = None
 
     def redo(self) -> None:
-        self._store._set(self._after.copy())
+        if self._edited is not None:
+            doc, self._edited = self._edited, None
+            self._after = Snapshot(doc)
+            self._store._set(doc)
+        else:
+            assert self._after is not None
+            self._store._set(self._after.doc())
 
     def undo(self) -> None:
-        self._store._set(self._before.copy())
+        self._store._set(self._before.doc())
 
 
 class DocStore(QObject):
@@ -99,6 +134,7 @@ class DocStore(QObject):
         self._disk: tuple[str | None, ...] = ()
         self._read_only = False
         self._selection: list[str] = []
+        self._wires: list[Wire] | None = None  # `doc.wires()`, read once per document
         self.undo_stack = QUndoStack(self)
         self.undo_stack.cleanChanged.connect(self.path_changed)
 
@@ -107,6 +143,13 @@ class DocStore(QObject):
     def doc(self) -> HarnessDoc:
         """The live document. Read it; change it only through `apply`."""
         return self._doc
+
+    def wires(self) -> list[Wire]:
+        """`doc.wires()`, read once for each document (it is never changed in place). Read the
+        list; do not change it."""
+        if self._wires is None:
+            self._wires = self._doc.wires()
+        return self._wires
 
     @property
     def path(self) -> Path | None:
@@ -133,6 +176,7 @@ class DocStore(QObject):
 
     def _set(self, doc: HarnessDoc) -> None:
         self._doc = doc
+        self._wires = None
         self._prune_selection()
         self.changed.emit()
 
@@ -140,8 +184,8 @@ class DocStore(QObject):
     def apply(self, text: str, edit: Callable[[HarnessDoc], T]) -> T | None:
         """Run `edit` on a copy of the document. On success push one undo step and return the
         result of `edit`; on error report it, change nothing and return None."""
-        before = self._doc.copy()
-        work = self._doc.copy()
+        before = Snapshot(self._doc)
+        work = before.doc()  # the copy to change
         try:
             result = edit(work)
         except EDIT_ERRORS as exc:
@@ -255,7 +299,7 @@ class DocStore(QObject):
 
     def restore(self, doc: HarnessDoc, text: str = S.UNDO_RESTORE) -> None:
         """Put `doc` in place of the document as one undo step (not saved)."""
-        self.undo_stack.push(_Swap(self, text, self._doc.copy(), doc.copy()))
+        self.undo_stack.push(_Swap(self, text, Snapshot(self._doc), doc.copy()))
 
     # ---- selection --------------------------------------------------------------------------
     @property
@@ -280,13 +324,23 @@ class DocStore(QObject):
         if parts[0] == "pin":
             return parts[1] in doc.connectors and parts[2] in doc.pins(parts[1])
         if parts[0] == "wire":
-            return any(w.cable == parts[1] and str(w.wire) == parts[2] for w in doc.wires())
+            return any(w.cable == parts[1] and str(w.wire) == parts[2] for w in self.wires())
         if parts[0] == "cable":
             return parts[1] in doc.cables
         return False
 
     def _prune_selection(self) -> None:
-        kept = [s for s in self._selection if self._exists(s)]
+        wires: set[tuple[str, str]] | None = None  # read once, not once per selected wire
+        kept = []
+        for s in self._selection:
+            parts = split_id(s)
+            if parts[0] == "wire":
+                if wires is None:
+                    wires = {(w.cable, str(w.wire)) for w in self.wires()}
+                if (parts[1], parts[2]) in wires:
+                    kept.append(s)
+            elif self._exists(s):
+                kept.append(s)
         if kept != self._selection:
             self._selection = kept
             self.selection_changed.emit(list(kept))

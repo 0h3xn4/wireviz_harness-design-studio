@@ -117,8 +117,9 @@ def test_every_control_of_the_empty_window_has_a_name(window: MainWindow) -> Non
         [wire_id("W1", 1)],
         [cable_id("W1")],
         [conn_id("J1"), wire_id("W1", 1)],
+        [],
     ],
-    ids=["connector", "pin", "wire", "cable", "mixed"],
+    ids=["connector", "pin", "wire", "cable", "mixed", "harness"],
 )
 def test_every_field_of_the_inspector_has_the_name_of_its_label(
     window: MainWindow, selection: list[str]
@@ -131,6 +132,9 @@ def test_every_field_of_the_inspector_has_the_name_of_its_label(
         assert editor.accessibleName(), key
     if selection == [conn_id("J1")]:
         assert window.inspector.editors["id"].accessibleName() == S.FIELD_LABELS["id"]
+    if not selection:
+        label = window.inspector.editors["harness_label"]
+        assert label.accessibleName() == S.FIELD_LABELS["harness_label"]
 
 
 def test_every_control_of_every_dialog_has_a_name(window: MainWindow) -> None:

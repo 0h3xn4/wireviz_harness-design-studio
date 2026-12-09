@@ -489,7 +489,10 @@ class MainWindow(QMainWindow):
 
     def _fill_filter(self) -> None:
         current = self.canvas.filter
-        self._options = filter_options(self.store.doc)
+        options = filter_options(self.store.doc)
+        if options == self._options and self.show_filter.count() == len(options) + 1:
+            return  # the same choices: the box stays as it is (most edits)
+        self._options = options
         self.show_filter.blockSignals(True)
         self.show_filter.clear()
         self.show_filter.addItem(S.SHOW_ALL)

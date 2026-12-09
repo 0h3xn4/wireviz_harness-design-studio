@@ -2,7 +2,8 @@
 # SPDX-License-Identifier: GPL-3.0-only
 """REQ-PERF-01: a large generated harness (`tools/make_large_harness.py`: 200 units, 2,000
 interfaces, 20,000 wires) through the adapter, the rules, the plan and its check, and the
-Workbench: open, one edit, redraw.
+Workbench: open, each typical edit (rename a signal, add a wire, delete a wire, change a wire
+colour), undo, redo, a change of the selection, and redraw.
 
 The timed tests have the marker `slow`. The default run leaves them out (`-m "not slow"` in
 pyproject.toml); CI runs them in the job `performance` with `pytest -m slow`. Each test prints its
@@ -35,15 +36,20 @@ TOOLS = ROOT / "tools"
 T = TypeVar("T")
 
 # The limits in seconds. Measured on a developer computer for 20,000 wires (6.6.0): parse 7,
-# rules 1.3, plan 34, plan check 60, Workbench open 17, one edit 14, redraw 1.
+# rules 1.3, plan 34, plan check 60. The Workbench (6.7.0, off screen): open 8, each edit, undo
+# and redo 0.3 to 0.8, a change of the selection 0.15, redraw 0.15. In 6.6.0 one edit took 14 s:
+# the canvas and the Wires table were made again for each change.
 LIMITS = {
     "parse": 90.0,
     "rules": 30.0,
     "plan": 400.0,
     "plan check": 600.0,
-    "open": 240.0,
-    "edit": 240.0,
-    "redraw": 30.0,
+    "open": 90.0,
+    "edit": 6.0,
+    "undo": 6.0,
+    "redo": 6.0,
+    "select": 2.0,
+    "redraw": 2.0,
 }
 
 
@@ -53,13 +59,14 @@ def _generator() -> ModuleType:
     return importlib.import_module("make_large_harness")
 
 
-def timed(name: str, step: Callable[[], T]) -> T:
-    """Run `step`, print its time and fail when it takes longer than its limit."""
+def timed(name: str, step: Callable[[], T], what: str = "") -> T:
+    """Run `step`, print its time and fail when it takes longer than its limit (`name`)."""
     start = time.perf_counter()
     result = step()
     seconds = time.perf_counter() - start
-    print(f"REQ-PERF-01 {name}: {seconds:.2f} s (limit {LIMITS[name]:.0f} s)")
-    assert seconds < LIMITS[name], f"{name} took {seconds:.1f} s; the limit is {LIMITS[name]} s"
+    label = f"{name} ({what})" if what else name
+    print(f"REQ-PERF-01 {label}: {seconds:.2f} s (limit {LIMITS[name]:.0f} s)")
+    assert seconds < LIMITS[name], f"{label} took {seconds:.1f} s; the limit is {LIMITS[name]} s"
     return result
 
 
@@ -143,20 +150,42 @@ def window(qapp: Any) -> Iterator[Any]:
 def test_the_workbench_opens_edits_and_redraws_20000_wires(
     large: Path, window: Any, qapp: Any
 ) -> None:
+    store = window.store
+
     def open_file() -> bool:
         done = bool(window.open_file(large))
         qapp.processEvents()
         return done
 
-    def edit() -> None:
-        window.store.apply("Set colour", lambda d: d.set_wire("W1", 1, colour="VT"))
-        qapp.processEvents()
+    def run(step: Callable[[], object]) -> Callable[[], None]:
+        def go() -> None:
+            step()
+            qapp.processEvents()  # the canvas, the table and the panel follow, and paint
 
-    def redraw() -> None:
-        window.canvas.viewport().repaint()
-        qapp.processEvents()
+        return go
+
+    def apply(text: str, edit: Callable[[Any], object]) -> Callable[[], None]:
+        return run(lambda: store.apply(text, edit))
 
     assert timed("open", open_file)
-    timed("edit", edit)
-    assert window.store.doc.data["cables"]["W1"]["colors"][0] == "VT"
-    timed("redraw", redraw)
+    assert len(store.wires()) == 20_000
+    edits = [
+        ("rename a signal", lambda d: d.set_signal("X1", "1", "SIG_EXAMPLE")),
+        ("add a wire", lambda d: d.add_wire(("X1", "5"), ("X3", "7"))),
+        ("delete a wire", lambda d: d.remove_wire("W2", 1)),
+        ("change a wire colour", lambda d: d.set_wire("W1", 1, colour="VT")),
+    ]
+    for what, edit in edits:
+        timed("edit", apply(what, edit), what)
+    assert store.doc.data["cables"]["W1"]["colors"][0] == "VT"
+    after = store.doc.to_yaml()
+    for what, _ in reversed(edits):
+        timed("undo", run(store.undo_stack.undo), what)
+    assert store.doc.data["cables"]["W1"]["colors"][0] == "BK"
+    for what, _ in edits:
+        timed("redo", run(store.undo_stack.redo), what)
+    assert store.doc.to_yaml() == after
+    timed("select", run(lambda: store.select(["wire:W5:1"])), "one wire")
+    timed("select", run(lambda: store.select(["conn:X7"])), "one connector")
+    timed("select", run(lambda: store.select([])), "nothing")
+    timed("redraw", run(window.canvas.viewport().repaint))

@@ -43,7 +43,7 @@ The GUI tests use `QT_QPA_PLATFORM=offscreen`. CI runs the same steps (`.github/
 QT_QPA_PLATFORM=xcb xvfb-run -a -s "-screen 0 1920x1200x24" pytest -n auto tests/gui
 ```
 
-The timed test of a large harness (`tests/test_performance.py`, marker `slow`) is not in the default run. It makes a harness of 200 connectors, 2,000 cables and 20,000 wires with `tools/make_large_harness.py`, and times the parse, the rules, the plan and its check, and the Workbench (open, one edit, redraw). The CI job `performance` runs it. To run it, type `pytest -m slow -s tests/test_performance.py`. To make a large harness of another size, type `python tools/make_large_harness.py big.yml --units 50 --cables 500 --meta`.
+The timed test of a large harness (`tests/test_performance.py`, marker `slow`) is not in the default run. It makes a harness of 200 connectors, 2,000 cables and 20,000 wires with `tools/make_large_harness.py`, and times the parse, the rules, the plan and its check, and the Workbench (open, four edits, undo, redo, three selection changes, redraw). The CI job `performance` runs it. To run it, type `pytest -m slow -s tests/test_performance.py`. To make a large harness of another size, type `python tools/make_large_harness.py big.yml --units 50 --cables 500 --meta`.
 
 For a usability test of the Workbench, `python tools/usability_kit.py sheets OUT_DIR` writes the task sheets (from the Workbench tasks of [Getting started](docs/GETTING_STARTED.md)) and an empty table of answers. `python tools/usability_kit.py score answers.csv` gives the SUS score and the success rate of each task. The table holds participant codes such as `P01` only, never names.
 
@@ -67,6 +67,15 @@ When you add a module to `src/hds`, give it a layer and its inputs and outputs i
 - Take each colour, font, type size and gap from the theme package (`src/hds/gui/theme/tokens.py`). Use `theme.space(n)` or 0 for a gap. Give the light and the dark theme the same tokens. `tests/test_theme_tokens.py` fails on a colour, a font, a style sheet or a gap number outside the theme package, on a contrast below WCAG 2.2 AA, and on canvas category colours that come closer than CIEDE2000 20 for colour-blind people.
 - Give each new control an accessible name. A button, a check box and a field with a form label or a buddy label get it from `a11y.name_controls`. Set the other names by hand with a text from `strings.py`. `tests/gui/test_accessibility.py` fails on a control without a name and on text smaller than 10 px.
 - Test a new dialog at 100 to 200 % in `tests/gui/test_dialogs_layout.py`, with 40-character names.
+
+### Edits on a large harness
+
+The Workbench must stay responsive at 20,000 wires. Obey these rules when you change the edit path:
+
+- Do not change `store.doc` in place. Make each edit through `DocStore.apply`, which edits a copy and keeps the undo step as a compressed snapshot.
+- Do not rebuild the canvas or reset the Wires model after an edit. `HarnessCanvas.sync` and `WiresModel.reload` compare the new document with the items and rows that they have, and change only those that are different. Use `DocStore.wires()`, not `doc.wires()`, in code that runs on each change.
+- When you add a new item or column, add it to the comparison of `tests/gui/test_canvas_sync.py`. The test does each edit, undo and redo and compares the result with a full build.
+- Run `pytest -m slow -s tests/test_performance.py` and give the times before and after in the pull request.
 
 ## Licence and sign-off
 

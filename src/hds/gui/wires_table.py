@@ -8,6 +8,8 @@
   red and its tooltip tells the reason. Correct a cell and the rows are tried again; Delete
   removes rows that are not added.
 - The selection is the store selection (`wire:W1:1`), the same as on the canvas.
+- After a change the model tells the view only what changed: the rows that changed, or the rows
+  added or removed in one place; only a larger change resets the model (REQ-PERF-01).
 - A paste applies the signal map of the config folder (`naming.json`, as `wires --import`); the
   message lists each rename.
 
@@ -79,6 +81,17 @@ def _with(row: WireRow, column: str, text: str) -> WireRow:
     return replace(row, **change)
 
 
+def _runs(rows: list[int]) -> list[tuple[int, int]]:
+    """Sorted row numbers as runs (first, last): [1, 2, 3, 7] -> [(1, 3), (7, 7)]."""
+    out: list[tuple[int, int]] = []
+    for r in rows:
+        if out and out[-1][1] == r - 1:
+            out[-1] = (out[-1][0], r)
+        else:
+            out.append((r, r))
+    return out
+
+
 def _length(text: str) -> str:
     t = text.strip()
     return t[:-1].strip() if t.endswith("m") else t
@@ -96,15 +109,61 @@ class WiresModel(QAbstractTableModel):
         self.waiting: list[WireRow] = []  # pasted or typed rows that are not added
         self.problems: dict[int, str] = {}  # waiting row line -> reason
         self.draft = WireRow(line=0)
+        self._row_index: dict[tuple[str, int], list[int]] | None = None
         self.reload()
 
     # ---- content ------------------------------------------------------------------------------
     def reload(self) -> None:
-        self.beginResetModel()
+        """Read the wires of the document. The view hears of the rows that changed only: the
+        result is the same as a reset."""
         doc = self.store.doc
-        self.rows = wires_io.doc_to_rows(doc)
-        self.ids = [(w.cable, w.wire) for w in doc.wires()]
-        self.endResetModel()
+        wires = self.store.wires()
+        rows = wires_io.doc_to_rows(doc, wires)
+        ids = [(w.cable, w.wire) for w in wires]
+        old_rows, old_ids = self.rows, self.ids
+        self._row_index = None
+        last = len(COLUMNS) - 1
+        if ids == old_ids:
+            changed = [i for i, (a, b) in enumerate(zip(old_rows, rows, strict=True)) if a != b]
+            self.rows = rows
+            if changed:
+                self.dataChanged.emit(self.index(changed[0], 0), self.index(changed[-1], last))
+            return
+        start = 0  # the rows before `start` and the last `end` rows keep their wire
+        while start < min(len(ids), len(old_ids)) and ids[start] == old_ids[start]:
+            start += 1
+        end = 0
+        while (
+            end < min(len(ids), len(old_ids)) - start
+            and ids[len(ids) - 1 - end] == old_ids[len(old_ids) - 1 - end]
+        ):
+            end += 1
+        removed = len(old_ids) - start - end
+        added = len(ids) - start - end
+        if removed and added:
+            self.beginResetModel()
+            self.rows, self.ids = rows, ids
+            self.endResetModel()
+            return
+        if removed:
+            self.beginRemoveRows(QModelIndex(), start, start + removed - 1)
+            self.rows, self.ids = rows, ids
+            self.endRemoveRows()
+        else:
+            self.beginInsertRows(QModelIndex(), start, start + added - 1)
+            self.rows, self.ids = rows, ids
+            self.endInsertRows()
+        if rows:  # a row that stays may show other values (the gauge of its cable)
+            self.dataChanged.emit(self.index(0, 0), self.index(len(rows) - 1, last))
+
+    def rows_of(self, key: tuple[str, int]) -> list[int]:
+        """The table rows of wire `key` (cable, wire)."""
+        if self._row_index is None:
+            index: dict[tuple[str, int], list[int]] = {}
+            for r, k in enumerate(self.ids):
+                index.setdefault(k, []).append(r)
+            self._row_index = index
+        return self._row_index.get(key, [])
 
     def kind(self, row: int) -> str:
         if row < len(self.rows):
@@ -458,12 +517,15 @@ class WiresTable(QWidget):
         self.store.select(others + ids)
 
     def _show_selection(self, ids: list[str]) -> None:
-        wanted = {tuple(split_id(i)[1:]) for i in ids if i.startswith("wire:")}
+        rows: set[int] = set()
+        for item in ids:
+            parts = split_id(item)
+            if parts[0] == "wire" and parts[2].isdigit() and str(int(parts[2])) == parts[2]:
+                rows.update(self.model.rows_of((parts[1], int(parts[2]))))
         selection = QItemSelection()
         last = len(COLUMNS) - 1
-        for r, (cable, wire) in enumerate(self.model.ids):
-            if (cable, str(wire)) in wanted:
-                selection.select(self.model.index(r, 0), self.model.index(r, last))
+        for first, final in _runs(sorted(rows)):  # one range for each run of rows
+            selection.select(self.model.index(first, 0), self.model.index(final, last))
         self._syncing = True
         try:
             self._selection_model().select(

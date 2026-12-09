@@ -14,8 +14,13 @@
 - `set_filter()` (the Show box of the Harness tab) fades what one pin role, connector or cable
   does not use; the file does not change. `show_items()` scrolls to the items of a selection
   (Edit > Find, Show in the Check window).
+- Below the zoom `DETAIL_SCALE` the pin rows are too small to read: the blocks show their title
+  only. This keeps a harness of 20,000 wires fast to draw (REQ-PERF-01).
 
-The canvas only reads the document; every change goes through `DocStore.apply`."""
+The canvas only reads the document; every change goes through `DocStore.apply`. After a change
+`sync()` makes, changes or removes only the blocks and wires whose content changed, and moves and
+routes again only what moved. The result is the same as a build from nothing (`rebuild()`);
+tests/gui/test_canvas_sync.py compares the two."""
 
 from __future__ import annotations
 
@@ -32,6 +37,7 @@ from PySide6.QtGui import (
     QPainter,
     QPainterPath,
     QPainterPathStroker,
+    QPaintEvent,
     QPen,
     QTransform,
     QWheelEvent,
@@ -65,13 +71,45 @@ DOT = 5.0  # radius of a pin dot
 GAP = 90.0  # space between blocks placed by the canvas
 STUB = 40.0  # length of a wire with one end only
 FADE = 0.18  # the opacity of what the Show filter does not keep
+DETAIL_SCALE = 0.3  # below this zoom the pin rows are not drawn (too small to read)
 
 End = tuple[str, str]  # (connector, pin)
+WireKey = tuple[str, int, int]  # (cable, wire, n): n counts the sets of the same wire (0 first)
+
+
+_COLOURS: dict[str, QColor] = {}  # "#rrggbb" -> colour: made once, not once per item
+_BRUSHES: dict[str, QBrush] = {}
+_PENS: dict[tuple[str, float], QPen] = {}
 
 
 def _c(token: str) -> QColor:
-    """The colour of a theme token now (the canvas is drawn again when the theme changes)."""
-    return current_theme().color(token)
+    """The colour of a theme token now (the canvas is drawn again when the theme changes). Do
+    not change the colour you get: it is shared."""
+    hexa = current_theme().tokens[token]
+    colour = _COLOURS.get(hexa)
+    if colour is None:
+        colour = _COLOURS[hexa] = QColor(hexa)
+    return colour
+
+
+def _brush(token: str) -> QBrush:
+    hexa = current_theme().tokens[token]
+    brush = _BRUSHES.get(hexa)
+    if brush is None:
+        brush = _BRUSHES[hexa] = QBrush(QColor(hexa))
+    return brush
+
+
+def _pen(token: str, width: float) -> QPen:
+    key = (current_theme().tokens[token], width)
+    pen = _PENS.get(key)
+    if pen is None:
+        pen = _PENS[key] = QPen(QColor(key[0]), width)
+    return pen
+
+
+_NO_PEN = QPen(Qt.PenStyle.NoPen)
+_DOT_TOKENS = {"target": "canvas.target", "hover": "canvas.drop", "selected": "accent"}
 
 
 def wire_colours(code: str | None) -> list[QColor]:
@@ -90,12 +128,14 @@ def wire_colours(code: str | None) -> list[QColor]:
 class PinDot(QGraphicsEllipseItem):
     """The dot of a pin on one side of a block. Wires start and end here."""
 
-    def __init__(self, block: BlockItem, pin: str, side: int, centre: QPointF) -> None:
-        super().__init__(-DOT, -DOT, 2 * DOT, 2 * DOT, block)
+    def __init__(
+        self, block: BlockItem, pin: str, side: int, centre: QPointF, wired: bool = False
+    ) -> None:
+        super().__init__(-DOT, -DOT, 2 * DOT, 2 * DOT, block.rows)
         self.cid = block.cid
         self.pin = pin
         self.side = side  # -1 left, +1 right
-        self.wired = False
+        self.wired = wired
         self.setPos(centre)
         self.setZValue(2)
         self.setCursor(Qt.CursorShape.CrossCursor)
@@ -109,13 +149,9 @@ class PinDot(QGraphicsEllipseItem):
     def set_state(self, state: str) -> None:
         """normal, target (a valid drop), hover (the drop under the mouse) or selected."""
         self.state = state
-        token = {
-            "target": "canvas.target",
-            "hover": "canvas.drop",
-            "selected": "accent",
-        }.get(state, "canvas.ink" if self.wired else "canvas.block")
-        self.setBrush(QBrush(_c(token)))
-        self.setPen(QPen(_c("canvas.ink"), 1.2))
+        token = _DOT_TOKENS.get(state, "canvas.ink" if self.wired else "canvas.block")
+        self.setBrush(_brush(token))
+        self.setPen(_pen("canvas.ink", 1.2))
         scale = 1.5 if state in ("target", "hover") else 1.0
         self.setScale(scale * (1.3 if state == "hover" else 1.0))
 
@@ -124,21 +160,25 @@ class PinField(QGraphicsRectItem):
     """The pin name (`kind == "pin"`) or the signal (`kind == "signal"`) of one pin row."""
 
     def __init__(
-        self, block: BlockItem, pin: str, kind: str, rect: QRectF, text: str, font: QFont
+        self,
+        block: BlockItem,
+        pin: str,
+        kind: str,
+        rect: QRectF,
+        text: str,
+        font: QFont,
+        height: float | None = None,  # the height of a line of `font` (when known)
     ) -> None:
-        super().__init__(rect, block)
+        super().__init__(rect, block.rows)
         self.cid = block.cid
         self.pin = pin
         self.kind = kind
         self.value = text
-        self.setPen(QPen(Qt.PenStyle.NoPen))
+        self.setPen(_NO_PEN)
         label = QGraphicsSimpleTextItem(text, self)
         label.setFont(font)
-        if kind == "signal":
-            label.setBrush(QBrush(_c("canvas.signal")))
-        else:
-            label.setBrush(QBrush(_c("canvas.ink")))
-        h = QFontMetricsF(font).height()
+        label.setBrush(_brush("canvas.signal" if kind == "signal" else "canvas.ink"))
+        h = QFontMetricsF(font).height() if height is None else height
         label.setPos(rect.left() + 2, rect.top() + (rect.height() - h) / 2)
         self.setToolTip(S.RENAME_PIN_TIP if kind == "pin" else S.SET_SIGNAL_TIP)
 
@@ -147,7 +187,7 @@ class AddPinItem(QGraphicsRectItem):
     """The "+ pin" row at the bottom of a block."""
 
     def __init__(self, block: BlockItem, rect: QRectF, font: QFont) -> None:
-        super().__init__(rect, block)
+        super().__init__(rect, block.rows)
         self.cid = block.cid
         self.setPen(QPen(Qt.PenStyle.NoPen))
         label = QGraphicsSimpleTextItem(S.ADD_PIN_ROW, self)
@@ -159,10 +199,29 @@ class AddPinItem(QGraphicsRectItem):
         self.setToolTip(S.ADD_PIN_TIP)
 
 
-class BlockItem(QGraphicsRectItem):
-    """One connector (or splice): title, pin rows, pin dots."""
+BlockKey = tuple[Any, Any, tuple[str, ...], tuple[str, ...]]
 
-    def __init__(self, canvas: HarnessCanvas, doc: HarnessDoc, cid: str, font: QFont) -> None:
+
+def block_key(doc: HarnessDoc, cid: str, pins: list[str]) -> BlockKey:
+    """All that a block shows of connector `cid`: style, type, pins and their signals. A block
+    is made again only when this changes."""
+    c = doc.connectors[cid]
+    signals = doc.signals(cid)
+    return (c.get("style"), c.get("type"), tuple(pins), tuple(signals.get(p, "") for p in pins))
+
+
+class BlockItem(QGraphicsRectItem):
+    """One connector (or splice): title, pin rows, pin dots. The pin rows (with the dots and the
+    "+ pin" row) are children of `rows`, which the canvas hides below `DETAIL_SCALE`."""
+
+    def __init__(
+        self,
+        canvas: HarnessCanvas,
+        doc: HarnessDoc,
+        cid: str,
+        font: QFont,
+        wired: set[End] | None = None,  # the pins that have a wire (their dots are filled)
+    ) -> None:
         super().__init__()
         self.canvas = canvas
         self.cid = cid
@@ -172,7 +231,14 @@ class BlockItem(QGraphicsRectItem):
         self.is_splice = c.get("style") == "simple"
         pins = doc.pins(cid)
         signals = doc.signals(cid)
+        self.key = block_key(doc, cid, pins)
+        self.rows = QGraphicsRectItem(self)  # draws nothing; holds the pin rows
+        self.rows.setPen(QPen(Qt.PenStyle.NoPen))
+        self.rows.setFlag(QGraphicsItem.GraphicsItemFlag.ItemHasNoContents)
+        self.rows.setVisible(canvas.detail)
         fm = QFontMetricsF(font)
+        line = fm.height()
+        wired = wired or set()
         bold = QFont(font)
         bold.setBold(True)
         # A splice block stays small: it shows its ID only; the type is in the tooltip.
@@ -207,7 +273,7 @@ class BlockItem(QGraphicsRectItem):
             y = top + ROW / 2
             if not self.is_splice:
                 self.fields[p] = [
-                    PinField(self, p, "pin", QRectF(8, top, pin_w, ROW), p, font),
+                    PinField(self, p, "pin", QRectF(8, top, pin_w, ROW), p, font, line),
                     PinField(
                         self,
                         p,
@@ -215,10 +281,12 @@ class BlockItem(QGraphicsRectItem):
                         QRectF(8 + pin_w, top, width - 16 - pin_w, ROW),
                         signals.get(p, ""),
                         font,
+                        line,
                     ),
                 ]
+            on = (cid, p) in wired
             for side, x in ((-1, 0.0), (1, width)):
-                self.dots[(p, side)] = PinDot(self, p, side, QPointF(x, y))
+                self.dots[(p, side)] = PinDot(self, p, side, QPointF(x, y), on)
         if not self.is_splice:
             AddPinItem(self, QRectF(8, HEAD + len(pins) * ROW, width - 16, ROW), font)
 
@@ -249,6 +317,9 @@ class BlockItem(QGraphicsRectItem):
         return super().itemChange(change, value)
 
 
+WireLook = tuple[End | None, End | None, Any, Any]  # ends, colour code, signal
+
+
 class WireItem(QGraphicsPathItem):
     """One wire, drawn in its WireViz colour (grey when it has none)."""
 
@@ -257,17 +328,45 @@ class WireItem(QGraphicsPathItem):
         self.cable = cable
         self.wire = wire
         self.colours = colours
+        self.look: WireLook | None = None  # what the canvas drew it from (see `sync`)
+        # `paint` draws with its own pens. This pen only sets the bounding box: the path and
+        # 6 px around it (Qt keeps the box; no call into Python for it at each paint).
+        self.setPen(QPen(Qt.GlobalColor.transparent, 12))
         self.setFlag(QGraphicsItem.GraphicsItemFlag.ItemIsSelectable)
         self.setZValue(0)
         self.setToolTip(tip)
+
+    def set_look(self, colours: list[QColor], tip: str) -> None:
+        """New colours and tooltip, in place (the item keeps its place in the stack)."""
+        self.colours = colours
+        self._pens = None
+        self.setToolTip(tip)
+        self.update()
+
+    _pens: tuple[str, list[QPen]] | None = None  # (theme name, pens): made at the first paint
+
+    def pens(self) -> list[QPen]:
+        """The pens of `paint`: selected, casing, colour and (two colours) the dashes. They are
+        made once for each theme and colour, not at each paint."""
+        name = current_theme().name
+        if self._pens is None or self._pens[0] != name:
+            main = self.colours[0] if self.colours else _c("wire.none")
+            pens = [
+                QPen(_c("accent"), 8, c=Qt.PenCapStyle.RoundCap),
+                QPen(_c("wire.casing"), 4.5, c=Qt.PenCapStyle.RoundCap),
+                QPen(main, 2.5, c=Qt.PenCapStyle.RoundCap),
+            ]
+            if len(self.colours) > 1:
+                pens.append(
+                    QPen(self.colours[1], 2.5, Qt.PenStyle.DashLine, Qt.PenCapStyle.FlatCap)
+                )
+            self._pens = (name, pens)
+        return self._pens[1]
 
     def shape(self) -> QPainterPath:
         stroker = QPainterPathStroker()
         stroker.setWidth(10)
         return stroker.createStroke(self.path())
-
-    def boundingRect(self) -> QRectF:
-        return self.path().boundingRect().adjusted(-6, -6, 6, 6)
 
     def paint(
         self,
@@ -276,17 +375,12 @@ class WireItem(QGraphicsPathItem):
         widget: QWidget | None = None,
     ) -> None:
         path = self.path()
+        pens = self.pens()
         painter.setBrush(Qt.BrushStyle.NoBrush)
-        if option.state & QStyle.StateFlag.State_Selected:
-            painter.setPen(QPen(_c("accent"), 8, c=Qt.PenCapStyle.RoundCap))
+        if self.isSelected():
+            painter.setPen(pens[0])
             painter.drawPath(path)
-        painter.setPen(QPen(_c("wire.casing"), 4.5, c=Qt.PenCapStyle.RoundCap))
-        painter.drawPath(path)
-        main = self.colours[0] if self.colours else _c("wire.none")
-        painter.setPen(QPen(main, 2.5, c=Qt.PenCapStyle.RoundCap))
-        painter.drawPath(path)
-        if len(self.colours) > 1:
-            pen = QPen(self.colours[1], 2.5, Qt.PenStyle.DashLine, Qt.PenCapStyle.FlatCap)
+        for pen in pens[1:]:
             painter.setPen(pen)
             painter.drawPath(path)
 
@@ -359,10 +453,18 @@ class HarnessCanvas(QGraphicsView):
         self.setViewportUpdateMode(QGraphicsView.ViewportUpdateMode.FullViewportUpdate)
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         self.blocks: dict[str, BlockItem] = {}
-        self.wires: dict[tuple[str, int], WireItem] = {}
-        self._ends: dict[tuple[str, int], tuple[End | None, End | None]] = {}
+        self.wires: dict[tuple[str, int], WireItem] = {}  # the last set of each wire
+        self._items: dict[WireKey, WireItem] = {}  # every wire item, in the order of the file
+        self._ends: dict[WireKey, tuple[End | None, End | None]] = {}
+        self._at_block: dict[str, set[WireKey]] = {}  # connector -> the wires that end on it
+        self._wired: set[End] = set()  # the pins that have a wire
+        self._dot_selection: set[tuple[str, str]] = set()  # the pins drawn as selected
+        self._font: QFont | None = None  # the font of the blocks drawn now
+        self._faded = False  # True when the Show filter faded items
+        self.detail = True  # False below DETAIL_SCALE: the pin rows are hidden
         self._auto: dict[str, QPointF] = {}  # places given by the canvas (not saved)
         self._syncing = False
+        self._placing = False  # True while `sync` places the blocks
         self._wire_mode = False
         self._src: PinDot | None = None
         self._armed = False  # the source stays after a click (wire mode)
@@ -375,7 +477,7 @@ class HarnessCanvas(QGraphicsView):
         self._filter: FilterOption | None = None
         self.editor: _InlineEditor | None = None
         self.setAccessibleName(S.CANVAS)
-        store.changed.connect(self.rebuild)
+        store.changed.connect(self.sync)
         current_theme().changed.connect(self.rebuild)
         store.selection_changed.connect(self._show_selection)
         self._scene.selectionChanged.connect(self._scene_selection)
@@ -399,18 +501,33 @@ class HarnessCanvas(QGraphicsView):
         self.store.message.emit(S.WIRE_MODE)
         self.setFocus()
 
+    def content_rect(self) -> QRectF:
+        """The scene rectangle of all the blocks (with their pin rows) and wires: the same as
+        `QGraphicsScene.itemsBoundingRect`, without a sort of every item of the scene."""
+        rect = QRectF()
+        for block in self.blocks.values():
+            rect = rect.united(block.sceneBoundingRect())
+            rect = rect.united(block.mapRectToScene(block.childrenBoundingRect()))
+        for wire in self._items.values():
+            rect = rect.united(wire.sceneBoundingRect())
+        if self._temp is not None:
+            rect = rect.united(self._temp.sceneBoundingRect())
+        return rect
+
     def fit(self) -> None:
         """Show all the blocks."""
-        rect = self._scene.itemsBoundingRect()
+        rect = self.content_rect()
         if rect.isEmpty():
             self.resetTransform()
             self.centerOn(QPointF(200, 100))
+            self._update_detail()
             return
         rect = rect.adjusted(-40, -40, 40, 40)
         self.fitInView(rect, Qt.AspectRatioMode.KeepAspectRatio)
         if self.transform().m11() > 1.5:
             self.setTransform(QTransform.fromScale(1.5, 1.5))
             self.centerOn(rect.center())
+        self._update_detail()
 
     def block(self, cid: str) -> BlockItem:
         return self.blocks[cid]
@@ -437,6 +554,8 @@ class HarnessCanvas(QGraphicsView):
         self.setAccessibleDescription(self.describe())
 
     def _apply_filter(self) -> None:
+        if self._filter is None and not self._faded:
+            return  # nothing is faded, and a new item is not faded
         kept = filter_items(self.store.doc, self._filter) if self._filter is not None else None
         for cid, block in self.blocks.items():
             block.setOpacity(1.0 if kept is None or cid in kept.connectors else FADE)
@@ -444,8 +563,9 @@ class HarnessCanvas(QGraphicsView):
                 on = kept is None or kept.pins is None or (cid, pin) in kept.pins
                 for item in items:
                     item.setOpacity(1.0 if on else FADE)
-        for key, wire in self.wires.items():
-            wire.setOpacity(1.0 if kept is None or key in kept.wires else FADE)
+        for key, wire in self._items.items():
+            wire.setOpacity(1.0 if kept is None or key[:2] in kept.wires else FADE)
+        self._faded = kept is not None
 
     def faded(self, item: QGraphicsItem) -> bool:
         """True when the Show filter fades `item` (a block, a pin field or a wire)."""
@@ -483,52 +603,205 @@ class HarnessCanvas(QGraphicsView):
         if rect.width() > view.width() or rect.height() > view.height():
             self.fitInView(rect, Qt.AspectRatioMode.KeepAspectRatio)
         self.centerOn(rect.center())
+        self._update_detail()
         return True
 
     # ---- build --------------------------------------------------------------------------------
     def rebuild(self) -> None:
-        """Draw the document again (after each change, undo and redo)."""
+        """Draw the whole document again from nothing (a new theme). A change of the document
+        calls `sync`, which gives the same result."""
         self._cancel_wire()
         if self.editor is not None:
             self.editor.close_editor()
-        doc = self.store.doc
         self._syncing = True
         try:
             self._scene.clear()
-            self.blocks = {}
-            self.wires = {}
-            self._ends = {}
-            font = QFont(self.font())
-            for cid in [c for c in doc.connectors if c in doc.meta.layout]:
-                self._add_block(doc, cid, font)
-            self._auto = {k: v for k, v in self._auto.items() if k in doc.connectors}
-            for cid in [c for c in doc.connectors if c not in doc.meta.layout]:
-                self._add_block(doc, cid, font)
-            wired: set[End] = set()
-            for w in doc.wires():
-                a = self._end(doc, w.from_connector, w.from_pin)
-                b = self._end(doc, w.to_connector, w.to_pin)
-                if a is None and b is None:
-                    continue
-                wired |= {e for e in (a, b) if e is not None}
-                f = doc.wire_fields(w.cable, w.wire)
-                tip = f"{w.cable}:{w.wire}"
-                if f["signal"]:
-                    tip += f"  {f['signal']}"
-                item = WireItem(w.cable, w.wire, wire_colours(f["colour"]), tip)
-                self._scene.addItem(item)
-                self.wires[(w.cable, w.wire)] = item
-                self._ends[(w.cable, w.wire)] = (a, b)
-                self._route(w.cable, w.wire)
-            for block in self.blocks.values():
-                for dot in block.dots.values():
-                    dot.wired = dot.end in wired
-                    dot.set_state("normal")
+        finally:
+            self._syncing = False
+        self.blocks, self.wires, self._items, self._ends, self._at_block = {}, {}, {}, {}, {}
+        self._wired, self._dot_selection = set(), set()
+        self._font = None
+        self.sync()
+
+    def sync(self) -> None:
+        """Bring the canvas to the document (after each change, undo and redo): make, change or
+        remove the blocks and wires whose content changed, and place and route again only what
+        moved. The result is the same as `rebuild`."""
+        self._cancel_wire()
+        if self.editor is not None:
+            self.editor.close_editor()
+        font = QFont(self.font())
+        if self._font is not None and font != self._font:
+            self.rebuild()
+            return
+        self._font = font
+        doc = self.store.doc
+        self._syncing = True
+        try:
+            pins = {cid: doc.pins(cid) for cid in doc.connectors}
+            looks = self._wire_looks(doc, pins)
+            wired = {e for look in looks.values() for e in look[:2] if e is not None}
+            made, moved = self._sync_blocks(doc, pins, font, wired)
+            if not self._sync_wires(looks, wired, made, moved):
+                self._syncing = False
+                self.rebuild()  # the wires changed their order: draw them again
+                return
             self._apply_filter()
         finally:
             self._syncing = False
         self._show_selection(self.store.selection)
         self.setAccessibleDescription(self.describe())
+
+    def _sync_blocks(
+        self, doc: HarnessDoc, pins: dict[str, list[str]], font: QFont, wired: set[End]
+    ) -> tuple[set[str], set[str]]:
+        """Make the blocks that are new or changed, remove the ones that went, place them all as
+        `rebuild` does. Returns the connectors whose block is new, and those whose block is new
+        or moved."""
+        stale = [
+            cid
+            for cid, block in self.blocks.items()
+            if cid not in pins or block.key != block_key(doc, cid, pins[cid])
+        ]
+        for cid in stale:
+            self._scene.removeItem(self.blocks.pop(cid))
+        layout = doc.meta.layout
+        order = [c for c in doc.connectors if c in layout]
+        order += [c for c in doc.connectors if c not in layout]
+        stack = [c for c in self.blocks]  # the stacking order of the blocks that stay
+        made: set[str] = set()
+        for cid in order:
+            if cid not in self.blocks:
+                block = BlockItem(self, doc, cid, font, wired)
+                self._scene.addItem(block)
+                self.blocks[cid] = block
+                stack.append(cid)
+                made.add(cid)
+        if stack != order:  # the same stacking order as a build from nothing
+            for upper, lower in zip(reversed(order[1:]), reversed(order[:-1]), strict=True):
+                self.blocks[lower].stackBefore(self.blocks[upper])
+        self.blocks = {cid: self.blocks[cid] for cid in order}
+        self._auto = {k: v for k, v in self._auto.items() if k in doc.connectors}
+        moved = set(made)
+        right = -GAP  # the right edge of the blocks placed so far
+        placed = False
+        self._placing = True
+        try:
+            for cid in order:
+                block = self.blocks[cid]
+                p = layout.get(cid)
+                if p is not None:
+                    pos = QPointF(p.x, p.y)
+                elif cid in self._auto:
+                    pos = self._auto[cid]
+                else:
+                    pos = self._auto[cid] = QPointF(right + GAP, 0)
+                if cid in made or block.pos() != pos:
+                    block.setPos(pos)
+                    moved.add(cid)
+                edge = float(pos.x() + block.rect().width())
+                right = edge if not placed else max(right, edge)
+                placed = True
+        finally:
+            self._placing = False
+        return made, moved
+
+    def _wire_looks(self, doc: HarnessDoc, pins: dict[str, list[str]]) -> dict[WireKey, WireLook]:
+        """What each wire item shows (ends, colour code, signal), in the order of the file. A
+        wire with no end on a pin is not drawn."""
+        pin_sets = {cid: set(p) for cid, p in pins.items()}
+        cables = doc.cables
+        looks: dict[WireKey, WireLook] = {}
+        count: dict[tuple[str, int], int] = {}
+        for w in self.store.wires():
+            a = self._end(pin_sets, w.from_connector, w.from_pin)
+            b = self._end(pin_sets, w.to_connector, w.to_pin)
+            if a is None and b is None:
+                continue
+            c = cables[w.cable]
+            n = w.wire - 1
+            colours = c.get("colors", [])
+            labels = c.get("wirelabels", [])
+            colour = colours[n] if n < len(colours) and colours[n] else None
+            signal = labels[n] if n < len(labels) and labels[n] else None
+            k = count[(w.cable, w.wire)] = count.get((w.cable, w.wire), -1) + 1
+            looks[(w.cable, w.wire, k)] = (a, b, colour, signal)
+        return looks
+
+    def _sync_wires(
+        self,
+        looks: dict[WireKey, WireLook],
+        wired: set[End],
+        made: set[str],
+        moved: set[str],
+    ) -> bool:
+        """Make, change or remove the wire items; route the ones whose ends or blocks moved.
+        False when the wires that stay changed their order (the caller draws all again)."""
+        kept = [k for k in self._items if k in looks]
+        if kept != [k for k in looks if k in self._items]:
+            return False
+        for key in [k for k in self._items if k not in looks]:
+            self._scene.removeItem(self._items.pop(key))
+            self._forget_ends(key)
+        route: list[WireKey] = []
+        new: list[WireKey] = []
+        for key, look in looks.items():
+            item = self._items.get(key)
+            a, b, colour, signal = look
+            tip = f"{key[0]}:{key[1]}" + (f"  {signal}" if signal else "")
+            if item is None:
+                item = WireItem(key[0], key[1], wire_colours(colour), tip)
+                self._scene.addItem(item)
+                self._items[key] = item
+                new.append(key)
+            elif item.look is not None and item.look[2:] != look[2:]:
+                item.set_look(wire_colours(colour), tip)
+            if item.look is None or item.look[:2] != look[:2]:
+                self._forget_ends(key)
+                self._ends[key] = (a, b)
+                for end in (a, b):
+                    if end is not None:
+                        self._at_block.setdefault(end[0], set()).add(key)
+                route.append(key)
+            elif a is not None and a[0] in moved or b is not None and b[0] in moved:
+                route.append(key)
+            item.look = look
+        if new and len(new) < len(looks):  # the same stacking order as a build from nothing
+            fresh = set(new)
+            following: WireItem | None = None
+            for key in reversed(looks):
+                if key in fresh:
+                    if following is not None:
+                        self._items[key].stackBefore(following)
+                else:
+                    following = self._items[key]
+        self._items = {k: self._items[k] for k in looks}
+        self.wires = {(k[0], k[1]): item for k, item in self._items.items()}
+        for key in route:
+            self._route(key)
+        self._sync_dots(wired, made)
+        return True
+
+    def _forget_ends(self, key: WireKey) -> None:
+        for end in self._ends.pop(key, (None, None)):
+            if end is not None:
+                keys = self._at_block.get(end[0])
+                if keys is not None:
+                    keys.discard(key)
+
+    def _sync_dots(self, wired: set[End], made: set[str]) -> None:
+        """Draw the dots of the pins that got their first wire or lost their last one as
+        wired or not (a new block made its dots so)."""
+        for end in self._wired ^ wired:
+            block = self.blocks.get(end[0])
+            if block is None or end[0] in made:
+                continue
+            for side in (-1, 1):
+                dot = block.dots.get((end[1], side))
+                if dot is not None:
+                    dot.wired = end in wired
+                    dot.set_state(dot.state)
+        self._wired = wired  # a new block made its dots with `wired`
 
     def describe(self) -> str:
         """What the canvas shows, in one sentence (its accessible description)."""
@@ -543,35 +816,19 @@ class HarnessCanvas(QGraphicsView):
             text += S.CANVAS_FILTERED.format(what=self._filter.text)
         return text
 
-    def _add_block(self, doc: HarnessDoc, cid: str, font: QFont) -> None:
-        block = BlockItem(self, doc, cid, font)
-        p = doc.meta.layout.get(cid)
-        if p is not None:
-            pos = QPointF(p.x, p.y)
-        elif cid in self._auto:
-            pos = self._auto[cid]
-        else:
-            right = max(
-                (b.pos().x() + b.rect().width() for b in self.blocks.values()), default=-GAP
-            )
-            pos = self._auto[cid] = QPointF(right + GAP, 0)
-        self._scene.addItem(block)
-        block.setPos(pos)
-        self.blocks[cid] = block
-
     @staticmethod
-    def _end(doc: HarnessDoc, cid: str | None, pin: str | None) -> End | None:
-        if cid is None or pin is None or cid not in doc.connectors:
+    def _end(pins: dict[str, set[str]], cid: str | None, pin: str | None) -> End | None:
+        if cid is None or pin is None or cid not in pins:
             return None
-        return (cid, pin) if pin in doc.pins(cid) else None
+        return (cid, pin) if pin in pins[cid] else None
 
     def _centre_x(self, cid: str) -> float:
         b = self.blocks[cid]
         return float(b.pos().x() + b.rect().width() / 2)
 
-    def _route(self, cable: str, wire: int) -> None:
-        a, b = self._ends[(cable, wire)]
-        item = self.wires[(cable, wire)]
+    def _route(self, key: WireKey) -> None:
+        a, b = self._ends[key]
+        item = self._items[key]
         path = QPainterPath()
         if a is not None and b is not None:
             if a[0] == b[0]:
@@ -595,40 +852,96 @@ class HarnessCanvas(QGraphicsView):
         item.setPath(path)
 
     def _block_moved(self, cid: str) -> None:
-        for key, (a, b) in self._ends.items():
-            if (a is not None and a[0] == cid) or (b is not None and b[0] == cid):
-                self._route(*key)
+        if self._placing:
+            return  # `sync` routes the wires of the blocks it moved
+        for key in self._at_block.get(cid, ()):
+            if key in self._items:
+                self._route(key)
+
+    # ---- detail -------------------------------------------------------------------------------
+    def _update_detail(self) -> None:
+        """Hide the pin rows below `DETAIL_SCALE`, show them above."""
+        detail = self.transform().m11() >= DETAIL_SCALE
+        if detail != self.detail:
+            self.detail = detail
+            for block in self.blocks.values():
+                block.rows.setVisible(detail)
+
+    def paintEvent(self, event: QPaintEvent) -> None:
+        self._update_detail()
+        super().paintEvent(event)
 
     # ---- selection ----------------------------------------------------------------------------
     def _scene_selection(self) -> None:
         if self._syncing:
             return
-        ids = [conn_id(b.cid) for b in self.blocks.values() if b.isSelected()]
-        ids += [wire_id(w.cable, w.wire) for w in self.wires.values() if w.isSelected()]
+        chosen = self._scene.selectedItems()
+        blocks = {b.cid for b in chosen if isinstance(b, BlockItem)}
+        wires = {(w.cable, w.wire) for w in chosen if isinstance(w, WireItem)}
+        ids = [conn_id(cid) for cid in self.blocks if cid in blocks]
+        if wires:
+            ids += [wire_id(k[0], k[1]) for k in self._items if (k[0], k[1]) in wires]
         selection = self.store.selection
         shown = {s for s in selection if s.startswith(("conn:", "wire:"))}
-        shown |= {
-            wire_id(w.cable, w.wire) for w in self.wires.values() if f"cable:{w.cable}" in selection
-        }
+        cables = {s[len("cable:") :] for s in selection if s.startswith("cable:")}
+        if cables:
+            shown |= {wire_id(k[0], k[1]) for k in self._items if k[0] in cables}
         if set(ids) == shown:  # e.g. Qt tells late about items of the last drawing
             return
         self.store.select(ids)
 
     def _show_selection(self, ids: list[str]) -> None:
         chosen = set(ids)
-        pins = {split_id(i)[1:] for i in ids if i.startswith("pin:")}
+        pins = {(p[1], p[2]) for p in (split_id(i) for i in ids if i.startswith("pin:"))}
         cables = {split_id(i)[1] for i in ids if i.startswith("cable:")}
         self._syncing = True
         try:
-            for b in self.blocks.values():
-                b.setSelected(conn_id(b.cid) in chosen)
-                for dot in b.dots.values():
-                    if dot.state in ("normal", "selected"):
-                        dot.set_state("selected" if dot.end in pins else "normal")
-            for w in self.wires.values():
-                w.setSelected(wire_id(w.cable, w.wire) in chosen or w.cable in cables)
+            for item in self._scene.selectedItems():  # take away what is no longer chosen
+                if isinstance(item, BlockItem):
+                    keep = conn_id(item.cid) in chosen
+                elif isinstance(item, WireItem):
+                    keep = wire_id(item.cable, item.wire) in chosen or item.cable in cables
+                else:
+                    keep = False
+                if not keep:
+                    item.setSelected(False)
+            for item_id in chosen:
+                parts = split_id(item_id)
+                if parts[0] == "conn" and parts[1] in self.blocks:
+                    self.blocks[parts[1]].setSelected(True)
+                elif parts[0] == "wire" and parts[2].isdigit():
+                    for w in self._wire_items(parts[1], int(parts[2])):
+                        w.setSelected(True)
+            if cables:
+                for w in self._items.values():
+                    if w.cable in cables:
+                        w.setSelected(True)
+            for end in self._dot_selection - pins:
+                for dot in self._dots(end):
+                    if dot.state == "selected":
+                        dot.set_state("normal")
+            for end in pins:
+                for dot in self._dots(end):
+                    if dot.state == "normal":
+                        dot.set_state("selected")
+            self._dot_selection = pins
         finally:
             self._syncing = False
+
+    def _wire_items(self, cable: str, wire: int) -> list[WireItem]:
+        """The items of wire `cable:wire` (more than one when the wire is in more sets)."""
+        out = []
+        n = 0
+        while (item := self._items.get((cable, wire, n))) is not None:
+            out.append(item)
+            n += 1
+        return out
+
+    def _dots(self, end: tuple[str, str]) -> list[PinDot]:
+        block = self.blocks.get(end[0])
+        if block is None:
+            return []
+        return [d for d in (block.dots.get((end[1], s)) for s in (-1, 1)) if d is not None]
 
     def _select_pin(self, dot: PinDot, add: bool) -> None:
         pid = pin_id(dot.cid, dot.pin)
@@ -841,6 +1154,7 @@ class HarnessCanvas(QGraphicsView):
             scale = self.transform().m11() * factor
             if 0.1 <= scale <= 4:
                 self.scale(factor, factor)
+                self._update_detail()
             event.accept()
             return
         super().wheelEvent(event)

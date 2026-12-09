@@ -2,7 +2,10 @@
 """The Preview tab: the WireViz diagram of the document, drawn by `wireviz.parse()`.
 
 A change starts a timer (about 400 ms); when it ends, a worker thread asks WireViz for the SVG.
-A result that belongs to an older document is dropped. When Graphviz `dot` is not installed, the
+Nothing is drawn while the tab is hidden: the tab draws when it is shown. The worker gets the
+document of the store as it is (the store never changes a document in place) and copies it
+itself, so the edit does not wait for a copy. A result that belongs to an older document is
+dropped. When Graphviz `dot` is not installed, the
 tab shows one line that tells how to install it."""
 
 from __future__ import annotations
@@ -175,7 +178,7 @@ class PreviewPane(QWidget):
         job = _Job(
             self._relay,
             self._generation,
-            copy.deepcopy(self.store.doc.data),
+            self.store.doc.data,  # never changed in place; `render_svg` copies it
             path.parent if path is not None else None,
         )
         self._pool.start(job)

@@ -64,8 +64,8 @@ def test_one_block_per_connector_with_dots_on_both_sides(canvas: HarnessCanvas) 
     # a splice is small and has no "+ pin" row
     s1 = canvas.block("S1")
     assert s1.rect().width() < j1.rect().width()
-    assert not any(isinstance(c, AddPinItem) for c in s1.childItems())
-    assert any(isinstance(c, AddPinItem) for c in j1.childItems())
+    assert not any(isinstance(c, AddPinItem) for c in s1.rows.childItems())
+    assert any(isinstance(c, AddPinItem) for c in j1.rows.childItems())
 
 
 def test_blocks_do_not_overlap(canvas: HarnessCanvas) -> None:
@@ -229,7 +229,7 @@ def test_double_click_pin_name_renames_the_pin(
     store.apply("w", lambda d: d.add_wire(("J1", "2"), ("J2", "1")))
     field = next(
         c
-        for c in canvas.block("J1").childItems()
+        for c in canvas.block("J1").rows.childItems()
         if isinstance(c, PinField) and c.kind == "pin" and c.pin == "2"
     )
     qtbot.mouseDClick(
@@ -252,7 +252,7 @@ def test_double_click_signal_sets_the_signal(
 ) -> None:
     field = next(
         c
-        for c in canvas.block("J2").childItems()
+        for c in canvas.block("J2").rows.childItems()
         if isinstance(c, PinField) and c.kind == "signal" and c.pin == "3"
     )
     editor = canvas.edit_field(field)
@@ -265,9 +265,8 @@ def test_double_click_signal_sets_the_signal(
 def test_inline_editor_esc_and_bad_name(qtbot: Any, canvas: HarnessCanvas, store: DocStore) -> None:
     messages: list[str] = []
     store.message.connect(messages.append)
-    field = next(
-        c for c in canvas.block("J1").childItems() if isinstance(c, PinField) and c.kind == "pin"
-    )
+    rows = canvas.block("J1").rows.childItems()
+    field = next(c for c in rows if isinstance(c, PinField) and c.kind == "pin")
     editor = canvas.edit_field(field)
     editor.setText("X9")
     qtbot.keyClick(editor, Qt.Key.Key_Escape)
@@ -280,7 +279,7 @@ def test_inline_editor_esc_and_bad_name(qtbot: Any, canvas: HarnessCanvas, store
 
 
 def test_plus_row_adds_a_pin(qtbot: Any, canvas: HarnessCanvas, store: DocStore) -> None:
-    plus = next(c for c in canvas.block("J2").childItems() if isinstance(c, AddPinItem))
+    plus = next(c for c in canvas.block("J2").rows.childItems() if isinstance(c, AddPinItem))
     qtbot.mouseClick(
         canvas.viewport(),
         Qt.MouseButton.LeftButton,

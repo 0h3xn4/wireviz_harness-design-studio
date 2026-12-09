@@ -249,6 +249,7 @@ FIELD_LABELS: Final[dict[str, str]] = {
     "checked_on": "Checked on (YYYY-MM-DD)",
     "emc_class": "EMC class",
     "checked_sha256": "Check hash (SHA-256)",
+    "harness_label": "Harness label",
 }
 MIXED: Final = "(several values)"
 AUTO: Final = "(auto)"

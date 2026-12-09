@@ -255,12 +255,14 @@ def _window(tmp_path: Path, selection: str) -> MainWindow:
 
     assert window.store.apply("set-up", edit)
     assert window.save_as(tmp_path / f"{NAME}.yml")
-    window.store.select([selection])
+    window.store.select([selection] if selection else [])
     QApplication.processEvents()
     return window
 
 
-@pytest.mark.parametrize("selection", [f"conn:{NAME}", f"wire:{CABLE}:1"], ids=["conn", "wire"])
+@pytest.mark.parametrize(
+    "selection", [f"conn:{NAME}", f"wire:{CABLE}:1", ""], ids=["conn", "wire", "harness"]
+)
 def test_the_main_window_fits_the_screen(
     selection: str, scale: float, qtbot: object, tmp_path: Path
 ) -> None:
