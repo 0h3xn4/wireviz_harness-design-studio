@@ -7,8 +7,8 @@ tab or toolbar action is cut off (REQ-GUI-23).
 The scale is made with the application font (point size x scale): the dialogs have no fixed
 pixel sizes, so a larger font is what a higher display scale does to them. The dialogs include
 the Check and library windows, the Find, Open example, Connect and Connect pins windows, the
-pin table, the New harness dialog and the Devices and New device windows. The Inspector is
-tested with a connector, a pin, a splice, a wire and nothing selected (the harness:
+pin table, the New harness dialog and the Devices, New device and Import from KiCad windows. The
+Inspector is tested with a connector, a pin, a splice, a wire and nothing selected (the harness:
 its label, the WireViz metadata and the tables Authors and Revisions)."""
 
 from __future__ import annotations
@@ -20,8 +20,9 @@ from types import SimpleNamespace
 import pytest
 from PySide6.QtWidgets import QAbstractButton, QApplication, QLabel, QToolButton, QWidget
 
+from hds.config import KicadSettings
 from hds.gui.commands import DocStore
-from hds.gui.device_window import DeviceWindow, NewDeviceDialog
+from hds.gui.device_window import DeviceWindow, KicadImportDialog, NewDeviceDialog
 from hds.gui.dialogs import (
     GETTING_STARTED,
     AddConnectorDialog,
@@ -44,7 +45,14 @@ from hds.gui.inspector import ElidedButton
 from hds.gui.library_window import LibraryWindow
 from hds.gui.main_window import MainWindow
 from hds.gui.pin_table import PinTableDialog
-from hds.library import DeviceConnector, DevicePin, save_device
+from hds.library import (
+    DeviceConnector,
+    DevicePin,
+    KicadBoard,
+    KicadConnector,
+    KicadPin,
+    save_device,
+)
 from hds.meta import ConnectorMeta, PinMeta
 from hds.yaml_writer import HarnessDoc
 
@@ -249,6 +257,33 @@ def _new_device(store: DocStore, folder: Path) -> Dialog:
     return d
 
 
+def _kicad_import(store: DocStore, folder: Path) -> Dialog:
+    pin = KicadPin("1", name=NAME, net=f"/{NAME}", pintype="bidirectional")
+    fields = {"Interface": NAME, "Offboard": "yes"}
+    parts = tuple(
+        KicadConnector(
+            ref,
+            value=NAME,
+            footprint=NAME,
+            fields=fields,
+            pins=(pin, KicadPin("2", None, None, None)),
+        )
+        for ref in (NAME, NAME[:-1] + "2", NAME[:-1] + "3")
+    )
+    board = KicadBoard(title=NAME, source=folder / f"{NAME}.net", connectors=parts)
+    settings = KicadSettings(
+        references=("CONNECTOR*",),
+        exclude_footprints=(NAME,),
+        select_field="Offboard",
+        interface_field="Interface",
+    )
+    d = KicadImportDialog(board, settings, (NAME[:-1] + "2",), lambda: folder)
+    d.present()
+    d.tick(NAME)
+    d.outcome.setText(f"Not imported: {NAME}.net, line 12: {NAME} " * 2)
+    return d
+
+
 DIALOGS: dict[str, Callable[[DocStore], Dialog]] = {
     "new_harness": _new_harness,
     "add_connector_parts": _add_connector_parts,
@@ -299,6 +334,7 @@ def _clipped(dialog: QWidget) -> list[str]:
 FOLDER_DIALOGS: dict[str, Callable[[DocStore, Path], Dialog]] = {
     "devices": _devices,
     "new_device": _new_device,
+    "kicad_import": _kicad_import,
 }
 
 

@@ -112,8 +112,9 @@ IO: dict[str, tuple[str, str]] = {
         "edits",
     ),
     "hds.gui.device_window": (
-        "A connector library folder, `config/library.json`, a device table (CSV), the document",
-        "The devices window; added device connectors; device files of the library",
+        "A connector library folder, `config/library.json`, a device table (CSV, `.ods`), a KiCad "
+        "netlist, the document",
+        "The devices and KiCad import windows; added device connectors; library device files",
     ),
     "hds.gui.graphviz_check": ("The PATH", "Whether Graphviz `dot` is installed"),
     "hds.gui.harness_canvas": ("The document", "The Harness tab; edits of the user"),

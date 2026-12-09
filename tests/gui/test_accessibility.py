@@ -35,6 +35,7 @@ from hds.gui.main_window import MainWindow
 from hds.gui.theme.tokens import TYPE_SCALE
 
 MIN_PX = 10
+NETLIST = Path(__file__).resolve().parents[1] / "fixtures" / "kicad" / "example_obc_v6.net"
 SCALES = [1.0, 1.25, 1.5, 1.75, 2.0]
 
 
@@ -83,6 +84,9 @@ def _dialogs(window: MainWindow) -> dict[str, QWidget]:
     out["connect pins"] = window.connect_pins()
     out["pin table"] = window.show_pin_table("J1")
     out["new device"] = window.show_devices().new_device()
+    kicad = window.show_devices().import_netlist(NETLIST)
+    assert kicad is not None
+    out["import from kicad"] = kicad
     waive = WaiveDialog(store, "R-1", "J1:1", window)
     waive.present()
     out["waive"] = waive
@@ -159,7 +163,7 @@ def test_every_field_of_the_inspector_has_the_name_of_its_label(
 def test_every_control_of_every_dialog_has_a_name(window: MainWindow) -> None:
     _fill(window)
     dialogs = _dialogs(window)
-    assert len(dialogs) == 16
+    assert len(dialogs) == 17
     for name, dialog in dialogs.items():
         assert dialog.isVisible(), name
         assert not a11y.unnamed(dialog), (name, _names(a11y.unnamed(dialog)))
