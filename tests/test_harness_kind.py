@@ -137,7 +137,9 @@ def test_a_kind_without_a_folder_uses_the_base_files(cfg: Path, tmp_path: Path) 
     ("make", "message"),
     [
         (lambda d: (d / "kinds" / "QM").mkdir(parents=True), "kinds/QM: not a kind folder"),
-        (lambda d: write(d / "kinds" / "fm" / "emc.json", {}), "kinds/fm: not a kind folder"),
+        # lower case: not a kind (the fixture has no TVAC folder, so this also holds on Windows,
+        # where "fm" would be the folder "FM" of the fixture)
+        (lambda d: write(d / "kinds" / "tvac" / "emc.json", {}), "kinds/tvac: not a kind folder"),
         (lambda d: write(d / "kinds" / "FM" / "library.json", {}), "kinds/FM/library.json: not a"),
         (lambda d: write(d / "kinds" / "FM" / "emc.yaml", {}), "kinds/FM/emc.yaml: not a"),
         (lambda d: write(d / "kinds" / "EM", {}), "kinds/EM: not a kind folder"),
