@@ -310,8 +310,9 @@ def _deb_audit(steps: list[dict[str, Any]]) -> dict[str, Any]:
 
 def test_the_installed_deb_is_audited_in_ci_and_in_the_release() -> None:
     """REQ-OFFLINE-02: the audit runs on the INSTALLED .deb (dpkg -i, then the program in
-    /usr/bin) with strace and a network namespace: in the package job of each pull request, in
-    the release (its report goes into the release bundle) and in the check of a release."""
+    /usr/bin) with strace and a network namespace: in the package job of CI (each push to master,
+    each release PR and each PR with the label `package`), in the release (its report goes into
+    the release bundle) and in the check of a release."""
     ci = _load(WORKFLOWS / "ci.yml")["jobs"]["package"]["steps"]
     step = _deb_audit(ci)
     assert step["if"] == "runner.os == 'Linux'"
@@ -369,3 +370,19 @@ def test_ci_runs_the_timed_test_of_a_large_harness() -> None:
     assert "python -m pytest -m slow -s tests/test_performance.py" in runs
     text = (ROOT / "pyproject.toml").read_text(encoding="utf-8")
     assert "addopts = \"-ra --strict-markers -m 'not slow'\"" in text
+
+
+def test_the_packages_are_built_on_master_and_for_a_release_pr() -> None:
+    """The package job (about 20 minutes) runs on each push to master, on a run by hand, on a
+    release PR (branch chore/release-*) and on a PR with the label `package`; not on other PRs."""
+    ci = _load(WORKFLOWS / "ci.yml")
+    cond = " ".join(ci["jobs"]["package"]["if"].split())
+    assert cond == (
+        "github.event_name != 'pull_request' "
+        "|| startsWith(github.head_ref, 'chore/release-') "
+        "|| contains(github.event.pull_request.labels.*.name, 'package')"
+    )
+    # adding the label starts a new run (the first run of a new PR starts before a label is set)
+    assert "labeled" in ci["on"]["pull_request"]["types"]
+    for job in ("test", "gui-platform", "performance"):
+        assert "if" not in ci["jobs"][job], job  # these run on every pull request

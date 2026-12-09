@@ -5,7 +5,8 @@ name: offline-audit
 # hook with Windows Defender Firewall block rules and the event log of the run). Both plant
 # canaries in the design data and scan the files outside the project. The JSON report and its
 # Markdown summary are kept as a workflow artifact; the summary also goes to the job summary.
-# The installed .deb is audited in the package job of ci.yml and in the release.
+# The installed .deb is audited in the package job of ci.yml (on master, on a release PR and on
+# a PR with the label `package`) and in the release.
 on:
   # A push runs CI only on master. A branch is checked through its pull request (no second run
   # of the same commit), or by hand with workflow_dispatch.

@@ -75,8 +75,13 @@ Repository: `0h3xn4/wireviz_harness-design-studio`. Default branch: `master`.
     - Build check: `python tools/build_installer.py --selftest`.
   - Push with `git push -u origin <branch>`.
 - CI checks on a pull request: workflow `ci` (jobs `test (ubuntu-24.04)`, `test (windows-2022)`,
-  `test (windows-2025)`, `package (ubuntu-24.04)`, `package (windows-2022)`; the `package` jobs
-  take about 20 minutes) and workflow `offline-audit` (jobs `linux`, `windows`).
+  `test (windows-2025)`, `gui (ubuntu-24.04, xcb)`, `gui (windows-2022, windows)`, `performance`)
+  and workflow `offline-audit` (jobs `linux`, `windows`). The `package (ubuntu-24.04)` and
+  `package (windows-2022)` jobs take about 20 minutes. They run on each push to `master`, on a
+  release PR (branch `chore/release-*`) and on a PR with the label `package`; on other PRs
+  they show as skipped. Add the label `package` to a PR that changes the packaging
+  (`tools/build_installer.py`, `tools/freeze.py`, `packaging/`, the release workflows):
+  `gh api repos/0h3xn4/wireviz_harness-design-studio/issues/<n>/labels -X POST -f "labels[]=package"`.
 - `gh pr` and `gh issue` do not work here: the GitHub proxy blocks GraphQL. Use the built-in
   GitHub tools or REST through `gh api`. Write each call with the path first and the method
   after it:
@@ -100,14 +105,17 @@ Repository: `0h3xn4/wireviz_harness-design-studio`. Default branch: `master`.
   the GitHub release. The release notes come from the `## <version>` section of `CHANGELOG.md`.
   Do not create a tag or a release by hand (no `POST .../releases`, no `git tag` push): a
   release made that way has no packages.
-- After each merge to `master`, check the commits since the latest tag
+- Release in batches, not after each merge. Publish a release when a planned batch of work is
+  merged (a wave of requirements, or all changes for one round of user feedback), and at the
+  latest at the end of a working session. Then check the commits since the latest tag
   (`git log v<latest>..origin/master`). Publish a release if they contain feat, fix, perf or a
   breaking change. Skip the release if they contain only docs, chore, test, ci or style. For
-  older commits without a conventional type, decide from their content.
+  older commits without a conventional type, decide from their content. A fix for a published
+  defect that blocks users is released at once, as a patch release.
 - Choose the version with semver from the conventional commits: a breaking change = major
   (minor while the version is 0.x), feat = minor, fix or perf = patch. Tag format: `vX.Y.Z`;
   a pre-release is `vX.Y.ZrcN` (PEP 440, for example `6.3.0rc1`; the workflow marks it as a
-  pre-release). Latest version at the time of writing: `6.2.1` (tag `v6.2.1`).
+  pre-release). Latest version at the time of writing: `6.7.0` (tag `v6.7.0`).
 - Open a release PR named `chore(release): <version>`. In it, set `__version__` in
   `src/hds/__init__.py` (the only version file; `pyproject.toml` reads it) and add a section
   `## <version>` at the top of `CHANGELOG.md` (below the introduction), in the style of the
@@ -125,6 +133,13 @@ Repository: `0h3xn4/wireviz_harness-design-studio`. Default branch: `master`.
   - Then run the check of the published files:
     `gh api repos/0h3xn4/wireviz_harness-design-studio/actions/workflows/release-check.yml/dispatches -X POST -f ref=master -f inputs[tag]=v<version>`
     and check that its run succeeds (`.../actions/runs?event=workflow_dispatch`).
+  - For a minor or major release, also test the published files locally: download all
+    assets and check `SHA256SUMS`; install the `.deb` and run `tools/release_check.py --frozen`
+    on it offscreen and under `xvfb-run`; run `tools/offline_audit.py --installed` on it; remove
+    it with `apt remove`; install and uninstall the `.tar.gz` with `install.sh` and
+    `uninstall.sh` and run `tools/release_check.py --frozen` on it; install the wheel in a new
+    venv and run `tools/release_check.py` on it; check the bundle with
+    `tools/release_bundle.py check`. For a patch release, the `release-check` workflow is enough.
   - No workflow of this repository runs on the `release` event; `gh api "repos/0h3xn4/wireviz_harness-design-studio/actions/runs?event=release"`
     shows nothing to check.
   - If a workflow fails, read the logs and report the cause. If the cause is a missing secret,

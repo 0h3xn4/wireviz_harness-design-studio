@@ -10,6 +10,8 @@ on:
   push:
     branches: [master]
   pull_request:
+    # labeled: adding the label `package` starts a run that builds the packages (see the job)
+    types: [opened, synchronize, reopened, labeled]
   workflow_dispatch:
 
 permissions:
@@ -178,7 +180,14 @@ jobs:
   # this compiles the setup .exe with Inno Setup 6. Then each package is checked as it will be
   # used: with no Python and no Graphviz on the PATH (release_check.py --frozen), and the .deb on
   # a clean Ubuntu 24.04 container.
+  # The packages take about 20 minutes. On a pull request they are built only for a release PR
+  # (branch chore/release-*) or a PR with the label `package` (for a change of the packaging).
+  # A push to master and a run by hand always build them, and the release builds them again.
   package:
+    if: >-
+      github.event_name != 'pull_request'
+      || startsWith(github.head_ref, 'chore/release-')
+      || contains(github.event.pull_request.labels.*.name, 'package')
     strategy:
       fail-fast: false
       matrix:
