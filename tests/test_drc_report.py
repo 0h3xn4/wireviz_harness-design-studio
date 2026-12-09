@@ -19,14 +19,15 @@ from hds.meta import Meta, MetaError
 
 FIX = Path(__file__).parent / "fixtures"
 
-ARCHIVE_IDS = [
+RULE_IDS = [
     "pin-shared", "pin-shared-mark", "mate-mismatch", "pair-untwisted", "signal-unshielded",
     "level-conflict",
     "wire-direction", "current-over-contact", "current-over-wire", "voltage-drop",
     "current-unbalanced", "shield-wrong-end",
     "shield-place-not-stated", "shield-pin-missing", "shield-pin-wired", "category-mixed",
     "emc-mixed", "connector-lookalike", "part-unapproved", "depth-missing",
-    "connector-check-stale", "connector-voltage", "wire-voltage", "temperature-margin",
+    "connector-check-stale", "part-number-missing", "level-missing", "wire-colour",
+    "connector-voltage", "wire-voltage", "temperature-margin",
     "mating-cycles", "connector-manufacturer", "wire-specification", "shield-bonding",
     "shield-parts", "emc-class-split", "power-return-adjacent", "bundle-current",
     "link-unpaired", "link-direction", "link-signal-mismatch", "link-power-return",
@@ -56,7 +57,7 @@ REQUIREMENTS = {
 
 
 def test_the_rules_keep_the_archive_ids_and_requirements() -> None:
-    assert [r.id for r in RULES] == ARCHIVE_IDS
+    assert [r.id for r in RULES] == RULE_IDS
     for r in RULES:
         assert r.requirement == REQUIREMENTS.get(r.id, ""), r.id
         for req in r.requirements:
@@ -99,7 +100,9 @@ def test_a_finding_carries_how_to_fix_into_the_text_and_the_json(tmp_path: Path)
 
 def test_the_bench_lead_runs_and_lists_what_was_not_checked() -> None:
     r = run_drc(load_harness(FIX / "bench.yml"))
-    assert r.ok and r.errors == [] and r.warnings == []
+    assert r.ok and r.errors == []
+    # the bench lead names no part numbers and few levels: only the review rules warn
+    assert {f.rule_id for f in r.warnings} == {"part-number-missing", "level-missing"}
     for n in ANALYSES:
         assert n in r.not_checked
     assert {n.rule_id for n in r.not_checked} >= {
@@ -129,7 +132,7 @@ def test_the_report_is_json_ready_and_stable(tmp_path: Path) -> None:
         "provenance",
     ]
     assert a["counts"]["warnings"] == len(a["findings"])
-    assert [x["rule_id"] for x in a["rules"]] == ARCHIVE_IDS
+    assert [x["rule_id"] for x in a["rules"]] == RULE_IDS
 
 
 def test_findings_come_errors_first_then_in_rule_order(tmp_path: Path) -> None:

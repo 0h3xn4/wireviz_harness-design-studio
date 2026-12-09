@@ -219,7 +219,7 @@ def test_cli_save_list_and_add(
                  "--replace"]) == 0  # fmt: skip
     capsys.readouterr()
     assert main(["library", "list", "--dir", str(lib)]) == 0
-    assert capsys.readouterr().out == "dsub5: D-sub, male; 5 pins, pin data\n"
+    assert capsys.readouterr().out == "connector dsub5: D-sub, male; 5 pins, pin data\n"
     assert main(["library", "list", "SHLD", "--dir", str(lib)]) == 0
     assert "dsub5" in capsys.readouterr().out
     assert main(["library", "add", "dsub5", str(bench), "--dir", str(lib)]) == 0
@@ -240,7 +240,7 @@ def test_cli_library_folder_from_config(
     assert "gives no library folder" in capsys.readouterr().err
     (cfg / "library.json").write_text(json.dumps({"folder": str(EXAMPLE_LIBRARY)}), "utf-8")
     assert main(["library", "list", "--config", str(cfg)]) == 0
-    assert "terminal_pair:TP: Test point (EXAMPLE); 1 pin\n" in capsys.readouterr().out
+    assert "connector terminal_pair:TP: Test point (EXAMPLE); 1 pin\n" in capsys.readouterr().out
     assert main(["library", "list"]) == 2  # no folder is invented
     assert main(["library", "list", "--dir", "x", "--config", str(cfg)]) == 2
 
