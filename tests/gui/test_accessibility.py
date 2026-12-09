@@ -68,6 +68,8 @@ def _dialogs(window: MainWindow) -> dict[str, QWidget]:
         "export": window.show_export,
         "config": window.show_config,
         "library": window.show_library,
+        "devices": window.show_devices,
+        "new harness": window.ask_new,
         "find": window.show_find,
         "open example": window.show_examples,
         "getting started": window.show_getting_started,
@@ -80,6 +82,7 @@ def _dialogs(window: MainWindow) -> dict[str, QWidget]:
     out["connect"] = connect
     out["connect pins"] = window.connect_pins()
     out["pin table"] = window.show_pin_table("J1")
+    out["new device"] = window.show_devices().new_device()
     waive = WaiveDialog(store, "R-1", "J1:1", window)
     waive.present()
     out["waive"] = waive
@@ -116,12 +119,13 @@ def test_every_control_of_the_empty_window_has_a_name(window: MainWindow) -> Non
     [
         [conn_id("J1")],
         [pin_id("J1", "1")],
+        [conn_id("S1")],
         [wire_id("W1", 1)],
         [cable_id("W1")],
         [conn_id("J1"), wire_id("W1", 1)],
         [],
     ],
-    ids=["connector", "pin", "wire", "cable", "mixed", "harness"],
+    ids=["connector", "pin", "splice", "wire", "cable", "mixed", "harness"],
 )
 def test_every_field_of_the_inspector_has_the_name_of_its_label(
     window: MainWindow, selection: list[str]
@@ -139,6 +143,14 @@ def test_every_field_of_the_inspector_has_the_name_of_its_label(
         assert label.accessibleName() == S.FIELD_LABELS["harness_label"]
         tables = window.inspector.tables
         assert [t.accessibleName() for t in tables.values()] == [S.AUTHORS, S.REVISIONS]
+    if selection == [pin_id("J1", "1")]:
+        assert window.inspector.editors["shared"].accessibleName() == S.SHARED_BY_DESIGN
+    if selection == [conn_id("S1")]:
+        box = window.inspector.editors["splice_termination"]
+        assert box.accessibleName() == S.FIELD_LABELS["splice_termination"]
+    if not selection:
+        box = window.inspector.editors["harness_kind"]
+        assert box.accessibleName() == S.FIELD_LABELS["harness_kind"]
     if selection == [conn_id("J1")]:
         button = window.inspector.pin_button
         assert button is not None and button.accessibleName() == "Pin table"
@@ -147,7 +159,7 @@ def test_every_field_of_the_inspector_has_the_name_of_its_label(
 def test_every_control_of_every_dialog_has_a_name(window: MainWindow) -> None:
     _fill(window)
     dialogs = _dialogs(window)
-    assert len(dialogs) == 13
+    assert len(dialogs) == 16
     for name, dialog in dialogs.items():
         assert dialog.isVisible(), name
         assert not a11y.unnamed(dialog), (name, _names(a11y.unnamed(dialog)))
@@ -181,7 +193,8 @@ def test_every_question_box_has_names(
     window.ask_overwrite(path)
     window.ask_restore(path, "today")
     window.ask_delete_pin_wires([("J1", "1")], 2)
-    assert len(boxes) == 6
+    assert not window.show_devices().ask_replace("OBC")
+    assert len(boxes) == 7
 
 
 def test_the_canvas_describes_what_it_shows(window: MainWindow) -> None:
