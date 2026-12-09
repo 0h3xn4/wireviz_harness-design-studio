@@ -4,9 +4,9 @@ This page lists the changes of Harness Design Studio (`hds`). The changes of Wir
 
 `harness-design-studio --version` (short: `hds --version`) shows the version of the tool and of WireViz, for example `harness-design-studio 6.7.0 (WireViz 0.4.1)`.
 
-## 6.8.0rc1 (release candidate)
+## 6.8.0
 
-The release candidate of 6.8.0, to test the changed release workflow. The seventh and eighth waves, from the feedback of AIT engineers: devices in the library, the harness kind (FM, EM, TVAC), solder joints and 2-to-1 connections, cables in the library, a Pin matrix sheet, and the PDF documents in the installer packages.
+The seventh and eighth waves, from the feedback of AIT engineers: devices in the library, the harness kind (FM, EM, TVAC), solder joints and 2-to-1 connections, cables in the library, a Pin matrix sheet, and the PDF documents in the installer packages.
 
 - **Devices in the library.** Each entry file of the connector library is a device. **Edit > Devices…** lists the devices and the connectors of the selected device with their ID, interface, type and pins; **Add to harness** adds the ticked connectors as `<DEVICE>_<CONNECTOR>` (for example `OBC_J101`). The optional `exclude` list of `config/library.json` leaves out connectors (for example the interdeck connectors) by default; there is no built-in list. On the command line: `library devices` and `library add-device`.
 - **Add a device manually.** **New device…** in the devices window takes the device name, its connectors and a pin table (pin, function, direction, level, description) for each connector; a paste from a spreadsheet works. **Import table…** and `library import-device TABLE.csv` read the same data from a CSV table.
@@ -22,6 +22,10 @@ The release candidate of 6.8.0, to test the changed release workflow. The sevent
 - **Review rules.** New warnings `part-number-missing`, `level-missing` and `wire-colour`. `wire-colour` reads the new optional `config/colours.json`; without the file it is `not checked`.
 - **The PDF documents are in the installer packages.** The `.deb` (`/usr/share/doc/harness-design-studio/`), the `.tar.gz` and the `.zip` (`docs/`) and the Windows setup (`docs\` and a Start-menu shortcut *Documentation*) hold the PDF documents. They are no longer separate release files, and the release bundle has no PDFs.
 - **The requirements of 5.3.0:** 130 of 187 are met (no change).
+
+## 6.8.0rc1 (release candidate)
+
+The release candidate of 6.8.0, to test the changed release workflow (the PDF documents in the packages). The same content as 6.8.0.
 
 ## 6.7.0
 
