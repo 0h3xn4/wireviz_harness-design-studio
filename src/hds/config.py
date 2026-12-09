@@ -760,7 +760,61 @@ def reviewed_parts(config: Config) -> dict[str, dict[str, Any]]:
 
 
 LIBRARY_FILE = "library.json"
-LIBRARY_KEYS = ("placeholder", "folder", "exclude")
+LIBRARY_KEYS = ("placeholder", "folder", "exclude", "kicad")
+
+
+@dataclass(frozen=True)
+class KicadSettings:
+    """How `hds.library` reads a KiCad netlist (`library.json` `kicad`; each key is optional).
+
+    `references`: `fnmatch` patterns (case matters) of the reference designators of the parts
+    that are connectors (the candidates). `exclude_footprints`: patterns of footprints whose
+    parts start unticked. `select_field`: when set, only the parts with this symbol field set
+    (not empty, not no, false or 0, case ignored) start ticked. `interface_field`: the symbol
+    field that gives the interface name. `type_field`: `Value`, `Footprint` or a symbol field:
+    the WireViz `type`. `pn_field`: the symbol field that gives the WireViz `pn`. Nothing here is
+    a value of a design: the defaults only find the connector parts."""
+
+    references: tuple[str, ...] = ("J*", "P*", "X*")
+    exclude_footprints: tuple[str, ...] = ()
+    select_field: str | None = None
+    interface_field: str | None = None
+    type_field: str = "Value"
+    pn_field: str | None = None
+
+
+KICAD_KEYS = (
+    "references", "exclude_footprints", "select_field", "interface_field", "type_field",
+    "pn_field",
+)  # fmt: skip
+_KICAD_LISTS = ("references", "exclude_footprints")
+
+
+def _check_kicad(fname: str, value: object) -> None:
+    """`library.json` `kicad`: an object with only the keys of `KICAD_KEYS`; the two lists hold
+    texts that are not empty (`references` holds at least one), the others are such texts."""
+    if not isinstance(value, dict):
+        raise ConfigError(f"{fname}: kicad: give an object with the keys {', '.join(KICAD_KEYS)}.")
+    for key, v in value.items():
+        if key not in KICAD_KEYS:
+            raise ConfigError(
+                f"{fname}: kicad.{key}: unknown key; the keys are {', '.join(KICAD_KEYS)}."
+            )
+        if key in _KICAD_LISTS:
+            if (
+                not isinstance(v, list)
+                or not all(_name(x) for x in v)
+                or (key == "references" and not v)
+            ):
+                raise ConfigError(
+                    f"{fname}: kicad.{key}: give a list of names or patterns (texts that are not "
+                    'empty and have no spaces at the ends), for example ["J*", "P*"].'
+                )
+        elif not _name(v):
+            raise ConfigError(
+                f"{fname}: kicad.{key}: give a field name (a text that is not empty and has no "
+                "spaces at the ends)."
+            )
 
 
 def _library_json(directory: Path | None) -> dict[str, Any] | None:
@@ -792,6 +846,8 @@ def _library_json(directory: Path | None) -> dict[str, Any] | None:
             f"{path.name}: exclude: give a list of connector names or patterns (texts that are "
             'not empty and have no spaces at the ends), for example ["J1", "J2"].'
         )
+    if "kicad" in data:
+        _check_kicad(path.name, data["kicad"])
     return data
 
 
@@ -819,6 +875,21 @@ def library_exclude(directory: Path | None) -> tuple[str, ...]:
     return tuple(str(x) for x in data.get("exclude") or ())
 
 
+def library_kicad(directory: Path | None) -> KicadSettings:
+    """The settings of the KiCad netlist import (`kicad` of `config/library.json`). The defaults
+    of `KicadSettings` when there is no config folder, no file, no `kicad` or a placeholder
+    file. Strict: an unknown key or a value of the wrong type is a `ConfigError`."""
+    data = _library_json(directory)
+    if data is None or data.get("placeholder", False) or "kicad" not in data:
+        return KicadSettings()
+    given = data["kicad"]
+    assert isinstance(given, dict)
+    values: dict[str, Any] = {
+        k: tuple(str(x) for x in v) if k in _KICAD_LISTS else str(v) for k, v in given.items()
+    }
+    return KicadSettings(**values)
+
+
 def library_json_schema() -> dict[str, Any]:
     """The JSON Schema (draft 2020-12) of the optional `config/library.json`: the keys of
     `LIBRARY_KEYS`, as `library_folder` reads them."""
@@ -839,8 +910,52 @@ def library_json_schema() -> dict[str, Any]:
             "type": "array",
             "items": {"type": "string", "pattern": NAME_PATTERN},
         },
+        "kicad": {
+            "description": "How library import-kicad reads a KiCad netlist. Each key is optional.",
+            "type": "object",
+            "properties": {
+                "references": {
+                    "description": "Patterns (fnmatch, case matters) of the reference designators "
+                    'of the connector parts. Default: ["J*", "P*", "X*"].',
+                    "type": "array",
+                    "minItems": 1,
+                    "items": {"type": "string", "pattern": NAME_PATTERN},
+                },
+                "exclude_footprints": {
+                    "description": "Patterns (fnmatch) of the footprints whose parts start "
+                    "unticked.",
+                    "type": "array",
+                    "items": {"type": "string", "pattern": NAME_PATTERN},
+                },
+                "select_field": {
+                    "description": "A symbol field: when set, only the parts with this field set "
+                    "start ticked.",
+                    "type": "string",
+                    "pattern": NAME_PATTERN,
+                },
+                "interface_field": {
+                    "description": "The symbol field that gives the interface name.",
+                    "type": "string",
+                    "pattern": NAME_PATTERN,
+                },
+                "type_field": {
+                    "description": "Value, Footprint or a symbol field: the WireViz type. "
+                    "Default: Value.",
+                    "type": "string",
+                    "pattern": NAME_PATTERN,
+                },
+                "pn_field": {
+                    "description": "The symbol field that gives the WireViz pn.",
+                    "type": "string",
+                    "pattern": NAME_PATTERN,
+                },
+            },
+            "additionalProperties": False,
+        },
     }
-    if sorted(props) != sorted(LIBRARY_KEYS):
+    if sorted(props) != sorted(LIBRARY_KEYS) or sorted(props["kicad"]["properties"]) != sorted(
+        KICAD_KEYS
+    ):
         raise AssertionError(f"library_json_schema: {sorted(set(LIBRARY_KEYS) ^ set(props))}")
     return {
         "$schema": SCHEMA_DIALECT,
