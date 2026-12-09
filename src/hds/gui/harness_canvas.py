@@ -770,11 +770,9 @@ class HarnessCanvas(QGraphicsView):
             fresh = set(new)
             following: WireItem | None = None
             for key in reversed(looks):
-                if key in fresh:
-                    if following is not None:
-                        self._items[key].stackBefore(following)
-                else:
-                    following = self._items[key]
+                if key in fresh and following is not None:
+                    self._items[key].stackBefore(following)  # also below a new one after it
+                following = self._items[key]
         self._items = {k: self._items[k] for k in looks}
         self.wires = {(k[0], k[1]): item for k, item in self._items.items()}
         for key in route:
