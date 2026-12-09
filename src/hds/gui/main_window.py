@@ -76,6 +76,7 @@ from hds.gui.icons import icon
 from hds.gui.inspector import Inspector
 from hds.gui.library_window import LibraryWindow
 from hds.gui.lookup import FilterOption, filter_options
+from hds.gui.pin_table import PinTableDialog
 from hds.gui.preview_pane import PreviewPane
 from hds.gui.recent import RecentFiles
 from hds.gui.theme import current_theme, mark
@@ -300,6 +301,7 @@ class MainWindow(QMainWindow):
         self.store.path_changed.connect(self._update_title)
         self.store.message.connect(self.show_message)
         self.store.changed.connect(self._fill_filter)
+        self.inspector.pin_table_requested.connect(self.show_pin_table)
         self._update_recent()
         self._update_state()
         self._update_title()
@@ -1009,6 +1011,17 @@ class MainWindow(QMainWindow):
         a, b = conns
         dialog = self._dialog("connect", lambda: ConnectDialog(self.store, a, b, self))
         assert isinstance(dialog, ConnectDialog)
+        return dialog
+
+    def show_pin_table(self, cid: str) -> PinTableDialog:
+        """The pin table of connector `cid` (one window; it shows the last connector asked)."""
+        old = self.dialogs.get("pin_table")
+        if isinstance(old, PinTableDialog) and old.cid != cid:
+            self.dialogs.pop("pin_table")
+            old.close()
+            old.deleteLater()
+        dialog = self._dialog("pin_table", lambda: PinTableDialog(self.store, cid, self))
+        assert isinstance(dialog, PinTableDialog)
         return dialog
 
     def show_export(self) -> ExportDialog:

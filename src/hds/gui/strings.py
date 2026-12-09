@@ -286,6 +286,8 @@ UNDO_RENAME: Final = "Rename {old} to {new}"
 UNDO_MOVE_WIRES: Final = "Move {n} wires into {cable}"
 OWN_CABLES: Final = "cables of their own"
 UNDO_SET_FIELD: Final = "Set {label}"
+PIN_TABLE: Final = "Pin table…"
+PIN_TABLE_TIP: Final = "Edit the pin labels and the pin data in a table. Paste from a spreadsheet."
 
 # the WireViz metadata of the harness (in the .yml file), shown when nothing is selected
 METADATA_HEADING: Final = "WireViz metadata (in the .yml file)"
@@ -520,6 +522,30 @@ CHECK_A_ROW: Final = "Check at least one row."
 UNDO_CONNECT: Final = "Connect {a} and {b} by signal names"
 ADDED_WIRES_BETWEEN: Final = "Added {n} wires between {a} and {b}."
 ADDED_WIRES: Final = "Added {n} wires. "
+
+# Pin table
+PIN_TABLE_TITLE: Final = "Pin table of {cid}"
+PIN_TABLE_TEXT: Final = (
+    "Edit a cell, or select a cell and paste a block from a spreadsheet (Ctrl+V). Each edit and "
+    'each paste is one undo step. An empty cell means "not given".'
+)
+PIN_TABLE_NAME: Final = "Pins of the connector"
+PIN: Final = "Pin"
+PIN_LABEL: Final = "Pin label"
+PIN_TABLE_GONE: Final = "There is no connector {cid} now."
+UNDO_PIN_CELL: Final = "Set {column} of {cid}:{pin}"
+UNDO_PIN_PASTE: Final = "Paste {n} cells into {cid}"
+PIN_CELL_PROBLEM: Final = "{cid}:{pin}, {column}: {error}"
+PIN_NAME_READ_ONLY: Final = "The pin names do not change here. Rename a pin on the canvas."
+PASTE_SELECT_CELL: Final = "Select a cell first. The paste starts at that cell."
+PASTE_NO_CELLS: Final = "The clipboard holds no cells."
+PASTE_TOO_BIG: Final = (
+    "The paste has {rows} rows and {columns} columns. From the selected cell, the table has "
+    "room for {room_rows} rows and {room_columns} columns."
+)
+PASTE_PIN_MISMATCH: Final = "Row {row}: the pasted pin {text} is not pin {pin} of the table."
+NOT_CHANGED_NOTHING: Final = "Nothing changed: {error}"
+PASTED_CELLS: Final = "Pasted {n} cells."
 
 # Connector library
 LIBRARY_TITLE: Final = "Connector library"

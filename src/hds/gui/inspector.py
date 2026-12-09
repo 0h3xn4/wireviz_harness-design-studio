@@ -12,7 +12,9 @@
 - nothing (and the harness is not empty): the label of the harness (sidecar `harness.label`,
   REQ-LABEL-01), and the WireViz `metadata` of the `.yml` (`hds.gui.metadata`): title, part
   number, company, description, notes, the HTML template and its sheet size, and the tables
-  Authors and Revisions. An empty field removes the key.
+  Authors and Revisions. An empty field removes the key;
+- a connector also has the button "Pin table…": it opens the pin table of the connector
+  (`hds.gui.pin_table`, signal `pin_table_requested`).
 
 Every edit is one `store.apply` (one undo step). An empty field means "not given": the panel
 never fills in a default. Two read-only helps:
@@ -29,7 +31,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, fields
 from typing import Any
 
-from PySide6.QtCore import QSize, Qt
+from PySide6.QtCore import QSize, Qt, Signal
 from PySide6.QtGui import QPaintEvent
 from PySide6.QtWidgets import (
     QAbstractItemView,
@@ -231,6 +233,8 @@ class ElidedButton(QPushButton):
 class Inspector(QWidget):
     """Edits the selection of the store. See the module text."""
 
+    pin_table_requested = Signal(str)  # the connector whose pin table to open
+
     def __init__(
         self,
         store: DocStore,
@@ -243,6 +247,7 @@ class Inspector(QWidget):
         self._part_list: dict[str, dict[str, Any]] = {}
         self.part_note: QLabel | None = None
         self.cable_button: QPushButton | None = None
+        self.pin_button: QPushButton | None = None
         self.tables: dict[str, CellTable] = {}  # the metadata tables of the harness
         self.editors: dict[str, QLineEdit | QComboBox] = {}
         self._fields: dict[str, Field] = {}
@@ -366,6 +371,14 @@ class Inspector(QWidget):
             self.cable_button.setToolTip(S.EDIT_CABLE_TIP)
             self.cable_button.clicked.connect(lambda: self.store.select([cable_id(cable)]))
             form.addRow("", self.cable_button)
+        self.pin_button = None
+        if self._kind == "conn":
+            cid = self._targets[0][1]
+            self.pin_button = QPushButton(S.PIN_TABLE)
+            self.pin_button.setObjectName("inspector_pin_table")
+            self.pin_button.setToolTip(S.PIN_TABLE_TIP)
+            self.pin_button.clicked.connect(lambda: self.pin_table_requested.emit(cid))
+            form.addRow("", self.pin_button)
         if self._kind == "harness":
             for item in metadata.TABLES:
                 form.addRow(QLabel(S.AUTHORS if item == "authors" else S.REVISIONS))

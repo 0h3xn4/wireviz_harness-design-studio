@@ -113,6 +113,7 @@ IO: dict[str, tuple[str, str]] = {
         "The WireViz metadata of the `.yml`, edited",
     ),
     "hds.gui.main_window": ("The document", "The window, its menus, toolbar and tabs"),
+    "hds.gui.pin_table": ("The document, pasted cells", "The pin table of a connector; edits"),
     "hds.gui.preview_pane": ("The document", "The Preview tab: the SVG of `wireviz.parse()`"),
     "hds.gui.theme": ("The colour scheme of the system", "The look of the Workbench"),
     "hds.gui.theme.fonts": ("The bundled fonts (package data)", "The font families"),
