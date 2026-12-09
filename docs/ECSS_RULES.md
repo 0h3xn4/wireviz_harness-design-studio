@@ -39,7 +39,8 @@ The rules are in the order of the report.
 
 | Rule ID | Requirement ID(s) | Severity | What it checks | Data it needs | Waivable |
 | --- | --- | --- | --- | --- | --- |
-| `pin-shared` | — | warning | More than one wire end lands on one pin of a connector (the shield of a cable counts too). The finding names the pin and the wires. A splice is left out: it joins wires by design. | WireViz connections. | yes |
+| `pin-shared` | — | warning | More than one wire end lands on one pin of a connector (the shield of a cable counts too). The finding names the pin and the wires. A splice is left out: it joins wires by design. A pin that the sidecar marks as shared by design (`shared: true`) is left out too, for example one pin wired to two pins of another device. | WireViz connections. Sidecar pin `shared`. | yes |
+| `pin-shared-mark` | — | warning | A pin has the sidecar mark `shared: true`, but fewer than two wire ends land on it: the mark is stale. A pin of a connector without wires counts too. | Sidecar pin `shared`. WireViz connections. | yes |
 | `mate-mismatch` | ECSS-Q-ST-30-11_0140054 | error | Two connectors that plug into each other do not fit: both have the same gender, the pin counts are different, or a part is not the `mates_with` part of the other. | Mates: a WireViz mate (`-->`, `==>`) or a sidecar `mates_connector` that names a connector of the same harness. Gender: WireViz `subtype` `male` or `female`. Optional: `part_id` and `parts.json` `mates_with`. A mate outside the harness is not checked. | no |
 | `pair-untwisted` | — | warning | Two wires join the same two connectors and carry the two signals of a pair (names that differ only by the endings `+` and `-`, `P` and `N`, or `H` and `L`), but have no common twisted group. | Signal names (WireViz `pinlabels`). Sidecar `twisted_group` of the wires. | yes |
 | `signal-unshielded` | — | warning | A wire carries a signal that must have a shield, but its cable has no shield. | `emc.json` `shielded_signals`. Signal names. WireViz `shield` of the cable. | yes |
@@ -82,6 +83,7 @@ The tool never changes the harness to fix a finding. This table tells a person w
 | Rule ID | How to fix |
 | --- | --- |
 | `pin-shared` | Move one wire to a spare pin, or join the wires in a splice; waive the warning with a reason if the design needs it. |
+| `pin-shared-mark` | Remove shared from the pin in the sidecar, or add the wires that the design shares on the pin. |
 | `mate-mismatch` | Choose the mating part: the opposite gender (WireViz subtype), the same pin count and the part that parts.json gives as mates_with. |
 | `pair-untwisted` | Twist the two wires together: give them the same twisted_group in the sidecar, or use a twisted pair. |
 | `signal-unshielded` | Put the wire into a cable with a shield (WireViz shield), or take the signal off emc.json shielded_signals if it needs no shield. |
@@ -170,6 +172,7 @@ A rule that names no requirement ID gives a written reason why it is a rule. A t
 | Rule ID | Why it is a rule |
 | --- | --- |
 | `pin-shared` | One wire in each contact is good practice for crimp and solder contacts; the design assessment has no requirement for it. |
+| `pin-shared-mark` | It keeps the mark that turns pin-shared off for a pin true; the design assessment has no requirement for it. |
 | `pair-untwisted` | Good practice of electrical design; the design assessment has no requirement for it. |
 | `signal-unshielded` | It applies the project's own list of signals to shield (emc.json); the design assessment has no requirement for it. |
 | `level-conflict` | Good practice of electrical design; the design assessment has no requirement for it. |

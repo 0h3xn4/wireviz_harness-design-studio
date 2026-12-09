@@ -99,9 +99,10 @@ The text report has these parts:
 4. `Waived`: each waived warning with the reason of its waiver.
 5. `Waivers without effect`: each waiver that matches no finding, or that names an error.
 6. `Not checked`: each rule (or part of a rule) that did not run, with the reason. Silence is not a pass.
-7. `Made by`: the Harness Design Studio version and the WireViz version. Then `Inputs (SHA-256)`: the name and the SHA-256 hash of each input file. See [Provenance](#provenance).
+7. `Config files`: only with `--config`. The harness kind of the sidecar and, for each config file, the file that the rules used: the file of the kind folder (`kinds/FM/derating.json (kind FM)`), the base file (`emc.json (base)`) or `none`. See [Config files of a harness kind](META_FORMAT.md#config-files-of-a-harness-kind).
+8. `Made by`: the Harness Design Studio version and the WireViz version. Then `Inputs (SHA-256)`: the name and the SHA-256 hash of each input file. See [Provenance](#provenance).
 
-The JSON report has these keys: `harness`, `ok`, `counts` (`errors`, `warnings`, `waived`, `not_checked`), `findings` (each with `rule_id`, `severity`, `target`, `message`, `requirement` and `fix`, the text on how to fix it), `waived`, `ignored_waivers`, `not_checked`, `rules` (the status `pass`, `fail` or `not_checked` of each rule) and `provenance` (`tool`, `tool_version`, `wireviz_version` and `inputs`).
+The JSON report has these keys: `harness`, `ok`, `counts` (`errors`, `warnings`, `waived`, `not_checked`), `findings` (each with `rule_id`, `severity`, `target`, `message`, `requirement` and `fix`, the text on how to fix it), `waived`, `ignored_waivers`, `not_checked`, `rules` (the status `pass`, `fail` or `not_checked` of each rule), `config` (only with `--config`: `kind` and `files`, the file used for each config file or `null`) and `provenance` (`tool`, `tool_version`, `wireviz_version` and `inputs`).
 
 Exit code: `0` when no open error remains. Warnings and not-checked rules do not change the exit code. `1` when an open error remains, or when a file cannot be read.
 
@@ -127,18 +128,18 @@ The plan has nine sheets:
 | `Cut list` | One row for each wire: wire, cable, colour, gauge, length, the point that the length is measured to at each end, the cut length from rear to rear (`Cut length (rear to rear)`: the length less the `depth_mm` of each end measured to the face), the strip length at end A and end B, both ends and the label. See [The cut length](META_FORMAT.md#the-cut-length). |
 | `BOM` | The WireViz bill of materials. Under it, one line for each contact part of the sidecar (`contact_part`), with the count and the pins, and one line for the open ends. These lines are not in the WireViz BOM. |
 | `Pinout` | One block for each connector, with one row for each pin and the pin data of the sidecar. `Crimp tool` is the `crimp_tool` of the contact part in `config/parts.json` (empty for a soldered pin). When a connector has `rows` in the sidecar, the last column `Pin row` gives the row of each pin on the face. |
-| `Labels` | The label of the harness (sidecar `harness.label`, see [harness](META_FORMAT.md#harness)), the label of each connector, and the label at each end of each wire. An open end shows `open end`. The connector label follows the label format of `config/plan.json`. See [plan.json](META_FORMAT.md#planjson). When a wire has an `emc_class` in the sidecar, the last column `EMC class` gives the class at each wire end (`to fill in` for a wire without one). |
+| `Labels` | The label of the harness (sidecar `harness.label`, see [harness](META_FORMAT.md#harness)), the harness kind (sidecar `harness.kind`, for example `FM (flight model harness)`; `to fill in` when the sidecar has none), the label of each connector, and the label at each end of each wire. An open end shows `open end`. The connector label follows the label format of `config/plan.json`. See [plan.json](META_FORMAT.md#planjson). When a wire has an `emc_class` in the sidecar, the last column `EMC class` gives the class at each wire end (`to fill in` for a wire without one). |
 | `Test` | One continuity test for each wire. The columns `Result` and `Checked by` stay empty. |
 | `Review` | The rule report: the open findings, the waived findings with the reason, the waivers without effect and what was not checked. Then each cell that shows `to fill in`, by sheet and cell. Then the sources: the ICD of each connector (`icd_doc`, `icd_version`, `icd_link`) and the `link` of each part that the harness uses. The sheet has no release entry. |
-| `Provenance` | The Harness Design Studio version, the WireViz version, and the name and SHA-256 hash of each input file. See [Provenance](#provenance). |
+| `Provenance` | The Harness Design Studio version, the WireViz version, and the name and SHA-256 hash of each input file. With a config folder, the row `Config set` tells which files the harness kind used. See [Provenance](#provenance). |
 
 A value that the `.yml` file, the sidecar and the config do not hold shows `to fill in`. The plan does not invent values. The plan reads `config/parts.json` only when a person has reviewed it (`"placeholder": false`).
 
-The heading of a connector block shows its label (`label: ...`) when it has one. On `Production` and `Cut list`, a note line under the title tells what a length runs from: the cable length of WireViz, between the points of the `Length to` columns (`rear` is the rear of the connector, `face` is its mating face). On `Cut list`, the note also tells how the cut length is found.
+The heading of a connector block shows its label (`label: ...`) when it has one. The heading of a splice block on `Production` shows its termination (`termination: crimp` for a crimp splice, `termination: solder` for a solder joint, or `termination: to fill in`). See [pins](META_FORMAT.md#pins). On `Production` and `Cut list`, a note line under the title tells what a length runs from: the cable length of WireViz, between the points of the `Length to` columns (`rear` is the rear of the connector, `face` is its mating face). On `Cut list`, the note also tells how the cut length is found.
 
 Each sheet prints on A4 landscape at a fixed scale. The title, the note, the search boxes and the column headings print at the top of each page. On `Production` and `Pinout`, a page starts before a connector block that does not fit on what is left of the page. The page break is an estimate from the row heights.
 
-The command prints `wrote <path>`. If the verifier finds a problem, it prints `plan check: <problem>` on the standard error stream and the exit code is `1`. The verifier also hashes the input files again and compares them with the `Provenance` sheet. The same input always gives the same bytes.
+The command prints `wrote <path>`. With `--config`, it then prints the config files that it used, as the rule report does. If the verifier finds a problem, it prints `plan check: <problem>` on the standard error stream and the exit code is `1`. The verifier also hashes the input files again and compares them with the `Provenance` sheet. The same input always gives the same bytes.
 
 ## harness-design-studio export
 
@@ -166,7 +167,7 @@ Outputs (`<stem>` is the name of the `.yml` file without its extension):
 | `<stem>.drc.json` | Harness Design Studio: the rule report as JSON |
 | `<stem>.provenance.json` | Harness Design Studio: the provenance of the outputs (see [Provenance](#provenance)) |
 
-The command prints `wrote <path>` for each file. If one step fails, the command makes the other outputs, prints `harness-design-studio export: <step>: <reason>` and gives code `1`. A plan check problem also gives code `1`.
+The command prints `wrote <path>` for each file and then, with `--config`, the config files that it used. If one step fails, the command makes the other outputs, prints `harness-design-studio export: <step>: <reason>` and gives code `1`. A plan check problem also gives code `1`.
 
 DRC findings do not stop the export and do not change the exit code. The command then prints `design rules: findings, see the report (export goes on)`. Read `<stem>.drc.txt`.
 
@@ -185,7 +186,7 @@ The export writes `<stem>.provenance.json` next to the outputs. The harness plan
 | `counts` | The number of `connectors`, `cables` and `wires`. |
 | `outputs` | One entry for each output file: `file` and `sha256`. |
 
-The input files are the `.yml` file, the sidecar (when it exists) and each file of the config folder that exists, except `naming.json` (only the wire import reads it). The file names are relative to the folder of the `.yml` file, for example `config/derating.json`. A file outside that folder has its file name only. The output names are file names in the output folder. The file holds no absolute path, no user name and no host name. It holds no date unless `SOURCE_DATE_EPOCH` is set. Thus the same inputs give the same bytes.
+The input files are the `.yml` file, the sidecar (when it exists) and each file of the config folder that exists, except `naming.json` (only the wire import reads it). When a file of the kind folder replaces a base file, the input is the file of the kind folder, for example `config/kinds/FM/derating.json`. The file names are relative to the folder of the `.yml` file, for example `config/derating.json`. A file outside that folder has its file name only. The output names are file names in the output folder. The file holds no absolute path, no user name and no host name. It holds no date unless `SOURCE_DATE_EPOCH` is set. Thus the same inputs give the same bytes.
 
 The WireViz outputs (`.svg`, `.png`, `.html`, `.bom.tsv`) stay as WireViz makes them. Their hashes are in the provenance file only.
 
@@ -235,7 +236,7 @@ What the command does:
 3. With `--apply-profile NAME --reviewed`, it writes no value. It sets `"placeholder": false` only in files of the profile that exist and hold values.
 4. With `--set` and `--unset`, it changes the keys in the order that you give them. See [Set one key](#set-one-key).
 
-The command prints `wrote <path>` for each file, or `<dir>: nothing to write`. The values of the profile are in [ECSS rules](ECSS_RULES.md#the-opt-in-profile).
+The command prints `wrote <path>` for each file, or `<dir>: nothing to write`. Then it reads each file of the optional kind folders `kinds/FM/`, `kinds/EM/` and `kinds/TVAC/` with the same checks and prints `checked kinds/FM/derating.json: replaces derating.json for harness kind FM`. A folder or a file there that is not a kind or a config file, or a value that is not correct, gives code `1`. The command does not write into the kind folders. See [Config files of a harness kind](META_FORMAT.md#config-files-of-a-harness-kind). The values of the profile are in [ECSS rules](ECSS_RULES.md#the-opt-in-profile).
 
 ### Set one key
 
@@ -379,7 +380,7 @@ The command writes these files and prints `wrote <path>` for each:
 | --- | --- |
 | `hds-meta.schema.json` | The sidecar `<harness>.meta.yaml`. |
 | `hds-config-<name>.schema.json` | The config file `<name>.json`, for each of `derating`, `emc`, `segregation`, `parts`, `plan` and `naming`, and the optional `library.json` of the connector library. |
-| `vscode-settings.json` | A part of a VS Code `settings.json`: `yaml.schemas` gives the sidecar schema to each `*.meta.yaml` file, and `json.schemas` gives each config schema to `config/<name>.json`. |
+| `vscode-settings.json` | A part of a VS Code `settings.json`: `yaml.schemas` gives the sidecar schema to each `*.meta.yaml` file, and `json.schemas` gives each config schema to `config/<name>.json` and to `config/kinds/*/<name>.json`. |
 
 The schemas come from the code that reads the files, so they agree with it. An unknown key is an error in each schema. The schema cannot check all rules of a value, for example that the factors of `bundle_factor_by_count` do not rise. The tools check these.
 
@@ -398,21 +399,28 @@ When your config folder has another name than `config`, change the `fileMatch` p
 harness-design-studio library list [search] (--dir DIR | --config DIR)
 harness-design-studio library add entry file (--dir DIR | --config DIR)
 harness-design-studio library save file connector (--dir DIR | --config DIR) [--name NAME] [--replace]
+harness-design-studio library devices (--dir DIR | --config DIR)
+harness-design-studio library add-device file device [--connector ID]... [--all] (--dir DIR | --config DIR)
+harness-design-studio library import-device table --name NAME [--replace] (--dir DIR | --config DIR)
 ```
 
-Uses a connector library. The `action` is `list`, `add` or `save`.
+Uses a connector library. The `action` is `list`, `add`, `save`, `devices`, `add-device` or `import-device`.
 
 | Option | Meaning |
 | --- | --- |
-| `action` | `list`: list the entries. `add`: add the connector of an entry to a harness. `save`: save a connector of a harness to the library. |
+| `action` | `list`: list the entries. `add`: add the connector of an entry to a harness. `save`: save a connector of a harness to the library. `devices`: list the devices. `add-device`: add the connectors of a device to a harness. `import-device`: make a device from a table. See [Devices](#devices). |
 | `search` | `list` only: list only the entries that contain each word of `search` in the entry name, the type, the subtype, the sidecar `part_id` or `manufacturer`, a pin or a pin label. Case does not matter. |
 | `entry` | `add` only: the entry name, see below. |
-| `file` | The WireViz `.yml` file of the harness. `add` changes it; `save` reads it. |
+| `file` | The WireViz `.yml` file of the harness. `add` and `add-device` change it; `save` reads it. |
+| `device` | `add-device` only: the device name, the entry file name without `.yml`. |
+| `--connector ID` | `add-device` only: add the connector `ID` of the device. Give it one time for each connector. Without it, the command adds each connector that `exclude` of `library.json` does not exclude. |
+| `--all` | `add-device` only: add each connector of the device, also the excluded ones. Give `--connector` or `--all`, not both (code `2`). |
+| `table` | `import-device` only: the device table, a `.csv` file in UTF-8. |
 | `connector` | `save` only: the connector of the harness to save, for example `J1`. |
 | `--dir DIR` | The library folder. |
 | `--config DIR` | The config folder. Its file `library.json` gives the library folder. See [library.json](META_FORMAT.md#libraryjson). Give `--dir` or `--config`, not both. If `library.json` gives no folder, the code is `2`. The tool has no default library folder. |
-| `--name NAME` | `save` only: the entry name. Default: the connector name. Use letters, digits, `_`, `+`, `-` and dots inside the name. |
-| `--replace` | `save` only: replace the entry of that name. Without it, a name that the library has already gives code `1`. |
+| `--name NAME` | `save`: the entry name. Default: the connector name. `import-device`: the device name; you must give it. Use letters, digits, `_`, `+`, `-` and dots inside the name. |
+| `--replace` | `save` and `import-device`: replace the entry of that name. Without it, a name that the library has already gives code `1`. |
 
 ### The library folder
 
@@ -449,6 +457,42 @@ harness-design-studio library save power_lead.yml J1 --dir library --name power_
 harness-design-studio library list --dir library
 harness-design-studio library list CAN --config config
 harness-design-studio library add power_connector harness.yml --dir library
+```
+
+### Devices
+
+A device is an entry file of the library with all the connectors of one unit, for example the board computer `OBC`. Each entry file is a device: the device name is the file name without `.yml`. A device is a group of WireViz connectors. It is not a model of the unit. The sidecar of the entry file holds the interface name of each connector (`interface`) and the pin data (`function`, `direction`, `level`, `description`). See [connectors](META_FORMAT.md#connectors) and [pins](META_FORMAT.md#pins).
+
+- `devices` prints one line for each device (`OBC: 3 connectors`), then one line for each connector: the type, the count of pins and the interface. A connector that `exclude` of `library.json` excludes has `(excluded)`.
+- `add-device` gives each connector the name `<DEVICE>_<CONNECTOR>`, for example `OBC_J101`. It sets `mates_device` and `mates_connector` in the sidecar (`OBC` and `J101`) and copies the WireViz attributes, the interface and the pin data. If a name is taken in the harness, or the device has no connector of that name, the command changes nothing and gives code `1`. It prints `added OBC_J101, OBC_J102 from the device OBC`, then `left out (exclude of library.json): J1` when it left out excluded connectors, then `wrote <path>` for the `.yml` file and the sidecar (with one `.bak` backup). The new connectors have no wire.
+- `import-device` reads a device table and writes `<NAME>.yml` and `<NAME>.meta.yaml` into the library folder. The command reads the new file again with WireViz before it stops.
+
+The `exclude` list of `library.json` gives the connectors that a person does not add by default, for example a test connector. Each item is a connector name or a pattern with `*`, `?` and `[...]`, for example `J9*`. Case is important. There is no default list. See [library.json](META_FORMAT.md#libraryjson). A connector that you give with `--connector` is added also when it is excluded.
+
+The device table is a `.csv` file in UTF-8 with a header row and one row for each pin. The columns are `connector`, `interface`, `type`, `pin`, `function`, `direction`, `level` and `description`, in any order. `connector` and `pin` are necessary; the others are optional. Case and spaces at the ends of a cell do not matter.
+
+- `connector`, `interface` and `type` can be on each row of a connector or only on its first row. An empty `connector` cell means the connector of the row before.
+- `type` becomes the WireViz `type` of the connector. `interface` and the pin columns go into the sidecar.
+- `direction` is empty or one of `in`, `out` and `bidir`.
+- The command checks all rows before it writes. An unknown column, a column twice, a row without a pin, a pin twice in one connector, two different interfaces or types of one connector, or a bad direction gives code `1`. The message gives the row, for example `obc.csv, row 5: connector J101 has the pin 2 on row 4 already.` Then the command writes nothing.
+
+An example table (EXAMPLE data):
+
+```
+connector,interface,type,pin,function,direction,level,description
+J101,UART1 (EXAMPLE),D-sub 9 female (EXAMPLE),1,UART1_TX,out,3V3,Transmit (EXAMPLE)
+J101,UART1 (EXAMPLE),D-sub 9 female (EXAMPLE),2,UART1_RX,in,3V3,Receive (EXAMPLE)
+J102,CAN (EXAMPLE),D-sub 9 male (EXAMPLE),2,CAN_L,bidir,,
+,,,7,CAN_H,bidir,,
+```
+
+Examples:
+
+```
+harness-design-studio library import-device obc.csv --name OBC --dir library
+harness-design-studio library devices --config config
+harness-design-studio library add-device harness.yml OBC --config config
+harness-design-studio library add-device harness.yml OBC --connector J101 --dir library
 ```
 
 ## harness-design-studio gui
