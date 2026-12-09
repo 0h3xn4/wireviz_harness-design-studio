@@ -101,7 +101,7 @@ def input_files(
     if config is not None and config.directory is not None:
         for name in OUTPUT_FILES:
             f = config.file(name)
-            path = config.directory / f"{name}.json"
+            path = f.path or config.directory / f"{name}.json"  # a file of a kind folder too
             if f.present and path.is_file():
                 label = file_label(path, base)
                 out.append(InputFile(label, "config", sha256_file(path), f.placeholder))

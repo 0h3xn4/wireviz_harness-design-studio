@@ -124,12 +124,18 @@ def _relative(path: Path, base: Path) -> str:
 def vscode_settings(out: Path, base: Path) -> dict[str, Any]:
     """The settings of VS Code that give the schemas to the files of the project folder `base`:
     `yaml.schemas` (the YAML extension) for the sidecars and `json.schemas` for the config files
-    in a folder `config`."""
+    in a folder `config` and in its kind folders `config/kinds/<KIND>`."""
     rel = _relative(out, base)
+
+    def match(n: str) -> list[str]:
+        if n == LIBRARY:  # library.json is not a file of a kind
+            return [f"**/config/{n}.json"]
+        return [f"**/config/{n}.json", f"**/config/{config.KINDS_DIR}/*/{n}.json"]
+
     return {
         "yaml.schemas": {f"{rel}/{META_FILE}": [META_GLOB]},
         "json.schemas": [
-            {"fileMatch": [f"**/config/{n}.json"], "url": f"{rel}/{config_file(n)}"}
+            {"fileMatch": match(n), "url": f"{rel}/{config_file(n)}"}
             for n in (*config.CONFIG_FILES, LIBRARY)
         ],
     }

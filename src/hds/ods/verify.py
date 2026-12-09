@@ -23,15 +23,20 @@ the bytes of the file and checks:
    format of `config/plan.json` (the sidecar label, or HARNESS:DEVICE:DEVICE CONNECTOR), also in
    the heading of a connector block, and the label of the harness (sidecar `harness.label`) in the
    first row of *Labels*. *Review* is worked out again from the rule report (`hds.drc.run_drc`),
-   the `to fill in` cells of the other sheets and the sources; *Start here* from the open ends, the
-   same cells and the counts of the rule report. When a connector has rows in the sidecar,
-   *Pinout* has the last column *Pin row*: the row of each pin on the face, empty for a pin in no
-   row. When a wire has an EMC class in the sidecar, *Production* has the last column *EMC class*
-   (after *Done*), and *Labels* too (the class at each wire end). On *Provenance*, the versions of
-   Harness Design Studio and WireViz, and the name and SHA-256 of each input file, hashed here
-   again from the files. Then, read from the sheets themselves: each connector has its block, each
-   pin its row, each wire a row at each connected end on *Production*, one row on *Cut list* and
-   *Test*, a row at each end on *Labels*, and the harness a row on *Labels*;
+   the `to fill in` cells of the other sheets and the sources; *Start here* from the open ends,
+   the same cells and the counts of the rule report. The kind of the harness (sidecar
+   `harness.kind`) is in the second row of *Labels*. The heading of a splice block gives the
+   termination of the splice (the sidecar `termination` of its pin). When a connector has rows
+   in the sidecar, *Pinout* has the last column *Pin row*: the row of each pin on the face, empty
+   for a pin in no row. When a wire has
+   an EMC class in the sidecar, *Production* has the last column *EMC class* (after *Done*), and
+   *Labels* too (the class at each wire end). On *Provenance*, the versions of Harness Design
+   Studio and WireViz, and the name and SHA-256 of each input file, hashed here again from the
+   files (a config file of the folder of the harness kind in place of the base file), and the
+   row *Config set* when there is a config folder. Then, read from the sheets themselves: each
+   connector has its block, each pin its row, each wire a row at each connected end on
+   *Production*, one row on *Cut list* and *Test*, a row at each end on *Labels*, and the harness
+   a row on *Labels*;
 5. the search boxes: on each searched column, every data cell carries the conditional format
    `AND(box<>"";ISNUMBER(SEARCH(box;cell)))` with its base cell;
 6. the print set-up of each sheet: A4 landscape, the fixed scale worked out here from the column
@@ -107,6 +112,12 @@ CUT_NOTE = (
 )
 MM = {"mm": 1, "cm": 10, "m": 1000}
 LABEL_FORMATS = ("sidecar", "harness_device_connector")
+KIND_WORDS = {
+    "FM": "flight model harness",
+    "EM": "EM, test or standalone harness",
+    "TVAC": "thermal vacuum test harness",
+}
+PLAN_INPUTS = ("derating", "emc", "segregation", "parts", "plan")  # the config files of a plan
 
 HEADS = {
     "Start here": ("Open item", "Count", "Where"),
@@ -235,6 +246,9 @@ def _heading(view: HarnessView, cid: str, pinout: bool) -> str:
         "type: " + (" ".join(filter(None, (c.type, c.subtype))) or TO_FILL),
         "part: " + (m.part_id or TO_FILL),
     ]
+    if c.is_splice:
+        first = c.pin_meta.get(c.pins[0]) if c.pins else None
+        words.append("termination: " + ((first.termination if first else None) or TO_FILL))
     if not c.is_splice:
         words += [
             f"mates: {m.mates_device or TO_FILL} / {m.mates_connector or TO_FILL}",
@@ -522,7 +536,11 @@ def _pinout(view: HarnessView) -> Rows:
 
 def _labels(view: HarnessView) -> Rows:
     emc = _emc(view)
-    rows: Rows = [(view.name, "harness", "", "", _given(view.meta.harness.label))]
+    kind = view.meta.harness.kind
+    rows: Rows = [
+        (view.name, "harness", "", "", _given(view.meta.harness.label)),
+        (view.name, "harness kind", "", "", f"{kind} ({KIND_WORDS[kind]})" if kind else TO_FILL),
+    ]
     rows += [(c.id, "connector", "", "", _given(_label(view, c))) for c in _plugs(view)]
     for w in sorted(view.wires(), key=_wire_order):
         wid, text = f"{w.cable}:{w.wire}", _wire_label(w)
@@ -634,13 +652,28 @@ def _provenance(view: HarnessView) -> Rows:
     if view.meta_path is not None and view.meta_path.is_file():
         rows.append(("Sidecar", _name(view.meta_path, folder), _sha256(view.meta_path)))
     directory = view.config.directory
-    for name in ("derating", "emc", "segregation", "parts", "plan"):
+    kind = view.config.kind
+    own: list[str] = []
+    for name in PLAN_INPUTS:
         f = view.config.files.get(name)
-        path = directory / f"{name}.json" if directory is not None else None
+        path = None
+        if directory is not None:
+            path = directory / f"{name}.json"
+            if kind and f is not None and f.kind == kind:  # the file of the kind folder
+                path = directory / "kinds" / kind / f"{name}.json"
+                own.append(f"kinds/{kind}/{name}.json")
         if f is None or not f.present or path is None or not path.is_file():
             continue
         flag = " (placeholder)" if f.placeholder else ""
         rows.append(("Config file", _name(path, folder) + flag, _sha256(path)))
+    if directory is not None:
+        if not kind:
+            text = "the base files (no harness kind)"
+        elif not own:
+            text = f"harness kind {kind}: no file in kinds/{kind}/, the base files"
+        else:
+            text = f"harness kind {kind}: {', '.join(own)} replace the base files"
+        rows.append(("Config set", text, ""))
     return rows
 
 

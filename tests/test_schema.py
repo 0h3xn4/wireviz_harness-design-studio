@@ -195,7 +195,10 @@ def test_the_command_writes_the_schemas_and_a_vscode_fragment(
     settings = json.loads((out / schema.SETTINGS_FILE).read_text(encoding="utf-8"))
     assert settings["yaml.schemas"] == {"./editor/schemas/hds-meta.schema.json": ["*.meta.yaml"]}
     urls = {s["url"]: s["fileMatch"] for s in settings["json.schemas"]}
-    assert urls["./editor/schemas/hds-config-naming.schema.json"] == ["**/config/naming.json"]
+    assert urls["./editor/schemas/hds-config-naming.schema.json"] == [
+        "**/config/naming.json",
+        "**/config/kinds/*/naming.json",
+    ]
     assert urls["./editor/schemas/hds-config-library.schema.json"] == ["**/config/library.json"]
     for url in [*urls, *settings["yaml.schemas"]]:
         assert (tmp_path / url).is_file() and not url.startswith(("/", "http"))

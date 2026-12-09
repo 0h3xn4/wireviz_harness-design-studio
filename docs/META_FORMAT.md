@@ -17,6 +17,7 @@ Both are optional. A missing value is never replaced by a default. A rule that n
 - [waivers](#waivers)
 - [layout](#layout)
 - [The config folder](#the-config-folder)
+- [Config files of a harness kind](#config-files-of-a-harness-kind)
 - [derating.json](#deratingjson)
 - [emc.json](#emcjson)
 - [segregation.json](#segregationjson)
@@ -74,8 +75,9 @@ The file has these top keys:
 | Field | Type | Allowed values | Meaning |
 | --- | --- | --- | --- |
 | `label` | text | any | The label printed on the harness. The sheet *Labels* of the harness plan shows it in its first row. When the sidecar has no label, the plan shows *to fill in*. The label format of [plan.json](#planjson) applies to connector labels only. |
+| `kind` | text | `FM`, `EM`, `TVAC` | The kind of the harness. `FM`: a flight model harness. `EM`: an EM, test or standalone harness. `TVAC`: a thermal vacuum test harness. The sheet *Labels* of the harness plan shows it in its second row (*harness kind*); without a kind, the plan shows *to fill in*. The kind chooses the config files of the kind. See [Config files of a harness kind](#config-files-of-a-harness-kind). |
 
-To set the label, write it in the sidecar, for example `harness: {label: "W001 EXAMPLE"}`. The Workbench does not edit it yet.
+To set the label and the kind, write them in the sidecar, for example `harness: {label: "W001 EXAMPLE", kind: FM}`. The Workbench does not edit them yet.
 
 ### connectors
 
@@ -85,6 +87,7 @@ To set the label, write it in the sidecar, for example `harness: {label: "W001 E
 | --- | --- | --- | --- |
 | `mates_device` | text | any | The device that the connector plugs into. |
 | `mates_connector` | text | any | The connector that this connector plugs into. When it names a connector of the same harness, the rules compare the two. |
+| `interface` | text | any | The name of the interface of the connector, for example `UART1`. A device of the connector library gives it (see [Devices](CLI.md#devices)). |
 | `icd_doc` | text | any | The interface control document (ICD). |
 | `icd_version` | text | any | The version of the ICD. |
 | `icd_link` | text | any | A link to the ICD, as text. Harness Design Studio does not open it. |
@@ -182,6 +185,10 @@ connectors:
 | `termination` | text | `crimp`, `solder` | How the wire is attached to the contact. |
 | `contact_part` | text | any | The part ID of the contact in `config/parts.json`. The sheet *BOM* of the harness plan counts each contact part. |
 | `function` | text | any | The function of the pin, in words. |
+| `description` | text | any | A description of the pin, for example from the pinout table of a device. |
+| `shared` | true or false | `true`, `false` | `true`: several wires on this pin by design (for example one pin wired to two pins of another device). The rule `pin-shared` leaves the pin out. When fewer than two wire ends land on a pin with `shared: true`, the rule `pin-shared-mark` gives a warning: the mark is stale. Write `true` or `false` without quotes. |
+
+The pin of a splice (a WireViz connector with `style: simple`) has the name `1`. Its `termination` tells the kind of the splice: `crimp` for a crimp splice, `solder` for a solder joint. The sheet *Production* of the harness plan shows it in the heading of the splice (*to fill in* when it is not given).
 
 ### wires
 
@@ -230,7 +237,7 @@ This example is fictitious (EXAMPLE). It is `bench.meta.yaml` for the harness `b
 
 ```yaml
 # EXAMPLE data only. It is not a real design.
-harness: {label: "bench lead EXAMPLE"}
+harness: {label: "bench lead EXAMPLE", kind: EM}
 connectors:
   J1: {mates_device: OBC (EXAMPLE), mates_connector: J5, icd_doc: ICD-0001, icd_version: "1",
        length_to: rear, part_id: CONN-EX-01}
@@ -283,6 +290,27 @@ Rules for all files:
 Harness Design Studio writes the files with `placeholder` first, then the keys sorted, in UTF-8.
 
 To set or remove one key, type `harness-design-studio config config --set FILE.KEY VALUE` or `--unset FILE.KEY`, or use **Set** and **Unset** in **Design > Config and parts…** of the Workbench. Both use the checks of the rules and refuse a value that the rules cannot use. See [Set one key](CLI.md#set-one-key).
+
+### Config files of a harness kind
+
+A team can give other values for each kind of harness (sidecar `harness.kind`: `FM`, `EM` or `TVAC`). Put them in the optional folder `kinds/<KIND>/` of the config folder, for example `config/kinds/FM/derating.json`.
+
+- A kind folder can hold only files with the names of the six files above. A kind folder has the name `FM`, `EM` or `TVAC`. Another file or folder is an error. A name that starts with a dot (for example `.gitkeep`) is left out.
+- For a harness of a kind, a file of its kind folder replaces the base file of the same name. The tool does not merge the two files key by key: the file of the kind is used as it is, with its own `placeholder`.
+- A harness without a kind, a kind without a folder, and a file that the kind folder does not have: the base file is used.
+- Each file of a kind folder has the rules of all files (above).
+- The tool has no values for a kind. It writes no kind folder.
+
+The rule report (`drc`), `plan` and `export` print which files they used, for example:
+
+```
+Config files (harness kind FM: a file of kinds/FM/ replaces the base file of the same name):
+  derating.json: kinds/FM/derating.json (kind FM)
+  emc.json: emc.json (base)
+  segregation.json: none
+```
+
+The JSON report holds the same data as `config`. The sheet *Provenance* of the harness plan lists each config file that it used (`config/kinds/FM/derating.json`) and the row *Config set*. The provenance file of `export` lists the files of the kind as inputs. `harness-design-studio config DIR` checks every file of the folder and of each kind folder.
 
 ### derating.json
 
@@ -426,7 +454,8 @@ This example is fictitious (EXAMPLE):
 | Key | Type | Allowed values | Meaning |
 | --- | --- | --- | --- |
 | `folder` | text | a folder | The library folder. A relative path is relative to the config folder. |
-| `placeholder` | true or false | `true`, `false` | With `true`, the file gives no folder. |
+| `exclude` | list of texts | connector names or patterns (`*`, `?`, `[...]`), not empty, no spaces at the ends | The connectors of a device that `library add-device` and the Workbench leave out when you do not name the connectors, for example the interdeck connectors `["J1", "J2"]`. Case matters. The tool has no default list. |
+| `placeholder` | true or false | `true`, `false` | With `true`, the file gives no folder and no `exclude`. |
 
 When the file is missing, has no `folder` or is a placeholder, there is no library folder: give `--dir DIR`, or choose the folder in the window. The tool has no default library folder. The format of the library is in [harness-design-studio library](CLI.md#harness-design-studio-library).
 
@@ -435,7 +464,8 @@ This example is fictitious (EXAMPLE):
 ```json
 {
   "placeholder": false,
-  "folder": "../library"
+  "folder": "../library",
+  "exclude": ["J1", "J2"]
 }
 ```
 

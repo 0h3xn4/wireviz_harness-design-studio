@@ -132,7 +132,7 @@ def file_problem(f: ConfigFile) -> str:
     if not f.present:
         return f"config/{f.name}.json does not exist"
     if f.placeholder:
-        return f"config/{f.name}.json is a placeholder (not reviewed by a person yet)"
+        return f"{f.label} is a placeholder (not reviewed by a person yet)"
     return ""
 
 
@@ -249,10 +249,10 @@ class Ctx:
             return Value(reason=problem)
         v = f.values().get(key)
         if v is None:
-            return Value(reason=f"config/{file}.json: {key} is not set")
+            return Value(reason=f"{f.label}: {key} is not set")
         check = CHECKS.get((file, key))
         if check is not None and not check.check(v):
-            return Value(reason=f"config/{file}.json: {key} must be {check.what}, not {v!r}")
+            return Value(reason=f"{f.label}: {key} must be {check.what}, not {v!r}")
         return Value(v)
 
     def need(self, out: Out, file: str, key: str) -> Any:

@@ -13,7 +13,13 @@ rules that is not correct is not an error: the rule that reads it is `not checke
 (`CHECKS`, `hds.drc.context`). Three parts are strict, because a tool uses them as they are: the
 `crimp_tool`, `_library` and `_imports` of `parts.json`, all of `plan.json` and all of
 `naming.json`. `plan_edits` is the one planner of an edit of a single key (`config --set` and the
-Config window of the Workbench)."""
+Config window of the Workbench).
+
+The kinds of harness (`KINDS`, the sidecar `harness.kind`): the optional folder
+`config/kinds/<KIND>/` holds config files with the names of `CONFIG_FILES`. For a harness of that
+kind, such a file replaces the base file of the same name as a whole (nothing is merged key by
+key). Without a kind, or without the file in the kind folder, the base file is used. The tool
+ships no values for a kind."""
 
 from __future__ import annotations
 
@@ -44,6 +50,10 @@ SOURCES_KEY = "_sources"  # in a file the profile wrote: key -> "requirement ID:
 PARTS_KEYS = ("parts", "_library", "_imports")
 LIBRARY_FIELDS = ("name", "version", "source", "date")
 IMPORT_FIELDS = ("file", "sha256")
+# The kinds of harness: the same tuple as `hds.meta.KINDS` (a test keeps them equal). The folder
+# `config/kinds/<KIND>/` holds the config files of a kind.
+KINDS = ("FM", "EM", "TVAC")
+KINDS_DIR = "kinds"
 
 
 class ConfigError(ValueError):
@@ -65,10 +75,26 @@ def _json(path: Path) -> Any:
 
 @dataclass(frozen=True)
 class ConfigFile:
+    """One config file as it was read. `path` is the file that was read (None when there is no
+    file); `kind` is the kind whose folder it came from (None for the base file)."""
+
     name: str
     data: dict[str, Any] = field(default_factory=dict)
     present: bool = False
     placeholder: bool = False
+    path: Path | None = None
+    kind: str | None = None
+
+    @property
+    def source(self) -> str:
+        """The file in the config folder, with `/`: `derating.json` or `kinds/FM/derating.json`."""
+        own = f"{self.name}.json"
+        return f"{KINDS_DIR}/{self.kind}/{own}" if self.kind else own
+
+    @property
+    def label(self) -> str:
+        """The file as a message names it: `config/derating.json`, `config/kinds/FM/...`."""
+        return f"config/{self.source}"
 
     @property
     def usable(self) -> bool:
@@ -81,8 +107,12 @@ class ConfigFile:
 
 @dataclass(frozen=True)
 class Config:
+    """The config files of a folder. `kind` is the kind of harness that chose the files (None:
+    the base files only)."""
+
     directory: Path | None = None
     files: dict[str, ConfigFile] = field(default_factory=dict)
+    kind: str | None = None
 
     def file(self, name: str) -> ConfigFile:
         return self.files.get(name, ConfigFile(name))
@@ -465,20 +495,118 @@ def settable(name: str) -> dict[str, ValueCheck]:
 # ---- reading -------------------------------------------------------------------------------------
 
 
-def load_config(directory: Path | None) -> Config:
-    """The config files of `directory`; an empty `Config` when there is no folder."""
+def load_config(directory: Path | None, kind: str | None = None) -> Config:
+    """The config files of `directory`; an empty `Config` when there is no folder. With `kind`
+    (one of `KINDS`), a file of `directory/kinds/<kind>/` replaces the base file of the same name.
+    The folder `kinds` is checked (`kind_folders`) whenever it exists."""
+    if kind is not None and kind not in KINDS:
+        raise ConfigError(f"{kind}: unknown harness kind; the kinds are {', '.join(KINDS)}.")
     if directory is None or not directory.is_dir():
-        return Config(directory)
+        return Config(directory, kind=kind)
+    folders = kind_folders(directory)
     files: dict[str, ConfigFile] = {}
     for name in CONFIG_FILES:
-        path = directory / f"{name}.json"
-        if not path.is_file():
-            files[name] = ConfigFile(name)
-            continue
+        files[name] = _load_file(directory, name, None)
+        if kind is not None and kind in folders and (folders[kind] / f"{name}.json").is_file():
+            files[name] = _load_file(directory, name, kind)
+    return Config(directory, files, kind)
+
+
+def _load_file(directory: Path, name: str, kind: str | None) -> ConfigFile:
+    """The config file `name` of the base folder (`kind` None) or of the folder of `kind`."""
+    folder = directory / KINDS_DIR / kind if kind else directory
+    path = folder / f"{name}.json"
+    if not path.is_file():
+        return ConfigFile(name)
+    try:
         data = _json(path)
         check_file(name, data)
-        files[name] = ConfigFile(name, data, True, data.get("placeholder", False))
-    return Config(directory, files)
+    except ConfigError as exc:
+        if kind is None:
+            raise
+        raise ConfigError(f"{KINDS_DIR}/{kind}/{exc}") from None
+    return ConfigFile(name, data, True, data.get("placeholder", False), path, kind)
+
+
+def kind_folders(directory: Path) -> dict[str, Path]:
+    """The kind folders of `directory/kinds` (kind -> folder); empty when there is no such
+    folder. Strict: `kinds` holds only folders named as `KINDS`, and each holds only files named
+    as `CONFIG_FILES` (`<name>.json`). A name that starts with a dot is left out. Another entry
+    is a `ConfigError`."""
+    top = Path(directory) / KINDS_DIR
+    if not top.exists():
+        return {}
+    if not top.is_dir():
+        raise ConfigError(f"{KINDS_DIR}: give a folder of kind folders ({', '.join(KINDS)}).")
+    out: dict[str, Path] = {}
+    wanted = {f"{n}.json" for n in CONFIG_FILES}
+    for entry in sorted(top.iterdir(), key=lambda p: p.name):
+        if entry.name.startswith("."):
+            continue
+        if entry.name not in KINDS or not entry.is_dir():
+            raise ConfigError(
+                f"{KINDS_DIR}/{entry.name}: not a kind folder; the kind folders are "
+                f"{', '.join(KINDS)}."
+            )
+        for f in sorted(entry.iterdir(), key=lambda p: p.name):
+            if f.name.startswith("."):
+                continue
+            if f.name not in wanted or not f.is_file():
+                raise ConfigError(
+                    f"{KINDS_DIR}/{entry.name}/{f.name}: not a config file of a kind; the files "
+                    f"are {', '.join(f'{n}.json' for n in CONFIG_FILES)}."
+                )
+        out[entry.name] = entry
+    return out
+
+
+def check_config(directory: Path) -> list[Path]:
+    """Read and check each config file of `directory`: the base files and the files of each
+    kind folder. Returns the files of the kind folders, in order. Raises `ConfigError` at the
+    first problem."""
+    directory = Path(directory)
+    load_config(directory)
+    out: list[Path] = []
+    for kind in kind_folders(directory):
+        cfg = load_config(directory, kind)
+        out += [f.path for f in cfg.files.values() if f.kind == kind and f.path is not None]
+    return out
+
+
+def config_record(config: Config) -> dict[str, Any] | None:
+    """Which config files a harness used: the kind and, for each file of `CONFIG_FILES`, the file
+    in the config folder (`derating.json`, `kinds/FM/derating.json`), or None when there is no
+    such file. None when there is no config folder."""
+    if config.directory is None:
+        return None
+    files: dict[str, str | None] = {}
+    for name in CONFIG_FILES:
+        f = config.file(name)
+        files[f"{name}.json"] = f.source if f.present else None
+    return {"kind": config.kind, "files": files}
+
+
+def config_lines(record: dict[str, Any] | None) -> list[str]:
+    """The record of `config_record` for a person, one line each; none without a record."""
+    if not record:
+        return []
+    kind = record.get("kind")
+    if kind:
+        head = (
+            f"Config files (harness kind {kind}: a file of {KINDS_DIR}/{kind}/ replaces the "
+            "base file of the same name):"
+        )
+    else:
+        head = "Config files (no harness kind: the base files):"
+    lines = [head]
+    for name, used in (record.get("files") or {}).items():
+        if used is None:
+            lines.append(f"  {name}: none")
+        elif used == name:
+            lines.append(f"  {name}: {used} (base)")
+        else:
+            lines.append(f"  {name}: {used} (kind {kind})")
+    return lines
 
 
 def check_file(name: str, data: object) -> None:
@@ -570,15 +698,11 @@ def reviewed_parts(config: Config) -> dict[str, dict[str, Any]]:
 
 
 LIBRARY_FILE = "library.json"
-LIBRARY_KEYS = ("placeholder", "folder")
+LIBRARY_KEYS = ("placeholder", "folder", "exclude")
 
 
-def library_folder(directory: Path | None) -> Path | None:
-    """The connector library folder of `config/library.json` (key `folder`; a relative path is
-    relative to the config folder). None when there is no config folder, no file, no `folder` or
-    a placeholder file. The file is strict: another key, or a `folder` that is not a text, is a
-    `ConfigError`. The folder need not exist yet. The file is optional and is not one of
-    `CONFIG_FILES`: it tells where the library is and is no input of the rules or the plan."""
+def _library_json(directory: Path | None) -> dict[str, Any] | None:
+    """The checked object of `config/library.json`, or None when there is no file."""
     if directory is None:
         return None
     path = Path(directory) / LIBRARY_FILE
@@ -598,10 +722,39 @@ def library_folder(directory: Path | None) -> Path | None:
     folder = data.get("folder")
     if folder is not None and (not isinstance(folder, str) or not folder.strip()):
         raise ConfigError(f"{path.name}: folder: give the folder as a text that is not empty.")
-    if placeholder or folder is None:
+    exclude = data.get("exclude")
+    if exclude is not None and (
+        not isinstance(exclude, list) or not all(_name(x) for x in exclude)
+    ):
+        raise ConfigError(
+            f"{path.name}: exclude: give a list of connector names or patterns (texts that are "
+            'not empty and have no spaces at the ends), for example ["J1", "J2"].'
+        )
+    return data
+
+
+def library_folder(directory: Path | None) -> Path | None:
+    """The connector library folder of `config/library.json` (key `folder`; a relative path is
+    relative to the config folder). None when there is no config folder, no file, no `folder` or
+    a placeholder file. The file is strict: another key, a `folder` that is not a text or an
+    `exclude` that is not a list of names, is a `ConfigError`. The folder need not exist yet. The
+    file is optional and is not one of `CONFIG_FILES`: it tells where the library is and is no
+    input of the rules or the plan."""
+    data = _library_json(directory)
+    if data is None or data.get("placeholder", False) or data.get("folder") is None:
         return None
-    p = Path(folder.strip())
-    return p if p.is_absolute() else Path(directory) / p
+    p = Path(str(data["folder"]).strip())
+    return p if p.is_absolute() else Path(str(directory)) / p
+
+
+def library_exclude(directory: Path | None) -> tuple[str, ...]:
+    """The connectors of a device that `add_device` leaves out by default (`exclude` of
+    `config/library.json`: names or `fnmatch` patterns, for example the interdeck connectors).
+    Empty when there is no file, no `exclude` or a placeholder file: there is no built-in list."""
+    data = _library_json(directory)
+    if data is None or data.get("placeholder", False):
+        return ()
+    return tuple(str(x) for x in data.get("exclude") or ())
 
 
 def library_json_schema() -> dict[str, Any]:
@@ -617,6 +770,12 @@ def library_json_schema() -> dict[str, Any]:
             "config folder.",
             "type": "string",
             "pattern": "\\S",
+        },
+        "exclude": {
+            "description": "The connectors of a device that add-device leaves out by default: "
+            "names or patterns (fnmatch), for example the interdeck connectors.",
+            "type": "array",
+            "items": {"type": "string", "pattern": NAME_PATTERN},
         },
     }
     if sorted(props) != sorted(LIBRARY_KEYS):

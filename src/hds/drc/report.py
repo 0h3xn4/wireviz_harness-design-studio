@@ -9,6 +9,7 @@ import re
 from dataclasses import dataclass, field, replace
 from typing import Any, Literal
 
+from hds.config import config_lines
 from hds.meta import Waiver
 from hds.provenance import stamp_lines
 
@@ -101,7 +102,9 @@ def _finding_key(f: Finding, order: dict[str, int]) -> tuple[Any, ...]:
 @dataclass
 class DrcReport:
     """`findings` are the open ones (not waived); `waived` carry their waiver's reason.
-    `provenance` is the stamp of `hds.provenance.stamp` (versions and input hashes), or None."""
+    `provenance` is the stamp of `hds.provenance.stamp` (versions and input hashes), or None.
+    `config` says which config files were used (`hds.config.config_record`): None without a
+    config folder."""
 
     harness: str = "harness"
     findings: list[Finding] = field(default_factory=list)
@@ -110,6 +113,7 @@ class DrcReport:
     ignored_waivers: list[IgnoredWaiver] = field(default_factory=list)
     rules: list[RuleStatus] = field(default_factory=list)
     provenance: dict[str, Any] | None = None
+    config: dict[str, Any] | None = None
 
     @property
     def errors(self) -> list[Finding]:
@@ -152,6 +156,8 @@ class DrcReport:
         }
         if self.provenance is not None:
             out["provenance"] = self.provenance
+        if self.config is not None:
+            out["config"] = self.config
         return out
 
     def to_text(self) -> str:
@@ -200,6 +206,8 @@ class DrcReport:
             lines += ["", "Not checked (silence here is not a pass):"]
             for n in self.not_checked:
                 lines.append(f"  {n.rule_id}{req(n.requirement)}: {n.reason}")
+        if self.config is not None:
+            lines += ["", *config_lines(self.config)]
         if self.provenance is not None:
             lines += ["", *stamp_lines(self.provenance)]
         return "\n".join(lines) + "\n"

@@ -2,20 +2,23 @@
 # SPDX-License-Identifier: GPL-3.0-only
 """The rules on WireViz pin mates (`-->`) that the archive ran on links: link-unpaired,
 link-signal-mismatch and link-power-return (link-direction is in test_drc_electrical.py), and
-pin-shared (several wire ends on one pin; a splice is left out). Device links of the archive are
-not on the core (rule 1): a mate of two connectors of one harness is the link here."""
+pin-shared (several wire ends on one pin; a splice and a pin marked shared by design are left
+out) and pin-shared-mark (a shared mark on a pin with fewer than two wires). Device links of the
+archive are not on the core (rule 1): a mate of two connectors of one harness is the link here."""
 
 from __future__ import annotations
 
 from pathlib import Path
 from typing import Any
 
+import pytest
 import yaml
 from test_drc_support import check, hits, skipped, targets
 
 from hds.adapter import load_harness
 from hds.drc import DrcReport, run_drc
 from hds.drc.context import signal_relation
+from hds.meta import MetaError
 
 
 def mated(a: list[str], b: list[str], mates: list[int] | None = None) -> dict[str, Any]:
@@ -199,3 +202,46 @@ def test_a_shared_pin_can_be_waived(tmp_path: Path) -> None:
     waiver = {"rule_id": "pin-shared", "target": "J1:1", "reason": "Two wires fit (EXAMPLE)"}
     r = run(tmp_path, fan([1, 2]), {"waivers": [waiver]})
     assert hits(r, "pin-shared") == [] and [f.target for f in r.waived] == ["J1:1"]
+
+
+# ---- shared by design (sidecar pins.<c>.<p>.shared) and pin-shared-mark -------------------------
+
+
+def shared(*pins: str) -> dict[str, Any]:
+    """A sidecar that marks the pins `"J1:1"`, ... as shared by design."""
+    out: dict[str, Any] = {}
+    for ref in pins:
+        cid, pin = ref.split(":")
+        out.setdefault(cid, {})[pin] = {"shared": True}
+    return {"pins": out}
+
+
+def test_a_pin_marked_shared_is_left_out_of_pin_shared(tmp_path: Path) -> None:
+    r = run(tmp_path, fan([1, 2]), shared("J1:1"))  # one pin to two pins of J2 (2-to-1)
+    assert hits(r, "pin-shared") == [] and r.status("pin-shared") == "pass"
+    assert hits(r, "pin-shared-mark") == [] and r.status("pin-shared-mark") == "pass"
+
+
+def test_pin_shared_still_reports_the_other_pins(tmp_path: Path) -> None:
+    harness = fan([1, 2])
+    harness["cables"]["W2"] = {"wirecount": 2, "colors": ["BK", "BK"]}
+    harness["connections"].append([{"J1": [2, 2]}, {"W2": [1, 2]}, {"J2": [3, 3]}])
+    r = run(tmp_path, harness, shared("J1:1"))
+    assert targets(r, "pin-shared") == ["J1:2", "J2:3"]
+
+
+def test_a_stale_shared_mark_is_a_warning(tmp_path: Path) -> None:
+    harness = fan([1])
+    harness["connectors"]["J3"] = {"pins": [1]}  # a connector without a wire
+    r = run(tmp_path, harness, shared("J1:1", "J1:2", "J3:1"))
+    found = hits(r, "pin-shared-mark")
+    assert [f.target for f in found] == ["J1:1", "J1:2", "J3:1"]
+    assert {f.severity for f in found} == {"warning"}
+    assert found[0].message == "Pin 1 of J1 is marked shared, but only 1 wire end lands on it"
+    assert found[1].message == "Pin 2 of J1 is marked shared, but no wire end lands on it"
+    assert r.status("pin-shared-mark") == "fail"
+
+
+def test_a_shared_mark_is_true_or_false_only(tmp_path: Path) -> None:
+    with pytest.raises(MetaError, match=r"pins.J1.1.shared: give true or false, not a text"):
+        run(tmp_path, fan([1]), {"pins": {"J1": {"1": {"shared": "yes"}}}})

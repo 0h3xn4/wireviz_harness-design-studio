@@ -169,6 +169,11 @@
       "status": "pass"
     },
     {
+      "rule_id": "pin-shared-mark",
+      "requirement": "",
+      "status": "pass"
+    },
+    {
       "rule_id": "mate-mismatch",
       "requirement": "ECSS-Q-ST-30-11_0140054",
       "status": "not_checked"

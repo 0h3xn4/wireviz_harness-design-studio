@@ -6,16 +6,18 @@ The schema is strict: an unknown key or a value of the wrong kind is an error wi
 Every field is optional. A missing value is never replaced by a default; the rules list it as
 `not checked`, and the harness plan writes `to fill in`.
 
-    harness: {label: "W001 EXAMPLE"}
+    harness: {label: "W001 EXAMPLE", kind: FM}
     connectors:
-      J1: {mates_device: OBC, mates_connector: J5, icd_doc: ICD-001, icd_version: "2",
+      J1: {mates_device: OBC, mates_connector: J5, interface: UART1, icd_doc: ICD-001,
+           icd_version: "2",
            icd_link: "ICD-001.pdf", depth_mm: 12.5, length_to: rear, part_id: CONN-001,
            max_mating_cycles: 50, manufacturer: "EXAMPLE", label: "J1 OBC", rows: "1:11 / 12:21",
            checked_by: "EXAMPLE", checked_on: 2026-12-31, checked_sha256: "<64 hex>"}
     pins:
       J1:
         "1": {direction: out, level: 28V, current_a: 1.5, role: power, termination: crimp,
-              contact_part: C-01, function: "Main power"}
+              contact_part: C-01, function: "Main power", description: "EXAMPLE",
+              shared: true}
     wires:
       W1:
         "1": {part_id: WIRE-001, strip_a_mm: 5, strip_b_mm: 5, shield_end_a: grounded,
@@ -50,6 +52,14 @@ class MetaError(ValueError):
 DIRECTIONS = ("in", "out", "bidir")
 LENGTH_TO = ("rear", "face")
 TERMINATIONS = ("crimp", "solder")
+# The kinds of harness (sidecar `harness.kind`). `hds.config.KINDS` is the same tuple: each kind
+# can have its own config files (`config/kinds/<KIND>/`).
+KINDS = ("FM", "EM", "TVAC")
+KIND_NAMES = {
+    "FM": "flight model harness",
+    "EM": "EM, test or standalone harness",
+    "TVAC": "thermal vacuum test harness",
+}
 
 
 def _kind(v: object) -> str:
@@ -142,6 +152,13 @@ def _int(path: str, v: object) -> int:
     return v
 
 
+def _bool(path: str, v: object) -> bool:
+    """true or false, as YAML writes them (not a text, not a number)."""
+    if not isinstance(v, bool):
+        raise MetaError(f"{path}: give true or false, not {_kind(v)}.")
+    return v
+
+
 # The JSON Schema (draft 2020-12) of the values that each check accepts, for `hds.schema`. A YAML
 # date (2026-12-31) is a text to an editor.
 TEXT_OR_NUMBER: dict[str, Any] = {"type": ["string", "number"]}
@@ -153,6 +170,7 @@ _SCHEMAS: dict[Any, dict[str, Any]] = {
     _sha256: {"type": "string", "pattern": r"^\s*[0-9a-fA-F]{64}\s*$"},
     _name: {"anyOf": [{"type": "string", "pattern": r"^\S([\s\S]*\S)?$"}, {"type": "number"}]},
     _int: {"type": "integer", "minimum": 0},
+    _bool: {"type": "boolean"},
 }
 
 
@@ -202,14 +220,17 @@ class HarnessMeta(_Record):
     """The data of the harness itself."""
 
     label: str | None = None  # the label printed on the harness (sheet Labels of the plan)
+    # FM, EM or TVAC (`KINDS`): shown in the plan; it selects the config files of the kind
+    kind: str | None = None
 
-    CHECKS: ClassVar[dict[str, Any]] = {"label": _text}
+    CHECKS: ClassVar[dict[str, Any]] = {"label": _text, "kind": _choice(KINDS)}
 
 
 @dataclass(frozen=True)
 class ConnectorMeta(_Record):
     mates_device: str | None = None
     mates_connector: str | None = None
+    interface: str | None = None  # the name of the interface of the connector (a device)
     icd_doc: str | None = None
     icd_version: str | None = None
     icd_link: str | None = None
@@ -229,6 +250,7 @@ class ConnectorMeta(_Record):
     CHECKS: ClassVar[dict[str, Any]] = {
         "mates_device": _text,
         "mates_connector": _text,
+        "interface": _text,
         "icd_doc": _text,
         "icd_version": _text,
         "icd_link": _text,
@@ -254,6 +276,9 @@ class PinMeta(_Record):
     termination: str | None = None
     contact_part: str | None = None
     function: str | None = None
+    description: str | None = None
+    # true: several wires on this pin by design (rule pin-shared leaves the pin out)
+    shared: bool | None = None
 
     CHECKS: ClassVar[dict[str, Any]] = {
         "direction": _choice(DIRECTIONS),
@@ -263,6 +288,8 @@ class PinMeta(_Record):
         "termination": _choice(TERMINATIONS),
         "contact_part": _text,
         "function": _text,
+        "description": _text,
+        "shared": _bool,
     }
 
 
