@@ -290,10 +290,11 @@ class Checker:
         r = self.run(self.hds, "config", str(cfg))
         files = sorted(p.name for p in cfg.glob("*.json"))
         self.check(
-            "hds config: six placeholder files",
+            "hds config: seven placeholder files",
             r.returncode == 0
             and files
             == [
+                "colours.json",
                 "derating.json",
                 "emc.json",
                 "naming.json",
