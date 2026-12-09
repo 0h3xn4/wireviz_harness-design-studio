@@ -8,7 +8,9 @@
   With more than one wire, a value goes to all of them; a new cable name moves the wires into
   that cable. "Edit cable" selects the cable of the wires;
 - one cable: the WireViz `shield` (yes or no) and the sidecar data of the shield ends
-  (`wires.<cable>.s`).
+  (`wires.<cable>.s`);
+- nothing (and the harness is not empty): the label of the harness (sidecar `harness.label`,
+  REQ-LABEL-01). An empty field removes the key.
 
 Every edit is one `store.apply` (one undo step). An empty field means "not given": the panel
 never fills in a default. Two read-only helps:
@@ -53,6 +55,7 @@ from hds.meta import (
     LENGTH_TO,
     TERMINATIONS,
     ConnectorMeta,
+    HarnessMeta,
     PinMeta,
     WireMeta,
 )
@@ -117,6 +120,9 @@ WIRE_FIELDS = [
     *_meta_fields(WireMeta),
 ]
 CABLE_FIELDS = [Field("shield", YES_NO), *(Field(k) for k in SHIELD_FIELDS)]
+# The fields of the harness itself: field key -> key of `HarnessMeta`.
+HARNESS_KEYS = {"harness_label": "label"}
+HARNESS_FIELDS = [Field(k) for k in HARNESS_KEYS]
 
 
 def _record(cls: Any, path: str, old: Any, key: str, value: Any) -> Any:
@@ -139,6 +145,11 @@ def set_connector_meta(doc: HarnessDoc, cid: str, key: str, value: Any) -> None:
         doc.meta.connectors[cid] = rec
     else:
         doc.meta.connectors.pop(cid, None)
+
+
+def set_harness_meta(doc: HarnessDoc, key: str, value: Any) -> None:
+    """Set one sidecar field of the harness (`harness.<key>`); None removes it."""
+    doc.meta.harness = _record(HarnessMeta, "harness", doc.meta.harness, key, value)
 
 
 def set_pin_meta(doc: HarnessDoc, cid: str, pin: str, key: str, value: Any) -> None:
@@ -233,7 +244,7 @@ class Inspector(QWidget):
         outer.addWidget(self.scroll_area, 1)
         self._form_host: QWidget | None = None
         store.selection_changed.connect(self.rebuild)
-        store.changed.connect(self.refresh)
+        store.changed.connect(self._changed)
         self.rebuild()
 
     def minimumSizeHint(self) -> QSize:
@@ -253,8 +264,8 @@ class Inspector(QWidget):
     def _read_selection(self) -> tuple[str, list[tuple[str, ...]]]:
         parts = [split_id(s) for s in self.store.selection]
         kinds = {p[0] for p in parts}
-        if not parts:
-            return "", []
+        if not parts:  # nothing: the fields of the harness (none for an empty harness)
+            return ("", []) if self.store.is_empty else ("harness", [("harness",)])
         if kinds == {"wire"}:
             return "wire", parts
         if len(parts) == 1 and kinds <= {"conn", "pin", "cable"}:
@@ -274,6 +285,9 @@ class Inspector(QWidget):
         self.part_note = None
         if self._kind == "":
             self.title.setText(S.INSPECTOR_EMPTY)
+        elif self._kind == "harness":
+            self.title.setText(S.INSPECTOR_EMPTY)
+            specs = HARNESS_FIELDS
         elif self._kind == "mixed":
             self.title.setText(S.INSPECTOR_MIXED.format(n=len(self._targets)))
         elif self._kind == "conn":
@@ -296,7 +310,7 @@ class Inspector(QWidget):
             )
             specs = WIRE_FIELDS
         self.title.setText(breakable(self.title.text()))  # a long name wraps in the panel
-        heading = bool(specs)
+        heading = bool(specs) and self._kind != "harness"  # the harness: the hint stays
         kind = {"conn": "connector", "wire": "wire"}.get(self._kind, "")
         self._part_list = parts_for(self.parts(), kind) if kind else {}
         mark(self.title, "muted", not heading)
@@ -365,6 +379,14 @@ class Inspector(QWidget):
         edit.editingFinished.connect(lambda k=spec.key: self._commit_text(k))
         return edit
 
+    def _changed(self) -> None:
+        """The document changed: show its values (and the fields of the harness when it became
+        empty or not empty)."""
+        if self._kind in ("", "harness") and self._read_selection()[0] != self._kind:
+            self.rebuild()
+        else:
+            self.refresh()
+
     # ---- values -----------------------------------------------------------------------------
     def _values(self) -> list[dict[str, Any]]:
         """The current values of every target, one dict per target."""
@@ -390,6 +412,9 @@ class Inspector(QWidget):
                         {"shield": S.YES if c.get("shield") else S.NO}
                         | doc.meta.wire(t[1], "s").to_dict()
                     )
+                elif t[0] == "harness":
+                    values = doc.meta.harness.to_dict()
+                    out.append({k: values.get(m) for k, m in HARNESS_KEYS.items()})
             except (KeyError, ValueError):
                 continue
         return out
@@ -539,7 +564,12 @@ def _edit_cable(doc: HarnessDoc, t: tuple[str, ...], key: str, value: Any) -> No
         doc.set_shield_meta(t[1], key, value)
 
 
+def _edit_harness(doc: HarnessDoc, t: tuple[str, ...], key: str, value: Any) -> None:
+    set_harness_meta(doc, HARNESS_KEYS[key], value)
+
+
 _EDITS: dict[str, Callable[[HarnessDoc, tuple[str, ...], str, Any], None]] = {
+    "harness": _edit_harness,
     "conn": _edit_conn,
     "pin": _edit_pin,
     "wire": _edit_wire,
