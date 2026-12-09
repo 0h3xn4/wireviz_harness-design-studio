@@ -255,9 +255,16 @@ class HarnessDoc:
         return out
 
     def wire(self, cable: str, wire: int) -> Wire:
-        for w in self.wires():
-            if (w.cable, w.wire) == (cable, wire):
-                return w
+        cables = self.cables
+        for i, entry in enumerate(self.data["connections"]):
+            # only a set that names the cable can hold the wire: test that first (fast)
+            if not isinstance(entry, list) or not any(
+                isinstance(x, dict) and cable in x for x in entry
+            ):
+                continue
+            w = _one_wire(entry, cables)
+            if w is not None and (w[0], w[1]) == (cable, wire):
+                return Wire(i, *w)
         raise DocError(f"There is no wire {cable}:{wire}.")
 
     def wire_fields(self, cable: str, wire: int) -> dict[str, Any]:
@@ -704,9 +711,46 @@ class HarnessDoc:
         ]
 
     def copy(self) -> HarnessDoc:
-        doc = HarnessDoc(copy.deepcopy(self.data), copy.deepcopy(self.meta))
+        """A deep copy (the same as `copy.deepcopy`, also for a value used at two places, but
+        faster for the plain YAML data: a harness of 20,000 wires, REQ-PERF-01)."""
+        doc = HarnessDoc(copy_data(self.data), copy.deepcopy(self.meta))
         doc.header_yml, doc.header_meta = self.header_yml, self.header_meta
         return doc
+
+
+_ATOMS = frozenset((str, int, float, bool, type(None)))
+
+
+def copy_data(value: T) -> T:
+    """`copy.deepcopy` of YAML data: dicts and lists are copied here, texts and numbers are
+    kept, anything else goes to `copy.deepcopy`. A dict or list used at two places is copied
+    once and used at the two places of the copy, as `copy.deepcopy` does."""
+    return _copy(value, {})  # type: ignore[no-any-return]
+
+
+def _copy(value: Any, memo: dict[int, Any]) -> Any:
+    kind = type(value)
+    if kind is dict:
+        found = memo.get(id(value))
+        if found is not None:
+            return found
+        out: dict[Any, Any] = {}
+        memo[id(value)] = out
+        for k, v in value.items():
+            key = k if type(k) in _ATOMS else _copy(k, memo)
+            out[key] = v if type(v) in _ATOMS else _copy(v, memo)
+        return out
+    if kind is list:
+        found = memo.get(id(value))
+        if found is not None:
+            return found
+        items: list[Any] = []
+        memo[id(value)] = items
+        items.extend([v if type(v) in _ATOMS else _copy(v, memo) for v in value])
+        return items
+    if kind in _ATOMS:
+        return value
+    return copy.deepcopy(value, memo)
 
 
 # ---- the normal form ----------------------------------------------------------------------------

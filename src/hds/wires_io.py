@@ -37,7 +37,7 @@ from typing import Any
 
 from hds.adapter import HarnessError
 from hds.meta import MetaError
-from hds.yaml_writer import DocError, HarnessDoc, check_colour, check_gauge
+from hds.yaml_writer import DocError, HarnessDoc, Wire, check_colour, check_gauge
 
 COLUMNS = ("From", "To", "Cable", "Signal", "Colour", "Gauge", "Length", "Part", "Note")
 ROW_COLUMNS = ("From pin row", "To pin row")  # read only: the rows are in the sidecar
@@ -276,26 +276,55 @@ def export_columns(doc: HarnessDoc) -> tuple[str, ...]:
     return (*COLUMNS, *emc, *(ROW_COLUMNS if has_rows(doc) else ()))
 
 
-def doc_to_rows(doc: HarnessDoc) -> list[WireRow]:
-    """Every wire of the document as a row (in the order of the document)."""
+def _meta_cell(value: object) -> str:
+    """A sidecar value as `WireMeta.to_dict` gives it, as cell text ("" for none)."""
+    if isinstance(value, float) and value.is_integer():
+        value = int(value)
+    return str(value or "")
+
+
+def doc_to_rows(doc: HarnessDoc, wires: Sequence[Wire] | None = None) -> list[WireRow]:
+    """Every wire of the document as a row (in the order of the document). `wires` is
+    `doc.wires()` when the caller has it already. The values of a cable and the rows of a
+    connector are read once, not once per wire (a harness of 20,000 wires, REQ-PERF-01)."""
+    rows_of: dict[str, Any] = {}  # connector -> its pin rows (None: none)
+
+    def pin_row(cid: str | None, pin: str | None) -> str:
+        if cid is None:
+            return ""
+        if cid not in rows_of:
+            rows_of[cid] = doc.meta.connector(cid).rows
+        layout = rows_of[cid]
+        row = layout.row_of(pin) if layout is not None else None
+        return "" if row is None else str(row)
+
+    cable_text: dict[str, tuple[str, str]] = {}  # cable -> (gauge, length)
     out = []
-    for n, w in enumerate(doc.wires(), start=2):
+    for n, w in enumerate(doc.wires() if wires is None else wires, start=2):
         c = doc.cables[w.cable]
-        f = doc.wire_fields(w.cable, w.wire)
+        if w.cable not in cable_text:
+            cable_text[w.cable] = (_gauge_text(c), _length_text(c))
+        gauge, length = cable_text[w.cable]
+        i = w.wire - 1
+        labels = c.get("wirelabels", [])
+        colours = c.get("colors", [])
+        signal = labels[i] if i < len(labels) and labels[i] else None
+        colour = colours[i] if i < len(colours) and colours[i] else None
+        rec = doc.meta.wires.get(w.cable, {}).get(str(w.wire))  # WireMeta or None
         out.append(
             WireRow(
                 from_end=_end_text(w.from_connector, w.from_pin),
                 to_end=_end_text(w.to_connector, w.to_pin),
                 cable=w.cable,
-                signal=str(f["signal"] or ""),
-                colour=str(f["colour"] or ""),
-                gauge=_gauge_text(c),
-                length=_length_text(c),
-                part=str(f.get("part_id") or ""),
-                note=str(f.get("note") or ""),
-                emc_class=str(f.get("emc_class") or ""),
-                from_row=_pin_row(doc, w.from_connector, w.from_pin),
-                to_row=_pin_row(doc, w.to_connector, w.to_pin),
+                signal=str(signal or ""),
+                colour=str(colour or ""),
+                gauge=gauge,
+                length=length,
+                part=_meta_cell(rec.part_id) if rec is not None else "",
+                note=_meta_cell(rec.note) if rec is not None else "",
+                emc_class=_meta_cell(rec.emc_class) if rec is not None else "",
+                from_row=pin_row(w.from_connector, w.from_pin),
+                to_row=pin_row(w.to_connector, w.to_pin),
                 line=n,
             )
         )
