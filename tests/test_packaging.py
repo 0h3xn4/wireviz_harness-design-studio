@@ -18,6 +18,7 @@ import shutil
 import subprocess
 import sys
 import tarfile
+import zipfile
 from pathlib import Path
 from types import ModuleType
 
@@ -315,6 +316,100 @@ def test_the_frozen_program_selects_the_command_by_its_name(
     assert entry._command("/usr/bin/hds-gui") == "gui"
     assert entry._command(r"C:\x\harness-design-studio-gui.exe") == "gui"
     assert entry._command("/usr/bin/wireviz") == "wireviz"
+
+
+# ---- the PDF documents in the installer packages (tools/build_installer.py --docs) ---------------
+def test_the_docs_folder_must_hold_pdf_documents(tmp_path: Path) -> None:
+    """--docs takes the PDF files of the folder only, and stops the build (a release) when the
+    folder is missing or holds no PDF."""
+    bi = _tool("build_installer")
+    docs = bi.fake_docs(tmp_path / "pdf")
+    assert [p.name for p in docs] == sorted(bi.FAKE_DOCS)  # notes.txt is left out
+    empty = tmp_path / "empty"
+    empty.mkdir()
+    for folder in (empty, tmp_path / "not-there"):
+        with pytest.raises(SystemExit, match="--docs"):
+            bi.collect_docs(folder)
+        with pytest.raises(SystemExit, match="--docs"):  # before the build starts
+            bi.main(["--docs", str(folder), "--dist", str(tmp_path / "dist"), "--only", "wheel"])
+    assert not (tmp_path / "dist").exists()
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="two names that differ in case only")
+def test_two_pdf_names_that_are_one_file_on_windows_stop_the_build(tmp_path: Path) -> None:
+    bi = _tool("build_installer")
+    for name in ("HDS-UM_User-Manual.pdf", "HDS-UM_USER-Manual.pdf"):
+        (tmp_path / name).write_bytes(b"%PDF-1.4\n")
+    with pytest.raises(SystemExit, match="one file on Windows"):
+        bi.collect_docs(tmp_path)
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="the .deb and the .tar.gz are built on Linux")
+def test_the_linux_packages_hold_the_pdf_documents(tmp_path: Path) -> None:
+    """The .deb: /usr/share/doc/harness-design-studio/ next to copyright (dpkg removes them with
+    the package). The .tar.gz: docs/ in the program folder (install.sh copies the folder,
+    uninstall.sh removes it)."""
+    bi = _tool("build_installer")
+    bi.fake_docs(tmp_path / "pdf")
+    (tmp_path / "pdf" / "HDS-BIG_Big.pdf").write_bytes(b"%PDF-1.4\n" + b"0" * 64 * 1024)
+    docs = bi.collect_docs(tmp_path / "pdf")
+    names = [p.name for p in docs]
+    app = bi.fake_frozen(tmp_path / "app", False)
+    root = bi.stage_deb(app, tmp_path / "deb", "1.2.3", docs)
+    doc = root / "usr" / "share" / "doc" / "harness-design-studio"
+    assert sorted(p.name for p in doc.iterdir()) == sorted(["copyright", *names])
+    for name in names:
+        assert (doc / name).read_bytes() == (tmp_path / "pdf" / name).read_bytes()
+        assert (doc / name).stat().st_mode & 0o777 == 0o644
+    assert not (root / "opt" / "harness-design-studio" / "docs").exists()
+
+    def installed_kib(deb_root: Path) -> int:
+        control = (deb_root / "DEBIAN" / "control").read_text(encoding="utf-8")
+        return int(re.findall(r"^Installed-Size: (\d+)$", control, re.M)[0])
+
+    bare = bi.stage_deb(app, tmp_path / "deb0", "1.2.3")
+    assert installed_kib(root) >= installed_kib(bare) + 64  # the PDF documents are counted
+
+    stage = bi.stage_bundle(app, tmp_path / "linux", "1.2.3", windows=False, docs=docs)
+    with tarfile.open(bi.make_tar(stage, tmp_path / "a.tar.gz", "x")) as tf:
+        for name in names:
+            member = tf.getmember(f"x/docs/{name}")
+            assert member.isfile() and member.mode == 0o644
+    text = (stage / "INSTALL.txt").read_text(encoding="utf-8")
+    assert "docs/ folder" in text and "~/.local/opt/harness-design-studio/docs" in text
+    assert "/usr/share/doc/harness-design-studio" in text
+    assert 'cp -a "$here" "$dest.new"' in bi.INSTALL_SH  # docs/ goes with the folder
+    assert 'rm -rf "$dest"' in bi.UNINSTALL_SH
+
+
+def test_the_windows_packages_hold_the_pdf_documents(tmp_path: Path) -> None:
+    """The .zip and the setup: docs\\ in the program folder; the setup makes the Start menu
+    shortcut Documentation to it, and an update first removes the PDFs of the old version."""
+    bi = _tool("build_installer")
+    docs = bi.fake_docs(tmp_path / "pdf")
+    stage = bi.stage_bundle(bi.fake_frozen(tmp_path / "app", True), tmp_path / "s", "1.2.3",
+                            windows=True, docs=docs)  # fmt: skip
+    with zipfile.ZipFile(bi.make_zip(stage, tmp_path / "a.zip", "x")) as zf:
+        assert {f"x/docs/{n}" for n in bi.FAKE_DOCS} <= set(zf.namelist())
+    assert "docs\\ folder" in (stage / "INSTALL.txt").read_text(encoding="utf-8")
+    iss = bi.inno_script(stage, "1.2.3", tmp_path / "out", "setup")
+    assert bi.check_iss(iss) == []
+    icons = iss.split("[Icons]", 1)[1].split("\n[", 1)[0]
+    assert 'Name: "{group}\\Documentation"; Filename: "{app}\\docs"' in icons
+    delete = iss.split("[InstallDelete]", 1)[1].split("\n[", 1)[0]
+    assert 'Type: filesandordirs; Name: "{app}\\docs"' in delete
+    # the files of [Files] (docs\\ too) and the shortcuts go with the uninstall of Inno Setup
+    assert f'Source: "{stage}\\*"' in iss and "recursesubdirs" in iss
+
+
+def test_without_docs_the_packages_hold_no_pdf(tmp_path: Path) -> None:
+    """The package job of CI builds without --docs: no docs folder, no shortcut, no PDF words."""
+    bi = _tool("build_installer")
+    stage = bi.stage_bundle(bi.fake_frozen(tmp_path / "app", True), tmp_path / "s", "1.2.3",
+                            windows=True)  # fmt: skip
+    assert not (stage / "docs").exists()
+    assert "PDF" not in (stage / "INSTALL.txt").read_text(encoding="utf-8")
+    assert "Documentation" not in bi.inno_script(stage, "1.2.3", tmp_path, "setup")
 
 
 def test_iss_removes_the_lib_folder_on_update_and_uninstall(tmp_path: Path) -> None:
@@ -727,11 +822,13 @@ def test_the_deb_is_reproducible(tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     monkeypatch.setenv("SOURCE_DATE_EPOCH", "1767225600")
     bi = _tool("build_installer")
     app = bi.fake_frozen(tmp_path / "app", False)
-    a = bi.build_deb(bi.stage_deb(app, tmp_path / "a", "1.2.3"), tmp_path / "a.deb")
+    docs = bi.fake_docs(tmp_path / "pdf")  # with the PDF documents
+    a = bi.build_deb(bi.stage_deb(app, tmp_path / "a", "1.2.3", docs), tmp_path / "a.deb")
     bi.touch(app, 1767225600 - 7 * 86400)
+    bi.touch(tmp_path / "pdf", 1767225600 - 7 * 86400)
     old = os.umask(0o077)  # another umask: stage_deb sets the modes
     try:
-        b = bi.build_deb(bi.stage_deb(app, tmp_path / "b", "1.2.3"), tmp_path / "b.deb")
+        b = bi.build_deb(bi.stage_deb(app, tmp_path / "b", "1.2.3", docs), tmp_path / "b.deb")
     finally:
         os.umask(old)
     assert a is not None and b is not None
@@ -741,8 +838,9 @@ def test_the_deb_is_reproducible(tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 def test_the_zip_is_reproducible(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("SOURCE_DATE_EPOCH", "1767225600")
     bi = _tool("build_installer")
+    docs = bi.fake_docs(tmp_path / "pdf")
     stage = bi.stage_bundle(bi.fake_frozen(tmp_path / "app", True), tmp_path / "s", "1.2.3",
-                            windows=True)  # fmt: skip
+                            windows=True, docs=docs)  # fmt: skip
     a = bi.make_zip(stage, tmp_path / "a.zip", "x")
     bi.touch(stage, 1767225600 - 86400)
     assert bi.make_zip(stage, tmp_path / "b.zip", "x").read_bytes() == a.read_bytes()

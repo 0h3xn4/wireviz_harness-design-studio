@@ -19,6 +19,13 @@ No network, no signing.
    found; and a .zip (the folder, bin\\ with the commands as .cmd files).
 5. SHA256SUMS over the files made by this run.
 
+`--docs DIR` puts the PDF documents of DIR (tools/build_pdfs.py --out DIR) into each installer
+package: the .deb has them in /usr/share/doc/harness-design-studio/ (next to `copyright`), the
+.tar.gz, the .zip and the Windows setup in the folder docs/ of the program folder (the setup also
+makes the Start menu shortcut "Documentation" to that folder). The build stops when DIR holds no
+PDF. The release workflow always gives `--docs`. Without it, the packages hold no PDF (the
+package job of CI). The wheel and the sdist never hold the PDFs: they are Python packages.
+
 The build is reproducible from pinned versions: the installed versions of the Python packages
 must be those of packaging/constraints.txt (install with `pip install -c
 packaging/constraints.txt ...`), else the build stops. Every archive has one fixed time
@@ -26,7 +33,7 @@ packaging/constraints.txt ...`), else the build stops. Every archive has one fix
 .tar.gz, the .zip and (with dpkg-deb) the .deb twice and compares the bytes.
 
 Usage:
-  python tools/build_installer.py [--dist DIR] [--only wheel,deb,tar,iss,zip]
+  python tools/build_installer.py [--dist DIR] [--only wheel,deb,tar,iss,zip] [--docs DIR]
   python tools/build_installer.py --selftest   # check the tool chain; build nothing heavy
 Exit code: 0 done, 1 a build step failed.
 """
@@ -80,6 +87,35 @@ def release_file(version: str, kind: str) -> str:
 
 # The default time stamp of the files in the archives (2026-01-01), for reproducible archives
 DEFAULT_EPOCH = 1767225600
+
+# The PDF documents (tools/build_pdfs.py): the folder in the program folder of the .tar.gz, the
+# .zip and the Windows setup, and the folder of the .deb (the Debian place of the documentation).
+DOCS_DIR = "docs"
+DEB_DOC_DIR = f"/usr/share/doc/{DEB_PACKAGE}"
+
+
+def collect_docs(folder: Path) -> list[Path]:
+    """The PDF documents in folder, sorted by name. The build stops when there is none, or when
+    two names differ only in case (Windows treats them as one file)."""
+    if not folder.is_dir():
+        raise SystemExit(f"--docs {folder}: the folder does not exist")
+    docs = sorted((p for p in folder.iterdir() if p.is_file() and p.suffix == ".pdf"),
+                  key=lambda p: p.name)  # fmt: skip
+    if not docs:
+        raise SystemExit(f"--docs {folder}: no PDF document (make them with tools/build_pdfs.py)")
+    seen: dict[str, str] = {}
+    for p in docs:
+        other = seen.setdefault(p.name.lower(), p.name)
+        if other != p.name:
+            raise SystemExit(f"--docs {folder}: {other} and {p.name} are one file on Windows")
+    return docs
+
+
+def copy_docs(docs: list[Path], dest: Path) -> None:
+    """Copy the PDF documents into dest (the content only: the archives set the times)."""
+    dest.mkdir(parents=True, exist_ok=True)
+    for p in docs:
+        shutil.copyfile(p, dest / p.name)
 
 
 def _epoch() -> int:
@@ -227,7 +263,8 @@ def windows_cmd(name: str) -> str:
     )
 
 
-def install_text(version: str, windows: bool) -> str:
+def install_text(version: str, windows: bool, docs: bool = False) -> str:
+    """INSTALL.txt of the portable folder; docs: the folder holds the PDF documents in docs/."""
     if windows:
         how = (
             "The setup puts bin\\ on the PATH of your user. From the .zip: unpack it, then\n"
@@ -242,6 +279,17 @@ def install_text(version: str, windows: bool) -> str:
             "commands in ~/.local/bin, a menu entry and the logo): ./install.sh. To remove it\n"
             "again, with the settings of the Workbench: ./uninstall.sh. Or install the .deb:\n"
             "sudo apt install ./<file>.deb.\n"
+        )
+    if docs and windows:
+        how += (
+            "\nThe documentation (PDF documents) is in the docs\\ folder. The setup also puts\n"
+            'the shortcut "Documentation" to this folder into the Start menu.\n'
+        )
+    elif docs:
+        how += (
+            "\nThe documentation (PDF documents) is in the docs/ folder. install.sh copies it\n"
+            f"with the program into ~/.local/opt/{DEB_PACKAGE}/docs. The .deb puts it into\n"
+            f"{DEB_DOC_DIR}.\n"
         )
     return (
         f"{APP_NAME} {version}\n\n"
@@ -285,6 +333,7 @@ sed "s|^Exec=.*|Exec=$dest/{freeze.GUI} %f|" "$dest/share/{DEB_PACKAGE}.desktop"
   > "$share/applications/{DEB_PACKAGE}.desktop"
 cp "$dest/share/{DEB_PACKAGE}.svg" "$share/icons/hicolor/scalable/apps/{DEB_PACKAGE}.svg"
 echo "Installed in $dest. The commands are in $bindir (add it to the PATH if needed)."
+if [ -d "$dest/{DOCS_DIR}" ]; then echo "The documentation (PDF) is in $dest/{DOCS_DIR}."; fi
 """
 
 #: The settings of the Workbench (QSettings, INI format, user scope): the folder and the file
@@ -319,10 +368,14 @@ def _icon_svg(app: Path) -> Path:
     return app / "_internal" / APP_ICON_SVG
 
 
-def stage_bundle(app: Path, stage: Path, version: str, *, windows: bool) -> Path:
-    """The portable folder: the frozen program, bin/ with the commands, INSTALL.txt; on Linux
-    also install.sh, uninstall.sh and share/ (the menu entry and the logo for install.sh)."""
+def stage_bundle(app: Path, stage: Path, version: str, *, windows: bool,
+                 docs: list[Path] | None = None) -> Path:  # fmt: skip
+    """The portable folder: the frozen program, bin/ with the commands, INSTALL.txt, and docs/
+    with the PDF documents when there are; on Linux also install.sh, uninstall.sh and share/ (the
+    menu entry and the logo for install.sh)."""
     shutil.copytree(app, stage, symlinks=True)
+    if docs:
+        copy_docs(docs, stage / DOCS_DIR)
     bin_dir = stage / "bin"
     bin_dir.mkdir()
     for name in COMMANDS:
@@ -340,7 +393,7 @@ def stage_bundle(app: Path, stage: Path, version: str, *, windows: bool) -> Path
         for name, text in (("install.sh", INSTALL_SH), ("uninstall.sh", UNINSTALL_SH)):
             (stage / name).write_text(text, encoding="utf-8", newline="\n")
             (stage / name).chmod(0o755)
-    text = install_text(version, windows)
+    text = install_text(version, windows, docs=bool(docs))
     (stage / "INSTALL.txt").write_bytes(
         (text.replace("\n", "\r\n") if windows else text).encode("utf-8")
     )
@@ -521,10 +574,11 @@ StartupWMClass={DIST_NAME}-gui
 """
 
 
-def stage_deb(app: Path, root: Path, version: str) -> Path:
+def stage_deb(app: Path, root: Path, version: str, docs: list[Path] | None = None) -> Path:
     """The tree of the .deb: the frozen program in /opt/harness-design-studio, the commands in
-    /usr/bin (links), the menu entry, the logo and the copyright file. No maintainer scripts:
-    the program writes nothing into its folder."""
+    /usr/bin (links), the menu entry, the logo, the copyright file and the PDF documents (in
+    /usr/share/doc/harness-design-studio, when there are). No maintainer scripts: the program
+    writes nothing into its folder."""
     opt = root / INSTALL_DIR_LINUX.lstrip("/")
     shutil.copytree(app, opt, symlinks=True)
     bin_dir = root / "usr" / "bin"
@@ -539,8 +593,10 @@ def stage_deb(app: Path, root: Path, version: str) -> Path:
     icon_dir = share / "icons" / "hicolor" / "scalable" / "apps"
     icon_dir.mkdir(parents=True)
     shutil.copyfile(_icon_svg(app), icon_dir / f"{DEB_PACKAGE}.svg")
-    doc = share / "doc" / DEB_PACKAGE
+    doc = root / DEB_DOC_DIR.lstrip("/")
     doc.mkdir(parents=True)
+    if docs:
+        copy_docs(docs, doc)
     (doc / "copyright").write_text(
         "Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/\n"
         f"Upstream-Name: {DIST_NAME}\nSource: {HOMEPAGE}\n\n"
@@ -716,12 +772,15 @@ ISS_OLD_53 = ("_internal", "cli", "harness-design-studio-gui.exe", "LICENSES",
 
 
 def inno_script(stage: Path, version: str, out_dir: Path, base_name: str) -> str:
-    # one Start menu entry (not one for the alias): the Workbench program, with its own icon
+    # one Start menu entry (not one for the alias): the Workbench program, with its own icon;
+    # and with the PDF documents a second one: Documentation, the docs folder
     gui = f"{{app}}\\{freeze.GUI}.exe"
     icons = (
         f'Name: "{{group}}\\{APP_NAME}"; Filename: "{gui}"; '
         f'WorkingDir: "{{userdocs}}"; IconFilename: "{gui}"\n'
     )
+    if (stage / DOCS_DIR).is_dir():  # the PDF documents: a shortcut to their folder
+        icons += f'Name: "{{group}}\\Documentation"; Filename: "{{app}}\\{DOCS_DIR}"\n'
     return (
         "; Inno Setup 6 script, generated by tools/build_installer.py. Do not edit.\n"
         "[Setup]\n"
@@ -759,6 +818,8 @@ def inno_script(stage: Path, version: str, out_dir: Path, base_name: str) -> str
         'Type: filesandordirs; Name: "{app}\\lib"\n'
         'Type: filesandordirs; Name: "{app}\\bin"\n'
         'Type: filesandordirs; Name: "{app}\\graphviz"\n'
+        "; and the PDF documents: the names change with the version (the release notes)\n"
+        f'Type: filesandordirs; Name: "{{app}}\\{DOCS_DIR}"\n'
         "; an update of 5.3.0 removes the files of that program\n"
         + "".join(f'Type: filesandordirs; Name: "{{app}}\\{name}"\n' for name in ISS_OLD_53)
         + "\n[UninstallDelete]\n"
@@ -841,7 +902,7 @@ def build_windows(stage: Path, dist: Path, version: str, work: Path) -> list[Pat
 
 
 # ---- the build -----------------------------------------------------------------------------------
-def build(dist: Path, only: set[str]) -> list[Path]:
+def build(dist: Path, only: set[str], docs: list[Path] | None = None) -> list[Path]:
     problems = pin_problems(read_pins())
     if problems:
         raise SystemExit(
@@ -861,15 +922,15 @@ def build(dist: Path, only: set[str]) -> list[Path]:
             app = freeze.freeze(work / "freeze", windows)
         if not windows:
             if "tar" in only:
-                stage = stage_bundle(app, work / "linux", version, windows=False)
+                stage = stage_bundle(app, work / "linux", version, windows=False, docs=docs)
                 tar = dist / (release_file(version, "linux-x86_64") + ".tar.gz")
                 made.append(make_tar(stage, tar, f"{DIST_NAME}-{version}"))
             if "deb" in only:
-                root = stage_deb(app, work / "deb", version)
+                root = stage_deb(app, work / "deb", version, docs)
                 deb = build_deb(root, dist / f"{DEB_PACKAGE}_{version}_{DEB_ARCH}.deb")
                 made += [deb] if deb else []
         elif only & {"zip", "iss"}:
-            stage = stage_bundle(app, work / "windows", version, windows=True)
+            stage = stage_bundle(app, work / "windows", version, windows=True, docs=docs)
             if "zip" in only:
                 zip_file = dist / (release_file(version, "windows-x86_64") + ".zip")
                 made.append(make_zip(stage, zip_file, f"{DIST_NAME}-{version}"))
@@ -933,6 +994,42 @@ def fake_frozen(folder: Path, windows: bool) -> Path:
     return folder
 
 
+# Small stand-ins for the PDF documents of tools/build_pdfs.py (the self test prints nothing)
+FAKE_DOCS = ("HDS-IDX_Documentation-Index.pdf", "HDS-UM_User-Manual.pdf",
+             "HDS-RN_Release-Notes-1-2-3.pdf")  # fmt: skip
+
+
+def fake_docs(folder: Path) -> list[Path]:
+    """A folder as tools/build_pdfs.py --out writes it, with small fake PDF files."""
+    folder.mkdir(parents=True)
+    for name in FAKE_DOCS:
+        (folder / name).write_bytes(b"%PDF-1.4\n% " + name.encode("ascii") + b"\n%%EOF\n")
+    (folder / "notes.txt").write_text("not a PDF: the packages do not get it", encoding="utf-8")
+    return collect_docs(folder)
+
+
+def docs_problems(work: Path) -> list[str]:
+    """collect_docs refuses a folder with no PDF, and two names that are one file on Windows."""
+    problems = []
+    empty = work / "no-pdf"
+    empty.mkdir()
+    (empty / "a.txt").write_text("x", encoding="utf-8")
+    cases = [empty, work / "not-there"]
+    if os.name != "nt":  # the file system of Windows cannot hold the two names
+        twice = work / "case"
+        twice.mkdir()
+        for name in ("HDS-UM_User-Manual.pdf", "HDS-UM_user-manual.pdf"):
+            (twice / name).write_bytes(b"%PDF-1.4\n")
+        cases.append(twice)
+    for folder in cases:
+        try:
+            collect_docs(folder)
+        except SystemExit:
+            continue
+        problems.append(f"--docs accepts {folder.name}")
+    return problems
+
+
 def touch(folder: Path, when: int) -> None:
     """Give every file and folder below folder (and folder) another time."""
     for p in [*_files(folder), folder]:
@@ -975,17 +1072,27 @@ def selftest() -> int:
     failures += [f"pins: {p}" for p in check_pinned_extras()]
     with tempfile.TemporaryDirectory(prefix="hds-selftest-") as tmp:
         work = Path(tmp)
+        docs = fake_docs(work / "docs-pdf")
+        if [p.name for p in docs] != sorted(FAKE_DOCS):
+            failures.append(f"--docs takes {[p.name for p in docs]}, not the PDF files only")
+        failures += docs_problems(work)
         wheel_root = unpack_wheel(fake_wheel(work, version), work / "wheel")
         eps = entry_points(wheel_root)
         scripts = {**eps["console_scripts"], **eps["gui_scripts"]}
         if set(scripts) != set(COMMANDS):
             failures.append(f"the entry points {sorted(scripts)} are not the commands {COMMANDS}")
         # the Windows packages
-        win = stage_bundle(fake_frozen(work / "frozen-win", True), work / "windows", version,
-                           windows=True)  # fmt: skip
+        frozen_win = fake_frozen(work / "frozen-win", True)
+        win = stage_bundle(frozen_win, work / "windows", version, windows=True, docs=docs)
         for name in COMMANDS:
             if not (win / "bin" / f"{name}.cmd").is_file():
                 failures.append(f"windows: bin/{name}.cmd is missing")
+        for name in FAKE_DOCS:
+            got = win / DOCS_DIR / name
+            if not got.is_file() or got.read_bytes() != (work / "docs-pdf" / name).read_bytes():
+                failures.append(f"windows: {DOCS_DIR}/{name} is not the PDF document")
+        if "docs\\ folder" not in (win / "INSTALL.txt").read_text(encoding="utf-8"):
+            failures.append("windows: INSTALL.txt does not say where the PDF documents are")
         # no network-capable native file in a package (REQ-OFFLINE-04), and the check works
         failures += [f"network-capable file: {rel}" for rel, _ in freeze.network_files(win)]
         probe = work / "network-probe" / "_internal" / "PySide6"
@@ -999,6 +1106,14 @@ def selftest() -> int:
         failures += [f".iss: {p}" for p in check_iss(iss)]
         if not check_iss(iss.replace("MinVersion=10.0", "MinVersion=6.1")):
             failures.append(".iss check accepts a wrong MinVersion")
+        shortcut = f'Name: "{{group}}\\Documentation"; Filename: "{{app}}\\{DOCS_DIR}"'
+        if shortcut not in iss.split("[Icons]", 1)[1].split("\n[", 1)[0]:
+            failures.append(".iss: no Start menu shortcut Documentation to the PDF documents")
+        if f'Name: "{{app}}\\{DOCS_DIR}"' not in iss.split("[InstallDelete]", 1)[1]:
+            failures.append(".iss: an update keeps the PDF documents of the old version")
+        bare = stage_bundle(frozen_win, work / "windows-no-docs", version, windows=True)
+        if (bare / DOCS_DIR).exists() or "Documentation" in inno_script(bare, version, work, "s"):
+            failures.append("windows: a build without --docs has a docs folder or shortcut")
         out = work / "out"
         out.mkdir()
         made = []
@@ -1006,13 +1121,17 @@ def selftest() -> int:
         if os.name != "nt":
             # the Debian package
             app = fake_frozen(work / "frozen-linux", False)
-            root = stage_deb(app, work / "deb", version)
+            root = stage_deb(app, work / "deb", version, docs)
+            deb_docs = [f"{DEB_DOC_DIR.lstrip('/')}/{name}" for name in FAKE_DOCS]
             for rel in (f"usr/share/applications/{DEB_PACKAGE}.desktop",
                         f"usr/share/icons/hicolor/scalable/apps/{DEB_PACKAGE}.svg",
                         f"opt/{DEB_PACKAGE}/{freeze.APP}", f"opt/{DEB_PACKAGE}/LICENSES/README.txt",
-                        f"opt/{DEB_PACKAGE}/graphviz/bin/dot"):  # fmt: skip
+                        f"opt/{DEB_PACKAGE}/graphviz/bin/dot",
+                        f"{DEB_DOC_DIR.lstrip('/')}/copyright", *deb_docs):  # fmt: skip
                 if not (root / rel).is_file():
                     failures.append(f".deb: {rel} is missing")
+            if (root / INSTALL_DIR_LINUX.lstrip("/") / DOCS_DIR).exists():
+                failures.append(f".deb: the PDF documents belong in {DEB_DOC_DIR} only")
             target = f"{INSTALL_DIR_LINUX}/{freeze.APP}"
             for name in COMMANDS:
                 link = root / "usr" / "bin" / name
@@ -1033,14 +1152,22 @@ def selftest() -> int:
                 want = (f"Package: {DEB_PACKAGE}", f"Version: {deb_version(version)}")
                 if not all(w in info.stdout for w in want):
                     failures.append(f"dpkg-deb --field: {info.stdout} {info.stderr}")
+                listing = subprocess.run(
+                    ["dpkg-deb", "--contents", str(deb)], capture_output=True, text=True,
+                    check=False,
+                ).stdout  # fmt: skip
+                for rel in deb_docs:
+                    if f" ./{rel}\n" not in listing:
+                        failures.append(f".deb: dpkg-deb --contents does not list /{rel}")
                 # reproducible: a second .deb from files with other times (older than the fixed
                 # time: dpkg-deb only lowers newer times to SOURCE_DATE_EPOCH)
                 touch(app, _epoch() - 86400)
-                again = build_deb(stage_deb(app, work / "deb2", version), work / "again.deb")
+                touch(work / "docs-pdf", _epoch() - 86400)
+                again = build_deb(stage_deb(app, work / "deb2", version, docs), work / "again.deb")
                 if again is None or deb is None or again.read_bytes() != deb.read_bytes():
                     failures.append(".deb is not reproducible")
             # the portable archives, reproducible, and SHA256SUMS
-            linux = stage_bundle(app, work / "linux", version, windows=False)
+            linux = stage_bundle(app, work / "linux", version, windows=False, docs=docs)
             a = make_tar(linux, out / "a.tar.gz", "x")
             b = make_tar(linux, work / "b.tar.gz", "x")
             if a.read_bytes() != b.read_bytes():
@@ -1053,6 +1180,10 @@ def selftest() -> int:
                 link = "x/bin/harness-design-studio"
                 if link not in names or not tf.getmember(link).issym():
                     failures.append(".tar.gz: bin/harness-design-studio is not a link")
+                for name in FAKE_DOCS:
+                    want = f"x/{DOCS_DIR}/{name}"
+                    if want not in names or tf.getmember(want).mode != 0o644:
+                        failures.append(f".tar.gz: {want} is missing or not mode 644")
             made.append(a)
         z = make_zip(win, out / "a.zip", "x")
         if make_zip(win, work / "b.zip", "x").read_bytes() != z.read_bytes():
@@ -1062,6 +1193,8 @@ def selftest() -> int:
                         "x/bin/harness-design-studio.cmd", "x/bin/wireviz.cmd"}  # fmt: skip
             if not want_zip <= set(zf.namelist()):
                 failures.append(".zip: programs or commands missing")
+            if not {f"x/{DOCS_DIR}/{name}" for name in FAKE_DOCS} <= set(zf.namelist()):
+                failures.append(f".zip: the PDF documents are not in {DOCS_DIR}/")
         sums = write_sums([*made, z], out / "SHA256SUMS")
         failures += [f"SHA256SUMS: {p}" for p in check_sums(sums)]
     for f in failures:
@@ -1075,12 +1208,20 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--dist", type=Path, default=ROOT / "dist", help="output folder")
     ap.add_argument("--only", default="wheel,deb,tar,iss,zip",
                     help="comma list of wheel, deb, tar (Linux), iss, zip (Windows)")  # fmt: skip
+    ap.add_argument("--docs", type=Path, metavar="DIR",
+                    help="folder of the PDF documents (tools/build_pdfs.py --out DIR) for the "
+                         "installer packages; the build stops when it holds no PDF")  # fmt: skip
     ap.add_argument("--selftest", action="store_true", help="check the tool chain only")
     args = ap.parse_args(argv)
     if args.selftest:
         return selftest()
+    docs = collect_docs(args.docs) if args.docs else None
+    if docs:
+        print(f"PDF documents for the installer packages: {', '.join(p.name for p in docs)}")
+    else:
+        print("no --docs: the installer packages hold no PDF document")
     try:
-        made = build(args.dist, {s.strip() for s in args.only.split(",") if s.strip()})
+        made = build(args.dist, {s.strip() for s in args.only.split(",") if s.strip()}, docs)
     except subprocess.CalledProcessError as exc:
         print(f"build failed: {exc}", file=sys.stderr)
         return 1
