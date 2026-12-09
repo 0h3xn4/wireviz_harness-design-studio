@@ -53,7 +53,7 @@ def test_menus_and_toolbar(window: MainWindow) -> None:
     }
     assert menus == {
         "File": [
-            "New",
+            "New…",
             "Open…",
             "Open example…",
             "Open recent",
@@ -68,7 +68,9 @@ def test_menus_and_toolbar(window: MainWindow) -> None:
             "Find…",
             "Add connector",
             "Add splice",
+            "Split wire at a splice",
             "Connector library…",
+            "Devices…",
             "Wire",
             "Connect by signal names…",
             "Connect pins…",

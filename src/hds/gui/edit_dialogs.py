@@ -1,8 +1,11 @@
 # SPDX-FileCopyrightText: 2026 0h3xn4
 # SPDX-License-Identifier: GPL-3.0-only
-"""Four small windows of the Workbench: Find, Open example, Connect by signal names and Connect
-pins.
+"""Five small windows of the Workbench: New harness, Find, Open example, Connect by signal names
+and Connect pins.
 
+- `NewHarnessDialog` (File > New…, and "New harness…" of the start card): one choice, the kind
+  of the harness (FM, EM, TVAC or not set; the sidecar `harness.kind`), then "Create". One
+  dialog, no steps. The Workbench never opens it at start-up: it starts with an empty harness.
 - `FindDialog` (Edit > Find, Ctrl+F): type a part of a name or a signal; the list shows the
   connectors, pins, cables and wires that hold it. Click a row (or press Enter) to select the
   item and show it on the canvas.
@@ -44,10 +47,57 @@ from hds.gui.commands import DocStore, wire_id
 from hds.gui.dialogs import Dialog, _button_row, _FolderRow, note_label
 from hds.gui.lookup import Match, find_items, signal_matches
 from hds.gui.theme import mark
+from hds.meta import KIND_NAMES, KINDS
 from hds.wires_io import PinLink, add_links, plan_links
 from hds.yaml_writer import DocError, HarnessDoc
 
 ITEM = Qt.ItemDataRole.UserRole
+
+
+class NewHarnessDialog(Dialog):
+    """Choose the kind of a new harness. "Create" calls `make(kind)` (None: not set); the
+    dialog closes when it returns True (the person did not cancel the question about unsaved
+    work)."""
+
+    def __init__(self, create: Callable[[str | None], bool], parent: QWidget | None = None) -> None:
+        super().__init__(S.NEW_TITLE, parent)
+        self.make = create
+        text = note_label(S.NEW_TEXT)
+        # a line of about 60 characters; a width in characters follows the font and the scale
+        text.setMinimumWidth(text.fontMetrics().averageCharWidth() * 60)
+        self.box.addWidget(text)
+        form = QFormLayout()
+        form.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.AllNonFixedFieldsGrow)
+        self.kind = QComboBox()
+        self.kind.addItem(S.NOT_SET, "")
+        for k in KINDS:
+            self.kind.addItem(S.KIND_ITEM.format(kind=k, name=KIND_NAMES[k]), k)
+        self.kind.setToolTip(S.KIND_TIP)
+        form.addRow(S.FIELD_LABELS["harness_kind"], self.kind)
+        self.box.addLayout(form)
+        self.create_button = QPushButton(S.CREATE)
+        mark(self.create_button, "primary")
+        self.create_button.setDefault(True)
+        cancel = QPushButton(S.CANCEL)
+        self.create_button.clicked.connect(self.submit)
+        cancel.clicked.connect(self.close)
+        self.box.addLayout(_button_row(self.create_button, cancel))
+
+    def present(self) -> None:
+        self.kind.setCurrentIndex(0)  # each new harness starts with "not set"
+        super().present()
+        self.kind.setFocus()
+
+    def chosen(self) -> str | None:
+        """The kind chosen (None: not set)."""
+        return str(self.kind.currentData() or "") or None
+
+    def submit(self) -> bool:
+        """Make the new harness. True when it was made (then the dialog closes)."""
+        if not self.make(self.chosen()):
+            return False
+        self.close()
+        return True
 
 
 class FindDialog(Dialog):

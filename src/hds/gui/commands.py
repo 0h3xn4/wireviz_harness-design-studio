@@ -44,7 +44,7 @@ from hds.files import (
     write_autosave,
 )
 from hds.gui import strings as S
-from hds.meta import MetaError, meta_path_for
+from hds.meta import HarnessMeta, MetaError, meta_path_for
 from hds.yaml_writer import DocError, HarnessDoc, Wire
 
 T = TypeVar("T")
@@ -195,15 +195,20 @@ class DocStore(QObject):
         return result
 
     # ---- files ------------------------------------------------------------------------------
-    def new(self) -> None:
-        """An empty document. The autosave copy of the file before is removed (its work was
-        saved or discarded)."""
+    def new(self, kind: str | None = None) -> None:
+        """An empty document; `kind` is its sidecar `harness.kind` (FM, EM or TVAC; None: not
+        set). It is a part of the new document, not an undo step. The autosave copy of the file
+        before is removed (its work was saved or discarded). Raises `MetaError` for a kind that
+        is not one of `hds.meta.KINDS`; then nothing changes."""
+        doc = HarnessDoc()
+        if kind is not None:
+            doc.meta.harness = HarnessMeta.read("harness", {"kind": kind})
         self.drop_autosave()
         self._path = None
         self._disk = ()
         self._read_only = False
         self.undo_stack.clear()
-        self._set(HarnessDoc())
+        self._set(doc)
         self.path_changed.emit()
 
     def open(self, path: str | Path) -> None:

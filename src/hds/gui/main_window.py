@@ -4,8 +4,12 @@
 
 One toolbar (file name and saved state, Undo, Redo, Add connector, Add splice, Wire, Check,
 Export), three tabs (Harness, Wires, Preview), the Inspector on the right and a one-line status
-bar. Edit > Connector library opens the library window (`hds.gui.library_window`). The window
-always starts with an empty document; it opens a file only when the person asks (File > Open,
+bar. Edit > Connector library opens the library window (`hds.gui.library_window`), Edit >
+Devices the devices of the library (`hds.gui.device_window`). File > New (and "New harness…" of
+the start card) asks for the kind of the new harness in one small dialog. Edit > Split wire at a
+splice (also in the menu of a wire on the canvas and of the Wires tab) cuts the selected wire at
+a new splice and selects it, so that the Inspector shows its termination. The window always
+starts with an empty document; it opens a file only when the person asks (File > Open,
 File > Open example…, a file of File > Open recent or of the start card, or a file name on the
 command line). The look (colours, fonts, icons) comes from `hds.gui.theme` and `hds.gui.icons`.
 
@@ -60,7 +64,9 @@ from hds.gui import strings as S
 from hds.gui.a11y import name_controls
 from hds.gui.appicon import app_icon, logo_pixmap
 from hds.gui.commands import DocStore, conn_id, split_id, wire_id
+from hds.gui.device_window import DeviceWindow
 from hds.gui.dialogs import (
+    BLOCK_STEP,
     AddConnectorDialog,
     CheckDialog,
     ConfigDialog,
@@ -70,7 +76,13 @@ from hds.gui.dialogs import (
     about_text,
     place_new,
 )
-from hds.gui.edit_dialogs import ConnectDialog, ConnectPinsDialog, ExampleDialog, FindDialog
+from hds.gui.edit_dialogs import (
+    ConnectDialog,
+    ConnectPinsDialog,
+    ExampleDialog,
+    FindDialog,
+    NewHarnessDialog,
+)
 from hds.gui.harness_canvas import HarnessCanvas
 from hds.gui.icons import icon
 from hds.gui.inspector import Inspector
@@ -82,7 +94,7 @@ from hds.gui.recent import RecentFiles
 from hds.gui.theme import current_theme, mark
 from hds.gui.theme.tokens import LOGO_SIZE
 from hds.gui.wires_table import WiresTable
-from hds.meta import MetaError
+from hds.meta import MetaError, Point
 from hds.yaml_writer import DocError, HarnessDoc
 
 FILE_FILTER = S.FILE_FILTER
@@ -121,6 +133,8 @@ ACTION_ICONS = {
     "find": "search",
     "connect_signals": "connect",
     "connect_pins": "wire",
+    "devices": "library",
+    "split_wire": "splice",
 }
 TAB_ICONS = ("harness", "wires", "preview")
 
@@ -201,7 +215,8 @@ class StartCard(QWidget):
         self.add_button = QPushButton(icon("connector", "accent.text"), S.START_ADD)
         mark(self.add_button, "primary")
         self.open_button = QPushButton(icon("open"), S.START_OPEN)
-        for b in (self.add_button, self.open_button):
+        self.new_button = QPushButton(icon("new"), S.START_NEW)
+        for b in (self.add_button, self.open_button, self.new_button):
             box.addWidget(b, 0, Qt.AlignmentFlag.AlignHCenter)
         # the recent files: names only; nothing opens until the person chooses one
         self.recent_label = QLabel(S.RECENT_FILES)
@@ -293,6 +308,7 @@ class MainWindow(QMainWindow):
 
         self.start_card.add_button.clicked.connect(self.add_connector)
         self.start_card.open_button.clicked.connect(lambda: self.open_file())
+        self.start_card.new_button.clicked.connect(self.ask_new)
         self.start_card.recent_list.itemActivated.connect(self._open_recent_item)
         self.start_card.recent_list.itemClicked.connect(self._open_recent_item)
         self.start_card.clear_button.clicked.connect(self.recent.clear)
@@ -303,9 +319,11 @@ class MainWindow(QMainWindow):
         self.store.message.connect(self.show_message)
         self.store.changed.connect(self._fill_filter)
         self.inspector.pin_table_requested.connect(self.show_pin_table)
-        # the menu of the Wires tab (right click)
+        # the menu of the Wires tab and of a wire on the canvas (right click)
         self.wires.view.setContextMenuPolicy(Qt.ContextMenuPolicy.ActionsContextMenu)
         self.wires.view.addAction(self.actions_["connect_pins"])
+        self.wires.view.addAction(self.actions_["split_wire"])
+        self.canvas.wire_actions = [self.actions_["split_wire"]]
         self._update_recent()
         self._update_state()
         self._update_title()
@@ -337,7 +355,7 @@ class MainWindow(QMainWindow):
     def _make_actions(self) -> None:
         sk = QKeySequence.StandardKey
         a = self._action
-        a("new", self.new_file, sk.New)
+        a("new", self.ask_new, sk.New)
         a("open", lambda: self.open_file(), sk.Open)
         a("open_example", self.show_examples)
         a("save", self.save, sk.Save)
@@ -348,7 +366,9 @@ class MainWindow(QMainWindow):
         a("redo", self.store.undo_stack.redo, sk.Redo)
         a("add_connector", self.add_connector, "Ctrl+K")
         a("add_splice", self.add_splice, "Ctrl+J")
+        a("split_wire", self.split_wire)
         a("library", self.show_library, "Ctrl+L")
+        a("devices", self.show_devices)
         a("wire", self.start_wire, "W")
         a("connect_signals", self.connect_by_signals)
         a("connect_pins", self.connect_pins)
@@ -396,7 +416,9 @@ class MainWindow(QMainWindow):
                 None,
                 "add_connector",
                 "add_splice",
+                "split_wire",
                 "library",
+                "devices",
                 "wire",
                 "connect_signals",
                 "connect_pins",
@@ -525,7 +547,16 @@ class MainWindow(QMainWindow):
     def _update_state(self) -> None:
         empty = self.store.is_empty
         self.harness_page.setCurrentWidget(self.start_card if empty else self.canvas)
-        for key in ("delete", "select_all", "wire", "check", "export", "find", "connect_signals"):
+        for key in (
+            "delete",
+            "select_all",
+            "wire",
+            "check",
+            "export",
+            "find",
+            "connect_signals",
+            "split_wire",
+        ):
             self.actions_[key].setEnabled(not empty)
         self.filter_box.setVisible(not empty and self.tabs.currentWidget() is self.harness_page)
 
@@ -623,12 +654,20 @@ class MainWindow(QMainWindow):
             return self.save()
         return answer == "discard"
 
-    def new_file(self) -> bool:
+    def ask_new(self) -> NewHarnessDialog:
+        """The dialog of File > New: the kind of the new harness, then "Create"."""
+        dialog = self._dialog("new", lambda: NewHarnessDialog(self.new_file, self))
+        assert isinstance(dialog, NewHarnessDialog)
+        return dialog
+
+    def new_file(self, kind: str | None = None) -> bool:
+        """An empty harness of the kind `kind` (sidecar `harness.kind`; None: not set), after
+        the question about unsaved work."""
         if not self.confirm_discard():
             return False
-        self.store.new()
+        self.store.new(kind)
         self._hold(None)
-        self.show_message(S.NEW_HARNESS)
+        self.show_message(S.NEW_HARNESS_KIND.format(kind=kind) if kind else S.NEW_HARNESS)
         return True
 
     def open_file(self, path: str | Path | None = None) -> bool:
@@ -869,6 +908,40 @@ class MainWindow(QMainWindow):
             self.show_message(S.ADDED_SPLICE.format(cid=cid))
         return cid
 
+    def split_wire(self) -> str | None:
+        """Cut the selected wire at a new splice (`HarnessDoc.split_wire`) in one undo step and
+        select the splice. Returns its name."""
+        wires = [split_id(i) for i in self.store.selection if i.startswith("wire:")]
+        if len(wires) != 1 or len(self.store.selection) != 1:
+            self.show_message(S.SELECT_ONE_WIRE)
+            return None
+        _, cable, wire = wires[0]
+
+        def edit(doc: HarnessDoc) -> tuple[str, tuple[str, int]]:
+            w = doc.wire(cable, int(wire))
+            sid, new = doc.split_wire(cable, int(wire))
+            ends = [
+                doc.meta.layout[c]
+                for c in (w.from_connector, w.to_connector)
+                if c is not None and c in doc.meta.layout
+            ]
+            if len(ends) == 2:  # between the two ends, a little below them
+                a, b = ends
+                doc.meta.layout[sid] = Point((a.x + b.x) / 2, (a.y + b.y) / 2 + BLOCK_STEP / 2)
+            else:
+                place_new(doc, sid)
+            return sid, new
+
+        what = S.UNDO_SPLIT_WIRE.format(cable=cable, wire=wire)
+        made = self.store.apply(what, edit)
+        if made is None:
+            return None
+        sid, new = made
+        self.store.select([conn_id(sid)])
+        new_wire = f"{new[0]}:{new[1]}"
+        self.show_message(S.SPLIT_WIRE_DONE.format(cable=cable, wire=wire, cid=sid, new=new_wire))
+        return sid
+
     def start_wire(self) -> None:
         """Wire mode on the canvas: click (or drag from) a pin, then a second pin."""
         self.tabs.setCurrentWidget(self.harness_page)
@@ -1064,6 +1137,13 @@ class MainWindow(QMainWindow):
             "library", lambda: LibraryWindow(self.store, lambda: self.config_dir, self)
         )
         assert isinstance(dialog, LibraryWindow)
+        return dialog
+
+    def show_devices(self) -> DeviceWindow:
+        dialog = self._dialog(
+            "devices", lambda: DeviceWindow(self.store, lambda: self.config_dir, self)
+        )
+        assert isinstance(dialog, DeviceWindow)
         return dialog
 
     def set_config_dir(self, folder: object) -> None:

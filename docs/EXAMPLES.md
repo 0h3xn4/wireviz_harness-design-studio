@@ -79,7 +79,7 @@ Each menu entry of the Workbench has a command, or a reason.
 
 | Workbench entry | Command |
 | --- | --- |
-| **File > New** | No command: the command line does not edit a harness. Write the `.yml` file in a text editor. |
+| **File > New…** | No command: the command line does not edit a harness. Write the `.yml` file in a text editor, and the harness kind into its sidecar (`harness.kind`). |
 | **File > Open…** | No command: each command reads the `.yml` file that you give it. |
 | **File > Open example…** | No command: copy an example and its `config` folder from the folder of the examples (see [The examples](#the-examples)). |
 | **File > Open recent** | No command: give the file name to the command. |
@@ -92,7 +92,9 @@ Each menu entry of the Workbench has a command, or a reason.
 | **Edit > Find…** | No command: search the `.yml` file in a text editor. |
 | **Edit > Add connector** | No command: add the connector to the `.yml` file in a text editor. |
 | **Edit > Add splice** | No command: add the splice to the `.yml` file in a text editor. |
+| **Edit > Split wire at a splice** | No command: add the splice and the second wire to the `.yml` file in a text editor. |
 | **Edit > Connector library…** | `library` |
+| **Edit > Devices…** | `library devices`, `library add-device`, `library import-device` |
 | **Edit > Wire** | `wires --import` adds the wires of a wire list. |
 | **Edit > Connect by signal names…** | `wires --import` adds the wires of a wire list. The command does not compare signal names. |
 | **Edit > Connect pins…** | `wires --import` adds the wires of a wire list, one row for each wire. The command does not expand lists or ranges of pins. |

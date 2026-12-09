@@ -37,6 +37,7 @@ AND: Final = " and "
 START_EMPTY: Final = "The harness is empty. Add a connector or open a WireViz .yml file."
 START_ADD: Final = "Add connector"
 START_OPEN: Final = "Open .yml"
+START_NEW: Final = "New harness…"
 RECENT_FILES: Final = "Recent files"
 RECENT_ITEM: Final = "{name}  ({folder})"
 CLEAR_LIST: Final = "Clear list"
@@ -55,10 +56,11 @@ CANVAS_FILTERED: Final = " Show: {what}."
 INLINE_PIN: Final = "Pin name of {cid}:{pin}"
 INLINE_SIGNAL: Final = "Signal of {cid}:{pin}"
 WIRES_TABLE: Final = "Wires"
+WIRE_MENU: Final = "Menu of the wire"
 
 # (text, tooltip) of each action of the menus and the toolbar
 ACTIONS: Final[dict[str, tuple[str, str]]] = {
-    "new": ("New", ""),
+    "new": ("New…", "Start a new harness and choose its kind"),
     "open": ("Open…", ""),
     "open_example": ("Open example…", "Copy an example into a folder and open the copy"),
     "save": ("Save", ""),
@@ -70,6 +72,11 @@ ACTIONS: Final[dict[str, tuple[str, str]]] = {
     "add_connector": ("Add connector", "Add a connector"),
     "add_splice": ("Add splice", "Add a splice"),
     "library": ("Connector library…", "Add connectors from a library folder, or save one to it"),
+    "devices": (
+        "Devices…",
+        "Add the connectors of a device of the library, or make a device",
+    ),
+    "split_wire": ("Split wire at a splice", "Cut the selected wire at a new splice"),
     "wire": ("Wire", "Drag from a pin to a pin to add a wire"),
     "connect_signals": (
         "Connect by signal names…",
@@ -169,7 +176,13 @@ DELETE_PINS_AND_WIRES: Final = "Delete pins and wires"
 
 # edits of the main window
 UNDO_ADD_SPLICE: Final = "Add splice"
-ADDED_SPLICE: Final = "Added splice {cid}."
+ADDED_SPLICE: Final = "Added splice {cid}. Set its termination in the panel on the right."
+SELECT_ONE_WIRE: Final = "Select one wire, then split it at a splice."
+UNDO_SPLIT_WIRE: Final = "Split wire {cable}:{wire} at a splice"
+SPLIT_WIRE_DONE: Final = (
+    "Split {cable}:{wire} at the splice {cid}; the new wire is {new}. Set the termination of "
+    "the splice in the panel on the right. Check the length of both parts."
+)
 SELECT_TO_DELETE: Final = "Select connectors, pins or wires to delete."
 NOTHING_DELETED: Final = "Nothing deleted."
 N_CONNECTORS: Final = "{n} connectors"
@@ -261,7 +274,27 @@ FIELD_LABELS: Final[dict[str, str]] = {
     "notes": "Notes",
     "template_name": "Template",
     "template_sheetsize": "Sheet size",
+    "harness_kind": "Harness kind",
+    "splice_termination": "Termination",
 }
+NOT_SET: Final = "not set"  # the empty choice of the harness kind and of a splice termination
+#: The text of a harness kind in its choice box (`hds.meta.KIND_NAMES`).
+KIND_ITEM: Final = "{kind}: {name}"
+KIND_TIP: Final = (
+    "The kind of the harness (sidecar harness.kind). It chooses the config files of the kind. "
+    "Not set: no kind."
+)
+#: The texts of the splice terminations (sidecar `termination` of pin 1 of a splice).
+SPLICE_TERMINATIONS: Final[dict[str, str]] = {"crimp": "crimp splice", "solder": "solder joint"}
+SPLICE_TERMINATION_TIP: Final = (
+    "How the wires are joined in the splice. It goes into the sidecar (termination of pin 1)."
+)
+SHARED_BY_DESIGN: Final = "Shared by design"
+SHARED_TIP: Final = (
+    "Several wires on this pin by design. The rule pin-shared leaves the pin out. It goes into "
+    "the sidecar (shared: true)."
+)
+NOT_TRUE_FALSE: Final = "{label}: '{text}' is not true or false."
 MIXED: Final = "(several values)"
 AUTO: Final = "(auto)"
 AUTO_VALUE: Final = "{value} (auto)"
@@ -320,7 +353,7 @@ GETTING_STARTED_TITLE: Final = "Getting started"
 GETTING_STARTED: Final = """\
 1. Click "Add connector". Type a name and the pins, for example 1-8, A1-A8 or 1, 2, GND. \
 Click "Add". The dialog stays open for the next connector.
-2. Click "Add splice" to add a splice.
+2. Click "Add splice" to add a splice. Right-click a wire to split it.
 3. Click "Wire", then drag from one pin to a different pin. You can also drag from a pin \
 without "Wire". Drag again from the same pin to add more wires to it.
 4. On the Wires tab, you can paste a wire list from a spreadsheet. The columns are From, To, \
@@ -333,9 +366,9 @@ example J1:3.
 7. Click "Export" to write the diagram, the BOM, the harness plan (.ods) and the rule report.
 8. "Save" writes a pure WireViz .yml file. Extra data goes to a .meta.yaml file next to it.
 9. "File > Open example…" copies an example into a folder and opens it. "Edit > Find…" \
-(Ctrl+F) finds an item by name or signal.
+(Ctrl+F) finds an item by name or signal. "Edit > Devices…" adds a device.
 10. "Edit > Connect pins…" adds wires between lists and ranges of pins, for example 1-4 to \
-24-21, in one step. "Pin table…" in the panel on the right edits the pins of the selected \
+24-21. "Pin table…" in the panel on the right edits the pins of the selected \
 connector in a table. With nothing selected, the panel also edits the WireViz metadata: title, \
 part number, template, authors and revisions.
 
@@ -540,6 +573,8 @@ PIN_TABLE_TEXT: Final = (
 PIN_TABLE_NAME: Final = "Pins of the connector"
 PIN: Final = "Pin"
 PIN_LABEL: Final = "Pin label"
+SHARED_COLUMN: Final = "Shared"
+SHARED_COLUMN_TIP: Final = "true: several wires on this pin by design. Type true or false."
 PIN_TABLE_GONE: Final = "There is no connector {cid} now."
 UNDO_PIN_CELL: Final = "Set {column} of {cid}:{pin}"
 UNDO_PIN_PASTE: Final = "Paste {n} cells into {cid}"
@@ -608,3 +643,74 @@ SELECT_HARNESS_CONNECTOR: Final = "Select a connector of the harness."
 CANNOT_SAVE_ENTRY: Final = "Cannot save {cid}: {error}"
 SAVED_ENTRY: Final = "Saved {cid} to the library as {name}."
 SAVED_TO_LIBRARY: Final = "Saved connector {cid} to the library."
+
+# New harness
+NEW_TITLE: Final = "New harness"
+NEW_TEXT: Final = (
+    "Choose the kind of the harness. The kind goes into the sidecar (harness.kind) and chooses "
+    "the config files of the kind. You can change it later: click an empty place of the canvas "
+    "and use the panel on the right."
+)
+CREATE: Final = "Create"
+NEW_HARNESS_KIND: Final = "New harness ({kind})."
+
+# Devices
+DEVICES_TITLE: Final = "Devices"
+DEVICES_TEXT: Final = (
+    "A device is a file of the connector library with the connectors of one unit, for example "
+    "a board. Tick the connectors to add. Each one gets the name DEVICE_CONNECTOR and the mating "
+    "device and connector in the sidecar. The connectors that config/library.json excludes start "
+    "unticked."
+)
+DEVICE_LIST: Final = "Devices of the library"
+DEVICE_COLUMNS: Final = ("Device", "Connectors")
+DEVICE_CONNECTORS: Final = "Connectors of the device"
+DEVICE_CONNECTOR_COLUMNS: Final = ("Connector", "Interface", "Type", "Note")
+DEVICE_PINS: Final = "Pins of the connector"
+DEVICE_PIN_COLUMNS: Final = ("Pin", "Function", "Direction", "Level", "Description")
+EXCLUDED_NOTE: Final = "excluded (library.json)"
+EXCLUDE_UNREADABLE: Final = "config/library.json cannot be read: {error}"
+N_DEVICES: Final = "{n} devices."
+NEW_DEVICE: Final = "New device…"
+IMPORT_TABLE: Final = "Import table…"
+IMPORT_TABLE_TIP: Final = (
+    "Read a device table (CSV, UTF-8; one row per pin) and write it to the library as a device"
+)
+IMPORT_NAME_PLACEHOLDER: Final = "Device name for Import table (default: the file name)"
+IMPORT_NAME: Final = "Device name for Import table"
+TABLE_FILTER: Final = "Device table (*.csv);;All files (*)"
+SELECT_DEVICE: Final = "Select a device."
+TICK_A_CONNECTOR: Final = "Tick at least one connector."
+UNDO_ADD_DEVICE: Final = "Add {n} connectors of {device}"
+CANNOT_ADD_DEVICE: Final = "Nothing added: {error}"
+ADDED_DEVICE: Final = "Added {names}."
+ADDED_DEVICE_STATUS: Final = "Added {n} connectors of the device {device}."
+CANNOT_IMPORT: Final = "Not imported: {error}"
+IMPORTED_DEVICE: Final = "Imported the device {name} ({file})."
+REPLACE_TITLE: Final = "Replace device"
+REPLACE_TEXT: Final = "The library has a device {name} already. Replace it?"
+REPLACE: Final = "Replace"
+NOT_REPLACED: Final = "Not saved: the library keeps its device {name}."
+
+# New device
+NEW_DEVICE_TITLE: Final = "New device"
+NEW_DEVICE_TEXT: Final = (
+    "Give the device a name and its connectors. Select a connector to type its pins. Type in "
+    "the empty last row to add a row; clear the first cell of a row to remove it. Ctrl+V pastes "
+    'a block from a spreadsheet. An empty cell means "not given".'
+)
+DEVICE_NAME: Final = "Device name"
+DEVICE_NAME_PLACEHOLDER: Final = "for example OBC"
+NEW_CONNECTOR_COLUMNS: Final = ("Connector", "Interface", "Type")
+NEW_PIN_COLUMNS: Final = ("Pin", "Function", "Direction", "Level", "Description")
+SAVE_DEVICE: Final = "Save to library"
+SELECT_CONNECTOR_FOR_PINS: Final = "Select a connector to type its pins."
+PINS_OF: Final = "Pins of {cid}"
+CONNECTOR_FIRST: Final = "Type the connector name first."
+PIN_FIRST: Final = "Type the pin first."
+PASTE_TOO_WIDE: Final = (
+    "The paste has {columns} columns; from the selected cell there is room for {room}."
+)
+GIVE_DEVICE_NAME: Final = "Give the device a name."
+CANNOT_SAVE_DEVICE: Final = "Not saved: {error}"
+SAVED_DEVICE: Final = "Saved the device {name} to the library ({file})."

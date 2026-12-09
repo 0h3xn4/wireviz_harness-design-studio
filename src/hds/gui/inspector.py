@@ -2,15 +2,19 @@
 # SPDX-License-Identifier: GPL-3.0-only
 """The panel on the right: it edits what is selected.
 
-- one connector: name, type, subtype and the sidecar fields (`ConnectorMeta`);
-- one pin: signal and the sidecar fields (`PinMeta`);
+- one connector: name, type, subtype and the sidecar fields (`ConnectorMeta`, with the
+  interface name of a device connector); a splice also has its termination (crimp splice,
+  solder joint or not set: the sidecar `termination` of its pin 1);
+- one pin: signal and the sidecar fields (`PinMeta`, with the description); the field `shared`
+  is the check box "Shared by design" (ticked: `shared: true`; not ticked: no key);
 - one or more wires: cable, signal, colour, gauge, length and the sidecar fields (`WireMeta`).
   With more than one wire, a value goes to all of them; a new cable name moves the wires into
   that cable. "Edit cable" selects the cable of the wires;
 - one cable: the WireViz `shield` (yes or no) and the sidecar data of the shield ends
   (`wires.<cable>.s`);
 - nothing (and the harness is not empty): the label of the harness (sidecar `harness.label`,
-  REQ-LABEL-01), and the WireViz `metadata` of the `.yml` (`hds.gui.metadata`): title, part
+  REQ-LABEL-01), its kind (sidecar `harness.kind`: FM, EM, TVAC or not set), and the WireViz
+  `metadata` of the `.yml` (`hds.gui.metadata`): title, part
   number, company, description, notes, the HTML template and its sheet size, and the tables
   Authors and Revisions. An empty field removes the key;
 - a connector also has the button "Pin table…": it opens the pin table of the connector
@@ -36,6 +40,7 @@ from PySide6.QtGui import QPaintEvent
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QAbstractScrollArea,
+    QCheckBox,
     QComboBox,
     QFormLayout,
     QHeaderView,
@@ -61,6 +66,8 @@ from hds.gui.lookup import auto_direction
 from hds.gui.theme import current_theme, mark
 from hds.meta import (
     DIRECTIONS,
+    KIND_NAMES,
+    KINDS,
     LENGTH_TO,
     TERMINATIONS,
     ConnectorMeta,
@@ -79,6 +86,10 @@ LABELS = S.FIELD_LABELS
 MIXED = S.MIXED
 AUTO = S.AUTO
 YES_NO = (S.YES, S.NO)
+TRUE_WORDS = ("true", "yes")
+FALSE_WORDS = ("false", "no")
+#: The text of each harness kind in its choice box.
+KIND_TEXTS = {k: S.KIND_ITEM.format(kind=k, name=KIND_NAMES[k]) for k in KINDS}
 
 
 def label_of(key: str) -> str:
@@ -90,12 +101,20 @@ class Field:
     key: str
     choices: tuple[str, ...] | None = None
     number: type | None = None  # float or int: the text is read as a number
+    texts: dict[str, str] | None = None  # the text shown for a choice (default: the choice)
+    empty: str = ""  # the text of the empty choice ("not given")
+    boolean: bool = False  # true or false: a check box (the text "true" or "false" in a table)
 
     def value(self, text: str) -> Any:
         """The value of the text typed; None for an empty field."""
         text = text.strip()
         if not text:
             return None
+        if self.boolean:
+            word = text.casefold()
+            if word in TRUE_WORDS or word in FALSE_WORDS:
+                return word in TRUE_WORDS
+            raise DocError(S.NOT_TRUE_FALSE.format(label=label_of(self.key), text=text))
         if self.number is not None:
             try:
                 return self.number(text)
@@ -114,7 +133,7 @@ def _meta_fields(cls: type) -> list[Field]:
         number: type | None = (
             int if kind.startswith("int") else (float if kind.startswith("float") else None)
         )
-        out.append(Field(f.name, CHOICES.get(f.name), number))
+        out.append(Field(f.name, CHOICES.get(f.name), number, boolean=kind.startswith("bool")))
     return out
 
 
@@ -130,7 +149,7 @@ WIRE_FIELDS = [
 ]
 CABLE_FIELDS = [Field("shield", YES_NO), *(Field(k) for k in SHIELD_FIELDS)]
 # The fields of the harness itself: field key -> key of `HarnessMeta`.
-HARNESS_KEYS = {"harness_label": "label"}
+HARNESS_KEYS = {"harness_label": "label", "harness_kind": "kind"}
 # The WireViz metadata of the harness: field key -> path in `metadata` (`hds.gui.metadata`).
 METADATA_KEYS: dict[str, tuple[str, ...]] = {
     **{k: (k,) for k in metadata.TEXT_KEYS},
@@ -138,12 +157,24 @@ METADATA_KEYS: dict[str, tuple[str, ...]] = {
     "template_sheetsize": ("template", "sheetsize"),
 }
 HARNESS_FIELDS = [
-    *(Field(k) for k in HARNESS_KEYS),
+    Field("harness_label"),
+    Field("harness_kind", KINDS, texts=KIND_TEXTS, empty=S.NOT_SET),
     *(Field(k) for k in metadata.TEXT_KEYS),
     Field("template_name", metadata.templates()),
     Field("template_sheetsize", metadata.sheet_sizes()),
 ]
-FIELD_TIPS = {"template_name": S.TEMPLATE_TIP, "template_sheetsize": S.SHEETSIZE_TIP}
+# The termination of a splice (the sidecar `termination` of its pin 1), after its subtype.
+SPLICE_FIELD = Field(
+    "splice_termination", TERMINATIONS, texts=dict(S.SPLICE_TERMINATIONS), empty=S.NOT_SET
+)
+SPLICE_FIELDS = [*CONNECTOR_FIELDS[:3], SPLICE_FIELD, *CONNECTOR_FIELDS[3:]]
+FIELD_TIPS = {
+    "template_name": S.TEMPLATE_TIP,
+    "template_sheetsize": S.SHEETSIZE_TIP,
+    "harness_kind": S.KIND_TIP,
+    "splice_termination": S.SPLICE_TERMINATION_TIP,
+    "shared": S.SHARED_TIP,
+}
 
 
 def _record(cls: Any, path: str, old: Any, key: str, value: Any) -> Any:
@@ -249,7 +280,7 @@ class Inspector(QWidget):
         self.cable_button: QPushButton | None = None
         self.pin_button: QPushButton | None = None
         self.tables: dict[str, CellTable] = {}  # the metadata tables of the harness
-        self.editors: dict[str, QLineEdit | QComboBox] = {}
+        self.editors: dict[str, QLineEdit | QComboBox | QCheckBox] = {}
         self._fields: dict[str, Field] = {}
         self._kind = ""
         self._targets: list[tuple[str, ...]] = []
@@ -317,8 +348,10 @@ class Inspector(QWidget):
         elif self._kind == "mixed":
             self.title.setText(S.INSPECTOR_MIXED.format(n=len(self._targets)))
         elif self._kind == "conn":
-            self.title.setText(S.INSPECTOR_CONNECTOR.format(cid=self._targets[0][1]))
-            specs = CONNECTOR_FIELDS
+            cid = self._targets[0][1]
+            self.title.setText(S.INSPECTOR_CONNECTOR.format(cid=cid))
+            splice = self.store.doc.connectors.get(cid, {}).get("style") == "simple"
+            specs = SPLICE_FIELDS if splice else CONNECTOR_FIELDS
         elif self._kind == "pin":
             cid, pin = self._targets[0][1], self._targets[0][2]
             self.title.setText(S.INSPECTOR_PIN.format(cid=cid, pin=pin))
@@ -355,7 +388,10 @@ class Inspector(QWidget):
                 editor.setToolTip(FIELD_TIPS[spec.key])
             self.editors[spec.key] = editor
             self._fields[spec.key] = spec
-            form.addRow(label_of(spec.key), editor)
+            if isinstance(editor, QCheckBox):  # its own text is its label
+                form.addRow("", editor)
+            else:
+                form.addRow(label_of(spec.key), editor)
             if spec.key == "part_id" and self._part_list:
                 self.part_note = QLabel()
                 self.part_note.setWordWrap(True)
@@ -443,10 +479,22 @@ class Inspector(QWidget):
             return False
         return True
 
-    def _editor(self, spec: Field) -> QLineEdit | QComboBox:
+    def _editor(self, spec: Field) -> QLineEdit | QComboBox | QCheckBox:
+        if spec.boolean:
+            check = QCheckBox(S.SHARED_BY_DESIGN if spec.key == "shared" else label_of(spec.key))
+            check.setObjectName(f"inspector_{spec.key}")
+            check.clicked.connect(lambda _c=False, k=spec.key: self._commit_check(k))
+            return check
         if spec.choices is not None:
             box = QComboBox()
-            box.addItems(["", *spec.choices])
+            box.addItem(spec.empty, "")  # the item data is the value; "" is "not given"
+            for choice in spec.choices:
+                box.addItem((spec.texts or {}).get(choice, choice), choice)
+            if spec.texts:  # a long text must not make the panel wider
+                box.setSizeAdjustPolicy(
+                    QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon
+                )
+                box.setMinimumContentsLength(8)
             box.setObjectName(f"inspector_{spec.key}")
             box.activated.connect(lambda _i, k=spec.key: self._commit_choice(k))
             return box
@@ -493,9 +541,15 @@ class Inspector(QWidget):
             try:
                 if t[0] == "conn":
                     c = doc.connectors[t[1]]
+                    splice = (
+                        {"splice_termination": doc.meta.pin(t[1], "1").termination}
+                        if c.get("style") == "simple"
+                        else {}
+                    )
                     out.append(
                         {"id": t[1], "type": c.get("type"), "subtype": c.get("subtype")}
                         | doc.meta.connector(t[1]).to_dict()
+                        | splice
                     )
                 elif t[0] == "pin":
                     out.append(
@@ -526,7 +580,10 @@ class Inspector(QWidget):
             mixed = len(texts) > 1
             text = "" if mixed or not texts else next(iter(texts))
             editor.blockSignals(True)
-            if isinstance(editor, QComboBox) and editor.isEditable():
+            if isinstance(editor, QCheckBox):
+                editor.setChecked(not mixed and any(v.get(key) is True for v in values))
+                editor.setToolTip(MIXED if mixed else FIELD_TIPS.get(key, ""))
+            elif isinstance(editor, QComboBox) and editor.isEditable():
                 line = editor.lineEdit()
                 if line is None or not line.isModified():
                     index = editor.findText(text)
@@ -534,12 +591,12 @@ class Inspector(QWidget):
                     editor.setEditText(text)
                 editor.setToolTip(MIXED if mixed else "")
             elif isinstance(editor, QComboBox):
-                index = editor.findText(text)
+                index = editor.findData(text)
                 if index < 0 and text and not mixed:  # a value of the file that is not a choice
-                    editor.addItem(text)
+                    editor.addItem(text, text)
                     index = editor.count() - 1
                 editor.setCurrentIndex(max(index, 0))
-                editor.setToolTip(MIXED if mixed else "")
+                editor.setToolTip(MIXED if mixed else FIELD_TIPS.get(key, ""))
             elif not editor.isModified():
                 editor.setText(text)
                 editor.setPlaceholderText(MIXED if mixed else S.NOT_GIVEN)
@@ -586,7 +643,13 @@ class Inspector(QWidget):
     def _commit_choice(self, key: str) -> None:
         editor = self.editors.get(key)
         if isinstance(editor, QComboBox):  # the first entry is "not given" (or an auto value)
-            self.set_value(key, "" if editor.currentIndex() <= 0 else editor.currentText())
+            value = editor.currentData()
+            self.set_value(key, "" if editor.currentIndex() <= 0 else str(value or ""))
+
+    def _commit_check(self, key: str) -> None:
+        editor = self.editors.get(key)
+        if isinstance(editor, QCheckBox):  # not ticked: the key goes
+            self.set_value(key, TRUE_WORDS[0] if editor.isChecked() else "")
 
     def _commit_part(self, key: str) -> None:
         editor = self.editors.get(key)
@@ -645,6 +708,8 @@ def _edit_conn(doc: HarnessDoc, t: tuple[str, ...], key: str, value: Any) -> Non
         doc.rename_connector(cid, value)
     elif key in ("type", "subtype"):
         doc.set_connector(cid, **{key: value})
+    elif key == "splice_termination":
+        doc.set_splice_termination(cid, value)
     else:
         set_connector_meta(doc, cid, key, value)
 
