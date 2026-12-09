@@ -250,6 +250,13 @@ FIELD_LABELS: Final[dict[str, str]] = {
     "emc_class": "EMC class",
     "checked_sha256": "Check hash (SHA-256)",
     "harness_label": "Harness label",
+    "title": "Title",
+    "pn": "Part number",
+    "company": "Company",
+    "description": "Description",
+    "notes": "Notes",
+    "template_name": "Template",
+    "template_sheetsize": "Sheet size",
 }
 MIXED: Final = "(several values)"
 AUTO: Final = "(auto)"
@@ -279,6 +286,28 @@ UNDO_RENAME: Final = "Rename {old} to {new}"
 UNDO_MOVE_WIRES: Final = "Move {n} wires into {cable}"
 OWN_CABLES: Final = "cables of their own"
 UNDO_SET_FIELD: Final = "Set {label}"
+
+# the WireViz metadata of the harness (in the .yml file), shown when nothing is selected
+METADATA_HEADING: Final = "WireViz metadata (in the .yml file)"
+METADATA_TIP: Final = (
+    "WireViz writes these values into its HTML page. Type them; none is filled in."
+)
+TEMPLATE_TIP: Final = "The HTML template of WireViz. Empty: simple."
+SHEETSIZE_TIP: Final = "The sheet size of the template din-6771."
+AUTHORS: Final = "Authors"
+REVISIONS: Final = "Revisions"
+AUTHOR_COLUMNS: Final = ("Role", "Name", "Date")
+REVISION_COLUMNS: Final = ("Revision", "Name", "Date", "Changes")
+METADATA_TABLE_HINT: Final = (
+    "Type in the empty last row to add a row. Clear the first cell to remove a row."
+)
+METADATA_NOT_TABLE: Final = "metadata {item} is not a WireViz table. Change it in the .yml file."
+METADATA_NOT_A_BLOCK: Final = "metadata is not a WireViz table. Change it in the .yml file."
+ENTRY_KEY_FIRST: Final = "{table}: type the {column} first."
+ENTRY_KEY_TAKEN: Final = "{table}: {key} is there already."
+UNDO_SET_ROW: Final = "Set {table}: {key} {column}"
+UNDO_ADD_ROW: Final = "Add {table}: {key}"
+UNDO_REMOVE_ROW: Final = "Remove {table}: {key}"
 
 # ---- the dialogs ---------------------------------------------------------------------------------
 GETTING_STARTED_TITLE: Final = "Getting started"

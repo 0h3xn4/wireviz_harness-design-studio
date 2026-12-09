@@ -54,6 +54,7 @@ WIREVIZ_IMPORTS: dict[str, set[str]] = {
     "hds.gui.preview_pane": {"wireviz.wireviz"},  # parse() draws the preview
     "hds.gui.harness_canvas": {"wireviz.wv_colors"},
     "hds.gui.dialogs": {"wireviz"},  # the version in About
+    "hds.gui.metadata": {"wireviz"},  # the folder of its HTML templates
 }
 # The modules that call wireviz.parse(): the adapter for the Harness object, the command line
 # (and the Export of the Workbench through it) for the output files, the preview for its SVG.
