@@ -88,6 +88,7 @@ IO: dict[str, tuple[str, str]] = {
     "hds.gui.a11y": ("The widgets of a window", "The accessible names of its controls"),
     "hds.gui.app": ("Command line arguments", "The running Workbench"),
     "hds.gui.appicon": ("The logo (package data)", "The window icon and the logo"),
+    "hds.gui.cell_table": ("Rows of text cells, pasted cells", "A table view; edits of cells"),
     "hds.gui.commands": ("Edits of the user", "The document, its undo stack and signals"),
     "hds.gui.dialogs": ("The document, the config folder", "Dialogs; exported files"),
     "hds.gui.edit_dialogs": (
@@ -108,7 +109,12 @@ IO: dict[str, tuple[str, str]] = {
         "A connector library folder, the document, the selection",
         "The library window; added connectors; library entries",
     ),
+    "hds.gui.metadata": (
+        "The document, the HTML templates of WireViz",
+        "The WireViz metadata of the `.yml`, edited",
+    ),
     "hds.gui.main_window": ("The document", "The window, its menus, toolbar and tabs"),
+    "hds.gui.pin_table": ("The document, pasted cells", "The pin table of a connector; edits"),
     "hds.gui.preview_pane": ("The document", "The Preview tab: the SVG of `wireviz.parse()`"),
     "hds.gui.theme": ("The colour scheme of the system", "The look of the Workbench"),
     "hds.gui.theme.fonts": ("The bundled fonts (package data)", "The font families"),

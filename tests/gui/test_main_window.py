@@ -71,6 +71,7 @@ def test_menus_and_toolbar(window: MainWindow) -> None:
             "Connector library…",
             "Wire",
             "Connect by signal names…",
+            "Connect pins…",
             "Delete",
             "Select all",
         ],

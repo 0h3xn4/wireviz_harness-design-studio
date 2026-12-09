@@ -44,7 +44,7 @@ def test_the_field_shows_when_nothing_is_selected(store: DocStore) -> None:
     ins = Inspector(store)
     assert ins.editors == {}  # an empty workspace: no field
     store.apply("set-up", _harness)
-    assert list(ins.editors) == ["harness_label"]  # the harness is not empty now
+    assert list(ins.editors)[0] == "harness_label"  # the harness is not empty now
     assert label_of("harness_label") == S.FIELD_LABELS["harness_label"] == "Harness label"
     assert _field(ins).text() == "" and _field(ins).placeholderText() == S.NOT_GIVEN
     store.select([conn_id("J1")])

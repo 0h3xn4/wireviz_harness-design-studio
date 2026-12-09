@@ -27,6 +27,7 @@ with a placeholder file) nothing is renamed."""
 
 from __future__ import annotations
 
+import copy
 import csv
 import io
 import re
@@ -35,7 +36,7 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 
-from hds.adapter import HarnessError
+from hds.adapter import HarnessError, parse_harness
 from hds.meta import MetaError
 from hds.yaml_writer import DocError, HarnessDoc, Wire, check_colour, check_gauge
 
@@ -577,18 +578,202 @@ def rows_to_doc(doc: HarnessDoc, rows: Sequence[WireRow]) -> list[str]:
     return apply_rows(doc, rows).problems
 
 
+# ---- connect pins with lists and ranges ---------------------------------------------------------
+MAX_ITEMS = 1000  # the most pins or wires that one list can give
+_LIST_SPLIT = re.compile(r"[,;\s]+")
+_LIST_RANGE = re.compile(r"^([A-Za-z_]*)(\d+)-([A-Za-z_]*)(\d+)$")
+_LIST_ITEM = re.compile(r"^[A-Za-z0-9_]+$")
+
+
+def parse_list(text: str) -> list[str]:
+    """The items of a list as a person types it for pins or wires, in the order typed: a list
+    (`1,2,5`), a range (`1-4`, `A1-A4`), a range from high to low (`24-19`) or a mixture
+    (`1-3,7`). Commas, semicolons and spaces separate the items. A range keeps the leading
+    zeros of its numbers (`01-03`). An empty text gives no item. Raises `DocError` for an item
+    that is not a name, a range of two prefixes (`A1-B3`), an item listed twice, or a list of
+    more than `MAX_ITEMS` items. Pure function: no document, no Qt."""
+    text = re.sub(r"\s*-\s*", "-", text or "").strip()
+    out: list[str] = []
+    for item in (t for t in _LIST_SPLIT.split(text) if t):
+        m = _LIST_RANGE.match(item)
+        if m:
+            prefix, first, other, last = m.groups()
+            if other and other != prefix:
+                raise DocError(f"'{item}' is not a range: the two ends have different prefixes.")
+            a, b = int(first), int(last)
+            if abs(b - a) + 1 > MAX_ITEMS:
+                raise DocError(f"The range '{item}' has more than {MAX_ITEMS} items.")
+            width = len(first) if first.startswith("0") and len(first) == len(last) else 0
+            step = 1 if b >= a else -1
+            out += [f"{prefix}{n:0{width}d}" for n in range(a, b + step, step)]
+        elif _LIST_ITEM.match(item):
+            out.append(item)
+        else:
+            raise DocError(f"'{item}' is not a name, a list or a range (1,2,5 or 1-4).")
+        if len(out) > MAX_ITEMS:
+            raise DocError(f"The list has more than {MAX_ITEMS} items.")
+    seen: set[str] = set()
+    for item in out:
+        if item in seen:
+            raise DocError(f"'{item}' is in the list twice.")
+        seen.add(item)
+    return out
+
+
+def parse_wire_numbers(text: str) -> list[int]:
+    """The wire numbers of a list (`parse_list`): whole numbers from 1."""
+    out: list[int] = []
+    for item in parse_list(text):
+        if not item.isdigit() or int(item) < 1:
+            raise DocError(f"'{item}' is not a wire number; write whole numbers from 1.")
+        n = int(item)
+        if n in out:
+            raise DocError(f"Wire {n} is in the list twice.")
+        out.append(n)
+    return out
+
+
+@dataclass(frozen=True)
+class PinLink:
+    """One wire that `plan_links` proposes: From pin, cable and wire number, To pin."""
+
+    from_end: tuple[str, str]
+    cable: str
+    wire: int
+    to_end: tuple[str, str]
+    new_cable: bool = False  # the cable is not in the document yet
+
+
+def _pins_of(doc: HarnessDoc, cid: str, text: str, what: str) -> list[str]:
+    if not cid:
+        raise DocError(f"{what}: choose a connector.")
+    if cid not in doc.connectors:
+        raise DocError(f"{what}: there is no connector {cid}.")
+    pins = parse_list(text)
+    if not pins:
+        raise DocError(f"{what}: type the pins of {cid}, for example 1-4 or 1,2,5.")
+    have = set(doc.pins(cid))
+    unknown = [p for p in pins if p not in have]
+    if unknown:
+        raise DocError(f"{what}: {cid} has no pin {', '.join(unknown)}.")
+    return pins
+
+
+def _free_names(doc: HarnessDoc, n: int) -> list[str]:
+    """The names that `n` new one-wire cables get (`W<n>`, as `HarnessDoc.add_wire`)."""
+    taken = set(doc.connectors) | set(doc.cables)
+    out: list[str] = []
+    k = 1
+    while len(out) < n:
+        if f"W{k}" not in taken:
+            out.append(f"W{k}")
+        k += 1
+    return out
+
+
+def plan_links(
+    doc: HarnessDoc,
+    from_cid: str,
+    from_pins: str,
+    cable: str,
+    wires: str,
+    to_cid: str,
+    to_pins: str,
+) -> list[PinLink]:
+    """The wires that connect the pins `from_pins` of `from_cid` to the pins `to_pins` of
+    `to_cid`, in the order of the lists (see `parse_list`). The document does not change.
+
+    - The counts of the two lists are the same, or one list has one pin: all the wires then
+      start (or end) at that pin.
+    - `cable` empty: each wire is a one-wire cable of its own (`W<n>`), and `wires` must be
+      empty. `cable` the name of a cable: the wires go into it; a new name makes a new cable.
+    - `wires` gives the wire numbers in the cable, one for each wire; empty: the first free
+      numbers of the cable.
+
+    Raises `DocError` with the reason: an unknown connector or pin, a wire number in use, a
+    count that does not match."""
+    a = _pins_of(doc, from_cid.strip(), from_pins, "From")
+    b = _pins_of(doc, to_cid.strip(), to_pins, "To")
+    n = max(len(a), len(b))
+    if len(a) != len(b) and 1 not in (len(a), len(b)):
+        raise DocError(
+            f"{len(a)} From pins and {len(b)} To pins: give the same count, or one pin on a side."
+        )
+    if len(a) == 1:
+        a = a * n
+    if len(b) == 1:
+        b = b * n
+    for p, q in zip(a, b, strict=True):
+        if from_cid.strip() == to_cid.strip() and p == q:
+            raise DocError(f"A wire cannot start and end on the same pin ({from_cid}:{p}).")
+    cable = cable.strip()
+    numbers = parse_wire_numbers(wires)
+    if not cable:
+        if numbers:
+            raise DocError("Wire numbers need a cable: type the cable name.")
+        names = _free_names(doc, n)
+        return [
+            PinLink((from_cid.strip(), p), name, 1, (to_cid.strip(), q), new_cable=True)
+            for p, q, name in zip(a, b, names, strict=True)
+        ]
+    if cable in doc.connectors:
+        raise DocError(f"{cable} is a connector, not a cable.")
+    new = cable not in doc.cables
+    if new:
+        HarnessDoc().add_splice(cable)  # a name that a new cable can have, else DocError
+    used = {w.wire for w in doc.wires() if w.cable == cable}
+    if numbers:
+        if len(numbers) != n:
+            raise DocError(f"{n} wires and {len(numbers)} wire numbers: give one number a wire.")
+        busy = [str(w) for w in numbers if w in used]
+        if busy:
+            raise DocError(f"Wire {', '.join(busy)} of {cable} is in use.")
+    else:
+        numbers = []
+        k = 1
+        while len(numbers) < n:
+            if k not in used:
+                numbers.append(k)
+            k += 1
+    return [
+        PinLink((from_cid.strip(), p), cable, w, (to_cid.strip(), q), new_cable=new)
+        for p, q, w in zip(a, b, numbers, strict=True)
+    ]
+
+
+def add_links(doc: HarnessDoc, links: Sequence[PinLink]) -> list[tuple[str, int]]:
+    """Add the wires of `plan_links` to `doc`. Returns (cable, wire) of each new wire. WireViz
+    reads each cable that got wires (a cable with a part number for each wire, for example,
+    cannot get more wires)."""
+    out = [doc.add_wire_at(k.from_end, k.to_end, k.cable, k.wire) for k in links]
+    for cable in dict.fromkeys(c for c, _ in out):
+        try:
+            parse_harness(
+                {"cables": {cable: copy.deepcopy(doc.cables[cable])}, "connections": [[cable]]}
+            )
+        except HarnessError as exc:
+            raise DocError(f"WireViz refuses cable {cable}: {exc}") from exc
+    return out
+
+
 __all__ = [
     "COLUMNS",
     "EMC_COLUMN",
+    "MAX_ITEMS",
     "ROW_COLUMNS",
+    "PinLink",
     "WireImport",
     "WireRow",
     "WiresError",
+    "add_links",
     "apply_rows",
     "doc_to_rows",
     "export_columns",
     "export_wires",
+    "parse_list",
+    "parse_wire_numbers",
     "parse_wire_text",
+    "plan_links",
     "read_wires",
     "rename_signals",
     "rows_from_table",

@@ -1,6 +1,7 @@
 # SPDX-FileCopyrightText: 2026 0h3xn4
 # SPDX-License-Identifier: GPL-3.0-only
-"""Three small windows of the Workbench: Find, Open example and Connect by signal names.
+"""Four small windows of the Workbench: Find, Open example, Connect by signal names and Connect
+pins.
 
 - `FindDialog` (Edit > Find, Ctrl+F): type a part of a name or a signal; the list shows the
   connectors, pins, cables and wires that hold it. Click a row (or press Enter) to select the
@@ -11,6 +12,11 @@
 - `ConnectDialog` (Edit > Connect by signal names…): for two connectors, the list of the wires
   between pins with the same signal name (or the two ends of one line, TX and RX). Clear the
   rows you do not want; "Add wires" adds the others in one undo step.
+- `ConnectPinsDialog` (Edit > Connect pins…, also in the menu of the Wires tab): From connector
+  and pins, a cable (one that exists, a new name, or empty for a cable for each wire) and its
+  wires, To connector and pins. Pins and wires are lists and ranges (`1,2,5`, `1-4`, `24-19`,
+  `1-3,7`; `hds.wires_io.parse_list`). The list below shows the wires before they are added;
+  "Add wires" adds them all in one undo step.
 
 Each dialog is non-modal (`hds.gui.dialogs.Dialog`)."""
 
@@ -21,6 +27,7 @@ from pathlib import Path
 
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (
+    QComboBox,
     QFormLayout,
     QLineEdit,
     QListWidget,
@@ -37,7 +44,8 @@ from hds.gui.commands import DocStore, wire_id
 from hds.gui.dialogs import Dialog, _button_row, _FolderRow, note_label
 from hds.gui.lookup import Match, find_items, signal_matches
 from hds.gui.theme import mark
-from hds.yaml_writer import HarnessDoc
+from hds.wires_io import PinLink, add_links, plan_links
+from hds.yaml_writer import DocError, HarnessDoc
 
 ITEM = Qt.ItemDataRole.UserRole
 
@@ -250,5 +258,145 @@ class ConnectDialog(Dialog):
         self.store.select([wire_id(*w) for w in made])
         self.store.message.emit(S.ADDED_WIRES_BETWEEN.format(n=len(made), a=a, b=b))
         self.fill()
+        self.outcome.setText(S.ADDED_WIRES.format(n=len(made)) + self.outcome.text())
+        return made
+
+
+class ConnectPinsDialog(Dialog):
+    """Wires between lists or ranges of pins of two connectors (see the module text)."""
+
+    def __init__(self, store: DocStore, parent: QWidget | None = None) -> None:
+        super().__init__(S.CONNECT_PINS_TITLE, parent)
+        self.store = store
+        self.box.addWidget(note_label(S.CONNECT_PINS_TEXT))
+        self.from_cid = QComboBox()
+        self.from_pins = QLineEdit()
+        self.cable = QComboBox()
+        self.cable.setEditable(True)
+        self.cable.setInsertPolicy(QComboBox.InsertPolicy.NoInsert)
+        self.wires = QLineEdit()
+        self.to_cid = QComboBox()
+        self.to_pins = QLineEdit()
+        for edit in (self.from_pins, self.to_pins):
+            edit.setPlaceholderText(S.PIN_LIST_PLACEHOLDER)
+        self.wires.setPlaceholderText(S.WIRES_PLACEHOLDER)
+        line = self.cable.lineEdit()
+        if line is not None:
+            line.setPlaceholderText(S.CABLE_PLACEHOLDER)
+        for box in (self.from_cid, self.to_cid, self.cable):
+            box.setSizeAdjustPolicy(
+                QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon
+            )
+            box.setMinimumContentsLength(12)
+        form = QFormLayout()
+        form.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.AllNonFixedFieldsGrow)
+        form.addRow(S.FROM_CONNECTOR, self.from_cid)
+        form.addRow(S.FROM_PINS, self.from_pins)
+        form.addRow(S.CABLE, self.cable)
+        form.addRow(S.WIRES, self.wires)
+        form.addRow(S.TO_CONNECTOR, self.to_cid)
+        form.addRow(S.TO_PINS, self.to_pins)
+        self.box.addLayout(form)
+        self.preview = QTreeWidget()
+        self.preview.setHeaderLabels(list(S.LINK_COLUMNS))
+        self.preview.setRootIsDecorated(False)
+        self.preview.setAccessibleName(S.WIRES_TO_ADD)
+        self.box.addWidget(self.preview, 1)
+        self.outcome = note_label()
+        self.box.addWidget(self.outcome)
+        self.add_button = QPushButton(S.ADD_WIRES)
+        mark(self.add_button, "primary")
+        close = QPushButton(S.CLOSE)
+        self.add_button.clicked.connect(self.add)
+        close.clicked.connect(self.close)
+        self.box.addLayout(_button_row(self.add_button, close))
+        self.links: list[PinLink] = []
+        self._fill_names()
+        conns = [i.split(":", 1)[1] for i in store.selection if i.startswith("conn:")]
+        conns += [c for c in store.doc.connectors if c not in conns]  # then the others
+        for box, cid in zip((self.from_cid, self.to_cid), conns, strict=False):
+            box.setCurrentIndex(max(box.findText(cid), 0))
+        for edit in (self.from_pins, self.wires, self.to_pins):
+            edit.textChanged.connect(self.update_preview)
+        for box in (self.from_cid, self.to_cid):
+            box.currentIndexChanged.connect(self.update_preview)
+        self.cable.currentTextChanged.connect(self.update_preview)
+        store.changed.connect(self._doc_changed)
+        self.update_preview()
+
+    def _fill_names(self) -> None:
+        """The connectors and the cables of the document in the boxes; the choices stay."""
+        doc = self.store.doc
+        for box, names in (
+            (self.from_cid, list(doc.connectors)),
+            (self.to_cid, list(doc.connectors)),
+            (self.cable, ["", *doc.cables]),
+        ):
+            text = box.currentText()
+            box.blockSignals(True)
+            box.clear()
+            box.addItems(names)
+            index = box.findText(text)
+            if index >= 0:
+                box.setCurrentIndex(index)
+            elif box.isEditable():
+                box.setEditText(text)
+            box.blockSignals(False)
+
+    def _doc_changed(self) -> None:
+        self._fill_names()
+        self.update_preview()
+
+    def _plan(self, doc: HarnessDoc) -> list[PinLink]:
+        return plan_links(
+            doc,
+            self.from_cid.currentText(),
+            self.from_pins.text(),
+            self.cable.currentText(),
+            self.wires.text(),
+            self.to_cid.currentText(),
+            self.to_pins.text(),
+        )
+
+    def update_preview(self) -> list[PinLink]:
+        """Show the wires that "Add wires" adds, or the reason why there are none."""
+        self.preview.clear()
+        self.links = []
+        if not self.from_pins.text().strip() or not self.to_pins.text().strip():
+            self.outcome.setText(S.TYPE_THE_PINS)
+        else:
+            try:
+                self.links = self._plan(self.store.doc)
+            except DocError as exc:
+                self.outcome.setText(str(exc))
+            else:
+                self.outcome.setText(S.N_WIRES_TO_ADD.format(n=len(self.links)))
+        for k in self.links:
+            cable = S.NEW_CABLE.format(cable=k.cable) if k.new_cable else k.cable
+            row = [":".join(k.from_end), cable, str(k.wire), ":".join(k.to_end)]
+            QTreeWidgetItem(self.preview, row)
+        for col in range(self.preview.columnCount()):
+            self.preview.resizeColumnToContents(col)
+        self.add_button.setEnabled(bool(self.links))
+        return self.links
+
+    def add(self) -> list[tuple[str, int]]:
+        """Add the wires of the preview in ONE undo step. Returns the new wires."""
+        if not self.update_preview():
+            return []
+        a, b = self.from_cid.currentText(), self.to_cid.currentText()
+        n = len(self.links)
+        made = self.store.apply(
+            S.UNDO_CONNECT_PINS.format(n=n, a=a, b=b), lambda d: add_links(d, self._plan(d))
+        )
+        if made is None:
+            return []
+        self.store.select([wire_id(*w) for w in made])
+        self.store.message.emit(S.ADDED_WIRES_BETWEEN.format(n=len(made), a=a, b=b))
+        for edit in (self.from_pins, self.wires, self.to_pins):
+            edit.blockSignals(True)
+            edit.clear()
+            edit.blockSignals(False)
+        self.update_preview()
         self.outcome.setText(S.ADDED_WIRES.format(n=len(made)) + self.outcome.text())
         return made

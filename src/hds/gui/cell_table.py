@@ -1,0 +1,193 @@
+# SPDX-FileCopyrightText: 2026 0h3xn4
+# SPDX-License-Identifier: GPL-3.0-only
+"""A small table of text cells: the authors and revisions of the Inspector and the pin table.
+
+The table holds no data of its own. The owner shows the rows of the document with `set_rows`.
+An edit of a cell calls `on_edit(row, column, text)`, and a paste (Ctrl+V, a block of
+tab-separated cells from a spreadsheet) calls `on_paste(row, column, cells)` at the current
+cell. These functions make the change through `DocStore.apply` (one undo step) and show the
+document again. After a change the model tells the view only what changed (REQ-PERF-01)."""
+
+from __future__ import annotations
+
+from collections.abc import Callable, Sequence
+from typing import Any
+
+from PySide6.QtCore import QAbstractTableModel, QModelIndex, QPersistentModelIndex, QSize, Qt
+from PySide6.QtGui import QGuiApplication, QKeyEvent, QKeySequence
+from PySide6.QtWidgets import QAbstractItemView, QTableView, QWidget
+
+_Index = QModelIndex | QPersistentModelIndex
+#: on_edit(row, column, text) -> True when the document changed
+EditFn = Callable[[int, int, str], bool]
+#: on_paste(row, column, cells) -> True when the document changed
+PasteFn = Callable[[int, int, list[list[str]]], bool]
+
+
+def clipboard_cells(text: str) -> list[list[str]]:
+    """The cells of a tab-separated text (a block copied from a spreadsheet), one list for each
+    line. The line break at the end is not a line. Each cell is without outer spaces."""
+    lines = text.replace("\r\n", "\n").replace("\r", "\n").split("\n")
+    while lines and not lines[-1].strip():
+        lines.pop()
+    return [[cell.strip() for cell in line.split("\t")] for line in lines]
+
+
+class CellModel(QAbstractTableModel):
+    """Rows of text cells under `headers`. Columns in `read_only` cannot be edited."""
+
+    def __init__(
+        self,
+        headers: Sequence[str],
+        parent: QWidget | None = None,
+        read_only: Sequence[int] = (),
+        on_edit: EditFn | None = None,
+    ) -> None:
+        super().__init__(parent)
+        self.headers = list(headers)
+        self.read_only = set(read_only)
+        self.on_edit = on_edit
+        self.rows: list[list[str]] = []
+        self.tips: dict[int, str] = {}  # column -> tooltip of its header
+
+    def set_rows(self, rows: Sequence[Sequence[str]]) -> None:
+        """Show `rows`. The view hears of the rows that changed only."""
+        new = [list(r) + [""] * (len(self.headers) - len(r)) for r in rows]
+        old = self.rows
+        last = len(self.headers) - 1
+        if len(new) == len(old):
+            changed = [i for i, (a, b) in enumerate(zip(old, new, strict=True)) if a != b]
+            self.rows = new
+            if changed:
+                self.dataChanged.emit(self.index(changed[0], 0), self.index(changed[-1], last))
+            return
+        start = 0
+        while start < min(len(new), len(old)) and new[start] == old[start]:
+            start += 1
+        if len(new) > len(old):
+            self.beginInsertRows(QModelIndex(), start, start + len(new) - len(old) - 1)
+            self.rows = new
+            self.endInsertRows()
+        else:
+            self.beginRemoveRows(QModelIndex(), start, start + len(old) - len(new) - 1)
+            self.rows = new
+            self.endRemoveRows()
+        if new:  # the rows after the change may show other values
+            self.dataChanged.emit(self.index(0, 0), self.index(len(new) - 1, last))
+
+    def text(self, row: int, column: int) -> str:
+        return self.rows[row][column]
+
+    # ---- Qt model -----------------------------------------------------------------------------
+    def rowCount(self, parent: _Index = QModelIndex()) -> int:  # noqa: B008
+        return 0 if parent.isValid() else len(self.rows)
+
+    def columnCount(self, parent: _Index = QModelIndex()) -> int:  # noqa: B008
+        return 0 if parent.isValid() else len(self.headers)
+
+    def headerData(
+        self, section: int, orientation: Qt.Orientation, role: int = Qt.ItemDataRole.DisplayRole
+    ) -> Any:
+        if orientation != Qt.Orientation.Horizontal:
+            return str(section + 1) if role == Qt.ItemDataRole.DisplayRole else None
+        if role == Qt.ItemDataRole.DisplayRole:
+            return self.headers[section]
+        if role == Qt.ItemDataRole.ToolTipRole:
+            return self.tips.get(section)
+        return None
+
+    def flags(self, index: _Index) -> Qt.ItemFlag:
+        if not index.isValid():
+            return Qt.ItemFlag.NoItemFlags
+        flags = Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsSelectable
+        if index.column() not in self.read_only and self.on_edit is not None:
+            flags |= Qt.ItemFlag.ItemIsEditable
+        return flags
+
+    def data(self, index: _Index, role: int = Qt.ItemDataRole.DisplayRole) -> Any:
+        if not index.isValid():
+            return None
+        if role in (
+            Qt.ItemDataRole.DisplayRole,
+            Qt.ItemDataRole.EditRole,
+            Qt.ItemDataRole.ToolTipRole,
+        ):
+            text = self.rows[index.row()][index.column()]
+            return text or None if role == Qt.ItemDataRole.ToolTipRole else text
+        return None
+
+    def setData(self, index: _Index, value: Any, role: int = Qt.ItemDataRole.EditRole) -> bool:
+        if role != Qt.ItemDataRole.EditRole or not index.isValid() or self.on_edit is None:
+            return False
+        if index.column() in self.read_only:
+            return False
+        text = str(value if value is not None else "").strip()
+        if text == self.rows[index.row()][index.column()]:
+            return False
+        return self.on_edit(index.row(), index.column(), text)
+
+
+class CellTable(QTableView):
+    """A view of a `CellModel`: Ctrl+V pastes a block at the current cell. With `fit_rows`, the
+    size it asks for is the width of all its columns and the height of up to `fit_rows` rows
+    (more rows scroll)."""
+
+    def __init__(
+        self,
+        model: CellModel,
+        name: str,
+        parent: QWidget | None = None,
+        on_paste: PasteFn | None = None,
+        fit_rows: int | None = None,
+    ) -> None:
+        super().__init__(parent)
+        self.cells = model
+        self.on_paste = on_paste
+        self.fit_rows = fit_rows
+        self.setModel(model)
+        self.setAccessibleName(name)
+        self.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectItems)
+        self.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
+        self.setEditTriggers(
+            QAbstractItemView.EditTrigger.DoubleClicked
+            | QAbstractItemView.EditTrigger.EditKeyPressed
+            | QAbstractItemView.EditTrigger.AnyKeyPressed
+        )
+        self.setWordWrap(False)
+        self.verticalHeader().setVisible(False)
+
+    def sizeHint(self) -> QSize:
+        hint = super().sizeHint()
+        if self.fit_rows is None:
+            return hint
+        frame = 2 * self.frameWidth()
+        bar = self.verticalScrollBar().sizeHint().width()
+        header = self.horizontalHeader()
+        need = [
+            max(self.sizeHintForColumn(c), header.sectionSizeHint(c))
+            for c in range(self.cells.columnCount())
+        ]
+        if need and header.stretchLastSection():  # a stretched section is at least this wide
+            need[-1] = max(need[-1], header.defaultSectionSize())
+        columns = sum(need)
+        width = columns + frame + bar
+        rows = min(self.cells.rowCount(), self.fit_rows)
+        height = self.horizontalHeader().height() + frame
+        height += sum(self.rowHeight(r) for r in range(rows))
+        height += self.horizontalScrollBar().sizeHint().height()
+        return QSize(max(hint.width(), width), max(hint.height(), height))
+
+    def paste_text(self, text: str) -> bool:
+        """Paste the tab-separated `text` at the current cell. True when the document changed."""
+        if self.on_paste is None:
+            return False
+        index = self.currentIndex()
+        row, column = (index.row(), index.column()) if index.isValid() else (-1, -1)
+        return self.on_paste(row, column, clipboard_cells(text))
+
+    def keyPressEvent(self, event: QKeyEvent) -> None:
+        if self.on_paste is not None and event.matches(QKeySequence.StandardKey.Paste):
+            self.paste_text(QGuiApplication.clipboard().text())
+            event.accept()
+            return
+        super().keyPressEvent(event)

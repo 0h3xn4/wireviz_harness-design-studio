@@ -75,6 +75,10 @@ ACTIONS: Final[dict[str, tuple[str, str]]] = {
         "Connect by signal names…",
         "Add wires between the pins of two selected connectors with matching signal names",
     ),
+    "connect_pins": (
+        "Connect pins…",
+        "Add wires between lists or ranges of pins, for example 1-4 to 24-21",
+    ),
     "find": ("Find…", "Find a connector, pin, cable or wire"),
     "delete": ("Delete", ""),
     "select_all": ("Select all", ""),
@@ -250,6 +254,13 @@ FIELD_LABELS: Final[dict[str, str]] = {
     "emc_class": "EMC class",
     "checked_sha256": "Check hash (SHA-256)",
     "harness_label": "Harness label",
+    "title": "Title",
+    "pn": "Part number",
+    "company": "Company",
+    "description": "Description",
+    "notes": "Notes",
+    "template_name": "Template",
+    "template_sheetsize": "Sheet size",
 }
 MIXED: Final = "(several values)"
 AUTO: Final = "(auto)"
@@ -279,6 +290,30 @@ UNDO_RENAME: Final = "Rename {old} to {new}"
 UNDO_MOVE_WIRES: Final = "Move {n} wires into {cable}"
 OWN_CABLES: Final = "cables of their own"
 UNDO_SET_FIELD: Final = "Set {label}"
+PIN_TABLE: Final = "Pin table…"
+PIN_TABLE_TIP: Final = "Edit the pin labels and the pin data in a table. Paste from a spreadsheet."
+
+# the WireViz metadata of the harness (in the .yml file), shown when nothing is selected
+METADATA_HEADING: Final = "WireViz metadata (in the .yml file)"
+METADATA_TIP: Final = (
+    "WireViz writes these values into its HTML page. Type them; none is filled in."
+)
+TEMPLATE_TIP: Final = "The HTML template of WireViz. Empty: simple."
+SHEETSIZE_TIP: Final = "The sheet size of the template din-6771."
+AUTHORS: Final = "Authors"
+REVISIONS: Final = "Revisions"
+AUTHOR_COLUMNS: Final = ("Role", "Name", "Date")
+REVISION_COLUMNS: Final = ("Revision", "Name", "Date", "Changes")
+METADATA_TABLE_HINT: Final = (
+    "Type in the empty last row to add a row. Clear the first cell to remove a row."
+)
+METADATA_NOT_TABLE: Final = "metadata {item} is not a WireViz table. Change it in the .yml file."
+METADATA_NOT_A_BLOCK: Final = "metadata is not a WireViz table. Change it in the .yml file."
+ENTRY_KEY_FIRST: Final = "{table}: type the {column} first."
+ENTRY_KEY_TAKEN: Final = "{table}: {key} is there already."
+UNDO_SET_ROW: Final = "Set {table}: {key} {column}"
+UNDO_ADD_ROW: Final = "Add {table}: {key}"
+UNDO_REMOVE_ROW: Final = "Remove {table}: {key}"
 
 # ---- the dialogs ---------------------------------------------------------------------------------
 GETTING_STARTED_TITLE: Final = "Getting started"
@@ -299,6 +334,10 @@ example J1:3.
 8. "Save" writes a pure WireViz .yml file. Extra data goes to a .meta.yaml file next to it.
 9. "File > Open example…" copies an example into a folder and opens it. "Edit > Find…" \
 (Ctrl+F) finds an item by name or signal.
+10. "Edit > Connect pins…" adds wires between lists and ranges of pins, for example 1-4 to \
+24-21, in one step. "Pin table…" in the panel on the right edits the pins of the selected \
+connector in a table. With nothing selected, the panel also edits the WireViz metadata: title, \
+part number, template, authors and revisions.
 
 The Preview tab needs Graphviz (the "dot" program)."""
 ABOUT_TITLE: Final = "About hds"
@@ -491,6 +530,52 @@ CHECK_A_ROW: Final = "Check at least one row."
 UNDO_CONNECT: Final = "Connect {a} and {b} by signal names"
 ADDED_WIRES_BETWEEN: Final = "Added {n} wires between {a} and {b}."
 ADDED_WIRES: Final = "Added {n} wires. "
+
+# Pin table
+PIN_TABLE_TITLE: Final = "Pin table of {cid}"
+PIN_TABLE_TEXT: Final = (
+    "Edit a cell, or select a cell and paste a block from a spreadsheet (Ctrl+V). Each edit and "
+    'each paste is one undo step. An empty cell means "not given".'
+)
+PIN_TABLE_NAME: Final = "Pins of the connector"
+PIN: Final = "Pin"
+PIN_LABEL: Final = "Pin label"
+PIN_TABLE_GONE: Final = "There is no connector {cid} now."
+UNDO_PIN_CELL: Final = "Set {column} of {cid}:{pin}"
+UNDO_PIN_PASTE: Final = "Paste {n} cells into {cid}"
+PIN_CELL_PROBLEM: Final = "{cid}:{pin}, {column}: {error}"
+PIN_NAME_READ_ONLY: Final = "The pin names do not change here. Rename a pin on the canvas."
+PASTE_SELECT_CELL: Final = "Select a cell first. The paste starts at that cell."
+PASTE_NO_CELLS: Final = "The clipboard holds no cells."
+PASTE_TOO_BIG: Final = (
+    "The paste has {rows} rows and {columns} columns. From the selected cell, the table has "
+    "room for {room_rows} rows and {room_columns} columns."
+)
+PASTE_PIN_MISMATCH: Final = "Row {row}: the pasted pin {text} is not pin {pin} of the table."
+NOT_CHANGED_NOTHING: Final = "Nothing changed: {error}"
+PASTED_CELLS: Final = "Pasted {n} cells."
+
+# Connect pins
+CONNECT_PINS_TITLE: Final = "Connect pins"
+CONNECT_PINS_TEXT: Final = (
+    "Type pins and wires as a list (1,2,5), a range (1-4, or 24-19 from high to low) or a "
+    "mixture (1-3,7). The counts must be the same, or give one pin on a side. An empty Cable "
+    "gives each wire a cable of its own. Empty Wires: the first free wires of the cable."
+)
+FROM_CONNECTOR: Final = "From connector"
+FROM_PINS: Final = "From pins"
+CABLE: Final = "Cable"
+WIRES: Final = "Wires"
+TO_CONNECTOR: Final = "To connector"
+TO_PINS: Final = "To pins"
+PIN_LIST_PLACEHOLDER: Final = "1-4, 24-19 or 1,2,5"
+CABLE_PLACEHOLDER: Final = "empty: a cable for each wire"
+WIRES_PLACEHOLDER: Final = "empty: the first free wires"
+LINK_COLUMNS: Final = ("From", "Cable", "Wire", "To")
+NEW_CABLE: Final = "{cable} (new)"
+WIRES_TO_ADD: Final = "Wires to add"
+TYPE_THE_PINS: Final = "Type the From pins and the To pins."
+UNDO_CONNECT_PINS: Final = "Connect pins of {a} and {b}: {n} wires"
 
 # Connector library
 LIBRARY_TITLE: Final = "Connector library"

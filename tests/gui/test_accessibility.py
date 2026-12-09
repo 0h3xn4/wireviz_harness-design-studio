@@ -78,6 +78,8 @@ def _dialogs(window: MainWindow) -> dict[str, QWidget]:
     connect = window.connect_by_signals()
     assert connect is not None
     out["connect"] = connect
+    out["connect pins"] = window.connect_pins()
+    out["pin table"] = window.show_pin_table("J1")
     waive = WaiveDialog(store, "R-1", "J1:1", window)
     waive.present()
     out["waive"] = waive
@@ -135,12 +137,17 @@ def test_every_field_of_the_inspector_has_the_name_of_its_label(
     if not selection:
         label = window.inspector.editors["harness_label"]
         assert label.accessibleName() == S.FIELD_LABELS["harness_label"]
+        tables = window.inspector.tables
+        assert [t.accessibleName() for t in tables.values()] == [S.AUTHORS, S.REVISIONS]
+    if selection == [conn_id("J1")]:
+        button = window.inspector.pin_button
+        assert button is not None and button.accessibleName() == "Pin table"
 
 
 def test_every_control_of_every_dialog_has_a_name(window: MainWindow) -> None:
     _fill(window)
     dialogs = _dialogs(window)
-    assert len(dialogs) == 11
+    assert len(dialogs) == 13
     for name, dialog in dialogs.items():
         assert dialog.isVisible(), name
         assert not a11y.unnamed(dialog), (name, _names(a11y.unnamed(dialog)))
