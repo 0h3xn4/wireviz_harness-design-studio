@@ -177,7 +177,23 @@ A device is a file of the connector library with the connectors of one unit, for
 
 To make a device by hand, click **New device…**. Type the **Device name**. In the first table, type the connectors: the name, the interface and the type. Select a connector, then type its pins in the second table: the pin, the function, the direction, the level and the description. Type in the empty last row to add a row. Clear the first cell of a row to remove it. You can paste a block from a spreadsheet (Ctrl+V). Click **Save to library**.
 
-To import a device table (a `.csv` file, see [Devices](CLI.md#devices)), type the device name in the field below the lists (empty: the file name), then click **Import table…**. If a row has a problem, the window names the row and writes nothing. If the library has a device of that name, the Workbench asks before it replaces it.
+To import a device table (a `.csv` or `.ods` file, see [Devices](CLI.md#devices)), type the device name in the field below the lists (empty: the file name), then click **Import table…**. If a row has a problem, the window names the row and writes nothing. If the library has a device of that name, the Workbench asks before it replaces it.
+
+To import a device from KiCad:
+
+1. Export the netlist of the board in KiCad. In the schematic editor, select **File > Export > Netlist**, and use the format **KiCad**. Or type `kicad-cli sch export netlist board.kicad_sch` (the file `board.net`).
+2. In **Edit > Devices…**, click **Import table…** and select the `.net` file. The window **Import from KiCad** opens.
+3. Check the **Device name**. The default is the title of the board, else the file name (or the name that you typed below the lists).
+4. The list shows the connector parts of the netlist: the connector, the interface, the type and the number of pins. A netlist has all the parts of the board, but only some connectors go off the board. Interdeck connectors, debug headers and test connectors do not. Tick the connectors that go off the board.
+5. Select a connector to see its pins as the device gets them: the pin, the function (the net name), the direction (from the KiCad pin type) and the description. A netlist has no level: the level shows *to fill in*. Fill it in later.
+6. Click **Import**. If the library has a device of that name, the Workbench asks before it replaces it. If the netlist has a problem, the window gives the reason and writes nothing. **Import** is off while no connector is ticked.
+
+The first ticks come from `config/library.json`, not from a guess:
+
+- The connectors that `exclude` names start unticked, with the note *excluded (library.json)*.
+- The key `kicad` sets the rest (all optional): `references` (the reference patterns of the connector parts; default `J*`, `P*`, `X*`), `exclude_footprints` (footprint patterns that start unticked, note *footprint excluded (library.json)*), `select_field` (a symbol field; when set, only the parts with that field set start ticked; for example, with `Offboard` the others have the note *no Offboard field*), `interface_field` (the symbol field of the interface), `type_field` (`Value`, `Footprint` or a symbol field; default `Value`) and `pn_field` (the symbol field of the part number).
+
+You can tick or untick each connector before you click **Import**.
 
 ### Choose a part
 
