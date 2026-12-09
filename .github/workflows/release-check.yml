@@ -4,12 +4,14 @@ name: release-check
 # them against SHA256SUMS, installs them as a user does and runs tools/release_check.py against
 # each installation. Start it with "Run workflow" and the tag (for example v6.0.1).
 #   - Windows 10/11 (windows-2022 and windows-2025 runners): the setup.exe (silent install for
-#     the current user, Start menu entry, uninstall entry, the Workbench starts, uninstall) and
+#     the current user, Start menu entries, uninstall entry, the Workbench starts, uninstall) and
 #     the portable zip, both with no Python and no Graphviz on the PATH (they hold their own);
 #     then the wheel (Python 3.10 and 3.14, with Graphviz installed).
 #   - Ubuntu 24.04: the .deb on a clean container (no Python, no Graphviz), the .deb with
 #     `dpkg -i` on the runner (the Workbench on an X server), the .tar.gz with install.sh, and
 #     the wheel.
+# The installed .deb, the .tar.gz (also after install.sh), the setup and the .zip must hold each
+# PDF document of the set of the version (tools/build_pdfs.py --check; releases after 6.7.0).
 on:
   workflow_dispatch:
     inputs:
@@ -69,13 +71,14 @@ jobs:
           $p = Start-Process -FilePath "rel\harness-design-studio-$env:VERSION-windows-x86_64-setup.exe" -Wait -PassThru `
             -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/CURRENTUSER', "/DIR=$app", "/LOG=$env:RUNNER_TEMP\setup.log"
           if ($p.ExitCode -ne 0) { Get-Content "$env:RUNNER_TEMP\setup.log"; throw "setup.exe exit code $($p.ExitCode)" }
-          foreach ($f in 'harness-design-studio.exe', 'harness-design-studio-gui.exe', '_internal', 'graphviz\bin\dot.exe', 'bin\harness-design-studio.cmd', 'bin\harness-design-studio-gui.cmd', 'bin\hds.cmd', 'bin\hds-gui.cmd', 'bin\wireviz.cmd', 'LICENSE', 'LICENSES', 'INSTALL.txt', 'unins000.exe') {
+          foreach ($f in 'harness-design-studio.exe', 'harness-design-studio-gui.exe', '_internal', 'graphviz\bin\dot.exe', 'bin\harness-design-studio.cmd', 'bin\harness-design-studio-gui.cmd', 'bin\hds.cmd', 'bin\hds-gui.cmd', 'bin\wireviz.cmd', 'LICENSE', 'LICENSES', 'INSTALL.txt', 'docs', 'unins000.exe') {
             if (-not (Test-Path (Join-Path $app $f))) { throw "missing after install: $f" }
           }
           $lnk = Get-ChildItem -Recurse "$env:APPDATA\Microsoft\Windows\Start Menu\Programs" -Filter *.lnk |
             Where-Object { $_.FullName -like '*Harness Design Studio*' }
           $lnk | ForEach-Object { "Start menu: $($_.FullName)" }
           if (-not ($lnk | Where-Object { $_.Name -eq 'Harness Design Studio.lnk' })) { throw "no Start menu entry" }
+          if (-not ($lnk | Where-Object { $_.Name -eq 'Documentation.lnk' })) { throw "no Start menu shortcut Documentation" }
           $key = Get-ChildItem 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall' |
             Where-Object { (Get-ItemProperty $_.PSPath).DisplayName -eq 'Harness Design Studio' }
           if (-not $key) { throw "no uninstall entry" }
@@ -85,6 +88,8 @@ jobs:
           $path = (Get-ItemProperty 'HKCU:\Environment').Path
           if (-not (($path -split ';') -contains (Join-Path $app 'bin'))) { throw "bin is not on the PATH of the user: $path" }
           "PATH of the user has $(Join-Path $app 'bin')"
+      - name: The PDF documents in the docs folder of the installed program
+        run: python tools/build_pdfs.py --version "$VERSION" --check "$APP\\docs"
       - name: Check the installed program with no Python and no Graphviz on the PATH
         run: |
           python tools/release_check.py --frozen --version "$VERSION" --work "$RUNNER_TEMP/w-setup" \
@@ -124,6 +129,7 @@ jobs:
           mkdir -p "$RUNNER_TEMP/zip"
           unzip -q "rel/harness-design-studio-$VERSION-windows-x86_64.zip" -d "$RUNNER_TEMP/zip"
           z="$RUNNER_TEMP\\zip\\harness-design-studio-$VERSION"
+          python tools/build_pdfs.py --version "$VERSION" --check "$z\\docs"
           python tools/release_check.py --frozen --version "$VERSION" --work "$RUNNER_TEMP/w-zip" \
             --hds "$z\\bin\\harness-design-studio.cmd" --wireviz "$z\\bin\\wireviz.cmd"
       - name: Graphviz
@@ -157,7 +163,7 @@ jobs:
           done
           cd rel
           grep -E "  (harness-design-studio_${v}_amd64\.deb|harness_design_studio-$v-py3-none-any\.whl|harness-design-studio-$v-(linux-x86_64\.tar\.gz|release-bundle\.tar))$" SHA256SUMS | sha256sum -c -
-      - name: The release bundle holds the documentation, the SBOMs, the installer script and the offline audit
+      - name: The release bundle holds the SBOMs, the installer script and the offline audit (no PDF)
         run: |
           python3 tools/release_bundle.py check "rel/harness-design-studio-$VERSION-release-bundle.tar" --version "$VERSION"
           tar -tf "rel/harness-design-studio-$VERSION-release-bundle.tar"
@@ -174,6 +180,8 @@ jobs:
           sudo dpkg -i "rel/harness-design-studio_${VERSION}_amd64.deb"
           dpkg -s harness-design-studio | grep -E '^(Status|Version)'
           desktop-file-validate /usr/share/applications/harness-design-studio.desktop || true
+      - name: The PDF documents of the installed .deb
+        run: python3 tools/build_pdfs.py --version "$VERSION" --check /usr/share/doc/harness-design-studio
       - name: Check the .deb install (no Python and no Graphviz on the PATH, on an X server)
         run: |
           QT_QPA_PLATFORM=xcb xvfb-run -a /usr/bin/python3 tools/release_check.py --frozen \
@@ -205,12 +213,14 @@ jobs:
           mkdir -p "$RUNNER_TEMP/tar" "$RUNNER_TEMP/home"
           tar xzf "rel/harness-design-studio-$VERSION-linux-x86_64.tar.gz" -C "$RUNNER_TEMP/tar"
           t="$RUNNER_TEMP/tar/harness-design-studio-$VERSION"
+          python3 tools/build_pdfs.py --version "$VERSION" --check "$t/docs"
           QT_QPA_PLATFORM=xcb xvfb-run -a /usr/bin/python3 tools/release_check.py --frozen \
             --version "$VERSION" --work "$RUNNER_TEMP/w-tar" \
             --hds "$t/bin/harness-design-studio" --wireviz "$t/bin/wireviz"
           HOME="$RUNNER_TEMP/home" sh "$t/install.sh"
           env -i PATH=/nonexistent "$RUNNER_TEMP/home/.local/bin/hds" --version
           test -f "$RUNNER_TEMP/home/.local/share/applications/harness-design-studio.desktop"
+          python3 tools/build_pdfs.py --version "$VERSION" --check "$RUNNER_TEMP/home/.local/opt/harness-design-studio/docs"
           HOME="$RUNNER_TEMP/home" sh "$RUNNER_TEMP/home/.local/opt/harness-design-studio/uninstall.sh"
           left=$(find "$RUNNER_TEMP/home" -type f -o -type l)
           if [ -n "$left" ]; then echo "$left"; echo "::error::uninstall.sh left files"; exit 1; fi
