@@ -199,7 +199,7 @@ def test_an_open_end_is_an_end_not_decided_and_named_in_every_sheet() -> None:
     labels = body(sheets["Labels"])
     assert ["C1:s", "wire", "B", "open end", TO_FILL] in labels
     cut = body(sheets["Cut list"], 4)
-    assert next(r for r in cut if r[0] == "C1:s")[7] == "open end"  # Length to (B)
+    assert next(r for r in cut if r[0] == "C1:s")[8] == "open end"  # Length to (B)
 
 
 # ---- Production and Cut list (REQ-OUT-13, REQ-OUT-14, REQ-WIRE-06) ------------------------------
@@ -209,12 +209,12 @@ def test_production_has_strip_lengths_done_and_the_splices_last(bench: Path) -> 
     rows = sheets_of(plan_bytes(view_of_bench(bench)))["Production"]
     head = rows[3]
     assert head[-3:] == ["Shield end (far end)", "Strip (here) [mm]", "Done"]
-    assert head[7] == "Length (end to end)" and rows[1] == [LENGTH_NOTE]
+    assert head[8] == "Length (end to end)" and rows[1] == [LENGTH_NOTE]
     j1, j2 = block(rows, "J1"), block(rows, "J2")
-    assert j1[0][2] == "W1:1" and j1[0][14] == 4.0  # strip A at the from end
-    assert next(r for r in j2 if r[2] == "W1:1")[14] == 5.5  # strip B at the to end
-    assert next(r for r in j1 if r[2] == "W2:1")[14] == TO_FILL
-    assert all(len(r) <= 15 for r in j1)  # Done stays empty, to tick by hand
+    assert j1[0][2] == "W1:1" and j1[0][15] == 4.0  # strip A at the from end
+    assert next(r for r in j2 if r[2] == "W1:1")[15] == 5.5  # strip B at the to end
+    assert next(r for r in j1 if r[2] == "W2:1")[15] == TO_FILL
+    assert all(len(r) <= 16 for r in j1)  # Done stays empty, to tick by hand
     bands = [str(r[0]) for r in rows[4:] if len(r) == 1]
     assert [b.split(" · ")[1] for b in bands] == ["connector", "connector", "splice"]
 
@@ -224,19 +224,19 @@ def test_the_cut_list_has_one_row_per_wire(bench: Path) -> None:
     rows = sheets_of(plan_bytes(view))["Cut list"]
     assert rows[1] == [CUT_NOTE] and CUT_NOTE.startswith(LENGTH_NOTE)
     assert rows[3] == [
-        "Wire", "Cable", "Colour", "Gauge", "Length (end to end)", "Unit", "Length to (A)",
-        "Length to (B)", "Cut length (rear to rear)", "Strip A [mm]", "Strip B [mm]", "From (A)",
-        "To (B)", "Label",
+        "Wire", "Cable", "Colour", "Colour name", "Gauge", "Length (end to end)", "Unit",
+        "Length to (A)", "Length to (B)", "Cut length (rear to rear)", "Strip A [mm]",
+        "Strip B [mm]", "From (A)", "To (B)", "Label",
     ]  # fmt: skip
     data = body(rows, 4)
     assert sorted(r[0] for r in data) == sorted(w.id for w in view.wires())
     w1 = next(r for r in data if r[0] == "W1:1")
     assert w1 == [  # J2 is measured to its face and has no depth: no cut length
-        "W1:1", "W1", "RD", "0.5 mm²", 1.2, "m", "rear", "face", TO_FILL, 4.0, 5.5, "J1.1",
-        "J2.1", "W1-1",
+        "W1:1", "W1", "RD", "red", "0.5 mm²", 1.2, "m", "rear", "face", TO_FILL, 4.0, 5.5,
+        "J1.1", "J2.1", "W1-1",
     ]  # fmt: skip
     c1 = next(r for r in data if r[0] == "C1:1")
-    assert c1[9:11] == [TO_FILL, TO_FILL]
+    assert c1[10:12] == [TO_FILL, TO_FILL]
 
 
 def cut_lengths(harness: dict[str, object], sidecar: dict[str, object]) -> dict[str, object]:
@@ -300,14 +300,14 @@ def test_the_verifier_checks_the_cut_length(bench: Path, tmp_path: Path) -> None
     bench.with_name("bench.meta.yaml").write_text(yaml.safe_dump(sidecar), encoding="utf-8")
     view = view_of_bench(bench)
     rows = sheets_of(plan_bytes(view))["Cut list"]
-    assert next(r for r in rows if r[0] == "W1:1")[8] == 1.1875
+    assert next(r for r in rows if r[0] == "W1:1")[9] == 1.1875
     assert not any(f.rule_id == "depth-missing" for f in run_drc(view).findings)
     out = write_plan(view, tmp_path / "bench.ods")
     assert verify_plan(out, view) == []
     sidecar["connectors"]["J2"]["depth_mm"] = 20
     bench.with_name("bench.meta.yaml").write_text(yaml.safe_dump(sidecar), encoding="utf-8")
     problems = verify_plan(out, view_of_bench(bench))
-    assert any(p.startswith("Cut list I") and "1.18" in p for p in problems), problems
+    assert any(p.startswith("Cut list J") and "1.18" in p for p in problems), problems
 
 
 # ---- BOM and Pinout (REQ-OUT-07, REQ-PIN-03) ----------------------------------------------------
@@ -532,19 +532,19 @@ def test_a_moved_or_removed_page_break_is_found(tmp_path: Path) -> None:
         (sub(r">TOOL-EX-01 \(EXAMPLE\)<", ">TOOL-EX-99<"), "Pinout I"),
         (sub(r">J1 TO OBC \(EXAMPLE\)<", ">J1 TO PCDU<"), "Labels E6"),
         (sub(r">Contact part C-EX-02<", ">Contact part C-EX-09<"), "BOM B"),
-        (sub(r'office:value="5.5"><text:p>5.5<', 'office:value="7"><text:p>7<'), "Production O"),
+        (sub(r'office:value="5.5"><text:p>5.5<', 'office:value="7"><text:p>7<'), "Production P"),
         (
             sub(
                 r'(table:name="Cut list".*?)office:value="5.5"><text:p>5.5<',
                 r'\1office:value="7"><text:p>7<',
             ),
-            "Cut list K",
+            "Cut list L",
         ),
         (sub(r">Ends not decided<", ">Ends decided<"), "Start here A4"),
         (sub(r">value to fill in<", ">value given<"), "Review A"),
         (sub(r">part link: C-EX-01.pdf<", ">part link: other.pdf<"), "Review E"),
-        (sub(r">Strip \(here\) \[mm\]<", ">Strip [mm]<"), "Production O4"),
-        (sub(r">Done<", ">OK<"), "Production P4"),
+        (sub(r">Strip \(here\) \[mm\]<", ">Strip [mm]<"), "Production P4"),
+        (sub(r">Done<", ">OK<"), "Production Q4"),
         (sub(r">Length: the cable length", ">The cable length"), "Production A2"),
     ],
 )
@@ -610,10 +610,7 @@ def test_the_cli_doc_lists_each_sheet_in_order_and_the_new_columns() -> None:
     ]
     listed = [m for m in re.findall(r"^\| `([^`]+)` \|", part, flags=re.MULTILINE)]
     assert [x for x in listed if x in plan.SHEETS] == list(plan.SHEETS) == list(verify.SHEETS)
-    assert (
-        f"The plan has {['five', 'six', 'seven', 'eight', 'nine'][len(plan.SHEETS) - 5]} sheets"
-        in part
-    )
+    assert f"The plan has {['eight', 'nine', 'ten'][len(plan.SHEETS) - 8]} sheets" in part
     for name in (
         "Strip (here) [mm]",
         "Done",

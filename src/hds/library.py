@@ -29,7 +29,22 @@ from a table (`read_device_table`, CSV in UTF-8) or be made by hand; `save_devic
 
     lib = load_library(folder)
     obc = find_device(lib, "OBC", exclude=library_exclude(config_dir))
-    add_device(doc, obc)              # OBC_J101, OBC_J102, ... (not the excluded connectors)"""
+    add_device(doc, obc)              # OBC_J101, OBC_J102, ... (not the excluded connectors)
+
+Cables: an entry file can also hold `cables:` (pure WireViz: type, gauge, wirecount, colors or
+color_code, pn, manufacturer, mpn, shield, ...), alone or next to connectors. Upstream WireViz
+draws only the cables that a connection set uses, so the file holds one connection set
+`- - W1: [1]` for each wire of the cable: a set with a cable and no connector is a wire with two
+open ends, which WireViz accepts and draws. The sidecar of the entry holds the part data of each
+wire (`CABLE_WIRE_FIELDS`). When a file holds more than one item (connectors and cables
+together), each item is the entry `<name>:<ID>`. `add_cable` adds a cable with the next free
+name `W<n>`; `save_cable` writes one. The WireViz attributes of one place in one harness
+(`CABLE_PLACE_ATTRS`: the length and the wire labels) stay in the harness.
+
+    w = add_cable(doc, lib.find_cable("EX_4core"))   # W3: a copy of the cable, no wires yet
+
+`search_library` finds connectors, devices and cables by name or part number (WireViz `pn` and
+`mpn`, sidecar `part_id`); the command `library list --search` and the Workbench use it."""
 
 from __future__ import annotations
 
@@ -41,10 +56,10 @@ from collections.abc import Sequence
 from dataclasses import dataclass, field, replace
 from fnmatch import fnmatchcase
 from pathlib import Path
-from typing import Any
+from typing import Any, NoReturn
 
 from hds.adapter import load_harness, parse_harness
-from hds.meta import DIRECTIONS, ConnectorMeta, Meta, MetaError, PinMeta
+from hds.meta import DIRECTIONS, ConnectorMeta, Meta, MetaError, PinMeta, WireMeta
 from hds.yaml_writer import DocError, HarnessDoc, normalise, yaml_pin
 
 ENTRY_SUFFIXES = (".yml", ".yaml")
@@ -52,6 +67,14 @@ ENTRY_SUFFIXES = (".yml", ".yaml")
 PART_FIELDS = ("part_id", "manufacturer", "depth_mm", "length_to", "max_mating_cycles", "rows")
 _NAME = re.compile(r"^[A-Za-z0-9_+-][A-Za-z0-9_.+-]*$")
 DEFAULT_PREFIX = "J"  # the prefix of a library connector whose name has no letters
+CABLE_PREFIX = "W"  # a cable from the library gets the next free name W1, W2, ...
+# The sidecar fields of a wire that describe the cable as a part, not its place in one harness.
+CABLE_WIRE_FIELDS = ("part_id", "twisted_group")
+# The WireViz attributes of a cable that belong to its place in one harness: a save leaves them
+# out of the library entry.
+CABLE_PLACE_ATTRS = ("length", "length_unit", "wirelabels")
+# The kinds of item that `search_library` finds, in the order it lists them for one file.
+KINDS = ("device", "connector", "cable")
 
 
 class LibraryError(ValueError):
@@ -85,51 +108,157 @@ class LibraryEntry:
         return self.pin_meta.get(pin, PinMeta())
 
     def matches(self, text: str) -> bool:
-        """True when each word of `text` is in the name, type, subtype, part ID, manufacturer,
-        a pin or a pin label of the entry (case is ignored)."""
-        hay = " ".join(
-            str(x)
-            for x in (
+        """True when each word of `text` is in the name, type, subtype, part number (WireViz
+        `pn`, `mpn`, sidecar `part_id`), manufacturer, a pin or a pin label of the entry (case is
+        ignored)."""
+        return _has_words(
+            text,
+            (
                 self.name,
                 self.type,
                 self.subtype,
                 self.connector_meta.part_id,
                 self.connector_meta.manufacturer,
+                *part_numbers(self.attrs),
                 *self.pins,
                 *self.signals.values(),
-            )
-            if x
-        ).casefold()
-        return all(word in hay for word in text.casefold().split())
+            ),
+        )
+
+    def part_numbers(self) -> list[str]:
+        """The part numbers of the connector: WireViz `pn` and `mpn`, sidecar `part_id`."""
+        return [*part_numbers(self.attrs), *filter(None, [self.connector_meta.part_id])]
+
+
+def _has_words(text: str, values: Sequence[object]) -> bool:
+    """True when each word of `text` is in one of `values` (case is ignored)."""
+    hay = " ".join(str(x) for x in values if x not in (None, "")).casefold()
+    return all(word in hay for word in text.casefold().split())
+
+
+def part_numbers(attrs: dict[str, Any]) -> list[str]:
+    """The WireViz part numbers of a connector or cable: `pn` and `mpn` (a text, a number or,
+    for a cable of the category bundle, a list), each one that is not empty."""
+    out: list[str] = []
+    for key in ("pn", "mpn"):
+        value = attrs.get(key)
+        for v in value if isinstance(value, list) else [value]:
+            if v is not None and str(v).strip():
+                out.append(str(v).strip())
+    return out
+
+
+@dataclass(frozen=True)
+class CableEntry:
+    """One cable of the library, as its files hold it."""
+
+    name: str
+    file: Path
+    cable: str  # its name in the entry file
+    attrs: dict[str, Any]  # the WireViz attributes, in the normal form of `hds.yaml_writer`
+    wire_meta: dict[str, WireMeta] = field(default_factory=dict)  # wire ("1", "s") -> data
+
+    @property
+    def type(self) -> str | None:
+        value = self.attrs.get("type")
+        return None if value is None else str(value)
+
+    @property
+    def wirecount(self) -> int:
+        """The wires of the cable: `wirecount`, else the count of `colors`."""
+        count = self.attrs.get("wirecount")
+        if isinstance(count, int) and not isinstance(count, bool):
+            return count
+        colours = self.attrs.get("colors")
+        return len(colours) if isinstance(colours, list) else 0
+
+    @property
+    def gauge(self) -> str | None:
+        value = self.attrs.get("gauge")
+        return None if value is None else str(value)
+
+    def part_numbers(self) -> list[str]:
+        """WireViz `pn` and `mpn` of the cable, then the sidecar `part_id` of its wires."""
+        ids = [m.part_id for _w, m in sorted(self.wire_meta.items()) if m.part_id]
+        return list(dict.fromkeys([*part_numbers(self.attrs), *ids]))
+
+    def matches(self, text: str) -> bool:
+        """True when each word of `text` is in the name, type, gauge, part number or
+        manufacturer of the cable (case is ignored)."""
+        maker = self.attrs.get("manufacturer")
+        return _has_words(text, (self.name, self.type, self.gauge, maker, *self.part_numbers()))
+
+
+@dataclass(frozen=True)
+class LibraryItem:
+    """One result of `search_library`: a device, a connector or a cable (`kind`, one of
+    `KINDS`) with its name and its record."""
+
+    kind: str
+    name: str
+    item: Device | LibraryEntry | CableEntry
 
 
 @dataclass
 class Library:
-    """The entries of a library folder, and the files that cannot be read (file, reason)."""
+    """The entries of a library folder, and the files that cannot be read (file, reason).
+    `entries` are the connectors, `cables` the cables."""
 
     folder: Path
     entries: list[LibraryEntry] = field(default_factory=list)
     problems: list[tuple[Path, str]] = field(default_factory=list)
+    cables: list[CableEntry] = field(default_factory=list)
 
     def names(self) -> list[str]:
+        """The names of the connector entries."""
         return [e.name for e in self.entries]
 
+    def cable_names(self) -> list[str]:
+        return [c.name for c in self.cables]
+
     def search(self, text: str) -> list[LibraryEntry]:
+        """The connector entries that match `text` (`LibraryEntry.matches`)."""
         return [e for e in self.entries if e.matches(text)]
+
+    def find_cable(self, name: str) -> CableEntry:
+        """The cable entry `name`. Raises `LibraryError` with the reason when there is none."""
+        for c in self.cables:
+            if c.name == name:
+                return c
+        if any(e.name == name for e in self.entries):
+            raise LibraryError(f"The entry {name} is a connector, not a cable.")
+        self._missing(name)
+
+    def find_any(self, name: str) -> LibraryEntry | CableEntry:
+        """The connector or cable entry `name`. Raises `LibraryError` with the reason."""
+        for c in self.cables:
+            if c.name == name:
+                return c
+        return self.find(name)
+
+    def _missing(self, name: str) -> NoReturn:
+        stem = name.split(":", 1)[0]
+        several = [e.name for e in self.entries if e.file.stem == stem]
+        several += [c.name for c in self.cables if c.file.stem == stem]
+        if several:
+            raise LibraryError(f"{stem} holds more items; give one of {', '.join(several)}.")
+        for path, why in self.problems:
+            if path.stem == stem:
+                raise LibraryError(f"The entry {stem} cannot be read: {why}")
+        raise LibraryError(f"The library {self.folder} has no entry {name}.")
 
     def find(self, name: str) -> LibraryEntry:
         """The entry `name`. Raises `LibraryError` with the reason when there is none."""
         for e in self.entries:
             if e.name == name:
                 return e
+        if any(c.name == name for c in self.cables):
+            raise LibraryError(f"The entry {name} is a cable, not a connector.")
         stem = name.split(":", 1)[0]
         several = [e.name for e in self.entries if e.file.stem == stem]
         if several:
             raise LibraryError(f"{stem} holds more connectors; give one of {', '.join(several)}.")
-        for path, why in self.problems:
-            if path.stem == stem:
-                raise LibraryError(f"The entry {stem} cannot be read: {why}")
-        raise LibraryError(f"The library {self.folder} has no entry {name}.")
+        self._missing(name)
 
 
 def entry_files(folder: Path) -> list[Path]:
@@ -149,30 +278,53 @@ def entry_files(folder: Path) -> list[Path]:
 
 
 def read_entries(path: Path) -> list[LibraryEntry]:
-    """The entries of one entry file. The adapter reads it (WireViz, the strict sidecar and its
-    keys); raises `HarnessError`, `MetaError` or `OSError` when it cannot be read, and
-    `LibraryError` for a file without connectors."""
+    """The connector entries of one entry file. The adapter reads it (WireViz, the strict
+    sidecar and its keys); raises `HarnessError`, `MetaError` or `OSError` when it cannot be
+    read, and `LibraryError` for a file without connectors."""
+    connectors, _cables = read_file(path)
+    if not connectors:
+        raise LibraryError(f"{Path(path).name}: the file holds no connector.")
+    return connectors
+
+
+def read_file(path: Path) -> tuple[list[LibraryEntry], list[CableEntry]]:
+    """The connector entries and the cable entries of one entry file. Raises `HarnessError`,
+    `MetaError` or `OSError` when it cannot be read, and `LibraryError` for a file with no
+    connector and no cable."""
     path = Path(path)
     view = load_harness(path)
     doc = HarnessDoc(normalise(view.yaml_data, path.parent), view.meta)
-    if not doc.connectors:
-        raise LibraryError(f"{path.name}: the file holds no connector.")
-    several = len(doc.connectors) > 1
-    out = []
-    for cid, attrs in doc.connectors.items():
-        out.append(
-            LibraryEntry(
-                name=f"{path.stem}:{cid}" if several else path.stem,
-                file=path,
-                connector=cid,
-                attrs=copy.deepcopy(attrs),
-                pins=tuple(doc.pins(cid)),
-                signals=doc.signals(cid),
-                connector_meta=view.meta.connector(cid),
-                pin_meta=dict(view.meta.pins.get(cid, {})),
-            )
+    if not doc.connectors and not doc.cables:
+        raise LibraryError(f"{path.name}: the file holds no connector and no cable.")
+    several = len(doc.connectors) + len(doc.cables) > 1
+
+    def name(item: str) -> str:
+        return f"{path.stem}:{item}" if several else path.stem
+
+    connectors = [
+        LibraryEntry(
+            name=name(cid),
+            file=path,
+            connector=cid,
+            attrs=copy.deepcopy(attrs),
+            pins=tuple(doc.pins(cid)),
+            signals=doc.signals(cid),
+            connector_meta=view.meta.connector(cid),
+            pin_meta=dict(view.meta.pins.get(cid, {})),
         )
-    return out
+        for cid, attrs in doc.connectors.items()
+    ]
+    cables = [
+        CableEntry(
+            name=name(cid),
+            file=path,
+            cable=cid,
+            attrs=copy.deepcopy(attrs),
+            wire_meta={w: r for w, r in view.meta.wires.get(cid, {}).items() if r.to_dict()},
+        )
+        for cid, attrs in doc.cables.items()
+    ]
+    return connectors, cables
 
 
 def load_library(folder: str | Path) -> Library:
@@ -189,9 +341,12 @@ def load_library(folder: str | Path) -> Library:
             continue
         seen[path.stem] = path
         try:
-            lib.entries.extend(read_entries(path))
+            connectors, cables = read_file(path)
         except (OSError, ValueError) as exc:  # HarnessError, MetaError, LibraryError
             lib.problems.append((path, str(exc)))
+            continue
+        lib.entries.extend(connectors)
+        lib.cables.extend(cables)
     return lib
 
 
@@ -274,6 +429,137 @@ def save_entry(
     written = entry.save(path)
     read_entries(path)
     return written
+
+
+# ---- cables -------------------------------------------------------------------------------------
+
+
+def _cable_wire_meta(records: dict[str, WireMeta]) -> dict[str, WireMeta]:
+    """Only the part fields (`CABLE_WIRE_FIELDS`) of the sidecar records of the wires of a cable,
+    and only the records that keep a value."""
+    out = {}
+    for wire, rec in records.items():
+        part = replace(WireMeta(), **{f: getattr(rec, f) for f in CABLE_WIRE_FIELDS})
+        if part.to_dict():
+            out[wire] = part
+    return out
+
+
+def add_cable(doc: HarnessDoc, entry: CableEntry, name: str | None = None) -> str:
+    """Add the cable of `entry` to `doc`: a copy of its WireViz attributes with the next free
+    name `W<n>` (or `name`), and the part data of its wires in the sidecar
+    (`CABLE_WIRE_FIELDS`). The cable has no wire yet: a wire added to it later takes its colour,
+    gauge and part data. All or nothing: a name that is taken or that cannot be a name is a
+    `DocError`, a cable that WireViz refuses a `HarnessError`; then `doc` does not change. One
+    call is one edit (one undo step in the Workbench). Returns the new name."""
+    cid = (name or "").strip() or doc.next_id(CABLE_PREFIX)
+    if cid in doc.connectors or cid in doc.cables:
+        raise DocError(f"The name {cid} is taken.")
+    if not re.match(r"^[A-Za-z0-9_+-]+$", cid) or cid.startswith("__"):
+        raise DocError(f"'{cid}' cannot be a name: use letters, digits, _ + and -.")
+    attrs = copy.deepcopy(entry.attrs)
+    count = max(entry.wirecount, 1)
+    sets = [[{cid: [n]}] for n in range(1, count + 1)]  # a set for each wire, as the entry has
+    parse_harness({"cables": {cid: copy.deepcopy(attrs)}, "connections": sets})  # WireViz checks
+    wires = _cable_wire_meta(entry.wire_meta)
+    unknown = sorted(w for w in wires if w != "s" and not (w.isdigit() and 1 <= int(w) <= count))
+    if unknown or ("s" in wires and not attrs.get("shield")):
+        bad = unknown[0] if unknown else "s"
+        raise DocError(
+            f"The wire data names wire {bad}, which the cable {entry.name} does not have."
+        )
+    doc.cables[cid] = attrs  # only now: nothing above changed the document
+    if wires:
+        doc.meta.wires[cid] = copy.deepcopy(wires)
+    return cid
+
+
+def cable_doc(doc: HarnessDoc, cable: str) -> HarnessDoc:
+    """The entry file of the cable `cable` of `doc`, as a document: the cable with its WireViz
+    attributes (not those of its place, `CABLE_PLACE_ATTRS`), one connection set `- - W1: [n]`
+    for each of its wires (so that upstream WireViz draws it), and the part data of its wires in
+    the sidecar (`CABLE_WIRE_FIELDS`)."""
+    if cable not in doc.cables:
+        raise DocError(f"There is no cable {cable}.")
+    own = copy.deepcopy(doc.cables[cable])
+    attrs = {k: v for k, v in own.items() if k not in CABLE_PLACE_ATTRS}
+    count = CableEntry(cable, Path(), cable, attrs).wirecount
+    if count < 1:
+        raise DocError(f"The cable {cable} has no wire; give it a wirecount or colours first.")
+    data: dict[str, Any] = {
+        "connectors": {},
+        "cables": {cable: attrs},
+        "connections": [[{cable: [n]}] for n in range(1, count + 1)],
+    }
+    meta = Meta()
+    records = {
+        w: r
+        for w, r in doc.meta.wires.get(cable, {}).items()
+        if w == "s" or (w.isdigit() and int(w) <= count)
+    }
+    wires = _cable_wire_meta(records)
+    if wires:
+        meta.wires[cable] = wires
+    return HarnessDoc(data, meta)
+
+
+def save_cable(
+    doc: HarnessDoc,
+    cable: str,
+    folder: str | Path,
+    name: str | None = None,
+    *,
+    replace_entry: bool = False,
+) -> tuple[Path, Path | None]:
+    """Write the cable `cable` of `doc` to the library `folder` as the entry `name` (default: the
+    cable name): `<name>.yml` (`cable_doc`, pure WireViz) and, when its wires have part data,
+    `<name>.meta.yaml`. An entry of that name is replaced only with `replace_entry`. The folder
+    is made when it does not exist. The file is read back as a library entry before this
+    returns. Returns the files written."""
+    name = check_name(name or cable)
+    folder = Path(folder)
+    entry = cable_doc(doc, cable)
+    taken = [folder / f"{name}{s}" for s in ENTRY_SUFFIXES if (folder / f"{name}{s}").exists()]
+    if taken and not replace_entry:
+        raise LibraryError(
+            f"The library has an entry {name} ({taken[0].name}). Give another name, or replace it."
+        )
+    path = taken[0] if taken else folder / f"{name}.yml"
+    entry.check()
+    parse_harness(entry.data, folder)
+    folder.mkdir(parents=True, exist_ok=True)
+    entry.header_yml = f"# Cable {name} of the connector library. Pure WireViz YAML.\n"
+    written = entry.save(path)
+    read_file(path)
+    return written
+
+
+# ---- search: connectors, devices and cables ------------------------------------------------------
+
+
+def search_library(lib: Library, text: str = "", exclude: Sequence[str] = ()) -> list[LibraryItem]:
+    """The devices, connectors and cables of `lib` that match `text`: each word of it is in the
+    name or a part number (WireViz `pn`, `mpn`, sidecar `part_id`), or in another field that
+    `LibraryEntry.matches` and `CableEntry.matches` read; case is ignored and an empty text
+    matches all. A device is listed when its file holds more than one connector (a file with
+    one connector is that connector), and it matches when its name or one of its connectors
+    matches. The order is the order of the library files; in one file the device first, then
+    its connectors, then its cables. `exclude`: as `devices`."""
+    by_file: dict[Path, list[LibraryItem]] = {}
+    for d in devices(lib, exclude):
+        if len(d.entries) > 1 and (
+            _has_words(text, (d.name,)) or any(e.matches(text) for e in d.entries)
+        ):
+            by_file.setdefault(d.file, []).append(LibraryItem(KINDS[0], d.name, d))
+    for e in lib.entries:
+        if e.matches(text):
+            by_file.setdefault(e.file, []).append(LibraryItem(KINDS[1], e.name, e))
+    for c in lib.cables:
+        if c.matches(text):
+            by_file.setdefault(c.file, []).append(LibraryItem(KINDS[2], c.name, c))
+    order = {f: i for i, f in enumerate(entry_files(lib.folder))} if lib.folder.is_dir() else {}
+    files = sorted(by_file, key=lambda f: (order.get(f, len(order)), f.name.casefold()))
+    return [item for f in files for item in by_file[f]]
 
 
 # ---- devices: an entry file with the connectors of one device ------------------------------------

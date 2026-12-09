@@ -71,6 +71,7 @@ IO: dict[str, tuple[str, str]] = {
     "hds.drc.numbers": ("Values written in files", "Exact decimal numbers, lengths, AWG sizes"),
     "hds.drc.parts": ("A CSV, TSV, JSON or XLSX parts list", "`config/parts.json`"),
     "hds.drc.report": ("Findings, the waivers of the sidecar", "`DrcReport` as text and JSON"),
+    "hds.drc.review_rules": ("The rule context", "Findings and not-checked items of the rules"),
     "hds.drc.rules": ("The rule context", "Findings and not-checked items of the rules"),
     "hds.drc.standard_rules": ("The rule context", "Findings and not-checked items of the rules"),
     "hds.files": (

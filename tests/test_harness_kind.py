@@ -189,6 +189,7 @@ def test_the_rule_report_says_which_config_files_were_used(bench: Path, cfg: Pat
             "parts.json": None,
             "plan.json": None,
             "naming.json": None,
+            "colours.json": None,
         },
     }
     text = report.to_text()

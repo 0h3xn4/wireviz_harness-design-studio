@@ -19,11 +19,12 @@ from .build_rules import BUILD_RULES, connector_hash
 from .context import Ctx, E, Q, Rule, name_direction, signal_relation
 from .electrical import ELECTRICAL_RULES, LINK_RULES
 from .report import DrcReport, Finding, IgnoredWaiver, NotChecked, RuleStatus, apply_waivers
+from .review_rules import REVIEW_RULES
 from .rules import RULES as _CONNECTOR_RULES
 from .standard_rules import STANDARD_RULES
 
 _ALL = {r.id: r for r in (*_CONNECTOR_RULES, *ELECTRICAL_RULES, *BUILD_RULES, *STANDARD_RULES,
-                          *LINK_RULES)}  # fmt: skip
+                          *LINK_RULES, *REVIEW_RULES)}  # fmt: skip
 
 # Report order: the archive's (connectors and parts, electrical, ratings, standards, links), with
 # the rules on the build data of the sidecar next to the rules on the same things.
@@ -32,7 +33,7 @@ ORDER = (
     "current-over-contact", "current-over-wire", "voltage-drop", "current-unbalanced",
     "shield-wrong-end", "shield-place-not-stated", "shield-pin-missing", "shield-pin-wired",
     "category-mixed", "emc-mixed", "connector-lookalike", "part-unapproved",
-    "depth-missing", "connector-check-stale",
+    "depth-missing", "connector-check-stale", *(r.id for r in REVIEW_RULES),
     *(r.id for r in STANDARD_RULES), *(r.id for r in LINK_RULES),
 )  # fmt: skip
 RULES: tuple[Rule, ...] = tuple(_ALL[i] for i in ORDER)

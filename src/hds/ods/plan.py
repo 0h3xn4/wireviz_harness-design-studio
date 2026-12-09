@@ -4,7 +4,7 @@
 
     write_plan(load_harness("bench.yml"), Path("bench_plan.ods"))
 
-Nine sheets, each printed on A4 landscape at a fixed scale (the largest whole percent, at most
+Ten sheets, each printed on A4 landscape at a fixed scale (the largest whole percent, at most
 100, at which the columns fit one page wide) with the heading rows (the title, the length note on
 the sheets that show lengths, the search boxes and the column headings) repeated at the top of
 every page:
@@ -22,7 +22,17 @@ every page:
   run of pins with no wire and no signal is one row "3 to 9 (spare)"; a pin with a signal and no
   wire is "(no wire)". The heading of a splice gives its termination (sidecar `termination` of
   its pin 1: a crimp splice or a solder joint). A page starts before a block that does not fit
-  on what is left of a page.
+  on what is left of a page. The column *Colour name* after *Colour* gives the name of the
+  colour code in the words of WireViz (`GNYE`: green/yellow) on the WireViz colour of the code
+  (its first colour) as the background; *Cut list* and *Pin matrix* have it too.
+- *Pin matrix*: one block per connector and splice (in the order of *Production*), with a
+  heading row that names the far ends, and a row under it with a column pair (pin, pin label)
+  for each far connector or splice (and `open end`). Then one row per wire at each pin where
+  the wire starts (A end): pin, pin label, wire, colour, colour name, gauge, length, and the pin
+  and pin label at its far end in the pair of that far end. A pin with two wires has two rows.
+  A pin where wires only end (B end) names them (`B end: W1:1`); a pin without a wire reads
+  `not connected`. A page starts before a block that does not fit, as on *Production*. Its
+  `to fill in` cells repeat those of *Production* and are not counted again.
 - *Cut list*: one row per wire: cable, colour, gauge, length, the point each end is measured to,
   the cut length from rear to rear, the strip length at each end, both ends and the label. The cut
   length is the length less the depth (`ConnectorMeta.depth_mm`) of each end measured to the face,
@@ -48,7 +58,8 @@ every page:
   end (`to fill in` for a wire without one; empty on the harness and connector rows); else it is
   not there. The connector label follows the label format of
   `config/plan.json` (`hds.config.label_format`): the sidecar `label`, or
-  HARNESS:DEVICE:DEVICE CONNECTOR (`W001:MTQ1:J01`). The heading of a connector block shows it.
+  HARNESS:DEVICE:DEVICE CONNECTOR (`W001:MTQ1:J01`), or the WireViz type before that
+  (`CONN-EX-25 [H1:CDH:J3]`). The heading of a connector block shows it.
 - *Test*: one continuity test per wire, with its two ends; Result and Checked by stay empty for
   the person who tests.
 - *Review*: the rule report (`hds.drc.run_drc`): the open findings, the waived findings with the
@@ -103,11 +114,13 @@ from hds.ods.odf import (
 )
 from hds.provenance import ROLES, TOOL_NAME, stamp
 from wireviz.wv_bom import bom_list
+from wireviz.wv_colors import _color_full, _color_hex
 
 TO_FILL = "to fill in"
 START, PRODUCTION, CUT_LIST, BOM, PINOUT = "Start here", "Production", "Cut list", "BOM", "Pinout"
 LABELS, TEST, REVIEW, PROVENANCE = "Labels", "Test", "Review", "Provenance"
-SHEETS = (START, PRODUCTION, CUT_LIST, BOM, PINOUT, LABELS, TEST, REVIEW, PROVENANCE)
+PIN_MATRIX = "Pin matrix"
+SHEETS = (START, PRODUCTION, PIN_MATRIX, CUT_LIST, BOM, PINOUT, LABELS, TEST, REVIEW, PROVENANCE)
 # The sheets whose `to fill in` cells are counted on Start here and listed on Review.
 OPEN_VALUE_SHEETS = (PRODUCTION, CUT_LIST, BOM, PINOUT, LABELS, TEST)
 DOT = " · "
@@ -147,19 +160,28 @@ RULE_COUNTS = (
     "Open errors", "Open warnings", "Waived warnings", "Waivers without effect", "Not checked",
 )  # fmt: skip
 SEE_REVIEW = "see the sheet Review"
+COLOUR_NAME = "Colour name"  # next to the colour code; the cell has the colour as background
 PRODUCTION_HEAD = (
-    "Pin", "Signal", "Wire", "Goes to", "Wire part", "Colour", "Gauge", LENGTH, "Unit",
-    "Length to (here)", "Length to (far end)", "Label", "Shield end (here)",
+    "Pin", "Signal", "Wire", "Goes to", "Wire part", "Colour", COLOUR_NAME, "Gauge", LENGTH,
+    "Unit", "Length to (here)", "Length to (far end)", "Label", "Shield end (here)",
     "Shield end (far end)", "Strip (here) [mm]", "Done",
 )  # fmt: skip
-PRODUCTION_WIDTHS = (14, 24, 14, 22, 22, 14, 16, 18, 10, 20, 20, 20, 30, 30, 18, 12)
-PRODUCTION_SEARCH = (1, 2, 3, 11)  # Signal, Wire, Goes to, Label
+PRODUCTION_WIDTHS = (14, 24, 14, 22, 22, 14, 22, 16, 18, 10, 20, 20, 20, 30, 30, 18, 12)
+PRODUCTION_SEARCH = (1, 2, 3, 12)  # Signal, Wire, Goes to, Label
 CUT_HEAD = (
-    "Wire", "Cable", "Colour", "Gauge", LENGTH, "Unit", "Length to (A)", "Length to (B)",
-    CUT_LENGTH, "Strip A [mm]", "Strip B [mm]", "From (A)", "To (B)", "Label",
+    "Wire", "Cable", "Colour", COLOUR_NAME, "Gauge", LENGTH, "Unit", "Length to (A)",
+    "Length to (B)", CUT_LENGTH, "Strip A [mm]", "Strip B [mm]", "From (A)", "To (B)", "Label",
 )  # fmt: skip
-CUT_WIDTHS = (16, 14, 14, 16, 18, 10, 20, 20, 22, 16, 16, 22, 22, 24)
-CUT_SEARCH = (1, 11, 12, 13)  # Cable, From (A), To (B), Label (A holds the word Search:)
+CUT_WIDTHS = (16, 14, 14, 22, 16, 18, 10, 20, 20, 22, 16, 16, 22, 22, 24)
+CUT_SEARCH = (1, 12, 13, 14)  # Cable, From (A), To (B), Label (A holds the word Search:)
+# Pin matrix: the columns of each pin, then a pair of columns for each far connector.
+MATRIX_HEAD = ("Pin", "Pin label", "Wire", "Colour", COLOUR_NAME, "Gauge", LENGTH, "Unit")
+MATRIX_WIDTHS = (14, 24, 16, 14, 22, 16, 18, 10)
+MATRIX_FAR_HEAD = ("Far end {n}: pin", "Far end {n}: pin label")
+MATRIX_FAR_WIDTHS = (16, 24)
+MATRIX_SEARCH = (1, 2)  # Pin label, Wire
+NOT_CONNECTED = "not connected"
+B_END = "B end: "  # a pin where wires end (B) and none starts (A): see the block of their A end
 EMC_CLASS, EMC_CLASS_WIDTH = "EMC class", 18  # the last Production and Labels column, when used
 PINOUT_HEAD = (
     "Pin", "Signal", "Direction", "Level", "Current [A]", "Role", "Termination", "Contact part",
@@ -199,6 +221,7 @@ CELL = Style(border=True)
 FILL = Style(background=_AMBER, border=True)
 BOX = Style(background=_YELLOW, border=True)
 FOUND = Style(background=_GREEN)
+FAR = Style(bold=True, background=_BLUE, border=True)  # the far connectors of a Pin matrix block
 
 Value = str | int | float
 Body = list[tuple[Cell | None, ...]]
@@ -235,6 +258,38 @@ def _cell(v: Value) -> Cell:
 
 def _cells(values: Sequence[Value]) -> tuple[Cell, ...]:
     return tuple(_cell(v) for v in values)
+
+
+def colour_name(code: str | None) -> str:
+    """The name of a WireViz colour code in the words of WireViz (`wireviz.wv_colors`): `RD`
+    -> `red`, `GNYE` -> `green/yellow`. A code that WireViz does not know (or a hex colour) is
+    given as it is; no colour gives ""."""
+    code = (code or "").strip()
+    if not code or code.startswith("#") or len(code) % 2:
+        return code
+    parts = [code[i : i + 2] for i in range(0, len(code), 2)]
+    if not all(x in _color_full for x in parts):
+        return code
+    return "/".join(_color_full[x] for x in parts)
+
+
+def colour_style(code: str | None) -> Style:
+    """The style of a colour name cell: the WireViz colour of the code (the first colour of a
+    code with more) as the background, the text white on a dark colour. A plain cell when the
+    code has no WireViz colour."""
+    code = (code or "").strip()
+    first = code.split(":", 1)[0] if code.startswith("#") else _color_hex.get(code[:2], "")
+    first = first.lower()
+    if len(first) != 7 or any(ch not in "0123456789abcdef" for ch in first[1:]):
+        return CELL
+    r, g, b = (int(first[i : i + 2], 16) for i in (1, 3, 5))
+    dark = r * 299 + g * 587 + b * 114 < 128_000
+    return Style(background=first, colour="#ffffff" if dark else "", border=True)
+
+
+def _colour_cells(code: str | None) -> tuple[Cell, Cell]:
+    """The colour code (`to fill in` when there is none) and the colour name cells of a wire."""
+    return _cell(_or_fill(code)), Cell(colour_name(code), colour_style(code) if code else CELL)
 
 
 def _wire_key(w: WireView) -> tuple[object, ...]:
@@ -403,13 +458,20 @@ def _sheet(
 def connector_label(view: HarnessView, c: ConnectorView) -> str | None:
     """The label of a connector in the label format of the config: the sidecar `label` (None
     when there is none); or HARNESS:DEVICE:DEVICE CONNECTOR, `to fill in` for the one of the two
-    that is missing, and HARNESS:ID for a connector that plugs into nothing."""
+    that is missing, and HARNESS:ID for a connector that plugs into nothing; or, with
+    `type_harness_device_connector`, the WireViz type before that in brackets
+    (`CONN-EX-25 [H1:CDH:J3]`, `to fill in` for a connector without a type)."""
     m = c.meta
-    if label_format(view.config) == LABEL_FORMATS[0]:
+    fmt = label_format(view.config)
+    if fmt == LABEL_FORMATS[0]:
         return m.label or None
     if not m.mates_device and not m.mates_connector:
-        return f"{view.name}:{c.id}"
-    return f"{view.name}:{m.mates_device or TO_FILL}:{m.mates_connector or TO_FILL}"
+        place = f"{view.name}:{c.id}"
+    else:
+        place = f"{view.name}:{m.mates_device or TO_FILL}:{m.mates_connector or TO_FILL}"
+    if fmt == LABEL_FORMATS[2]:
+        return f"{c.type or TO_FILL} [{place}]"
+    return place
 
 
 def _wire_label(w: WireView) -> Value:
@@ -531,13 +593,14 @@ def _wire_row(
     far = view.connector(far_cid) if far_cid is not None else None
     signal = view.signal_of(here.id, pin) or view.signal_of(far_cid, far_pin)
     strip = w.meta.strip_a_mm if end == "a" else w.meta.strip_b_mm
-    values: tuple[Value, ...] = (
+    first: tuple[Value, ...] = (
         pin,
         _or_fill(signal),
         w.id,
         _goes_to(view, far_cid, far_pin),
         _or_fill(w.meta.part_id),
-        _or_fill(w.colour),
+    )
+    rest: tuple[Value, ...] = (
         _gauge(w),
         *_length(w),
         _length_to(here),
@@ -547,7 +610,8 @@ def _wire_row(
         _shield_end(view, w, "b" if end == "a" else "a", shielded),
         _or_fill(strip),
     )
-    cells = (*_cells(values), Cell("", CELL))  # Done: an empty box to tick by hand
+    cells = (*_cells(first), *_colour_cells(w.colour), *_cells(rest))
+    cells += (Cell("", CELL),)  # Done: an empty box to tick by hand
     if emc:
         cells += _cells((_or_fill(w.meta.emc_class),))
     return cells
@@ -639,9 +703,6 @@ def cut_list_body(view: HarnessView) -> Body:
         a = view.connector(w.from_connector) if w.from_connector is not None else None
         b = view.connector(w.to_connector) if w.to_connector is not None else None
         values: tuple[Value, ...] = (
-            w.id,
-            w.cable,
-            _or_fill(w.colour),
             _gauge(w),
             *_length(w),
             _length_to(a),
@@ -653,7 +714,100 @@ def cut_list_body(view: HarnessView) -> Body:
             _end_text(w.to_connector, w.to_pin),
             _wire_label(w),
         )
-        body.append(_cells(values))
+        body.append((*_cells((w.id, w.cable)), *_colour_cells(w.colour), *_cells(values)))
+    return body
+
+
+# ---- Pin matrix ---------------------------------------------------------------------------------
+
+
+def _far_key(cid: str | None) -> tuple[int, tuple[tuple[int, int | str], ...]]:
+    """The order of the far connectors of a block: natural ID order, an open end last."""
+    return (1, ()) if cid is None else (0, natural(cid))
+
+
+def matrix_blocks(
+    view: HarnessView,
+) -> list[tuple[ConnectorView, list[str | None]]]:
+    """The connectors that are the A end (from) of a wire, in the order of Production (natural
+    ID order, the splices last), each with its far connectors (the B ends of those wires, None
+    for an open end) in natural order."""
+    far: dict[str, set[str | None]] = {}
+    for w in view.wires():
+        if w.from_connector is not None:
+            far.setdefault(w.from_connector, set()).add(w.to_connector)
+    out = []
+    for c in sorted(view.connectors(), key=lambda x: (x.is_splice, natural(x.id))):
+        if c.id in far:
+            out.append((c, sorted(far[c.id], key=_far_key)))
+    return out
+
+
+def matrix_head(view: HarnessView) -> tuple[tuple[str, ...], tuple[float, ...]]:
+    """The column headings and widths of Pin matrix: the pin columns, then a pair for each far
+    connector, as many pairs as the block with the most far connectors has."""
+    pairs = max((len(far) for _c, far in matrix_blocks(view)), default=0)
+    head = list(MATRIX_HEAD)
+    widths = list(MATRIX_WIDTHS)
+    for n in range(1, pairs + 1):
+        head += [h.format(n=n) for h in MATRIX_FAR_HEAD]
+        widths += MATRIX_FAR_WIDTHS
+    return tuple(head), tuple(widths)
+
+
+def pin_matrix_body(view: HarnessView) -> Body:
+    """A block for each connector that is the A end of a wire: a heading row, a row with the
+    names of the far connectors over their columns, then each pin of the connector in natural
+    order. A pin with wires that start there has one row per wire (the pin and its label
+    repeat): the wire, its colour, gauge and length, and the pin and pin label at its far end in
+    the columns of the far connector. A pin with no wire reads `not connected`; a pin where
+    wires only end (B) names them (`B end: W1:2`), and their row is in the block of their A
+    end."""
+    starts: dict[tuple[str, str], list[WireView]] = {}
+    ends_b: dict[tuple[str, str], list[str]] = {}
+    for w in sorted(view.wires(), key=_wire_key):
+        if w.from_connector is not None and w.from_pin is not None:
+            starts.setdefault((w.from_connector, w.from_pin), []).append(w)
+        if w.to_connector is not None and w.to_pin is not None:
+            ends_b.setdefault((w.to_connector, w.to_pin), []).append(w.id)
+    body: Body = []
+    fixed = len(MATRIX_HEAD)
+    for c, fars in matrix_blocks(view):
+        names = [OPEN_END if f is None else f for f in fars]
+        kind = SPLICE if c.is_splice else "connector"
+        typ = " ".join(x for x in (c.type, c.subtype) if x) or TO_FILL
+        heading = DOT.join((c.id, kind, f"type: {typ}", f"far ends: {', '.join(names)}"))
+        body.append((Cell(heading, BAND),))
+        sub: list[Cell | None] = [None] * fixed
+        for name in names:
+            sub += [Cell(f"{name}: pin", FAR), Cell(f"{name}: pin label", FAR)]
+        body.append(tuple(sub))
+        column = {f: fixed + 2 * i for i, f in enumerate(fars)}
+        for p in sorted(c.pins, key=natural):
+            label = c.signals.get(p, "")
+            here = starts.get((c.id, p), [])
+            if not here:
+                arriving = ends_b.get((c.id, p))
+                what = B_END + ", ".join(arriving) if arriving else NOT_CONNECTED
+                body.append((Cell(p, CELL), Cell(label, CELL), Cell(what, CELL)))
+                continue
+            for w in here:
+                row: list[Cell | None] = [
+                    Cell(p, CELL),
+                    Cell(label, CELL),
+                    Cell(w.id, CELL),
+                    *_colour_cells(w.colour),
+                    _cell(_gauge(w)),
+                    *_cells(_length(w)),
+                ]
+                at = column[w.to_connector]
+                row += [None] * (at - len(row))
+                if w.to_connector is None:
+                    row += [Cell(OPEN_END, CELL), Cell("", CELL)]
+                else:
+                    far_label = view.signal_of(w.to_connector, w.to_pin) or ""
+                    row += [Cell(str(w.to_pin), CELL), Cell(far_label, CELL)]
+                body.append(tuple(row))
     return body
 
 
@@ -917,11 +1071,16 @@ def plan_workbook(view: HarnessView) -> Workbook:
     emc_width = (EMC_CLASS_WIDTH,) if emc else ()
     production_head = (*PRODUCTION_HEAD, *emc)
     labels_head = (*LABELS_HEAD, *emc)
+    matrix, matrix_widths = matrix_head(view)
     middle = (
         (_sheet(
             view, PRODUCTION, production_head, (*PRODUCTION_WIDTHS, *emc_width),
             PRODUCTION_SEARCH, production_body(view), LENGTH_NOTE, breaks=True,
         ), production_head),
+        (_sheet(
+            view, PIN_MATRIX, matrix, matrix_widths, MATRIX_SEARCH, pin_matrix_body(view),
+            LENGTH_NOTE, breaks=True,
+        ), matrix),
         (_sheet(
             view, CUT_LIST, CUT_HEAD, CUT_WIDTHS, CUT_SEARCH, cut_list_body(view), CUT_NOTE,
         ), CUT_HEAD),
@@ -941,7 +1100,7 @@ def plan_workbook(view: HarnessView) -> Workbook:
          TEST_HEAD),
     )  # fmt: skip
     report = run_drc(view)
-    values = open_values(middle)
+    values = open_values([m for m in middle if m[0].name in OPEN_VALUE_SHEETS])
     sheets = (
         _sheet(view, START, START_HEAD, START_WIDTHS, (), start_body(view, report, values)),
         *(sh for sh, _ in middle),

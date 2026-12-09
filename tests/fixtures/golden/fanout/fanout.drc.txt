@@ -1,4 +1,17 @@
-Design rule check of fanout: 0 error(s), 0 warning(s), 0 waived, 30 not checked. No open error.
+Design rule check of fanout: 0 error(s), 7 warning(s), 0 waived, 31 not checked. No open error.
+
+Findings:
+  WARNING part-number-missing J1: J1 has no part number: no WireViz pn or mpn, and no part_id in the sidecar
+  WARNING part-number-missing J2: J2 has no part number: no WireViz pn or mpn, and no part_id in the sidecar
+  WARNING part-number-missing J3: J3 has no part number: no WireViz pn or mpn, and no part_id in the sidecar
+  WARNING part-number-missing W1: The cable W1 has no part number: no WireViz pn or mpn; the wires W1:1, W1:2 and W1:3 have no part_id in the sidecar
+  WARNING level-missing J1: J1: pin 1 has a wire but no level in the sidecar (pins.J1.<pin>.level)
+  WARNING level-missing J2: J2: pin 1 has a wire but no level in the sidecar (pins.J2.<pin>.level)
+  WARNING level-missing J3: J3: pin 1 has a wire but no level in the sidecar (pins.J3.<pin>.level)
+
+How to fix (the tool changes nothing; a person makes the change):
+  part-number-missing: Enter the part number: pn or mpn of the connector or cable in the .yml, or part_id in the sidecar (of the connector, or of each wire of the cable).
+  level-missing: Enter the level of the pin in the sidecar (pins.<connector>.<pin>.level), for example from the ICD of the device.
 
 Not checked (silence here is not a pass):
   mate-mismatch [ECSS-Q-ST-30-11_0140054]: The gender of J2 or J3 is not known (WireViz subtype male or female)
@@ -15,6 +28,7 @@ Not checked (silence here is not a pass):
   part-unapproved [ESCC3901-4.4]: No connector, contact or wire names a part (sidecar part_id, contact_part)
   depth-missing: The sidecar does not say where the lengths at J1, J2 and J3 are measured to (connectors.<connector>.length_to), so a missing depth was not looked for
   connector-check-stale: No connector records a check against its ICD (sidecar checked_by, checked_on and checked_sha256)
+  wire-colour: config/colours.json does not exist
   connector-voltage [ECSS-Q-ST-30-11_0140051, ECSS-Q-ST-30-11_0140058]: No pin states a voltage as its level (for example 28V)
   wire-voltage [ECSS-Q-ST-30-11_0140213]: No pin at a wire end states a voltage as its level (for example 28V)
   temperature-margin [ECSS-Q-ST-30-11_0140051, ECSS-Q-ST-30-11_0140213]: No connector or wire names a part, so no maximum temperature is known

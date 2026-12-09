@@ -3,11 +3,52 @@
   "ok": true,
   "counts": {
     "errors": 0,
-    "warnings": 0,
+    "warnings": 5,
     "waived": 0,
-    "not_checked": 24
+    "not_checked": 25
   },
-  "findings": [],
+  "findings": [
+    {
+      "rule_id": "part-number-missing",
+      "severity": "warning",
+      "target": "J1",
+      "message": "J1 has no part number: no WireViz pn or mpn, and no part_id in the sidecar",
+      "requirement": "",
+      "fix": "Enter the part number: pn or mpn of the connector or cable in the .yml, or part_id in the sidecar (of the connector, or of each wire of the cable)."
+    },
+    {
+      "rule_id": "part-number-missing",
+      "severity": "warning",
+      "target": "J2",
+      "message": "J2 has no part number: no WireViz pn or mpn, and no part_id in the sidecar",
+      "requirement": "",
+      "fix": "Enter the part number: pn or mpn of the connector or cable in the .yml, or part_id in the sidecar (of the connector, or of each wire of the cable)."
+    },
+    {
+      "rule_id": "part-number-missing",
+      "severity": "warning",
+      "target": "W1",
+      "message": "The cable W1 has no part number: no WireViz pn or mpn; the wires W1:1 and W1:2 have no part_id in the sidecar",
+      "requirement": "",
+      "fix": "Enter the part number: pn or mpn of the connector or cable in the .yml, or part_id in the sidecar (of the connector, or of each wire of the cable)."
+    },
+    {
+      "rule_id": "level-missing",
+      "severity": "warning",
+      "target": "J1",
+      "message": "J1: pins 1 and 3 have a wire but no level in the sidecar (pins.J1.<pin>.level)",
+      "requirement": "",
+      "fix": "Enter the level of the pin in the sidecar (pins.<connector>.<pin>.level), for example from the ICD of the device."
+    },
+    {
+      "rule_id": "level-missing",
+      "severity": "warning",
+      "target": "J2",
+      "message": "J2: pins 1 and 2 have a wire but no level in the sidecar (pins.J2.<pin>.level)",
+      "requirement": "",
+      "fix": "Enter the level of the pin in the sidecar (pins.<connector>.<pin>.level), for example from the ICD of the device."
+    }
+  ],
   "waived": [],
   "ignored_waivers": [],
   "not_checked": [
@@ -75,6 +116,11 @@
       "rule_id": "connector-check-stale",
       "requirement": "",
       "reason": "No connector records a check against its ICD (sidecar checked_by, checked_on and checked_sha256)"
+    },
+    {
+      "rule_id": "wire-colour",
+      "requirement": "",
+      "reason": "config/colours.json does not exist"
     },
     {
       "rule_id": "connector-voltage",
@@ -235,6 +281,21 @@
     },
     {
       "rule_id": "connector-check-stale",
+      "requirement": "",
+      "status": "not_checked"
+    },
+    {
+      "rule_id": "part-number-missing",
+      "requirement": "",
+      "status": "fail"
+    },
+    {
+      "rule_id": "level-missing",
+      "requirement": "",
+      "status": "fail"
+    },
+    {
+      "rule_id": "wire-colour",
       "requirement": "",
       "status": "not_checked"
     },

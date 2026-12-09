@@ -119,13 +119,14 @@ Writes the harness plan (`.ods`) and then verifies it with an independent reader
 | `file`, `--meta`, `--config` | See [Options that many commands share](#options-that-many-commands-share). |
 | `-o`, `--output OUTPUT` | The `.ods` file. Default: `<file>.ods` next to the `.yml` file. The command makes the folder if it does not exist. |
 
-The plan has nine sheets:
+The plan has ten sheets:
 
 | Sheet | Contents |
 | --- | --- |
 | `Start here` | The open items: `Ends not decided` (each wire end on no connector), `Values to fill in` (the count of the cells that show `to fill in`, for each sheet), and the counts of the rule report: `Open errors`, `Open warnings`, `Waived warnings`, `Waivers without effect`, `Not checked`. |
-| `Production` | One block for each connector (the splices last), with one row for each wire end: where the wire goes, its part, colour, gauge, length, the point that the length is measured to at each end, label, shield end, the strip length at this end (`Strip (here) [mm]`) and an empty column `Done` to tick by hand. When a wire has an `emc_class` in the sidecar, the last column `EMC class` gives the class of each wire (`to fill in` for a wire without one). |
-| `Cut list` | One row for each wire: wire, cable, colour, gauge, length, the point that the length is measured to at each end, the cut length from rear to rear (`Cut length (rear to rear)`: the length less the `depth_mm` of each end measured to the face), the strip length at end A and end B, both ends and the label. See [The cut length](META_FORMAT.md#the-cut-length). |
+| `Production` | One block for each connector (the splices last), with one row for each wire end: where the wire goes, its part, colour (the WireViz code and `Colour name`), gauge, length, the point that the length is measured to at each end, label, shield end, the strip length at this end (`Strip (here) [mm]`) and an empty column `Done` to tick by hand. When a wire has an `emc_class` in the sidecar, the last column `EMC class` gives the class of each wire (`to fill in` for a wire without one). |
+| `Pin matrix` | One block for each connector that is the A end (the From end of WireViz) of a wire, in the order of `Production`. The block has every pin of the connector in ascending order, also a pin with no wire. Each wire that starts at a pin has one row: the pin, its pin label, the wire (`cable:wire`), the colour (code and `Colour name`), the gauge and the length. Then the columns of the far connectors follow, two for each far connector (pin and pin label): the row fills the pair of the connector where the wire ends, and the other pairs stay empty. A row under the heading of the block names the far connector of each pair. A pin with two wires has two rows; the pin and its label are on each row. A pin with no wire shows `not connected`. A pin where wires only end (B end) shows `B end:` and the wires; their rows are in the block of their A end. A wire to an open end has `open end` in the last pair. The `to fill in` cells of this sheet repeat values of `Production`: `Start here` and `Review` do not count them again. |
+| `Cut list` | One row for each wire: wire, cable, colour (code and `Colour name`), gauge, length, the point that the length is measured to at each end, the cut length from rear to rear (`Cut length (rear to rear)`: the length less the `depth_mm` of each end measured to the face), the strip length at end A and end B, both ends and the label. See [The cut length](META_FORMAT.md#the-cut-length). |
 | `BOM` | The WireViz bill of materials. Under it, one line for each contact part of the sidecar (`contact_part`), with the count and the pins, and one line for the open ends. These lines are not in the WireViz BOM. |
 | `Pinout` | One block for each connector, with one row for each pin and the pin data of the sidecar. `Crimp tool` is the `crimp_tool` of the contact part in `config/parts.json` (empty for a soldered pin). When a connector has `rows` in the sidecar, the last column `Pin row` gives the row of each pin on the face. |
 | `Labels` | The label of the harness (sidecar `harness.label`, see [harness](META_FORMAT.md#harness)), the harness kind (sidecar `harness.kind`, for example `FM (flight model harness)`; `to fill in` when the sidecar has none), the label of each connector, and the label at each end of each wire. An open end shows `open end`. The connector label follows the label format of `config/plan.json`. See [plan.json](META_FORMAT.md#planjson). When a wire has an `emc_class` in the sidecar, the last column `EMC class` gives the class at each wire end (`to fill in` for a wire without one). |
@@ -135,9 +136,9 @@ The plan has nine sheets:
 
 A value that the `.yml` file, the sidecar and the config do not hold shows `to fill in`. The plan does not invent values. The plan reads `config/parts.json` only when a person has reviewed it (`"placeholder": false`).
 
-The heading of a connector block shows its label (`label: ...`) when it has one. The heading of a splice block on `Production` shows its termination (`termination: crimp` for a crimp splice, `termination: solder` for a solder joint, or `termination: to fill in`). See [pins](META_FORMAT.md#pins). On `Production` and `Cut list`, a note line under the title tells what a length runs from: the cable length of WireViz, between the points of the `Length to` columns (`rear` is the rear of the connector, `face` is its mating face). On `Cut list`, the note also tells how the cut length is found.
+The heading of a connector block shows its label (`label: ...`) when it has one. The heading of a splice block on `Production` shows its termination (`termination: crimp` for a crimp splice, `termination: solder` for a solder joint, or `termination: to fill in`). See [pins](META_FORMAT.md#pins). `Colour name` gives the name of the WireViz colour code in the words of WireViz, for example `red` for `RD` and `green/yellow` for `GNYE`. The background of the cell has the WireViz colour (the first colour of a code with more colours); a dark colour has white text. A code that WireViz does not know shows as it is, with no background. On `Production`, `Pin matrix` and `Cut list`, a note line under the title tells what a length runs from: the cable length of WireViz, between the points of the `Length to` columns (`rear` is the rear of the connector, `face` is its mating face). On `Cut list`, the note also tells how the cut length is found.
 
-Each sheet prints on A4 landscape at a fixed scale. The title, the note, the search boxes and the column headings print at the top of each page. On `Production` and `Pinout`, a page starts before a connector block that does not fit on what is left of the page. The page break is an estimate from the row heights.
+Each sheet prints on A4 landscape at a fixed scale. The title, the note, the search boxes and the column headings print at the top of each page. On `Production`, `Pin matrix` and `Pinout`, a page starts before a connector block that does not fit on what is left of the page. The page break is an estimate from the row heights.
 
 The command prints `wrote <path>`. With `--config`, it then prints the config files that it used, as the rule report does. If the verifier finds a problem, it prints `plan check: <problem>` on the standard error stream and the exit code is `1`. The verifier also hashes the input files again and compares them with the `Provenance` sheet. The same input always gives the same bytes.
 
@@ -231,7 +232,7 @@ Makes a config folder. The folder holds the values that the rules need. The comm
 
 What the command does:
 
-1. For each missing file of `derating.json`, `emc.json`, `segregation.json`, `parts.json`, `plan.json` and `naming.json`, it writes `{"placeholder": true}`. It does not change a file that exists.
+1. For each missing file of `derating.json`, `emc.json`, `segregation.json`, `parts.json`, `plan.json`, `naming.json` and `colours.json`, it writes `{"placeholder": true}`. It does not change a file that exists.
 2. With `--apply-profile NAME`, it writes each value of the profile where the key is missing or `null`. It keeps each value that a person set before, also when that value is different from the profile. It prints `kept <file>.<key> = <value> (the profile has <value>, <requirement ID>)` for each such value. It records the source of each new value under `_sources`. It sets `"placeholder": true` in each file that gets a new value.
 3. With `--apply-profile NAME --reviewed`, it writes no value. It sets `"placeholder": false` only in files of the profile that exist and hold values.
 4. With `--set` and `--unset`, it changes the keys in the order that you give them. See [Set one key](#set-one-key).
@@ -379,7 +380,7 @@ The command writes these files and prints `wrote <path>` for each:
 | File | Schema of |
 | --- | --- |
 | `hds-meta.schema.json` | The sidecar `<harness>.meta.yaml`. |
-| `hds-config-<name>.schema.json` | The config file `<name>.json`, for each of `derating`, `emc`, `segregation`, `parts`, `plan` and `naming`, and the optional `library.json` of the connector library. |
+| `hds-config-<name>.schema.json` | The config file `<name>.json`, for each of `derating`, `emc`, `segregation`, `parts`, `plan`, `naming` and `colours`, and the optional `library.json` of the connector library. |
 | `vscode-settings.json` | A part of a VS Code `settings.json`: `yaml.schemas` gives the sidecar schema to each `*.meta.yaml` file, and `json.schemas` gives each config schema to `config/<name>.json` and to `config/kinds/*/<name>.json`. |
 
 The schemas come from the code that reads the files, so they agree with it. An unknown key is an error in each schema. The schema cannot check all rules of a value, for example that the factors of `bundle_factor_by_count` do not rise. The tools check these.
@@ -396,38 +397,40 @@ When your config folder has another name than `config`, change the `fileMatch` p
 ## harness-design-studio library
 
 ```
-harness-design-studio library list [search] (--dir DIR | --config DIR)
+harness-design-studio library list [search] [--search TEXT] (--dir DIR | --config DIR)
 harness-design-studio library add entry file (--dir DIR | --config DIR)
-harness-design-studio library save file connector (--dir DIR | --config DIR) [--name NAME] [--replace]
+harness-design-studio library save file item (--dir DIR | --config DIR) [--name NAME] [--replace]
 harness-design-studio library devices (--dir DIR | --config DIR)
 harness-design-studio library add-device file device [--connector ID]... [--all] (--dir DIR | --config DIR)
 harness-design-studio library import-device table --name NAME [--replace] (--dir DIR | --config DIR)
 ```
 
-Uses a connector library. The `action` is `list`, `add`, `save`, `devices`, `add-device` or `import-device`.
+Uses a connector library. A library holds connectors and cables. The `action` is `list`, `add`, `save`, `devices`, `add-device` or `import-device`.
 
 | Option | Meaning |
 | --- | --- |
-| `action` | `list`: list the entries. `add`: add the connector of an entry to a harness. `save`: save a connector of a harness to the library. `devices`: list the devices. `add-device`: add the connectors of a device to a harness. `import-device`: make a device from a table. See [Devices](#devices). |
-| `search` | `list` only: list only the entries that contain each word of `search` in the entry name, the type, the subtype, the sidecar `part_id` or `manufacturer`, a pin or a pin label. Case does not matter. |
+| `action` | `list`: list the devices, connectors and cables. `add`: add the connector or the cable of an entry to a harness. `save`: save a connector or a cable of a harness to the library. `devices`: list the devices. `add-device`: add the connectors of a device to a harness. `import-device`: make a device from a table. See [Devices](#devices). |
+| `search` | `list` only: list only the items that contain each word of `search` in the entry name, a part number (WireViz `pn` or `mpn`, sidecar `part_id`), the type, the subtype, the sidecar `manufacturer`, a pin or a pin label; for a cable, in the name, a part number (also the `part_id` of each wire), the type, the gauge or the `manufacturer`. Case does not matter. |
+| `--search TEXT` | `list` only: the same as `search`. Give `search` or `--search`, not both (code `2`). |
 | `entry` | `add` only: the entry name, see below. |
 | `file` | The WireViz `.yml` file of the harness. `add` and `add-device` change it; `save` reads it. |
 | `device` | `add-device` only: the device name, the entry file name without `.yml`. |
 | `--connector ID` | `add-device` only: add the connector `ID` of the device. Give it one time for each connector. Without it, the command adds each connector that `exclude` of `library.json` does not exclude. |
 | `--all` | `add-device` only: add each connector of the device, also the excluded ones. Give `--connector` or `--all`, not both (code `2`). |
 | `table` | `import-device` only: the device table, a `.csv` file in UTF-8. |
-| `connector` | `save` only: the connector of the harness to save, for example `J1`. |
+| `item` | `save` only: the connector or the cable of the harness to save, for example `J1` or `W1`. |
 | `--dir DIR` | The library folder. |
 | `--config DIR` | The config folder. Its file `library.json` gives the library folder. See [library.json](META_FORMAT.md#libraryjson). Give `--dir` or `--config`, not both. If `library.json` gives no folder, the code is `2`. The tool has no default library folder. |
-| `--name NAME` | `save`: the entry name. Default: the connector name. `import-device`: the device name; you must give it. Use letters, digits, `_`, `+`, `-` and dots inside the name. |
+| `--name NAME` | `save`: the entry name. Default: the connector or cable name. `import-device`: the device name; you must give it. Use letters, digits, `_`, `+`, `-` and dots inside the name. |
 | `--replace` | `save` and `import-device`: replace the entry of that name. Without it, a name that the library has already gives code `1`. |
 
 ### The library folder
 
-A library is a folder of files. Each entry file is a pure WireViz `.yml` file: standard upstream WireViz reads and draws it. It has only two keys:
+A library is a folder of files. Each entry file is a pure WireViz `.yml` file: standard upstream WireViz reads and draws it. It has only these keys:
 
 - `connectors`: one or more connectors with their WireViz attributes (`type`, `subtype`, `pins`, `pinlabels` and the others).
-- `connections`: one connection set with only the connector, for each connector. With it, WireViz draws the connector. A file without `connections` is also an entry file.
+- `cables`: one or more cables with their WireViz attributes (`wirecount`, `colors`, `gauge`, `type`, `pn`, `mpn` and the others). An entry file has connectors, cables or both.
+- `connections`: one connection set with only the connector, for each connector, and one connection set with only the cable and one wire (`- - W1: [1]`), for each wire of a cable. With them, WireViz draws the connectors and the cables. A file without `connections` is also an entry file.
 
 The pin data is in the sidecar `<name>.meta.yaml` next to the entry file. It has the format of each sidecar. See [Sidecar and config format](META_FORMAT.md). An example entry file (EXAMPLE data):
 
@@ -442,10 +445,27 @@ connections:
 - [J1]
 ```
 
-- The entry name is the file name without `.yml`, for example `dsub9_female`. When a file has more than one connector, each connector is an entry `<name>:<connector>`, for example `terminal_pair:X1`.
-- `list` prints one line for each entry: the name, the type and subtype, the count of pins, and `pin data` when the sidecar has pin data. A file that cannot be read is listed on the standard error stream with the reason, and the code is `1`.
+An example cable entry file (EXAMPLE data). Its sidecar can give the `part_id` and the `twisted_group` of each wire:
+
+```
+cables:
+  W1:
+    type: Twisted pair (EXAMPLE)
+    wirecount: 2
+    colors: [WH, BU]
+    gauge: 0.25 mm2
+    pn: CBL-EX-01
+connections:
+- - W1: [1]
+- - W1: [2]
+```
+
+- The entry name is the file name without `.yml`, for example `dsub9_female`. When a file has more than one connector or cable, each one is an entry `<name>:<item>`, for example `terminal_pair:X1`.
+- `list` prints one line for each item. The line starts with the kind (`device`, `connector` or `cable`) and the name. For a connector it gives the type and subtype, the count of pins, `pin data` when the sidecar has pin data, and `part` with the part numbers. For a cable it gives the type, the count of wires, the gauge and the part numbers. A file with more than one connector is also listed as a device, before its connectors. Examples: `connector dsub9_female: D-sub (EXAMPLE), female; 9 pins, pin data; part EX-CONN-09`, `device    terminal_pair: 2 connectors` and `cable     tp025: Twisted pair (EXAMPLE); 2 wires; gauge 0.25 mm2; part CBL-EX-01`. A file that cannot be read is listed on the standard error stream with the reason, and the code is `1`.
 - `add` gives the connector the next free name with the letters of its name in the library: the entry connector `J1` becomes `J3` in a harness that has `J1` and `J2`. A connector name without letters gets `J`. The command copies the WireViz attributes, the pin data and the part fields of the sidecar. WireViz must accept the result. Then the command writes the `.yml` file and the sidecar (with one `.bak` backup), and prints `added <name> from the library entry <entry>`. The new connector has no wire.
+- `add` of a cable entry gives the cable the next free name `W<n>` (`W4` in a harness that has `W1` to `W3`). It copies the WireViz attributes of the cable and the `part_id` and `twisted_group` of its wires from the sidecar. It prints `added the cable <name> from the library entry <entry>`. The new cable has no connection. A wire that you connect to it later takes its colour, gauge and part data.
 - `save` writes `<name>.yml` and, when there is data, `<name>.meta.yaml`. It makes the folder when it does not exist. It copies the WireViz attributes of the connector, the sidecar data of its pins, and these sidecar fields of the part: `part_id`, `manufacturer`, `depth_mm`, `length_to`, `max_mating_cycles` and `rows`. The fields of one place in one harness stay in the harness: `mates_device`, `mates_connector`, `label`, `icd_doc`, `icd_version`, `icd_link`, `checked_by`, `checked_on` and `checked_sha256`. The command reads the new file again with WireViz before it stops. The `.yml` file of the harness does not change.
+- `save` of a cable writes the cable with one connection set for each wire. It copies the WireViz attributes, but not the attributes of one place in one harness: `length`, `length_unit` and `wirelabels`. From the sidecar it copies only the `part_id` and the `twisted_group` of each wire.
 - An image path of a connector is copied as it is. Make sure that it is correct in the library folder.
 
 In the Workbench, click **Edit > Connector library…** (Ctrl+L). The window does not block the main window. It has the library folder, a search box, the list of entries and a preview of the pins of the selected entry (pin, pin label and pin data). **Add to harness** adds the selected entry in one undo step. **Save selection** saves the selected connector of the harness to the library, with the entry name that you type (default: the connector name). The window takes the folder from `library.json` of the config folder (**Design > Config and parts…**), when there is one.
@@ -456,6 +476,8 @@ Examples:
 harness-design-studio library save power_lead.yml J1 --dir library --name power_connector
 harness-design-studio library list --dir library
 harness-design-studio library list CAN --config config
+harness-design-studio library list --search CBL-EX-01 --dir library
+harness-design-studio library save power_lead.yml W1 --dir library --name red_wire
 harness-design-studio library add power_connector harness.yml --dir library
 ```
 
