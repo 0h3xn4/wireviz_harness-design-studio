@@ -830,7 +830,10 @@ def _ods_content(path: Path) -> Element:
     try:
         with zipfile.ZipFile(path) as z:
             names = z.namelist()
-            if "mimetype" in names and z.read("mimetype").strip() != _ODS_MIMETYPE:
+            if "mimetype" in names and (
+                z.getinfo("mimetype").file_size > 1024
+                or z.read("mimetype").strip() != _ODS_MIMETYPE
+            ):
                 raise DeviceTableError(f"{path.name}: the file is not an OpenDocument spreadsheet.")
             if "content.xml" not in names:
                 raise DeviceTableError(f"{path.name}: the file has no content.xml.")
