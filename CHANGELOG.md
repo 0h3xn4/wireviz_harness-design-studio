@@ -2,7 +2,17 @@
 
 This page lists the changes of Harness Design Studio (`hds`). The changes of WireViz itself are in [`docs/CHANGELOG.md`](docs/CHANGELOG.md), the unchanged upstream file.
 
-`harness-design-studio --version` (short: `hds --version`) shows the version of the tool and of WireViz, for example `harness-design-studio 6.6.1 (WireViz 0.4.1)`.
+`harness-design-studio --version` (short: `hds --version`) shows the version of the tool and of WireViz, for example `harness-design-studio 6.7.0 (WireViz 0.4.1)`.
+
+## 6.7.0
+
+The sixth wave of the 5.3.0 requirements: the Workbench stays responsive with a harness of 20,000 wires, and the Inspector edits the harness label.
+
+- **Fast edits of a large harness.** An edit now changes only the items of the canvas and the rows of the Wires table that it touches. At 20,000 wires one edit takes less than 1 s (was about 9 s), undo and redo too, and a selection takes about 0.2 s (was about 1 s). A test compares the updated canvas and table with a full build after each edit, undo and redo.
+- **Smaller undo steps.** Each undo step keeps a compressed copy of the document in memory, so the memory use does not grow fast with the number of steps.
+- **Pin rows at small zoom.** Below 30 % zoom the canvas hides the pin rows, which cannot be read at that size. The connectors and wires stay.
+- **Harness label in the Inspector.** When nothing is selected, the Inspector shows the field **Harness label** (sidecar `harness.label`). An empty field removes it.
+- **The requirements of 5.3.0:** 130 of 187 are met now (was 129).
 
 ## 6.6.1
 
