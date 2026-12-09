@@ -240,7 +240,8 @@ def install_text(version: str, windows: bool) -> str:
             "Start it in this folder: ./harness-design-studio-gui (Workbench) or\n"
             "./bin/harness-design-studio (command line). To install it for your user (the\n"
             "commands in ~/.local/bin, a menu entry and the logo): ./install.sh. To remove it\n"
-            "again: ./uninstall.sh. Or install the .deb: sudo apt install ./<file>.deb.\n"
+            "again, with the settings of the Workbench: ./uninstall.sh. Or install the .deb:\n"
+            "sudo apt install ./<file>.deb.\n"
         )
     return (
         f"{APP_NAME} {version}\n\n"
@@ -286,14 +287,21 @@ cp "$dest/share/{DEB_PACKAGE}.svg" "$share/icons/hicolor/scalable/apps/{DEB_PACK
 echo "Installed in $dest. The commands are in $bindir (add it to the PATH if needed)."
 """
 
+#: The settings of the Workbench (QSettings, INI format, user scope): the folder and the file
+#: name under ~/.config. They follow hds.gui.recent (ORGANISATION and APPLICATION).
+SETTINGS_FOLDER = "harness-design-studio"
+SETTINGS_FILE = "Workbench.ini"
+
 UNINSTALL_SH = f"""#!/bin/sh
 # SPDX-FileCopyrightText: 2026 0h3xn4
 # SPDX-License-Identifier: GPL-3.0-only
-# Remove what install.sh installed for the current user.
+# Remove what install.sh installed for the current user, and the settings file of the
+# Workbench (the list of recent files). Other files in the settings folder stay.
 set -eu
 dest="$HOME/.local/opt/{DEB_PACKAGE}"
 bindir="$HOME/.local/bin"
 share="${{XDG_DATA_HOME:-$HOME/.local/share}}"
+config="${{XDG_CONFIG_HOME:-$HOME/.config}}/{SETTINGS_FOLDER}"
 for name in {" ".join(COMMANDS)}; do
   link="$bindir/$name"
   if [ -L "$link" ] && [ "$(readlink "$link")" = "$dest/{freeze.APP}" ]; then rm -f "$link"; fi
@@ -301,7 +309,9 @@ done
 rm -f "$share/applications/{DEB_PACKAGE}.desktop" \
   "$share/icons/hicolor/scalable/apps/{DEB_PACKAGE}.svg"
 rm -rf "$dest"
-echo "Removed {APP_NAME} from $dest."
+rm -f "$config/{SETTINGS_FILE}" "$config/{SETTINGS_FILE}.lck"
+rmdir "$config" 2>/dev/null || true
+echo "Removed {APP_NAME} from $dest, and its settings file from $config."
 """
 
 

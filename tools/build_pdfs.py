@@ -345,7 +345,11 @@ def _install_markdown(docs: Sequence[Document], version: str) -> str:
         [
             ("from the source or from the wheel", f"Type `pip uninstall {dist}`."),
             ("the `.deb` package", f"Type `sudo apt remove {deb}`."),
-            ("with `install.sh` of the `.tar.gz`", "Type `./uninstall.sh` in the folder."),
+            (
+                "with `install.sh` of the `.tar.gz`",
+                "Type `./uninstall.sh` in the folder. It also removes the settings file of the"
+                " Workbench (the list of recent files).",
+            ),
             ("an archive (`.tar.gz` or `.zip`)", "Delete the folder."),
             (
                 "with the Windows installer",
