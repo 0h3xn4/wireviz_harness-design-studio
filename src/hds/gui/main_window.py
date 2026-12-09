@@ -1133,10 +1133,21 @@ class MainWindow(QMainWindow):
             dialog.fill_parts()
 
     def show_library(self) -> LibraryWindow:
-        dialog = self._dialog(
-            "library", lambda: LibraryWindow(self.store, lambda: self.config_dir, self)
-        )
+        def make() -> LibraryWindow:
+            d = LibraryWindow(self.store, lambda: self.config_dir, self)
+            d.device_requested.connect(self.show_device)
+            return d
+
+        dialog = self._dialog("library", make)
         assert isinstance(dialog, LibraryWindow)
+        return dialog
+
+    def show_device(self, folder: str, name: str) -> DeviceWindow:
+        """Edit > Devices… with the device `name` of the library `folder` selected."""
+        dialog = self.show_devices()
+        if folder and dialog.folder.folder() != Path(folder):
+            dialog.folder.edit.setText(folder)
+        dialog.select_device(name)
         return dialog
 
     def show_devices(self) -> DeviceWindow:

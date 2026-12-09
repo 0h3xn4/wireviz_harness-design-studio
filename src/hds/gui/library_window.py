@@ -2,9 +2,17 @@
 # SPDX-License-Identifier: GPL-3.0-only
 """The connector library window of the Workbench (`hds.library`).
 
-A non-modal window: the library folder, a search box, the entries, a preview of the pins of the
-selected entry (pin, pin label, sidecar pin data), "Add to harness" (one undo step; the next free
-name) and "Save selection" (the selected connector of the harness goes to the library)."""
+A non-modal window: the library folder, a search box (`hds.library.search_library`: name or part
+number, also type, pin or pin label), the items with their kind (device, connector or cable), a
+preview of the selected item (the pins of a connector with their sidecar data, the wires of a
+cable with their colour and part data, the connectors of a device), "Add to harness" and "Save
+selection".
+
+- "Add to harness": a connector gets the next free name, a cable the next free name `W<n>`
+  (`hds.library.add_cable`; it has no wires yet); each is one undo step. A device opens Edit >
+  Devices… with that device selected (`device_requested`): there the person ticks its
+  connectors.
+- "Save selection": the selected connector (or cable) of the harness goes to the library."""
 
 from __future__ import annotations
 
@@ -15,14 +23,27 @@ from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import QLineEdit, QPushButton, QTreeWidget, QTreeWidgetItem, QWidget
 
 from hds.gui import strings as S
-from hds.gui.commands import EDIT_ERRORS, DocStore, conn_id, split_id
+from hds.gui.commands import EDIT_ERRORS, DocStore, cable_id, conn_id, split_id
 from hds.gui.dialogs import Dialog, _button_row, _FolderRow, note_label, place_new
 from hds.gui.theme import mark
-from hds.library import Library, LibraryEntry, add_entry, load_library, save_entry
+from hds.library import (
+    CableEntry,
+    Device,
+    Library,
+    LibraryEntry,
+    LibraryItem,
+    add_cable,
+    add_entry,
+    load_library,
+    save_cable,
+    save_entry,
+    search_library,
+)
 from hds.yaml_writer import HarnessDoc
 
 ENTRY_COLUMNS = S.ENTRY_COLUMNS
 PIN_COLUMNS = S.PIN_COLUMNS
+ITEM = Qt.ItemDataRole.UserRole
 
 
 def pin_data(entry: LibraryEntry, pin: str) -> str:
@@ -30,11 +51,48 @@ def pin_data(entry: LibraryEntry, pin: str) -> str:
     return ", ".join(f"{k}: {v}" for k, v in entry.pin(pin).to_dict().items())
 
 
+def item_row(item: LibraryItem) -> list[str]:
+    """The row of a library item: name, kind, type and size."""
+    kind = S.ITEM_KINDS.get(item.kind, item.kind)
+    thing = item.item
+    if isinstance(thing, Device):
+        types = dict.fromkeys(e.type for e in thing.entries if e.type)
+        return [item.name, kind, ", ".join(types), S.N_CONNECTORS_SIZE.format(n=len(thing.entries))]
+    if isinstance(thing, CableEntry):
+        what = ", ".join(x for x in (thing.type, thing.gauge) if x)
+        return [item.name, kind, what, S.N_WIRES_SIZE.format(n=thing.wirecount)]
+    what = ", ".join(x for x in (thing.type, thing.subtype) if x)
+    return [item.name, kind, what, S.N_PINS_SIZE.format(n=len(thing.pins))]
+
+
+def wire_rows(cable: CableEntry) -> list[list[str]]:
+    """The preview of a cable: each wire with its colour and the sidecar part data, then the
+    shield when it has one."""
+    colours = cable.attrs.get("colors")
+    colours = colours if isinstance(colours, list) else []
+    rows = []
+    for n in range(1, cable.wirecount + 1):
+        data = cable.wire_meta.get(str(n))
+        rows.append(
+            [
+                str(n),
+                str(colours[n - 1]) if n <= len(colours) else "",
+                ", ".join(f"{k}: {v}" for k, v in data.to_dict().items()) if data else "",
+            ]
+        )
+    if cable.attrs.get("shield"):
+        data = cable.wire_meta.get("s")
+        text = ", ".join(f"{k}: {v}" for k, v in data.to_dict().items()) if data else ""
+        rows.append([S.SHIELD, "", text])
+    return rows
+
+
 class LibraryWindow(Dialog):
     """Search the connector library, preview an entry, add it to the harness, save a connector
     of the harness to the library."""
 
-    added = Signal(str)  # the name of the new connector
+    added = Signal(str)  # the name of the new connector or cable
+    device_requested = Signal(str, str)  # the library folder and the name of a device
 
     def __init__(
         self,
@@ -46,6 +104,7 @@ class LibraryWindow(Dialog):
         self.store = store
         self.config_folder = config_folder
         self.library: Library | None = None
+        self.items: list[LibraryItem] = []
         self.box.addWidget(note_label(S.LIBRARY_TEXT))
         self.folder = _FolderRow(S.LIBRARY_FOLDER)
         self.box.addWidget(self.folder)
@@ -119,7 +178,7 @@ class LibraryWindow(Dialog):
                 self.fill()
                 return None
             problems = self.library.problems
-            text = S.N_ENTRIES.format(n=len(self.library.entries))
+            text = S.N_ENTRIES.format(n=len(self.library.entries) + len(self.library.cables))
             if problems:
                 path, why = problems[0]
                 text += S.UNREADABLE_FILES.format(n=len(problems), name=path.name, why=why)
@@ -127,50 +186,86 @@ class LibraryWindow(Dialog):
         self.fill()
         return self.library
 
+    def exclude(self) -> tuple[str, ...]:
+        """The `exclude` of `config/library.json` (empty when it cannot be read)."""
+        from hds.config import ConfigError, library_exclude
+
+        try:
+            return library_exclude(self.config_folder())
+        except ConfigError:
+            return ()  # the Devices window tells why
+
     def fill(self) -> None:
-        """List the entries that match the search."""
-        current = self.selected_entry()
+        """List the devices, connectors and cables that match the search."""
+        current = self.selected_item()
         self.entries.clear()
-        found = self.library.search(self.search.text()) if self.library else []
-        items = []
-        for e in found:
-            item = QTreeWidgetItem(
-                [e.name, ", ".join(x for x in (e.type, e.subtype) if x), str(len(e.pins))]
-            )
-            item.setData(0, Qt.ItemDataRole.UserRole, e.name)
-            self.entries.addTopLevelItem(item)
-            items.append(item)
-        keep = [i for i, e in zip(items, found, strict=True) if current and e.name == current.name]
-        if keep or items:
-            self.entries.setCurrentItem((keep or items)[0])
+        found = (
+            search_library(self.library, self.search.text(), self.exclude()) if self.library else []
+        )
+        self.items = found
+        rows = []
+        for f in found:
+            row = QTreeWidgetItem(item_row(f))
+            row.setData(0, ITEM, f.name)
+            row.setData(1, ITEM, f.kind)
+            self.entries.addTopLevelItem(row)
+            rows.append(row)
+        keep = [
+            r
+            for r, f in zip(rows, found, strict=True)
+            if current and (f.kind, f.name) == (current.kind, current.name)
+        ]
+        if keep or rows:
+            self.entries.setCurrentItem((keep or rows)[0])
         for i in range(len(ENTRY_COLUMNS)):
             self.entries.resizeColumnToContents(i)
         self._show_preview()
 
-    def selected_entry(self) -> LibraryEntry | None:
-        item = self.entries.currentItem()
-        if item is None or self.library is None:
+    def selected_item(self) -> LibraryItem | None:
+        """The selected device, connector or cable."""
+        row = self.entries.currentItem()
+        if row is None:
             return None
-        name = item.data(0, Qt.ItemDataRole.UserRole)
-        return next((e for e in self.library.entries if e.name == name), None)
+        key = (row.data(1, ITEM), row.data(0, ITEM))
+        return next((f for f in self.items if (f.kind, f.name) == key), None)
 
-    def select_entry(self, name: str) -> bool:
-        for i in range(self.entries.topLevelItemCount()):
-            item = self.entries.topLevelItem(i)
-            if item is not None and item.data(0, Qt.ItemDataRole.UserRole) == name:
-                self.entries.setCurrentItem(item)
-                return True
+    def selected_entry(self) -> LibraryEntry | None:
+        """The selected connector entry (None for a device or a cable)."""
+        item = self.selected_item()
+        return item.item if item is not None and isinstance(item.item, LibraryEntry) else None
+
+    def select_entry(self, name: str, kind: str | None = None) -> bool:
+        """Select the item `name` (of the kind `kind`, when given; a connector first)."""
+        order = [kind] if kind else ["connector", "cable", "device"]
+        for k in order:
+            for i in range(self.entries.topLevelItemCount()):
+                row = self.entries.topLevelItem(i)
+                if row is not None and (row.data(1, ITEM), row.data(0, ITEM)) == (k, name):
+                    self.entries.setCurrentItem(row)
+                    return True
         return False
 
     def _show_preview(self) -> None:
         self.preview.clear()
-        entry = self.selected_entry()
-        if entry is not None:
-            for pin in entry.pins:
-                row = [pin, entry.signals.get(pin, ""), pin_data(entry, pin)]
-                self.preview.addTopLevelItem(QTreeWidgetItem(row))
-            for i in range(len(PIN_COLUMNS)):
-                self.preview.resizeColumnToContents(i)
+        item = self.selected_item()
+        thing = item.item if item is not None else None
+        rows: list[list[str]] = []
+        headers = PIN_COLUMNS
+        if isinstance(thing, LibraryEntry):
+            rows = [[p, thing.signals.get(p, ""), pin_data(thing, p)] for p in thing.pins]
+        elif isinstance(thing, CableEntry):
+            headers = S.WIRE_COLUMNS
+            rows = wire_rows(thing)
+        elif isinstance(thing, Device):
+            headers = S.DEVICE_PREVIEW_COLUMNS
+            rows = [
+                [e.connector, e.connector_meta.interface or "", e.type or ""] for e in thing.entries
+            ]
+        self.preview.setHeaderLabels(list(headers))
+        for row in rows:
+            self.preview.addTopLevelItem(QTreeWidgetItem(row))
+        for i in range(len(headers)):
+            self.preview.resizeColumnToContents(i)
         self._update_buttons()
 
     # ---- add and save -----------------------------------------------------------------------
@@ -182,16 +277,40 @@ class LibraryWindow(Dialog):
                 return rest[0]
         return None
 
+    def selected_cable(self) -> str | None:
+        """The cable of the harness when the selection is that cable or wires of it only."""
+        cables = set()
+        for item in self.store.selection:
+            kind, *rest = split_id(item)
+            if kind not in ("cable", "wire"):
+                return None
+            cables.add(rest[0])
+        if len(cables) == 1 and next(iter(cables)) in self.store.doc.cables:
+            return next(iter(cables))
+        return None
+
     def _update_buttons(self) -> None:
-        self.add_button.setEnabled(self.selected_entry() is not None)
-        self.save_button.setEnabled(self.selected_connector() is not None)
+        self.add_button.setEnabled(self.selected_item() is not None)
+        self.save_button.setEnabled(
+            self.selected_connector() is not None or self.selected_cable() is not None
+        )
 
     def add_selected(self) -> str | None:
-        """Add the selected entry to the harness in one undo step. Returns the new name."""
-        entry = self.selected_entry()
-        if entry is None:
+        """Add the selected item to the harness. A connector or a cable is one undo step;
+        returns its new name. A device opens Edit > Devices… (`device_requested`); returns
+        None."""
+        item = self.selected_item()
+        if item is None:
             self.outcome.setText(S.SELECT_ENTRY)
             return None
+        if isinstance(item.item, Device):
+            folder = self.folder.folder()
+            self.outcome.setText(S.DEVICE_IN_DEVICES.format(name=item.name))
+            self.device_requested.emit(str(folder or ""), item.name)
+            return None
+        if isinstance(item.item, CableEntry):
+            return self._add_cable(item.item)
+        entry = item.item
 
         def edit(doc: HarnessDoc) -> str:
             cid = add_entry(doc, entry)
@@ -208,10 +327,28 @@ class LibraryWindow(Dialog):
         self.added.emit(cid)
         return cid
 
+    def _add_cable(self, entry: CableEntry) -> str | None:
+        """Add the cable `entry` with the next free name in one undo step; select it."""
+        cable = self.store.apply(
+            S.UNDO_ADD_CABLE.format(entry=entry.name), lambda doc: add_cable(doc, entry)
+        )
+        if cable is None:
+            self.outcome.setText(S.CANNOT_ADD_ENTRY.format(entry=entry.name))
+            return None
+        self.store.select([cable_id(cable)])
+        self.outcome.setText(S.ADDED_CABLE_FROM_ENTRY.format(cable=cable, entry=entry.name))
+        self.store.message.emit(S.ADDED_CABLE_FROM_LIBRARY.format(cable=cable))
+        self.added.emit(cable)
+        return cable
+
     def save_selection(self) -> Path | None:
-        """Save the selected connector of the harness to the library. Returns the entry file."""
+        """Save the selected connector (or cable) of the harness to the library. Returns the
+        entry file."""
         cid = self.selected_connector()
+        cable = self.selected_cable() if cid is None else None
         folder = self.folder.folder()
+        if cid is None and cable is not None:
+            cid = cable
         if cid is None:
             self.outcome.setText(S.SELECT_HARNESS_CONNECTOR)
             return None
@@ -220,14 +357,18 @@ class LibraryWindow(Dialog):
             return None
         name = self.save_name.text().strip() or None
         try:
-            path, _ = save_entry(self.store.doc, cid, folder, name)
+            if cable is not None:
+                path, _ = save_cable(self.store.doc, cid, folder, name)
+            else:
+                path, _ = save_entry(self.store.doc, cid, folder, name)
         except (*EDIT_ERRORS, OSError) as exc:
             self.outcome.setText(S.CANNOT_SAVE_ENTRY.format(cid=cid, error=exc))
             return None
         self.save_name.clear()
         self.search.clear()
         self.refresh()
-        self.select_entry(path.stem)
+        self.select_entry(path.stem, "cable" if cable is not None else "connector")
         self.outcome.setText(S.SAVED_ENTRY.format(cid=cid, name=path.name))
-        self.store.message.emit(S.SAVED_TO_LIBRARY.format(cid=cid))
+        saved = S.SAVED_CABLE_TO_LIBRARY if cable is not None else S.SAVED_TO_LIBRARY
+        self.store.message.emit(saved.format(cid=cid))
         return path

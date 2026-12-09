@@ -615,21 +615,30 @@ UNDO_CONNECT_PINS: Final = "Connect pins of {a} and {b}: {n} wires"
 # Connector library
 LIBRARY_TITLE: Final = "Connector library"
 LIBRARY_TEXT: Final = (
-    "The library is a folder of WireViz .yml files. Each connector in them is an entry. Its "
-    "pin data is in the .meta.yaml file next to it."
+    "The library is a folder of WireViz .yml files. Each connector and each cable in them is an "
+    "entry; a file with more connectors is also a device. The pin and wire data is in the "
+    ".meta.yaml file next to it."
 )
 LIBRARY_FOLDER: Final = "Library folder"
-LIBRARY_SEARCH: Final = "Search: name, type, part, pin or pin label"
+LIBRARY_SEARCH: Final = "Search: name or part number (also type, pin or pin label)"
 LIBRARY_SEARCH_NAME: Final = "Search the library"
-ENTRY_COLUMNS: Final = ("Entry", "Type", "Pins")
+ENTRY_COLUMNS: Final = ("Entry", "Kind", "Type", "Size")
+#: The text of each kind of `hds.library.search_library` in the column Kind.
+ITEM_KINDS: Final[dict[str, str]] = {"device": "device", "connector": "connector", "cable": "cable"}
+N_PINS_SIZE: Final = "pins: {n}"
+N_WIRES_SIZE: Final = "wires: {n}"
+N_CONNECTORS_SIZE: Final = "connectors: {n}"
 PIN_COLUMNS: Final = ("Pin", "Pin label", "Pin data")
+WIRE_COLUMNS: Final = ("Wire", "Colour", "Wire data")
+DEVICE_PREVIEW_COLUMNS: Final = ("Connector", "Interface", "Type")
+SHIELD: Final = "shield"
 LIBRARY_ENTRIES: Final = "Library entries"
 LIBRARY_PREVIEW: Final = "Pins of the entry"
-SAVE_NAME_PLACEHOLDER: Final = "Entry name for Save selection (default: connector)"
+SAVE_NAME_PLACEHOLDER: Final = "Entry name for Save selection (default: connector or cable)"
 SAVE_NAME: Final = "Entry name"
 ADD_TO_HARNESS: Final = "Add to harness"
 SAVE_SELECTION: Final = "Save selection"
-SAVE_SELECTION_TIP: Final = "Save the selected connector of the harness to the library"
+SAVE_SELECTION_TIP: Final = "Save the selected connector or cable of the harness to the library"
 CHOOSE_LIBRARY: Final = "Choose the library folder."
 CANNOT_READ_LIBRARY: Final = "Cannot read the library: {error}"
 N_ENTRIES: Final = "{n} entries."
@@ -643,6 +652,15 @@ SELECT_HARNESS_CONNECTOR: Final = "Select a connector of the harness."
 CANNOT_SAVE_ENTRY: Final = "Cannot save {cid}: {error}"
 SAVED_ENTRY: Final = "Saved {cid} to the library as {name}."
 SAVED_TO_LIBRARY: Final = "Saved connector {cid} to the library."
+UNDO_ADD_CABLE: Final = "Add cable {entry} from the library"
+ADDED_CABLE_FROM_ENTRY: Final = (
+    "Added the cable {cable} from the entry {entry}. It has no wires yet."
+)
+ADDED_CABLE_FROM_LIBRARY: Final = "Added cable {cable} from the library."
+SAVED_CABLE_TO_LIBRARY: Final = "Saved cable {cid} to the library."
+DEVICE_IN_DEVICES: Final = (
+    "{name} is a device. Add to harness opens Edit > Devices…, where you tick its connectors."
+)
 
 # New harness
 NEW_TITLE: Final = "New harness"
