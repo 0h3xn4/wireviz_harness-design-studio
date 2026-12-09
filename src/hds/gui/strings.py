@@ -75,6 +75,10 @@ ACTIONS: Final[dict[str, tuple[str, str]]] = {
         "Connect by signal names…",
         "Add wires between the pins of two selected connectors with matching signal names",
     ),
+    "connect_pins": (
+        "Connect pins…",
+        "Add wires between lists or ranges of pins, for example 1-4 to 24-21",
+    ),
     "find": ("Find…", "Find a connector, pin, cable or wire"),
     "delete": ("Delete", ""),
     "select_all": ("Select all", ""),
@@ -330,6 +334,10 @@ example J1:3.
 8. "Save" writes a pure WireViz .yml file. Extra data goes to a .meta.yaml file next to it.
 9. "File > Open example…" copies an example into a folder and opens it. "Edit > Find…" \
 (Ctrl+F) finds an item by name or signal.
+10. "Edit > Connect pins…" adds wires between lists and ranges of pins, for example 1-4 to \
+24-21, in one step. "Pin table…" in the panel on the right edits the pins of the selected \
+connector in a table. With nothing selected, the panel also edits the WireViz metadata: title, \
+part number, template, authors and revisions.
 
 The Preview tab needs Graphviz (the "dot" program)."""
 ABOUT_TITLE: Final = "About hds"
@@ -546,6 +554,28 @@ PASTE_TOO_BIG: Final = (
 PASTE_PIN_MISMATCH: Final = "Row {row}: the pasted pin {text} is not pin {pin} of the table."
 NOT_CHANGED_NOTHING: Final = "Nothing changed: {error}"
 PASTED_CELLS: Final = "Pasted {n} cells."
+
+# Connect pins
+CONNECT_PINS_TITLE: Final = "Connect pins"
+CONNECT_PINS_TEXT: Final = (
+    "Type pins and wires as a list (1,2,5), a range (1-4, or 24-19 from high to low) or a "
+    "mixture (1-3,7). The counts must be the same, or give one pin on a side. An empty Cable "
+    "gives each wire a cable of its own. Empty Wires: the first free wires of the cable."
+)
+FROM_CONNECTOR: Final = "From connector"
+FROM_PINS: Final = "From pins"
+CABLE: Final = "Cable"
+WIRES: Final = "Wires"
+TO_CONNECTOR: Final = "To connector"
+TO_PINS: Final = "To pins"
+PIN_LIST_PLACEHOLDER: Final = "1-4, 24-19 or 1,2,5"
+CABLE_PLACEHOLDER: Final = "empty: a cable for each wire"
+WIRES_PLACEHOLDER: Final = "empty: the first free wires"
+LINK_COLUMNS: Final = ("From", "Cable", "Wire", "To")
+NEW_CABLE: Final = "{cable} (new)"
+WIRES_TO_ADD: Final = "Wires to add"
+TYPE_THE_PINS: Final = "Type the From pins and the To pins."
+UNDO_CONNECT_PINS: Final = "Connect pins of {a} and {b}: {n} wires"
 
 # Connector library
 LIBRARY_TITLE: Final = "Connector library"

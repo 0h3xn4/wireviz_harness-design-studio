@@ -70,7 +70,7 @@ from hds.gui.dialogs import (
     about_text,
     place_new,
 )
-from hds.gui.edit_dialogs import ConnectDialog, ExampleDialog, FindDialog
+from hds.gui.edit_dialogs import ConnectDialog, ConnectPinsDialog, ExampleDialog, FindDialog
 from hds.gui.harness_canvas import HarnessCanvas
 from hds.gui.icons import icon
 from hds.gui.inspector import Inspector
@@ -120,6 +120,7 @@ ACTION_ICONS = {
     "open_recent": "recent",
     "find": "search",
     "connect_signals": "connect",
+    "connect_pins": "wire",
 }
 TAB_ICONS = ("harness", "wires", "preview")
 
@@ -302,6 +303,9 @@ class MainWindow(QMainWindow):
         self.store.message.connect(self.show_message)
         self.store.changed.connect(self._fill_filter)
         self.inspector.pin_table_requested.connect(self.show_pin_table)
+        # the menu of the Wires tab (right click)
+        self.wires.view.setContextMenuPolicy(Qt.ContextMenuPolicy.ActionsContextMenu)
+        self.wires.view.addAction(self.actions_["connect_pins"])
         self._update_recent()
         self._update_state()
         self._update_title()
@@ -347,6 +351,7 @@ class MainWindow(QMainWindow):
         a("library", self.show_library, "Ctrl+L")
         a("wire", self.start_wire, "W")
         a("connect_signals", self.connect_by_signals)
+        a("connect_pins", self.connect_pins)
         a("find", self.show_find, sk.Find)
         a("delete", self.delete_selection, sk.Delete)
         a("select_all", self.select_all, sk.SelectAll)
@@ -394,6 +399,7 @@ class MainWindow(QMainWindow):
                 "library",
                 "wire",
                 "connect_signals",
+                "connect_pins",
                 None,
                 "delete",
                 "select_all",
@@ -1011,6 +1017,13 @@ class MainWindow(QMainWindow):
         a, b = conns
         dialog = self._dialog("connect", lambda: ConnectDialog(self.store, a, b, self))
         assert isinstance(dialog, ConnectDialog)
+        return dialog
+
+    def connect_pins(self) -> ConnectPinsDialog:
+        """The window that connects lists or ranges of pins. When it opens first, the selected
+        connectors (one or two) are its From and To connectors."""
+        dialog = self._dialog("connect_pins", lambda: ConnectPinsDialog(self.store, self))
+        assert isinstance(dialog, ConnectPinsDialog)
         return dialog
 
     def show_pin_table(self, cid: str) -> PinTableDialog:
