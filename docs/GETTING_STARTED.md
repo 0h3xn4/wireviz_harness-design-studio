@@ -16,7 +16,7 @@ All the data on this page is fictitious (EXAMPLE).
 
 1. Type `harness-design-studio-gui` (or `harness-design-studio gui`).
 2. The window opens with an empty harness. The Harness tab shows the start card: *The harness is empty. Add a connector or open a WireViz .yml file.*
-3. The start card has two buttons: **Add connector** and **Open .yml**. Below them, it lists the files that you opened or saved last. Click a file to open it. Click **Clear list** to empty the list. The same list is in **File > Open recent**. The Workbench never opens a file by itself.
+3. The start card has three buttons: **Add connector**, **Open .yml** and **New harness…**. Below them, it lists the files that you opened or saved last. Click a file to open it. Click **Clear list** to empty the list. The same list is in **File > Open recent**. The Workbench never opens a file by itself.
 4. The window follows the light or dark colour scheme of your system. It uses the fonts that come with it (Inter and JetBrains Mono, SIL Open Font License 1.1).
 5. The window works with a screen reader: each button, field and list has a name, and the canvas tells how many connectors, splices and wires it shows. At a large text size of the system, a long file name in the toolbar and a long cable name in the Inspector are shortened in the middle (`…`). Hold the pointer on the file name to see all of it.
 
@@ -24,9 +24,11 @@ The window has these parts:
 
 - The toolbar: the file name, **Undo**, **Redo**, **Add connector**, **Add splice**, **Wire**, **Check** and **Export**.
 - Three tabs: **Harness** (the canvas), **Wires** (one row for each wire) and **Preview** (the WireViz diagram).
-- The **Inspector** on the right. It shows the values of the selected item. When nothing is selected, it shows the field **Harness label** and the WireViz metadata of the harness.
+- The **Inspector** on the right. It shows the values of the selected item. When nothing is selected, it shows the fields **Harness label** and **Harness kind** and the WireViz metadata of the harness.
 - The menus **File**, **Edit**, **Design** and **Help**. **Help > Getting started** shows a short version of this page.
 - The status bar. It shows messages. When the folder of the file is in a Git repository, it also shows the author of the last commit, for example *Last commit: EXAMPLE Author*. The Workbench reads the files of `.git` for this. It does not start Git, and it does not use the network. It shows the name only, not the e-mail address.
+
+To start a new harness, select **File > New…** (or click **New harness…** on the start card). The dialog has one field, **Harness kind**: `FM: flight model harness`, `EM: EM, test or standalone harness`, `TVAC: thermal vacuum test harness` or `not set`. Click **Create**. The kind goes into the sidecar (`harness.kind`) and chooses the config files of the kind. The Workbench never shows this dialog by itself: at start, the harness is empty and has no kind.
 
 To start from an example, select **File > Open example…**. Select an example, click **Choose…** and select an empty folder. Click **Copy and open**. The Workbench copies the example, its sidecar and its config folder into the folder, and opens the copy. The rules then use the copied config folder. The Workbench never writes over a file.
 
@@ -136,7 +138,11 @@ To see one part of the harness, use the box **Show** at the right of the tabs. S
 - To edit a cable, select one of its wires and click **Edit cable** in the Inspector. Set **Shield** to `yes` or `no` (the WireViz `shield`). **Shield end A**, **Shield end B**, **Shield pin A** and **Shield pin B** go into the sidecar (`wires.<cable>.s`). When you set **Shield** to `no`, the shield ends go too.
 - A pin with no **Direction** in the sidecar shows the direction that the rules read from its signal name, for example `out (auto)` for `UART_TX`. The Workbench does not write this value. Select `out` to state it.
 - To give the harness its label, click an empty place of the canvas, so that nothing is selected. In the Inspector, type the label in **Harness label**, for example `W001 (EXAMPLE)`. The label goes into the sidecar (`harness.label`) and into the first row of the sheet *Labels* of the plan. To remove the label, clear the field.
-- To edit the pins of a connector in a table, select the connector and click **Pin table…** in the Inspector. The table has one row for each pin, with **Pin label** (the WireViz `pinlabels`) and the sidecar fields **Function**, **Direction**, **Level** and **Role**. Double-click a cell to change it. To paste from a spreadsheet, copy a block of cells, click the first cell in the table and push Ctrl+V. The paste is one step of **Undo**. If the block does not fit the table or a value is not permitted (for example a direction that is not `in`, `out` or `bidir`), nothing changes and the window gives the reason. To rename a pin, use the canvas.
+- To change the kind of the harness, click an empty place of the canvas. In the Inspector, select the **Harness kind**. Select `not set` to remove it from the sidecar.
+- A connector has the field **Interface**, for example `UART1 (EXAMPLE)`. A pin has the field **Description** and the check box **Shared by design**. Tick it when several wires go to the pin by design: the sidecar gets `shared: true`, and the rule `pin-shared` leaves the pin out.
+- A splice has the field **Termination**: `crimp splice`, `solder joint` or `not set`. After **Add splice**, the new splice is selected, so you can set it at once.
+- To split a wire at a splice, right-click the wire on the canvas or on the **Wires** tab, and select **Split wire at a splice** (also in the **Edit** menu). The wire then goes to a new splice, and a new wire goes from the splice to the other end. The new wire has no length: check the length of both parts. The Workbench selects the new splice, so you can set its **Termination**.
+- To edit the pins of a connector in a table, select the connector and click **Pin table…** in the Inspector. The table has one row for each pin, with **Pin label** (the WireViz `pinlabels`) and the sidecar fields **Function**, **Direction**, **Level**, **Role**, **Description** and **Shared** (`true` or `false`). Double-click a cell to change it. To paste from a spreadsheet, copy a block of cells, click the first cell in the table and push Ctrl+V. The paste is one step of **Undo**. If the block does not fit the table or a value is not permitted (for example a direction that is not `in`, `out` or `bidir`), nothing changes and the window gives the reason. To rename a pin, use the canvas.
 
 Each of these edits is one step of **Undo**.
 
@@ -159,6 +165,19 @@ The Workbench does not fill in a name or a date: you type each value. Each chang
 2. Select **Edit > Connect by signal names…**.
 3. The list shows the proposed wires: pins with the same signal name, or with the names of the two ends of one line (for example `UART_TX` and `UART_RX`). Pins that a wire joins already are not in the list.
 4. Clear the rows that you do not want. Click **Add wires**. All the wires come in one step of **Undo**.
+
+### Add the connectors of a device
+
+A device is a file of the connector library with the connectors of one unit, for example a board. See [Devices](CLI.md#devices).
+
+1. Select **Edit > Devices…**. The window reads the library folder of `config/library.json`, or click **Choose…** to select the folder.
+2. Select a device. The list at its right shows its connectors with the interface and the type. Each connector has a tick box. A connector that `exclude` of `library.json` names starts unticked and has the note *excluded (library.json)*.
+3. Select a connector to see its pins: pin, function, direction, level and description.
+4. Tick the connectors that you want. Click **Add to harness**. The connectors come in one step of **Undo**, with the names `<DEVICE>_<CONNECTOR>`, for example `OBC_J101`. If a name is taken in the harness, nothing is added and the window gives the reason.
+
+To make a device by hand, click **New device…**. Type the **Device name**. In the first table, type the connectors: the name, the interface and the type. Select a connector, then type its pins in the second table: the pin, the function, the direction, the level and the description. Type in the empty last row to add a row. Clear the first cell of a row to remove it. You can paste a block from a spreadsheet (Ctrl+V). Click **Save to library**.
+
+To import a device table (a `.csv` file, see [Devices](CLI.md#devices)), type the device name in the field below the lists (empty: the file name), then click **Import table…**. If a row has a problem, the window names the row and writes nothing. If the library has a device of that name, the Workbench asks before it replaces it.
 
 ### Choose a part
 
@@ -395,7 +414,7 @@ harness-design-studio library save demo.yml J1 --dir library --name my_connector
 harness-design-studio library add my_connector other.yml --dir library
 ```
 
-`add` gives the connector the next free name, for example `J3`. In the Workbench, click **Edit > Connector library…**. See [harness-design-studio library](CLI.md#harness-design-studio-library).
+`add` gives the connector the next free name, for example `J3`. In the Workbench, click **Edit > Connector library…**. The list shows the devices, the connectors and the cables of the library, with their kind. Type a name or a part number in the search box to find an item. **Add to harness** adds a connector, or a cable with the next free name `W<n>` (it has no wires yet). For a device, it opens **Edit > Devices…**. **Save selection** saves the selected connector, or the selected cable. See [harness-design-studio library](CLI.md#harness-design-studio-library).
 
 All commands and options are in the [Command line reference](CLI.md).
 
