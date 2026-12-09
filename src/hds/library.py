@@ -52,14 +52,19 @@ import copy
 import csv
 import io
 import re
-from collections.abc import Sequence
+import zipfile
+import zlib
+from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from fnmatch import fnmatchcase
 from pathlib import Path
 from typing import Any, NoReturn
+from xml.etree.ElementTree import Element
 
 from hds.adapter import load_harness, parse_harness
+from hds.config import KicadSettings
 from hds.meta import DIRECTIONS, ConnectorMeta, Meta, MetaError, PinMeta, WireMeta
+from hds.sexpr import SexprError, SList, read_sexpr
 from hds.yaml_writer import DocError, HarnessDoc, normalise, yaml_pin
 
 ENTRY_SUFFIXES = (".yml", ".yaml")
@@ -694,18 +699,19 @@ class DevicePin:
 @dataclass(frozen=True)
 class DeviceConnector:
     """One connector of a device: its name in the device (`J101`), the interface name, the
-    connector type (WireViz `type`) and its pins."""
+    connector type (WireViz `type`), its pins and its part number (WireViz `pn`)."""
 
     id: str
     interface: str | None = None
     type: str | None = None
     pins: tuple[DevicePin, ...] = field(default_factory=tuple)
+    pn: str | None = None
 
 
 def device_doc(connectors: Sequence[DeviceConnector]) -> HarnessDoc:
-    """The entry file of a device as a document: each connector with its type and pins and one
-    connection set of its own (pure WireViz), and the sidecar with the interface names and the
-    pin data. Raises `LibraryError` with the reason."""
+    """The entry file of a device as a document: each connector with its type, part number
+    (`pn`) and pins and one connection set of its own (pure WireViz), and the sidecar with the
+    interface names and the pin data. Raises `LibraryError` with the reason."""
     if not connectors:
         raise LibraryError("A device has at least one connector.")
     doc = HarnessDoc()
@@ -736,6 +742,8 @@ def device_doc(connectors: Sequence[DeviceConnector]) -> HarnessDoc:
         attrs: dict[str, object] = {}
         if con.type:
             attrs["type"] = con.type
+        if con.pn:
+            attrs["pn"] = con.pn
         attrs["pins"] = [yaml_pin(p) for p in pins]
         try:  # the checks of a new name (letters, digits, _ + -; not taken) and of WireViz
             doc.insert_connector_as(
@@ -784,16 +792,23 @@ def save_device(
     return written
 
 
-def read_device_table(path: str | Path) -> list[DeviceConnector]:
-    """The connectors of a device table: a CSV file in UTF-8 with a header row of the columns
-    `DEVICE_COLUMNS` (`connector` and `pin` are needed; case and spaces at the ends do not
-    matter) and one row per pin. The connector, interface and type can be on each row of a
-    connector or only on its first row. Strict: an unknown column, a column twice, a row without
-    a pin, a direction that is not one of `DIRECTIONS`, a pin twice in one connector, or two
-    different interfaces or types of one connector is a `DeviceTableError` with the row."""
-    path = Path(path)
-    if path.suffix.lower() != ".csv":
-        raise DeviceTableError(f"{path.name}: give a .csv file (UTF-8).")
+TABLE_SUFFIXES = (".csv", ".ods")  # the device tables that `read_device_table` reads
+MAX_TABLE_BYTES = 50 * 1024 * 1024  # the largest `content.xml` of an .ods table, uncompressed
+MAX_TABLE_CELLS = 1000  # the most cells of one row of an .ods table (before empty cells at its end)
+_ODS_MIMETYPE = b"application/vnd.oasis.opendocument.spreadsheet"
+_ODS_NS = {
+    "office": "urn:oasis:names:tc:opendocument:xmlns:office:1.0",
+    "table": "urn:oasis:names:tc:opendocument:xmlns:table:1.0",
+    "text": "urn:oasis:names:tc:opendocument:xmlns:text:1.0",
+}
+
+
+def _odf(prefix: str, name: str) -> str:
+    return f"{{{_ODS_NS[prefix]}}}{name}"
+
+
+def _csv_rows(path: Path) -> Iterator[tuple[int, list[str]]]:
+    """The rows of a CSV table in UTF-8: (line number, cells)."""
     try:
         text = path.read_bytes().decode("utf-8-sig")
     except UnicodeDecodeError:
@@ -801,12 +816,133 @@ def read_device_table(path: str | Path) -> list[DeviceConnector]:
             f"{path.name}: the file is not UTF-8 text. Save it as UTF-8."
         ) from None
     reader = csv.reader(io.StringIO(text, newline=""))
+    for row in reader:
+        yield reader.line_num, row
+
+
+def _ods_content(path: Path) -> Element:
+    """The parsed `content.xml` of an `.ods` file: a zip with at most `MAX_TABLE_BYTES` of
+    content, read with `defusedxml` (a DOCTYPE or an entity declaration is refused)."""
+    from defusedxml import ElementTree as SafeET
+
+    try:
+        with zipfile.ZipFile(path) as z:
+            names = z.namelist()
+            if "mimetype" in names and z.read("mimetype").strip() != _ODS_MIMETYPE:
+                raise DeviceTableError(f"{path.name}: the file is not an OpenDocument spreadsheet.")
+            if "content.xml" not in names:
+                raise DeviceTableError(f"{path.name}: the file has no content.xml.")
+            if z.getinfo("content.xml").file_size > MAX_TABLE_BYTES:
+                raise DeviceTableError(f"{path.name}: the table is larger than 50 MB.")
+            with z.open("content.xml") as fh:
+                data = fh.read(MAX_TABLE_BYTES + 1)
+    except (zipfile.BadZipFile, zlib.error, EOFError, NotImplementedError, RuntimeError):
+        raise DeviceTableError(
+            f"{path.name}: the file is not an .ods file (not a readable zip). Save the table as "
+            "OpenDocument spreadsheet (.ods)."
+        ) from None
+    if len(data) > MAX_TABLE_BYTES:
+        raise DeviceTableError(f"{path.name}: the table is larger than 50 MB.")
+    try:
+        root: Element = SafeET.fromstring(data, forbid_dtd=True)
+    except Exception as exc:  # defusedxml raises its own errors and ParseError
+        raise DeviceTableError(
+            f"{path.name}: content.xml cannot be read as safe XML ({type(exc).__name__})."
+        ) from None
+    return root
+
+
+def _ods_text(e: Element, where: str, depth: int = 0) -> str:
+    """The text of a `text:p` element: its spans, spaces (`text:s`), tabs and line breaks."""
+    if depth > 64:
+        raise DeviceTableError(f"{where}: the text of a cell is nested deeper than 64.")
+    out = [e.text or ""]
+    for child in e:
+        if child.tag == _odf("text", "s"):
+            try:
+                n = int(child.get(_odf("text", "c"), "1"))
+            except ValueError:
+                n = 1
+            out.append(" " * max(1, min(n, 1000)))
+        elif child.tag == _odf("text", "tab"):
+            out.append("\t")
+        elif child.tag == _odf("text", "line-break"):
+            out.append("\n")
+        else:
+            out.append(_ods_text(child, where, depth + 1))
+        out.append(child.tail or "")
+    return "".join(out)
+
+
+def _repeat(e: Element, attr: str, where: str) -> int:
+    try:
+        n = int(e.get(_odf("table", attr), "1"))
+    except ValueError:
+        raise DeviceTableError(f"{where}: table:{attr} is not a whole number.") from None
+    if n < 1:
+        raise DeviceTableError(f"{where}: table:{attr} is less than 1.")
+    return n
+
+
+def _ods_rows(path: Path) -> Iterator[tuple[int, list[str]]]:
+    """The rows of the first sheet of an `.ods` table: (row number, cells). Repeated cells and
+    rows are expanded; empty cells at the end of a row and empty rows give no cells."""
+    root = _ods_content(path)
+    sheet = next(root.iter(_odf("table", "table")), None)
+    if sheet is None:
+        raise DeviceTableError(f"{path.name}: the file has no sheet.")
+    row_tag, cell_tags = (
+        _odf("table", "table-row"),
+        (
+            _odf("table", "table-cell"),
+            _odf("table", "covered-table-cell"),
+        ),
+    )
+    n = 0
+    for row in sheet.iter(row_tag):
+        where = f"{path.name}, row {n + 1}"
+        times = _repeat(row, "number-rows-repeated", where)
+        cells: list[str] = []
+        empty = 0  # empty cells not yet added: added only when a cell with text follows
+        for cell in row:
+            if cell.tag not in cell_tags:
+                continue
+            count = _repeat(cell, "number-columns-repeated", where)
+            text = "\n".join(_ods_text(p, where) for p in cell.findall(_odf("text", "p")))
+            if not text:
+                empty += count
+                continue
+            if len(cells) + empty + count > MAX_TABLE_CELLS:
+                raise DeviceTableError(f"{where}: the row has more than {MAX_TABLE_CELLS} cells.")
+            cells += [""] * empty + [text] * count
+            empty = 0
+        if cells:
+            for k in range(times):
+                yield n + k + 1, list(cells)
+        n += times
+
+
+def read_device_table(path: str | Path) -> list[DeviceConnector]:
+    """The connectors of a device table: a CSV file in UTF-8, or the first sheet of an `.ods`
+    file, with a header row of the columns `DEVICE_COLUMNS` (`connector` and `pin` are needed;
+    case and spaces at the ends do not matter) and one row per pin. The connector, interface and
+    type can be on each row of a connector or only on its first row. Strict: an unknown column, a
+    column twice, a row without a pin, a direction that is not one of `DIRECTIONS`, a pin twice
+    in one connector, or two different interfaces or types of one connector is a
+    `DeviceTableError` with the row. An `.ods` file that is not a zip, or whose content is larger
+    than 50 MB, is a `DeviceTableError` too."""
+    path = Path(path)
+    suffix = path.suffix.lower()
+    if suffix not in TABLE_SUFFIXES:
+        raise DeviceTableError(
+            f"{path.name}: give a .csv file (UTF-8) or an .ods file (OpenDocument spreadsheet)."
+        )
+    rows = _csv_rows(path) if suffix == ".csv" else _ods_rows(path)
     head: list[str] | None = None
     order: list[str] = []
     found: dict[str, dict[str, object]] = {}
     current: str | None = None
-    for row in reader:
-        n = reader.line_num
+    for n, row in rows:
         cells = [c.strip() for c in row]
         if not any(cells):
             continue
@@ -896,3 +1032,368 @@ def import_device(
     """Read the device table `table` (`read_device_table`) and write the device `name` into the
     library folder (`save_device`). Nothing is written when a row has a problem."""
     return save_device(library_dir, name, read_device_table(table), replace_device=replace_device)
+
+
+# ---- a device from a KiCad netlist ---------------------------------------------------------------
+# The KiCad S-expression netlist (`.net`), version "E" (KiCad 6 to 9) and "D" (KiCad 5). The
+# import reads only the pins of the connector parts (`KicadSettings.references`); which of them go
+# off the board is a decision of a person: the settings only pre-set the ticks.
+KICAD_VERSIONS = ("D", "E")
+MAX_NETLIST_BYTES = 50 * 1024 * 1024
+KICAD_EXPORT_HINT = (
+    "Export the netlist in the KiCad schematic editor (File > Export > Netlist, format KiCad), "
+    "or type: kicad-cli sch export netlist -o BOARD.net BOARD.kicad_sch"
+)
+NOT_CONNECTED = "not connected on the board"
+# The fields of a symbol that the netlist gives as `ref`, `value`, `footprint` and `datasheet`.
+_KICAD_OWN_FIELDS = ("Reference", "Value", "Footprint", "Datasheet")
+# The pin types of KiCad 6 to 9; KiCad 5 writes `BiDi` for a bidirectional pin.
+_KICAD_DIRECTIONS = {"input": "in", "output": "out", "bidirectional": "bidir", "BiDi": "bidir"}
+_AUTO_NET = re.compile(r"(?:^|/)(?:Net-\(|unconnected-)")
+_NETNAME_ESCAPES = {"{slash}": "/", "{backslash}": "\\"}
+_NO = ("", "no", "false", "0")
+_DEFAULT_KICAD = KicadSettings()
+
+
+class KicadError(LibraryError):
+    """A KiCad netlist cannot be read or used. The message names the file and, where it is known,
+    the line."""
+
+
+@dataclass(frozen=True)
+class KicadPin:
+    """One pin of a connector part of a netlist."""
+
+    num: str  # the pin number of the symbol ("1", "A3", "SH")
+    name: str | None  # the pin name of the symbol; None for "~" or empty
+    net: str | None  # the full net name ("/CAN_H", "/Power/VBAT"); None when not connected
+    pintype: str | None  # the KiCad pin type ("passive", "input", ...)
+
+
+@dataclass(frozen=True)
+class KicadConnector:
+    """One candidate connector part of a netlist."""
+
+    ref: str  # the reference designator ("J101")
+    value: str | None
+    footprint: str | None
+    fields: Mapping[str, str]  # the symbol fields, without Reference, Value, Footprint, Datasheet
+    pins: tuple[KicadPin, ...]  # in pin-number order (natural sort: 1, 2, 10, A1)
+
+
+@dataclass(frozen=True)
+class KicadBoard:
+    """The candidate connector parts of one netlist (one board)."""
+
+    title: str | None  # the title of the design (title block), else None
+    source: Path  # the netlist file
+    connectors: tuple[KicadConnector, ...]  # natural order by ref
+
+
+def natural_key(text: str) -> tuple[tuple[tuple[int, int | str], ...], str]:
+    """The key of a natural sort: the numbers in `text` compare as numbers and case is ignored
+    (1, 2, 10, A1, A2, A10); the text itself decides between equal keys."""
+    parts = tuple(
+        (0, int(part)) if part.isdigit() else (1, part.casefold())
+        for part in re.findall(r"\d+|\D+", text)
+    )
+    return parts, text
+
+
+def _atoms(node: SList) -> list[str]:
+    return [x for x in node[1:] if isinstance(x, str)]
+
+
+def _kicad_text(node: SList, name: str) -> str | None:
+    """The text of `(name "text")` in `node`, None when it is missing or empty."""
+    value = node.text(name)
+    return value if value else None
+
+
+def _pin_name(value: str | None) -> str | None:
+    return None if value in (None, "", "~") else value
+
+
+def _pin_type(value: str | None) -> str | None:
+    """The KiCad pin type without a mark such as `+no_connect` (KiCad 7 and later)."""
+    return value.split("+", 1)[0] or None if value else None
+
+
+def _kicad_fields(comp: SList) -> dict[str, str]:
+    """The symbol fields of a part, `(fields (field (name "X") "text") ...)`, without the fields
+    that the netlist gives on its own (`_KICAD_OWN_FIELDS`)."""
+    out: dict[str, str] = {}
+    for group in comp.lists("fields"):
+        for f in group.lists("field"):
+            name = f.text("name")
+            if not name or name in _KICAD_OWN_FIELDS:
+                continue
+            out.setdefault(name, " ".join(_atoms(f)))
+    return out
+
+
+def _kicad_title(design: SList | None) -> str | None:
+    """The title of the title block of the root sheet (else of the first sheet that has one)."""
+    if design is None:
+        return None
+    sheets = design.lists("sheet")
+    sheets.sort(key=lambda sh: sh.text("name") != "/")
+    for sh in sheets:
+        block = sh.first("title_block")
+        title = _kicad_text(block, "title") if block is not None else None
+        if title and title.strip():
+            return title.strip()
+    return None
+
+
+def _netlist_tree(path: Path) -> SList:
+    """The S-expression tree of a KiCad netlist file, checked to be `(export (version D|E) ...)`."""
+    name = path.name
+    if path.stat().st_size > MAX_NETLIST_BYTES:
+        raise KicadError(f"{name}: the file is larger than 50 MB.")
+    try:
+        text = path.read_bytes().decode("utf-8-sig")
+    except UnicodeDecodeError:
+        raise KicadError(f"{name}: the file is not UTF-8 text: not a KiCad netlist.") from None
+    start = text.lstrip()[:200]
+    if start.startswith("<"):
+        raise KicadError(
+            f"{name}: this is an XML netlist; give the KiCad netlist (S-expression). "
+            f"{KICAD_EXPORT_HINT}."
+        )
+    if not start.startswith("("):
+        raise KicadError(f"{name}: the file is not a KiCad netlist. {KICAD_EXPORT_HINT}.")
+    try:
+        tree = read_sexpr(text)
+    except SexprError as exc:
+        raise KicadError(f"{name}, line {exc.line}: {exc.message}.") from None
+    if tree.head == "kicad_sch":
+        raise KicadError(f"{name}: this is a KiCad schematic, not a netlist. {KICAD_EXPORT_HINT}.")
+    if tree.head != "export":
+        raise KicadError(f"{name}: the file is not a KiCad netlist. {KICAD_EXPORT_HINT}.")
+    version = tree.text("version")
+    if version not in KICAD_VERSIONS:
+        raise KicadError(
+            f"{name}, line {tree.line}: the netlist version is {version or 'not given'}; this "
+            f"tool reads the versions {' and '.join(KICAD_VERSIONS)} (KiCad 5 to 9). "
+            f"{KICAD_EXPORT_HINT}."
+        )
+    return tree
+
+
+def _libparts(tree: SList) -> dict[tuple[str, str], list[tuple[str, str | None, str | None]]]:
+    """(lib, part) -> the pins of the symbol (number, name, type); also for each alias."""
+    out: dict[tuple[str, str], list[tuple[str, str | None, str | None]]] = {}
+    for group in tree.lists("libparts"):
+        for lp in group.lists("libpart"):
+            lib, part = lp.text("lib") or "", lp.text("part")
+            if part is None:
+                continue
+            pins: list[tuple[str, str | None, str | None]] = []
+            for pg in lp.lists("pins"):
+                for pin in pg.lists("pin"):
+                    num = pin.text("num")
+                    if num:
+                        pins.append((num, _pin_name(pin.text("name")), pin.text("type")))
+            out.setdefault((lib, part), pins)
+            for ag in lp.lists("aliases"):
+                for alias in ag.lists("alias"):
+                    for a in _atoms(alias):
+                        out.setdefault((lib, a), pins)
+    return out
+
+
+def read_kicad_netlist(path: str | Path, settings: KicadSettings = _DEFAULT_KICAD) -> KicadBoard:
+    """The candidate connector parts of a KiCad netlist (S-expression, version "E" of KiCad 6 to
+    9 or "D" of KiCad 5): each part whose reference designator `settings.references` matches,
+    with its symbol fields and its pins. The pins of a part are the pins of its symbol (the
+    `libpart` of its `libsource`), with the net, pin name and pin type of the nodes of the nets;
+    a node pin that the symbol does not list is added. Other parts (resistors, ICs, ...) are
+    not read. Raises `KicadError` with the file and the line: a file that is not a KiCad netlist
+    (a schematic, an XML or another netlist) gives the way to export one; a file larger than
+    50 MB or nested deeper than 64 is refused. Reads only the local file."""
+    path = Path(path)
+    name = path.name
+    tree = _netlist_tree(path)
+    parts: dict[str, SList] = {}
+    for group in tree.lists("components"):
+        for comp in group.lists("comp"):
+            ref = comp.text("ref")
+            if not ref or not any(fnmatchcase(ref, p) for p in settings.references):
+                continue
+            if ref in parts:
+                raise KicadError(
+                    f"{name}, line {comp.line}: the reference {ref} is there twice (also on line "
+                    f"{parts[ref].line}). Annotate the schematic and export the netlist again."
+                )
+            parts[ref] = comp
+    nodes: dict[str, dict[str, tuple[str | None, str | None, str | None]]] = {r: {} for r in parts}
+    for group in tree.lists("nets"):
+        for net in group.lists("net"):
+            net_name = net.text("name") or None
+            for node in net.lists("node"):
+                ref, pin = node.text("ref"), node.text("pin")
+                if ref not in nodes or not pin:
+                    continue
+                if pin in nodes[ref] and nodes[ref][pin][0] != net_name:
+                    raise KicadError(
+                        f"{name}, line {node.line}: the pin {ref}.{pin} is in two nets "
+                        f"({nodes[ref][pin][0]} and {net_name})."
+                    )
+                function = _pin_name(node.text("pinfunction"))
+                nodes[ref][pin] = (net_name, function, _pin_type(node.text("pintype")))
+    libparts = _libparts(tree)
+    connectors = []
+    for ref, comp in parts.items():
+        src = comp.first("libsource")
+        key = (src.text("lib") or "", src.text("part") or "") if src is not None else ("", "")
+        pins: dict[str, KicadPin] = {}
+        for num, pin_name, pintype in libparts.get(key, []):
+            if num not in pins:
+                pins[num] = KicadPin(num, pin_name, None, _pin_type(pintype))
+        for num, (net_name, function, pintype) in nodes[ref].items():
+            base = pins.get(num, KicadPin(num, None, None, None))
+            pins[num] = KicadPin(
+                num,
+                function or base.name,
+                net_name,
+                pintype or base.pintype,
+            )
+        connectors.append(
+            KicadConnector(
+                ref,
+                _kicad_text(comp, "value"),
+                _kicad_text(comp, "footprint"),
+                _kicad_fields(comp),
+                tuple(sorted(pins.values(), key=lambda p: natural_key(p.num))),
+            )
+        )
+    connectors.sort(key=lambda c: natural_key(c.ref))
+    return KicadBoard(_kicad_title(tree.first("design")), path, tuple(connectors))
+
+
+def _field_set(value: str | None) -> bool:
+    return value is not None and value.strip().casefold() not in _NO
+
+
+def kicad_unticked_reason(
+    connector: KicadConnector, settings: KicadSettings, exclude: Sequence[str] = ()
+) -> str | None:
+    """Why `kicad_default_selection` leaves the part unticked, in words, or None when it starts
+    ticked: the `exclude` list of `library.json` names it, `exclude_footprints` matches its
+    footprint, or it has no `select_field`."""
+    if is_excluded(connector.ref, exclude):
+        return "exclude of library.json"
+    fp = connector.footprint or ""
+    if any(fnmatchcase(fp, p) for p in settings.exclude_footprints):
+        return "exclude_footprints of library.json"
+    if settings.select_field and not _field_set(connector.fields.get(settings.select_field)):
+        return f"the field {settings.select_field} is not set"
+    return None
+
+
+def kicad_default_selection(
+    board: KicadBoard, settings: KicadSettings, exclude: Sequence[str] = ()
+) -> list[str]:
+    """The reference designators of the parts that start ticked, in the order of the board: not
+    matched by `exclude` (the `exclude` patterns of `library.json`, matched on the reference),
+    not matched by `settings.exclude_footprints`, and, when `settings.select_field` is set, with
+    that field set (not empty, not no, false or 0; case is ignored). A pre-set only: a person
+    decides which connectors go off the board."""
+    return [c.ref for c in board.connectors if kicad_unticked_reason(c, settings, exclude) is None]
+
+
+def net_function(net: str | None) -> str | None:
+    """The pin function of a net name: the name without its sheet path (`/Power/VBAT` -> `VBAT`).
+    None for no net and for a name that KiCad made (`Net-(...)`, `unconnected-(...)`)."""
+    if not net or _AUTO_NET.search(net):
+        return None
+    last = net.rsplit("/", 1)[-1]
+    for code, char in _NETNAME_ESCAPES.items():
+        last = last.replace(code, char)
+    return last or None
+
+
+def _kicad_pin(pin: KicadPin) -> DevicePin:
+    notes = []
+    if pin.name and pin.name != pin.num:
+        notes.append(pin.name)
+    if not pin.net or pin.net.rsplit("/", 1)[-1].startswith("unconnected-"):
+        notes.append(NOT_CONNECTED)
+    return DevicePin(
+        pin.num,
+        function=net_function(pin.net),
+        direction=_KICAD_DIRECTIONS.get(pin.pintype or ""),
+        level=None,  # not in a netlist: to fill in
+        description="; ".join(notes) or None,
+    )
+
+
+def _kicad_type(connector: KicadConnector, settings: KicadSettings) -> str | None:
+    if settings.type_field == "Value":
+        return connector.value
+    if settings.type_field == "Footprint":
+        return connector.footprint
+    return connector.fields.get(settings.type_field) or None
+
+
+def kicad_device_connectors(
+    board: KicadBoard, refs: Sequence[str], settings: KicadSettings
+) -> list[DeviceConnector]:
+    """The chosen parts `refs` of `board` as device connectors, in the order of the board. Pin:
+    `function` is the net name without its sheet path (none for a net that KiCad named),
+    `direction` comes from the pin type (input, output, bidirectional; other types give none),
+    `level` stays empty, `description` is the pin name when it is not the pin number, and notes
+    a pin that is not connected on the board. Connector: `interface` and `pn` from the fields
+    `settings.interface_field` and `settings.pn_field`, `type` by `settings.type_field`. Raises
+    `KicadError` for no reference or an unknown one."""
+    name = board.source.name
+    wanted = list(dict.fromkeys(refs))
+    if not wanted:
+        raise KicadError(f"{name}: choose at least one connector.")
+    by_ref = {c.ref: c for c in board.connectors}
+    unknown = [r for r in wanted if r not in by_ref]
+    if unknown:
+        known = ", ".join(by_ref) or "none"
+        raise KicadError(
+            f"{name}: there is no connector part {unknown[0]}; the connector parts are {known}."
+        )
+    out = []
+    for c in board.connectors:
+        if c.ref not in wanted:
+            continue
+        interface = c.fields.get(settings.interface_field) if settings.interface_field else None
+        pn = c.fields.get(settings.pn_field) if settings.pn_field else None
+        out.append(
+            DeviceConnector(
+                c.ref,
+                interface=interface or None,
+                type=_kicad_type(c, settings),
+                pins=tuple(_kicad_pin(p) for p in c.pins),
+                pn=pn or None,
+            )
+        )
+    return out
+
+
+def import_kicad(
+    netlist: str | Path,
+    library_dir: str | Path,
+    name: str,
+    *,
+    refs: Sequence[str] | None = None,
+    settings: KicadSettings = _DEFAULT_KICAD,
+    exclude: Sequence[str] = (),
+    replace_device: bool = False,
+) -> tuple[Path, Path | None]:
+    """Read the KiCad netlist `netlist` (`read_kicad_netlist`) and write the connector parts
+    `refs` (default: `kicad_default_selection`) as the device `name` into the library folder
+    (`save_device`). Nothing is written on an error."""
+    board = read_kicad_netlist(netlist, settings)
+    chosen = kicad_default_selection(board, settings, exclude) if refs is None else refs
+    if refs is None and not chosen:
+        raise KicadError(
+            f"{board.source.name}: no connector part starts ticked; name the connectors to import."
+        )
+    connectors = kicad_device_connectors(board, chosen, settings)
+    return save_device(library_dir, name, connectors, replace_device=replace_device)

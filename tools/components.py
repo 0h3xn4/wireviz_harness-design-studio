@@ -38,7 +38,18 @@ PAGE = ROOT / "docs" / "COMPONENTS.md"
 # The layers, lowest first. A module imports only from its own entry and from lower layers.
 LAYERS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("files", ("hds.files", "hds.pin_rows")),
-    ("base", ("hds", "hds.meta", "hds.config", "hds.pins", "hds.git_show", "hds.git_author")),
+    (
+        "base",
+        (
+            "hds",
+            "hds.meta",
+            "hds.config",
+            "hds.pins",
+            "hds.git_show",
+            "hds.git_author",
+            "hds.sexpr",
+        ),
+    ),
     ("adapter", ("hds.adapter",)),
     ("provenance", ("hds.provenance",)),
     ("core", ("hds.yaml_writer", "hds.drc", "hds.diff")),
@@ -134,7 +145,8 @@ IO: dict[str, tuple[str, str]] = {
     "hds.gui.theme.tokens": ("—", "Colours, type sizes, gaps and radii"),
     "hds.gui.wires_table": ("The document, pasted rows", "The Wires tab; edits; copied rows"),
     "hds.library": (
-        "A library folder of WireViz `.yml` entries and their sidecars; a document",
+        "A library folder of WireViz `.yml` entries and their sidecars; a document; a device "
+        "table (CSV, `.ods`); a KiCad netlist",
         "Library entries; a connector added to a document; a new entry file and sidecar",
     ),
     "hds.meta": ("`<harness>.meta.yaml`", "`Meta`, and the sidecar as text"),
@@ -155,6 +167,7 @@ IO: dict[str, tuple[str, str]] = {
         "The field checks of the sidecar and the keys and checks of the config files",
         "JSON Schemas of the sidecar and the config files; a VS Code settings fragment",
     ),
+    "hds.sexpr": ("S-expression text (a KiCad netlist)", "A tree of atoms and lists with lines"),
     "hds.wires_io": ("CSV, TSV, XLSX or pasted text; a document", "Wire rows; a CSV or TSV file"),
     "hds.yaml_writer": (
         "A `.yml` file and its sidecar; edits",
