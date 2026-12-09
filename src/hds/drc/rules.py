@@ -27,25 +27,43 @@ from .report import natural_key
 # ---- connectors ---------------------------------------------------------------------------------
 
 
-def _pin_shared(ctx: Ctx, out: Out) -> None:
-    """Pins on which more than one wire end lands (the shield too). A splice joins wires by design
-    and is left out."""
+def _wire_ends_on_pins(ctx: Ctx, splices: bool = False) -> dict[tuple[str, str], list[str]]:
+    """(connector, pin) -> the wire ends on it (a wire with both ends on the pin twice), in
+    natural order; the pins of splices only with `splices`."""
     on: dict[tuple[str, str], list[str]] = defaultdict(list)
     for w in ctx.wires:
         for cid, pid in ((w.from_connector, w.from_pin), (w.to_connector, w.to_pin)):
             c = ctx.connectors.get(cid or "")
-            if c is not None and pid is not None and not c.is_splice:
+            if c is not None and pid is not None and (splices or not c.is_splice):
                 on[(c.id, pid)].append(w.id)
-    for (cid, pid), ids in sorted(
-        on.items(), key=lambda kv: (natural_key(kv[0][0]), natural_key(kv[0][1]))
-    ):
-        if len(ids) < 2:
+    return dict(sorted(on.items(), key=lambda kv: (natural_key(kv[0][0]), natural_key(kv[0][1]))))
+
+
+def _pin_shared(ctx: Ctx, out: Out) -> None:
+    """Pins on which more than one wire end lands (the shield too). A splice joins wires by design
+    and is left out; so is a pin that the sidecar marks as shared by design (`shared: true`)."""
+    for (cid, pid), ids in _wire_ends_on_pins(ctx).items():
+        if len(ids) < 2 or ctx.connectors[cid].pin(pid).shared:
             continue
         names = [f"{i} (both ends)" if ids.count(i) > 1 else i for i in dict.fromkeys(ids)]
         out.hit(
             pin_ref(cid, pid),
             f"{len(ids)} wire ends land on pin {pid} of {cid}: {and_list(names)}",
         )
+
+
+def _pin_shared_mark(ctx: Ctx, out: Out) -> None:
+    """Pins that the sidecar marks as shared by design (`shared: true`) but that have fewer than
+    two wire ends: the mark is stale."""
+    on = _wire_ends_on_pins(ctx, splices=True)
+    # from the sidecar: a connector with no wire is not in the WireViz harness
+    pins = ctx.view.meta.pins
+    marked = [(cid, pid) for cid, ps in pins.items() for pid, m in ps.items() if m.shared]
+    for cid, pid in sorted(marked, key=lambda k: (natural_key(k[0]), natural_key(k[1]))):
+        n = len(on.get((cid, pid), []))
+        if n < 2:
+            ends = "no wire end lands" if n == 0 else "only 1 wire end lands"
+            out.hit(pin_ref(cid, pid), f"Pin {pid} of {cid} is marked shared, but {ends} on it")
 
 
 def _mate_mismatch(ctx: Ctx, out: Out) -> None:
@@ -474,6 +492,13 @@ RULES: tuple[Rule, ...] = (
          "reason if the design needs it.", _pin_shared,
          basis="One wire in each contact is good practice for crimp and solder contacts; the "
          "design assessment has no requirement for it."),
+    Rule("pin-shared-mark", "warning", "Stale shared mark", (),
+         "A pin marked shared by design with fewer than two wires hides a later second wire from "
+         "pin-shared, or the design changed and the mark was not removed.",
+         "Remove shared from the pin in the sidecar, or add the wires that the design shares on "
+         "the pin.", _pin_shared_mark,
+         basis="It keeps the mark that turns pin-shared off for a pin true; the design "
+         "assessment has no requirement for it."),
     Rule("mate-mismatch", "error", "Mating halves", (Q + "0140054",),
          "Connectors that do not fit, or fit only by force, damage hardware.",
          "Choose the mating part: the opposite gender (WireViz subtype), the same pin count and "

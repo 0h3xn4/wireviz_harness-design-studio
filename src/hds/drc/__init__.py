@@ -12,6 +12,7 @@ Only warnings can be waived."""
 from __future__ import annotations
 
 from hds.adapter import HarnessView
+from hds.config import config_record
 from hds.provenance import stamp
 
 from .build_rules import BUILD_RULES, connector_hash
@@ -27,7 +28,7 @@ _ALL = {r.id: r for r in (*_CONNECTOR_RULES, *ELECTRICAL_RULES, *BUILD_RULES, *S
 # Report order: the archive's (connectors and parts, electrical, ratings, standards, links), with
 # the rules on the build data of the sidecar next to the rules on the same things.
 ORDER = (
-    "pin-shared", "mate-mismatch", *(r.id for r in ELECTRICAL_RULES),
+    "pin-shared", "pin-shared-mark", "mate-mismatch", *(r.id for r in ELECTRICAL_RULES),
     "current-over-contact", "current-over-wire", "voltage-drop", "current-unbalanced",
     "shield-wrong-end", "shield-place-not-stated", "shield-pin-missing", "shield-pin-wired",
     "category-mixed", "emc-mixed", "connector-lookalike", "part-unapproved",
@@ -71,7 +72,7 @@ def run_drc(view: HarnessView) -> DrcReport:
     report, in a stable order. The report carries the tool and WireViz versions and the SHA-256
     of each input file (`hds.provenance.stamp`)."""
     ctx = Ctx(view)
-    report = DrcReport(harness=view.name, provenance=stamp(view))
+    report = DrcReport(harness=view.name, provenance=stamp(view), config=config_record(view.config))
     found: list[Finding] = []
     for r in RULES:
         out = r.run(ctx)
