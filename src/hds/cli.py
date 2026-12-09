@@ -17,6 +17,11 @@
     harness-design-studio library add ENTRY <file.yml> (--dir DIR | --config DIR)
     harness-design-studio library save <file.yml> CONNECTOR (--dir DIR | --config DIR)
                                        [--name NAME] [--replace]
+    harness-design-studio library devices (--dir DIR | --config DIR)
+    harness-design-studio library add-device <file.yml> DEVICE (--dir DIR | --config DIR)
+                                       [--connector ID]... [--all]
+    harness-design-studio library import-device TABLE.csv --name NAME (--dir DIR | --config DIR)
+                                       [--replace]
     harness-design-studio gui [file]
 
 Every diagram, BOM and HTML page comes from `wireviz.parse()`; the rules (`hds.drc`) and the
@@ -195,23 +200,32 @@ def cmd_plan(args: argparse.Namespace) -> int:
     out = Path(args.output) if args.output else Path(args.file).with_suffix(".ods")
     path, problems = _plan(view, out)
     _out(f"wrote {path}")
+    _config_used(view)
     for p in problems:
         _err(f"plan check: {p}")
     return FAIL if problems else OK
 
 
+def _config_used(view: HarnessView) -> None:
+    """Print which config files the harness used (the base files or those of its kind)."""
+    from hds.config import config_lines, config_record
+
+    for line in config_lines(config_record(view.config)):
+        _out(line)
+
+
 def export_check(args: argparse.Namespace) -> int:
     """`export --check`: compare the provenance file of the output folder with the inputs as
     they are now and with the outputs. Writes nothing and does not run WireViz."""
-    from hds.config import load_config
-    from hds.meta import meta_path_for
+    from hds.adapter import config_for
+    from hds.meta import load_meta, meta_path_for
     from hds.provenance import check_outputs, input_files, provenance_path
 
     yml = _input(args.file)
     if args.meta is not None and not Path(args.meta).is_file():
         raise FileNotFoundError(f"There is no meta file {args.meta}.")
     meta = Path(args.meta) if args.meta is not None else meta_path_for(yml)
-    config = load_config(_config_dir(args.config))
+    config = config_for(_config_dir(args.config), load_meta(meta))  # the files of its kind
     out_dir = Path(args.output) if args.output else yml.parent
     prov = provenance_path(out_dir, yml.stem)
     if not prov.is_file():
@@ -274,6 +288,7 @@ def cmd_export(args: argparse.Namespace) -> int:
     step("provenance", provenance)
     for p in written:
         _out(f"wrote {p}")
+    _config_used(view)
     for f in failed:
         _err(f"{PROG} export: {f}")
     return FAIL if failed else OK
@@ -303,6 +318,11 @@ def cmd_config(args: argparse.Namespace) -> int:
         _out(f"wrote {p}")
     if not written:
         _out(f"{directory}: nothing to write")
+    for p in config.check_config(directory):  # every file, of the kind folders too
+        kind = p.parent.name
+        _out(
+            f"checked {config.KINDS_DIR}/{kind}/{p.name}: replaces {p.name} for harness kind {kind}"
+        )
     return OK
 
 
@@ -391,7 +411,7 @@ def cmd_wires(args: argparse.Namespace) -> int:
         out = export_wires(doc, args.export)
         _out(f"wrote {out} ({len(doc.wires())} wires)")
         return OK
-    names = signal_map(load_config(_config_dir(args.config)))
+    names = signal_map(load_config(_config_dir(args.config), doc.meta.harness.kind))
     rows, renames = rename_signals(read_wires(_input(args.import_)), names)
     for line in renames:
         _out(f"renamed: {line}")
@@ -477,6 +497,8 @@ def cmd_library(args: argparse.Namespace) -> int:
     from hds.yaml_writer import HarnessDoc
 
     folder = _library_dir(args)
+    if args.action in ("devices", "add-device", "import-device"):
+        return library_devices(args, folder)
     if args.action == "save":
         yml = _input(args.file)
         doc = HarnessDoc.load(yml)
@@ -506,6 +528,54 @@ def cmd_library(args: argparse.Namespace) -> int:
         _out(f"{folder}: the library has no entries")
     elif not found:
         _out(f"{folder}: no entry matches {args.search}")
+    for path, why in lib.problems:
+        _err(f"{path.name}: cannot be read: {why}")
+    return FAIL if lib.problems else OK
+
+
+def library_devices(args: argparse.Namespace, folder: Path) -> int:
+    """`library devices`, `library add-device` and `library import-device`."""
+    from hds.config import library_exclude
+    from hds.library import add_device, devices, find_device, import_device, load_library
+    from hds.yaml_writer import HarnessDoc
+
+    if args.action == "import-device":
+        written = import_device(_input(args.table), folder, args.name, replace_device=args.replace)
+        for p in written:
+            if p is not None:
+                _out(f"wrote {p}")
+        return OK
+    exclude = library_exclude(_config_dir(args.config)) if args.config is not None else ()
+    lib = load_library(folder)
+    if args.action == "add-device":
+        if args.all and args.connector:
+            raise UsageError("give --connector or --all, not both.")
+        yml = _input(args.file)
+        doc = HarnessDoc.load(yml)
+        device = find_device(lib, args.device, exclude)
+        chosen = device.connectors if args.all else (args.connector or None)
+        names = add_device(doc, device, chosen)
+        _out(f"added {', '.join(names)} from the device {device.name}")
+        left = [c for c in device.connectors if c in device.excluded and chosen is None]
+        if left:
+            _out(f"left out (exclude of library.json): {', '.join(left)}")
+        for p in doc.save(yml):
+            if p is not None:
+                _out(f"wrote {p}")
+        return OK
+    found = devices(lib, exclude)
+    for d in found:
+        count = f"{len(d.connectors)} connector" + ("" if len(d.connectors) == 1 else "s")
+        _out(f"{d.name}: {count}")
+        for e in d.entries:
+            what = ", ".join(x for x in (e.type, e.subtype) if x) or "no type"
+            pins = f"{len(e.pins)} pin" + ("" if len(e.pins) == 1 else "s")
+            interface = e.connector_meta.interface
+            parts = [what, pins, *([f"interface {interface}"] if interface else [])]
+            flag = " (excluded)" if e.connector in d.excluded else ""
+            _out(f"  {e.connector}: {'; '.join(parts)}{flag}")
+    if not found:
+        _out(f"{folder}: the library has no devices")
     for path, why in lib.problems:
         _err(f"{path.name}: cannot be read: {why}")
     return FAIL if lib.problems else OK
@@ -649,7 +719,9 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p.set_defaults(fn=cmd_diff)
 
-    p = sub.add_parser("library", help="list, add and save connectors of a connector library")
+    p = sub.add_parser(
+        "library", help="list, add and save connectors and devices of a connector library"
+    )
     acts = p.add_subparsers(dest="action", metavar="action", required=True)
 
     def lib_args(q: argparse.ArgumentParser) -> None:
@@ -672,6 +744,26 @@ def build_parser() -> argparse.ArgumentParser:
     lib_args(q)
     q.add_argument("--name", help="the entry name (default: the connector name)")
     q.add_argument("--replace", action="store_true", help="replace an entry of that name")
+    q = acts.add_parser("devices", help="list the devices of the library and their connectors")
+    lib_args(q)
+    q = acts.add_parser(
+        "add-device", help="add the connectors of a device to a harness (DEVICE_CONNECTOR)"
+    )
+    q.add_argument("file", help="the WireViz .yml file to change")
+    q.add_argument("device", help="the device name (the name of its entry file)")
+    lib_args(q)
+    q.add_argument(
+        "--connector",
+        action="append",
+        metavar="ID",
+        help="add this connector of the device, also an excluded one (repeatable)",
+    )
+    q.add_argument("--all", action="store_true", help="add every connector, also the excluded ones")
+    q = acts.add_parser("import-device", help="write a device from a table (CSV) to the library")
+    q.add_argument("table", help="the device table (.csv, UTF-8)")
+    q.add_argument("--name", required=True, help="the device name (the entry file name)")
+    lib_args(q)
+    q.add_argument("--replace", action="store_true", help="replace a device of that name")
     p.set_defaults(fn=cmd_library)
 
     p = sub.add_parser("gui", help="open the Workbench (empty unless a file is given)")
