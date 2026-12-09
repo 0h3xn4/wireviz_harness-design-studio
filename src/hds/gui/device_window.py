@@ -35,7 +35,6 @@ from __future__ import annotations
 import copy
 import re
 from collections.abc import Callable, Sequence
-from fnmatch import fnmatchcase
 from pathlib import Path
 
 from PySide6.QtCore import Qt, Signal
@@ -66,6 +65,7 @@ from hds.library import (
     DeviceConnector,
     DevicePin,
     KicadBoard,
+    KicadConnector,
     Library,
     LibraryError,
     add_device,
@@ -73,9 +73,9 @@ from hds.library import (
     devices,
     import_device,
     import_kicad,
-    is_excluded,
     kicad_default_selection,
     kicad_device_connectors,
+    kicad_unticked_reason,
     load_library,
     read_kicad_netlist,
     save_device,
@@ -771,23 +771,25 @@ class KicadImportDialog(Dialog):
         self.connectors.itemChanged.connect(lambda *_: self._update_buttons())
         self._show_pins()
 
-    def note(self, ref: str) -> str:
-        """Why the connector `ref` starts unticked ("" when it starts ticked)."""
-        if ref in self.first:
+    def note(self, connector: KicadConnector) -> str:
+        """Why `connector` starts unticked, as `kicad_unticked_reason` tells it ("" when it
+        starts ticked)."""
+        reason = kicad_unticked_reason(connector, self.settings, self.exclude)
+        if reason is None:
             return ""
-        if is_excluded(ref, self.exclude):
-            return S.EXCLUDED_NOTE
-        footprint = next((c.footprint for c in self.board.connectors if c.ref == ref), None)
-        if footprint and any(fnmatchcase(footprint, p) for p in self.settings.exclude_footprints):
-            return S.FOOTPRINT_EXCLUDED_NOTE
         field = self.settings.select_field
-        return S.NO_FIELD_NOTE.format(field=field) if field else ""
+        notes = {
+            "exclude of library.json": S.EXCLUDED_NOTE,
+            "exclude_footprints of library.json": S.FOOTPRINT_EXCLUDED_NOTE,
+            f"the field {field} is not set": S.NO_FIELD_NOTE.format(field=field),
+        }
+        return notes.get(reason, reason)
 
     def _fill(self) -> None:
         file = self.board.source.name
         for c in self.board.connectors:
             rec = self.records[c.ref]
-            row = [c.ref, rec.interface or "", rec.type or "", str(len(c.pins)), self.note(c.ref)]
+            row = [c.ref, rec.interface or "", rec.type or "", str(len(c.pins)), self.note(c)]
             item = QTreeWidgetItem(row)
             item.setData(0, ITEM, c.ref)
             item.setFlags(item.flags() | Qt.ItemFlag.ItemIsUserCheckable)
