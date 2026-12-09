@@ -10,6 +10,8 @@ on:
   push:
     branches: [master]
   pull_request:
+    # labeled: adding the label `package` starts a run that builds the packages (see the job)
+    types: [opened, synchronize, reopened, labeled]
   workflow_dispatch:
 
 permissions:

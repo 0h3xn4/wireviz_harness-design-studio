@@ -382,5 +382,7 @@ def test_the_packages_are_built_on_master_and_for_a_release_pr() -> None:
         "|| startsWith(github.head_ref, 'chore/release-') "
         "|| contains(github.event.pull_request.labels.*.name, 'package')"
     )
+    # adding the label starts a new run (the first run of a new PR starts before a label is set)
+    assert "labeled" in ci["on"]["pull_request"]["types"]
     for job in ("test", "gui-platform", "performance"):
         assert "if" not in ci["jobs"][job], job  # these run on every pull request
