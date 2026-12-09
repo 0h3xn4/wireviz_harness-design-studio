@@ -237,7 +237,7 @@ What the command does:
 3. With `--apply-profile NAME --reviewed`, it writes no value. It sets `"placeholder": false` only in files of the profile that exist and hold values.
 4. With `--set` and `--unset`, it changes the keys in the order that you give them. See [Set one key](#set-one-key).
 
-The command prints `wrote <path>` for each file, or `<dir>: nothing to write`. Then it reads each file of the optional kind folders `kinds/FM/`, `kinds/EM/` and `kinds/TVAC/` with the same checks and prints `checked kinds/FM/derating.json: replaces derating.json for harness kind FM`. A folder or a file there that is not a kind or a config file, or a value that is not correct, gives code `1`. The command does not write into the kind folders. See [Config files of a harness kind](META_FORMAT.md#config-files-of-a-harness-kind). The values of the profile are in [ECSS rules](ECSS_RULES.md#the-opt-in-profile).
+The command prints `wrote <path>` for each file, or `<dir>: nothing to write`. Then it reads each file of the optional kind folders `kinds/FM/`, `kinds/EM/` and `kinds/TVAC/` with the same checks and prints `checked kinds/FM/derating.json: replaces derating.json for harness kind FM`. A folder or a file there that is not a kind or a config file, or a value that is not correct, gives code `1`. When the folder has the optional `library.json`, the command checks it too (`folder`, `exclude` and `kicad`) and prints `checked library.json`. The command does not write `library.json`. The command does not write into the kind folders. See [Config files of a harness kind](META_FORMAT.md#config-files-of-a-harness-kind). The values of the profile are in [ECSS rules](ECSS_RULES.md#the-opt-in-profile).
 
 ### Set one key
 
@@ -403,26 +403,30 @@ harness-design-studio library save file item (--dir DIR | --config DIR) [--name 
 harness-design-studio library devices (--dir DIR | --config DIR)
 harness-design-studio library add-device file device [--connector ID]... [--all] (--dir DIR | --config DIR)
 harness-design-studio library import-device table --name NAME [--replace] (--dir DIR | --config DIR)
+harness-design-studio library import-kicad netlist --name NAME [--connector REF]... [--all] [--replace] [--dir DIR] [--config DIR]
+harness-design-studio library import-kicad netlist --list [--config DIR]
 ```
 
-Uses a connector library. A library holds connectors and cables. The `action` is `list`, `add`, `save`, `devices`, `add-device` or `import-device`.
+Uses a connector library. A library holds connectors and cables. The `action` is `list`, `add`, `save`, `devices`, `add-device`, `import-device` or `import-kicad`.
 
 | Option | Meaning |
 | --- | --- |
-| `action` | `list`: list the devices, connectors and cables. `add`: add the connector or the cable of an entry to a harness. `save`: save a connector or a cable of a harness to the library. `devices`: list the devices. `add-device`: add the connectors of a device to a harness. `import-device`: make a device from a table. See [Devices](#devices). |
+| `action` | `list`: list the devices, connectors and cables. `add`: add the connector or the cable of an entry to a harness. `save`: save a connector or a cable of a harness to the library. `devices`: list the devices. `add-device`: add the connectors of a device to a harness. `import-device`: make a device from a table. `import-kicad`: make a device from a KiCad netlist. See [Devices](#devices) and [A device from a KiCad netlist](#a-device-from-a-kicad-netlist). |
 | `search` | `list` only: list only the items that contain each word of `search` in the entry name, a part number (WireViz `pn` or `mpn`, sidecar `part_id`), the type, the subtype, the sidecar `manufacturer`, a pin or a pin label; for a cable, in the name, a part number (also the `part_id` of each wire), the type, the gauge or the `manufacturer`. Case does not matter. |
 | `--search TEXT` | `list` only: the same as `search`. Give `search` or `--search`, not both (code `2`). |
 | `entry` | `add` only: the entry name, see below. |
 | `file` | The WireViz `.yml` file of the harness. `add` and `add-device` change it; `save` reads it. |
 | `device` | `add-device` only: the device name, the entry file name without `.yml`. |
-| `--connector ID` | `add-device` only: add the connector `ID` of the device. Give it one time for each connector. Without it, the command adds each connector that `exclude` of `library.json` does not exclude. |
-| `--all` | `add-device` only: add each connector of the device, also the excluded ones. Give `--connector` or `--all`, not both (code `2`). |
-| `table` | `import-device` only: the device table, a `.csv` file in UTF-8. |
+| `--connector ID` | `add-device`: add the connector `ID` of the device. `import-kicad`: import the connector part `REF` (its reference designator, for example `J101`). Give it one time for each connector. Without it, `add-device` adds each connector that `exclude` of `library.json` does not exclude, and `import-kicad` imports the parts that start ticked. |
+| `--all` | `add-device`: add each connector of the device, also the excluded ones. `import-kicad`: import each connector part of the netlist. Give `--connector` or `--all`, not both (code `2`). |
+| `--list` | `import-kicad` only: list the connector parts of the netlist and write nothing. |
+| `table` | `import-device` only: the device table, a `.csv` file in UTF-8 or an `.ods` file. |
+| `netlist` | `import-kicad` only: the KiCad netlist, a `.net` file (S-expression, KiCad 5 to 9). |
 | `item` | `save` only: the connector or the cable of the harness to save, for example `J1` or `W1`. |
-| `--dir DIR` | The library folder. |
-| `--config DIR` | The config folder. Its file `library.json` gives the library folder. See [library.json](META_FORMAT.md#libraryjson). Give `--dir` or `--config`, not both. If `library.json` gives no folder, the code is `2`. The tool has no default library folder. |
-| `--name NAME` | `save`: the entry name. Default: the connector or cable name. `import-device`: the device name; you must give it. Use letters, digits, `_`, `+`, `-` and dots inside the name. |
-| `--replace` | `save` and `import-device`: replace the entry of that name. Without it, a name that the library has already gives code `1`. |
+| `--dir DIR` | The library folder. `import-kicad` also accepts `--library DIR`. |
+| `--config DIR` | The config folder. Its file `library.json` gives the library folder. See [library.json](META_FORMAT.md#libraryjson). Give `--dir` or `--config`, not both. If `library.json` gives no folder, the code is `2`. The tool has no default library folder. `import-kicad` accepts `--dir` and `--config` together: then the folder comes from `--dir`, and `exclude` and `kicad` come from `library.json`. |
+| `--name NAME` | `save`: the entry name. Default: the connector or cable name. `import-device` and `import-kicad`: the device name; you must give it (not with `--list`). Use letters, digits, `_`, `+`, `-` and dots inside the name. |
+| `--replace` | `save`, `import-device` and `import-kicad`: replace the entry of that name. Without it, a name that the library has already gives code `1`. |
 
 ### The library folder
 
@@ -488,15 +492,17 @@ A device is an entry file of the library with all the connectors of one unit, fo
 - `devices` prints one line for each device (`OBC: 3 connectors`), then one line for each connector: the type, the count of pins and the interface. A connector that `exclude` of `library.json` excludes has `(excluded)`.
 - `add-device` gives each connector the name `<DEVICE>_<CONNECTOR>`, for example `OBC_J101`. It sets `mates_device` and `mates_connector` in the sidecar (`OBC` and `J101`) and copies the WireViz attributes, the interface and the pin data. If a name is taken in the harness, or the device has no connector of that name, the command changes nothing and gives code `1`. It prints `added OBC_J101, OBC_J102 from the device OBC`, then `left out (exclude of library.json): J1` when it left out excluded connectors, then `wrote <path>` for the `.yml` file and the sidecar (with one `.bak` backup). The new connectors have no wire.
 - `import-device` reads a device table and writes `<NAME>.yml` and `<NAME>.meta.yaml` into the library folder. The command reads the new file again with WireViz before it stops.
+- `import-kicad` reads the connector parts of a KiCad netlist and writes them as a device in the same way. See [A device from a KiCad netlist](#a-device-from-a-kicad-netlist).
 
 The `exclude` list of `library.json` gives the connectors that a person does not add by default, for example a test connector. Each item is a connector name or a pattern with `*`, `?` and `[...]`, for example `J9*`. Case is important. There is no default list. See [library.json](META_FORMAT.md#libraryjson). A connector that you give with `--connector` is added also when it is excluded.
 
-The device table is a `.csv` file in UTF-8 with a header row and one row for each pin. The columns are `connector`, `interface`, `type`, `pin`, `function`, `direction`, `level` and `description`, in any order. `connector` and `pin` are necessary; the others are optional. Case and spaces at the ends of a cell do not matter.
+The device table is a `.csv` file in UTF-8, or an `.ods` file (OpenDocument spreadsheet, for example from LibreOffice Calc), with a header row and one row for each pin. Of an `.ods` file, the command reads only the first sheet. The row numbers in a message are the row numbers of the sheet. The columns are `connector`, `interface`, `type`, `pin`, `function`, `direction`, `level` and `description`, in any order. `connector` and `pin` are necessary; the others are optional. Case and spaces at the ends of a cell do not matter.
 
 - `connector`, `interface` and `type` can be on each row of a connector or only on its first row. An empty `connector` cell means the connector of the row before.
 - `type` becomes the WireViz `type` of the connector. `interface` and the pin columns go into the sidecar.
 - `direction` is empty or one of `in`, `out` and `bidir`.
 - The command checks all rows before it writes. An unknown column, a column twice, a row without a pin, a pin twice in one connector, two different interfaces or types of one connector, or a bad direction gives code `1`. The message gives the row, for example `obc.csv, row 5: connector J101 has the pin 2 on row 4 already.` Then the command writes nothing.
+- An `.ods` file must be a zip with a `content.xml` of at most 50 MB. The command reads it as safe XML (no DOCTYPE, no entities). Repeated cells and rows count one time for each repeat. Empty cells at the end of a row and empty rows are ignored. The text of a cell is its text as shown, so the number `1` is the pin `1`.
 
 An example table (EXAMPLE data):
 
@@ -515,6 +521,41 @@ harness-design-studio library import-device obc.csv --name OBC --dir library
 harness-design-studio library devices --config config
 harness-design-studio library add-device harness.yml OBC --config config
 harness-design-studio library add-device harness.yml OBC --connector J101 --dir library
+```
+
+### A device from a KiCad netlist
+
+`import-kicad` makes a device from the netlist of a board. The netlist must be the KiCad netlist (S-expression), version `E` (KiCad 6 to 9) or `D` (KiCad 5). To make it, in the KiCad schematic editor click **File > Export > Netlist**, select the format **KiCad** and click **Export Netlist**. Or type `kicad-cli sch export netlist -o BOARD.net BOARD.kicad_sch`. Another file (a `.kicad_sch` schematic, an XML netlist, the netlist of another tool) gives code `1` and a message that tells how to export the netlist. A file larger than 50 MB, or with lists nested deeper than 64, gives code `1`. The command reads only the local file.
+
+A netlist has all the parts of the board. The command reads only the connector parts: the parts whose reference designator matches `references` of `kicad` in `library.json` (default `J*`, `P*` and `X*`). Resistors, ICs and the other parts are not read. Which connectors go off the board is your decision: you tick them. The settings only pre-set the ticks. A connector part starts ticked when:
+
+- `exclude` of `library.json` does not name its reference designator (for example the interdeck connectors `J1` and `J2`),
+- `exclude_footprints` of `kicad` does not match its footprint, and
+- when `select_field` of `kicad` is set: the part has this symbol field, and its text is not empty and not `no`, `false` or `0` (case does not matter).
+
+`--list` prints the title of the board and the count of connector parts, then one line for each part: the reference designator, `ticked yes` or `ticked no` with the reason, the value, the footprint and the count of pins. It writes nothing. Without `--connector` and `--all`, the command imports the parts that start ticked. It prints `imported J101, J102 from BOARD.net as the device OBC`, then `left out: J1, J2` and `wrote <path>` for each file.
+
+The command makes one connector of the device for each part, with the name of its reference designator:
+
+| Device data | From the netlist |
+| --- | --- |
+| WireViz `type` | The value of the part. With `type_field` of `kicad`: `Footprint` (the footprint) or the text of that symbol field. |
+| WireViz `pn` | The text of the symbol field `pn_field` of `kicad`. None without it. |
+| `interface` (sidecar) | The text of the symbol field `interface_field` of `kicad`. None without it. |
+| Pins | Each pin of the symbol, in the order of the pin numbers (1, 2, 10, A1). A pin of the netlist that the symbol does not have is added. |
+| `function` | The net name without its sheet path: `/Power/VBAT` gives `VBAT`. Empty for a pin with no net and for a net name that KiCad made (`Net-(...)`, `unconnected-(...)`). |
+| `direction` | From the pin type: `input` gives `in`, `output` gives `out`, `bidirectional` (`BiDi` in KiCad 5) gives `bidir`. Each other type (`passive`, `power_in`, `tri_state`, ...) gives an empty direction. |
+| `level` | Always empty: a netlist has no signal level. Fill it in. |
+| `description` | The pin name when it is not the pin number. For a pin with no net or an `unconnected-(...)` net, also `not connected on the board`. |
+
+The command checks all parts before it writes. An unknown `--connector`, a reference designator twice in the netlist (annotate the schematic), a pin in two nets or a name that is taken gives code `1`, and the command writes nothing.
+
+Examples (EXAMPLE data):
+
+```
+harness-design-studio library import-kicad example_obc.net --list --config config
+harness-design-studio library import-kicad example_obc.net --name OBC --config config
+harness-design-studio library import-kicad example_obc.net --name OBC --dir library --connector J101 --connector J102
 ```
 
 ## harness-design-studio gui

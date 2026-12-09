@@ -278,7 +278,7 @@ The folder has these seven files. Each file holds one JSON object.
 | `naming.json` | The signal map of the project: team signal names and the project names that replace them at a wire import. |
 | `colours.json` | The colour code of the project: the WireViz colours that a wire of a signal may have (rule `wire-colour`). |
 
-The folder can also hold `library.json`: the folder of the connector library. It is optional, and `harness-design-studio config` does not write it. See [library.json](#libraryjson).
+The folder can also hold `library.json`: the folder of the connector library. It is optional. `harness-design-studio config` does not write it, but checks it when it is there. See [library.json](#libraryjson).
 
 Rules for all files:
 
@@ -477,13 +477,25 @@ This example is fictitious (EXAMPLE). It is not a colour code of a real project:
 
 ### library.json
 
-`library.json` tells where the connector library is. The command `harness-design-studio library --config DIR` and the library window of the Workbench read it. It is not an input of the rules or of the harness plan, so the provenance file does not list it. It can hold only these keys. Another key is an error.
+`library.json` tells where the connector library is, which connectors of a device are left out by default, and how a KiCad netlist is read. The command `harness-design-studio library --config DIR`, the library and device windows of the Workbench and `harness-design-studio config DIR` (a check only) read it. It is not an input of the rules or of the harness plan, so the provenance file does not list it. It can hold only these keys. Another key is an error.
 
 | Key | Type | Allowed values | Meaning |
 | --- | --- | --- | --- |
 | `folder` | text | a folder | The library folder. A relative path is relative to the config folder. |
 | `exclude` | list of texts | connector names or patterns (`*`, `?`, `[...]`), not empty, no spaces at the ends | The connectors of a device that `library add-device` and the Workbench leave out when you do not name the connectors, for example the interdeck connectors `["J1", "J2"]`. Case matters. The tool has no default list. |
-| `placeholder` | true or false | `true`, `false` | With `true`, the file gives no folder and no `exclude`. |
+| `kicad` | object | the keys below | How `library import-kicad` reads a KiCad netlist. Each key is optional. |
+| `placeholder` | true or false | `true`, `false` | With `true`, the file gives no folder, no `exclude` and no `kicad`. |
+
+The keys of `kicad`. Another key is an error. None of them is a value of a design: they only find the connector parts and pre-set the ticks. See [A device from a KiCad netlist](CLI.md#a-device-from-a-kicad-netlist).
+
+| Key | Type | Allowed values | Meaning |
+| --- | --- | --- | --- |
+| `references` | list of texts | patterns (`*`, `?`, `[...]`), at least one, not empty, no spaces at the ends | The reference designators of the connector parts. Case matters. Default: `["J*", "P*", "X*"]`. |
+| `exclude_footprints` | list of texts | patterns, not empty, no spaces at the ends | A connector part with a footprint that matches starts unticked. Default: none. |
+| `select_field` | text | a symbol field name | When set, only the connector parts that have this field set (not empty, not `no`, `false` or `0`) start ticked. Default: none. |
+| `interface_field` | text | a symbol field name | The symbol field that gives the interface name. Default: none. |
+| `type_field` | text | `Value`, `Footprint` or a symbol field name | What gives the WireViz `type` of a connector. Default: `Value`. |
+| `pn_field` | text | a symbol field name | The symbol field that gives the WireViz `pn` of a connector. Default: none. |
 
 When the file is missing, has no `folder` or is a placeholder, there is no library folder: give `--dir DIR`, or choose the folder in the window. The tool has no default library folder. The format of the library is in [harness-design-studio library](CLI.md#harness-design-studio-library).
 
@@ -493,7 +505,14 @@ This example is fictitious (EXAMPLE):
 {
   "placeholder": false,
   "folder": "../library",
-  "exclude": ["J1", "J2"]
+  "exclude": ["J1", "J2"],
+  "kicad": {
+    "references": ["J*", "P*"],
+    "exclude_footprints": ["EXAMPLE:TestPoint*"],
+    "select_field": "Offboard",
+    "interface_field": "Interface",
+    "pn_field": "PN"
+  }
 }
 ```
 
