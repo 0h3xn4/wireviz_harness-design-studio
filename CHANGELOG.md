@@ -4,6 +4,18 @@ This page lists the changes of Harness Design Studio (`hds`). The changes of Wir
 
 `harness-design-studio --version` (short: `hds --version`) shows the version of the tool and of WireViz, for example `harness-design-studio 6.7.0 (WireViz 0.4.1)`.
 
+## 6.9.0
+
+The ninth wave, from the feedback of AIT engineers: a device for the library from the KiCad netlist of a board, or from an `.ods` table.
+
+- **A device from a KiCad netlist.** `library import-kicad BOARD.net --name NAME` and **Import table…** in the Devices window read a KiCad netlist (KiCad 5 to 9; schematic editor: File > Export > Netlist, or `kicad-cli sch export netlist`). Only the connector parts are read (references `J*`, `P*`, `X*`; resistors, ICs and the other nets of the board do not appear). For each pin: the net name as the function (an automatic net name gives none), the direction from the KiCad pin type (input, output, bidirectional; a passive pin stays not set), the pin name as the description, and `not connected on the board` for a pin with no net. The level stays `to fill in`. The `.yml` stays pure WireViz.
+- **You choose the connectors that go off the board.** A netlist does not say which connectors leave the board. The Workbench shows each connector part with a tick box and a pin preview; `--list` shows them on the command line. A connector starts unticked when the `exclude` list of `config/library.json` names it (for example the interdeck connectors J1 and J2), when its footprint is in the new `kicad.exclude_footprints`, or, with `kicad.select_field`, when the symbol field is not set. Nothing is built in.
+- **New config keys.** `config/library.json` has the optional object `kicad`: `references`, `exclude_footprints`, `select_field`, `interface_field`, `type_field` (default `Value`) and `pn_field` (the WireViz `pn` of the connector). `config DIR` checks them.
+- **Device tables in `.ods`.** The device table import reads `.ods` (the first sheet) as well as `.csv`, with the same columns and checks.
+- **Safe reading.** A netlist or table larger than 50 MB, a netlist nested deeper than 64 levels, and XML with a DOCTYPE or entities are refused. A schematic file or another netlist format is refused with a hint how to export the netlist.
+- **Release check on Windows Server 2025.** The release check unpacks the portable `.zip` with Python, because the windows-2025 runner has no `unzip`. The files of 6.8.0 now pass it on all three systems.
+- **The requirements of 5.3.0:** 130 of 187 are met (no change).
+
 ## 6.8.0
 
 The seventh and eighth waves, from the feedback of AIT engineers: devices in the library, the harness kind (FM, EM, TVAC), solder joints and 2-to-1 connections, cables in the library, a Pin matrix sheet, and the PDF documents in the installer packages.

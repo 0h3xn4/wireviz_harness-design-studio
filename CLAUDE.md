@@ -151,7 +151,7 @@ Repository: `0h3xn4/wireviz_harness-design-studio`. Default branch: `master`.
 - Choose the version with semver from the conventional commits: a breaking change = major
   (minor while the version is 0.x), feat = minor, fix or perf = patch. Tag format: `vX.Y.Z`;
   a pre-release is `vX.Y.ZrcN` (PEP 440, for example `6.3.0rc1`; the workflow marks it as a
-  pre-release). Latest version at the time of writing: `6.8.0` (tag `v6.8.0`).
+  pre-release). Latest version at the time of writing: `6.9.0` (tag `v6.9.0`).
 - Open a release PR named `chore(release): <version>`. In it, set `__version__` in
   `src/hds/__init__.py` (the only version file; `pyproject.toml` reads it) and add a section
   `## <version>` at the top of `CHANGELOG.md` (below the introduction), in the style of the
