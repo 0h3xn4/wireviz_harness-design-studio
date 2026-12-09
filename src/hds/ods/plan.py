@@ -20,7 +20,9 @@ every page:
   the harness has an EMC class (sidecar `emc_class`), the last column *EMC class* (after *Done*)
   gives the class of each wire row (`to fill in` for a wire without one); else it is not there. A
   run of pins with no wire and no signal is one row "3 to 9 (spare)"; a pin with a signal and no
-  wire is "(no wire)". A page starts before a block that does not fit on what is left of a page.
+  wire is "(no wire)". The heading of a splice gives its termination (sidecar `termination` of
+  its pin 1: a crimp splice or a solder joint). A page starts before a block that does not fit
+  on what is left of a page.
 - *Cut list*: one row per wire: cable, colour, gauge, length, the point each end is measured to,
   the cut length from rear to rear, the strip length at each end, both ends and the label. The cut
   length is the length less the depth (`ConnectorMeta.depth_mm`) of each end measured to the face,
@@ -38,7 +40,9 @@ every page:
   connector (counted from 1); it is empty for a pin in no row and for a connector without rows.
   Without rows the column is not there. A page starts before a block that does not fit, as on
   *Production*.
-- *Labels*: the label of the harness itself (sidecar `harness.label`), the label of each connector
+- *Labels*: the label of the harness itself (sidecar `harness.label`), the kind of the harness
+  (sidecar `harness.kind`: FM, EM or TVAC, with its meaning) in the row *harness kind*, the label
+  of each connector
   that is not a splice, and the label at each end of each wire (an open end is named so). When a
   wire of the harness has an EMC class, the last column *EMC class* gives the class of each wire
   end (`to fill in` for a wire without one; empty on the harness and connector rows); else it is
@@ -53,7 +57,9 @@ every page:
   each part the harness uses. It has no release entry and no ticks.
 - *Provenance*: the Harness Design Studio and WireViz versions that made the plan, and the name
   and SHA-256 of each input file (`hds.provenance.stamp`): the `.yml`, the `.meta.yaml` and the
-  config files. Names are relative to the harness folder; the sheet holds no date.
+  config files; with a config folder, the row *Config set* says which files the kind of the
+  harness chose (`config/kinds/<KIND>/`). Names are relative to the harness folder; the sheet
+  holds no date.
 
 A value that neither the `.yml`, the `.meta.yaml` nor the config holds reads exactly `to fill in`:
 nothing is invented. WireViz stores 0 for a cable without a length, so a length of 0 reads
@@ -82,8 +88,9 @@ from pathlib import Path
 from typing import Any
 
 from hds.adapter import ConnectorView, HarnessView, WireView, snapshot
-from hds.config import LABEL_FORMATS, label_format
+from hds.config import KINDS_DIR, LABEL_FORMATS, OUTPUT_FILES, label_format
 from hds.drc import DrcReport, run_drc
+from hds.meta import KIND_NAMES
 from hds.ods.odf import (
     Cell,
     Condition,
@@ -132,6 +139,8 @@ MM_PER_UNIT = {"mm": Decimal(1), "cm": Decimal(10), "m": Decimal(1000)}  # by de
 
 START_HEAD = ("Open item", "Count", "Where")
 START_WIDTHS = (60, 20, 190)
+HARNESS_KIND = "harness kind"  # the Kind of the second row of Labels
+CONFIG_SET = "Config set"
 ENDS_NOT_DECIDED = "Ends not decided"
 VALUES_TO_FILL = "Values to fill in"
 RULE_COUNTS = (
@@ -416,6 +425,8 @@ def connector_heading(view: HarnessView, c: ConnectorView, full: bool = False) -
     kind = SPLICE if c.is_splice else "connector"
     typ = " ".join(x for x in (c.type, c.subtype) if x) or TO_FILL
     parts = [c.id, kind, f"type: {typ}", f"part: {m.part_id or TO_FILL}"]
+    if c.is_splice:  # a crimp splice or a solder joint: the termination of its pin
+        parts.append(f"termination: {splice_termination(c) or TO_FILL}")
     if not c.is_splice:
         parts.append(f"mates: {m.mates_device or TO_FILL} / {m.mates_connector or TO_FILL}")
         parts.append(f"length to: {m.length_to or TO_FILL}")
@@ -432,6 +443,30 @@ def connector_heading(view: HarnessView, c: ConnectorView, full: bool = False) -
             f"max mating cycles: {cycles}",
         ]
     return DOT.join(parts)
+
+
+def splice_termination(c: ConnectorView) -> str | None:
+    """The termination of a splice (`crimp` or `solder`): the sidecar `termination` of its pin."""
+    return c.pin(c.pins[0]).termination if c.pins else None
+
+
+def harness_kind(view: HarnessView) -> Value:
+    """The kind of the harness in words (`FM (flight model harness)`), or `to fill in`."""
+    kind = view.meta.harness.kind
+    return f"{kind} ({KIND_NAMES[kind]})" if kind else TO_FILL
+
+
+def config_set(view: HarnessView) -> str | None:
+    """Which config files the kind of the harness chose, in words; None without a folder."""
+    if view.config.directory is None:
+        return None
+    kind = view.config.kind
+    if not kind:
+        return "the base files (no harness kind)"
+    own = [view.config.file(n).source for n in OUTPUT_FILES if view.config.file(n).kind == kind]
+    if not own:
+        return f"harness kind {kind}: no file in {KINDS_DIR}/{kind}/, the base files"
+    return f"harness kind {kind}: {', '.join(own)} replace the base files"
 
 
 def _length_to(c: ConnectorView | None) -> Value:
@@ -738,11 +773,12 @@ def pinout_body(view: HarnessView) -> Body:
 
 
 def labels_body(view: HarnessView) -> Body:
-    """A row for the harness, a row per connector (not a splice), then a row per end of each
-    wire; with the column EMC class when a wire has one."""
+    """A row for the harness and a row for its kind, a row per connector (not a splice), then a
+    row per end of each wire; with the column EMC class when a wire has one."""
     emc = has_emc_class(view)
     blank: tuple[Value, ...] = ("",) if emc else ()
     body: Body = [_cells((view.name, "harness", "", "", _or_fill(view.meta.harness.label), *blank))]
+    body.append(_cells((view.name, HARNESS_KIND, "", "", harness_kind(view), *blank)))
     for c in _not_splices(view):
         label = _or_fill(connector_label(view, c))
         body.append(_cells((c.id, "connector", "", "", label, *blank)))
@@ -860,6 +896,9 @@ def provenance_body(view: HarnessView) -> Body:
     for i in st["inputs"]:
         flag = PLACEHOLDER if i.get("placeholder") else ""
         rows.append((ROLES[i["role"]], f"{i['file']}{flag}", i["sha256"]))
+    chosen = config_set(view)
+    if chosen is not None:
+        rows.append((CONFIG_SET, chosen, ""))
     return [tuple(Cell(v, CELL) for v in row) for row in rows]
 
 
