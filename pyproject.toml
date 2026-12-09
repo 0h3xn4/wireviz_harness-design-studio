@@ -70,10 +70,11 @@ profile = "black"
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["src"]
-addopts = "-ra --strict-markers -m 'not slow'"
+addopts = "-ra --strict-markers -m 'not slow and not generated'"
 markers = [
     "gui: needs Qt (QT_QPA_PLATFORM=offscreen)",
     "slow: the timed test of a large harness (REQ-PERF-01); run it with pytest -m slow",
+    "generated: the generated pages are current (docs/COMPONENTS.md, the counts table of docs/REQUIREMENTS_5.3.md); a release PR makes them with python tools/components.py, and its CI runs pytest -m generated",
 ]
 
 [tool.ruff]

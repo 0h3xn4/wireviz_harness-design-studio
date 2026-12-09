@@ -369,7 +369,7 @@ def test_ci_runs_the_timed_test_of_a_large_harness() -> None:
     runs = "\n".join(str(s.get("run", "")) for s in job["steps"])
     assert "python -m pytest -m slow -s tests/test_performance.py" in runs
     text = (ROOT / "pyproject.toml").read_text(encoding="utf-8")
-    assert "addopts = \"-ra --strict-markers -m 'not slow'\"" in text
+    assert "addopts = \"-ra --strict-markers -m 'not slow and not generated'\"" in text
 
 
 def test_the_packages_are_built_on_master_and_for_a_release_pr() -> None:
@@ -386,3 +386,15 @@ def test_the_packages_are_built_on_master_and_for_a_release_pr() -> None:
     assert "labeled" in ci["on"]["pull_request"]["types"]
     for job in ("test", "gui-platform", "performance"):
         assert "if" not in ci["jobs"][job], job  # these run on every pull request
+
+
+def test_the_generated_pages_are_checked_in_a_release_pr() -> None:
+    """docs/COMPONENTS.md and the counts table are made again in a release PR only; the CI job
+    `generated` checks them there and on a run by hand."""
+    job = _load(WORKFLOWS / "ci.yml")["jobs"]["generated"]
+    cond = " ".join(job["if"].split())
+    assert cond == (
+        "github.event_name == 'workflow_dispatch' || startsWith(github.head_ref, 'chore/release-')"
+    )
+    run = " ".join(str(s.get("run")) for s in job["steps"])
+    assert "python tools/components.py --check" in run and "pytest -m generated" in run

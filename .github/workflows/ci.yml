@@ -86,6 +86,29 @@ jobs:
           path: dist/docs-pdf/*.pdf
           if-no-files-found: error
 
+  # The generated pages (docs/COMPONENTS.md and the counts table of docs/REQUIREMENTS_5.3.md)
+  # are made again only in a release PR, so feature branches do not conflict on them. This job
+  # checks them there (and on a run by hand).
+  generated:
+    if: >-
+      github.event_name == 'workflow_dispatch'
+      || startsWith(github.head_ref, 'chore/release-')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.14"
+      - name: Install
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e ".[dev]"
+      - name: The generated pages are current
+        run: |
+          python tools/components.py --check
+          python -m pytest -m generated
+
   # REQ-GUI-26: the GUI tests on the real Qt platforms, not offscreen only: xcb on an X server
   # (Xvfb) on Ubuntu, and the native windows platform on Windows. The first step fails when Qt
   # starts on another platform.

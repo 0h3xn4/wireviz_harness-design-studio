@@ -59,7 +59,7 @@ Then read the change with `git diff tests/fixtures/golden` and commit it with yo
 
 When you change a command, a sidecar field, a config key or a rule, update the documents in `docs/`. `tests/test_docs_sync.py` checks that the documents name each command, option, field and rule.
 
-When you add a module to `src/hds`, give it a layer and its inputs and outputs in `tools/components.py`. Then type `python tools/components.py` to make the page [Components](docs/COMPONENTS.md) again. When you add a requirement, add a row to [`docs/traceability.csv`](docs/traceability.csv). The page [Requirement trace](docs/TRACEABILITY.md) tells how.
+When you add a module to `src/hds`, give it a layer and its inputs and outputs in `tools/components.py`. The page [Components](docs/COMPONENTS.md) is made again in the release PR (`python tools/components.py`); a feature branch does not change it, so that parallel branches do not conflict on it. When you add a requirement, add a row to [`docs/traceability.csv`](docs/traceability.csv). The page [Requirement trace](docs/TRACEABILITY.md) tells how.
 
 ### Texts, colours and names in the Workbench
 

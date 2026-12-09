@@ -12,3 +12,6 @@ tutorial/* linguist-documentation
 # Upstream WireViz: keep the bytes as committed on every platform (tests/test_wireviz_core.py
 # checks their hashes), so Git does not convert line ends in src/wireviz.
 src/wireviz/** -text
+
+# Rows are added at the end by parallel branches: keep the rows of both sides on a merge.
+docs/traceability.csv merge=union

@@ -5,7 +5,7 @@ interfaces, 20,000 wires) through the adapter, the rules, the plan and its check
 Workbench: open, each typical edit (rename a signal, add a wire, delete a wire, change a wire
 colour), undo, redo, a change of the selection, and redraw.
 
-The timed tests have the marker `slow`. The default run leaves them out (`-m "not slow"` in
+The timed tests have the marker `slow`. The default run leaves them out (addopts in
 pyproject.toml); CI runs them in the job `performance` with `pytest -m slow`. Each test prints its
 times. The limits are generous, about ten times the times measured on a developer computer, so
 that a slow CI computer passes but a step that grows with the square of the wires (a plan of 500
