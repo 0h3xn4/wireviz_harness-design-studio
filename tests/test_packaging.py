@@ -253,6 +253,50 @@ def test_the_tar_has_the_commands_and_the_user_install_scripts(tmp_path: Path) -
     assert "nothing else on the computer" in (stage / "INSTALL.txt").read_text(encoding="utf-8")
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="uninstall.sh is a Linux shell script")
+def test_uninstall_sh_removes_the_settings_file_of_the_workbench(tmp_path: Path) -> None:
+    bi = _tool("build_installer")
+    home = tmp_path / "home"
+    config = home / ".config" / bi.SETTINGS_FOLDER
+    config.mkdir(parents=True)
+    (config / bi.SETTINGS_FILE).write_text("[General]\nrecent_files=/a.yml\n", encoding="utf-8")
+    script = tmp_path / "uninstall.sh"
+    script.write_text(bi.UNINSTALL_SH, encoding="utf-8")
+    env = {"HOME": str(home), "PATH": os.environ.get("PATH", "/usr/bin:/bin")}
+    done = subprocess.run(["sh", str(script)], env=env, capture_output=True, text=True)
+    assert done.returncode == 0, done.stderr
+    assert not config.exists()  # the file is gone, and the folder with it when it is empty
+    assert str(config) in done.stdout
+
+    # another file in the settings folder stays, and so does the folder
+    config.mkdir()
+    (config / bi.SETTINGS_FILE).write_text("", encoding="utf-8")
+    (config / "other.txt").write_text("keep", encoding="utf-8")
+    done = subprocess.run(["sh", str(script)], env=env, capture_output=True, text=True)
+    assert done.returncode == 0, done.stderr
+    assert sorted(p.name for p in config.iterdir()) == ["other.txt"]
+
+    # XDG_CONFIG_HOME wins over ~/.config, as in Qt
+    xdg = tmp_path / "xdg" / bi.SETTINGS_FOLDER
+    xdg.mkdir(parents=True)
+    (xdg / bi.SETTINGS_FILE).write_text("", encoding="utf-8")
+    env["XDG_CONFIG_HOME"] = str(xdg.parent)
+    assert subprocess.run(["sh", str(script)], env=env, capture_output=True).returncode == 0
+    assert not xdg.exists() and (config / "other.txt").exists()
+
+
+def test_uninstall_sh_names_the_settings_file_of_the_workbench() -> None:
+    """The settings file in uninstall.sh is the one that the Workbench writes."""
+    pytest.importorskip("PySide6")
+    from hds.gui import recent
+
+    bi = _tool("build_installer")
+    assert (bi.SETTINGS_FOLDER, bi.SETTINGS_FILE) == (
+        recent.ORGANISATION,
+        f"{recent.APPLICATION}.ini",
+    )
+
+
 def test_the_windows_commands_start_the_frozen_programs() -> None:
     bi = _tool("build_installer")
     assert '"%~dp0..\\harness-design-studio.exe" %*' in bi.windows_cmd("hds")
