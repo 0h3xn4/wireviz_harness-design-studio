@@ -53,6 +53,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from hds.config import KicadSettings
 from hds.gui import strings as S
 from hds.gui.a11y import name_controls
 from hds.gui.cell_table import CellModel, CellTable
@@ -65,7 +66,6 @@ from hds.library import (
     DeviceConnector,
     DevicePin,
     KicadBoard,
-    KicadSettings,
     Library,
     LibraryError,
     add_device,
@@ -801,8 +801,8 @@ class KicadImportDialog(Dialog):
             self.outcome.setText(S.KICAD_NO_CONNECTORS.format(file=file, patterns=patterns))
         else:
             self.connectors.setCurrentItem(top)
-            n, ticked = len(self.board.connectors), len(self.first)
-            self.outcome.setText(S.KICAD_READ.format(file=file, n=n, ticked=ticked))
+            n, first = len(self.board.connectors), len(self.first)
+            self.outcome.setText(S.KICAD_READ.format(file=file, n=n, ticked=first))
 
     def connector_item(self, ref: str) -> QTreeWidgetItem | None:
         return _item(self.connectors, ref)
