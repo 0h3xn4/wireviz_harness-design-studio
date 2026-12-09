@@ -488,3 +488,5 @@ def test_the_generated_pages_are_checked_in_a_release_pr() -> None:
     )
     run = " ".join(str(s.get("run")) for s in job["steps"])
     assert "python tools/components.py --check" in run and "pytest -m generated" in run
+    # pytest-qt of the dev extra refuses to load without Qt, so the job installs the GUI extra
+    assert '".[dev,gui]"' in run and job["env"]["QT_QPA_PLATFORM"] == "offscreen"

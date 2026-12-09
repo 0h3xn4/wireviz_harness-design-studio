@@ -4,6 +4,25 @@ This page lists the changes of Harness Design Studio (`hds`). The changes of Wir
 
 `harness-design-studio --version` (short: `hds --version`) shows the version of the tool and of WireViz, for example `harness-design-studio 6.7.0 (WireViz 0.4.1)`.
 
+## 6.8.0rc1 (release candidate)
+
+The release candidate of 6.8.0, to test the changed release workflow. The seventh and eighth waves, from the feedback of AIT engineers: devices in the library, the harness kind (FM, EM, TVAC), solder joints and 2-to-1 connections, cables in the library, a Pin matrix sheet, and the PDF documents in the installer packages.
+
+- **Devices in the library.** Each entry file of the connector library is a device. **Edit > Devices…** lists the devices and the connectors of the selected device with their ID, interface, type and pins; **Add to harness** adds the ticked connectors as `<DEVICE>_<CONNECTOR>` (for example `OBC_J101`). The optional `exclude` list of `config/library.json` leaves out connectors (for example the interdeck connectors) by default; there is no built-in list. On the command line: `library devices` and `library add-device`.
+- **Add a device manually.** **New device…** in the devices window takes the device name, its connectors and a pin table (pin, function, direction, level, description) for each connector; a paste from a spreadsheet works. **Import table…** and `library import-device TABLE.csv` read the same data from a CSV table.
+- **Harness kind.** **File > New…** and the new button **New harness…** ask for the kind: FM, EM/test/standalone, TVAC or not set. The program still starts with an empty workspace. The kind is in the sidecar (`harness.kind`) and in the Inspector. A file in `config/kinds/<KIND>/` replaces the base config file of the same name for a harness of that kind. No values per kind are shipped. The rule report, the plan and the Labels sheet name the kind and the config files used.
+- **Solder joints and 2-to-1 connections.** **Split wire at a splice** (Edit menu and the context menu of a wire) puts a splice into a wire; more wires can then go to the splice. The Inspector sets its termination (crimp splice or solder joint), and the Production sheet shows it. The second part of a split wire gets no length (`to fill in`).
+- **Shared by design.** A pin can have the mark *Shared by design* (sidecar `shared: true`). The rule `pin-shared` skips such a pin; the new warning `pin-shared-mark` finds a mark on a pin with fewer than two wire ends.
+- **Pin fields.** The Inspector and the new **Pin table…** window edit the pin label, function, direction, level, role, description and the shared mark; a paste from a spreadsheet is one undo step. A connector has an interface name.
+- **Connect pins.** **Edit > Connect pins…** adds many wires in one step from lists and ranges of pins (`1-4`, `24-19`, `A1-A3`), with a preview. One pin on one side gives a fan-in or a fan-out.
+- **Drawing data.** When nothing is selected, the Inspector edits the WireViz `metadata`: title, part number, company, description, notes, authors, revisions, and the template with its sheet size.
+- **Cables in the library.** The library holds cables too (pure WireViz). The library window lists devices, connectors and cables, searches by name or part number (also `library list --search`), and adds a cable as the next free `W<n>`.
+- **Pin matrix sheet.** The `.ods` plan has a new sheet *Pin matrix*: one block per connector or splice, with the far pins of each wire and `not connected` for a pin with no wire. The verifier checks it.
+- **Colour names.** Production, Pin matrix and Cut list have a column *Colour name* (for example GNYE = green/yellow), with the colour as the cell background.
+- **Review rules.** New warnings `part-number-missing`, `level-missing` and `wire-colour`. `wire-colour` reads the new optional `config/colours.json`; without the file it is `not checked`.
+- **The PDF documents are in the installer packages.** The `.deb` (`/usr/share/doc/harness-design-studio/`), the `.tar.gz` and the `.zip` (`docs/`) and the Windows setup (`docs\` and a Start-menu shortcut *Documentation*) hold the PDF documents. They are no longer separate release files, and the release bundle has no PDFs.
+- **The requirements of 5.3.0:** 130 of 187 are met (no change).
+
 ## 6.7.0
 
 The sixth wave of the 5.3.0 requirements: the Workbench stays responsive with a harness of 20,000 wires, and the Inspector edits the harness label.
