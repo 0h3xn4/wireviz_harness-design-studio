@@ -692,11 +692,17 @@ N_DEVICES: Final = "{n} devices."
 NEW_DEVICE: Final = "New device…"
 IMPORT_TABLE: Final = "Import table…"
 IMPORT_TABLE_TIP: Final = (
-    "Read a device table (CSV, UTF-8; one row per pin) and write it to the library as a device"
+    "Read a device table (.csv or .ods; one row per pin) or a KiCad netlist (.net) and write it "
+    "to the library as a device"
 )
-IMPORT_NAME_PLACEHOLDER: Final = "Device name for Import table (default: the file name)"
+IMPORT_NAME_PLACEHOLDER: Final = (
+    "Device name for Import table (default: the file name, or the board title of a netlist)"
+)
 IMPORT_NAME: Final = "Device name for Import table"
-TABLE_FILTER: Final = "Device table (*.csv);;All files (*)"
+TABLE_FILTER: Final = (
+    "Device table or KiCad netlist (*.csv *.ods *.net);;Device table (*.csv *.ods);;"
+    "KiCad netlist (*.net);;All files (*)"
+)
 SELECT_DEVICE: Final = "Select a device."
 TICK_A_CONNECTOR: Final = "Tick at least one connector."
 UNDO_ADD_DEVICE: Final = "Add {n} connectors of {device}"
@@ -709,6 +715,24 @@ REPLACE_TITLE: Final = "Replace device"
 REPLACE_TEXT: Final = "The library has a device {name} already. Replace it?"
 REPLACE: Final = "Replace"
 NOT_REPLACED: Final = "Not saved: the library keeps its device {name}."
+
+# Import from KiCad
+KICAD_TITLE: Final = "Import from KiCad"
+KICAD_TEXT: Final = (
+    "A KiCad netlist has all the parts of the board. Tick the connectors that go off the board: "
+    "only they go into the device. config/library.json sets the first ticks. Select a connector "
+    "to see its pins. The level is not in a netlist: fill it in later."
+)
+KICAD_CONNECTORS: Final = "Connectors of the netlist"
+KICAD_COLUMNS: Final = ("Connector", "Interface", "Type", "Pins", "Note")
+FOOTPRINT_EXCLUDED_NOTE: Final = "footprint excluded (library.json)"
+NO_FIELD_NOTE: Final = "no {field} field"
+TO_FILL_IN: Final = "to fill in"
+KICAD_READ: Final = "{file}: {n} connectors, {ticked} ticked."
+KICAD_NO_CONNECTORS: Final = (
+    "{file} has no connector parts (references {patterns}). Nothing to import."
+)
+IMPORT: Final = "Import"
 
 # New device
 NEW_DEVICE_TITLE: Final = "New device"

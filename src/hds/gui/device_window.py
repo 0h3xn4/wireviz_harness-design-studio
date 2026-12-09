@@ -11,13 +11,21 @@ A device is an entry file of the library with the connectors of one unit, for ex
   function, direction, level, description). "Add to harness" adds the ticked connectors with
   `hds.library.add_device` in ONE undo step (`<DEVICE>_<CONNECTOR>`, with the sidecar mates);
   a name that is taken changes nothing and the window tells why. "Import table…" reads a device
-  table (CSV) with `hds.library.import_device`; a row with a problem is named and nothing is
-  written. "New device…" opens the second window.
+  table (`.csv` or `.ods`) with `hds.library.import_device`; a row with a problem is named and
+  nothing is written. A KiCad netlist (`.net`) opens `KicadImportDialog`. "New device…" opens
+  the second window.
 - `NewDeviceDialog`: a device made by hand: its name, a table of its connectors (ID, interface,
   type) and, for the selected connector, a table of its pins (pin, function, direction, level,
   description). Type in the empty last row to add a row; clear the first cell of a row to remove
   it; Ctrl+V pastes a block of cells from a spreadsheet. "Save to library" writes the device with
   `hds.library.save_device`.
+- `KicadImportDialog`: the import of a device from a KiCad netlist. A netlist has all the parts of
+  the board; the person ticks the connectors that go off the board (the first ticks are those of
+  `hds.library.kicad_default_selection` with `exclude` and `kicad` of `config/library.json`; an
+  unticked one tells why). The device name (default: the board title, else the file name), the
+  candidate connectors (ID, interface, type, number of pins) and the pins of the selected one as
+  `hds.library.kicad_device_connectors` maps them (the level is "to fill in"). "Import" writes
+  the ticked connectors with `hds.library.import_kicad`.
 
 A device of the same name is replaced only when the person says so. The device files are pure
 WireViz (the data of the pins is in the sidecar next to them); the windows fill in no value."""
@@ -25,7 +33,9 @@ WireViz (the data of the pins is in the sidecar next to them); the windows fill 
 from __future__ import annotations
 
 import copy
+import re
 from collections.abc import Callable, Sequence
+from fnmatch import fnmatchcase
 from pathlib import Path
 
 from PySide6.QtCore import Qt, Signal
@@ -54,12 +64,20 @@ from hds.library import (
     Device,
     DeviceConnector,
     DevicePin,
+    KicadBoard,
+    KicadSettings,
     Library,
     LibraryError,
     add_device,
+    check_name,
     devices,
     import_device,
+    import_kicad,
+    is_excluded,
+    kicad_default_selection,
+    kicad_device_connectors,
     load_library,
+    read_kicad_netlist,
     save_device,
 )
 from hds.yaml_writer import HarnessDoc
@@ -67,6 +85,8 @@ from hds.yaml_writer import HarnessDoc
 ITEM = Qt.ItemDataRole.UserRole
 CONNECTOR_WIDTH = len(S.NEW_CONNECTOR_COLUMNS)
 PIN_WIDTH = len(S.NEW_PIN_COLUMNS)
+NETLIST_SUFFIXES = (".net",)  # a KiCad netlist; any other file is a device table
+_NOT_IN_NAME = re.compile(r"[^A-Za-z0-9_.+-]+")
 
 
 def device_exists(folder: Path, name: str) -> bool:
@@ -87,12 +107,56 @@ def ask_replace(parent: QWidget, name: str) -> bool:
     return box.clickedButton() is go
 
 
+def valid_name(*texts: str | None) -> str:
+    """The first of `texts` that makes a valid device name when each run of other characters
+    becomes `_` (a board title "OBC board" gives `OBC_board`). Empty when none does."""
+    for text in texts:
+        name = _NOT_IN_NAME.sub("_", (text or "").strip()).strip("._")
+        try:
+            return check_name(name)
+        except LibraryError:
+            continue
+    return ""
+
+
 def _tree(headers: Sequence[str], name: str) -> QTreeWidget:
     tree = QTreeWidget()
     tree.setHeaderLabels(list(headers))
     tree.setRootIsDecorated(False)
     tree.setAccessibleName(name)
     return tree
+
+
+def _item(tree: QTreeWidget, key: str) -> QTreeWidgetItem | None:
+    """The row of `tree` whose key (the data of column 0) is `key`."""
+    for i in range(tree.topLevelItemCount()):
+        item = tree.topLevelItem(i)
+        if item is not None and item.data(0, ITEM) == key:
+            return item
+    return None
+
+
+def _tick(tree: QTreeWidget, key: str, on: bool) -> bool:
+    item = _item(tree, key)
+    if item is None:
+        return False
+    item.setCheckState(0, Qt.CheckState.Checked if on else Qt.CheckState.Unchecked)
+    return True
+
+
+def _ticked(tree: QTreeWidget) -> list[str]:
+    """The keys of the ticked rows of `tree`, in their order."""
+    out = []
+    for i in range(tree.topLevelItemCount()):
+        item = tree.topLevelItem(i)
+        if item is not None and item.checkState(0) == Qt.CheckState.Checked:
+            out.append(str(item.data(0, ITEM)))
+    return out
+
+
+def _fit(tree: QTreeWidget) -> None:
+    for i in range(tree.columnCount()):
+        tree.resizeColumnToContents(i)
 
 
 class DeviceWindow(Dialog):
@@ -113,6 +177,7 @@ class DeviceWindow(Dialog):
         self.library: Library | None = None
         self.devices: list[Device] = []
         self.new_dialog: NewDeviceDialog | None = None
+        self.kicad_dialog: KicadImportDialog | None = None
         text = note_label(S.DEVICES_TEXT)
         # a line of about 70 characters; a width in characters follows the font and the scale
         text.setMinimumWidth(text.fontMetrics().averageCharWidth() * 70)
@@ -263,28 +328,15 @@ class DeviceWindow(Dialog):
         self._show_pins()
 
     def connector_item(self, connector: str) -> QTreeWidgetItem | None:
-        for i in range(self.connectors.topLevelItemCount()):
-            item = self.connectors.topLevelItem(i)
-            if item is not None and item.data(0, ITEM) == connector:
-                return item
-        return None
+        return _item(self.connectors, connector)
 
     def tick(self, connector: str, on: bool = True) -> bool:
         """Tick (or untick) a connector of the selected device. False when there is none."""
-        item = self.connector_item(connector)
-        if item is None:
-            return False
-        item.setCheckState(0, Qt.CheckState.Checked if on else Qt.CheckState.Unchecked)
-        return True
+        return _tick(self.connectors, connector, on)
 
     def ticked(self) -> list[str]:
         """The ticked connectors, in the order of the device."""
-        out = []
-        for i in range(self.connectors.topLevelItemCount()):
-            item = self.connectors.topLevelItem(i)
-            if item is not None and item.checkState(0) == Qt.CheckState.Checked:
-                out.append(str(item.data(0, ITEM)))
-        return out
+        return _ticked(self.connectors)
 
     def _show_pins(self) -> None:
         self.pins.clear()
@@ -343,8 +395,10 @@ class DeviceWindow(Dialog):
         return ask_replace(self, name)
 
     def import_table(self, path: str | Path | None = None) -> Path | None:
-        """Import a device table (CSV) as the device of the name field (default: the file name).
-        Returns the device file; None when nothing was written (the window tells why)."""
+        """Import a device table (`.csv` or `.ods`) as the device of the name field (default:
+        the file name). Returns the device file; None when nothing was written (the window tells
+        why). A KiCad netlist (`.net`) opens the window of `import_netlist` and writes nothing
+        yet."""
         folder = self.folder.folder()
         if folder is None:
             self.outcome.setText(S.CHOOSE_LIBRARY)
@@ -355,6 +409,9 @@ class DeviceWindow(Dialog):
                 return None
             path = chosen
         table = Path(path)
+        if table.suffix.lower() in NETLIST_SUFFIXES:
+            self.import_netlist(table)
+            return None
         name = self.import_name.text().strip() or table.stem
         replace = device_exists(folder, name)
         if replace and not self.ask_replace(name):
@@ -365,11 +422,46 @@ class DeviceWindow(Dialog):
         except (LibraryError, OSError) as exc:  # DeviceTableError names the row
             self.outcome.setText(S.CANNOT_IMPORT.format(error=exc))
             return None
+        self._imported(str(written))
+        return written
+
+    def import_netlist(self, path: str | Path) -> KicadImportDialog | None:
+        """Read a KiCad netlist and open the window where the person ticks the connectors to
+        import. None when the netlist or `config/library.json` cannot be read (the window tells
+        why; nothing is written)."""
+        from hds.config import ConfigError, library_exclude, library_kicad
+
+        try:
+            settings = library_kicad(self.config_folder())
+            exclude = library_exclude(self.config_folder())
+            board = read_kicad_netlist(path, settings)
+            dialog = KicadImportDialog(
+                board,
+                settings,
+                exclude,
+                self.folder.folder,
+                lambda name: self.ask_replace(name),
+                self.import_name.text().strip(),
+                self,
+            )
+        except (LibraryError, ConfigError, OSError) as exc:  # KicadError names the file
+            self.outcome.setText(S.CANNOT_IMPORT.format(error=exc))
+            return None
+        if self.kicad_dialog is not None:
+            self.kicad_dialog.close()
+            self.kicad_dialog.deleteLater()
+        self.kicad_dialog = dialog
+        dialog.imported.connect(self._imported)
+        dialog.present()
+        return dialog
+
+    def _imported(self, path: str) -> None:
+        """List and select the device just written to `path`."""
+        written = Path(path)
         self.import_name.clear()
         self.refresh()
         self.select_device(written.stem)
         self.outcome.setText(S.IMPORTED_DEVICE.format(name=written.stem, file=written.name))
-        return written
 
     def new_device(self) -> NewDeviceDialog:
         """The window that makes a device by hand (one window; it keeps what was typed)."""
@@ -622,4 +714,156 @@ class NewDeviceDialog(Dialog):
             return None
         self.outcome.setText(S.SAVED_DEVICE.format(name=written.stem, file=written.name))
         self.saved.emit(written.stem)
+        return written
+
+
+class KicadImportDialog(Dialog):
+    """The connectors of a KiCad netlist, ticked as `config/library.json` sets them. "Import"
+    writes the ticked ones as a device of the library; nothing is written before."""
+
+    imported = Signal(str)  # the device file written
+
+    def __init__(
+        self,
+        board: KicadBoard,
+        settings: KicadSettings,
+        exclude: Sequence[str],
+        folder: Callable[[], Path | None],
+        confirm_replace: Callable[[str], bool] | None = None,
+        name: str = "",
+        parent: QWidget | None = None,
+    ) -> None:
+        super().__init__(S.KICAD_TITLE, parent)
+        self.board = board
+        self.settings = settings
+        self.exclude = tuple(exclude)
+        self.folder = folder
+        self.confirm_replace = confirm_replace or (lambda name: ask_replace(self, name))
+        refs = [c.ref for c in board.connectors]
+        # the connectors as the device gets them (KicadError for a bad netlist)
+        self.records = (
+            {c.id: c for c in kicad_device_connectors(board, refs, settings)} if refs else {}
+        )
+        self.first = kicad_default_selection(board, settings, self.exclude)
+        text = note_label(S.KICAD_TEXT)
+        text.setMinimumWidth(text.fontMetrics().averageCharWidth() * 70)
+        self.box.addWidget(text)
+        form = QFormLayout()
+        form.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.AllNonFixedFieldsGrow)
+        self.name = QLineEdit(name or valid_name(board.title, board.source.stem))
+        self.name.setPlaceholderText(S.DEVICE_NAME_PLACEHOLDER)
+        form.addRow(S.DEVICE_NAME, self.name)
+        self.box.addLayout(form)
+        self.connectors = _tree(S.KICAD_COLUMNS, S.KICAD_CONNECTORS)
+        self.box.addWidget(self.connectors, 1)
+        self.pins = _tree(S.DEVICE_PIN_COLUMNS, S.DEVICE_PINS)
+        self.box.addWidget(self.pins, 1)
+        self.outcome = note_label()
+        self.box.addWidget(self.outcome)
+        self.import_button = QPushButton(S.IMPORT)
+        mark(self.import_button, "primary")
+        cancel = QPushButton(S.CANCEL)
+        self.import_button.clicked.connect(lambda: self.do_import())
+        cancel.clicked.connect(self.close)
+        self.box.addLayout(_button_row(self.import_button, cancel))
+        self._fill()
+        self.connectors.currentItemChanged.connect(lambda *_: self._show_pins())
+        self.connectors.itemChanged.connect(lambda *_: self._update_buttons())
+        self._show_pins()
+
+    def note(self, ref: str) -> str:
+        """Why the connector `ref` starts unticked ("" when it starts ticked)."""
+        if ref in self.first:
+            return ""
+        if is_excluded(ref, self.exclude):
+            return S.EXCLUDED_NOTE
+        footprint = next((c.footprint for c in self.board.connectors if c.ref == ref), None)
+        if footprint and any(fnmatchcase(footprint, p) for p in self.settings.exclude_footprints):
+            return S.FOOTPRINT_EXCLUDED_NOTE
+        field = self.settings.select_field
+        return S.NO_FIELD_NOTE.format(field=field) if field else ""
+
+    def _fill(self) -> None:
+        file = self.board.source.name
+        for c in self.board.connectors:
+            rec = self.records[c.ref]
+            row = [c.ref, rec.interface or "", rec.type or "", str(len(c.pins)), self.note(c.ref)]
+            item = QTreeWidgetItem(row)
+            item.setData(0, ITEM, c.ref)
+            item.setFlags(item.flags() | Qt.ItemFlag.ItemIsUserCheckable)
+            ticked = c.ref in self.first
+            item.setCheckState(0, Qt.CheckState.Checked if ticked else Qt.CheckState.Unchecked)
+            self.connectors.addTopLevelItem(item)
+        _fit(self.connectors)
+        top = self.connectors.topLevelItem(0)
+        if top is None:
+            patterns = ", ".join(self.settings.references)
+            self.outcome.setText(S.KICAD_NO_CONNECTORS.format(file=file, patterns=patterns))
+        else:
+            self.connectors.setCurrentItem(top)
+            n, ticked = len(self.board.connectors), len(self.first)
+            self.outcome.setText(S.KICAD_READ.format(file=file, n=n, ticked=ticked))
+
+    def connector_item(self, ref: str) -> QTreeWidgetItem | None:
+        return _item(self.connectors, ref)
+
+    def tick(self, ref: str, on: bool = True) -> bool:
+        """Tick (or untick) a connector. False when the netlist has no such connector."""
+        return _tick(self.connectors, ref, on)
+
+    def ticked(self) -> list[str]:
+        """The ticked connectors, in the order of the netlist."""
+        return _ticked(self.connectors)
+
+    def _show_pins(self) -> None:
+        self.pins.clear()
+        item = self.connectors.currentItem()
+        if item is not None:
+            for p in self.records[str(item.data(0, ITEM))].pins:
+                row = [p.pin, p.function, p.direction, p.level or S.TO_FILL_IN, p.description]
+                self.pins.addTopLevelItem(QTreeWidgetItem([x or "" for x in row]))
+            _fit(self.pins)
+        self._update_buttons()
+
+    def _update_buttons(self) -> None:
+        self.import_button.setEnabled(bool(self.ticked()))
+
+    def do_import(self) -> Path | None:
+        """Write the ticked connectors as the device of the name field. Returns its file; None
+        when nothing was written (the window tells why)."""
+        folder = self.folder()
+        if folder is None:
+            self.outcome.setText(S.CHOOSE_LIBRARY)
+            return None
+        refs = self.ticked()
+        if not refs:
+            self.outcome.setText(S.TICK_A_CONNECTOR)
+            return None
+        if not self.name.text().strip():
+            self.outcome.setText(S.GIVE_DEVICE_NAME)
+            return None
+        try:
+            name = check_name(self.name.text())
+        except LibraryError as exc:
+            self.outcome.setText(S.CANNOT_IMPORT.format(error=exc))
+            return None
+        replace = device_exists(folder, name)
+        if replace and not self.confirm_replace(name):
+            self.outcome.setText(S.NOT_REPLACED.format(name=name))
+            return None
+        try:
+            written, _ = import_kicad(
+                self.board.source,
+                folder,
+                name,
+                refs=refs,
+                settings=self.settings,
+                exclude=self.exclude,
+                replace_device=replace,
+            )
+        except (LibraryError, OSError) as exc:  # KicadError names the file
+            self.outcome.setText(S.CANNOT_IMPORT.format(error=exc))
+            return None
+        self.imported.emit(str(written))
+        self.close()
         return written
