@@ -127,7 +127,8 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/zip"
-          unzip -q "rel/harness-design-studio-$VERSION-windows-x86_64.zip" -d "$RUNNER_TEMP/zip"
+          # Python: the Git Bash of the windows-2025 image has no zip tool
+          python -m zipfile -e "rel/harness-design-studio-$VERSION-windows-x86_64.zip" "$RUNNER_TEMP/zip"
           z="$RUNNER_TEMP\\zip\\harness-design-studio-$VERSION"
           python tools/build_pdfs.py --version "$VERSION" --check "$z\\docs"
           python tools/release_check.py --frozen --version "$VERSION" --work "$RUNNER_TEMP/w-zip" \
