@@ -89,9 +89,19 @@ Repository: `0h3xn4/wireviz_harness-design-studio`. Default branch: `master`.
   - Open a PR: `gh api repos/0h3xn4/wireviz_harness-design-studio/pulls -f title=... -f head=<branch> -f base=master -f body=...`
   - Checks: `gh api repos/0h3xn4/wireviz_harness-design-studio/commits/<sha>/check-runs`
   - CI logs: `gh api repos/0h3xn4/wireviz_harness-design-studio/actions/runs/<id>/jobs`
-  - Merge: `gh api repos/0h3xn4/wireviz_harness-design-studio/pulls/<n>/merge -X PUT -f merge_method=squash`
-- When all checks pass, merge the PR yourself with a squash merge. Then check out `master` and
-  pull. Do not delete branches: the proxy blocks that, and GitHub deletes them after the merge.
+  - Merge: `gh api repos/0h3xn4/wireviz_harness-design-studio/pulls/<n>/merge -X PUT -f merge_method=squash -f sha=<head sha>`
+- When all checks pass, merge the PR yourself with a squash merge. `master` has no branch
+  protection, so check these points yourself before each merge:
+  - Read the head SHA of the PR (`.../pulls/<n>` → `head.sha`) and the check runs of exactly
+    that commit. Every run is completed with `success`, or `skipped` by a job condition; none
+    failed. The checks `test (ubuntu-24.04)`, `test (windows-2022)`, `test (windows-2025)`,
+    `gui (ubuntu-24.04, xcb)`, `gui (windows-2022, windows)`, `performance`, `linux` and
+    `windows` are there and passed. Each run comes from GitHub Actions (`app.id` 15368).
+  - Read the head SHA again; it must be the same. Give it to the merge (`-f sha=<head sha>`), so
+    that GitHub refuses the merge when the branch moved after the checks.
+  - A release PR: the `package (...)` and `generated` jobs ran and passed too.
+  Then check out `master` and pull. Do not delete branches: the proxy blocks that, and GitHub
+  deletes them after the merge. Never push to `master` directly.
 - If CI fails, read the logs, fix the cause, and push. Do this up to 3 times, then stop and
   report.
 
