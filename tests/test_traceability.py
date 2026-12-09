@@ -114,7 +114,7 @@ def test_each_module_has_its_inputs_and_outputs() -> None:
         assert inputs and outputs, name
 
 
-@pytest.mark.generated  # the page is made again by the release PR, not by a feature branch
+@pytest.mark.generated  # the page is made again in a release PR, so it lists new rows only then
 def test_the_page_traces_each_requirement_to_its_components() -> None:
     c = _components()
     page = c.PAGE.read_text(encoding="utf-8")

@@ -25,7 +25,9 @@ a harness in one call, each with the name `<DEVICE>_<CONNECTOR>` (`OBC_J101`) an
 `mates_device` and `mates_connector`; a name that is taken is an error and nothing is renamed.
 The connectors that `config/library.json` `exclude` names (the interdeck connectors, for
 example) are left out unless they are asked for; there is no built-in list. A device can come
-from a table (`read_device_table`, CSV in UTF-8) or be made by hand; `save_device` writes it.
+from a table (`read_device_table`: CSV in UTF-8, or the first sheet of an `.ods` file), from the
+connector parts of a KiCad netlist (`read_kicad_netlist`, `import_kicad`; a person ticks the
+connectors that go off the board) or be made by hand; `save_device` writes it.
 
     lib = load_library(folder)
     obc = find_device(lib, "OBC", exclude=library_exclude(config_dir))
@@ -828,7 +830,10 @@ def _ods_content(path: Path) -> Element:
     try:
         with zipfile.ZipFile(path) as z:
             names = z.namelist()
-            if "mimetype" in names and z.read("mimetype").strip() != _ODS_MIMETYPE:
+            if "mimetype" in names and (
+                z.getinfo("mimetype").file_size > 1024
+                or z.read("mimetype").strip() != _ODS_MIMETYPE
+            ):
                 raise DeviceTableError(f"{path.name}: the file is not an OpenDocument spreadsheet.")
             if "content.xml" not in names:
                 raise DeviceTableError(f"{path.name}: the file has no content.xml.")

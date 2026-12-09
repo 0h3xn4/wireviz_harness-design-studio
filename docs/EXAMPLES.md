@@ -95,7 +95,7 @@ Each menu entry of the Workbench has a command, or a reason.
 | **Edit > Add splice** | No command: add the splice to the `.yml` file in a text editor. |
 | **Edit > Split wire at a splice** | No command: add the splice and the second wire to the `.yml` file in a text editor. |
 | **Edit > Connector library…** | `library` |
-| **Edit > Devices…** | `library devices`, `library add-device`, `library import-device` |
+| **Edit > Devices…** | `library devices`, `library add-device`, `library import-device` (a CSV or ODS table), `library import-kicad` (a KiCad netlist) |
 | **Edit > Wire** | `wires --import` adds the wires of a wire list. |
 | **Edit > Connect by signal names…** | `wires --import` adds the wires of a wire list. The command does not compare signal names. |
 | **Edit > Connect pins…** | `wires --import` adds the wires of a wire list, one row for each wire. The command does not expand lists or ranges of pins. |
