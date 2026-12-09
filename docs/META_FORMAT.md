@@ -78,7 +78,7 @@ The file has these top keys:
 | `label` | text | any | The label printed on the harness. The sheet *Labels* of the harness plan shows it in its first row. When the sidecar has no label, the plan shows *to fill in*. The label format of [plan.json](#planjson) applies to connector labels only. |
 | `kind` | text | `FM`, `EM`, `TVAC` | The kind of the harness. `FM`: a flight model harness. `EM`: an EM, test or standalone harness. `TVAC`: a thermal vacuum test harness. The sheet *Labels* of the harness plan shows it in its second row (*harness kind*); without a kind, the plan shows *to fill in*. The kind chooses the config files of the kind. See [Config files of a harness kind](#config-files-of-a-harness-kind). |
 
-To set the label and the kind, write them in the sidecar, for example `harness: {label: "W001 EXAMPLE", kind: FM}`. The Workbench does not edit them yet.
+To set the label and the kind, write them in the sidecar, for example `harness: {label: "W001 EXAMPLE", kind: FM}`. In the Workbench, **File > New…** asks for the kind of a new harness. To change them later, click an empty place of the canvas and use **Harness label** and **Harness kind** in the Inspector.
 
 ### connectors
 

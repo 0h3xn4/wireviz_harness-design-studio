@@ -44,7 +44,7 @@ def test_the_window_is_non_modal_and_lists_the_entries(window: MainWindow) -> No
     dialog = _open(window, EXAMPLE_LIBRARY)
     assert dialog.isVisible() and not dialog.isModal()
     assert window.isEnabled()
-    assert dialog.entries.topLevelItemCount() == 3
+    assert dialog.entries.topLevelItemCount() == 4  # 3 connectors; terminal_pair is a device
     assert dialog.outcome.text() == "3 entries."
     entry = dialog.selected_entry()
     assert entry is not None and entry.name == "dsub9_female"
@@ -58,14 +58,15 @@ def test_the_window_is_non_modal_and_lists_the_entries(window: MainWindow) -> No
 def test_the_search_box_filters_the_entries(window: MainWindow) -> None:
     dialog = _open(window, EXAMPLE_LIBRARY)
     dialog.search.setText("test point")
-    assert dialog.entries.topLevelItemCount() == 1
+    assert dialog.entries.topLevelItemCount() == 2  # the device and its connector TP
+    assert dialog.select_entry("terminal_pair:TP")
     assert _rows(dialog) == [["1", "", ""]]
     dialog.search.setText("no such entry")
     assert dialog.entries.topLevelItemCount() == 0
     assert dialog.preview.topLevelItemCount() == 0
     assert not dialog.add_button.isEnabled()
     dialog.search.clear()
-    assert dialog.entries.topLevelItemCount() == 3
+    assert dialog.entries.topLevelItemCount() == 4
 
 
 def test_add_to_harness_is_one_undo_step_with_the_next_free_name(window: MainWindow) -> None:
@@ -122,7 +123,7 @@ def test_the_folder_comes_from_the_config_folder(window: MainWindow, tmp_path: P
     window.set_config_dir(tmp_path)
     dialog = window.show_library()
     assert dialog.folder.folder() == EXAMPLE_LIBRARY
-    assert dialog.entries.topLevelItemCount() == 3
+    assert dialog.entries.topLevelItemCount() == 4
 
 
 def test_a_missing_folder_is_a_message(window: MainWindow, tmp_path: Path) -> None:

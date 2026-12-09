@@ -9,6 +9,7 @@ undo and a redo must give back the documents exactly. The data is EXAMPLE data."
 
 from __future__ import annotations
 
+import tempfile
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -20,9 +21,18 @@ from PySide6.QtWidgets import QApplication
 from hds.gui import metadata
 from hds.gui.commands import DocStore, Snapshot, cable_id, conn_id, pin_id, wire_id
 from hds.gui.harness_canvas import BlockItem, HarnessCanvas, PinField, WireItem
+from hds.gui.inspector import set_harness_meta
 from hds.gui.lookup import filter_options
 from hds.gui.pin_table import set_pin_cells
 from hds.gui.wires_table import WiresTable
+from hds.library import (
+    DeviceConnector,
+    DevicePin,
+    add_device,
+    find_device,
+    load_library,
+    save_device,
+)
 from hds.meta import Point
 from hds.wires_io import add_links, plan_links
 from hds.yaml_writer import HarnessDoc, copy_data
@@ -161,6 +171,29 @@ def _connect(
     return lambda d: add_links(d, plan_links(d, a, pins_a, cable, "", b, pins_b))
 
 
+def _split(d: HarnessDoc) -> None:  # Split wire at a splice: the first wire with two ends
+    w = next(w for w in d.wires() if w.from_connector and w.to_connector)
+    d.split_wire(w.cable, w.wire, termination="crimp")
+
+
+def _terminate(d: HarnessDoc) -> None:  # the termination of a splice in the Inspector
+    sid = next(c for c, a in d.connectors.items() if a.get("style") == "simple")
+    d.set_splice_termination(sid, "solder")
+
+
+def _pin_fields(d: HarnessDoc) -> None:  # description and shared in the pin table
+    cid = next(c for c, a in d.connectors.items() if a.get("style") != "simple")
+    pin = d.pins(cid)[0]
+    set_pin_cells(d, cid, {(pin, "description"): "EX", (pin, "shared"): "true"})
+
+
+def _add_device(d: HarnessDoc) -> None:  # Edit > Devices…, Add to harness
+    pins = (DevicePin("1", function="TX_EX"), DevicePin("2", description="EX"))
+    with tempfile.TemporaryDirectory() as folder:
+        save_device(folder, "DEV", [DeviceConnector("J1", "UART (EXAMPLE)", "EX", pins)])
+        add_device(d, find_device(load_library(folder), "DEV"))
+
+
 def _move(d: HarnessDoc) -> None:
     d.meta.layout["J1"] = Point(-300, 200)
 
@@ -197,6 +230,13 @@ STEPS: list[Step] = [
     ("rename a connector", _apply("n", lambda d: d.rename_connector("J3", "P9"))),
     ("add a connector", _apply("k", lambda d: d.add_connector("J4", "1-3"))),
     ("select a connector", lambda s: s.select([conn_id("J4"), wire_id("C1", 2)])),
+    ("split a wire at a splice", _apply("sp", _split)),
+    ("splice termination", _apply("st", _terminate)),
+    ("pin description and shared", _apply("pd", _pin_fields)),
+    ("add the connectors of a device", _apply("dv", _add_device)),
+    ("harness kind", _apply("hk", lambda d: set_harness_meta(d, "kind", "FM"))),
+    ("undo", lambda s: s.undo_stack.undo()),
+    ("redo", lambda s: s.undo_stack.redo()),
     (
         "remove a pin with its wires",
         _apply("x", lambda d: d.remove_pin("J1", "4", with_wires=True)),

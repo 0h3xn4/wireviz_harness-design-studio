@@ -6,8 +6,9 @@ tab or toolbar action is cut off (REQ-GUI-23).
 
 The scale is made with the application font (point size x scale): the dialogs have no fixed
 pixel sizes, so a larger font is what a higher display scale does to them. The dialogs include
-the Check and library windows, the Find, Open example, Connect and Connect pins windows and the
-pin table. The Inspector is tested with a connector, a wire and nothing selected (the harness:
+the Check and library windows, the Find, Open example, Connect and Connect pins windows, the
+pin table, the New harness dialog and the Devices and New device windows. The Inspector is
+tested with a connector, a pin, a splice, a wire and nothing selected (the harness:
 its label, the WireViz metadata and the tables Authors and Revisions)."""
 
 from __future__ import annotations
@@ -20,6 +21,7 @@ import pytest
 from PySide6.QtWidgets import QAbstractButton, QApplication, QLabel, QToolButton, QWidget
 
 from hds.gui.commands import DocStore
+from hds.gui.device_window import DeviceWindow, NewDeviceDialog
 from hds.gui.dialogs import (
     GETTING_STARTED,
     AddConnectorDialog,
@@ -31,11 +33,19 @@ from hds.gui.dialogs import (
     WaiveDialog,
     about_text,
 )
-from hds.gui.edit_dialogs import ConnectDialog, ConnectPinsDialog, ExampleDialog, FindDialog
+from hds.gui.edit_dialogs import (
+    ConnectDialog,
+    ConnectPinsDialog,
+    ExampleDialog,
+    FindDialog,
+    NewHarnessDialog,
+)
 from hds.gui.inspector import ElidedButton
 from hds.gui.library_window import LibraryWindow
 from hds.gui.main_window import MainWindow
 from hds.gui.pin_table import PinTableDialog
+from hds.library import DeviceConnector, DevicePin, save_device
+from hds.meta import ConnectorMeta, PinMeta
 from hds.yaml_writer import HarnessDoc
 
 SCREEN_W, SCREEN_H = 1440, 900
@@ -204,7 +214,43 @@ def _pin_table(store: DocStore) -> Dialog:
     return d
 
 
+def _new_harness(store: DocStore) -> Dialog:
+    d = NewHarnessDialog(lambda kind: True)
+    d.present()
+    d.kind.setCurrentIndex(2)
+    return d
+
+
+def _device_connectors() -> list[DeviceConnector]:
+    pin = DevicePin("1", function=NAME, direction="bidir", level=NAME, description=NAME)
+    return [
+        DeviceConnector(NAME, interface=NAME, type=NAME, pins=(pin, DevicePin("2"))),
+        DeviceConnector(NAME[:-1] + "2", interface=NAME, type=NAME, pins=(pin,)),
+    ]
+
+
+def _devices(store: DocStore, folder: Path) -> Dialog:
+    save_device(folder, NAME, _device_connectors())
+    d = DeviceWindow(store)
+    d.present()
+    d.folder.edit.setText(str(folder))
+    d.import_name.setText(NAME)
+    d.tick(NAME, False)
+    d.outcome.setText(f"Added {NAME}_{NAME}, {NAME}_{NAME}.")
+    return d
+
+
+def _new_device(store: DocStore, folder: Path) -> Dialog:
+    d = NewDeviceDialog(lambda: folder)
+    d.present()
+    d.name.setText(NAME)
+    d.load(_device_connectors())
+    d.outcome.setText(f"Saved the device {NAME} to the library ({NAME}.yml).")
+    return d
+
+
 DIALOGS: dict[str, Callable[[DocStore], Dialog]] = {
+    "new_harness": _new_harness,
     "add_connector_parts": _add_connector_parts,
     "find": _find,
     "open_example": _example,
@@ -249,10 +295,20 @@ def _clipped(dialog: QWidget) -> list[str]:
     return out
 
 
-@pytest.mark.parametrize("name", list(DIALOGS))
-def test_dialog_fits_the_screen(name: str, scale: float, qtbot: object) -> None:
+# the windows of a library folder: (store, folder) -> the dialog
+FOLDER_DIALOGS: dict[str, Callable[[DocStore, Path], Dialog]] = {
+    "devices": _devices,
+    "new_device": _new_device,
+}
+
+
+@pytest.mark.parametrize("name", [*DIALOGS, *FOLDER_DIALOGS])
+def test_dialog_fits_the_screen(name: str, scale: float, qtbot: object, tmp_path: Path) -> None:
     store = _store()
-    dialog = DIALOGS[name](store)
+    if name in FOLDER_DIALOGS:
+        dialog = FOLDER_DIALOGS[name](store, tmp_path / "lib")
+    else:
+        dialog = DIALOGS[name](store)
     qtbot.addWidget(dialog)  # type: ignore[attr-defined]
     assert not dialog.isModal()
     dialog.adjustSize()
@@ -282,6 +338,9 @@ def _window(tmp_path: Path, selection: str) -> MainWindow:
         doc.add_connector(NAME, "1-4", type=NAME, subtype=NAME)
         doc.set_signal(NAME, "1", NAME)
         doc.add_wire((NAME, "1"), (NAME, "2"), cable=CABLE)
+        doc.add_splice("S1", "solder")
+        doc.meta.pins[NAME] = {"1": PinMeta(description=NAME, shared=True)}
+        doc.meta.connectors[NAME] = ConnectorMeta(interface=NAME)
         return True
 
     assert window.store.apply("set-up", edit)
@@ -292,7 +351,9 @@ def _window(tmp_path: Path, selection: str) -> MainWindow:
 
 
 @pytest.mark.parametrize(
-    "selection", [f"conn:{NAME}", f"wire:{CABLE}:1", ""], ids=["conn", "wire", "harness"]
+    "selection",
+    [f"conn:{NAME}", f"pin:{NAME}:1", "conn:S1", f"wire:{CABLE}:1", ""],
+    ids=["conn", "pin", "splice", "wire", "harness"],
 )
 def test_the_main_window_fits_the_screen(
     selection: str, scale: float, qtbot: object, tmp_path: Path

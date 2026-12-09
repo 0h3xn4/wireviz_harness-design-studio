@@ -10,6 +10,8 @@
 - Rubber band and Ctrl+click select; the selection is the store selection (`conn:J1`,
   `wire:W1:1`; a click on a pin dot selects `pin:J1:3`).
 - Double-click a pin name to rename the pin, or the space after it to set the signal.
+- Right-click a wire: it is selected, and a menu shows `wire_actions` (the main window gives
+  "Split wire at a splice").
 - Ctrl+wheel zooms, the middle button pans, `fit()` shows all.
 - `set_filter()` (the Show box of the Harness tab) fades what one pin role, connector or cable
   does not use; the file does not change. `show_items()` scrolls to the items of a selection
@@ -28,8 +30,10 @@ from typing import Any
 
 from PySide6.QtCore import QPoint, QPointF, QRectF, Qt
 from PySide6.QtGui import (
+    QAction,
     QBrush,
     QColor,
+    QContextMenuEvent,
     QFont,
     QFontMetricsF,
     QKeyEvent,
@@ -51,6 +55,7 @@ from PySide6.QtWidgets import (
     QGraphicsSimpleTextItem,
     QGraphicsView,
     QLineEdit,
+    QMenu,
     QStyle,
     QStyleOptionGraphicsItem,
     QWidget,
@@ -476,6 +481,7 @@ class HarnessCanvas(QGraphicsView):
         self._pan: QPoint | None = None
         self._filter: FilterOption | None = None
         self.editor: _InlineEditor | None = None
+        self.wire_actions: list[QAction] = []  # the menu of a wire (right click)
         self.setAccessibleName(S.CANVAS)
         store.changed.connect(self.sync)
         current_theme().changed.connect(self.rebuild)
@@ -1145,6 +1151,30 @@ class HarnessCanvas(QGraphicsView):
             event.accept()
             return
         super().keyPressEvent(event)
+
+    def wire_menu(self, pos: QPoint) -> QMenu | None:
+        """The menu of the wire at `pos` (viewport coordinates), with `wire_actions`. The wire
+        is selected first, unless it is in the selection already. None: no wire there."""
+        item = self._item_at(pos)
+        if not isinstance(item, WireItem) or not self.wire_actions:
+            return None
+        wid = wire_id(item.cable, item.wire)
+        if wid not in self.store.selection:
+            self.store.select([wid])
+        menu = QMenu(self)
+        menu.setAccessibleName(S.WIRE_MENU)
+        for action in self.wire_actions:
+            menu.addAction(action)
+        return menu
+
+    def contextMenuEvent(self, event: QContextMenuEvent) -> None:
+        menu = self.wire_menu(event.pos())
+        if menu is None:
+            super().contextMenuEvent(event)
+            return
+        menu.exec(event.globalPos())
+        menu.deleteLater()
+        event.accept()
 
     def wheelEvent(self, event: QWheelEvent) -> None:
         if event.modifiers() & Qt.KeyboardModifier.ControlModifier:

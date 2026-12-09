@@ -71,7 +71,7 @@ Each command of [the command line](CLI.md) has an entry in the Workbench, or a r
 | `wires` | Imports or exports the wire list. With `--config`, the import renames signals with the signal map of `naming.json`. | The **Wires** tab: paste rows (Ctrl+V) to import them, copy rows (Ctrl+C) to export them. A paste uses the signal map of the config folder that you chose in **Design > Config and parts…**. | `signal_pair.yml` |
 | `schema` | Writes the JSON Schemas of the sidecar and the config files, and a settings file for VS Code. | The Workbench has no entry: the schemas are for a text editor. Type the command. | `config/naming.json` |
 | `diff` | Lists what changed between two harnesses and their sidecars, also against a Git revision. | The Workbench has no entry: it edits one harness at a time. Type the command. | `power_lead.yml` |
-| `library` | Lists the entries of a connector library, adds a library connector to a harness, or saves a connector of a harness to the library. | **Edit > Connector library…**: the search box, **Add to harness** and **Save selection**. | `power_lead.yml` |
+| `library` | Lists the entries of a connector library, adds a library connector to a harness, or saves a connector of a harness to the library. | **Edit > Connector library…**: the search box (name or part number), the column Kind, **Add to harness** (a connector or a cable) and **Save selection**. **Edit > Devices…** for the devices. | `power_lead.yml` |
 | `gui` | Opens the Workbench. | This command starts the Workbench. | `power_lead.yml` |
 
 ## Every Workbench entry and its command
@@ -80,7 +80,7 @@ Each menu entry of the Workbench has a command, or a reason.
 
 | Workbench entry | Command |
 | --- | --- |
-| **File > New** | No command: the command line does not edit a harness. Write the `.yml` file in a text editor. |
+| **File > New…** | No command: the command line does not edit a harness. Write the `.yml` file in a text editor, and the harness kind into its sidecar (`harness.kind`). |
 | **File > Open…** | No command: each command reads the `.yml` file that you give it. |
 | **File > Open example…** | No command: copy an example and its `config` folder from the folder of the examples (see [The examples](#the-examples)). |
 | **File > Open recent** | No command: give the file name to the command. |
@@ -93,7 +93,9 @@ Each menu entry of the Workbench has a command, or a reason.
 | **Edit > Find…** | No command: search the `.yml` file in a text editor. |
 | **Edit > Add connector** | No command: add the connector to the `.yml` file in a text editor. |
 | **Edit > Add splice** | No command: add the splice to the `.yml` file in a text editor. |
+| **Edit > Split wire at a splice** | No command: add the splice and the second wire to the `.yml` file in a text editor. |
 | **Edit > Connector library…** | `library` |
+| **Edit > Devices…** | `library devices`, `library add-device`, `library import-device` |
 | **Edit > Wire** | `wires --import` adds the wires of a wire list. |
 | **Edit > Connect by signal names…** | `wires --import` adds the wires of a wire list. The command does not compare signal names. |
 | **Edit > Connect pins…** | `wires --import` adds the wires of a wire list, one row for each wire. The command does not expand lists or ranges of pins. |

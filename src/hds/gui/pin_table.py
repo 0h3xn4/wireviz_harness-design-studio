@@ -5,7 +5,8 @@ opens.
 
 One row for each pin. The column Pin shows the pin name (rename a pin on the canvas); the other
 columns are `pin_table_columns()`: the pin label (the WireViz `pinlabels`) and the sidecar pin
-fields of a pinout (`pins.<connector>.<pin>`: function, direction, level, role).
+fields of a pinout (`pins.<connector>.<pin>`: function, direction, level, role, description and
+shared; the column Shared shows and takes `true` or `false`).
 
 - Edit a cell in place: one undo step.
 - Select a cell and paste (Ctrl+V) a block of tab-separated cells from a spreadsheet: the block
@@ -46,22 +47,25 @@ class PinColumn:
 def pin_table_columns() -> list[PinColumn]:
     """The columns of the pin table after the column Pin, in their order.
 
-    This is the one place to add a column. A field of the sidecar `PinMeta` (for example a
-    later `description` of a pin) needs only one more entry here, such as
-    `PinColumn("description", label_of("description"))`: the reading, the editing and the paste
-    of the table use this list."""
+    This is the one place to add a column. A field of the sidecar `PinMeta` needs only one more
+    entry here, such as `PinColumn("description", label_of("description"))`: the reading, the
+    editing and the paste of the table use this list."""
     return [
         PinColumn("signal", S.PIN_LABEL),
         PinColumn("function", label_of("function")),
         PinColumn("direction", label_of("direction"), ", ".join(DIRECTIONS)),
         PinColumn("level", label_of("level")),
         PinColumn("role", label_of("role")),
+        PinColumn("description", label_of("description")),
+        PinColumn("shared", S.SHARED_COLUMN, S.SHARED_COLUMN_TIP),
     ]
 
 
 def _text(value: Any) -> str:
     if value is None:
         return ""
+    if isinstance(value, bool):
+        return "true" if value else "false"
     if isinstance(value, float) and value.is_integer():
         return str(int(value))
     return str(value)

@@ -97,7 +97,12 @@ IO: dict[str, tuple[str, str]] = {
     "hds.gui.dialogs": ("The document, the config folder", "Dialogs; exported files"),
     "hds.gui.edit_dialogs": (
         "The document, the selection, the examples",
-        "The Find, Open example and Connect by signal names windows; edits",
+        "The New harness, Find, Open example, Connect by signal names and Connect pins windows; "
+        "edits",
+    ),
+    "hds.gui.device_window": (
+        "A connector library folder, `config/library.json`, a device table (CSV), the document",
+        "The devices window; added device connectors; device files of the library",
     ),
     "hds.gui.graphviz_check": ("The PATH", "Whether Graphviz `dot` is installed"),
     "hds.gui.harness_canvas": ("The document", "The Harness tab; edits of the user"),
