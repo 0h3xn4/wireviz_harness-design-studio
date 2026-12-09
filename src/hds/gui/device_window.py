@@ -32,6 +32,7 @@ from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (
     QFileDialog,
     QFormLayout,
+    QHBoxLayout,
     QHeaderView,
     QLabel,
     QLineEdit,
@@ -47,7 +48,7 @@ from hds.gui.a11y import name_controls
 from hds.gui.cell_table import CellModel, CellTable
 from hds.gui.commands import EDIT_ERRORS, DocStore, conn_id
 from hds.gui.dialogs import Dialog, _button_row, _FolderRow, note_label, place_new
-from hds.gui.theme import mark
+from hds.gui.theme import current_theme, mark
 from hds.library import (
     ENTRY_SUFFIXES,
     Device,
@@ -119,9 +120,12 @@ class DeviceWindow(Dialog):
         self.folder = _FolderRow(S.LIBRARY_FOLDER)
         self.box.addWidget(self.folder)
         self.device_list = _tree(S.DEVICE_COLUMNS, S.DEVICE_LIST)
-        self.box.addWidget(self.device_list, 1)
         self.connectors = _tree(S.DEVICE_CONNECTOR_COLUMNS, S.DEVICE_CONNECTORS)
-        self.box.addWidget(self.connectors, 1)
+        lists = QHBoxLayout()  # the devices at the left of the connectors of the selected one
+        lists.setSpacing(current_theme().space(8))
+        lists.addWidget(self.device_list, 1)
+        lists.addWidget(self.connectors, 2)
+        self.box.addLayout(lists, 1)
         self.pins = _tree(S.DEVICE_PIN_COLUMNS, S.DEVICE_PINS)
         self.box.addWidget(self.pins, 1)
         self.outcome = note_label()

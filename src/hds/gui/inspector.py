@@ -494,7 +494,7 @@ class Inspector(QWidget):
                 box.setSizeAdjustPolicy(
                     QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon
                 )
-                box.setMinimumContentsLength(8)
+                box.setMinimumContentsLength(3)
             box.setObjectName(f"inspector_{spec.key}")
             box.activated.connect(lambda _i, k=spec.key: self._commit_choice(k))
             return box
