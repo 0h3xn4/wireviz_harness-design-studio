@@ -17,10 +17,10 @@ The examples are in the folder [`src/hds/examples`](../src/hds/examples). The pa
 
 | Example | What it shows | Result of the rules |
 | --- | --- | --- |
-| `power_lead.yml` | A 28 V power lead with a spare contact between power and return. The sidecar gives currents, levels, roles, part IDs and the row of contacts on the face of each connector (`rows`). The parts are in `config/parts.json`. The derating rules use the values of the opt-in profile. | No error. Two warnings `part-unapproved`: the example parts are marked `unverified`. |
-| `signal_pair.yml` | A bus lead with a twisted, shielded pair. The sidecar gives the twisted group and the shield ends. `config/emc.json` gives the grounding concept. | No error, no warning. |
-| `splice_ground.yml` | A ground lead with a splice that joins three wires. The sidecar gives the function of each pin. | No error, no warning. |
-| `waived_lead.yml` | A test lead whose pair is not twisted. The sidecar has a waiver with a reason for the warning `pair-untwisted`. | No error. One waived warning. |
+| `power_lead.yml` | A 28 V power lead with a spare contact between power and return. The sidecar gives currents, levels, roles, part IDs and the row of contacts on the face of each connector (`rows`). The parts are in `config/parts.json`. The derating rules use the values of the opt-in profile. | No error. Two warnings `part-unapproved`: the example parts are marked `unverified`. Two warnings `level-missing`: the return pins have no level. |
+| `signal_pair.yml` | A bus lead with a twisted, shielded pair. The sidecar gives the twisted group and the shield ends. `config/emc.json` gives the grounding concept. | No error. The review rules warn: `part-number-missing` for J1, J2 and C1, and `level-missing` for J1 and J2. |
+| `splice_ground.yml` | A ground lead with a splice that joins three wires. The sidecar gives the function of each pin. | No error. The review rules warn: `part-number-missing` for J1, J2, W1 and W2, and `level-missing` for J1 and J2. |
+| `waived_lead.yml` | A test lead whose pair is not twisted. The sidecar has a waiver with a reason for the warning `pair-untwisted`. | No error. One waived warning. The review rules warn: `part-number-missing` for J1, J2 and W1, and `level-missing` for J1 and J2. |
 
 The config folder holds these files:
 
@@ -29,6 +29,7 @@ The config folder holds these files:
 | `derating.json`, `segregation.json` | The values of the profile `ecss-q-st-30-11c`, as `harness-design-studio config --apply-profile ecss-q-st-30-11c` writes them, then marked as reviewed. |
 | `emc.json` | The grounding concept of a fictitious project: shields bonded at both ends through the backshell, and the signals `CAN_H` and `CAN_L` shielded. |
 | `parts.json` | Two fictitious parts. Their ratings are not real ratings. Each part is marked `unverified`. |
+| `colours.json` | A placeholder: the folder gives no colour code of signals, so the rule `wire-colour` is *not checked*. See [colours.json](META_FORMAT.md#coloursjson). |
 | `naming.json` | A fictitious signal map: the team names `EXAMPLE_CANH` and `EXAMPLE_CANL` become `CAN_H` and `CAN_L` when you import a wire list. See [naming.json](META_FORMAT.md#namingjson). |
 | `plan.json` | The label format `harness_device_connector` for the harness plan, so that a connector label reads HARNESS:DEVICE:DEVICE CONNECTOR, for example `power_lead:Power unit (EXAMPLE):to fill in` (the sidecar has no `mates_connector`). See [plan.json](META_FORMAT.md#planjson). |
 

@@ -3,17 +3,17 @@
 """The optional `config/` folder: team values that the rules need and that no tool may invent.
 
 Files: `derating.json`, `emc.json`, `segregation.json`, `parts.json`, `plan.json`,
-`naming.json`. Each holds one JSON object. `"placeholder": true` in a file says that a person has
-not reviewed its values yet: the rules that need them report `not checked` and name the file, and
-the harness plan and the wire import do not use it. A file that is missing is the same as a file
-with no values. Nothing here has a built-in default.
+`naming.json`, `colours.json`. Each holds one JSON object. `"placeholder": true` in a file says
+that a person has not reviewed its values yet: the rules that need them report `not checked` and
+name the file, and the harness plan and the wire import do not use it. A file that is missing is
+the same as a file with no values. Nothing here has a built-in default.
 
 Each file holds only its own keys (`file_keys`); another key is a `ConfigError`. A value of the
 rules that is not correct is not an error: the rule that reads it is `not checked` and says why
-(`CHECKS`, `hds.drc.context`). Three parts are strict, because a tool uses them as they are: the
-`crimp_tool`, `_library` and `_imports` of `parts.json`, all of `plan.json` and all of
-`naming.json`. `plan_edits` is the one planner of an edit of a single key (`config --set` and the
-Config window of the Workbench).
+(`CHECKS`, `hds.drc.context`). Four parts are strict, because a tool uses them as they are: the
+`crimp_tool`, `_library` and `_imports` of `parts.json`, all of `plan.json`, all of
+`naming.json` and all of `colours.json`. `plan_edits` is the one planner of an edit of a single
+key (`config --set` and the Config window of the Workbench).
 
 The kinds of harness (`KINDS`, the sidecar `harness.kind`): the optional folder
 `config/kinds/<KIND>/` holds config files with the names of `CONFIG_FILES`. For a harness of that
@@ -34,16 +34,22 @@ from pathlib import Path
 from typing import Any, NamedTuple
 
 from hds.files import atomic_write, disk_message
+from wireviz.wv_colors import _color_hex
 
-CONFIG_FILES = ("derating", "emc", "segregation", "parts", "plan", "naming")
+# The colour codes of WireViz (two capital letters each), for `colours.json`.
+WIREVIZ_COLOURS = frozenset(_color_hex)
+
+CONFIG_FILES = ("derating", "emc", "segregation", "parts", "plan", "naming", "colours")
 # The files that an output (diagram, plan, rule report) reads; `naming.json` steers only the wire
 # import, so the provenance of an export does not list it.
-OUTPUT_FILES = ("derating", "emc", "segregation", "parts", "plan")
+OUTPUT_FILES = ("derating", "emc", "segregation", "parts", "plan", "colours")
 # The label formats of the harness plan (`plan.json` `label_format`); the first is the default.
 # `sidecar`: the label of the sidecar. `harness_device_connector`: a connector label
-# HARNESS:DEVICE:DEVICE CONNECTOR, for example W001:MTQ1:J01.
-LABEL_FORMATS = ("sidecar", "harness_device_connector")
-STRICT_FILES = ("plan", "naming")  # every value is checked when the file is read
+# HARNESS:DEVICE:DEVICE CONNECTOR, for example W001:MTQ1:J01. `type_harness_device_connector`:
+# the WireViz connector type before it, CONNECTOR TYPE [HARNESS:DEVICE:DEVICE CONNECTOR], for
+# example CONN-EX-25 [H1:CDH:J3].
+LABEL_FORMATS = ("sidecar", "harness_device_connector", "type_harness_device_connector")
+STRICT_FILES = ("plan", "naming", "colours")  # every value is checked when the file is read
 SOURCES_KEY = "_sources"  # in a file the profile wrote: key -> "requirement ID: note"
 # `parts.json`: the table of parts, the library record that a person types, and the record of
 # each file that `import-parts` read (`hds.drc.parts`).
@@ -315,6 +321,34 @@ def _signal_map(v: object) -> bool:
     )
 
 
+def colour_code(v: object) -> bool:
+    """A WireViz colour code: one or more colours of two capital letters that WireViz knows
+    (`RD`, `BK`, `GNYE`), as `wireviz.wv_colors` lists them."""
+    return (
+        isinstance(v, str)
+        and bool(v)
+        and len(v) % 2 == 0
+        and all(v[i : i + 2] in WIREVIZ_COLOURS for i in range(0, len(v), 2))
+    )
+
+
+def _signal_colours(v: object) -> bool:
+    """Signal-name pattern -> the allowed colour codes: patterns with no spaces at the ends, each
+    with a list of one or more WireViz colour codes (no code twice)."""
+    return (
+        isinstance(v, dict)
+        and bool(v)
+        and all(
+            _name(k)
+            and isinstance(x, list)
+            and bool(x)
+            and all(colour_code(c) for c in x)
+            and len(set(x)) == len(x)
+            for k, x in v.items()
+        )
+    )
+
+
 def day(v: object) -> str | None:
     """A day in the form 2026-12-31, else None."""
     if isinstance(v, str) and re.fullmatch(r"\d{4}-\d{2}-\d{2}", v):
@@ -449,6 +483,22 @@ CHECKS: dict[tuple[str, str], ValueCheck] = {
     ),
     ("plan", "label_format"): ValueCheck(
         _label_format, f"one of {', '.join(LABEL_FORMATS)}", {"enum": list(LABEL_FORMATS)}
+    ),
+    ("colours", "signal_colours"): ValueCheck(
+        _signal_colours,
+        "a mapping of signal-name pattern (fnmatch, for example *_P) to a list of the allowed "
+        "WireViz colour codes (for example RD or GNYE; no code twice)",
+        {
+            "type": "object",
+            "minProperties": 1,
+            "propertyNames": {"pattern": NAME_PATTERN},
+            "additionalProperties": {
+                "type": "array",
+                "minItems": 1,
+                "uniqueItems": True,
+                "items": {"type": "string", "pattern": "^([A-Z]{2})+$"},
+            },
+        },
     ),
     ("naming", "signal_map"): ValueCheck(
         _signal_map,
@@ -677,6 +727,18 @@ def label_format(config: Config) -> str:
     f = config.file("plan")
     fmt = f.values().get("label_format") if f.usable else None
     return fmt if isinstance(fmt, str) and fmt in LABEL_FORMATS else LABEL_FORMATS[0]
+
+
+def signal_colours(config: Config) -> dict[str, list[str]] | None:
+    """`colours.json` `signal_colours` (signal-name pattern -> allowed WireViz colour codes) when
+    a person has reviewed the file, else None: the rule `wire-colour` is not checked. There is no
+    built-in mapping."""
+    f = config.file("colours")
+    table = f.values().get("signal_colours") if f.usable else None
+    if not _signal_colours(table):
+        return None
+    assert isinstance(table, dict)
+    return {str(k): [str(c) for c in v] for k, v in table.items()}
 
 
 def signal_map(config: Config) -> dict[str, str]:

@@ -1,4 +1,16 @@
-Design rule check of bench: 0 error(s), 0 warning(s), 0 waived, 32 not checked. No open error.
+Design rule check of bench: 0 error(s), 6 warning(s), 0 waived, 33 not checked. No open error.
+
+Findings:
+  WARNING part-number-missing C1: The cable C1 has no part number: no WireViz pn or mpn; the wires C1:1 and C1:2 have no part_id in the sidecar
+  WARNING part-number-missing J2: J2 has no part number: no WireViz pn or mpn, and no part_id in the sidecar
+  WARNING part-number-missing W2: The cable W2 has no part number: no WireViz pn or mpn; the wire W2:1 has no part_id in the sidecar
+  WARNING part-number-missing W3: The cable W3 has no part number: no WireViz pn or mpn; the wire W3:1 has no part_id in the sidecar
+  WARNING level-missing J1: J1: pins 2, 3 and 4 have a wire but no level in the sidecar (pins.J1.<pin>.level)
+  WARNING level-missing J2: J2: pins 2, 3, 4 and 5 have a wire but no level in the sidecar (pins.J2.<pin>.level)
+
+How to fix (the tool changes nothing; a person makes the change):
+  part-number-missing: Enter the part number: pn or mpn of the connector or cable in the .yml, or part_id in the sidecar (of the connector, or of each wire of the cable).
+  level-missing: Enter the level of the pin in the sidecar (pins.<connector>.<pin>.level), for example from the ICD of the device.
 
 Waivers without effect:
   wire-direction C1:1: the waiver matches no finding (reason given: Bench lead for a test only (EXAMPLE).)
@@ -20,6 +32,7 @@ Not checked (silence here is not a pass):
   part-unapproved [ESCC3901-4.4]: config/parts.json does not exist
   depth-missing: The sidecar does not say where the lengths at J2 are measured to (connectors.<connector>.length_to), so a missing depth was not looked for
   connector-check-stale: No connector records a check against its ICD (sidecar checked_by, checked_on and checked_sha256)
+  wire-colour: config/colours.json does not exist
   connector-voltage [ECSS-Q-ST-30-11_0140051, ECSS-Q-ST-30-11_0140058]: config/derating.json does not exist
   wire-voltage [ECSS-Q-ST-30-11_0140213]: config/derating.json does not exist
   wire-voltage [ECSS-Q-ST-30-11_0140213]: config/parts.json does not exist

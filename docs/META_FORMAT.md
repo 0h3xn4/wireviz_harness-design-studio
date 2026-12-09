@@ -24,6 +24,7 @@ Both are optional. A missing value is never replaced by a default. A rule that n
 - [parts.json](#partsjson)
 - [plan.json](#planjson)
 - [naming.json](#namingjson)
+- [colours.json](#coloursjson)
 - [library.json](#libraryjson)
 - [JSON Schemas](#json-schemas)
 
@@ -265,7 +266,7 @@ layout:
 
 The config folder holds the values that the rules need. No tool may invent them. To make the folder, type `harness-design-studio config config`. To use it, give `--config config` to `drc`, `plan` or `export`, or use **Design > Config and parts…** in the Workbench.
 
-The folder has these six files. Each file holds one JSON object.
+The folder has these seven files. Each file holds one JSON object.
 
 | File | Contents |
 | --- | --- |
@@ -275,6 +276,7 @@ The folder has these six files. Each file holds one JSON object.
 | `parts.json` | The parts list, with approval status and ratings. |
 | `plan.json` | The settings of the harness plan: the label format. |
 | `naming.json` | The signal map of the project: team signal names and the project names that replace them at a wire import. |
+| `colours.json` | The colour code of the project: the WireViz colours that a wire of a signal may have (rule `wire-colour`). |
 
 The folder can also hold `library.json`: the folder of the connector library. It is optional, and `harness-design-studio config` does not write it. See [library.json](#libraryjson).
 
@@ -295,7 +297,7 @@ To set or remove one key, type `harness-design-studio config config --set FILE.K
 
 A team can give other values for each kind of harness (sidecar `harness.kind`: `FM`, `EM` or `TVAC`). Put them in the optional folder `kinds/<KIND>/` of the config folder, for example `config/kinds/FM/derating.json`.
 
-- A kind folder can hold only files with the names of the six files above. A kind folder has the name `FM`, `EM` or `TVAC`. Another file or folder is an error. A name that starts with a dot (for example `.gitkeep`) is left out.
+- A kind folder can hold only files with the names of the seven files above. A kind folder has the name `FM`, `EM` or `TVAC`. Another file or folder is an error. A name that starts with a dot (for example `.gitkeep`) is left out.
 - For a harness of a kind, a file of its kind folder replaces the base file of the same name. The tool does not merge the two files key by key: the file of the kind is used as it is, with its own `placeholder`.
 - A harness without a kind, a kind without a folder, and a file that the kind folder does not have: the base file is used.
 - Each file of a kind folder has the rules of all files (above).
@@ -410,14 +412,16 @@ This example is fictitious (EXAMPLE). The values are not real ratings.
 
 | Key | Type | Allowed values | Meaning |
 | --- | --- | --- | --- |
-| `label_format` | text | `sidecar`, `harness_device_connector` | The text of a connector label on the harness plan. |
+| `label_format` | text | `sidecar`, `harness_device_connector`, `type_harness_device_connector` | The text of a connector label on the harness plan. |
 
 The label formats:
 
 - `sidecar` (the default, also when the file is missing or a placeholder): the `label` of the connector in the sidecar. When the sidecar has no label, the plan shows *to fill in*.
 - `harness_device_connector`: the harness name, the device and the device connector, with `:` between them, for example `W001:MTQ1:J01` for the harness `W001.yml` and a connector with `mates_device: MTQ1` and `mates_connector: J01`. A connector without `mates_device` and `mates_connector` plugs into nothing: its label is the harness name and the connector ID, for example `W001:P3`. When only one of the two is given, the other shows *to fill in*. The `label` of the sidecar is not used in this format: the form is fixed, so that the bench can rely on it.
 
-The wire labels are the same in both formats: the `label` of the wire in the sidecar, else the WireViz wire label.
+- `type_harness_device_connector`: the WireViz `type` of the connector, then the label of `harness_device_connector` in square brackets, for example `CONN-EX-25 [H1:CDH:J3]` for the harness `H1.yml` and a connector with `type: CONN-EX-25`, `mates_device: CDH` and `mates_connector: J3` (EXAMPLE). A connector without a `type` shows *to fill in* in its place: `to fill in [H1:CDH:J3]`. The rest is as in `harness_device_connector`.
+
+The wire labels are the same in all formats: the `label` of the wire in the sidecar, else the WireViz wire label.
 
 This example is fictitious (EXAMPLE):
 
@@ -444,6 +448,30 @@ This example is fictitious (EXAMPLE):
 {
   "placeholder": false,
   "signal_map": {"EXAMPLE_CANH": "CAN_H", "EXAMPLE_CANL": "CAN_L"}
+}
+```
+
+### colours.json
+
+`colours.json` holds the colour code of the project for the rule `wire-colour`. It can hold only `signal_colours` (and `placeholder` and `_sources`). A value that is not correct is an error: the file is strict.
+
+| Key | Type | Allowed values | Meaning |
+| --- | --- | --- | --- |
+| `signal_colours` | mapping of text to list of texts | a signal-name pattern (`*`, `?`, `[...]`; not empty, no spaces at the ends) to a list of one or more WireViz colour codes, each one time (`RD`, `BK`, `GNYE`: colours of two capital letters that WireViz knows) | A wire whose pin signal at either end matches a pattern must have a colour of its list. Case matters in a pattern. When a signal matches more than one pattern, the colour must be in each list. |
+
+The tool has no built-in colour code. Without the file, when the file is a placeholder, or without `signal_colours`, the rule `wire-colour` is *not checked*. `harness-design-studio config` writes the file as a placeholder. A file of a kind folder (`kinds/FM/colours.json`) replaces the base file for a harness of that kind. The rule compares the colour of the wire as WireViz holds it (`colors`, or the colour of `color_code`).
+
+This example is fictitious (EXAMPLE). It is not a colour code of a real project:
+
+```json
+{
+  "placeholder": false,
+  "signal_colours": {
+    "PWR": ["RD"],
+    "PWR-RET": ["BK"],
+    "GND": ["BK", "GNYE"],
+    "*_P": ["WH", "RD"]
+  }
 }
 ```
 

@@ -40,11 +40,23 @@ WIREVIZ_KEYS = {
 }
 
 # The open findings and the waived findings of each example (rule ID, target): see EXAMPLES.md.
+# The review rules part-number-missing and level-missing show what the example data leaves out.
+LEVELS = {("level-missing", "J1"), ("level-missing", "J2")}
+NUMBERS = {("part-number-missing", "J1"), ("part-number-missing", "J2")}
 EXPECTED: dict[str, tuple[set[tuple[str, str]], set[tuple[str, str]]]] = {
-    "power_lead": ({("part-unapproved", "EX-CONN-F"), ("part-unapproved", "EX-WIRE-20")}, set()),
-    "signal_pair": (set(), set()),
-    "splice_ground": (set(), set()),
-    "waived_lead": (set(), {("pair-untwisted", "W1:1+W1:2")}),
+    "power_lead": (
+        {("part-unapproved", "EX-CONN-F"), ("part-unapproved", "EX-WIRE-20"), *LEVELS},
+        set(),
+    ),
+    "signal_pair": ({*LEVELS, *NUMBERS, ("part-number-missing", "C1")}, set()),
+    "splice_ground": (
+        {*LEVELS, *NUMBERS, ("part-number-missing", "W1"), ("part-number-missing", "W2")},
+        set(),
+    ),
+    "waived_lead": (
+        {*LEVELS, *NUMBERS, ("part-number-missing", "W1")},
+        {("pair-untwisted", "W1:1+W1:2")},
+    ),
 }
 
 needs_dot = pytest.mark.skipif(shutil.which("dot") is None, reason="Graphviz dot is missing")

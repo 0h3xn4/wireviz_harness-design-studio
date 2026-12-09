@@ -48,8 +48,9 @@ WIREVIZ_IMPORTS: dict[str, set[str]] = {
     "hds.adapter": {"wireviz.wireviz", "wireviz.Harness"},  # parse() for the Harness object
     "hds.cli": {"wireviz", "wireviz.wireviz"},  # the version; parse() writes the outputs
     "hds.yaml_writer": {"wireviz.DataClasses", "wireviz.wv_colors", "wireviz.wv_helper"},
-    "hds.ods.plan": {"wireviz.wv_bom"},  # the WireViz BOM in the plan
-    "hds.ods.verify": {"wireviz", "wireviz.wv_bom"},  # and the version of the provenance sheet
+    "hds.config": {"wireviz.wv_colors"},  # the colour codes that colours.json may name
+    "hds.ods.plan": {"wireviz.wv_bom", "wireviz.wv_colors"},  # the BOM, the colour names
+    "hds.ods.verify": {"wireviz", "wireviz.wv_bom", "wireviz.wv_colors"},  # and the version
     "hds.provenance": {"wireviz"},  # the version in the stamp
     "hds.gui.preview_pane": {"wireviz.wireviz"},  # parse() draws the preview
     "hds.gui.harness_canvas": {"wireviz.wv_colors"},
