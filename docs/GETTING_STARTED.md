@@ -181,7 +181,7 @@ To import a device table (a `.csv` or `.ods` file, see [Devices](CLI.md#devices)
 
 To import a device from KiCad:
 
-1. Export the netlist of the board in KiCad. In the schematic editor, select **File > Export > Netlist**, and use the format **KiCad**. Or type `kicad-cli sch export netlist board.kicad_sch` (the file `board.net`).
+1. Export the netlist of the board in KiCad. In the schematic editor, select **File > Export > Netlist**, and use the format **KiCad**. Or type `kicad-cli sch export netlist -o board.net board.kicad_sch`.
 2. In **Edit > Devices…**, click **Import table…** and select the `.net` file. The window **Import from KiCad** opens.
 3. Check the **Device name**. The default is the title of the board, else the file name (or the name that you typed below the lists).
 4. The list shows the connector parts of the netlist: the connector, the interface, the type and the number of pins. A netlist has all the parts of the board, but only some connectors go off the board. Interdeck connectors, debug headers and test connectors do not. Tick the connectors that go off the board.
