@@ -11,6 +11,7 @@ from __future__ import annotations
 import hashlib
 import importlib
 import importlib.util
+import io
 import json
 import os
 import re
@@ -627,14 +628,13 @@ def _build_info(version: str, platform: str) -> dict[str, object]:
 
 
 def _fill_dist(dist: Path, version: str) -> None:
-    (dist / "docs-pdf").mkdir(parents=True, exist_ok=True)
+    dist.mkdir(parents=True, exist_ok=True)
     for name in (
         "sbom-linux.cdx.json",
         "sbom-windows.cdx.json",
         f"harness-design-studio-{version}.iss",
     ):
         (dist / name).write_text("{}", encoding="utf-8")
-    (dist / "docs-pdf" / "HDS-IDX_Index.pdf").write_bytes(b"%PDF-1.4")
     for platform in ("linux", "windows"):
         (dist / f"build-info-{platform}.json").write_text(
             json.dumps(_build_info(version, platform)), encoding="utf-8"
@@ -661,11 +661,44 @@ def test_release_bundle_build_and_check(tmp_path: Path, monkeypatch: pytest.Monk
     assert sorted(p.name for p in dist.iterdir()) == sorted(
         [out.name, "harness-design-studio_6.1.0_amd64.deb"]
     ), "the bundled files leave dist, the packages stay"
-    assert rb.check(out, "6.1.0", ["HDS-IDX_Index.pdf"]) == []
-    assert rb.check(out, "6.1.0", ["HDS-UM_User-manual.pdf"])
+    assert rb.check(out, "6.1.0") == []
     first = out.read_bytes()
     _fill_dist(dist, "6.1.0")
     assert rb.build(dist, "6.1.0", tmp_path / out.name).read_bytes() == first  # reproducible
+
+
+def test_the_bundle_holds_no_pdf_document(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The PDF documents are in the installer packages, not in the release bundle: build takes
+    no PDF, the README says where they are, and check fails on a bundle with a PDF."""
+    rb = _tool("release_bundle")
+    monkeypatch.setenv("SOURCE_DATE_EPOCH", "1767225600")
+    dist = tmp_path / "dist"
+    _fill_dist(dist, "6.8.0")
+    (dist / "docs-pdf").mkdir()
+    (dist / "docs-pdf" / "HDS-IDX_Documentation-Index.pdf").write_bytes(b"%PDF-1.4")
+    (dist / "harness-design-studio_6.8.0_amd64.deb").write_bytes(b"deb")
+    out = rb.build(dist, "6.8.0")
+    top = "harness-design-studio-6.8.0-release-bundle"
+    with tarfile.open(out) as tf:
+        names = tf.getnames()
+        readme = tf.extractfile(f"{top}/README.txt")
+        assert readme is not None
+        text = readme.read().decode("utf-8")
+    assert not [n for n in names if n.endswith(".pdf") or n.startswith(f"{top}/docs")]
+    assert "documentation as PDF is in the installer packages" in text
+    assert "docs/" not in text
+    assert rb.check(out, "6.8.0") == []
+    with tarfile.open(out, "a") as tf:  # a bundle of an older release, with docs/
+        info = tarfile.TarInfo(f"{top}/docs/HDS-IDX_Documentation-Index.pdf")
+        info.size = 8
+        tf.addfile(info, io.BytesIO(b"%PDF-1.4"))
+    problems = rb.check(out, "6.8.0")
+    assert (
+        "docs/HDS-IDX_Documentation-Index.pdf: the PDF documents belong in the installer packages"
+        in problems
+    )
+    proc = _run("release_bundle.py", "check", str(out), "--version", "6.8.0", "--docs", "x.pdf")
+    assert proc.returncode == 2 and "--docs" in proc.stderr  # the option is gone
 
 
 def test_the_bundle_holds_the_offline_audit_of_the_installed_deb(
@@ -727,9 +760,8 @@ def test_each_release_has_a_configuration_file(
     assert config["release_files"] == {
         deb.name: {"sha256": hashlib.sha256(b"deb").hexdigest(), "size": 3}
     }
-    assert {"README.txt", "sbom/sbom-linux.cdx.json", "docs/HDS-IDX_Index.pdf"} <= set(
-        config["bundle_files"]
-    )
+    assert {"README.txt", "sbom/sbom-linux.cdx.json"} <= set(config["bundle_files"])
+    assert not [n for n in config["bundle_files"] if n.endswith(".pdf")]
     assert rb.check(out, "6.4.0") == []
     deb.write_bytes(b"another deb")
     assert any("another SHA-256" in p for p in rb.check(out, "6.4.0"))
