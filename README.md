@@ -37,10 +37,17 @@ changed: its README is [below](#original-wireviz-readme). Your harness stays a p
 The packages hold Python, Qt and Graphviz. They need nothing else on the computer and no
 internet. The Python wheel and the source need Python 3.10 or later and Graphviz.
 
+- **The documentation as PDF** is in the `.deb`, the `.tar.gz`, the `.zip` and the Windows
+  setup. The `.deb` puts it into `/usr/share/doc/harness-design-studio/`. The `.tar.gz` and the
+  `.zip` have it in the `docs` folder of the program (after `./install.sh`:
+  `~/.local/opt/harness-design-studio/docs`). The Windows setup puts it into the `docs` folder
+  of the program and adds the Start menu shortcut *Documentation*. The wheel and the source do
+  not hold the PDF documents.
 - **Check the files** with `sha256sum -c SHA256SUMS`. The release bundle
-  (`harness-design-studio-<version>-release-bundle.tar`) holds the documents as PDF, the SBOMs
-  and the software configuration file `harness-design-studio-<version>-configuration.json`: the
-  versions of each part, the commit and the SHA-256 of each release file.
+  (`harness-design-studio-<version>-release-bundle.tar`) holds the SBOMs, the offline audit of
+  the installed `.deb`, the installer script and the software configuration file
+  `harness-design-studio-<version>-configuration.json`: the versions of each part, the commit
+  and the SHA-256 of each release file.
 - **On Ubuntu,** the Workbench needs the OpenGL and X11 libraries of the computer (`libgl1`,
   `libegl1`, `libxcb1`). Each Ubuntu desktop has them, and the `.deb` installs them. If one is
   missing, the Workbench names it and the line to type, for example `sudo apt install libegl1`.

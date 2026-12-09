@@ -21,6 +21,8 @@ This page lists the documents of this repository. The repository holds WireViz (
 | [Contributing](../CONTRIBUTING.md) | How to propose a change, the rules and the tests |
 | [Support](../.github/SUPPORT.md), [Security](../.github/SECURITY.md) | What to expect, and how to report a vulnerability |
 
+The release packages (the `.deb`, the `.tar.gz`, the `.zip` and the Windows setup) also hold these documents as a set of PDF documents, made by `tools/build_pdfs.py`. The `.deb` puts them into `/usr/share/doc/harness-design-studio/`; the other packages have them in the `docs` folder of the program. They are not separate files of the release. The wheel and the source do not hold them.
+
 The older standalone program (HDS 5.3) and its documents are on the branch `archive/standalone-hds-5.3`.
 
 ## Upstream WireViz documentation

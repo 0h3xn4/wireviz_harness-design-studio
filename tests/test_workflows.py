@@ -181,8 +181,9 @@ def test_release_by_run_workflow_checks_the_version() -> None:
     assert "refs/heads/master" in run  # only from master
     assert "git ls-remote --exit-code --tags" in run  # never moves an existing tag
     assert "tag -a" in run and 'git push origin "refs/tags/$tag"' in run
-    assert data["jobs"]["build"]["needs"] == ["tag"]
-    assert set(data["jobs"]["release"]["needs"]) == {"tag", "build"}
+    assert data["jobs"]["docs"]["needs"] == ["tag"]
+    assert data["jobs"]["build"]["needs"] == ["tag", "docs"]
+    assert set(data["jobs"]["release"]["needs"]) == {"tag", "build"}  # build needs docs
     steps = data["jobs"]["release"]["steps"]
     release = next(s for s in steps if "action-gh-release" in s.get("uses", ""))
     assert release["with"]["tag_name"] == "${{ needs.tag.outputs.tag }}"
@@ -217,13 +218,102 @@ def test_release_has_the_5_3_0_title_and_bundle() -> None:
     assert run.index("release_bundle.py build") < run.index("sha256sum > SHA256SUMS")
 
 
-def test_release_builds_the_pdf_documents_into_the_bundle() -> None:
+def _uses(steps: list[dict[str, Any]], action: str) -> list[dict[str, Any]]:
+    return [s for s in steps if str(s.get("uses", "")).startswith(f"{action}@")]
+
+
+def test_release_builds_the_pdf_documents_once_for_the_packages() -> None:
+    """The docs job prints the PDF documents once (Playwright, a build tool only) and passes them
+    as the artifact docs-pdf to the build job of each platform, which puts them into the packages
+    (build_installer.py --docs). The old Linux-only step of the build job is gone."""
     data = _load(WORKFLOWS / "release.yml")
-    build = "\n".join(str(s.get("run", "")) for s in data["jobs"]["build"]["steps"])
-    assert "tools/build_pdfs.py --out dist/docs-pdf" in build
-    assert build.index("build_installer.py") < build.index("build_pdfs.py")
-    release = "\n".join(str(s.get("run", "")) for s in data["jobs"]["release"]["steps"])
-    assert "--docs $DOCS" in release  # the bundle must hold every PDF that was built
+    jobs = data["jobs"]
+    assert list(jobs).index("docs") < list(jobs).index("build")
+    docs = jobs["docs"]
+    assert docs["runs-on"] == "ubuntu-24.04" and "strategy" not in docs
+    run = _job_runs(data, "docs")
+    assert '-c packaging/constraints.txt -e ".[dev]" "playwright==' in run
+    assert "python -m playwright install --with-deps chromium" in run
+    assert "python tools/build_pdfs.py --out docs-pdf" in run
+    assert 'python tools/build_pdfs.py --check docs-pdf --version "$VERSION"' in run
+    assert "refs/tags/$TAG" in run  # the cover of a release says Released
+    text = (WORKFLOWS / "release.yml").read_text(encoding="utf-8")
+    assert "Playwright, a build tool only" in " ".join(text.split())
+    (upload,) = _uses(docs["steps"], "actions/upload-artifact")
+    assert upload["with"] == {"name": "docs-pdf", "if-no-files-found": "error",
+                              "path": "docs-pdf/*.pdf"}  # fmt: skip
+
+    steps = jobs["build"]["steps"]
+    (download,) = _uses(steps, "actions/download-artifact")
+    assert "if" not in download  # both platforms
+    assert download["with"] == {"name": "docs-pdf", "path": "${{ runner.temp }}/docs-pdf"}
+    build = next(s for s in steps if s.get("name") == "Build the packages")
+    assert build["run"].strip() == 'python tools/build_installer.py --docs "$RUNNER_TEMP/docs-pdf"'
+    assert steps.index(download) < steps.index(build)
+    build_runs = _job_runs(data, "build")
+    assert "build_pdfs.py" not in build_runs and "playwright" not in build_runs
+    assert "docs-pdf" not in str(_uses(steps, "actions/upload-artifact"))  # not into dist-*
+
+
+def test_the_release_checks_the_pdfs_in_the_packages_and_has_no_pdf_file() -> None:
+    """Before the bundle: each package holds the PDF set of the version (build_pdfs.py --check
+    on the unpacked .deb, .tar.gz and .zip; the setup script has the Documentation shortcut), and
+    no PDF is a release file. The bundle holds no PDF."""
+    data = _load(WORKFLOWS / "release.yml")
+    steps = data["jobs"]["release"]["steps"]
+    (download,) = _uses(steps, "actions/download-artifact")
+    assert download["with"]["pattern"] == "dist-*"  # not the artifact docs-pdf
+    checkout = next(s for s in steps if "actions/checkout" in s.get("uses", ""))
+    assert "tools/build_pdfs.py" in checkout["with"]["sparse-checkout"].split()
+    check = next(s for s in steps if "packages, not in the release files" in str(s.get("name")))
+    run = str(check["run"])
+    assert "set -euo pipefail" in run
+    assert "find dist -iname '*.pdf' | grep ." in run
+    for folder in ('"$p/deb/usr/share/doc/harness-design-studio"',
+                   '"$p/tar/harness-design-studio-$VERSION/docs"',
+                   '"$p/zip/harness-design-studio-$VERSION/docs"'):  # fmt: skip
+        assert f'python3 tools/build_pdfs.py --version "$VERSION" --check {folder}' in run
+    assert 'Name: "{group}\\Documentation"' in run
+    bundle = _step_index(steps, "release_bundle.py build")
+    assert steps.index(check) < bundle < _step_index(steps, "sha256sum > SHA256SUMS")
+    release = _job_runs(data, "release")
+    assert "--docs" not in release and "docs-pdf" not in release
+    assert "documentation as PDF, the SBOMs" not in " ".join(release.split())
+
+
+def test_the_release_check_finds_the_pdfs_in_each_installed_package() -> None:
+    """The check of a published release: the PDF set in the installed .deb, the unpacked
+    .tar.gz and its install.sh folder, the Windows setup (with its Start menu shortcut) and the
+    unpacked .zip."""
+    data = _load(WORKFLOWS / "release-check.yml")
+    ubuntu = _job_runs(data, "ubuntu")
+    for folder in ("/usr/share/doc/harness-design-studio", '"$t/docs"',
+                   '"$RUNNER_TEMP/home/.local/opt/harness-design-studio/docs"'):  # fmt: skip
+        assert f'python3 tools/build_pdfs.py --version "$VERSION" --check {folder}' in ubuntu
+    steps = data["jobs"]["ubuntu"]["steps"]
+    pdf = _step_index(steps, "--check /usr/share/doc/harness-design-studio")
+    assert _step_index(steps, "sudo dpkg -i") < pdf < _step_index(steps, "apt-get remove")
+    assert "--docs" not in ubuntu  # the release bundle has no PDF
+    windows = _job_runs(data, "windows")
+    for folder in ('"$APP\\\\docs"', '"$z\\\\docs"'):
+        assert f'python tools/build_pdfs.py --version "$VERSION" --check {folder}' in windows
+    assert "'Documentation.lnk'" in windows and "'INSTALL.txt', 'docs'," in windows
+    steps = data["jobs"]["windows"]["steps"]
+    pdf = _step_index(steps, '--check "$APP')
+    uninstall = next(i for i, s in enumerate(steps) if str(s.get("name")).startswith("Uninstall"))
+    assert _step_index(steps, "/VERYSILENT") < pdf < uninstall
+
+
+def test_the_upload_and_download_actions_have_one_version() -> None:
+    """The new artifact steps use the versions that the workflows use already (main.yml is the
+    upstream WireViz example build, kept as upstream wrote it)."""
+    found: dict[str, set[str]] = {}
+    for path in [p for p in ALL if p.name != "main.yml"]:
+        for step in _steps(_load(path)):
+            name, _, ref = str(step.get("uses", "")).partition("@")
+            if name in ("actions/upload-artifact", "actions/download-artifact"):
+                found.setdefault(name, set()).add(ref)
+    assert found == {"actions/upload-artifact": {"v6"}, "actions/download-artifact": {"v7"}}
 
 
 def _job_runs(data: dict[str, Any], job: str) -> str:
@@ -235,9 +325,9 @@ def test_the_packages_are_built_with_the_pinned_versions() -> None:
     packaging/constraints.txt (tools/build_installer.py stops on another version)."""
     pin = '-c packaging/constraints.txt -e ".[dev,gui,freeze]"'
     assert pin in _job_runs(_load(WORKFLOWS / "ci.yml"), "package")
-    build = _job_runs(_load(WORKFLOWS / "release.yml"), "build")
-    assert pin in build
-    assert '-c packaging/constraints.txt "playwright==' in build
+    release = _load(WORKFLOWS / "release.yml")
+    assert pin in _job_runs(release, "build")
+    assert '-c packaging/constraints.txt -e ".[dev]" "playwright==' in _job_runs(release, "docs")
     assert (ROOT / "packaging" / "constraints.txt").is_file()
 
 

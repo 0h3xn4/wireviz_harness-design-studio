@@ -4,12 +4,15 @@ name: release
 # - push a tag vX.Y.Z (or vX.Y.ZrcN), or
 # - "Run workflow" (workflow_dispatch) on master with the version, for example 6.0.0rc1. The tag
 #   job then makes the annotated tag v<version> on the master head and pushes it.
-# In both cases the version must be the one in src/hds/__init__.py. Then the build job makes the
-# packages on Linux and Windows (tools/build_installer.py, output in dist/) with the pinned Python
-# packages (packaging/constraints.txt), an SBOM per platform with its vulnerability scan, and the
-# build part of the configuration file, and on Linux the offline audit of the installed .deb; one
-# job writes the release bundle (with the configuration file and the offline audit report) and
-# SHA256SUMS over all files and publishes the GitHub release.
+# In both cases the version must be the one in src/hds/__init__.py. The docs job makes the PDF
+# documents once (tools/build_pdfs.py) and passes them as a workflow artifact to the build job.
+# The build job makes the packages on Linux and Windows (tools/build_installer.py --docs, output
+# in dist/) with the PDF documents in the .deb, the .tar.gz, the .zip and the Windows setup, with
+# the pinned Python packages (packaging/constraints.txt), an SBOM per platform with its
+# vulnerability scan, and the build part of the configuration file, and on Linux the offline
+# audit of the installed .deb; one job checks that each package holds the PDF documents, writes
+# the release bundle (with the configuration file and the offline audit report) and SHA256SUMS
+# over all files and publishes the GitHub release. No PDF is a separate file of the release.
 # No signing. A tag that this workflow pushes does not start the workflow a second time (a push
 # made with GITHUB_TOKEN starts no workflow).
 on:
@@ -85,8 +88,42 @@ jobs:
           } >> "$GITHUB_OUTPUT"
           echo "Release $tag on $GITHUB_SHA (prerelease: $pre)"
 
-  build:
+  # The documentation as PDF (tools/build_pdfs.py), once for both platforms. It prints with the
+  # Chromium of Playwright, a build tool only; the product works offline and never starts a
+  # browser.
+  docs:
     needs: [tag]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ needs.tag.outputs.sha }}
+      # The tag on the commit gives the cover the status "Released" (tools/build_pdfs.py)
+      - name: Fetch the release tag
+        env:
+          TAG: ${{ needs.tag.outputs.tag }}
+        run: git fetch --no-tags --depth=1 origin "+refs/tags/$TAG:refs/tags/$TAG"
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.14"
+      - name: The documentation as PDF
+        env:
+          VERSION: ${{ needs.tag.outputs.version }}
+        run: |
+          python -m pip install -c packaging/constraints.txt -e ".[dev]" "playwright==1.63.0"
+          python -m playwright install --with-deps chromium
+          python tools/build_pdfs.py --out docs-pdf
+          python tools/build_pdfs.py --check docs-pdf --version "$VERSION"
+          ls -l docs-pdf
+      - uses: actions/upload-artifact@v6
+        with:
+          name: docs-pdf
+          if-no-files-found: error
+          path: docs-pdf/*.pdf
+
+  build:
+    needs: [tag, docs]
     strategy:
       fail-fast: true
       matrix:
@@ -127,23 +164,21 @@ jobs:
           "C:\Program Files\Graphviz\bin" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
       # The exact versions of packaging/constraints.txt: build_installer.py stops on another one
       - run: python -m pip install -c packaging/constraints.txt -e ".[dev,gui,freeze]"
+      # The PDF documents of the docs job, outside dist/: they go into the packages only
+      - uses: actions/download-artifact@v7
+        with:
+          name: docs-pdf
+          path: ${{ runner.temp }}/docs-pdf
+      # --docs: the PDF documents go into the .deb, the .tar.gz, the .zip and the Windows setup;
+      # the build stops when the folder holds no PDF
       - name: Build the packages
-        run: python tools/build_installer.py
+        run: python tools/build_installer.py --docs "$RUNNER_TEMP/docs-pdf"
       - name: The build part of the configuration file (versions of Python, Graphviz, packages)
         env:
           SHA: ${{ needs.tag.outputs.sha }}
         run: |
           python tools/release_bundle.py info --platform "${{ matrix.platform }}" \
             --out "dist/build-info-${{ matrix.platform }}.json" --commit "$SHA"
-      # The documentation as PDF (tools/build_pdfs.py). It prints with the Chromium of Playwright,
-      # a build tool only; the product works offline and never starts a browser.
-      - name: The documentation as PDF (Linux)
-        if: runner.os == 'Linux'
-        run: |
-          python -m pip install -c packaging/constraints.txt "playwright==1.63.0"
-          python -m playwright install --with-deps chromium
-          python tools/build_pdfs.py --out dist/docs-pdf
-          ls -l dist/docs-pdf
       - name: SBOM
         run: python tools/gen_sbom.py -o "dist/sbom-${{ matrix.platform }}.cdx.json"
       # The vulnerability scan of the SBOM. tools/check_vulnerabilities.py works offline on a
@@ -199,6 +234,7 @@ jobs:
           sparse-checkout: |
             CHANGELOG.md
             packaging/constraints.txt
+            tools/build_pdfs.py
             tools/pins.py
             tools/release_bundle.py
           sparse-checkout-cone-mode: false
@@ -233,23 +269,44 @@ jobs:
                 "Windows setup and the .zip are complete: they hold Python, Qt and Graphviz and "
                 "need nothing else. Ubuntu: `sudo apt install ./harness-design-studio_" + version
                 + "_amd64.deb` (or `sudo dpkg -i`). The wheel is for pip users "
-                "(Python 3.10 or later and Graphviz needed). The release bundle "
+                "(Python 3.10 or later and Graphviz needed). The .deb, the .tar.gz, the Windows "
+                "setup and the .zip also hold the documentation as PDF (the .deb in "
+                "/usr/share/doc/harness-design-studio, the others in the docs folder of the "
+                "program). The release bundle "
                 "(harness-design-studio-" + version + "-release-bundle.tar) holds the "
-                "documentation as PDF, the SBOMs, the installer script, the software "
+                "SBOMs, the installer script, the software "
                 "configuration file (harness-design-studio-" + version + "-configuration.json: "
                 "the versions of each part and the SHA-256 of each file) and the offline "
                 "audit of the installed .deb (offline-audit/: JSON report and summary).")
           EOF
           cat notes.md
-      - name: The release bundle (documentation, SBOMs, installer script, configuration file, offline audit)
+      # Each package holds every PDF document of the set, and no PDF is a release file
+      - name: The PDF documents are in the packages, not in the release files
         env:
           VERSION: ${{ needs.tag.outputs.version }}
         run: |
-          DOCS=$(cd dist/docs-pdf && ls *.pdf)
-          test -n "$DOCS" || { echo "no PDF documents in dist/docs-pdf"; exit 1; }
+          set -euo pipefail
+          if find dist -iname '*.pdf' | grep .; then
+            echo "::error::PDF documents belong in the packages, not in the release files"; exit 1
+          fi
+          p="$RUNNER_TEMP/pdf-check"
+          mkdir -p "$p/deb" "$p/tar" "$p/zip"
+          dpkg-deb --fsys-tarfile "dist/harness-design-studio_${VERSION}_amd64.deb" \
+            | tar -x -C "$p/deb" ./usr/share/doc/harness-design-studio
+          tar -xzf "dist/harness-design-studio-$VERSION-linux-x86_64.tar.gz" -C "$p/tar" \
+            "harness-design-studio-$VERSION/docs"
+          unzip -q "dist/harness-design-studio-$VERSION-windows-x86_64.zip" \
+            "harness-design-studio-$VERSION/docs/*" -d "$p/zip"
+          python3 tools/build_pdfs.py --version "$VERSION" --check "$p/deb/usr/share/doc/harness-design-studio"
+          python3 tools/build_pdfs.py --version "$VERSION" --check "$p/tar/harness-design-studio-$VERSION/docs"
+          python3 tools/build_pdfs.py --version "$VERSION" --check "$p/zip/harness-design-studio-$VERSION/docs"
+          grep -F 'Name: "{group}\Documentation"' "dist/harness-design-studio-$VERSION.iss"
+      - name: The release bundle (SBOMs, installer script, configuration file, offline audit)
+        env:
+          VERSION: ${{ needs.tag.outputs.version }}
+        run: |
           python3 tools/release_bundle.py build dist --version "$VERSION"
-          # shellcheck disable=SC2086  # one argument per PDF file name
-          python3 tools/release_bundle.py check "dist/harness-design-studio-$VERSION-release-bundle.tar" --version "$VERSION" --docs $DOCS
+          python3 tools/release_bundle.py check "dist/harness-design-studio-$VERSION-release-bundle.tar" --version "$VERSION"
       - name: Checksums
         working-directory: dist
         run: |

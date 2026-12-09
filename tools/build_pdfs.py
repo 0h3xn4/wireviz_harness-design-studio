@@ -15,8 +15,17 @@ example) is left out.
 This is a build tool, not a part of the product. It needs markdown-it-py and pypdf (the `dev`
 extra) and Playwright with its Chromium (`python -m playwright install chromium`).
 
+The release workflow builds the set once and gives the folder to tools/build_installer.py
+--docs: the PDF documents are in the installer packages (the .deb, the .tar.gz, the .zip and the
+Windows setup), not separate files of the release. `--list` and `--check` need only the
+standard library: the check of a release uses them on the installed packages.
+
 Usage: python tools/build_pdfs.py [--out DIR] [--only NUMBER ...] [--html]
        (default out: dist/docs-pdf; --html also keeps the HTML of each document)
+       python tools/build_pdfs.py --list [--version VERSION]
+       (the file names of the set, one per line)
+       python tools/build_pdfs.py --check DIR [--version VERSION]
+       (DIR holds each PDF of the set and no other PDF; exit code 1 when not)
 """
 
 from __future__ import annotations
@@ -204,6 +213,29 @@ def catalogue(version: str) -> tuple[Document, ...]:
     )
 
 
+def pdf_names(version: str) -> list[str]:
+    """The file names of the PDF documents of a version, in the order of the catalogue."""
+    return [d.file_name for d in catalogue(version)]
+
+
+def check_folder(folder: Path, version: str) -> list[str]:
+    """Problems of a folder that must hold the PDF set of a version (an installed package): each
+    PDF of the set (not empty, a PDF file) and no other PDF (one of another version)."""
+    if not folder.is_dir():
+        return [f"{folder}: the folder does not exist"]
+    want = pdf_names(version)
+    problems = []
+    for name in want:
+        path = folder / name
+        if not path.is_file():
+            problems.append(f"{name} is missing")
+        elif not path.read_bytes()[:5] == b"%PDF-":
+            problems.append(f"{name} is not a PDF file")
+    extra = sorted(p.name for p in folder.glob("*.pdf") if p.name not in want)
+    problems += [f"{name} is not a document of the set of {version}" for name in extra]
+    return problems
+
+
 # ---------------------------------------------------------------------------------------------
 # Generated documents
 
@@ -325,7 +357,6 @@ def _install_markdown(docs: Sequence[Document], version: str) -> str:
                 "rights).",
             ),
             ("Windows", f"`{bi.release_file(version, 'windows-x86_64')}.zip`", unpack),
-            ("Windows", f"`{bi.release_file(version, 'windows-x86_64')}.zip`", unpack),
             (
                 "Windows",
                 f"`{bi.release_file(version, 'windows-x86_64-setup')}.exe`",
@@ -337,6 +368,23 @@ def _install_markdown(docs: Sequence[Document], version: str) -> str:
                 f"`{wheel}`",
                 f"For pip users: install Python 3.10 or later and Graphviz, then type `pip install "
                 f'"./{wheel}[gui]"`. Without `[gui]`, you get the command line only.',
+            ),
+        ],
+    )
+    pdfs = _table(
+        ("Package", "The PDF documents are in"),
+        [
+            ("the `.deb`", f"`{bi.DEB_DOC_DIR}`"),
+            (
+                "the `.tar.gz`",
+                f"`{bi.DOCS_DIR}/` in the program folder; after `install.sh` in "
+                f"`~/.local/opt/{deb}/{bi.DOCS_DIR}`",
+            ),
+            ("the `.zip`", f"`{bi.DOCS_DIR}\\` in the program folder"),
+            (
+                "the Windows setup",
+                f"`{bi.DOCS_DIR}\\` in the program folder. The Start menu has the shortcut "
+                "*Documentation* to this folder.",
             ),
         ],
     )
@@ -357,8 +405,8 @@ def _install_markdown(docs: Sequence[Document], version: str) -> str:
             ),
         ],
     )
-    linux = bi.install_text(version, windows=False).rstrip()
-    windows = bi.install_text(version, windows=True).rstrip()
+    linux = bi.install_text(version, windows=False, docs=True).rstrip()
+    windows = bi.install_text(version, windows=True, docs=True).rstrip()
     wireviz = _version_of(ROOT / "src" / "wireviz" / "__init__.py")
     readme_install = section(ROOT / "README.md", "Install from the source")
     # one level lower: the README section is a chapter of its own here
@@ -381,6 +429,16 @@ depended on other packages), type `sudo apt --fix-broken install`. Then install 
 
 The file `SHA256SUMS` of the release holds the SHA-256 checksum of each package. Make sure
 that the checksum of your file is the same before you install it.
+
+### The documentation as PDF
+
+The `.deb`, the `.tar.gz`, the `.zip` and the Windows setup hold this set of PDF documents. The
+release has no separate PDF files. The wheel and the sdist are Python packages: they do not hold
+the PDF documents.
+
+{pdfs}
+
+When you remove the program, the PDF documents go with it.
 
 ### INSTALL.txt of the Linux archive
 
@@ -1058,7 +1116,34 @@ def main(argv: Sequence[str] | None = None) -> int:
         help="build only these documents (for example HDS-CLI)",
     )
     parser.add_argument("--html", action="store_true", help="also keep the HTML of each document")
+    parser.add_argument(
+        "--list", action="store_true", help="print the file names of the set; build nothing"
+    )
+    parser.add_argument(
+        "--check",
+        type=Path,
+        metavar="DIR",
+        help="check that DIR holds each PDF of the set and no other PDF; build nothing",
+    )
+    parser.add_argument(
+        "--version",
+        dest="for_version",
+        metavar="VERSION",
+        help="the version for --list and --check (default: the version in src/hds)",
+    )
     args = parser.parse_args(argv)
+    if args.list or args.check:
+        ver = args.for_version or version()
+        if args.list:
+            print("\n".join(pdf_names(ver)))
+        if args.check:
+            problems = check_folder(args.check, ver)
+            for problem in problems:
+                print(f"FAIL {args.check}: {problem}", file=sys.stderr)
+            if problems:
+                return 1
+            print(f"{args.check}: the {len(pdf_names(ver))} PDF documents of {ver}")
+        return 0
     docs = catalogue(version())
     numbers = {d.number for d in docs}
     unknown = sorted(set(args.only or ()) - numbers)

@@ -5,7 +5,7 @@ Harness Design Studio 5.3.0.
 
     python tools/release_bundle.py info --platform linux|windows --out FILE [--commit SHA]
     python tools/release_bundle.py build DIST --version VERSION [--out FILE]
-    python tools/release_bundle.py check FILE --version VERSION [--docs PDF ...]
+    python tools/release_bundle.py check FILE --version VERSION
 
 The release page carries the packages (the .deb, the .tar.gz, the Windows setup .exe and .zip, the
 wheel and the sdist), `SHA256SUMS` and one plain tar archive,
@@ -14,7 +14,6 @@ files from the folder DIST that the release workflow fills:
 
 - `DIST/sbom-*.cdx.json` (the CycloneDX SBOM of each platform) -> `sbom/`
 - `DIST/*.iss` (the Inno Setup script of the Windows installer) -> `windows/`
-- `DIST/docs-pdf/*.pdf` (the documentation as PDF documents, tools/build_pdfs.py) -> `docs/`
 - `DIST/offline-audit-*.json` and `.md` (the report of the offline audit of the installed .deb,
   tools/offline_audit.py --installed, and its Markdown summary) -> `offline-audit/`
 - `DIST/build-info-*.json` (written by `info` in the build job of each platform) -> into the
@@ -31,11 +30,14 @@ reproducible: entries sorted by name, one fixed time (`SOURCE_DATE_EPOCH`, else 
 and group 0, fixed modes and the GNU tar format. It is not compressed. `build` moves the files it
 takes out of DIST, so that the release page does not show them twice.
 
+The PDF documents (tools/build_pdfs.py) are not in the bundle: they are in the installer
+packages (tools/build_installer.py --docs).
+
 `check` fails unless the archive holds the README, the configuration file (valid, with both
-platforms and the hashes of the bundle files), the two SBOMs and the .iss, the offline audit of
-the installed Linux package (JSON and Markdown, verdict clean), and every PDF that was in DIST
-when `--docs` is given. It also compares the hash of each release file that lies next to
-the archive with the configuration file.
+platforms and the hashes of the bundle files), the two SBOMs and the .iss, and the offline audit
+of the installed Linux package (JSON and Markdown, verdict clean). It also fails when the archive
+holds a PDF document. It compares the hash of each release file that lies next to the archive
+with the configuration file.
 """
 
 from __future__ import annotations
@@ -158,7 +160,6 @@ def readme(version: str, members: list[str]) -> str:
         f"{PRODUCT} {version}: release bundle",
         "",
         "This archive holds the files of the release that are not packages:",
-        "  docs/     the documentation as PDF documents",
         "  sbom/     the software bill of materials (CycloneDX 1.5) of each platform",
         "  windows/  the Inno Setup script of the Windows installer",
         "  offline-audit/",
@@ -170,6 +171,8 @@ def readme(version: str, members: list[str]) -> str:
         "",
         "The packages and SHA256SUMS are separate files on the release page.",
         "Check them with: sha256sum -c SHA256SUMS",
+        "The documentation as PDF is in the installer packages (the .deb, the .tar.gz, the .zip",
+        "and the Windows setup), not in this archive.",
         "",
         "Files:",
         *[f"  {m}" for m in members],
@@ -185,8 +188,6 @@ def collect(dist: Path) -> dict[str, Path]:
         files[f"sbom/{p.name}"] = p
     for p in sorted(dist.glob("*.iss")):
         files[f"windows/{p.name}"] = p
-    for p in sorted((dist / "docs-pdf").glob("*.pdf")):
-        files[f"docs/{p.name}"] = p
     for p in sorted([*dist.glob("offline-audit-*.json"), *dist.glob("offline-audit-*.md")]):
         files[f"offline-audit/{p.name}"] = p
     return files
@@ -228,13 +229,10 @@ def build(dist: Path, version: str, out: Path | None = None) -> Path:
             tf.addfile(info, io.BytesIO(data))
     for path in [*files.values(), *info_files.values()]:  # the bundle holds them now
         path.unlink()
-    docs = dist / "docs-pdf"
-    if docs.is_dir() and not any(docs.iterdir()):
-        docs.rmdir()
     return out
 
 
-def check(archive: Path, version: str, docs: list[str] | None = None) -> list[str]:
+def check(archive: Path, version: str) -> list[str]:
     top = bundle_name(version)
     if archive.name != f"{top}.tar":
         return [f"the archive must be named {top}.tar"]
@@ -259,9 +257,8 @@ def check(archive: Path, version: str, docs: list[str] | None = None) -> list[st
     if not any(n.startswith("windows/") and n.endswith(".iss") for n in names):
         problems.append("windows/*.iss is missing")
     problems += check_offline_audit(data)
-    for name in docs or []:
-        if f"docs/{name}" not in names:
-            problems.append(f"docs/{name} is missing")
+    pdfs = sorted(n for n in names if n.lower().endswith(".pdf"))
+    problems += [f"{n}: the PDF documents belong in the installer packages" for n in pdfs]
     return problems
 
 
@@ -331,7 +328,6 @@ def main(argv: list[str] | None = None) -> int:
     c = sub.add_parser("check")
     c.add_argument("file", type=Path)
     c.add_argument("--version", required=True)
-    c.add_argument("--docs", nargs="*", default=[], help="PDF file names that must be in docs/")
     args = ap.parse_args(argv)
     if args.cmd == "info":
         args.out.write_bytes(_json(build_info(args.platform, args.commit)))
@@ -340,7 +336,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.cmd == "build":
         print(build(args.dist, args.version, args.out))
         return 0
-    problems = check(args.file, args.version, args.docs)
+    problems = check(args.file, args.version)
     for p in problems:
         print(f"FAIL {p}", file=sys.stderr)
     return 1 if problems else 0

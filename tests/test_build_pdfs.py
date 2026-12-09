@@ -111,6 +111,65 @@ def test_generated_documents() -> None:
     assert "./install.sh" in install and "sudo apt --fix-broken install" in install
     assert "harness-design-studio --version" in install
     assert "python3 -m venv .venv" in install  # the section Install of the README
+    assert install.count(f"`harness-design-studio-{version}-windows-x86_64.zip`") == 1
+    # where the installer packages keep the PDF documents (not separate release files)
+    assert "### The documentation as PDF" in install
+    for place in ("`/usr/share/doc/harness-design-studio`",
+                  "`~/.local/opt/harness-design-studio/docs`", "*Documentation*"):  # fmt: skip
+        assert place in install, place
+    assert install.count("The documentation (PDF documents) is in the docs") == 2  # INSTALL.txt
+    assert "do not hold\nthe PDF documents" in install  # the wheel and the sdist
+
+
+# ---- the list and the check of an installed set (no Playwright) ----------------------------------
+
+
+def _fill(folder: Path, names: list[str]) -> None:
+    folder.mkdir(parents=True, exist_ok=True)
+    for name in names:
+        (folder / name).write_bytes(b"%PDF-1.7\n%%EOF\n")
+
+
+def test_the_names_of_the_set_follow_the_version() -> None:
+    bp = _bp()
+    names = bp.pdf_names("6.8.0rc1")
+    assert names == [d.file_name for d in bp.catalogue("6.8.0rc1")]
+    assert names[0] == "HDS-IDX_Documentation-Index.pdf"
+    assert "HDS-RN_Release-Notes-6-8-0rc1.pdf" in names
+    assert len({n.lower() for n in names}) == len(names)  # also distinct on Windows
+
+
+def test_check_folder_finds_a_missing_a_bad_and_an_old_pdf(tmp_path: Path) -> None:
+    bp = _bp()
+    names = bp.pdf_names("6.8.0")
+    _fill(tmp_path / "ok", names)
+    (tmp_path / "ok" / "copyright").write_text("x", encoding="utf-8")  # the .deb has it there
+    assert bp.check_folder(tmp_path / "ok", "6.8.0") == []
+    assert bp.check_folder(tmp_path / "not-there", "6.8.0") == [
+        f"{tmp_path / 'not-there'}: the folder does not exist"
+    ]
+    _fill(tmp_path / "bad", names[1:] + ["HDS-RN_Release-Notes-6-7-0.pdf"])
+    (tmp_path / "bad" / names[2]).write_bytes(b"")
+    assert bp.check_folder(tmp_path / "bad", "6.8.0") == [
+        f"{names[0]} is missing",
+        f"{names[2]} is not a PDF file",
+        "HDS-RN_Release-Notes-6-7-0.pdf is not a document of the set of 6.8.0",
+    ]
+
+
+def test_list_and_check_on_the_command_line(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    bp = _bp()
+    assert bp.main(["--list", "--version", "6.8.0"]) == 0
+    assert capsys.readouterr().out.split() == bp.pdf_names("6.8.0")
+    _fill(tmp_path, bp.pdf_names("6.8.0"))
+    assert bp.main(["--check", str(tmp_path), "--version", "6.8.0"]) == 0
+    assert bp.main(["--check", str(tmp_path), "--version", "6.9.0"]) == 1
+    err = capsys.readouterr().err
+    assert "HDS-RN_Release-Notes-6-9-0.pdf is missing" in err
+    assert "HDS-RN_Release-Notes-6-8-0.pdf is not a document of the set of 6.9.0" in err
+    assert not (tmp_path / ".work").exists()  # --list and --check build nothing
 
 
 def test_notices_come_from_the_readme() -> None:

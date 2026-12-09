@@ -8,7 +8,11 @@ Names (those of 5.3.0, from 6.1.0): the product is *Harness Design Studio*, the 
 distribution is `harness-design-studio`, the Python package stays `hds`. The release files are
 `harness-design-studio-X-linux-x86_64.tar.gz`, `harness-design-studio_X_amd64.deb`,
 `harness-design-studio-X-windows-x86_64-setup.exe` and `.zip`, the wheel, the sdist and
-`harness-design-studio-X-release-bundle.tar` (documentation as PDF, SBOMs, installer script).
+`harness-design-studio-X-release-bundle.tar` (SBOMs, offline audit, installer script,
+configuration file). The documentation as PDF is in the installer packages: the `.deb` in
+`/usr/share/doc/harness-design-studio/`, the `.tar.gz`, the `.zip` and the Windows setup in
+`docs/` of the program folder. It is not a separate release file, and the wheel and the sdist do
+not hold it.
 
 ## Rules
 
@@ -132,9 +136,9 @@ Repository: `0h3xn4/wireviz_harness-design-studio`. Default branch: `master`.
   repository has its own release workflow, `.github/workflows/release.yml`, and you must use
   it. It runs on `workflow_dispatch` (input `version`) and on a pushed `v*` tag. It checks that
   the version is the one in `src/hds/__init__.py`, creates the annotated tag `v<version>` on
-  the `master` head, builds the packages on Linux and Windows (the `.deb`, `.tar.gz`, Windows
-  setup and `.zip`, the wheel, the sdist, the PDFs, the SBOMs and `SHA256SUMS`), and publishes
-  the GitHub release. The release notes come from the `## <version>` section of `CHANGELOG.md`.
+  the `master` head, builds the PDFs once (job `docs`), builds the packages on Linux and Windows
+  (the `.deb`, `.tar.gz`, Windows setup and `.zip` with the PDFs in them, the wheel, the sdist,
+  the SBOMs and `SHA256SUMS`), and publishes the GitHub release. The release notes come from the `## <version>` section of `CHANGELOG.md`.
   Do not create a tag or a release by hand (no `POST .../releases`, no `git tag` push): a
   release made that way has no packages.
 - Release in batches, not after each merge. Publish a release when a planned batch of work is
@@ -159,7 +163,7 @@ Repository: `0h3xn4/wireviz_harness-design-studio`. Default branch: `master`.
   - `gh api repos/0h3xn4/wireviz_harness-design-studio/actions/workflows/release.yml/dispatches -X POST -f ref=master -f inputs[version]=<version>`
 - Verify the result:
   - The workflow run: `gh api "repos/0h3xn4/wireviz_harness-design-studio/actions/runs?event=workflow_dispatch&branch=master"`,
-    then its jobs (`tag`, `build (ubuntu-24.04, linux)`, `build (windows-2022, windows)`,
+    then its jobs (`tag`, `docs`, `build (ubuntu-24.04, linux)`, `build (windows-2022, windows)`,
     `release`) with `.../actions/runs/<id>/jobs`.
   - The release: `gh api repos/0h3xn4/wireviz_harness-design-studio/releases/tags/v<version>` (assets present, body from the
     CHANGELOG).
