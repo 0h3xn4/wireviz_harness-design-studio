@@ -118,7 +118,8 @@ def test_the_plan_has_a_provenance_sheet(harness: Path) -> None:
     assert rows[5] == ["Harness file", "bench.yml", sha(harness)]
     assert rows[6] == ["Sidecar", "bench.meta.yaml", sha(harness.with_name("bench.meta.yaml"))]
     assert rows[7][:2] == ["Config file", "config/derating.json (placeholder)"]
-    assert len(rows) == 3 + 2 + 2 + 5
+    assert rows[12] == ["Config set", "the base files (no harness kind)"]
+    assert len(rows) == 3 + 2 + 2 + 5 + 1
 
 
 def test_the_verifier_checks_the_provenance_sheet(harness: Path, tmp_path: Path) -> None:

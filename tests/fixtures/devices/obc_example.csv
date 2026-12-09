@@ -1,0 +1,8 @@
+connector,interface,type,pin,function,direction,level,description
+J1,Interdeck (EXAMPLE),Board-to-board (EXAMPLE),1,PWR_IN,in,28V,Power from the stack (EXAMPLE)
+,,,2,PWR_RTN,,,Return (EXAMPLE)
+J101,UART1 (EXAMPLE),D-sub 9 female (EXAMPLE),1,UART1_TX,out,3V3,Transmit (EXAMPLE)
+J101,UART1 (EXAMPLE),D-sub 9 female (EXAMPLE),2,UART1_RX,in,3V3,Receive (EXAMPLE)
+J101,UART1 (EXAMPLE),D-sub 9 female (EXAMPLE),5,GND,,0V,Signal ground (EXAMPLE)
+J102,CAN (EXAMPLE),D-sub 9 male (EXAMPLE),2,CAN_L,bidir,,
+,,,7,CAN_H,bidir,,

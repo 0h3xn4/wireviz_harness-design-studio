@@ -4,7 +4,7 @@
     [],
     ["Open item", "Count", "Where"],
     ["Ends not decided", 0.0],
-    ["Values to fill in", 82.0, "Production 30, Cut list 18, Pinout 24, Labels 10"],
+    ["Values to fill in", 83.0, "Production 30, Cut list 18, Pinout 24, Labels 11"],
     ["Open errors", 0.0],
     ["Open warnings", 0.0],
     ["Waived warnings", 0.0],
@@ -22,7 +22,7 @@
     ["1", "CMD", "W1:2", "S1.1 (splice)", "to fill in", "WH", "0.25 mm²", 0.5, "m", "to fill in", "to fill in", "to fill in", "no shield", "no shield", "to fill in"],
     ["J3 · connector · type: to fill in · part: to fill in · mates: to fill in / to fill in · length to: to fill in"],
     ["1", "CMD", "W1:3", "S1.1 (splice)", "to fill in", "WH", "0.25 mm²", 0.5, "m", "to fill in", "to fill in", "to fill in", "no shield", "no shield", "to fill in"],
-    ["S1 · splice · type: Splice · part: to fill in"],
+    ["S1 · splice · type: Splice · part: to fill in · termination: to fill in"],
     ["1", "CMD", "W1:1", "J1.1", "to fill in", "WH", "0.25 mm²", 0.5, "m", "to fill in", "to fill in", "to fill in", "no shield", "no shield", "to fill in"],
     ["1", "CMD", "W1:2", "J2.1", "to fill in", "WH", "0.25 mm²", 0.5, "m", "to fill in", "to fill in", "to fill in", "no shield", "no shield", "to fill in"],
     ["1", "CMD", "W1:3", "J3.1", "to fill in", "WH", "0.25 mm²", 0.5, "m", "to fill in", "to fill in", "to fill in", "no shield", "no shield", "to fill in"]
@@ -60,6 +60,7 @@
     ["Search:"],
     ["Item", "Kind", "End", "At", "Label"],
     ["fanout", "harness", "", "", "to fill in"],
+    ["fanout", "harness kind", "", "", "to fill in"],
     ["J1", "connector", "", "", "to fill in"],
     ["J2", "connector", "", "", "to fill in"],
     ["J3", "connector", "", "", "to fill in"],
@@ -194,6 +195,7 @@
     ["value to fill in", "Labels E11", "", "", "Label"],
     ["value to fill in", "Labels E12", "", "", "Label"],
     ["value to fill in", "Labels E13", "", "", "Label"],
+    ["value to fill in", "Labels E14", "", "", "Label"],
     ["source", "J1", "", "", "ICD: to fill in version to fill in, link: to fill in"],
     ["source", "J2", "", "", "ICD: to fill in version to fill in, link: to fill in"],
     ["source", "J3", "", "", "ICD: to fill in version to fill in, link: to fill in"]

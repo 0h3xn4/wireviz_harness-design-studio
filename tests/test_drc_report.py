@@ -20,7 +20,8 @@ from hds.meta import Meta, MetaError
 FIX = Path(__file__).parent / "fixtures"
 
 ARCHIVE_IDS = [
-    "pin-shared", "mate-mismatch", "pair-untwisted", "signal-unshielded", "level-conflict",
+    "pin-shared", "pin-shared-mark", "mate-mismatch", "pair-untwisted", "signal-unshielded",
+    "level-conflict",
     "wire-direction", "current-over-contact", "current-over-wire", "voltage-drop",
     "current-unbalanced", "shield-wrong-end",
     "shield-place-not-stated", "shield-pin-missing", "shield-pin-wired", "category-mixed",

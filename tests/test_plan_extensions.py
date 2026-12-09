@@ -357,8 +357,9 @@ def test_the_labels_sheet_in_the_sidecar_format(bench: Path) -> None:
     rows = sheets["Labels"]
     assert rows[2] == ["Item", "Kind", "End", "At", "Label"]
     data = body(rows)
-    assert data[:3] == [
+    assert data[:4] == [
         ["bench", "harness", "", "", TO_FILL],
+        ["bench", "harness kind", "", "", TO_FILL],
         ["J1", "connector", "", "", "J1 TO OBC (EXAMPLE)"],
         ["J2", "connector", "", "", TO_FILL],
     ]
@@ -373,7 +374,7 @@ def test_the_labels_sheet_in_the_sidecar_format(bench: Path) -> None:
 def test_the_harness_device_connector_format(bench: Path) -> None:
     sheets = sheets_of(plan_bytes(view_of_bench(bench, "harness_device_connector")))
     data = body(sheets["Labels"])
-    assert data[1:3] == [
+    assert data[2:4] == [
         ["J1", "connector", "", "", "bench:OBC (EXAMPLE):J5"],
         ["J2", "connector", "", "", f"bench:PCDU (EXAMPLE):{TO_FILL}"],
     ]
@@ -389,7 +390,7 @@ def test_a_connector_that_plugs_into_nothing_gets_harness_and_id(bench: Path) ->
     sidecar = {**SIDECAR, "connectors": {"J1": SIDECAR["connectors"]["J1"]}}
     bench.with_name("bench.meta.yaml").write_text(yaml.safe_dump(sidecar), encoding="utf-8")
     data = body(sheets_of(plan_bytes(view_of_bench(bench, "harness_device_connector")))["Labels"])
-    assert data[2] == ["J2", "connector", "", "", "bench:J2"]
+    assert data[3] == ["J2", "connector", "", "", "bench:J2"]
 
 
 def test_the_harness_label_is_a_strict_sidecar_field() -> None:
@@ -405,7 +406,7 @@ def test_the_harness_label_is_a_strict_sidecar_field() -> None:
     with pytest.raises(MetaError, match="harness: give a mapping"):
         Meta.from_dict({"harness": "W001"})
     node = schema.meta_schema()["properties"]["harness"]
-    assert list(node["properties"]) == ["label"] and node["additionalProperties"] is False
+    assert list(node["properties"]) == ["label", "kind"] and node["additionalProperties"] is False
 
 
 def test_the_labels_sheet_gives_the_harness_label(bench: Path, tmp_path: Path) -> None:
@@ -529,7 +530,7 @@ def test_a_moved_or_removed_page_break_is_found(tmp_path: Path) -> None:
     "change, message",
     [
         (sub(r">TOOL-EX-01 \(EXAMPLE\)<", ">TOOL-EX-99<"), "Pinout I"),
-        (sub(r">J1 TO OBC \(EXAMPLE\)<", ">J1 TO PCDU<"), "Labels E5"),
+        (sub(r">J1 TO OBC \(EXAMPLE\)<", ">J1 TO PCDU<"), "Labels E6"),
         (sub(r">Contact part C-EX-02<", ">Contact part C-EX-09<"), "BOM B"),
         (sub(r'office:value="5.5"><text:p>5.5<', 'office:value="7"><text:p>7<'), "Production O"),
         (
