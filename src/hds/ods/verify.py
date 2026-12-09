@@ -13,14 +13,16 @@ the bytes of the file and checks:
    the date 1980-01-01, and a manifest that lists them;
 2. the XML, parsed with `defusedxml` (a DOCTYPE or entity declaration is refused);
 3. `table:calculation-settings` with regular expressions and wildcards off;
-4. the sheets *Start here*, *Production*, *Cut list*, *BOM*, *Pinout*, *Labels*, *Test*, *Review*
-   and *Provenance* in that order, and every cell of each: the value, its kind (text or number) and
-   `to fill in` wherever the view holds no value; nothing more and nothing less. The length note on
+4. the sheets *Start here*, *Production*, *Pin matrix*, *Cut list*, *BOM*, *Pinout*, *Labels*,
+   *Test*, *Review* and *Provenance* in that order, and every cell of each: the value, its kind
+   (text or number) and `to fill in` wherever the view holds no value; nothing more and nothing
+   less. The length note on
    *Production* and *Cut list*; the cut length from rear to rear on *Cut list* (the length less the
    depth of each face end, worked out here again with fractions); the strip length at each wire
    end; the lines of the contact parts and of the open ends under the WireViz BOM; the crimp tool
    of the contact part of each pin (from a reviewed `config/parts.json`); the labels in the label
-   format of `config/plan.json` (the sidecar label, or HARNESS:DEVICE:DEVICE CONNECTOR), also in
+   format of `config/plan.json` (the sidecar label, HARNESS:DEVICE:DEVICE CONNECTOR, or the type
+   before it: TYPE [HARNESS:DEVICE:DEVICE CONNECTOR]), also in
    the heading of a connector block, and the label of the harness (sidecar `harness.label`) in the
    first row of *Labels*. *Review* is worked out again from the rule report (`hds.drc.run_drc`),
    the `to fill in` cells of the other sheets and the sources; *Start here* from the open ends,
@@ -35,18 +37,23 @@ the bytes of the file and checks:
    files (a config file of the folder of the harness kind in place of the base file), and the
    row *Config set* when there is a config folder. Then, read from the sheets themselves: each
    connector has its block, each pin its row, each wire a row at each connected end on
-   *Production*, one row on *Cut list* and *Test*, a row at each end on *Labels*, and the harness
-   a row on *Labels*;
+   *Production*, one row on *Cut list* and *Test*, one row on *Pin matrix* (at its A end), a row
+   at each end on *Labels*, and the harness a row on *Labels*. The *Pin matrix* is worked out
+   again from the wires: the far ends of each block, a row per wire at its A end, `B end:` and
+   `not connected`. The colour name beside each colour code on *Production*, *Pin matrix* and
+   *Cut list* is the WireViz name of the code (`wireviz.wv_colors`), and the background of its
+   cell is the WireViz colour of the code;
 5. the search boxes: on each searched column, every data cell carries the conditional format
    `AND(box<>"";ISNUMBER(SEARCH(box;cell)))` with its base cell;
 6. the print set-up of each sheet: A4 landscape, the fixed scale worked out here from the column
    widths of the file (the largest whole percent, at most 100, at which they print one page wide),
    no fit to pages, the heading rows repeated on every page (rows 1 to 3, or 1 to 4 with the
-   length note), the print range, and the page breaks: on *Production* and *Pinout* a break
-   before each connector block that does not fit on what is left of a page (worked out here from
-   an estimate of the row heights), on the other sheets none.
+   length note), the print range, and the page breaks: on *Production*, *Pin matrix* and
+   *Pinout* a break before each connector block that does not fit on what is left of a page
+   (worked out here from an estimate of the row heights), on the other sheets none.
 
-Not checked: the cell styles and how a program shows the file."""
+Not checked: the cell styles (other than the colour backgrounds) and how a program shows the
+file."""
 
 from __future__ import annotations
 
@@ -70,6 +77,7 @@ from hds.adapter import ConnectorView, HarnessView, WireView, snapshot
 from hds.drc import DrcReport, run_drc
 from wireviz import __version__ as WIREVIZ_VERSION
 from wireviz.wv_bom import bom_list, generate_bom
+from wireviz.wv_colors import _color_full, _color_hex
 
 try:  # defusedxml refuses entity expansion and DTDs
     from defusedxml import ElementTree as _SafeET
@@ -83,11 +91,12 @@ ENTRIES = ("mimetype", "META-INF/manifest.xml", "meta.xml", "styles.xml", "conte
 ZIP_DATE = (1980, 1, 1, 0, 0, 0)
 TO_FILL = "to fill in"
 SHEETS = (
-    "Start here", "Production", "Cut list", "BOM", "Pinout", "Labels", "Test", "Review",
-    "Provenance",
+    "Start here", "Production", "Pin matrix", "Cut list", "BOM", "Pinout", "Labels", "Test",
+    "Review", "Provenance",
 )  # fmt: skip
 OPEN_SHEETS = ("Production", "Cut list", "BOM", "Pinout", "Labels", "Test")
-BREAK_SHEETS = ("Production", "Pinout")
+BREAK_SHEETS = ("Production", "Pin matrix", "Pinout")
+COLOUR_SHEETS = ("Production", "Pin matrix", "Cut list")  # with the column Colour name
 SEP = " · "
 SEARCH = "Search:"
 OPEN = "open end"
@@ -111,24 +120,26 @@ CUT_NOTE = (
     "the unit of the length."
 )
 MM = {"mm": 1, "cm": 10, "m": 1000}
-LABEL_FORMATS = ("sidecar", "harness_device_connector")
+LABEL_FORMATS = ("sidecar", "harness_device_connector", "type_harness_device_connector")
+NOT_CONNECTED = "not connected"
 KIND_WORDS = {
     "FM": "flight model harness",
     "EM": "EM, test or standalone harness",
     "TVAC": "thermal vacuum test harness",
 }
-PLAN_INPUTS = ("derating", "emc", "segregation", "parts", "plan")  # the config files of a plan
+PLAN_INPUTS = ("derating", "emc", "segregation", "parts", "plan", "colours")  # of a plan
 
 HEADS = {
     "Start here": ("Open item", "Count", "Where"),
     "Production": (
-        "Pin", "Signal", "Wire", "Goes to", "Wire part", "Colour", "Gauge", LENGTH, "Unit",
-        "Length to (here)", "Length to (far end)", "Label", "Shield end (here)",
+        "Pin", "Signal", "Wire", "Goes to", "Wire part", "Colour", "Colour name", "Gauge",
+        LENGTH, "Unit", "Length to (here)", "Length to (far end)", "Label", "Shield end (here)",
         "Shield end (far end)", "Strip (here) [mm]", "Done",
     ),
+    "Pin matrix": ("Pin", "Pin label", "Wire", "Colour", "Colour name", "Gauge", LENGTH, "Unit"),
     "Cut list": (
-        "Wire", "Cable", "Colour", "Gauge", LENGTH, "Unit", "Length to (A)", "Length to (B)", CUT,
-        "Strip A [mm]", "Strip B [mm]", "From (A)", "To (B)", "Label",
+        "Wire", "Cable", "Colour", "Colour name", "Gauge", LENGTH, "Unit", "Length to (A)",
+        "Length to (B)", CUT, "Strip A [mm]", "Strip B [mm]", "From (A)", "To (B)", "Label",
     ),
     "Pinout": (
         "Pin", "Signal", "Direction", "Level", "Current [A]", "Role", "Termination",
@@ -142,6 +153,7 @@ HEADS = {
 SEARCHED = {
     "Start here": (),
     "Production": ("Signal", "Wire", "Goes to", "Label"),
+    "Pin matrix": ("Pin label", "Wire"),
     "Cut list": ("Cable", "From (A)", "To (B)", "Label"),
     "BOM": ("Description", "Designators"),
     "Pinout": ("Signal", "Function", "Wires"),
@@ -228,12 +240,14 @@ def _label(view: HarnessView, c: ConnectorView) -> str:
     """The label of a connector, "" when the sidecar format has none."""
     f = view.config.file("plan")
     fmt = f.data.get("label_format") if f.present and not f.placeholder else None
-    if fmt != LABEL_FORMATS[1]:
+    if fmt not in LABEL_FORMATS[1:]:
         return c.meta.label or ""
     device, plug = c.meta.mates_device, c.meta.mates_connector
     if not device and not plug:
-        return f"{view.name}:{c.id}"
-    return ":".join((view.name, device or TO_FILL, plug or TO_FILL))
+        where = f"{view.name}:{c.id}"
+    else:
+        where = ":".join((view.name, device or TO_FILL, plug or TO_FILL))
+    return where if fmt == LABEL_FORMATS[1] else f"{c.type or TO_FILL} [{where}]"
 
 
 def _heading(view: HarnessView, cid: str, pinout: bool) -> str:
@@ -293,6 +307,25 @@ def _shield(view: HarnessView, w: WireView, end: str, shielded: frozenset[str]) 
     return kind + (f" (pin {pin})" if pin else "")
 
 
+def _colour_words(code: str | None) -> str:
+    """The name of a WireViz colour code, worked out here again: each colour of two letters in
+    the words of `wireviz.wv_colors`, joined with "/"; a code it does not know as it is."""
+    code = (code or "").strip()
+    pieces = [code[i : i + 2] for i in range(0, len(code), 2)]
+    if code.startswith("#") or len(code) % 2 or any(x not in _color_full for x in pieces):
+        return code
+    return "/".join(_color_full[x] for x in pieces)
+
+
+def _colour_fill(code: str | None) -> str:
+    """The background that the colour name cell of `code` must have ("" for none)."""
+    code = (code or "").strip()
+    if code.startswith("#"):
+        first = code.split(":")[0].lower()
+        return first if re.fullmatch(r"#[0-9a-f]{6}", first) else ""
+    return str(_color_hex.get(code[:2], "")).lower()
+
+
 def _gauge(w: WireView) -> Value:
     if w.is_shield or not w.gauge:
         return TO_FILL
@@ -342,6 +375,7 @@ def _end_row(
         goes,
         _given(w.meta.part_id),
         _given(w.colour),
+        _colour_words(w.colour),
         _gauge(w),
         *_length(w),
         _measured_to(view, cid),
@@ -385,6 +419,67 @@ def _production(view: HarnessView) -> Rows:
     return rows
 
 
+def _pin_matrix(view: HarnessView) -> tuple[tuple[str, ...], Rows]:
+    """The headings and rows of Pin matrix, worked out wire by wire: a block for each connector
+    that is the A end of a wire (Production order), its far connectors (natural order, an open
+    end last) over their pairs of columns, then each pin in natural order: a row for each wire
+    that starts there, `not connected` for a pin with no wire, `B end: <wires>` for a pin where
+    wires only end."""
+    starts: dict[str, dict[str, list[WireView]]] = {}
+    arrive: dict[tuple[str, str], list[str]] = {}
+    for w in sorted(view.wires(), key=_wire_order):
+        if w.from_connector is not None and w.from_pin is not None:
+            starts.setdefault(w.from_connector, {}).setdefault(w.from_pin, []).append(w)
+        if w.to_connector is not None and w.to_pin is not None:
+            arrive.setdefault((w.to_connector, w.to_pin), []).append(f"{w.cable}:{w.wire}")
+    rows: Rows = []
+    widest = 0
+    base = len(HEADS["Pin matrix"])
+    for c in sorted(view.connectors(), key=lambda x: (x.is_splice, _nat(x.id))):
+        if c.id not in starts:
+            continue
+        far = {w.to_connector for ws in starts[c.id].values() for w in ws}
+        order = sorted((f for f in far if f is not None), key=_nat) + (
+            [None] if None in far else []
+        )
+        widest = max(widest, len(order))
+        names = [OPEN if f is None else f for f in order]
+        typ = " ".join(filter(None, (c.type, c.subtype))) or TO_FILL
+        kind = "splice" if c.is_splice else "connector"
+        rows.append((SEP.join((c.id, kind, f"type: {typ}", f"far ends: {', '.join(names)}")),))
+        rows.append(
+            ("",) * base + tuple(x for n in names for x in (f"{n}: pin", f"{n}: pin label"))
+        )
+        for p in sorted(c.pins, key=_nat):
+            label = c.signals.get(p, "")
+            mine = starts[c.id].get(p, [])
+            if not mine:
+                came = arrive.get((c.id, p))
+                rows.append((p, label, "B end: " + ", ".join(came) if came else NOT_CONNECTED))
+            for w in mine:
+                pair: tuple[Value, ...] = (OPEN, "")
+                if w.to_connector is not None:
+                    pair = (str(w.to_pin), view.signal_of(w.to_connector, w.to_pin) or "")
+                gap = ("",) * (2 * order.index(w.to_connector))
+                rows.append(
+                    (
+                        p,
+                        label,
+                        f"{w.cable}:{w.wire}",
+                        _given(w.colour),
+                        _colour_words(w.colour),
+                        _gauge(w),
+                        *_length(w),
+                        *gap,
+                        *pair,
+                    )
+                )
+    head = HEADS["Pin matrix"]
+    for n in range(1, widest + 1):
+        head += (f"Far end {n}: pin", f"Far end {n}: pin label")
+    return head, rows
+
+
 def _off(view: HarnessView, cid: str | None) -> Fraction | None:
     """What one end takes off the length, in mm: nothing at an open or a rear end, the depth at
     a face end; None when that is not known."""
@@ -417,6 +512,7 @@ def _cut_list(view: HarnessView) -> Rows:
             f"{w.cable}:{w.wire}",
             w.cable,
             _given(w.colour),
+            _colour_words(w.colour),
             _gauge(w),
             *_length(w),
             _measured_to(view, w.from_connector),
@@ -726,10 +822,12 @@ def _open_cells(sheet: str, want: _Want) -> list[tuple[str, str, str]]:
 def _expected(view: HarnessView) -> dict[str, _Want]:
     bom_head, bom_rows = _bom(view)
     pin_row = ("Pin row",) if _faced(view) else ()
+    matrix_head, matrix_rows = _pin_matrix(view)
     out = {
         "Production": _Want(
             HEADS["Production"] + (("EMC class",) if _emc(view) else ()), _production(view), NOTE
         ),
+        "Pin matrix": _Want(matrix_head, matrix_rows, NOTE),
         "Cut list": _Want(HEADS["Cut list"], _cut_list(view), CUT_NOTE),
         "BOM": _Want(bom_head, bom_rows),
         "Pinout": _Want(HEADS["Pinout"] + pin_row, _pinout(view)),
@@ -852,6 +950,7 @@ class _Table:
     print_range: str = ""
     style: str = ""
     breaks: list[int] = field(default_factory=list)  # rows with a page break before them
+    fills: dict[tuple[int, int], str] = field(default_factory=dict)  # cell -> background
 
 
 def _count(e: Element, attr: str) -> int:
@@ -890,6 +989,18 @@ def _cell_maps(content: Element) -> dict[str, tuple[tuple[str, str], ...]]:
     return out
 
 
+def _cell_fills(content: Element) -> dict[str, str]:
+    """Cell style name -> its background colour (`fo:background-color`), for the styles that
+    have one."""
+    out = {}
+    for st in content.iter(_q("style", "style")):
+        props = st.find(_q("style", "table-cell-properties"))
+        colour = props.get(_q("fo", "background-color"), "") if props is not None else ""
+        if st.get(_q("style", "family")) == "table-cell" and colour:
+            out[st.get(_q("style", "name"), "")] = colour.lower()
+    return out
+
+
 def _break_styles(content: Element) -> set[str]:
     """The row styles that start a printed page (`fo:break-before="page"`)."""
     out = set()
@@ -903,6 +1014,7 @@ def _break_styles(content: Element) -> set[str]:
 
 def _tables(content: Element) -> list[_Table]:
     maps = _cell_maps(content)
+    fills = _cell_fills(content)
     page_rows = _break_styles(content)
     out = []
     for table in content.iter(_q("table", "table")):
@@ -933,13 +1045,17 @@ def _tables(content: Element) -> list[_Table]:
                     value: str | float = shown
                     if kind == "float":
                         value = float(cell.get(_q("office", "value"), "nan"))
-                    style = maps.get(cell.get(_q("table", "style-name"), ""), ())
+                    style_name = cell.get(_q("table", "style-name"), "")
+                    style = maps.get(style_name, ())
+                    fill = fills.get(style_name, "")
                     for rr in range(r, r + n_rows):
                         for cc in range(c, c + n):
                             if kind or shown:
                                 t.cells[rr, cc] = _Got(kind, value)
                             if style:
                                 t.maps[rr, cc] = style
+                            if fill:
+                                t.fills[rr, cc] = fill
                     c += n
                 r += n_rows
             if group and r > first:
@@ -1003,6 +1119,25 @@ def _check_search(sheet: str, t: _Table, want: _Want) -> Iterable[str]:
             yield (
                 f"{sheet} column {L} ({name}): {len(missing)} cell(s) from {L}{missing[0] + 1} "
                 'lack the search format AND(box<>"";ISNUMBER(SEARCH(box;cell)))'
+            )
+
+
+def _check_colours(sheet: str, t: _Table, want: _Want) -> Iterable[str]:
+    """Each colour name cell has the WireViz colour of its code as its background (none when the
+    code is `to fill in`)."""
+    if "Colour name" not in want.head:
+        return
+    code_col, name_col = want.head.index("Colour"), want.head.index("Colour name")
+    for r, row in enumerate(want.rows, start=want.first):
+        code = row[code_col] if len(row) > name_col else ""
+        if code == "" or not isinstance(code, str):
+            continue
+        need = "" if code == TO_FILL else _colour_fill(code)
+        got = t.fills.get((r, name_col), "")
+        if got != need:
+            yield (
+                f"{sheet} {_col(name_col)}{r + 1}: the background is {got or 'none'}, not "
+                f"{need or 'none'} (the WireViz colour of {code})"
             )
 
 
@@ -1100,6 +1235,7 @@ def _check_coverage(
     if label_items[view.name] < 1:
         yield f"Labels: the harness {view.name} has no row"
     wires_prod = column_texts("Production", 2)
+    wires_matrix = column_texts("Pin matrix", 2)
     wires_cut = column_texts("Cut list", 0)
     wires_test = column_texts("Test", 1)
     for w in view.wires():
@@ -1111,6 +1247,8 @@ def _check_coverage(
         for sheet, texts in (("Cut list", wires_cut), ("Test", wires_test)):
             if texts[wid] != 1:
                 yield f"{sheet}: wire {wid} is in {texts[wid]} row(s), not 1"
+        if w.from_connector is not None and wires_matrix[wid] != 1:
+            yield f"Pin matrix: wire {wid} is in {wires_matrix[wid]} row(s), not 1"
         if label_items[wid] != 2:
             yield f"Labels: wire {wid} is in {label_items[wid]} row(s), not 2 (one per end)"
 
@@ -1149,6 +1287,8 @@ def _check(path: Path, view: HarnessView) -> list[str]:
         want = expected[sheet]
         problems += _check_cells(sheet, t, want.grid(sheet, view.name))
         problems += _check_search(sheet, t, want)
+        if sheet in COLOUR_SHEETS:
+            problems += _check_colours(sheet, t, want)
         problems += _check_print(sheet, t, want, widths, pages)
     problems += _check_coverage(view, by_name, expected)
     return problems
