@@ -14,6 +14,8 @@ import sys
 from pathlib import Path
 from types import ModuleType
 
+import pytest
+
 ROOT = Path(__file__).resolve().parents[1]
 TRACE = ROOT / "docs" / "traceability.csv"
 MAP = ROOT / "docs" / "requirements_5.3_map.csv"
@@ -97,6 +99,7 @@ def test_the_sources_exist() -> None:
 # ---- the component page -------------------------------------------------------------------------
 
 
+@pytest.mark.generated
 def test_the_component_page_is_current() -> None:
     c = _components()
     assert c.main(["--check"]) == 0, "type: python tools/components.py"
@@ -127,3 +130,17 @@ def test_the_purpose_is_the_first_sentence_of_the_docstring() -> None:
         "The command line `harness-design-studio` (short alias: `hds`)."
     )
     assert c.purpose(ROOT / "src" / "hds" / "drc" / "electrical.py").endswith("its sidecar.")
+
+
+def test_the_counts_table_is_made_from_the_map() -> None:
+    c = _components()
+    page = (
+        "| Status | Count |\n| --- | --- |\n| `met` | 1 | a |\n| `gap-fits` | 9 | b |\n"
+        "| Total | 10 | |\n"
+    )
+    csv_text = "req_id,status\nR1,met\nR2,met\nR3,met\n"
+    out = c.render_counts(page, csv_text)
+    assert "| `met` | 3 | a |" in out and "| `gap-fits` | 0 | b |" in out
+    assert "| Total | 3 | |" in out
+    with pytest.raises(SystemExit, match="not-on-core"):
+        c.render_counts(page, csv_text + "R4,not-on-core\n")

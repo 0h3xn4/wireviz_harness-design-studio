@@ -12,6 +12,8 @@ import re
 from collections import Counter
 from pathlib import Path
 
+import pytest
+
 ROOT = Path(__file__).resolve().parents[1]
 MAP = ROOT / "docs" / "requirements_5.3_map.csv"
 PAGE = ROOT / "docs" / "REQUIREMENTS_5.3.md"
@@ -57,6 +59,7 @@ def test_the_evidence_exists() -> None:
     assert not missing, "\n".join(missing)
 
 
+@pytest.mark.generated
 def test_the_page_counts_match_the_table() -> None:
     counts = Counter(r["status"] for r in _rows())
     text = PAGE.read_text(encoding="utf-8")

@@ -39,7 +39,7 @@ The trace file lists the requirements of this tool. The column `req_5_3` links t
 
 ## The components
 
-The page [Components](COMPONENTS.md) lists each module of `src/hds` with its layer, its purpose, its inputs and outputs, its imports and the requirements that name it. It ends with the trace from each requirement to its components. `tools/components.py` makes the page from the code and from the trace file. A test fails when the page is not current.
+The page [Components](COMPONENTS.md) lists each module of `src/hds` with its layer, its purpose, its inputs and outputs, its imports and the requirements that name it. It ends with the trace from each requirement to its components. `tools/components.py` makes the page from the code and from the trace file. The release PR makes it again; its CI job `generated` fails when the page is not current.
 
 The layers of the page are the import boundaries of the code. `tests/test_architecture.py` checks them.
 
@@ -57,6 +57,6 @@ To add the line coverage, make a coverage report with coverage.py (`coverage jso
 
 ## Change the trace
 
-1. Add or change the row in `docs/traceability.csv`.
-2. Type `python tools/components.py` to make the page *Components* again.
-3. Run the tests: `pytest tests/test_traceability.py`.
+1. Add or change the row in `docs/traceability.csv`. Parallel branches use separate blocks of row numbers.
+2. Run the tests: `pytest tests/test_traceability.py`.
+3. The release PR types `python tools/components.py` to make the page *Components* again.

@@ -76,8 +76,9 @@ Repository: `0h3xn4/wireviz_harness-design-studio`. Default branch: `master`.
   - Push with `git push -u origin <branch>`.
 - CI checks on a pull request: workflow `ci` (jobs `test (ubuntu-24.04)`, `test (windows-2022)`,
   `test (windows-2025)`, `gui (ubuntu-24.04, xcb)`, `gui (windows-2022, windows)`, `performance`)
-  and workflow `offline-audit` (jobs `linux`, `windows`). The `package (ubuntu-24.04)` and
-  `package (windows-2022)` jobs take about 20 minutes. They run on each push to `master`, on a
+  and workflow `offline-audit` (jobs `linux`, `windows`); a full run takes about 11 minutes. The
+  job `generated` runs only on a release PR. The `package (ubuntu-24.04)` and
+  `package (windows-2022)` jobs take about 5 minutes. They run on each push to `master`, on a
   release PR (branch `chore/release-*`) and on a PR with the label `package`; on other PRs
   they show as skipped. Add the label `package` to a PR that changes the packaging
   (`tools/build_installer.py`, `tools/freeze.py`, `packaging/`, the release workflows):
@@ -93,6 +94,27 @@ Repository: `0h3xn4/wireviz_harness-design-studio`. Default branch: `master`.
   pull. Do not delete branches: the proxy blocks that, and GitHub deletes them after the merge.
 - If CI fails, read the logs, fix the cause, and push. Do this up to 3 times, then stop and
   report.
+
+## Parallel work
+
+- Split a batch of work into work packages that change different files (for example the core,
+  the Workbench, the packaging, the docs). Run up to four agents at the same time, each in its
+  own git worktree and branch from an up-to-date `master`. A package that needs the code of
+  another one starts from that branch and merges `master` in when the other one is merged.
+- Each agent carries its PR to the merge: it opens the PR, waits for the checks, fixes CI up to
+  3 times and squash-merges it when all checks pass. When `master` moved and the PR conflicts,
+  it merges `origin/master` into its branch (no rebase of a pushed branch, no force push). It
+  does not release and does not change `CHANGELOG.md` or the version.
+- The session that starts the agents plans the packages, gives each one its own block of row
+  numbers for `docs/traceability.csv` (for example `R-GUI-30` to `R-GUI-39`), reads each
+  report, and makes the release.
+- Generated pages: a feature branch does not make `docs/COMPONENTS.md` or the counts table of
+  `docs/REQUIREMENTS_5.3.md` again. The release PR makes them with `python tools/components.py`,
+  and its CI job `generated` checks them. `docs/traceability.csv` merges with the union driver
+  (`.gitattributes`): on a local merge the rows of both sides stay.
+- On a conflict in a generated file (`docs/COMPONENTS.md`, the golden files of `tests/fixtures`),
+  make the file again (`python tools/components.py`, `HDS_UPDATE_GOLDEN=1 pytest ...`); do not
+  merge it by hand.
 
 ## Releases
 
@@ -119,8 +141,9 @@ Repository: `0h3xn4/wireviz_harness-design-studio`. Default branch: `master`.
 - Open a release PR named `chore(release): <version>`. In it, set `__version__` in
   `src/hds/__init__.py` (the only version file; `pyproject.toml` reads it) and add a section
   `## <version>` at the top of `CHANGELOG.md` (below the introduction), in the style of the
-  sections below it: one summary line, then one bullet per change with a bold lead-in. Update
-  the counts in `docs/REQUIREMENTS_5.3.md` if requirements changed. Merge it when CI passes.
+  sections below it: one summary line, then one bullet per change with a bold lead-in. Type
+  `python tools/components.py` to make the generated pages again (`docs/COMPONENTS.md` and the
+  counts table of `docs/REQUIREMENTS_5.3.md`) and commit them. Merge it when CI passes.
 - The proxy rejects tag pushes. Never run `git push` with a tag. Start the release workflow on
   `master` after the release PR is merged:
   - `gh api repos/0h3xn4/wireviz_harness-design-studio/actions/workflows/release.yml/dispatches -X POST -f ref=master -f inputs[version]=<version>`

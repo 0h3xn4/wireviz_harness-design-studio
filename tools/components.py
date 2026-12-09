@@ -10,9 +10,13 @@ and outputs of each module are in IO below; a module without an entry fails the 
 
 This is a build tool, not a part of the product. Standard library only; it imports no hds code.
 
+It also writes the counts table of docs/REQUIREMENTS_5.3.md from docs/requirements_5.3_map.csv.
+Both are generated pages: a feature branch does not change them (this keeps merges free of
+conflicts); the release PR makes them again, and its CI checks them (`pytest -m generated`).
+
 Usage: python tools/components.py [--check]
-       (writes docs/COMPONENTS.md; with --check it writes nothing and exits 1 when the page is
-       not current)
+       (writes docs/COMPONENTS.md and the counts table; with --check it writes nothing and exits
+       1 when a page is not current)
 """
 
 from __future__ import annotations
@@ -349,19 +353,52 @@ def render() -> str:
     return "\n".join(lines) + "\n"
 
 
+REQ_MAP = ROOT / "docs" / "requirements_5.3_map.csv"
+REQ_PAGE = ROOT / "docs" / "REQUIREMENTS_5.3.md"
+_COUNT_ROW = re.compile(r"^\| `([a-z-]+)` \| \d+ \|", re.M)
+_TOTAL_ROW = re.compile(r"^\| Total \| \d+ \|", re.M)
+
+
+def render_counts(page: str, map_text: str) -> str:
+    """The requirements page `page` with its counts table made from the map (CSV text)."""
+    rows = list(csv.DictReader(map_text.splitlines()))
+    counts: dict[str, int] = {}
+    for r in rows:
+        counts[r["status"]] = counts.get(r["status"], 0) + 1
+    listed = set(_COUNT_ROW.findall(page))
+    missing = sorted(set(counts) - listed)
+    if missing:
+        raise SystemExit(f"{REQ_PAGE.name}: no row in the counts table for {missing}")
+
+    def row(m: re.Match[str]) -> str:
+        return f"| `{m.group(1)}` | {counts.get(m.group(1), 0)} |"
+
+    page = _COUNT_ROW.sub(row, page)
+    return _TOTAL_ROW.sub(f"| Total | {len(rows)} |", page)
+
+
+def _pages() -> list[tuple[Path, str]]:
+    """Each generated page and its current text."""
+    req = REQ_PAGE.read_text(encoding="utf-8")
+    counts = render_counts(req, REQ_MAP.read_text(encoding="utf-8"))
+    return [(PAGE, render()), (REQ_PAGE, counts)]
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n", 1)[0])
-    ap.add_argument("--check", action="store_true", help="only check that the page is current")
+    ap.add_argument("--check", action="store_true", help="only check that the pages are current")
     args = ap.parse_args(argv)
-    text = render()
-    if args.check:
-        current = PAGE.is_file() and PAGE.read_text(encoding="utf-8") == text
-        if not current:
-            print(f"{PAGE.relative_to(ROOT)} is not current: type python tools/components.py")
-        return 0 if current else 1
-    PAGE.write_text(text, encoding="utf-8", newline="\n")
-    print(f"wrote {PAGE.relative_to(ROOT)}")
-    return 0
+    stale = []
+    for page, text in _pages():
+        if page.is_file() and page.read_text(encoding="utf-8") == text:
+            continue
+        if args.check:
+            stale.append(page)
+            print(f"{page.relative_to(ROOT)} is not current: type python tools/components.py")
+        else:
+            page.write_text(text, encoding="utf-8", newline="\n")
+            print(f"wrote {page.relative_to(ROOT)}")
+    return 1 if stale else 0
 
 
 if __name__ == "__main__":
