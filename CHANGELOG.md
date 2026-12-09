@@ -2,7 +2,13 @@
 
 This page lists the changes of Harness Design Studio (`hds`). The changes of WireViz itself are in [`docs/CHANGELOG.md`](docs/CHANGELOG.md), the unchanged upstream file.
 
-`harness-design-studio --version` (short: `hds --version`) shows the version of the tool and of WireViz, for example `harness-design-studio 6.6.0 (WireViz 0.4.1)`.
+`harness-design-studio --version` (short: `hds --version`) shows the version of the tool and of WireViz, for example `harness-design-studio 6.6.1 (WireViz 0.4.1)`.
+
+## 6.6.1
+
+A fix of the uninstall script of the Linux archive.
+
+- **`uninstall.sh` removes the settings.** `./uninstall.sh` of the `.tar.gz` now also removes the settings file of the Workbench (`~/.config/harness-design-studio/Workbench.ini`, the list of recent files), and the folder when it is empty. Other files in the folder stay.
 
 ## 6.6.0
 
