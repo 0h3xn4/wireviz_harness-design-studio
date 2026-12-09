@@ -96,6 +96,7 @@ Each menu entry of the Workbench has a command, or a reason.
 | **Edit > Connector library…** | `library` |
 | **Edit > Wire** | `wires --import` adds the wires of a wire list. |
 | **Edit > Connect by signal names…** | `wires --import` adds the wires of a wire list. The command does not compare signal names. |
+| **Edit > Connect pins…** | `wires --import` adds the wires of a wire list, one row for each wire. The command does not expand lists or ranges of pins. |
 | **Edit > Delete** | No command: the command line does not edit a harness. |
 | **Edit > Select all** | No command: the command line has no selection. |
 | **Design > Check ECSS rules** | `drc` |

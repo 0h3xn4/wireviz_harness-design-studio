@@ -24,7 +24,7 @@ The window has these parts:
 
 - The toolbar: the file name, **Undo**, **Redo**, **Add connector**, **Add splice**, **Wire**, **Check** and **Export**.
 - Three tabs: **Harness** (the canvas), **Wires** (one row for each wire) and **Preview** (the WireViz diagram).
-- The **Inspector** on the right. It shows the values of the selected item. When nothing is selected, it shows the field **Harness label**.
+- The **Inspector** on the right. It shows the values of the selected item. When nothing is selected, it shows the field **Harness label** and the WireViz metadata of the harness.
 - The menus **File**, **Edit**, **Design** and **Help**. **Help > Getting started** shows a short version of this page.
 - The status bar. It shows messages. When the folder of the file is in a Git repository, it also shows the author of the last commit, for example *Last commit: EXAMPLE Author*. The Workbench reads the files of `.git` for this. It does not start Git, and it does not use the network. It shows the name only, not the e-mail address.
 
@@ -71,6 +71,14 @@ J1:3	J2:3	W1	BK	0.25 mm2	0.5
 ```
 
 The paste is all or nothing. If one row has a problem, no row is added. The bad row is red, and its tooltip gives the reason.
+
+To connect many pins in one step:
+
+1. Select **Edit > Connect pins…**. You can also right-click the **Wires** table and select **Connect pins…**. When two connectors are selected, they are the **From connector** and the **To connector**.
+2. Type the pins in **From pins** and **To pins** as a list (`1,2,5`), a range (`1-4`), a range from high to low (`24-19`) or a mixture (`1-3,7`). For example, `1-4` to `24-21` connects 1 to 24, 2 to 23, 3 to 22 and 4 to 21.
+3. Leave **Cable** empty to give each wire a cable of its own. Or type a cable name: a name that exists adds the wires to that cable, and a new name makes a new cable. In **Wires**, type the wire numbers of the cable in the same way, or leave it empty to use the first free wires.
+4. The list below shows each wire before it is added. The two lists must have the same count, or one side has one pin (all wires then go to that pin). An unknown pin, a wire number in use or a count that does not match shows its reason, and **Add wires** stays off.
+5. Click **Add wires**. All the wires come in one step of **Undo**.
 
 ### Save the harness
 
@@ -128,10 +136,22 @@ To see one part of the harness, use the box **Show** at the right of the tabs. S
 - To edit a cable, select one of its wires and click **Edit cable** in the Inspector. Set **Shield** to `yes` or `no` (the WireViz `shield`). **Shield end A**, **Shield end B**, **Shield pin A** and **Shield pin B** go into the sidecar (`wires.<cable>.s`). When you set **Shield** to `no`, the shield ends go too.
 - A pin with no **Direction** in the sidecar shows the direction that the rules read from its signal name, for example `out (auto)` for `UART_TX`. The Workbench does not write this value. Select `out` to state it.
 - To give the harness its label, click an empty place of the canvas, so that nothing is selected. In the Inspector, type the label in **Harness label**, for example `W001 (EXAMPLE)`. The label goes into the sidecar (`harness.label`) and into the first row of the sheet *Labels* of the plan. To remove the label, clear the field.
+- To edit the pins of a connector in a table, select the connector and click **Pin table…** in the Inspector. The table has one row for each pin, with **Pin label** (the WireViz `pinlabels`) and the sidecar fields **Function**, **Direction**, **Level** and **Role**. Double-click a cell to change it. To paste from a spreadsheet, copy a block of cells, click the first cell in the table and push Ctrl+V. The paste is one step of **Undo**. If the block does not fit the table or a value is not permitted (for example a direction that is not `in`, `out` or `bidir`), nothing changes and the window gives the reason. To rename a pin, use the canvas.
 
 Each of these edits is one step of **Undo**.
 
 A large harness stays fast: an edit changes only the items on the canvas and the rows of the **Wires** tab that it touches. When you zoom out far, the blocks show only their names, because the pin rows are too small to read. Zoom in (Ctrl+wheel) to see the pins again.
+
+### Give the harness its drawing data
+
+Click an empty place of the canvas, so that nothing is selected. Below **Harness label**, the Inspector shows the WireViz metadata. WireViz writes these values into its HTML page (**Export**). They go into the `metadata` block of the `.yml` file, so standard WireViz reads them too.
+
+1. Type **Title**, **Part number**, **Company**, **Description** and **Notes**.
+2. Select the HTML **Template** of WireViz: `simple` (also when it is empty) or `din-6771`. For `din-6771`, select the **Sheet size**: `A4`, `A3` or `A2`.
+3. In **Authors**, type the role (for example `Created` or `Approved`) in the empty last row, then the name and the date. In **Revisions**, type the revision (for example `A`), then the name, the date and the changes.
+4. To remove a value, clear its field or cell. To remove a row, clear its first cell.
+
+The Workbench does not fill in a name or a date: you type each value. Each change is one step of **Undo**.
 
 ### Connect two connectors by signal names
 

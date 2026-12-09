@@ -821,6 +821,40 @@ class HarnessDoc:
             self.meta.pins[cid] = {p: r for p, r in pin_meta.items() if r.to_dict()}
         return cid
 
+    def add_wire_at(
+        self, a: tuple[str, str] | None, b: tuple[str, str] | None, cable: str, wire: int
+    ) -> tuple[str, int]:
+        """A wire from pin `a` to pin `b` as wire number `wire` of cable `cable`. A new name
+        makes a new cable. When `wire` is above the wire count of the cable, the count becomes
+        `wire`. A wire number that a wire of the cable uses is refused."""
+        ea, eb = self._end(a, "From"), self._end(b, "To")
+        if ea is None and eb is None:
+            raise DocError("A wire needs at least one end on a pin.")
+        if ea is not None and ea == eb:
+            raise DocError("A wire cannot start and end on the same pin.")
+        if wire < 1:
+            raise DocError(f"{wire} is not a wire number; the first wire is 1.")
+        c = self.cables.get(cable)
+        if c is None:
+            self._new_id(cable)
+            c = self.cables[cable] = {"wirecount": 0}
+        for entry in self.data["connections"]:
+            if isinstance(entry, list) and any(isinstance(x, dict) and cable in x for x in entry):
+                w = _one_wire(entry, self.cables)
+                if w is not None and (w[0], w[1]) == (cable, wire):
+                    raise DocError(f"Wire {wire} of {cable} is in use.")
+        count = int(c.get("wirecount", len(c.get("colors", []))))
+        if wire > count:
+            c["wirecount"] = wire
+        entry_new: list[dict[str, list[Any]]] = []
+        if ea:
+            entry_new.append({ea[0]: [yaml_pin(ea[1])]})
+        entry_new.append({cable: [wire]})
+        if eb:
+            entry_new.append({eb[0]: [yaml_pin(eb[1])]})
+        self.data["connections"].append(entry_new)
+        return cable, wire
+
 
 _ATOMS = frozenset((str, int, float, bool, type(None)))
 

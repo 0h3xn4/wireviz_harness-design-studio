@@ -10,7 +10,11 @@
 - one cable: the WireViz `shield` (yes or no) and the sidecar data of the shield ends
   (`wires.<cable>.s`);
 - nothing (and the harness is not empty): the label of the harness (sidecar `harness.label`,
-  REQ-LABEL-01). An empty field removes the key.
+  REQ-LABEL-01), and the WireViz `metadata` of the `.yml` (`hds.gui.metadata`): title, part
+  number, company, description, notes, the HTML template and its sheet size, and the tables
+  Authors and Revisions. An empty field removes the key;
+- a connector also has the button "Pin table…": it opens the pin table of the connector
+  (`hds.gui.pin_table`, signal `pin_table_requested`).
 
 Every edit is one `store.apply` (one undo step). An empty field means "not given": the panel
 never fills in a default. Two read-only helps:
@@ -27,11 +31,14 @@ from collections.abc import Callable
 from dataclasses import dataclass, fields
 from typing import Any
 
-from PySide6.QtCore import QSize, Qt
+from PySide6.QtCore import QSize, Qt, Signal
 from PySide6.QtGui import QPaintEvent
 from PySide6.QtWidgets import (
+    QAbstractItemView,
+    QAbstractScrollArea,
     QComboBox,
     QFormLayout,
+    QHeaderView,
     QLabel,
     QLineEdit,
     QPushButton,
@@ -44,8 +51,10 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from hds.gui import metadata
 from hds.gui import strings as S
 from hds.gui.a11y import name_controls
+from hds.gui.cell_table import CellModel, CellTable
 from hds.gui.commands import DocStore, cable_id, conn_id, split_id, wire_id
 from hds.gui.dialogs import breakable, part_details, parts_for
 from hds.gui.lookup import auto_direction
@@ -122,7 +131,19 @@ WIRE_FIELDS = [
 CABLE_FIELDS = [Field("shield", YES_NO), *(Field(k) for k in SHIELD_FIELDS)]
 # The fields of the harness itself: field key -> key of `HarnessMeta`.
 HARNESS_KEYS = {"harness_label": "label"}
-HARNESS_FIELDS = [Field(k) for k in HARNESS_KEYS]
+# The WireViz metadata of the harness: field key -> path in `metadata` (`hds.gui.metadata`).
+METADATA_KEYS: dict[str, tuple[str, ...]] = {
+    **{k: (k,) for k in metadata.TEXT_KEYS},
+    "template_name": ("template", "name"),
+    "template_sheetsize": ("template", "sheetsize"),
+}
+HARNESS_FIELDS = [
+    *(Field(k) for k in HARNESS_KEYS),
+    *(Field(k) for k in metadata.TEXT_KEYS),
+    Field("template_name", metadata.templates()),
+    Field("template_sheetsize", metadata.sheet_sizes()),
+]
+FIELD_TIPS = {"template_name": S.TEMPLATE_TIP, "template_sheetsize": S.SHEETSIZE_TIP}
 
 
 def _record(cls: Any, path: str, old: Any, key: str, value: Any) -> Any:
@@ -212,6 +233,8 @@ class ElidedButton(QPushButton):
 class Inspector(QWidget):
     """Edits the selection of the store. See the module text."""
 
+    pin_table_requested = Signal(str)  # the connector whose pin table to open
+
     def __init__(
         self,
         store: DocStore,
@@ -224,6 +247,8 @@ class Inspector(QWidget):
         self._part_list: dict[str, dict[str, Any]] = {}
         self.part_note: QLabel | None = None
         self.cable_button: QPushButton | None = None
+        self.pin_button: QPushButton | None = None
+        self.tables: dict[str, CellTable] = {}  # the metadata tables of the harness
         self.editors: dict[str, QLineEdit | QComboBox] = {}
         self._fields: dict[str, Field] = {}
         self._kind = ""
@@ -275,6 +300,7 @@ class Inspector(QWidget):
     def rebuild(self, *_: object) -> None:
         self._kind, self._targets = self._read_selection()
         self.editors = {}
+        self.tables = {}
         self._fields = {}
         host = QWidget()
         form = QFormLayout(host)
@@ -318,7 +344,15 @@ class Inspector(QWidget):
             current_theme().font("section" if heading else "base", weight=600 if heading else 400)
         )
         for spec in specs:
+            if spec.key == metadata.TEXT_KEYS[0]:
+                section = QLabel(S.METADATA_HEADING)
+                section.setWordWrap(True)
+                section.setToolTip(S.METADATA_TIP)
+                mark(section, "muted")
+                form.addRow(section)
             editor = self._editor(spec)
+            if spec.key in FIELD_TIPS:
+                editor.setToolTip(FIELD_TIPS[spec.key])
             self.editors[spec.key] = editor
             self._fields[spec.key] = spec
             form.addRow(label_of(spec.key), editor)
@@ -337,6 +371,23 @@ class Inspector(QWidget):
             self.cable_button.setToolTip(S.EDIT_CABLE_TIP)
             self.cable_button.clicked.connect(lambda: self.store.select([cable_id(cable)]))
             form.addRow("", self.cable_button)
+        self.pin_button = None
+        if self._kind == "conn":
+            cid = self._targets[0][1]
+            self.pin_button = QPushButton(S.PIN_TABLE)
+            self.pin_button.setObjectName("inspector_pin_table")
+            self.pin_button.setToolTip(S.PIN_TABLE_TIP)
+            self.pin_button.clicked.connect(lambda: self.pin_table_requested.emit(cid))
+            form.addRow("", self.pin_button)
+        if self._kind == "harness":
+            for item in metadata.TABLES:
+                form.addRow(QLabel(S.AUTHORS if item == "authors" else S.REVISIONS))
+                self.tables[item] = self._table(item)
+                form.addRow(self.tables[item])
+            hint = QLabel(S.METADATA_TABLE_HINT)
+            hint.setWordWrap(True)
+            mark(hint, "muted")
+            form.addRow(hint)
         old = self.scroll_area.takeWidget()
         if old is not None:
             old.deleteLater()
@@ -345,6 +396,52 @@ class Inspector(QWidget):
         name_controls(host)  # each field has the name of its label
         self.updateGeometry()  # the splitter gives the panel the width of its fields
         self.refresh()
+
+    def _table(self, item: str) -> CellTable:
+        """The table `item` of the metadata (authors, revisions): its rows, then an empty row to
+        add one. The columns share the width of the panel; a long text shows in the tooltip."""
+
+        def edit(row: int, column: int, text: str) -> bool:
+            return self.set_table_cell(item, row, column, text)
+
+        model = CellModel(metadata.TABLE_HEADERS[item], self, on_edit=edit)
+        table = CellTable(model, S.AUTHORS if item == "authors" else S.REVISIONS)
+        table.setObjectName(f"inspector_{item}")
+        table.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        table.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        table.setSizeAdjustPolicy(QAbstractScrollArea.SizeAdjustPolicy.AdjustToContents)
+        table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
+        table.horizontalHeader().setMinimumSectionSize(1)
+        table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
+        policy = table.sizePolicy()
+        policy.setVerticalPolicy(QSizePolicy.Policy.Fixed)
+        policy.setHorizontalPolicy(QSizePolicy.Policy.Ignored)  # never wider than the panel
+        table.setSizePolicy(policy)
+        return table
+
+    def _show_tables(self) -> None:
+        for item, table in self.tables.items():
+            table.cells.set_rows([*metadata.table_rows(self.store.doc, item), []])
+            table.updateGeometry()
+
+    def set_table_cell(self, item: str, row: int, column: int, text: str) -> bool:
+        """Set one cell of the metadata table `item` (one undo step). True when the document
+        changed."""
+        try:
+            what = metadata.table_edit_text(self.store.doc, item, row, column, text)
+        except DocError as exc:
+            self.store.message.emit(S.EDIT_FAILED.format(what=label_of(item), error=exc))
+            self._show_tables()
+            return False
+
+        def edit(doc: HarnessDoc) -> bool:
+            metadata.set_table_cell(doc, item, row, column, text)
+            return True
+
+        if self.store.apply(what, edit) is None:
+            self._show_tables()
+            return False
+        return True
 
     def _editor(self, spec: Field) -> QLineEdit | QComboBox:
         if spec.choices is not None:
@@ -414,7 +511,10 @@ class Inspector(QWidget):
                     )
                 elif t[0] == "harness":
                     values = doc.meta.harness.to_dict()
-                    out.append({k: values.get(m) for k, m in HARNESS_KEYS.items()})
+                    out.append(
+                        {k: values.get(m) for k, m in HARNESS_KEYS.items()}
+                        | {k: metadata.value(doc, path) for k, path in METADATA_KEYS.items()}
+                    )
             except (KeyError, ValueError):
                 continue
         return out
@@ -435,6 +535,9 @@ class Inspector(QWidget):
                 editor.setToolTip(MIXED if mixed else "")
             elif isinstance(editor, QComboBox):
                 index = editor.findText(text)
+                if index < 0 and text and not mixed:  # a value of the file that is not a choice
+                    editor.addItem(text)
+                    index = editor.count() - 1
                 editor.setCurrentIndex(max(index, 0))
                 editor.setToolTip(MIXED if mixed else "")
             elif not editor.isModified():
@@ -443,6 +546,7 @@ class Inspector(QWidget):
             editor.blockSignals(False)
         self._show_auto()
         self._show_part(values)
+        self._show_tables()
 
     def auto_direction(self) -> str:
         """The direction read from the signal name of the selected pin ("" when the sidecar
@@ -565,7 +669,10 @@ def _edit_cable(doc: HarnessDoc, t: tuple[str, ...], key: str, value: Any) -> No
 
 
 def _edit_harness(doc: HarnessDoc, t: tuple[str, ...], key: str, value: Any) -> None:
-    set_harness_meta(doc, HARNESS_KEYS[key], value)
+    if key in METADATA_KEYS:
+        metadata.set_value(doc, METADATA_KEYS[key], value)
+    else:
+        set_harness_meta(doc, HARNESS_KEYS[key], value)
 
 
 _EDITS: dict[str, Callable[[HarnessDoc, tuple[str, ...], str, Any], None]] = {

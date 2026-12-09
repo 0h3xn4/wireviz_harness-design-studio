@@ -1,0 +1,198 @@
+# SPDX-FileCopyrightText: 2026 0h3xn4
+# SPDX-License-Identifier: GPL-3.0-only
+"""The pin table of a connector (`hds.gui.pin_table`), opened with "Pin table…" in the
+Inspector: one row for each pin, the pin label (WireViz `pinlabels`) and the sidecar pin data of
+a pinout. An edit of a cell is one undo step; a paste of a block from a spreadsheet is ONE undo
+step, and a block that does not fit or a value that fails the sidecar check changes nothing.
+EXAMPLE data only."""
+
+from __future__ import annotations
+
+import copy
+from pathlib import Path
+
+import pytest
+import yaml
+from PySide6.QtCore import Qt
+from PySide6.QtGui import QGuiApplication, QKeySequence
+from PySide6.QtWidgets import QApplication
+
+from hds.gui import pin_table
+from hds.gui import strings as S
+from hds.gui.commands import DocStore, conn_id
+from hds.gui.main_window import MainWindow
+from hds.gui.pin_table import PinColumn, PinTableDialog, pin_table_columns
+from hds.yaml_writer import HarnessDoc
+from wireviz import wireviz
+
+HEADERS = ["Pin", "Pin label", "Function", "Direction", "Level", "Role"]
+
+
+def _harness(doc: HarnessDoc) -> None:
+    doc.add_connector("J1", "1-4", type="EXAMPLE plug")
+    doc.add_connector("J2", "1-4")
+    doc.set_signal("J1", "1", "PWR_EX")
+    doc.add_wire(("J1", "1"), ("J2", "1"))
+
+
+@pytest.fixture
+def dialog(qtbot: object, store: DocStore) -> PinTableDialog:
+    store.apply("set-up", _harness)
+    store.undo_stack.clear()
+    d = PinTableDialog(store, "J1")
+    qtbot.addWidget(d)  # type: ignore[attr-defined]
+    d.present()
+    return d
+
+
+def _set(d: PinTableDialog, row: int, column: int, text: str) -> bool:
+    m = d.model
+    return m.setData(m.index(row, column), text, Qt.ItemDataRole.EditRole)
+
+
+def test_the_inspector_opens_the_pin_table(window: MainWindow) -> None:
+    window.store.apply("set-up", _harness)
+    window.store.select([conn_id("J1")])
+    QApplication.processEvents()
+    button = window.inspector.pin_button
+    assert button is not None and button.text() == S.PIN_TABLE
+    button.click()
+    d = window.dialogs["pin_table"]
+    assert isinstance(d, PinTableDialog) and d.isVisible() and d.cid == "J1"
+    assert d.windowTitle() == S.PIN_TABLE_TITLE.format(cid="J1")
+    assert d.model.headers == HEADERS
+    assert d.model.rows[0] == ["1", "PWR_EX", "", "", "", ""]
+    window.store.select([conn_id("J2")])
+    QApplication.processEvents()
+    assert window.inspector.pin_button is not None
+    window.inspector.pin_button.click()
+    assert window.dialogs["pin_table"].cid == "J2"  # type: ignore[attr-defined]
+    window.store.select([])
+    QApplication.processEvents()
+    assert window.inspector.pin_button is None  # only for a connector
+
+
+def test_a_cell_edit_is_one_undo_step(dialog: PinTableDialog, store: DocStore) -> None:
+    assert _set(dialog, 1, 1, "SIG_EX")
+    assert _set(dialog, 1, 3, "out")
+    assert not _set(dialog, 1, 0, "9")  # the pin name is read only here
+    assert store.undo_stack.count() == 2
+    assert store.undo_stack.undoText() == S.UNDO_PIN_CELL.format(
+        column="direction", cid="J1", pin="2"
+    )
+    assert store.doc.signals("J1")["2"] == "SIG_EX"
+    assert store.doc.meta.pin("J1", "2").direction == "out"
+    assert yaml.safe_load(store.doc.to_meta() or "{}")["pins"]["J1"]["2"] == {"direction": "out"}
+    store.undo_stack.undo()
+    assert dialog.model.rows[1] == ["2", "SIG_EX", "", "", "", ""]
+    assert _set(dialog, 1, 1, "")  # an empty cell removes the value
+    assert "2" not in store.doc.signals("J1")
+
+
+def test_a_bad_value_is_refused(dialog: PinTableDialog, store: DocStore) -> None:
+    assert not _set(dialog, 0, 3, "sideways")
+    assert "J1:1, Direction" in dialog.outcome.text()
+    assert store.undo_stack.count() == 0
+    assert dialog.model.rows[0][3] == ""
+
+
+def test_a_paste_is_one_undo_step(dialog: PinTableDialog, store: DocStore) -> None:
+    dialog.table.setCurrentIndex(dialog.model.index(1, 1))
+    text = "SIG_A\tEX function\tout\t3V3\nSIG_B\t\tin\t5V\tsignal\n"
+    assert dialog.table.paste_text(text)
+    assert store.undo_stack.count() == 1
+    assert store.undo_stack.undoText() == S.UNDO_PIN_PASTE.format(n=9, cid="J1")
+    assert dialog.model.rows[1:3] == [
+        ["2", "SIG_A", "EX function", "out", "3V3", ""],
+        ["3", "SIG_B", "", "in", "5V", "signal"],
+    ]
+    assert dialog.outcome.text() == S.PASTED_CELLS.format(n=9)
+    store.undo_stack.undo()
+    assert dialog.model.rows[1] == ["2", "", "", "", "", ""]
+    store.undo_stack.redo()
+    assert dialog.model.rows[2][5] == "signal"
+
+
+def test_ctrl_v_pastes_the_clipboard(
+    dialog: PinTableDialog, store: DocStore, qtbot: object
+) -> None:
+    QGuiApplication.clipboard().setText("in\nout\n")
+    dialog.table.setFocus()
+    dialog.table.setCurrentIndex(dialog.model.index(2, 3))
+    qtbot.keySequence(dialog.table, QKeySequence.StandardKey.Paste)  # type: ignore[attr-defined]
+    assert [r[3] for r in dialog.model.rows] == ["", "", "in", "out"]
+    assert store.undo_stack.count() == 1
+
+
+def test_a_paste_from_the_pin_column_must_name_the_same_pins(
+    dialog: PinTableDialog, store: DocStore
+) -> None:
+    assert dialog.paste_cells(0, 0, [["1", "A_EX"], ["2", "B_EX"]])
+    assert store.doc.signals("J1") == {"1": "A_EX", "2": "B_EX"}
+    assert not dialog.paste_cells(0, 0, [["2", "X_EX"]])
+    assert S.PASTE_PIN_MISMATCH.format(row=1, text="2", pin="1") in dialog.outcome.text()
+    assert not dialog.paste_cells(0, 0, [["1"]])  # nothing to set
+    assert store.undo_stack.count() == 1
+
+
+@pytest.mark.parametrize(
+    ("row", "column", "block", "message"),
+    [
+        (3, 1, [["A"], ["B"]], "room for 1 rows"),  # below the last pin
+        (0, 4, [["5V", "signal", "more"]], "room for 4 rows and 2 columns"),
+        (-1, -1, [["A"]], S.PASTE_SELECT_CELL),
+        (0, 1, [[""]], S.PASTE_NO_CELLS),
+        (0, 1, [["A_EX", "f", "out"], ["B_EX", "f", "sideways"]], "J1:2, Direction"),
+    ],
+    ids=["rows", "columns", "no-cell", "empty", "bad-value"],
+)
+def test_a_paste_that_does_not_fit_or_fails_changes_nothing(
+    dialog: PinTableDialog,
+    store: DocStore,
+    row: int,
+    column: int,
+    block: list[list[str]],
+    message: str,
+) -> None:
+    before = (store.doc.to_yaml(), store.doc.to_meta())
+    assert not dialog.paste_cells(row, column, block)
+    assert message in dialog.outcome.text()
+    assert dialog.outcome.text().startswith(S.NOT_CHANGED_NOTHING.format(error=""))
+    assert (store.doc.to_yaml(), store.doc.to_meta()) == before
+    assert store.undo_stack.count() == 0
+
+
+def test_the_table_follows_the_document(dialog: PinTableDialog, store: DocStore) -> None:
+    store.apply("pin", lambda d: d.add_pin("J1"))
+    assert [r[0] for r in dialog.model.rows] == ["1", "2", "3", "4", "5"]
+    store.apply("del", lambda d: d.remove_connector("J1"))
+    assert dialog.model.rows == [] and not dialog.table.isEnabled()
+    assert dialog.outcome.text() == S.PIN_TABLE_GONE.format(cid="J1")
+    store.undo_stack.undo()
+    assert len(dialog.model.rows) == 5 and dialog.table.isEnabled()
+
+
+def test_one_function_gives_the_columns(
+    dialog: PinTableDialog, store: DocStore, monkeypatch: pytest.MonkeyPatch, qtbot: object
+) -> None:
+    """A later column (such as a description) is one more entry of `pin_table_columns`."""
+    extra = [*pin_table_columns(), PinColumn("contact_part", "Contact part")]
+    monkeypatch.setattr(pin_table, "pin_table_columns", lambda: extra)
+    d = PinTableDialog(store, "J1")
+    qtbot.addWidget(d)  # type: ignore[attr-defined]
+    assert d.model.headers == [*HEADERS, "Contact part"]
+    assert d.paste_cells(0, 5, [["signal", "EX-CONTACT-01"]])
+    assert store.doc.meta.pin("J1", "1").contact_part == "EX-CONTACT-01"
+
+
+def test_the_saved_file_is_pure_wireviz(dialog: PinTableDialog, tmp_path: Path) -> None:
+    assert dialog.paste_cells(0, 1, [["PWR_EX", "supply", "in"], ["RTN_EX", "return", "out"]])
+    path = tmp_path / "pins.yml"
+    dialog.store.save(path)
+    data = yaml.safe_load(path.read_text(encoding="utf-8"))
+    assert data["connectors"]["J1"]["pinlabels"] == ["PWR_EX", "RTN_EX", "", ""]
+    assert set(data) == {"connectors", "cables", "connections"}
+    harness = wireviz.parse(copy.deepcopy(data), return_types="harness")  # upstream, no hds
+    assert harness.connectors["J1"].pinlabels[:2] == ["PWR_EX", "RTN_EX"]
+    sidecar = yaml.safe_load((tmp_path / "pins.meta.yaml").read_text(encoding="utf-8"))
+    assert sidecar["pins"]["J1"]["2"] == {"function": "return", "direction": "out"}

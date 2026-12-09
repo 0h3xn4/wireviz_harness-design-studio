@@ -17,11 +17,14 @@ import pytest
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QApplication
 
+from hds.gui import metadata
 from hds.gui.commands import DocStore, Snapshot, cable_id, conn_id, pin_id, wire_id
 from hds.gui.harness_canvas import BlockItem, HarnessCanvas, PinField, WireItem
 from hds.gui.lookup import filter_options
+from hds.gui.pin_table import set_pin_cells
 from hds.gui.wires_table import WiresTable
 from hds.meta import Point
+from hds.wires_io import add_links, plan_links
 from hds.yaml_writer import HarnessDoc, copy_data
 
 
@@ -146,6 +149,18 @@ def _apply(text: str, edit: Callable[[HarnessDoc], object]) -> Callable[[DocStor
     return lambda s: s.apply(text, edit)
 
 
+def _paste_pins(d: HarnessDoc) -> None:  # a paste into the pin table
+    set_pin_cells(
+        d, "J1", {("3", "signal"): "SIG_PASTE", ("3", "direction"): "out", ("4", "function"): "EX"}
+    )
+
+
+def _connect(
+    a: str, pins_a: str, cable: str, b: str, pins_b: str
+) -> Callable[[HarnessDoc], object]:
+    return lambda d: add_links(d, plan_links(d, a, pins_a, cable, "", b, pins_b))
+
+
 def _move(d: HarnessDoc) -> None:
     d.meta.layout["J1"] = Point(-300, 200)
 
@@ -159,6 +174,13 @@ STEPS: list[Step] = [
     ("wire colour", _apply("c", lambda d: d.set_wire("C1", 1, colour="VT"))),
     ("wire signal", _apply("w", lambda d: d.set_wire("W2", 1, signal="RTN_B"))),
     ("select a wire", lambda s: s.select([wire_id("W1", 1)])),
+    ("metadata title", _apply("t", lambda d: metadata.set_value(d, ("title",), "EXAMPLE"))),
+    ("metadata author", _apply("o", lambda d: metadata.set_table_cell(d, "authors", 0, 0, "Ex"))),
+    ("paste into the pin table", _apply("v", _paste_pins)),
+    ("connect pins into a cable", _apply("l", _connect("J1", "5-6", "C1", "J3", "4-3"))),
+    ("connect pins, a cable each", _apply("e", _connect("J2", "3-4", "", "J3", "3"))),
+    ("undo", lambda s: s.undo_stack.undo()),
+    ("redo", lambda s: s.undo_stack.redo()),
     ("add a wire", _apply("a", lambda d: d.add_wire(("J1", "5"), ("J3", "4")))),
     (
         "add a wire to a cable",

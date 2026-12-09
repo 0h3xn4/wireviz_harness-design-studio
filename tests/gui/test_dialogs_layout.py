@@ -6,7 +6,9 @@ tab or toolbar action is cut off (REQ-GUI-23).
 
 The scale is made with the application font (point size x scale): the dialogs have no fixed
 pixel sizes, so a larger font is what a higher display scale does to them. The dialogs include
-the Check and library windows and the Find, Open example and Connect windows."""
+the Check and library windows, the Find, Open example, Connect and Connect pins windows and the
+pin table. The Inspector is tested with a connector, a wire and nothing selected (the harness:
+its label, the WireViz metadata and the tables Authors and Revisions)."""
 
 from __future__ import annotations
 
@@ -29,10 +31,11 @@ from hds.gui.dialogs import (
     WaiveDialog,
     about_text,
 )
-from hds.gui.edit_dialogs import ConnectDialog, ExampleDialog, FindDialog
+from hds.gui.edit_dialogs import ConnectDialog, ConnectPinsDialog, ExampleDialog, FindDialog
 from hds.gui.inspector import ElidedButton
 from hds.gui.library_window import LibraryWindow
 from hds.gui.main_window import MainWindow
+from hds.gui.pin_table import PinTableDialog
 from hds.yaml_writer import HarnessDoc
 
 SCREEN_W, SCREEN_H = 1440, 900
@@ -175,11 +178,39 @@ def _connect(store: DocStore) -> Dialog:
     return d
 
 
+def _connect_pins(store: DocStore) -> Dialog:
+    other = NAME[:-1] + "9"
+    store.apply("set-up", lambda doc: doc.add_connector(other, "1-4"))
+    store.select([f"conn:{NAME}", f"conn:{other}"])
+    d = ConnectPinsDialog(store)
+    d.present()
+    d.from_pins.setText("1-4")
+    d.cable.setEditText(NAME[:-1] + "C")
+    d.to_pins.setText("4-1")
+    assert len(d.links) == 4
+    return d
+
+
+def _pin_table(store: DocStore) -> Dialog:
+    def edit(doc: HarnessDoc) -> None:
+        for p in ("1", "2"):
+            doc.set_signal(NAME, p, f"{NAME[:30]}_{p}")
+
+    store.apply("set-up", edit)
+    d = PinTableDialog(store, NAME)
+    d.present()
+    assert d.paste_cells(0, 2, [[NAME, "bidir", NAME, NAME]])
+    d.outcome.setText(f"{NAME}:1, Direction: {NAME} " * 2)
+    return d
+
+
 DIALOGS: dict[str, Callable[[DocStore], Dialog]] = {
     "add_connector_parts": _add_connector_parts,
     "find": _find,
     "open_example": _example,
     "connect": _connect,
+    "connect_pins": _connect_pins,
+    "pin_table": _pin_table,
     "add_connector": _add_connector,
     "check": _check,
     "waive": _waive,
@@ -308,5 +339,13 @@ def test_the_main_window_fits_the_screen(
         left = editor.mapTo(inspector.scroll_area.viewport(), editor.rect().topLeft()).x()
         assert 0 <= left and left + editor.width() <= viewport.width(), (scale, key)
     assert (inspector.cable_button is not None) == selection.startswith("wire:")
+    assert (inspector.pin_button is not None) == selection.startswith("conn:")
+    assert bool(inspector.tables) == (selection == "")  # the metadata tables of the harness
+    for key, table in inspector.tables.items():
+        left = table.mapTo(inspector.scroll_area.viewport(), table.rect().topLeft()).x()
+        assert 0 <= left and left + table.width() <= viewport.width(), (scale, key)
+        rows = table.cells.rowCount()
+        bottom = table.rowViewportPosition(rows - 1) + table.rowHeight(rows - 1)
+        assert bottom <= table.viewport().height(), (scale, key)  # every row shows
     window.ask_unsaved = lambda: "discard"  # type: ignore[method-assign]
     window.close()
