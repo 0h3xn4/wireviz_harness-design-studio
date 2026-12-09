@@ -342,10 +342,12 @@ class HarnessDoc:
             self.meta.pins[cid] = {p: r for p, r in pin_meta.items() if r.to_dict()}
         return cid
 
-    def add_splice(self, cid: str | None = None) -> str:
+    def add_splice(self, cid: str | None = None, termination: str | None = None) -> str:
         cid = (cid or self.next_id("S")).strip()
         self._new_id(cid)
         self.connectors[cid] = {"style": "simple", "type": "Splice"}
+        if termination is not None:
+            self.set_splice_termination(cid, termination)
         return cid
 
     def _new_id(self, cid: str) -> None:
@@ -716,6 +718,108 @@ class HarnessDoc:
         doc = HarnessDoc(copy_data(self.data), copy.deepcopy(self.meta))
         doc.header_yml, doc.header_meta = self.header_yml, self.header_meta
         return doc
+
+    # ---- solder joints, device connectors (added in one block, see the module) -------------
+    def set_splice_termination(self, cid: str, termination: str | None) -> None:
+        """A splice is a crimp splice or a solder joint: the sidecar `termination` (`crimp` or
+        `solder`) of its pin 1. None removes it."""
+        if self._connector(cid).get("style") != "simple":
+            raise DocError(f"{cid} is not a splice.")
+        old = self.meta.pin(cid, "1")
+        try:
+            rec = PinMeta.read(f"pins.{cid}.1", {**old.to_dict(), "termination": termination})
+        except ValueError as exc:  # MetaError: a value that is not crimp or solder
+            raise DocError(str(exc)) from None
+        if termination is None:
+            rec = replace(rec, termination=None)
+        pins = self.meta.pins.setdefault(cid, {})
+        if rec.to_dict():
+            pins["1"] = rec
+        else:
+            pins.pop("1", None)
+            if not pins:
+                del self.meta.pins[cid]
+
+    def split_wire(
+        self,
+        cable: str,
+        wire: int,
+        splice_id: str | None = None,
+        *,
+        termination: str | None = None,
+    ) -> tuple[str, tuple[str, int]]:
+        """Cut wire `cable:wire` (A to B) at a new splice S: the wire then goes from A to S, and
+        a new wire goes from S to B. Returns the splice and the new wire (cable, wire).
+
+        The first part keeps its place: its cable, its wire number, its colour, signal, gauge,
+        length and its sidecar record. The second part is a one-wire cable of its own
+        (`W<n>`) with the colour, the signal (wire label) and the gauge of the wire. It gets
+        no length: WireViz holds one length per cable, and the tool does not divide it (check
+        the length of both parts). Of the sidecar record, the second part gets what belongs
+        to both parts: `part_id` and `emc_class`; the strip length at end B (`strip_b_mm`)
+        moves to it, because end B is now its end. The other fields (label, note, twisted
+        group, shield fields) stay on the first part. `termination` (`crimp` or `solder`) is
+        the kind of the splice. All or nothing: WireViz checks the result; on an error
+        (`DocError`) the document does not change."""
+        w = self.wire(cable, wire)
+        if w.from_connector is None and w.to_connector is None:
+            raise DocError(f"{w.id} has no end on a pin.")
+        before = copy.deepcopy(self.data), copy.deepcopy(self.meta)
+        try:
+            fields = self.wire_fields(cable, wire)
+            old = self.meta.wire(cable, wire)
+            sid = self.add_splice(splice_id, termination)
+            entry = self.data["connections"][w.index]
+            if w.to_connector is not None:
+                entry[-1] = {sid: [1]}
+            else:
+                entry.append({sid: [1]})
+            b = None if w.to_connector is None else (w.to_connector, str(w.to_pin))
+            keys = ("part_id", "emc_class", "strip_b_mm")
+            side = {k: getattr(old, k) for k in keys if getattr(old, k) is not None}
+            second = self.add_wire((sid, "1"), b, **side)
+            target = self.cables[second[0]]
+            if fields.get("colour"):
+                target["colors"] = [fields["colour"]]
+            if fields.get("signal"):
+                target["wirelabels"] = [fields["signal"]]
+            for key in ("gauge", "gauge_unit", "show_equiv"):  # as WireViz holds the gauge
+                if key in self.cables[cable]:
+                    target[key] = copy.deepcopy(self.cables[cable][key])
+            if old.strip_b_mm is not None:
+                self.meta.wires[cable][str(wire)] = replace(old, strip_b_mm=None)
+            self.check()
+        except (ValueError, KeyError) as exc:  # DocError, HarnessError, MetaError
+            self.data, self.meta = before
+            if isinstance(exc, DocError):
+                raise
+            raise DocError(f"{w.id} cannot be cut: {exc}") from exc
+        return sid, second
+
+    def insert_connector_as(
+        self,
+        cid: str,
+        attrs: Mapping[str, Any],
+        *,
+        connector_meta: ConnectorMeta | None = None,
+        pin_meta: Mapping[str, PinMeta] | None = None,
+    ) -> str:
+        """As `insert_connector`, but with the name `cid` (a device connector `OBC_J101`). A name
+        that is taken, or one that cannot be a name, is a `DocError`: nothing is renamed."""
+        cid = cid.strip()
+        self._new_id(cid)
+        entry = copy.deepcopy(dict(attrs))
+        parse_harness({"connectors": {cid: entry}, "connections": [[cid]]})  # WireViz checks it
+        self.connectors[cid] = entry
+        unknown = sorted(set(pin_meta or {}) - set(self.pins(cid)))
+        if unknown:
+            del self.connectors[cid]
+            raise DocError(f"The pin data names pin {unknown[0]}, which {cid} does not have.")
+        if connector_meta is not None and connector_meta.to_dict():
+            self.meta.connectors[cid] = connector_meta
+        if pin_meta:
+            self.meta.pins[cid] = {p: r for p, r in pin_meta.items() if r.to_dict()}
+        return cid
 
 
 _ATOMS = frozenset((str, int, float, bool, type(None)))
