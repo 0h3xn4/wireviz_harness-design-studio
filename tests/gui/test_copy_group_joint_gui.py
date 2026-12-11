@@ -444,3 +444,25 @@ def test_treat_as_solder_joint_is_a_check_item_of_the_connector_menu(
     assert menu is not None and canvas.joint_action not in menu.actions()
     canvas.menu_cid = None
     menu.deleteLater()
+
+
+def test_a_paste_whose_picture_the_target_lacks_shows_why(
+    window: MainWindow, tmp_path: Path
+) -> None:
+    """A part with a picture, copied in another folder: WireViz does not find the picture next
+    to the target harness, and the paste tells so and changes nothing."""
+    (tmp_path / "a").mkdir()
+    (tmp_path / "b").mkdir()
+    (tmp_path / "a" / "part.png").write_bytes(b"EXAMPLE")
+    source = tmp_path / "a" / "a.yml"
+    source.write_text("connectors:\n  J1:\n    pins: [1, 2]\n    image:\n      src: part.png\n")
+    text = HarnessDoc.load(source).copy_items(["J1"])
+    target = tmp_path / "b" / "b.yml"
+    target.write_text("connectors:\n  X1:\n    pins: [1]\n")
+    assert window.open_file(target)
+    before = window.store.doc.to_yaml()
+    QGuiApplication.clipboard().setText(text)
+    assert window.paste() is None
+    message = window.statusBar().currentMessage()
+    assert message.startswith(S.UNDO_PASTE_ITEMS + ":") and "part.png was not found" in message
+    assert window.store.doc.to_yaml() == before and window.store.undo_stack.count() == 0
