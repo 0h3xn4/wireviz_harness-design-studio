@@ -484,3 +484,59 @@ def test_the_provenance_is_replaced_in_one_step(
     assert sorted(p.name for p in out.iterdir()) == [old.name]  # no temporary file left
     write_provenance(view, out, [])
     assert '"format"' in old.read_text(encoding="utf-8")
+
+
+# ---- AUD-86: a file that another program holds for a moment on Windows ---------------------------
+
+
+def _busy(winerror: int) -> OSError:
+    exc = PermissionError(13, "The process cannot access the file")
+    exc.winerror = winerror  # type: ignore[attr-defined,misc,unused-ignore]
+    return exc
+
+
+@pytest.mark.parametrize("winerror", [5, 32])
+def test_a_replace_is_tried_again_while_another_program_holds_the_file(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, winerror: int
+) -> None:
+    real, calls, waits = os.replace, [], []
+
+    def once(src: object, dst: object) -> None:
+        calls.append(dst)
+        if len(calls) == 1:
+            raise _busy(winerror)  # a virus scanner checks the new temporary file
+        real(src, dst)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(files.os, "replace", once)
+    monkeypatch.setattr(files.time, "sleep", waits.append)
+    out = tmp_path / "plan.ods"
+    assert files.atomic_write_bytes(out, b"EXAMPLE", backup=False)
+    assert out.read_bytes() == b"EXAMPLE" and len(calls) == 2 and waits == [files.REPLACE_WAIT_S]
+    assert [p.name for p in tmp_path.iterdir()] == ["plan.ods"]
+
+
+def test_a_replace_gives_up_and_other_errors_are_not_tried_again(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    calls: list[object] = []
+
+    def busy(src: object, dst: object) -> None:
+        calls.append(dst)
+        raise _busy(32)
+
+    monkeypatch.setattr(files.os, "replace", busy)
+    monkeypatch.setattr(files.time, "sleep", lambda _s: None)
+    with pytest.raises(PermissionError):
+        files.atomic_write_bytes(tmp_path / "a.txt", b"x")
+    assert len(calls) == files.REPLACE_TRIES
+
+    def full(src: object, dst: object) -> None:
+        calls.append(dst)
+        raise OSError(errno.ENOSPC, "No space left on device")
+
+    calls.clear()
+    monkeypatch.setattr(files.os, "replace", full)
+    with pytest.raises(OSError):
+        files.atomic_write_bytes(tmp_path / "a.txt", b"x")
+    assert len(calls) == 1
+    assert list(tmp_path.iterdir()) == []
