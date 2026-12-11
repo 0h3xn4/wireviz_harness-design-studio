@@ -240,12 +240,17 @@
   "Test": [
     ["bench · Test"],
     ["Search:"],
-    ["Test", "Wire", "From", "To", "Signal", "Expected", "Result", "Checked by"],
-    [1.0, "C1:1", "J1.3", "J2.3", "CAN_H", "continuity"],
-    [2.0, "C1:2", "J1.4", "J2.4", "CAN_L", "continuity"],
-    [3.0, "W1:1", "J1.1", "J2.1", "+28V", "continuity"],
-    [4.0, "W2:1", "J1.2", "J2.2", "RTN", "continuity"],
-    [5.0, "W3:1", "J2.5", "S1.1", "SHLD", "continuity"]
+    ["Test", "Net", "Wires", "From", "To", "Signal", "Expected", "Result", "Checked by"],
+    [1.0, "N1", "W1:1", "J1.1", "J2.1", "+28V", "continuity"],
+    [2.0, "N2", "W2:1", "J1.2", "J2.2", "RTN", "continuity"],
+    [3.0, "N3", "C1:1", "J1.3", "J2.3", "CAN_H", "continuity"],
+    [4.0, "N4", "C1:2", "J1.4", "J2.4", "CAN_L", "continuity"],
+    [5.0, "N5", "W3:1", "J2.5", "S1 (splice)", "SHLD", "no continuity test (one pin)"],
+    [6.0, "N1", "", "J1.1", "every other net", "+28V", "isolation"],
+    [7.0, "N2", "", "J1.2", "every other net", "RTN", "isolation"],
+    [8.0, "N3", "", "J1.3", "every other net", "CAN_H", "isolation"],
+    [9.0, "N4", "", "J1.4", "every other net", "CAN_L", "isolation"],
+    [10.0, "N5", "", "J2.5", "every other net", "SHLD", "isolation"]
   ],
   "Review": [
     ["bench · Review"],

@@ -119,7 +119,7 @@ def test_a_missing_wire_row_is_found(plan: Path, bench: HarnessView) -> None:
 
     rewrite(plan, "content.xml", drop)
     problems = verify_plan(plan, bench)
-    assert "Test: wire C1:2 is in 0 row(s), not 1" in problems
+    assert "Test: pin J2.4 of wire C1:2 is in no test" in problems
 
 
 def test_an_extra_cell_is_found(plan: Path, bench: HarnessView) -> None:

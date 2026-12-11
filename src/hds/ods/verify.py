@@ -38,8 +38,9 @@ the bytes of the file and checks:
    files (a config file of the folder of the harness kind in place of the base file), and the
    row *Config set* when there is a config folder. Then, read from the sheets themselves: each
    connector has its block, each pin its row, each wire a row at each connected end on
-   *Production*, one row on *Cut list* and *Test*, one row on *Pin matrix* (at its A end), a row
-   at each end on *Labels*, and the harness a row on *Labels*. The *Pin matrix* is worked out
+   *Production*, one row on *Cut list*, one row on *Pin matrix* (at its A end), a row at each end
+   on *Labels*, each connector pin of a wire a test on *Test* (worked out again per net, through
+   the splices), and the harness a row on *Labels*. The *Pin matrix* is worked out
    again from the wires: the far ends of each block, a row per wire at its A end, `B end:` and
    `not connected`. The colour name beside each colour code on *Production*, *Pin matrix* and
    *Cut list* is the WireViz name of the code (`wireviz.wv_colors`), and the background of its
@@ -66,7 +67,7 @@ import math
 import re
 import zipfile
 import zlib
-from collections import Counter
+from collections import Counter, deque
 from collections.abc import Iterable
 from dataclasses import dataclass, field
 from fractions import Fraction
@@ -148,7 +149,9 @@ HEADS = {
         "Contact part", "Crimp tool", "Function", "Wires",
     ),
     "Labels": ("Item", "Kind", "End", "At", "Label"),
-    "Test": ("Test", "Wire", "From", "To", "Signal", "Expected", "Result", "Checked by"),
+    "Test": (
+        "Test", "Net", "Wires", "From", "To", "Signal", "Expected", "Result", "Checked by",
+    ),
     "Review": ("Kind", "Item", "Rule", "Requirement", "Text"),
     "Provenance": ("Item", "Value", "SHA-256"),
 }  # fmt: skip
@@ -160,7 +163,7 @@ SEARCHED = {
     "BOM": ("Description", "Designators"),
     "Pinout": ("Signal", "Function", "Wires"),
     "Labels": ("At", "Label"),
-    "Test": ("Wire", "Signal"),
+    "Test": ("Wires", "From", "To", "Signal"),
     "Review": ("Item", "Rule", "Text"),
     "Provenance": ("Value",),
 }
@@ -695,16 +698,100 @@ def _labels(view: HarnessView) -> Rows:
 
 
 def _test(view: HarnessView) -> Rows:
-    rows: Rows = []
-    for n, w in enumerate(sorted(view.wires(), key=_wire_order), start=1):
-        signal = view.signal_of(w.from_connector, w.from_pin) or view.signal_of(
-            w.to_connector, w.to_pin
+    """The Test sheet, worked out here again: the nets by a walk over the wires (all the pins of
+    a splice are one node), a continuity row from the first connector pin of a net to each other
+    one with the wires of the first way a walk in breadth finds, a row without a test for a net
+    with one pin or none, and an isolation row per net with a pin when there are two nets."""
+    splice = {c.id for c in view.connectors() if c.is_splice}
+    wires = sorted(view.wires(), key=_wire_order)
+
+    def node(cid: str | None, pin: str | None) -> tuple[str, str | None] | None:
+        return None if cid is None else (cid, None if cid in splice else pin)
+
+    ends = {
+        f"{w.cable}:{w.wire}": (node(w.from_connector, w.from_pin), node(w.to_connector, w.to_pin))
+        for w in wires
+    }
+    order = [f"{w.cable}:{w.wire}" for w in wires]
+    seen: set[str] = set()
+    groups = []
+    for wid in order:
+        if wid in seen:
+            continue
+        group, nodes, todo = [], set(), [wid]
+        seen.add(wid)
+        while todo:
+            x = todo.pop()
+            group.append(x)
+            nodes |= {e for e in ends[x] if e is not None}
+            for y in order:
+                if y not in seen and any(e is not None and e in nodes for e in ends[y]):
+                    seen.add(y)
+                    todo.append(y)
+        group.sort(key=order.index)
+        pins = sorted(
+            (e for e in nodes if e[1] is not None), key=lambda e: (_nat(e[0]), _nat(str(e[1])))
         )
-        open_end = w.from_connector is None or w.to_connector is None
-        expected = "no continuity test (open end)" if open_end else "continuity"
-        a, b = _at(w.from_connector, w.from_pin), _at(w.to_connector, w.to_pin)
-        rows.append((n, f"{w.cable}:{w.wire}", a, b, _given(signal), expected))
-    return rows
+        spl = sorted((e[0] for e in nodes if e[1] is None), key=_nat)
+        loose = any(e is None for x in group for e in ends[x])
+        groups.append((pins, spl, group, loose))
+    groups.sort(key=lambda g: (not g[0], (_nat(g[0][0][0]), _nat(str(g[0][0][1]))) if g[0] else ()))
+
+    def sig(*pins: tuple[str, str | None]) -> str:
+        for c, p in pins:
+            if view.signal_of(c, p):
+                return str(view.signal_of(c, p))
+        return ""
+
+    def way(group: list[str], start: tuple[str, str | None], goal: tuple[str, str | None]) -> str:
+        back: dict[tuple[str, str | None], tuple[tuple[str, str | None], str]] = {}
+        queue, reached = deque([start]), {start}
+        while queue and goal not in reached:
+            here = queue.popleft()
+            for x in group:
+                a, b = ends[x]
+                for p, q in ((a, b), (b, a)):
+                    if p == here and q is not None and q not in reached:
+                        reached.add(q)
+                        back[q] = (here, x)
+                        queue.append(q)
+        steps: list[str] = []
+        at = goal
+        while at in back:
+            at, x = back[at]
+            steps.insert(0, x)
+        return ", ".join(steps)
+
+    rows: Rows = []
+    for k, (pins, spl, group, loose) in enumerate(groups, 1):
+        net = f"N{k}"
+        if len(pins) > 1:
+            for goal in pins[1:]:
+                rows.append((net, way(group, pins[0], goal), _at(*pins[0]), _at(*goal),
+                             sig(pins[0], goal), "continuity"))  # fmt: skip
+            for w in wires:
+                if f"{w.cable}:{w.wire}" not in group:
+                    continue
+                for cid, pin, other in ((w.from_connector, w.from_pin, w.to_connector),
+                                        (w.to_connector, w.to_pin, w.from_connector)):  # fmt: skip
+                    if other is None and cid is not None:
+                        rows.append((net, f"{w.cable}:{w.wire}", _at(cid, pin), OPEN,
+                                     sig((cid, pin)), "no continuity test (open end)"))  # fmt: skip
+        elif pins:
+            far = OPEN if loose else ", ".join(f"{s} (splice)" for s in spl)
+            why = "no continuity test (" + ("open end)" if loose else "one pin)")
+            rows.append((net, ", ".join(group), _at(*pins[0]), far, sig(pins[0]), why))
+        else:
+            w = next(v for v in wires if f"{v.cable}:{v.wire}" == group[0])
+            rows.append((net, ", ".join(group), _at(w.from_connector, w.from_pin),
+                         _at(w.to_connector, w.to_pin), "",
+                         "no continuity test (no connector pin)"))  # fmt: skip
+    if len(groups) > 1:
+        for k, (pins, _spl, _group, _loose) in enumerate(groups, 1):
+            if pins:
+                rows.append((f"N{k}", "", _at(*pins[0]), "every other net", sig(*pins),
+                             "isolation"))  # fmt: skip
+    return [(n, *row) for n, row in enumerate(rows, 1)]
 
 
 def _sources(view: HarnessView) -> Rows:
@@ -1310,16 +1397,19 @@ def _check_coverage(
     wires_prod = column_texts("Production", 2)
     wires_matrix = column_texts("Pin matrix", 2)
     wires_cut = column_texts("Cut list", 0)
-    wires_test = column_texts("Test", 1)
+    tested = column_texts("Test", 3) + column_texts("Test", 4)
     for w in view.wires():
         wid = f"{w.cable}:{w.wire}"
         n = (w.from_connector is not None) + (w.to_connector is not None)
         if wires_prod[wid] != n:
             found = wires_prod[wid]
             yield f"Production: wire {wid} is in {found} row(s), not {n} (one per end)"
-        for sheet, texts in (("Cut list", wires_cut), ("Test", wires_test)):
-            if texts[wid] != 1:
-                yield f"{sheet}: wire {wid} is in {texts[wid]} row(s), not 1"
+        if wires_cut[wid] != 1:
+            yield f"Cut list: wire {wid} is in {wires_cut[wid]} row(s), not 1"
+        for cid, pin in ((w.from_connector, w.from_pin), (w.to_connector, w.to_pin)):
+            plug = view.connector(cid) if cid is not None else None
+            if plug is not None and not plug.is_splice and not tested[f"{cid}.{pin}"]:
+                yield f"Test: pin {cid}.{pin} of wire {wid} is in no test"
         if w.from_connector is not None and wires_matrix[wid] != 1:
             yield f"Pin matrix: wire {wid} is in {wires_matrix[wid]} row(s), not 1"
         if label_items[wid] != 2:

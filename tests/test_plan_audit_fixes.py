@@ -356,3 +356,38 @@ def test_a_cable_type_with_a_wire_without_a_length_has_no_total(tmp_path: Path) 
     sums = next(i for i, r in enumerate(rows) if r[7:8] == ["Total length of each cable type"])
     line = next(r for r in rows[sums + 2 :] if r[8] == "WIRE-20AWG")
     assert line[13:15] == ["to fill in", "1 wire without a length"]
+
+
+# ---- AUD-19: the Test sheet tests each net between connector pins, and their isolation -----------
+
+
+def _tests(rows: list[list[str | float]]) -> list[dict[str, str | float]]:
+    return _table(rows, "Test")
+
+
+def test_the_test_sheet_tests_through_a_splice_between_connector_pins(tmp_path: Path) -> None:
+    yml = (ROOT / "src" / "hds" / "examples" / "splice_ground.yml").read_text(encoding="utf-8")
+    rows = _tests(_plan(tmp_path, "ground", yml)["Test"])
+    assert [(r["Net"], r["From"], r["To"], r["Wires"], r["Expected"]) for r in rows] == [
+        ("N1", "J1.1", "J1.2", "W1:1, W1:2", "continuity"),  # J1.1 - S1 - J1.2
+        ("N1", "J1.1", "J2.1", "W1:1, W2:1", "continuity"),  # no probe on the splice itself
+    ]
+    assert [r["Test"] for r in rows] == [1.0, 2.0]
+    assert not any("S1" in str(r["From"]) + str(r["To"]) for r in rows)
+
+
+def test_each_net_has_an_isolation_test_against_the_others(tmp_path: Path) -> None:
+    rows = _tests(_plan(tmp_path, "bench", BENCH.read_text(encoding="utf-8"))["Test"])
+    continuity = [r for r in rows if r["Expected"] == "continuity"]
+    assert [(r["From"], r["To"]) for r in continuity] == [
+        ("J1.1", "J2.1"), ("J1.2", "J2.2"), ("J1.3", "J2.3"), ("J1.4", "J2.4"),
+    ]  # fmt: skip
+    one_pin = next(r for r in rows if r["From"] == "J2.5")  # W3 ends on the splice S1 only
+    assert (one_pin["To"], one_pin["Expected"]) == ("S1 (splice)", "no continuity test (one pin)")
+    isolation = [r for r in rows if r["Expected"] == "isolation"]
+    assert [(r["Net"], r["From"], r["To"]) for r in isolation] == [
+        (f"N{n}", pin, "every other net")
+        for n, pin in enumerate(("J1.1", "J1.2", "J1.3", "J1.4", "J2.5"), 1)
+    ]
+    assert [r["Test"] for r in rows] == [float(n) for n in range(1, len(rows) + 1)]
+    assert all(r.get("Result", "") == "" for r in rows)

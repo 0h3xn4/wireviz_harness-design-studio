@@ -177,9 +177,11 @@
   "Test": [
     ["power · Test"],
     ["Search:"],
-    ["Test", "Wire", "From", "To", "Signal", "Expected", "Result", "Checked by"],
-    [1.0, "W1:1", "J1.1", "J2.1", "+28V", "continuity"],
-    [2.0, "W1:2", "J1.3", "J2.2", "RTN", "continuity"]
+    ["Test", "Net", "Wires", "From", "To", "Signal", "Expected", "Result", "Checked by"],
+    [1.0, "N1", "W1:1", "J1.1", "J2.1", "+28V", "continuity"],
+    [2.0, "N2", "W1:2", "J1.3", "J2.2", "RTN", "continuity"],
+    [3.0, "N1", "", "J1.1", "every other net", "+28V", "isolation"],
+    [4.0, "N2", "", "J1.3", "every other net", "RTN", "isolation"]
   ],
   "Review": [
     ["power · Review"],

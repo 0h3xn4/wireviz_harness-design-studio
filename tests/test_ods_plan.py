@@ -264,13 +264,14 @@ def test_pinout_rows_from_the_sidecar(bench_sheets: dict[str, list[Row]]) -> Non
     assert not any(str(r[0]).startswith("S1 · ") for r in rows)  # no splice on the Pinout
 
 
-def test_test_sheet_has_one_row_per_wire() -> None:
+def test_the_test_sheet_tests_each_net_and_names_an_open_end() -> None:
     view = load_harness(ROOT / "examples" / "ex01.yml")
     rows = sheets_of(plan_bytes(view))["Test"][3:]
-    assert len(rows) == len(view.wires())
-    shield = row_of(rows, 5.0, "W1:s")
-    assert shield[2:] == ["X1.1", "open end", "GND", "no continuity test (open end)"]
-    assert row_of(rows, 1.0)[5] == "continuity"
+    assert len(rows) == 4 + 1 + 4  # a continuity test per net, the open shield, isolation
+    shield = row_of(rows, 2.0, "N1", "W1:s")
+    assert shield[3:] == ["X1.1", "open end", "GND", "no continuity test (open end)"]
+    assert row_of(rows, 1.0)[6] == "continuity"
+    assert [r[6] for r in rows[5:]] == ["isolation"] * 4
 
 
 # ---- print set-up and search boxes --------------------------------------------------------------

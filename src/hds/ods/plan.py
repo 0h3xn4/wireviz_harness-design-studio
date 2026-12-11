@@ -67,8 +67,12 @@ top of every page:
   `config/plan.json` (`hds.config.label_format`): the sidecar `label`, or
   HARNESS:DEVICE:DEVICE CONNECTOR (`W001:MTQ1:J01`), or the WireViz type before that
   (`CONN-EX-25 [H1:CDH:J3]`). The heading of a connector block shows it.
-- *Test*: one continuity test per wire, with its two ends; Result and Checked by stay empty for
-  the person who tests.
+- *Test*: the tests of each net (the wires joined at connector pins and at splices; a splice or
+  a solder joint is one node, inside the insulation, so it is not probed): a continuity test from
+  the first pin of the net to each other connector pin, with the wires on the way; an open end
+  and a net with one pin or none say why they have no test; then, with two nets or more, an
+  isolation test of each net against every other net. The pins and nets are in natural order;
+  Result and Checked by stay empty for the person who tests.
 - *Review*: the rule report (`hds.drc.run_drc`): the open findings, the waived findings with the
   reason, the waivers without effect and what was not checked; then each cell that reads
   `to fill in`, by sheet and cell; then the sources: the ICD of each connector and the link of
@@ -104,6 +108,7 @@ from __future__ import annotations
 import math
 import os
 from collections.abc import Sequence
+from dataclasses import dataclass
 from decimal import Decimal
 from fractions import Fraction
 from itertools import groupby
@@ -142,7 +147,11 @@ OPEN_END = "open end"
 NO_SHIELD = "no shield"
 SPLICE = "splice"
 CONTINUITY = "continuity"
+ISOLATION = "isolation"
+OTHER_NETS = "every other net"
 NO_TEST = "no continuity test (open end)"
+NO_TEST_ONE = "no continuity test (one pin)"
+NO_TEST_NO_PIN = "no continuity test (no connector pin)"
 SEARCH_LABEL = "Search:"
 PAGE_WIDTH_MM = 276  # A4 landscape less the margins of 10 mm, less 1 mm kept free
 PAGE_HEIGHT_MM = 175  # A4 landscape less the margins and the page header
@@ -206,9 +215,11 @@ PIN_ROW, PIN_ROW_WIDTH = "Pin row", 14  # the last Pinout column, only when a co
 LABELS_HEAD = ("Item", "Kind", "End", "At", "Label")
 LABELS_WIDTHS = (24, 22, 12, 30, 80)
 LABELS_SEARCH = (3, 4)  # At, Label
-TEST_HEAD = ("Test", "Wire", "From", "To", "Signal", "Expected", "Result", "Checked by")
-TEST_WIDTHS = (12, 18, 30, 30, 34, 50, 40, 40)
-TEST_SEARCH = (1, 4)  # Wire, Signal
+TEST_HEAD = (
+    "Test", "Net", "Wires", "From", "To", "Signal", "Expected", "Result", "Checked by",
+)  # fmt: skip
+TEST_WIDTHS = (12, 12, 34, 24, 24, 30, 44, 36, 36)
+TEST_SEARCH = (2, 3, 4, 5)  # Wires, From, To, Signal
 REVIEW_HEAD = ("Kind", "Item", "Rule", "Requirement", "Text")
 REVIEW_WIDTHS = (30, 36, 40, 50, 170)
 REVIEW_SEARCH = (1, 2, 4)  # Item, Rule, Text
@@ -990,23 +1001,146 @@ def labels_body(view: HarnessView) -> Body:
     return body
 
 
+Node = tuple[str, str | None]  # (connector, pin); (splice, None): all pins of a splice
+
+
+def _pin_key(node: Node) -> tuple[object, ...]:
+    return (natural(node[0]), natural(node[1] or ""))
+
+
+@dataclass(frozen=True)
+class Net:
+    """The wires joined at connector pins and splices (a splice or a solder joint is one node):
+    the pins of the connectors that are not splices (natural order), the splices, the wires (wire
+    order) and whether an end is open."""
+
+    pins: tuple[Node, ...]
+    splices: tuple[str, ...]
+    wires: tuple[WireView, ...]
+    open_end: bool
+
+
+def nets(view: HarnessView) -> list[Net]:
+    """The nets of the harness, by their first pin (a net without a connector pin last)."""
+    splices = {c.id for c in view.connectors() if c.is_splice}
+    wires = sorted(view.wires(), key=_wire_key)
+
+    def node(cid: str | None, pin: str | None) -> Node | None:
+        if cid is None:
+            return None
+        return (cid, None) if cid in splices else (cid, pin)
+
+    parent: dict[object, object] = {}
+
+    def find(x: object) -> object:
+        parent.setdefault(x, x)
+        while parent[x] != x:
+            parent[x] = parent[parent[x]]
+            x = parent[x]
+        return x
+
+    for w in wires:
+        for end in (node(w.from_connector, w.from_pin), node(w.to_connector, w.to_pin)):
+            if end is not None:
+                parent[find(end)] = find(w.id)
+        find(w.id)
+    groups: dict[object, list[WireView]] = {}
+    for w in wires:
+        groups.setdefault(find(w.id), []).append(w)
+    out = []
+    for ws in groups.values():
+        ends = [node(c, p) for w in ws for c, p in _ends_of(w)]
+        known = {e for e in ends if e is not None}
+        out.append(
+            Net(
+                tuple(sorted((e for e in known if e[1] is not None or e[0] not in splices),
+                             key=_pin_key)),
+                tuple(sorted((e[0] for e in known if e[0] in splices and e[1] is None),
+                             key=natural)),
+                tuple(ws),
+                None in ends,
+            )
+        )  # fmt: skip
+    return sorted(out, key=lambda n: (not n.pins, _pin_key(n.pins[0]) if n.pins else ()))
+
+
+def _ends_of(w: WireView) -> tuple[tuple[str | None, str | None], tuple[str | None, str | None]]:
+    return (w.from_connector, w.from_pin), (w.to_connector, w.to_pin)
+
+
+def path(net: Net, to: Node, splices: set[str]) -> list[WireView]:
+    """The wires from the first pin of `net` to `to`: a walk in breadth over the wires in wire
+    order, the first way found."""
+    start = net.pins[0]
+
+    def node(cid: str | None, pin: str | None) -> Node | None:
+        if cid is None:
+            return None
+        return (cid, None) if cid in splices else (cid, pin)
+
+    came: dict[Node, tuple[Node, WireView] | None] = {start: None}
+    todo = [start]
+    while todo and to not in came:
+        here = todo.pop(0)
+        for w in net.wires:
+            a, b = node(w.from_connector, w.from_pin), node(w.to_connector, w.to_pin)
+            for x, y in ((a, b), (b, a)):
+                if x == here and y is not None and y not in came:
+                    came[y] = (here, w)
+                    todo.append(y)
+    out: list[WireView] = []
+    at: Node = to
+    while (step := came.get(at)) is not None:
+        at, w = step
+        out.append(w)
+    return out[::-1]
+
+
 def continuity_body(view: HarnessView) -> Body:
-    body: Body = []
-    for n, w in enumerate(sorted(view.wires(), key=_wire_key), 1):
-        both = w.from_connector is not None and w.to_connector is not None
-        signal = view.signal_of(w.from_connector, w.from_pin) or view.signal_of(
-            w.to_connector, w.to_pin
-        )
-        values: tuple[Value, ...] = (
-            n,
-            w.id,
-            _end_text(w.from_connector, w.from_pin),
-            _end_text(w.to_connector, w.to_pin),
-            _or_fill(signal),
-            CONTINUITY if both else NO_TEST,
-        )
-        body.append((*_cells(values), Cell("", CELL), Cell("", CELL)))
-    return body
+    """The tests of each net between the pins of its connectors (not on a splice, which is in
+    the insulation): from its first pin to each other pin, through the wires on the way; a net
+    with one pin or none has a row that says why it has no test. Then, with two nets or more,
+    an isolation test of each net that has a pin against every other net."""
+    splices = {c.id for c in view.connectors() if c.is_splice}
+    found = nets(view)
+    rows: list[tuple[Value, ...]] = []
+
+    def signal(*pins: Node) -> str:
+        return next((s for c, p in pins if (s := view.signal_of(c, p))), "")
+
+    def at(n: Node) -> str:
+        return f"{n[0]}.{n[1]}"
+
+    for k, net in enumerate(found, 1):
+        name = f"N{k}"
+        if len(net.pins) >= 2:
+            first = net.pins[0]
+            for other in net.pins[1:]:
+                wires = ", ".join(w.id for w in path(net, other, splices))
+                rows.append((name, wires, at(first), at(other), signal(first, other), CONTINUITY))
+            for w in net.wires:  # an open end of the net: named, not tested
+                end_a, end_b = _ends_of(w)
+                for (cid, pin), (far_cid, _) in ((end_a, end_b), (end_b, end_a)):
+                    if far_cid is None and cid is not None:
+                        here = _end_text(cid, pin)
+                        rows.append((name, w.id, here, OPEN_END, signal((cid, pin)), NO_TEST))
+            continue
+        wires = ", ".join(w.id for w in net.wires)
+        far = OPEN_END if net.open_end else ", ".join(f"{s} ({SPLICE})" for s in net.splices)
+        if net.pins:
+            why = NO_TEST if net.open_end else NO_TEST_ONE
+            rows.append((name, wires, at(net.pins[0]), far, signal(net.pins[0]), why))
+        else:
+            w = net.wires[0]
+            from_text = _end_text(w.from_connector, w.from_pin)
+            to_text = _end_text(w.to_connector, w.to_pin)
+            rows.append((name, wires, from_text, to_text, "", NO_TEST_NO_PIN))
+    with_pins = [(k, net) for k, net in enumerate(found, 1) if net.pins]
+    if len(found) >= 2:
+        for k, net in with_pins:
+            first = net.pins[0]
+            rows.append((f"N{k}", "", at(first), OTHER_NETS, signal(*net.pins), ISOLATION))
+    return [(*_cells((n, *row)), Cell("", CELL), Cell("", CELL)) for n, row in enumerate(rows, 1)]
 
 
 # ---- Review, Start here, Provenance -------------------------------------------------------------
