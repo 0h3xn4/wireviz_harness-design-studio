@@ -1612,11 +1612,17 @@ class MainWindow(QMainWindow):
         def make() -> ConfigDialog:
             d = ConfigDialog(self.config_dir, self, current=lambda: self.config_dir)
             d.folder_changed.connect(self.set_config_dir)
+            d.config_written.connect(self._config_written)
             return d
 
         dialog = self._dialog("config", make)
         assert isinstance(dialog, ConfigDialog)
         return dialog
+
+    def _config_written(self, folder: object) -> None:
+        """The Config window wrote files of `folder`: read them again when the rules use it."""
+        if self.config_dir is not None and Path(str(folder)).resolve() == self.config_dir.resolve():
+            self.load_parts()
 
     def add_connector_parts(self) -> None:
         dialog = self.dialogs.get("add_connector")

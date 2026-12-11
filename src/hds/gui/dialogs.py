@@ -940,9 +940,15 @@ def _value_text(value: object) -> str:
 
 class ConfigDialog(Dialog):
     """Choose the config folder, write the opt-in ECSS profile, import a parts list, set or unset
-    one key (the planner of `config --set`)."""
+    one key (the planner of `config --set`).
+
+    The config files are shared by every harness that uses the folder, so each write asks first
+    and names the file with its old and new value (AUD-32). A folder that does not exist is made
+    only when the person says so. Only "Use folder" changes the folder of the rules
+    (`folder_changed`); a write emits `config_written` with its folder."""
 
     folder_changed = Signal(object)  # Path | None
+    config_written = Signal(object)  # Path: the folder whose files were written
 
     def __init__(
         self,
@@ -1001,17 +1007,49 @@ class ConfigDialog(Dialog):
             self.show_value()
         super().present()
 
+    def confirm(self, title: str, text: str, go: str) -> bool:
+        """Ask one question; True when the person chooses `go` (Cancel is the default)."""
+        box = QMessageBox(self)
+        box.setIcon(QMessageBox.Icon.Question)
+        box.setWindowTitle(title)
+        box.setText(text)
+        yes = box.addButton(go, QMessageBox.ButtonRole.AcceptRole)
+        box.addButton(QMessageBox.StandardButton.Cancel)
+        box.setDefaultButton(QMessageBox.StandardButton.Cancel)
+        name_controls(box)
+        box.exec()
+        return box.clickedButton() is yes
+
     def _folder(self, create: bool) -> Path | None:
+        """The folder of the field. `create`: a folder that does not exist is made when the
+        person says so (a typing mistake must not make a folder)."""
         folder = self.folder.folder()
         if folder is None:
             self.outcome.setText(S.CHOOSE_A_FOLDER)
             return None
-        if create:
-            folder.mkdir(parents=True, exist_ok=True)
-        elif not folder.is_dir():
+        if folder.is_dir():
+            return folder
+        if not create or not self.confirm(
+            S.CREATE_FOLDER_TITLE, S.CREATE_FOLDER_TEXT.format(folder=folder), S.CREATE_FOLDER
+        ):
             self.outcome.setText(S.NO_FOLDER.format(folder=folder))
             return None
+        try:
+            folder.mkdir(parents=True, exist_ok=True)
+        except OSError as exc:
+            self.outcome.setText(S.NOT_CHANGED.format(error=exc))
+            return None
         return folder
+
+    def _written(self, folder: Path, text: str) -> None:
+        """After a write: the outcome, and a note when the rules use another folder."""
+        current = self.current() if self.current is not None else folder
+        if current is None or current.resolve() != folder.resolve():
+            shown = current if current is not None else S.NO_CONFIG_FOLDER
+            text = f"{text} {S.FOLDER_NOT_IN_USE.format(folder=shown)}"
+        self.outcome.setText(text)
+        self.config_written.emit(folder)
+        self.show_value()
 
     def use_folder(self) -> Path | None:
         folder = self._folder(create=False)
@@ -1037,7 +1075,8 @@ class ConfigDialog(Dialog):
 
     def edit(self, text: str | None) -> list[Path]:
         """Set (or with None remove) the chosen key: the same planner and checks as
-        `config --set`. A refused value changes no file."""
+        `config --set`. A refused value changes no file. Asks first, with the file and the old
+        and new value."""
         from hds.config import plan_edits
 
         folder = self._folder(create=True)
@@ -1045,14 +1084,28 @@ class ConfigDialog(Dialog):
             return []
         try:
             plan = plan_edits(folder, [(self.key.currentText(), text)])
-            written = plan.write()
         except (OSError, ValueError) as exc:
             self.outcome.setText(S.NOT_CHANGED.format(error=exc))
             return []
         lines = [e.text()[:1].upper() + e.text()[1:] + "." for e in plan.edits]
-        self.outcome.setText(" ".join(lines + plan.notes()))
-        self.folder_changed.emit(folder)
-        self.show_value()
+        changed = [e for e in plan.edits if e.changed]
+        if changed:
+            files = dict.fromkeys(str(folder / f"{e.file}.json") for e in changed)
+            question = S.CONFIRM_SET_TEXT.format(changes=" ".join(lines), files=", ".join(files))
+            reviewed = [
+                f"{e.file}.json" for e in changed if e.key == "placeholder" and e.new is False
+            ]
+            if reviewed:
+                question += "\n\n" + S.MARKS_REVIEWED.format(file=", ".join(reviewed))
+            if not self.confirm(S.CONFIRM_CONFIG_TITLE, question, S.WRITE):
+                self.outcome.setText(S.NOTHING_WRITTEN)
+                return []
+        try:
+            written = plan.write()
+        except (OSError, ValueError) as exc:
+            self.outcome.setText(S.NOT_CHANGED.format(error=exc))
+            return []
+        self._written(folder, " ".join(lines + plan.notes()))
         return written
 
     def write_profile(self) -> list[Path]:
@@ -1063,17 +1116,21 @@ class ConfigDialog(Dialog):
         if writer is None or not profiles:
             self.outcome.setText(S.PROFILE_MISSING)
             return []
+        folder = self._folder(create=True)
+        if folder is None:
+            return []
+        if not self.confirm(
+            S.CONFIRM_CONFIG_TITLE, S.CONFIRM_PROFILE_TEXT.format(folder=folder), S.WRITE
+        ):
+            self.outcome.setText(S.NOTHING_WRITTEN)
+            return []
         try:
-            folder = self._folder(create=True)
-            if folder is None:
-                return []
             written = list(getattr(config, "init_config", lambda d: [])(folder))
             written += list(writer(folder, profiles[0], False))
         except (OSError, ValueError) as exc:
             self.outcome.setText(S.CANNOT_WRITE_PROFILE.format(error=exc))
             return []
-        self.folder_changed.emit(folder)
-        self.outcome.setText(S.PROFILE_WRITTEN.format(n=len(set(written)), folder=folder))
+        self._written(folder, S.PROFILE_WRITTEN.format(n=len(set(written)), folder=folder))
         return written
 
     def choose_parts(self) -> None:
@@ -1085,12 +1142,14 @@ class ConfigDialog(Dialog):
         folder = self._folder(create=True)
         if folder is None:
             return None
+        text = S.CONFIRM_IMPORT_TEXT.format(source=source, file=folder / "parts.json")
+        if not self.confirm(S.CONFIRM_CONFIG_TITLE, text, S.WRITE):
+            self.outcome.setText(S.NOTHING_WRITTEN)
+            return None
         try:
             result = import_parts(source, folder)
         except (OSError, ValueError) as exc:
             self.outcome.setText(S.CANNOT_IMPORT_PARTS.format(error=exc))
             return None
-        self.outcome.setText(import_summary(result))
-        self.folder_changed.emit(folder)
-        self.show_value()
+        self._written(folder, import_summary(result))
         return result

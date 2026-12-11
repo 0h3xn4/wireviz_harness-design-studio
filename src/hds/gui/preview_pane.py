@@ -6,7 +6,12 @@ Nothing is drawn while the tab is hidden: the tab draws when it is shown. The wo
 document of the store as it is (the store never changes a document in place) and copies it
 itself, so the edit does not wait for a copy. A result that belongs to an older document is
 dropped. When Graphviz `dot` is not installed, the
-tab shows one line that tells how to install it."""
+tab shows one line that tells how to install it.
+
+While the first diagram is drawn the tab says so; after an edit the old diagram stays, with a
+line that says it is out of date, until the new one is there (AUD-33). The diagram is in a view
+that zooms (Ctrl+wheel, the buttons, Fit) and moves with a drag. What WireViz prints while it
+draws (its warnings: an unknown colour, a unit it ignores) is shown under the diagram (AUD-23)."""
 
 from __future__ import annotations
 
@@ -18,9 +23,18 @@ from pathlib import Path
 from typing import Any, TextIO
 
 from PySide6.QtCore import QByteArray, QObject, QRunnable, Qt, QThreadPool, QTimer, Signal
-from PySide6.QtGui import QShowEvent
-from PySide6.QtSvgWidgets import QSvgWidget
-from PySide6.QtWidgets import QLabel, QVBoxLayout, QWidget
+from PySide6.QtGui import QPainter, QResizeEvent, QShowEvent, QWheelEvent
+from PySide6.QtSvg import QSvgRenderer
+from PySide6.QtSvgWidgets import QGraphicsSvgItem
+from PySide6.QtWidgets import (
+    QGraphicsScene,
+    QGraphicsView,
+    QHBoxLayout,
+    QLabel,
+    QPushButton,
+    QVBoxLayout,
+    QWidget,
+)
 
 from hds.gui import graphviz_check
 from hds.gui import strings as S
@@ -30,6 +44,8 @@ from wireviz import wireviz  # the core engine draws the diagram
 
 DELAY_MS = 400
 EMPTY_TEXT = S.PREVIEW_EMPTY
+ZOOM_STEP = 1.25
+ZOOM_RANGE = (0.05, 8.0)  # the smallest and largest zoom, as a factor of the SVG size
 
 
 class _QuietThreads(io.TextIOBase):
@@ -40,10 +56,12 @@ class _QuietThreads(io.TextIOBase):
     def __init__(self, base: TextIO) -> None:
         super().__init__()
         self.base = base
-        self.quiet: set[int] = set()
+        self.quiet: dict[int, list[str]] = {}  # thread -> what it printed
 
     def write(self, s: str) -> int:
-        if threading.get_ident() in self.quiet:
+        kept = self.quiet.get(threading.get_ident())
+        if kept is not None:
+            kept.append(s)
             return len(s)
         return self.base.write(s)
 
@@ -66,19 +84,30 @@ def _quiet_stdout() -> _QuietThreads:
 
 def render_svg(data: dict[str, Any], base_dir: Path | None = None) -> str:
     """The SVG of a WireViz harness dict. Raises what WireViz raises."""
+    return render_with_warnings(data, base_dir)[0]
+
+
+def render_with_warnings(
+    data: dict[str, Any], base_dir: Path | None = None
+) -> tuple[str, list[str]]:
+    """The SVG of a WireViz harness dict and the lines WireViz printed while it drew it (its
+    warnings). Raises what WireViz raises."""
     quiet = _quiet_stdout()
     me = threading.get_ident()
-    quiet.quiet.add(me)
+    printed: list[str] = []
+    quiet.quiet[me] = printed
     try:
         images: list[Any] = [base_dir] if base_dir is not None else []  # a new list each call
         svg = wireviz.parse(copy.deepcopy(data), return_types="svg", image_paths=images)
     finally:
-        quiet.quiet.discard(me)
-    return svg if isinstance(svg, str) else bytes(svg).decode("utf-8")
+        quiet.quiet.pop(me, None)
+    lines = [line.strip() for line in "".join(printed).splitlines() if line.strip()]
+    text = svg if isinstance(svg, str) else bytes(svg).decode("utf-8")
+    return text, list(dict.fromkeys(lines))
 
 
 class _Relay(QObject):
-    done = Signal(int, str, str)  # generation, svg, problem
+    done = Signal(int, str, str, list)  # generation, svg, problem, warnings
 
 
 class _Job(QRunnable):
@@ -93,15 +122,84 @@ class _Job(QRunnable):
 
     def run(self) -> None:
         if not graphviz_check.dot_available():
-            self.relay.done.emit(self.generation, "", graphviz_check.INSTALL_HINT)
+            self.relay.done.emit(self.generation, "", graphviz_check.INSTALL_HINT, [])
             return
         try:
-            svg = render_svg(self.data, self.base)
+            svg, warnings = render_with_warnings(self.data, self.base)
         except Exception as exc:  # WireViz raises plain Exception for every input problem
             text = " ".join(str(exc).split()) or type(exc).__name__
-            self.relay.done.emit(self.generation, "", S.PREVIEW_FAILED.format(error=text))
+            self.relay.done.emit(self.generation, "", S.PREVIEW_FAILED.format(error=text), [])
             return
-        self.relay.done.emit(self.generation, svg, "")
+        self.relay.done.emit(self.generation, svg, "", warnings)
+
+
+class SvgView(QGraphicsView):
+    """The diagram: fitted to the view at first; Ctrl+wheel, `zoom_in`, `zoom_out` and `fit`
+    change the zoom, a drag moves it. `zoom` is the factor of the SVG size."""
+
+    def __init__(self, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self._scene = QGraphicsScene(self)
+        self.setScene(self._scene)
+        self._renderer = QSvgRenderer(self)
+        self._item: QGraphicsSvgItem | None = None
+        self._fitted = True  # follow the size of the view until the person zooms
+        self.setRenderHints(QPainter.RenderHint.Antialiasing | QPainter.RenderHint.SmoothPixmapTransform)
+        self.setDragMode(QGraphicsView.DragMode.ScrollHandDrag)
+        self.setTransformationAnchor(QGraphicsView.ViewportAnchor.AnchorUnderMouse)
+        self.setToolTip(S.PREVIEW_ZOOM_TIP)
+
+    def renderer(self) -> QSvgRenderer:
+        return self._renderer
+
+    @property
+    def zoom(self) -> float:
+        return float(self.transform().m11())
+
+    def load(self, svg: bytes) -> None:
+        """Show `svg`; the zoom stays as the person set it, else the diagram is fitted."""
+        self._renderer.load(QByteArray(svg))
+        self._renderer.setAspectRatioMode(Qt.AspectRatioMode.KeepAspectRatio)
+        if self._item is None:
+            self._item = QGraphicsSvgItem()
+            self._item.setSharedRenderer(self._renderer)
+            self._scene.addItem(self._item)
+        else:
+            self._item.setSharedRenderer(self._renderer)  # its size follows the new SVG
+        self._scene.setSceneRect(self._item.boundingRect())
+        if self._fitted:
+            self.fit()
+
+    def fit(self) -> None:
+        """Show the whole diagram."""
+        self._fitted = True
+        if self._item is None or self._item.boundingRect().isEmpty():
+            return
+        self.fitInView(self._item, Qt.AspectRatioMode.KeepAspectRatio)
+
+    def _scale(self, factor: float) -> None:
+        low, high = ZOOM_RANGE
+        factor = min(max(self.zoom * factor, low), high) / self.zoom
+        self._fitted = False
+        self.scale(factor, factor)
+
+    def zoom_in(self) -> None:
+        self._scale(ZOOM_STEP)
+
+    def zoom_out(self) -> None:
+        self._scale(1 / ZOOM_STEP)
+
+    def wheelEvent(self, event: QWheelEvent) -> None:
+        if event.modifiers() & Qt.KeyboardModifier.ControlModifier:
+            self._scale(ZOOM_STEP ** (event.angleDelta().y() / 120))
+            event.accept()
+            return
+        super().wheelEvent(event)
+
+    def resizeEvent(self, event: QResizeEvent) -> None:
+        super().resizeEvent(event)
+        if self._fitted:
+            self.fit()
 
 
 class PreviewPane(QWidget):
@@ -121,18 +219,51 @@ class PreviewPane(QWidget):
         self._again = False
         self._dirty = True
         self.last_svg = ""
+        self.warnings: list[str] = []
         self.message_label = QLabel(EMPTY_TEXT, self)
         self.message_label.setWordWrap(True)
         self.message_label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         mark(self.message_label, "muted")
-        self.svg_widget = QSvgWidget(self)
-        self.svg_widget.renderer().setAspectRatioMode(Qt.AspectRatioMode.KeepAspectRatio)
+        # "out of date" over the old diagram while a new one is drawn
+        self.state_label = QLabel(S.PREVIEW_STALE, self)
+        self.state_label.setObjectName("preview_state")
+        self.state_label.setWordWrap(True)
+        mark(self.state_label, "muted")
+        self.state_label.hide()
+        self.svg_widget = SvgView(self)
+        self.svg_widget.setObjectName("preview_view")
         self.svg_widget.hide()
+        self.zoom_row = QWidget(self)
+        row = QHBoxLayout(self.zoom_row)
+        row.setContentsMargins(0, 0, 0, 0)
+        self.zoom_buttons: dict[str, QPushButton] = {}
+        for key, slot in (
+            ("zoom_out", self.svg_widget.zoom_out),
+            ("zoom_in", self.svg_widget.zoom_in),
+            ("fit", self.svg_widget.fit),
+        ):
+            text, tip = S.ACTIONS[key]
+            button = QPushButton(text)
+            button.setObjectName(f"preview_{key}")
+            button.setToolTip(tip)
+            button.clicked.connect(lambda _c=False, f=slot: f())
+            row.addWidget(button)
+            self.zoom_buttons[key] = button
+        row.addStretch(1)
+        self.zoom_row.hide()
+        self.warnings_label = QLabel(self)
+        self.warnings_label.setObjectName("preview_warnings")
+        self.warnings_label.setWordWrap(True)
+        self.warnings_label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        self.warnings_label.hide()
         layout = QVBoxLayout(self)
         gap = current_theme().space(16)
         layout.setContentsMargins(gap, gap, gap, gap)
         layout.addWidget(self.message_label)
+        layout.addWidget(self.state_label)
+        layout.addWidget(self.zoom_row)
         layout.addWidget(self.svg_widget, 1)
+        layout.addWidget(self.warnings_label)
         self._timer = QTimer(self)
         self._timer.setSingleShot(True)
         self._timer.setInterval(DELAY_MS)
@@ -146,8 +277,10 @@ class PreviewPane(QWidget):
         self._dirty = False
         self._generation += 1
         if self.store.is_empty:
-            self._show("", EMPTY_TEXT)
+            self._show("", EMPTY_TEXT, [])
             return
+        if not self.last_svg:  # nothing drawn yet: say that it is drawn (not "add a connector")
+            self.message_label.setText(S.PREVIEW_DRAWING)
         if self._busy:
             self._again = True  # the running job is stale; start again when it ends
             return
@@ -157,9 +290,16 @@ class PreviewPane(QWidget):
     def busy(self) -> bool:
         return self._busy
 
+    @property
+    def stale(self) -> bool:
+        """True while the diagram shown is older than the document."""
+        return self.state_label.isVisibleTo(self)
+
     # ---- inside -------------------------------------------------------------------------------
     def _schedule(self) -> None:
         self._dirty = True
+        if self.last_svg and not self.store.is_empty:
+            self.state_label.show()
         self._timer.start()
 
     def _auto(self) -> None:
@@ -183,23 +323,30 @@ class PreviewPane(QWidget):
         )
         self._pool.start(job)
 
-    def _done(self, generation: int, svg: str, problem: str) -> None:
+    def _done(self, generation: int, svg: str, problem: str, warnings: list[str]) -> None:
         self._busy = False
         if self._again or generation != self._generation:
             if not self.store.is_empty:  # a newer document waits: draw that one
                 self._start()
             return
-        self._show(svg, problem)
+        self._show(svg, problem, warnings)
 
-    def _show(self, svg: str, problem: str) -> None:
+    def _show(self, svg: str, problem: str, warnings: list[str]) -> None:
         self.last_svg = svg
+        self.warnings = list(warnings)
+        self.state_label.setVisible(self._dirty and bool(svg))
         if svg:
-            self.svg_widget.load(QByteArray(svg.encode("utf-8")))
-            self.svg_widget.renderer().setAspectRatioMode(Qt.AspectRatioMode.KeepAspectRatio)
+            self.svg_widget.load(svg.encode("utf-8"))
             self.svg_widget.show()
+            self.zoom_row.show()
             self.message_label.hide()
         else:
             self.svg_widget.hide()
+            self.zoom_row.hide()
             self.message_label.setText(problem)
             self.message_label.show()
+        self.warnings_label.setText(
+            S.PREVIEW_WARNINGS.format(text=" ".join(self.warnings)) if self.warnings else ""
+        )
+        self.warnings_label.setVisible(bool(self.warnings))
         self.rendered.emit()
