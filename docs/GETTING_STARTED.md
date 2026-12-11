@@ -140,7 +140,7 @@ Each save keeps the file before as a backup: `demo.yml.bak` and `demo.meta.yaml.
 While `demo.yml` is open, the Workbench writes some small files into the same folder:
 
 - `.demo.yml.lock`: the lock. It tells another Workbench that the file is open. If you open the file a second time, the Workbench asks first. Select **Open anyway** only when you are sure that nobody works on the file. When you close the file, the lock goes. A lock of a Workbench that stopped on this computer is removed automatically.
-- `demo.yml.autosave` and `demo.meta.yaml.autosave`: a copy of the work that you did not save. The Workbench writes it one minute after a change. A save removes it. A harness without a file name gets no copy. Save it once to get one.
+- `demo.yml.autosave` and `demo.meta.yaml.autosave`: a copy of the work that you did not save. The Workbench writes it one minute after a change. A save removes it. A harness without a file name gets its copy in the settings folder of the Workbench (`unsaved/`); when the Workbench stopped without a save, the start card of the next Workbench offers it (**Restore** or **Delete copy**).
 
 ### If the file changes on disk
 

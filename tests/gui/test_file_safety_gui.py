@@ -199,10 +199,12 @@ def test_autosave_copy_is_written_and_removed_on_save(
     assert not copy.exists()
 
 
-def test_an_untitled_harness_gets_no_copy(window: MainWindow) -> None:
+def test_an_untitled_harness_gets_no_copy_next_to_a_file(window: MainWindow) -> None:
+    """It has no file: its copy goes to the settings folder (D16, `hds.gui.untitled`)."""
     window.add_splice()
-    assert not window.autosave_timer.isActive()
+    assert window.autosave_timer.isActive()
     assert not window.store.write_autosave()
+    assert window.autosave_now() and window.untitled.yml.parent.is_dir()
 
 
 def test_the_copy_is_offered_when_the_file_is_opened(window: MainWindow, bench: Path) -> None:

@@ -132,6 +132,10 @@ IO: dict[str, tuple[str, str]] = {
         "Found items, the items of a finding, filter choices, signal matches",
     ),
     "hds.gui.recent": ("The settings of the Workbench", "The list of recent files"),
+    "hds.gui.untitled": (
+        "The document of a harness without a file name",
+        "Its autosave copy in the settings folder; the kept copies the start card offers",
+    ),
     "hds.gui.strings": ("—", "Every text that the Workbench shows"),
     "hds.gui.library_window": (
         "A connector library folder, the document, the selection",

@@ -31,7 +31,13 @@ File safety (`hds.files`): an open file has a lock file next to it, so a second 
 opens it asks first. When the window comes back to the front and the file changed on disk, the
 window asks to reload it; a save over a changed file asks too. Work that is not saved goes into
 an autosave copy next to the file once a minute; the window offers that copy when the person
-opens the file again (never at start-up: the window always starts empty)."""
+opens the file again (never at start-up: the window always starts empty). Work on a harness
+without a file name goes into a copy in the settings folder (`hds.gui.untitled`); the start card
+offers a copy that a Workbench left behind (Restore or Delete copy), and the window stays empty
+until the person chooses.
+
+The window title names the folder of the file too (two copies of one file look different), and
+Edit > Zoom in, Zoom out and Fit to window zoom the canvas (or the diagram of the Preview tab)."""
 
 from __future__ import annotations
 
@@ -70,6 +76,7 @@ from PySide6.QtWidgets import (
     QSplitter,
     QStackedWidget,
     QStyle,
+    QStyleOptionToolButton,
     QTabWidget,
     QTextEdit,
     QToolBar,
@@ -83,7 +90,7 @@ from hds.config import ConfigError, reviewed_parts, role_map
 from hds.files import FileLock, LockInfo, disk_message
 from hds.git_author import last_author
 from hds.gui import strings as S
-from hds.gui import tool_import_gui
+from hds.gui import tool_import_gui, untitled
 from hds.gui.a11y import name_controls
 from hds.gui.appicon import app_icon, logo_pixmap
 from hds.gui.commands import EDIT_ERRORS, DocStore, cable_id, conn_id, split_id, wire_id
@@ -164,7 +171,10 @@ ACTION_ICONS = {
     "open_recent": "recent",
     "find": "search",
     "connect_signals": "connect",
-    "connect_pins": "wire",
+    "connect_pins": "connect-pins",
+    "zoom_in": "zoom-in",
+    "zoom_out": "zoom-out",
+    "fit": "fit",
     "devices": "library",
     "split_wire": "splice",
     "copy": "copy",
@@ -179,8 +189,38 @@ ACTION_ICONS = {
     "import_templates": "library",
 }
 TAB_ICONS = ("harness", "wires", "pin_matrix", "preview")
-#: The toolbar buttons that show their icon only when the toolbar is too narrow for all texts.
-COMPACT_TOOLS = ("add_solder_joint", "connect_pins")
+#: The toolbar buttons that show their icon only when the toolbar is too narrow for all texts, in
+#: the order they lose their text: the least needed first (Undo and Redo are known by their icon).
+COMPACT_TOOLS = ("undo", "redo", "add_splice", "add_solder_joint", "connect_pins")
+
+
+def _tool_width(button: QToolButton, text: bool) -> int:
+    """The width `button.sizeHint()` has with its text beside the icon, or with its icon only
+    (the computation of `QToolButton::sizeHint`), whatever it shows now."""
+    opt = QStyleOptionToolButton()
+    button.initStyleOption(opt)
+    width = opt.iconSize.width()
+    height = opt.iconSize.height()
+    if text:
+        fm = button.fontMetrics()
+        size = fm.size(Qt.TextFlag.TextShowMnemonic, button.text())
+        width += 4 + size.width() + 2 * fm.horizontalAdvance(" ")
+        height = max(height, size.height())
+        opt.toolButtonStyle = Qt.ToolButtonStyle.ToolButtonTextBesideIcon
+    else:
+        opt.toolButtonStyle = Qt.ToolButtonStyle.ToolButtonIconOnly
+        opt.text = ""
+    hint = button.style().sizeFromContents(
+        QStyle.ContentsType.CT_ToolButton, opt, QSize(width, height), button
+    )
+    return hint.width()
+
+
+def folder_text(path: Path) -> str:
+    """The last two folders of the folder of `path` (`projB/rev_B`), or its one folder."""
+    folder = path.resolve().parent if not path.is_absolute() else path.parent
+    parts = [p for p in folder.parts[-2:] if p not in (folder.anchor, "")]
+    return "/".join(parts) if parts else str(folder)
 
 
 class FileLabel(QLabel):
@@ -274,8 +314,46 @@ class StartCard(QWidget):
         box.addWidget(self.recent_label)
         box.addWidget(self.recent_list, 0, Qt.AlignmentFlag.AlignHCenter)
         box.addWidget(self.clear_button, 0, Qt.AlignmentFlag.AlignHCenter)
+        # unsaved work of an untitled harness that a Workbench kept (AUD-34): offered here,
+        # restored only when the person asks
+        self.kept_box = QWidget()
+        self.kept_box.setObjectName("kept_work")
+        kept = QVBoxLayout(self.kept_box)
+        kept.setContentsMargins(0, 0, 0, 0)
+        self.kept_label = QLabel()
+        self.kept_label.setWordWrap(True)
+        self.kept_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.kept_label.setFixedWidth(theme.space(12) * 32)  # a fixed width: its height fits
+        self.restore_button = QPushButton(icon("recent"), S.RESTORE_KEPT)
+        self.delete_kept_button = QPushButton(icon("delete"), S.DELETE_KEPT)
+        buttons = QHBoxLayout()
+        buttons.addStretch(1)
+        buttons.addWidget(self.restore_button)
+        buttons.addWidget(self.delete_kept_button)
+        buttons.addStretch(1)
+        kept.addWidget(self.kept_label, 0, Qt.AlignmentFlag.AlignHCenter)
+        kept.addLayout(buttons)
+        box.addWidget(self.kept_box)
         box.addStretch(2)
         self.set_recent([])
+        self.set_kept([])
+
+    def set_kept(self, copies: list[untitled.Kept]) -> None:
+        """Offer the newest kept copy of unsaved work (hidden when there is none)."""
+        if copies:
+            first = copies[0]
+            try:
+                n = len(first.load().connectors)
+                what = S.KEPT_WHAT.format(n=n)
+            except OPEN_ERRORS:
+                what = first.copies[0].name
+            if len(copies) > 1:
+                what += S.KEPT_MORE.format(n=len(copies) - 1)
+            when = first.when.strftime("%Y-%m-%d %H:%M")
+            self.kept_label.setText(S.KEPT_TEXT.format(when=when, what=what))
+            label = self.kept_label  # a wrapped text: the height its lines need
+            label.setMinimumHeight(label.heightForWidth(label.width()))
+        self.kept_box.setVisible(bool(copies))
 
     def set_recent(self, files: list[Path]) -> None:
         """Show the recent files (hidden when there are none)."""
@@ -310,14 +388,14 @@ class MainWindow(QMainWindow):
         self._git_path: Path | None = None
         self._git_author: str | None = None
         self._checking_disk = False
-        self._text_widths: dict[tuple[str, str], int] = {}  # see `_fit_file_label`
         # the text of the last Copy and the places of its blocks: Paste puts the new blocks
         # near them
         self._copied: tuple[str, list[QRectF]] | None = None
         self.autosave_timer = QTimer(self)
         self.autosave_timer.setSingleShot(True)
         self.autosave_timer.setInterval(AUTOSAVE_MS)
-        self.autosave_timer.timeout.connect(self.store.write_autosave)
+        self.autosave_timer.timeout.connect(self.autosave_now)
+        self.untitled = untitled.UntitledAutosave()  # the copy of work without a file name
 
         self.canvas = HarnessCanvas(self.store)
         self.wires = WiresTable(self.store, config_dir=lambda: self.config_dir)
@@ -365,6 +443,8 @@ class MainWindow(QMainWindow):
         self.start_card.recent_list.itemActivated.connect(self._open_recent_item)
         self.start_card.recent_list.itemClicked.connect(self._open_recent_item)
         self.start_card.clear_button.clicked.connect(self.recent.clear)
+        self.start_card.restore_button.clicked.connect(self.restore_untitled)
+        self.start_card.delete_kept_button.clicked.connect(self.delete_untitled)
         self.recent.changed.connect(self._update_recent)
         self.store.changed.connect(self._update_state)
         self.store.changed.connect(self._start_autosave)
@@ -385,6 +465,7 @@ class MainWindow(QMainWindow):
         self.canvas.wire_actions = [self.actions_[k] for k in ("split_wire", *group)]
         self.canvas.block_actions = [self.actions_[k] for k in ("connect_pins", "copy", "cut")]
         self._update_recent()
+        self._update_kept()
         self._update_state()
         self._update_title()
         self.menuBar().setAccessibleName(S.MENU_BAR)
@@ -452,6 +533,12 @@ class MainWindow(QMainWindow):
         a("find", self.show_find, sk.Find)
         a("delete", self.delete_selection, sk.Delete)
         a("select_all", self.select_all, sk.SelectAll)
+        # zoom and fit of the canvas, from the keyboard too (AUD-60)
+        zoom_in = a("zoom_in", lambda: self.zoom("in"), "Ctrl++")
+        # Ctrl+= too: the + of many keyboards needs Shift
+        zoom_in.setShortcuts([QKeySequence("Ctrl++"), QKeySequence("Ctrl+=")])
+        a("zoom_out", lambda: self.zoom("out"), "Ctrl+-")
+        a("fit", lambda: self.zoom("fit"), "Ctrl+0")
         a("check", self.show_check, "Ctrl+R")
         a("config", self.show_config)
         a("help", self.show_getting_started, sk.HelpContents)
@@ -521,6 +608,10 @@ class MainWindow(QMainWindow):
                 None,
                 "delete",
                 "select_all",
+                None,
+                "zoom_in",
+                "zoom_out",
+                "fit",
             ],
             S.MENU_DESIGN: ["check", "config"],
             S.MENU_HELP: ["help", "about"],
@@ -580,8 +671,9 @@ class MainWindow(QMainWindow):
     def _fit_file_label(self) -> int:
         """Leave the buttons of the toolbar their whole width; the file name gets the rest.
         When the buttons with their texts leave the name less than its shortest width (a large
-        text size), the buttons of `COMPACT_TOOLS` show their icon only (the tooltip and the
-        accessible name keep the text). Returns the width for the name."""
+        text size, a small screen), the buttons of `COMPACT_TOOLS` show their icon only, one
+        after the other in that order, until the name fits (the tooltip and the accessible
+        name keep the text). Returns the width for the name."""
         bar = self.toolbar
         layout = bar.layout()
         if layout is None:
@@ -596,37 +688,36 @@ class MainWindow(QMainWindow):
             for k in COMPACT_TOOLS
             if isinstance(b := bar.widgetForAction(self.actions_[k]), QToolButton)
         ]
-        texts = 0  # the width that the texts of the compact buttons need more now
-        for b in compact:
-            key = (b.text(), b.font().key())
-            if b.toolButtonStyle() != Qt.ToolButtonStyle.ToolButtonIconOnly:
-                self._text_widths[key] = b.sizeHint().width()  # the width with the text
-                continue
-            full = self._text_widths.get(key)
-            if full is None:  # not seen with this font: the text, its gap and some margin
-                text = b.fontMetrics().size(Qt.TextFlag.TextShowMnemonic, b.text()).width()
-                full = b.sizeHint().width() + text + current_theme().space(16)
-            texts += full - b.sizeHint().width()
-        widths = sum(
+        # the width of each compact button with its text and with its icon only
+        full = [_tool_width(b, text=True) for b in compact]
+        bare = [_tool_width(b, text=False) for b in compact]
+        others = sum(
             w.sizeHint().width()
             for a in bar.actions()
-            if (w := bar.widgetForAction(a)) is not None and w is not self.file_label
+            if (w := bar.widgetForAction(a)) is not None
+            and w is not self.file_label
+            and w not in compact
         )
-        small = bar.width() - fixed - widths - texts < self.file_label.minimumSizeHint().width()
-        wanted = (
-            Qt.ToolButtonStyle.ToolButtonIconOnly
-            if small
-            else Qt.ToolButtonStyle.ToolButtonTextBesideIcon
-        )
-        for b in compact:
+        need = self.file_label.minimumSizeHint().width()
+        room = bar.width() - fixed - others - sum(full)
+        icon_only = 0  # how many of `compact` show their icon only
+        while room < need and icon_only < len(compact):
+            room += full[icon_only] - bare[icon_only]
+            icon_only += 1
+        for i, b in enumerate(compact):
+            wanted = (
+                Qt.ToolButtonStyle.ToolButtonIconOnly
+                if i < icon_only
+                else Qt.ToolButtonStyle.ToolButtonTextBesideIcon
+            )
             if b.toolButtonStyle() != wanted:
                 b.setToolButtonStyle(wanted)
-        others = fixed + sum(
+        used = fixed + sum(
             w.sizeHint().width()
             for a in bar.actions()
             if (w := bar.widgetForAction(a)) is not None and w is not self.file_label
         )
-        room = max(bar.width() - others, 0)
+        room = max(bar.width() - used, 0)
         if room != self.file_label.room:
             self.file_label.room = room
             self.file_label.updateGeometry()
@@ -701,8 +792,13 @@ class MainWindow(QMainWindow):
             "ungroup_cable",
             "copy",
             "cut",
+            "zoom_in",
+            "zoom_out",
+            "fit",
         ):
             self.actions_[key].setEnabled(not empty)
+        # Connect pins needs a connector to choose (AUD-58)
+        self.actions_["connect_pins"].setEnabled(bool(self.store.doc.connectors))
         self.filter_box.setVisible(not empty and self.tabs.currentWidget() is self.harness_page)
 
     def _update_title(self) -> None:
@@ -713,6 +809,8 @@ class MainWindow(QMainWindow):
         if self.store.read_only:
             tip += S.READ_ONLY_TIP
         self.file_label.setToolTip(tip)
+        if path is not None:  # the folder too: two copies of one file look different (AUD-64)
+            title = S.TITLE_WITH_FOLDER.format(title=title, folder=folder_text(path))
         self.setWindowTitle(S.WINDOW_TITLE.format(title=title))
         self.show_git_author()
 
@@ -832,8 +930,66 @@ class MainWindow(QMainWindow):
         return errors[0] if errors else None
 
     def _start_autosave(self) -> None:
-        if self.store.path is not None and not self.autosave_timer.isActive():
+        if not self.autosave_timer.isActive() and (
+            self.store.path is not None or not self.store.is_empty
+        ):
             self.autosave_timer.start()
+
+    def autosave_now(self) -> bool:
+        """Write the autosave copy of work that is not saved: next to the file, or, for a
+        harness without a file name, in the settings folder (`hds.gui.untitled`, D16). Returns
+        True when a copy was written."""
+        if self.store.path is not None:
+            self.untitled.drop()
+            return self.store.write_autosave()
+        if self.store.is_saved or self.store.is_empty:
+            self.untitled.drop()
+            return False
+        try:
+            self.untitled.write(self.store.doc)
+        except OSError as exc:
+            self.show_message(S.NO_AUTOSAVE.format(error=disk_message(exc, self.untitled.yml)))
+            return False
+        return True
+
+    def _update_kept(self) -> list[untitled.Kept]:
+        copies = untitled.kept_copies()
+        self.start_card.set_kept(copies)
+        return copies
+
+    def restore_untitled(self) -> bool:
+        """Restore the newest kept copy of unsaved work as a harness without a file name (not
+        saved), after the question about unsaved work. The copy becomes the copy of this
+        window. True when it was restored."""
+        copies = untitled.kept_copies()
+        if not copies:
+            self.show_message(S.NO_KEPT_COPY)
+            self._update_kept()
+            return False
+        kept = copies[0]
+        try:
+            doc = kept.load()
+        except OPEN_ERRORS as exc:
+            self.show_error(S.KEPT_UNREADABLE.format(name=kept.copies[0].name, error=exc))
+            return False
+        if not self.confirm_discard():
+            return False
+        self.open_new_document(doc, S.UNDO_RESTORE_KEPT)
+        self.set_config_dir(None)
+        self.autosave_now()  # this window keeps it now
+        kept.remove()
+        self._update_kept()
+        self.show_message(S.RESTORED_KEPT)
+        return True
+
+    def delete_untitled(self) -> bool:
+        """Delete the newest kept copy of unsaved work. True when one was deleted."""
+        copies = untitled.kept_copies()
+        if copies:
+            copies[0].remove()
+            self.show_message(S.DELETED_KEPT)
+        self._update_kept()
+        return bool(copies)
 
     def _tab_changed(self, index: int) -> None:
         if self.tabs.widget(index) is self.preview:
@@ -903,6 +1059,7 @@ class MainWindow(QMainWindow):
         if not self.confirm_discard():
             return False
         self.store.new(kind)
+        self.untitled.drop()  # the work before was saved or discarded
         self._hold(None)
         self.set_config_dir(None)  # a new harness has no folder yet: no config of another one
         self.show_message(S.NEW_HARNESS_KIND.format(kind=kind) if kind else S.NEW_HARNESS)
@@ -939,6 +1096,7 @@ class MainWindow(QMainWindow):
             self.show_error(S.CANNOT_OPEN.format(name=p.name, error=exc))
             return False
         self._hold(lock if not self.store.read_only else None)
+        self.untitled.drop()
         self.recent.add(p)
         self.set_config_dir(self.config_next_to(p))  # D7: never the folder of another harness
         self.tabs.setCurrentWidget(self.harness_page)
@@ -1129,6 +1287,7 @@ class MainWindow(QMainWindow):
             self.show_error(S.CANNOT_SAVE.format(name=path.name, error=exc))
             return False
         self._hold(lock)
+        self.untitled.drop()  # the work has a file name now
         self.recent.add(path)
         if moved and self.config_dir is None:  # the config folder of the new place (D7)
             folder = self.config_next_to(path)
@@ -1149,6 +1308,7 @@ class MainWindow(QMainWindow):
             dialog.close()
         self.autosave_timer.stop()
         self.store.drop_autosave()  # the work is saved, or the person discarded it
+        self.untitled.drop()
         self._hold(None)
         event.accept()
 
@@ -1423,6 +1583,15 @@ class MainWindow(QMainWindow):
             self.show_message(S.ADDED_JOINT.format(cid=cid, n=inputs))
         return cid
 
+    def zoom(self, how: Literal["in", "out", "fit"]) -> None:
+        """Zoom in, out or fit: the diagram on the Preview tab, else the canvas."""
+        if self.tabs.currentWidget() is self.preview:
+            view = self.preview.svg_widget
+            {"in": view.zoom_in, "out": view.zoom_out, "fit": view.fit}[how]()
+            return
+        canvas = self.canvas
+        {"in": canvas.zoom_in, "out": canvas.zoom_out, "fit": canvas.fit}[how]()
+
     def start_wire(self) -> None:
         """Wire mode on the canvas: click (or drag from) a pin, then a second pin."""
         self.tabs.setCurrentWidget(self.harness_page)
@@ -1442,11 +1611,12 @@ class MainWindow(QMainWindow):
         return box.clickedButton() is go
 
     def delete_selection(self) -> bool:
-        """Remove the selected connectors, pins and wires in one undo step. A pin with wires
-        goes only when the person says so; its wires go with it."""
+        """Remove the selected connectors, pins, wires and cables (with their wires) in one
+        undo step. A pin with wires goes only when the person says so; its wires go with it."""
         conns: list[str] = []
         pins: list[tuple[str, str]] = []
         wires: list[tuple[str, int]] = []
+        cables: list[str] = []
         for item in self.store.selection:
             kind = split_id(item)
             if kind[0] == "conn":
@@ -1455,8 +1625,13 @@ class MainWindow(QMainWindow):
                 pins.append((kind[1], kind[2]))
             elif kind[0] == "wire":
                 wires.append((kind[1], int(kind[2])))
+            elif kind[0] == "cable":
+                cables.append(kind[1])
         pins = [(c, p) for c, p in pins if c not in conns]
-        if not conns and not wires and not pins:
+        for w in self.store.wires():  # a cable goes with its wires (AUD-58)
+            if w.cable in cables and (w.cable, w.wire) not in wires:
+                wires.append((w.cable, w.wire))
+        if not conns and not wires and not pins and not cables:
             self.show_message(S.SELECT_TO_DELETE)
             return False
         doc = self.store.doc
@@ -1480,9 +1655,14 @@ class MainWindow(QMainWindow):
             for cid in conns:
                 if cid in doc.connectors:
                     doc.remove_connector(cid)
+            for cable in cables:  # a cable without wires left
+                if cable in doc.cables:
+                    del doc.cables[cable]
+                    doc.meta.wires.pop(cable, None)
             return True
 
         parts = [S.N_CONNECTORS.format(n=len(conns))] if conns else []
+        parts += [S.N_CABLES.format(n=len(cables))] if cables else []
         parts += [S.N_PINS.format(n=len(pins))] if pins else []
         parts += [S.N_WIRES.format(n=len(wires) + len(on_pins))] if wires or on_pins else []
         what = S.AND.join(parts)
@@ -1612,11 +1792,17 @@ class MainWindow(QMainWindow):
         def make() -> ConfigDialog:
             d = ConfigDialog(self.config_dir, self, current=lambda: self.config_dir)
             d.folder_changed.connect(self.set_config_dir)
+            d.config_written.connect(self._config_written)
             return d
 
         dialog = self._dialog("config", make)
         assert isinstance(dialog, ConfigDialog)
         return dialog
+
+    def _config_written(self, folder: object) -> None:
+        """The Config window wrote files of `folder`: read them again when the rules use it."""
+        if self.config_dir is not None and Path(str(folder)).resolve() == self.config_dir.resolve():
+            self.load_parts()
 
     def add_connector_parts(self) -> None:
         dialog = self.dialogs.get("add_connector")

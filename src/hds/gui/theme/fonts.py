@@ -30,7 +30,6 @@ FONT_FILES = (
     "JetBrainsMono-Regular.ttf",
     "JetBrainsMono-Medium.ttf",
 )
-LICENCE_FILES = ("OFL-1.1-Inter.txt", "OFL-1.1-JetBrains-Mono.txt")
 
 _loaded: list[str] | None = None
 

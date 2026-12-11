@@ -124,7 +124,7 @@ class Field:
     choices: tuple[str, ...] | None = None
     number: type | None = None  # float or int: the text is read as a number
     texts: dict[str, str] | None = None  # the text shown for a choice (default: the choice)
-    empty: str = ""  # the text of the empty choice ("not given")
+    empty: str = S.NOT_GIVEN  # the text of the empty choice (AUD-61: never an empty box)
     boolean: bool = False  # true or false: a check box (the text "true" or "false" in a table)
 
     def value(self, text: str) -> Any:
@@ -335,7 +335,6 @@ class Inspector(QWidget):
         self.scroll_area.setWidgetResizable(True)
         self.scroll_area.setFrameShape(QScrollArea.Shape.NoFrame)
         outer.addWidget(self.scroll_area, 1)
-        self._form_host: QWidget | None = None
         store.selection_changed.connect(self.rebuild)
         store.changed.connect(self._changed)
         self.rebuild()
@@ -436,7 +435,7 @@ class Inspector(QWidget):
                 editor.setAccessibleName(self._label(spec.key))  # without the break marks
                 form.addRow(label, editor)
             else:
-                form.addRow(label_of(spec.key), editor)
+                form.addRow(self._label(spec.key), editor)
             if spec.key == "part_id" and self._part_list:
                 self.part_note = QLabel()
                 self.part_note.setWordWrap(True)
@@ -466,7 +465,6 @@ class Inspector(QWidget):
         if old is not None:
             old.deleteLater()
         self.scroll_area.setWidget(host)
-        self._form_host = host
         name_controls(host)  # each field has the name of its label
         self.updateGeometry()  # the splitter gives the panel the width of its fields
         self.refresh()
@@ -475,6 +473,8 @@ class Inspector(QWidget):
         """The label of a field. A gauge or length of a wire is a value of its whole cable: the
         label names the cable (AUD-16)."""
         label = label_of(key)
+        if self._kind == "wire" and key == "signal":  # the WireViz wire label (AUD-22)
+            return S.WIRE_LABEL
         if self._kind != "wire" or key not in CABLE_KEYS:
             return label
         cables = sorted({t[1] for t in self._targets})

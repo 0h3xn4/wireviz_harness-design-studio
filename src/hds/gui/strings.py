@@ -23,6 +23,8 @@ WINDOW_TITLE: Final = "{title} - Harness Design Studio"
 UNTITLED: Final = "Untitled"
 READ_ONLY_SUFFIX: Final = " (read-only)"
 UNSAVED_SUFFIX: Final = "{name} *"
+#: the name of the file and its folder (the last two folders), in the title and the toolbar (AUD-64)
+TITLE_WITH_FOLDER: Final = "{title} ({folder})"
 NOT_GIVEN: Final = "not given"  # the place holder of an empty field
 CLOSE: Final = "Close"
 CANCEL: Final = "Cancel"
@@ -38,6 +40,26 @@ START_EMPTY: Final = "The harness is empty. Add a connector or open a WireViz .y
 START_ADD: Final = "Add connector"
 START_OPEN: Final = "Open .yml"
 START_NEW: Final = "New harness…"
+# the work of an untitled harness that a Workbench kept and did not save (AUD-34, D16)
+KEPT_TEXT: Final = (
+    "Work that was not saved, from {when}, was kept ({what}). Restore it to go on with it."
+)
+KEPT_WHAT: Final = "{n} connectors"
+KEPT_MORE: Final = "; {n} more copies"
+RESTORE_KEPT: Final = "Restore"
+DELETE_KEPT: Final = "Delete copy"
+UNDO_RESTORE_KEPT: Final = "Restore work that was not saved"
+RESTORED_KEPT: Final = "Restored the work that was not saved. Save it to give it a file name."
+DELETED_KEPT: Final = "Deleted the kept copy of the work that was not saved."
+KEPT_UNREADABLE: Final = "Cannot read the kept copy {name}: {error}"
+NO_KEPT_COPY: Final = "No copy of unsaved work is kept."
+# an error that the Workbench did not expect (AUD-83)
+UNEXPECTED_TITLE: Final = "Unexpected error"
+UNEXPECTED_TEXT: Final = (
+    "Something went wrong in the Workbench: {error}. Save your work under a new name, then "
+    "check it."
+)
+UNEXPECTED_DETAILS: Final = "The details are written to {log}."
 RECENT_FILES: Final = "Recent files"
 RECENT_ITEM: Final = "{name}  ({folder})"
 CLEAR_LIST: Final = "Clear list"
@@ -103,6 +125,9 @@ ACTIONS: Final[dict[str, tuple[str, str]]] = {
     "find": ("Find…", "Find a connector, pin, cable or wire"),
     "delete": ("Delete", ""),
     "select_all": ("Select all", ""),
+    "zoom_in": ("Zoom in", "Make the harness larger (also Ctrl+wheel)"),
+    "zoom_out": ("Zoom out", "Make the harness smaller (also Ctrl+wheel)"),
+    "fit": ("Fit to window", "Show the whole harness"),
     "check": ("Check", "Check the ECSS rules"),
     "config": ("Config and parts…", ""),
     "help": ("Getting started", ""),
@@ -224,7 +249,7 @@ SPLIT_WIRE_DONE: Final = (
     "Split {cable}:{wire} at the splice {cid}; the new wire is {new}. Set the termination of "
     "the splice in the panel on the right. Check the length of both parts."
 )
-SELECT_TO_DELETE: Final = "Select connectors, pins or wires to delete."
+SELECT_TO_DELETE: Final = "Select connectors, pins, wires or cables to delete."
 NOTHING_DELETED: Final = "Nothing deleted."
 N_CONNECTORS: Final = "{n} connectors"
 N_PINS: Final = "{n} pins"
@@ -289,6 +314,9 @@ SET_SIGNAL_TIP: Final = "Double-click to set the signal."
 UNDO_RENAME_PIN: Final = "Rename pin {cid}:{pin}"
 UNDO_SET_SIGNAL: Final = "Set signal of {cid}:{pin}"
 UNDO_ADD_WIRE_PINS: Final = "Add wire {a} - {b}"
+WIRE_TIP: Final = "{wire}  colour {colour}{signal}"  # the tooltip of a wire on the canvas
+NO_COLOUR_CODE: Final = "not given"
+WIRE_PARALLEL: Final = "Parallel wire: {a} - {b} already has {wires}; {new} is added next to it."
 UNDO_ADD_PIN: Final = "Add pin to {cid}"
 UNDO_MOVE: Final = "Move {names}"
 WIRE_MODE: Final = "Wire: click a pin, then click a second pin. Esc stops."
@@ -334,6 +362,11 @@ CABLE_FIELD_CLEARED: Final = "{field} of all {n} wires of {cable} cleared."
 # ---- the Preview tab ----------------------------------------------------------------------------
 PREVIEW_EMPTY: Final = "Add a connector to see the diagram."
 PREVIEW_FAILED: Final = "WireViz cannot draw this harness: {error}"
+PREVIEW_VIEW: Final = "Diagram"
+PREVIEW_DRAWING: Final = "Drawing the diagram…"
+PREVIEW_STALE: Final = "The harness changed. The diagram is out of date until it is drawn again."
+PREVIEW_WARNINGS: Final = "WireViz warnings: {text}"
+PREVIEW_ZOOM_TIP: Final = "Ctrl+wheel zooms, a drag moves the diagram."
 GRAPHVIZ_MISSING: Final = (
     "Graphviz is not installed, so there is no preview. Install it "
     "(Ubuntu: sudo apt install graphviz; Windows: winget install graphviz), then start again."
@@ -375,8 +408,15 @@ FIELD_LABELS: Final[dict[str, str]] = {
     "template_sheetsize": "Sheet size",
     "harness_kind": "Harness kind",
     "splice_termination": "Termination",
+    "shield_end_a": "Shield end A",
+    "shield_end_b": "Shield end B",
+    "shield_pin_a": "Shield pin A",
+    "shield_pin_b": "Shield pin B",
+    "length_to": "Length measured to",
 }
 NOT_SET: Final = "not set"  # the empty choice of the harness kind and of a splice termination
+#: the label of the WireViz `wirelabels` entry of a wire, as in the wire list (AUD-22)
+WIRE_LABEL: Final = "Wire label"
 #: The text of a harness kind in its choice box (`hds.meta.KIND_NAMES`).
 KIND_ITEM: Final = "{kind}: {name}"
 KIND_TIP: Final = (
@@ -521,6 +561,9 @@ REASON_PLACEHOLDER: Final = "Reason (required)"
 REASON: Final = "Reason"
 WAIVE: Final = "Waive"
 REASON_MISSING: Final = "Write a reason. A waiver without a reason is not permitted."
+WAIVED_BY: Final = "Waived by"
+WAIVED_BY_PLACEHOLDER: Final = "Who accepts it (required)"
+BY_MISSING: Final = "Write who accepts the warning."
 UNDO_WAIVE: Final = "Waive {rule} on {target}"
 
 # Check
@@ -538,8 +581,10 @@ CHECK_SUMMARY: Final = (
 GROUP_FINDINGS: Final = "Findings ({n})"
 GROUP_WAIVED: Final = "Waived ({n})"
 GROUP_NOT_CHECKED: Final = "Not checked ({n})"
+GROUP_NO_LONGER: Final = "Waivers that no longer apply ({n})"
 FINDING_RULE: Final = "{severity}: {rule}"
 WAIVED_REASON: Final = "Reason: {reason}"
+WAIVED_RECORD: Final = "Reason: {reason} (waived by {by} on {on})"
 HOW_TO_FIX: Final = "How to fix: {fix}"
 SELECT_A_FINDING: Final = "Select a finding to see how to fix it."
 TARGET_NOT_ON_CANVAS: Final = "The target of this finding is not on the canvas."
@@ -612,6 +657,28 @@ SET: Final = "Set"
 SET_TIP: Final = "Writes the value into the file, with the checks of the rules."
 UNSET: Final = "Unset"
 RULES_USE_FOLDER: Final = "The rules use the config folder {folder}."
+FOLDER_NOT_IN_USE: Final = (
+    "The rules still use {folder}. Click Use folder to use the folder of this change."
+)
+CONFIRM_CONFIG_TITLE: Final = "Change the config files?"
+CONFIRM_SET_TEXT: Final = (
+    "{changes}\n\nFile: {files}\n\nThe config files are shared by every harness that uses "
+    "this folder."
+)
+MARKS_REVIEWED: Final = (
+    "This marks {file} as reviewed by a person: the rules use its values from now on."
+)
+CONFIRM_PROFILE_TEXT: Final = (
+    "Write the values of the ECSS-Q-ST-30-11C profile into the keys that are missing in the "
+    "config files of {folder}? A file that gets values becomes a placeholder until a person "
+    "reviews it."
+)
+CONFIRM_IMPORT_TEXT: Final = "Import the parts of {source} into {file}?"
+WRITE: Final = "Write"
+CREATE_FOLDER_TITLE: Final = "Create the folder?"
+CREATE_FOLDER_TEXT: Final = "There is no folder {folder}. Create it?"
+CREATE_FOLDER: Final = "Create folder"
+NOTHING_WRITTEN: Final = "Nothing was written."
 NOT_CHANGED: Final = "Not changed: {error}"
 PROFILE_MISSING: Final = "The ECSS profile is not installed."
 CANNOT_WRITE_PROFILE: Final = "Cannot write the profile: {error}"

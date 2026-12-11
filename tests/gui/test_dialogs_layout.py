@@ -112,7 +112,8 @@ def _check(store: DocStore) -> Dialog:
 
 
 def _waive(store: DocStore) -> Dialog:
-    d = WaiveDialog(store, NAME, f"{NAME}:{NAME}")
+    finding = SimpleNamespace(rule_id=NAME, target=f"{NAME}:{NAME}", message=NAME)
+    d = WaiveDialog(store, finding)
     d.present()
     d.reason.setText(NAME)
     d.error.setText(f"{NAME} " * 3)

@@ -8,9 +8,11 @@ screen at 100, 125 and 150 % scale, also with long names."""
 
 from __future__ import annotations
 
+import getpass
 import json
 from collections.abc import Callable
 from dataclasses import replace
+from datetime import date
 from pathlib import Path
 from typing import Any
 
@@ -21,6 +23,7 @@ from PySide6.QtWidgets import (
     QDialog,
     QFileDialog,
     QFormLayout,
+    QGraphicsOpacityEffect,
     QHBoxLayout,
     QLabel,
     QLineEdit,
@@ -324,7 +327,10 @@ class AddConnectorDialog(Dialog):
         try:
             edit(self.store.doc.copy())
         except EDIT_ERRORS as exc:
-            self.note.setText(str(exc).strip("'\""))
+            # a KeyError quotes its text: show the text itself, with the quotes it holds (AUD-56)
+            self.note.setText(
+                str(exc.args[0]) if isinstance(exc, KeyError) and exc.args else str(exc)
+            )
             return None
         notes = self.store.apply(S.UNDO_ADD_CONNECTOR.format(cid=cid), edit)
         if notes is None:
@@ -339,24 +345,31 @@ class AddConnectorDialog(Dialog):
 
 # ---- the rule check -----------------------------------------------------------------------------
 class WaiveDialog(Dialog):
-    """Asks the written reason for a waiver (required). "Waive" adds it in one undo step."""
+    """Asks the written reason for a waiver and who accepts it (both required). "Waive" adds it
+    in one undo step, with the text of the finding and the day (`hds.drc.report.waiver_for`), so
+    that the rule report shows "changed since waived" when the finding changes (D13)."""
 
     waived = Signal()
 
-    def __init__(
-        self, store: DocStore, rule_id: str, target: str, parent: QWidget | None = None
-    ) -> None:
+    def __init__(self, store: DocStore, finding: Any, parent: QWidget | None = None) -> None:
         super().__init__(S.WAIVE_TITLE, parent)
         self.store = store
-        self.rule_id = rule_id
-        self.target = target
+        self.finding = finding
+        self.rule_id = str(finding.rule_id)
+        self.target = str(finding.target)
         # A target such as CONNECTOR:PIN is one long word; let the label break it after ":".
-        shown = target.replace(":", ":\u200b")
-        self.box.addWidget(note_label(S.WAIVE_TEXT.format(rule=rule_id, target=shown)))
+        shown = self.target.replace(":", ":\u200b")
+        self.box.addWidget(note_label(S.WAIVE_TEXT.format(rule=self.rule_id, target=shown)))
         self.reason = QLineEdit()
         self.reason.setPlaceholderText(S.REASON_PLACEHOLDER)
         self.reason.setAccessibleName(S.REASON)
         self.box.addWidget(self.reason)
+        self.by = QLineEdit(_login())
+        self.by.setPlaceholderText(S.WAIVED_BY_PLACEHOLDER)
+        self.by.setAccessibleName(S.WAIVED_BY)
+        form = QFormLayout()
+        form.addRow(S.WAIVED_BY, self.by)
+        self.box.addLayout(form)
         self.error = note_label()
         self.box.addWidget(self.error)
         self.ok_button = QPushButton(S.WAIVE)
@@ -365,22 +378,40 @@ class WaiveDialog(Dialog):
         self.ok_button.clicked.connect(self.submit)
         cancel.clicked.connect(self.close)
         self.reason.returnPressed.connect(self.submit)
+        self.by.returnPressed.connect(self.submit)
         self.box.addLayout(_button_row(self.ok_button, cancel))
 
     def submit(self) -> bool:
         reason = self.reason.text().strip()
+        by = self.by.text().strip()
         if not reason:
             self.error.setText(S.REASON_MISSING)
             return False
-        waiver = Waiver(self.rule_id, self.target, reason)
+        if not by:
+            self.error.setText(S.BY_MISSING)
+            return False
+        # the record of `hds.drc.report.waiver_for` (that module is internal to hds.drc)
+        f = self.finding
+        waiver = Waiver(f.rule_id, f.target, reason, f.message, by, date.today().isoformat())
 
-        def edit(doc: HarnessDoc) -> None:
+        def edit(doc: HarnessDoc) -> bool:
             doc.meta.waivers.append(waiver)
+            return True
 
-        self.store.apply(S.UNDO_WAIVE.format(rule=self.rule_id, target=self.target), edit)
+        what = S.UNDO_WAIVE.format(rule=self.rule_id, target=self.target)
+        if self.store.apply(what, edit) is None:
+            return False
         self.waived.emit()
         self.close()
         return True
+
+
+def _login() -> str:
+    """The login name of the person, as a first value of "Waived by" (they can change it)."""
+    try:
+        return getpass.getuser()
+    except (OSError, KeyError, ImportError):
+        return ""
 
 
 def config_line(folder: Path | None, kind: str | None) -> str:
@@ -423,6 +454,10 @@ class CheckDialog(Dialog):
         self.tree.setRootIsDecorated(True)
         self.tree.setWordWrap(True)
         self.tree.itemSelectionChanged.connect(self._update_buttons)
+        self._fade = QGraphicsOpacityEffect(self.tree)  # an old list looks grey
+        self._fade.setOpacity(0.4)
+        self._fade.setEnabled(False)
+        self.tree.setGraphicsEffect(self._fade)
         self.box.addWidget(self.tree, 1)
         self.resize(*_check_size(self))
         self.fix = note_label()  # how to fix the selected finding (the tool changes nothing)
@@ -453,6 +488,7 @@ class CheckDialog(Dialog):
             self.summary.setText(S.CHECK_STALE)
             self.stale = True
             self.tree.setEnabled(False)
+            self._fade.setEnabled(True)  # grey: the theme sets the text colour of the items
             self._update_buttons()
 
     def run(self) -> Any:
@@ -462,6 +498,7 @@ class CheckDialog(Dialog):
 
         self.tree.clear()
         self.tree.setEnabled(True)
+        self._fade.setEnabled(False)
         self.stale = False
         self._findings = []
         self.report = None
@@ -508,14 +545,29 @@ class CheckDialog(Dialog):
             item.setToolTip(2, "\n".join(x for x in tip if x))
             item.setData(0, Qt.ItemDataRole.UserRole, len(self._findings))
             self._findings.append(f)
-        reasons = {(w.rule_id, w.target): w.reason for w in self.store.doc.meta.waivers}
+        records = {(w.rule_id, w.target): w for w in self.store.doc.meta.waivers}
         group = self._group(S.GROUP_WAIVED.format(n=len(waived)))
         for f in waived:
-            reason = reasons.get((f.rule_id, f.target), "")
-            item = QTreeWidgetItem(
-                group, [f.rule_id, f.target, S.WAIVED_REASON.format(reason=reason)]
+            w = records.get((f.rule_id, f.target))
+            reason = getattr(f, "waiver_reason", None) or (w.reason if w else "")
+            by = getattr(f, "waived_by", None) or (w.waived_by if w else None)
+            on = getattr(f, "waived_on", None) or (w.waived_on if w else None)
+            text = (
+                S.WAIVED_RECORD.format(reason=reason, by=by or "?", on=on or "?")
+                if by or on
+                else S.WAIVED_REASON.format(reason=reason)
             )
+            item = QTreeWidgetItem(group, [f.rule_id, f.target, text])
             item.setIcon(0, icon("pass", "status.normal"))
+            item.setToolTip(2, "\n".join(x for x in (f.message, text) if x))
+        ignored = list(getattr(report, "ignored_waivers", []))
+        if ignored:  # a waiver that matches nothing, is on an error, or whose finding changed
+            group = self._group(S.GROUP_NO_LONGER.format(n=len(ignored)))
+            for iw in ignored:
+                w = iw.waiver
+                item = QTreeWidgetItem(group, [w.rule_id, w.target, iw.why])
+                item.setIcon(0, icon("warning", "status.caution"))
+                item.setToolTip(2, f"{iw.why}\n{S.WAIVED_REASON.format(reason=w.reason)}")
         group = self._group(S.GROUP_NOT_CHECKED.format(n=len(not_checked)))
         for n in not_checked:
             item = QTreeWidgetItem(group, [n.rule_id, "", n.reason])
@@ -570,7 +622,7 @@ class CheckDialog(Dialog):
         if self.waive_dialog is not None:
             self.waive_dialog.close()
             self.waive_dialog.deleteLater()
-        self.waive_dialog = WaiveDialog(self.store, f.rule_id, f.target, self)
+        self.waive_dialog = WaiveDialog(self.store, f, self)
         self.waive_dialog.waived.connect(self.run)
         self.waive_dialog.present()
         return self.waive_dialog
@@ -940,9 +992,15 @@ def _value_text(value: object) -> str:
 
 class ConfigDialog(Dialog):
     """Choose the config folder, write the opt-in ECSS profile, import a parts list, set or unset
-    one key (the planner of `config --set`)."""
+    one key (the planner of `config --set`).
+
+    The config files are shared by every harness that uses the folder, so each write asks first
+    and names the file with its old and new value (AUD-32). A folder that does not exist is made
+    only when the person says so. Only "Use folder" changes the folder of the rules
+    (`folder_changed`); a write emits `config_written` with its folder."""
 
     folder_changed = Signal(object)  # Path | None
+    config_written = Signal(object)  # Path: the folder whose files were written
 
     def __init__(
         self,
@@ -1001,17 +1059,49 @@ class ConfigDialog(Dialog):
             self.show_value()
         super().present()
 
+    def confirm(self, title: str, text: str, go: str) -> bool:
+        """Ask one question; True when the person chooses `go` (Cancel is the default)."""
+        box = QMessageBox(self)
+        box.setIcon(QMessageBox.Icon.Question)
+        box.setWindowTitle(title)
+        box.setText(text)
+        yes = box.addButton(go, QMessageBox.ButtonRole.AcceptRole)
+        box.addButton(QMessageBox.StandardButton.Cancel)
+        box.setDefaultButton(QMessageBox.StandardButton.Cancel)
+        name_controls(box)
+        box.exec()
+        return box.clickedButton() is yes
+
     def _folder(self, create: bool) -> Path | None:
+        """The folder of the field. `create`: a folder that does not exist is made when the
+        person says so (a typing mistake must not make a folder)."""
         folder = self.folder.folder()
         if folder is None:
             self.outcome.setText(S.CHOOSE_A_FOLDER)
             return None
-        if create:
-            folder.mkdir(parents=True, exist_ok=True)
-        elif not folder.is_dir():
+        if folder.is_dir():
+            return folder
+        if not create or not self.confirm(
+            S.CREATE_FOLDER_TITLE, S.CREATE_FOLDER_TEXT.format(folder=folder), S.CREATE_FOLDER
+        ):
             self.outcome.setText(S.NO_FOLDER.format(folder=folder))
             return None
+        try:
+            folder.mkdir(parents=True, exist_ok=True)
+        except OSError as exc:
+            self.outcome.setText(S.NOT_CHANGED.format(error=exc))
+            return None
         return folder
+
+    def _written(self, folder: Path, text: str) -> None:
+        """After a write: the outcome, and a note when the rules use another folder."""
+        current = self.current() if self.current is not None else folder
+        if current is None or current.resolve() != folder.resolve():
+            shown = current if current is not None else S.NO_CONFIG_FOLDER
+            text = f"{text} {S.FOLDER_NOT_IN_USE.format(folder=shown)}"
+        self.outcome.setText(text)
+        self.config_written.emit(folder)
+        self.show_value()
 
     def use_folder(self) -> Path | None:
         folder = self._folder(create=False)
@@ -1037,7 +1127,8 @@ class ConfigDialog(Dialog):
 
     def edit(self, text: str | None) -> list[Path]:
         """Set (or with None remove) the chosen key: the same planner and checks as
-        `config --set`. A refused value changes no file."""
+        `config --set`. A refused value changes no file. Asks first, with the file and the old
+        and new value."""
         from hds.config import plan_edits
 
         folder = self._folder(create=True)
@@ -1045,14 +1136,28 @@ class ConfigDialog(Dialog):
             return []
         try:
             plan = plan_edits(folder, [(self.key.currentText(), text)])
-            written = plan.write()
         except (OSError, ValueError) as exc:
             self.outcome.setText(S.NOT_CHANGED.format(error=exc))
             return []
         lines = [e.text()[:1].upper() + e.text()[1:] + "." for e in plan.edits]
-        self.outcome.setText(" ".join(lines + plan.notes()))
-        self.folder_changed.emit(folder)
-        self.show_value()
+        changed = [e for e in plan.edits if e.changed]
+        if changed:
+            files = dict.fromkeys(str(folder / f"{e.file}.json") for e in changed)
+            question = S.CONFIRM_SET_TEXT.format(changes=" ".join(lines), files=", ".join(files))
+            reviewed = [
+                f"{e.file}.json" for e in changed if e.key == "placeholder" and e.new is False
+            ]
+            if reviewed:
+                question += "\n\n" + S.MARKS_REVIEWED.format(file=", ".join(reviewed))
+            if not self.confirm(S.CONFIRM_CONFIG_TITLE, question, S.WRITE):
+                self.outcome.setText(S.NOTHING_WRITTEN)
+                return []
+        try:
+            written = plan.write()
+        except (OSError, ValueError) as exc:
+            self.outcome.setText(S.NOT_CHANGED.format(error=exc))
+            return []
+        self._written(folder, " ".join(lines + plan.notes()))
         return written
 
     def write_profile(self) -> list[Path]:
@@ -1063,17 +1168,21 @@ class ConfigDialog(Dialog):
         if writer is None or not profiles:
             self.outcome.setText(S.PROFILE_MISSING)
             return []
+        folder = self._folder(create=True)
+        if folder is None:
+            return []
+        if not self.confirm(
+            S.CONFIRM_CONFIG_TITLE, S.CONFIRM_PROFILE_TEXT.format(folder=folder), S.WRITE
+        ):
+            self.outcome.setText(S.NOTHING_WRITTEN)
+            return []
         try:
-            folder = self._folder(create=True)
-            if folder is None:
-                return []
             written = list(getattr(config, "init_config", lambda d: [])(folder))
             written += list(writer(folder, profiles[0], False))
         except (OSError, ValueError) as exc:
             self.outcome.setText(S.CANNOT_WRITE_PROFILE.format(error=exc))
             return []
-        self.folder_changed.emit(folder)
-        self.outcome.setText(S.PROFILE_WRITTEN.format(n=len(set(written)), folder=folder))
+        self._written(folder, S.PROFILE_WRITTEN.format(n=len(set(written)), folder=folder))
         return written
 
     def choose_parts(self) -> None:
@@ -1085,12 +1194,14 @@ class ConfigDialog(Dialog):
         folder = self._folder(create=True)
         if folder is None:
             return None
+        text = S.CONFIRM_IMPORT_TEXT.format(source=source, file=folder / "parts.json")
+        if not self.confirm(S.CONFIRM_CONFIG_TITLE, text, S.WRITE):
+            self.outcome.setText(S.NOTHING_WRITTEN)
+            return None
         try:
             result = import_parts(source, folder)
         except (OSError, ValueError) as exc:
             self.outcome.setText(S.CANNOT_IMPORT_PARTS.format(error=exc))
             return None
-        self.outcome.setText(import_summary(result))
-        self.folder_changed.emit(folder)
-        self.show_value()
+        self._written(folder, import_summary(result))
         return result
