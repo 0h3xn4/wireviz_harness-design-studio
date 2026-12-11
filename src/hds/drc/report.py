@@ -37,6 +37,11 @@ class Finding:
     requirement: str
     waiver_reason: str | None = None  # set on a waived finding only
     fix: str = ""
+    # set on a waived finding only: who accepted it and when (the waivers that record it), and
+    # whether every waiver that covers it records the finding text it accepted
+    waived_by: str | None = None
+    waived_on: str | None = None
+    waiver_recorded: bool | None = None
 
     def to_dict(self) -> dict[str, Any]:
         out: dict[str, Any] = {
@@ -50,6 +55,11 @@ class Finding:
             out["fix"] = self.fix
         if self.waiver_reason is not None:
             out["waiver_reason"] = self.waiver_reason
+            if self.waived_by is not None:
+                out["waived_by"] = self.waived_by
+            if self.waived_on is not None:
+                out["waived_on"] = self.waived_on
+            out["waiver_records_finding"] = bool(self.waiver_recorded)
         return out
 
 
@@ -194,7 +204,19 @@ class DrcReport:
                     f"  {f.severity.upper():7} {f.rule_id} {f.target}: {f.message}"
                     f"{req(f.requirement)}"
                 )
-                lines.append(f"          waived because: {f.waiver_reason}")
+                who = " ".join(
+                    x for x in (f.waived_by and f"by {f.waived_by}", f.waived_on and
+                                f"on {f.waived_on}") if x
+                )  # fmt: skip
+                lines.append(
+                    f"          waived{' ' + who if who else ''} because: {f.waiver_reason}"
+                )
+                if not f.waiver_recorded:
+                    lines.append(
+                        "          the waiver does not record the finding it accepted, so it "
+                        "covers any finding of this rule on this target; waive it again to "
+                        "record it"
+                    )
         if self.ignored_waivers:
             lines += ["", "Waivers without effect:"]
             for w in self.ignored_waivers:
@@ -213,10 +235,28 @@ class DrcReport:
         return "\n".join(lines) + "\n"
 
 
+CHANGED = "the finding changed since it was waived, so it is open again"
+
+
+def waiver_for(
+    finding: Finding, reason: str, by: str | None = None, on: str | None = None
+) -> Waiver:
+    """The waiver that accepts `finding` as it is now: its rule, target and text, with the
+    written `reason`, who accepts it (`by`) and the day (`on`, 2026-12-31)."""
+    return Waiver(finding.rule_id, finding.target, reason, finding.message, by, on)
+
+
+def _joined(values: list[str | None]) -> str | None:
+    found = list(dict.fromkeys(v for v in values if v))
+    return ", ".join(found) if found else None
+
+
 def apply_waivers(report: DrcReport, waivers: list[Waiver], found: list[Finding]) -> None:
     """Put `found` into the report. A waiver (rule ID and target) moves a matching WARNING to
-    `waived` with its reason. A waiver on an error has no effect: the error stays open and the
-    waiver is listed with the reason. A waiver that matches nothing is listed too."""
+    `waived` with its reason, unless the waiver records the text of the finding it accepted
+    (`finding`) and the text is not the same now: then the finding stays open and the waiver is
+    listed as changed since waived. A waiver on an error has no effect: the error stays open and
+    the waiver is listed with the reason. A waiver that matches nothing is listed too."""
     by_key: dict[tuple[str, str], list[Waiver]] = {}
     for w in waivers:
         by_key.setdefault((w.rule_id, w.target), []).append(w)
@@ -228,11 +268,26 @@ def apply_waivers(report: DrcReport, waivers: list[Waiver], found: list[Finding]
             continue
         for w in ws:
             used.add(id(w))
-        if f.severity == "warning":
-            reason = "; ".join(w.reason for w in ws)
-            report.waived.append(replace(f, waiver_reason=reason))
-        else:
+        if f.severity != "warning":
             report.findings.append(f)
+            continue
+        current = [w for w in ws if w.finding is None or w.finding == f.message]
+        for w in ws:
+            if w not in current:
+                why = f"{CHANGED} (waived: {w.finding})"
+                report.ignored_waivers.append(IgnoredWaiver(w, why))
+        if not current:
+            report.findings.append(f)
+            continue
+        report.waived.append(
+            replace(
+                f,
+                waiver_reason="; ".join(w.reason for w in current),
+                waived_by=_joined([w.waived_by for w in current]),
+                waived_on=_joined([w.waived_on for w in current]),
+                waiver_recorded=all(w.finding is not None for w in current),
+            )
+        )
     seen_error: set[int] = set()
     for f in found:
         if f.severity != "error":
