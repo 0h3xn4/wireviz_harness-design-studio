@@ -6,7 +6,11 @@ One program holds Python, the packages, Qt and Graphviz. The name it is started 
 command: `harness-design-studio` and `hds` start the command line, `harness-design-studio-gui` and
 `hds-gui` the Workbench, `wireviz` the WireViz command line. On Windows the .cmd files in bin\\
 set HDS_FROZEN_COMMAND instead (Windows has no links). The Graphviz `dot` of the installation
-goes first on the PATH, so WireViz uses it and no Graphviz must be installed.
+goes first on the PATH, so WireViz uses it and no Graphviz must be installed, and the graphviz
+package gets its full path (AUD-43): Windows looks for a program in the current folder before the
+PATH, so a `dot.exe` in a folder of received harness files would run instead. For the same reason
+NoDefaultCurrentDirectoryInExePath is set, and an empty PATH gives no empty entry (the current
+folder) after the Graphviz folder.
 
 On Linux the Workbench needs a few libraries of the computer that the package does not hold (the
 OpenGL and X11 libraries that match its graphics drivers; the .deb depends on their packages).
@@ -16,6 +20,7 @@ is missing, it names the library and the `sudo apt install` line, and stops with
 from __future__ import annotations
 
 import os
+import pathlib
 import sys
 from collections.abc import Callable
 
@@ -75,11 +80,27 @@ def _wants_gui(command: str, argv: list[str]) -> bool:
     return command == "gui" or (command == "cli" and argv[1:2] == ["gui"])
 
 
-def _use_bundled_graphviz() -> None:
-    home = os.path.dirname(os.path.realpath(sys.executable))
-    bin_dir = os.path.join(home, "graphviz", "bin")
-    if os.path.isdir(bin_dir):
-        os.environ["PATH"] = bin_dir + os.pathsep + os.environ.get("PATH", "")
+def bundled_dot(home: str) -> str | None:
+    """The full path of the `dot` of the installation in the folder `home`, or None."""
+    dot = os.path.join(home, "graphviz", "bin", "dot.exe" if sys.platform == "win32" else "dot")
+    return dot if os.path.isfile(dot) else None
+
+
+def _use_bundled_graphviz(home: str | None = None) -> None:
+    home = home or os.path.dirname(os.path.realpath(sys.executable))
+    # Windows: a program name without a folder is not looked up in the current folder (this
+    # process and the programs that it starts; shutil.which honours it too)
+    os.environ["NoDefaultCurrentDirectoryInExePath"] = "1"
+    dot = bundled_dot(home)
+    if dot is None:
+        return
+    rest = os.environ.get("PATH", "")
+    os.environ["PATH"] = os.path.dirname(dot) + (os.pathsep + rest if rest else "")
+    # WireViz draws through the graphviz package, which starts DOT_BINARY: the full path, so that
+    # no other `dot` (current folder, PATH) can run. This does not change src/wireviz.
+    from graphviz.backend import dot_command
+
+    dot_command.DOT_BINARY = pathlib.Path(dot)
 
 
 def main() -> int:

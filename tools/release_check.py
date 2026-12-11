@@ -505,10 +505,10 @@ class Checker:
             )
         broken = d / "broken.yml"
         broken.write_text("connectors: [\n", encoding="utf-8")
-        for cmd in (["render"], ["drc"], ["plan"], ["export"], ["wires", "--export", "w.tsv"]):
-            r = self.run(self.hds, *cmd, str(broken), cwd=d)
+        for args in (["render"], ["drc"], ["plan"], ["export"], ["wires", "--export", "w.tsv"]):
+            r = self.run(self.hds, *args, str(broken), cwd=d)
             self.check(
-                f"hds {cmd[0]} of a YAML syntax error gives 1 with a message, no traceback",
+                f"hds {args[0]} of a YAML syntax error gives 1 with a message, no traceback",
                 r.returncode == 1 and "Traceback" not in r.stderr and r.stderr.strip() != "",
                 f"rc={r.returncode} err={r.stderr[-200:]}",
             )

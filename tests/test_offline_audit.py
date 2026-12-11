@@ -53,7 +53,9 @@ def _blocked(rep: dict[str, Any]) -> list[str]:
 def test_the_hds_workflow_on_the_fixture_is_clean() -> None:
     code, rep = _audit("--gui-seconds", "2")
     steps = {s["name"]: s for s in rep["steps"]}
-    assert set(steps) == {"export", "drc", "plan", "gui"}
+    # AUD-73: `diff --rev` starts the local `git show` (only where Git is installed)
+    git = shutil.which("git") is not None
+    assert set(steps) == {"export", "drc", "plan", "gui"} | ({"diff"} if git else set())
     assert code == 0, json.dumps(rep, indent=2)
     assert rep["verdict"] == "clean"
     assert not _blocked(rep)
@@ -64,6 +66,10 @@ def test_the_hds_workflow_on_the_fixture_is_clean() -> None:
     # the diagram really was drawn: the only program started is Graphviz `dot`
     started = [e for e in steps["export"]["events"] if e["event"] == "subprocess.Popen"]
     assert started and all(e["kind"] == "allowed" for e in started)
+    if git:  # the diff step starts git, and only git
+        assert steps["diff"]["status"] == "ok", steps["diff"]
+        started = [e for e in steps["diff"]["events"] if e["event"] == "subprocess.Popen"]
+        assert started and all(e["kind"] == "allowed" and "git" in e["detail"] for e in started)
     # REQ-OFFLINE-03: the canaries were in the design data and nowhere outside the project
     can = rep["canaries"]
     assert "canaries" in rep["lanes"] and can["token"].startswith("hdscanary")
@@ -152,9 +158,10 @@ def test_a_clean_script_passes(tmp_path: Path) -> None:
     assert rep["steps"][0]["status"] == "ok"
 
 
-def test_the_allow_list_holds_only_dot_and_the_windows_version_probe() -> None:
+def test_the_allow_list_holds_only_dot_git_and_the_windows_version_probe() -> None:
     oa = _tool("offline_audit")
-    assert oa.load_allow() == ["dot"]
+    # dot draws the diagram; git reads a file of a revision for `diff --rev` (AUD-73)
+    assert oa.load_allow() == ["dot", "git"]
     # platform._syscmd_ver of the standard library, in the three forms that it tries
     assert oa.load_allow_commands() == [
         'cmd /c "ver"',
@@ -320,7 +327,7 @@ def test_the_strace_lane_of_the_hds_workflow_is_clean(tmp_path: Path) -> None:
     assert code == 0, rep["findings"]
     assert rep["lanes"][:2] == ["audit hook", "strace"]
     tr = rep["strace"]
-    assert {Path(p).name for p in tr["programs"]} <= {"dot", Path(sys.executable).name}
+    assert {Path(p).name for p in tr["programs"]} <= {"dot", "git", Path(sys.executable).name}
     assert any(Path(p).name == "dot" for p in tr["programs"])
     assert tr["libraries"] and tr["network_calls"] == [] and tr["findings"] == []
     assert any(f.endswith(".svg") for f in tr["work_folder"]["files_written"])
@@ -356,8 +363,9 @@ def test_the_installed_program_lane_finds_a_canary_outside_the_project(tmp_path:
     code, rep = _audit("--installed", prog, "--gui-seconds", "1")
     assert rep["target"] == f"installed program {prog}"
     assert rep["lanes"][:2] == ["installed program", "strace"]
-    assert [s["status"] for s in rep["steps"]] == ["ok"] * 4, rep["steps"]
-    assert rep["steps"][3]["exit_code"] == 124  # the Workbench kept running until it was ended
+    assert [s["status"] for s in rep["steps"]] == ["ok"] * len(rep["steps"]), rep["steps"]
+    assert rep["steps"][-1]["name"] == "gui"
+    assert rep["steps"][-1]["exit_code"] == 124  # the Workbench kept running until it was ended
     assert rep["static_findings"] == []  # no static scan of an installed program
     assert code == 1 and rep["verdict"] == "finding"
     assert rep["findings"] == ["canary outside the project: HOME/recent.txt"]
@@ -576,3 +584,21 @@ def test_the_markdown_summary_of_a_report(tmp_path: Path) -> None:
     rep["windows"] = {"parts": {"firewall": {"status": "not collected: EXAMPLE",
                                              "details": ["Outbound Block x.exe"]}}}  # fmt: skip
     assert "- firewall: not collected: EXAMPLE" in oa.report_markdown(rep)
+
+
+def test_the_hook_names_a_program_in_a_quoted_windows_path() -> None:
+    """On Windows the Popen audit event carries one command line; git lives in a folder with a
+    space (C:\\Program Files\\Git), so the program name comes from the quoted first word."""
+    oa = _tool("offline_audit")
+    line = '"C:\\Program Files\\Git\\bin\\git.EXE" -c protocol.allow=never -C "C:\\x y" show HEAD'
+    assert oa._split_command(line) == (
+        "C:\\Program Files\\Git\\bin\\git.EXE",
+        '-c protocol.allow=never -C "C:\\x y" show HEAD',
+    )
+    assert oa._split_command('dot -Kdot -Tsvg -O "a b.tmp"') == (
+        "dot",
+        '-Kdot -Tsvg -O "a b.tmp"',
+    )
+    assert oa._split_command('  cmd /c "ver"') == ("cmd", '/c "ver"')
+    assert oa._split_command("") == ("", "")
+    assert oa._split_command('"C:\\no end') == ("C:\\no end", "")
