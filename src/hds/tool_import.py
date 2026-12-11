@@ -28,8 +28,9 @@ What the import makes of a harness (`import_tool_harness`):
 - `metadata.company` with HTML (the tool writes a picture tag of its logo there) loses the
   tags, because WireViz writes the field into its HTML page as it is. Only text stays; without
   text, the key goes.
-- A cable `length` of 0 is the empty value of the tool: it is not written. A length or gauge
-  without a unit is kept, with a note on the unit that WireViz reads (m, mm2).
+- A cable `length` of 0 is the empty value of the tool: it is not written. A length without a
+  unit is kept, with a note on the unit that WireViz reads (m). A gauge without a unit is not
+  written, with a note: `24` may mean 24 AWG or 24 mm2, and hds does not guess (AUD-04).
 
 A file is never larger than `MAX_BYTES` (a picture `MAX_PICTURE_BYTES`); YAML is read with the
 safe loader only. `import_tool_harness` writes no file; `ToolHarnessDoc.save` writes the `.yml`,
@@ -608,8 +609,14 @@ def _number(value: object) -> float | None:
     return None
 
 
+def _num_text(value: object) -> str:
+    n = _number(value)
+    return str(value).strip() if n is None else (str(int(n)) if n.is_integer() else str(n))
+
+
 def _cable_values(owner: str, attrs: dict[str, Any], notes: _Notes) -> None:
-    """The length 0 of the tool is no length; a length or gauge without a unit gets a note."""
+    """The length 0 of the tool is no length; a length without a unit gets a note; a gauge
+    without a unit is not written, with a note."""
     if "length" in attrs:
         n = _number(attrs["length"])
         if n == 0:
@@ -621,10 +628,13 @@ def _cable_values(owner: str, attrs: dict[str, Any], notes: _Notes) -> None:
                 "is not right, for example 400 mm.",
                 owner,
             )
-    if "gauge" in attrs and _number(attrs["gauge"]) is not None and "gauge_unit" not in attrs:
+    gauge = attrs.get("gauge")
+    if "gauge" in attrs and _number(gauge) is not None and "gauge_unit" not in attrs:
+        del attrs["gauge"]  # 24 may be 24 AWG or 24 mm2: not guessed (AUD-04)
+        text = _num_text(gauge)
         notes.group(
-            "the gauge has no unit; WireViz reads it in mm2. Write the unit if that is not "
-            "right, for example 24 AWG.",
+            f"the gauge {text} has no unit: not written. Give it with its unit, for example "
+            f"{text} AWG or {text} mm2.",
             owner,
         )
 
