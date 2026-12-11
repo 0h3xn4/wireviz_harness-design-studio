@@ -9,6 +9,11 @@
       "reason": "Graphviz `dot` (dot.exe on Windows), the local program that WireViz and hds call to draw the diagram and to tell whether Graphviz is installed (dot -V). It reads and writes local files only."
     },
     {
+      "kind": "program",
+      "name": "git",
+      "reason": "Git, only for `harness-design-studio diff --rev` (src/hds/git_show.py): `git rev-parse` and `git show REV:PATH` read a file of a revision from the object store of the local repository. Every Git transport is off (`-c protocol.allow=never`) and a partial clone fetches nothing (`GIT_NO_LAZY_FETCH=1`), so it cannot reach a remote. No other step starts it."
+    },
+    {
       "kind": "command",
       "line": "cmd /c \"ver\"",
       "reason": "The Windows version probe of the Python standard library (platform._syscmd_ver). platform.uname() and platform.system() start it only when the WMI query for the Windows version fails; the graphviz package calls platform.system() on import. It prints the Windows version and uses no network. Only this exact line is allowed, not cmd.exe with other arguments."
@@ -106,6 +111,18 @@
       "pattern": "/etc/ssl/openssl.cnf",
       "access": "read",
       "reason": "The OpenSSL configuration. libcrypto reads it when Python's hashlib starts (the SHA-256 of hds). The package holds no TLS library (tools/freeze.py REFUSED_FILES), so it opens no TLS connection."
+    },
+    {
+      "kind": "path",
+      "pattern": "/etc/python3*/sitecustomize.py",
+      "access": "read",
+      "reason": "The site customisation of the Python of Debian and Ubuntu (python3.12 on Ubuntu 24.04): Python reads it at start-up when hds runs on the system Python (from source or a pip install). It sets up the system's apport crash hook; reading it sends nothing. The frozen packages do not read it."
+    },
+    {
+      "kind": "path",
+      "pattern": "/etc/gitconfig",
+      "access": "read",
+      "reason": "The system settings file of Git, which `git` reads when `harness-design-studio diff --rev` starts it (src/hds/git_show.py). hds runs `git` with every transport off, so no setting in it can make Git use a network. Reading it sends nothing."
     },
     {
       "kind": "path",

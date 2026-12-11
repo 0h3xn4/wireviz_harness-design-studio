@@ -88,7 +88,7 @@ def write(
     """Write `out` (and `<stem>.meta.yaml` with `meta`) and return the files written."""
     out = Path(out)
     out.parent.mkdir(parents=True, exist_ok=True)
-    dump = {"sort_keys": False, "allow_unicode": True, "width": 100}
+    dump: dict[str, Any] = {"sort_keys": False, "allow_unicode": True, "width": 100}
     out.write_text(yaml.safe_dump(harness(units, cables, wires), **dump), encoding="utf-8")
     written = [out]
     if meta:

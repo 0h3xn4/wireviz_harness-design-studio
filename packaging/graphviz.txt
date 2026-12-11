@@ -1,0 +1,15 @@
+# SPDX-FileCopyrightText: 2026 0h3xn4
+# SPDX-License-Identifier: GPL-3.0-only
+#
+# The Graphviz version of each platform, as `dot -V` prints it (D18, AUD-44). The packages hold
+# this Graphviz (tools/freeze.py stops the build on another one), and CI tests with it.
+# - windows: the Chocolatey package `graphviz` of this version (choco install graphviz --version);
+#   the workflows read the version from this file.
+# - linux: the Graphviz of Ubuntu 24.04 (apt package `graphviz`, 2.42.2-9ubuntu0.x). Its security
+#   updates keep this upstream version, so they are taken; a new upstream version stops the build.
+# The two platforms draw with different Graphviz versions, so a diagram made on Linux and one made
+# on Windows can differ in layout (not in content). Change a version only together with a green
+# package build of that platform.
+# One `platform version` per line.
+linux 2.43.0
+windows 16.1.2
