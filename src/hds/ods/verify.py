@@ -729,6 +729,13 @@ def _test(view: HarnessView) -> Rows:
         for w in wires
     }
     order = [f"{w.cable}:{w.wire}" for w in wires]
+    place = {wid: n for n, wid in enumerate(order)}
+    by_wid = {f"{w.cable}:{w.wire}": w for w in wires}
+    at_node: dict[tuple[str, str | None], list[str]] = {}
+    for wid in order:
+        for e in ends[wid]:
+            if e is not None:
+                at_node.setdefault(e, []).append(wid)
     seen: set[str] = set()
     groups = []
     for wid in order:
@@ -739,12 +746,15 @@ def _test(view: HarnessView) -> Rows:
         while todo:
             x = todo.pop()
             group.append(x)
-            nodes |= {e for e in ends[x] if e is not None}
-            for y in order:
-                if y not in seen and any(e is not None and e in nodes for e in ends[y]):
-                    seen.add(y)
-                    todo.append(y)
-        group.sort(key=order.index)
+            for e in ends[x]:
+                if e is None or e in nodes:
+                    continue
+                nodes.add(e)
+                for y in at_node[e]:
+                    if y not in seen:
+                        seen.add(y)
+                        todo.append(y)
+        group.sort(key=place.__getitem__)
         pins = sorted(
             (e for e in nodes if e[1] is not None), key=lambda e: (_nat(e[0]), _nat(str(e[1])))
         )
@@ -764,7 +774,7 @@ def _test(view: HarnessView) -> Rows:
         queue, reached = deque([start]), {start}
         while queue and goal not in reached:
             here = queue.popleft()
-            for x in group:
+            for x in at_node.get(here, []):
                 a, b = ends[x]
                 for p, q in ((a, b), (b, a)):
                     if p == here and q is not None and q not in reached:
@@ -785,9 +795,7 @@ def _test(view: HarnessView) -> Rows:
             for goal in pins[1:]:
                 rows.append((net, way(group, pins[0], goal), _at(*pins[0]), _at(*goal),
                              sig(pins[0], goal), "continuity"))  # fmt: skip
-            for w in wires:
-                if f"{w.cable}:{w.wire}" not in group:
-                    continue
+            for w in (by_wid[x] for x in group):
                 for cid, pin, other in ((w.from_connector, w.from_pin, w.to_connector),
                                         (w.to_connector, w.to_pin, w.from_connector)):  # fmt: skip
                     if other is None and cid is not None:
@@ -798,7 +806,7 @@ def _test(view: HarnessView) -> Rows:
             why = "no continuity test (" + ("open end)" if loose else "one pin)")
             rows.append((net, ", ".join(group), _at(*pins[0]), far, sig(pins[0]), why))
         else:
-            w = next(v for v in wires if f"{v.cable}:{v.wire}" == group[0])
+            w = by_wid[group[0]]
             rows.append((net, ", ".join(group), _at(w.from_connector, w.from_pin),
                          _at(w.to_connector, w.to_pin), "",
                          "no continuity test (no connector pin)"))  # fmt: skip
