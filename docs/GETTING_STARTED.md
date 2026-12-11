@@ -89,7 +89,7 @@ To connect many pins in one step:
 3. Push Ctrl+V, or select **Edit > Paste**. The copies come in with free names (`J1` becomes `J4` when `J1` to `J3` are taken), near the blocks that you copied, where they cover no block. If you copied in a different window, they come in the middle of the view. The new blocks are selected.
 4. Ctrl+X, or **Edit > Cut**, copies the connectors and then removes them with their wires.
 
-Each paste and each cut is one step of **Undo**. Paste uses only a text that the Workbench copied. Another text, or a text that is damaged, changes nothing, and the status bar gives the reason. In a text field or in a cell, Ctrl+C, Ctrl+X and Ctrl+V copy, cut and paste the text, as usual. On the **Wires** tab, Ctrl+V of copied connectors adds them too.
+Each paste and each cut is one step of **Undo**. Paste uses only a text that the Workbench copied. Another text, or a text that is damaged, changes nothing, and the status bar gives the reason. If a copied part has a picture and the folder of the target harness does not have that picture, WireViz does not find it: copy the picture into that folder first. In a text field or in a cell, Ctrl+C, Ctrl+X and Ctrl+V copy, cut and paste the text, as usual. On the **Wires** tab, Ctrl+V of copied connectors adds them too.
 
 ### Group wires into one cable
 
