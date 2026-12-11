@@ -7,6 +7,7 @@
                               [--connector-hash ID]
     harness-design-studio plan <file.yml> [--meta PATH] [--config DIR] [-o out.ods]
     harness-design-studio export <file.yml> [--meta PATH] [--config DIR] [-o DIR] [--check]
+                                 [--strict] [--force]
     harness-design-studio config <dir> [--apply-profile NAME [--reviewed]]
     harness-design-studio config <dir> [--set FILE.KEY VALUE]... [--unset FILE.KEY]...
     harness-design-studio import-parts <file> --config <dir>
@@ -39,15 +40,14 @@ from __future__ import annotations
 
 import argparse
 import importlib
-import io
 import json
 import sys
-from collections.abc import Callable, Sequence
-from contextlib import redirect_stdout
+from collections.abc import Sequence
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 import hds
+from hds.export import DEFAULT_FORMATS, RENDER_FORMATS, render_files, use_local_dot, wireviz_problem
 from hds.gui import QT_MISSING
 
 if TYPE_CHECKING:
@@ -58,15 +58,7 @@ OK, FAIL, USAGE = 0, 1, 2
 
 PROG = "harness-design-studio"  # `hds` is a short alias of the same command
 
-# WireViz output formats that `hds render` passes on, and the file each one writes
-RENDER_FORMATS = {
-    "svg": ".svg",
-    "png": ".png",
-    "html": ".html",
-    "tsv": ".bom.tsv",
-    "gv": ".gv",
-}
-DEFAULT_FORMATS = ("svg", "png", "html", "tsv")
+__all__ = ["DEFAULT_FORMATS", "RENDER_FORMATS", "build_parser", "main", "render_files"]
 
 
 class UsageError(Exception):
@@ -116,42 +108,6 @@ def _formats(text: str) -> tuple[str, ...]:
     if not out:
         raise UsageError("Give at least one format.")
     return tuple(out)
-
-
-def render_files(yml: Path, out_dir: Path, formats: Sequence[str]) -> list[Path]:
-    """The WireViz outputs of `yml` in `out_dir`, made by `wireviz.parse()` itself. WireViz's
-    own messages go to stderr."""
-    import yaml
-
-    from hds.adapter import HarnessError
-    from hds.meta import load_yaml, yaml_error
-    from wireviz import wireviz
-
-    # the same strict read as the other commands (a key written twice is an error), before
-    # WireViz reads the file itself
-    text = yml.read_text(encoding="utf-8")
-    try:
-        load_yaml(text)
-    except yaml.YAMLError as exc:
-        raise HarnessError(yaml_error(yml, exc, text)) from exc
-    out_dir.mkdir(parents=True, exist_ok=True)
-    buf = io.StringIO()
-    try:
-        with redirect_stdout(buf):
-            wireviz.parse(
-                yml,
-                output_formats=tuple(formats),
-                output_dir=out_dir,
-                image_paths=[yml.parent],
-            )
-    except Exception as exc:  # WireViz and Graphviz raise plain exceptions
-        if type(exc).__module__.split(".")[0] == "yaml":
-            raise HarnessError(yaml_error(yml, exc)) from exc
-        raise HarnessError(f"WireViz cannot render {yml.name}: {exc}") from exc
-    finally:
-        if buf.getvalue().strip():
-            _err(buf.getvalue().rstrip())
-    return [p for p in (out_dir / f"{yml.stem}{RENDER_FORMATS[f]}" for f in formats) if p.is_file()]
 
 
 def _view(args: argparse.Namespace) -> HarnessView:
@@ -244,60 +200,42 @@ def export_check(args: argparse.Namespace) -> int:
 
 
 def cmd_export(args: argparse.Namespace) -> int:
+    from hds.export import export_harness
+
     if args.check:
+        if args.strict or args.force:
+            raise UsageError("--check does not go with --strict or --force.")
         return export_check(args)
     view = _view(args)
     yml = Path(args.file)
     out_dir = Path(args.output) if args.output else yml.parent
-    out_dir.mkdir(parents=True, exist_ok=True)
-    failed: list[str] = []
-    written: list[Path] = []
-
-    def step(name: str, fn: Callable[[], list[Path]]) -> None:
-        try:
-            written.extend(fn())
-        except Exception as exc:  # report every step that fails, make the others
-            failed.append(f"{name}: {exc}")
-
-    step("diagram and BOM", lambda: render_files(yml, out_dir, DEFAULT_FORMATS))
-
-    def plan() -> list[Path]:
-        path, problems = _plan(view, out_dir / f"{yml.stem}.ods")
-        failed.extend(f"plan check: {p}" for p in problems)
-        return [path]
-
-    step("harness plan", plan)
-
-    def drc() -> list[Path]:
-        from hds.drc import run_drc
-
-        report = run_drc(view)
-        txt = out_dir / f"{yml.stem}.drc.txt"
-        js = out_dir / f"{yml.stem}.drc.json"
-        txt.write_text(report.to_text().rstrip("\n") + "\n", encoding="utf-8", newline="\n")
-        js.write_text(
-            json.dumps(report.to_dict(), indent=2, ensure_ascii=False) + "\n",
-            encoding="utf-8",
-            newline="\n",
+    result = export_harness(yml, out_dir, view=view, force=args.force)
+    if result.refused:
+        for name in result.refused:
+            _err(f"{PROG} export: {out_dir / name} was changed after the last export.")
+        _err(
+            f"{PROG} export: nothing written. Save a copy of the changed file(s) (a plan that "
+            "people filled in, for example), then export again with --force."
         )
-        if not report.ok:
-            _out("design rules: findings, see the report (export goes on)")
-        return [txt, js]
-
-    step("design rules", drc)
-
-    def provenance() -> list[Path]:
-        from hds.provenance import write_provenance
-
-        return [write_provenance(view, out_dir, written)]
-
-    step("provenance", provenance)
-    for p in written:
+        return FAIL
+    for line in result.warnings:
+        _err(line)
+    for p in result.outputs:
         _out(f"wrote {p}")
     _config_used(view)
-    for f in failed:
+    for problem in result.plan_problems:
+        _err(f"plan check: {problem}")
+    for f in result.failed:
         _err(f"{PROG} export: {f}")
-    return FAIL if failed else OK
+    if result.rules is not None and result.open_errors:
+        n = result.open_errors
+        _err(
+            f"design rules: {n} open error(s), see {out_dir / (yml.stem + '.drc.txt')}"
+            + (" (--strict: code 1)" if args.strict else " (export goes on)")
+        )
+    if not result.ok:
+        return FAIL
+    return FAIL if args.strict and result.open_errors else OK
 
 
 def cmd_config(args: argparse.Namespace) -> int:
@@ -360,51 +298,29 @@ def config_edit(args: argparse.Namespace) -> int:
     return OK
 
 
-def _import_parts() -> Callable[[Path, Path], Any]:
-    for name in ("hds.drc.parts", "hds.parts_import"):
-        try:
-            mod = importlib.import_module(name)
-        except ImportError:
-            continue
-        fn = getattr(mod, "import_parts", None)
-        if fn is not None:
-            return fn  # type: ignore[no-any-return]
-    raise ImportError("import_parts is not available (hds.drc.parts).")
-
-
-def _summary(result: Any) -> tuple[str, list[str]]:
-    """The text and the problems of an import result, whatever its exact shape."""
-    problems: list[str] = []
-    for key in ("problems", "errors"):
-        value = getattr(result, key, None)
-        if isinstance(value, (list, tuple)):
-            problems = [str(x) for x in value]
-            break
-    summary = getattr(result, "summary", None)
-    text = summary() if callable(summary) else summary if isinstance(summary, str) else None
-    if text is None and hasattr(result, "added"):
-        counts = ", ".join(
-            f"{len(getattr(result, k, None) or [])} {k}" for k in ("added", "updated", "unchanged")
-        )
-        where = getattr(result, "path", None)
-        text = f"parts: {counts}" + (f"; wrote {where}" if where else "")
-    return str(text if text is not None else result), problems
-
-
 def cmd_import_parts(args: argparse.Namespace) -> int:
+    from hds.drc.parts import import_parts
+
     src = _input(args.file)
     directory = Path(args.config)
     if not directory.is_dir():
         raise FileNotFoundError(f"There is no config folder {directory}.")
-    result = _import_parts()(src, directory)
-    text, problems = _summary(result)
-    _out(text)
-    source = getattr(result, "source", None)
-    if getattr(result, "recorded", False) and isinstance(source, dict):
+    result = import_parts(src, directory)
+    counts = ", ".join(
+        f"{len(names)} {word}"
+        for word, names in (
+            ("added", result.added),
+            ("updated", result.updated),
+            ("unchanged", result.unchanged),
+        )
+    )
+    _out(f"parts: {counts}; wrote {result.path}")
+    if result.recorded:
+        source = result.source
         _out(f"recorded {source.get('file')} (sha256 {source.get('sha256')}) in _imports")
-    for p in problems:
+    for p in result.problems:
         _err(p)
-    return FAIL if problems else OK
+    return OK if result.ok else FAIL
 
 
 def cmd_wires(args: argparse.Namespace) -> int:
@@ -822,6 +738,16 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="write nothing; list the outputs that are stale, modified or missing",
     )
+    p.add_argument(
+        "--strict",
+        action="store_true",
+        help="exit with code 1 when the design rules have an open error (the outputs are made)",
+    )
+    p.add_argument(
+        "--force",
+        action="store_true",
+        help="replace outputs that were changed after the last export (a filled-in plan)",
+    )
     p.set_defaults(fn=cmd_export)
 
     p = sub.add_parser("config", help="make a config folder (files to fill in)")
@@ -993,6 +919,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     if fn is None:
         parser.print_help(sys.stderr)
         return USAGE
+    use_local_dot()  # WireViz starts this `dot`, never one of the current folder (AUD-43)
+    problem = wireviz_problem()  # the PyPI wireviz in the same environment (AUD-68)
+    if problem is not None:
+        _err(f"{PROG}: warning: {problem}")
     try:
         return int(fn(args))
     except UsageError as exc:

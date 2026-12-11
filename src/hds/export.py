@@ -1,0 +1,351 @@
+# SPDX-FileCopyrightText: 2026 0h3xn4
+# SPDX-License-Identifier: GPL-3.0-only
+"""The export: every output of one harness into one folder. The command line (`export`) and the
+Export window of the Workbench both call `export_harness`, so they make the same files and the
+same checks (AUD-36).
+
+    export_harness(yml, out_dir, ...)   # the WireViz outputs, the plan, the rule report, provenance
+    modified_outputs(out_dir, stem)     # outputs changed after the last export (filled in by hand)
+    rule_counts(report)                 # the counts of a rule report
+    render_files(yml, out_dir, formats) # the WireViz outputs only (`render`)
+    use_local_dot()                     # the full path of Graphviz `dot` for WireViz (AUD-43)
+    wireviz_problem()                   # a WireViz that is not the one next to hds (AUD-68)
+
+The export removes the provenance file of the last export first and writes the new one last, so
+a folder that an export left half made (a crash, a killed program) has no provenance file that
+vouches for it (AUD-27). WireViz writes its outputs into the output folder itself: its HTML page
+reads a template of that folder and names the output path."""
+
+from __future__ import annotations
+
+import io
+import json
+import os
+import sys
+import threading
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import TYPE_CHECKING, Any, TextIO
+
+if TYPE_CHECKING:
+    from hds.adapter import HarnessView
+
+# WireViz output formats that `render` passes on, and the file each one writes
+RENDER_FORMATS = {
+    "svg": ".svg",
+    "png": ".png",
+    "html": ".html",
+    "tsv": ".bom.tsv",
+    "gv": ".gv",
+}
+DEFAULT_FORMATS = ("svg", "png", "html", "tsv")
+
+# The steps of an export, in their order (the words of the command line and the Workbench)
+STEP_RENDER = "diagram and BOM"
+STEP_PLAN = "harness plan"
+STEP_RULES = "design rules"
+STEP_PROVENANCE = "provenance"
+STEPS = (STEP_RENDER, STEP_PLAN, STEP_RULES, STEP_PROVENANCE)
+
+
+# ---- Graphviz and WireViz -----------------------------------------------------------------------
+def _dot_name() -> str:
+    return "dot.exe" if sys.platform == "win32" else "dot"
+
+
+def find_dot(path: str | None = None) -> Path | None:
+    """The first `dot` in the folders of `path` (default: the PATH). Only absolute folders count:
+    an empty entry or `.` would be the current folder, where a received harness folder could hold
+    a `dot.exe` of its own (AUD-43)."""
+    text = os.environ.get("PATH", "") if path is None else path
+    for entry in text.split(os.pathsep):
+        folder = Path(entry.strip().strip('"')) if entry.strip() else None
+        if folder is None or not folder.is_absolute():
+            continue
+        candidate = folder / _dot_name()
+        if candidate.is_file() and os.access(candidate, os.X_OK):
+            return candidate
+    return None
+
+
+def use_local_dot() -> Path | None:
+    """Give the graphviz package (which WireViz uses) the full path of `dot`, so that no `dot` of
+    the current folder can run (AUD-43). Keeps a full path that is set already (the frozen
+    program sets its own Graphviz). Windows: programs started from here do not look in the current
+    folder either. Returns the path, or None when no `dot` is on the PATH. Does not change
+    `src/wireviz`."""
+    if sys.platform == "win32":
+        os.environ["NoDefaultCurrentDirectoryInExePath"] = "1"
+    try:
+        from graphviz.backend import dot_command  # type: ignore[import-untyped]
+    except ImportError:  # pragma: no cover - the graphviz package comes with WireViz
+        return None
+    current = Path(dot_command.DOT_BINARY)
+    if current.is_absolute():
+        return current
+    dot = find_dot()
+    if dot is not None:
+        dot_command.DOT_BINARY = dot
+    return dot
+
+
+def wireviz_problem() -> str | None:
+    """A text when the WireViz that Python imports is not the copy that comes with Harness Design
+    Studio (the PyPI package `wireviz` installed into the same environment, AUD-68); else None."""
+    import hds
+    import wireviz
+
+    ours = Path(hds.__file__).resolve().parent.parent
+    got = Path(wireviz.__file__ or "").resolve().parent
+    if got.parent == ours:
+        return None
+    return (
+        f"WireViz is loaded from {got}, not from the copy that comes with Harness Design Studio "
+        f"({ours / 'wireviz'}). Its outputs may differ. Uninstall the PyPI package wireviz from "
+        "this Python environment, then install Harness Design Studio again."
+    )
+
+
+# ---- WireViz ------------------------------------------------------------------------------------
+class _ThreadOutput(io.TextIOBase):
+    """`sys.stdout` that keeps what one thread prints (WireViz prints its warnings) and passes
+    everything else on. `contextlib.redirect_stdout` is not safe in a thread: the Workbench
+    exports in a thread while its Preview draws in another one."""
+
+    def __init__(self, base: TextIO) -> None:
+        super().__init__()
+        self.base = base
+        self.buffers: dict[int, io.StringIO] = {}
+
+    def write(self, s: str) -> int:
+        buf = self.buffers.get(threading.get_ident())
+        if buf is not None:
+            return buf.write(s)
+        return self.base.write(s)
+
+    def flush(self) -> None:
+        self.base.flush()
+
+
+_lock = threading.Lock()
+
+
+def _capture() -> tuple[_ThreadOutput, io.StringIO]:
+    with _lock:
+        out = sys.stdout
+        if not isinstance(out, _ThreadOutput):
+            out = _ThreadOutput(out)
+            sys.stdout = out
+        buf = out.buffers[threading.get_ident()] = io.StringIO()
+        return out, buf
+
+
+def render_files(
+    yml: Path, out_dir: Path, formats: Sequence[str], warnings: list[str] | None = None
+) -> list[Path]:
+    """The WireViz outputs of `yml` in `out_dir`, made by `wireviz.parse()` itself. What WireViz
+    prints goes into `warnings` (or to stderr when no list is given)."""
+    import yaml
+
+    from hds.adapter import HarnessError
+    from hds.meta import load_yaml, yaml_error
+    from wireviz import wireviz
+
+    # the same strict read as the other commands (a key written twice is an error), before
+    # WireViz reads the file itself
+    text = yml.read_text(encoding="utf-8")
+    try:
+        load_yaml(text)
+    except yaml.YAMLError as exc:
+        raise HarnessError(yaml_error(yml, exc, text)) from exc
+    out_dir.mkdir(parents=True, exist_ok=True)
+    out, buf = _capture()
+    try:
+        wireviz.parse(
+            yml,
+            output_formats=tuple(formats),
+            output_dir=out_dir,
+            image_paths=[yml.parent],
+        )
+    except Exception as exc:  # WireViz and Graphviz raise plain exceptions
+        if type(exc).__module__.split(".")[0] == "yaml":
+            raise HarnessError(yaml_error(yml, exc)) from exc
+        raise HarnessError(f"WireViz cannot render {yml.name}: {exc}") from exc
+    finally:
+        out.buffers.pop(threading.get_ident(), None)
+        printed = [line for line in buf.getvalue().splitlines() if line.strip()]
+        if warnings is not None:
+            warnings.extend(printed)
+        elif printed:
+            print("\n".join(printed), file=sys.stderr)
+    return [p for p in (out_dir / f"{yml.stem}{RENDER_FORMATS[f]}" for f in formats) if p.is_file()]
+
+
+# ---- the export ---------------------------------------------------------------------------------
+def rule_counts(report: Any) -> dict[str, int]:
+    """The counts of a rule report (`hds.drc.DrcReport`)."""
+    return {
+        "errors": len(report.errors),
+        "warnings": len(report.warnings),
+        "waived": len(report.waived),
+        "not_checked": len(report.not_checked),
+    }
+
+
+def output_names(stem: str) -> list[str]:
+    """The files that an export of the harness `stem` writes, the provenance file last."""
+    from hds.provenance import SUFFIX
+
+    rendered = [f"{stem}{RENDER_FORMATS[f]}" for f in DEFAULT_FORMATS]
+    return [*rendered, f"{stem}.ods", f"{stem}.drc.txt", f"{stem}.drc.json", f"{stem}{SUFFIX}"]
+
+
+def modified_outputs(out_dir: Path, stem: str) -> list[str]:
+    """The outputs in `out_dir` that were changed after the last export of `stem` (a plan that
+    people filled in, for example), from its provenance file. An export would replace them."""
+    from hds.provenance import modified_outputs as modified
+    from hds.provenance import provenance_path
+
+    return modified(provenance_path(out_dir, stem))
+
+
+@dataclass
+class ExportResult:
+    """What `export_harness` did. `outputs` are the files written into the output folder (the
+    provenance file last, when it was written); `failed` the steps that failed with their reason;
+    `plan_problems` what the check of the plan found; `rules` the counts of the rule report (None
+    when the rules could not run); `warnings` what WireViz printed; `refused` the outputs that
+    were changed after the last export, when the export refused to replace them (nothing is
+    written then)."""
+
+    folder: Path
+    stem: str
+    outputs: list[Path] = field(default_factory=list)
+    failed: list[str] = field(default_factory=list)
+    plan_problems: list[str] = field(default_factory=list)
+    rules: dict[str, int] | None = None
+    warnings: list[str] = field(default_factory=list)
+    refused: list[str] = field(default_factory=list)
+
+    @property
+    def ok(self) -> bool:
+        """True when every step was made and the plan check passed (open rule errors do not
+        count here; see `open_errors`)."""
+        return not (self.failed or self.plan_problems or self.refused)
+
+    @property
+    def open_errors(self) -> int:
+        return self.rules["errors"] if self.rules else 0
+
+    @property
+    def provenance(self) -> Path | None:
+        from hds.provenance import provenance_path
+
+        p = provenance_path(self.folder, self.stem)
+        return p if p in self.outputs else None
+
+    @property
+    def files(self) -> list[Path]:
+        """The outputs without the provenance file: the files that a person hands over."""
+        prov = self.provenance
+        return [p for p in self.outputs if p != prov]
+
+
+def export_harness(
+    yml: Path,
+    out_dir: Path,
+    *,
+    meta: Path | None = None,
+    config_dir: Path | None = None,
+    view: HarnessView | None = None,
+    force: bool = False,
+    progress: Callable[[str], None] | None = None,
+) -> ExportResult:
+    """Export the harness `yml` (with its sidecar `meta`, default next to it, and the config
+    folder) into `out_dir`: the WireViz outputs, the harness plan, the rule report and the
+    provenance file. `view` is the harness when it was read already.
+
+    Without `force` the export writes nothing when an output of the last export into the
+    folder was changed after it (`refused`, AUD-25). Each step that fails is reported in
+    `failed`; the others are made. `progress` is called with the name of each step before it
+    runs (from the thread of the export). Raises HarnessError (and the errors of the sidecar and
+    the config) when the harness cannot be read."""
+    from hds.adapter import load_harness
+    from hds.provenance import Checks, provenance_path, write_provenance
+
+    yml, out_dir = Path(yml), Path(out_dir)
+    stem = yml.stem
+    result = ExportResult(out_dir, stem)
+    if view is None:
+        view = load_harness(yml, meta, config_dir)
+    if not force and out_dir.is_dir():
+        result.refused = modified_outputs(out_dir, stem)
+        if result.refused:
+            return result
+    out_dir.mkdir(parents=True, exist_ok=True)
+    # No provenance file vouches for a folder that is half made: the old one goes first, the new
+    # one is written last (AUD-27).
+    provenance_path(out_dir, stem).unlink(missing_ok=True)
+    plan_status = "not made"
+
+    def step(name: str, fn: Callable[[], list[Path]]) -> None:
+        if progress is not None:
+            progress(name)
+        try:
+            result.outputs.extend(fn())
+        except Exception as exc:  # report every step that fails, make the others
+            result.failed.append(f"{name}: {exc}")
+
+    def render() -> list[Path]:
+        return render_files(yml, out_dir, DEFAULT_FORMATS, result.warnings)
+
+    def plan() -> list[Path]:
+        from hds.ods import verify_plan, write_plan
+
+        nonlocal plan_status
+        path = write_plan(view, out_dir / f"{stem}.ods")
+        result.plan_problems = list(verify_plan(path, view))
+        plan_status = "failed" if result.plan_problems else "passed"
+        return [path]
+
+    def rules() -> list[Path]:
+        from hds.drc import run_drc
+
+        report = run_drc(view)
+        result.rules = rule_counts(report)
+        txt = out_dir / f"{stem}.drc.txt"
+        js = out_dir / f"{stem}.drc.json"
+        txt.write_text(report.to_text().rstrip("\n") + "\n", encoding="utf-8", newline="\n")
+        js.write_text(
+            json.dumps(report.to_dict(), indent=2, ensure_ascii=False) + "\n",
+            encoding="utf-8",
+            newline="\n",
+        )
+        return [txt, js]
+
+    def provenance() -> list[Path]:
+        checks = Checks(plan_status, tuple(result.plan_problems), result.rules)
+        return [write_provenance(view, out_dir, result.outputs, checks)]
+
+    step(STEP_RENDER, render)
+    step(STEP_PLAN, plan)
+    step(STEP_RULES, rules)
+    step(STEP_PROVENANCE, provenance)
+    return result
+
+
+__all__ = [
+    "DEFAULT_FORMATS",
+    "RENDER_FORMATS",
+    "STEPS",
+    "ExportResult",
+    "export_harness",
+    "find_dot",
+    "modified_outputs",
+    "output_names",
+    "render_files",
+    "rule_counts",
+    "use_local_dot",
+    "wireviz_problem",
+]

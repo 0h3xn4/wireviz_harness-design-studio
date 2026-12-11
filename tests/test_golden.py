@@ -58,6 +58,17 @@ GOLDEN_FILES = (".plan.json", ".drc.json", ".drc.txt", ".bom.tsv", ".svg.txt", "
 pytestmark = pytest.mark.skipif(shutil.which("dot") is None, reason="Graphviz dot is missing")
 
 
+# The versions and the computer: they differ between the platforms of CI
+MASKED_KEYS = (
+    "tool_version",
+    "wireviz_version",
+    "graphviz_version",
+    "python_version",
+    "platform",
+    "install",
+)
+
+
 def _mask_text(text: str) -> str:
     text = text.replace(
         f"Harness Design Studio {hds.__version__}", f"Harness Design Studio {VERSION}"
@@ -68,7 +79,7 @@ def _mask_text(text: str) -> str:
 def _mask(obj: Any) -> Any:
     if isinstance(obj, dict):
         return {
-            k: VERSION if k in ("tool_version", "wireviz_version") else _mask(v)
+            k: VERSION if k in MASKED_KEYS else _mask(v)
             for k, v in obj.items()
         }
     if isinstance(obj, list):
