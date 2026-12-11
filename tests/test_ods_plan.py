@@ -55,7 +55,8 @@ def _q(p: str, n: str) -> str:
 
 
 def sheets_of(data: bytes) -> dict[str, list[Row]]:
-    """The cells of each sheet as the test reads them: text, or a float for a number."""
+    """The cells of each sheet as the test reads them: text, or a float for a number (a run of
+    empty cells written once with a repeat count is read as that many cells)."""
     with zipfile.ZipFile(io.BytesIO(data)) as z:
         root = SafeET.fromstring(z.read("content.xml"))
     out: dict[str, list[Row]] = {}
@@ -64,12 +65,12 @@ def sheets_of(data: bytes) -> dict[str, list[Row]]:
         for row in table.iter(_q("table", "table-row")):
             cells: Row = []
             for cell in row:
+                repeat = int(cell.get(_q("table", "number-columns-repeated"), "1"))
                 if cell.get(_q("office", "value-type")) == "float":
-                    cells.append(float(cell.get(_q("office", "value"))))
+                    value: str | float = float(cell.get(_q("office", "value")))
                 else:
-                    cells.append(
-                        "\n".join("".join(p.itertext()) for p in cell.findall("text:p", NS))
-                    )
+                    value = "\n".join("".join(p.itertext()) for p in cell.findall("text:p", NS))
+                cells += [value] * repeat
             while cells and cells[-1] == "":
                 cells.pop()
             rows.append(cells)
