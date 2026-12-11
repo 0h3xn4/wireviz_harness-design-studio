@@ -369,3 +369,74 @@ def test_rows_without_a_header_must_fit_the_columns(text: str, bad: str | None) 
     with pytest.raises(WiresError, match=f"Row 1: the rows have no header row.*{re.escape(bad)}"):
         parse_wire_text(text)
     parse_wire_text("From\tTo\tCable\tWire label\tColour\n" + text.replace("AWG 24", ""))
+
+
+# ---- AUD-39: the refusal paths of the tool import and the rollback of an edit -------------------
+
+TOOL = """\
+connectors:
+  X1: {pins: [1, 2, 3], pinlevel: %s}
+  X2: {pins: [1, 2, 3], pinfunction: [A, B, C]}
+cables:
+  W1: {wirecount: 3, gauge: 24, length: 1 m}
+connections:
+  - - X1: [1, 2, 3]
+    - W1: [1, 2, 3]
+    - X2: [1, 2, 3]
+"""
+
+
+def _tool(tmp_path: Path, levels: str, by_position: bool = False) -> tuple[HarnessDoc, list[str]]:
+    from hds.tool_import import import_tool_harness
+
+    path = tmp_path / "tool.yaml"
+    path.write_text(TOOL % levels, encoding="utf-8")
+    return import_tool_harness(path, by_position=by_position)
+
+
+def test_the_tool_import_does_not_guess_a_gauge_without_a_unit(tmp_path: Path) -> None:
+    doc, notes = _tool(tmp_path, "[5V, 5V, GND]")
+    assert "gauge" not in doc.data["cables"]["W1"]
+    assert any("the gauge 24 has no unit: not written" in n for n in notes)
+
+
+def test_the_tool_import_writes_no_level_that_is_not_a_list_or_not_a_text(tmp_path: Path) -> None:
+    doc, notes = _tool(tmp_path, "5V")
+    assert "X1" not in doc.meta.pins
+    assert "X1: pinlevel is not a list of values (one for each pin): not written." in notes
+    doc, notes = _tool(tmp_path, "[5V, {a: 1}, [x]]")
+    assert {p: r.level for p, r in doc.meta.pins["X1"].items()} == {"1": "5V"}
+    assert any("the level of pins 2, 3 is not a text" in n for n in notes)
+
+
+def test_values_after_the_last_pin_are_not_written(tmp_path: Path) -> None:
+    doc, notes = _tool(tmp_path, "[5V, 5V, GND, 28V]")
+    assert "X1" not in doc.meta.pins  # another length: not written unless confirmed
+    doc, notes = _tool(tmp_path, "[5V, 5V, GND, 28V]", by_position=True)
+    assert {p: r.level for p, r in doc.meta.pins["X1"].items()} == {
+        "1": "5V",
+        "2": "5V",
+        "3": "GND",
+    }
+    assert "X1: the pinlevel values after the last pin are not written." in notes
+
+
+def test_a_failed_edit_leaves_the_document_as_it_was(bench: Path) -> None:
+    doc = HarnessDoc.load(bench)
+    before = (doc.to_yaml(), doc.to_meta())
+
+    def edit() -> None:
+        doc.data["cables"]["W1"]["wirecount"] = "many"  # WireViz refuses it in the check
+        doc.meta.pins.setdefault("J1", {})
+
+    with pytest.raises(DocError, match="^EXAMPLE edit: "):
+        doc._all_or_nothing("EXAMPLE edit", edit)
+    assert (doc.to_yaml(), doc.to_meta()) == before
+
+    def refuse() -> None:
+        doc.data["connectors"].clear()
+        raise DocError("refused as it is")
+
+    with pytest.raises(DocError, match="^refused as it is$"):
+        doc._all_or_nothing("EXAMPLE edit", refuse)
+    assert (doc.to_yaml(), doc.to_meta()) == before

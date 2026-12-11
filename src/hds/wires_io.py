@@ -333,15 +333,6 @@ def _end_text(cid: str | None, pin: str | None) -> str:
     return "" if cid is None else f"{cid}:{pin}"
 
 
-def _pin_row(doc: HarnessDoc, cid: str | None, pin: str | None) -> str:
-    """The row of a pin on the face (sidecar `rows`), as text; "" when it has none."""
-    if cid is None:
-        return ""
-    layout = doc.meta.connector(cid).rows
-    row = layout.row_of(pin) if layout is not None else None
-    return "" if row is None else str(row)
-
-
 def has_rows(doc: HarnessDoc) -> bool:
     """True when a connector of the document has rows in the sidecar."""
     return any(rec.rows is not None for rec in doc.meta.connectors.values())

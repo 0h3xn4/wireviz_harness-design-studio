@@ -538,11 +538,6 @@ def _target(folder: Path, rel: str) -> Path:
     return target
 
 
-def _differs(source: Path, folder: Path, rel: str) -> bool:
-    target = _target(folder, rel)
-    return target.exists() and not same_picture(source, target)
-
-
 # ---- the parts ----------------------------------------------------------------------------------
 def _is_placeholder(value: object) -> bool:
     return value is None or (
