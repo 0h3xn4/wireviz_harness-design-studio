@@ -71,6 +71,7 @@ def _dialogs(window: MainWindow) -> dict[str, QWidget]:
         "library": window.show_library,
         "devices": window.show_devices,
         "new harness": window.ask_new,
+        "add solder joint": window.ask_solder_joint,
         "find": window.show_find,
         "open example": window.show_examples,
         "getting started": window.show_getting_started,
@@ -111,7 +112,14 @@ def test_the_walk_finds_a_control_without_a_name(qtbot: object) -> None:
 def test_every_control_of_the_empty_window_has_a_name(window: MainWindow) -> None:
     assert not a11y.unnamed(window), _names(a11y.unnamed(window))
     buttons = [b for b in window.toolbar.findChildren(QToolButton) if b.defaultAction()]
-    assert {b.accessibleName() for b in buttons} >= {"Undo", "Add connector", "Check", "Export"}
+    assert {b.accessibleName() for b in buttons} >= {
+        "Undo",
+        "Add connector",
+        "Solder joint",
+        "Connect pins",
+        "Check",
+        "Export",
+    }
     assert window.start_card.add_button.accessibleName() == S.START_ADD
     assert window.canvas.accessibleName() == S.CANVAS
     assert window.tabs.tabBar() in a11y.controls(window)
@@ -163,7 +171,7 @@ def test_every_field_of_the_inspector_has_the_name_of_its_label(
 def test_every_control_of_every_dialog_has_a_name(window: MainWindow) -> None:
     _fill(window)
     dialogs = _dialogs(window)
-    assert len(dialogs) == 17
+    assert len(dialogs) == 18
     for name, dialog in dialogs.items():
         assert dialog.isVisible(), name
         assert not a11y.unnamed(dialog), (name, _names(a11y.unnamed(dialog)))

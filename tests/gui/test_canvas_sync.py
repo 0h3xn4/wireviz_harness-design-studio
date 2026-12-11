@@ -10,6 +10,7 @@ undo and a redo must give back the documents exactly. The data is EXAMPLE data."
 from __future__ import annotations
 
 import tempfile
+from collections import Counter
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -29,6 +30,7 @@ from hds.library import (
     DeviceConnector,
     DevicePin,
     add_device,
+    add_entries,
     find_device,
     load_library,
     save_device,
@@ -36,6 +38,8 @@ from hds.library import (
 from hds.meta import Point
 from hds.wires_io import add_links, plan_links
 from hds.yaml_writer import HarnessDoc, copy_data
+
+EXAMPLE_LIBRARY = Path(__file__).resolve().parents[1] / "fixtures" / "library"
 
 
 def _rect(r: Any) -> tuple[float, ...]:
@@ -194,6 +198,26 @@ def _add_device(d: HarnessDoc) -> None:  # Edit > Devices…, Add to harness
         add_device(d, find_device(load_library(folder), "DEV"))
 
 
+def _group(bundle: bool) -> Callable[[HarnessDoc], object]:
+    """Group into one cable (or a bundle): the first two wires of the file."""
+    return lambda d: d.group_wires([(w.cable, w.wire) for w in d.wires()[:2]], bundle=bundle)
+
+
+def _ungroup(d: HarnessDoc) -> None:  # Ungroup cable: the first cable with two wires or more
+    counts = Counter(w.cable for w in d.wires())
+    d.ungroup_cable(next(c for c, n in counts.items() if n > 1))
+
+
+def _paste(d: HarnessDoc) -> None:  # Copy and Paste of the first two connectors
+    d.paste_items(d.copy_items(list(d.connectors)[:2]))
+
+
+def _add_entries(d: HarnessDoc) -> None:  # the Quantity field of the library window
+    entry = load_library(EXAMPLE_LIBRARY).entries[0]
+    for cid in add_entries(d, entry, 3):
+        d.meta.layout[cid] = Point(100 * len(d.meta.layout), 600)
+
+
 def _move(d: HarnessDoc) -> None:
     d.meta.layout["J1"] = Point(-300, 200)
 
@@ -235,6 +259,14 @@ STEPS: list[Step] = [
     ("pin description and shared", _apply("pd", _pin_fields)),
     ("add the connectors of a device", _apply("dv", _add_device)),
     ("harness kind", _apply("hk", lambda d: set_harness_meta(d, "kind", "FM"))),
+    ("add a solder joint", _apply("sj", lambda d: d.add_solder_joint(3))),
+    ("group into one cable", _apply("gc", _group(False))),
+    ("group into a bundle", _apply("gb", _group(True))),
+    ("undo", lambda s: s.undo_stack.undo()),
+    ("redo", lambda s: s.undo_stack.redo()),
+    ("ungroup a cable", _apply("ug", _ungroup)),
+    ("paste connectors", _apply("pa", _paste)),
+    ("add three connectors of an entry", _apply("ae", _add_entries)),
     ("undo", lambda s: s.undo_stack.undo()),
     ("redo", lambda s: s.undo_stack.redo()),
     (

@@ -6,10 +6,11 @@ tab or toolbar action is cut off (REQ-GUI-23).
 
 The scale is made with the application font (point size x scale): the dialogs have no fixed
 pixel sizes, so a larger font is what a higher display scale does to them. The dialogs include
-the Check and library windows, the Find, Open example, Connect and Connect pins windows, the
-pin table, the New harness dialog and the Devices, New device and Import from KiCad windows. The
-Inspector is tested with a connector, a pin, a splice, a wire and nothing selected (the harness:
-its label, the WireViz metadata and the tables Authors and Revisions)."""
+the Check and library windows (with the Quantity field), the Find, Open example, Connect and
+Connect pins windows, the pin table, the New harness and Add solder joint dialogs and the
+Devices, New device and Import from KiCad windows. The Inspector is tested with a connector, a
+pin, a splice, a wire and nothing selected (the harness: its label, the WireViz metadata and the
+tables Authors and Revisions)."""
 
 from __future__ import annotations
 
@@ -39,6 +40,7 @@ from hds.gui.edit_dialogs import (
     ConnectPinsDialog,
     ExampleDialog,
     FindDialog,
+    JointDialog,
     NewHarnessDialog,
 )
 from hds.gui.inspector import ElidedButton
@@ -229,6 +231,13 @@ def _new_harness(store: DocStore) -> Dialog:
     return d
 
 
+def _solder_joint(store: DocStore) -> Dialog:
+    d = JointDialog(lambda inputs: None)
+    d.present()
+    d.inputs.setValue(16)
+    return d
+
+
 def _device_connectors() -> list[DeviceConnector]:
     pin = DevicePin("1", function=NAME, direction="bidir", level=NAME, description=NAME)
     return [
@@ -286,6 +295,7 @@ def _kicad_import(store: DocStore, folder: Path) -> Dialog:
 
 DIALOGS: dict[str, Callable[[DocStore], Dialog]] = {
     "new_harness": _new_harness,
+    "solder_joint": _solder_joint,
     "add_connector_parts": _add_connector_parts,
     "find": _find,
     "open_example": _example,
