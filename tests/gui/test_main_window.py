@@ -41,8 +41,8 @@ def test_starts_empty_with_the_start_card(window: MainWindow) -> None:
     assert window.start_card.add_button.isVisible()
     assert window.start_card.open_button.isVisible()
     assert window.file_label.text() == "Untitled"
-    assert window.tabs.count() == 3
-    assert [window.tabs.tabText(i) for i in range(3)] == ["Harness", "Wires", "Preview"]
+    assert window.tabs.count() == 4
+    assert [window.tabs.tabText(i) for i in range(4)] == ["Harness", "Wires", "Pin matrix", "Preview"]
     assert not window.actions_["undo"].isEnabled()
 
 
@@ -57,6 +57,7 @@ def test_menus_and_toolbar(window: MainWindow) -> None:
             "Open…",
             "Open example…",
             "Open recent",
+            "Import",
             "Save",
             "Save as…",
             "Export…",

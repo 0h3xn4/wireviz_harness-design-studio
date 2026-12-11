@@ -2,9 +2,12 @@
 # SPDX-License-Identifier: GPL-3.0-only
 """The panel on the right: it edits what is selected.
 
-- one connector: name, type, subtype and the sidecar fields (`ConnectorMeta`, with the
-  interface name of a device connector); a splice also has its termination (crimp splice,
-  solder joint or not set: the sidecar `termination` of its pin 1);
+- one connector: name, type, subtype, its notes (the WireViz `notes`, drawn below it), then its
+  pin table at once (`hds.gui.pin_table.PinTablePanel`: pin, pin label, the sidecar pin fields
+  and the pin notes; edit a cell or paste a block from a spreadsheet, one undo step each), then
+  the sidecar fields (`ConnectorMeta`, with the interface name of a device connector); a splice
+  also has its termination (crimp splice, solder joint or not set: the sidecar `termination` of
+  its pin 1);
 - one pin: signal and the sidecar fields (`PinMeta`, with the description); the field `shared`
   is the check box "Shared by design" (ticked: `shared: true`; not ticked: no key);
 - one or more wires: cable, signal, colour, gauge, length and the sidecar fields (`WireMeta`).
@@ -17,8 +20,11 @@
   `metadata` of the `.yml` (`hds.gui.metadata`): title, part
   number, company, description, notes, the HTML template and its sheet size, and the tables
   Authors and Revisions. An empty field removes the key;
-- a connector also has the button "Pin table…": it opens the pin table of the connector
+- a connector also has the button "Pin table…": it opens the same pin table in a larger window
   (`hds.gui.pin_table`, signal `pin_table_requested`).
+
+When the panel is narrower than a label and its field (a large text size), the field goes
+below its label (`QFormLayout.WrapLongRows`), so the panel never needs more width than that.
 
 Every edit is one `store.apply` (one undo step). An empty field means "not given": the panel
 never fills in a default. Two read-only helps:
@@ -33,7 +39,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass, fields
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from PySide6.QtCore import QSize, Qt, Signal
 from PySide6.QtGui import QPaintEvent
@@ -76,6 +82,9 @@ from hds.meta import (
     WireMeta,
 )
 from hds.yaml_writer import SHIELD_FIELDS, DocError, HarnessDoc
+
+if TYPE_CHECKING:
+    from hds.gui.pin_table import PinTablePanel
 
 CHOICES: dict[str, tuple[str, ...]] = {
     "direction": DIRECTIONS,
@@ -137,7 +146,14 @@ def _meta_fields(cls: type) -> list[Field]:
     return out
 
 
-CONNECTOR_FIELDS = [Field("id"), Field("type"), Field("subtype"), *_meta_fields(ConnectorMeta)]
+CONNECTOR_FIELDS = [
+    Field("id"),
+    Field("type"),
+    Field("subtype"),
+    Field("connector_notes"),  # the WireViz `notes` of the connector
+    *_meta_fields(ConnectorMeta),
+]
+PIN_ROWS = 8  # the rows of the pin table in the panel before it scrolls
 PIN_FIELDS = [Field("signal"), *_meta_fields(PinMeta)]
 WIRE_FIELDS = [
     Field("cable"),
@@ -174,6 +190,7 @@ FIELD_TIPS = {
     "harness_kind": S.KIND_TIP,
     "splice_termination": S.SPLICE_TERMINATION_TIP,
     "shared": S.SHARED_TIP,
+    "connector_notes": S.CONNECTOR_NOTES_TIP,
 }
 
 
@@ -279,6 +296,7 @@ class Inspector(QWidget):
         self.part_note: QLabel | None = None
         self.cable_button: QPushButton | None = None
         self.pin_button: QPushButton | None = None
+        self.pin_panel: PinTablePanel | None = None  # the pin table of a connector
         self.tables: dict[str, CellTable] = {}  # the metadata tables of the harness
         self.editors: dict[str, QLineEdit | QComboBox | QCheckBox] = {}
         self._fields: dict[str, Field] = {}
@@ -336,10 +354,14 @@ class Inspector(QWidget):
         host = QWidget()
         form = QFormLayout(host)
         form.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.AllNonFixedFieldsGrow)
+        form.setRowWrapPolicy(QFormLayout.RowWrapPolicy.WrapLongRows)
         form.setContentsMargins(0, 0, 0, 0)
         form.setVerticalSpacing(current_theme().space(8))
         specs: list[Field] = []
         self.part_note = None
+        self.cable_button = None
+        self.pin_button = None
+        self.pin_panel = None
         if self._kind == "":
             self.title.setText(S.INSPECTOR_EMPTY)
         elif self._kind == "harness":
@@ -398,7 +420,8 @@ class Inspector(QWidget):
                 self.part_note.setObjectName("inspector_part_note")
                 mark(self.part_note, "muted")
                 form.addRow("", self.part_note)
-        self.cable_button = None
+            if spec.key == "connector_notes":  # the pins follow the WireViz fields
+                self._add_pins(form, self._targets[0][1])
         cables = {t[1] for t in self._targets} if self._kind == "wire" else set()
         if len(cables) == 1:
             cable = next(iter(cables))
@@ -407,14 +430,6 @@ class Inspector(QWidget):
             self.cable_button.setToolTip(S.EDIT_CABLE_TIP)
             self.cable_button.clicked.connect(lambda: self.store.select([cable_id(cable)]))
             form.addRow("", self.cable_button)
-        self.pin_button = None
-        if self._kind == "conn":
-            cid = self._targets[0][1]
-            self.pin_button = QPushButton(S.PIN_TABLE)
-            self.pin_button.setObjectName("inspector_pin_table")
-            self.pin_button.setToolTip(S.PIN_TABLE_TIP)
-            self.pin_button.clicked.connect(lambda: self.pin_table_requested.emit(cid))
-            form.addRow("", self.pin_button)
         if self._kind == "harness":
             for item in metadata.TABLES:
                 form.addRow(QLabel(S.AUTHORS if item == "authors" else S.REVISIONS))
@@ -432,6 +447,36 @@ class Inspector(QWidget):
         name_controls(host)  # each field has the name of its label
         self.updateGeometry()  # the splitter gives the panel the width of its fields
         self.refresh()
+
+    def _add_pins(self, form: QFormLayout, cid: str) -> None:
+        """The pin table of connector `cid` (as wide as the panel; it scrolls inside) and the
+        button that opens it in a larger window."""
+        from hds.gui.pin_table import PinTablePanel  # it imports this module: not at the top
+
+        heading = QLabel(S.PINS_HEADING)
+        heading.setFont(current_theme().font("base", weight=600))
+        form.addRow(heading)
+        panel = PinTablePanel(
+            self.store, cid, fit_rows=PIN_ROWS, name=S.PIN_PANEL_NAME.format(cid=cid)
+        )
+        panel.setObjectName("inspector_pins")
+        table = panel.table
+        table.setObjectName("inspector_pin_cells")
+        table.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
+        policy = table.sizePolicy()
+        policy.setVerticalPolicy(QSizePolicy.Policy.Fixed)  # PIN_ROWS rows, then it scrolls
+        policy.setHorizontalPolicy(QSizePolicy.Policy.Ignored)  # never wider than the panel
+        table.setSizePolicy(policy)
+        policy = panel.sizePolicy()
+        policy.setHorizontalPolicy(QSizePolicy.Policy.Ignored)
+        panel.setSizePolicy(policy)
+        form.addRow(panel)
+        self.pin_panel = panel
+        self.pin_button = QPushButton(S.PIN_TABLE)
+        self.pin_button.setObjectName("inspector_pin_table")
+        self.pin_button.setToolTip(S.PIN_TABLE_TIP)
+        self.pin_button.clicked.connect(lambda: self.pin_table_requested.emit(cid))
+        form.addRow("", self.pin_button)
 
     def _table(self, item: str) -> CellTable:
         """The table `item` of the metadata (authors, revisions): its rows, then an empty row to
@@ -547,7 +592,12 @@ class Inspector(QWidget):
                         else {}
                     )
                     out.append(
-                        {"id": t[1], "type": c.get("type"), "subtype": c.get("subtype")}
+                        {
+                            "id": t[1],
+                            "type": c.get("type"),
+                            "subtype": c.get("subtype"),
+                            "connector_notes": c.get("notes"),
+                        }
                         | doc.meta.connector(t[1]).to_dict()
                         | splice
                     )
@@ -708,6 +758,8 @@ def _edit_conn(doc: HarnessDoc, t: tuple[str, ...], key: str, value: Any) -> Non
         doc.rename_connector(cid, value)
     elif key in ("type", "subtype"):
         doc.set_connector(cid, **{key: value})
+    elif key == "connector_notes":
+        doc.set_connector_notes(cid, value)
     elif key == "splice_termination":
         doc.set_splice_termination(cid, value)
     else:

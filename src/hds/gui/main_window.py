@@ -3,7 +3,7 @@
 """The main window of the Workbench.
 
 One toolbar (file name and saved state, Undo, Redo, Add connector, Add splice, Wire, Check,
-Export), three tabs (Harness, Wires, Preview), the Inspector on the right and a one-line status
+Export), four tabs (Harness, Wires, Pin matrix, Preview), the Inspector on the right and a one-line status
 bar. Edit > Connector library opens the library window (`hds.gui.library_window`), Edit >
 Devices the devices of the library (`hds.gui.device_window`). File > New (and "New harness…" of
 the start card) asks for the kind of the new harness in one small dialog. Edit > Split wire at a
@@ -11,7 +11,9 @@ splice (also in the menu of a wire on the canvas and of the Wires tab) cuts the 
 a new splice and selects it, so that the Inspector shows its termination. The window always
 starts with an empty document; it opens a file only when the person asks (File > Open,
 File > Open example…, a file of File > Open recent or of the start card, or a file name on the
-command line). The look (colours, fonts, icons) comes from `hds.gui.theme` and `hds.gui.icons`.
+command line). File > Import reads the harness files and the part templates of the tool format
+(`hds.gui.tool_import_gui`); the Pin matrix tab is the quick review table
+(`hds.gui.pin_matrix_tab`). The look (colours, fonts, icons) comes from `hds.gui.theme` and `hds.gui.icons`.
 
 More on the Harness tab: the Show box (`hds.gui.lookup` filter options) fades what one pin role,
 connector or cable does not use; Edit > Find and Show in the Check window select an item and
@@ -61,6 +63,7 @@ from hds.config import ConfigError, load_config, reviewed_parts
 from hds.files import FileLock, LockInfo, disk_message
 from hds.git_author import last_author
 from hds.gui import strings as S
+from hds.gui import tool_import_gui
 from hds.gui.a11y import name_controls
 from hds.gui.appicon import app_icon, logo_pixmap
 from hds.gui.commands import DocStore, conn_id, split_id, wire_id
@@ -87,6 +90,7 @@ from hds.gui.harness_canvas import HarnessCanvas
 from hds.gui.icons import icon
 from hds.gui.inspector import Inspector
 from hds.gui.library_window import LibraryWindow
+from hds.gui.pin_matrix_tab import PinMatrixTab
 from hds.gui.lookup import FilterOption, filter_options
 from hds.gui.pin_table import PinTableDialog
 from hds.gui.preview_pane import PreviewPane
@@ -135,8 +139,11 @@ ACTION_ICONS = {
     "connect_pins": "wire",
     "devices": "library",
     "split_wire": "splice",
+    "import": "open",
+    "import_tool": "open",
+    "import_templates": "library",
 }
-TAB_ICONS = ("harness", "wires", "preview")
+TAB_ICONS = ("harness", "wires", "pin_matrix", "preview")
 
 
 class FileLabel(QLabel):
@@ -270,6 +277,7 @@ class MainWindow(QMainWindow):
         self.canvas = HarnessCanvas(self.store)
         self.wires = WiresTable(self.store, config_dir=lambda: self.config_dir)
         self.preview = PreviewPane(self.store)
+        self.pin_matrix = PinMatrixTab(self.store)
         self.inspector = Inspector(self.store, parts=lambda: self.parts)
         self.start_card = StartCard()
         self.harness_page = QStackedWidget()
@@ -279,7 +287,7 @@ class MainWindow(QMainWindow):
         self.tabs.setDocumentMode(True)
         self.tabs.tabBar().setAccessibleName(S.TAB_BAR)
         for page, label, name in zip(
-            (self.harness_page, self.wires, self.preview),
+            (self.harness_page, self.wires, self.pin_matrix, self.preview),
             S.TABS,
             TAB_ICONS,
             strict=True,
@@ -319,6 +327,7 @@ class MainWindow(QMainWindow):
         self.store.message.connect(self.show_message)
         self.store.changed.connect(self._fill_filter)
         self.inspector.pin_table_requested.connect(self.show_pin_table)
+        self.pin_matrix.show_items.connect(self.show_items)
         # the menu of the Wires tab and of a wire on the canvas (right click)
         self.wires.view.setContextMenuPolicy(Qt.ContextMenuPolicy.ActionsContextMenu)
         self.wires.view.addAction(self.actions_["connect_pins"])
@@ -379,6 +388,16 @@ class MainWindow(QMainWindow):
         a("config", self.show_config)
         a("help", self.show_getting_started, sk.HelpContents)
         a("about", self.show_about)
+        a("import_tool", lambda: tool_import_gui.import_harness(self))
+        a("import_templates", lambda: tool_import_gui.import_templates(self))
+        self.import_menu = QMenu(S.MENU_IMPORT, self)
+        self.import_menu.setObjectName("menu_import")
+        for key in ("import_tool", "import_templates"):
+            self.import_menu.addAction(self.actions_[key])
+        imports = self.import_menu.menuAction()
+        imports.setObjectName("action_import")
+        imports.setIcon(icon(ACTION_ICONS["import"]))
+        self.actions_["import"] = imports
         self.recent_menu = QMenu(S.OPEN_RECENT, self)
         self.recent_menu.setObjectName("menu_open_recent")
         recent = self.recent_menu.menuAction()
@@ -402,6 +421,7 @@ class MainWindow(QMainWindow):
                 "open",
                 "open_example",
                 "open_recent",
+                "import",
                 "save",
                 "save_as",
                 "export",
@@ -505,7 +525,7 @@ class MainWindow(QMainWindow):
         self.show_filter.setSizeAdjustPolicy(
             QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon
         )
-        self.show_filter.setMinimumContentsLength(16)
+        self.show_filter.setMinimumContentsLength(10)
         label.setBuddy(self.show_filter)
         row.addWidget(label)
         row.addWidget(self.show_filter)
@@ -669,6 +689,14 @@ class MainWindow(QMainWindow):
         self._hold(None)
         self.show_message(S.NEW_HARNESS_KIND.format(kind=kind) if kind else S.NEW_HARNESS)
         return True
+
+    def open_new_document(self, doc: HarnessDoc, what: str) -> None:
+        """`doc` as a new harness that is not saved (an import): the person saves it. Ask about
+        unsaved work first (`confirm_discard`)."""
+        self.store.new_from(doc, what)
+        self._hold(None)
+        self.tabs.setCurrentWidget(self.harness_page)
+        self.canvas.fit()
 
     def open_file(self, path: str | Path | None = None) -> bool:
         if not self.confirm_discard():

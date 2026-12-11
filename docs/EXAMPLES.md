@@ -72,7 +72,7 @@ Each command of [the command line](CLI.md) has an entry in the Workbench, or a r
 | `schema` | Writes the JSON Schemas of the sidecar and the config files, and a settings file for VS Code. | The Workbench has no entry: the schemas are for a text editor. Type the command. | `config/naming.json` |
 | `diff` | Lists what changed between two harnesses and their sidecars, also against a Git revision. | The Workbench has no entry: it edits one harness at a time. Type the command. | `power_lead.yml` |
 | `library` | Lists the entries of a connector library, adds a library connector to a harness, or saves a connector of a harness to the library. | **Edit > Connector library…**: the search box (name or part number), the column Kind, **Add to harness** (a connector or a cable) and **Save selection**. **Edit > Devices…** for the devices. | `power_lead.yml` |
-| `import-tool` | Imports a harness file of the tool format (`pinlevel`, `pinfunction`, parts through anchors of a templates folder) as a pure WireViz `.yml` file with its sidecar. `library import-templates` writes the part templates of that tool to the library. | The Workbench has no entry for the import yet: type the command, then open the result with **File > Open…**. | No example: the input is the file of another tool. See [the tool format](CLI.md#the-tool-format). |
+| `import-tool` | Imports a harness file of the tool format (`pinlevel`, `pinfunction`, parts through anchors of a templates folder) as a pure WireViz `.yml` file with its sidecar. `library import-templates` writes the part templates of that tool to the library. | **File > Import > Harness from the tool format…** (the result opens as a new harness that is not saved) and **File > Import > Part templates into the library…**. | No example: the input is the file of another tool. See [the tool format](CLI.md#the-tool-format). |
 | `gui` | Opens the Workbench. | This command starts the Workbench. | `power_lead.yml` |
 
 ## Every Workbench entry and its command
@@ -85,6 +85,9 @@ Each menu entry of the Workbench has a command, or a reason.
 | **File > Open…** | No command: each command reads the `.yml` file that you give it. |
 | **File > Open example…** | No command: copy an example and its `config` folder from the folder of the examples (see [The examples](#the-examples)). |
 | **File > Open recent** | No command: give the file name to the command. |
+| **File > Import** | The two entries below. |
+| **File > Import > Harness from the tool format…** | `import-tool`. The Workbench opens the result as a new harness that is not saved. |
+| **File > Import > Part templates into the library…** | `library import-templates` |
 | **File > Save** | No command: the command line does not edit a harness. `wires --import` saves the file that it changes. |
 | **File > Save as…** | No command: copy the `.yml` file and its sidecar. |
 | **File > Export…** | `export` |
