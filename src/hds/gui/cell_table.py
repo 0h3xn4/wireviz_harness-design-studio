@@ -6,7 +6,11 @@ The table holds no data of its own. The owner shows the rows of the document wit
 An edit of a cell calls `on_edit(row, column, text)`, and a paste (Ctrl+V, a block of
 tab-separated cells from a spreadsheet) calls `on_paste(row, column, cells)` at the current
 cell. These functions make the change through `DocStore.apply` (one undo step) and show the
-document again. After a change the model tells the view only what changed (REQ-PERF-01)."""
+document again. After a change the model tells the view only what changed (REQ-PERF-01).
+
+An empty cell may show a hint (`set_rows(rows, hints)`): a muted text with a tooltip, such as
+`return (auto)`. A hint is not a value: an edit of the cell starts empty, and a copy or a paste
+does not see it."""
 
 from __future__ import annotations
 
@@ -14,14 +18,19 @@ from collections.abc import Callable, Sequence
 from typing import Any
 
 from PySide6.QtCore import QAbstractTableModel, QModelIndex, QPersistentModelIndex, QSize, Qt
-from PySide6.QtGui import QGuiApplication, QKeyEvent, QKeySequence
+from PySide6.QtGui import QBrush, QGuiApplication, QKeyEvent, QKeySequence
 from PySide6.QtWidgets import QAbstractItemView, QTableView, QWidget
+
+from hds.gui.theme import current_theme
 
 _Index = QModelIndex | QPersistentModelIndex
 #: on_edit(row, column, text) -> True when the document changed
 EditFn = Callable[[int, int, str], bool]
 #: on_paste(row, column, cells) -> True when the document changed
 PasteFn = Callable[[int, int, list[list[str]]], bool]
+#: (row, column) -> (the hint text, its tooltip) of an empty cell
+Hints = dict[tuple[int, int], tuple[str, str]]
+HINT = "text.muted"  # the colour token of a hint
 
 
 def clipboard_cells(text: str) -> list[list[str]]:
@@ -49,14 +58,21 @@ class CellModel(QAbstractTableModel):
         self.on_edit = on_edit
         self.rows: list[list[str]] = []
         self.tips: dict[int, str] = {}  # column -> tooltip of its header
+        self.hints: Hints = {}
 
-    def set_rows(self, rows: Sequence[Sequence[str]]) -> None:
-        """Show `rows`. The view hears of the rows that changed only."""
+    def set_rows(self, rows: Sequence[Sequence[str]], hints: Hints | None = None) -> None:
+        """Show `rows`, with `hints` in empty cells. The view hears of the rows that changed
+        only."""
         new = [list(r) + [""] * (len(self.headers) - len(r)) for r in rows]
         old = self.rows
         last = len(self.headers) - 1
+        new_hints = dict(hints or {})
+        moved = {r for (r, _), h in (self.hints.items() ^ new_hints.items())}
+        self.hints = new_hints
         if len(new) == len(old):
-            changed = [i for i, (a, b) in enumerate(zip(old, new, strict=True)) if a != b]
+            changed = [
+                i for i, (a, b) in enumerate(zip(old, new, strict=True)) if a != b or i in moved
+            ]
             self.rows = new
             if changed:
                 self.dataChanged.emit(self.index(changed[0], 0), self.index(changed[-1], last))
@@ -107,13 +123,16 @@ class CellModel(QAbstractTableModel):
     def data(self, index: _Index, role: int = Qt.ItemDataRole.DisplayRole) -> Any:
         if not index.isValid():
             return None
-        if role in (
-            Qt.ItemDataRole.DisplayRole,
-            Qt.ItemDataRole.EditRole,
-            Qt.ItemDataRole.ToolTipRole,
-        ):
-            text = self.rows[index.row()][index.column()]
-            return text or None if role == Qt.ItemDataRole.ToolTipRole else text
+        text = self.rows[index.row()][index.column()]
+        hint = None if text else self.hints.get((index.row(), index.column()))
+        if role == Qt.ItemDataRole.EditRole:
+            return text
+        if role == Qt.ItemDataRole.DisplayRole:
+            return hint[0] if hint else text
+        if role == Qt.ItemDataRole.ToolTipRole:
+            return hint[1] if hint else text or None
+        if role == Qt.ItemDataRole.ForegroundRole and hint:
+            return QBrush(current_theme().color(HINT))
         return None
 
     def setData(self, index: _Index, value: Any, role: int = Qt.ItemDataRole.EditRole) -> bool:
@@ -188,6 +207,12 @@ class CellTable(QTableView):
     def keyPressEvent(self, event: QKeyEvent) -> None:
         if self.on_paste is not None and event.matches(QKeySequence.StandardKey.Paste):
             self.paste_text(QGuiApplication.clipboard().text())
+            event.accept()
+            return
+        if event.matches(QKeySequence.StandardKey.Copy):  # the value, never a hint
+            index = self.currentIndex()
+            if index.isValid():
+                QGuiApplication.clipboard().setText(self.cells.text(index.row(), index.column()))
             event.accept()
             return
         super().keyPressEvent(event)

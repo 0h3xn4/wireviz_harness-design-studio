@@ -41,7 +41,7 @@ WIREVIZ_COLOURS = frozenset(_color_hex)
 
 CONFIG_FILES = ("derating", "emc", "segregation", "parts", "plan", "naming", "colours")
 # The files that an output (diagram, plan, rule report) reads; `naming.json` steers only the wire
-# import, so the provenance of an export does not list it.
+# import and the (auto) roles of the Workbench, so the provenance of an export does not list it.
 OUTPUT_FILES = ("derating", "emc", "segregation", "parts", "plan", "colours")
 # The label formats of the harness plan (`plan.json` `label_format`); the first is the default.
 # `sidecar`: the label of the sidecar. `harness_device_connector`: a connector label
@@ -321,6 +321,12 @@ def _signal_map(v: object) -> bool:
     )
 
 
+def _role_map(v: object) -> bool:
+    """Signal-name pattern -> pin role: patterns and roles that are texts with no spaces at the
+    ends."""
+    return isinstance(v, dict) and all(_name(k) and _name(x) for k, x in v.items())
+
+
 def colour_code(v: object) -> bool:
     """A WireViz colour code: one or more colours of two capital letters that WireViz knows
     (`RD`, `BK`, `GNYE`), as `wireviz.wv_colors` lists them."""
@@ -504,6 +510,16 @@ CHECKS: dict[tuple[str, str], ValueCheck] = {
         _signal_map,
         "a mapping of team signal name to project signal name (names with no spaces at the ends; "
         "a project name that is also a team name is a chain and not allowed)",
+        {
+            "type": "object",
+            "propertyNames": {"pattern": NAME_PATTERN},
+            "additionalProperties": {"type": "string", "pattern": NAME_PATTERN},
+        },
+    ),
+    ("naming", "role_map"): ValueCheck(
+        _role_map,
+        "a mapping of signal-name pattern (fnmatch, for example *_RTN) to a pin role (texts with "
+        "no spaces at the ends, for example return)",
         {
             "type": "object",
             "propertyNames": {"pattern": NAME_PATTERN},
@@ -747,6 +763,18 @@ def signal_map(config: Config) -> dict[str, str]:
     f = config.file("naming")
     names = f.values().get("signal_map") if f.usable else None
     return dict(names) if isinstance(names, dict) else {}
+
+
+def role_map(config: Config) -> dict[str, str]:
+    """`naming.json` `role_map` (signal-name pattern -> pin role) when a person has reviewed the
+    file, else an empty mapping: no role is read from a signal name. There is no built-in
+    mapping (REQ-GUI-19)."""
+    f = config.file("naming")
+    table = f.values().get("role_map") if f.usable else None
+    if not _role_map(table):
+        return {}
+    assert isinstance(table, dict)
+    return {str(k): str(v) for k, v in table.items()}
 
 
 def reviewed_parts(config: Config) -> dict[str, dict[str, Any]]:

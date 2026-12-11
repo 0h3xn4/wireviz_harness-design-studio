@@ -319,6 +319,10 @@ EDIT_CABLE_TIP: Final = "Select the cable: its shield and shield ends"
 AUTO_DIRECTION_TIP: Final = (
     "Read from the signal name; not written. Choose a direction to state it."
 )
+AUTO_ROLE_TIP: Final = (
+    "From the role_map of config/naming.json; not written, and the rules do not read it. Type "
+    "the role to state it."
+)
 UNDO_RENAME: Final = "Rename {old} to {new}"
 UNDO_MOVE_WIRES: Final = "Move {n} wires into {cable}"
 OWN_CABLES: Final = "cables of their own"
