@@ -872,10 +872,8 @@ def _breaks(want: _Want, mm: list[float], scale: int) -> list[int]:
     not fit on what is left of the page (unless the page is empty)."""
     heights = _heights(want, mm)
     starts = [r for r, row in enumerate(want.rows, start=want.first) if len(row) == 1]
-    block = {
-        s: sum(heights[s:e], Fraction(0))
-        for s, e in zip(starts, [*starts[1:], len(heights)], strict=True)
-    }
+    ends = [*starts[1:], len(heights)] if starts else []  # no block without a wire
+    block = {s: sum(heights[s:e], Fraction(0)) for s, e in zip(starts, ends, strict=True)}
     page = Fraction(PAGE_HEIGHT_MM * 100, scale) - sum(heights[: want.first])
     out: list[int] = []
     filled = Fraction(0)

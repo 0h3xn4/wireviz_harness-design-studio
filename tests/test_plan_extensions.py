@@ -616,7 +616,10 @@ def test_the_cli_doc_lists_each_sheet_in_order_and_the_new_columns() -> None:
     ]
     listed = [m for m in re.findall(r"^\| `([^`]+)` \|", part, flags=re.MULTILINE)]
     assert [x for x in listed if x in plan.SHEETS] == list(plan.SHEETS) == list(verify.SHEETS)
-    assert f"The plan has {['eight', 'nine', 'ten'][len(plan.SHEETS) - 8]} sheets" in part
+    word = ["eight", "nine", "ten"][len(plan.SHEETS) - 8]
+    assert f"the plan has the {word} work sheets" in part
+    for name in ("Cover", "Change_Register", "<harness>", "Notes", "CON_<device>-<connector>"):
+        assert f"| `{name}` |" in part, name
     for name in (
         "Strip (here) [mm]",
         "Done",

@@ -401,6 +401,8 @@ def _blocks(rows: Sequence[Sequence[Cell | None]], first: int) -> list[tuple[int
     """The blocks of a sheet: each from a heading row (one cell in the band style) to the row
     before the next one."""
     starts = [r for r in range(first, len(rows)) if len(rows[r]) == 1 and _band(rows[r][0])]
+    if not starts:
+        return []  # no block, as on a sheet of a harness without wires
     ends = [s - 1 for s in starts[1:]] + [len(rows) - 1]
     return list(zip(starts, ends, strict=True))
 
