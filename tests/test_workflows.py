@@ -546,3 +546,14 @@ def test_the_package_job_tests_the_pinned_versions_and_a_planted_dot() -> None:
         < runs.index("tools/build_installer.py")
     )
     assert 'whoami.exe" "$w/dot.exe"' in runs and '"<svg" in svg.read_text' in runs
+
+
+def test_users_learn_that_the_windows_programs_are_unsigned() -> None:
+    """AUD-47 (D19): no certificate yet; the release notes and SECURITY.md tell the user about
+    the SmartScreen warning, how to check the file and how IT can allow it."""
+    security = (ROOT / ".github" / "SECURITY.md").read_text(encoding="utf-8")
+    assert "## The Windows programs are not signed" in security
+    for words in ("SmartScreen", "SHA256SUMS", "Get-FileHash", "file hash"):
+        assert words in security, words
+    notes = _job_runs(_load(WORKFLOWS / "release.yml"), "release")
+    assert "not signed" in notes and "SmartScreen" in notes

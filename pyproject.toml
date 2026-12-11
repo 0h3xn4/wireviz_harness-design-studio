@@ -115,7 +115,7 @@ files = ["src/hds"]
 mypy_path = "src"
 
 [[tool.mypy.overrides]]
-module = ["wireviz", "wireviz.*", "graphviz", "openpyxl", "openpyxl.*", "defusedxml", "defusedxml.*",
+module = ["wireviz", "wireviz.*", "graphviz", "graphviz.*", "openpyxl", "openpyxl.*", "defusedxml", "defusedxml.*",
           "pygments", "pygments.*", "pefile", "playwright", "playwright.*"]
 ignore_missing_imports = true
 follow_imports = "skip"
