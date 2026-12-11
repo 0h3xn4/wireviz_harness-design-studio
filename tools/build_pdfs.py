@@ -309,7 +309,8 @@ def _index_markdown(docs: Sequence[Document], version: str) -> str:
         "Each document is made from the Markdown files of the repository by "
         "`tools/build_pdfs.py`. The Markdown files are the master copy. The document control "
         "page of each document names its source files. The text of HDS-WVZ is the WireViz "
-        "documentation, as the WireViz project wrote it.",
+        "documentation, as the WireViz project wrote it. Its install steps (`pip3 install "
+        "wireviz`) install WireViz alone: to install this tool, use HDS-INS.",
     ]
     return "\n".join(lines) + "\n"
 
@@ -861,7 +862,8 @@ def _cover(doc: Document, ed: Edition) -> str:
     if doc.upstream:
         origin = (
             "The text of this document is the documentation of WireViz, the core engine of the "
-            "tool, as the WireViz project wrote it (GPL-3.0). Only the layout is new."
+            "tool, as the WireViz project wrote it (GPL-3.0). Only the layout is new. Its "
+            "install steps install WireViz alone; to install this tool, see HDS-INS."
         )
     else:
         origin = "Classification: public."

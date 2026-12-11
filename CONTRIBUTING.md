@@ -26,18 +26,32 @@ The full rules are in [`CLAUDE.md`](CLAUDE.md). In short:
 
 ## Set up and test
 
-From a clone of this repository (Graphviz `dot` must be on the `PATH`):
+You need Python 3.11 or later to work on the code. The program itself runs on Python 3.10, but the tests and the tools in `tools/` use `tomllib`, which came with Python 3.11. Graphviz `dot` must be on the `PATH`.
+
+On a bare Ubuntu 24.04 (for example a container), install Graphviz and the system libraries of Qt first. Without them, the GUI tests stop before they start with `ImportError: libEGL.so.1`:
+
+```
+sudo apt-get update
+sudo apt-get install graphviz libegl1 libgl1 libxkbcommon0 libfontconfig1 libdbus-1-3
+```
+
+A Ubuntu desktop has these libraries already. Then, from a clone of this repository:
 
 ```
 python3 -m venv .venv
 . .venv/bin/activate
 pip install -e ".[gui,dev]"
-ruff check src/hds tests tools
+ruff check src/hds tests tools packaging
+ruff format --check src/hds tests tools
 mypy src/hds
-pytest -n auto
+mypy --platform win32 src/hds
+QT_QPA_PLATFORM=offscreen pytest -n auto
+python tools/build_installer.py --selftest
 ```
 
-The GUI tests use `QT_QPA_PLATFORM=offscreen`. CI runs the same steps (`.github/workflows/ci.yml`). The CI job `gui-platform` also runs `tests/gui` on the real Qt platforms: `xcb` on an X server on Ubuntu and `windows` on Windows. To do the same on Linux, type:
+Do not install the PyPI package `wireviz` into the same venv: it replaces the WireViz copy of this repository (see the [README](README.md#install-from-the-source)).
+
+The GUI tests use `QT_QPA_PLATFORM=offscreen`. CI runs the same steps (`.github/workflows/ci.yml`). The CI jobs `gui (ubuntu-24.04, xcb)` and `gui (windows-2022, windows)` also run `tests/gui` on the real Qt platforms: `xcb` on an X server on Ubuntu and `windows` on Windows. To do the same on Linux, type:
 
 ```
 QT_QPA_PLATFORM=xcb xvfb-run -a -s "-screen 0 1920x1200x24" pytest -n auto tests/gui
