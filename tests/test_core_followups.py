@@ -440,3 +440,47 @@ def test_a_failed_edit_leaves_the_document_as_it_was(bench: Path) -> None:
     with pytest.raises(DocError, match="^refused as it is$"):
         doc._all_or_nothing("EXAMPLE edit", refuse)
     assert (doc.to_yaml(), doc.to_meta()) == before
+
+
+# ---- AUD-65, AUD-77: the render path and the output files of an export ---------------------------
+
+
+def test_render_refuses_an_alias_bomb_and_names_an_error_without_text(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from hds.export import render_files
+    from wireviz import wireviz
+
+    bomb = tmp_path / "bomb.yml"
+    bomb.write_text(_bomb(), encoding="utf-8")
+    with pytest.raises(HarnessError, match="bomb.yml holds too much once its YAML aliases"):
+        render_files(bomb, tmp_path / "out", ["svg"])  # took a minute and 4 GB before
+
+    def fail(*_a: object, **_k: object) -> None:
+        raise MemoryError
+
+    monkeypatch.setattr(wireviz, "parse", fail)
+    ok = tmp_path / "ok.yml"
+    ok.write_text(SUPERSCRIPT, encoding="utf-8")
+    with pytest.raises(HarnessError, match=r"^WireViz cannot render ok.yml: MemoryError$"):
+        render_files(ok, tmp_path / "out", ["svg"])
+
+
+def test_the_provenance_is_replaced_in_one_step(
+    bench: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from hds.provenance import provenance_path, write_provenance
+
+    view = load_harness(bench)
+    out = tmp_path / "out"
+    out.mkdir()
+    old = provenance_path(out, view.name)
+    old.write_text("EXAMPLE old\n", encoding="utf-8")
+    _fail_for(monkeypatch, old.name, "replace")
+    with pytest.raises(OSError):
+        write_provenance(view, out, [])
+    monkeypatch.undo()
+    assert old.read_text(encoding="utf-8") == "EXAMPLE old\n"
+    assert sorted(p.name for p in out.iterdir()) == [old.name]  # no temporary file left
+    write_provenance(view, out, [])
+    assert '"format"' in old.read_text(encoding="utf-8")

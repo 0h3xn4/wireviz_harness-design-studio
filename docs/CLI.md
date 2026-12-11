@@ -438,7 +438,7 @@ harness-design-studio library add-device file device [--connector ID]... [--all]
 harness-design-studio library import-device table --name NAME [--replace] (--dir DIR | --config DIR)
 harness-design-studio library import-kicad netlist --name NAME [--connector REF]... [--all] [--replace] [--dir DIR] [--config DIR]
 harness-design-studio library import-kicad netlist --list [--config DIR]
-harness-design-studio library import-templates templates [--replace] (--dir DIR | --config DIR)
+harness-design-studio library import-templates templates [--replace] [--by-position] (--dir DIR | --config DIR)
 ```
 
 Uses a connector library. A library holds connectors and cables. The `action` is `list`, `add`, `save`, `devices`, `add-device`, `import-device`, `import-kicad` or `import-templates`.
@@ -462,6 +462,7 @@ Uses a connector library. A library holds connectors and cables. The `action` is
 | `--config DIR` | The config folder. Its file `library.json` gives the library folder. See [library.json](META_FORMAT.md#libraryjson). Give `--dir` or `--config`, not both. If `library.json` gives no folder, the code is `2`. The tool has no default library folder. `import-kicad` accepts `--dir` and `--config` together: then the folder comes from `--dir`, and `exclude` and `kicad` come from `library.json`. |
 | `--name NAME` | `save`: the entry name. Default: the connector or cable name. `import-device` and `import-kicad`: the device name; you must give it (not with `--list`). Use letters, digits, `_`, `+`, `-` and dots inside the name. |
 | `--replace` | `save`, `import-device`, `import-kicad` and `import-templates`: replace the entry of that name (`import-templates`: also a picture of the same name). Without it, a name that the library has already gives code `1`. |
+| `--by-position` | `import-templates` only: read a `pinlevel` or `pinfunction` list with more or fewer values than pins in the order of the pins, as the tool reads it. Without it, such a list is not written (a note). |
 
 ### The library folder
 
@@ -632,7 +633,7 @@ harness-design-studio library import-templates templates --dir library
 ## harness-design-studio import-tool
 
 ```
-harness-design-studio import-tool file [--templates FILE]... -o OUT.yml
+harness-design-studio import-tool file [--templates FILE]... [--by-position] -o OUT.yml
 ```
 
 Imports a harness file of the tool format (see below) as a pure WireViz `.yml` file with its sidecar `OUT.meta.yaml`. Upstream WireViz reads and draws the result; `drc`, `plan` and the Workbench read it as each other harness. The command works offline and writes only `OUT.yml`, `OUT.meta.yaml` (a `.bak` of an old one) and the pictures of the parts next to `OUT.yml`.
@@ -642,6 +643,7 @@ Imports a harness file of the tool format (see below) as a pure WireViz `.yml` f
 | `file` | The harness file of the tool (`.yaml`). |
 | `--templates FILE` | A templates file of the tool, or its templates folder (each `.yaml` and `.yml` file in it, in the order of the names). Give it one time for each file or folder. The command puts their text in front of `file`, as the tool does, so that `<<: *name` finds its part. |
 | `-o OUT.yml`, `--output OUT.yml` | The WireViz file to write. It must end with `.yml` or `.yaml` and must not be an input file (code `2`). |
+| `--by-position` | Read a `pinlevel` or `pinfunction` list with more or fewer values than pins in the order of the pins, as the tool reads it. Without it, such a list is not written (a note), because its values may not belong to the pins they would land on. |
 
 The command prints `note: ...` for each note, then `wrote <path>` for each file. Read the notes: they tell what the import did not take over, and what you must check.
 
@@ -669,7 +671,7 @@ What the import does:
 | In the tool file | In the result |
 | --- | --- |
 | `<<: *name` | The part of the templates file, merged as YAML merges it. Without the templates file the anchor is not found: code `1` and a message that names the anchor and asks for `--templates`. The import never guesses a part. |
-| `pinlevel`, `pinfunction` | The sidecar pin keys `level` and `function` (see [META_FORMAT.md](META_FORMAT.md)), by position, as the tool reads them. A list with more or fewer values than pins gives a note. |
+| `pinlevel`, `pinfunction` | The sidecar pin keys `level` and `function` (see [META_FORMAT.md](META_FORMAT.md)), by position, as the tool reads them. A list with more or fewer values than pins is not written (a note), unless you give `--by-position`: then it is read in the order of the pins, with a note. |
 | `''`, `-`, `--`, `/`, `NC`, `N/C`, `N.C.` in `pinlevel` or `pinfunction` | Not data: not written. A note lists the pins. You decide what to write there. |
 | `pinlabels` | Kept (WireViz). |
 | A key that WireViz does not know | Not written; a note names it. |

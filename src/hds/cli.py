@@ -26,8 +26,9 @@
     harness-design-studio library import-kicad NETLIST.net --name NAME [--connector REF]...
                                        [--all] [--list] [--replace] [--dir DIR] [--config DIR]
     harness-design-studio library import-templates FILE|FOLDER (--dir DIR | --config DIR)
-                                       [--replace]
+                                       [--replace] [--by-position]
     harness-design-studio import-tool HARNESS.yaml [--templates FILE|FOLDER]... -o OUT.yml
+                                       [--by-position]
     harness-design-studio gui [file]
 
 Every diagram, BOM and HTML page comes from `wireviz.parse()`; the rules (`hds.drc`) and the
@@ -623,7 +624,9 @@ def library_templates(args: argparse.Namespace, folder: Path) -> int:
     if not source.exists():
         raise FileNotFoundError(f"There is no templates file or folder {source}.")
     notes: list[str] = []
-    written = import_tool_templates(source, folder, replace=args.replace, notes=notes)
+    written = import_tool_templates(
+        source, folder, replace=args.replace, notes=notes, by_position=args.by_position
+    )
     for note in notes:
         _out(f"note: {note}")
     for p in written:
@@ -643,7 +646,7 @@ def cmd_import_tool(args: argparse.Namespace) -> int:
     inputs = {src.resolve(), *(Path(t).resolve() for t in args.templates)}
     if out.resolve() in inputs or meta_path_for(out).resolve() in inputs:
         raise UsageError("the output file must not be an input file; give another -o.")
-    doc, notes = import_tool_harness(src, args.templates)
+    doc, notes = import_tool_harness(src, args.templates, by_position=args.by_position)
     for note in notes:
         _out(f"note: {note}")
     out.parent.mkdir(parents=True, exist_ok=True)
@@ -887,6 +890,12 @@ def build_parser() -> argparse.ArgumentParser:
     )
     lib_args(q)
     q.add_argument("--replace", action="store_true", help="replace entries of the same name")
+    q.add_argument(
+        "--by-position",
+        action="store_true",
+        help="read a pinlevel or pinfunction list with another number of values than pins in "
+        "the order of the pins (without it, such a list is not written)",
+    )
     p.set_defaults(fn=cmd_library)
 
     p = sub.add_parser(
@@ -901,6 +910,12 @@ def build_parser() -> argparse.ArgumentParser:
         help="a templates file or folder of the tool, for <<: *name (repeatable)",
     )
     p.add_argument("-o", "--output", required=True, help="the WireViz .yml file to write")
+    p.add_argument(
+        "--by-position",
+        action="store_true",
+        help="read a pinlevel or pinfunction list with another number of values than pins in "
+        "the order of the pins (without it, such a list is not written)",
+    )
     p.set_defaults(fn=cmd_import_tool)
 
     p = sub.add_parser("gui", help="open the Workbench (empty unless a file is given)")

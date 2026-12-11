@@ -358,3 +358,23 @@ def test_cli_library_import_templates(
     assert run([*args, "--replace"], capsys)[0] == 0
     missing = ["library", "import-templates", str(tmp_path / "none"), "--dir", str(lib_dir)]
     assert run(missing, capsys)[0] == 1
+
+
+def test_cli_import_tool_reads_a_misaligned_list_by_position_only_when_asked(
+    tool: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """AUD-52, decision D20: `--by-position` is the confirmation."""
+    from hds.meta import load_meta
+
+    out = tmp_path / "example.yml"
+    args = ["import-tool", str(tool / "EXAMPLE_harness.yaml"), "--templates"]
+    args += [str(tool / "templates"), "-o", str(out)]
+    code, text, err = run(args, capsys)
+    assert code == 0, err
+    assert "pinlevel has 3 values for 4 pins: not written" in text
+    assert BOX_NEW not in load_meta(out.with_name("example.meta.yaml")).pins
+    code, text, err = run([*args, "--by-position"], capsys)
+    assert code == 0, err
+    assert "pinlevel has 3 values for 4 pins. They are read in" in text
+    pins = load_meta(out.with_name("example.meta.yaml")).pins[BOX_NEW]
+    assert {p: r.level for p, r in pins.items()} == {"1": "5V", "2": "5V", "3": "GND"}

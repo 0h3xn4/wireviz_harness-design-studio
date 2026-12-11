@@ -32,6 +32,7 @@ from typing import TYPE_CHECKING, Any
 
 import hds
 from hds.config import OUTPUT_FILES, Config
+from hds.files import atomic_write
 
 if TYPE_CHECKING:
     from hds.adapter import HarnessView
@@ -254,9 +255,7 @@ def write_provenance(
     out = provenance_path(out_dir, view.name)
     doc = provenance(view, out_dir, outputs, checks)
     text = json.dumps(doc, indent=2, ensure_ascii=False) + "\n"
-    tmp = out.with_name(out.name + ".tmp")
-    tmp.write_text(text, encoding="utf-8", newline="\n")
-    os.replace(tmp, out)
+    atomic_write(out, text, backup=False)
     return out
 
 

@@ -28,6 +28,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, TextIO
 
+from hds.files import atomic_write
+
 if TYPE_CHECKING:
     from hds.adapter import HarnessView
 
@@ -148,7 +150,7 @@ def render_files(
     prints goes into `warnings` (or to stderr when no list is given)."""
     import yaml
 
-    from hds.adapter import HarnessError
+    from hds.adapter import HarnessError, check_expanded_size
     from hds.meta import load_yaml, yaml_error
     from wireviz import wireviz
 
@@ -156,9 +158,10 @@ def render_files(
     # WireViz reads the file itself
     text = yml.read_text(encoding="utf-8")
     try:
-        load_yaml(text)
+        data = load_yaml(text)
     except yaml.YAMLError as exc:
         raise HarnessError(yaml_error(yml, exc, text)) from exc
+    check_expanded_size(data, yml.name)  # WireViz would expand an alias bomb (AUD-65)
     out_dir.mkdir(parents=True, exist_ok=True)
     out, buf = _capture()
     try:
@@ -171,7 +174,8 @@ def render_files(
     except Exception as exc:  # WireViz and Graphviz raise plain exceptions
         if type(exc).__module__.split(".")[0] == "yaml":
             raise HarnessError(yaml_error(yml, exc)) from exc
-        raise HarnessError(f"WireViz cannot render {yml.name}: {exc}") from exc
+        reason = str(exc) or type(exc).__name__  # MemoryError has no text (AUD-65)
+        raise HarnessError(f"WireViz cannot render {yml.name}: {reason}") from exc
     finally:
         out.buffers.pop(threading.get_ident(), None)
         printed = [line for line in buf.getvalue().splitlines() if line.strip()]
@@ -316,11 +320,9 @@ def export_harness(
         result.rules = rule_counts(report)
         txt = out_dir / f"{stem}.drc.txt"
         js = out_dir / f"{stem}.drc.json"
-        txt.write_text(report.to_text().rstrip("\n") + "\n", encoding="utf-8", newline="\n")
-        js.write_text(
-            json.dumps(report.to_dict(), indent=2, ensure_ascii=False) + "\n",
-            encoding="utf-8",
-            newline="\n",
+        atomic_write(txt, report.to_text().rstrip("\n") + "\n", backup=False)
+        atomic_write(
+            js, json.dumps(report.to_dict(), indent=2, ensure_ascii=False) + "\n", backup=False
         )
         return [txt, js]
 
