@@ -171,16 +171,21 @@ def test_the_keys_act_on_the_canvas_and_keep_their_meaning_in_a_text_field(
     window.activateWindow()
     qtbot.waitActive(window)  # type: ignore[attr-defined]
     canvas = window.canvas
-    canvas.setFocus()
     store.select([conn_id("J3")])
+    canvas.setFocus()
+    # on a real X server the focus and the clipboard come through the event loop
+    qtbot.waitUntil(canvas.hasFocus)  # type: ignore[attr-defined]
+    clipboard = QGuiApplication.clipboard()
     qtbot.keySequence(canvas, QKeySequence.StandardKey.Copy)  # type: ignore[attr-defined]
-    assert QGuiApplication.clipboard().text().startswith(CLIPBOARD_MARK)
+    qtbot.waitUntil(lambda: clipboard.text().startswith(CLIPBOARD_MARK))  # type: ignore[attr-defined]
     qtbot.keySequence(canvas, QKeySequence.StandardKey.Paste)  # type: ignore[attr-defined]
-    assert store.undo_stack.count() == 1 and len(store.doc.connectors) == 4
+    qtbot.waitUntil(lambda: store.undo_stack.count() == 1)  # type: ignore[attr-defined]
+    assert len(store.doc.connectors) == 4
     new = [i for i in store.selection if i != conn_id("J3")]
     assert len(new) == 1
     qtbot.keySequence(canvas, QKeySequence.StandardKey.Cut)  # type: ignore[attr-defined]
-    assert store.undo_stack.count() == 2 and len(store.doc.connectors) == 3
+    qtbot.waitUntil(lambda: store.undo_stack.count() == 2)  # type: ignore[attr-defined]
+    assert len(store.doc.connectors) == 3
     # a field of the Inspector: the keys copy and paste its text, the harness stays
     store.select([conn_id("J1")])
     QApplication.processEvents()
@@ -188,12 +193,14 @@ def test_the_keys_act_on_the_canvas_and_keep_their_meaning_in_a_text_field(
     assert isinstance(field, QLineEdit)
     field.setFocus()
     field.selectAll()
+    qtbot.waitUntil(field.hasFocus)  # type: ignore[attr-defined]
     qtbot.keySequence(field, QKeySequence.StandardKey.Copy)  # type: ignore[attr-defined]
-    assert QGuiApplication.clipboard().text() == "J1"
+    qtbot.waitUntil(lambda: clipboard.text() == "J1")  # type: ignore[attr-defined]
     qtbot.keySequence(field, QKeySequence.StandardKey.Paste)  # type: ignore[attr-defined]
     assert store.undo_stack.count() == 2
     # the Edit menu entries act on the field that has the focus
-    QGuiApplication.clipboard().setText("J9")
+    clipboard.setText("J9")
+    qtbot.waitUntil(lambda: clipboard.text() == "J9")  # type: ignore[attr-defined]
     field.selectAll()
     window.actions_["paste"].trigger()
     assert field.text() == "J9" and store.undo_stack.count() == 2
