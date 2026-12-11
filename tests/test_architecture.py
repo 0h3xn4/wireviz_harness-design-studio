@@ -8,7 +8,7 @@
     1 base        hds, hds.meta, hds.config, hds.pins, hds.git_show, hds.git_author, hds.sexpr
     2 adapter     hds.adapter (the only entry to a harness: it calls wireviz.parse())
     3 provenance  hds.provenance (the stamp of the plan, the rule report and the export)
-    4 core        hds.yaml_writer, hds.drc.*, hds.diff
+    4 core        hds.yaml_writer, hds.drc.*, hds.diff, hds.pin_matrix (the Pin matrix rows)
     5 plan        hds.ods.* (the harness plan holds the rule report of hds.drc)
     6 io          hds.wires_io, hds.schema, hds.library (a connector library), hds.example_copy
     7 import      hds.tool_import (the harness files and templates of the tool format)
@@ -49,7 +49,8 @@ WIREVIZ_IMPORTS: dict[str, set[str]] = {
     "hds.adapter": {"wireviz.wireviz", "wireviz.Harness"},  # parse() for the Harness object
     "hds.cli": {"wireviz", "wireviz.wireviz"},  # the version; parse() writes the outputs
     "hds.yaml_writer": {"wireviz.DataClasses", "wireviz.wv_colors", "wireviz.wv_helper"},
-    "hds.config": {"wireviz.wv_colors"},  # the colour codes that colours.json may name
+    "hds.config": {"wireviz.wv_colors"},
+    "hds.pin_matrix": {"wireviz.wv_colors"},  # the colour names, as the plan gives them  # the colour codes that colours.json may name
     "hds.ods.plan": {"wireviz.wv_bom", "wireviz.wv_colors"},  # the BOM, the colour names
     "hds.ods.verify": {"wireviz", "wireviz.wv_bom", "wireviz.wv_colors"},  # and the version
     "hds.provenance": {"wireviz"},  # the version in the stamp
