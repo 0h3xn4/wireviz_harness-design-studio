@@ -51,7 +51,10 @@ from PySide6.QtGui import (
     QPaintEvent,
 )
 from PySide6.QtWidgets import (
+    QAbstractItemDelegate,
+    QAbstractItemView,
     QAbstractSpinBox,
+    QApplication,
     QComboBox,
     QFileDialog,
     QHBoxLayout,
@@ -75,8 +78,8 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from hds.adapter import HarnessError
-from hds.config import ConfigError, load_config, reviewed_parts, role_map
+from hds.adapter import HarnessError, config_for
+from hds.config import ConfigError, reviewed_parts, role_map
 from hds.files import FileLock, LockInfo, disk_message
 from hds.git_author import last_author
 from hds.gui import strings as S
@@ -94,6 +97,7 @@ from hds.gui.dialogs import (
     ExportDialog,
     TextDialog,
     about_text,
+    config_line,
     place_new,
 )
 from hds.gui.edit_dialogs import (
@@ -294,6 +298,9 @@ class MainWindow(QMainWindow):
         super().__init__(parent)
         self.store = store if store is not None else DocStore(self)
         self.config_dir: Path | None = None
+        self._parts_kind: str | None = None  # the harness kind of `parts` and `roles`
+        self.error_box: QMessageBox | None = None  # the last failed Open or Save (not modal)
+        self._message_fresh = False  # a message of the action that runs now (see `_edited`)
         self.dialogs: dict[str, Dialog] = {}
         self.actions_: dict[str, QAction] = {}
         self.lock: FileLock | None = None
@@ -363,6 +370,7 @@ class MainWindow(QMainWindow):
         self.store.changed.connect(self._start_autosave)
         self.store.path_changed.connect(self._update_title)
         self.store.message.connect(self.show_message)
+        self.store.changed.connect(self._edited)
         self.store.changed.connect(self._fill_filter)
         self.inspector.pin_table_requested.connect(self.show_pin_table)
         self.pin_matrix.show_items.connect(self.show_items)
@@ -395,9 +403,8 @@ class MainWindow(QMainWindow):
         act.setObjectName(f"action_{key}")
         if shortcut is not None:
             act.setShortcut(QKeySequence(shortcut))
-        if tip:
+        if tip:  # a tooltip only: a status tip would erase the message of the status bar
             act.setToolTip(tip)
-            act.setStatusTip(tip)
         act.triggered.connect(lambda _checked=False: slot())
         if key in ACTION_ICONS:
             act.setIcon(icon(ACTION_ICONS[key]))
@@ -422,7 +429,11 @@ class MainWindow(QMainWindow):
         a("split_wire", self.split_wire)
         a("library", self.show_library, "Ctrl+L")
         a("devices", self.show_devices)
-        a("wire", self.start_wire, "W")
+        wire = a("wire", self.start_wire, "W")
+        # one key without a modifier: it acts on the canvas only, so that W can be typed in a
+        # table cell or a field
+        wire.setShortcutContext(Qt.ShortcutContext.WidgetWithChildrenShortcut)
+        self.canvas.addAction(wire)
         a("connect_signals", self.connect_by_signals)
         a("connect_pins", lambda: self.connect_pins())
         a("group_cable", lambda: self.group_wires(bundle=False))
@@ -748,6 +759,77 @@ class MainWindow(QMainWindow):
 
     def show_message(self, text: str) -> None:
         self.statusBar().showMessage(" ".join(text.split()))
+        self._message_fresh = True
+        QTimer.singleShot(0, self._message_aged)
+
+    def _message_aged(self) -> None:
+        self._message_fresh = False
+
+    def _edited(self) -> None:
+        """The document changed: a message of an earlier action (an error that was solved) goes;
+        a message of this action stays. A new harness kind reads the part list of its kind."""
+        if not self._message_fresh:
+            self.statusBar().clearMessage()
+        if self.store.doc.meta.harness.kind != self._parts_kind:
+            self.load_parts()
+
+    def show_error(self, text: str) -> None:
+        """A failed Open or Save: in the status bar and in a box that is not modal (the status
+        bar alone is easy to miss)."""
+        self.show_message(text)
+        box = self.error_box
+        if box is None:
+            box = self.error_box = QMessageBox(self)
+            box.setIcon(QMessageBox.Icon.Warning)
+            box.setWindowTitle(S.ERROR_TITLE)
+            box.setStandardButtons(QMessageBox.StandardButton.Ok)
+            box.setModal(False)
+            box.setWindowModality(Qt.WindowModality.NonModal)
+        box.setText(" ".join(text.split()))
+        name_controls(box)
+        box.show()
+        box.raise_()
+
+    def event(self, event: QEvent) -> bool:
+        if event.type() == QEvent.Type.StatusTip:  # a hover over a menu: keep the message
+            return True
+        return super().event(event)
+
+    def config_text(self) -> str:
+        """The config folder and the kind of the harness, in one line."""
+        return config_line(self.config_dir, self.store.doc.meta.harness.kind)
+
+    @staticmethod
+    def config_next_to(path: Path) -> Path | None:
+        """The config folder of a harness: `config/` next to its file, when it exists (D7)."""
+        folder = path.parent / "config"
+        return folder if folder.is_dir() else None
+
+    def commit_edits(self) -> str | None:
+        """Take the value that is still being typed (in the Inspector or in a table cell), as
+        Enter would. Returns the message when it is refused, else None."""
+        errors: list[str] = []
+
+        def failed(text: str) -> None:
+            errors.append(text)
+
+        self.store.failed.connect(failed)
+        try:
+            focus = QApplication.focusWidget()
+            view = focus.parentWidget() if focus is not None else None
+            while view is not None and not isinstance(view, QAbstractItemView):
+                view = view.parentWidget()
+            if (
+                focus is not None
+                and view is not None
+                and view.state() == QAbstractItemView.State.EditingState
+            ):
+                view.commitData(focus)
+                view.closeEditor(focus, QAbstractItemDelegate.EndEditHint.NoHint)
+            self.inspector.commit_pending()
+        finally:
+            self.store.failed.disconnect(failed)
+        return errors[0] if errors else None
 
     def _start_autosave(self) -> None:
         if self.store.path is not None and not self.autosave_timer.isActive():
@@ -779,14 +861,35 @@ class MainWindow(QMainWindow):
             return "discard"
         return "cancel"
 
+    def ask_waiting_rows(self, n: int) -> bool:
+        """True when the person discards the pasted rows that wait in the Wires tab."""
+        box = QMessageBox(self)
+        box.setIcon(QMessageBox.Icon.Warning)
+        box.setWindowTitle(S.WAITING_TITLE)
+        box.setText(S.WAITING_TEXT.format(n=n))
+        go = box.addButton(S.DISCARD_ROWS, QMessageBox.ButtonRole.DestructiveRole)
+        box.addButton(QMessageBox.StandardButton.Cancel)
+        name_controls(box)
+        box.exec()
+        return box.clickedButton() is go
+
     def confirm_discard(self) -> bool:
-        """True when the work can go: it is saved, saved now, or the person discards it."""
-        if self.store.is_saved:
-            return True
-        answer = self.ask_unsaved()
-        if answer == "save":
-            return self.save()
-        return answer == "discard"
+        """True when the work can go: it is saved, saved now, or the person discards it. Pasted
+        wire rows that wait (not in the harness) are asked about first."""
+        waiting = self.wires.waiting_rows()
+        if waiting and not self.ask_waiting_rows(waiting):
+            self.tabs.setCurrentWidget(self.wires)
+            return False
+        if not self.store.is_saved:
+            answer = self.ask_unsaved()
+            if answer == "save":
+                if not self.save():
+                    return False
+            elif answer != "discard":
+                return False
+        if waiting:
+            self.wires.clear_waiting()
+        return True
 
     def ask_new(self) -> NewHarnessDialog:
         """The dialog of File > New: the kind of the new harness, then "Create"."""
@@ -801,6 +904,7 @@ class MainWindow(QMainWindow):
             return False
         self.store.new(kind)
         self._hold(None)
+        self.set_config_dir(None)  # a new harness has no folder yet: no config of another one
         self.show_message(S.NEW_HARNESS_KIND.format(kind=kind) if kind else S.NEW_HARNESS)
         return True
 
@@ -829,19 +933,21 @@ class MainWindow(QMainWindow):
             self.store.open(p)
         except OSError as exc:
             error = disk_message(exc, p, writing=False)
-            self.show_message(S.CANNOT_OPEN.format(name=p.name, error=error))
+            self.show_error(S.CANNOT_OPEN.format(name=p.name, error=error))
             return False
         except OPEN_ERRORS as exc:
-            self.show_message(S.CANNOT_OPEN.format(name=p.name, error=exc))
+            self.show_error(S.CANNOT_OPEN.format(name=p.name, error=exc))
             return False
         self._hold(lock if not self.store.read_only else None)
         self.recent.add(p)
+        self.set_config_dir(self.config_next_to(p))  # D7: never the folder of another harness
         self.tabs.setCurrentWidget(self.harness_page)
         self.canvas.fit()
         if self.store.read_only:
-            self.show_message(S.OPENED_READ_ONLY.format(name=p.name))
+            opened = S.OPENED_READ_ONLY.format(name=p.name)
         else:
-            self.show_message(S.OPENED.format(name=p.name))
+            opened = S.OPENED.format(name=p.name)
+        self.show_message(f"{opened} {self.config_text()}.")
         self.offer_autosave()
         return True
 
@@ -978,11 +1084,19 @@ class MainWindow(QMainWindow):
                 self.show_git_author(again=True)  # a commit made while the window was away
 
     def save(self) -> bool:
+        error = self.commit_edits()  # the value still being typed goes into the file
+        if error is not None:
+            self.show_error(S.NOT_SAVED_EDIT.format(error=error))
+            return False
         if self.store.path is None or self.store.read_only:
             return self.save_as()
         return self._save_to(self.store.path)
 
     def save_as(self, path: str | Path | None = None) -> bool:
+        error = self.commit_edits()
+        if error is not None:
+            self.show_error(S.NOT_SAVED_EDIT.format(error=error))
+            return False
         if path is None:
             start = str(self.store.path) if self.store.path else S.DEFAULT_FILE_NAME
             chosen, _ = QFileDialog.getSaveFileName(self, S.SAVE_TITLE, start, FILE_FILTER)
@@ -1005,17 +1119,26 @@ class MainWindow(QMainWindow):
             if free is False:
                 return False
             lock = free
+        moved = path != self.store.path
         try:
             self.store.save(path)
         except OSError as exc:
-            self.show_message(S.CANNOT_SAVE.format(name=path.name, error=disk_message(exc, path)))
+            self.show_error(S.CANNOT_SAVE.format(name=path.name, error=disk_message(exc, path)))
             return False
         except (DocError, HarnessError, MetaError) as exc:
-            self.show_message(S.CANNOT_SAVE.format(name=path.name, error=exc))
+            self.show_error(S.CANNOT_SAVE.format(name=path.name, error=exc))
             return False
         self._hold(lock)
         self.recent.add(path)
-        self.show_message(S.SAVED.format(name=path.name))
+        if moved and self.config_dir is None:  # the config folder of the new place (D7)
+            folder = self.config_next_to(path)
+            if folder is not None:
+                self.set_config_dir(folder)
+        waiting = self.wires.waiting_rows()
+        if waiting:
+            self.show_message(S.SAVED_ROWS_WAIT.format(name=path.name, n=waiting))
+        else:
+            self.show_message(S.SAVED.format(name=path.name))
         return True
 
     def closeEvent(self, event: QCloseEvent) -> None:
@@ -1402,6 +1525,8 @@ class MainWindow(QMainWindow):
         return dialog
 
     def show_check(self) -> CheckDialog:
+        self.commit_edits()  # check what the person sees (a refused value is in the message)
+
         def make() -> CheckDialog:
             d = CheckDialog(self.store, lambda: self.config_dir, self)
             d.show_items.connect(self.show_items)
@@ -1475,6 +1600,7 @@ class MainWindow(QMainWindow):
         return dialog
 
     def show_export(self) -> ExportDialog:
+        self.commit_edits()
         dialog = self._dialog(
             "export", lambda: ExportDialog(self.store, lambda: self.config_dir, self)
         )
@@ -1483,7 +1609,7 @@ class MainWindow(QMainWindow):
 
     def show_config(self) -> ConfigDialog:
         def make() -> ConfigDialog:
-            d = ConfigDialog(self.config_dir, self)
+            d = ConfigDialog(self.config_dir, self, current=lambda: self.config_dir)
             d.folder_changed.connect(self.set_config_dir)
             return d
 
@@ -1528,15 +1654,18 @@ class MainWindow(QMainWindow):
     def load_parts(self) -> int:
         """The parts of the reviewed parts.json of the config folder, for the part pickers, and
         the reviewed role_map of naming.json, for the (auto) roles."""
+        self._parts_kind = self.store.doc.meta.harness.kind
+        old = (self.parts, self.roles)
         try:
-            config = load_config(self.config_dir)
+            config = config_for(self.config_dir, self.store.doc.meta)  # the files of its kind
             self.parts = dict(reviewed_parts(config))
             self.roles = role_map(config)
         except (ConfigError, OSError) as exc:
             self.parts = {}
             self.roles = {}
             self.show_message(S.PARTS_UNREADABLE.format(error=exc))
-        self.inspector.rebuild()
+        if (self.parts, self.roles) != old:  # the part pickers and role hints change
+            self.inspector.rebuild()
         self.add_connector_parts()
         return len(self.parts)
 
