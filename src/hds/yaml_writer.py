@@ -45,7 +45,7 @@ from hds.adapter import (
     parse_harness,
     pin_key,
 )
-from hds.files import atomic_write, disk_message, remove_with_backup
+from hds.files import PairError, atomic_write_bytes, disk_message, write_pair
 from hds.meta import (
     TERMINATIONS,
     ConnectorMeta,
@@ -294,9 +294,12 @@ class HarnessDoc:
         """Write the `.yml` and, when it holds a value, the `.meta.yaml` (an old sidecar with no
         values left is removed). WireViz checks it first: a file WireViz refuses is not written.
         The pictures that the `.yml` uses and that are not in the folder of `yaml_path` yet are
-        copied there first (`copied`; see the module). Each file goes through a temporary file
-        and one replace; the old file stays as `<file>.bak`. A disk error is a `DocError` in
-        plain words. Then the folder of `yaml_path` is the `base` of the document."""
+        copied there first (`copied`; see the module). The two files are one step
+        (`hds.files.write_pair`): both temporary files are written first, then each file is
+        replaced (the old file stays as `<file>.bak`); when the sidecar cannot be replaced, the
+        `.yml` is put back, so the pair on disk always opens (AUD-37). A disk error is a
+        `DocError` in plain words. Then the folder of `yaml_path` is the `base` of the
+        document."""
         self.check()
         path = Path(yaml_path)
         folder = path.parent
@@ -311,20 +314,13 @@ class HarnessDoc:
         except OSError as exc:
             raise DocError(f"The picture cannot be copied: {disk_message(exc, target)}") from exc
         try:
-            atomic_write(path, self.to_yaml())
-        except OSError as exc:
-            raise DocError(disk_message(exc, path)) from exc
+            write_pair(path, self.to_yaml(), mp, meta)
+        except PairError as exc:
+            raise DocError(_pair_message(exc, path)) from exc
         self.base = Path(os.path.abspath(folder))
         for src in found:  # in the folder now
             self.pictures.pop(src, None)
-        try:
-            if meta is None:
-                remove_with_backup(mp)
-                return path, None
-            atomic_write(mp, meta)
-        except OSError as exc:
-            raise DocError(disk_message(exc, mp)) from exc
-        return path, mp
+        return path, (None if meta is None else mp)
 
     def _picture_plan(self, folder: Path) -> tuple[list[tuple[Path, Path]], list[str]]:
         """The pictures to copy into `folder` (source, target), and the picture paths that
@@ -1669,10 +1665,22 @@ def copy_picture(source: Path, target: Path) -> bool:
     if same_picture(source, target):
         return False
     target.parent.mkdir(parents=True, exist_ok=True)
-    tmp = target.with_name(f".{target.name}.hds-tmp")
-    tmp.write_bytes(source.read_bytes())
-    os.replace(tmp, target)
+    atomic_write_bytes(target, source.read_bytes(), backup=False)
     return True
+
+
+def _pair_message(exc: PairError, yml: Path) -> str:
+    """The message of a failed save of the `.yml` and its sidecar: the disk error, and what is
+    on the disk now."""
+    text = disk_message(exc.cause, exc.path)
+    if exc.restored is None:
+        return f"{text} Nothing was saved."
+    if exc.restored:
+        return f"{text} Nothing was saved: {yml.name} is as it was before."
+    return (
+        f"{text} {yml.name} is saved but its sidecar is not; the {yml.name} before is in "
+        f"{yml.name}.bak."
+    )
 
 
 # ---- the normal form ----------------------------------------------------------------------------
@@ -1740,6 +1748,26 @@ def _templates(raw: Mapping[str, Any]) -> dict[str, str]:
                 else:
                     out.setdefault(name, name)
     return out
+
+
+def _designator(name: str, taken: Callable[[str], bool]) -> str:
+    """The name of a part that WireViz made from a template (`__F_1` for the first `F.`) in the
+    normal form: the template and the instance number, `F1`, or `F1-1` when the template ends
+    with a digit (`F1` and 1 would give `F11`, a name like F11). When that name is `taken`, the
+    instance number with a separator (`S-1` next to an `S1` of the file), then `S-1-2` and on:
+    never a name that only looks like another (AUD-51). Other names stay."""
+    if not (name.startswith("__") and "_" in name[2:]):
+        return name
+    template, number = name[2:].rsplit("_", 1)
+    first = f"{template}-{number}" if template[-1:].isdigit() else f"{template}{number}"
+    candidates = [first, f"{template}-{number}"]
+    for new in candidates:
+        if not taken(new):
+            return new
+    n = 2
+    while taken(f"{template}-{number}-{n}"):
+        n += 1
+    return f"{template}-{number}-{n}"
 
 
 def _template_of(name: str, templates: Mapping[str, str]) -> str:
@@ -1814,11 +1842,9 @@ def normalise(
         if c.style != "simple" and "pins" not in attrs:
             attrs.pop("pincount", None)
             attrs["pins"] = [yaml_pin(p) for p in c.pins]
-        new = name[2:].replace("_", "") if name.startswith("__") else name  # `__F_1` -> `F1`
-        while new != name and (
-            new in harness.connectors or new in harness.cables or new in connectors
-        ):
-            new += "x"
+        new = _designator(
+            name, lambda n: n in harness.connectors or n in harness.cables or n in connectors
+        )
         connectors[new] = attrs
         if new != name:
             templates[f"@{name}"] = new
@@ -1826,9 +1852,9 @@ def normalise(
     cables: dict[str, Any] = {}
     connections: list[Any] = []
     for name, c in _source_order(harness.cables, src_cab):
-        new = name[2:].replace("_", "") if name.startswith("__") else name
-        while new != name and (new in harness.cables or new in connectors or new in cables):
-            new += "x"
+        new = _designator(
+            name, lambda n: n in harness.cables or n in harness.connectors or n in cables
+        )
         attrs = copy.deepcopy(src_cab.get(_template_of(name, templates), {}))
         if "wirecount" not in attrs and "colors" not in attrs and "color_code" not in attrs:
             attrs["wirecount"] = int(c.wirecount or 0)

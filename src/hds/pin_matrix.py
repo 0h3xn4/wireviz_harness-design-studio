@@ -24,10 +24,10 @@ from __future__ import annotations
 from collections.abc import Sequence
 from dataclasses import dataclass
 from decimal import Decimal
-from itertools import groupby
 from typing import Literal
 
 from hds.adapter import ConnectorView, HarnessView, WireView, snapshot
+from hds.pin_rows import NaturalKey, natural_key
 from wireviz.wv_colors import _color_full
 
 TO_FILL = "to fill in"
@@ -67,15 +67,6 @@ class MatrixRow:
 class PinMatrix:
     head: tuple[str, ...]
     rows: tuple[MatrixRow, ...]
-
-
-def natural(text: str) -> tuple[tuple[int, int | str], ...]:
-    """`J2` before `J10`: digits as numbers, the rest as text (the order of the plan)."""
-    out: list[tuple[int, int | str]] = []
-    for digits, chars in groupby(text, key=str.isdecimal):
-        piece = "".join(chars)
-        out.append((1, int(piece)) if digits else (0, piece))
-    return tuple(out)
 
 
 def colour_name(code: str | None) -> str:
@@ -122,11 +113,11 @@ def _length(w: WireView) -> str:
 
 
 def _wire_key(w: WireView) -> tuple[object, ...]:
-    return (natural(w.cable), w.wire == "s", natural(w.wire))
+    return (natural_key(w.cable), w.wire == "s", natural_key(w.wire))
 
 
-def _far_key(cid: str | None) -> tuple[int, tuple[tuple[int, int | str], ...]]:
-    return (1, ()) if cid is None else (0, natural(cid))
+def _far_key(cid: str | None) -> tuple[int, NaturalKey | tuple[()]]:
+    return (1, ()) if cid is None else (0, natural_key(cid))
 
 
 def blocks(view: HarnessView) -> list[tuple[ConnectorView, list[str | None]]]:
@@ -137,7 +128,7 @@ def blocks(view: HarnessView) -> list[tuple[ConnectorView, list[str | None]]]:
         if w.from_connector is not None:
             far.setdefault(w.from_connector, set()).add(w.to_connector)
     out = []
-    for c in sorted(view.connectors(), key=lambda x: (x.is_splice, natural(x.id))):
+    for c in sorted(view.connectors(), key=lambda x: (x.is_splice, natural_key(x.id))):
         if c.id in far:
             out.append((c, sorted(far[c.id], key=_far_key)))
     return out
@@ -180,7 +171,7 @@ def pin_matrix(view: HarnessView) -> PinMatrix:
             sub += [f"{name}: pin", f"{name}: pin label"]
         rows.append(MatrixRow("far", c.id, _pad(sub, len(columns))))
         column = {f: fixed + 2 * i for i, f in enumerate(fars)}
-        for p in sorted(c.pins, key=natural):
+        for p in sorted(c.pins, key=natural_key):
             label = c.signals.get(p, "")
             here = starts.get((c.id, p), [])
             if not here:

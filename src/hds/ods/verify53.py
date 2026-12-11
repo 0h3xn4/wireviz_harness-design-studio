@@ -100,11 +100,13 @@ Cells = dict[tuple[int, int], tuple[Value, str]]  # (row, col) -> (value, formul
 # ---- small helpers -------------------------------------------------------------------------------
 
 
-def _nat(text: str) -> tuple[tuple[int, int | str], ...]:
+def _nat(text: str) -> tuple[tuple[tuple[int, int, str], ...], str]:
+    """The natural order, stated here a second time: decimal digits as a number before text at
+    the same place, text without case, the text itself between equal keys."""
     return tuple(
-        (1, int(s)) if d else (0, s)
+        (0, int(s), "") if d else (1, 0, s.casefold())
         for d, s in ((d, "".join(g)) for d, g in groupby(text, key=str.isdecimal))
-    )
+    ), text
 
 
 def _col(c: int) -> str:

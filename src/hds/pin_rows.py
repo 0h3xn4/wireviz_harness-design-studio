@@ -21,6 +21,9 @@ face. The person who knows the insert writes the rows in the sidecar; nothing he
   `MAX_PINS` pins. A pin of the connector can be in no row.
 
 `face_gap` says how two pins of a layout sit on the face, for the rule `power-return-adjacent`.
+
+`natural_key` is the one natural sort of Harness Design Studio (pins, wires, connectors, rule
+targets, plan rows, the diff and the sidecar): `1, 2, 10, A, a, B2, b10`.
 """
 
 from __future__ import annotations
@@ -28,6 +31,7 @@ from __future__ import annotations
 import re
 from collections.abc import Callable, Collection
 from dataclasses import dataclass, field
+from itertools import groupby
 from typing import Literal
 
 MAX_ROWS = 64
@@ -38,6 +42,21 @@ RINGS_MARK = "(rings)"
 _WHOLE = re.compile(r"0|[1-9][0-9]*")
 _RANGE = re.compile(rf"\s*[{EN_DASH}:]\s*")
 _SEPARATOR = re.compile(r"[\s,]+")
+
+
+NaturalKey = tuple[tuple[tuple[int, int, str], ...], str]
+
+
+def natural_key(text: str) -> NaturalKey:
+    """The key of the natural sort: `J2` before `J10`, `J1:2` before `J1:10`. A run of decimal
+    digits compares as a number and comes before text at the same place; text compares without
+    case (`A` next to `a`). The text itself decides between equal keys (`01` and `1`, `A` and
+    `a`), so the order is total. Only decimal digits are numbers: `²` is text, not 2."""
+    parts: list[tuple[int, int, str]] = []
+    for digits, chars in groupby(text, key=str.isdecimal):
+        piece = "".join(chars)
+        parts.append((0, int(piece), "") if digits else (1, 0, piece.casefold()))
+    return tuple(parts), text
 
 
 class RowsError(ValueError):

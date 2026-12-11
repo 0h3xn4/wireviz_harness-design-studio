@@ -69,11 +69,11 @@ from hds.ods.plan import (
     SHEETS,
     TO_FILL,
     cut_length,
-    natural,
     page_breaks,
     print_scale,
     row_heights,
 )
+from hds.pin_rows import natural_key
 from hds.provenance import TOOL_NAME, wireviz_version
 
 COVER, REGISTER, NOTES = "Cover", "Change_Register", "Notes"
@@ -223,7 +223,7 @@ def pin_function(c: ConnectorView, pin: str) -> str:
 
 
 def _wire_key(w: WireView) -> tuple[object, ...]:
-    return (natural(w.cable), w.wire == "s", natural(w.wire))
+    return (natural_key(w.cable), w.wire == "s", natural_key(w.wire))
 
 
 def _text(s: str) -> str:
@@ -326,13 +326,13 @@ def boxes(view: HarnessView) -> dict[str, Box]:
     """Harness connector -> its box connector, for each connector that is not a splice and has
     both `mates_device` and `mates_connector` in the sidecar."""
     mates: dict[tuple[str, str], list[str]] = defaultdict(list)
-    for c in sorted(view.connectors(), key=lambda x: natural(x.id)):
+    for c in sorted(view.connectors(), key=lambda x: natural_key(x.id)):
         m = c.meta
         if not c.is_splice and m.mates_device and m.mates_connector:
             mates[str(m.mates_device), str(m.mates_connector)].append(c.id)
     used = {n.casefold() for n in FIXED} | {harness_sheet_name(view).casefold()}
     out: dict[str, Box] = {}
-    for dev, con in sorted(mates, key=lambda k: (natural(k[0]), natural(k[1]))):
+    for dev, con in sorted(mates, key=lambda k: (natural_key(k[0]), natural_key(k[1]))):
         base = f"{CON_PREFIX}{clean_name(dev)}-{clean_name(con)}"
         name, n = base, 2
         while name.casefold() in used:
@@ -397,7 +397,9 @@ def reached_pins(group: Sequence[WireView], splices: set[str]) -> list[tuple[str
 def plan_sides(view: HarnessView) -> Sides:
     """The near and far ends: see the module text."""
     splices = {c.id for c in view.connectors() if c.is_splice}
-    order = sorted((c for c in view.connectors() if not c.is_splice), key=lambda c: natural(c.id))
+    order = sorted(
+        (c for c in view.connectors() if not c.is_splice), key=lambda c: natural_key(c.id)
+    )
     links: dict[str, set[str]] = defaultdict(set)
     groups = {g[0].id: g for g in joined_wires(view.wires(), splices).values()}
     for group in groups.values():
@@ -412,7 +414,7 @@ def plan_sides(view: HarnessView) -> Sides:
         queue = [start.id]
         while queue:
             here = queue.pop(0)
-            for nxt in sorted(links[here], key=natural):
+            for nxt in sorted(links[here], key=natural_key):
                 if nxt not in end:
                     end[nxt] = 1 - end[here]
                     queue.append(nxt)
@@ -662,7 +664,7 @@ class _HarnessSheet:
                     self.attached[cid, pin].append(w)
         self.shielded = frozenset(c.id for c in view.cables() if c.shield)
         self.cable_types = sorted(
-            {str(w.meta.part_id) for w in wires if w.meta.part_id}, key=natural
+            {str(w.meta.part_id) for w in wires if w.meta.part_id}, key=natural_key
         )
         self.type_no = {p: n for n, p in enumerate(self.cable_types, start=1)}
         self.type_rows: dict[str, int] = {}
@@ -719,7 +721,7 @@ class _HarnessSheet:
                     group = self.joined[w.id]
                     reached = sorted(
                         (p for p in reached_pins(group, self.splices) if p[0] in far),
-                        key=lambda p: (far[p[0]][0], natural(p[1])),
+                        key=lambda p: (far[p[0]][0], natural_key(p[1])),
                     )
                     if reached:
                         row.wire = w
@@ -840,9 +842,9 @@ class _HarnessSheet:
                           (COL_N, "Remark")):  # fmt: skip
             g.put(row + 1, col, head, HEAD)
         row += 2
-        order = sorted(by_part, key=lambda p: (p == "", natural(p)))
+        order = sorted(by_part, key=lambda p: (p == "", natural_key(p)))
         for n, part in enumerate(order, start=1):
-            ids = sorted(by_part[part], key=natural)
+            ids = sorted(by_part[part], key=natural_key)
             g.put(row, COL_H, n)
             g.given(row, COL_I, part, "Part No.")
             g.put(row, COL_M, len(ids))
@@ -870,7 +872,7 @@ class _HarnessSheet:
         for w in self.wires:
             if not w.meta.part_id and not w.is_shield:
                 by_cable[w.cable].append(w)
-        for cable in sorted(by_cable, key=natural):
+        for cable in sorted(by_cable, key=natural_key):
             ws = by_cable[cable]
             g.given(row, COL_I, None, "Part No.")
             self.type_cells(row, ws)
@@ -901,7 +903,7 @@ class _HarnessSheet:
     def type_cells(self, row: int, ws: Sequence[WireView]) -> None:
         """Gauge, Conductor (not held: empty) and Colours of a row of used Cable Types."""
         gauges = sorted({f"{w.gauge} {w.gauge_unit}" if w.gauge_unit else str(w.gauge)
-                         for w in ws if w.gauge and not w.is_shield}, key=natural)  # fmt: skip
+                         for w in ws if w.gauge and not w.is_shield}, key=natural_key)  # fmt: skip
         colours = sorted({w.colour for w in ws if w.colour}, key=str.casefold)
         self.g.put(row, COL_K, ", ".join(gauges))
         self.g.put(row, COL_L, "")

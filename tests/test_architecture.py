@@ -47,7 +47,8 @@ MODULES: dict[str, Path] = C.modules()
 # The modules that import WireViz, and what they import. `wireviz.wireviz` is the module of
 # `parse()`; the others are helpers that hds uses as WireViz has them (no copy of their code).
 WIREVIZ_IMPORTS: dict[str, set[str]] = {
-    "hds.adapter": {"wireviz.wireviz", "wireviz.Harness"},  # parse() for the Harness object
+    # parse() for the Harness object; the colour lookup that finds unknown colour codes
+    "hds.adapter": {"wireviz.wireviz", "wireviz.Harness", "wireviz.wv_colors"},
     "hds.cli": {"wireviz"},  # the version
     "hds.export": {"wireviz", "wireviz.wireviz"},  # its folder; parse() writes the outputs
     "hds.yaml_writer": {"wireviz.DataClasses", "wireviz.wv_colors", "wireviz.wv_helper"},
