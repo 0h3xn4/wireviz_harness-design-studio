@@ -24,6 +24,7 @@ import yaml
 
 from hds.adapter import HarnessView, load_harness, load_harness_text
 from hds.meta import Meta, MetaError, load_yaml, located, meta_path_for, yaml_error
+from hds.pin_rows import natural_key
 
 Flat = dict[tuple[str, str], dict[str, Any]]
 
@@ -264,15 +265,15 @@ def _flatten_meta(flat: Flat, meta: Meta) -> None:
 
 
 # ---- the comparison -----------------------------------------------------------------------------
-def _natural(text: str) -> list[tuple[int, int | str]]:
-    return [(0, int(t)) if t.isdigit() else (1, t) for t in re.split(r"(\d+)", text) if t]
 
 
 def compare(old: Flat, new: Flat, old_name: str = "old", new_name: str = "new") -> HarnessDiff:
     """The objects of `new` that are not in `old` (added), those of `old` that are not in `new`
     (removed), and those whose fields differ (changed)."""
     changes: list[ObjectChange] = []
-    for key in sorted(old.keys() | new.keys(), key=lambda k: (KINDS.index(k[0]), _natural(k[1]))):
+    for key in sorted(
+        old.keys() | new.keys(), key=lambda k: (KINDS.index(k[0]), natural_key(k[1]))
+    ):
         kind, oid = key
         if key not in old:
             fields = tuple(FieldChange(n, None, v) for n, v in new[key].items())

@@ -51,6 +51,7 @@ from pathlib import Path
 from typing import Any
 
 from hds.adapter import HarnessError
+from hds.config import colour_code
 from hds.meta import MetaError
 from hds.pins import PinSpecError, check_dashes, range_items
 from hds.yaml_writer import (
@@ -203,6 +204,8 @@ def rows_from_table(table: Iterable[Sequence[object]]) -> list[WireRow]:
     else:
         cols = list(COLUMNS)
         body = lines
+        for n, cells in body:
+            _check_headerless(n, cells)
     out = []
     for n, cells in body:
         extra = [c for c in cells[len(cols) :] if c]
@@ -214,6 +217,39 @@ def rows_from_table(table: Iterable[Sequence[object]]) -> list[WireRow]:
                 values[_ATTR[col]] = cells[i] if i < len(cells) else ""
         out.append(WireRow(**values, line=n))
     return out
+
+
+_END = re.compile(r"^[^:\s]+(:\S+)?$")  # connector:pin, or a splice by its name
+_AMOUNT = re.compile(r"^\d+([.,]\d+)?(\s*\S+)?$")  # a number, with or without a unit
+
+
+def _fits(column: str, cell: str) -> bool:
+    """Whether `cell` can be a value of `column` (an empty cell always can)."""
+    if not cell:
+        return True
+    if column in ("From", "To"):
+        return bool(_END.match(cell))
+    if column == "Cable":
+        return ":" not in cell
+    if column == "Colour":
+        return colour_code(cell)
+    if column in ("Gauge", "Length"):
+        return bool(_AMOUNT.match(cell))
+    return True
+
+
+def _check_headerless(n: int, cells: Sequence[str]) -> None:
+    """Rows without a header row are read in the order of `COLUMNS`. A row whose cells do not
+    fit that order (a pin end in the Cable column, a name in the Colour column) is refused with
+    the ask for a header row, rather than read into the wrong columns (AUD-53)."""
+    for col, cell in zip(COLUMNS, cells, strict=False):
+        if not _fits(col, cell):
+            order = ", ".join(header(c) for c in COLUMNS)
+            raise WiresError(
+                f"Row {n}: the rows have no header row, so they are read in the order {order}; "
+                f"but {cell!r} cannot be the {header(col)}. Copy the header row with the rows, "
+                "so that each column is read as what it is."
+            )
 
 
 def _delimiter(text: str) -> str:
@@ -295,15 +331,6 @@ def _length_text(c: dict[str, Any]) -> str:
 
 def _end_text(cid: str | None, pin: str | None) -> str:
     return "" if cid is None else f"{cid}:{pin}"
-
-
-def _pin_row(doc: HarnessDoc, cid: str | None, pin: str | None) -> str:
-    """The row of a pin on the face (sidecar `rows`), as text; "" when it has none."""
-    if cid is None:
-        return ""
-    layout = doc.meta.connector(cid).rows
-    row = layout.row_of(pin) if layout is not None else None
-    return "" if row is None else str(row)
 
 
 def has_rows(doc: HarnessDoc) -> bool:

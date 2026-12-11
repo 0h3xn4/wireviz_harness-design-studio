@@ -16,6 +16,9 @@ the harness does not give, and the colour code of the project.
   length-missing       a cable with no length, or a length of 0 or less: the BOM orders 0 m
   gauge-unit-missing   a cable whose gauge in the .yml has no unit (`gauge: 24`): WireViz reads
                        it as mm², also when AWG is meant
+  wireviz-warning      a warning of WireViz on the harness, in its own words: a `gauge_unit` or
+                       `length_unit` that it ignores, a colour code that it does not know and
+                       draws in its default colour
 
 The last three read the YAML of the harness only for what WireViz drops (a declared part that no
 connection uses, the gauge as written); every other value is WireViz's.
@@ -37,8 +40,9 @@ import re
 from fnmatch import fnmatchcase
 from typing import Any
 
+from hds.pin_rows import natural_key
+
 from .context import Ctx, Out, Rule, and_list, pin_ref
-from .report import natural_key
 
 PART_BASIS = (
     "A part without a part number cannot be bought, checked against the list of approved parts "
@@ -262,6 +266,25 @@ def _gauge_unit_missing(ctx: Ctx, out: Out) -> None:
         )
 
 
+# ---- wireviz-warning -----------------------------------------------------------------------------
+_NAMED = re.compile(r"^(?:Cable|Connector) (\S+) ")
+_COLOUR = re.compile(r"^Unknown color name: (\S+)")
+
+
+def _wireviz_warning(ctx: Ctx, out: Out) -> None:
+    view = ctx.view
+    for text in view.wireviz_warnings:
+        named = _NAMED.match(text)
+        colour = _COLOUR.match(text)
+        if named and (named[1] in view.harness.cables or named[1] in view.harness.connectors):
+            target = named[1]
+        elif colour:
+            target = f"colour {colour[1]}"
+        else:
+            target = view.name
+        out.hit(target, f"WireViz: {text}")
+
+
 REVIEW_RULES: tuple[Rule, ...] = (
     Rule("part-number-missing", "warning", "Part numbers", (),
          "A connector or cable without a part number cannot be bought or checked against the "
@@ -294,5 +317,12 @@ REVIEW_RULES: tuple[Rule, ...] = (
          "WireViz reads a gauge without a unit as mm², so 24 meant as 24 AWG becomes 24 mm² in "
          "the BOM and the cut list.",
          "Write the unit with the gauge: 24 AWG or 0.5 mm2.", _gauge_unit_missing,
+         basis=REVIEW_PRACTICE),
+    Rule("wireviz-warning", "warning", "Warnings of WireViz", (),
+         "WireViz goes on after a warning: it ignores a unit that contradicts the value and "
+         "draws an unknown colour code in its default colour, so the drawing, the BOM and the "
+         "plan show something else than the .yml says.",
+         "Correct the .yml as the warning says: one unit for the gauge or the length, and the "
+         "WireViz colour codes (for example RD, GNYE).", _wireviz_warning,
          basis=REVIEW_PRACTICE),
 )  # fmt: skip

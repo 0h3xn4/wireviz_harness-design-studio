@@ -325,6 +325,11 @@
       "status": "pass"
     },
     {
+      "rule_id": "wireviz-warning",
+      "requirement": "",
+      "status": "pass"
+    },
+    {
       "rule_id": "connector-voltage",
       "requirement": "ECSS-Q-ST-30-11_0140051, ECSS-Q-ST-30-11_0140058",
       "status": "not_checked"

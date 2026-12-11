@@ -68,6 +68,7 @@ The rules are in the order of the report.
 | `part-unused` | — | warning | A connector or cable is in the `.yml`, but no connection set uses it. WireViz leaves it out of the drawing and the BOM, so no other rule and no output sees it. A connector or cable that serves as a template (`X.J1`, `X.`) is not reported. | The `connectors`, `cables` and `connections` of the `.yml` as written. | yes |
 | `length-missing` | — | warning | A cable has no length, or a length of 0 or less. The BOM then orders 0 m (or less) of it, and the cut list has no length to cut. | WireViz `length` and `length_unit` of the cable. | yes |
 | `gauge-unit-missing` | — | warning | The gauge of a cable in the `.yml` is a number with no unit and no `gauge_unit` (`gauge: 24`). WireViz reads it as mm², also when AWG is meant. The Workbench and the wire list import refuse a gauge without a unit; this rule finds one in a file written by hand. | The `gauge` and `gauge_unit` of the cable in the `.yml` as written (or of its template). | yes |
+| `wireviz-warning` | — | warning | WireViz warned about the harness while reading it: it ignores a `gauge_unit` or `length_unit` that contradicts the unit written with the value, or it does not know a colour code and draws it in its default colour. One finding for each warning, in WireViz's own words; the target is the cable or connector it names, or `colour <code>`. | The warnings that WireViz prints for the `.yml`, and its own colour lookup for each colour code. | yes |
 | `connector-voltage` | ECSS-Q-ST-30-11_0140051, ECSS-Q-ST-30-11_0140058 | error | The working voltage of a pin is more than the connector allows after derating: the lower of the withstand voltage multiplied by its factor and the rated voltage multiplied by its factor. | Sidecar pin `level` as a plain voltage (for example `28V`). Connector `part_id`. `parts.json` ratings `dielectric_withstand_v` and/or `rated_voltage_v`. `derating.json` `connector_voltage_factor_withstand` and/or `connector_voltage_factor_rated`. | no |
 | `wire-voltage` | ECSS-Q-ST-30-11_0140213 | error | The working voltage of a wire is more than its rated voltage multiplied by the derating factor. The voltage of a wire is the highest plain voltage at its two ends. | Sidecar pin `level`. Wire `part_id`. `parts.json` rating `rated_voltage_v`. `derating.json` `wire_voltage_factor`. | no |
 | `temperature-margin` | ECSS-Q-ST-30-11_0140051, ECSS-Q-ST-30-11_0140213 | error | The highest ambient temperature is above the maximum rated temperature of a connector or wire part less the margin. Self-heating of the conductor is not included. | Connector and wire `part_id`. `parts.json` rating `max_temp_c`. `derating.json` `max_ambient_temperature_c`, `connector_temperature_margin_c`, `wire_temperature_margin_c`. | no |
@@ -119,6 +120,7 @@ The tool never changes the harness to fix a finding. This table tells a person w
 | `part-unused` | Wire the connector or cable in a connection set, or remove it from the .yml; waive the warning with a reason for a part that stays unwired by design. |
 | `length-missing` | Give the cable a length above 0 (WireViz length and length_unit). |
 | `gauge-unit-missing` | Write the unit with the gauge: 24 AWG or 0.5 mm2. |
+| `wireviz-warning` | Correct the .yml as the warning says: one unit for the gauge or the length, and the WireViz colour codes (for example RD, GNYE). |
 | `connector-voltage` | Use a connector with a higher voltage rating, or lower the working voltage. |
 | `wire-voltage` | Use a wire with a higher voltage rating, or lower the working voltage. |
 | `temperature-margin` | Use a part with a higher temperature rating, or lower the ambient temperature. |
@@ -208,6 +210,7 @@ A rule that names no requirement ID gives a written reason why it is a rule. A t
 | `part-unused` | Good practice of harness design: the BOM, the cut list and the other rules need it. The design assessment has no requirement for it. |
 | `length-missing` | Good practice of harness design: the BOM, the cut list and the other rules need it. The design assessment has no requirement for it. |
 | `gauge-unit-missing` | Good practice of harness design: the BOM, the cut list and the other rules need it. The design assessment has no requirement for it. |
+| `wireviz-warning` | Good practice of harness design: the BOM, the cut list and the other rules need it. The design assessment has no requirement for it. |
 | `link-unpaired` | Good practice of electrical design; the design assessment has no requirement for it. |
 | `link-direction` | Good practice of electrical design; the design assessment has no requirement for it. |
 | `link-signal-mismatch` | Good practice of electrical design; the design assessment has no requirement for it. |

@@ -2,8 +2,9 @@
 # SPDX-License-Identifier: GPL-3.0-only
 """Safe file handling for the `.yml` and the `.meta.yaml` of a harness.
 
-- `atomic_write`: write a temporary file in the same folder, then replace the file in one step.
-  The old file stays as `<file>.bak` (one backup copy).
+- `atomic_write`, `atomic_write_bytes`: write a temporary file in the same folder, then replace
+  the file in one step. The old file stays as `<file>.bak` (one backup copy).
+- `write_pair`: the `.yml` and the `.meta.yaml` as one step (both or, after a failure, neither).
 - `FileLock`: the lock file `.<file>.lock` next to a file that a Workbench has open. A lock of a
   process that no longer runs on this computer is stale and is taken over.
 - `disk_state`: the content hash of files, to see a change on disk.
@@ -44,25 +45,127 @@ def atomic_write(path: Path, text: str, *, backup: bool = True) -> bool:
     and `os.replace`. With `backup`, the old content stays in `<file>.bak`. A file that already
     holds `text` is not written again (its backup stays). Returns True when the file was
     written. Raises `OSError`; the old file is then unchanged."""
+    return atomic_write_bytes(path, text.encode("utf-8"), backup=backup)
+
+
+def atomic_write_bytes(path: Path, data: bytes, *, backup: bool = True) -> bool:
+    """`atomic_write` for bytes: the one way the program replaces a file (the harness, its
+    sidecar, the plan, the rule report, the provenance, a copied picture, a lock)."""
     path = Path(path)
-    data = text.encode("utf-8")
     with contextlib.suppress(OSError):
         if path.is_file() and path.read_bytes() == data:
             return False
+    tmp = _temporary(path, data)
+    try:
+        _replace(tmp, path, backup)
+    finally:
+        with contextlib.suppress(OSError):
+            tmp.unlink()
+    return True
+
+
+def _temporary(path: Path, data: bytes) -> Path:
+    """A new temporary file next to `path` that holds `data` (flushed to the disk)."""
     tmp = path.with_name(f".{path.name}.{secrets.token_hex(4)}.tmp")
     try:
         with open(tmp, "xb") as fh:
             fh.write(data)
             fh.flush()
             os.fsync(fh.fileno())
-        if path.is_file():
-            shutil.copymode(path, tmp)
-            if backup:
-                shutil.copyfile(path, backup_path(path))
-        os.replace(tmp, path)
-    finally:
+    except OSError:
         with contextlib.suppress(OSError):
             tmp.unlink()
+        raise
+    return tmp
+
+
+def _replace(tmp: Path, path: Path, backup: bool) -> None:
+    if path.is_file():
+        shutil.copymode(path, tmp)
+        if backup:
+            shutil.copyfile(path, backup_path(path))
+    os.replace(tmp, path)
+
+
+class PairError(OSError):
+    """A save of a file and its sidecar that failed at `path` (`write_pair`). `restored` is
+    True when the first file was put back as it was, False when that failed too (its old
+    content is then in `<file>.bak`), None when nothing had been replaced yet."""
+
+    def __init__(self, cause: OSError, path: Path, restored: bool | None) -> None:
+        super().__init__(cause.errno, cause.strerror or str(cause) or type(cause).__name__)
+        self.cause = cause
+        self.path = Path(path)
+        self.restored = restored
+
+
+def write_pair(first: Path, first_text: str, second: Path, second_text: str | None) -> bool:
+    """Write a file and its sidecar as one step (AUD-37): `second_text` None removes the
+    sidecar (its content stays in `<file>.bak`). Both temporary files are written first; a
+    failure there changes nothing. Then each file is replaced (its old content stays in
+    `<file>.bak`). When the second replace fails, the first file is put back as it was. Raises
+    `PairError`. Returns True when a file changed."""
+    first, second = Path(first), Path(second)
+    data1 = first_text.encode("utf-8")
+    data2 = None if second_text is None else second_text.encode("utf-8")
+    old1 = _read(first)
+    old2 = _read(second)
+    change1 = old1 != data1
+    change2 = old2 != data2
+    temps: list[Path] = []
+    tmp1 = tmp2 = None
+    try:
+        try:
+            if change1:
+                tmp1 = _temporary(first, data1)
+                temps.append(tmp1)
+            if change2 and data2 is not None:
+                tmp2 = _temporary(second, data2)
+                temps.append(tmp2)
+        except OSError as exc:
+            raise PairError(exc, second if tmp1 or not change1 else first, None) from exc
+        if tmp1 is not None:
+            try:
+                _replace(tmp1, first, True)
+            except OSError as exc:
+                raise PairError(exc, first, None) from exc
+        try:
+            if tmp2 is not None:
+                _replace(tmp2, second, True)
+            elif change2:
+                remove_with_backup(second)
+        except OSError as exc:
+            raise PairError(exc, second, _put_back(first, old1) if tmp1 else None) from exc
+    finally:
+        for tmp in temps:
+            with contextlib.suppress(OSError):
+                tmp.unlink()
+    return change1 or change2
+
+
+def _read(path: Path) -> bytes | None:
+    try:
+        return path.read_bytes()
+    except FileNotFoundError:
+        return None
+    except OSError as exc:
+        raise PairError(exc, path, None) from exc
+
+
+def _put_back(path: Path, old: bytes | None) -> bool:
+    """Put `path` back to `old` (None: remove it). True when that worked."""
+    try:
+        if old is None:
+            path.unlink()
+        else:
+            tmp = _temporary(path, old)
+            try:
+                os.replace(tmp, path)
+            finally:
+                with contextlib.suppress(OSError):
+                    tmp.unlink()
+    except OSError:
+        return False
     return True
 
 
@@ -131,10 +234,12 @@ def _alive(pid: int) -> bool:
     if sys.platform == "win32":
         import ctypes
 
-        kernel32 = ctypes.windll.kernel32  # type: ignore[attr-defined,unused-ignore]
+        dll = ctypes.WinDLL  # type: ignore[attr-defined,unused-ignore]
+        kernel32 = dll("kernel32", use_last_error=True)
         handle = kernel32.OpenProcess(0x1000, False, pid)  # PROCESS_QUERY_LIMITED_INFORMATION
         if not handle:
-            return False
+            # ERROR_ACCESS_DENIED: the process runs, as another user (AUD-82)
+            return ctypes.get_last_error() == 5  # type: ignore[attr-defined,unused-ignore]
         code = ctypes.c_ulong()
         kernel32.GetExitCodeProcess(handle, ctypes.byref(code))
         kernel32.CloseHandle(handle)
@@ -178,15 +283,27 @@ def read_lock(path: Path) -> LockInfo | None:
 
 class FileLock:
     """The lock of one open file. `holder()` tells who else has it open; `acquire()` takes the
-    lock (also from another holder, when the person says so); `release()` removes it when it is
-    still this lock."""
+    lock (also from the holder that `holder()` named, when the person says so); `release()`
+    removes it when it is still this lock.
+
+    The lock file is created with `O_CREAT | O_EXCL`, so two Workbenches cannot both create it
+    (AUD-82). An existing lock is replaced only when it is stale, unreadable, this lock, or the
+    lock that the last `holder()` named: a lock that another Workbench took in between is kept,
+    and `acquire()` returns False."""
 
     def __init__(self, path: Path) -> None:
         self.path = Path(path)
         self.token = secrets.token_hex(8)
+        self._seen: str | None = None  # the token of the holder that holder() named
 
     def holder(self) -> LockInfo | None:
         """The live holder of the lock, or None (no lock, this lock, or a stale lock)."""
+        info = self._live()
+        if info is not None:
+            self._seen = info.token
+        return info
+
+    def _live(self) -> LockInfo | None:
         info = read_lock(self.path)
         if info is None or info.token == self.token:
             return None
@@ -195,12 +312,31 @@ class FileLock:
         return info
 
     def acquire(self) -> bool:
-        """Write the lock. Returns False when the folder takes no lock file (read-only)."""
+        """Write the lock. Returns False when the folder takes no lock file (read-only), or when
+        another Workbench took the lock after `holder()` looked."""
         since = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
-        text = f"pid={os.getpid()}\nhost={_host()}\nsince={since}\ntoken={self.token}\n"
+        data = f"pid={os.getpid()}\nhost={_host()}\nsince={since}\ntoken={self.token}\n"
+        target = lock_path(self.path)
         try:
-            atomic_write(lock_path(self.path), text, backup=False)
+            fd = os.open(target, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o644)
+        except FileExistsError:
+            info = read_lock(self.path)
+            mine = info is not None and info.token in (self.token, self._seen)
+            if info is not None and not mine and self._live() is not None:
+                return False
+            try:
+                atomic_write(target, data, backup=False)
+            except OSError:
+                return False
+            return True
         except OSError:
+            return False
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as fh:
+                fh.write(data)
+        except OSError:
+            with contextlib.suppress(OSError):
+                target.unlink()
             return False
         return True
 
