@@ -39,7 +39,6 @@ the given library folder."""
 from __future__ import annotations
 
 import copy
-import os
 import re
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, fields
@@ -55,7 +54,7 @@ from hds.adapter import HarnessError, check_sidecar, parse_harness
 from hds.files import atomic_write, remove_with_backup
 from hds.library import CABLE_PLACE_ATTRS, ENTRY_SUFFIXES, CableEntry, LibraryError, read_file
 from hds.meta import Meta, MetaError, PinMeta, meta_path_for, read_utf8, yaml_error
-from hds.yaml_writer import DocError, HarnessDoc, normalise
+from hds.yaml_writer import HarnessDoc, copy_picture, normalise, same_picture
 from wireviz.DataClasses import Cable, Connector
 from wireviz.wv_helper import is_arrow
 
@@ -534,24 +533,9 @@ def _target(folder: Path, rel: str) -> Path:
     return target
 
 
-def _same(a: Path, b: Path) -> bool:
-    return b.is_file() and a.stat().st_size == b.stat().st_size and a.read_bytes() == b.read_bytes()
-
-
 def _differs(source: Path, folder: Path, rel: str) -> bool:
     target = _target(folder, rel)
-    return target.exists() and not _same(source, target)
-
-
-def _copy_picture(source: Path, target: Path) -> bool:
-    """Copy `source` to `target` (through a temporary file); False when it is there already."""
-    if _same(source, target):
-        return False
-    target.parent.mkdir(parents=True, exist_ok=True)
-    tmp = target.with_name(f".{target.name}.hds-tmp")
-    tmp.write_bytes(source.read_bytes())
-    os.replace(tmp, target)
-    return True
+    return target.exists() and not same_picture(source, target)
 
 
 # ---- the parts ----------------------------------------------------------------------------------
@@ -786,7 +770,8 @@ def _rename_item(item: object, rename: Mapping[object, str]) -> object:
 # ---- the harness --------------------------------------------------------------------------------
 class ToolHarnessDoc(HarnessDoc):
     """A harness imported from the tool. `pictures` maps each picture path of the `.yml`
-    (relative, `/` form) to its source file; `save` copies the pictures next to the file."""
+    (relative, `/` form) to its source file; `check` finds them there and `save` copies them
+    next to the file, as for each `HarnessDoc` (see `hds.yaml_writer`)."""
 
     def __init__(
         self,
@@ -794,37 +779,7 @@ class ToolHarnessDoc(HarnessDoc):
         meta: Meta | None = None,
         pictures: Mapping[str, Path] | None = None,
     ) -> None:
-        super().__init__(data, meta)
-        self.pictures: dict[str, Path] = dict(pictures or {})
-        self.copied: list[Path] = []  # the pictures that the last save wrote
-
-    def check(self) -> None:
-        """As `HarnessDoc.check`; WireViz finds the pictures at their source files."""
-        data = _with_sources(self.data, self.pictures)
-        check_sidecar(parse_harness(data), self.meta, self.data)
-
-    def save(self, yaml_path: str | Path) -> tuple[Path, Path | None]:
-        """Copy the pictures next to `yaml_path` (same relative path), then write the `.yml`
-        and the sidecar as `HarnessDoc.save` does. A different picture of the same name there
-        is an error, and then nothing is written."""
-        self.check()
-        folder = Path(yaml_path).parent
-        used = _pictures_of(self.data)
-        plan = [(self.pictures[r], _target(folder, r)) for r in sorted(used & set(self.pictures))]
-        for source, target in plan:
-            if target.exists() and not _same(source, target):
-                raise DocError(
-                    f"{target} is a different picture. Move it, or write the harness to "
-                    "another folder."
-                )
-        self.copied = []
-        try:
-            for source, target in plan:
-                if _copy_picture(source, target):
-                    self.copied.append(target)
-        except OSError as exc:
-            raise DocError(f"The picture cannot be copied: {exc}") from exc
-        return super().save(yaml_path)
+        super().__init__(data, meta, pictures=pictures)
 
 
 def _company(meta: dict[str, Any], notes: _Notes) -> None:
@@ -1090,7 +1045,9 @@ def import_tool_templates(
     used = sorted(set().union(*(_pictures_of(e.doc.data) for e in entries)))
     plan = [(pictures.files[r], _target(folder, r)) for r in used if r in pictures.files]
     other = [
-        str(t.relative_to(folder.resolve())) for s, t in plan if t.exists() and not _same(s, t)
+        str(t.relative_to(folder.resolve()))
+        for s, t in plan
+        if t.exists() and not same_picture(s, t)
     ]
     if (there or other) and not replace:
         what = [*there, *(f"the picture {o}" for o in other)]
@@ -1108,7 +1065,7 @@ def import_tool_templates(
     try:
         folder.mkdir(parents=True, exist_ok=True)
         for source, target in plan:
-            if _copy_picture(source, target):
+            if copy_picture(source, target):
                 written.append(target)
         for e in entries:
             kind = "Cable" if e.item == CABLE_ITEM else "Part"

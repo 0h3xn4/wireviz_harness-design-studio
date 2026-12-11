@@ -568,7 +568,7 @@ def cmd_library(args: argparse.Namespace) -> int:
         else:
             cid = add_entry(doc, entry)
             _out(f"added {cid} from the library entry {entry.name}")
-        for p in doc.save(yml):
+        for p in [*doc.save(yml), *doc.copied]:
             if p is not None:
                 _out(f"wrote {p}")
         return OK
@@ -618,7 +618,7 @@ def library_devices(args: argparse.Namespace, folder: Path) -> int:
         left = [c for c in device.connectors if c in device.excluded and chosen is None]
         if left:
             _out(f"left out (exclude of library.json): {', '.join(left)}")
-        for p in doc.save(yml):
+        for p in [*doc.save(yml), *doc.copied]:
             if p is not None:
                 _out(f"wrote {p}")
         return OK

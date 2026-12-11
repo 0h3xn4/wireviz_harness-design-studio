@@ -12,12 +12,21 @@ The normal form (made on load, kept by every edit):
   the pins IN1..INn and OUT and the sidecar mark `joint: true`;
 - every wire is one connection set `[{A: [pin]}, {CABLE: [wire]}, {B: [pin]}]`;
 - a wire that belongs to no multi-wire cable is a one-wire cable of its own (`W1`, `W2`, ...);
-- connection sets with arrows (mates) are kept as they are."""
+- connection sets with arrows (mates) are kept as they are.
+
+Pictures (WireViz `image.src`): a relative path is a file in the folder of the harness file,
+`HarnessDoc.base`, as upstream WireViz reads it. A part that comes from another folder (a
+library entry, a device) keeps its path; the document remembers the picture file in
+`HarnessDoc.pictures` until a save. `save` copies each picture that the `.yml` uses next to the
+new file, at the same relative path, and never writes outside that folder; the `.yml` does not
+change. A different file at that place, or a path out of the folder (`..`) that does not find
+the same picture from there, is a `DocError` and nothing is written."""
 
 from __future__ import annotations
 
 import copy
 import io
+import os
 import re
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from contextlib import redirect_stdout
@@ -149,12 +158,24 @@ class HarnessDoc:
     header_yml = ""
     header_meta = ""
 
-    def __init__(self, data: dict[str, Any] | None = None, meta: Meta | None = None) -> None:
+    def __init__(
+        self,
+        data: dict[str, Any] | None = None,
+        meta: Meta | None = None,
+        *,
+        base: str | Path | None = None,
+        pictures: Mapping[str, Path] | None = None,
+    ) -> None:
         self.data: dict[str, Any] = data if data is not None else {}
         self.data.setdefault("connectors", {})
         self.data.setdefault("cables", {})
         self.data.setdefault("connections", [])
         self.meta = meta or Meta()
+        #: the folder of the file: it holds the pictures of the relative `image.src` paths
+        self.base: Path | None = Path(os.path.abspath(base)) if base is not None else None
+        #: picture path of the `.yml` -> its file, for a picture that is not in `base` yet
+        self.pictures: dict[str, Path] = dict(pictures or {})
+        self.copied: list[Path] = []  # the pictures that the last `save` copied
 
     # ---- reading ----------------------------------------------------------------------------
     @classmethod
@@ -179,22 +200,24 @@ class HarnessDoc:
             data = normalise(raw, path.parent)
         except HarnessError as exc:
             raise HarnessError(locate_harness_error(name, text, str(exc))) from exc
-        doc = cls(data, meta)
-        check_sidecar(parse_harness(data, path.parent), meta, data, mp, name)
+        doc = cls(data, meta, base=path.parent)
+        check_sidecar(doc.parse(), meta, data, mp, name)
         doc.header_yml = leading_comments(text)
         if mp.is_file():
             doc.header_meta = leading_comments(read_utf8(mp, DocError))
         return doc
 
     @classmethod
-    def from_yaml(cls, text: str) -> HarnessDoc:
+    def from_yaml(cls, text: str, base: str | Path | None = None) -> HarnessDoc:
+        """The document of a WireViz text; `base` is the folder of its pictures (`base`)."""
         try:
             raw = load_yaml(text) or {}
         except yaml.YAMLError as exc:
             raise DocError(yaml_error("the text", exc, text)) from exc
         if not isinstance(raw, dict):
             raise DocError("The text holds no WireViz harness.")
-        return cls(normalise(raw))
+        folder = Path(base) if base is not None else None
+        return cls(normalise(raw, folder), base=folder)
 
     # ---- writing ----------------------------------------------------------------------------
     def to_yaml(self) -> str:
@@ -207,16 +230,30 @@ class HarnessDoc:
     def save(self, yaml_path: str | Path) -> tuple[Path, Path | None]:
         """Write the `.yml` and, when it holds a value, the `.meta.yaml` (an old sidecar with no
         values left is removed). WireViz checks it first: a file WireViz refuses is not written.
-        Each file goes through a temporary file and one replace; the old file stays as
-        `<file>.bak`. A disk error is a `DocError` in plain words."""
+        The pictures that the `.yml` uses and that are not in the folder of `yaml_path` yet are
+        copied there first (`copied`; see the module). Each file goes through a temporary file
+        and one replace; the old file stays as `<file>.bak`. A disk error is a `DocError` in
+        plain words. Then the folder of `yaml_path` is the `base` of the document."""
         self.check()
         path = Path(yaml_path)
+        folder = path.parent
+        plan, found = self._picture_plan(folder)
         mp = meta_path_for(path)
         meta = self.to_meta()
+        self.copied = []
+        try:
+            for source, target in plan:
+                copy_picture(source, target)
+                self.copied.append(target)
+        except OSError as exc:
+            raise DocError(f"The picture cannot be copied: {disk_message(exc, target)}") from exc
         try:
             atomic_write(path, self.to_yaml())
         except OSError as exc:
             raise DocError(disk_message(exc, path)) from exc
+        self.base = Path(os.path.abspath(folder))
+        for src in found:  # in the folder now
+            self.pictures.pop(src, None)
         try:
             if meta is None:
                 remove_with_backup(mp)
@@ -226,10 +263,89 @@ class HarnessDoc:
             raise DocError(disk_message(exc, mp)) from exc
         return path, mp
 
+    def _picture_plan(self, folder: Path) -> tuple[list[tuple[Path, Path]], list[str]]:
+        """The pictures to copy into `folder` (source, target), and the picture paths that
+        `folder` holds after the copy. `DocError` when a picture cannot go there."""
+        plan: list[tuple[Path, Path]] = []
+        found: list[str] = []
+        for src in sorted(picture_paths(self.data)):
+            source = self.picture_file(src)
+            if source is None:  # `check` passed: WireViz finds it in the folder
+                continue
+            target = folder / src
+            found.append(src)
+            if same_picture(source, target):
+                continue
+            if not target.absolute().resolve().is_relative_to(folder.absolute().resolve()):
+                raise DocError(
+                    f"The picture {src} is out of the folder {folder}, and a save does not "
+                    "write there. Give the picture a path in the folder of the harness."
+                )
+            if target.exists():
+                raise DocError(
+                    f"{target} is a different picture. Move it, or write the harness to "
+                    "another folder."
+                )
+            plan.append((source, target))
+        return plan, found
+
     def check(self) -> None:
         """Raise `hds.adapter.HarnessError` when WireViz refuses the document, and
         `hds.meta.MetaError` when a sidecar key names no object of the document."""
-        check_sidecar(parse_harness(self.data), self.meta, self.data)
+        check_sidecar(self.parse(), self.meta, self.data)
+
+    # ---- pictures ---------------------------------------------------------------------------
+    def picture_file(self, src: str) -> Path | None:
+        """The file of the relative picture path `src`: its file in `pictures`, else the file in
+        the folder `base`; None when there is none."""
+        if src in self.pictures:
+            return self.pictures[src]
+        if self.base is not None and (self.base / src).is_file():
+            return self.base / src
+        return None
+
+    def wireviz_data(
+        self, data: dict[str, Any] | None = None, more: Mapping[str, Path] | None = None
+    ) -> dict[str, Any]:
+        """`data` (default: the document) for WireViz in memory: each relative picture path
+        that the document finds (`more`, then `picture_file`) is the path of its file. Only the
+        parts with a picture are copied: read the result, do not change it."""
+        data = self.data if data is None else data
+        files: dict[str, Path] = {}
+        for src in picture_paths(data):
+            file = (more or {}).get(src) or self.picture_file(src)
+            if file is not None:
+                files[src] = file
+        return with_picture_files(data, files)
+
+    def parse(
+        self, data: dict[str, Any] | None = None, more: Mapping[str, Path] | None = None
+    ) -> Any:
+        """The WireViz `Harness` of `data` (default: the document), read with the pictures of
+        the document (`wireviz_data`). Raises `HarnessError`."""
+        return parse_harness(self.wireviz_data(data, more), self.base)
+
+    def new_pictures(self, data: Mapping[str, Any], base: str | Path | None) -> dict[str, Path]:
+        """The pictures of the parts `data` (WireViz connectors and cables, for example a
+        library entry) whose relative paths `base` (their folder) holds and the document does
+        not have yet: path -> file. A picture of the same path that differs from the one of the
+        document is a `DocError`. The document does not change."""
+        if base is None:
+            return {}
+        out: dict[str, Path] = {}
+        for src in sorted(picture_paths(data)):
+            source = Path(os.path.abspath(base)) / src
+            if not source.is_file():
+                continue  # WireViz reports it, or the document has it
+            have = self.picture_file(src)
+            if have is None:
+                out[src] = source
+            elif not same_picture(source, have):
+                raise DocError(
+                    f"The harness has another picture {src}. Give one of the two pictures "
+                    "another name."
+                )
+        return out
 
     # ---- look-up ----------------------------------------------------------------------------
     @property
@@ -332,20 +448,36 @@ class HarnessDoc:
         *,
         connector_meta: ConnectorMeta | None = None,
         pin_meta: Mapping[str, PinMeta] | None = None,
+        base: str | Path | None = None,
     ) -> str:
         """A copy of the WireViz attributes `attrs` of a connector (from a connector library) as
         a new connector with the next free name `<prefix><n>`, with its sidecar record and pin
-        data. WireViz checks the result; on an error the document does not change. Returns the
-        new name."""
+        data. `base` is the folder of `attrs` (the library file): it holds the pictures of the
+        relative `image.src` paths (`new_pictures`; a save copies them next to the harness).
+        WireViz checks the result; on an error the document does not change. Returns the new
+        name."""
         cid = self.next_id(prefix)
+        return self._insert(cid, attrs, connector_meta, pin_meta, base)
+
+    def _insert(
+        self,
+        cid: str,
+        attrs: Mapping[str, Any],
+        connector_meta: ConnectorMeta | None,
+        pin_meta: Mapping[str, PinMeta] | None,
+        base: str | Path | None,
+    ) -> str:
         self._new_id(cid)
         entry = copy.deepcopy(dict(attrs))
-        parse_harness({"connectors": {cid: entry}, "connections": [[cid]]})  # WireViz checks it
+        part = {"connectors": {cid: entry}, "connections": [[cid]]}
+        pictures = self.new_pictures(part, base)
+        self.parse(part, pictures)  # WireViz checks it
         self.connectors[cid] = entry
         unknown = sorted(set(pin_meta or {}) - set(self.pins(cid)))
         if unknown:
             del self.connectors[cid]
             raise DocError(f"The pin data names pin {unknown[0]}, which {cid} does not have.")
+        self.pictures.update(pictures)
         if connector_meta is not None and connector_meta.to_dict():
             self.meta.connectors[cid] = connector_meta
         if pin_meta:
@@ -735,7 +867,9 @@ class HarnessDoc:
     def copy(self) -> HarnessDoc:
         """A deep copy (the same as `copy.deepcopy`, also for a value used at two places, but
         faster for the plain YAML data: a harness of 20,000 wires, REQ-PERF-01)."""
-        doc = HarnessDoc(copy_data(self.data), copy.deepcopy(self.meta))
+        doc = HarnessDoc(
+            copy_data(self.data), copy.deepcopy(self.meta), base=self.base, pictures=self.pictures
+        )
         doc.header_yml, doc.header_meta = self.header_yml, self.header_meta
         return doc
 
@@ -831,23 +965,11 @@ class HarnessDoc:
         *,
         connector_meta: ConnectorMeta | None = None,
         pin_meta: Mapping[str, PinMeta] | None = None,
+        base: str | Path | None = None,
     ) -> str:
         """As `insert_connector`, but with the name `cid` (a device connector `OBC_J101`). A name
         that is taken, or one that cannot be a name, is a `DocError`: nothing is renamed."""
-        cid = cid.strip()
-        self._new_id(cid)
-        entry = copy.deepcopy(dict(attrs))
-        parse_harness({"connectors": {cid: entry}, "connections": [[cid]]})  # WireViz checks it
-        self.connectors[cid] = entry
-        unknown = sorted(set(pin_meta or {}) - set(self.pins(cid)))
-        if unknown:
-            del self.connectors[cid]
-            raise DocError(f"The pin data names pin {unknown[0]}, which {cid} does not have.")
-        if connector_meta is not None and connector_meta.to_dict():
-            self.meta.connectors[cid] = connector_meta
-        if pin_meta:
-            self.meta.pins[cid] = {p: r for p, r in pin_meta.items() if r.to_dict()}
-        return cid
+        return self._insert(cid.strip(), attrs, connector_meta, pin_meta, base)
 
     def add_wire_at(
         self, a: tuple[str, str] | None, b: tuple[str, str] | None, cable: str, wire: int
@@ -945,7 +1067,7 @@ class HarnessDoc:
 
     def _wire_values(self, wires: Sequence[Wire]) -> list[tuple[str, str]]:
         """(colour, signal) of each wire, as WireViz reads them (also from a `color_code`)."""
-        harness = parse_harness(self.data)
+        harness = self.parse()
         out = []
         for w in wires:
             n = w.wire - 1
@@ -1208,7 +1330,7 @@ class HarnessDoc:
         names, then the new cable names, in the order of the text. All or nothing: a text
         without `CLIPBOARD_MARK`, larger than 5 MB, or with bad data is a `DocError` with the
         reason, and the document does not change."""
-        clip, side = read_clipboard(text)
+        clip, side = read_clipboard(text, self)
         taken = set(self.connectors) | set(self.cables)
         rename: dict[str, str] = {}
         for old in [*clip["connectors"], *clip["cables"]]:
@@ -1295,12 +1417,13 @@ def _clip_table(raw: Mapping[str, Any], key: str) -> dict[str, Any]:
     return table
 
 
-def read_clipboard(text: str) -> tuple[dict[str, Any], Meta]:
+def read_clipboard(text: str, doc: HarnessDoc | None = None) -> tuple[dict[str, Any], Meta]:
     """The data of a clipboard text of `HarnessDoc.copy_items`, checked strictly: the WireViz
     data (connectors, cables, connections) in the normal form, and the sidecar records. The
     text starts with `CLIPBOARD_MARK`, is at most 5 MB, is safe YAML without aliases, has only
     the keys of `CLIPBOARD_KEYS`, names in its connections only what it holds, and WireViz
-    reads it. Else `DocError` with the reason."""
+    reads it (with the pictures of `doc`, the document to paste into). Else `DocError` with
+    the reason."""
     if not isinstance(text, str) or not text.startswith(CLIPBOARD_MARK):
         raise DocError("The clipboard holds no connectors or cables of Harness Design Studio.")
     if len(text) > CLIPBOARD_LIMIT:
@@ -1352,8 +1475,9 @@ def read_clipboard(text: str) -> tuple[dict[str, Any], Meta]:
     data = {"connectors": connectors, "cables": cables, "connections": connections}
     try:
         side = Meta.from_dict(side_raw)
-        clip = normalise(copy_data(data))
-        check_sidecar(parse_harness(clip), side, clip)
+        here = doc if doc is not None else HarnessDoc()
+        clip = normalise(copy_data(data), here.base, here.wireviz_data(data))
+        check_sidecar(here.parse(clip), side, clip)
     except _BAD_INPUT as exc:  # MetaError, HarnessError, or a value of a wrong kind
         raise DocError(f"The clipboard text is not a valid harness: {exc}") from exc
     if set(clip["connectors"]) != set(connectors) or set(clip["cables"]) != set(cables):
@@ -1361,6 +1485,61 @@ def read_clipboard(text: str) -> tuple[dict[str, Any], Meta]:
     clip["connectors"] = {k: clip["connectors"][k] for k in connectors}
     clip["cables"] = {k: clip["cables"][k] for k in cables}
     return clip, side
+
+
+# ---- pictures -----------------------------------------------------------------------------------
+def picture_paths(data: Mapping[str, Any]) -> set[str]:
+    """The relative picture paths (`image.src`) of the connectors and cables of `data`."""
+    out: set[str] = set()
+    for section in ("connectors", "cables"):
+        table = data.get(section)
+        for attrs in table.values() if isinstance(table, dict) else ():
+            image = attrs.get("image") if isinstance(attrs, dict) else None
+            src = image.get("src") if isinstance(image, dict) else None
+            if isinstance(src, str) and src and not Path(src).is_absolute():
+                out.add(src)
+    return out
+
+
+def with_picture_files(data: dict[str, Any], files: Mapping[str, Path]) -> dict[str, Any]:
+    """`data` with each picture path of `files` as the path of its file. Only the parts with
+    such a picture are copied; without one, `data` itself."""
+    if not files:
+        return data
+    out = dict(data)
+    for section in ("connectors", "cables"):
+        table = data.get(section)
+        if not isinstance(table, dict):
+            continue
+        new = dict(table)
+        for name, attrs in table.items():
+            image = attrs.get("image") if isinstance(attrs, dict) else None
+            src = image.get("src") if isinstance(image, dict) else None
+            if isinstance(image, dict) and isinstance(src, str) and src in files:
+                new[name] = {**attrs, "image": {**image, "src": str(files[src])}}
+        out[section] = new
+    return out
+
+
+def same_picture(a: Path, b: Path) -> bool:
+    """True when the file `b` is the file `a` or has the same bytes."""
+    if not b.is_file():
+        return False
+    if a.absolute().resolve() == b.absolute().resolve():
+        return True
+    return a.stat().st_size == b.stat().st_size and a.read_bytes() == b.read_bytes()
+
+
+def copy_picture(source: Path, target: Path) -> bool:
+    """Copy `source` to `target` through a temporary file; False when it is there already.
+    Raises `OSError`."""
+    if same_picture(source, target):
+        return False
+    target.parent.mkdir(parents=True, exist_ok=True)
+    tmp = target.with_name(f".{target.name}.hds-tmp")
+    tmp.write_bytes(source.read_bytes())
+    os.replace(tmp, target)
+    return True
 
 
 # ---- the normal form ----------------------------------------------------------------------------
@@ -1476,11 +1655,14 @@ def _keep_unused(
             out[name] = attrs
 
 
-def normalise(raw: dict[str, Any], base_dir: Path | None = None) -> dict[str, Any]:
+def normalise(
+    raw: dict[str, Any], base_dir: Path | None = None, parsed: dict[str, Any] | None = None
+) -> dict[str, Any]:
     """The same harness in the normal form (see the module). WireViz parses the input first;
     the result parses to the same connectors, cables and connections. `base_dir` is the folder
-    of the file, for the image paths of WireViz."""
-    harness = parse_harness(raw, base_dir)
+    of the file, for the image paths of WireViz; `parsed` is what WireViz reads in place of
+    `raw` (`HarnessDoc.wireviz_data`: the same data with the paths of picture files)."""
+    harness = parse_harness(raw if parsed is None else parsed, base_dir)
     data = {
         k: copy.deepcopy(v)
         for k, v in raw.items()
