@@ -24,10 +24,12 @@ from hds.ods.plan import plan_bytes, write_plan
 from hds.ods.verify import verify_plan
 from hds.wires_io import (
     COLUMNS,
+    READ_ONLY_COLUMNS,
     ROW_COLUMNS,
     apply_rows,
     doc_to_rows,
     export_wires,
+    header,
     parse_wire_text,
     wires_text,
 )
@@ -92,7 +94,9 @@ def table(text: str) -> list[list[str]]:
 
 def test_without_rows_the_wire_list_has_no_row_columns(bench: Path, tmp_path: Path) -> None:
     out = export_wires(HarnessDoc.load(bench), tmp_path / "w.csv")
-    assert tuple(table(out.read_text(encoding="utf-8"))[0]) == COLUMNS
+    assert tuple(table(out.read_text(encoding="utf-8"))[0]) == tuple(
+        header(c) for c in (*COLUMNS, *READ_ONLY_COLUMNS)
+    )
 
 
 def test_the_export_gives_the_row_of_each_end(bench: Path, tmp_path: Path) -> None:
@@ -100,12 +104,15 @@ def test_the_export_gives_the_row_of_each_end(bench: Path, tmp_path: Path) -> No
     doc = HarnessDoc.load(bench)
     out = export_wires(doc, tmp_path / "w.csv")
     lines = table(out.read_text(encoding="utf-8"))
-    assert tuple(lines[0]) == (*COLUMNS, *ROW_COLUMNS)
+    assert tuple(lines[0]) == (
+        *tuple(header(c) for c in (*COLUMNS, *READ_ONLY_COLUMNS)),
+        *ROW_COLUMNS,
+    )
     ends = {(r[0], r[1]): (r[-2], r[-1]) for r in lines[1:]}
     assert ends[("J1:1", "J2:1")] == ("1", "")
     assert ends[("J1:2", "J2:2")] == ("2", "")
     assert ends[("J1:4", "J2:4")] == ("", "")  # pin 4 is in no row
-    assert wires_text(doc).splitlines()[0] == "\t".join(COLUMNS)  # the Workbench table
+    assert wires_text(doc).splitlines()[0] == "\t".join(map(header, COLUMNS))  # the Workbench
 
 
 def test_an_export_imports_back_without_a_change(bench: Path, tmp_path: Path) -> None:

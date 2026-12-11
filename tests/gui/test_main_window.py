@@ -130,9 +130,9 @@ def test_add_connector_from_the_start_card(window: MainWindow, qtbot: object) ->
 
 def test_add_connector_shows_the_problem(window: MainWindow) -> None:
     dialog = window.add_connector()
-    dialog.pins.setText("8-1")
+    dialog.pins.setText("1–8")  # an en dash: refused with the range to type (AUD-09)
     assert dialog.submit() is None
-    assert "backwards" in dialog.note.text()
+    assert "write it as 1-8" in dialog.note.text()
     assert window.store.is_empty and window.store.undo_stack.count() == 0
     dialog.pins.setText("2")
     dialog.name.setText("J 1")

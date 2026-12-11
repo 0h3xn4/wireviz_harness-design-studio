@@ -4,7 +4,21 @@
 
 One row is one wire. The columns are `COLUMNS` (the same as the Wires table of the Workbench);
 the header is matched without case, and a few other names are accepted (`Color`, `Part ID`, ...).
-`From` and `To` are `connector:pin` (`J1:3`); a splice may be named alone (`S1`).
+A file names a column with `header` (`HEADERS`): the column `Signal` is written `Wire label`,
+the WireViz wire label, so that it is not taken for the signal of a pin; `Signal` is still read.
+`From` and `To` are `connector:pin` (`J1:3`); a splice may be named alone (`S1`). A wire that the
+`.yml` writes in two connection sets is one row (`HarnessDoc.joined_wires`).
+
+The Colour column holds the colour that WireViz draws (also from a `color_code`). The Length
+column holds the length of the cable with its unit (`1.5 m`, `1500 mm`). A length cell may give
+mm, cm or m; it is converted into the unit of the cable. A cell without a unit is in the unit of
+the cable; for a cable that is not in m, it is a problem (write the unit). A gauge cell needs its
+unit (`0.5 mm2`, `24 AWG`).
+
+The export adds the read-only columns `READ_ONLY_COLUMNS`: the signal (pin label) of the From
+pin and of the To pin, and the printed label of the wire (sidecar `label`). On import, a cell of
+these columns must hold the value of the document (an empty cell is not checked), else the row
+has a problem: the wire list does not set them.
 
 When a connector has rows in the sidecar (`connectors.<c>.rows`), the export adds the columns
 `ROW_COLUMNS`: the row of the From pin and of the To pin on the face of its connector, empty for a
@@ -38,11 +52,26 @@ from typing import Any
 
 from hds.adapter import HarnessError
 from hds.meta import MetaError
-from hds.yaml_writer import DocError, HarnessDoc, Wire, check_colour, check_gauge
+from hds.pins import PinSpecError, check_dashes, range_items
+from hds.yaml_writer import (
+    DocError,
+    HarnessDoc,
+    Wire,
+    cable_length,
+    cable_length_unit,
+    check_colour,
+    check_gauge,
+    length_number,
+    parse_length,
+)
 
 COLUMNS = ("From", "To", "Cable", "Signal", "Colour", "Gauge", "Length", "Part", "Note")
 ROW_COLUMNS = ("From pin row", "To pin row")  # read only: the rows are in the sidecar
 EMC_COLUMN = "EMC class"  # the sidecar emc_class of the wire: exported only when a wire has one
+# read only: the pin labels of the two ends and the sidecar label of the wire (AUD-22)
+READ_ONLY_COLUMNS = ("From signal", "To signal", "Printed label")
+# the text that a file and a table show for a column, where it is not the name of the column
+HEADERS = {"Signal": "Wire label"}
 
 # column -> WireRow attribute
 _ATTR = {
@@ -58,6 +87,9 @@ _ATTR = {
     "EMC class": "emc_class",
     "From pin row": "from_row",
     "To pin row": "to_row",
+    "From signal": "from_signal",
+    "To signal": "to_signal",
+    "Printed label": "printed_label",
 }
 
 _ALIASES = {
@@ -73,8 +105,16 @@ _ALIASES = {
     "EMC class": ("emc class", "emc"),
     "From pin row": ("from pin row", "from row"),
     "To pin row": ("to pin row", "to row"),
+    "From signal": ("from signal", "from pin signal"),
+    "To signal": ("to signal", "to pin signal"),
+    "Printed label": ("printed label", "wire marker"),
 }
 _HEADER = {alias: col for col, names in _ALIASES.items() for alias in names}
+
+
+def header(column: str) -> str:
+    """The text of the header of `column` in a file or a table (`HEADERS`)."""
+    return HEADERS.get(column, column)
 
 
 class WiresError(ValueError):
@@ -97,6 +137,9 @@ class WireRow:
     emc_class: str | None = None
     from_row: str | None = None
     to_row: str | None = None
+    from_signal: str | None = None
+    to_signal: str | None = None
+    printed_label: str | None = None
     line: int = 0  # row number in the source (1 = the first line), for the messages
 
     def cells(self) -> list[str]:
@@ -104,7 +147,8 @@ class WireRow:
         return self.cells_of(COLUMNS)
 
     def cells_of(self, columns: Sequence[str]) -> list[str]:
-        """The values of `columns` (names of `COLUMNS` and `ROW_COLUMNS`), an absent one as ""."""
+        """The values of `columns` (names of `COLUMNS`, `EMC_COLUMN`, `READ_ONLY_COLUMNS` and
+        `ROW_COLUMNS`), an absent one as ""."""
         return [getattr(self, _ATTR[c]) or "" for c in columns]
 
 
@@ -144,7 +188,9 @@ def rows_from_table(table: Iterable[Sequence[object]]) -> list[WireRow]:
         unknown = [c for c in first if c and _key(c) not in _HEADER]
         if unknown:
             names = ", ".join(repr(c) for c in unknown)
-            known = ", ".join((*COLUMNS, EMC_COLUMN, *ROW_COLUMNS))
+            known = ", ".join(
+                header(c) for c in (*COLUMNS, EMC_COLUMN, *READ_ONLY_COLUMNS, *ROW_COLUMNS)
+            )
             raise WiresError(f"Unknown column {names}; the columns are {known}.")
         cols = [_HEADER.get(_key(c)) for c in first]
         named = [c for c in cols if c]
@@ -238,13 +284,13 @@ def _gauge_text(c: dict[str, Any]) -> str:
 
 
 def _length_text(c: dict[str, Any]) -> str:
+    """The length of a cable with its unit (`1.5 m`, `1500 mm`), as WireViz reads it."""
     v = c.get("length")
     if v is None or v == "":
         return ""
     if isinstance(v, str):
-        return v
-    unit = str(c.get("length_unit") or "m")
-    return _num(v) if unit == "m" else f"{_num(v)} {unit}"
+        return v.strip() if " " in v.strip() else f"{v.strip()} m"
+    return f"{_num(v)} {c.get('length_unit') or 'm'}"
 
 
 def _end_text(cid: str | None, pin: str | None) -> str:
@@ -271,10 +317,10 @@ def has_emc_class(doc: HarnessDoc) -> bool:
 
 
 def export_columns(doc: HarnessDoc) -> tuple[str, ...]:
-    """The columns of an export: `COLUMNS`, `EMC_COLUMN` when a wire has an EMC class, and
-    `ROW_COLUMNS` when a connector has rows."""
+    """The columns of an export: `COLUMNS`, `READ_ONLY_COLUMNS`, `EMC_COLUMN` when a wire has
+    an EMC class, and `ROW_COLUMNS` when a connector has rows."""
     emc = (EMC_COLUMN,) if has_emc_class(doc) else ()
-    return (*COLUMNS, *emc, *(ROW_COLUMNS if has_rows(doc) else ()))
+    return (*COLUMNS, *READ_ONLY_COLUMNS, *emc, *(ROW_COLUMNS if has_rows(doc) else ()))
 
 
 def _meta_cell(value: object) -> str:
@@ -285,9 +331,10 @@ def _meta_cell(value: object) -> str:
 
 
 def doc_to_rows(doc: HarnessDoc, wires: Sequence[Wire] | None = None) -> list[WireRow]:
-    """Every wire of the document as a row (in the order of the document). `wires` is
-    `doc.wires()` when the caller has it already. The values of a cable and the rows of a
-    connector are read once, not once per wire (a harness of 20,000 wires, REQ-PERF-01)."""
+    """Every wire of the document as a row (in the order of the document): one row for each of
+    `wires`, by default `doc.joined_wires()` (a wire of two connection sets is one row). The
+    values of a cable and the rows of a connector are read once, not once per wire (a harness
+    of 20,000 wires, REQ-PERF-01)."""
     rows_of: dict[str, Any] = {}  # connector -> its pin rows (None: none)
 
     def pin_row(cid: str | None, pin: str | None) -> str:
@@ -299,16 +346,24 @@ def doc_to_rows(doc: HarnessDoc, wires: Sequence[Wire] | None = None) -> list[Wi
         row = layout.row_of(pin) if layout is not None else None
         return "" if row is None else str(row)
 
-    cable_text: dict[str, tuple[str, str]] = {}  # cable -> (gauge, length)
+    signals_of: dict[str, dict[str, str]] = {}  # connector -> pin -> pin label
+
+    def pin_signal(cid: str | None, pin: str | None) -> str:
+        if cid is None or pin is None:
+            return ""
+        if cid not in signals_of:
+            signals_of[cid] = doc.signals(cid)
+        return signals_of[cid].get(pin, "")
+
+    cable_text: dict[str, tuple[str, str, list[str]]] = {}  # cable -> (gauge, length, colours)
     out = []
-    for n, w in enumerate(doc.wires() if wires is None else wires, start=2):
+    for n, w in enumerate(doc.joined_wires() if wires is None else wires, start=2):
         c = doc.cables[w.cable]
         if w.cable not in cable_text:
-            cable_text[w.cable] = (_gauge_text(c), _length_text(c))
-        gauge, length = cable_text[w.cable]
+            cable_text[w.cable] = (_gauge_text(c), _length_text(c), doc.wire_colours(w.cable))
+        gauge, length, colours = cable_text[w.cable]
         i = w.wire - 1
         labels = c.get("wirelabels", [])
-        colours = c.get("colors", [])
         signal = labels[i] if i < len(labels) and labels[i] else None
         colour = colours[i] if i < len(colours) and colours[i] else None
         rec = doc.meta.wires.get(w.cable, {}).get(str(w.wire))  # WireMeta or None
@@ -326,6 +381,9 @@ def doc_to_rows(doc: HarnessDoc, wires: Sequence[Wire] | None = None) -> list[Wi
                 emc_class=_meta_cell(rec.emc_class) if rec is not None else "",
                 from_row=pin_row(w.from_connector, w.from_pin),
                 to_row=pin_row(w.to_connector, w.to_pin),
+                from_signal=pin_signal(w.from_connector, w.from_pin),
+                to_signal=pin_signal(w.to_connector, w.to_pin),
+                printed_label=_meta_cell(rec.label) if rec is not None else "",
                 line=n,
             )
         )
@@ -342,7 +400,7 @@ def export_wires(doc: HarnessDoc, path: str | Path) -> Path:
     buf = io.StringIO()
     w = csv.writer(buf, delimiter="\t" if suffix == ".tsv" else ",", lineterminator="\n")
     columns = export_columns(doc)
-    w.writerow(columns)
+    w.writerow([header(c) for c in columns])
     for row in doc_to_rows(doc):
         w.writerow(row.cells_of(columns))
     p.write_text(buf.getvalue(), encoding="utf-8", newline="")
@@ -351,7 +409,8 @@ def export_wires(doc: HarnessDoc, path: str | Path) -> Path:
 
 def wires_text(doc: HarnessDoc) -> str:
     """The wires as TSV text with the header (for the clipboard)."""
-    lines = ["\t".join(COLUMNS)] + ["\t".join(r.cells()) for r in doc_to_rows(doc)]
+    lines = ["\t".join(header(c) for c in COLUMNS)]
+    lines += ["\t".join(r.cells()) for r in doc_to_rows(doc)]
     return "\n".join(lines) + "\n"
 
 
@@ -400,12 +459,50 @@ def _check_row(doc: HarnessDoc, end: tuple[str, str] | None, cell: str | None, w
         )
 
 
+def _check_same(end: tuple[str, str] | None, cell: str | None, what: str, value: str) -> None:
+    """A cell of a read-only column (`READ_ONLY_COLUMNS`) must hold `value`, the value of the
+    document; an empty cell is not checked."""
+    text = (cell or "").strip()
+    if not text or text == value:
+        return
+    if what == "Printed label":
+        raise DocError(
+            f"{what}: the wire has the printed label {value or 'none'}, not {text}. The wire "
+            "list does not set it: change it in the sidecar (wires.<cable>.<wire>.label)."
+        )
+    if end is None:
+        raise DocError(f"{what}: the wire has no pin at this end; leave the cell empty.")
+    raise DocError(
+        f"{what}: {end[0]}:{end[1]} has the signal {value or 'none'}, not {text}. The wire list "
+        "does not set pin labels: change them on the connector."
+    )
+
+
 def _length(text: str) -> str:
-    t = text.strip()
-    m = re.fullmatch(r"(\d+(?:\.\d+)?)\s*(m)?", t)
-    if not m:
-        raise DocError(f"'{text}' is not a length; write it in metres, such as 1.2.")
-    return m.group(1)
+    """A length cell in its checked form: `1.5 m`, `450 mm`, or a number without a unit."""
+    number, unit = parse_length(text)
+    value = _num(length_number(number))
+    return f"{value} {unit}" if unit else value
+
+
+def _same_length(c: dict[str, Any], text: str) -> bool:
+    """True when the length cell `text` gives the cable `c` the length that it has."""
+    current = _length_text(c)
+    if not text or not current:
+        return text == current
+    return _same_lengths(c, text, current)
+
+
+def _check_unit(c: dict[str, Any] | None, cable: str, text: str | None) -> None:
+    """A length cell without a unit is refused for a cable whose length is not in m (D3)."""
+    t = (text or "").strip()
+    unit = cable_length_unit(c) if c is not None else None
+    if not t or unit in (None, "m") or parse_length(t)[1] is not None:
+        return
+    raise DocError(
+        f"the length '{t}' has no unit and cable {cable} is in {unit}; write {t} {unit}, or the "
+        "unit you mean (mm, cm or m)."
+    )
 
 
 def _wanted(row: WireRow, old: dict[str, str] | None = None) -> dict[str, str]:
@@ -465,14 +562,21 @@ def _current(doc: HarnessDoc, cable: str, wire: int) -> dict[str, str]:
 
 
 def _same(key: str, new: str, old: str) -> bool:
-    if new == old:
+    return new == old
+
+
+def _same_lengths(c: dict[str, Any], first: str, second: str) -> bool:
+    """True when two length cells give the cable `c` the same length."""
+    if first == second:
         return True
-    if key == "length" and new and old:
-        try:
-            return float(new) == float(old)
-        except ValueError:
-            return False
-    return False
+    try:
+        return cable_length(c, first) == cable_length(c, second)
+    except DocError:
+        return False
+
+
+def _pin_signal(doc: HarnessDoc, end: tuple[str, str] | None) -> str:
+    return "" if end is None else doc.signals(end[0]).get(end[1], "")
 
 
 def _match(
@@ -482,7 +586,7 @@ def _match(
     cable: str,
     taken: set[tuple[str, int]],
 ) -> tuple[str, int] | None:
-    for w in doc.wires():
+    for w in doc.joined_wires():
         if (w.cable, w.wire) in taken or (cable and w.cable != cable):
             continue
         ends = (
@@ -511,13 +615,26 @@ def apply_rows(doc: HarnessDoc, rows: Sequence[WireRow]) -> WireImport:
                 raise DocError("give From or To (connector:pin).")
             _check_row(work, a, row.from_row, "From pin row")
             _check_row(work, b, row.to_row, "To pin row")
+            _check_same(a, row.from_signal, "From signal", _pin_signal(work, a))
+            _check_same(b, row.to_signal, "To signal", _pin_signal(work, b))
             cable = (row.cable or "").strip()
             found = _match(work, a, b, cable, taken)
+            label = "" if found is None else str(work.meta.wire(*found).label or "")
+            _check_same(None, row.printed_label, "Printed label", label)
             wanted = _wanted(row, None if found is None else _texts(work, *found))
+            if "length" in wanted:
+                name = found[0] if found is not None else cable
+                _check_unit(work.cables.get(name), name, wanted["length"])
             if found is not None:
                 old = _current(work, *found)
                 change: dict[str, Any] = {
-                    k: v for k, v in wanted.items() if not _same(k, v, old[k])
+                    k: v
+                    for k, v in wanted.items()
+                    if not (
+                        _same_length(work.cables[found[0]], v)
+                        if k == "length"
+                        else _same(k, v, old[k])
+                    )
                 }
                 if change:
                     work.set_wire(found[0], found[1], **change)
@@ -534,7 +651,11 @@ def apply_rows(doc: HarnessDoc, rows: Sequence[WireRow]) -> WireImport:
                     continue
                 value = _norm(check, cell)
                 prev = seen.setdefault((target[0], key), (value, row.line))
-                if not _same(key, prev[0], value):
+                if key == "length" and prev[0] and value:
+                    same = _same_lengths(work.cables[target[0]], prev[0], value)
+                else:
+                    same = prev[0] == value
+                if not same:
                     raise DocError(
                         f"the {key} of cable {target[0]} is '{prev[0] or 'empty'}' in row "
                         f"{prev[1]} and '{value or 'empty'}' here; a cable has one {key}."
@@ -581,7 +702,6 @@ def rows_to_doc(doc: HarnessDoc, rows: Sequence[WireRow]) -> list[str]:
 # ---- connect pins with lists and ranges ---------------------------------------------------------
 MAX_ITEMS = 1000  # the most pins or wires that one list can give
 _LIST_SPLIT = re.compile(r"[,;\s]+")
-_LIST_RANGE = re.compile(r"^([A-Za-z_]*)(\d+)-([A-Za-z_]*)(\d+)$")
 _LIST_ITEM = re.compile(r"^[A-Za-z0-9_]+$")
 
 
@@ -589,29 +709,25 @@ def parse_list(text: str) -> list[str]:
     """The items of a list as a person types it for pins or wires, in the order typed: a list
     (`1,2,5`), a range (`1-4`, `A1-A4`), a range from high to low (`24-19`) or a mixture
     (`1-3,7`). Commas, semicolons and spaces separate the items. A range keeps the leading
-    zeros of its numbers (`01-03`). An empty text gives no item. Raises `DocError` for an item
-    that is not a name, a range of two prefixes (`A1-B3`), an item listed twice, or a list of
-    more than `MAX_ITEMS` items. Pure function: no document, no Qt."""
-    text = re.sub(r"\s*-\s*", "-", text or "").strip()
+    zeros of its numbers (`01-03`). An empty text gives no item. The ranges follow the one rule
+    of *Add connector* (`hds.pins.range_items`). Raises `DocError` for an item that is not a
+    name, a dash typo (`1–4`, `1 - 4`, `-3`), a range of two prefixes (`A1-B3`), an item listed
+    twice, or a list of more than `MAX_ITEMS` items. Pure function: no document, no Qt."""
     out: list[str] = []
-    for item in (t for t in _LIST_SPLIT.split(text) if t):
-        m = _LIST_RANGE.match(item)
-        if m:
-            prefix, first, other, last = m.groups()
-            if other and other != prefix:
-                raise DocError(f"'{item}' is not a range: the two ends have different prefixes.")
-            a, b = int(first), int(last)
-            if abs(b - a) + 1 > MAX_ITEMS:
-                raise DocError(f"The range '{item}' has more than {MAX_ITEMS} items.")
-            width = len(first) if first.startswith("0") and len(first) == len(last) else 0
-            step = 1 if b >= a else -1
-            out += [f"{prefix}{n:0{width}d}" for n in range(a, b + step, step)]
-        elif _LIST_ITEM.match(item):
-            out.append(item)
-        else:
-            raise DocError(f"'{item}' is not a name, a list or a range (1,2,5 or 1-4).")
-        if len(out) > MAX_ITEMS:
-            raise DocError(f"The list has more than {MAX_ITEMS} items.")
+    try:
+        check_dashes(text or "")
+        for item in (t for t in _LIST_SPLIT.split(text or "") if t):
+            expanded = range_items(item, MAX_ITEMS)
+            if expanded is not None:
+                out += expanded
+            elif _LIST_ITEM.match(item):
+                out.append(item)
+            else:
+                raise DocError(f"'{item}' is not a name, a list or a range (1,2,5 or 1-4).")
+            if len(out) > MAX_ITEMS:
+                raise DocError(f"The list has more than {MAX_ITEMS} items.")
+    except PinSpecError as exc:
+        raise DocError(str(exc)) from None
     seen: set[str] = set()
     for item in out:
         if item in seen:
@@ -759,6 +875,8 @@ def add_links(doc: HarnessDoc, links: Sequence[PinLink]) -> list[tuple[str, int]
 __all__ = [
     "COLUMNS",
     "EMC_COLUMN",
+    "HEADERS",
+    "READ_ONLY_COLUMNS",
     "MAX_ITEMS",
     "ROW_COLUMNS",
     "PinLink",
@@ -770,6 +888,7 @@ __all__ = [
     "doc_to_rows",
     "export_columns",
     "export_wires",
+    "header",
     "parse_list",
     "parse_wire_numbers",
     "parse_wire_text",

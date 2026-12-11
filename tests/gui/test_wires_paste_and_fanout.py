@@ -188,7 +188,7 @@ def test_cell_edit_errors_change_nothing(table: WiresTable, store: DocStore) -> 
 
 
 def test_cable_cell_moves_the_wire(table: WiresTable, store: DocStore) -> None:
-    store.apply("w", lambda d: d.add_wire(("J1", "1"), ("J2", "1"), colour="RD", gauge="0.5"))
+    store.apply("w", lambda d: d.add_wire(("J1", "1"), ("J2", "1"), colour="RD", gauge="0.5 mm2"))
     set_cell(table, 0, "Cable", "C1")
     w = store.doc.wires()[0]
     assert w.cable == "C1" and "W1" not in store.doc.cables

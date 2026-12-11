@@ -21,7 +21,15 @@ from hds.adapter import load_harness
 from hds.meta import Meta, MetaError
 from hds.ods.plan import plan_bytes, write_plan
 from hds.ods.verify import verify_plan
-from hds.wires_io import COLUMNS, EMC_COLUMN, apply_rows, export_wires, parse_wire_text
+from hds.wires_io import (
+    COLUMNS,
+    EMC_COLUMN,
+    READ_ONLY_COLUMNS,
+    apply_rows,
+    export_wires,
+    header,
+    parse_wire_text,
+)
 from hds.yaml_writer import HarnessDoc
 
 FIX = Path(__file__).parent / "fixtures"
@@ -137,7 +145,9 @@ def test_without_a_class_the_outputs_have_no_emc_column(bench: Path, tmp_path: P
     head = rows[heading(rows)]
     assert "EMC class" not in head and head[-1] == "Done"
     out = export_wires(HarnessDoc.load(bench), tmp_path / "w.csv")
-    assert tuple(table(out.read_text(encoding="utf-8"))[0]) == COLUMNS
+    assert tuple(table(out.read_text(encoding="utf-8"))[0]) == tuple(
+        header(c) for c in (*COLUMNS, *READ_ONLY_COLUMNS)
+    )
 
 
 def test_the_plan_gives_the_class_of_each_wire(bench: Path, tmp_path: Path) -> None:
@@ -192,7 +202,10 @@ def test_the_wire_list_exports_and_imports_the_class(bench: Path, tmp_path: Path
     doc = HarnessDoc.load(bench)
     out = export_wires(doc, tmp_path / "w.csv")
     lines = table(out.read_text(encoding="utf-8"))
-    assert tuple(lines[0]) == (*COLUMNS, EMC_COLUMN)
+    assert tuple(lines[0]) == (
+        *tuple(header(c) for c in (*COLUMNS, *READ_ONLY_COLUMNS)),
+        EMC_COLUMN,
+    )
     assert {(r[0], r[1]): r[-1] for r in lines[1:]}[("J1:1", "J2:1")] == "EXAMPLE-A"
     result = apply_rows(doc, parse_wire_text("From,To,EMC class\nJ1:2,J2:2,EXAMPLE-B\n"))
     assert result.ok and result.updated == 1
