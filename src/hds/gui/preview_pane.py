@@ -144,7 +144,9 @@ class SvgView(QGraphicsView):
         self._renderer = QSvgRenderer(self)
         self._item: QGraphicsSvgItem | None = None
         self._fitted = True  # follow the size of the view until the person zooms
-        self.setRenderHints(QPainter.RenderHint.Antialiasing | QPainter.RenderHint.SmoothPixmapTransform)
+        self.setRenderHints(
+            QPainter.RenderHint.Antialiasing | QPainter.RenderHint.SmoothPixmapTransform
+        )
         self.setDragMode(QGraphicsView.DragMode.ScrollHandDrag)
         self.setTransformationAnchor(QGraphicsView.ViewportAnchor.AnchorUnderMouse)
         self.setToolTip(S.PREVIEW_ZOOM_TIP)
@@ -232,6 +234,7 @@ class PreviewPane(QWidget):
         self.state_label.hide()
         self.svg_widget = SvgView(self)
         self.svg_widget.setObjectName("preview_view")
+        self.svg_widget.setAccessibleName(S.PREVIEW_VIEW)
         self.svg_widget.hide()
         self.zoom_row = QWidget(self)
         row = QHBoxLayout(self.zoom_row)

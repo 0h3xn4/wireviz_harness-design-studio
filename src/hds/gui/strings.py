@@ -314,6 +314,8 @@ SET_SIGNAL_TIP: Final = "Double-click to set the signal."
 UNDO_RENAME_PIN: Final = "Rename pin {cid}:{pin}"
 UNDO_SET_SIGNAL: Final = "Set signal of {cid}:{pin}"
 UNDO_ADD_WIRE_PINS: Final = "Add wire {a} - {b}"
+WIRE_TIP: Final = "{wire}  colour {colour}{signal}"  # the tooltip of a wire on the canvas
+NO_COLOUR_CODE: Final = "not given"
 WIRE_PARALLEL: Final = "Parallel wire: {a} - {b} already has {wires}; {new} is added next to it."
 UNDO_ADD_PIN: Final = "Add pin to {cid}"
 UNDO_MOVE: Final = "Move {names}"
@@ -360,6 +362,7 @@ CABLE_FIELD_CLEARED: Final = "{field} of all {n} wires of {cable} cleared."
 # ---- the Preview tab ----------------------------------------------------------------------------
 PREVIEW_EMPTY: Final = "Add a connector to see the diagram."
 PREVIEW_FAILED: Final = "WireViz cannot draw this harness: {error}"
+PREVIEW_VIEW: Final = "Diagram"
 PREVIEW_DRAWING: Final = "Drawing the diagram…"
 PREVIEW_STALE: Final = "The harness changed. The diagram is out of date until it is drawn again."
 PREVIEW_WARNINGS: Final = "WireViz warnings: {text}"
@@ -658,7 +661,10 @@ FOLDER_NOT_IN_USE: Final = (
     "The rules still use {folder}. Click Use folder to use the folder of this change."
 )
 CONFIRM_CONFIG_TITLE: Final = "Change the config files?"
-CONFIRM_SET_TEXT: Final = "{changes}\n\nFile: {files}\n\nThe config files are shared by every harness that uses this folder."
+CONFIRM_SET_TEXT: Final = (
+    "{changes}\n\nFile: {files}\n\nThe config files are shared by every harness that uses "
+    "this folder."
+)
 MARKS_REVIEWED: Final = (
     "This marks {file} as reviewed by a person: the rules use its values from now on."
 )

@@ -131,6 +131,38 @@ ICONS: Final[dict[str, tuple[str, ...]]] = {
         "M4 10a2 2 0 0 1-2-2V6a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2a2 2 0 0 1-2 2z",
         "M7 5V3",
     ),
+    # drawn for HDS (not Lucide): pins on two sides joined by wires, not the cable of "wire"
+    "connect-pins": (
+        "M3 5h2v2H3z",
+        "M3 11h2v2H3z",
+        "M3 17h2v2H3z",
+        "M19 5h2v2h-2z",
+        "M19 11h2v2h-2z",
+        "M19 17h2v2h-2z",
+        "M7 6h10",
+        "M7 12h10",
+        "M7 18h10",
+    ),
+    # zoom-in
+    "zoom-in": (
+        "M3 11a8 8 0 1 0 16 0a8 8 0 1 0-16 0",
+        "m21 21-4.35-4.35",
+        "M11 8v6",
+        "M8 11h6",
+    ),
+    # zoom-out
+    "zoom-out": (
+        "M3 11a8 8 0 1 0 16 0a8 8 0 1 0-16 0",
+        "m21 21-4.35-4.35",
+        "M8 11h6",
+    ),
+    # maximize
+    "fit": (
+        "M8 3H5a2 2 0 0 0-2 2v3",
+        "M21 8V5a2 2 0 0 0-2-2h-3",
+        "M3 16v3a2 2 0 0 0 2 2h3",
+        "M16 21h3a2 2 0 0 0 2-2v-3",
+    ),
     # merge (inputs that join into one output)
     "joint": (
         "m8 6 4-4 4 4",
@@ -280,7 +312,6 @@ ICONS: Final[dict[str, tuple[str, ...]]] = {
     ),
 }
 
-ICON_NAMES: Final[tuple[str, ...]] = tuple(ICONS)
 
 _TOKEN = re.compile(r"\s*,?\s*([MmLlHhVvCcSsQqTtAaZz])")
 _NUMBER = re.compile(r"\s*,?\s*([-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?)")

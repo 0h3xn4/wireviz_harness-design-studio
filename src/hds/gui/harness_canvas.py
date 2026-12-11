@@ -85,6 +85,8 @@ GAP = 90.0  # space between blocks placed by the canvas
 STUB = 40.0  # length of a wire with one end only
 FADE = 0.18  # the opacity of what the Show filter does not keep
 DETAIL_SCALE = 0.3  # below this zoom the pin rows are not drawn (too small to read)
+ZOOM_STEP = 1.25  # Zoom in and Zoom out of the Edit menu
+ZOOM_RANGE = (0.1, 4.0)  # the smallest and largest zoom
 
 End = tuple[str, str]  # (connector, pin)
 WireKey = tuple[str, int, int]  # (cable, wire, n): n counts the sets of the same wire (0 first)
@@ -401,12 +403,14 @@ class WireItem(QGraphicsPathItem):
 
     def pens(self) -> list[QPen]:
         """The pens of `paint`: selected, casing, colour and (two colours) the dashes. They are
-        made once for each theme and colour, not at each paint."""
+        made once for each theme and colour, not at each paint. The selected pen draws a dashed
+        outline around the wire in the ink colour: a solid line in the accent blue would look
+        like a blue (BU) wire (AUD-63)."""
         name = current_theme().name
         if self._pens is None or self._pens[0] != name:
             main = self.colours[0] if self.colours else _c("wire.none")
             pens = [
-                QPen(_c("accent"), 8, c=Qt.PenCapStyle.RoundCap),
+                QPen(_c("canvas.ink"), 1.5, Qt.PenStyle.DashLine, Qt.PenCapStyle.FlatCap),
                 QPen(_c("wire.casing"), 4.5, c=Qt.PenCapStyle.RoundCap),
                 QPen(main, 2.5, c=Qt.PenCapStyle.RoundCap),
             ]
@@ -431,12 +435,37 @@ class WireItem(QGraphicsPathItem):
         path = self.path()
         pens = self.pens()
         painter.setBrush(Qt.BrushStyle.NoBrush)
-        if self.isSelected():
+        if self.isSelected():  # an outline 5 px on each side of the wire
+            stroker = QPainterPathStroker()
+            stroker.setWidth(10)
+            stroker.setCapStyle(Qt.PenCapStyle.RoundCap)
             painter.setPen(pens[0])
-            painter.drawPath(path)
+            painter.drawPath(stroker.createStroke(path).simplified())
         for pen in pens[1:]:
             painter.setPen(pen)
             painter.drawPath(path)
+
+
+class CableTag(QGraphicsSimpleTextItem):
+    """The name of a cable on the canvas, on a small card so that the wires under it do not
+    hide it."""
+
+    PAD = 3.0
+
+    def boundingRect(self) -> QRectF:
+        p = self.PAD
+        return super().boundingRect().adjusted(-p, -p / 2, p, p / 2)
+
+    def paint(
+        self,
+        painter: QPainter,
+        option: QStyleOptionGraphicsItem,
+        widget: QWidget | None = None,
+    ) -> None:
+        painter.setPen(QPen(_c("border.strong"), 1))
+        painter.setBrush(_brush("canvas.block"))
+        painter.drawRoundedRect(self.boundingRect(), 3, 3)
+        super().paint(painter, option, widget)  # type: ignore[arg-type]
 
 
 class _InlineEditor(QLineEdit):
@@ -529,6 +558,8 @@ class HarnessCanvas(QGraphicsView):
         self._moves: dict[str, QPointF] | None = None
         self._pan: QPoint | None = None
         self._filter: FilterOption | None = None
+        # the name of each cable of two or more wires, as a tag on the cable (AUD-60)
+        self.cable_labels: dict[str, CableTag] = {}
         self.editor: _InlineEditor | None = None
         self.wire_actions: list[QAction] = []  # the menu of a wire (right click)
         self.block_actions: list[QAction] = []  # the menu of a block (right click)
@@ -590,6 +621,21 @@ class HarnessCanvas(QGraphicsView):
             self.setTransform(QTransform.fromScale(1.5, 1.5))
             self.centerOn(rect.center())
         self._update_detail()
+
+    def _zoom_by(self, factor: float) -> None:
+        low, high = ZOOM_RANGE
+        scale = self.transform().m11()
+        factor = min(max(scale * factor, low), high) / scale
+        self.scale(factor, factor)
+        self._update_detail()
+
+    def zoom_in(self) -> None:
+        """Edit > Zoom in (Ctrl++)."""
+        self._zoom_by(ZOOM_STEP)
+
+    def zoom_out(self) -> None:
+        """Edit > Zoom out (Ctrl+-)."""
+        self._zoom_by(1 / ZOOM_STEP)
 
     def block(self, cid: str) -> BlockItem:
         return self.blocks[cid]
@@ -681,6 +727,7 @@ class HarnessCanvas(QGraphicsView):
         finally:
             self._syncing = False
         self.blocks, self.wires, self._items, self._ends, self._at_block = {}, {}, {}, {}, {}
+        self.cable_labels = {}
         self._wired, self._dot_selection = set(), set()
         self._font = None
         self.sync()
@@ -708,6 +755,7 @@ class HarnessCanvas(QGraphicsView):
                 self._syncing = False
                 self.rebuild()  # the wires changed their order: draw them again
                 return
+            self._place_cable_labels()
             self._apply_filter()
         finally:
             self._syncing = False
@@ -810,7 +858,11 @@ class HarnessCanvas(QGraphicsView):
         for key, look in looks.items():
             item = self._items.get(key)
             a, b, colour, signal = look
-            tip = f"{key[0]}:{key[1]}" + (f"  {signal}" if signal else "")
+            tip = S.WIRE_TIP.format(
+                wire=f"{key[0]}:{key[1]}",
+                colour=colour or S.NO_COLOUR_CODE,
+                signal=f"  {signal}" if signal else "",
+            )
             if item is None:
                 item = WireItem(key[0], key[1], wire_colours(colour), tip)
                 self._scene.addItem(item)
@@ -918,9 +970,46 @@ class HarnessCanvas(QGraphicsView):
     def _block_moved(self, cid: str) -> None:
         if self._placing:
             return  # `sync` routes the wires of the blocks it moved
+        cables: set[str] = set()
         for key in self._at_block.get(cid, ()):
             if key in self._items:
                 self._route(key)
+                cables.add(key[0])
+        if cables & set(self.cable_labels):
+            self._place_cable_labels(cables)
+
+    def _place_cable_labels(self, only: set[str] | None = None) -> None:
+        """Put the name of each cable of two or more drawn wires on the middle of the cable, as a
+        tag; remove the names of the others. `only`: place these cables only."""
+        by_cable: dict[str, list[WireItem]] = {}
+        for (cable, _w, _n), item in self._items.items():
+            if only is None or cable in only:
+                by_cable.setdefault(cable, []).append(item)
+        if only is None:
+            for cable in [c for c in self.cable_labels if len(by_cable.get(c, ())) < 2]:
+                self._scene.removeItem(self.cable_labels.pop(cable))
+        for cable, items in by_cable.items():
+            if len(items) < 2:
+                continue
+            label = self.cable_labels.get(cable)
+            if label is None:
+                label = CableTag(cable)
+                label.setBrush(_brush("canvas.ink"))
+                if self._font is not None:
+                    label.setFont(self._font)
+                label.setZValue(5)
+                label.setAcceptedMouseButtons(Qt.MouseButton.NoButton)
+                label.setToolTip(S.FOUND_CABLE.format(cable=cable, n=len(items), shield=""))
+                self._scene.addItem(label)
+                self.cable_labels[cable] = label
+            # a tag on the cable: between the middles of its top and bottom wires
+            points = [i.path().pointAtPercent(0.5) for i in items]
+            middle = QPointF(
+                sum(p.x() for p in points) / len(points),
+                (min(p.y() for p in points) + max(p.y() for p in points)) / 2,
+            )
+            box = label.boundingRect()
+            label.setPos(middle - QPointF(box.width() / 2, box.height() / 2))
 
     # ---- detail -------------------------------------------------------------------------------
     def _update_detail(self) -> None:
@@ -1067,9 +1156,23 @@ class HarnessCanvas(QGraphicsView):
         self._cancel_wire()
         self._stop_wire_mode()
         what = S.UNDO_ADD_WIRE_PINS.format(a=f"{a[0]}:{a[1]}", b=f"{b[0]}:{b[1]}")
+        same = [
+            f"{w.cable}:{w.wire}"
+            for w in self.store.wires()
+            if {(w.from_connector, str(w.from_pin)), (w.to_connector, str(w.to_pin))} == {a, b}
+        ]
         made = self.store.apply(what, lambda d: d.add_wire(a, b))
         if made is not None:
             self.store.select([wire_id(*made)])
+            if same:  # parallel wires can be intended; say so, so that a slip is seen (AUD-55)
+                self.store.message.emit(
+                    S.WIRE_PARALLEL.format(
+                        a=f"{a[0]}:{a[1]}",
+                        b=f"{b[0]}:{b[1]}",
+                        wires=", ".join(same),
+                        new=f"{made[0]}:{made[1]}",
+                    )
+                )
 
     # ---- events -------------------------------------------------------------------------------
     def _item_at(self, pos: QPoint) -> QGraphicsItem | None:

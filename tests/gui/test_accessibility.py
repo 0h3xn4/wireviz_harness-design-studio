@@ -11,6 +11,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Iterator
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 from PySide6.QtGui import QFont, QFontInfo
@@ -88,7 +89,8 @@ def _dialogs(window: MainWindow) -> dict[str, QWidget]:
     kicad = window.show_devices().import_netlist(NETLIST)
     assert kicad is not None
     out["import from kicad"] = kicad
-    waive = WaiveDialog(store, "R-1", "J1:1", window)
+    finding = SimpleNamespace(rule_id="R-1", target="J1:1", message="m")
+    waive = WaiveDialog(store, finding, window)
     waive.present()
     out["waive"] = waive
     QApplication.processEvents()

@@ -89,7 +89,7 @@ def test_the_fields_show_when_nothing_is_selected(store: DocStore) -> None:
     assert ins.tables["authors"].accessibleName() == S.AUTHORS
     box = ins.editors["template_name"]
     assert isinstance(box, QComboBox)
-    assert [box.itemText(i) for i in range(box.count())] == ["", "din-6771", "simple"]
+    assert [box.itemText(i) for i in range(box.count())] == ["not given", "din-6771", "simple"]
     # nothing is filled in: empty fields, an empty table with one row to add a row
     assert all(not getattr(e, "text", lambda: "")() for e in ins.editors.values())
     assert ins.tables["authors"].cells.rows == [["", "", ""]]

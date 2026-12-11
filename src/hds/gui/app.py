@@ -5,23 +5,90 @@
 
 The window starts with an empty document. It opens a file only when one is given here.
 This module imports Qt only inside its functions: without PySide6, `harness-design-studio-gui`
-prints how to install it and stops with code 2, without a traceback."""
+prints how to install it and stops with code 2, without a traceback.
+
+An error that no part of the Workbench expected (a bug) goes to `install_error_handler`: its
+traceback is added to the log file `workbench-errors.log` in the settings folder of the
+Workbench, and one message box names the error and the log (AUD-83). The windowed Windows build
+has no console, so without it such an error would leave no trace."""
 
 from __future__ import annotations
 
 import sys
-from collections.abc import Sequence
+import traceback
+from collections.abc import Callable, Sequence
+from datetime import datetime
 from pathlib import Path
+from types import TracebackType
 from typing import TYPE_CHECKING
 
 from hds.gui import QT_MISSING
 
 if TYPE_CHECKING:
-    from PySide6.QtWidgets import QApplication
+    from PySide6.QtWidgets import QApplication, QMessageBox
 
     from hds.gui.main_window import MainWindow
 
 USAGE = "usage: harness-design-studio-gui [file.yml]"
+LOG_NAME = "workbench-errors.log"
+LOG_LIMIT = 1_000_000  # bytes: a longer log starts again (the newest error is what helps)
+
+
+def error_log() -> Path:
+    """The log file of unexpected errors, in the settings folder of the Workbench."""
+    from hds.gui.untitled import settings_folder
+
+    return settings_folder() / LOG_NAME
+
+
+def log_error(text: str) -> Path | None:
+    """Add `text` (a traceback) to the error log. Returns the log, or None when it cannot be
+    written."""
+    path = error_log()
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        mode = "w" if path.is_file() and path.stat().st_size > LOG_LIMIT else "a"
+        with path.open(mode, encoding="utf-8") as f:
+            f.write(f"---- {datetime.now().isoformat(timespec='seconds')}\n{text}\n")
+    except OSError:
+        return None
+    return path
+
+
+def install_error_handler(shown: Callable[[QMessageBox], object] | None = None) -> None:
+    """Make `sys.excepthook` log an unexpected error and show it in one message box that does
+    not block (a second error while it is open only goes into the log). `shown` gets each box
+    (for the tests)."""
+    from PySide6.QtWidgets import QApplication, QMessageBox
+
+    from hds.gui import strings as S
+    from hds.gui.a11y import name_controls
+
+    open_boxes: list[QMessageBox] = []
+
+    def hook(kind: type[BaseException], exc: BaseException, tb: TracebackType | None) -> None:
+        text = "".join(traceback.format_exception(kind, exc, tb))
+        path = log_error(text)
+        if sys.stderr is not None:  # pythonw (the Start menu entry) has no stderr
+            sys.stderr.write(text)
+        if QApplication.instance() is None or any(b.isVisible() for b in open_boxes):
+            return
+        box = QMessageBox(QApplication.activeWindow())
+        box.setIcon(QMessageBox.Icon.Critical)
+        box.setWindowTitle(S.UNEXPECTED_TITLE)
+        error = " ".join(f"{kind.__name__}: {exc}".split())
+        box.setText(S.UNEXPECTED_TEXT.format(error=error))
+        if path is not None:
+            box.setInformativeText(S.UNEXPECTED_DETAILS.format(log=path))
+        box.setStandardButtons(QMessageBox.StandardButton.Ok)
+        box.setModal(False)
+        name_controls(box)
+        open_boxes[:] = [b for b in open_boxes if b.isVisible()] + [box]
+        box.show()
+        if shown is not None:
+            shown(box)
+
+    sys.excepthook = hook
 
 
 def application() -> QApplication:
@@ -74,6 +141,7 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     use_local_dot()  # WireViz starts this `dot`, never one of the current folder (AUD-43)
     app = application()
+    install_error_handler()
     window = create_window(args[0] if args else None)
     window.show()
     return int(app.exec())

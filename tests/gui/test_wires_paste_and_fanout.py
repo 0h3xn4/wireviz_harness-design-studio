@@ -128,7 +128,8 @@ def test_ctrl_v_pastes_the_clipboard(qtbot: Any, table: WiresTable, store: DocSt
     table.view.selectRow(0)
     qtbot.keyClick(table.view, Qt.Key.Key_C, Qt.KeyboardModifier.ControlModifier)
     copied = QGuiApplication.clipboard().text().splitlines()
-    assert copied[0] == HEADER and copied[1].startswith("J1:1\tJ2:1\tW1\tSIG_1\tRD")
+    assert copied[0] == HEADER.replace("Signal", "Wire label")  # as the tab shows it (AUD-22)
+    assert copied[1].startswith("J1:1\tJ2:1\tW1\tSIG_1\tRD")
 
 
 # ---- typing -------------------------------------------------------------------------------------

@@ -60,7 +60,7 @@ from hds.gui.commands import (
     wire_id,
 )
 from hds.gui.theme import current_theme, mark
-from hds.wires_io import COLUMNS, WireRow, WiresError
+from hds.wires_io import COLUMNS, WireRow, WiresError, header
 from hds.yaml_writer import CLIPBOARD_MARK, DocError, HarnessDoc, yaml_pin
 
 _ATTR = {  # column -> WireRow attribute
@@ -224,7 +224,7 @@ class WiresModel(QAbstractTableModel):
         if role != Qt.ItemDataRole.DisplayRole:
             return None
         if orientation == Qt.Orientation.Horizontal:
-            return COLUMNS[section]
+            return header(COLUMNS[section])  # "Wire label" for the column Signal (AUD-22)
         k = self.kind(section)
         if k == "waiting":  # a row with a problem, or a good row that waits for the others
             return "!" if self.problem(section) else "…"
@@ -428,7 +428,7 @@ class WiresTable(QWidget):
 
     def copy_selection(self) -> None:
         rows = sorted({i.row() for i in self._selection_model().selectedRows()})
-        lines = ["\t".join(COLUMNS)]
+        lines = ["\t".join(header(c) for c in COLUMNS)]
         lines += ["\t".join(self.model.row_of(r).cells()) for r in rows]
         QGuiApplication.clipboard().setText("\n".join(lines) + "\n")
 

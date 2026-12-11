@@ -166,11 +166,9 @@ TYPE_SCALE: Final[dict[str, int]] = {
 WEIGHTS: Final[tuple[int, ...]] = (400, 500, 600)
 SPACING: Final[tuple[int, ...]] = (4, 8, 12, 16, 24, 32)  # the 4 px grid; `theme.space(n)`
 CONTROL_HEIGHT: Final[int] = 32  # buttons, combo boxes and line edits at 100 %
-ROW_HEIGHT: Final[int] = 26  # table rows
 ICON_SIZE: Final[int] = 16  # icons in buttons, menus, tabs and the toolbar
 LOGO_SIZE: Final[int] = 64  # the logo on the empty Harness tab
 RADIUS_CONTROL: Final[int] = 6
-RADIUS_PANEL: Final[int] = 8  # panels, popovers, dialogs
 FOCUS_RING: Final[int] = 2
 PX_PER_PT: Final[float] = 96 / 72  # Qt's logical px per point
 

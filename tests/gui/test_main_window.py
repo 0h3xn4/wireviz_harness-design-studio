@@ -6,6 +6,7 @@ the dialogs."""
 from __future__ import annotations
 
 import shutil
+from datetime import date
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -89,6 +90,9 @@ def test_menus_and_toolbar(window: MainWindow) -> None:
             "Connect pins…",
             "Delete",
             "Select all",
+            "Zoom in",
+            "Zoom out",
+            "Fit to window",
         ],
         "Design": ["Check ECSS rules", "Config and parts…"],
         "Help": ["Getting started", "About"],
@@ -403,7 +407,8 @@ def test_check_dialog_runs_the_rules(window: MainWindow, bench_yml: Path) -> Non
     assert dialog.report is not None and dialog.isVisible() and not dialog.isModal()
     assert "not checked" in dialog.summary.text()
     groups = [dialog.tree.topLevelItem(i).text(0) for i in range(dialog.tree.topLevelItemCount())]
-    assert [g.split(" (")[0] for g in groups] == ["Findings", "Waived", "Not checked"]
+    shown = [g.split(" (")[0] for g in groups if not g.startswith("Waivers that no longer")]
+    assert shown == ["Findings", "Waived", "Not checked"]
     assert not dialog.waive_button.isEnabled()
     window.add_splice()
     assert "changed" in dialog.summary.text()
@@ -468,14 +473,27 @@ def test_waive_a_warning_needs_a_reason(
     assert "reason" in waive.error.text()
     assert window.store.undo_stack.count() == count
     waive.reason.setText("Accepted for a bench test (EXAMPLE).")
+    waive.by.setText("")
+    assert not waive.submit()  # who accepts it is required too (D13)
+    waive.by.setText("A. Person (EXAMPLE)")
     assert waive.submit()
     assert window.store.undo_stack.count() == count + 1
+    today = date.today().isoformat()
     assert window.store.doc.meta.waivers == [
-        Waiver("wire-direction", "W1:1", "Accepted for a bench test (EXAMPLE).")
+        Waiver(
+            "wire-direction",
+            "W1:1",
+            "Accepted for a bench test (EXAMPLE).",
+            "m",  # the text of the finding it accepts
+            "A. Person (EXAMPLE)",
+            today,
+        )
     ]
     assert "1 waived" in dialog.summary.text()
     waived = dialog.tree.topLevelItem(1)
-    assert waived.child(0).text(2) == "Reason: Accepted for a bench test (EXAMPLE)."
+    assert waived.child(0).text(2) == (
+        f"Reason: Accepted for a bench test (EXAMPLE). (waived by A. Person (EXAMPLE) on {today})"
+    )
 
 
 def test_the_check_window_shows_how_to_fix_the_selected_finding(
@@ -561,9 +579,12 @@ def test_config_dialog(window: MainWindow, tmp_path: Path) -> None:
     assert window.config_dir is None
     folder = tmp_path / "config"
     dialog.folder.edit.setText(str(folder))
-    written = dialog.write_profile()  # makes the folder
+    asked: list[str] = []
+    dialog.confirm = lambda _t, text, _g: asked.append(text) or True  # type: ignore[method-assign]
+    written = dialog.write_profile()  # makes the folder, when the person says so
+    assert len(asked) == 2 and str(folder) in asked[0]  # create the folder? write the files?
     assert written and all(p.parent == folder for p in written)
-    assert window.config_dir == folder
+    assert window.config_dir is None  # a write does not switch the folder of the rules
     assert "placeholder" in dialog.outcome.text()
     for p in written:
         assert '"placeholder": true' in p.read_text(encoding="utf-8")  # nothing reviewed
@@ -575,11 +596,12 @@ def test_config_dialog_imports_parts(window: MainWindow, tmp_path: Path) -> None
     source = tmp_path / "parts.csv"
     source.write_text("part_id,description\nWIRE-EX-01,EXAMPLE wire\n", encoding="utf-8")
     dialog = window.show_config()
+    dialog.confirm = lambda *_a: True  # type: ignore[method-assign]
     dialog.folder.edit.setText(str(tmp_path / "config"))
     assert dialog.import_parts(source) is not None
     assert (tmp_path / "config" / "parts.json").is_file()
     assert dialog.outcome.text().startswith("Parts: 1 added")
-    assert window.config_dir == tmp_path / "config"
+    assert window.config_dir is None  # Use folder switches it, an import does not
     bad = tmp_path / "bad.csv"
     bad.write_text("", encoding="utf-8")
     assert dialog.import_parts(bad) is None

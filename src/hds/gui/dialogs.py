@@ -8,9 +8,11 @@ screen at 100, 125 and 150 % scale, also with long names."""
 
 from __future__ import annotations
 
+import getpass
 import json
 from collections.abc import Callable
 from dataclasses import replace
+from datetime import date
 from pathlib import Path
 from typing import Any
 
@@ -21,6 +23,7 @@ from PySide6.QtWidgets import (
     QDialog,
     QFileDialog,
     QFormLayout,
+    QGraphicsOpacityEffect,
     QHBoxLayout,
     QLabel,
     QLineEdit,
@@ -324,7 +327,10 @@ class AddConnectorDialog(Dialog):
         try:
             edit(self.store.doc.copy())
         except EDIT_ERRORS as exc:
-            self.note.setText(str(exc).strip("'\""))
+            # a KeyError quotes its text: show the text itself, with the quotes it holds (AUD-56)
+            self.note.setText(
+                str(exc.args[0]) if isinstance(exc, KeyError) and exc.args else str(exc)
+            )
             return None
         notes = self.store.apply(S.UNDO_ADD_CONNECTOR.format(cid=cid), edit)
         if notes is None:
@@ -339,24 +345,31 @@ class AddConnectorDialog(Dialog):
 
 # ---- the rule check -----------------------------------------------------------------------------
 class WaiveDialog(Dialog):
-    """Asks the written reason for a waiver (required). "Waive" adds it in one undo step."""
+    """Asks the written reason for a waiver and who accepts it (both required). "Waive" adds it
+    in one undo step, with the text of the finding and the day (`hds.drc.report.waiver_for`), so
+    that the rule report shows "changed since waived" when the finding changes (D13)."""
 
     waived = Signal()
 
-    def __init__(
-        self, store: DocStore, rule_id: str, target: str, parent: QWidget | None = None
-    ) -> None:
+    def __init__(self, store: DocStore, finding: Any, parent: QWidget | None = None) -> None:
         super().__init__(S.WAIVE_TITLE, parent)
         self.store = store
-        self.rule_id = rule_id
-        self.target = target
+        self.finding = finding
+        self.rule_id = str(finding.rule_id)
+        self.target = str(finding.target)
         # A target such as CONNECTOR:PIN is one long word; let the label break it after ":".
-        shown = target.replace(":", ":\u200b")
-        self.box.addWidget(note_label(S.WAIVE_TEXT.format(rule=rule_id, target=shown)))
+        shown = self.target.replace(":", ":\u200b")
+        self.box.addWidget(note_label(S.WAIVE_TEXT.format(rule=self.rule_id, target=shown)))
         self.reason = QLineEdit()
         self.reason.setPlaceholderText(S.REASON_PLACEHOLDER)
         self.reason.setAccessibleName(S.REASON)
         self.box.addWidget(self.reason)
+        self.by = QLineEdit(_login())
+        self.by.setPlaceholderText(S.WAIVED_BY_PLACEHOLDER)
+        self.by.setAccessibleName(S.WAIVED_BY)
+        form = QFormLayout()
+        form.addRow(S.WAIVED_BY, self.by)
+        self.box.addLayout(form)
         self.error = note_label()
         self.box.addWidget(self.error)
         self.ok_button = QPushButton(S.WAIVE)
@@ -365,22 +378,40 @@ class WaiveDialog(Dialog):
         self.ok_button.clicked.connect(self.submit)
         cancel.clicked.connect(self.close)
         self.reason.returnPressed.connect(self.submit)
+        self.by.returnPressed.connect(self.submit)
         self.box.addLayout(_button_row(self.ok_button, cancel))
 
     def submit(self) -> bool:
         reason = self.reason.text().strip()
+        by = self.by.text().strip()
         if not reason:
             self.error.setText(S.REASON_MISSING)
             return False
-        waiver = Waiver(self.rule_id, self.target, reason)
+        if not by:
+            self.error.setText(S.BY_MISSING)
+            return False
+        # the record of `hds.drc.report.waiver_for` (that module is internal to hds.drc)
+        f = self.finding
+        waiver = Waiver(f.rule_id, f.target, reason, f.message, by, date.today().isoformat())
 
-        def edit(doc: HarnessDoc) -> None:
+        def edit(doc: HarnessDoc) -> bool:
             doc.meta.waivers.append(waiver)
+            return True
 
-        self.store.apply(S.UNDO_WAIVE.format(rule=self.rule_id, target=self.target), edit)
+        what = S.UNDO_WAIVE.format(rule=self.rule_id, target=self.target)
+        if self.store.apply(what, edit) is None:
+            return False
         self.waived.emit()
         self.close()
         return True
+
+
+def _login() -> str:
+    """The login name of the person, as a first value of "Waived by" (they can change it)."""
+    try:
+        return getpass.getuser()
+    except (OSError, KeyError, ImportError):
+        return ""
 
 
 def config_line(folder: Path | None, kind: str | None) -> str:
@@ -423,6 +454,10 @@ class CheckDialog(Dialog):
         self.tree.setRootIsDecorated(True)
         self.tree.setWordWrap(True)
         self.tree.itemSelectionChanged.connect(self._update_buttons)
+        self._fade = QGraphicsOpacityEffect(self.tree)  # an old list looks grey
+        self._fade.setOpacity(0.4)
+        self._fade.setEnabled(False)
+        self.tree.setGraphicsEffect(self._fade)
         self.box.addWidget(self.tree, 1)
         self.resize(*_check_size(self))
         self.fix = note_label()  # how to fix the selected finding (the tool changes nothing)
@@ -453,6 +488,7 @@ class CheckDialog(Dialog):
             self.summary.setText(S.CHECK_STALE)
             self.stale = True
             self.tree.setEnabled(False)
+            self._fade.setEnabled(True)  # grey: the theme sets the text colour of the items
             self._update_buttons()
 
     def run(self) -> Any:
@@ -462,6 +498,7 @@ class CheckDialog(Dialog):
 
         self.tree.clear()
         self.tree.setEnabled(True)
+        self._fade.setEnabled(False)
         self.stale = False
         self._findings = []
         self.report = None
@@ -508,14 +545,29 @@ class CheckDialog(Dialog):
             item.setToolTip(2, "\n".join(x for x in tip if x))
             item.setData(0, Qt.ItemDataRole.UserRole, len(self._findings))
             self._findings.append(f)
-        reasons = {(w.rule_id, w.target): w.reason for w in self.store.doc.meta.waivers}
+        records = {(w.rule_id, w.target): w for w in self.store.doc.meta.waivers}
         group = self._group(S.GROUP_WAIVED.format(n=len(waived)))
         for f in waived:
-            reason = reasons.get((f.rule_id, f.target), "")
-            item = QTreeWidgetItem(
-                group, [f.rule_id, f.target, S.WAIVED_REASON.format(reason=reason)]
+            w = records.get((f.rule_id, f.target))
+            reason = getattr(f, "waiver_reason", None) or (w.reason if w else "")
+            by = getattr(f, "waived_by", None) or (w.waived_by if w else None)
+            on = getattr(f, "waived_on", None) or (w.waived_on if w else None)
+            text = (
+                S.WAIVED_RECORD.format(reason=reason, by=by or "?", on=on or "?")
+                if by or on
+                else S.WAIVED_REASON.format(reason=reason)
             )
+            item = QTreeWidgetItem(group, [f.rule_id, f.target, text])
             item.setIcon(0, icon("pass", "status.normal"))
+            item.setToolTip(2, "\n".join(x for x in (f.message, text) if x))
+        ignored = list(getattr(report, "ignored_waivers", []))
+        if ignored:  # a waiver that matches nothing, is on an error, or whose finding changed
+            group = self._group(S.GROUP_NO_LONGER.format(n=len(ignored)))
+            for iw in ignored:
+                w = iw.waiver
+                item = QTreeWidgetItem(group, [w.rule_id, w.target, iw.why])
+                item.setIcon(0, icon("warning", "status.caution"))
+                item.setToolTip(2, f"{iw.why}\n{S.WAIVED_REASON.format(reason=w.reason)}")
         group = self._group(S.GROUP_NOT_CHECKED.format(n=len(not_checked)))
         for n in not_checked:
             item = QTreeWidgetItem(group, [n.rule_id, "", n.reason])
@@ -570,7 +622,7 @@ class CheckDialog(Dialog):
         if self.waive_dialog is not None:
             self.waive_dialog.close()
             self.waive_dialog.deleteLater()
-        self.waive_dialog = WaiveDialog(self.store, f.rule_id, f.target, self)
+        self.waive_dialog = WaiveDialog(self.store, f, self)
         self.waive_dialog.waived.connect(self.run)
         self.waive_dialog.present()
         return self.waive_dialog

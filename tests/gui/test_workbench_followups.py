@@ -136,7 +136,10 @@ def test_profile_and_parts_import_ask_first(
 
 
 # ---- AUD-33, AUD-23: the Preview ---------------------------------------------------------------
-SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="400" height="200"><rect width="400" height="200"/></svg>'
+SVG = (
+    '<svg xmlns="http://www.w3.org/2000/svg" width="400" height="200">'
+    '<rect width="400" height="200"/></svg>'
+)
 
 
 @pytest.fixture
@@ -278,7 +281,9 @@ def test_a_save_removes_the_untitled_copy(window: MainWindow, tmp_path: Path) ->
 
 # ---- AUD-55: a second wire between the same pins -----------------------------------------------
 def test_a_second_wire_on_the_same_pins_is_named(window: MainWindow) -> None:
-    window.store.apply("add", lambda d: (d.add_connector("J1", "1-2"), d.add_connector("J2", "1-2")))
+    window.store.apply(
+        "add", lambda d: (d.add_connector("J1", "1-2"), d.add_connector("J2", "1-2"))
+    )
     first = window.store.apply("wire", lambda d: d.add_wire(("J1", "1"), ("J2", "1")))
     assert first is not None
     canvas: HarnessCanvas = window.canvas
@@ -417,10 +422,10 @@ def test_the_title_names_the_folder(window: MainWindow, bench_yml: Path, tmp_pat
     path.write_text(bench_yml.read_text())
     assert window.open_file(path)
     assert "rev_B" in window.windowTitle() and window.windowTitle().startswith("bench.yml")
-    assert "rev_B" in window.file_label.text()
+    assert str(path) in window.file_label.toolTip()  # the toolbar: the name, the path on hover
 
 
-# ---- AUD-79: dead code ----------------------------------------------------------------------------
+# ---- AUD-79: dead code ---------------------------------------------------------------------------
 def test_unused_names_are_gone() -> None:
     from hds.gui import icons, inspector
     from hds.gui.theme import fonts, tokens
@@ -510,4 +515,3 @@ def test_settings_folder_is_the_test_folder(tmp_path: Path) -> None:
     assert untitled.settings_folder() == tmp_path
     assert untitled.folder().parent == tmp_path
     assert os.path.basename(untitled.folder()) == untitled.FOLDER_NAME
-

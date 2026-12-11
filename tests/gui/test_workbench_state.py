@@ -279,7 +279,7 @@ def test_a_cable_field_says_that_it_changes_the_whole_cable(
 ) -> None:
     assert window.open_file(bench_yml)
     window.store.select([wire_id("C1", 1)])
-    form = window.inspector._form_host.layout()
+    form = window.inspector.scroll_area.widget().layout()
     labels = [
         form.itemAt(i, form.ItemRole.LabelRole).widget().text()
         for i in range(form.rowCount())

@@ -18,9 +18,11 @@ from hds.yaml_writer import HarnessDoc
 
 
 def _dialog(qtbot: Any, folder: Path) -> ConfigDialog:
+    """The Config window; the person says yes to each question (AUD-32: it asks first)."""
     d = ConfigDialog(folder)
     qtbot.addWidget(d)
     d.present()
+    d.confirm = lambda *_a: True  # type: ignore[method-assign]
     return d
 
 
@@ -44,7 +46,7 @@ def test_set_and_unset_in_the_window(qtbot: Any, tmp_path: Path) -> None:
         "shield_end_a": "pigtail",
     }
     assert "Set emc.shield_end_a" in d.outcome.text() and "placeholder" in d.outcome.text()
-    assert changed == [tmp_path]
+    assert changed == []  # a write does not switch the folder of the rules (AUD-32)
     d.key.setCurrentText("derating.contact_current_factor")
     assert d.value.text() == ""
     d.value.setText("1.5")

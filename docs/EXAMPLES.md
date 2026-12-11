@@ -112,6 +112,9 @@ Each menu entry of the Workbench has a command, or a reason.
 | **Edit > Connect pins…** | `wires --import` adds the wires of a wire list, one row for each wire. The command does not expand lists or ranges of pins. |
 | **Edit > Delete** | No command: the command line does not edit a harness. |
 | **Edit > Select all** | No command: the command line has no selection. |
+| **Edit > Zoom in** | No command: the command line draws no canvas (`render` writes the diagram). |
+| **Edit > Zoom out** | No command: the command line draws no canvas. |
+| **Edit > Fit to window** | No command: the command line draws no canvas. |
 | **Design > Check ECSS rules** | `drc` |
 | **Design > Config and parts…** | `config`, `import-parts` |
 | **Help > Getting started** | No command: read [Getting started](GETTING_STARTED.md). |
