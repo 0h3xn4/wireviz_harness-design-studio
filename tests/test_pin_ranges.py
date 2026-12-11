@@ -27,7 +27,7 @@ from wireviz import wireviz
         ("1-4", ["1", "2", "3", "4"]),
         ("24-19", ["24", "23", "22", "21", "20", "19"]),
         ("1-3,7", ["1", "2", "3", "7"]),
-        ("1 - 3; 7 9", ["1", "2", "3", "7", "9"]),
+        ("1-3; 7 9", ["1", "2", "3", "7", "9"]),
         ("A1-A3", ["A1", "A2", "A3"]),
         ("A3-1", ["A3", "A2", "A1"]),
         ("01-03", ["01", "02", "03"]),
@@ -45,6 +45,8 @@ def test_lists_and_ranges(text: str, items: list[str]) -> None:
     ("text", "message"),
     [
         ("A1-B3", "different prefixes"),
+        ("1 - 3", "write it as 1-3"),  # one range rule with Add connector (AUD-09)
+        ("1–3", "write it as 1-3"),
         ("1,x?", "not a name"),
         ("1-3,2", "twice"),
         (f"1-{MAX_ITEMS + 1}", "more than"),

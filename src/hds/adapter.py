@@ -12,7 +12,7 @@ from __future__ import annotations
 import copy
 import io
 import re
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 from contextlib import redirect_stdout
 from dataclasses import dataclass, fields
 from functools import cached_property
@@ -61,6 +61,35 @@ def parse_harness(data: dict[str, Any] | str | Path, base_dir: Path | None = Non
         raise HarnessError(str(exc)) from exc
     assert isinstance(harness, Harness)
     return harness
+
+
+End = tuple[str, str]  # (connector, pin)
+
+
+def join_ends(
+    wire: str, parts: Sequence[tuple[End | None, End | None]]
+) -> list[tuple[End | None, End | None, list[int]]]:
+    """Join the parts of one cable wire (`wire` is `cable:wire`, for the message): each part is
+    the (from, to) end of one WireViz connection of that wire, None for an end without a
+    connector. A cable connected in two sets (`J1 -> W1`, then `W1 -> J2`) gives two parts with
+    one end each; they are one wire with two ends (AUD-01). Returns (from, to, the indices of
+    the parts) for each wire: one joined wire, or the parts as they are when none has a loose
+    end, or when only one end is given (an open end). Raises `HarnessError` when the parts of a
+    wire with a loose end give more than two ends: a wire has two ends."""
+    if not any((a is None) != (b is None) for a, b in parts):
+        return [(a, b, [i]) for i, (a, b) in enumerate(parts)]
+    found = [e for a, b in parts for e in (a, b) if e is not None]
+    if len(found) > 2:
+        names = ", ".join(f"{c}:{p}" for c, p in found)
+        raise HarnessError(
+            f"The wire {wire} has {len(found)} ends ({names}); a wire has two. Connect the "
+            "other ends with a splice, or give each its own wire."
+        )
+    if len(found) < 2:
+        return [(a, b, [i]) for i, (a, b) in enumerate(parts)]
+    first = next((a for a, _ in parts if a is not None), found[0])
+    last = found[1] if found[0] == first else found[0]
+    return [(first, last, list(range(len(parts))))]
 
 
 def _count(value: object) -> int:
@@ -136,6 +165,44 @@ def locate_harness_error(name: str, text: str, message: str) -> str:
     pos = locate(text, best[1], key=True) if best else None
     where = f", line {pos[0]}, column {pos[1]}" if pos else ""
     return f"{name}{where}: {message}"
+
+
+def _end(name: object, pin: object) -> End | None:
+    return None if name is None or pin is None else (str(name), pin_key(pin))
+
+
+def _cable_wires(
+    cable: str, connections: Sequence[Any]
+) -> list[tuple[str, End | None, End | None]]:
+    """(wire, from, to) of the WireViz connections of a cable, in their order, with the two
+    halves of a wire joined (`join_ends`)."""
+    groups: dict[str, list[int]] = {}
+    for i, conn in enumerate(connections):
+        groups.setdefault(pin_key(conn.via_port), []).append(i)
+    out: list[tuple[str, End | None, End | None]] = []
+    for i, conn in enumerate(connections):
+        wire = pin_key(conn.via_port)
+        group = groups[wire]
+        parts = [
+            (
+                _end(connections[k].from_name, connections[k].from_pin),
+                _end(connections[k].to_name, connections[k].to_pin),
+            )
+            for k in group
+        ]
+        if len(group) == 1:
+            out.append((wire, *parts[0]))
+            continue
+        for a, b, members in join_ends(f"{cable}:{wire}", parts):
+            if group[members[0]] == i:
+                out.append((wire, a, b))
+    return out
+
+
+def check_wire_ends(harness: Harness) -> None:
+    """Raise `HarnessError` when a wire of the harness has more than two ends (`join_ends`)."""
+    for cid, c in harness.cables.items():
+        _cable_wires(cid, c.connections)
 
 
 @dataclass(frozen=True)
@@ -262,21 +329,23 @@ class HarnessView:
         return out
 
     def wires(self) -> list[WireView]:
+        """One `WireView` for each wire of each cable. A wire that WireViz holds as two
+        connections with one end each (two connection sets) is one wire with both ends, at the
+        place of its first connection (`join_ends`)."""
         out = []
         for cid, c in self.harness.cables.items():
-            for conn in c.connections:
-                wire = pin_key(conn.via_port)
-                n = int(conn.via_port) - 1 if wire.isdigit() else -1
+            for wire, a, b in _cable_wires(cid, c.connections):
+                n = int(wire) - 1 if wire.isdigit() else -1
                 colour = str(c.colors[n]) if 0 <= n < len(c.colors) else None
                 label = str(c.wirelabels[n]) if 0 <= n < len(c.wirelabels) else None
                 out.append(
                     WireView(
                         cable=cid,
                         wire=wire,
-                        from_connector=conn.from_name,
-                        from_pin=None if conn.from_pin is None else pin_key(conn.from_pin),
-                        to_connector=conn.to_name,
-                        to_pin=None if conn.to_pin is None else pin_key(conn.to_pin),
+                        from_connector=None if a is None else a[0],
+                        from_pin=None if a is None else a[1],
+                        to_connector=None if b is None else b[0],
+                        to_pin=None if b is None else b[1],
                         colour=colour or None,
                         gauge=None if c.gauge is None else str(c.gauge),
                         gauge_unit=c.gauge_unit,
@@ -383,6 +452,10 @@ def load_harness(
         harness = parse_harness(path)
     except HarnessError as exc:
         raise HarnessError(locate_harness_error(path.name, text, str(exc))) from exc
+    try:
+        check_wire_ends(harness)
+    except HarnessError as exc:
+        raise HarnessError(locate_harness_error(path.name, text, str(exc))) from exc
     mp = Path(meta_path) if meta_path is not None else meta_path_for(path)
     meta = load_meta(mp)
     check_sidecar(harness, meta, data, mp, path.name)
@@ -406,6 +479,7 @@ def load_harness_text(
         raise HarnessError(f"{label} holds no WireViz harness (no mapping at the top).")
     try:
         harness = parse_harness(data, base_dir)
+        check_wire_ends(harness)
     except HarnessError as exc:
         raise HarnessError(locate_harness_error(label, text, str(exc))) from exc
     meta = meta or Meta()
@@ -424,4 +498,6 @@ def view_of(
     data: dict[str, Any], meta: Meta | None = None, config: Config | None = None
 ) -> HarnessView:
     """The same view for a harness held in memory (the editor, the tests)."""
-    return HarnessView(parse_harness(data), copy.deepcopy(data), meta or Meta(), config or Config())
+    harness = parse_harness(data)
+    check_wire_ends(harness)
+    return HarnessView(harness, copy.deepcopy(data), meta or Meta(), config or Config())

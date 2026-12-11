@@ -4,6 +4,7 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -12,11 +13,13 @@ import yaml
 from hds.adapter import parse_harness
 from hds.wires_io import (
     COLUMNS,
+    READ_ONLY_COLUMNS,
     WireRow,
     WiresError,
     apply_rows,
     doc_to_rows,
     export_wires,
+    header,
     parse_wire_text,
     read_wires,
     rows_from_table,
@@ -114,7 +117,7 @@ def test_import_adds_wires_and_writes_pure_wireviz(tmp_path: Path) -> None:
     d = empty_bench()
     rows = parse_wire_text(
         "From,To,Cable,Signal,Colour,Gauge,Length,Part,Note\n"
-        "J1:1,J2:1,,+28V,RD,0.5,1.5,WIRE-EX-01,EXAMPLE\n"
+        "J1:1,J2:1,,+28V,RD,0.5 mm2,1.5,WIRE-EX-01,EXAMPLE\n"
         "J2:5,S1,,,GNYE,24 AWG,0.3 m,,\n"
     )
     res = apply_rows(d, rows)
@@ -169,7 +172,7 @@ def test_same_values_change_nothing() -> None:
 def test_bad_rows_are_problems_and_change_nothing(line: str, msg: str) -> None:
     d = empty_bench()
     before = d.to_yaml()
-    text = "From,To,Colour,Gauge\nJ1:2,J2:2,BK,0.5\n" + line + "\n"
+    text = "From,To,Colour,Gauge\nJ1:2,J2:2,BK,0.5 mm2\n" + line + "\n"
     problems = rows_to_doc(d, parse_wire_text(text))
     assert len(problems) == 1 and msg in problems[0] and problems[0].startswith("Row 3:")
     assert d.to_yaml() == before and d.wires() == []  # all or nothing: row 2 is not applied
@@ -185,7 +188,7 @@ def test_bad_length(length: str) -> None:
 
 def test_one_cable_has_one_gauge() -> None:
     d = empty_bench()
-    text = "From,To,Cable,Gauge\nJ1:3,J2:3,C1,0.25\nJ1:4,J2:4,C1,0.5\n"
+    text = "From,To,Cable,Gauge\nJ1:3,J2:3,C1,0.25 mm2\nJ1:4,J2:4,C1,0.5 mm2\n"
     problems = rows_to_doc(d, parse_wire_text(text))
     assert len(problems) == 1 and "gauge of cable C1" in problems[0]
     assert d.wires() == []
@@ -210,11 +213,17 @@ def test_wireviz_refusal_is_a_problem() -> None:
 def test_export_then_import_round_trip(tmp_path: Path, suffix: str) -> None:
     src = bench()
     f = export_wires(src, tmp_path / f"w{suffix}")
+    names = [header(c) for c in (*COLUMNS, *READ_ONLY_COLUMNS)]  # Signal is the Wire label
+    assert names[3] == "Wire label"
     assert f.read_text(encoding="utf-8").splitlines()[0] == (
-        ",".join(COLUMNS) if suffix == ".csv" else "\t".join(COLUMNS)
+        ",".join(names) if suffix == ".csv" else "\t".join(names)
     )
     d = empty_bench()
-    assert rows_to_doc(d, read_wires(f)) == []
+    rows = read_wires(f)
+    problems = rows_to_doc(d, rows)
+    assert len(problems) == 1 and "the wire list does not set it" in problems[0].lower()
+    # the printed label is read only (sidecar): a new harness takes the list without it
+    assert rows_to_doc(d, [replace(r, printed_label=None) for r in rows]) == []
     assert snapshot(d) == snapshot(src)
     d.check()
 
