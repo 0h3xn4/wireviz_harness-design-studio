@@ -34,23 +34,34 @@ from pathlib import Path
 from typing import Literal
 
 import yaml
-from PySide6.QtCore import QEvent, QObject, QSize, Qt, QTimer
-from PySide6.QtGui import QAction, QCloseEvent, QKeySequence, QPainter, QPaintEvent
+from PySide6.QtCore import QEvent, QObject, QPointF, QRectF, QSize, Qt, QTimer
+from PySide6.QtGui import (
+    QAction,
+    QCloseEvent,
+    QGuiApplication,
+    QKeySequence,
+    QPainter,
+    QPaintEvent,
+)
 from PySide6.QtWidgets import (
+    QAbstractSpinBox,
     QComboBox,
     QFileDialog,
     QHBoxLayout,
     QLabel,
+    QLineEdit,
     QListWidget,
     QListWidgetItem,
     QMainWindow,
     QMenu,
     QMessageBox,
+    QPlainTextEdit,
     QPushButton,
     QSplitter,
     QStackedWidget,
     QStyle,
     QTabWidget,
+    QTextEdit,
     QToolBar,
     QVBoxLayout,
     QWidget,
@@ -63,7 +74,7 @@ from hds.git_author import last_author
 from hds.gui import strings as S
 from hds.gui.a11y import name_controls
 from hds.gui.appicon import app_icon, logo_pixmap
-from hds.gui.commands import DocStore, conn_id, split_id, wire_id
+from hds.gui.commands import EDIT_ERRORS, DocStore, cable_id, conn_id, split_id, wire_id
 from hds.gui.device_window import DeviceWindow
 from hds.gui.dialogs import (
     BLOCK_STEP,
@@ -81,9 +92,16 @@ from hds.gui.edit_dialogs import (
     ConnectPinsDialog,
     ExampleDialog,
     FindDialog,
+    JointDialog,
     NewHarnessDialog,
 )
-from hds.gui.harness_canvas import HarnessCanvas
+from hds.gui.harness_canvas import (
+    GAP,
+    HarnessCanvas,
+    free_offset,
+    row_shapes,
+    shapes_rect,
+)
 from hds.gui.icons import icon
 from hds.gui.inspector import Inspector
 from hds.gui.library_window import LibraryWindow
@@ -95,7 +113,7 @@ from hds.gui.theme import current_theme, mark
 from hds.gui.theme.tokens import LOGO_SIZE
 from hds.gui.wires_table import WiresTable
 from hds.meta import MetaError, Point
-from hds.yaml_writer import DocError, HarnessDoc
+from hds.yaml_writer import CLIPBOARD_MARK, DocError, HarnessDoc
 
 FILE_FILTER = S.FILE_FILTER
 OPEN_ERRORS = (DocError, HarnessError, MetaError, OSError, yaml.YAMLError, UnicodeDecodeError)
@@ -135,6 +153,13 @@ ACTION_ICONS = {
     "connect_pins": "wire",
     "devices": "library",
     "split_wire": "splice",
+    "copy": "copy",
+    "cut": "cut",
+    "paste": "paste",
+    "add_solder_joint": "joint",
+    "group_cable": "wire",
+    "group_bundle": "wire",
+    "ungroup_cable": "ungroup",
 }
 TAB_ICONS = ("harness", "wires", "preview")
 
@@ -262,6 +287,9 @@ class MainWindow(QMainWindow):
         self._git_path: Path | None = None
         self._git_author: str | None = None
         self._checking_disk = False
+        # the text of the last Copy and the places of its blocks: Paste puts the new blocks
+        # near them
+        self._copied: tuple[str, list[QRectF]] | None = None
         self.autosave_timer = QTimer(self)
         self.autosave_timer.setSingleShot(True)
         self.autosave_timer.setInterval(AUTOSAVE_MS)
@@ -323,7 +351,12 @@ class MainWindow(QMainWindow):
         self.wires.view.setContextMenuPolicy(Qt.ContextMenuPolicy.ActionsContextMenu)
         self.wires.view.addAction(self.actions_["connect_pins"])
         self.wires.view.addAction(self.actions_["split_wire"])
-        self.canvas.wire_actions = [self.actions_["split_wire"]]
+        group = ("group_cable", "group_bundle", "ungroup_cable")
+        for key in group:
+            self.wires.view.addAction(self.actions_[key])
+        self.wires.paste_items = self.paste_text  # a paste of copied connectors in the table
+        self.canvas.wire_actions = [self.actions_[k] for k in ("split_wire", *group)]
+        self.canvas.block_actions = [self.actions_[k] for k in ("connect_pins", "copy", "cut")]
         self._update_recent()
         self._update_state()
         self._update_title()
@@ -366,12 +399,26 @@ class MainWindow(QMainWindow):
         a("redo", self.store.undo_stack.redo, sk.Redo)
         a("add_connector", self.add_connector, "Ctrl+K")
         a("add_splice", self.add_splice, "Ctrl+J")
+        a("add_solder_joint", self.ask_solder_joint)
         a("split_wire", self.split_wire)
         a("library", self.show_library, "Ctrl+L")
         a("devices", self.show_devices)
         a("wire", self.start_wire, "W")
         a("connect_signals", self.connect_by_signals)
-        a("connect_pins", self.connect_pins)
+        a("connect_pins", lambda: self.connect_pins())
+        a("group_cable", lambda: self.group_wires(bundle=False))
+        a("group_bundle", lambda: self.group_wires(bundle=True))
+        a("ungroup_cable", self.ungroup_cable)
+        # Copy, Cut and Paste: the keys act on the canvas only (and on what it holds); in a
+        # text field or a table they keep their normal meaning
+        for key, slot, keys in (
+            ("copy", self.copy, sk.Copy),
+            ("cut", self.cut, sk.Cut),
+            ("paste", self.paste, sk.Paste),
+        ):
+            act = a(key, slot, keys)
+            act.setShortcutContext(Qt.ShortcutContext.WidgetWithChildrenShortcut)
+            self.canvas.addAction(act)
         a("find", self.show_find, sk.Find)
         a("delete", self.delete_selection, sk.Delete)
         a("select_all", self.select_all, sk.SelectAll)
@@ -412,11 +459,19 @@ class MainWindow(QMainWindow):
                 "undo",
                 "redo",
                 None,
+                "cut",
+                "copy",
+                "paste",
+                None,
                 "find",
                 None,
                 "add_connector",
                 "add_splice",
+                "add_solder_joint",
                 "split_wire",
+                "group_cable",
+                "group_bundle",
+                "ungroup_cable",
                 "library",
                 "devices",
                 "wire",
@@ -451,11 +506,23 @@ class MainWindow(QMainWindow):
         self.file_label.setContentsMargins(theme.space(4), 0, theme.space(12), 0)
         mark(self.file_label, "heading")
         bar.addWidget(self.file_label)
-        for key in ("undo", "redo", "add_connector", "add_splice", "wire", "check", "export"):
+        for key in (
+            "undo",
+            "redo",
+            "add_connector",
+            "add_splice",
+            "add_solder_joint",
+            "wire",
+            "connect_pins",
+            "check",
+            "export",
+        ):
             if key in ("add_connector", "check"):
                 bar.addSeparator()
             bar.addAction(self.actions_[key])
         self.actions_["export"].setIconText(S.EXPORT_ICON_TEXT)
+        self.actions_["add_solder_joint"].setIconText(S.JOINT_ICON_TEXT)
+        self.actions_["connect_pins"].setIconText(S.CONNECT_PINS_ICON_TEXT)
         self.addToolBar(bar)
         self.toolbar = bar
         bar.installEventFilter(self)
@@ -556,6 +623,11 @@ class MainWindow(QMainWindow):
             "find",
             "connect_signals",
             "split_wire",
+            "group_cable",
+            "group_bundle",
+            "ungroup_cable",
+            "copy",
+            "cut",
         ):
             self.actions_[key].setEnabled(not empty)
         self.filter_box.setVisible(not empty and self.tabs.currentWidget() is self.harness_page)
@@ -942,6 +1014,222 @@ class MainWindow(QMainWindow):
         self.show_message(S.SPLIT_WIRE_DONE.format(cable=cable, wire=wire, cid=sid, new=new_wire))
         return sid
 
+    # ---- copy, cut and paste ----------------------------------------------------------------
+    def _text_field(self) -> QLineEdit | QTextEdit | QPlainTextEdit | None:
+        """The text field that has the focus (also the line of a combo box or a spin box), or
+        None. Copy, Cut and Paste of the Edit menu act on its text."""
+        widget = self.focusWidget()
+        if isinstance(widget, QComboBox):
+            return widget.lineEdit()
+        if isinstance(widget, QAbstractSpinBox):
+            return widget.findChild(QLineEdit)
+        if isinstance(widget, QLineEdit | QTextEdit | QPlainTextEdit):
+            return widget
+        return None
+
+    def _in_wires_table(self) -> bool:
+        widget = self.focusWidget()
+        return widget is not None and (widget is self.wires.view or self.wires.isAncestorOf(widget))
+
+    def copy(self) -> str | None:
+        """Edit > Copy (Ctrl+C on the canvas): the selected connectors, the wires between them
+        and the selected cables go to the clipboard as text (`HarnessDoc.copy_items`). In a
+        text field the text is copied; in the Wires table its rows. Returns the clipboard text
+        of the harness, or None."""
+        field = self._text_field()
+        if field is not None:
+            field.copy()
+            return None
+        if self._in_wires_table():
+            self.wires.copy_selection()
+            return None
+        return self.copy_selection()
+
+    def _copy_ids(self) -> tuple[list[str], list[str]]:
+        """The selected connectors and cables, in the order of the document."""
+        doc = self.store.doc
+        chosen = {split_id(i)[:2] for i in self.store.selection}
+        conns = [c for c in doc.connectors if ("conn", c) in chosen]
+        cables = [c for c in doc.cables if ("cable", c) in chosen]
+        return conns, cables
+
+    def copy_selection(self) -> str | None:
+        """Copy the selected connectors (with the wires between them) and cables of the harness
+        to the clipboard. Returns the text, or None when nothing is selected or it fails."""
+        conns, cables = self._copy_ids()
+        if not conns and not cables:
+            self.show_message(S.SELECT_TO_COPY)
+            return None
+        try:
+            text = self.store.doc.copy_items(conns, cables)
+        except EDIT_ERRORS as exc:
+            self.show_message(S.EDIT_FAILED.format(what=S.ACTIONS["copy"][0], error=exc))
+            return None
+        canvas = self.canvas
+        self._copied = (text, [canvas.block(c).sceneBoundingRect() for c in conns])
+        QGuiApplication.clipboard().setText(text)
+        self.show_message(S.COPIED.format(what=self._what(conns, cables)))
+        return text
+
+    @staticmethod
+    def _what(conns: list[str], cables: list[str]) -> str:
+        parts = [S.N_CONNECTORS.format(n=len(conns))] if conns else []
+        parts += [S.N_CABLES.format(n=len(cables))] if cables else []
+        return S.AND.join(parts)
+
+    def cut(self) -> bool:
+        """Edit > Cut (Ctrl+X on the canvas): copy, then remove the selected connectors (with
+        their wires) and cables in one undo step. In a text field the text is cut."""
+        field = self._text_field()
+        if field is not None:
+            field.cut()
+            return False
+        if self._in_wires_table():
+            return False  # the rows of the table are not cut; Delete removes wires
+        conns, cables = self._copy_ids()
+        if self.copy_selection() is None:
+            return False
+
+        def edit(doc: HarnessDoc) -> bool:
+            for cid in conns:
+                doc.remove_connector(cid)
+            for cable in cables:
+                if cable not in doc.cables:
+                    continue  # its wires went with the connectors
+                for w in reversed(doc.wires()):
+                    if w.cable == cable:
+                        doc.remove_wire(w.cable, w.wire)
+                if cable in doc.cables:  # a cable without wires
+                    del doc.cables[cable]
+                    doc.meta.wires.pop(cable, None)
+            return True
+
+        what = self._what(conns, cables)
+        if self.store.apply(S.UNDO_CUT.format(what=what), edit) is None:
+            return False
+        self.store.select([])
+        self.show_message(S.CUT_DONE.format(what=what))
+        return True
+
+    def paste(self) -> list[str] | None:
+        """Edit > Paste (Ctrl+V on the canvas): the connectors and cables of the clipboard come
+        in with new names (`HarnessDoc.paste_items`), in one undo step, near the copied blocks
+        or in the middle of the view, where they cover no block; they are selected. In a text
+        field the text is pasted. A clipboard without `CLIPBOARD_MARK` changes nothing."""
+        field = self._text_field()
+        if field is not None:
+            field.paste()
+            return None
+        text = QGuiApplication.clipboard().text()
+        if self._in_wires_table() and not text.startswith(CLIPBOARD_MARK):
+            self.wires.paste_text(text)
+            return None
+        return self.paste_text(text)
+
+    def paste_text(self, text: str) -> list[str] | None:
+        """Paste the clipboard text `text` of `HarnessDoc.copy_items` (see `paste`). Returns the
+        new names, or None when nothing changed."""
+        if not text.startswith(CLIPBOARD_MARK):
+            self.show_message(S.CLIPBOARD_NOT_HDS)
+            return None
+        canvas = self.canvas
+        taken = [b.sceneBoundingRect() for b in canvas.blocks.values()]
+        copied = self._copied[1] if self._copied is not None and self._copied[0] == text else []
+        centre = canvas.mapToScene(canvas.viewport().rect().center())
+
+        def edit(doc: HarnessDoc) -> list[str]:
+            names = doc.paste_items(text)
+            conns = [n for n in names if n in doc.connectors]
+            if len(copied) == len(conns) and conns:  # near the copied blocks
+                shapes = [QRectF(r) for r in copied]
+                start = QPointF(GAP / 2, GAP / 2)
+            else:  # in a row in the middle of the view
+                shapes = row_shapes([len(doc.pins(c)) for c in conns])
+                start = centre - shapes_rect(shapes).center() if shapes else QPointF()
+            offset = free_offset(taken, shapes, start)
+            for cid, shape in zip(conns, shapes, strict=True):
+                corner = shape.topLeft() + offset
+                doc.meta.layout[cid] = Point(round(corner.x()), round(corner.y()))
+            return names
+
+        names = self.store.apply(S.UNDO_PASTE_ITEMS, edit)
+        if names is None:
+            return None
+        doc = self.store.doc
+        conns = [conn_id(n) for n in names if n in doc.connectors]
+        self.store.select(conns or [cable_id(n) for n in names if n in doc.cables])
+        self.show_message(S.PASTED_ITEMS.format(names=", ".join(names)))
+        return names
+
+    # ---- group wires, ungroup a cable -------------------------------------------------------
+    def _selected_wires(self) -> list[tuple[str, int]]:
+        """The selected wires (also the wires of a selected cable), in the order of the file."""
+        chosen = set(self.store.selection)
+        return list(
+            dict.fromkeys(
+                (w.cable, w.wire)
+                for w in self.store.wires()
+                if wire_id(w.cable, w.wire) in chosen or cable_id(w.cable) in chosen
+            )
+        )
+
+    def group_wires(self, bundle: bool = False) -> str | None:
+        """Move the selected wires into one new cable (`bundle`: a WireViz bundle) in one undo
+        step (`HarnessDoc.group_wires`); select it. Returns its name."""
+        wires = self._selected_wires()
+        if len(wires) < 2:
+            self.show_message(S.SELECT_TWO_WIRES)
+            return None
+        what = (S.UNDO_GROUP_BUNDLE if bundle else S.UNDO_GROUP_CABLE).format(n=len(wires))
+        cable = self.store.apply(what, lambda d: d.group_wires(wires, bundle=bundle))
+        if cable is None:
+            return None
+        self.store.select([cable_id(cable)])
+        done = S.GROUPED_BUNDLE if bundle else S.GROUPED_CABLE
+        self.show_message(done.format(n=len(wires), cable=cable))
+        return cable
+
+    def ungroup_cable(self) -> list[tuple[str, int]] | None:
+        """Give each wire of the selected cable a cable of its own, in one undo step
+        (`HarnessDoc.ungroup_cable`); select the wires. Returns them."""
+        cables = {c for c, _ in self._selected_wires()}
+        cables |= {split_id(i)[1] for i in self.store.selection if i.startswith("cable:")}
+        if len(cables) != 1:
+            self.show_message(S.SELECT_ONE_CABLE)
+            return None
+        cable = cables.pop()
+        made = self.store.apply(
+            S.UNDO_UNGROUP.format(cable=cable), lambda d: d.ungroup_cable(cable)
+        )
+        if made is None:
+            return None
+        self.store.select([wire_id(c, w) for c, w in made])
+        names = ", ".join(c for c, _ in made)
+        self.show_message(S.UNGROUPED.format(cable=cable, names=names))
+        return made
+
+    # ---- solder joint -----------------------------------------------------------------------
+    def ask_solder_joint(self) -> JointDialog:
+        """Edit > Add solder joint…: the number of inputs, then Add."""
+        dialog = self._dialog("solder_joint", lambda: JointDialog(self.add_solder_joint, self))
+        assert isinstance(dialog, JointDialog)
+        return dialog
+
+    def add_solder_joint(self, inputs: int = 2) -> str | None:
+        """A new solder joint with `inputs` inputs and one output (`HarnessDoc.add_solder_joint`)
+        in one undo step, placed and selected. Returns its name."""
+
+        def edit(doc: HarnessDoc) -> str:
+            cid = doc.add_solder_joint(inputs)
+            place_new(doc, cid)
+            return cid
+
+        cid = self.store.apply(S.UNDO_ADD_JOINT.format(n=inputs), edit)
+        if cid is not None:
+            self.store.select([conn_id(cid)])
+            self.show_message(S.ADDED_JOINT.format(cid=cid, n=inputs))
+        return cid
+
     def start_wire(self) -> None:
         """Wire mode on the canvas: click (or drag from) a pin, then a second pin."""
         self.tabs.setCurrentWidget(self.harness_page)
@@ -1092,11 +1380,15 @@ class MainWindow(QMainWindow):
         assert isinstance(dialog, ConnectDialog)
         return dialog
 
-    def connect_pins(self) -> ConnectPinsDialog:
+    def connect_pins(self, from_cid: str | None = None) -> ConnectPinsDialog:
         """The window that connects lists or ranges of pins. When it opens first, the selected
-        connectors (one or two) are its From and To connectors."""
+        connectors (one or two) are its From and To connectors. `from_cid` (or the connector
+        whose menu is open on the canvas) is its From connector."""
+        from_cid = from_cid or self.canvas.menu_cid
         dialog = self._dialog("connect_pins", lambda: ConnectPinsDialog(self.store, self))
         assert isinstance(dialog, ConnectPinsDialog)
+        if from_cid is not None:
+            dialog.set_from(from_cid)
         return dialog
 
     def show_pin_table(self, cid: str) -> PinTableDialog:
