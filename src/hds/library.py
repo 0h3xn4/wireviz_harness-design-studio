@@ -366,12 +366,15 @@ def prefix_of(connector: str) -> str:
 
 def add_entry(doc: HarnessDoc, entry: LibraryEntry) -> str:
     """Add the connector of `entry` to `doc` with the next free name and its sidecar data.
-    Returns the new name. Raises `DocError` or `HarnessError`; then `doc` does not change."""
+    Its picture (a relative `image.src`) is read from the folder of the entry file; a save of
+    `doc` copies it next to the harness (`hds.yaml_writer`). Returns the new name. Raises
+    `DocError` or `HarnessError`; then `doc` does not change."""
     return doc.insert_connector(
         entry.attrs,
         prefix_of(entry.connector),
         connector_meta=entry.connector_meta,
         pin_meta=entry.pin_meta,
+        base=entry.file.parent,
     )
 
 
@@ -425,7 +428,7 @@ def entry_doc(doc: HarnessDoc, connector: str) -> HarnessDoc:
     pins = {p: r for p, r in doc.meta.pins.get(connector, {}).items() if r.to_dict()}
     if pins:
         meta.pins[connector] = copy.deepcopy(pins)
-    return HarnessDoc(data, meta)
+    return HarnessDoc(data, meta, base=doc.base, pictures=doc.pictures)
 
 
 def save_entry(
@@ -439,8 +442,9 @@ def save_entry(
     """Write the connector `connector` of `doc` to the library `folder` as the entry `name`
     (default: the connector name): `<name>.yml` and, when it has data, `<name>.meta.yaml`. An
     entry of that name is replaced only with `replace_entry`. The folder is made when it does
-    not exist. Returns the files written. The file is read back as an entry before this returns,
-    so a file that WireViz refuses is reported."""
+    not exist. Returns the files written. The pictures of the connector are copied into the
+    folder (`HarnessDoc.save`). The file is read back as an entry before this returns, so a file
+    that WireViz refuses is reported."""
     name = check_name(name or connector)
     folder = Path(folder)
     entry = entry_doc(doc, connector)
@@ -451,7 +455,6 @@ def save_entry(
         )
     path = taken[0] if taken else folder / f"{name}.yml"
     entry.check()
-    parse_harness(entry.data, folder)  # the image paths of WireViz, as the folder resolves them
     folder.mkdir(parents=True, exist_ok=True)
     written = entry.save(path)
     read_entries(path)
@@ -476,7 +479,8 @@ def add_cable(doc: HarnessDoc, entry: CableEntry, name: str | None = None) -> st
     """Add the cable of `entry` to `doc`: a copy of its WireViz attributes with the next free
     name `W<n>` (or `name`), and the part data of its wires in the sidecar
     (`CABLE_WIRE_FIELDS`). The cable has no wire yet: a wire added to it later takes its colour,
-    gauge and part data. All or nothing: a name that is taken or that cannot be a name is a
+    gauge and part data. Its picture is read from the folder of the entry file, as for
+    `add_entry`. All or nothing: a name that is taken or that cannot be a name is a
     `DocError`, a cable that WireViz refuses a `HarnessError`; then `doc` does not change. One
     call is one edit (one undo step in the Workbench). Returns the new name."""
     cid = (name or "").strip() or doc.next_id(CABLE_PREFIX)
@@ -487,7 +491,9 @@ def add_cable(doc: HarnessDoc, entry: CableEntry, name: str | None = None) -> st
     attrs = copy.deepcopy(entry.attrs)
     count = max(entry.wirecount, 1)
     sets = [[{cid: [n]}] for n in range(1, count + 1)]  # a set for each wire, as the entry has
-    parse_harness({"cables": {cid: copy.deepcopy(attrs)}, "connections": sets})  # WireViz checks
+    part = {"cables": {cid: copy.deepcopy(attrs)}, "connections": sets}
+    pictures = doc.new_pictures(part, entry.file.parent)
+    doc.parse(part, pictures)  # WireViz checks it
     wires = _cable_wire_meta(entry.wire_meta)
     unknown = sorted(w for w in wires if w != "s" and not (w.isdigit() and 1 <= int(w) <= count))
     if unknown or ("s" in wires and not attrs.get("shield")):
@@ -496,6 +502,7 @@ def add_cable(doc: HarnessDoc, entry: CableEntry, name: str | None = None) -> st
             f"The wire data names wire {bad}, which the cable {entry.name} does not have."
         )
     doc.cables[cid] = attrs  # only now: nothing above changed the document
+    doc.pictures.update(pictures)
     if wires:
         doc.meta.wires[cid] = copy.deepcopy(wires)
     return cid
@@ -527,7 +534,7 @@ def cable_doc(doc: HarnessDoc, cable: str) -> HarnessDoc:
     wires = _cable_wire_meta(records)
     if wires:
         meta.wires[cable] = wires
-    return HarnessDoc(data, meta)
+    return HarnessDoc(data, meta, base=doc.base, pictures=doc.pictures)
 
 
 def save_cable(
@@ -541,8 +548,8 @@ def save_cable(
     """Write the cable `cable` of `doc` to the library `folder` as the entry `name` (default: the
     cable name): `<name>.yml` (`cable_doc`, pure WireViz) and, when its wires have part data,
     `<name>.meta.yaml`. An entry of that name is replaced only with `replace_entry`. The folder
-    is made when it does not exist. The file is read back as a library entry before this
-    returns. Returns the files written."""
+    is made when it does not exist; the picture of the cable is copied into it. The file is read
+    back as a library entry before this returns. Returns the files written."""
     name = check_name(name or cable)
     folder = Path(folder)
     entry = cable_doc(doc, cable)
@@ -553,7 +560,6 @@ def save_cable(
         )
     path = taken[0] if taken else folder / f"{name}.yml"
     entry.check()
-    parse_harness(entry.data, folder)
     folder.mkdir(parents=True, exist_ok=True)
     entry.header_yml = f"# Cable {name} of the connector library. Pure WireViz YAML.\n"
     written = entry.save(path)
@@ -697,9 +703,11 @@ def add_device(
         for c, name in zip(order, names, strict=True):
             e = device.entry(c)
             meta = replace(e.connector_meta, mates_device=device.name, mates_connector=c)
-            doc.insert_connector_as(name, e.attrs, connector_meta=meta, pin_meta=e.pin_meta)
+            doc.insert_connector_as(
+                name, e.attrs, connector_meta=meta, pin_meta=e.pin_meta, base=e.file.parent
+            )
     except Exception:
-        doc.data, doc.meta = before.data, before.meta
+        doc.data, doc.meta, doc.pictures = before.data, before.meta, before.pictures
         raise
     return names
 
