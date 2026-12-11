@@ -123,14 +123,20 @@ def test_pinlevel_and_pinfunction_move_to_the_sidecar_without_placeholders(tool:
     assert any(n.startswith("pinlevel and pinfunction of ") for n in notes)
 
 
-def test_a_list_of_another_length_is_read_by_position_with_a_note(tool: Path) -> None:
+def test_a_list_of_another_length_is_not_written_unless_confirmed(tool: Path) -> None:
+    """AUD-52, decision D20: a list of another length may not be in the order of the pins."""
     doc, notes = imported(tool)
+    assert all(r.level is None for r in doc.meta.pins.get(BOX_NEW, {}).values())
+    assert any("pinlevel has 3 values for 4 pins: not written" in n for n in notes)
+    doc, notes = import_tool_harness(
+        tool / "EXAMPLE_harness.yaml", [tool / "templates"], by_position=True
+    )
     assert {p: r.level for p, r in doc.meta.pins[BOX_NEW].items()} == {
         "1": "5V",
         "2": "5V",
         "3": "GND",
     }
-    assert any("pinlevel has 3 values for 4 pins" in n for n in notes)
+    assert any("pinlevel has 3 values for 4 pins. They are read in" in n for n in notes)
 
 
 def test_names_that_wireviz_takes_stay_and_the_others_get_a_new_name(tool: Path) -> None:
