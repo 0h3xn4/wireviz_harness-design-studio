@@ -10,6 +10,7 @@ from __future__ import annotations
 import ctypes
 import errno
 import os
+import re
 import shutil
 from pathlib import Path
 
@@ -343,3 +344,28 @@ def test_two_local_nets_of_the_same_name_stay_apart() -> None:
         "GND",
         "Power/GND",
     ]
+
+
+# ---- AUD-53: rows without a header row ----------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "text, bad",
+    [
+        ("J1:1\tJ2:1\t+28V\tW1\tRD\n", None),  # a signal in the Cable column: not seen (a name)
+        ("J1:1\tJ2:1\tW1\tRD\t+28V\n", "'+28V' cannot be the Colour"),
+        ("J1:1\tW1\tJ2:1\t+28V\tRD\n", "'J2:1' cannot be the Cable"),
+        ("J1:1\tJ2:1\tW1\t+28V\tRD\t1.5 m\t0.5 mm2\n", None),  # a length as gauge still fits
+        ("J1:1\tJ2:1\tW1\t+28V\tRD\tAWG 24\n", "'AWG 24' cannot be the Gauge"),
+        ("+28 V\tJ2:1\n", "'+28 V' cannot be the From"),
+    ],
+)
+def test_rows_without_a_header_must_fit_the_columns(text: str, bad: str | None) -> None:
+    from hds.wires_io import WiresError, parse_wire_text
+
+    if bad is None:
+        parse_wire_text(text)
+        return
+    with pytest.raises(WiresError, match=f"Row 1: the rows have no header row.*{re.escape(bad)}"):
+        parse_wire_text(text)
+    parse_wire_text("From\tTo\tCable\tWire label\tColour\n" + text.replace("AWG 24", ""))
