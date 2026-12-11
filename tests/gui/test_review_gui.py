@@ -321,8 +321,11 @@ def test_a_tool_harness_opens_as_a_new_unsaved_harness(
     assert store.undo_stack.count() == 1
     assert store.undo_stack.undoText() == S.UNDO_IMPORT_TOOL.format(name=harness.name)
     assert store.doc.meta.pin("uD9F [EX1; DEV-A]", "4").level == "RS422"
-    assert len(boxes) == 1  # the notes, in one box
-    title, text, notes = boxes[0]
+    # BOX:1 has 3 pin levels for 4 pins: asked first (AUD-52); the box answers "Leave them out"
+    assert [b[0] for b in boxes] == [S.BY_POSITION_TITLE, S.IMPORT_NOTES_TITLE]
+    assert boxes[0][2] == "• BOX:1 (S) [EX-P7.1]"  # its name in the tool file
+    assert all(r.level is None for r in store.doc.meta.pins.get("BOX_1 (S) [EX-P7_1]", {}).values())
+    title, text, notes = boxes[1]  # the notes, in one box
     assert title == S.IMPORT_NOTES_TITLE and harness.name in text
     assert notes.startswith("• ") and "pinlevel" not in store.doc.to_yaml()
     # an edit keeps the document of the import, so the save copies the pictures
@@ -339,6 +342,53 @@ def test_a_tool_harness_opens_as_a_new_unsaved_harness(
     store.undo_stack.undo()
     store.undo_stack.undo()
     assert store.is_empty  # the import is one undo step after an empty harness
+
+
+def test_a_misaligned_pin_list_is_read_by_position_only_when_the_person_says_so(
+    window: MainWindow, tool: Path, boxes: Boxes, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """AUD-52, decision D20: the GUI asks, naming the parts; the default leaves the list out."""
+    asked: list[list[str]] = []
+
+    def ask(_window: object, parts: list[str]) -> bool:
+        asked.append(list(parts))
+        return True
+
+    monkeypatch.setattr(tool_import_gui, "ask_by_position", ask)
+    harness = tool / "EXAMPLE_harness.yaml"
+    assert tool_import_gui.import_harness(window, harness, [tool / "templates"])
+    assert asked == [["BOX:1 (S) [EX-P7.1]"]]
+    pins = window.store.doc.meta.pins["BOX_1 (S) [EX-P7_1]"]
+    assert {p: r.level for p, r in pins.items()} == {"1": "5V", "2": "5V", "3": "GND"}
+    assert window.store.undo_stack.count() == 1  # one import, one undo step
+    assert [b[0] for b in boxes] == [S.IMPORT_NOTES_TITLE]
+    assert "They are read in" in boxes[0][2]  # the note says how they were read
+
+
+def test_the_by_position_question_defaults_to_leaving_the_lists_out(
+    window: MainWindow, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    seen: list[QMessageBox] = []
+
+    def answer(box: QMessageBox) -> int:
+        seen.append(box)
+        return 0
+
+    monkeypatch.setattr(QMessageBox, "exec", answer)
+    assert not tool_import_gui.ask_by_position(window, ["X1", "X1", "X2"])
+    box = seen[0]
+    assert box.windowTitle() == S.BY_POSITION_TITLE
+    assert box.text() == S.BY_POSITION_TEXT.format(n=2)  # each part once
+    assert box.informativeText() == "• X1\n• X2"
+    assert box.defaultButton().text() == S.LEAVE_OUT
+    assert {b.text() for b in box.buttons()} == {S.READ_BY_POSITION, S.LEAVE_OUT}
+
+    def read(box: QMessageBox) -> int:
+        next(b for b in box.buttons() if b.text() == S.READ_BY_POSITION).click()
+        return 0
+
+    monkeypatch.setattr(QMessageBox, "exec", read)
+    assert tool_import_gui.ask_by_position(window, ["X1"])
 
 
 def test_an_import_that_fails_changes_nothing(filled: MainWindow, tool: Path, boxes: Boxes) -> None:
@@ -405,6 +455,37 @@ def test_the_templates_go_into_the_library(
         S.IMPORT_TEMPLATES_TITLE,
         S.IMPORT_TEMPLATES_WROTE.format(n=1, folder=lib),
     )
+
+
+def test_the_templates_import_asks_about_a_misaligned_list_before_it_writes(
+    window: MainWindow, tool: Path, tmp_path: Path, boxes: Boxes, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """AUD-52: the question comes before anything is written; the answer goes to the import."""
+    templates = tmp_path / "templates"
+    shutil.copytree(tool / "templates", templates)
+    part = templates / "EXAMPLE_connectors.yaml"
+    text = part.read_text(encoding="utf-8")
+    assert "pinlevel: [GND, 3V3, 3V3]" in text
+    part.write_text(text.replace("pinlevel: [GND, 3V3, 3V3]", "pinlevel: [GND, 3V3]"), "utf-8")
+    lib = tmp_path / "lib"
+    answers: list[bool] = [False, True]
+    asked: list[list[str]] = []
+
+    def ask(_window: object, parts: list[str]) -> bool:
+        asked.append(list(parts))
+        assert not lib.exists() or not any(lib.rglob("*.yml"))  # nothing written yet
+        return answers.pop(0)
+
+    monkeypatch.setattr(tool_import_gui, "ask_by_position", ask)
+    written = tool_import_gui.import_templates(window, templates, lib)
+    assert written and len(asked) == 1 and len(asked[0]) == 1
+    sensor = next(f for f in written if f.suffix == ".yml" and "sensor" in f.name.lower())
+    assert "3V3" not in sensor.with_suffix(".meta.yaml").read_text(encoding="utf-8")
+    shutil.rmtree(lib)
+    written = tool_import_gui.import_templates(window, templates, lib)
+    assert written and len(asked) == 2
+    sensor = next(f for f in written if f.suffix == ".yml" and "sensor" in f.name.lower())
+    assert "3V3" in sensor.with_suffix(".meta.yaml").read_text(encoding="utf-8")
 
 
 def test_the_templates_import_asks_for_two_folders(
