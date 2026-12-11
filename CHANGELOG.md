@@ -4,6 +4,23 @@ This page lists the changes of Harness Design Studio (`hds`). The changes of Wir
 
 `harness-design-studio --version` (short: `hds --version`) shows the version of the tool and of WireViz, for example `harness-design-studio 6.7.0 (WireViz 0.4.1)`.
 
+## 6.12.0
+
+The fixes of the December 2026 audit: split connection sets, lengths with units, new design rules and waiver records, a per-net test plan, one export pipeline for the command line and the Workbench, safer saves, and a stricter release gate.
+
+- **Split connection sets.** A wire written in two connection sets (`J1 -> W1`, then `W1 -> J2`) now has both ends in the view that the rules, the plan and the outputs read, so the split file and the joined file give the same results. A wire with more than two loose ends is refused with its ends named.
+- **Lengths, gauges and colours.** `set_wire`, the Inspector and the wire list accept `mm`, `cm` and `m` and keep the unit of the cable; "450 mm" no longer becomes "450 m". A gauge without a unit is refused on entry. Setting one wire colour writes the full colour list that WireViz draws. The wire list gains read-only *From signal*, *To signal* and *Printed label* columns, and the `Signal` column is now *Wire label*.
+- **Pins field.** Add connector and Connect pins share one range rule; dash typos such as `1–8` or `1 - 8` are refused with the range to type.
+- **New design rules.** `wire-signal-mismatch` (a crossed pair or a row shifted by one), `wire-end-open`, `part-unused`, `length-missing`, `gauge-unit-missing` and `wireviz-warning`, all waivable warnings. `level-conflict` also compares plain DC voltages (`+28 V`, `28VDC`). Skipped nets are listed as not checked.
+- **Waiver records.** A waiver can hold `finding`, `waived_by` and `waived_on`; when the finding text changes, the finding opens again. Sidecar numbers must be finite, and depths and strip lengths 0 or more.
+- **Harness plan.** *used Cable Types* counts wires per cable and the total length rear to rear; the *Test* sheet works per net with continuity and isolation tests; every length is in mm; the Direction columns use the device view; a pin without a wire reads `not connected`; *Start here* separates values to fill in for manufacture from other values.
+- **One export pipeline.** `hds export` and the Export window both use `hds.export`. The provenance file records the rule and plan checks and the Graphviz and Python versions. An export refuses to replace outputs changed since the last export unless `--force`; `--strict` fails on open errors. The window exports in the background and saves the harness first.
+- **Workbench.** The config folder follows the open harness, including `config/kinds/<KIND>/`; the Config window asks before it writes; the Preview zooms, shows WireViz warnings and says when it is out of date; untitled work is autosaved; the tool import asks before it reads a misaligned pin list by position.
+- **Safer files.** Save writes the `.yml` and the sidecar as one step, the lock file is created atomically, and on Windows a replace is tried again while a virus scanner holds the file.
+- **Core follow-ups.** One natural sort everywhere, refused duplicate pins (`1` and `"1"`), a limit on YAML alias expansion, clearer template instance names, and KiCad import that keeps the sheet path.
+- **Release and packaging.** The release waits for passing `ci` and `offline-audit` runs of the `master` head; Graphviz is pinned per platform and called by full path; the Windows bundle holds only what `dot` loads, with licences; the SBOM and the vulnerability scan cover the native libraries.
+- **The requirements of 5.3.0:** 131 of 187 are met (no change).
+
 ## 6.11.0
 
 The Workbench part of the tenth wave, from the feedback of AIT engineers: copy and paste, groups of wires, solder joints, a quick review table, the pin table in the Inspector and the import of the tool format.

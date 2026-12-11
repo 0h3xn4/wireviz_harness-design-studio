@@ -6,4 +6,4 @@
 harness object. Engineering data that WireViz does not hold lives in an optional sidecar file
 `<harness>.meta.yaml` and a small `config/` folder (see `hds.meta` and `hds.config`)."""
 
-__version__ = "6.11.0"
+__version__ = "6.12.0"
