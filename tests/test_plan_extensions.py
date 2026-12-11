@@ -18,7 +18,7 @@ from pathlib import Path
 
 import pytest
 import yaml
-from test_ods_plan import sheets_of
+from test_ods_plan import sheets_of, to_fill_count
 from test_ods_verify import rewrite, sub
 
 from hds import schema
@@ -167,12 +167,14 @@ def test_the_parts_import_reads_a_crimp_tool_column(tmp_path: Path) -> None:
 
 def test_start_here_lists_the_open_items(bench: Path) -> None:
     view = view_of_bench(bench)
-    sheets = sheets_of(plan_bytes(view))
+    data = plan_bytes(view)
+    sheets = sheets_of(data)
     rows = body(sheets["Start here"])
     assert rows[0] == ["Ends not decided", 0.0]
-    fill = sum(r.count(TO_FILL) for name, s in sheets.items() if name != "Start here" for r in s)
+    fill = to_fill_count(data, skip=("Start here",))  # a formula cell copies one: not counted
     assert rows[1][:2] == ["Values to fill in", float(fill)]
-    assert str(rows[1][2]).startswith("Production ")
+    assert str(rows[1][2]).startswith("Cover ")
+    assert ", Production " in str(rows[1][2])
     report = run_drc(view)
     counts = [r[1] for r in rows[2:]]
     assert counts == [
@@ -434,7 +436,8 @@ def test_the_labels_sheet_gives_the_harness_label(bench: Path, tmp_path: Path) -
 
 def test_the_review_sheet(bench: Path) -> None:
     view = view_of_bench(bench)
-    sheets = sheets_of(plan_bytes(view))
+    plan = plan_bytes(view)
+    sheets = sheets_of(plan)
     rows = sheets["Review"]
     assert rows[2] == ["Kind", "Item", "Rule", "Requirement", "Text"]
     data = body(rows)
@@ -444,7 +447,9 @@ def test_the_review_sheet(bench: Path) -> None:
     assert kinds.count("waived") == len(report.waived)
     assert kinds.count("error") + kinds.count("warning") == len(report.findings)
     fill = [r for r in data if r[0] == "value to fill in"]
-    assert len(fill) == sum(r.count(TO_FILL) for s in sheets.values() for r in s)
+    assert len(fill) == to_fill_count(plan)
+    assert fill[0][1:] == ["Cover F2", "", "", "Doc.-No."]  # the sheets of the 5.3 layout first
+    fill = [r for r in fill if str(r[1]).startswith("Production ")]
     production = sheets["Production"]
     r, c = next(
         (r, c)
@@ -462,7 +467,8 @@ def test_the_review_sheet(bench: Path) -> None:
     assert texts["C-EX-01"] == "part link: C-EX-01.pdf"
     assert texts["C-EX-02"] == f"part link: {TO_FILL}"
     assert texts["WIRE-EX-01"] == "part: not in a reviewed config/parts.json"
-    assert not any("release" in str(c).lower() for r in data for c in r)
+    # no release entry: only the open cell of Release on the Cover (5.3 layout) names it
+    assert not any("release" in str(c).lower() for r in data if r[1] != "Cover F4" for c in r)
 
 
 def test_a_waived_finding_shows_its_reason() -> None:

@@ -221,7 +221,7 @@ def test_the_plan_shows_the_kind_and_the_config_set(bench: Path, cfg: Path, tmp_
     rewrite(out, "content.xml", sub(r">harness kind FM: kinds/FM/derating.json", ">base"))
     assert any(p.startswith("Provenance B") for p in verify_plan(out, view))
     out = write_plan(view, tmp_path / "bench.ods")
-    rewrite(out, "content.xml", sub(r">FM \(flight model harness\)<", ">TVAC<"))
+    rewrite(out, "content.xml", sub(r">FM \(flight model harness\)<", ">TVAC<", count=0))
     assert any(p.startswith("Labels E5:") for p in verify_plan(out, view))
     set_kind(bench, "EM")  # the plan of FM is not the plan of an EM harness
     problems = verify_plan(write_plan(view, tmp_path / "fm.ods"), load_harness(bench, None, cfg))

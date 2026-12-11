@@ -4,13 +4,16 @@
 
     write_plan(load_harness("bench.yml"), Path("bench_plan.ods"))
 
-Ten sheets, each printed on A4 landscape at a fixed scale (the largest whole percent, at most
-100, at which the columns fit one page wide) with the heading rows (the title, the length note on
-the sheets that show lengths, the search boxes and the column headings) repeated at the top of
-every page:
+The plan starts with the sheets in the layout of HDS 5.3.0 (`hds.ods.layout53`: *Cover*,
+*Change_Register*, the harness sheet, *Notes* and the `CON_...` sheets), then the ten work sheets
+below (`SHEETS`), each printed on A4 landscape at a fixed scale (the largest whole percent, at
+most 100, at which the columns fit one page wide) with the heading rows (the title, the length
+note on the sheets that show lengths, the search boxes and the column headings) repeated at the
+top of every page:
 
 - *Start here*: the open items: the ends that are not decided (a wire end on no connector), the
-  count of the cells that read `to fill in` on each sheet, and the counts of the rule report
+  count of the cells that read `to fill in` on each sheet (the sheets of the 5.3 layout first;
+  a formula cell that copies one is not counted), and the counts of the rule report
   (open errors, open warnings, waived warnings, waivers without effect, not checked).
 - *Production*: one block per connector (natural ID order, the splices last) with a heading row,
   then one row per wire end at each pin, so both ends of every wire are listed: where it goes, its
@@ -1021,10 +1024,14 @@ def review_body(
 
 
 def start_body(
-    view: HarnessView, report: DrcReport, values: Sequence[tuple[str, str, str]]
+    view: HarnessView,
+    report: DrcReport,
+    values: Sequence[tuple[str, str, str]],
+    sheets: Sequence[str] = OPEN_VALUE_SHEETS,
 ) -> Body:
+    """The open items; `sheets`: the sheets whose `to fill in` cells are counted, in order."""
     ends = open_ends(view)
-    per_sheet = [(s, sum(1 for v in values if v[0] == s)) for s in OPEN_VALUE_SHEETS]
+    per_sheet = [(s, sum(1 for v in values if v[0] == s)) for s in sheets]
     counts = (
         len(report.errors),
         len(report.warnings),
@@ -1060,7 +1067,10 @@ def provenance_body(view: HarnessView) -> Body:
 
 
 def plan_workbook(view: HarnessView) -> Workbook:
+    from hds.ods.layout53 import front_sheets  # it uses the helpers of this module
+
     view = snapshot(view)  # each list of the harness once, not once per row
+    front = front_sheets(view)
     head, bom_rows = bom_table(view)
     bom_widths = [BOM_WIDTHS.get(h, BOM_WIDTH) for h in head]
     bom_search = [head.index(h) for h in BOM_SEARCH if h in head]
@@ -1100,9 +1110,14 @@ def plan_workbook(view: HarnessView) -> Workbook:
          TEST_HEAD),
     )  # fmt: skip
     report = run_drc(view)
-    values = open_values([m for m in middle if m[0].name in OPEN_VALUE_SHEETS])
+    values = [v for _, opened in front for v in opened]
+    values += open_values([m for m in middle if m[0].name in OPEN_VALUE_SHEETS])
+    counted = (*(sh.name for sh, _ in front), *OPEN_VALUE_SHEETS)
     sheets = (
-        _sheet(view, START, START_HEAD, START_WIDTHS, (), start_body(view, report, values)),
+        *(sh for sh, _ in front),
+        _sheet(
+            view, START, START_HEAD, START_WIDTHS, (), start_body(view, report, values, counted),
+        ),
         *(sh for sh, _ in middle),
         _sheet(
             view, REVIEW, REVIEW_HEAD, REVIEW_WIDTHS, REVIEW_SEARCH,

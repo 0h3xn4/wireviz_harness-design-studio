@@ -75,6 +75,7 @@ from xml.etree.ElementTree import Element
 from hds import __version__ as HDS_VERSION
 from hds.adapter import ConnectorView, HarnessView, WireView, snapshot
 from hds.drc import DrcReport, run_drc
+from hds.ods.verify53 import Expect, front_expected
 from wireviz import __version__ as WIREVIZ_VERSION
 from wireviz.wv_bom import bom_list, generate_bom
 from wireviz.wv_colors import _color_full, _color_hex
@@ -705,9 +706,14 @@ def _review(view: HarnessView, report: DrcReport, open_cells: list[tuple[str, st
     return rows + _sources(view)
 
 
-def _start(view: HarnessView, report: DrcReport, open_cells: list[tuple[str, str, str]]) -> Rows:
+def _start(
+    view: HarnessView,
+    report: DrcReport,
+    open_cells: list[tuple[str, str, str]],
+    front: tuple[str, ...] = (),
+) -> Rows:
     loose = _open_ends(view)
-    per = [(s, [x[0] for x in open_cells].count(s)) for s in OPEN_SHEETS]
+    per = [(s, [x[0] for x in open_cells].count(s)) for s in (*front, *OPEN_SHEETS)]
     rows: Rows = [
         ("Ends not decided", len(loose), ", ".join(loose)),
         ("Values to fill in", len(open_cells), ", ".join(f"{s} {n}" for s, n in per if n)),
@@ -819,7 +825,7 @@ def _open_cells(sheet: str, want: _Want) -> list[tuple[str, str, str]]:
     ]
 
 
-def _expected(view: HarnessView) -> dict[str, _Want]:
+def _expected(view: HarnessView, front: list[Expect] | None = None) -> dict[str, _Want]:
     bom_head, bom_rows = _bom(view)
     pin_row = ("Pin row",) if _faced(view) else ()
     matrix_head, matrix_rows = _pin_matrix(view)
@@ -834,9 +840,12 @@ def _expected(view: HarnessView) -> dict[str, _Want]:
         "Labels": _Want(HEADS["Labels"] + (("EMC class",) if _emc(view) else ()), _labels(view)),
         "Test": _Want(HEADS["Test"], _test(view)),
     }
-    open_cells = [cell for s in OPEN_SHEETS for cell in _open_cells(s, out[s])]
+    front = front or []
+    open_cells = [cell for f in front for cell in f.open_cells()]
+    open_cells += [cell for s in OPEN_SHEETS for cell in _open_cells(s, out[s])]
     report = run_drc(view)
-    out["Start here"] = _Want(HEADS["Start here"], _start(view, report, open_cells))
+    names = tuple(f.name for f in front)
+    out["Start here"] = _Want(HEADS["Start here"], _start(view, report, open_cells, names))
     out["Review"] = _Want(HEADS["Review"], _review(view, report, open_cells))
     out["Provenance"] = _Want(HEADS["Provenance"], _provenance(view))
     for name, want in out.items():
@@ -951,6 +960,7 @@ class _Table:
     style: str = ""
     breaks: list[int] = field(default_factory=list)  # rows with a page break before them
     fills: dict[tuple[int, int], str] = field(default_factory=dict)  # cell -> background
+    formulas: dict[tuple[int, int], str] = field(default_factory=dict)  # without "of:="
 
 
 def _count(e: Element, attr: str) -> int:
@@ -1045,6 +1055,7 @@ def _tables(content: Element) -> list[_Table]:
                     value: str | float = shown
                     if kind == "float":
                         value = float(cell.get(_q("office", "value"), "nan"))
+                    formula = cell.get(_q("table", "formula"), "")
                     style_name = cell.get(_q("table", "style-name"), "")
                     style = maps.get(style_name, ())
                     fill = fills.get(style_name, "")
@@ -1056,6 +1067,8 @@ def _tables(content: Element) -> list[_Table]:
                                 t.maps[rr, cc] = style
                             if fill:
                                 t.fills[rr, cc] = fill
+                            if formula:
+                                t.formulas[rr, cc] = formula.removeprefix("of:=")
                     c += n
                 r += n_rows
             if group and r > first:
@@ -1253,6 +1266,77 @@ def _check_coverage(
             yield f"Labels: wire {wid} is in {label_items[wid]} row(s), not 2 (one per end)"
 
 
+def _check_front(
+    t: _Table,
+    want: Expect,
+    widths: dict[str, str],
+    pages: dict[str, Element | None],
+) -> Iterable[str]:
+    """A sheet of the 5.3 layout: each cell (value and formula), the conditional formats, the
+    print set-up (page, scale, print range, heading rows, page breaks)."""
+    sheet = want.name
+    for r, c in sorted({*want.cells, *t.cells, *t.formulas}):
+        at = f"{sheet} {_col(c)}{r + 1}"
+        w, g, f = want.cells.get((r, c)), t.cells.get((r, c)), t.formulas.get((r, c), "")
+        if w is None:
+            if (g is not None and g.value != "") or f:
+                kind = " (a formula)" if f else ""
+                yield (f"{at}: holds {_show(g and g.value)}{kind}, where the plan has nothing")
+            continue
+        value, formula = w
+        if value == "" and (g is None or g.value == ""):
+            pass
+        elif not _same(value, g):
+            yield f"{at}: expected {value!r}, found {_show(g and g.value)}"
+        if f != formula:
+            yield f"{at}: the formula is {f or 'none'!r}, not {formula or 'none'!r}"
+    for (r, c), maps_needed in sorted(want.conditions.items()):
+        lacking = maps_needed - set(t.maps.get((r, c), ()))
+        if lacking:
+            yield f"{sheet} {_col(c)}{r + 1}: lacks the conditional format {sorted(lacking)[0][0]}"
+    q = _quoted(sheet)
+    if want.print_range:
+        first, _, last = want.print_range.partition(":")
+        rng = f"{q}.{first}:{q}.{last}"
+        if t.print_range != rng:
+            got_range = t.print_range or "of the whole sheet"
+            yield f"{sheet}: prints the range {got_range!r}, not {rng!r}"
+    elif t.print_range:
+        yield f"{sheet}: prints the range {t.print_range!r}, not the whole sheet"
+    if t.heading != want.heading:
+        got_rows = f"rows {t.heading[0] + 1} to {t.heading[1] + 1}" if t.heading else "no rows"
+        need = f"rows {want.heading[0] + 1} to {want.heading[1] + 1}" if want.heading else "no rows"
+        yield f"{sheet}: repeats {got_rows} on every printed page, not {need}"
+    page = pages.get(t.style)
+    if page is None:
+        yield f"{sheet}: has no page layout"
+        return
+    a4 = A4_LANDSCAPE if want.landscape else ("210mm", "297mm", "portrait")
+    got_page = tuple(
+        page.get(_q(*a), "")
+        for a in (("fo", "page-width"), ("fo", "page-height"), ("style", "print-orientation"))
+    )
+    if got_page != a4:
+        yield f"{sheet}: the page is {' '.join(got_page)}, not A4 {a4[2]}"
+    if page.get(_q("style", "scale-to-pages")) is not None:
+        yield f"{sheet}: is fitted to pages; the plan prints at a fixed scale"
+    mm: list[float] = []
+    for style in t.widths:
+        m = re.fullmatch(r"([0-9]+(?:\.[0-9]+)?)mm", widths.get(style or "", ""))
+        mm.append(float(m.group(1)) if m else 0.0)
+    lo, hi = want.scale_columns or (0, len(mm) - 1)
+    total = sum(mm[lo : hi + 1])
+    scale = 100 if total <= 0 else min(100, max(10, math.floor(want.page_mm() * 100 / total)))
+    if page.get(_q("style", "scale-to")) != f"{scale}%":
+        found = page.get(_q("style", "scale-to")) or "no fixed scale"
+        yield f"{sheet}: prints at {found}, not {scale}% (one page wide at its column widths)"
+    breaks = want.breaks(mm, scale)
+    if t.breaks != breaks:
+        shown = ", ".join(str(r + 1) for r in t.breaks) or "none"
+        need = ", ".join(str(r + 1) for r in breaks) or "none"
+        yield f"{sheet}: starts a page before the rows {shown}, not before the rows {need}"
+
+
 def _check(path: Path, view: HarnessView) -> list[str]:
     view = snapshot(view)  # each list of the harness once, not once per row
     try:
@@ -1274,12 +1358,18 @@ def _check(path: Path, view: HarnessView) -> list[str]:
     for a in ("use-regular-expressions", "use-wildcards"):
         if calc is None or calc.get(_q("table", a)) != "false":
             problems.append(f"content.xml: table:calculation-settings does not set table:{a}=false")
+    front = front_expected(view, f"Harness Design Studio {HDS_VERSION}, WireViz {WIREVIZ_VERSION}")
+    order = (*(f.name for f in front), *SHEETS)
     names = tuple(t.name for t in tables)
-    if names != SHEETS:
-        problems.append(f"the sheets are {', '.join(names) or 'none'}, not {', '.join(SHEETS)}")
+    if names != order:
+        problems.append(f"the sheets are {', '.join(names) or 'none'}, not {', '.join(order)}")
     by_name = {t.name: t for t in tables}
-    expected = _expected(view)
+    expected = _expected(view, front)
     widths, pages = _pages(content, styles)
+    for want_front in front:
+        t = by_name.get(want_front.name)
+        if t is not None:
+            problems += _check_front(t, want_front, widths, pages)
     for sheet in SHEETS:
         t = by_name.get(sheet)
         if t is None:

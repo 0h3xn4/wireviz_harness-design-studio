@@ -17,7 +17,7 @@ import pytest
 
 from hds.adapter import HarnessView, load_harness, view_of
 from hds.meta import ConnectorMeta
-from hds.ods import TO_FILL, verify_plan, write_plan
+from hds.ods import TO_FILL, verify, verify_plan, write_plan
 
 ROOT = Path(__file__).resolve().parents[1]
 BENCH = ROOT / "tests" / "fixtures" / "bench.yml"
@@ -84,7 +84,7 @@ def test_a_plan_from_a_harness_in_memory_passes(tmp_path: Path) -> None:
 
 
 def test_a_changed_value_is_found(plan: Path, bench: HarnessView) -> None:
-    rewrite(plan, "content.xml", sub(r">WIRE-EX-01<", ">WIRE-EX-99<"))
+    rewrite(plan, "content.xml", sub(r">WIRE-EX-01<", ">WIRE-EX-99<", count=0))
     problems = verify_plan(plan, bench)
     assert any("Production" in p and "WIRE-EX-01" in p and "WIRE-EX-99" in p for p in problems)
 
@@ -102,6 +102,7 @@ def test_a_number_written_as_text_is_found(plan: Path, bench: HarnessView) -> No
         sub(
             r'office:value-type="float" office:value="1.2"><text:p>1.2</text:p>',
             'office:value-type="string"><text:p>1.2</text:p>',
+            count=0,
         ),
     )
     assert any("expected 1.2, found '1.2'" in p for p in verify_plan(plan, bench))
@@ -134,8 +135,8 @@ def test_an_extra_cell_is_found(plan: Path, bench: HarnessView) -> None:
 def test_renamed_or_reordered_sheets_are_found(plan: Path, bench: HarnessView) -> None:
     rewrite(plan, "content.xml", sub(r'table:name="BOM"', 'table:name="Parts"'))
     want = (
-        "not Start here, Production, Pin matrix, Cut list, BOM, Pinout, Labels, Test, Review, "
-        "Provenance"
+        "not Cover, Change_Register, bench, Notes, CON_OBC (EXAMPLE)-J5, Start here, Production, "
+        "Pin matrix, Cut list, BOM, Pinout, Labels, Test, Review, Provenance"
     )
     assert any(want in p for p in verify_plan(plan, bench))
 
@@ -144,7 +145,7 @@ def test_a_plan_of_another_harness_is_found(plan: Path, bench: HarnessView) -> N
     meta = replace(bench.meta, connectors=dict(bench.meta.connectors))
     meta.connectors["J2"] = ConnectorMeta(part_id="CONN-EX-02", length_to="face")
     other = replace(bench, meta=meta)
-    problems = verify_plan(plan, other)
+    problems = verify._check(plan, other)  # every problem, not the first 50
     assert any("length to: face" in p for p in problems)
     assert any(f"expected 'face', found '{TO_FILL}'" in p for p in problems)
 
