@@ -4,6 +4,13 @@ This page lists the changes of Harness Design Studio (`hds`). The changes of Wir
 
 `harness-design-studio --version` (short: `hds --version`) shows the version of the tool and of WireViz, for example `harness-design-studio 6.7.0 (WireViz 0.4.1)`.
 
+## 6.12.2
+
+The first release with the changes of 6.12.0 and 6.12.1: the tags `v6.12.0` and `v6.12.1` were made, but their release workflow stopped before it built the packages, so neither has release files. 6.12.2 holds every change of 6.12.0 and 6.12.1 (see below) and this fix of the release workflow.
+
+- **SBOM step of the release build.** The step finds the package of its platform without a command that fails on the other platform's name, and the CI package job now runs it on the real packages, so a release PR checks it before a tag is made.
+- **The requirements of 5.3.0:** 131 of 187 are met (no change).
+
 ## 6.12.1
 
 The first release with the changes of 6.12.0: the tag `v6.12.0` was made, but its release workflow stopped before it built the packages, so 6.12.0 has no release files. 6.12.1 holds every change of 6.12.0 (see below) and these two fixes of the release workflow.
