@@ -388,6 +388,14 @@ def _drc() -> Any:
     return drc
 
 
+def config_line(folder: Path | None, kind: str | None) -> str:
+    """One line on what the rules use: the config folder and the kind of the harness."""
+    return S.CONFIG_IN_USE.format(
+        folder=folder if folder is not None else S.NO_CONFIG_FOLDER,
+        kind=kind or S.KIND_NOT_SET,
+    )
+
+
 def _fix_text(fix: str) -> str:
     return S.HOW_TO_FIX.format(fix=fix) if fix else ""
 
@@ -409,6 +417,9 @@ class CheckDialog(Dialog):
         self.store = store
         self.config_dir = config_dir
         self.report: Any = None
+        self.stale = False  # the harness changed after the check: the list is old
+        self.config_line = note_label()
+        self.box.addWidget(self.config_line)
         self.summary = note_label()
         self.box.addWidget(self.summary)
         self.tree = QTreeWidget()
@@ -418,6 +429,7 @@ class CheckDialog(Dialog):
         self.tree.setWordWrap(True)
         self.tree.itemSelectionChanged.connect(self._update_buttons)
         self.box.addWidget(self.tree, 1)
+        self.resize(*_check_size(self))
         self.fix = note_label()  # how to fix the selected finding (the tool changes nothing)
         self.box.addWidget(self.fix)
         self.run_button = QPushButton(icon("check"), S.CHECK_AGAIN)
@@ -440,26 +452,35 @@ class CheckDialog(Dialog):
         super().present()
 
     def _stale(self) -> None:
+        """The harness changed: the findings are old. Grey them; Show and Waive are off until
+        the next check."""
         if self.report is not None:
             self.summary.setText(S.CHECK_STALE)
+            self.stale = True
+            self.tree.setEnabled(False)
+            self._update_buttons()
 
     def run(self) -> Any:
         """Run the rules. Returns the report, or None when the check cannot run."""
-        from hds.adapter import HarnessError, view_of
-        from hds.config import ConfigError, load_config
+        from hds.adapter import HarnessError, config_for, view_of
+        from hds.config import ConfigError
 
         self.tree.clear()
+        self.tree.setEnabled(True)
+        self.stale = False
         self._findings = []
         self.report = None
         self._update_buttons()
+        doc = self.store.doc
+        self.config_line.setText(config_line(self.config_dir(), doc.meta.harness.kind))
         try:
             drc = _drc()
         except ImportError:
             self.summary.setText(S.CHECK_MISSING)
             return None
-        doc = self.store.doc
         try:
-            view = view_of(doc.wireviz_data(), doc.meta, load_config(self.config_dir()))
+            config = config_for(self.config_dir(), doc.meta)  # the files of its kind too
+            view = view_of(doc.wireviz_data(), doc.meta, config)
             report = drc.run_drc(view)
         except (HarnessError, ConfigError, OSError) as exc:
             self.summary.setText(S.CHECK_CANNOT_RUN.format(error=exc))
@@ -510,7 +531,18 @@ class CheckDialog(Dialog):
             item = QTreeWidgetItem(group, [n.rule_id, "", n.reason])
             item.setIcon(0, icon("not-checked", "state.notchecked"))
             item.setToolTip(2, f"{n.reason}\n{n.requirement}")
+        self._fit_columns()
         self._update_buttons()
+
+    def _fit_columns(self) -> None:
+        """The Rule and Target columns as wide as their texts (up to a half and a quarter of
+        the window); the Text column takes the rest."""
+        width = max(self.width(), self.tree.viewport().width())
+        for column, share in ((0, 2), (1, 4)):
+            self.tree.resizeColumnToContents(column)
+            most = max(120, width // share)
+            if self.tree.columnWidth(column) > most:
+                self.tree.setColumnWidth(column, most)
 
     def selected_finding(self) -> Any:
         items = self.tree.selectedItems()
@@ -520,7 +552,7 @@ class CheckDialog(Dialog):
         return self._findings[index] if isinstance(index, int) else None
 
     def _update_buttons(self) -> None:
-        f = self.selected_finding()
+        f = None if self.stale else self.selected_finding()
         self.waive_button.setEnabled(f is not None and f.severity == "warning")
         self.show_button.setEnabled(f is not None and bool(self.targets_of(f)))
         fix = getattr(f, "fix", "") if f is not None else ""
@@ -533,7 +565,7 @@ class CheckDialog(Dialog):
 
     def show_selected(self) -> list[str]:
         """Select the target of the selected finding on the canvas. Returns the selection ids."""
-        f = self.selected_finding()
+        f = None if self.stale else self.selected_finding()
         ids = self.targets_of(f) if f is not None else []
         if not ids:
             self.fix.setText(S.TARGET_NOT_ON_CANVAS)
@@ -542,7 +574,7 @@ class CheckDialog(Dialog):
         return ids
 
     def waive_selected(self) -> WaiveDialog | None:
-        f = self.selected_finding()
+        f = None if self.stale else self.selected_finding()
         if f is None or f.severity != "warning":
             return None
         if self.waive_dialog is not None:
@@ -552,6 +584,17 @@ class CheckDialog(Dialog):
         self.waive_dialog.waived.connect(self.run)
         self.waive_dialog.present()
         return self.waive_dialog
+
+
+def _check_size(dialog: QWidget) -> tuple[int, int]:
+    """The first size of the Check window: room for the rule names and a few findings, never
+    more than the screen."""
+    width, height = 900, 520
+    screen = dialog.screen()
+    if screen is not None:
+        room = screen.availableGeometry()
+        width, height = min(width, room.width()), min(height, room.height())
+    return width, height
 
 
 # ---- export -------------------------------------------------------------------------------------
@@ -629,7 +672,7 @@ def folder_state(store: DocStore, folder: Path | None, config_dir: Path | None =
     """One line on the outputs in `folder`, from its provenance file: current, or out of date
     against the document of the editor (as the export would write it) and the config folder.
     Empty when the folder holds no provenance file of this harness."""
-    from hds.config import load_config
+    from hds.adapter import config_for
     from hds.provenance import (
         InputFile,
         check_outputs,
@@ -649,7 +692,8 @@ def folder_state(store: DocStore, folder: Path | None, config_dir: Path | None =
         meta = store.doc.to_meta()
         if meta is not None:
             doc.append(InputFile(f"{stem}.meta.yaml", "sidecar", sha256_bytes(meta.encode())))
-        config = input_files(None, None, load_config(config_dir), base=folder)
+        kind_config = config_for(config_dir, store.doc.meta)  # the files of its kind too
+        config = input_files(None, None, kind_config, base=folder)
         result = check_outputs(prov, [*doc, *config])
     except (OSError, ValueError) as exc:
         return S.OUTPUTS_UNCHECKED.format(error=exc)
@@ -699,6 +743,8 @@ class ExportDialog(Dialog):
         super().__init__(S.EXPORT_TITLE, parent)
         self.store = store
         self.config_dir = config_dir
+        self.config_line = note_label()
+        self.box.addWidget(self.config_line)
         self.box.addWidget(note_label(S.EXPORT_TEXT))
         self.folder = _FolderRow(S.EXPORT_FOLDER)
         self.box.addWidget(self.folder)
@@ -722,6 +768,7 @@ class ExportDialog(Dialog):
 
     def check_folder(self) -> str:
         """Show whether the outputs in the folder are current (from its provenance file)."""
+        self.config_line.setText(config_line(self.config_dir(), self.store.doc.meta.harness.kind))
         text = folder_state(self.store, self.folder.folder(), self.config_dir())
         self.state.setText(text)
         self.state.setVisible(bool(text))
@@ -810,8 +857,14 @@ class ConfigDialog(Dialog):
 
     folder_changed = Signal(object)  # Path | None
 
-    def __init__(self, folder: Path | None = None, parent: QWidget | None = None) -> None:
+    def __init__(
+        self,
+        folder: Path | None = None,
+        parent: QWidget | None = None,
+        current: Callable[[], Path | None] | None = None,
+    ) -> None:
         super().__init__(S.CONFIG_TITLE, parent)
+        self.current = current  # the folder the Workbench uses now (shown at each present)
         self.box.addWidget(note_label(S.CONFIG_TEXT))
         self.folder = _FolderRow(S.CONFIG_FOLDER)
         if folder is not None:
@@ -852,6 +905,14 @@ class ConfigDialog(Dialog):
         self.library = note_label()
         self.box.addWidget(self.library)
         self.show_value()
+
+    def present(self) -> None:
+        if self.current is not None:  # the folder in use now, not the one of the last time
+            folder = self.current()
+            self.folder.edit.setText(str(folder) if folder is not None else "")
+            self.outcome.setText("")
+            self.show_value()
+        super().present()
 
     def _folder(self, create: bool) -> Path | None:
         folder = self.folder.folder()

@@ -537,7 +537,6 @@ class HarnessCanvas(QGraphicsView):
         self.joint_action.setObjectName("action_treat_as_joint")
         self.joint_action.setCheckable(True)
         self.joint_action.setToolTip(S.TREAT_AS_JOINT_TIP)
-        self.joint_action.setStatusTip(S.TREAT_AS_JOINT_TIP)
         self.joint_action.triggered.connect(self._joint_toggled)
         self.setAccessibleName(S.CANVAS)
         store.changed.connect(self.sync)

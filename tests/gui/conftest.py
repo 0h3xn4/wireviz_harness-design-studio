@@ -27,6 +27,8 @@ from hds.gui.commands import DocStore  # noqa: E402
 from hds.gui.main_window import MainWindow  # noqa: E402
 from hds.gui.theme import apply_theme  # noqa: E402
 
+_REAL_EXEC = QMessageBox.exec  # a test must never run it (see `_no_blocking_boxes`)
+
 FIXTURES = Path(__file__).resolve().parents[1] / "fixtures"
 SCREEN = (1440, 900)
 
@@ -124,6 +126,20 @@ def _own_settings(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     monkeypatch.setattr(recent, "SETTINGS_FILE", tmp_path / "settings.ini")
 
 
+@pytest.fixture(autouse=True)
+def _isolation_kept(
+    _own_settings: None,
+    _no_blocking_boxes: None,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> Iterator[None]:
+    """Fails a test that turned off the isolation above (`monkeypatch.undo()` undoes the
+    fixtures too): the settings of the person who runs the tests must never be written."""
+    yield
+    assert recent.SETTINGS_FILE == tmp_path / "settings.ini", "the test settings file is gone"
+    assert QMessageBox.exec is not _REAL_EXEC, "blocking boxes are allowed again"
+
+
 @pytest.fixture
 def fixtures_dir() -> Path:
     return FIXTURES
@@ -141,13 +157,15 @@ def store(qtbot: object) -> DocStore:
 
 @pytest.fixture
 def window(qtbot: object) -> Iterator[MainWindow]:
-    """An empty main window at 1440 x 900, shown. Unsaved work is discarded at the end."""
+    """An empty main window at 1440 x 900, shown. Unsaved work (and pasted rows that wait) is
+    discarded at the end."""
     win = MainWindow()
     win.resize(*SCREEN)
     win.show()
     QApplication.processEvents()
     yield win
     win.ask_unsaved = lambda: "discard"  # type: ignore[method-assign]
+    win.ask_waiting_rows = lambda _n: True  # type: ignore[method-assign]
     win.close()
     win.deleteLater()
     QApplication.processEvents()

@@ -5,8 +5,13 @@
 - The last line is empty: type From and To (`J1:3`, a splice by its name) to add a wire.
 - Paste (Ctrl+V) rows from a spreadsheet or a CSV/TSV text: all rows go in as ONE undo step.
   When a row has a problem, nothing is added: the pasted rows stay below the wires, a bad row is
-  red and its tooltip tells the reason. Correct a cell and the rows are tried again; Delete
-  removes rows that are not added.
+  red and its tooltip tells the reason; the text under the table tells it too, and the row
+  header marks a red row "!" and a row that only waits "…". Correct a cell and the rows are
+  tried again; Delete removes rows that are not added. The main window asks before rows that
+  wait are lost.
+- A length shows with its unit; a bare number for a cable whose length is not in metres is
+  refused (`commands.length_entry`). A gauge or length is a value of the whole cable: the
+  message says so when the cable has more wires.
 - A paste of connectors copied on the canvas (a text that starts with
   `hds.yaml_writer.CLIPBOARD_MARK`) goes to `paste_items` (the main window: Paste).
 - The selection is the store selection (`wire:W1:1`), the same as on the canvas.
@@ -34,13 +39,27 @@ from PySide6.QtCore import (
     Qt,
 )
 from PySide6.QtGui import QBrush, QGuiApplication, QKeyEvent, QKeySequence
-from PySide6.QtWidgets import QAbstractItemView, QHeaderView, QTableView, QVBoxLayout, QWidget
+from PySide6.QtWidgets import (
+    QAbstractItemView,
+    QHeaderView,
+    QLabel,
+    QTableView,
+    QVBoxLayout,
+    QWidget,
+)
 
 from hds import wires_io
-from hds.config import ConfigError, load_config, signal_map
+from hds.adapter import config_for
+from hds.config import ConfigError, signal_map
 from hds.gui import strings as S
-from hds.gui.commands import DocStore, split_id, wire_id
-from hds.gui.theme import current_theme
+from hds.gui.commands import (
+    DocStore,
+    cable_field_message,
+    length_entry,
+    split_id,
+    wire_id,
+)
+from hds.gui.theme import current_theme, mark
 from hds.wires_io import COLUMNS, WireRow, WiresError
 from hds.yaml_writer import CLIPBOARD_MARK, DocError, HarnessDoc, yaml_pin
 
@@ -94,9 +113,12 @@ def _runs(rows: list[int]) -> list[tuple[int, int]]:
     return out
 
 
-def _length(text: str) -> str:
-    t = text.strip()
-    return t[:-1].strip() if t.endswith("m") else t
+_BARE_NUMBER = re.compile(r"\d+(?:\.\d+)?")
+
+
+def _shown_length(text: str) -> str:
+    """A length cell as it is shown: a bare number is in metres (WireViz), so it shows "m"."""
+    return f"{text} m" if _BARE_NUMBER.fullmatch(text.strip()) else text
 
 
 class WiresModel(QAbstractTableModel):
@@ -204,7 +226,9 @@ class WiresModel(QAbstractTableModel):
         if orientation == Qt.Orientation.Horizontal:
             return COLUMNS[section]
         k = self.kind(section)
-        return str(section + 1) if k == "wire" else ("!" if k == "waiting" else "+")
+        if k == "waiting":  # a row with a problem, or a good row that waits for the others
+            return "!" if self.problem(section) else "…"
+        return str(section + 1) if k == "wire" else "+"
 
     def flags(self, index: _Index) -> Qt.ItemFlag:
         if not index.isValid():
@@ -221,7 +245,7 @@ class WiresModel(QAbstractTableModel):
         if role == Qt.ItemDataRole.DisplayRole:
             if kind == "new" and not text and col == "From" and not self._draft_has_text():
                 return S.NEW_WIRE_HINT
-            return text
+            return _shown_length(text) if col == "Length" else text
         if role == Qt.ItemDataRole.EditRole:
             return text
         if role == Qt.ItemDataRole.ToolTipRole:
@@ -321,6 +345,14 @@ class WiresTable(QWidget):
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.addWidget(self.view)
+        # the reason of a red row as a text (a tooltip alone cannot be read with the keyboard)
+        self.problem_text = QLabel()
+        self.problem_text.setObjectName("wires_problem")
+        self.problem_text.setWordWrap(True)
+        self.problem_text.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        mark(self.problem_text, "muted")
+        self.problem_text.hide()
+        layout.addWidget(self.problem_text)
         store.changed.connect(self._reload)
         store.selection_changed.connect(self._show_selection)
         self._selection_model().selectionChanged.connect(self._table_selection)
@@ -337,7 +369,7 @@ class WiresTable(QWidget):
         nothing changes, the rows wait in the table (bad rows red) and the result is False."""
         try:
             rows = wires_io.parse_wire_text(text)
-            names = signal_map(load_config(self.config_dir()))
+            names = signal_map(config_for(self.config_dir(), self.store.doc.meta))
         except (WiresError, ConfigError) as exc:
             self.store.message.emit(S.PASTE_PROBLEM.format(error=exc))
             return False
@@ -374,6 +406,14 @@ class WiresTable(QWidget):
         self.renames = []
         return True
 
+    def waiting_rows(self) -> int:
+        """The number of pasted or typed rows that wait (they are not in the harness)."""
+        return len(self.model.waiting)
+
+    def clear_waiting(self) -> None:
+        """Forget the rows that wait (the person discarded them)."""
+        self._set_waiting([], {})
+
     def drop_waiting(self) -> bool:
         """Delete the selected rows that wait (not added). False when none is selected."""
         rows = {i.row() for i in self._selection_model().selectedRows()}
@@ -396,12 +436,23 @@ class WiresTable(QWidget):
         """Change one cell of a wire (one undo step)."""
         cable, wire = key
         if column in _FIELD:
-            value = _length(text) if column == "Length" else text
             field = _FIELD[column]
-            self.store.apply(
-                S.UNDO_SET_CELL.format(column=column.lower(), cable=cable, wire=wire),
-                lambda d: d.set_wire(cable, wire, **{field: value}),
+            whole = field in ("gauge", "length")  # a value of the whole cable
+
+            def edit(d: HarnessDoc) -> bool:
+                value = length_entry(d, cable, text) if field == "length" else text
+                d.set_wire(cable, wire, **{field: value})
+                return True
+
+            what = (
+                S.UNDO_SET_CABLE_FIELD.format(field=column.lower(), cable=cable)
+                if whole
+                else S.UNDO_SET_CELL.format(column=column.lower(), cable=cable, wire=wire)
             )
+            if self.store.apply(what, edit) and whole:
+                note = cable_field_message(self.store.doc, cable, field)
+                if note:
+                    self.store.message.emit(note)
             return
         self.store.apply(
             S.UNDO_CHANGE_CELL.format(column=column.lower(), cable=cable, wire=wire),
@@ -490,7 +541,23 @@ class WiresTable(QWidget):
             self.model.endResetModel()
         finally:
             self._syncing = False
+        self._show_problem()
         self._show_selection(self.store.selection)
+
+    def _show_problem(self) -> None:
+        """The text under the table: how many rows wait, and the reason of the first red row."""
+        rows = self.model.waiting
+        bad = [r for r in rows if r.line in self.model.problems]
+        if not rows or not bad:
+            self.problem_text.hide()
+            self.problem_text.setText("")
+            return
+        first = bad[0]
+        problem = "; ".join(self.model.problems[first.line].split("\n"))
+        self.problem_text.setText(
+            S.WAITING_ROWS.format(n=len(rows), bad=len(bad), row=first.line, problem=problem)
+        )
+        self.problem_text.show()
 
     def _refresh_row(self, row: int) -> None:
         self.model.dataChanged.emit(
