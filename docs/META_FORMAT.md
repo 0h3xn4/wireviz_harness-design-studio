@@ -133,16 +133,16 @@ pins:
 
 #### The cut length
 
-WireViz holds one length for a cable. The sidecar says where the length is measured to at each connector (`length_to`). The sheet *Cut list* of the harness plan gives the length from rear to rear in the column *Cut length (rear to rear)*:
+WireViz holds one length for a cable. The sidecar says where the length is measured to at each connector (`length_to`). The sheet *Cut list* of the harness plan gives the length from rear to rear in the column *Cut length [mm] (rear to rear)*:
 
 - cut length = length − the depth of end A − the depth of end B.
 - An end with `length_to: rear` takes nothing off. An open end (a wire end on no connector) takes nothing off.
 - An end with `length_to: face` takes its `depth_mm` off.
-- The cut length has the unit of the length (column *Unit*). The tool changes the depth from mm to that unit for `mm`, `cm` and `m` only. The arithmetic uses exact decimals.
+- The plan gives the cut length in mm, as every length of the plan. The tool takes the depth off for a length in `mm`, `cm` or `m` only. The arithmetic uses exact decimals.
 
 The cell shows *to fill in* when the length is missing, when an end has no `length_to`, when a face end has no `depth_mm` (the rule `depth-missing` reports it), or when a depth is to be taken off a length in another unit. It shows *not longer than the depths* when the result is 0 or less. The tool never guesses a depth.
 
-Example (EXAMPLE data): a cable of `1.5 m` from J1 (`length_to: face`, `depth_mm: 12.5`) to J2 (`length_to: rear`) has the cut length 1.4875 m.
+Example (EXAMPLE data): a cable of `1.5 m` from J1 (`length_to: face`, `depth_mm: 12.5`) to J2 (`length_to: rear`) has the cut length 1487.5 mm.
 
 #### Pin rows
 

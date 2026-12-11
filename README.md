@@ -35,7 +35,9 @@ changed: its README is [below](#original-wireviz-readme). Your harness stays a p
 | From source, Python 3.10 or later | A clone of this repository, and Graphviz (`dot`) | `pip install ".[gui]"` |
 
 The packages hold Python, Qt and Graphviz. They need nothing else on the computer and no
-internet. The Python wheel and the source need Python 3.10 or later and Graphviz.
+internet. The Python wheel and the source need Python 3.10 or later and Graphviz. Use one way of
+install on a computer: a package and a second copy from `pip` can be different versions, and a
+different Graphviz can draw the diagrams in a different way.
 
 - **The documentation as PDF** is in the `.deb`, the `.tar.gz`, the `.zip` and the Windows
   setup. The `.deb` puts it into `/usr/share/doc/harness-design-studio/`. The `.tar.gz` and the
@@ -48,6 +50,11 @@ internet. The Python wheel and the source need Python 3.10 or later and Graphviz
   the installed `.deb`, the installer script and the software configuration file
   `harness-design-studio-<version>-configuration.json`: the versions of each part, the commit
   and the SHA-256 of each release file.
+- **On Windows, the setup and the programs are not signed.** Windows SmartScreen can show
+  "Windows protected your PC" when the setup starts, and a managed computer can block the
+  program. Check the file against `SHA256SUMS` first (`Get-FileHash` in PowerShell), then choose
+  *More info* and *Run anyway*, or ask your IT department to allow the program. The steps for IT
+  are in [The Windows programs are not signed](.github/SECURITY.md#the-windows-programs-are-not-signed).
 - **On Ubuntu,** the Workbench needs the OpenGL and X11 libraries of the computer (`libgl1`,
   `libegl1`, `libxcb1`). Each Ubuntu desktop has them, and the `.deb` installs them. If one is
   missing, the Workbench names it and the line to type, for example `sudo apt install libegl1`.
@@ -93,6 +100,15 @@ harness-design-studio --version
 ```
 
 Without `[gui]`, you get the command line only.
+
+Do not install the PyPI package `wireviz` into the same environment. Harness Design Studio
+brings its own copy of WireViz 0.4.1 under the same name, and the two replace each other's
+files: `pip install wireviz` or `pip uninstall wireviz` breaks the install. When Python loads a
+WireViz that is not the copy of Harness Design Studio, each command prints a warning first. Use
+a venv of its own for Harness Design Studio, as above.
+
+To work on the code, use Python 3.11 or later: the tests and the tools in `tools/` need
+`tomllib`. The steps are in [Contributing](CONTRIBUTING.md#set-up-and-test).
 
 ## Your first harness
 
@@ -182,7 +198,7 @@ Everything else is upstream WireViz. [`src/wireviz/`](src/wireviz) is not change
 
 # Original WireViz README
 
-The text below is the README of [wireviz/WireViz](https://github.com/wireviz/WireViz), taken from `docs/README.md` at commit [`e4fe099`](https://github.com/wireviz/WireViz/commit/e4fe099f8c7b86736aee7b4227cc794b6e8b36f0) (2025-01-16, WireViz 0.4.1). Its text is the upstream text. Its headings are one level lower and its relative links point to the right place in this repository. The known problems of that code, which this repository does not change, are listed under [Known problems](docs/WIREVIZ_IN_THIS_REPOSITORY.md#known-problems-in-the-bundled-upstream-wireviz-code-not-changed-in-this-repository). An untouched copy is in [`docs/upstream/README.upstream.md`](docs/upstream/README.upstream.md). The steps to refresh it are in [Refresh the embedded README](docs/WIREVIZ_IN_THIS_REPOSITORY.md#refresh-the-embedded-readme).
+The text below is the README of [wireviz/WireViz](https://github.com/wireviz/WireViz), taken from `docs/README.md` at commit [`e4fe099`](https://github.com/wireviz/WireViz/commit/e4fe099f8c7b86736aee7b4227cc794b6e8b36f0) (2025-01-16, WireViz 0.4.1). Its text is the upstream text. **Its install steps (`pip3 install wireviz`, Python 3.7, Ubuntu 18.04) are for upstream WireViz: to install Harness Design Studio, see [Install](#install).** Its headings are one level lower and its relative links point to the right place in this repository. The known problems of that code, which this repository does not change, are listed under [Known problems](docs/WIREVIZ_IN_THIS_REPOSITORY.md#known-problems-in-the-bundled-upstream-wireviz-code-not-changed-in-this-repository). An untouched copy is in [`docs/upstream/README.upstream.md`](docs/upstream/README.upstream.md). The steps to refresh it are in [Refresh the embedded README](docs/WIREVIZ_IN_THIS_REPOSITORY.md#refresh-the-embedded-readme).
 
 <!-- BEGIN UPSTREAM README -->
 
