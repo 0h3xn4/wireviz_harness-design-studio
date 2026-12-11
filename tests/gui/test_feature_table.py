@@ -1,8 +1,8 @@
 # SPDX-FileCopyrightText: 2026 0h3xn4
 # SPDX-License-Identifier: GPL-3.0-only
 """The feature table of docs/EXAMPLES.md names each menu entry of the Workbench (each action of
-`MainWindow.actions_`, also those of a submenu such as File > Import), with its command or the reason that it has none, and names only menu
-entries that exist."""
+`MainWindow.actions_`, also those of a submenu such as File > Import), with its command or the
+reason that it has none, and names only menu entries that exist."""
 
 from __future__ import annotations
 

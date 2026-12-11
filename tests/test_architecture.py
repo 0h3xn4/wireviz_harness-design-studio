@@ -50,7 +50,9 @@ WIREVIZ_IMPORTS: dict[str, set[str]] = {
     "hds.cli": {"wireviz", "wireviz.wireviz"},  # the version; parse() writes the outputs
     "hds.yaml_writer": {"wireviz.DataClasses", "wireviz.wv_colors", "wireviz.wv_helper"},
     "hds.config": {"wireviz.wv_colors"},
-    "hds.pin_matrix": {"wireviz.wv_colors"},  # the colour names, as the plan gives them  # the colour codes that colours.json may name
+    "hds.pin_matrix": {
+        "wireviz.wv_colors"
+    },  # the colour names, as the plan gives them  # the colour codes that colours.json may name
     "hds.ods.plan": {"wireviz.wv_bom", "wireviz.wv_colors"},  # the BOM, the colour names
     "hds.ods.verify": {"wireviz", "wireviz.wv_bom", "wireviz.wv_colors"},  # and the version
     "hds.provenance": {"wireviz"},  # the version in the stamp

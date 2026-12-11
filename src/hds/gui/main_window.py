@@ -3,7 +3,7 @@
 """The main window of the Workbench.
 
 One toolbar (file name and saved state, Undo, Redo, Add connector, Add splice, Wire, Check,
-Export), four tabs (Harness, Wires, Pin matrix, Preview), the Inspector on the right and a one-line status
+Export), three tabs (Harness, Wires, Preview), the Inspector on the right and a one-line status
 bar. Edit > Connector library opens the library window (`hds.gui.library_window`), Edit >
 Devices the devices of the library (`hds.gui.device_window`). File > New (and "New harness…" of
 the start card) asks for the kind of the new harness in one small dialog. Edit > Split wire at a
@@ -12,8 +12,9 @@ a new splice and selects it, so that the Inspector shows its termination. The wi
 starts with an empty document; it opens a file only when the person asks (File > Open,
 File > Open example…, a file of File > Open recent or of the start card, or a file name on the
 command line). File > Import reads the harness files and the part templates of the tool format
-(`hds.gui.tool_import_gui`); the Pin matrix tab is the quick review table
-(`hds.gui.pin_matrix_tab`). The look (colours, fonts, icons) comes from `hds.gui.theme` and `hds.gui.icons`.
+(`hds.gui.tool_import_gui`); a fourth tab, Pin matrix (after Wires), is the quick review table
+(`hds.gui.pin_matrix_tab`). The look (colours, fonts, icons) comes from `hds.gui.theme` and
+`hds.gui.icons`.
 
 More on the Harness tab: the Show box (`hds.gui.lookup` filter options) fades what one pin role,
 connector or cable does not use; Edit > Find and Show in the Check window select an item and
@@ -90,8 +91,8 @@ from hds.gui.harness_canvas import HarnessCanvas
 from hds.gui.icons import icon
 from hds.gui.inspector import Inspector
 from hds.gui.library_window import LibraryWindow
-from hds.gui.pin_matrix_tab import PinMatrixTab
 from hds.gui.lookup import FilterOption, filter_options
+from hds.gui.pin_matrix_tab import PinMatrixTab
 from hds.gui.pin_table import PinTableDialog
 from hds.gui.preview_pane import PreviewPane
 from hds.gui.recent import RecentFiles

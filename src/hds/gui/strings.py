@@ -767,7 +767,7 @@ GIVE_DEVICE_NAME: Final = "Give the device a name."
 CANNOT_SAVE_DEVICE: Final = "Not saved: {error}"
 SAVED_DEVICE: Final = "Saved the device {name} to the library ({file})."
 
-# ---- the Pin matrix tab, the pin table in the Inspector, File > Import ----------------------------
+# ---- the Pin matrix tab, the pin table in the Inspector, File > Import ---------------------------
 PIN_MATRIX_TABLE: Final = "Pin matrix"
 PIN_MATRIX_TIP: Final = "Read only. Double-click the row of a wire to select it on the canvas."
 PIN_MATRIX_TEXT: Final = (

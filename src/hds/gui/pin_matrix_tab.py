@@ -40,6 +40,22 @@ from hds.pin_matrix import PinMatrix, pin_matrix
 _Index = QModelIndex | QPersistentModelIndex
 
 
+def without_pictures(data: dict[str, Any]) -> dict[str, Any]:
+    """The harness without the `image` of its parts: the Pin matrix shows no picture, and a
+    picture path of a harness without a file yet (an import) is relative to another folder."""
+    out = dict(data)
+    for section in ("connectors", "cables"):
+        items = data.get(section)
+        if isinstance(items, dict):
+            out[section] = {
+                name: {k: v for k, v in attrs.items() if k != "image"}
+                if isinstance(attrs, dict)
+                else attrs
+                for name, attrs in items.items()
+            }
+    return out
+
+
 class PinMatrixModel(QAbstractTableModel):
     """The rows of a `PinMatrix`. The heading row of a block spans all the columns."""
 
@@ -158,7 +174,7 @@ class PinMatrixTab(QWidget):
         self._stale = False
         doc = self.store.doc
         try:
-            matrix = pin_matrix(view_of(doc.data, doc.meta))
+            matrix = pin_matrix(view_of(without_pictures(doc.data), doc.meta))
         except (HarnessError, MetaError, ValueError) as exc:  # kept: show the last good rows
             self.problem = str(exc)
             self.note.setText(S.PIN_MATRIX_PROBLEM.format(error=exc))

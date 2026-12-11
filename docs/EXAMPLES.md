@@ -85,7 +85,7 @@ Each menu entry of the Workbench has a command, or a reason.
 | **File > Open…** | No command: each command reads the `.yml` file that you give it. |
 | **File > Open example…** | No command: copy an example and its `config` folder from the folder of the examples (see [The examples](#the-examples)). |
 | **File > Open recent** | No command: give the file name to the command. |
-| **File > Import** | The two entries below. |
+| **File > Import** | `import-tool`, `library import-templates` (the two entries below). |
 | **File > Import > Harness from the tool format…** | `import-tool`. The Workbench opens the result as a new harness that is not saved. |
 | **File > Import > Part templates into the library…** | `library import-templates` |
 | **File > Save** | No command: the command line does not edit a harness. `wires --import` saves the file that it changes. |

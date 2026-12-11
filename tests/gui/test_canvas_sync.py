@@ -5,7 +5,9 @@ changed (`HarnessCanvas.sync`, `WiresModel.reload`). The result must be the same
 nothing: here one canvas follows the store with `sync` and a second one draws all again
 (`rebuild`) after each change; their items must be the same, item by item. A new Wires table
 must show the same rows as the one that followed the changes. The undo store keeps snapshots: an
-undo and a redo must give back the documents exactly. The data is EXAMPLE data."""
+undo and a redo must give back the documents exactly. The Pin matrix tab, which follows the store,
+must show the rows of a Pin matrix made from nothing after each change. The data is EXAMPLE
+data."""
 
 from __future__ import annotations
 
@@ -18,11 +20,13 @@ import pytest
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QApplication
 
+from hds.adapter import view_of
 from hds.gui import metadata
 from hds.gui.commands import DocStore, Snapshot, cable_id, conn_id, pin_id, wire_id
 from hds.gui.harness_canvas import BlockItem, HarnessCanvas, PinField, WireItem
 from hds.gui.inspector import set_harness_meta
 from hds.gui.lookup import filter_options
+from hds.gui.pin_matrix_tab import PinMatrixTab
 from hds.gui.pin_table import set_pin_cells
 from hds.gui.wires_table import WiresTable
 from hds.library import (
@@ -34,6 +38,7 @@ from hds.library import (
     save_device,
 )
 from hds.meta import Point
+from hds.pin_matrix import pin_matrix
 from hds.wires_io import add_links, plan_links
 from hds.yaml_writer import HarnessDoc, copy_data
 
@@ -288,6 +293,20 @@ def test_each_change_gives_the_canvas_and_table_of_a_full_build(
         fresh = WiresTable(store)
         qtbot.addWidget(fresh)
         assert table_state(table) == table_state(fresh), name
+
+
+def test_the_pin_matrix_tab_follows_each_change(qtbot: Any, store: DocStore) -> None:
+    store.apply("set up", _setup)
+    store.undo_stack.clear()
+    tab = PinMatrixTab(store)
+    qtbot.addWidget(tab)
+    tab.show()
+    for name, step in STEPS:
+        step(store)
+        QApplication.processEvents()  # the tab reads the harness once after a change
+        doc = store.doc
+        assert tab.model.matrix == pin_matrix(view_of(doc.data, doc.meta)), name
+        assert tab.problem == "", name
 
 
 def test_the_show_filter_and_the_zoom_stay_after_a_change(

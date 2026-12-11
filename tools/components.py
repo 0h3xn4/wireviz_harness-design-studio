@@ -136,8 +136,16 @@ IO: dict[str, tuple[str, str]] = {
         "The WireViz metadata of the `.yml`, edited",
     ),
     "hds.gui.main_window": ("The document", "The window, its menus, toolbar and tabs"),
-    "hds.gui.pin_table": ("The document, pasted cells", "The pin table of a connector; edits"),
+    "hds.gui.pin_matrix_tab": ("The document", "The Pin matrix tab: the quick review table"),
+    "hds.gui.pin_table": (
+        "The document, pasted cells",
+        "The pin table of a connector (Inspector and window); edits",
+    ),
     "hds.gui.preview_pane": ("The document", "The Preview tab: the SVG of `wireviz.parse()`"),
+    "hds.gui.tool_import_gui": (
+        "A harness file, templates and library folders of the tool format",
+        "File > Import: a new unsaved harness, library entries, the notes",
+    ),
     "hds.gui.theme": ("The colour scheme of the system", "The look of the Workbench"),
     "hds.gui.theme.fonts": ("The bundled fonts (package data)", "The font families"),
     "hds.gui.theme.manager": ("The colour scheme of the system", "The applied theme"),

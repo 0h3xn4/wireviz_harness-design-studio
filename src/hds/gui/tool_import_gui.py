@@ -58,7 +58,7 @@ def bullets(lines: Sequence[str]) -> str:
     return "\n".join(f"• {line}" for line in lines)
 
 
-def _failed(window: QWidget, error: object) -> None:
+def show_failed(window: QWidget, error: object) -> None:
     box = message_box(
         window,
         QMessageBox.Icon.Warning,
@@ -94,7 +94,7 @@ def import_harness(
     try:
         doc, notes = import_tool_harness(path, templates)
     except IMPORT_ERRORS as exc:
-        _failed(window, exc)
+        show_failed(window, exc)
         return False
     window.open_new_document(doc, S.UNDO_IMPORT_TOOL.format(name=path.name))
     window.show_message(S.IMPORTED_TOOL.format(name=path.name, n=len(notes)))
@@ -110,7 +110,7 @@ def import_harness(
     return True
 
 
-def _ask_replace(window: QWidget, error: object) -> bool:
+def ask_replace(window: QWidget, error: object) -> bool:
     box = message_box(
         window,
         QMessageBox.Icon.Question,
@@ -170,12 +170,12 @@ def import_templates(
             # the message of an entry or picture that is in the library already (else: a disk
             # error, which no replace mends)
             taken = str(exc).startswith("The library has")
-            if not taken or not _ask_replace(window, exc):
+            if not taken or not ask_replace(window, exc):
                 raise
             notes = []
             written = import_tool_templates(templates, folder, replace=True, notes=notes)
     except IMPORT_ERRORS as exc:
-        _failed(window, exc)
+        show_failed(window, exc)
         return None
     text = (
         S.IMPORT_TEMPLATES_WROTE.format(n=len(written), folder=folder)

@@ -6,8 +6,9 @@ The table holds no data of its own. The owner shows the rows of the document wit
 An edit of a cell calls `on_edit(row, column, text)`, and a paste (Ctrl+V, a block of
 tab-separated cells from a spreadsheet) calls `on_paste(row, column, cells)` at the current
 cell. Delete empties the current cell (an edit to ""); the key stays in the table, so that it
-never deletes what the canvas has selected. These functions make the change through `DocStore.apply` (one undo step) and show the
-document again. After a change the model tells the view only what changed (REQ-PERF-01)."""
+never deletes what the canvas has selected. These functions make the change through
+`DocStore.apply` (one undo step) and show the document again. After a change the model tells
+the view only what changed (REQ-PERF-01)."""
 
 from __future__ import annotations
 
