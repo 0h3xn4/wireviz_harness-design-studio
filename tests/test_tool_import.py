@@ -37,10 +37,10 @@ from wireviz import wireviz
 FIXTURES = Path(__file__).parent / "fixtures" / "tool_format"
 HARNESS = FIXTURES / "EXAMPLE_harness.yaml"
 TEMPLATES = FIXTURES / "templates"
-BOX = "BOX:1 (S) [EX-D02.1]"
-BOX_NEW = "BOX_1 (S) [EX-D02_1]"
+BOX = "BOX:1 (S) [EX-P7.1]"
+BOX_NEW = "BOX_1 (S) [EX-P7_1]"
 D9F = "uD9F [EX1; DEV-A]"
-RED_CABLE = "Single AWG 24 Wire, PTFE isolated, Red"
+RED_CABLE = "EXAMPLE wire, 24 AWG, red"
 
 
 def png(rgb: bytes = b"\x00\xff\x00") -> bytes:
