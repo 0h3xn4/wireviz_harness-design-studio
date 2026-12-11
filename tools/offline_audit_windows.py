@@ -216,7 +216,10 @@ def judge_events(
     """The events of the run that concern the audited programs: their connections (5156, 5157,
     5152) and the programs that the steps started (4688), with the findings."""
     tails = [_tail(p) for p in programs]
-    ours = lambda app: any(str(app or "").lower().endswith(t) for t in tails)  # noqa: E731
+
+    def ours(app: object) -> bool:
+        return any(str(app or "").lower().endswith(t) for t in tails)
+
     network: list[str] = []
     findings: list[str] = []
     connections = []

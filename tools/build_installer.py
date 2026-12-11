@@ -1174,16 +1174,16 @@ def selftest() -> int:
                 failures.append(".tar.gz is not reproducible")
             with tarfile.open(a) as tf:
                 names = tf.getnames()
-                for want in (f"x/{freeze.APP}", "x/install.sh", "x/uninstall.sh"):
-                    if want not in names or not tf.getmember(want).mode & 0o111:
-                        failures.append(f".tar.gz: {want} missing or not executable")
-                link = "x/bin/harness-design-studio"
-                if link not in names or not tf.getmember(link).issym():
+                for member in (f"x/{freeze.APP}", "x/install.sh", "x/uninstall.sh"):
+                    if member not in names or not tf.getmember(member).mode & 0o111:
+                        failures.append(f".tar.gz: {member} missing or not executable")
+                tar_link = "x/bin/harness-design-studio"
+                if tar_link not in names or not tf.getmember(tar_link).issym():
                     failures.append(".tar.gz: bin/harness-design-studio is not a link")
                 for name in FAKE_DOCS:
-                    want = f"x/{DOCS_DIR}/{name}"
-                    if want not in names or tf.getmember(want).mode != 0o644:
-                        failures.append(f".tar.gz: {want} is missing or not mode 644")
+                    doc = f"x/{DOCS_DIR}/{name}"
+                    if doc not in names or tf.getmember(doc).mode != 0o644:
+                        failures.append(f".tar.gz: {doc} is missing or not mode 644")
             made.append(a)
         z = make_zip(win, out / "a.zip", "x")
         if make_zip(win, work / "b.zip", "x").read_bytes() != z.read_bytes():

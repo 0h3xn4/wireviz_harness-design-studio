@@ -369,7 +369,7 @@ class StepResult:
     trace: dict[str, Any] | None = None  # the strace summary of the step
 
     def to_dict(self) -> dict[str, Any]:
-        out = {
+        out: dict[str, Any] = {
             "name": self.name,
             "command": self.command,
             "exit_code": self.exit_code,
@@ -586,7 +586,8 @@ def parse_strace(lines: list[str], cwd: str) -> dict[str, Any]:
                 if path and not path.startswith("/"):
                     d = re.match(r"(?:\d+|AT_FDCWD)<(/[^>]*)>", args)
                     path = os.path.join(_unescape(d.group(1)) if d else cwd, path)
-            flags = args[_STRING.search(args).end() :] if _STRING.search(args) else args
+            first = _STRING.search(args)
+            flags = args[first.end() :] if first else args
             write = call == "creat" or any(f in flags for f in WRITE_FLAGS)
             if write or path not in opened:
                 opened[path] = "write" if write or opened.get(path) == "write" else "read"
