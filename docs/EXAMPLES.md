@@ -91,10 +91,17 @@ Each menu entry of the Workbench has a command, or a reason.
 | **File > Quit** | No command: a command stops when it is done. |
 | **Edit > Undo** | No command: the command line does not edit a harness. |
 | **Edit > Redo** | No command: the command line does not edit a harness. |
+| **Edit > Cut** | No command: the command line does not edit a harness. |
+| **Edit > Copy** | No command: the command line has no selection. Copy the connectors in the `.yml` file in a text editor. |
+| **Edit > Paste** | No command: the command line does not edit a harness. |
 | **Edit > Find…** | No command: search the `.yml` file in a text editor. |
 | **Edit > Add connector** | No command: add the connector to the `.yml` file in a text editor. |
 | **Edit > Add splice** | No command: add the splice to the `.yml` file in a text editor. |
+| **Edit > Add solder joint…** | No command: the command line does not edit a harness. |
 | **Edit > Split wire at a splice** | No command: add the splice and the second wire to the `.yml` file in a text editor. |
+| **Edit > Group into one cable** | No command: the command line does not edit a harness. |
+| **Edit > Group into a bundle** | No command: the command line does not edit a harness. |
+| **Edit > Ungroup cable** | No command: the command line does not edit a harness. |
 | **Edit > Connector library…** | `library` |
 | **Edit > Devices…** | `library devices`, `library add-device`, `library import-device` (a CSV or ODS table), `library import-kicad` (a KiCad netlist) |
 | **Edit > Wire** | `wires --import` adds the wires of a wire list. |

@@ -76,11 +76,44 @@ The paste is all or nothing. If one row has a problem, no row is added. The bad 
 
 To connect many pins in one step:
 
-1. Select **Edit > Connect pins…**. You can also right-click the **Wires** table and select **Connect pins…**. When two connectors are selected, they are the **From connector** and the **To connector**.
+1. Select **Edit > Connect pins…**, or click **Connect pins** in the toolbar. You can also right-click the **Wires** table and select **Connect pins…**. When two connectors are selected, they are the **From connector** and the **To connector**. To start from one connector, right-click its block on the canvas and select **Connect pins…**: that connector is the **From connector**.
 2. Type the pins in **From pins** and **To pins** as a list (`1,2,5`), a range (`1-4`), a range from high to low (`24-19`) or a mixture (`1-3,7`). For example, `1-4` to `24-21` connects 1 to 24, 2 to 23, 3 to 22 and 4 to 21.
 3. Leave **Cable** empty to give each wire a cable of its own. Or type a cable name: a name that exists adds the wires to that cable, and a new name makes a new cable. In **Wires**, type the wire numbers of the cable in the same way, or leave it empty to use the first free wires.
 4. The list below shows each wire before it is added. The two lists must have the same count, or one side has one pin (all wires then go to that pin). An unknown pin, a wire number in use or a count that does not match shows its reason, and **Add wires** stays off.
 5. Click **Add wires**. All the wires come in one step of **Undo**.
+
+### Copy, cut and paste connectors
+
+1. On the canvas, select the connectors (click, Ctrl+click or drag a frame around them).
+2. Push Ctrl+C, or select **Edit > Copy**. The connectors, their sidecar data and the wires between them go to the clipboard as text. A selected cable goes with them.
+3. Push Ctrl+V, or select **Edit > Paste**. The copies come in with free names (`J1` becomes `J4` when `J1` to `J3` are taken), near the blocks that you copied, where they cover no block. If you copied in a different window, they come in the middle of the view. The new blocks are selected.
+4. Ctrl+X, or **Edit > Cut**, copies the connectors and then removes them with their wires.
+
+Each paste and each cut is one step of **Undo**. Paste uses only a text that the Workbench copied. Another text, or a text that is damaged, changes nothing, and the status bar gives the reason. If a copied part has a picture and the folder of the target harness does not have that picture, WireViz does not find it: copy the picture into that folder first. In a text field or in a cell, Ctrl+C, Ctrl+X and Ctrl+V copy, cut and paste the text, as usual. On the **Wires** tab, Ctrl+V of copied connectors adds them too.
+
+### Group wires into one cable
+
+1. Select two or more wires: Ctrl+click them on the canvas, or select their rows on the **Wires** tab.
+2. Right-click a selected wire (or a row) and select **Group into one cable**. To make a WireViz bundle (`category: bundle`), select **Group into a bundle**. The same entries are in the **Edit** menu.
+3. The wires go into one new cable, for example `W5`. Each wire keeps its ends, colour, gauge, length, signal and sidecar data. A cable that has no wire left goes.
+4. The wires of one cable must have the same gauge and length. If they do not, or a shield does not fit, nothing changes, and the status bar gives the reason.
+
+To ungroup a cable, select it or one of its wires, then select **Ungroup cable**. Each wire then gets a cable of its own. A shielded cable cannot be ungrouped. Each of these edits is one step of **Undo**.
+
+### Add a solder joint
+
+1. Click **Solder joint** in the toolbar, or select **Edit > Add solder joint…**.
+2. In **Inputs**, type the number of input wires (2 to 16; the default is 2). Click **Add**.
+3. The joint comes in selected, for example `S1`. Its pins are `IN1`, `IN2`, … and `OUT`, and the canvas shows them, so you can draw a wire to each pin. The rules and the harness plan take all the pins of the joint as one electrical node.
+4. In the Inspector, **Termination** of the joint is `solder joint`. Select `crimp splice` for a crimped joint.
+
+A part that joins wires but came in as a connector (for example an imported lap splice) can be a joint too: right-click its block and select **Treat as solder joint**. All its pins are then one electrical node, and the block keeps its pins. Select the item again to make it a connector again. Each change is one step of **Undo**.
+
+### Add several connectors of one kind
+
+1. Select **Edit > Connector library…** and select a connector of the library.
+2. In **Quantity**, next to **Add to harness**, type how many you need (1 to 50), for example `4`.
+3. Click **Add to harness**. The connectors come in a row with the next free names, for example `X1` to `X4`. They are selected, and they are one step of **Undo**.
 
 ### Save the harness
 

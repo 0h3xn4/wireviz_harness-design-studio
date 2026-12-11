@@ -9,7 +9,9 @@ cable with their colour and part data, the connectors of a device), "Add to harn
 selection".
 
 - "Add to harness": a connector gets the next free name, a cable the next free name `W<n>`
-  (`hds.library.add_cable`; it has no wires yet); each is one undo step. A device opens Edit >
+  (`hds.library.add_cable`; it has no wires yet); each is one undo step. The Quantity field
+  next to it (1 to 50) adds that many connectors of the entry in one undo step
+  (`hds.library.add_entries`), in a row, and selects them all. A device opens Edit >
   Devices… with that device selected (`device_requested`): there the person ticks its
   connectors.
 - "Save selection": the selected connector (or cable) of the harness goes to the library."""
@@ -20,7 +22,15 @@ from collections.abc import Callable
 from pathlib import Path
 
 from PySide6.QtCore import Qt, Signal
-from PySide6.QtWidgets import QLineEdit, QPushButton, QTreeWidget, QTreeWidgetItem, QWidget
+from PySide6.QtWidgets import (
+    QLabel,
+    QLineEdit,
+    QPushButton,
+    QSpinBox,
+    QTreeWidget,
+    QTreeWidgetItem,
+    QWidget,
+)
 
 from hds.gui import strings as S
 from hds.gui.commands import EDIT_ERRORS, DocStore, cable_id, conn_id, split_id
@@ -33,7 +43,7 @@ from hds.library import (
     LibraryEntry,
     LibraryItem,
     add_cable,
-    add_entry,
+    add_entries,
     load_library,
     save_cable,
     save_entry,
@@ -44,6 +54,7 @@ from hds.yaml_writer import HarnessDoc
 ENTRY_COLUMNS = S.ENTRY_COLUMNS
 PIN_COLUMNS = S.PIN_COLUMNS
 ITEM = Qt.ItemDataRole.UserRole
+MAX_QUANTITY = 50  # the most connectors of one entry that one Add to harness adds
 
 
 def pin_data(entry: LibraryEntry, pin: str) -> str:
@@ -139,7 +150,16 @@ class LibraryWindow(Dialog):
         self.add_button.clicked.connect(self.add_selected)
         self.save_button.clicked.connect(self.save_selection)
         close.clicked.connect(self.close)
-        self.box.addLayout(_button_row(self.add_button, self.save_button, close))
+        self.quantity = QSpinBox()
+        self.quantity.setRange(1, MAX_QUANTITY)
+        self.quantity.setValue(1)
+        self.quantity.setToolTip(S.QUANTITY_TIP)
+        quantity = QLabel(S.QUANTITY)
+        quantity.setBuddy(self.quantity)
+        row = _button_row(self.add_button, self.save_button, close)
+        row.insertWidget(1, quantity)
+        row.insertWidget(2, self.quantity)
+        self.box.addLayout(row)
         self.folder.edit.textChanged.connect(self.refresh)
         self.search.textChanged.connect(self.fill)
         self.entries.currentItemChanged.connect(self._show_preview)
@@ -291,14 +311,15 @@ class LibraryWindow(Dialog):
 
     def _update_buttons(self) -> None:
         self.add_button.setEnabled(self.selected_item() is not None)
+        self.quantity.setEnabled(self.selected_entry() is not None)  # connectors only
         self.save_button.setEnabled(
             self.selected_connector() is not None or self.selected_cable() is not None
         )
 
     def add_selected(self) -> str | None:
         """Add the selected item to the harness. A connector or a cable is one undo step;
-        returns its new name. A device opens Edit > Devices… (`device_requested`); returns
-        None."""
+        returns its new name (the first one, when Quantity adds more connectors). A device
+        opens Edit > Devices… (`device_requested`); returns None."""
         item = self.selected_item()
         if item is None:
             self.outcome.setText(S.SELECT_ENTRY)
@@ -311,21 +332,30 @@ class LibraryWindow(Dialog):
         if isinstance(item.item, CableEntry):
             return self._add_cable(item.item)
         entry = item.item
+        count = self.quantity.value()
 
-        def edit(doc: HarnessDoc) -> str:
-            cid = add_entry(doc, entry)
-            place_new(doc, cid)
-            return cid
+        def edit(doc: HarnessDoc) -> list[str]:
+            cids = add_entries(doc, entry, count)
+            for cid in cids:  # in a row, to the right of the blocks
+                place_new(doc, cid)
+            return cids
 
-        cid = self.store.apply(S.UNDO_ADD_ENTRY.format(entry=entry.name), edit)
-        if cid is None:
+        what = S.UNDO_ADD_ENTRY if count == 1 else S.UNDO_ADD_ENTRIES
+        cids = self.store.apply(what.format(entry=entry.name, n=count), edit)
+        if not cids:
             self.outcome.setText(S.CANNOT_ADD_ENTRY.format(entry=entry.name))
             return None
-        self.store.select([conn_id(cid)])
-        self.outcome.setText(S.ADDED_FROM_ENTRY.format(cid=cid, entry=entry.name))
-        self.store.message.emit(S.ADDED_FROM_LIBRARY.format(cid=cid))
-        self.added.emit(cid)
-        return cid
+        self.store.select([conn_id(c) for c in cids])
+        names = ", ".join(cids)
+        if len(cids) == 1:
+            self.outcome.setText(S.ADDED_FROM_ENTRY.format(cid=names, entry=entry.name))
+            self.store.message.emit(S.ADDED_FROM_LIBRARY.format(cid=names))
+        else:
+            self.outcome.setText(S.ADDED_ENTRIES.format(cids=names, entry=entry.name))
+            self.store.message.emit(S.ADDED_N_FROM_LIBRARY.format(n=len(cids), cids=names))
+        for cid in cids:
+            self.added.emit(cid)
+        return cids[0]
 
     def _add_cable(self, entry: CableEntry) -> str | None:
         """Add the cable `entry` with the next free name in one undo step; select it."""
