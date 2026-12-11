@@ -12,6 +12,7 @@ note on the sheets that show lengths, the search boxes and the column headings) 
 top of every page:
 
 - *Start here*: the open items: the ends that are not decided (a wire end on no connector), the
+  connectors and cables of the `.yml` that no connection set uses (WireViz leaves them out), the
   count of the cells that read `to fill in` on each sheet (the sheets of the 5.3 layout first;
   a formula cell that copies one is not counted), and the counts of the rule report
   (open errors, open warnings, waived warnings, waivers without effect, not checked).
@@ -45,9 +46,10 @@ top of every page:
   the point of an end or the depth of a face end is missing, or when the unit is not mm, cm or m
   and a depth is to be taken off. An open end takes nothing off. A length that is not longer than
   the depths reads `not longer than the depths`.
-- *BOM*: the WireViz bill of materials (`wireviz.wv_bom`), its own columns and rows; under it, a
-  line per contact part of the sidecar (`PinMeta.contact_part`, counted) and a line for the open
-  ends. The WireViz rows are not changed.
+- *BOM*: the WireViz bill of materials (`wireviz.wv_bom`), its own columns and rows; a quantity
+  of 0 or less (a cable without a length) reads `to fill in`. Under it, a line per contact part
+  of the sidecar (`PinMeta.contact_part`, counted), a line for the open ends, and a line each for
+  the connectors and the cables of the `.yml` without a wire.
 - *Pinout*: one block per connector that is not a splice, one row per pin with the sidecar pin
   data (direction, level, current, role, termination, contact part, the crimp tool of the contact
   part in `config/parts.json`, function). When a connector of the harness has rows (sidecar
@@ -160,6 +162,7 @@ START_WIDTHS = (60, 20, 190)
 HARNESS_KIND = "harness kind"  # the Kind of the second row of Labels
 CONFIG_SET = "Config set"
 ENDS_NOT_DECIDED = "Ends not decided"
+NOT_WIRED = "Parts without a wire"
 VALUES_TO_FILL = "Values to fill in"
 RULE_COUNTS = (
     "Open errors", "Open warnings", "Waived warnings", "Waivers without effect", "Not checked",
@@ -213,6 +216,11 @@ BOM_SEARCH = ("Description", "Designators")
 BOM_OPTIONAL_FROM = 5  # the columns after Designators are WireViz's optional part columns
 CONTACTS_BAND = "Contact parts of the sidecar (contact_part); not in the WireViz BOM"
 OPEN_ENDS_BAND = "Open ends (a wire end on no connector); not in the WireViz BOM"
+NOT_WIRED_BAND = (
+    "Connectors and cables of the .yml without a wire (in no connection set); "
+    "not in the WireViz BOM"
+)
+NOT_WIRED_LINES = {"connector": "Connector without a wire", "cable": "Cable without a wire"}
 CONTACT = "Contact part "
 OPEN_ENDS = "Open end"
 
@@ -327,6 +335,42 @@ def open_ends(view: HarnessView) -> list[str]:
             out.append(f"{w.id} end A")
         if w.to_connector is None:
             out.append(f"{w.id} end B")
+    return out
+
+
+def _connection_names(view: HarnessView) -> list[str]:
+    """The designators that the connection sets of the YAML name as written (`J1`, `X.J5`)."""
+    found: list[str] = []
+
+    def walk(x: object) -> None:
+        if isinstance(x, str):
+            found.append(x)
+        elif isinstance(x, dict):
+            found.extend(str(k) for k in x)
+        elif isinstance(x, list):
+            for item in x:
+                walk(item)
+
+    walk(view.yaml_data.get("connections"))
+    return found
+
+
+def not_wired(view: HarnessView) -> list[tuple[str, str]]:
+    """Each connector and cable of the YAML that no connection set uses, as (`connector` or
+    `cable`, name): WireViz leaves it out of the harness, the drawing and its BOM. A name that a
+    connection set gives (also as the template of `T.X1`) is used."""
+    sep = view.harness.options.template_separator
+    named = set(_connection_names(view))
+    named |= {n.partition(sep)[0] for n in named if sep in n}
+    out = []
+    for section, kind, used in (
+        ("connectors", "connector", view.harness.connectors),
+        ("cables", "cable", view.harness.cables),
+    ):
+        entries = view.yaml_data.get(section)
+        for name in sorted(map(str, entries if isinstance(entries, dict) else ()), key=natural):
+            if name not in used and name not in named:
+                out.append((kind, name))
     return out
 
 
@@ -787,7 +831,8 @@ def pin_matrix_body(view: HarnessView) -> Body:
 
 def bom_table(view: HarnessView) -> tuple[list[str], list[tuple[Value, ...]]]:
     """The WireViz BOM: its headings and its rows, the Id and Qty as numbers, an empty part
-    column (P/N, Manufacturer, MPN, Supplier, SPN) as `to fill in`."""
+    column (P/N, Manufacturer, MPN, Supplier, SPN) as `to fill in`; a Qty of 0 or less (a cable
+    without a length) as `to fill in`."""
     entries = view.harness.bom()
     table = bom_list(entries)
     head = [str(h) for h in table[0]]
@@ -797,8 +842,8 @@ def bom_table(view: HarnessView) -> tuple[list[str], list[tuple[Value, ...]]]:
         for i, (h, text) in enumerate(zip(head, texts, strict=True)):
             if h == "Id":
                 row.append(int(entry["id"]))
-            elif h == "Qty":
-                row.append(entry["qty"])
+            elif h == "Qty":  # 0 m or less: a cable without a length (AUD-18)
+                row.append(entry["qty"] if entry["qty"] > 0 else TO_FILL)
             elif i >= BOM_OPTIONAL_FROM:
                 row.append(_or_fill(text))
             else:
@@ -819,8 +864,9 @@ def contact_parts(view: HarnessView) -> list[tuple[str, list[str]]]:
 
 
 def bom_extra(view: HarnessView, head: Sequence[str]) -> Body:
-    """The lines under the WireViz BOM: one per contact part, counted, and one for the open
-    ends, each in the columns Description, Qty and Designators."""
+    """The lines under the WireViz BOM: one per contact part, counted, one for the open ends,
+    and one for the connectors and one for the cables without a wire, each in the columns
+    Description, Qty and Designators."""
     body: Body = []
 
     def line(description: str, where: list[str]) -> tuple[Cell | None, ...]:
@@ -843,6 +889,13 @@ def bom_extra(view: HarnessView, head: Sequence[str]) -> Body:
     if ends:
         body.append((Cell(OPEN_ENDS_BAND, BAND),))
         body.append(line(OPEN_ENDS, ends))
+    unwired = not_wired(view)
+    if unwired:
+        body.append((Cell(NOT_WIRED_BAND, BAND),))
+        for kind, text in NOT_WIRED_LINES.items():
+            names = [name for k, name in unwired if k == kind]
+            if names:
+                body.append(line(text, names))
     return body
 
 
@@ -1007,8 +1060,10 @@ def start_body(
         len(report.ignored_waivers),
         len(report.not_checked),
     )
+    unwired = not_wired(view)
     rows: list[tuple[Value, ...]] = [
         (ENDS_NOT_DECIDED, len(ends), ", ".join(ends)),
+        (NOT_WIRED, len(unwired), ", ".join(f"{name} ({kind})" for kind, name in unwired)),
         (VALUES_TO_FILL, len(values), ", ".join(f"{s} {n}" for s, n in per_sheet if n)),
     ]
     rows += [(t, n, SEE_REVIEW if n else "") for t, n in zip(RULE_COUNTS, counts, strict=True)]

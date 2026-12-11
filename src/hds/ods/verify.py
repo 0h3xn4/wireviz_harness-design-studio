@@ -541,6 +541,30 @@ def _open_ends(view: HarnessView) -> list[str]:
     return out
 
 
+def _unwired(view: HarnessView) -> list[tuple[str, str]]:
+    """The connectors, then the cables, of the YAML that no connection set names (neither as
+    themselves nor as the template `T` of `T.X1`), each as (kind, name) in natural order."""
+    sep = view.harness.options.template_separator
+    names: set[str] = set()
+    todo: list[object] = [view.yaml_data.get("connections")]
+    while todo:
+        x = todo.pop()
+        if isinstance(x, list):
+            todo += x
+        elif isinstance(x, dict | str):
+            for n in [x] if isinstance(x, str) else map(str, x):
+                names |= {n, n.split(sep, 1)[0]}
+    out = []
+    for section, kind, made in (
+        ("connectors", "connector", view.harness.connectors),
+        ("cables", "cable", view.harness.cables),
+    ):
+        raw = view.yaml_data.get(section)
+        declared = [str(k) for k in raw] if isinstance(raw, dict) else []
+        out += [(kind, n) for n in sorted(declared, key=_nat) if n not in made and n not in names]
+    return out
+
+
 def _contacts(view: HarnessView) -> list[tuple[str, list[str]]]:
     found: dict[str, list[str]] = {}
     for c in sorted(view.connectors(), key=lambda x: _nat(x.id)):
@@ -561,7 +585,7 @@ def _bom(view: HarnessView) -> tuple[tuple[str, ...], Rows]:
             if h == "Id":
                 row.append(int(entry["id"]))
             elif h == "Qty":
-                row.append(entry["qty"])
+                row.append(entry["qty"] if entry["qty"] > 0 else TO_FILL)
             elif h in BOM_PART_COLUMNS:
                 row.append(text or TO_FILL)
             else:
@@ -584,6 +608,18 @@ def _bom(view: HarnessView) -> tuple[tuple[str, ...], Rows]:
     if loose:
         rows.append(("Open ends (a wire end on no connector); not in the WireViz BOM",))
         rows.append(line("Open end", loose))
+    unwired = _unwired(view)
+    if unwired:
+        rows.append(
+            (
+                "Connectors and cables of the .yml without a wire (in no connection set); not in "
+                "the WireViz BOM",
+            )
+        )
+        for kind, what in (("connector", "Connector"), ("cable", "Cable")):
+            names = [n for k, n in unwired if k == kind]
+            if names:
+                rows.append(line(f"{what} without a wire", names))
     return head, rows
 
 
@@ -717,8 +753,10 @@ def _start(
 ) -> Rows:
     loose = _open_ends(view)
     per = [(s, [x[0] for x in open_cells].count(s)) for s in (*front, *OPEN_SHEETS)]
+    unwired = _unwired(view)
     rows: Rows = [
         ("Ends not decided", len(loose), ", ".join(loose)),
+        ("Parts without a wire", len(unwired), ", ".join(f"{n} ({k})" for k, n in unwired)),
         ("Values to fill in", len(open_cells), ", ".join(f"{s} {n}" for s, n in per if n)),
     ]
     for what, n in (

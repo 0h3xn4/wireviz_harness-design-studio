@@ -131,6 +131,7 @@
     [],
     ["Open item", "Count", "Where"],
     ["Ends not decided", 0.0],
+    ["Parts without a wire", 0.0],
     ["Values to fill in", 162.0, "Cover 5, bench 10, CON_OBC (EXAMPLE)-J5 3, Production 46, Cut list 25, Pinout 61, Labels 12"],
     ["Open errors", 0.0],
     ["Open warnings", 6.0, "see the sheet Review"],

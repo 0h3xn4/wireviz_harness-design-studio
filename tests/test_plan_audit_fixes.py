@@ -98,3 +98,70 @@ def test_a_pin_without_a_wire_reads_not_connected_on_every_sheet(tmp_path: Path)
     production = sheets["Production"]
     assert ["3", "C", "not connected"] in production  # a pin with a signal and no wire
     assert ["4", "", "not connected"] in production  # a spare pin
+
+
+# ---- AUD-11 and AUD-18: parts without a wire, cables without a length ----------------------------
+
+DECLARED = """\
+connectors:
+  J1: {pins: [1, 2], type: D-sub}
+  J2: {pins: [1, 2], type: D-sub}
+  J3: {pins: [1, 2, 3], type: Micro-D, pinlabels: [CAN_H, CAN_L, GND]}
+  T: {pins: [1, 2], type: Test}
+cables:
+  W1: {wirecount: 2, length: 1, length_unit: m}
+  W2: {wirecount: 3, length: 2, length_unit: m}
+connections:
+  - - J1: [1, 2]
+    - W1: [1, 2]
+    - J2: [1, 2]
+  - - T.X9: [1]
+"""
+
+
+def test_a_part_without_a_wire_is_on_start_here_and_under_the_bom(tmp_path: Path) -> None:
+    sheets = _plan(tmp_path, "declared", DECLARED, "connectors:\n  J3: {part_id: X-MICROD}\n")
+    start = {row[0]: row[1:] for row in sheets["Start here"][3:]}
+    assert start["Parts without a wire"] == [2.0, "J3 (connector), W2 (cable)"]
+    bom = sheets["BOM"]
+    head = bom[2]
+    band = next(i for i, r in enumerate(bom) if r and "without a wire" in str(r[0]))
+    lines = [dict(zip(head, r, strict=False)) for r in bom[band + 1 : band + 3]]
+    assert [(x["Description"], x["Qty"], x["Designators"]) for x in lines] == [
+        ("Connector without a wire", 1.0, "J3"),
+        ("Cable without a wire", 1.0, "W2"),
+    ]
+
+
+def test_a_harness_with_every_part_wired_says_so(tmp_path: Path) -> None:
+    sheets = _plan(tmp_path, "wired", UNWIRED)
+    start = {row[0]: row[1:] for row in sheets["Start here"][3:]}
+    assert start["Parts without a wire"] == [0.0]
+    assert not any("without a wire" in str(r[0]) for r in sheets["BOM"][3:] if r)
+
+
+NO_LENGTH = """\
+connectors:
+  J1: {pins: [1, 2]}
+  J2: {pins: [1, 2]}
+cables:
+  W1: {wirecount: 1, gauge: 24 AWG}
+  W2: {wirecount: 1, gauge: 22 AWG, length: -3}
+connections:
+  - - J1: [1]
+    - W1: [1]
+    - J2: [1]
+  - - J1: [2]
+    - W2: [1]
+    - J2: [2]
+"""
+
+
+def test_the_bom_asks_for_the_quantity_of_a_cable_without_a_length(tmp_path: Path) -> None:
+    sheets = _plan(tmp_path, "nolength", NO_LENGTH)
+    bom = sheets["BOM"]
+    head = bom[2]
+    rows = [dict(zip(head, r, strict=False)) for r in bom[3:] if len(r) > 1]
+    cables = [r for r in rows if str(r["Designators"]).startswith("W")]
+    assert [r["Qty"] for r in cables] == ["to fill in", "to fill in"]
+    assert all(isinstance(r["Qty"], float) and r["Qty"] > 0 for r in rows if r not in cables)

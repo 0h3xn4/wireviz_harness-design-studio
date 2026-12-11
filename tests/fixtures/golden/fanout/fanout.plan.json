@@ -109,6 +109,7 @@
     [],
     ["Open item", "Count", "Where"],
     ["Ends not decided", 0.0],
+    ["Parts without a wire", 0.0],
     ["Values to fill in", 97.0, "Cover 5, fanout 9, Production 30, Cut list 18, Pinout 24, Labels 11"],
     ["Open errors", 0.0],
     ["Open warnings", 7.0, "see the sheet Review"],
