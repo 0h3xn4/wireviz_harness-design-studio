@@ -25,11 +25,11 @@ pin code) is not shown, or the table is empty with the 5.3 text (`No backshells.
   *used Connectors*, *used Cable Types* (the sidecar `part_id` of the wires) and *used
   Backshells*; one block per connector of the near end with the *Device Side* (from the
   `CON_...` sheet, when the connector mates a device: sidecar `mates_device` and
-  `mates_connector`) and the *Harness Side* (pinout, function, direction mirrored, colour, cable
-  type, shielding, length in mm from rear to rear, level, and the far end: cable type, colour,
-  direction, function and the far pin in the column of its connector); *Further wires* (each
-  wire that ends on no near row); the sums per cable type; the reference pinout of each far box
-  connector with *Used in Row*.
+  `mates_connector`) and the *Harness Side* (pinout, function, direction as the device sees
+  its pin, colour, cable type, shielding, length in mm from rear to rear, level, and the far end:
+  cable type, colour, direction of the far device pin, function and the far pin in the column of
+  its connector); *Further wires* (each wire that ends on no near row); the sums per cable type;
+  the reference pinout of each far box connector with *Used in Row*.
 - *Notes*: the legend.
 - `CON_...`: the device side of one box connector: device, connector, interface, ICD, and one row
   per pin (function, direction, level, description of the sidecar pin data).
@@ -41,9 +41,10 @@ end with more connectors is the near end. A near row takes the first wire on its
 reaches a far pin, directly or through splices; every other wire is a further wire.
 
 Formulas (OpenFormula, each cell also holds its value): the device side and the far device side
-copy the `CON_...` sheets, the harness side copies Pinout, Function and Level of the device side
-and mirrors its Direction, the far Cable / Type copies the near one, and the title, the
-connector descriptions, the sums per cable type and *Used in Row* are formulas. A copy of an
+copy the `CON_...` sheets, the harness side copies Pinout, Function, Direction and Level of the
+device side (a direction is always the device's own, never mirrored), the far Direction and
+Function copy the far `CON_...` sheet, the far Cable / Type copies the near one, and the title,
+the connector descriptions, the sums per cable type and *Used in Row* are formulas. A copy of an
 empty cell is no cell (a reference to an empty cell shows 0). All other cells are values.
 
 The independent check of these sheets is `hds.ods.verify53`; it imports nothing from here."""
@@ -106,7 +107,7 @@ ROLE_WORDS = {
     "spare": "",
 }
 DIRECTION_WORDS = {"in": "IN", "out": "OUT", "bidir": "IN/OUT"}
-MIRRORED = {"IN": "OUT", "OUT": "IN"}
+DEVICE_VIEW = "Direction (device view)"  # the harness side: the direction of the device pin
 
 _BLUE, _GREY, _LIGHT, _RED = "#9bc2e6", "#dddddd", "#eeeeee", "#ce181e"
 _YELLOW, _AMBER, _REGISTER = "#ffff99", "#ffe699", "#83caff"
@@ -134,8 +135,8 @@ COL_P, COL_Q, COL_R, COL_S, COL_T = 15, 16, 17, 18, 19
 GROUP_WIDTH = 7  # Pinout, Function, Direction, Level, Description, Used in Row, a gap
 LENGTH_HEAD = "Length [mm] rear to rear"
 HARNESS_HEAD = (
-    "Pinout", "Function", "Direction", "Color", "Cable / Type", "Shielding / (Grouping)",
-    LENGTH_HEAD, "Level", "Cable / Type", "Color", "Direction", "Function",
+    "Pinout", "Function", DEVICE_VIEW, "Color", "Cable / Type", "Shielding / (Grouping)",
+    LENGTH_HEAD, "Level", "Cable / Type", "Color", DEVICE_VIEW, "Function",
 )  # fmt: skip
 DEVICE_HEAD = ("Pin No.", "Function", "Direction", "Level", "Description")
 PIN_HEAD = ("Pinout", "Function", "Direction", "Level", "Description")
@@ -154,12 +155,15 @@ CON_EXTRA_WIDTH = 22
 LEGEND = (
     "Direction: PWR power, PWR-RET power return, GND ground, SGND signal ground, SHIELD shield, "
     "IN input, OUT output, IN/OUT both ways (sidecar role, then direction); empty for a spare pin "
-    "or a pin with no direction set. On the harness side IN and OUT are swapped.",
+    "or a pin with no direction set. Every Direction column, Direction (device view) on the "
+    "harness side too, gives the direction as the device sees its pin, as the sidecar, the "
+    "Workbench and the sheet Pinout do; IN and OUT are never swapped.",
     "A yellow row is a pin of the device connector with no wire in this harness.",
     f"{NO_SGND} in the header: a pin of the role signal ground (SGND) of a device connector of "
     "this harness has no wire.",
-    "Formulas: the device side and the far device side copy the CON_ sheets; Pinout, Function and "
-    "Level of the harness side copy the device side; the two Direction columns mirror it; the "
+    "Formulas: the device side and the far device side copy the CON_ sheets; Pinout, Function, "
+    "Direction and Level of the harness side copy the device side, the far Direction the far "
+    "CON_ sheet; the "
     "title, the connector descriptions, the sums per cable type, the cable type lengths and Used "
     "in Row are formulas too. Every other cell is a value of the design.",
     "Search: type a text into I3 (Function) or M3 (Shielding); a cell of that column in the rows "
@@ -198,10 +202,6 @@ def direction_word(c: ConnectorView, pin: str) -> str:
     if m.role in ROLE_WORDS:
         return ROLE_WORDS[m.role]
     return DIRECTION_WORDS.get(m.direction or "", "")
-
-
-def mirrored(word: str) -> str:
-    return MIRRORED.get(word, word)
 
 
 def pin_function(c: ConnectorView, pin: str) -> str:
@@ -456,11 +456,6 @@ class _Grid:
 def _copy(value: Value, ref: str, style: Style = BOX) -> Cell | None:
     """A cell that copies `ref`, or no cell while the source is empty."""
     return Cell(value, style, ref) if value != "" else None
-
-
-def _mirror(value: str, ref: str, style: Style = BOX) -> Cell | None:
-    formula = f'IF({ref}="IN";"OUT";IF({ref}="OUT";"IN";{ref}))'
-    return Cell(mirrored(value), style, formula) if value else None
 
 
 # ---- the CON_ sheets -----------------------------------------------------------------------------
@@ -946,14 +941,14 @@ class _HarnessSheet:
                 return
             g.put(row, COL_H, vals[0], BOX, _here(row, COL_B))
             g.put_cell(row, COL_I, _copy(vals[1], _here(row, COL_C)))
-            g.put_cell(row, COL_J, _mirror(vals[2], _here(row, COL_D)))
+            g.put_cell(row, COL_J, _copy(vals[2], _here(row, COL_D)))
             g.put_cell(row, COL_O, _copy(vals[3], _here(row, COL_E)))
         else:
             c = r.connector
             g.put(row, COL_H, cell_value(pin))
             if pin_function(c, pin):
                 g.put(row, COL_I, pin_function(c, pin))
-            word = mirrored(direction_word(c, pin))
+            word = direction_word(c, pin)
             if word:
                 g.put(row, COL_J, word)
             if c.pin(pin).level:
@@ -976,7 +971,7 @@ class _HarnessSheet:
         con_f = far.con
         if con_f is not None and far_pin in con_f.pins:
             pr, vals = con_f.pins[far_pin], con_f.values[far_pin]
-            g.put_cell(row, COL_R, _mirror(vals[2], _there(con_f.name, pr, 2)))
+            g.put_cell(row, COL_R, _copy(vals[2], _there(con_f.name, pr, 2)))
             g.put_cell(row, COL_S, _copy(vals[1], _there(con_f.name, pr, 1)))
         else:
             word, signal = self.far_words(far_c, far_pin)
@@ -987,12 +982,12 @@ class _HarnessSheet:
         self.group_cells(row, far, [far_pin])
 
     def far_words(self, c: ConnectorView, pin: str) -> tuple[str, str]:
-        """The mirrored Direction word and the Function of a far pin, as values."""
+        """The Direction word (device view) and the Function of a far pin, as values."""
         con = self.con_of(c)
         if con is not None and pin in con.values:
             vals = con.values[pin]
-            return mirrored(vals[2]), vals[1]
-        return mirrored(direction_word(c, pin)), pin_function(c, pin)
+            return str(vals[2]), vals[1]
+        return direction_word(c, pin), pin_function(c, pin)
 
     def group_cells(self, row: int, far: _Far, pins: list[str]) -> None:
         """The far device side of a row: one pin with the copies of its far `CON_...` row; two

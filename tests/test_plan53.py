@@ -216,7 +216,7 @@ def test_the_part_tables_list_the_parts_in_use(link_plan: bytes) -> None:
     assert (text(c, "H20"), text(c, "I22")) == ("used Backshells", "No backshells.")
 
 
-def test_the_near_block_copies_the_con_sheet_and_mirrors_the_direction(
+def test_the_near_block_copies_the_con_sheet_and_its_direction(
     link_plan: bytes,
 ) -> None:
     c = cells_of(link_plan, "link")
@@ -224,8 +224,8 @@ def test_the_near_block_copies_the_con_sheet_and_mirrors_the_direction(
     assert (text(c, "F27"), text(c, "H27")) == ("Device Side", "Harness Side")
     assert (text(c, "B30"), formula(c, "B30")) == ("1", f"[{con}.A19]")
     assert (text(c, "C30"), formula(c, "C30")) == ("Main power", f"[{con}.B19]")
-    assert (text(c, "D32"), text(c, "J32")) == ("OUT", "IN")
-    assert formula(c, "J32") == 'IF([.D32]="IN";"OUT";IF([.D32]="OUT";"IN";[.D32]))'
+    assert (text(c, "D32"), text(c, "J32")) == ("OUT", "OUT")  # as the device sees its pin
+    assert formula(c, "J32") == "[.D32]"
     # the wire: colour, cable type number, shielding and grouping, length rear to rear
     assert [text(c, a) for a in ("K32", "L32", "M32", "N32")] == [
         "WH",
@@ -235,7 +235,7 @@ def test_the_near_block_copies_the_con_sheet_and_mirrors_the_direction(
     ]
     # the far side: the pin and the data of the far CON sheet
     assert (text(c, "T32"), text(c, "S32")) == ("3", "RX")
-    assert text(c, "R32") == "OUT"
+    assert text(c, "R32") == "IN"  # the far device pin RX, as its device sees it
     # a pin with no wire: a yellow row, with the note on the first one
     assert text(c, "I34") == "Not connected pins will be marked yellow"
     assert text(c, "H34") == ""

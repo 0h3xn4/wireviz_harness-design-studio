@@ -231,3 +231,51 @@ def test_the_workbench_pin_matrix_is_in_mm() -> None:
     assert "Unit" not in m.head and "Length [mm] (end to end)" in m.head
     at = m.head.index("Length [mm] (end to end)")
     assert {r.cells[at] for r in m.rows if r.wire and r.wire[0] == "W1"} == {"1200"}
+
+
+# ---- AUD-20: the direction as the device sees its pin, on every sheet ----------------------------
+
+DIRECTIONS = """\
+connectors:
+  J1: {pins: [1, 2], pinlabels: [TX, RX]}
+  J2: {pins: [1, 2], pinlabels: [RX, TX]}
+  J3: {pins: [1, 2], pinlabels: [RX, TX]}
+cables:
+  W1: {wirecount: 2, length: 1, length_unit: m}
+  W2: {wirecount: 2, length: 1, length_unit: m}
+connections:
+  - - J1: [1, 2]
+    - W1: [1, 2]
+    - J2: [1, 2]
+  - - J3: [1, 2]
+    - W2: [1, 2]
+    - J2: [1, 2]
+"""
+DIRECTIONS_META = """\
+connectors:
+  J1: {mates_device: OBC, mates_connector: J5}
+pins:
+  J1:
+    "1": {direction: out}
+    "2": {direction: in}
+  J2:
+    "1": {direction: in}
+    "2": {direction: out}
+  J3:
+    "1": {direction: in}
+    "2": {direction: out}
+"""
+
+
+def test_the_harness_sheet_shows_the_direction_of_the_device(tmp_path: Path) -> None:
+    sheets = _plan(tmp_path, "dirs", DIRECTIONS, DIRECTIONS_META)
+    rows = sheets["dirs"]
+    head = next(r for r in rows if len(r) > 8 and r[7] == "Pinout")
+    assert head[9] == "Direction (device view)" and head[17] == "Direction (device view)"
+    assert head[3] == "Direction"  # the device side, from the CON_ sheet
+    tx = next(r for r in rows if len(r) > 9 and r[7] == 1.0 and r[8] == "TX")
+    assert tx[3] == "OUT" and tx[9] == "OUT"  # J1.1 is an output of its device, as in Pinout
+    pinout = {(r[0], r[1]): r[2] for r in sheets["Pinout"] if len(r) > 2}
+    assert pinout["1", "TX"] == "OUT".lower()
+    notes = " ".join(str(v) for r in sheets["Notes"] for v in r)
+    assert "IN and OUT are swapped" not in notes and "device view" in notes
