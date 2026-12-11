@@ -183,3 +183,13 @@ def test_paste_is_undo_friendly(bench: Path) -> None:
     before = state(copy)
     doc.paste_items(doc.copy_items(["J1"]))
     assert state(copy) == before != state(doc)
+
+
+def test_a_pasted_joint_stays_a_joint() -> None:
+    doc = HarnessDoc()
+    doc.add_connector("J1", "2")
+    sid = doc.add_solder_joint()
+    doc.add_wire(("J1", "1"), (sid, "IN1"))
+    assert doc.paste_items(doc.copy_items(["J1", sid])) == ["J2", "S2", "W2"]
+    assert doc.is_joint("S2") and doc.meta.pin("S2", "OUT").termination == "solder"
+    doc.check()
