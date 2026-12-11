@@ -471,20 +471,24 @@ This example is fictitious (EXAMPLE):
 
 ### naming.json
 
-`naming.json` holds the signal map of the project. It can hold only `signal_map` (and `placeholder` and `_sources`). A value that is not correct is an error.
+`naming.json` holds the signal map and the role map of the project. It can hold only `signal_map` and `role_map` (and `placeholder` and `_sources`). A value that is not correct is an error.
 
 | Key | Type | Allowed values | Meaning |
 | --- | --- | --- | --- |
 | `signal_map` | mapping of text to text | team signal name to project signal name; names that are not empty and have no spaces at the ends; a project name must not also be a team name (no chains) | The wire import (`wires --import --config`) and a paste into the **Wires** tab rename each `Signal` cell that is a team name to its project name, and list each rename. |
+| `role_map` | mapping of text to text | a signal-name pattern (`*`, `?`, `[...]`; case matters) to a pin role; texts that are not empty and have no spaces at the ends | For a pin with no role in the sidecar, the Inspector and the **Role** column of the pin table show the role that the patterns give its signal name, as `return (auto)`. When patterns that match give different roles, nothing is shown. The role is not written: type it to state it. |
 
 Without the file, or when the file is a placeholder, nothing is renamed. The import compares the whole cell, with case. The export does not rename back.
+
+The tool has no built-in role map. Without the file, when the file is a placeholder, or without `role_map`, the Workbench shows no role from a signal name. A role from `role_map` is only a hint for the person: the rules, the harness plan and the other outputs read only the role in the sidecar (`pins.<connector>.<pin>.role`). The Workbench reads the base `naming.json` of the config folder, as it reads `parts.json` for the part picker.
 
 This example is fictitious (EXAMPLE):
 
 ```json
 {
   "placeholder": false,
-  "signal_map": {"EXAMPLE_CANH": "CAN_H", "EXAMPLE_CANL": "CAN_L"}
+  "signal_map": {"EXAMPLE_CANH": "CAN_H", "EXAMPLE_CANL": "CAN_L"},
+  "role_map": {"EXAMPLE_PWR_*": "power", "*_EXAMPLE_RTN": "return"}
 }
 ```
 

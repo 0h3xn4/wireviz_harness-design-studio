@@ -8,6 +8,9 @@
   button of the Check window).
 - `filter_options` and `filter_items`: the choices of the Show filter of the canvas (a pin role
   of the sidecar, a connector, a cable) and the items that each one keeps.
+- `auto_direction` and `auto_role`: the direction that the rules read from the signal name of a
+  pin, and the role that the reviewed `role_map` of `config/naming.json` gives it (REQ-GUI-19).
+  The Workbench shows them as `out (auto)` and `return (auto)`; neither is written.
 - `signal_matches`: the pins of two connectors with the same signal name, or with the names of
   the two ends of one line (TX and RX), for "Connect by signal names". The names are compared as
   the rules compare them (`hds.drc.context.signal_relation`).
@@ -17,6 +20,7 @@ Selection ids are those of `hds.gui.commands` (`conn:J1`, `pin:J1:3`, `wire:W1:2
 from __future__ import annotations
 
 from dataclasses import dataclass
+from fnmatch import fnmatchcase
 
 from hds.drc import name_direction, signal_relation
 from hds.gui import strings as S
@@ -235,3 +239,22 @@ def auto_direction(doc: HarnessDoc, cid: str, pin: str) -> str:
     if doc.meta.pin(cid, pin).direction:
         return ""
     return name_direction(doc.signals(cid).get(pin))
+
+
+def name_role(table: dict[str, str], signal: str | None) -> str:
+    """The role that `table` (`naming.json` `role_map`: signal-name pattern -> role, `fnmatch`
+    with case) gives `signal`: the role of the patterns that match, when they all give the same
+    role. "" when no pattern matches or the patterns give different roles: no role is guessed."""
+    if not signal:
+        return ""
+    roles = {role for pattern, role in table.items() if fnmatchcase(signal, pattern)}
+    return next(iter(roles)) if len(roles) == 1 else ""
+
+
+def auto_role(doc: HarnessDoc, cid: str, pin: str, table: dict[str, str]) -> str:
+    """The role that the reviewed `role_map` (`hds.config.role_map`) gives the signal name of a
+    pin when the sidecar states none, else "". The rules and the outputs read only a stated
+    role."""
+    if not table or doc.meta.pin(cid, pin).role:
+        return ""
+    return name_role(table, doc.signals(cid).get(pin))
