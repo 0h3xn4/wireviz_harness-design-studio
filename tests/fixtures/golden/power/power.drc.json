@@ -215,6 +215,16 @@
       "status": "not_checked"
     },
     {
+      "rule_id": "wire-signal-mismatch",
+      "requirement": "",
+      "status": "pass"
+    },
+    {
+      "rule_id": "wire-end-open",
+      "requirement": "",
+      "status": "pass"
+    },
+    {
       "rule_id": "current-over-contact",
       "requirement": "ECSS-Q-ST-30-11_0140050",
       "status": "not_checked"
@@ -298,6 +308,21 @@
       "rule_id": "wire-colour",
       "requirement": "",
       "status": "not_checked"
+    },
+    {
+      "rule_id": "part-unused",
+      "requirement": "",
+      "status": "pass"
+    },
+    {
+      "rule_id": "length-missing",
+      "requirement": "",
+      "status": "pass"
+    },
+    {
+      "rule_id": "gauge-unit-missing",
+      "requirement": "",
+      "status": "pass"
     },
     {
       "rule_id": "connector-voltage",

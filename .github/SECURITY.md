@@ -19,12 +19,29 @@ There is no promise of a reply time, a fix, a release date or support. Only the 
 ## What `hds` does about security
 
 - `hds` works offline. It imports no network module, fetches no remote data and opens no URL. `tests/test_offline.py` checks this.
-- Before each release, the release workflow compares the SBOM of each platform with the PyPI advisories of osv.dev (`tools/check_vulnerabilities.py`). The workflow downloads that database; the tool itself reads a local file only. A known vulnerability, or a scan that cannot run, stops the release.
-- The only program that `hds` starts is Graphviz `dot`: WireViz starts it to draw the diagram, and the Workbench starts `dot -V` to see if Graphviz is installed.
+- A release is made only from a commit whose CI passed: the release workflow waits for the `ci` and `offline-audit` runs of the commit and stops when one failed (`tools/release_gate.py`). On `master` the `ci` run also tests the exact versions that the packages hold (`packaging/constraints.txt`).
+- Each release has an SBOM per platform (in the release bundle). It lists the Python packages and the native parts of the package: Python, Graphviz (the version of `packaging/graphviz.txt`), on Linux each bundled library with its Ubuntu package and version, and on Windows each Graphviz DLL with its project and licence (`LICENSES/components.json` of the package).
+- Before each release, the release workflow compares the SBOM with advisory databases of osv.dev (`tools/check_vulnerabilities.py`). The workflow downloads the databases; the tool itself reads local files only. What is compared:
+  - the Python packages, with the PyPI advisories: an advisory that affects a package stops the release;
+  - on Linux, the bundled Ubuntu libraries, with the Ubuntu advisories: an advisory that Ubuntu has fixed in a newer version stops the release (the build takes Ubuntu's updates first). An advisory that Ubuntu has not fixed is listed in the job summary of the release and does not stop it;
+  - not compared, because no database covers them here: Python itself, Graphviz for Windows with its DLLs, and OpenSSL `libcrypto` on Windows. They are listed in the SBOM with their versions.
+  A scan that cannot run, or a part whose database is missing, stops the release.
+- The libraries in a package are copies made when the release was built. Updates of Ubuntu or Windows do not reach them: install a newer release of Harness Design Studio to get their fixes.
+- `hds` starts two programs:
+  - Graphviz `dot`: WireViz starts it to draw the diagram, and the Workbench starts `dot -V` to see if Graphviz is installed. The packages start their own `dot` by its full path, so a `dot.exe` in the current folder (for example in a folder of received harness files) does not run.
+  - Git, only for `harness-design-studio diff --rev` (`src/hds/git_show.py`): `git rev-parse` and `git show` read one file of a revision from the local repository. Every Git transport is off (`-c protocol.allow=never`) and a partial clone fetches nothing (`GIT_NO_LAZY_FETCH=1`).
 - `hds` reads the files that you give it: WireViz `.yml` files, the sidecar `.meta.yaml`, the JSON files of the config folder, and wire lists and parts lists (CSV, TSV, JSON, XLSX). It writes its outputs next to them or into the folder that you give.
 - The parts import limits the size of a file (8 MB, and 64 MB unpacked for an `.xlsx`), the number of rows and the number of columns.
 - The packages hold no network-capable native file: no Qt Network module or plug-in (TLS, network status, VNC, TUIO), no Python `ssl`, no OpenSSL `libssl` and no Kerberos. `tools/freeze.py` leaves them out and stops the build when one is still there. Each refused file and each kept file that can use a network (Python `socket`, `libcrypto` for the hash functions, D-Bus, GLib GIO) has its reason in `tools/freeze.py`.
 - The Getting started (F1) and About texts of the Workbench are plain text. They load nothing and open no link (`tests/gui/test_help_offline.py`).
+
+## The Windows programs are not signed
+
+The Windows setup and the programs in it (`harness-design-studio.exe`, `harness-design-studio-gui.exe`) carry no code signature. So Windows SmartScreen can show "Windows protected your PC" when the setup starts, and a managed computer (AppLocker, Windows Defender Application Control or an antivirus) can block or quarantine the program.
+
+- Check the file first: `SHA256SUMS` of the release page lists the SHA-256 of each file (`Get-FileHash .\harness-design-studio-<version>-windows-x86_64-setup.exe` in PowerShell). The sums come from the same page as the files, so they show that the download is complete and unchanged, not who built it.
+- Then choose *More info* and *Run anyway* in the SmartScreen window, or ask your IT department to allow the program. IT can allow it by its file hash (the SHA-256 of `SHA256SUMS`) or by its install folder in the application control policy of the company.
+- Each release has new files, so an allow rule by hash must be added again for each version.
 
 ## The offline audit
 
@@ -32,7 +49,7 @@ There is no promise of a reply time, a fix, a release date or support. Only the 
 
 | Lane | What it does | Where it runs |
 | --- | --- | --- |
-| Audit hook | A Python audit hook in each step blocks and records sockets, name look-ups, URLs, browsers and programs other than Graphviz `dot`. | Source (`offline-audit.yml`, Linux and Windows) |
+| Audit hook | A Python audit hook in each step blocks and records sockets, name look-ups, URLs, browsers and programs other than Graphviz `dot` and, for the `diff --rev` step, Git. | Source (`offline-audit.yml`, Linux and Windows) |
 | strace (`--strace`) | Each step runs under `strace -f`. The report lists the files that it opens, the libraries that it loads, the programs that it starts and each socket call. A connect, sendto, sendmsg or bind to an address that is not local, a DNS packet, another program or a file outside the work folder that the allow-list does not name is a finding. | Source and the installed `.deb` (Linux) |
 | Network namespace (`--netns`) | Each step runs without a network (`unshare -rn`). | Linux |
 | Installed program (`--installed PROGRAM`) | The steps run the installed program, for example `/usr/bin/harness-design-studio` of the `.deb`, as a user does. | `ci.yml` (package job), `release.yml`, `release-check.yml` |
@@ -41,7 +58,9 @@ There is no promise of a reply time, a fix, a release date or support. Only the 
 
 Each step also lists the native libraries (DLLs) loaded in its process.
 
-`tools/offline_audit_allow.json` is the allow-list. Each entry has a reason: the programs (only Graphviz `dot`), the exact command lines (only the Windows version probe of Python), the files outside the work folder that a step may open (`path`, with `read` or `write`), and the places where a canary may be found (`canary`; none today). The files of a name look-up (`/etc/resolv.conf`, `/etc/hosts`) are not in the list on purpose.
+The steps are `export`, `drc`, `plan`, `diff --rev HEAD` (in a Git repository made in the work folder, where Git is installed) and the Workbench.
+
+`tools/offline_audit_allow.json` is the allow-list. Each entry has a reason: the programs (Graphviz `dot`, and Git for `diff --rev`), the exact command lines (only the Windows version probe of Python), the files outside the work folder that a step may open (`path`, with `read` or `write`), and the places where a canary may be found (`canary`; none today). The files of a name look-up (`/etc/resolv.conf`, `/etc/hosts`) are not in the list on purpose.
 
 `--out FILE.json` writes the JSON report and a Markdown summary (`FILE.md`) next to it. The release workflow audits the installed `.deb` and puts the report into the release bundle (`offline-audit/offline-audit-linux.json` and `.md`); `tools/release_bundle.py check` fails when it is missing or not clean. The exit code is 0 when the audit is clean, 1 for a network attempt or another finding, and 2 when a step could not run.
 

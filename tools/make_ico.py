@@ -46,7 +46,7 @@ def main() -> int:
         raw = QByteArray()
         buf = QBuffer(raw)
         buf.open(QIODevice.OpenModeFlag.WriteOnly)
-        image.save(buf, "PNG")
+        image.save(buf, b"PNG")
         images.append((size, bytes(raw.data())))
     ICO.write_bytes(ico(images))
     print(f"wrote {ICO} ({ICO.stat().st_size} bytes)")

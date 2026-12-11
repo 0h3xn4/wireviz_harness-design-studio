@@ -11,6 +11,14 @@ the harness does not give, and the colour code of the project.
   wire-colour          a wire whose pin signal (at either end) matches a pattern of
                        `config/colours.json` `signal_colours` and whose WireViz colour is not in
                        the list of that pattern
+  part-unused          a connector or cable of the .yml that no connection set uses: WireViz
+                       leaves it out of the drawing and the BOM, and no rule checks it
+  length-missing       a cable with no length, or a length of 0 or less: the BOM orders 0 m
+  gauge-unit-missing   a cable whose gauge in the .yml has no unit (`gauge: 24`): WireViz reads
+                       it as mm², also when AWG is meant
+
+The last three read the YAML of the harness only for what WireViz drops (a declared part that no
+connection uses, the gauge as written); every other value is WireViz's.
 
 Why `part-number-missing` is a rule of its own: `part-unapproved` checks the parts that the
 harness names against `parts.json` and says nothing about an item that names no part;
@@ -25,6 +33,7 @@ more than one pattern, the colour must be in the list of each of them."""
 
 from __future__ import annotations
 
+import re
 from fnmatch import fnmatchcase
 from typing import Any
 
@@ -38,6 +47,10 @@ PART_BASIS = (
 LEVEL_BASIS = (
     "The rule level-conflict compares the levels at the two ends of a wire; a pin without a "
     "level is not compared. The design assessment has no requirement for it."
+)
+REVIEW_PRACTICE = (
+    "Good practice of harness design: the BOM, the cut list and the other rules need it. The "
+    "design assessment has no requirement for it."
 )
 COLOUR_BASIS = (
     "It applies the project's own colour code of signals (colours.json); the design assessment "
@@ -126,6 +139,129 @@ def _wire_colour(ctx: Ctx, out: Out) -> None:
             break  # one finding for each wire
 
 
+# ---- the YAML as written ---------------------------------------------------------------------
+
+
+def declared(ctx: Ctx, section: str) -> dict[str, dict[str, Any]]:
+    """The connectors or cables of the YAML (`section`) as written, by name."""
+    raw = ctx.view.yaml_data.get(section)
+    if not isinstance(raw, dict):
+        return {}
+    return {str(k): (v if isinstance(v, dict) else {}) for k, v in raw.items()}
+
+
+def connection_names(ctx: Ctx) -> list[str]:
+    """The designators that the connection sets of the YAML name, as written (`J1`, `W1`,
+    `X.J5`, `X.`), in order: the keys of the entries and the plain names of a list."""
+    found: list[str] = []
+
+    def walk(x: object) -> None:
+        if isinstance(x, str):
+            found.append(x)
+        elif isinstance(x, dict):
+            found.extend(str(k) for k in x)
+        elif isinstance(x, list):
+            for item in x:
+                walk(item)
+
+    walk(ctx.view.yaml_data.get("connections"))
+    return found
+
+
+def template_of(ctx: Ctx, section: str, name: str) -> dict[str, Any] | None:
+    """The YAML of the connector or cable `name` of the WireViz harness: its own entry, or the
+    entry of the template it was made from (`T.name`, or `T.` for the name `__T_<n>` that
+    WireViz makes up). None when neither is found."""
+    entries = declared(ctx, section)
+    if name in entries:
+        return entries[name]
+    sep = ctx.view.harness.options.template_separator
+    m = re.fullmatch(r"__(.+)_\d+", name)
+    if m and m.group(1) in entries:
+        return entries[m.group(1)]
+    for n in connection_names(ctx):
+        template, s, designator = n.partition(sep)
+        if s and designator == name and template in entries:
+            return entries[template]
+    return None
+
+
+# ---- part-unused -------------------------------------------------------------------------------
+
+
+def _part_unused(ctx: Ctx, out: Out) -> None:
+    sep = ctx.view.harness.options.template_separator
+    templates = {n.partition(sep)[0] for n in connection_names(ctx) if sep in n}
+    used = {
+        "connectors": set(ctx.view.harness.connectors),
+        "cables": set(ctx.view.harness.cables),
+    }
+    words = {"connectors": "Connector", "cables": "Cable"}
+    for section in ("connectors", "cables"):
+        for name in sorted(declared(ctx, section), key=natural_key):
+            if name in used[section] or name in templates:
+                continue
+            out.hit(
+                name,
+                f"{words[section]} {name} is in the .yml but in no connection set: WireViz "
+                "leaves it out of the drawing and the BOM, and no rule checks it",
+            )
+
+
+# ---- length-missing ----------------------------------------------------------------------------
+
+
+def _length_missing(ctx: Ctx, out: Out) -> None:
+    for c in sorted(ctx.cables.values(), key=lambda c: natural_key(c.id)):
+        if c.length > 0:
+            continue
+        raw = template_of(ctx, "cables", c.id)
+        if raw is not None and raw.get("length") is None:
+            what = "has no length"
+        else:
+            what = f"has the length {c.length:g} {c.length_unit or ''}".rstrip()
+        out.hit(
+            c.id,
+            f"Cable {c.id} {what}: the BOM orders {c.length:g} {c.length_unit or 'm'} of it and "
+            "the cut list has no length to cut",
+        )
+
+
+# ---- gauge-unit-missing ------------------------------------------------------------------------
+
+
+def bare_gauge(raw: dict[str, Any]) -> str | None:
+    """The gauge of a cable's YAML when it is a plain number with no `gauge_unit` (`gauge: 24`),
+    as written; else None. (WireViz refuses a text gauge without a unit.)"""
+    g = raw.get("gauge")
+    if raw.get("gauge_unit") is not None or isinstance(g, bool) or not isinstance(g, (int, float)):
+        return None
+    return f"{g:g}"
+
+
+def _gauge_unit_missing(ctx: Ctx, out: Out) -> None:
+    unknown: list[str] = []
+    for c in sorted(ctx.cables.values(), key=lambda c: natural_key(c.id)):
+        if c.gauge is None:
+            continue
+        raw = template_of(ctx, "cables", c.id)
+        if raw is None:
+            unknown.append(c.id)
+            continue
+        g = bare_gauge(raw)
+        if g is not None:
+            out.hit(
+                c.id,
+                f"Cable {c.id} gives the gauge {g} with no unit: WireViz reads it as {g} mm². "
+                f"Write {g} AWG or {g} mm2, whichever is meant",
+            )
+    if unknown:
+        out.skip(
+            f"The unit of the gauge was not looked up for {and_list(unknown)}: the cable is not "
+            "in the cables of the .yml"
+        )
+
+
 REVIEW_RULES: tuple[Rule, ...] = (
     Rule("part-number-missing", "warning", "Part numbers", (),
          "A connector or cable without a part number cannot be bought or checked against the "
@@ -143,4 +279,20 @@ REVIEW_RULES: tuple[Rule, ...] = (
          "can be connected or tested in the wrong place.",
          "Give the wire a colour that colours.json allows for its signal, or correct the "
          "pattern in colours.json.", _wire_colour, basis=COLOUR_BASIS),
+    Rule("part-unused", "warning", "Declared but unused parts", (),
+         "A connector or cable that no connection set uses is not in the drawing, the BOM or "
+         "the plan, so it is neither ordered, labelled nor checked.",
+         "Wire the connector or cable in a connection set, or remove it from the .yml; waive "
+         "the warning with a reason for a part that stays unwired by design.", _part_unused,
+         basis=REVIEW_PRACTICE),
+    Rule("length-missing", "warning", "Cable length", (),
+         "A cable with no length, or a length of 0 or less, is ordered as 0 m and has no cut "
+         "length.",
+         "Give the cable a length above 0 (WireViz length and length_unit).", _length_missing,
+         basis=REVIEW_PRACTICE),
+    Rule("gauge-unit-missing", "warning", "Unit of the gauge", (),
+         "WireViz reads a gauge without a unit as mm², so 24 meant as 24 AWG becomes 24 mm² in "
+         "the BOM and the cut list.",
+         "Write the unit with the gauge: 24 AWG or 0.5 mm2.", _gauge_unit_missing,
+         basis=REVIEW_PRACTICE),
 )  # fmt: skip

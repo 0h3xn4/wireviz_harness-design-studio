@@ -5,7 +5,7 @@
     "errors": 0,
     "warnings": 7,
     "waived": 0,
-    "not_checked": 31
+    "not_checked": 32
   },
   "findings": [
     {
@@ -87,6 +87,11 @@
       "rule_id": "wire-direction",
       "requirement": "",
       "reason": "Directions were not checked for 1 net(s) (first: wire W1:1): a pin at an end has no stated direction and its signal name says none"
+    },
+    {
+      "rule_id": "wire-signal-mismatch",
+      "requirement": "",
+      "reason": "Signal names were not compared for 3 wire(s) that end on a splice or a joint (first: W1:1): the pins beyond the splice are not compared"
     },
     {
       "rule_id": "current-over-contact",
@@ -261,6 +266,16 @@
       "status": "not_checked"
     },
     {
+      "rule_id": "wire-signal-mismatch",
+      "requirement": "",
+      "status": "not_checked"
+    },
+    {
+      "rule_id": "wire-end-open",
+      "requirement": "",
+      "status": "pass"
+    },
+    {
       "rule_id": "current-over-contact",
       "requirement": "ECSS-Q-ST-30-11_0140050",
       "status": "not_checked"
@@ -344,6 +359,21 @@
       "rule_id": "wire-colour",
       "requirement": "",
       "status": "not_checked"
+    },
+    {
+      "rule_id": "part-unused",
+      "requirement": "",
+      "status": "pass"
+    },
+    {
+      "rule_id": "length-missing",
+      "requirement": "",
+      "status": "pass"
+    },
+    {
+      "rule_id": "gauge-unit-missing",
+      "requirement": "",
+      "status": "pass"
     },
     {
       "rule_id": "connector-voltage",

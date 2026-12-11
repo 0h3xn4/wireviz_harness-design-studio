@@ -213,18 +213,40 @@ class Direction:
     stated: bool  # True: PinMeta.direction; False: read from the signal name
 
 
-_VOLTS = re.compile(r"[+-]?(\d+(?:\.\d+)?)\s?V(?:DC)?", re.IGNORECASE)
+_VOLTS = re.compile(r"(?P<sign>[+-]?)(?P<num>\d+(?:\.\d+)?)\s?V(?:DC)?", re.IGNORECASE)
+
+
+@dataclass(frozen=True)
+class Voltage:
+    """A plain voltage read from a pin level: its size in volts and its sign (`+` or `-`; a
+    voltage without a sign is `+`)."""
+
+    volts: float
+    sign: str
+
+    def same(self, other: Voltage) -> bool:
+        """The same voltage: the same sign and size (to float rounding)."""
+        return self.sign == other.sign and math.isclose(self.volts, other.volts, rel_tol=REL_TOL)
+
+
+def level_voltage(level: str | None) -> Voltage | None:
+    """The voltage a pin level states, read only from a plain voltage such as `28V`, `+28 V`,
+    `28VDC` or `-15V`; a level word such as `3V3`, `±15V`, `1kV` or `LVTTL` gives None (not
+    read, not guessed)."""
+    m = _VOLTS.fullmatch((level or "").strip())
+    return Voltage(float(m.group("num")), m.group("sign") or "+") if m else None
 
 
 def level_volts(level: str | None) -> float | None:
-    """The working voltage a pin level states, read only from a plain voltage such as `28V`,
-    `+28 V` or `5VDC`; a level word such as `3V3` or `LVTTL` gives None (not read, not guessed)."""
-    m = _VOLTS.fullmatch((level or "").strip())
-    return float(m.group(1)) if m else None
+    """The size of the working voltage a pin level states (`level_voltage`: `-15V` gives 15),
+    for the rules that compare it with a rating; None for a level word (not read, not
+    guessed)."""
+    v = level_voltage(level)
+    return v.volts if v is not None else None
 
 
 def level_word(level: str | None) -> str:
-    """A level as `level-conflict` compares it: outer spaces and case left out."""
+    """A level as `level-conflict` compares it as a word: outer spaces and case left out."""
     return (level or "").strip().casefold()
 
 
