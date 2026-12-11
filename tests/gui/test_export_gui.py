@@ -183,6 +183,9 @@ def test_the_export_saves_through_the_window_and_its_questions(
         return False
 
     monkeypatch.setattr(window, "ask_overwrite", keep_theirs)
+    # a window that becomes active again (Windows, xcb) asks to reload the changed file first;
+    # this test is about the question of Save, so the check on activation is off
+    monkeypatch.setattr(window, "check_disk", lambda: False)
     dialog = window.show_export()
     assert dialog.export(wait=True) is None
     assert asked == [yml]
