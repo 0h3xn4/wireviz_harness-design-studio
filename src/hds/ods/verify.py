@@ -50,7 +50,9 @@ the bytes of the file and checks:
    no fit to pages, the heading rows repeated on every page (rows 1 to 3, or 1 to 4 with the
    length note), the print range, and the page breaks: on *Production*, *Pin matrix* and
    *Pinout* a break before each connector block that does not fit on what is left of a page
-   (worked out here from an estimate of the row heights), on the other sheets none.
+   (worked out here from an estimate of the row heights), on the other sheets none;
+7. each number cell shows its number as it stores it: the text of the cell is the stored value
+   (`office:value`), so a program that reads the text sees the same number.
 
 Not checked: the cell styles (other than the colour backgrounds) and how a program shows the
 file."""
@@ -945,6 +947,8 @@ def _manifest(root: Element) -> list[str]:
 class _Got:
     kind: str  # "float", "string" or ""
     value: str | float
+    shown: str = ""  # the text of the cell (what a reader that ignores the value sees)
+    stored: str = ""  # a number: `office:value` as the file holds it
 
 
 @dataclass
@@ -1051,8 +1055,10 @@ def _tables(content: Element) -> list[_Table]:
                     kind = cell.get(_q("office", "value-type"), "")
                     shown = "\n".join(_text(p) for p in cell.findall(_q("text", "p")))
                     value: str | float = shown
+                    stored = ""
                     if kind == "float":
-                        value = float(cell.get(_q("office", "value"), "nan"))
+                        stored = cell.get(_q("office", "value"), "")
+                        value = float(stored or "nan")
                     formula = cell.get(_q("table", "formula"), "")
                     style_name = cell.get(_q("table", "style-name"), "")
                     style = maps.get(style_name, ())
@@ -1060,7 +1066,7 @@ def _tables(content: Element) -> list[_Table]:
                     for rr in range(r, r + n_rows):
                         for cc in range(c, c + n):
                             if kind or shown:
-                                t.cells[rr, cc] = _Got(kind, value)
+                                t.cells[rr, cc] = _Got(kind, value, shown, stored)
                             if style:
                                 t.maps[rr, cc] = style
                             if fill:
@@ -1100,6 +1106,13 @@ def _same(want: Value, got: _Got | None) -> bool:
     )
 
 
+def _shown_text(sheet: str, at: str, got: _Got | None) -> Iterable[str]:
+    """A number cell shows its number as the file stores it (`office:value`): a program that
+    reads the text, not the value, must see the same number."""
+    if got is not None and got.kind == "float" and got.shown != got.stored:
+        yield f"{sheet} {at}: shows {got.shown!r}, but holds the number {got.stored}"
+
+
 def _check_cells(sheet: str, t: _Table, want: dict[tuple[int, int], Value]) -> Iterable[str]:
     for r, c in sorted({*want, *t.cells}):
         w, g = want.get((r, c)), t.cells.get((r, c))
@@ -1108,6 +1121,8 @@ def _check_cells(sheet: str, t: _Table, want: dict[tuple[int, int], Value]) -> I
                 yield f"{sheet} {_col(c)}{r + 1}: holds {g.value!r}, where the plan has nothing"
         elif not _same(w, g):
             yield f"{sheet} {_col(c)}{r + 1}: expected {w!r}, found {_show(g and g.value)}"
+        else:
+            yield from _shown_text(sheet, f"{_col(c)}{r + 1}", g)
 
 
 def _check_search(sheet: str, t: _Table, want: _Want) -> Iterable[str]:
@@ -1286,6 +1301,8 @@ def _check_front(
             pass
         elif not _same(value, g):
             yield f"{at}: expected {value!r}, found {_show(g and g.value)}"
+        else:
+            yield from _shown_text(sheet, f"{_col(c)}{r + 1}", g)
         if f != formula:
             yield f"{at}: the formula is {f or 'none'!r}, not {formula or 'none'!r}"
     for (r, c), maps_needed in sorted(want.conditions.items()):
