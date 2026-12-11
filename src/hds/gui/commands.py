@@ -214,8 +214,8 @@ class DocStore(QObject):
     def new_from(self, doc: HarnessDoc, text: str) -> None:
         """`doc` as a new document without a file name (an import): an empty document, then
         `doc` as one undo step `text`, so it is not saved and Undo empties it. The document is
-        kept as it is (a subclass keeps its own `save`, for example the pictures of an import of
-        the tool format)."""
+        kept as it is, with its folder and pictures: the first save copies the pictures of an
+        import next to the new file."""
         self.new()
         self.undo_stack.push(_Swap(self, text, Snapshot(self._doc), doc))
 
