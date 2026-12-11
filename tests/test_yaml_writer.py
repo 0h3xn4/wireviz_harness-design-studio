@@ -25,6 +25,7 @@ EXAMPLES = sorted((ROOT / "examples").glob("*.yml")) + sorted((ROOT / "tutorial"
         ("1-3", ["1", "2", "3"], {}),
         ("1, 2, 3, GND", ["1", "2", "3", "GND"], {}),
         ("+5V, GND", ["1", "GND"], {"1": "+5V"}),
+        ("A8-A6", ["A8", "A7", "A6"], {}),  # from high to low, as Connect pins (AUD-09)
     ],
 )
 def test_pins_as_typed(text: str, ids: list[str], signals: dict[str, str]) -> None:
@@ -33,7 +34,7 @@ def test_pins_as_typed(text: str, ids: list[str], signals: dict[str, str]) -> No
     assert {r.id: r.signal for r in rows if r.signal} == signals
 
 
-@pytest.mark.parametrize("text", ["", "A8-A1", "1, 1", "0"])
+@pytest.mark.parametrize("text", ["", "1–8", "1 - 8", "1, 1", "0"])
 def test_bad_pins_say_why(text: str) -> None:
     with pytest.raises(PinSpecError):
         parse_pins(text)

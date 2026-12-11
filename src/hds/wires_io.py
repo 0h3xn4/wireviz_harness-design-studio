@@ -38,6 +38,7 @@ from typing import Any
 
 from hds.adapter import HarnessError
 from hds.meta import MetaError
+from hds.pins import PinSpecError, check_dashes, range_items
 from hds.yaml_writer import DocError, HarnessDoc, Wire, check_colour, check_gauge
 
 COLUMNS = ("From", "To", "Cable", "Signal", "Colour", "Gauge", "Length", "Part", "Note")
@@ -581,7 +582,6 @@ def rows_to_doc(doc: HarnessDoc, rows: Sequence[WireRow]) -> list[str]:
 # ---- connect pins with lists and ranges ---------------------------------------------------------
 MAX_ITEMS = 1000  # the most pins or wires that one list can give
 _LIST_SPLIT = re.compile(r"[,;\s]+")
-_LIST_RANGE = re.compile(r"^([A-Za-z_]*)(\d+)-([A-Za-z_]*)(\d+)$")
 _LIST_ITEM = re.compile(r"^[A-Za-z0-9_]+$")
 
 
@@ -589,29 +589,25 @@ def parse_list(text: str) -> list[str]:
     """The items of a list as a person types it for pins or wires, in the order typed: a list
     (`1,2,5`), a range (`1-4`, `A1-A4`), a range from high to low (`24-19`) or a mixture
     (`1-3,7`). Commas, semicolons and spaces separate the items. A range keeps the leading
-    zeros of its numbers (`01-03`). An empty text gives no item. Raises `DocError` for an item
-    that is not a name, a range of two prefixes (`A1-B3`), an item listed twice, or a list of
-    more than `MAX_ITEMS` items. Pure function: no document, no Qt."""
-    text = re.sub(r"\s*-\s*", "-", text or "").strip()
+    zeros of its numbers (`01-03`). An empty text gives no item. The ranges follow the one rule
+    of *Add connector* (`hds.pins.range_items`). Raises `DocError` for an item that is not a
+    name, a dash typo (`1–4`, `1 - 4`, `-3`), a range of two prefixes (`A1-B3`), an item listed
+    twice, or a list of more than `MAX_ITEMS` items. Pure function: no document, no Qt."""
     out: list[str] = []
-    for item in (t for t in _LIST_SPLIT.split(text) if t):
-        m = _LIST_RANGE.match(item)
-        if m:
-            prefix, first, other, last = m.groups()
-            if other and other != prefix:
-                raise DocError(f"'{item}' is not a range: the two ends have different prefixes.")
-            a, b = int(first), int(last)
-            if abs(b - a) + 1 > MAX_ITEMS:
-                raise DocError(f"The range '{item}' has more than {MAX_ITEMS} items.")
-            width = len(first) if first.startswith("0") and len(first) == len(last) else 0
-            step = 1 if b >= a else -1
-            out += [f"{prefix}{n:0{width}d}" for n in range(a, b + step, step)]
-        elif _LIST_ITEM.match(item):
-            out.append(item)
-        else:
-            raise DocError(f"'{item}' is not a name, a list or a range (1,2,5 or 1-4).")
-        if len(out) > MAX_ITEMS:
-            raise DocError(f"The list has more than {MAX_ITEMS} items.")
+    try:
+        check_dashes(text or "")
+        for item in (t for t in _LIST_SPLIT.split(text or "") if t):
+            expanded = range_items(item, MAX_ITEMS)
+            if expanded is not None:
+                out += expanded
+            elif _LIST_ITEM.match(item):
+                out.append(item)
+            else:
+                raise DocError(f"'{item}' is not a name, a list or a range (1,2,5 or 1-4).")
+            if len(out) > MAX_ITEMS:
+                raise DocError(f"The list has more than {MAX_ITEMS} items.")
+    except PinSpecError as exc:
+        raise DocError(str(exc)) from None
     seen: set[str] = set()
     for item in out:
         if item in seen:
