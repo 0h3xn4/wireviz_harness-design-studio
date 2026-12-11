@@ -8,6 +8,7 @@ from __future__ import annotations
 import importlib
 import io
 import json
+import shutil
 import subprocess
 import sys
 import tarfile
@@ -17,6 +18,7 @@ from types import ModuleType
 from typing import Any
 
 import pytest
+import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
 TOOLS = ROOT / "tools"
@@ -217,3 +219,31 @@ def test_the_release_build_upgrades_only_upgradable_libraries() -> None:
     assert "--only-upgrade" in step
     assert "apt list --upgradable" in step
     assert "dpkg-query" not in step
+
+
+@pytest.mark.skipif(sys.platform == "win32" or shutil.which("bash") is None, reason="needs bash")
+@pytest.mark.parametrize("workflow", ["release.yml", "ci.yml"])
+@pytest.mark.parametrize(("runner_os", "package"), [
+    ("Linux", "harness-design-studio-1.0.0-linux-x86_64.tar.gz"),
+    ("Windows", "harness-design-studio-1.0.0-windows-x86_64.zip"),
+])  # fmt: skip
+def test_the_sbom_step_finds_the_package_of_its_platform(
+    tmp_path: Path, workflow: str, runner_os: str, package: str
+) -> None:
+    """Under `bash -eo pipefail` a missing name must not end the step (the 6.12.1 build)."""
+    data = yaml.safe_load((ROOT / ".github" / "workflows" / workflow).read_text("utf-8"))
+    job = data["jobs"]["build" if workflow == "release.yml" else "package"]
+    step = next(s for s in job["steps"] if s.get("name") == "SBOM")
+    (tmp_path / "dist").mkdir()
+    (tmp_path / "dist" / package).write_bytes(b"")
+    (tmp_path / "dist" / "other_1.0.0_amd64.deb").write_bytes(b"")
+    run = step["run"].replace("${{ matrix.platform }}", runner_os.lower())
+    script = tmp_path / "step.sh"
+    script.write_text('python() { echo "$@" > args.txt; }\n' + run, encoding="utf-8")
+    done = subprocess.run(
+        ["bash", "--noprofile", "--norc", "-eo", "pipefail", str(script)],
+        cwd=tmp_path, env={"PATH": "/usr/bin:/bin", "RUNNER_OS": runner_os},
+        capture_output=True, text=True, check=False,
+    )  # fmt: skip
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert f"--package dist/{package}" in (tmp_path / "args.txt").read_text()
