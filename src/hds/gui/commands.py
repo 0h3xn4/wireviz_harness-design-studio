@@ -26,10 +26,11 @@ read-only (it cannot be written: a save needs a new name, and no autosave copy i
 from __future__ import annotations
 
 import pickle
+import re
 import zlib
 from collections.abc import Callable, Iterable
 from pathlib import Path
-from typing import TypeVar
+from typing import Any, TypeVar
 
 from PySide6.QtCore import QObject, Signal
 from PySide6.QtGui import QUndoCommand, QUndoStack
@@ -67,6 +68,60 @@ def wire_id(cable: str, wire: int) -> str:
 
 def cable_id(cable: str) -> str:
     return f"cable:{cable}"
+
+
+_BARE_NUMBER = re.compile(r"\d+(?:\.\d+)?")
+_IN_METRES = re.compile(r"(\d+(?:\.\d+)?)\s*m")
+
+
+def length_unit(cable: dict[str, Any]) -> str:
+    """The unit of the length of a cable: its `length_unit`, or m (the WireViz default)."""
+    return str(cable.get("length_unit") or "m")
+
+
+def length_text(cable: dict[str, Any]) -> str:
+    """The length of a cable with its unit ("1.2 m", "300 mm"); "" when it has none."""
+    value = cable.get("length")
+    if value is None or value == "":
+        return ""
+    if isinstance(value, str):
+        return value
+    number = int(value) if isinstance(value, float) and value.is_integer() else value
+    return f"{number} {length_unit(cable)}"
+
+
+def length_entry(doc: HarnessDoc, cable: str, text: object) -> object:
+    """The length a person typed for `cable`, as `HarnessDoc.set_wire` takes it. A bare number
+    for a cable whose length is not in metres is refused (the person writes the unit: D3 of the
+    audit); "1.5 m" for a cable in metres is the number. Any other text goes to `set_wire` as it
+    was typed, so that its message quotes it."""
+    if not isinstance(text, str):
+        return text
+    t = text.strip()
+    c = doc.cables.get(cable, {})
+    unit = length_unit(c)
+    if _BARE_NUMBER.fullmatch(t) and unit != "m":
+        raise DocError(S.LENGTH_NEEDS_UNIT.format(text=t, cable=cable, unit=unit))
+    m = _IN_METRES.fullmatch(t)
+    if m and unit == "m":
+        return m.group(1)
+    return t
+
+
+def cable_field_message(doc: HarnessDoc, cable: str, field: str) -> str:
+    """After a gauge or length edit through one wire: the text that says that all wires of the
+    cable changed ("" for a cable of one wire)."""
+    c = doc.cables.get(cable)
+    if c is None:
+        return ""
+    n = max(int(c.get("wirecount") or 0), sum(1 for w in doc.wires() if w.cable == cable))
+    if n <= 1:
+        return ""
+    value = length_text(c) if field == "length" else str(c.get(field) or "")
+    name = S.FIELD_LABELS.get(field, field.capitalize())
+    if not value:
+        return S.CABLE_FIELD_CLEARED.format(field=name, n=n, cable=cable)
+    return S.CABLE_FIELD_SET.format(field=name, n=n, cable=cable, value=value)
 
 
 def split_id(item: str) -> tuple[str, ...]:
@@ -125,6 +180,7 @@ class DocStore(QObject):
     changed = Signal()  # the document changed (edit, undo, redo, new, open)
     selection_changed = Signal(list)  # list[str] of selection ids
     message = Signal(str)  # one line for the status bar
+    failed = Signal(str)  # an edit was refused: its message (it is also sent as `message`)
     path_changed = Signal()  # file name or saved state changed
 
     def __init__(self, parent: QObject | None = None) -> None:
@@ -189,7 +245,9 @@ class DocStore(QObject):
         try:
             result = edit(work)
         except EDIT_ERRORS as exc:
-            self.message.emit(S.EDIT_FAILED.format(what=text, error=exc))
+            message = S.EDIT_FAILED.format(what=text, error=exc)
+            self.message.emit(message)
+            self.failed.emit(message)
             return None
         self.undo_stack.push(_Swap(self, text, before, work))
         return result
