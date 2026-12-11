@@ -1050,12 +1050,36 @@ def default_steps(
         meta = FIXTURE.with_name(FIXTURE.stem + ".meta.yaml")
         if meta.is_file():
             shutil.copyfile(meta, case / meta.name)
-    return [
+    steps = [
         Step("export", "cli", ["export", str(yml), "-o", str(case / "export")]),
         Step("drc", "cli", ["drc", str(yml), "--json"], expected=(0, 1)),  # findings are fine
         Step("plan", "cli", ["plan", str(yml), "-o", str(case / "plan.ods")]),
-        Step("gui", "gui", [str(yml)], seconds=gui_seconds),
     ]
+    # AUD-73: `diff --rev` starts the local `git show` (src/hds/git_show.py): the harness in a
+    # Git repository of the work folder, compared with its committed version
+    if _git_repository(case, yml):
+        steps.append(Step("diff", "cli", ["diff", "--rev", "HEAD", str(yml)], expected=(0, 1)))
+    steps.append(Step("gui", "gui", [str(yml)], seconds=gui_seconds))
+    return steps
+
+
+def _git_repository(case: Path, yml: Path) -> bool:
+    """Make `case` a Git repository with `yml` committed, then change `yml` (one more line), so
+    that `diff --rev HEAD` has a revision to read. False without Git (the step is left out)."""
+    git = shutil.which("git")
+    if git is None:
+        return False
+    who = {f"GIT_{role}_{key}": value for role in ("AUTHOR", "COMMITTER")
+           for key, value in (("NAME", "audit"), ("EMAIL", "audit@example.invalid"))}  # fmt: skip
+    env = {**os.environ, "GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": os.devnull, **who}
+    for args in (["init", "-q"], ["add", "-A"], ["commit", "-q", "-m", "audit"]):
+        done = subprocess.run([git, "-C", str(case), *args], env=env, capture_output=True,
+                              check=False)  # fmt: skip
+        if done.returncode != 0:
+            return False
+    with yml.open("a", encoding="utf-8") as fh:
+        fh.write("# changed after the commit\n")
+    return True
 
 
 def static_scan(roots: list[Path] | None = None) -> list[str]:

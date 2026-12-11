@@ -13,7 +13,8 @@ name: release
 # audit of the installed .deb; one job checks that each package holds the PDF documents, writes
 # the release bundle (with the configuration file and the offline audit report) and SHA256SUMS
 # over all files and publishes the GitHub release. No PDF is a separate file of the release.
-# No signing. A tag that this workflow pushes does not start the workflow a second time (a push
+# No signing (D19: no certificate yet; .github/SECURITY.md tells users about the SmartScreen
+# warning). A tag that this workflow pushes does not start the workflow a second time (a push
 # made with GITHUB_TOKEN starts no workflow).
 on:
   push:
@@ -336,7 +337,10 @@ jobs:
                 "SBOMs, the installer script, the software "
                 "configuration file (harness-design-studio-" + version + "-configuration.json: "
                 "the versions of each part and the SHA-256 of each file) and the offline "
-                "audit of the installed .deb (offline-audit/: JSON report and summary).")
+                "audit of the installed .deb (offline-audit/: JSON report and summary). "
+                "The Windows setup and programs are not signed: Windows SmartScreen may warn "
+                "before the setup starts. Check the file with SHA256SUMS first; SECURITY.md "
+                "(\"The Windows programs are not signed\") says how IT can allow it.")
           EOF
           cat notes.md
       # Each package holds every PDF document of the set, and no PDF is a release file
