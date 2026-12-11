@@ -977,6 +977,15 @@ IMPORT_TEMPLATES_SOURCE: Final = "Templates folder of the tool"
 IMPORT_LIBRARY_FOLDER: Final = "Library folder to write the parts into"
 IMPORT_FAILED_TITLE: Final = "Import failed"
 IMPORT_FAILED: Final = "Nothing was imported.\n\n{error}"
+# a pinlevel or pinfunction list of another length than the pins (AUD-52, decision D20)
+BY_POSITION_TITLE: Final = "Pin lists of another length"
+BY_POSITION_TEXT: Final = (
+    "{n} parts have a pinlevel or pinfunction list with another number of values than they "
+    "have pins. Such a list may not be in the order of the pins, so it is left out. Read these "
+    "lists in the order of the pins (by position)? Then check the pin levels and functions."
+)
+READ_BY_POSITION: Final = "Read by position"
+LEAVE_OUT: Final = "Leave them out"
 IMPORT_NOTES_TITLE: Final = "Notes of the import"
 IMPORT_NOTES_TEXT: Final = (
     "{name} is open as a new harness that is not saved. Read the notes, then save it."

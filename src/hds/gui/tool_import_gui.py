@@ -14,10 +14,16 @@
   template and lists the files written and the notes. When an entry is in the library already,
   it asks before it replaces it.
 
+A `pinlevel` or `pinfunction` list with another number of values than the part has pins is
+left out unless the person says so (AUD-52, decision D20): both imports ask once, naming the
+parts, and read such lists in the order of the pins only on "Read by position". The templates
+import asks before it writes anything (a first run into a temporary folder finds the parts).
+
 Nothing here reads the network or opens a link (rule 6); the files chosen are the only input."""
 
 from __future__ import annotations
 
+import tempfile
 from collections.abc import Sequence
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -58,6 +64,27 @@ def bullets(lines: Sequence[str]) -> str:
     return "\n".join(f"• {line}" for line in lines)
 
 
+def ask_by_position(window: QWidget, parts: Sequence[str]) -> bool:
+    """True when the person reads the misaligned pin lists of `parts` by position."""
+    names = list(dict.fromkeys(parts))
+    shown = names[:MAX_LISTED]
+    if len(names) > MAX_LISTED:
+        shown.append(S.AND_MORE.format(n=len(names) - MAX_LISTED).strip())
+    box = message_box(
+        window,
+        QMessageBox.Icon.Question,
+        S.BY_POSITION_TITLE,
+        S.BY_POSITION_TEXT.format(n=len(names)),
+        bullets(shown),
+    )
+    go = box.addButton(S.READ_BY_POSITION, QMessageBox.ButtonRole.AcceptRole)
+    leave = box.addButton(S.LEAVE_OUT, QMessageBox.ButtonRole.RejectRole)
+    box.setDefaultButton(leave)
+    name_controls(box)
+    box.exec()
+    return box.clickedButton() is go
+
+
 def show_failed(window: QWidget, error: object) -> None:
     box = message_box(
         window,
@@ -91,8 +118,11 @@ def import_harness(
             window, S.IMPORT_TEMPLATES_FOLDER, str(path.parent)
         )
         templates = [folder] if folder else []
+    misaligned: list[str] = []
     try:
-        doc, notes = import_tool_harness(path, templates)
+        doc, notes = import_tool_harness(path, templates, misaligned=misaligned)
+        if misaligned and ask_by_position(window, misaligned):
+            doc, notes = import_tool_harness(path, templates, by_position=True)
     except IMPORT_ERRORS as exc:
         show_failed(window, exc)
         return False
@@ -162,10 +192,19 @@ def import_templates(
             return None
         library = chosen
     folder = Path(library)
+    by_position = False
+    misaligned: list[str] = []
+    try:  # a first run into an empty folder: which parts have a misaligned list (AUD-52)
+        with tempfile.TemporaryDirectory() as trial:
+            import_tool_templates(templates, Path(trial), misaligned=misaligned)
+    except IMPORT_ERRORS:
+        pass  # the real run below shows the problem
+    if misaligned:
+        by_position = ask_by_position(window, misaligned)
     notes: list[str] = []
     try:
         try:
-            written = import_tool_templates(templates, folder, notes=notes)
+            written = import_tool_templates(templates, folder, notes=notes, by_position=by_position)
         except LibraryError as exc:
             # the message of an entry or picture that is in the library already (else: a disk
             # error, which no replace mends)
@@ -173,7 +212,9 @@ def import_templates(
             if not taken or not ask_replace(window, exc):
                 raise
             notes = []
-            written = import_tool_templates(templates, folder, replace=True, notes=notes)
+            written = import_tool_templates(
+                templates, folder, replace=True, notes=notes, by_position=by_position
+            )
     except IMPORT_ERRORS as exc:
         show_failed(window, exc)
         return None

@@ -139,6 +139,18 @@ def test_a_list_of_another_length_is_not_written_unless_confirmed(tool: Path) ->
     assert any("pinlevel has 3 values for 4 pins. They are read in" in n for n in notes)
 
 
+def test_the_import_names_the_parts_with_a_list_of_another_length(
+    tool: Path, tmp_path: Path
+) -> None:
+    """AUD-52: `misaligned` lets the Workbench ask before it reads such a list by position."""
+    misaligned: list[str] = []
+    import_tool_harness(tool / "EXAMPLE_harness.yaml", [tool / "templates"], misaligned=misaligned)
+    assert misaligned == [BOX]  # named as in the tool file
+    found: list[str] = []
+    assert import_tool_templates(tool / "templates", tmp_path / "a", misaligned=found)
+    assert found == []  # the templates of the example have none
+
+
 def test_names_that_wireviz_takes_stay_and_the_others_get_a_new_name(tool: Path) -> None:
     doc, notes = imported(tool)
     assert D9F in doc.connectors and RED_CABLE in doc.cables  # spaces, brackets, commas
