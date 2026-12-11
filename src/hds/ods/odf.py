@@ -17,8 +17,11 @@ The caller fills a frozen model (`Workbook` of `Sheet`s of rows of `Cell`s, styl
 search text and a formula compare text as typed. Each sheet prints on A4 at a fixed scale with
 its heading rows (`Sheet.repeat_rows`) repeated at the top of every printed page, and a page
 starts before each row of `Sheet.breaks` (a row style with `fo:break-before="page"`). Ported from
-the writer of HDS 5.3 (`core/outputs/ods.py`) without links, spans and cell formulas, which the
-harness plan does not use."""
+the writer of HDS 5.3 (`core/outputs/ods.py`) without links. A cell can span columns
+(`Cell.span`: the cells it covers are written as covered cells) and hold a formula
+(`Cell.formula`, OpenFormula as LibreOffice writes it, such as `[.B1]&" "&[.B2]`): the cell then
+holds the formula and its value, which the caller works out, so a reader that does not calculate
+shows the same value. A run of empty cells without a style is written once with a repeat count."""
 
 from __future__ import annotations
 
@@ -80,10 +83,13 @@ PLAIN = Style()
 
 @dataclass(frozen=True, slots=True)
 class Cell:
-    """One cell: a text or a number."""
+    """One cell: a text or a number. `formula` (without the `=`) makes it a formula cell whose
+    stored result is `value`; `span` is the number of columns it covers (from 1)."""
 
     value: str | int | float = ""
     style: Style = PLAIN
+    formula: str = ""
+    span: int = 1
 
 
 @dataclass(frozen=True, slots=True)
@@ -304,10 +310,16 @@ def _cell_xml(c: Cell, style: str, where: str) -> str:
     out = ["<table:table-cell"]
     if style:
         out.append(f' table:style-name="{style}"')
+    if c.span != 1:
+        out.append(f' table:number-columns-spanned="{c.span}" table:number-rows-spanned="1"')
+    if c.formula:
+        out.append(f' table:formula="of:={attr(c.formula)}"')
     if isinstance(c.value, str):
         shown = c.value
         if shown:
             out.append(' office:value-type="string"')
+        elif c.formula:  # a formula whose result is an empty text
+            out.append(' office:value-type="string" office:string-value=""')
     else:
         try:
             shown = number(c.value)
@@ -317,6 +329,14 @@ def _cell_xml(c: Cell, style: str, where: str) -> str:
     if not shown:
         return "".join(out) + "/>"
     return "".join(out) + ">" + paragraphs(shown) + "</table:table-cell>"
+
+
+EMPTY_CELL = "<table:table-cell/>"
+
+
+def _empty_run(n: int) -> str:
+    """`n` empty cells without a style, as one element with a repeat count."""
+    return EMPTY_CELL if n == 1 else f'<table:table-cell table:number-columns-repeated="{n}"/>'
 
 
 def _table_xml(sh: Sheet, styles: _Styles) -> str:
@@ -381,13 +401,32 @@ def _table_xml(sh: Sheet, styles: _Styles) -> str:
         row = sh.rows[r] if r < len(sh.rows) else ()
         length = max(len(row), mapped.get(r, 0))
         items = []
+        empty = 0  # the empty cells without a style not yet written
+        covered = 0  # the cells still covered by a cell that spans columns
         for c in range(length):
             cell = row[c] if c < len(row) else None
+            where = f"{name}, cell {column(c)}{r + 1}"
+            if covered:
+                if cell is not None:
+                    raise ValueError(f"{where}: the cell is covered by a cell that spans it")
+                covered -= 1
+                items.append("<table:covered-table-cell/>")
+                continue
             cell = cell if cell is not None else Cell()
             _check_style(cell.style)
             style = styles.cell(cell.style, maps.get((r, c), ()))
-            items.append(_cell_xml(cell, style, f"{name}, cell {column(c)}{r + 1}"))
-        cells = "".join(items) or "<table:table-cell/>"
+            if not style and cell.value == "" and not cell.formula and cell.span == 1:
+                empty += 1
+                continue
+            if empty:
+                items.append(_empty_run(empty))
+                empty = 0
+            if isinstance(cell.span, bool) or not isinstance(cell.span, int) or cell.span < 1:
+                raise ValueError(f"{where}: {cell.span!r} is not a number of columns")
+            covered = cell.span - 1
+            items.append(_cell_xml(cell, style, where))
+        items += ["<table:covered-table-cell/>"] * covered  # a span past the last cell
+        cells = "".join(items) or EMPTY_CELL
         style = f' table:style-name="{styles.row(BREAK_ROW)}"' if r in sh.breaks else ""
         rows.append(f"<table:table-row{style}>{cells}</table:table-row>")
     if head is None:

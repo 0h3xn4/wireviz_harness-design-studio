@@ -1,0 +1,1095 @@
+# SPDX-FileCopyrightText: 2026 0h3xn4
+# SPDX-License-Identifier: GPL-3.0-only
+"""Import the harness files and the part templates of a team's own WireViz tool into pure
+WireViz with the sidecar, and into the connector library.
+
+The tool format is WireViz YAML with two more keys on a connector, `pinlevel` and `pinfunction`
+(one value for each pin, in the order of the pins, as `pinlabels`). A part can come from a
+template: `<<: *name` merges the part `&name` of a templates file of the tool into the part.
+A templates file is `<section>: [- &name {...}, ...]` (sections `connectors`, `devices`,
+`splices`, `ferrules`, `cables`). The tool puts the text of its templates files in front of
+the harness file, so that YAML resolves the anchors; this module does the same with the
+templates files (or the templates folder) that the person gives. Without them an anchor is not
+found: that is an error that names the anchor, because a part is never guessed.
+
+What the import makes of a harness (`import_tool_harness`):
+- `pinlevel` -> the sidecar pin `level`, `pinfunction` -> the sidecar pin `function`, by
+  position, as the tool reads them; `pinlabels` stay (WireViz). The placeholders of the tool
+  (`PLACEHOLDERS`: '', '-', '/', 'NC', ...) are not data: they are not written, and the notes
+  list the pins that have them.
+- A key that upstream WireViz does not know is not written; the notes name it.
+- The picture of a part (`image.src`, relative to the harness or to the templates folder) is
+  kept with the same relative path; `ToolHarnessDoc.save` copies it next to the output file.
+  A path that leaves its folder, or a picture that is not there, is not written (a note).
+- A text with an HTML link (`<a href=...>`) stays as it is; a note says that it holds a link.
+  hds never opens it.
+- A name that WireViz keeps but that hds or Graphviz cannot hold (`:`, `.`, `<`, `>`, `&`,
+  spaces at the ends, a leading `__`, an arrow) gets a new name; the connections follow.
+- `metadata.company` with HTML (the tool writes a picture tag of its logo there) loses the
+  tags, because WireViz writes the field into its HTML page as it is. Only text stays; without
+  text, the key goes.
+- A cable `length` of 0 is the empty value of the tool: it is not written. A length or gauge
+  without a unit is kept, with a note on the unit that WireViz reads (m, mm2).
+
+A file is never larger than `MAX_BYTES` (a picture `MAX_PICTURE_BYTES`); YAML is read with the
+safe loader only. `import_tool_harness` writes no file; `ToolHarnessDoc.save` writes the `.yml`,
+the sidecar and the pictures next to the given file; `import_tool_templates` writes only into
+the given library folder."""
+
+from __future__ import annotations
+
+import copy
+import re
+from collections.abc import Iterable, Mapping, Sequence
+from dataclasses import dataclass, fields
+from pathlib import Path, PurePosixPath, PureWindowsPath
+from typing import Any
+
+import yaml
+from yaml.composer import ComposerError
+from yaml.events import AliasEvent
+from yaml.nodes import MappingNode, Node, ScalarNode, SequenceNode
+
+from hds.adapter import HarnessError, check_sidecar, parse_harness
+from hds.files import atomic_write, remove_with_backup
+from hds.library import CABLE_PLACE_ATTRS, ENTRY_SUFFIXES, CableEntry, LibraryError, read_file
+from hds.meta import Meta, MetaError, PinMeta, meta_path_for, read_utf8, yaml_error
+from hds.yaml_writer import HarnessDoc, copy_picture, normalise, same_picture
+from wireviz.DataClasses import Cable, Connector
+from wireviz.wv_helper import is_arrow
+
+MAX_BYTES = 5 * 1024 * 1024  # the largest harness or templates file that the import reads
+MAX_PICTURE_BYTES = 20 * 1024 * 1024  # the largest picture that the import copies
+_MAX_ITEMS = 500_000  # the most values of one file after its anchors are resolved
+_MAX_DEPTH = 64
+TEMPLATE_SUFFIXES = (".yaml", ".yml")
+LEVEL_KEY, FUNCTION_KEY = "pinlevel", "pinfunction"
+# The values of the tool that mean "no value" (case is ignored).
+PLACEHOLDERS = ("", "-", "--", "/", "NC", "N/C", "N.C.")
+# The top-level keys of a harness that upstream WireViz reads.
+WIREVIZ_KEYS = (
+    "metadata",
+    "options",
+    "tweak",
+    "connectors",
+    "cables",
+    "connections",
+    "additional_bom_items",
+)
+# Sections of parts of the tool that are WireViz connectors (the tool lists them apart).
+CONNECTOR_SECTIONS = ("connectors", "devices", "splices", "ferrules")
+CONNECTOR_KEYS = frozenset(f.name for f in fields(Connector) if f.init) - {"name"}
+CABLE_KEYS = frozenset(f.name for f in fields(Cable) if f.init) - {"name"}
+# The name of the item in a library entry, for each section of a templates file.
+TEMPLATE_ITEMS = {"connectors": "J1", "devices": "J1", "splices": "S1", "ferrules": "F1"}
+CABLE_ITEM = "W1"
+# Characters that hds or Graphviz cannot hold in a connector or cable name.
+_BAD_NAME = re.compile(r"[:<>&\x00-\x1f\x7f]")
+_LINK = re.compile(r"<a\s[^>]*href", re.IGNORECASE)
+_ANY_TAG = re.compile(r"<[A-Za-z/!][^>]*>")
+_BOM = "﻿"
+
+
+class ToolImportError(ValueError):
+    """A file of the tool cannot be imported. The message names the file and, where known, the
+    line."""
+
+
+# ---- reading ------------------------------------------------------------------------------------
+def template_files(paths: Iterable[str | Path]) -> list[Path]:
+    """The templates files of `paths`: a file as it is, a folder as its `.yaml` and `.yml` files
+    (sorted by name, not in subfolders, no sidecars and no hidden files)."""
+    out: list[Path] = []
+    for p in map(Path, paths):
+        if p.is_dir():
+            found = sorted(
+                (
+                    f
+                    for f in p.iterdir()
+                    if f.is_file()
+                    and f.suffix.lower() in TEMPLATE_SUFFIXES
+                    and not f.name.startswith(".")
+                    and not f.name.lower().endswith(".meta.yaml")
+                ),
+                key=lambda f: (f.name.casefold(), f.name),
+            )
+            if not found:
+                raise ToolImportError(f"{p}: the folder holds no .yaml templates file.")
+            out.extend(found)
+        elif p.is_file():
+            out.append(p)
+        else:
+            raise ToolImportError(f"There is no templates file or folder {p}.")
+    return list(dict.fromkeys(out))
+
+
+@dataclass(frozen=True)
+class _Piece:
+    """One file of the text that YAML reads: its name and its first line in that text."""
+
+    name: str
+    first: int  # 0-based line in the joined text
+    text: str
+
+
+def _read(path: Path) -> str:
+    """The text of `path`: UTF-8, at most `MAX_BYTES`."""
+    try:
+        size = path.stat().st_size
+    except OSError as exc:
+        raise ToolImportError(f"{path.name}: the file cannot be read: {exc.strerror}") from exc
+    if size > MAX_BYTES:
+        raise ToolImportError(
+            f"{path.name}: the file is larger than {MAX_BYTES // (1024 * 1024)} MB; "
+            "this is not a harness or templates file."
+        )
+    try:
+        text = read_utf8(path, ToolImportError)
+    except OSError as exc:
+        raise ToolImportError(f"{path.name}: the file cannot be read: {exc.strerror}") from exc
+    return text.removeprefix(_BOM)
+
+
+def _one_document(text: str) -> str:
+    """`text` without a `---` line at its start (the same count of lines), so that the joined
+    text is one YAML document."""
+    lines = text.split("\n")
+    for i, line in enumerate(lines):
+        bare = line.strip()
+        if not bare or bare.startswith("#"):
+            continue
+        if bare == "---" or line.startswith("--- "):
+            lines[i] = line[3:]
+        break
+    out = "\n".join(lines)
+    return out if out.endswith("\n") else out + "\n"
+
+
+def _pieces(files: Sequence[Path]) -> list[_Piece]:
+    out: list[_Piece] = []
+    first = 0
+    for f in files:
+        text = _one_document(_read(f))
+        out.append(_Piece(f.name, first, text))
+        first += text.count("\n")
+    return out
+
+
+def _where(pieces: Sequence[_Piece], line: int) -> tuple[str, int]:
+    """The file and its line (from 1) of the line `line` (0-based) of the joined text."""
+    for p in reversed(pieces):
+        if line >= p.first:
+            return p.name, line - p.first + 1
+    return pieces[0].name, line + 1
+
+
+def _yaml_message(pieces: Sequence[_Piece], exc: Exception) -> str:
+    mark = getattr(exc, "problem_mark", None) or getattr(exc, "context_mark", None)
+    problem = getattr(exc, "problem", None) or (str(exc).splitlines() or ["syntax error"])[0]
+    context = str(getattr(exc, "context", None) or "")
+    first = getattr(exc, "context_mark", None)
+    dup = re.match(r"found duplicate anchor '?([^';]+)'?", context)
+    if dup and mark is not None and first is not None:
+        name, line = _where(pieces, mark.line)
+        name1, line1 = _where(pieces, first.line)
+        return (
+            f"{name}, line {line}: the anchor &{dup.group(1)} is defined a second time (first "
+            f"in {name1}, line {line1}). Give each templates file once."
+        )
+    alias = re.match(r"found undefined alias '?([^']+)'?", str(problem))
+    if alias and mark is not None:
+        name, line = _where(pieces, mark.line)
+        return (
+            f"{name}, line {line}: the part template *{alias.group(1)} is not found. Give the "
+            "templates file that defines it."
+        )
+    if mark is None:
+        return f"{pieces[-1].name}: not valid YAML: {problem}"
+    name, line = _where(pieces, mark.line)
+    return f"{name}, line {line}, column {mark.column + 1}: not valid YAML: {problem}"
+
+
+class _Loader(yaml.SafeLoader):
+    """The safe YAML loader for joined files. It records each anchor with its node, and refuses
+    a key that one mapping of one file holds twice (the same top-level key in two files is
+    normal: the last one wins, as in the tool)."""
+
+    def __init__(self, stream: str, pieces: Sequence[_Piece]) -> None:
+        super().__init__(stream)
+        self.starts = [p.first for p in pieces]
+        self.anchored: list[tuple[str, Node]] = []
+
+    def _piece(self, line: int) -> int:
+        return max(i for i, s in enumerate(self.starts) if s <= line) if self.starts else 0
+
+    def compose_node(self, parent: Node | None, index: Any) -> Node | None:
+        event = self.peek_event()  # type: ignore[no-untyped-call]
+        anchor = None if isinstance(event, AliasEvent) else event.anchor
+        node = super().compose_node(parent, index)
+        if anchor is not None and node is not None:
+            self.anchored.append((str(anchor), node))
+        return node
+
+    def compose_mapping_node(self, anchor: Any) -> MappingNode:
+        node: MappingNode = super().compose_mapping_node(anchor)
+        seen: dict[tuple[int, str, str], Node] = {}
+        for key, _ in node.value:
+            if not isinstance(key, ScalarNode) or key.tag == "tag:yaml.org,2002:merge":
+                continue
+            piece = self._piece(key.start_mark.line)
+            first = seen.setdefault((piece, key.tag, key.value), key)
+            if first is not key:
+                raise ComposerError(
+                    "while reading a mapping",
+                    node.start_mark,
+                    f"the key {key.value} is written twice (first on line "
+                    f"{first.start_mark.line - self.starts[piece] + 1})",
+                    key.start_mark,
+                )
+        return node
+
+
+def _anchors(text: str, name: str) -> tuple[set[str], list[tuple[str, int]]]:
+    """The anchors that `text` defines, and the aliases it uses with their lines."""
+    defined: set[str] = set()
+    used: list[tuple[str, int]] = []
+    try:
+        for event in yaml.parse(text, Loader=yaml.SafeLoader):
+            anchor = getattr(event, "anchor", None)
+            if anchor is None:
+                continue
+            if isinstance(event, AliasEvent):
+                line = event.start_mark.line + 1 if event.start_mark else 0
+                used.append((str(anchor), line))
+            else:
+                defined.add(str(anchor))
+    except yaml.YAMLError as exc:
+        raise ToolImportError(yaml_error(name, exc, text)) from exc
+    return defined, used
+
+
+def _check_size(name: str, data: object) -> None:
+    """Refuse data that the anchors make too large or too deep (or that refers to itself)."""
+    stack: list[tuple[object, int]] = [(data, 0)]
+    count = 0
+    while stack:
+        value, depth = stack.pop()
+        count += 1
+        if count > _MAX_ITEMS or depth > _MAX_DEPTH:
+            raise ToolImportError(
+                f"{name}: the file is too large or nested too deep when its anchors are resolved."
+            )
+        if isinstance(value, Mapping):
+            stack.extend((x, depth + 1) for kv in value.items() for x in kv)
+        elif isinstance(value, list):
+            stack.extend((x, depth + 1) for x in value)
+
+
+def _compose(pieces: Sequence[_Piece]) -> tuple[_Loader, MappingNode | None]:
+    loader = _Loader("".join(p.text for p in pieces), pieces)
+    try:
+        root = loader.get_single_node()
+    except yaml.YAMLError as exc:
+        loader.dispose()
+        raise ToolImportError(_yaml_message(pieces, exc)) from exc
+    except RecursionError:
+        loader.dispose()
+        raise ToolImportError(f"{pieces[-1].name}: the file is nested too deep.") from None
+    if root is not None and not isinstance(root, MappingNode):
+        loader.dispose()
+        raise ToolImportError(f"{pieces[-1].name}: the file holds no mapping at the top.")
+    return loader, root
+
+
+def _construct(loader: _Loader, node: Node, pieces: Sequence[_Piece]) -> Any:
+    try:
+        return loader.construct_object(node, deep=True)
+    except yaml.YAMLError as exc:
+        raise ToolImportError(_yaml_message(pieces, exc)) from exc
+    except RecursionError:
+        raise ToolImportError(f"{pieces[-1].name}: the file is nested too deep.") from None
+
+
+def _missing_anchor(name: str, alias: str, line: int, more: Sequence[str], given: bool) -> str:
+    also = f" (and {len(more)} more: {', '.join('*' + a for a in more[:5])})" if more else ""
+    where = (
+        "It is not in the templates files given. Give the templates file or folder that defines it"
+        if given
+        else "The parts of the tool are in its templates files (for example connectors.yaml). "
+        "Give the file or the templates folder"
+    )
+    return (
+        f"{name}, line {line}: the part template *{alias} is not found{also}. {where} with "
+        "--templates. The import does not guess a part."
+    )
+
+
+def _load_harness(path: Path, templates: Sequence[Path]) -> tuple[dict[str, Any], set[str]]:
+    """The harness file with the templates files in front of it, read as the tool reads it.
+    Returns the data and the top-level keys that the harness file itself holds."""
+    pieces = _pieces(templates)
+    defined: set[str] = set()
+    for p in pieces:
+        defined |= _anchors(p.text, p.name)[0]
+    first = sum(p.text.count("\n") for p in pieces)
+    htext = _one_document(_read(path))
+    own, used = _anchors(htext, path.name)
+    missing = [(a, line) for a, line in used if a not in defined and a not in own]
+    if missing:
+        names = list(dict.fromkeys(a for a, _ in missing))
+        raise ToolImportError(
+            _missing_anchor(path.name, missing[0][0], missing[0][1], names[1:], bool(templates))
+        )
+    pieces.append(_Piece(path.name, first, htext))
+    loader, root = _compose(pieces)
+    try:
+        if root is None:
+            raise ToolImportError(f"{path.name}: the file is empty.")
+        own_keys = {
+            str(k.value)
+            for k, _ in root.value
+            if isinstance(k, ScalarNode) and k.start_mark.line >= first
+        }
+        data = _construct(loader, root, pieces)
+    finally:
+        loader.dispose()
+    _check_size(path.name, data)
+    if not isinstance(data, dict):
+        raise ToolImportError(f"{path.name}: the file holds no harness.")
+    return data, own_keys
+
+
+@dataclass(frozen=True)
+class _Template:
+    anchor: str
+    section: str | None  # the top-level key that holds it (None: deeper in a part)
+    file: Path
+    line: int  # in `file`, from 1
+    data: dict[str, Any]
+
+
+def _read_templates(files: Sequence[Path]) -> list[_Template]:
+    """The anchored mappings of the templates files (read as one text, so that a file can use
+    an anchor of a file before it)."""
+    pieces = _pieces(files)
+    loader, root = _compose(pieces)
+    try:
+        if root is None:
+            return []
+        section_of: dict[int, str] = {}
+        for key, value in root.value:
+            items: Iterable[Node] = ()
+            if isinstance(value, SequenceNode):
+                items = value.value
+            elif isinstance(value, MappingNode):
+                items = (v for _k, v in value.value)
+            for node in items:
+                section_of.setdefault(id(node), str(key.value))
+        by_name = {f.name: f for f in files}
+        out: list[_Template] = []
+        for anchor, node in loader.anchored:
+            if not isinstance(node, MappingNode):
+                continue
+            name, line = _where(pieces, node.start_mark.line)
+            data = _construct(loader, node, pieces)
+            _check_size(name, data)
+            section = section_of.get(id(node))
+            out.append(_Template(anchor, section, by_name[name], line, copy.deepcopy(dict(data))))
+    finally:
+        loader.dispose()
+    return out
+
+
+def read_tool_templates(path: str | Path) -> dict[str, dict[str, Any]]:
+    """The part templates of a templates file (or of each file of a templates folder) of the
+    tool: each anchor (`&name`) of a mapping, with the mapping (its merges resolved). Raises
+    `ToolImportError` with the file and the line."""
+    return {t.anchor: t.data for t in _read_templates(template_files([path]))}
+
+
+# ---- notes --------------------------------------------------------------------------------------
+class _Notes:
+    """The notes for the person, in the order found; the same note once."""
+
+    def __init__(self) -> None:
+        self.lines: list[str] = []
+        self.dropped: dict[str, list[str]] = {}  # an unknown key -> the parts with it
+        self.links: list[str] = []  # the parts with a link in a text
+        self.moved: list[str] = []  # the parts whose pin levels or functions moved
+        self.grouped: dict[str, list[str]] = {}  # a note -> the parts it is about
+
+    def group(self, text: str, owner: str) -> None:
+        """One note for each `text`, with the list of the parts (`owner`) it is about."""
+        owners = self.grouped.setdefault(text, [])
+        if owner not in owners:
+            owners.append(owner)
+
+    def add(self, text: str) -> None:
+        if text not in self.lines:
+            self.lines.append(text)
+
+    def finish(self) -> list[str]:
+        for text, parts in self.grouped.items():
+            self.add(f"{_some(parts)}: {text}")
+        for key, parts in self.dropped.items():
+            self.add(f"The key {key} is not a WireViz key: not written ({_some(parts)}).")
+        if self.links:
+            self.add(
+                f"{_some(self.links)}: a text holds an HTML link (<a href=...>). It stays as "
+                "text; hds does not open it."
+            )
+        if self.moved:
+            self.add(
+                f"pinlevel and pinfunction of {_some(self.moved)} are in the sidecar now (pin "
+                "keys level and function)."
+            )
+        self.dropped, self.links, self.moved, self.grouped = {}, [], [], {}
+        return list(self.lines)
+
+
+def _some(items: Sequence[str], n: int = 5) -> str:
+    return ", ".join(items[:n]) + (f" and {len(items) - n} more" if len(items) > n else "")
+
+
+# ---- pictures -----------------------------------------------------------------------------------
+class _Pictures:
+    """The pictures of the parts: each relative `image.src` and the file it names in one of
+    `bases` (the folders of the harness and of the templates files)."""
+
+    def __init__(self, bases: Sequence[Path]) -> None:
+        self.bases = list(dict.fromkeys(b.resolve() for b in bases))
+        self.files: dict[str, Path] = {}
+
+    def take(self, owner: str, image: object, notes: _Notes) -> dict[str, Any] | None:
+        """The image of a part with its relative `src`, or None (with a note) when it cannot be
+        kept."""
+        src = image.get("src") if isinstance(image, Mapping) else None
+        if not isinstance(src, str) or not src.strip():
+            notes.add(f"{owner}: the image has no src (a picture file): not written.")
+            return None
+        rel = _relative(src)
+        if rel is None:
+            notes.add(
+                f"{owner}: the picture {src} is not a path inside the folder of the files: not "
+                "written."
+            )
+            return None
+        if rel not in self.files:
+            for base in self.bases:
+                found = (base / rel).resolve()
+                if found.is_relative_to(base) and found.is_file():
+                    self.files[rel] = found
+                    break
+            else:
+                notes.add(
+                    f"{owner}: the picture {rel} is not next to the harness or the templates: "
+                    "not written."
+                )
+                return None
+        if self.files[rel].stat().st_size > MAX_PICTURE_BYTES:
+            notes.add(f"{owner}: the picture {rel} is larger than 20 MB: not written.")
+            del self.files[rel]
+            return None
+        assert isinstance(image, Mapping)
+        return {**image, "src": rel}
+
+
+def _relative(src: str) -> str | None:
+    """`src` as a relative path in `/` form that stays inside its folder, or None."""
+    text = src.strip().replace("\\", "/")
+    if PurePosixPath(text).is_absolute() or PureWindowsPath(text).drive:
+        return None
+    parts = [p for p in PurePosixPath(text).parts if p not in ("", ".")]
+    if not parts or ".." in parts:
+        return None
+    return "/".join(parts)
+
+
+def _with_sources(data: Mapping[str, Any], files: Mapping[str, Path]) -> dict[str, Any]:
+    """A copy of the WireViz data with each picture path replaced by its source file."""
+    out = copy.deepcopy(dict(data))
+    for section in ("connectors", "cables"):
+        for attrs in (out.get(section) or {}).values():
+            image = attrs.get("image") if isinstance(attrs, dict) else None
+            if isinstance(image, dict) and image.get("src") in files:
+                image["src"] = str(files[image["src"]])
+    return out
+
+
+def _pictures_of(data: Mapping[str, Any]) -> set[str]:
+    out: set[str] = set()
+    for section in ("connectors", "cables"):
+        for attrs in (data.get(section) or {}).values():
+            image = attrs.get("image") if isinstance(attrs, dict) else None
+            if isinstance(image, dict) and isinstance(image.get("src"), str):
+                out.add(image["src"])
+    return out
+
+
+def _target(folder: Path, rel: str) -> Path:
+    target = (folder / rel).resolve()
+    if not target.is_relative_to(folder.resolve()):
+        raise ToolImportError(f"The picture {rel} would leave the folder {folder}.")
+    return target
+
+
+def _differs(source: Path, folder: Path, rel: str) -> bool:
+    target = _target(folder, rel)
+    return target.exists() and not same_picture(source, target)
+
+
+# ---- the parts ----------------------------------------------------------------------------------
+def _is_placeholder(value: object) -> bool:
+    return value is None or (
+        isinstance(value, str) and value.strip().casefold() in {p.casefold() for p in PLACEHOLDERS}
+    )
+
+
+def _shown(value: object) -> str:
+    return "empty" if value is None or str(value).strip() == "" else str(value).strip()
+
+
+def _pins_text(pins: Sequence[str]) -> str:
+    shown = ", ".join(pins[:12]) + (f" and {len(pins) - 12} more" if len(pins) > 12 else "")
+    return f"pin {shown}" if len(pins) == 1 else f"pins {shown}"
+
+
+def _has_link(value: object) -> bool:
+    if isinstance(value, str):
+        return bool(_LINK.search(value))
+    if isinstance(value, Mapping):
+        return any(_has_link(v) for v in value.values())
+    if isinstance(value, list):
+        return any(_has_link(v) for v in value)
+    return False
+
+
+def _clean_part(
+    owner: str,
+    attrs: object,
+    allowed: frozenset[str],
+    notes: _Notes,
+    pictures: _Pictures,
+) -> tuple[dict[str, Any], dict[str, Any]]:
+    """The WireViz attributes of a part, and its tool keys (`pinlevel`, `pinfunction`)."""
+    if attrs is None:
+        attrs = {}
+    if not isinstance(attrs, Mapping):
+        raise ToolImportError(f"{owner}: give the part as a mapping of keys.")
+    out: dict[str, Any] = {}
+    tool: dict[str, Any] = {}
+    for key, value in attrs.items():
+        k = str(key)
+        if k in (LEVEL_KEY, FUNCTION_KEY):
+            tool[k] = value
+        elif k not in allowed:
+            notes.dropped.setdefault(k, []).append(owner)
+        elif k == "image":
+            image = pictures.take(owner, value, notes)
+            if image is not None:
+                out[k] = image
+        else:
+            out[k] = value
+    if _has_link(out) and owner not in notes.links:
+        notes.links.append(owner)
+    return out, tool
+
+
+def _number(value: object) -> float | None:
+    if isinstance(value, bool):
+        return None
+    if isinstance(value, (int, float)):
+        return float(value)
+    if isinstance(value, str):
+        try:
+            return float(value.strip())
+        except ValueError:
+            return None
+    return None
+
+
+def _cable_values(owner: str, attrs: dict[str, Any], notes: _Notes) -> None:
+    """The length 0 of the tool is no length; a length or gauge without a unit gets a note."""
+    if "length" in attrs:
+        n = _number(attrs["length"])
+        if n == 0:
+            del attrs["length"]
+            notes.group("the length 0 is the empty value of the tool: not written.", owner)
+        elif n is not None and "length_unit" not in attrs:
+            notes.group(
+                "the length has no unit; WireViz reads it in metres (m). Write the unit if that "
+                "is not right, for example 400 mm.",
+                owner,
+            )
+    if "gauge" in attrs and _number(attrs["gauge"]) is not None and "gauge_unit" not in attrs:
+        notes.group(
+            "the gauge has no unit; WireViz reads it in mm2. Write the unit if that is not "
+            "right, for example 24 AWG.",
+            owner,
+        )
+
+
+def _pin_values(
+    owner: str, key: str, word: str, values: object, pins: Sequence[str], notes: _Notes
+) -> dict[str, str]:
+    """`pinlevel` or `pinfunction` of a part, read by position as the tool reads them: pin ->
+    text. Placeholders and values that are not a text are left out, with a note."""
+    if values is None:
+        return {}
+    if not isinstance(values, list):
+        notes.add(f"{owner}: {key} is not a list of values (one for each pin): not written.")
+        return {}
+    if values and len(values) != len(pins):
+        notes.add(
+            f"{owner}: {key} has {len(values)} values for {len(pins)} pins. They are read in "
+            "the order of the pins, as the tool reads them; check them."
+        )
+    out: dict[str, str] = {}
+    placeholders: list[str] = []
+    shown: list[str] = []
+    other: list[str] = []
+    for pin, value in zip(pins, values, strict=False):
+        if _is_placeholder(value):
+            placeholders.append(pin)
+            if _shown(value) not in shown:
+                shown.append(_shown(value))
+        elif isinstance(value, bool) or not isinstance(value, (str, int, float)):
+            other.append(pin)
+        else:
+            out[pin] = str(value).strip()
+    if placeholders:
+        notes.add(
+            f"{owner}: the {word} of {_pins_text(placeholders)} is a placeholder of the tool "
+            f"({', '.join(shown)}), not data: not written."
+        )
+    if other:
+        notes.add(
+            f"{owner}: the {word} of {_pins_text(other)} is not a text (write it in quotes): "
+            "not written."
+        )
+    if len(values) > len(pins):
+        notes.add(f"{owner}: the {key} values after the last pin are not written.")
+    return out
+
+
+def _pin_meta(
+    owner: str, tool: Mapping[str, Any], pins: Sequence[str], notes: _Notes
+) -> dict[str, PinMeta]:
+    levels = _pin_values(owner, LEVEL_KEY, "level", tool.get(LEVEL_KEY), pins, notes)
+    functions = _pin_values(owner, FUNCTION_KEY, "function", tool.get(FUNCTION_KEY), pins, notes)
+    out: dict[str, PinMeta] = {}
+    for pin in pins:
+        rec = {k: v for k, v in (("level", levels.get(pin)), ("function", functions.get(pin))) if v}
+        if rec:
+            try:
+                out[pin] = PinMeta.read(f"pins.{pin}", rec)
+            except MetaError as exc:  # not expected: the values are texts
+                raise ToolImportError(f"{owner}: {exc}") from exc
+    if out and owner not in notes.moved:
+        notes.moved.append(owner)
+    return out
+
+
+# ---- names --------------------------------------------------------------------------------------
+def _name_problem(name: object, sep: str) -> str | None:
+    """Why `name` cannot be a connector or cable name in hds, or None."""
+    if not isinstance(name, str):
+        return "it is not a text"
+    if not name.strip():
+        return "it is empty"
+    if name != name.strip():
+        return "it has spaces at the ends"
+    if sep and sep in name:
+        return f"it holds '{sep}', which WireViz reads as a template"
+    m = _BAD_NAME.search(name)
+    if m:
+        ch = m.group(0)
+        return f"it holds '{ch}'" if ch.isprintable() else "it holds a control character"
+    if name.startswith("__"):
+        return "it starts with __"
+    if is_arrow(name):
+        return "WireViz reads it as an arrow"
+    return None
+
+
+def _new_name(name: object, sep: str, taken: set[str], prefix: str) -> str:
+    base = _BAD_NAME.sub("_", str(name))
+    if sep:
+        base = base.replace(sep, "_")
+    base = base.strip().lstrip("_").strip()
+    if not base or is_arrow(base):
+        base = prefix
+    new, n = base, 2
+    while new in taken or _name_problem(new, sep):
+        new = f"{base}_{n}"
+        n += 1
+    return new
+
+
+def _names(
+    connectors: Sequence[object], cables: Sequence[object], sep: str, notes: _Notes, file: str
+) -> tuple[dict[object, str], dict[object, str]]:
+    """The new name of each connector and cable (the same name where it can stay)."""
+    both = set(connectors) & set(cables)
+    if both:
+        raise ToolImportError(
+            f"{file}: {sorted(map(str, both))[0]} is the name of a connector and of a cable. "
+            "Give one of them another name in the tool."
+        )
+    taken = {str(n) for n in [*connectors, *cables] if _name_problem(n, sep) is None}
+    maps: list[dict[object, str]] = []
+    for names, prefix, word in ((connectors, "J", "connector"), (cables, "W", "cable")):
+        rename: dict[object, str] = {}
+        for name in names:
+            why = _name_problem(name, sep)
+            if why is None:
+                rename[name] = str(name)
+                continue
+            new = _new_name(name, sep, taken, prefix)
+            taken.add(new)
+            rename[name] = new
+            notes.add(f"The {word} name '{name}' cannot stay ({why}): it is {new} now.")
+        maps.append(rename)
+    return maps[0], maps[1]
+
+
+def _hashable(value: object) -> bool:
+    return isinstance(value, (str, int, float, bool)) or value is None
+
+
+def _rename_item(item: object, rename: Mapping[object, str]) -> object:
+    if isinstance(item, Mapping):
+        return {(rename.get(k, k) if _hashable(k) else k): v for k, v in item.items()}
+    if isinstance(item, list):
+        return [_rename_item(x, rename) for x in item]
+    if _hashable(item) and item in rename:
+        return rename[item]
+    return item
+
+
+# ---- the harness --------------------------------------------------------------------------------
+class ToolHarnessDoc(HarnessDoc):
+    """A harness imported from the tool. `pictures` maps each picture path of the `.yml`
+    (relative, `/` form) to its source file; `check` finds them there and `save` copies them
+    next to the file, as for each `HarnessDoc` (see `hds.yaml_writer`)."""
+
+    def __init__(
+        self,
+        data: dict[str, Any] | None = None,
+        meta: Meta | None = None,
+        pictures: Mapping[str, Path] | None = None,
+    ) -> None:
+        super().__init__(data, meta, pictures=pictures)
+
+
+def _company(meta: dict[str, Any], notes: _Notes) -> None:
+    value = meta.get("company")
+    if not isinstance(value, str) or not _ANY_TAG.search(value):
+        return
+    text = " ".join(_ANY_TAG.sub(" ", value).split())
+    if text:
+        meta["company"] = text
+        notes.add(
+            "metadata.company held HTML: only its text is kept (WireViz writes the field into "
+            "its HTML page as it is)."
+        )
+    else:
+        del meta["company"]
+        notes.add(
+            "metadata.company held only HTML (a picture tag of the tool): not written. WireViz "
+            "writes the field into its HTML page as it is."
+        )
+
+
+def _parts(
+    data: Mapping[str, Any], own: set[str], file: str, notes: _Notes
+) -> list[tuple[object, Any]]:
+    """The connectors of the harness, also those of the other part sections of the tool
+    (`devices`, `splices`, `ferrules`), in the order of the file."""
+    out: list[tuple[object, Any]] = []
+    for section in CONNECTOR_SECTIONS:
+        if section not in own:
+            continue
+        parts = data.get(section)
+        if parts is None:
+            continue
+        if not isinstance(parts, Mapping):
+            raise ToolImportError(f"{file}: {section}: give a mapping of parts with their names.")
+        if section != "connectors" and parts:
+            notes.add(f"The {section} of the tool are WireViz connectors now.")
+        out.extend(parts.items())
+    return out
+
+
+def import_tool_harness(
+    path: str | Path, templates: Sequence[str | Path] = ()
+) -> tuple[ToolHarnessDoc, list[str]]:
+    """A harness file of the tool as a pure WireViz document with its sidecar, and the notes
+    for the person: keys moved and dropped, placeholders, names given anew, pictures, links.
+    `templates` are templates files or folders (`template_files`); their text is put in front
+    of the harness file, as the tool does, so that `<<: *name` finds its part. Raises
+    `ToolImportError` (with the file and the line) when a file cannot be read, an anchor is not
+    found, or WireViz refuses the result. Writes no file; `ToolHarnessDoc.save` writes the
+    harness with its pictures."""
+    path = Path(path)
+    files = template_files(templates)
+    data, own = _load_harness(path, files)
+    notes = _Notes()
+    pictures = _Pictures([path.parent, *(f.parent for f in files)])
+    for key in data:
+        if key in own and key not in WIREVIZ_KEYS and key not in CONNECTOR_SECTIONS:
+            notes.add(f"The top-level key {key} is not a WireViz key: not written.")
+    raw: dict[str, Any] = {k: data[k] for k in WIREVIZ_KEYS if k in own and k in data}
+    if isinstance(raw.get("metadata"), dict):
+        _company(raw["metadata"], notes)
+    options = raw.get("options")
+    sep = str(options.get("template_separator", ".")) if isinstance(options, dict) else "."
+    conn_parts = _parts(data, own, path.name, notes)
+    cab_src = data.get("cables") if "cables" in own else None
+    if cab_src is not None and not isinstance(cab_src, Mapping):
+        raise ToolImportError(f"{path.name}: cables: give a mapping of cables with their names.")
+    cab_parts = list((cab_src or {}).items())
+    seen: set[object] = set()
+    for name, _ in conn_parts:
+        if name in seen:
+            raise ToolImportError(f"{path.name}: the connector {name} is written twice.")
+        seen.add(name)
+    conn_names, cab_names = _names(
+        [n for n, _ in conn_parts], [n for n, _ in cab_parts], sep, notes, path.name
+    )
+    connectors: dict[str, Any] = {}
+    tool_keys: dict[str, tuple[str, dict[str, Any]]] = {}
+    for name, attrs in conn_parts:
+        new = conn_names[name]
+        connectors[new], tool = _clean_part(str(name), attrs, CONNECTOR_KEYS, notes, pictures)
+        tool_keys[new] = (str(name), tool)
+    cables: dict[str, Any] = {}
+    for name, attrs in cab_parts:
+        new = cab_names[name]
+        cables[new], tool = _clean_part(str(name), attrs, CABLE_KEYS, notes, pictures)
+        for key in tool:
+            notes.dropped.setdefault(key, []).append(str(name))
+        _cable_values(str(name), cables[new], notes)
+    raw["connectors"] = connectors
+    raw["cables"] = cables
+    rename = {**conn_names, **cab_names}
+    connections = raw.get("connections")
+    if connections is not None:
+        if not isinstance(connections, list):
+            raise ToolImportError(f"{path.name}: connections: give a list of connection sets.")
+        raw["connections"] = [_rename_item(entry, rename) for entry in connections]
+    try:
+        normal = normalise(_with_sources(raw, pictures.files))
+    except HarnessError as exc:
+        raise ToolImportError(
+            f"{path.name}: WireViz cannot read the imported harness: {exc}"
+        ) from exc
+    for section in ("connectors", "cables"):  # the relative picture paths again
+        for name, attrs in normal[section].items():
+            image = raw[section].get(name, {}).get("image")
+            if image is not None and "image" in attrs:
+                attrs["image"] = copy.deepcopy(image)
+    used = _pictures_of(normal)
+    doc = ToolHarnessDoc(normal, pictures={r: f for r, f in pictures.files.items() if r in used})
+    for cid, (owner, tool) in tool_keys.items():
+        if cid not in doc.connectors:
+            continue
+        pins = _pin_meta(owner, tool, doc.pins(cid), notes)
+        if pins:
+            doc.meta.pins[cid] = pins
+    try:
+        doc.check()
+    except (HarnessError, MetaError) as exc:
+        raise ToolImportError(
+            f"{path.name}: WireViz cannot read the imported harness: {exc}"
+        ) from exc
+    shown = "".join(c if c.isprintable() else "_" for c in path.name)
+    doc.header_yml = (
+        f"# Imported from {shown} (the harness format of the tool).\n"
+        "# Pure WireViz YAML; the pin levels and functions are in the sidecar .meta.yaml.\n"
+    )
+    return doc, notes.finish()
+
+
+# ---- the templates into the library -------------------------------------------------------------
+_ENTRY_BAD = re.compile(r"[^A-Za-z0-9_.+-]")
+
+
+def _entry_name(anchor: str, taken: set[str]) -> str:
+    base = _ENTRY_BAD.sub("_", anchor).strip(".")
+    if not base:
+        base = "template"
+    if base.lower().endswith(".meta"):
+        base += "_"
+    new, n = base, 2
+    while new.casefold() in taken:
+        new = f"{base}_{n}"
+        n += 1
+    taken.add(new.casefold())
+    return new
+
+
+@dataclass
+class _Entry:
+    name: str
+    item: str
+    doc: HarnessDoc
+
+
+def _template_entry(t: _Template, name: str, notes: _Notes, pictures: _Pictures) -> _Entry | None:
+    """The library entry of one template, or None (with a note) when it is not one."""
+    owner = f"*{t.anchor}"
+    if t.section == "cables":
+        item = CABLE_ITEM
+        attrs, tool = _clean_part(owner, t.data, CABLE_KEYS, notes, pictures)
+        for key in tool:
+            notes.dropped.setdefault(key, []).append(owner)
+        place = [k for k in CABLE_PLACE_ATTRS if k in attrs]
+        if place:
+            notes.add(
+                f"{owner}: the library does not keep {', '.join(place)} (values of one harness)."
+            )
+            for k in place:
+                del attrs[k]
+        count = CableEntry(name, t.file, item, attrs).wirecount
+        if count < 1:
+            notes.add(f"{owner}: the cable has no wirecount and no colours: not imported.")
+            return None
+        raw: dict[str, Any] = {
+            "cables": {item: attrs},
+            "connections": [[{item: [n]}] for n in range(1, count + 1)],
+        }
+    else:
+        item = TEMPLATE_ITEMS[str(t.section)]
+        attrs, tool = _clean_part(owner, t.data, CONNECTOR_KEYS, notes, pictures)
+        raw = {"connectors": {item: attrs}, "connections": [[item]]}
+    try:
+        normal = normalise(_with_sources(raw, pictures.files))
+    except HarnessError as exc:
+        notes.add(f"{owner}: WireViz cannot read it ({exc}): not imported.")
+        return None
+    section = "cables" if item == CABLE_ITEM else "connectors"
+    if "image" in attrs:
+        normal[section][item]["image"] = copy.deepcopy(attrs["image"])
+    doc = HarnessDoc(normal)
+    if item != CABLE_ITEM:
+        pins = _pin_meta(owner, tool, doc.pins(item), notes)
+        if pins:
+            doc.meta.pins[item] = pins
+    return _Entry(name, item, doc)
+
+
+def _taken(folder: Path, name: str) -> Path | None:
+    for s in ENTRY_SUFFIXES:
+        if (folder / f"{name}{s}").exists():
+            return folder / f"{name}{s}"
+    return None
+
+
+def _write_entry(entry: _Entry, folder: Path, header: str) -> list[Path]:
+    path = _taken(folder, entry.name) or folder / f"{entry.name}.yml"
+    entry.doc.header_yml = header
+    written = []
+    if atomic_write(path, entry.doc.to_yaml()):
+        written.append(path)
+    mp = meta_path_for(path)
+    meta = entry.doc.to_meta()
+    if meta is None:
+        remove_with_backup(mp)
+    elif atomic_write(mp, meta):
+        written.append(mp)
+    read_file(path)  # the library reads it back
+    return written
+
+
+def import_tool_templates(
+    path: str | Path,
+    library_dir: str | Path,
+    *,
+    replace: bool = False,
+    notes: list[str] | None = None,
+) -> list[Path]:
+    """Each template of a templates file (or of each file of a templates folder) of the tool as
+    one entry of the library `library_dir`: a part of `connectors`, `devices`, `splices` or
+    `ferrules` as a connector entry (pure WireViz, the pin level and function in the sidecar),
+    a part of `cables` as a cable entry. The entry name is the anchor name. The pictures of the
+    parts are copied into the library folder with their relative path. Templates of other
+    sections, templates that WireViz refuses and cables without wires are listed in `notes`
+    (when given) and not written. Everything is checked first: when an entry or a different
+    picture of the same name is in the library and not `replace`, nothing is written. Returns
+    the files written; writes only into `library_dir`."""
+    files = template_files([path])
+    folder = Path(library_dir)
+    found = _read_templates(files)
+    out_notes = _Notes()
+    pictures = _Pictures([f.parent for f in files])
+    entries: list[_Entry] = []
+    taken: set[str] = set()
+    for t in found:
+        owner = f"*{t.anchor}"
+        if t.section is None:
+            continue
+        if t.section != "cables" and t.section not in TEMPLATE_ITEMS:
+            out_notes.add(
+                f"{owner} ({t.section}): the library holds connectors and cables only: not "
+                "imported."
+            )
+            continue
+        name = _entry_name(t.anchor, taken)
+        if name != t.anchor:
+            out_notes.add(f"{owner}: the entry name is {name} (a file name).")
+        entry = _template_entry(t, name, out_notes, pictures)
+        if entry is not None:
+            entries.append(entry)
+    there = [e.name for e in entries if _taken(folder, e.name)]
+    used = sorted(set().union(*(_pictures_of(e.doc.data) for e in entries)))
+    plan = [(pictures.files[r], _target(folder, r)) for r in used if r in pictures.files]
+    other = [
+        str(t.relative_to(folder.resolve()))
+        for s, t in plan
+        if t.exists() and not same_picture(s, t)
+    ]
+    if (there or other) and not replace:
+        what = [*there, *(f"the picture {o}" for o in other)]
+        raise LibraryError(
+            f"The library has {_some(what)} already. Give --replace to replace them; nothing "
+            "is written."
+        )
+    for e in entries:  # each entry with its pictures in the library folder, before a write
+        try:
+            data = _with_sources(e.doc.data, pictures.files)
+            check_sidecar(parse_harness(data), e.doc.meta, e.doc.data)
+        except (HarnessError, MetaError) as exc:
+            raise ToolImportError(f"*{e.name}: WireViz cannot read it: {exc}") from exc
+    written: list[Path] = []
+    try:
+        folder.mkdir(parents=True, exist_ok=True)
+        for source, target in plan:
+            if copy_picture(source, target):
+                written.append(target)
+        for e in entries:
+            kind = "Cable" if e.item == CABLE_ITEM else "Part"
+            header = (
+                f"# {kind} {e.name} of the connector library, from the templates of the tool.\n"
+                "# Pure WireViz YAML.\n"
+            )
+            written.extend(_write_entry(e, folder, header))
+    except OSError as exc:
+        raise LibraryError(f"The library cannot be written: {exc}") from exc
+    if not entries:
+        out_notes.add("The files hold no connector or cable template to import.")
+    if notes is not None:
+        notes.extend(out_notes.finish())
+    return written
+
+
+__all__ = [
+    "MAX_BYTES",
+    "PLACEHOLDERS",
+    "ToolHarnessDoc",
+    "ToolImportError",
+    "import_tool_harness",
+    "import_tool_templates",
+    "read_tool_templates",
+    "template_files",
+]

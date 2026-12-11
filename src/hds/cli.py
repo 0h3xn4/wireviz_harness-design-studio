@@ -24,6 +24,9 @@
                                        (--dir DIR | --config DIR) [--replace]
     harness-design-studio library import-kicad NETLIST.net --name NAME [--connector REF]...
                                        [--all] [--list] [--replace] [--dir DIR] [--config DIR]
+    harness-design-studio library import-templates FILE|FOLDER (--dir DIR | --config DIR)
+                                       [--replace]
+    harness-design-studio import-tool HARNESS.yaml [--templates FILE|FOLDER]... -o OUT.yml
     harness-design-studio gui [file]
 
 Every diagram, BOM and HTML page comes from `wireviz.parse()`; the rules (`hds.drc`) and the
@@ -541,6 +544,8 @@ def cmd_library(args: argparse.Namespace) -> int:
     if args.action == "import-kicad":
         return library_kicad(args)
     folder = _library_dir(args)
+    if args.action == "import-templates":
+        return library_templates(args, folder)
     if args.action in ("devices", "add-device", "import-device"):
         return library_devices(args, folder)
     if args.action == "save":
@@ -563,7 +568,7 @@ def cmd_library(args: argparse.Namespace) -> int:
         else:
             cid = add_entry(doc, entry)
             _out(f"added {cid} from the library entry {entry.name}")
-        for p in doc.save(yml):
+        for p in [*doc.save(yml), *doc.copied]:
             if p is not None:
                 _out(f"wrote {p}")
         return OK
@@ -613,7 +618,7 @@ def library_devices(args: argparse.Namespace, folder: Path) -> int:
         left = [c for c in device.connectors if c in device.excluded and chosen is None]
         if left:
             _out(f"left out (exclude of library.json): {', '.join(left)}")
-        for p in doc.save(yml):
+        for p in [*doc.save(yml), *doc.copied]:
             if p is not None:
                 _out(f"wrote {p}")
         return OK
@@ -691,6 +696,46 @@ def library_kicad(args: argparse.Namespace) -> int:
     for p in written:
         if p is not None:
             _out(f"wrote {p}")
+    return OK
+
+
+def library_templates(args: argparse.Namespace, folder: Path) -> int:
+    """`library import-templates`: the part templates of the tool into the library."""
+    from hds.tool_import import import_tool_templates
+
+    source = Path(args.templates)
+    if not source.exists():
+        raise FileNotFoundError(f"There is no templates file or folder {source}.")
+    notes: list[str] = []
+    written = import_tool_templates(source, folder, replace=args.replace, notes=notes)
+    for note in notes:
+        _out(f"note: {note}")
+    for p in written:
+        _out(f"wrote {p}")
+    return OK
+
+
+def cmd_import_tool(args: argparse.Namespace) -> int:
+    """`import-tool`: a harness file of the tool as pure WireViz with its sidecar."""
+    from hds.meta import meta_path_for
+    from hds.tool_import import import_tool_harness
+
+    src = _input(args.file)
+    out = Path(args.output)
+    if out.suffix.lower() not in (".yml", ".yaml") or out.name.lower().endswith(".meta.yaml"):
+        raise UsageError("give the output file as OUT.yml.")
+    inputs = {src.resolve(), *(Path(t).resolve() for t in args.templates)}
+    if out.resolve() in inputs or meta_path_for(out).resolve() in inputs:
+        raise UsageError("the output file must not be an input file; give another -o.")
+    doc, notes = import_tool_harness(src, args.templates)
+    for note in notes:
+        _out(f"note: {note}")
+    out.parent.mkdir(parents=True, exist_ok=True)
+    for p in doc.save(out):
+        if p is not None:
+            _out(f"wrote {p}")
+    for p in doc.copied:
+        _out(f"wrote {p}")
     return OK
 
 
@@ -907,7 +952,30 @@ def build_parser() -> argparse.ArgumentParser:
         metavar="DIR",
         help="the config folder: its library.json gives the folder, exclude and kicad",
     )
+    q = acts.add_parser(
+        "import-templates",
+        help="write the part templates of the tool format (connectors, cables) to the library",
+    )
+    q.add_argument(
+        "templates", metavar="FILE", help="a templates file of the tool, or its templates folder"
+    )
+    lib_args(q)
+    q.add_argument("--replace", action="store_true", help="replace entries of the same name")
     p.set_defaults(fn=cmd_library)
+
+    p = sub.add_parser(
+        "import-tool", help="import a harness file of the tool format (pinlevel, pinfunction)"
+    )
+    p.add_argument("file", help="the harness file of the tool (.yaml)")
+    p.add_argument(
+        "--templates",
+        action="append",
+        default=[],
+        metavar="FILE",
+        help="a templates file or folder of the tool, for <<: *name (repeatable)",
+    )
+    p.add_argument("-o", "--output", required=True, help="the WireViz .yml file to write")
+    p.set_defaults(fn=cmd_import_tool)
 
     p = sub.add_parser("gui", help="open the Workbench (empty unless a file is given)")
     p.add_argument("file", nargs="?", help="a WireViz .yml file to open")

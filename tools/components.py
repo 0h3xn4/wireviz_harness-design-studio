@@ -55,6 +55,7 @@ LAYERS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("core", ("hds.yaml_writer", "hds.drc", "hds.diff")),
     ("plan", ("hds.ods",)),  # the harness plan holds the rule report: above hds.drc
     ("io", ("hds.wires_io", "hds.schema", "hds.library", "hds.example_copy")),
+    ("import", ("hds.tool_import",)),  # the tool format: into a document and the library
     ("cli", ("hds.cli",)),
     ("gui", ("hds.gui",)),
 )
@@ -153,8 +154,10 @@ IO: dict[str, tuple[str, str]] = {
     "hds.meta": ("`<harness>.meta.yaml`", "`Meta`, and the sidecar as text"),
     "hds.ods": ("`HarnessView`", "The harness plan and its check"),
     "hds.ods.odf": ("Sheets of cells", "An `.ods` file"),
+    "hds.ods.layout53": ("`HarnessView`", "The sheets of the 5.3 layout of the plan"),
     "hds.ods.plan": ("`HarnessView`, its `DrcReport`", "The harness plan (`.ods`)"),
     "hds.ods.verify": ("An `.ods` file, `HarnessView`, its `DrcReport`", "The list of differences"),
+    "hds.ods.verify53": ("`HarnessView`", "What the sheets of the 5.3 layout must hold"),
     "hds.provenance": (
         "`HarnessView`, its input files; the outputs of an export",
         "The stamp (versions, input hashes), `<stem>.provenance.json`, the list of stale outputs",
@@ -169,6 +172,11 @@ IO: dict[str, tuple[str, str]] = {
         "JSON Schemas of the sidecar and the config files; a VS Code settings fragment",
     ),
     "hds.sexpr": ("S-expression text (a KiCad netlist)", "A tree of atoms and lists with lines"),
+    "hds.tool_import": (
+        "A harness file and the templates files of the tool format (YAML with pinlevel and "
+        "pinfunction, parts through anchors)",
+        "A pure WireViz document with its sidecar and notes; library entries; copied pictures",
+    ),
     "hds.wires_io": ("CSV, TSV, XLSX or pasted text; a document", "Wire rows; a CSV or TSV file"),
     "hds.yaml_writer": (
         "A `.yml` file and its sidecar; edits",

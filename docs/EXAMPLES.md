@@ -72,6 +72,7 @@ Each command of [the command line](CLI.md) has an entry in the Workbench, or a r
 | `schema` | Writes the JSON Schemas of the sidecar and the config files, and a settings file for VS Code. | The Workbench has no entry: the schemas are for a text editor. Type the command. | `config/naming.json` |
 | `diff` | Lists what changed between two harnesses and their sidecars, also against a Git revision. | The Workbench has no entry: it edits one harness at a time. Type the command. | `power_lead.yml` |
 | `library` | Lists the entries of a connector library, adds a library connector to a harness, or saves a connector of a harness to the library. | **Edit > Connector library…**: the search box (name or part number), the column Kind, **Add to harness** (a connector or a cable) and **Save selection**. **Edit > Devices…** for the devices. | `power_lead.yml` |
+| `import-tool` | Imports a harness file of the tool format (`pinlevel`, `pinfunction`, parts through anchors of a templates folder) as a pure WireViz `.yml` file with its sidecar. `library import-templates` writes the part templates of that tool to the library. | The Workbench has no entry for the import yet: type the command, then open the result with **File > Open…**. | No example: the input is the file of another tool. See [the tool format](CLI.md#the-tool-format). |
 | `gui` | Opens the Workbench. | This command starts the Workbench. | `power_lead.yml` |
 
 ## Every Workbench entry and its command

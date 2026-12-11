@@ -19,6 +19,7 @@ This page describes each command and each option of the Harness Design Studio co
 - [harness-design-studio diff](#harness-design-studio-diff)
 - [harness-design-studio schema](#harness-design-studio-schema)
 - [harness-design-studio library](#harness-design-studio-library)
+- [harness-design-studio import-tool](#harness-design-studio-import-tool)
 - [harness-design-studio gui](#harness-design-studio-gui)
 
 ## Exit codes
@@ -119,11 +120,27 @@ Writes the harness plan (`.ods`) and then verifies it with an independent reader
 | `file`, `--meta`, `--config` | See [Options that many commands share](#options-that-many-commands-share). |
 | `-o`, `--output OUTPUT` | The `.ods` file. Default: `<file>.ods` next to the `.yml` file. The command makes the folder if it does not exist. |
 
-The plan has ten sheets:
+The plan starts with the sheets in the layout of the plan of HDS 5.3.0:
 
 | Sheet | Contents |
 | --- | --- |
-| `Start here` | The open items: `Ends not decided` (each wire end on no connector), `Values to fill in` (the count of the cells that show `to fill in`, for each sheet), and the counts of the rule report: `Open errors`, `Open warnings`, `Waived warnings`, `Waivers without effect`, `Not checked`. |
+| `Cover` | `Doc.-No.`, `Version` (the latest entry of the WireViz `metadata.revisions`), `Release`, the title (WireViz `metadata.title`, else the harness name), the line `<harness> Harness Plan`, the description (`metadata.description`), the company and the `Contact Information`. `Part No.` (`metadata.pn`), `Harness label` and `Harness kind` (sidecar `harness`) show only when the harness holds them. All other cells show `to fill in`. |
+| `Change_Register` | One row for each entry of the WireViz `metadata.revisions`, in the order of the file: `Version` (the key), `Sub-Version` (empty), `Date`, `Name`, `Sheets` (the harness sheet) and `Description` (`changelog`). With no entry, the sheet says so. |
+| `<harness>` | The harness sheet, named after the harness (with the prefix `Harness_` when the name is the name of another sheet). The header gives the title, the harness name, `VERSION:` and `[no SGND*]` when a pin with the role `signal_ground` of a box connector has no wire. Under it: `used Connectors`, `used Cable Types` (by the `part_id` of the wires) and `used Backshells` (`No backshells.`: the harness holds no backshells). Then one block for each near connector: `Device Side` (the data of its `CON_` sheet), `Harness Side` (pin, function, direction, colour, cable type, shielding and twisted pair, the length in mm from rear to rear, level) and the far side (cable type, colour, direction, function and the pin of each far connector). A pin of the box with no wire has a yellow row. Wires that do not go from a near pin to a far pin are listed under `Further wires`. Then `Sum of length of cable type [mm]`, and for each far box connector its pins with `Used in Row`. The two `Column Search String` boxes (`I3`, `M3`) mark the cells of their column that contain the text. |
+| `Notes` | How to read the harness sheet: the direction words, the yellow rows, `[no SGND*]`, the formulas, the search boxes and the change register. |
+| `CON_<device>-<connector>` | One sheet for each box connector (a connector with `mates_device` and `mates_connector` in the sidecar): `Device`, `Connector ID`, `Interface Name`, `Connector Type`, `Number of Pins`, `Gender`, the name and the description (formulas), `Link to ICD` and `ICD version`, then one row for each pin: `Pinout`, `Function`, `Direction`, `Level`, `Description` (the sidecar pin data; the pin label when the pin has no `function`), and `Pin row` and `Current [A]` when the sidecar holds them. |
+
+The near side and the far side: each box connector is a node, and all pins of a splice (or a solder joint) are one node. The connectors that a wire joins, also through splices, are on different sides. The larger side is the near side; for the same size, the side of the first connector in natural order. A connector that is not a box connector takes the place of a box connector on the harness sheet; it has no `CON_` sheet.
+
+The plan reads no device library file: the data of the device side comes from the sidecar pin data of the harness connector (the editor copies the library data there when you add a device). The data of the 5.3 plan that the harness does not hold (the connector type and the gender of the device, backshells, routing, colour codes by pin) shows `to fill in` or an empty table. The `About` and `Production` sheets of 5.3 are not written: `Provenance` and the 6.x `Production` sheet give their data.
+
+The formulas of these sheets (the device side copies the `CON_` sheet, the harness side copies the device side, the direction columns mirror it, the sums, the cable type lengths and `Used in Row`) are stored with their values, so a reader that does not calculate shows the same text. A formula cell is not counted as a value to fill in. `Cover`, `Notes` and the `CON_` sheets print on A4 portrait, the `Change_Register` and the harness sheet on A4 landscape, each at a fixed scale.
+
+After these sheets, the plan has the ten work sheets:
+
+| Sheet | Contents |
+| --- | --- |
+| `Start here` | The open items: `Ends not decided` (each wire end on no connector), `Values to fill in` (the count of the cells that show `to fill in`, for each sheet, the sheets of the 5.3 layout first), and the counts of the rule report: `Open errors`, `Open warnings`, `Waived warnings`, `Waivers without effect`, `Not checked`. |
 | `Production` | One block for each connector (the splices last), with one row for each wire end: where the wire goes, its part, colour (the WireViz code and `Colour name`), gauge, length, the point that the length is measured to at each end, label, shield end, the strip length at this end (`Strip (here) [mm]`) and an empty column `Done` to tick by hand. When a wire has an `emc_class` in the sidecar, the last column `EMC class` gives the class of each wire (`to fill in` for a wire without one). |
 | `Pin matrix` | One block for each connector that is the A end (the From end of WireViz) of a wire, in the order of `Production`. The block has every pin of the connector in ascending order, also a pin with no wire. Each wire that starts at a pin has one row: the pin, its pin label, the wire (`cable:wire`), the colour (code and `Colour name`), the gauge and the length. Then the columns of the far connectors follow, two for each far connector (pin and pin label): the row fills the pair of the connector where the wire ends, and the other pairs stay empty. A row under the heading of the block names the far connector of each pair. A pin with two wires has two rows; the pin and its label are on each row. A pin with no wire shows `not connected`. A pin where wires only end (B end) shows `B end:` and the wires; their rows are in the block of their A end. A wire to an open end has `open end` in the last pair. The `to fill in` cells of this sheet repeat values of `Production`: `Start here` and `Review` do not count them again. |
 | `Cut list` | One row for each wire: wire, cable, colour (code and `Colour name`), gauge, length, the point that the length is measured to at each end, the cut length from rear to rear (`Cut length (rear to rear)`: the length less the `depth_mm` of each end measured to the face), the strip length at end A and end B, both ends and the label. See [The cut length](META_FORMAT.md#the-cut-length). |
@@ -138,7 +155,7 @@ A value that the `.yml` file, the sidecar and the config do not hold shows `to f
 
 The heading of a connector block shows its label (`label: ...`) when it has one. The heading of a splice block on `Production` shows its termination (`termination: crimp` for a crimp splice, `termination: solder` for a solder joint, or `termination: to fill in`). See [pins](META_FORMAT.md#pins). `Colour name` gives the name of the WireViz colour code in the words of WireViz, for example `red` for `RD` and `green/yellow` for `GNYE`. The background of the cell has the WireViz colour (the first colour of a code with more colours); a dark colour has white text. A code that WireViz does not know shows as it is, with no background. On `Production`, `Pin matrix` and `Cut list`, a note line under the title tells what a length runs from: the cable length of WireViz, between the points of the `Length to` columns (`rear` is the rear of the connector, `face` is its mating face). On `Cut list`, the note also tells how the cut length is found.
 
-Each sheet prints on A4 landscape at a fixed scale. The title, the note, the search boxes and the column headings print at the top of each page. On `Production`, `Pin matrix` and `Pinout`, a page starts before a connector block that does not fit on what is left of the page. The page break is an estimate from the row heights.
+Each work sheet prints on A4 landscape at a fixed scale. The title, the note, the search boxes and the column headings print at the top of each page. On `Production`, `Pin matrix` and `Pinout`, a page starts before a connector block that does not fit on what is left of the page. The page break is an estimate from the row heights.
 
 The command prints `wrote <path>`. With `--config`, it then prints the config files that it used, as the rule report does. If the verifier finds a problem, it prints `plan check: <problem>` on the standard error stream and the exit code is `1`. The verifier also hashes the input files again and compares them with the `Provenance` sheet. The same input always gives the same bytes.
 
@@ -405,13 +422,14 @@ harness-design-studio library add-device file device [--connector ID]... [--all]
 harness-design-studio library import-device table --name NAME [--replace] (--dir DIR | --config DIR)
 harness-design-studio library import-kicad netlist --name NAME [--connector REF]... [--all] [--replace] [--dir DIR] [--config DIR]
 harness-design-studio library import-kicad netlist --list [--config DIR]
+harness-design-studio library import-templates templates [--replace] (--dir DIR | --config DIR)
 ```
 
-Uses a connector library. A library holds connectors and cables. The `action` is `list`, `add`, `save`, `devices`, `add-device`, `import-device` or `import-kicad`.
+Uses a connector library. A library holds connectors and cables. The `action` is `list`, `add`, `save`, `devices`, `add-device`, `import-device`, `import-kicad` or `import-templates`.
 
 | Option | Meaning |
 | --- | --- |
-| `action` | `list`: list the devices, connectors and cables. `add`: add the connector or the cable of an entry to a harness. `save`: save a connector or a cable of a harness to the library. `devices`: list the devices. `add-device`: add the connectors of a device to a harness. `import-device`: make a device from a table. `import-kicad`: make a device from a KiCad netlist. See [Devices](#devices) and [A device from a KiCad netlist](#a-device-from-a-kicad-netlist). |
+| `action` | `list`: list the devices, connectors and cables. `add`: add the connector or the cable of an entry to a harness. `save`: save a connector or a cable of a harness to the library. `devices`: list the devices. `add-device`: add the connectors of a device to a harness. `import-device`: make a device from a table. `import-kicad`: make a device from a KiCad netlist. `import-templates`: write the part templates of the tool format to the library. See [Devices](#devices), [A device from a KiCad netlist](#a-device-from-a-kicad-netlist) and [The part templates of the tool format](#the-part-templates-of-the-tool-format). |
 | `search` | `list` only: list only the items that contain each word of `search` in the entry name, a part number (WireViz `pn` or `mpn`, sidecar `part_id`), the type, the subtype, the sidecar `manufacturer`, a pin or a pin label; for a cable, in the name, a part number (also the `part_id` of each wire), the type, the gauge or the `manufacturer`. Case does not matter. |
 | `--search TEXT` | `list` only: the same as `search`. Give `search` or `--search`, not both (code `2`). |
 | `entry` | `add` only: the entry name, see below. |
@@ -422,11 +440,12 @@ Uses a connector library. A library holds connectors and cables. The `action` is
 | `--list` | `import-kicad` only: list the connector parts of the netlist and write nothing. |
 | `table` | `import-device` only: the device table, a `.csv` file in UTF-8 or an `.ods` file. |
 | `netlist` | `import-kicad` only: the KiCad netlist, a `.net` file (S-expression, KiCad 5 to 9). |
+| `templates` | `import-templates` only: a templates file of the tool format (`.yaml`), or its templates folder (each `.yaml` and `.yml` file in it). |
 | `item` | `save` only: the connector or the cable of the harness to save, for example `J1` or `W1`. |
 | `--dir DIR` | The library folder. `import-kicad` also accepts `--library DIR`. |
 | `--config DIR` | The config folder. Its file `library.json` gives the library folder. See [library.json](META_FORMAT.md#libraryjson). Give `--dir` or `--config`, not both. If `library.json` gives no folder, the code is `2`. The tool has no default library folder. `import-kicad` accepts `--dir` and `--config` together: then the folder comes from `--dir`, and `exclude` and `kicad` come from `library.json`. |
 | `--name NAME` | `save`: the entry name. Default: the connector or cable name. `import-device` and `import-kicad`: the device name; you must give it (not with `--list`). Use letters, digits, `_`, `+`, `-` and dots inside the name. |
-| `--replace` | `save`, `import-device` and `import-kicad`: replace the entry of that name. Without it, a name that the library has already gives code `1`. |
+| `--replace` | `save`, `import-device`, `import-kicad` and `import-templates`: replace the entry of that name (`import-templates`: also a picture of the same name). Without it, a name that the library has already gives code `1`. |
 
 ### The library folder
 
@@ -470,7 +489,9 @@ connections:
 - `add` of a cable entry gives the cable the next free name `W<n>` (`W4` in a harness that has `W1` to `W3`). It copies the WireViz attributes of the cable and the `part_id` and `twisted_group` of its wires from the sidecar. It prints `added the cable <name> from the library entry <entry>`. The new cable has no connection. A wire that you connect to it later takes its colour, gauge and part data.
 - `save` writes `<name>.yml` and, when there is data, `<name>.meta.yaml`. It makes the folder when it does not exist. It copies the WireViz attributes of the connector, the sidecar data of its pins, and these sidecar fields of the part: `part_id`, `manufacturer`, `depth_mm`, `length_to`, `max_mating_cycles` and `rows`. The fields of one place in one harness stay in the harness: `mates_device`, `mates_connector`, `label`, `icd_doc`, `icd_version`, `icd_link`, `checked_by`, `checked_on` and `checked_sha256`. The command reads the new file again with WireViz before it stops. The `.yml` file of the harness does not change.
 - `save` of a cable writes the cable with one connection set for each wire. It copies the WireViz attributes, but not the attributes of one place in one harness: `length`, `length_unit` and `wirelabels`. From the sidecar it copies only the `part_id` and the `twisted_group` of each wire.
-- An image path of a connector is copied as it is. Make sure that it is correct in the library folder.
+- Pictures (WireViz `image: {src: ...}`): a relative path is a file in the folder of its `.yml` file, as upstream WireViz reads it. The working folder does not matter. `add` and `add-device` read the picture of an entry from the library folder and copy it next to the harness with the same relative path (for example `parts/EX_D2.png`); they print `wrote <picture>`. The `.yml` keeps the path. `save` copies the picture of the connector or the cable into the library folder in the same way. A different picture with the same path at the target gives code `1`, and nothing is written. A picture is never written out of the folder: a path with `..` must find the same picture from the new folder, else the code is `1`.
+
+The Workbench uses the same rule. A library part that you add to a harness keeps the path of its picture; the Preview shows the picture before the save. **Save** and **Save as** copy each picture that the harness uses next to the `.yml` file, and **Export** copies them into the export folder.
 
 In the Workbench, click **Edit > Connector library…** (Ctrl+L). The window does not block the main window. It has the library folder, a search box, the list of entries and a preview of the pins of the selected entry (pin, pin label and pin data). **Add to harness** adds the selected entry in one undo step. **Save selection** saves the selected connector of the harness to the library, with the entry name that you type (default: the connector name). The window takes the folder from `library.json` of the config folder (**Design > Config and parts…**), when there is one.
 
@@ -557,6 +578,95 @@ harness-design-studio library import-kicad example_obc.net --list --config confi
 harness-design-studio library import-kicad example_obc.net --name OBC --config config
 harness-design-studio library import-kicad example_obc.net --name OBC --dir library --connector J101 --connector J102
 ```
+
+### The part templates of the tool format
+
+`import-templates` writes the part templates of a team's own WireViz tool to the library. The format is in [The tool format](#the-tool-format). A templates file is a list of parts with an anchor each, under a section:
+
+```yaml
+connectors:
+  - &example_d9_female
+    type: EXAMPLE D-sub 9 female
+    pincount: 9
+    pinlevel: [GND, NC, NC, RS422, RS422, NC, NC, RS422, RS422]
+    pinfunction: [Ground, '-', '-', Receive, Receive, '-', '-', Transmit, Transmit]
+    image: {src: resources/EX-D9F.png, height: 100}
+cables:
+  - &example_twisted_pair
+    type: EXAMPLE twisted pair
+    wirecount: 2
+    colors: [WH, BK]
+```
+
+- Each template becomes one entry. The entry name is the anchor name (`example_d9_female`). A character that cannot be in a file name becomes `_`.
+- A part of `connectors`, `devices`, `splices` or `ferrules` becomes a connector entry: its WireViz keys in `<name>.yml`, its `pinlevel` and `pinfunction` as the pin `level` and `function` in `<name>.meta.yaml`. A device of the tool is one connector: its entry is also a device of one connector (`library devices`).
+- A part of `cables` becomes a cable entry. The library does not keep `length` and `wirelabels`: they belong to one harness. A cable without `wirecount` and `colors` is not imported (a note).
+- The picture of a part (`image: {src: ...}`, a path in the templates folder) is copied into the library folder with the same relative path (`resources/EX-D9F.png`), so that WireViz finds it. A path that leaves the folder, or a picture that is not there, is not copied, and the entry has no image (a note).
+- Templates of another section, and templates that WireViz cannot read, are not imported (a note).
+- The command checks all templates before it writes. An entry or a different picture of the same name that the library has already gives code `1`, and nothing is written. Give `--replace` to replace them.
+
+The command prints `note: ...` for each note and `wrote <path>` for each file.
+
+Example (EXAMPLE data):
+
+```
+harness-design-studio library import-templates templates --dir library
+```
+
+## harness-design-studio import-tool
+
+```
+harness-design-studio import-tool file [--templates FILE]... -o OUT.yml
+```
+
+Imports a harness file of the tool format (see below) as a pure WireViz `.yml` file with its sidecar `OUT.meta.yaml`. Upstream WireViz reads and draws the result; `drc`, `plan` and the Workbench read it as each other harness. The command works offline and writes only `OUT.yml`, `OUT.meta.yaml` (a `.bak` of an old one) and the pictures of the parts next to `OUT.yml`.
+
+| Option | Meaning |
+| --- | --- |
+| `file` | The harness file of the tool (`.yaml`). |
+| `--templates FILE` | A templates file of the tool, or its templates folder (each `.yaml` and `.yml` file in it, in the order of the names). Give it one time for each file or folder. The command puts their text in front of `file`, as the tool does, so that `<<: *name` finds its part. |
+| `-o OUT.yml`, `--output OUT.yml` | The WireViz file to write. It must end with `.yml` or `.yaml` and must not be an input file (code `2`). |
+
+The command prints `note: ...` for each note, then `wrote <path>` for each file. Read the notes: they tell what the import did not take over, and what you must check.
+
+Examples (EXAMPLE data):
+
+```
+harness-design-studio import-tool EXAMPLE_harness.yaml --templates templates -o example.yml
+harness-design-studio drc example.yml
+```
+
+### The tool format
+
+The tool format is WireViz YAML with two more keys on a connector: `pinlevel` and `pinfunction`. Each is a list with one value for each pin, in the order of the pins (as `pinlabels`). A part can come from a template: `<<: *name` merges the part `&name` of a templates file of the tool into the part. The tool keeps its templates in a folder (`connectors.yaml`, `cables.yaml`, `devices.yaml`, `splices.yaml`, `ferrules.yaml`, ...) and puts their text in front of the harness file. The pictures of the parts are in that folder too (`image: {src: resources/x.png}`).
+
+```
+connectors:
+  uD9F [EX1; DEV-A]:
+    <<: *example_d9_female
+    pinlabels: [GND, NC, NC, RX_P, RX_N, NC, NC, TX_P, TX_N]
+    pinlevel: [GND, NC, '/', RS422, RS422, '-', '', RS422, RS422]
+```
+
+What the import does:
+
+| In the tool file | In the result |
+| --- | --- |
+| `<<: *name` | The part of the templates file, merged as YAML merges it. Without the templates file the anchor is not found: code `1` and a message that names the anchor and asks for `--templates`. The import never guesses a part. |
+| `pinlevel`, `pinfunction` | The sidecar pin keys `level` and `function` (see [META_FORMAT.md](META_FORMAT.md)), by position, as the tool reads them. A list with more or fewer values than pins gives a note. |
+| `''`, `-`, `--`, `/`, `NC`, `N/C`, `N.C.` in `pinlevel` or `pinfunction` | Not data: not written. A note lists the pins. You decide what to write there. |
+| `pinlabels` | Kept (WireViz). |
+| A key that WireViz does not know | Not written; a note names it. |
+| `devices`, `splices`, `ferrules` sections | WireViz connectors. |
+| A name that WireViz takes (spaces, brackets, commas) | Kept. |
+| A name with `:`, `.`, `<`, `>`, `&`, spaces at the ends, a leading `__`, or an arrow (`-->`) | A new name with `_` (for example `BOX:1` becomes `BOX_1`); the connections follow; a note gives the old and the new name. WireViz, Graphviz or the sidecar cannot hold such a name. |
+| `image: {src: ...}` | Kept. The picture is copied next to `OUT.yml` with the same relative path. It is found next to the harness file or in the folder of a templates file. A path that leaves the folder, or a picture that is not there, is not written (a note). A different picture of the same name next to `OUT.yml` gives code `1`. |
+| A text with an HTML link (`<a href=...>`, for example in `mpn`) | Kept as text; a note says that it holds a link. Harness Design Studio never opens it. |
+| `metadata.company` with HTML (a picture tag of a logo) | The tags are removed, because WireViz writes this field into its HTML page as it is. Only text stays; without text, the key is not written (a note). The other `metadata` keys (`title`, `pn`, `authors`, `revisions`, `template`) stay. |
+| Cable `length: 0` (or `0.0`) | The empty value of the tool: not written (a note). |
+| Cable `length` or `gauge` without a unit (`100.0`) | Kept. A note says that WireViz reads it in metres (`m`) or in `mm2`. Write the unit if that is not right, for example `400 mm`. |
+
+Limits: 5 MB for each harness or templates file, 20 MB for each picture. The command reads YAML with the safe loader only. A key that one mapping of one file holds twice gives code `1` with the file and the line.
 
 ## harness-design-studio gui
 
