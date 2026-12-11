@@ -2,13 +2,17 @@
 # SPDX-License-Identifier: GPL-3.0-only
 """The main window of the Workbench.
 
-One toolbar (file name and saved state, Undo, Redo, Add connector, Add splice, Wire, Check,
-Export), three tabs (Harness, Wires, Preview), the Inspector on the right and a one-line status
+One toolbar (file name and saved state, Undo, Redo, Add connector, Add splice, Solder joint,
+Wire, Connect pins, Check, Export), three tabs (Harness, Wires, Preview), the Inspector on the right and a one-line status
 bar. Edit > Connector library opens the library window (`hds.gui.library_window`), Edit >
 Devices the devices of the library (`hds.gui.device_window`). File > New (and "New harness…" of
 the start card) asks for the kind of the new harness in one small dialog. Edit > Split wire at a
 splice (also in the menu of a wire on the canvas and of the Wires tab) cuts the selected wire at
-a new splice and selects it, so that the Inspector shows its termination. The window always
+a new splice and selects it, so that the Inspector shows its termination. Edit > Copy, Cut and
+Paste (Ctrl+C, Ctrl+X, Ctrl+V on the canvas) copy the selected connectors through the system
+clipboard (`HarnessDoc.copy_items`, `paste_items`); Edit > Group into one cable, Group into a
+bundle and Ungroup cable (also in the menu of a wire) call `group_wires` and `ungroup_cable`;
+Edit > Add solder joint… asks for the number of inputs. The window always
 starts with an empty document; it opens a file only when the person asks (File > Open,
 File > Open example…, a file of File > Open recent or of the start card, or a file name on the
 command line). The look (colours, fonts, icons) comes from `hds.gui.theme` and `hds.gui.icons`.
