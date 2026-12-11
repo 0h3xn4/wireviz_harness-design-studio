@@ -45,7 +45,7 @@ from hds.adapter import (
     parse_harness,
     pin_key,
 )
-from hds.files import atomic_write, disk_message, remove_with_backup
+from hds.files import PairError, atomic_write_bytes, disk_message, write_pair
 from hds.meta import (
     TERMINATIONS,
     ConnectorMeta,
@@ -294,9 +294,12 @@ class HarnessDoc:
         """Write the `.yml` and, when it holds a value, the `.meta.yaml` (an old sidecar with no
         values left is removed). WireViz checks it first: a file WireViz refuses is not written.
         The pictures that the `.yml` uses and that are not in the folder of `yaml_path` yet are
-        copied there first (`copied`; see the module). Each file goes through a temporary file
-        and one replace; the old file stays as `<file>.bak`. A disk error is a `DocError` in
-        plain words. Then the folder of `yaml_path` is the `base` of the document."""
+        copied there first (`copied`; see the module). The two files are one step
+        (`hds.files.write_pair`): both temporary files are written first, then each file is
+        replaced (the old file stays as `<file>.bak`); when the sidecar cannot be replaced, the
+        `.yml` is put back, so the pair on disk always opens (AUD-37). A disk error is a
+        `DocError` in plain words. Then the folder of `yaml_path` is the `base` of the
+        document."""
         self.check()
         path = Path(yaml_path)
         folder = path.parent
@@ -311,20 +314,13 @@ class HarnessDoc:
         except OSError as exc:
             raise DocError(f"The picture cannot be copied: {disk_message(exc, target)}") from exc
         try:
-            atomic_write(path, self.to_yaml())
-        except OSError as exc:
-            raise DocError(disk_message(exc, path)) from exc
+            write_pair(path, self.to_yaml(), mp, meta)
+        except PairError as exc:
+            raise DocError(_pair_message(exc, path)) from exc
         self.base = Path(os.path.abspath(folder))
         for src in found:  # in the folder now
             self.pictures.pop(src, None)
-        try:
-            if meta is None:
-                remove_with_backup(mp)
-                return path, None
-            atomic_write(mp, meta)
-        except OSError as exc:
-            raise DocError(disk_message(exc, mp)) from exc
-        return path, mp
+        return path, (None if meta is None else mp)
 
     def _picture_plan(self, folder: Path) -> tuple[list[tuple[Path, Path]], list[str]]:
         """The pictures to copy into `folder` (source, target), and the picture paths that
@@ -1669,10 +1665,22 @@ def copy_picture(source: Path, target: Path) -> bool:
     if same_picture(source, target):
         return False
     target.parent.mkdir(parents=True, exist_ok=True)
-    tmp = target.with_name(f".{target.name}.hds-tmp")
-    tmp.write_bytes(source.read_bytes())
-    os.replace(tmp, target)
+    atomic_write_bytes(target, source.read_bytes(), backup=False)
     return True
+
+
+def _pair_message(exc: PairError, yml: Path) -> str:
+    """The message of a failed save of the `.yml` and its sidecar: the disk error, and what is
+    on the disk now."""
+    text = disk_message(exc.cause, exc.path)
+    if exc.restored is None:
+        return f"{text} Nothing was saved."
+    if exc.restored:
+        return f"{text} Nothing was saved: {yml.name} is as it was before."
+    return (
+        f"{text} {yml.name} is saved but its sidecar is not; the {yml.name} before is in "
+        f"{yml.name}.bak."
+    )
 
 
 # ---- the normal form ----------------------------------------------------------------------------

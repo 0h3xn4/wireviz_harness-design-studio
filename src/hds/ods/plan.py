@@ -110,7 +110,6 @@ The independent check of a written plan is `hds.ods.verify`; it imports nothing 
 from __future__ import annotations
 
 import math
-import os
 import re
 from collections.abc import Sequence
 from dataclasses import dataclass
@@ -122,6 +121,7 @@ from typing import Any
 from hds.adapter import ConnectorView, HarnessView, WireView, snapshot
 from hds.config import KINDS_DIR, LABEL_FORMATS, OUTPUT_FILES, label_format
 from hds.drc import DrcReport, run_drc
+from hds.files import atomic_write_bytes
 from hds.meta import KIND_NAMES
 from hds.ods.odf import (
     Cell,
@@ -1361,7 +1361,5 @@ def write_plan(view: HarnessView, out_path: Path) -> Path:
     out = Path(out_path)
     data = plan_bytes(view)
     out.parent.mkdir(parents=True, exist_ok=True)
-    tmp = out.with_name(out.name + ".tmp")
-    tmp.write_bytes(data)
-    os.replace(tmp, out)
+    atomic_write_bytes(out, data, backup=False)
     return out

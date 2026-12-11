@@ -7,12 +7,20 @@ atomic write and a file lock that cannot be taken twice. Each test failed before
 
 from __future__ import annotations
 
+import ctypes
+import errno
+import os
+import shutil
 from pathlib import Path
 
+import pytest
+
+from hds import files
 from hds.adapter import load_harness
 from hds.drc import run_drc
 from hds.ods import verify_plan, write_plan
 from hds.pin_rows import natural_key
+from hds.yaml_writer import DocError, HarnessDoc
 
 # ---- AUD-41: one natural sort -------------------------------------------------------------------
 
@@ -66,7 +74,7 @@ def test_a_pin_named_superscript_two_is_checked_and_planned(tmp_path: Path) -> N
     assert verify_plan(plan, view) == []
 
 
-# ---- AUD-23: the warnings of WireViz -------------------------------------------------------------
+# ---- AUD-23: the warnings of WireViz ------------------------------------------------------------
 
 UNITS = """\
 connectors:
@@ -104,3 +112,115 @@ def test_a_harness_without_warnings_has_none(tmp_path: Path) -> None:
     path = tmp_path / "sup.yml"
     path.write_text(SUPERSCRIPT, encoding="utf-8")
     assert load_harness(path).wireviz_warnings == ()
+
+
+# ---- AUD-37: the .yml and the .meta.yaml are saved as one step ----------------------------------
+
+FIX = Path(__file__).resolve().parent / "fixtures"
+
+
+@pytest.fixture
+def bench(tmp_path: Path) -> Path:
+    shutil.copy(FIX / "bench.yml", tmp_path / "bench.yml")
+    shutil.copy(FIX / "bench.meta.yaml", tmp_path / "bench.meta.yaml")
+    return tmp_path / "bench.yml"
+
+
+def _fail_for(monkeypatch: pytest.MonkeyPatch, name: str, where: str) -> None:
+    """Make the disk full for the file `name`: at its temporary file or at its replace."""
+    real_replace = os.replace
+
+    def replace(src: object, dst: object) -> None:
+        if where == "replace" and Path(str(dst)).name == name:
+            raise OSError(errno.ENOSPC, "No space left on device")
+        real_replace(src, dst)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(files.os, "replace", replace)
+    real_temporary = files._temporary
+
+    def temporary(path: Path, data: bytes) -> Path:
+        if where == "temporary" and path.name == name:
+            raise OSError(errno.ENOSPC, "No space left on device")
+        return real_temporary(path, data)
+
+    monkeypatch.setattr(files, "_temporary", temporary)
+
+
+@pytest.mark.parametrize("where", ["temporary", "replace"])
+def test_a_failed_sidecar_write_leaves_a_pair_that_opens(
+    bench: Path, monkeypatch: pytest.MonkeyPatch, where: str
+) -> None:
+    before = (bench.read_bytes(), bench.with_name("bench.meta.yaml").read_bytes())
+    doc = HarnessDoc.load(bench)
+    first = sorted(doc.data["connectors"])[0]
+    doc.rename_connector(first, "J99")
+    _fail_for(monkeypatch, "bench.meta.yaml", where)
+    with pytest.raises(DocError, match="disk is full.*Nothing was saved"):
+        doc.save(bench)
+    monkeypatch.undo()
+    assert (bench.read_bytes(), bench.with_name("bench.meta.yaml").read_bytes()) == before
+    load_harness(bench)  # the pair on disk opens
+    assert [p.name for p in bench.parent.iterdir() if p.name.endswith(".tmp")] == []
+    doc.save(bench)  # and the next save works
+    assert "J99" in bench.read_text(encoding="utf-8")
+    load_harness(bench)
+
+
+def test_a_failed_yml_write_changes_nothing(bench: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    before = (bench.read_bytes(), bench.with_name("bench.meta.yaml").read_bytes())
+    doc = HarnessDoc.load(bench)
+    doc.rename_connector(sorted(doc.data["connectors"])[0], "J99")
+    _fail_for(monkeypatch, "bench.yml", "replace")
+    with pytest.raises(DocError, match="Nothing was saved"):
+        doc.save(bench)
+    monkeypatch.undo()
+    assert (bench.read_bytes(), bench.with_name("bench.meta.yaml").read_bytes()) == before
+
+
+def test_write_pair_removes_an_empty_sidecar_with_a_backup(tmp_path: Path) -> None:
+    yml, meta = tmp_path / "h.yml", tmp_path / "h.meta.yaml"
+    yml.write_text("a\n")
+    meta.write_text("m\n")
+    assert files.write_pair(yml, "b\n", meta, None)
+    assert yml.read_text() == "b\n" and not meta.exists()
+    assert files.backup_path(meta).read_text() == "m\n"
+    assert not files.write_pair(yml, "b\n", meta, None)  # nothing changed
+
+
+# ---- AUD-82: the lock file cannot be taken twice ------------------------------------------------
+
+
+def test_two_workbenches_cannot_both_take_a_free_lock(tmp_path: Path) -> None:
+    f = tmp_path / "h.yml"
+    a, b = files.FileLock(f), files.FileLock(f)
+    assert a.holder() is None and b.holder() is None  # both look before either takes it
+    assert a.acquire()
+    assert not b.acquire()  # took it over before the fix
+    info = files.read_lock(f)
+    assert info is not None and info.token == a.token
+
+
+def test_open_anyway_takes_the_lock_that_holder_named(tmp_path: Path) -> None:
+    f = tmp_path / "h.yml"
+    a, b, c = files.FileLock(f), files.FileLock(f), files.FileLock(f)
+    assert a.acquire()
+    assert c.holder() is not None  # c saw a
+    assert b.holder() is not None and b.acquire()  # the person opens it anyway in b
+    assert not c.acquire()  # b took it after c looked: c does not take it from b
+    info = files.read_lock(f)
+    assert info is not None and info.token == b.token
+
+
+def test_another_users_process_on_windows_counts_as_alive(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    class Kernel32:
+        def OpenProcess(self, *_a: object) -> int:  # noqa: N802 (the Windows name)
+            return 0
+
+    monkeypatch.setattr(files.sys, "platform", "win32")
+    monkeypatch.setattr(ctypes, "WinDLL", lambda *_a, **_k: Kernel32(), raising=False)
+    monkeypatch.setattr(ctypes, "get_last_error", lambda: 5, raising=False)  # ACCESS_DENIED
+    assert files._alive(4242)
+    monkeypatch.setattr(ctypes, "get_last_error", lambda: 87, raising=False)  # no such process
+    assert not files._alive(4242)
