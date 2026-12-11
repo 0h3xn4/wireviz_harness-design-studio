@@ -839,7 +839,11 @@ def _parts(
 
 
 def import_tool_harness(
-    path: str | Path, templates: Sequence[str | Path] = (), *, by_position: bool = False
+    path: str | Path,
+    templates: Sequence[str | Path] = (),
+    *,
+    by_position: bool = False,
+    misaligned: list[str] | None = None,
 ) -> tuple[ToolHarnessDoc, list[str]]:
     """A harness file of the tool as a pure WireViz document with its sidecar, and the notes
     for the person: keys moved and dropped, placeholders, names given anew, pictures, links.
@@ -849,7 +853,8 @@ def import_tool_harness(
     found, or WireViz refuses the result. Writes no file; `ToolHarnessDoc.save` writes the
     harness with its pictures. A `pinlevel` or `pinfunction` list with another number of values
     than the part has pins is not written (a note) unless `by_position`: then it is read in
-    the order of the pins, as the tool reads it."""
+    the order of the pins, as the tool reads it. `misaligned` (when given) gets the parts whose
+    list was not written for that reason, so that a caller can ask the person (AUD-52)."""
     path = Path(path)
     files = template_files(templates)
     data, own = _load_harness(path, files)
@@ -927,6 +932,8 @@ def import_tool_harness(
         f"# Imported from {shown} (the harness format of the tool).\n"
         "# Pure WireViz YAML; the pin levels and functions are in the sidecar .meta.yaml.\n"
     )
+    if misaligned is not None:
+        misaligned.extend(notes.misaligned)
     return doc, notes.finish()
 
 
@@ -1028,6 +1035,7 @@ def import_tool_templates(
     replace: bool = False,
     notes: list[str] | None = None,
     by_position: bool = False,
+    misaligned: list[str] | None = None,
 ) -> list[Path]:
     """Each template of a templates file (or of each file of a templates folder) of the tool as
     one entry of the library `library_dir`: a part of `connectors`, `devices`, `splices` or
@@ -1037,8 +1045,8 @@ def import_tool_templates(
     sections, templates that WireViz refuses and cables without wires are listed in `notes`
     (when given) and not written. Everything is checked first: when an entry or a different
     picture of the same name is in the library and not `replace`, nothing is written. Returns
-    the files written; writes only into `library_dir`. `by_position` as for
-    `import_tool_harness`."""
+    the files written; writes only into `library_dir`. `by_position` and `misaligned` as for
+    `import_tool_harness` (`misaligned` is filled before anything is checked or written)."""
     files = template_files([path])
     folder = Path(library_dir)
     found = _read_templates(files)
@@ -1062,6 +1070,8 @@ def import_tool_templates(
         entry = _template_entry(t, name, out_notes, pictures)
         if entry is not None:
             entries.append(entry)
+    if misaligned is not None:
+        misaligned.extend(out_notes.misaligned)
     there = [e.name for e in entries if _taken(folder, e.name)]
     used = sorted(set().union(*(_pictures_of(e.doc.data) for e in entries)))
     plan = [(pictures.files[r], _target(folder, r)) for r in used if r in pictures.files]

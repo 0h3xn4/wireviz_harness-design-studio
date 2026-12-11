@@ -207,6 +207,8 @@ The tool format is WireViz YAML with the pin keys `pinlevel` and `pinfunction`, 
 1. Select **File > Import > Harness from the tool format…**.
 2. Select the harness file (`.yaml`), then the templates folder of the tool. Click **Cancel** in the second window when the harness uses no template.
 3. The harness opens as a new harness that is not saved. `pinlevel` and `pinfunction` are now the sidecar fields **Level** and **Function** of each pin. One message lists the notes of the import: keys that are moved or not written, placeholder values (such as `NC` or `-`) that are not written, names that changed, pictures. Read them.
+
+   If a `pinlevel` or `pinfunction` list has more or fewer values than the part has pins, the list may not be in the order of the pins. The Workbench first names these parts and asks. **Leave them out** (the default) writes no level or function for them; **Read by position** reads each list in the order of the pins. Then check the levels and functions of these parts.
 4. Select **File > Save as…** to keep the harness. The save also copies the pictures of the parts next to the `.yml` file. **Undo** removes the import.
 
 If the files cannot be read (for example an anchor that is in no templates file), a message gives the reason, and nothing changes.
@@ -215,7 +217,7 @@ To put the part templates into your library:
 
 1. Select **File > Import > Part templates into the library…**.
 2. Select the templates folder of the tool, then the library folder. The second window starts at the folder of `config/library.json`.
-3. Each connector template becomes a library connector, and each cable template a library cable, named as its anchor. One message lists the files written and the notes.
+3. Each connector template becomes a library connector, and each cable template a library cable, named as its anchor. A list of another length is asked about first, as for a harness, before anything is written. One message lists the files written and the notes.
 4. If an entry of the same name is in the library already, the Workbench asks first. **Replace** writes the entries again; **Cancel** writes nothing.
 
 ### Give the harness its drawing data
