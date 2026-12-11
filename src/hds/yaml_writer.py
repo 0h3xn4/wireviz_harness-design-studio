@@ -1750,6 +1750,26 @@ def _templates(raw: Mapping[str, Any]) -> dict[str, str]:
     return out
 
 
+def _designator(name: str, taken: Callable[[str], bool]) -> str:
+    """The name of a part that WireViz made from a template (`__F_1` for the first `F.`) in the
+    normal form: the template and the instance number, `F1`, or `F1-1` when the template ends
+    with a digit (`F1` and 1 would give `F11`, a name like F11). When that name is `taken`, the
+    instance number with a separator (`S-1` next to an `S1` of the file), then `S-1-2` and on:
+    never a name that only looks like another (AUD-51). Other names stay."""
+    if not (name.startswith("__") and "_" in name[2:]):
+        return name
+    template, number = name[2:].rsplit("_", 1)
+    first = f"{template}-{number}" if template[-1:].isdigit() else f"{template}{number}"
+    candidates = [first, f"{template}-{number}"]
+    for new in candidates:
+        if not taken(new):
+            return new
+    n = 2
+    while taken(f"{template}-{number}-{n}"):
+        n += 1
+    return f"{template}-{number}-{n}"
+
+
 def _template_of(name: str, templates: Mapping[str, str]) -> str:
     """`__F_3` (made by WireViz from `F.`) -> `F`; `X1` of `T.X1` -> `T`; else the name."""
     if name.startswith("__") and "_" in name[2:]:
@@ -1822,11 +1842,9 @@ def normalise(
         if c.style != "simple" and "pins" not in attrs:
             attrs.pop("pincount", None)
             attrs["pins"] = [yaml_pin(p) for p in c.pins]
-        new = name[2:].replace("_", "") if name.startswith("__") else name  # `__F_1` -> `F1`
-        while new != name and (
-            new in harness.connectors or new in harness.cables or new in connectors
-        ):
-            new += "x"
+        new = _designator(
+            name, lambda n: n in harness.connectors or n in harness.cables or n in connectors
+        )
         connectors[new] = attrs
         if new != name:
             templates[f"@{name}"] = new
@@ -1834,9 +1852,9 @@ def normalise(
     cables: dict[str, Any] = {}
     connections: list[Any] = []
     for name, c in _source_order(harness.cables, src_cab):
-        new = name[2:].replace("_", "") if name.startswith("__") else name
-        while new != name and (new in harness.cables or new in connectors or new in cables):
-            new += "x"
+        new = _designator(
+            name, lambda n: n in harness.cables or n in harness.connectors or n in cables
+        )
         attrs = copy.deepcopy(src_cab.get(_template_of(name, templates), {}))
         if "wirecount" not in attrs and "colors" not in attrs and "color_code" not in attrs:
             attrs["wirecount"] = int(c.wirecount or 0)

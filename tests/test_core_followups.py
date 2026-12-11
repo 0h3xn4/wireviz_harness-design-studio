@@ -21,7 +21,7 @@ from hds.adapter import HarnessError, load_harness, view_of
 from hds.drc import run_drc
 from hds.ods import verify_plan, write_plan
 from hds.pin_rows import natural_key
-from hds.yaml_writer import DocError, HarnessDoc
+from hds.yaml_writer import DocError, HarnessDoc, normalise
 
 # ---- AUD-41: one natural sort -------------------------------------------------------------------
 
@@ -297,3 +297,24 @@ def test_an_error_without_text_is_named_by_its_type(monkeypatch: pytest.MonkeyPa
     monkeypatch.setattr(adapter.wireviz, "parse", fail)
     with pytest.raises(HarnessError, match="^MemoryError$"):
         adapter.parse_harness({"connectors": {}})
+
+
+# ---- AUD-51: no look-alike designators after opening a file --------------------------------------
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def test_generated_designators_do_not_look_like_others() -> None:
+    ex14 = HarnessDoc.load(ROOT / "examples" / "ex14.yml").data["connectors"]
+    assert "S1x" not in ex14 and {"S-1", "S1"} <= set(ex14)
+    tutorial = HarnessDoc.load(ROOT / "tutorial" / "tutorial05.yml").data["connectors"]
+    assert list(tutorial) == ["X1", "F1-1", "F1-2", "F1-3", "F1-4"]  # not F11, F12, ...
+
+
+def test_a_template_with_a_letter_at_the_end_keeps_the_short_name() -> None:
+    data = {
+        "connectors": {"X1": {"pins": [1, 2]}, "F": {"style": "simple", "pincount": 1}},
+        "cables": {"W1": {"wirecount": 2}},
+        "connections": [[{"X1": [1, 2]}, {"W1": [1, 2]}, ["F.", "F."]]],
+    }
+    assert list(normalise(data)["connectors"]) == ["X1", "F1", "F2"]
