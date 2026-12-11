@@ -63,6 +63,7 @@ from PySide6.QtWidgets import (
     QTabWidget,
     QTextEdit,
     QToolBar,
+    QToolButton,
     QVBoxLayout,
     QWidget,
 )
@@ -162,6 +163,8 @@ ACTION_ICONS = {
     "ungroup_cable": "ungroup",
 }
 TAB_ICONS = ("harness", "wires", "preview")
+#: The toolbar buttons that show their icon only when the toolbar is too narrow for all texts.
+COMPACT_TOOLS = ("add_solder_joint", "connect_pins")
 
 
 class FileLabel(QLabel):
@@ -287,6 +290,7 @@ class MainWindow(QMainWindow):
         self._git_path: Path | None = None
         self._git_author: str | None = None
         self._checking_disk = False
+        self._text_widths: dict[tuple[str, str], int] = {}  # see `_fit_file_label`
         # the text of the last Copy and the places of its blocks: Paste puts the new blocks
         # near them
         self._copied: tuple[str, list[QRectF]] | None = None
@@ -538,21 +542,53 @@ class MainWindow(QMainWindow):
 
     def _fit_file_label(self) -> int:
         """Leave the buttons of the toolbar their whole width; the file name gets the rest.
-        Returns the width for the name."""
+        When the buttons with their texts leave the name less than its shortest width (a large
+        text size), the buttons of `COMPACT_TOOLS` show their icon only (the tooltip and the
+        accessible name keep the text). Returns the width for the name."""
         bar = self.toolbar
         layout = bar.layout()
         if layout is None:
             return 0
         style = bar.style()
-        others = sum(
+        m = layout.contentsMargins()
+        fixed = layout.spacing() * len(bar.actions()) + m.left() + m.right()
+        fixed += style.pixelMetric(QStyle.PixelMetric.PM_ToolBarExtensionExtent, None, bar)
+        fixed += 2 * style.pixelMetric(QStyle.PixelMetric.PM_ToolBarFrameWidth, None, bar)
+        compact = [
+            b
+            for k in COMPACT_TOOLS
+            if isinstance(b := bar.widgetForAction(self.actions_[k]), QToolButton)
+        ]
+        texts = 0  # the width that the texts of the compact buttons need more now
+        for b in compact:
+            key = (b.text(), b.font().key())
+            if b.toolButtonStyle() != Qt.ToolButtonStyle.ToolButtonIconOnly:
+                self._text_widths[key] = b.sizeHint().width()  # the width with the text
+                continue
+            full = self._text_widths.get(key)
+            if full is None:  # not seen with this font: the text, its gap and some margin
+                text = b.fontMetrics().size(Qt.TextFlag.TextShowMnemonic, b.text()).width()
+                full = b.sizeHint().width() + text + current_theme().space(16)
+            texts += full - b.sizeHint().width()
+        widths = sum(
             w.sizeHint().width()
             for a in bar.actions()
             if (w := bar.widgetForAction(a)) is not None and w is not self.file_label
         )
-        m = layout.contentsMargins()
-        others += layout.spacing() * len(bar.actions()) + m.left() + m.right()
-        others += style.pixelMetric(QStyle.PixelMetric.PM_ToolBarExtensionExtent, None, bar)
-        others += 2 * style.pixelMetric(QStyle.PixelMetric.PM_ToolBarFrameWidth, None, bar)
+        small = bar.width() - fixed - widths - texts < self.file_label.minimumSizeHint().width()
+        wanted = (
+            Qt.ToolButtonStyle.ToolButtonIconOnly
+            if small
+            else Qt.ToolButtonStyle.ToolButtonTextBesideIcon
+        )
+        for b in compact:
+            if b.toolButtonStyle() != wanted:
+                b.setToolButtonStyle(wanted)
+        others = fixed + sum(
+            w.sizeHint().width()
+            for a in bar.actions()
+            if (w := bar.widgetForAction(a)) is not None and w is not self.file_label
+        )
         room = max(bar.width() - others, 0)
         if room != self.file_label.room:
             self.file_label.room = room
@@ -1068,7 +1104,7 @@ class MainWindow(QMainWindow):
         canvas = self.canvas
         self._copied = (text, [canvas.block(c).sceneBoundingRect() for c in conns])
         QGuiApplication.clipboard().setText(text)
-        self.show_message(S.COPIED.format(what=self._what(conns, cables)))
+        self.show_message(S.COPIED_ITEMS.format(what=self._what(conns, cables)))
         return text
 
     @staticmethod

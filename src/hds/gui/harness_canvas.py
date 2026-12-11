@@ -156,12 +156,6 @@ def shapes_rect(shapes: list[QRectF]) -> QRectF:
     return rect
 
 
-def is_joint(doc: HarnessDoc, cid: str) -> bool:
-    """True for a solder joint of `HarnessDoc.add_solder_joint` (its sidecar record)."""
-    meta = doc.meta.connectors.get(cid)
-    return meta is not None and getattr(meta, "joint", None) is not None
-
-
 def wire_colours(code: str | None) -> list[QColor]:
     """`GNYE` -> [green, yellow]; an unknown or empty code -> []."""
     if not code:
@@ -262,7 +256,7 @@ def block_key(doc: HarnessDoc, cid: str, pins: list[str]) -> BlockKey:
         c.get("type"),
         tuple(pins),
         tuple(signals.get(p, "") for p in pins),
-        is_joint(doc, cid),
+        doc.is_joint(cid),
     )
 
 
@@ -870,7 +864,7 @@ class HarnessCanvas(QGraphicsView):
         splices = sum(
             1
             for cid, c in doc.connectors.items()
-            if c.get("style") == "simple" or is_joint(doc, cid)
+            if c.get("style") == "simple" or doc.is_joint(cid)
         )
         text = S.CANVAS_CONTENT.format(
             connectors=len(doc.connectors) - splices, splices=splices, wires=len(self.wires)

@@ -214,7 +214,7 @@ SELECT_TWO: Final = "Select exactly two connectors, then connect them by signal 
 # copy, cut and paste of the canvas
 N_CABLES: Final = "{n} cables"
 SELECT_TO_COPY: Final = "Select connectors or a cable, then copy them."
-COPIED: Final = "Copied {what}. Paste them with Ctrl+V."
+COPIED_ITEMS: Final = "Copied {what}. Paste them with Ctrl+V."
 UNDO_CUT: Final = "Cut {what}"
 CUT_DONE: Final = "Cut {what}. Paste them with Ctrl+V."
 CLIPBOARD_NOT_HDS: Final = (
