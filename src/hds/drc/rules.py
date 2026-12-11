@@ -20,7 +20,21 @@ from collections import defaultdict
 
 from hds.adapter import WireView
 
-from .context import ESCC, Ctx, E, Out, Q, Rule, and_list, exceeds, gauge_table, number, pin_ref
+from .context import (
+    ESCC,
+    Ctx,
+    E,
+    Net,
+    Out,
+    Q,
+    Rule,
+    and_list,
+    exceeds,
+    gauge_table,
+    number,
+    pin_ref,
+)
+from .electrical import skip_open_nets
 from .numbers import exact, text, to_metres
 from .report import natural_key
 
@@ -220,8 +234,10 @@ def _current_unbalanced(ctx: Ctx, out: Out) -> None:
         out.skip("No pin states a current (sidecar pins.<connector>.<pin>.current_a)")
         return
     unknown: list[str] = []
+    skipped: list[Net] = []
     for net in ctx.nets():
         if net.loose or len(net.ends) < 2:
+            skipped.append(net)
             continue
         found = [ctx.pin(e).current_a for e in net.ends]
         if any(i is None for i in found):
@@ -242,6 +258,7 @@ def _current_unbalanced(ctx: Ctx, out: Out) -> None:
             f"The current balance was not worked out for {len(unknown)} net(s) (first: wire "
             f"{unknown[0]}): a pin at an end states no current"
         )
+    skip_open_nets(out, skipped, "The current balance was")
 
 
 def _net_text(wires: tuple[str, ...]) -> str:

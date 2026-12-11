@@ -57,8 +57,13 @@ def meta_schema() -> dict[str, Any]:
     text = {**meta.TEXT_OR_NUMBER, "pattern": r"\S"}
     waiver = {
         "type": "object",
-        "properties": {f.name: text for f in dataclasses.fields(meta.Waiver)},
-        "required": [f.name for f in dataclasses.fields(meta.Waiver)],
+        "properties": {
+            f.name: meta.field_schema(meta.Waiver.CHECKS[f.name])
+            if f.name in meta.Waiver.CHECKS
+            else text
+            for f in dataclasses.fields(meta.Waiver)
+        },
+        "required": list(meta.Waiver.REQUIRED),
         "additionalProperties": False,
     }
     point = {

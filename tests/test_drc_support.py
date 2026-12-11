@@ -42,6 +42,26 @@ def check(
     return run_drc(load_harness(path, meta_path=meta_path, config_dir=config_dir))
 
 
+def check_text(
+    tmp_path: Path,
+    yml: str,
+    meta: dict[str, Any] | None = None,
+    config: dict[str, dict[str, Any]] | None = None,
+) -> DrcReport:
+    """`check` for a harness given as the text of a WireViz .yml (written to `tmp_path`)."""
+    path = tmp_path / "harness.yml"
+    path.write_text(yml, encoding="utf-8")
+    meta_path = tmp_path / "harness.meta.yaml"
+    meta_path.write_text(yaml.safe_dump(meta or {}), encoding="utf-8")
+    config_dir = None
+    if config is not None:
+        config_dir = tmp_path / "config"
+        config_dir.mkdir(exist_ok=True)
+        for name, data in config.items():
+            (config_dir / f"{name}.json").write_text(json.dumps(data), encoding="utf-8")
+    return run_drc(load_harness(path, meta_path=meta_path, config_dir=config_dir))
+
+
 def reviewed(**files: dict[str, Any]) -> dict[str, dict[str, Any]]:
     """Config files a person has reviewed (`"placeholder": false`)."""
     return {name: {"placeholder": False, **data} for name, data in files.items()}
