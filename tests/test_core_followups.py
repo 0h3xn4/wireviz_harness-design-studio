@@ -318,3 +318,28 @@ def test_a_template_with_a_letter_at_the_end_keeps_the_short_name() -> None:
         "connections": [[{"X1": [1, 2]}, {"W1": [1, 2]}, ["F.", "F."]]],
     }
     assert list(normalise(data)["connectors"]) == ["X1", "F1", "F2"]
+
+
+# ---- AUD-50: KiCad net names keep their sheet path on a collision --------------------------------
+
+
+def test_two_local_nets_of_the_same_name_stay_apart() -> None:
+    from hds.config import KicadSettings
+    from hds.library import KicadBoard, KicadConnector, KicadPin, kicad_device_connectors
+
+    pins = (
+        KicadPin("1", None, "/Power/VBAT", "passive"),
+        KicadPin("2", None, "/Payload/VBAT", "passive"),
+        KicadPin("3", None, "/CAN_H", "passive"),
+        KicadPin("4", None, "GND", "passive"),
+        KicadPin("5", None, "/Power/GND", "passive"),
+    )
+    board = KicadBoard(None, Path("board.net"), (KicadConnector("J1", None, None, {}, pins),))
+    [j1] = kicad_device_connectors(board, ["J1"], KicadSettings())
+    assert [p.function for p in j1.pins] == [
+        "Power/VBAT",
+        "Payload/VBAT",
+        "CAN_H",
+        "GND",
+        "Power/GND",
+    ]

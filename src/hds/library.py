@@ -1332,13 +1332,33 @@ def net_function(net: str | None) -> str | None:
     None for no net and for a name that KiCad made (`Net-(...)`, `unconnected-(...)`)."""
     if not net or _AUTO_NET.search(net):
         return None
-    last = net.rsplit("/", 1)[-1]
+    return _unescape(net.rsplit("/", 1)[-1]) or None
+
+
+def _unescape(text: str) -> str:
     for code, char in _NETNAME_ESCAPES.items():
-        last = last.replace(code, char)
-    return last or None
+        text = text.replace(code, char)
+    return text
 
 
-def _kicad_pin(pin: KicadPin) -> DevicePin:
+def net_functions(board: KicadBoard) -> dict[str, str | None]:
+    """The pin function of each net of the connector parts of `board`: the net name without its
+    sheet path (`net_function`), but with the path (without the first `/`: `Power/VBAT`) when
+    two different nets of the board give the same name (`/Power/VBAT` and `/Payload/VBAT`), so
+    that two nets never look like one (AUD-50)."""
+    nets = {p.net for c in board.connectors for p in c.pins if p.net}
+    short = {net: net_function(net) for net in nets}
+    count: dict[str, int] = {}
+    for name in short.values():
+        if name is not None:
+            count[name] = count.get(name, 0) + 1
+    return {
+        net: (_unescape(net.lstrip("/")) or name) if name and count[name] > 1 else name
+        for net, name in short.items()
+    }
+
+
+def _kicad_pin(pin: KicadPin, functions: Mapping[str, str | None]) -> DevicePin:
     notes = []
     if pin.name and pin.name != pin.num:
         notes.append(pin.name)
@@ -1346,7 +1366,7 @@ def _kicad_pin(pin: KicadPin) -> DevicePin:
         notes.append(NOT_CONNECTED)
     return DevicePin(
         pin.num,
-        function=net_function(pin.net),
+        function=functions.get(pin.net) if pin.net else None,
         direction=_KICAD_DIRECTIONS.get(pin.pintype or ""),
         level=None,  # not in a netlist: to fill in
         description="; ".join(notes) or None,
@@ -1365,7 +1385,8 @@ def kicad_device_connectors(
     board: KicadBoard, refs: Sequence[str], settings: KicadSettings
 ) -> list[DeviceConnector]:
     """The chosen parts `refs` of `board` as device connectors, in the order of the board. Pin:
-    `function` is the net name without its sheet path (none for a net that KiCad named),
+    `function` is the net name without its sheet path, or with it when two nets of the board
+    would give the same name (`net_functions`; none for a net that KiCad named),
     `direction` comes from the pin type (input, output, bidirectional; other types give none),
     `level` stays empty, `description` is the pin name when it is not the pin number, and notes
     a pin that is not connected on the board. Connector: `interface` and `pn` from the fields
@@ -1382,6 +1403,7 @@ def kicad_device_connectors(
         raise KicadError(
             f"{name}: there is no connector part {unknown[0]}; the connector parts are {known}."
         )
+    functions = net_functions(board)
     out = []
     for c in board.connectors:
         if c.ref not in wanted:
@@ -1393,7 +1415,7 @@ def kicad_device_connectors(
                 c.ref,
                 interface=interface or None,
                 type=_kicad_type(c, settings),
-                pins=tuple(_kicad_pin(p) for p in c.pins),
+                pins=tuple(_kicad_pin(p, functions) for p in c.pins),
                 pn=pn or None,
             )
         )

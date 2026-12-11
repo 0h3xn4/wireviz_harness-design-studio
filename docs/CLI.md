@@ -564,7 +564,7 @@ The command makes one connector of the device for each part, with the name of it
 | WireViz `pn` | The text of the symbol field `pn_field` of `kicad`. None without it. |
 | `interface` (sidecar) | The text of the symbol field `interface_field` of `kicad`. None without it. |
 | Pins | Each pin of the symbol, in the order of the pin numbers (1, 2, 10, A1). A pin of the netlist that the symbol does not have is added. |
-| `function` | The net name without its sheet path: `/Power/VBAT` gives `VBAT`. Empty for a pin with no net and for a net name that KiCad made (`Net-(...)`, `unconnected-(...)`). |
+| `function` | The net name without its sheet path: `/Power/VBAT` gives `VBAT`. When two nets of the board would give the same name, both keep the path: `/Power/VBAT` and `/Payload/VBAT` give `Power/VBAT` and `Payload/VBAT`. Empty for a pin with no net and for a net name that KiCad made (`Net-(...)`, `unconnected-(...)`). |
 | `direction` | From the pin type: `input` gives `in`, `output` gives `out`, `bidirectional` (`BiDi` in KiCad 5) gives `bidir`. Each other type (`passive`, `power_in`, `tri_state`, ...) gives an empty direction. |
 | `level` | Always empty: a netlist has no signal level. Fill it in. |
 | `description` | The pin name when it is not the pin number. For a pin with no net or an `unconnected-(...)` net, also `not connected on the board`. |
