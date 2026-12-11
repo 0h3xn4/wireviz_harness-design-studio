@@ -74,7 +74,7 @@ from PySide6.QtWidgets import (
 )
 
 from hds.adapter import HarnessError
-from hds.config import ConfigError, load_config, reviewed_parts
+from hds.config import ConfigError, load_config, reviewed_parts, role_map
 from hds.files import FileLock, LockInfo, disk_message
 from hds.git_author import last_author
 from hds.gui import strings as S
@@ -291,6 +291,7 @@ class MainWindow(QMainWindow):
         self.actions_: dict[str, QAction] = {}
         self.lock: FileLock | None = None
         self.parts: dict[str, dict[str, object]] = {}
+        self.roles: dict[str, str] = {}  # the reviewed role_map of naming.json (REQ-GUI-19)
         self.recent = RecentFiles(self)
         self._git_path: Path | None = None
         self._git_author: str | None = None
@@ -307,7 +308,7 @@ class MainWindow(QMainWindow):
         self.canvas = HarnessCanvas(self.store)
         self.wires = WiresTable(self.store, config_dir=lambda: self.config_dir)
         self.preview = PreviewPane(self.store)
-        self.inspector = Inspector(self.store, parts=lambda: self.parts)
+        self.inspector = Inspector(self.store, parts=lambda: self.parts, roles=lambda: self.roles)
         self.start_card = StartCard()
         self.harness_page = QStackedWidget()
         self.harness_page.addWidget(self.start_card)
@@ -1439,7 +1440,9 @@ class MainWindow(QMainWindow):
             self.dialogs.pop("pin_table")
             old.close()
             old.deleteLater()
-        dialog = self._dialog("pin_table", lambda: PinTableDialog(self.store, cid, self))
+        dialog = self._dialog(
+            "pin_table", lambda: PinTableDialog(self.store, cid, self, roles=lambda: self.roles)
+        )
         assert isinstance(dialog, PinTableDialog)
         return dialog
 
@@ -1495,11 +1498,15 @@ class MainWindow(QMainWindow):
         self.load_parts()
 
     def load_parts(self) -> int:
-        """The parts of the reviewed parts.json of the config folder, for the part pickers."""
+        """The parts of the reviewed parts.json of the config folder, for the part pickers, and
+        the reviewed role_map of naming.json, for the (auto) roles."""
         try:
-            self.parts = dict(reviewed_parts(load_config(self.config_dir)))
+            config = load_config(self.config_dir)
+            self.parts = dict(reviewed_parts(config))
+            self.roles = role_map(config)
         except (ConfigError, OSError) as exc:
             self.parts = {}
+            self.roles = {}
             self.show_message(S.PARTS_UNREADABLE.format(error=exc))
         self.inspector.rebuild()
         self.add_connector_parts()

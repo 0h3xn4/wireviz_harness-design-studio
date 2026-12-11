@@ -28,7 +28,11 @@ never fills in a default. Two read-only helps:
   in the list can still be typed;
 - for a pin with no stated direction, the empty choice of Direction shows the direction that
   the rules read from the signal name, as `out (auto)`. It is not written to the sidecar: choose
-  `out` to state it."""
+  `out` to state it;
+- for a pin with no stated role, the empty Role field shows the role that the reviewed
+  `role_map` of `config/naming.json` gives its signal name, as `return (auto)`
+  (`hds.config.role_map`, REQ-GUI-19). It is not written to the sidecar, and the rules and the
+  outputs do not read it: type the role to state it."""
 
 from __future__ import annotations
 
@@ -63,7 +67,7 @@ from hds.gui.a11y import name_controls
 from hds.gui.cell_table import CellModel, CellTable
 from hds.gui.commands import DocStore, cable_id, conn_id, split_id, wire_id
 from hds.gui.dialogs import breakable, part_details, parts_for
-from hds.gui.lookup import auto_direction
+from hds.gui.lookup import auto_direction, auto_role
 from hds.gui.theme import current_theme, mark
 from hds.meta import (
     DIRECTIONS,
@@ -279,10 +283,12 @@ class Inspector(QWidget):
         store: DocStore,
         parent: QWidget | None = None,
         parts: Callable[[], dict[str, dict[str, Any]]] = dict,
+        roles: Callable[[], dict[str, str]] = dict,
     ) -> None:
         super().__init__(parent)
         self.store = store
         self.parts = parts
+        self.roles = roles
         self._part_list: dict[str, dict[str, Any]] = {}
         self.part_note: QLabel | None = None
         self.cable_button: QPushButton | None = None
@@ -636,13 +642,28 @@ class Inspector(QWidget):
         except (KeyError, DocError):
             return ""
 
+    def auto_role(self) -> str:
+        """The role that the reviewed `role_map` gives the signal name of the selected pin (""
+        when the sidecar states one, or no pattern gives one)."""
+        if self._kind != "pin" or not self._targets:
+            return ""
+        _, cid, pin = self._targets[0]
+        try:
+            return auto_role(self.store.doc, cid, pin, self.roles())
+        except (KeyError, DocError):
+            return ""
+
     def _show_auto(self) -> None:
         box = self.editors.get("direction")
-        if not isinstance(box, QComboBox):
-            return
-        auto = self.auto_direction()
-        box.setItemText(0, S.AUTO_VALUE.format(value=auto) if auto else "")
-        box.setItemData(0, S.AUTO_DIRECTION_TIP if auto else None, Qt.ItemDataRole.ToolTipRole)
+        if isinstance(box, QComboBox):
+            auto = self.auto_direction()
+            box.setItemText(0, S.AUTO_VALUE.format(value=auto) if auto else "")
+            box.setItemData(0, S.AUTO_DIRECTION_TIP if auto else None, Qt.ItemDataRole.ToolTipRole)
+        line = self.editors.get("role")
+        if isinstance(line, QLineEdit) and not line.text():
+            role = self.auto_role()
+            line.setPlaceholderText(S.AUTO_VALUE.format(value=role) if role else S.NOT_GIVEN)
+            line.setToolTip(S.AUTO_ROLE_TIP if role else FIELD_TIPS.get("role", ""))
 
     def _show_part(self, values: list[dict[str, Any]]) -> None:
         if self.part_note is None:
