@@ -1,0 +1,6 @@
+Microsoft Visual C++ run time (vcruntime140.dll, vcruntime140_1.dll, msvcp140.dll).
+
+These files are the Microsoft Visual C++ Redistributable run time that the Windows build of
+Graphviz needs. They are Copyright (C) Microsoft Corporation. They are redistributed unchanged,
+with the program that needs them, as the "Distributable Code" of the Microsoft Visual Studio
+licence terms permit. They are not under the licence of this program.

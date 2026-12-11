@@ -44,8 +44,12 @@ pypdf==7.3.1
 
 # The checks in the package job (pyproject.toml dev)
 ast-serialize==0.13.1
+attrs==26.1.0
+coverage==7.18.0
 execnet==2.1.2
 iniconfig==2.3.1
+jsonschema==4.26.0
+jsonschema-specifications==2025.9.1
 librt==0.17.0
 mypy==2.4.1
 mypy-extensions==1.2.0
@@ -53,9 +57,12 @@ pathspec==1.1.1
 pluggy==1.7.0
 pygments==2.21.0
 pytest==9.2.0
+pytest-cov==7.1.0
 pytest-qt==4.5.0
 pytest-timeout==2.4.0
 pytest-xdist==3.8.0
+referencing==0.37.0
+rpds-py==2026.9.1
 ruff==0.17.6
 types-pyyaml==6.0.12.20261206
 typing-extensions==4.16.0

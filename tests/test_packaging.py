@@ -8,6 +8,7 @@ them uses the network; nothing heavy is built here."""
 
 from __future__ import annotations
 
+import collections
 import hashlib
 import importlib
 import importlib.util
@@ -423,7 +424,32 @@ def test_iss_removes_the_lib_folder_on_update_and_uninstall(tmp_path: Path) -> N
     iss = bi.inno_script(stage, "1.2.3", tmp_path / "out", "setup")
     for section in ("[InstallDelete]", "[UninstallDelete]"):
         tail = iss.split(section, 1)[1].split("\n[", 1)[0]
-        assert 'Type: filesandordirs; Name: "{app}\\lib"' in tail, section
+        assert 'Type: filesandordirs; Name: "{app}\\lib"; Check: IsEarlierInstall' in tail, section
+
+
+def test_setup_deletes_folders_only_over_an_earlier_install(tmp_path: Path) -> None:
+    """AUD-71: setup into a folder that the user chose (C:\\Tools) keeps its bin, lib and docs:
+    each delete runs only when the folder holds an earlier install of this program, and that is
+    decided before the new files are copied."""
+    bi = _tool("build_installer")
+    stage = tmp_path / "stage"
+    (stage / "bin").mkdir(parents=True)
+    (stage / "LICENSE").write_text("GPL", encoding="utf-8")
+    (stage / "INSTALL.txt").write_text("x", encoding="utf-8")
+    iss = bi.inno_script(stage, "1.2.3", tmp_path / "out", "setup")
+    for section in ("[InstallDelete]", "[UninstallDelete]"):
+        entries = [
+            ln
+            for ln in iss.split(section, 1)[1].split("\n[", 1)[0].splitlines()
+            if ln.startswith("Type:")
+        ]
+        assert entries and all(ln.endswith("; Check: IsEarlierInstall") for ln in entries)
+    code = iss.split("[Code]", 1)[1]
+    assert "function IsEarlierInstall(): Boolean;" in code
+    assert f"Uninstall\\{{{bi.APP_ID.upper()}}}_is1" in code
+    assert "'InstallLocation'" in code and "EarlierKnown := True" in code
+    assert "if CurStep = ssInstall then\n    IsEarlierInstall();" in code
+    assert bi.check_iss(iss) == []
 
 
 def test_launcher_targets_come_from_the_entry_points(tmp_path: Path) -> None:
@@ -910,6 +936,7 @@ def test_a_missing_library_names_the_apt_line(
     monkeypatch.setattr(entry, "_load", load)
     monkeypatch.setattr(sys, "platform", "linux")
     monkeypatch.setenv("PATH", os.environ.get("PATH", ""))
+    monkeypatch.setenv("NoDefaultCurrentDirectoryInExePath", "")  # main() sets it; restored after
     monkeypatch.delenv("HDS_FROZEN_COMMAND", raising=False)
     for argv in (["/usr/bin/hds-gui"], ["/usr/bin/harness-design-studio", "gui"]):
         monkeypatch.setattr(sys, "argv", argv)
@@ -935,9 +962,296 @@ def test_the_library_check_is_for_the_linux_workbench_only(monkeypatch: pytest.M
     monkeypatch.setitem(sys.modules, "hds.gui.app", Workbench)
     monkeypatch.setattr(entry, "_load", load)
     monkeypatch.setenv("PATH", os.environ.get("PATH", ""))
+    monkeypatch.setenv("NoDefaultCurrentDirectoryInExePath", "")  # main() sets it; restored after
     monkeypatch.delenv("HDS_FROZEN_COMMAND", raising=False)
     monkeypatch.setattr(sys, "platform", "win32")
     monkeypatch.setattr(sys, "argv", [r"C:\x\harness-design-studio-gui.exe"])
     assert entry.main() == 0 and started == [True]
     assert not entry._wants_gui("cli", ["hds", "render", "gui.yml"])
     assert not entry._wants_gui("wireviz", ["wireviz", "gui"])
+
+
+# ---- the wheel metadata and the test options (AUD-40, AUD-66, AUD-67, AUD-69) ------------------
+
+
+def _pyproject() -> dict[str, object]:
+    import tomllib
+
+    return tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+
+
+def test_the_wheel_needs_the_python_that_hds_needs() -> None:
+    """AUD-66: hds needs Python 3.10 (zip(strict=)); the wheel must not install on 3.9."""
+    project = _pyproject()["project"]
+    assert isinstance(project, dict)
+    assert project["requires-python"] == ">=3.10"
+    classifiers = project["classifiers"]
+    for minor in range(10, 15):
+        assert f"Programming Language :: Python :: 3.{minor}" in classifiers
+    assert not [d for d in project["dependencies"] if "python_version" in d]
+
+
+def test_the_wheel_names_this_project_not_only_upstream() -> None:
+    """AUD-69: `pip show` points to this repository; WireViz keeps its credit."""
+    project = _pyproject()["project"]
+    assert isinstance(project, dict)
+    urls = project["urls"]
+    assert urls["Homepage"] == "https://github.com/0h3xn4/wireviz_harness-design-studio"
+    assert urls["Issues"].startswith(urls["Homepage"])
+    assert urls["Upstream WireViz"] == "https://github.com/wireviz/WireViz"
+    assert project["maintainers"] == [{"name": "0h3xn4"}]
+    assert any("WireViz" in a["name"] for a in project["authors"])
+
+
+def test_a_hanging_test_fails_after_a_timeout() -> None:
+    """AUD-40: pytest-timeout stops a hanging test (a modal box) after 120 s."""
+    tool = _pyproject()["tool"]
+    assert isinstance(tool, dict)
+    assert tool["pytest"]["ini_options"]["timeout"] == 120
+    dev = _pyproject()["project"]["optional-dependencies"]["dev"]  # type: ignore[index]
+    assert "pytest-timeout" in dev
+
+
+def test_the_schema_test_and_coverage_have_their_tools() -> None:
+    """AUD-67: tests/test_schema.py skips without jsonschema; CI measures coverage."""
+    dev = _pyproject()["project"]["optional-dependencies"]["dev"]  # type: ignore[index]
+    assert "jsonschema" in dev and "pytest-cov" in dev
+
+
+# ---- the bundled Graphviz is started by its full path (AUD-43) ----------------------------------
+
+
+def _fake_install(tmp_path: Path) -> tuple[Path, Path]:
+    home = tmp_path / "app"
+    name = "dot.exe" if sys.platform == "win32" else "dot"
+    dot = home / "graphviz" / "bin" / name
+    dot.parent.mkdir(parents=True)
+    dot.write_text("", encoding="utf-8")
+    return home, dot
+
+
+def test_the_frozen_program_starts_the_bundled_dot_by_its_full_path(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from graphviz.backend import dot_command
+
+    entry = _entry()
+    home, dot = _fake_install(tmp_path)
+    monkeypatch.setattr(dot_command, "DOT_BINARY", dot_command.DOT_BINARY)
+    monkeypatch.setenv("PATH", "")
+    monkeypatch.setenv("NoDefaultCurrentDirectoryInExePath", "")  # set again below; restored after
+    entry._use_bundled_graphviz(str(home))
+    assert Path(dot_command.DOT_BINARY) == dot and Path(dot_command.DOT_BINARY).is_absolute()
+    assert dot_command.command("dot", "svg")[0] == dot_command.DOT_BINARY
+    # no empty PATH entry (the current folder) after the Graphviz folder
+    assert os.environ["PATH"] == str(dot.parent)
+    assert os.environ["NoDefaultCurrentDirectoryInExePath"] == "1"
+
+
+def test_the_path_keeps_its_entries_after_the_bundled_graphviz(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from graphviz.backend import dot_command
+
+    entry = _entry()
+    home, dot = _fake_install(tmp_path)
+    monkeypatch.setattr(dot_command, "DOT_BINARY", dot_command.DOT_BINARY)
+    monkeypatch.setenv("PATH", "a" + os.pathsep + "b")
+    monkeypatch.setenv("NoDefaultCurrentDirectoryInExePath", "")
+    entry._use_bundled_graphviz(str(home))
+    assert os.environ["PATH"].split(os.pathsep) == [str(dot.parent), "a", "b"]
+
+
+def test_without_a_bundled_graphviz_nothing_changes(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from graphviz.backend import dot_command
+
+    entry = _entry()
+    monkeypatch.setattr(dot_command, "DOT_BINARY", dot_command.DOT_BINARY)
+    monkeypatch.setenv("PATH", "a")
+    monkeypatch.setenv("NoDefaultCurrentDirectoryInExePath", "")
+    before = dot_command.DOT_BINARY
+    entry._use_bundled_graphviz(str(tmp_path))
+    assert dot_command.DOT_BINARY == before and os.environ["PATH"] == "a"
+
+
+# ---- the Windows Graphviz: only what dot needs, each file with its licence (AUD-46) -------------
+
+# The files that the Windows Graphviz 16.1.2 bundle needs: dot.exe, the plug-ins core,
+# dot_layout, neato_layout and pango, and the DLLs that they load (read from their import tables
+# in the 6.11.0 .zip). The other ~65 files of its bin folder are left out.
+GRAPHVIZ_16_CLOSURE = (
+    "brotlicommon.dll", "brotlidec.dll", "bz2.dll", "cairo-2.dll", "cdt.dll", "cgraph.dll",
+    "dot.exe", "ffi-8.dll", "fontconfig-1.dll", "freetype.dll", "fribidi-0.dll",
+    "gio-2.0-0.dll", "glib-2.0-0.dll", "gmodule-2.0-0.dll", "gobject-2.0-0.dll", "gts.dll",
+    "gvc.dll", "gvplugin_core.dll", "gvplugin_dot_layout.dll", "gvplugin_neato_layout.dll",
+    "gvplugin_pango.dll", "harfbuzz.dll", "iconv-2.dll", "intl-8.dll", "libexpat.dll",
+    "libpng16.dll", "msvcp140.dll", "pango-1.0-0.dll", "pangocairo-1.0-0.dll",
+    "pangoft2-1.0-0.dll", "pangowin32-1.0-0.dll", "pathplan.dll", "pcre2-8.dll",
+    "pixman-1-0.dll", "vcruntime140.dll", "vcruntime140_1.dll", "xdot.dll", "zlib1.dll",
+)  # fmt: skip
+
+
+def test_each_file_of_the_windows_graphviz_has_a_licence_text() -> None:
+    fz = _tool("freeze")
+    texts = ROOT / "packaging" / "licences" / "windows"
+    for name in GRAPHVIZ_16_CLOSURE:
+        entry = fz.windows_licence(name)
+        assert entry is not None, name
+        part, spdx, files = entry
+        assert part and spdx and files, name
+        for text in files:
+            assert (texts / text).is_file(), f"{name}: {text}"
+    # a file that nobody has named stops the build
+    assert fz.windows_licence("gvpr.dll") is None and fz.windows_licence("tcl86t.dll") is None
+
+
+def test_the_windows_graphviz_holds_only_what_dot_loads(tmp_path: Path) -> None:
+    fz = _tool("freeze")
+    imports = {
+        "dot.exe": ["gvc.dll", "kernel32.dll"],
+        "gvc.dll": ["cgraph.dll", "zlib1.dll"],
+        "gvplugin_core.dll": ["gvc.dll"],
+        "gvplugin_dot_layout.dll": ["gvc.dll"],
+        "gvplugin_neato_layout.dll": ["gvc.dll", "gts.dll"],
+        "gvplugin_pango.dll": ["Cairo-2.dll".lower()],
+        "cairo-2.dll": ["pixman-1-0.dll"],
+    }
+    names = [*imports, "cgraph.dll", "zlib1.dll", "gts.dll", "pixman-1-0.dll", "gvpr.exe",
+             "tcl86t.dll", "gvplugin_gd.dll", "config8"]  # fmt: skip
+    for name in names:
+        (tmp_path / name).write_bytes(b"MZ")
+    closure = fz.dll_closure(
+        tmp_path,
+        ["dot.exe", *(f"gvplugin_{n}.dll" for n in fz.WINDOWS_GV_PLUGINS)],
+        imports=lambda p: imports.get(p.name.lower(), []),
+    )
+    assert "gvpr.exe" not in closure and "tcl86t.dll" not in closure
+    assert "gvplugin_gd.dll" not in closure and "config8" not in closure
+    assert closure == sorted(
+        [*imports, "cgraph.dll", "zlib1.dll", "gts.dll", "pixman-1-0.dll"], key=str.lower
+    )
+    with pytest.raises(SystemExit):
+        fz.dll_closure(tmp_path, ["missing.exe"], imports=lambda p: [])
+
+
+def test_the_windows_licence_folder_names_each_file(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    fz = _tool("freeze")
+    app = tmp_path / "app"
+    (app / "graphviz" / "bin").mkdir(parents=True)
+    for name in ("dot.exe", "cairo-2.dll", "vcruntime140.dll", "config8"):
+        (app / "graphviz" / "bin" / name).write_bytes(b"MZ")
+    rows = fz.windows_licences(app, app / "LICENSES" / "graphviz-windows")
+    assert rows == [
+        "cairo-2.dll: cairo; LGPL-2.1-only OR MPL-1.1; cairo.txt, LGPL-2.1.txt, MPL-1.1.txt",
+        "dot.exe: Graphviz; EPL-1.0; ../EPL-1.0.txt",
+        "vcruntime140.dll: Microsoft Visual C++ run time; LicenseRef-MSVC-Redistributable; "
+        "msvc-runtime.txt",
+    ]
+    out = app / "LICENSES" / "graphviz-windows"
+    assert (out / "LGPL-2.1.txt").is_file() and (out / "cairo.txt").is_file()
+    assert "cairo-2.dll: cairo" in (out / "README.txt").read_text(encoding="utf-8")
+    (app / "graphviz" / "bin" / "unknown.dll").write_bytes(b"MZ")
+    with pytest.raises(SystemExit):
+        fz.windows_licences(app, tmp_path / "again")
+
+
+# ---- the Linux bundle: no C++ run time, no GTK (AUD-70) -----------------------------------------
+
+
+def test_the_linux_bundle_leaves_out_the_cxx_run_time_and_gtk() -> None:
+    fz = _tool("freeze")
+    for name in ("libstdc++.so.6", "libgcc_s.so.1", "libgtk-3.so.0", "libgdk-3.so.0",
+                 "libatk-bridge-2.0.so.0", "libgdk_pixbuf-2.0.so.0", "libXi.so.6"):  # fmt: skip
+        assert fz.LINUX_DROPPED.match(name), name
+    for name in ("libQt6Gui.so.6", "libxcb.so.1", "libXinerama-x.so.1", "libXext.so.6",
+                 "libdbus-1.so.3", "libcairo.so.2", "libX11.so.6"):  # fmt: skip
+        assert not fz.LINUX_DROPPED.match(name), name
+    spec = fz.spec_text(windows=False)
+    assert "dropped = re.compile(" in spec and "libstdc" in spec
+    compile(spec, "spec", "exec")
+    assert "dropped" not in fz.spec_text(windows=True)
+    assert "libstdc++6" in fz.DEB_DEPENDS and "libgcc-s1" in fz.DEB_DEPENDS
+
+
+@pytest.mark.skipif(not sys.platform.startswith("linux"), reason="reads an ELF file")
+def test_the_build_finds_a_file_that_needs_a_left_out_library(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    fz = _tool("freeze")
+    python = Path(os.path.realpath(sys.executable))
+    assert "libc.so.6" in fz._elf_needed(python)  # the DT_NEEDED entries of a real ELF file
+    assert fz._elf_needed(Path(__file__)) == []  # not an ELF file
+    app = tmp_path / "app"
+    (app / "_internal").mkdir(parents=True)
+    (app / "_internal" / "libQt6Gui.so.6").write_bytes(b"x")
+    needs = {"libQt6Gui.so.6": ["libstdc++.so.6", "libX11.so.6"]}
+    monkeypatch.setattr(fz, "_elf_needed", lambda p: needs.get(p.name, []))
+    fz.check_dropped_libraries(app)  # the C++ run time comes from the computer
+    needs["libQt6Gui.so.6"].append("libgtk-3.so.0")
+    with pytest.raises(SystemExit, match="libQt6Gui.so.6 needs libgtk-3.so.0"):
+        fz.check_dropped_libraries(app)
+
+
+# ---- the Graphviz version of each platform (AUD-44) ---------------------------------------------
+
+
+def test_the_graphviz_of_each_platform_is_pinned(tmp_path: Path) -> None:
+    pins_mod = _tool("pins")
+    pins = pins_mod.read_graphviz_pins()
+    assert set(pins) == {"linux", "windows"}
+    assert pins_mod.graphviz_problem("linux", pins["linux"]) is None
+    problem = pins_mod.graphviz_problem("windows", "0.1.0")
+    assert problem and "pins " + pins["windows"] in problem
+    bad = tmp_path / "graphviz.txt"
+    for text in ("linux 2.43.0\n", "linux 2.43.0\nwindows x\n",
+                 "linux 1.0\nlinux 1.0\nwindows 1.0\n",
+                 "macos 1.0\nlinux 1.0\nwindows 1.0\n"):  # fmt: skip
+        bad.write_text(text, encoding="utf-8")
+        with pytest.raises(ValueError):
+            pins_mod.read_graphviz_pins(bad)
+
+
+def test_every_workflow_installs_the_pinned_windows_graphviz() -> None:
+    """D18: each `choco install graphviz` takes the version of packaging/graphviz.txt."""
+    found = 0
+    for wf in sorted((ROOT / ".github" / "workflows").glob("*.yml")):
+        for line in wf.read_text(encoding="utf-8").splitlines():
+            if "choco install graphviz" in line:
+                found += 1
+                assert "--version $gv" in line, f"{wf.name}: {line.strip()}"
+    assert found >= 6
+
+
+@pytest.mark.parametrize("reader", ["pe_imports", "_pe_version"])
+def test_the_build_closes_each_dll_that_it_reads(
+    reader: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Windows cannot delete a DLL that pefile still maps, so the build's temporary folder
+    could not be removed (WinError 32 on graphviz/bin/freetype.dll)."""
+    freeze = _tool("freeze")
+    opened: list[str] = []
+    closed: list[str] = []
+
+    class PE:
+        def __init__(self, name: str, fast_load: bool = False) -> None:
+            opened.append(name)
+            self.name = name
+
+        def parse_data_directories(self, directories: object = None) -> None:
+            pass
+
+        def close(self) -> None:
+            closed.append(self.name)
+
+    fake = ModuleType("pefile")
+    fake.PE = PE  # type: ignore[attr-defined]
+    fake.DIRECTORY_ENTRY = collections.defaultdict(int)  # type: ignore[attr-defined]
+    monkeypatch.setitem(sys.modules, "pefile", fake)
+    dll = tmp_path / "freetype.dll"
+    dll.write_bytes(b"MZ")
+    getattr(freeze, reader)(dll)
+    assert opened and opened == closed

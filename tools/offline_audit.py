@@ -113,6 +113,20 @@ STRACE_CALLS = "%network,open,openat,openat2,creat,execve,execveat"
 # ---- the child side: the audit hook --------------------------------------------------------------
 # This function runs in the audited process. It uses only `sys`, `os` and `json`, which are imported
 # before the hook is installed.
+def _split_command(line: str) -> tuple[str, str]:
+    """A Windows command line -> (program, the rest). The first word may be quoted, as
+    `subprocess` writes a program path with a space:
+    `"C:\\Program Files\\Git\\bin\\git.EXE" -C ...`."""
+    line = line.lstrip()
+    if line.startswith('"'):
+        end = line.find('"', 1)
+        if end < 0:
+            return line[1:], ""
+        return line[1:end], line[end + 1 :].lstrip()
+    parts = line.split(None, 1)
+    return (parts[0], parts[1]) if len(parts) == 2 else (parts[0] if parts else "", "")
+
+
 def install_hook(log_path: str, programs: list[str], commands: list[str] | None = None) -> None:
     allowed = {p.lower() for p in programs}
     allowed_lines = {c.lower() for c in commands or []}
@@ -133,8 +147,10 @@ def install_hook(log_path: str, programs: list[str], commands: list[str] | None 
         return name[:-4] if name.endswith(".exe") else name
 
     def first(args: Any) -> Any:
-        if isinstance(args, (str, bytes)):
-            return args.split()[0] if args.split() else ""
+        if isinstance(args, (bytes, bytearray)):
+            args = os.fsdecode(bytes(args))
+        if isinstance(args, str):  # Windows: one command line
+            return _split_command(args)[0]
         try:
             return list(args)[0]
         except (TypeError, IndexError):
@@ -146,7 +162,7 @@ def install_hook(log_path: str, programs: list[str], commands: list[str] | None 
         if isinstance(argv, (bytes, bytearray)):
             argv = os.fsdecode(bytes(argv))
         if isinstance(argv, str):
-            rest = argv.split(None, 1)[1] if len(argv.split(None, 1)) > 1 else ""
+            rest = _split_command(argv)[1]
         else:
             rest = " ".join(str(a) for a in list(argv)[1:])
         return f"{program_name(prog)} {rest}".strip().lower()
@@ -369,7 +385,7 @@ class StepResult:
     trace: dict[str, Any] | None = None  # the strace summary of the step
 
     def to_dict(self) -> dict[str, Any]:
-        out = {
+        out: dict[str, Any] = {
             "name": self.name,
             "command": self.command,
             "exit_code": self.exit_code,
@@ -586,7 +602,8 @@ def parse_strace(lines: list[str], cwd: str) -> dict[str, Any]:
                 if path and not path.startswith("/"):
                     d = re.match(r"(?:\d+|AT_FDCWD)<(/[^>]*)>", args)
                     path = os.path.join(_unescape(d.group(1)) if d else cwd, path)
-            flags = args[_STRING.search(args).end() :] if _STRING.search(args) else args
+            first = _STRING.search(args)
+            flags = args[first.end() :] if first else args
             write = call == "creat" or any(f in flags for f in WRITE_FLAGS)
             if write or path not in opened:
                 opened[path] = "write" if write or opened.get(path) == "write" else "read"
@@ -1049,12 +1066,36 @@ def default_steps(
         meta = FIXTURE.with_name(FIXTURE.stem + ".meta.yaml")
         if meta.is_file():
             shutil.copyfile(meta, case / meta.name)
-    return [
+    steps = [
         Step("export", "cli", ["export", str(yml), "-o", str(case / "export")]),
         Step("drc", "cli", ["drc", str(yml), "--json"], expected=(0, 1)),  # findings are fine
         Step("plan", "cli", ["plan", str(yml), "-o", str(case / "plan.ods")]),
-        Step("gui", "gui", [str(yml)], seconds=gui_seconds),
     ]
+    # AUD-73: `diff --rev` starts the local `git show` (src/hds/git_show.py): the harness in a
+    # Git repository of the work folder, compared with its committed version
+    if _git_repository(case, yml):
+        steps.append(Step("diff", "cli", ["diff", "--rev", "HEAD", str(yml)], expected=(0, 1)))
+    steps.append(Step("gui", "gui", [str(yml)], seconds=gui_seconds))
+    return steps
+
+
+def _git_repository(case: Path, yml: Path) -> bool:
+    """Make `case` a Git repository with `yml` committed, then change `yml` (one more line), so
+    that `diff --rev HEAD` has a revision to read. False without Git (the step is left out)."""
+    git = shutil.which("git")
+    if git is None:
+        return False
+    who = {f"GIT_{role}_{key}": value for role in ("AUTHOR", "COMMITTER")
+           for key, value in (("NAME", "audit"), ("EMAIL", "audit@example.invalid"))}  # fmt: skip
+    env = {**os.environ, "GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": os.devnull, **who}
+    for args in (["init", "-q"], ["add", "-A"], ["commit", "-q", "-m", "audit"]):
+        done = subprocess.run([git, "-C", str(case), *args], env=env, capture_output=True,
+                              check=False)  # fmt: skip
+        if done.returncode != 0:
+            return False
+    with yml.open("a", encoding="utf-8") as fh:
+        fh.write("# changed after the commit\n")
+    return True
 
 
 def static_scan(roots: list[Path] | None = None) -> list[str]:
