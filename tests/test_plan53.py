@@ -400,3 +400,44 @@ def test_the_writer_refuses_a_cell_under_a_span() -> None:
     sheet = Sheet("S", rows=((Cell("wide", span=2), Cell("hidden")),))
     with pytest.raises(ValueError):
         write_ods(Workbook("t", (sheet,)))
+
+
+def test_a_solder_joint_is_one_node_as_a_splice(tmp_path: Path) -> None:
+    yml = tmp_path / "joint.yml"
+    yml.write_text(
+        "connectors:\n"
+        "  P1: {pins: [1], pinlabels: [+28V]}\n"
+        "  P2: {pins: [1], pinlabels: [+28V]}\n"
+        "  P3: {pins: [1], pinlabels: [+28V]}\n"
+        "  JT1: {pins: [1, 2, 3]}\n"
+        "cables:\n"
+        "  W1: {wirecount: 1, colors: [RD]}\n"
+        "  W2: {wirecount: 1, colors: [RD]}\n"
+        "  W3: {wirecount: 1, colors: [RD]}\n"
+        "connections:\n"
+        "  - [{P1: [1]}, {W1: [1]}, {JT1: [1]}]\n"
+        "  - [{JT1: [2]}, {W2: [1]}, {P2: [1]}]\n"
+        "  - [{JT1: [3]}, {W3: [1]}, {P3: [1]}]\n",
+        encoding="utf-8",
+    )
+    (tmp_path / "joint.meta.yaml").write_text(
+        "connectors:\n"
+        "  JT1: {joint: true}\n"
+        "  P1: {mates_device: PCDU (EXAMPLE), mates_connector: J1}\n"
+        "  P2: {mates_device: OBC (EXAMPLE), mates_connector: J2}\n"
+        "  P3: {mates_device: RIU (EXAMPLE), mates_connector: J3}\n",
+        encoding="utf-8",
+    )
+    view = load_harness(yml)
+    assert next(c for c in view.connectors() if c.id == "JT1").is_splice
+    data = plan_bytes(view)
+    names = list(sheets_of(data))
+    assert names[2] == "joint"
+    assert [n for n in names if n.startswith("CON_")] == [
+        "CON_OBC (EXAMPLE)-J2",
+        "CON_PCDU (EXAMPLE)-J1",
+        "CON_RIU (EXAMPLE)-J3",
+    ]  # no CON_ sheet for the joint
+    c = cells_of(data, "joint")
+    assert text(c, "H8").endswith("OBC (EXAMPLE) + RIU (EXAMPLE) <–> PCDU (EXAMPLE)")
+    assert verify_plan(write_plan(view, tmp_path / "joint.ods"), view) == []
