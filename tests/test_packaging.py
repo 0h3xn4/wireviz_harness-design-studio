@@ -941,3 +941,50 @@ def test_the_library_check_is_for_the_linux_workbench_only(monkeypatch: pytest.M
     assert entry.main() == 0 and started == [True]
     assert not entry._wants_gui("cli", ["hds", "render", "gui.yml"])
     assert not entry._wants_gui("wireviz", ["wireviz", "gui"])
+
+
+# ---- the wheel metadata and the test options (AUD-40, AUD-66, AUD-67, AUD-69) ------------------
+
+
+def _pyproject() -> dict[str, object]:
+    import tomllib
+
+    return tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+
+
+def test_the_wheel_needs_the_python_that_hds_needs() -> None:
+    """AUD-66: hds needs Python 3.10 (zip(strict=)); the wheel must not install on 3.9."""
+    project = _pyproject()["project"]
+    assert isinstance(project, dict)
+    assert project["requires-python"] == ">=3.10"
+    classifiers = project["classifiers"]
+    for minor in range(10, 15):
+        assert f"Programming Language :: Python :: 3.{minor}" in classifiers
+    assert not [d for d in project["dependencies"] if "python_version" in d]
+
+
+def test_the_wheel_names_this_project_not_only_upstream() -> None:
+    """AUD-69: `pip show` points to this repository; WireViz keeps its credit."""
+    project = _pyproject()["project"]
+    assert isinstance(project, dict)
+    urls = project["urls"]
+    assert urls["Homepage"] == "https://github.com/0h3xn4/wireviz_harness-design-studio"
+    assert urls["Issues"].startswith(urls["Homepage"])
+    assert urls["Upstream WireViz"] == "https://github.com/wireviz/WireViz"
+    assert project["maintainers"] == [{"name": "0h3xn4"}]
+    assert any("WireViz" in a["name"] for a in project["authors"])
+
+
+def test_a_hanging_test_fails_after_a_timeout() -> None:
+    """AUD-40: pytest-timeout stops a hanging test (a modal box) after 120 s."""
+    tool = _pyproject()["tool"]
+    assert isinstance(tool, dict)
+    assert tool["pytest"]["ini_options"]["timeout"] == 120
+    dev = _pyproject()["project"]["optional-dependencies"]["dev"]  # type: ignore[index]
+    assert "pytest-timeout" in dev
+
+
+def test_the_schema_test_and_coverage_have_their_tools() -> None:
+    """AUD-67: tests/test_schema.py skips without jsonschema; CI measures coverage."""
+    dev = _pyproject()["project"]["optional-dependencies"]["dev"]  # type: ignore[index]
+    assert "jsonschema" in dev and "pytest-cov" in dev
