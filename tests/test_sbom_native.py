@@ -207,3 +207,13 @@ def test_the_release_lists_and_scans_the_native_parts() -> None:
     assert "osv-vulnerabilities.storage.googleapis.com/Ubuntu/all.zip" in runs
     assert "--only-upgrade" in runs  # the bundled Ubuntu libraries carry Ubuntu's fixes
     assert runs.index("tools/build_installer.py") < runs.index("tools/gen_sbom.py")
+
+
+def test_the_release_build_upgrades_only_upgradable_libraries() -> None:
+    """`dpkg-query -W` names packages that are not installed; apt-get stops on them (6.12.0)."""
+    text = (ROOT / ".github" / "workflows" / "release.yml").read_text("utf-8")
+    step = text.split("- name: Graphviz and the X11 libraries of Qt (Linux)", 1)[1]
+    step = step.split("- name:", 1)[0]
+    assert "--only-upgrade" in step
+    assert "apt list --upgradable" in step
+    assert "dpkg-query" not in step

@@ -89,8 +89,10 @@ jobs:
             curl -fsSL --retry 3 -H "Authorization: Bearer $TOKEN" \
               -H "Accept: application/vnd.github+json" "$url" -o "$RUNNER_TEMP/runs.json" \
               || { echo "::error::Cannot read the workflow runs of $GITHUB_SHA"; exit 1; }
-            python3 tools/release_gate.py "$RUNNER_TEMP/runs.json" --sha "$GITHUB_SHA" $final
-            code=$?
+            # `shell: bash` runs with -e: keep the exit code 3 (still running) from ending the step.
+            code=0
+            python3 tools/release_gate.py "$RUNNER_TEMP/runs.json" --sha "$GITHUB_SHA" $final \
+              || code=$?
             [ "$code" -eq 0 ] && exit 0
             if [ "$code" -ne 3 ]; then
               echo "::error::The CI of $GITHUB_SHA did not pass: no release"; exit 1
@@ -196,8 +198,14 @@ jobs:
             libxcb-randr0 libxcb-render-util0 libxcb-shape0 libxcb-xinerama0 libxcb-xkb1
           # AUD-45: the package bundles libraries of this computer; take Ubuntu's security
           # updates of the runner image's libraries first (the scan below fails on a library
-          # that Ubuntu has fixed)
-          sudo apt-get install -y --only-upgrade $(dpkg-query -W -f='${binary:Package}\n' 'lib*')
+          # that Ubuntu has fixed). Only the upgradable ones: a list of all `lib*` names also
+          # holds names that are known but not installed, and apt-get stops on those (exit 100,
+          # the first 6.12.0 build).
+          upgradable=$(apt list --upgradable 2>/dev/null | awk -F/ '/^lib/ {print $1}')
+          if [ -n "$upgradable" ]; then
+            # shellcheck disable=SC2086
+            sudo apt-get install -y --only-upgrade $upgradable
+          fi
       - name: Graphviz (Windows)
         if: runner.os == 'Windows'
         shell: pwsh
