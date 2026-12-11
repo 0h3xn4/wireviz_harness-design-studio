@@ -89,8 +89,10 @@ jobs:
             curl -fsSL --retry 3 -H "Authorization: Bearer $TOKEN" \
               -H "Accept: application/vnd.github+json" "$url" -o "$RUNNER_TEMP/runs.json" \
               || { echo "::error::Cannot read the workflow runs of $GITHUB_SHA"; exit 1; }
-            python3 tools/release_gate.py "$RUNNER_TEMP/runs.json" --sha "$GITHUB_SHA" $final
-            code=$?
+            # `shell: bash` runs with -e: keep the exit code 3 (still running) from ending the step.
+            code=0
+            python3 tools/release_gate.py "$RUNNER_TEMP/runs.json" --sha "$GITHUB_SHA" $final \
+              || code=$?
             [ "$code" -eq 0 ] && exit 0
             if [ "$code" -ne 3 ]; then
               echo "::error::The CI of $GITHUB_SHA did not pass: no release"; exit 1

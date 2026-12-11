@@ -6,6 +6,8 @@ from __future__ import annotations
 
 import importlib
 import json
+import shutil
+import subprocess
 import sys
 from pathlib import Path
 from types import ModuleType
@@ -97,3 +99,30 @@ def test_the_tag_job_runs_the_gate_before_it_tags() -> None:
     assert gate < tag
     assert "actions/runs?head_sha=" in runs[gate] and "--final" in runs[gate]
     assert job["timeout-minutes"] >= 80
+
+
+@pytest.mark.skipif(sys.platform == "win32" or shutil.which("bash") is None, reason="needs bash")
+def test_the_gate_step_waits_while_the_ci_runs(tmp_path: Path) -> None:
+    """GitHub runs `shell: bash` as `bash -eo pipefail`: exit code 3 must not end the step."""
+    data = yaml.safe_load((ROOT / ".github" / "workflows" / "release.yml").read_text("utf-8"))
+    step = next(s for s in data["jobs"]["tag"]["steps"] if "release_gate.py" in s.get("run", ""))
+    assert step["shell"] == "bash"
+    count = tmp_path / "count"
+    # Stubs: curl does nothing, sleep returns at once, the gate says "still runs" twice, then
+    # "passed".
+    stubs = f"""
+curl() {{ :; }}
+sleep() {{ :; }}
+python3() {{
+  n=$(( $(cat '{count}' 2>/dev/null || echo 0) + 1 )); echo "$n" > '{count}'
+  [ "$n" -ge 3 ] && return 0 || return 3
+}}
+"""
+    script = tmp_path / "step.sh"
+    script.write_text(stubs + step["run"], encoding="utf-8")
+    env = {"PATH": "/usr/bin:/bin", "GITHUB_API_URL": "x", "GITHUB_REPOSITORY": "x/y",
+           "GITHUB_SHA": SHA, "RUNNER_TEMP": str(tmp_path), "TOKEN": "t"}  # fmt: skip
+    done = subprocess.run(["bash", "--noprofile", "--norc", "-eo", "pipefail", str(script)],
+                          env=env, capture_output=True, text=True, check=False)  # fmt: skip
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert count.read_text().strip() == "3"
