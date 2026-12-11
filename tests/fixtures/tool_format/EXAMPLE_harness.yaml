@@ -1,0 +1,49 @@
+metadata:
+  title: EXAMPLE tool harness
+  pn: EX-HARNESS-001
+  company: <img src="templates/logo/example.png" width="80" height="30">
+  authors:
+    Created: {name: EXAMPLE Author}
+    Approved#1: {name: ''}
+  revisions:
+    X.X.X: {date: '01-12-2026 10:00', name: EX, changelog: EXAMPLE first creation}
+  template: {name: din-6771, sheetsize: A4}
+connectors:
+  uD9F [EX1; DEV-A]:
+    <<: *example_d9_female
+    pinlabels: [GND, NC, NC, RX_P, RX_N, NC, NC, TX_P, TX_N]
+    pinlevel: [GND, NC, '/', RS422, RS422, '-', '', RS422, RS422]
+    pinfunction: [Ground, NC, NC, Receive, Receive, NC, NC, Transmit, Transmit]
+  Dsub9 [EX2; DEV-B]: {<<: *example_d9_male}
+  Banana socket RED [PWR]: {<<: *example_banana_red}
+  Banana socket BLACK [GND]: {<<: *example_banana_black}
+  BOX:1 (S) [EX-D02.1]:
+    type: EXAMPLE box connector
+    pincount: 4
+    pinlabels: []
+    pinlevel: [5V, 5V, GND]
+    pinfunction: []
+  Sensor [T1]: {<<: *example_sensor}
+cables:
+  W1:
+    <<: *example_pigtail_4
+    length: 400 mm
+  Single AWG 24 Wire, PTFE isolated, Red:
+    type: Single AWG 24 Wire, PTFE isolated, Red
+    wirecount: 2
+    gauge: 24 AWG
+    length: 100.0
+    colors: [RD]
+  Twisted pair, EXAMPLE:
+    <<: *example_twisted_pair
+    length: 0.0
+connections:
+- - uD9F [EX1; DEV-A]: [4, 5, 8, 9]
+  - W1: [1, 2, 3, 4]
+  - Dsub9 [EX2; DEV-B]: [9-6]
+- - uD9F [EX1; DEV-A]: [1, 1]
+  - Single AWG 24 Wire, PTFE isolated, Red: [1, 2]
+  - Banana socket BLACK [GND]: [1, 1]
+- - BOX:1 (S) [EX-D02.1]: [1, 3]
+  - Twisted pair, EXAMPLE: [1, 2]
+  - Sensor [T1]: [3, 1]
