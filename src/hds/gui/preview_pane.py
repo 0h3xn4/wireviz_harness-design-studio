@@ -174,12 +174,12 @@ class PreviewPane(QWidget):
     def _start(self) -> None:
         self._busy = True
         self._again = False
-        path = self.store.path
+        doc = self.store.doc
         job = _Job(
             self._relay,
             self._generation,
-            self.store.doc.data,  # never changed in place; `render_svg` copies it
-            path.parent if path is not None else None,
+            doc.wireviz_data(),  # never changed in place; `render_svg` copies it
+            doc.base,
         )
         self._pool.start(job)
 

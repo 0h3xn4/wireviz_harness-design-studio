@@ -36,7 +36,7 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 
-from hds.adapter import HarnessError, parse_harness
+from hds.adapter import HarnessError
 from hds.meta import MetaError
 from hds.yaml_writer import DocError, HarnessDoc, Wire, check_colour, check_gauge
 
@@ -748,7 +748,7 @@ def add_links(doc: HarnessDoc, links: Sequence[PinLink]) -> list[tuple[str, int]
     out = [doc.add_wire_at(k.from_end, k.to_end, k.cable, k.wire) for k in links]
     for cable in dict.fromkeys(c for c, _ in out):
         try:
-            parse_harness(
+            doc.parse(
                 {"cables": {cable: copy.deepcopy(doc.cables[cable])}, "connections": [[cable]]}
             )
         except HarnessError as exc:

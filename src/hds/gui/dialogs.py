@@ -459,7 +459,7 @@ class CheckDialog(Dialog):
             return None
         doc = self.store.doc
         try:
-            view = view_of(doc.data, doc.meta, load_config(self.config_dir()))
+            view = view_of(doc.wireviz_data(), doc.meta, load_config(self.config_dir()))
             report = drc.run_drc(view)
         except (HarnessError, ConfigError, OSError) as exc:
             self.summary.setText(S.CHECK_CANNOT_RUN.format(error=exc))
@@ -572,7 +572,7 @@ def export_all(
         store.save()
         written.append(yml)
     else:
-        path, meta = store.doc.save(yml)
+        path, meta = store.doc.copy().save(yml)  # an export: the document keeps its folder
         written += [p for p in (path, meta) if p is not None]
     inputs = len(written)
 
