@@ -1,0 +1,436 @@
+# SPDX-FileCopyrightText: 2026 0h3xn4
+# SPDX-License-Identifier: GPL-3.0-only
+"""The review and import parts of the Workbench (wave 10):
+
+- the Pin matrix tab (`hds.gui.pin_matrix_tab`): the rows of the plan's Pin matrix, read only,
+  updated after each edit (also 2,000 wires, timed), a double click selects the wire;
+- the pin table in the Inspector (`hds.gui.pin_table.PinTablePanel`) for one connector: edit,
+  paste and the pin notes as one undo step each; Delete empties a cell and never deletes the
+  connector; the connector Notes field (WireViz `notes`);
+- File > Import (`hds.gui.tool_import_gui`): a harness of the tool format opens as a new unsaved
+  harness with the notes in one message box, a save copies its pictures; the part templates go
+  into a library folder, and an entry that is there is replaced only when the person says so.
+
+Each `.yml` written parses with upstream WireViz (rule 3). All data is EXAMPLE data."""
+
+from __future__ import annotations
+
+import copy
+import io
+import shutil
+import struct
+import sys
+import time
+import zlib
+from contextlib import redirect_stdout
+from pathlib import Path
+from typing import Any
+
+import pytest
+import yaml
+from PySide6.QtCore import Qt
+from PySide6.QtGui import QGuiApplication, QKeySequence
+from PySide6.QtTest import QTest
+from PySide6.QtWidgets import QApplication, QFileDialog, QMessageBox
+
+from hds.adapter import load_harness, view_of
+from hds.gui import strings as S
+from hds.gui import tool_import_gui
+from hds.gui.commands import conn_id, wire_id
+from hds.gui.main_window import MainWindow
+from hds.gui.pin_matrix_tab import without_pictures
+from hds.gui.pin_table import PinTableDialog, pin_rows, pin_table_columns
+from hds.pin_matrix import NOT_CONNECTED, pin_matrix
+from hds.tool_import import ToolHarnessDoc, import_tool_harness
+from hds.yaml_writer import HarnessDoc
+from wireviz import wireviz
+
+ROOT = Path(__file__).resolve().parents[2]
+TOOL = ROOT / "tests" / "fixtures" / "tool_format"
+Boxes = list[tuple[str, str, str]]
+
+
+def _upstream(path: Path) -> dict[str, Any]:
+    """The `.yml` as upstream WireViz reads it (no hds code)."""
+    data = yaml.safe_load(path.read_text(encoding="utf-8"))
+    with redirect_stdout(io.StringIO()):
+        wireviz.parse(copy.deepcopy(data), return_types="harness", image_paths=[path.parent])
+    return dict(data)
+
+
+def _harness(doc: HarnessDoc) -> None:
+    doc.add_connector("J1", "1-4", type="EXAMPLE plug")
+    doc.add_connector("J2", "1-4")
+    doc.set_signal("J1", "1", "PWR_EX")
+    doc.add_wire(("J1", "1"), ("J2", "2"), colour="RD")
+    doc.add_wire(("J1", "2"), ("J2", "1"))
+
+
+@pytest.fixture
+def filled(window: MainWindow) -> MainWindow:
+    window.store.apply("set-up", _harness)
+    window.store.undo_stack.clear()
+    return window
+
+
+@pytest.fixture
+def boxes(monkeypatch: pytest.MonkeyPatch) -> Boxes:
+    """The message boxes shown (title, text, second text); each answers its first button, or
+    "Replace" when it has one."""
+    shown: Boxes = []
+
+    def answer(box: QMessageBox) -> int:
+        shown.append((box.windowTitle(), box.text(), box.informativeText()))
+        replace = [b for b in box.buttons() if b.text() == S.REPLACE]
+        if replace and getattr(answer, "replace", False):
+            replace[0].click()
+        return 0
+
+    monkeypatch.setattr(QMessageBox, "exec", answer)
+    return shown
+
+
+# ---- the Pin matrix tab -------------------------------------------------------------------------
+
+
+def test_the_pin_matrix_tab_shows_the_rows_of_the_plan(window: MainWindow, bench_yml: Path) -> None:
+    assert window.open_file(bench_yml)
+    tab = window.pin_matrix
+    window.tabs.setCurrentWidget(tab)
+    QApplication.processEvents()
+    assert window.tabs.tabText(window.tabs.indexOf(tab)) == "Pin matrix"
+    want = pin_matrix(load_harness(bench_yml))
+    assert tab.model.matrix == want
+    m = tab.model
+    assert [m.headerData(c, Qt.Orientation.Horizontal) for c in range(m.columnCount())] == list(
+        want.head
+    )
+    first = want.rows[0]
+    assert first.kind == "heading" and tab.view.columnSpan(0, 0) == m.columnCount()
+    for r in range(m.rowCount()):  # read only
+        assert not m.flags(m.index(r, 1)) & Qt.ItemFlag.ItemIsEditable
+    assert tab.view.accessibleName() == S.PIN_MATRIX_TABLE
+
+
+def test_the_pin_matrix_follows_edits_undo_and_redo(filled: MainWindow) -> None:
+    window, store = filled, filled.store
+    tab = window.pin_matrix
+    window.tabs.setCurrentWidget(tab)
+    QApplication.processEvents()
+
+    def cells(pin: str) -> list[tuple[str, ...]]:
+        return [r.cells for r in tab.model.matrix.rows if r.kind == "pin" and r.cells[0] == pin]
+
+    assert cells("1")[0][:5] == ("1", "PWR_EX", "W1:1", "RD", "red")
+    assert cells("3")[0][2] == NOT_CONNECTED
+    store.apply("signal", lambda d: d.set_signal("J1", "1", "RTN_EX"))
+    QApplication.processEvents()
+    assert cells("1")[0][1] == "RTN_EX"
+    store.undo_stack.undo()
+    QApplication.processEvents()
+    assert cells("1")[0][1] == "PWR_EX"
+    # hidden, the tab only notes the change and reads the harness when it shows
+    window.tabs.setCurrentWidget(window.harness_page)
+    store.undo_stack.redo()
+    QApplication.processEvents()
+    assert cells("1")[0][1] == "PWR_EX"
+    window.tabs.setCurrentWidget(tab)
+    QApplication.processEvents()
+    assert cells("1")[0][1] == "RTN_EX"
+
+
+def test_a_double_click_on_a_wire_selects_it_on_the_canvas(filled: MainWindow) -> None:
+    window, tab = filled, filled.pin_matrix
+    window.tabs.setCurrentWidget(tab)
+    QApplication.processEvents()
+    rows = tab.model.matrix.rows
+    at = next(i for i, r in enumerate(rows) if r.wire == ("W2", "1"))
+    index = tab.model.index(at, 2)
+    tab.view.doubleClicked.emit(index)  # what a double click on the row gives
+    assert window.store.selection == [wire_id("W2", 1)]
+    assert window.tabs.currentWidget() is window.harness_page
+    window.tabs.setCurrentWidget(tab)
+    assert not tab.activate(0)  # a heading row has no wire
+    assert window.store.selection == [wire_id("W2", 1)]
+
+
+def test_the_pin_matrix_of_2000_wires_is_fast(window: MainWindow, tmp_path: Path) -> None:
+    sys.path.insert(0, str(ROOT / "tools"))
+    try:
+        import make_large_harness as gen
+    finally:
+        sys.path.remove(str(ROOT / "tools"))
+    out = tmp_path / "large.yml"
+    gen.write(out, 20, 200, meta=True)
+    assert window.open_file(out)
+    tab = window.pin_matrix
+    window.tabs.setCurrentWidget(tab)
+    QApplication.processEvents()
+    start = time.perf_counter()
+    window.store.apply("signal", lambda d: d.set_signal(next(iter(d.connectors)), "1", "EX_S"))
+    QApplication.processEvents()
+    seconds = time.perf_counter() - start
+    print(f"Edit and Pin matrix of 2,000 wires: {seconds:.2f} s")
+    assert sum(r.wire is not None for r in tab.model.matrix.rows) == 2000
+    assert seconds < 6.0  # the limit of an edit (REQ-PERF-01); about 0.3 s measured
+
+
+# ---- the pin table in the Inspector -------------------------------------------------------------
+
+
+def test_one_connector_shows_its_pin_table_in_the_inspector(filled: MainWindow) -> None:
+    window, store = filled, filled.store
+    store.select([conn_id("J1")])
+    QApplication.processEvents()
+    panel = window.inspector.pin_panel
+    assert panel is not None and panel.isVisible() and panel.cid == "J1"
+    assert panel.model.headers[-1] == S.NOTES_COLUMN
+    assert panel.model.rows == pin_rows(store.doc, "J1")
+    assert panel.table.accessibleName() == S.PIN_PANEL_NAME.format(cid="J1")
+    m = panel.model
+    notes = m.headers.index(S.NOTES_COLUMN)
+    assert m.setData(m.index(1, notes), "EXAMPLE pin note", Qt.ItemDataRole.EditRole)
+    assert store.doc.meta.pin("J1", "2").notes == "EXAMPLE pin note"
+    assert store.undo_stack.count() == 1
+    assert panel.paste_cells(2, 2, [["EX function", "in", "5V"], ["EX return", "out", "GND"]])
+    assert store.undo_stack.count() == 2  # the paste is one step
+    assert store.doc.meta.pin("J1", "4").level == "GND"
+    assert not panel.paste_cells(0, 3, [["sideways"]])  # the rules of the Pin table window
+    assert store.undo_stack.count() == 2
+    store.undo_stack.undo()
+    assert panel.model.rows[3][2:5] == ["", "", ""]
+    for kind in ([conn_id("J1"), conn_id("J2")], ["pin:J1:1"], []):
+        store.select(kind)
+        QApplication.processEvents()
+        assert window.inspector.pin_panel is None
+
+
+def test_delete_in_the_pin_table_empties_the_cell_only(filled: MainWindow) -> None:
+    window, store = filled, filled.store
+    store.select([conn_id("J1")])
+    QApplication.processEvents()
+    panel = window.inspector.pin_panel
+    assert panel is not None
+    table = panel.table
+    table.setFocus()
+    table.setCurrentIndex(panel.model.index(0, 1))  # the pin label PWR_EX
+    QTest.keyClick(table, Qt.Key.Key_Delete)
+    QApplication.processEvents()
+    assert "J1" in store.doc.connectors  # not Edit > Delete of the connector
+    assert store.doc.signals("J1").get("1", "") == ""
+    assert store.undo_stack.count() == 1
+
+
+def test_the_inspector_pin_table_shows_the_role_hint(filled: MainWindow) -> None:
+    """REQ-GUI-19 in the Inspector: an empty Role cell shows the role of the reviewed
+    role_map, muted; Ctrl+C copies the value, Delete writes nothing."""
+    window, store = filled, filled.store
+    window.roles = {"PWR_*": "power"}
+    store.select([conn_id("J1")])
+    QApplication.processEvents()
+    panel = window.inspector.pin_panel
+    assert panel is not None
+    m = panel.model
+    role = 1 + [c.key for c in pin_table_columns()].index("role")
+    cell = m.index(0, role)
+    assert m.data(cell, Qt.ItemDataRole.DisplayRole) == "power (auto)"
+    assert m.data(cell, Qt.ItemDataRole.EditRole) == ""
+    assert m.data(cell, Qt.ItemDataRole.ForegroundRole) is not None
+    assert m.data(m.index(1, role), Qt.ItemDataRole.DisplayRole) == ""
+    table = panel.table
+    table.setFocus()
+    table.setCurrentIndex(cell)
+    QGuiApplication.clipboard().setText("x")
+    QTest.keySequence(table, QKeySequence.StandardKey.Copy)
+    assert QGuiApplication.clipboard().text() == ""  # the value, never the hint
+    QTest.keyClick(table, Qt.Key.Key_Delete)
+    assert store.undo_stack.count() == 0  # the hint is no value: nothing to empty
+    assert store.doc.meta.pin("J1", "1").role is None
+    assert m.setData(cell, "power", Qt.ItemDataRole.EditRole)
+    assert m.data(cell, Qt.ItemDataRole.ForegroundRole) is None
+    store.undo_stack.undo()
+    assert m.data(cell, Qt.ItemDataRole.DisplayRole) == "power (auto)"
+
+
+def test_the_connector_notes_field(filled: MainWindow, tmp_path: Path) -> None:
+    window, store = filled, filled.store
+    store.select([conn_id("J1")])
+    QApplication.processEvents()
+    editor = window.inspector.editors["connector_notes"]
+    assert editor.accessibleName() == S.CONNECTOR_NOTES
+    assert window.inspector.set_value("connector_notes", "EXAMPLE note")
+    assert store.doc.connectors["J1"]["notes"] == "EXAMPLE note"
+    assert store.undo_stack.count() == 1
+    QApplication.processEvents()
+    assert editor.text() == "EXAMPLE note"  # type: ignore[union-attr]
+    assert window.save_as(tmp_path / "notes.yml")
+    assert _upstream(tmp_path / "notes.yml")["connectors"]["J1"]["notes"] == "EXAMPLE note"
+    assert window.inspector.set_value("connector_notes", "")
+    assert "notes" not in store.doc.connectors["J1"]
+
+
+def test_the_pin_table_window_is_still_there(filled: MainWindow) -> None:
+    filled.store.select([conn_id("J2")])
+    QApplication.processEvents()
+    button = filled.inspector.pin_button
+    assert button is not None
+    button.click()
+    dialog = filled.dialogs["pin_table"]
+    assert isinstance(dialog, PinTableDialog) and dialog.cid == "J2"
+    assert dialog.model.headers == filled.inspector.pin_panel.model.headers  # type: ignore[union-attr]
+
+
+# ---- File > Import ------------------------------------------------------------------------------
+
+
+def _png() -> bytes:
+    def chunk(kind: bytes, data: bytes) -> bytes:
+        crc = zlib.crc32(kind + data) & 0xFFFFFFFF
+        return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", crc)
+
+    head = struct.pack(">IIBBBBB", 1, 1, 8, 2, 0, 0, 0)
+    return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", head) + chunk(b"IDAT", zlib.compress(b"\0\0\0\0"))
+
+
+@pytest.fixture
+def tool(tmp_path: Path) -> Path:
+    root = tmp_path / "tool"
+    shutil.copytree(TOOL, root)
+    (root / "templates" / "resources").mkdir()
+    (root / "templates" / "resources" / "EX-D9F.png").write_bytes(_png())
+    return root
+
+
+def test_the_import_menu(window: MainWindow) -> None:
+    menu = window.import_menu
+    assert [a.text() for a in menu.actions()] == [
+        S.ACTIONS["import_tool"][0],
+        S.ACTIONS["import_templates"][0],
+    ]
+    assert window.actions_["import"].menu() is menu
+
+
+def test_a_tool_harness_opens_as_a_new_unsaved_harness(
+    window: MainWindow, tool: Path, tmp_path: Path, boxes: Boxes
+) -> None:
+    harness = tool / "EXAMPLE_harness.yaml"
+    assert tool_import_gui.import_harness(window, harness, [tool / "templates"])
+    store = window.store
+    assert isinstance(store.doc, ToolHarnessDoc)
+    assert store.path is None and not store.is_saved
+    assert store.undo_stack.count() == 1
+    assert store.undo_stack.undoText() == S.UNDO_IMPORT_TOOL.format(name=harness.name)
+    assert store.doc.meta.pin("uD9F [EX1; DEV-A]", "4").level == "RS422"
+    assert len(boxes) == 1  # the notes, in one box
+    title, text, notes = boxes[0]
+    assert title == S.IMPORT_NOTES_TITLE and harness.name in text
+    assert notes.startswith("• ") and "pinlevel" not in store.doc.to_yaml()
+    # an edit keeps the document of the import, so the save copies the pictures
+    store.apply("signal", lambda d: d.set_signal("D9M [EX2; DEV-B]", "1", "EX_SIG"))
+    assert isinstance(store.doc, ToolHarnessDoc)
+    out = tmp_path / "out" / "imported.yml"
+    out.parent.mkdir()
+    assert window.save_as(out)
+    assert store.is_saved and store.path == out
+    data = _upstream(out)
+    assert "pinlevel" not in out.read_text(encoding="utf-8")
+    assert data["connectors"]["D9M [EX2; DEV-B]"]["pinlabels"][0] == "EX_SIG"
+    assert (out.parent / "resources" / "EX-D9F.png").is_file()  # the picture of the part
+    store.undo_stack.undo()
+    store.undo_stack.undo()
+    assert store.is_empty  # the import is one undo step after an empty harness
+
+
+def test_an_import_that_fails_changes_nothing(filled: MainWindow, tool: Path, boxes: Boxes) -> None:
+    filled.store.undo_stack.setClean()
+    before = filled.store.doc.to_yaml()
+    assert not tool_import_gui.import_harness(filled, tool / "EXAMPLE_harness.yaml", [])
+    assert [b[0] for b in boxes] == [S.IMPORT_FAILED_TITLE]
+    assert "example_d9_female" in boxes[0][1]  # the anchor that is not found
+    assert filled.store.doc.to_yaml() == before
+
+
+def test_the_import_asks_for_the_files_and_about_unsaved_work(
+    filled: MainWindow, tool: Path, boxes: Boxes, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    filled.store.apply("signal", lambda d: d.set_signal("J2", "1", "EX_UNSAVED"))
+    filled.ask_unsaved = lambda: "cancel"  # type: ignore[method-assign]
+    assert not tool_import_gui.import_harness(filled)  # unsaved work, the person cancels
+    assert not boxes
+    filled.ask_unsaved = lambda: "discard"  # type: ignore[method-assign]
+    asked: list[str] = []
+
+    def open_name(_parent: object, title: str, *_a: object) -> tuple[str, str]:
+        asked.append(title)
+        return str(tool / "EXAMPLE_harness.yaml"), ""
+
+    def folder(_parent: object, title: str, *_a: object) -> str:
+        asked.append(title)
+        return str(tool / "templates")
+
+    monkeypatch.setattr(QFileDialog, "getOpenFileName", open_name)
+    monkeypatch.setattr(QFileDialog, "getExistingDirectory", folder)
+    assert tool_import_gui.import_harness(filled)
+    assert asked == [S.IMPORT_TOOL_TITLE, S.IMPORT_TEMPLATES_FOLDER]
+    assert "uD9F [EX1; DEV-A]" in filled.store.doc.connectors
+
+
+def test_the_templates_go_into_the_library(
+    window: MainWindow, tool: Path, tmp_path: Path, boxes: Boxes
+) -> None:
+    lib = tmp_path / "lib"
+    written = tool_import_gui.import_templates(window, tool / "templates", lib)
+    assert written and all(f.is_file() for f in written)
+    assert boxes[-1][0] == S.IMPORT_TEMPLATES_TITLE
+    assert S.IMPORT_TEMPLATES_WROTE.format(n=len(written), folder=lib) == boxes[-1][1]
+    assert written[0].name in boxes[-1][2]  # the files written are listed
+    for f in written:
+        if f.suffix == ".yml":
+            _upstream(f)
+    # the entries are there now: the person is asked; Cancel writes nothing
+    stamp = {f: f.stat().st_mtime_ns for f in written}
+    assert tool_import_gui.import_templates(window, tool / "templates", lib) is None
+    assert boxes[-2][0] == S.IMPORT_TEMPLATES_REPLACE_TITLE
+    assert boxes[-1][0] == S.IMPORT_FAILED_TITLE
+    assert {f: f.stat().st_mtime_ns for f in written} == stamp
+    # Replace writes again what differs (a file that is the same is not written)
+    changed = next(f for f in written if f.suffix == ".yml")
+    changed.write_text(changed.read_text(encoding="utf-8") + "# EXAMPLE change\n", "utf-8")
+    answer = QMessageBox.exec
+    answer.replace = True  # type: ignore[attr-defined]
+    again = tool_import_gui.import_templates(window, tool / "templates", lib)
+    assert again == [changed]
+    assert "# EXAMPLE change" not in changed.read_text(encoding="utf-8")
+    assert boxes[-1][:2] == (
+        S.IMPORT_TEMPLATES_TITLE,
+        S.IMPORT_TEMPLATES_WROTE.format(n=1, folder=lib),
+    )
+
+
+def test_the_templates_import_asks_for_two_folders(
+    window: MainWindow, tool: Path, tmp_path: Path, boxes: Boxes, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    answers = iter([str(tool / "templates"), str(tmp_path / "lib")])
+    asked: list[str] = []
+
+    def folder(_parent: object, title: str, *_a: object) -> str:
+        asked.append(title)
+        return next(answers)
+
+    monkeypatch.setattr(QFileDialog, "getExistingDirectory", folder)
+    assert tool_import_gui.import_templates(window)
+    assert asked == [S.IMPORT_TEMPLATES_SOURCE, S.IMPORT_LIBRARY_FOLDER]
+    monkeypatch.setattr(QFileDialog, "getExistingDirectory", lambda *_a: "")
+    assert tool_import_gui.import_templates(window) is None  # Cancel: nothing
+
+
+def test_view_of_the_imported_harness_has_a_pin_matrix(window: MainWindow, tool: Path) -> None:
+    doc, _notes = import_tool_harness(tool / "EXAMPLE_harness.yaml", [tool / "templates"])
+    window.open_new_document(doc, "import")
+    window.tabs.setCurrentWidget(window.pin_matrix)
+    QApplication.processEvents()
+    assert window.pin_matrix.problem == ""
+    assert window.pin_matrix.model.matrix == pin_matrix(
+        view_of(without_pictures(doc.data), doc.meta)
+    )
+    assert any(r.wire is not None for r in window.pin_matrix.model.matrix.rows)

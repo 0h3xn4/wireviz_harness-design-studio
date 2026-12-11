@@ -43,7 +43,7 @@ RECENT_ITEM: Final = "{name}  ({folder})"
 CLEAR_LIST: Final = "Clear list"
 
 # ---- the main window ----------------------------------------------------------------------------
-TABS: Final = ("Harness", "Wires", "Preview")
+TABS: Final = ("Harness", "Wires", "Pin matrix", "Preview")
 TOOLBAR: Final = "Main"
 # the accessible names and descriptions of the controls without a visible text
 MENU_BAR: Final = "Menu bar"
@@ -107,6 +107,15 @@ ACTIONS: Final[dict[str, tuple[str, str]]] = {
     "config": ("Config and parts…", ""),
     "help": ("Getting started", ""),
     "about": ("About", ""),
+    "import_tool": (
+        "Harness from the tool format…",
+        "Import a harness file of the tool format (pinlevel, pinfunction, templates) as a new "
+        "harness",
+    ),
+    "import_templates": (
+        "Part templates into the library…",
+        "Write the part templates of the tool format into a library folder",
+    ),
 }
 CHECK_MENU: Final = "Check ECSS rules"  # the Check action in the Design menu
 CHECK_ICON_TEXT: Final = "Check"
@@ -333,6 +342,7 @@ FIELD_LABELS: Final[dict[str, str]] = {
     "company": "Company",
     "description": "Description",
     "notes": "Notes",
+    "connector_notes": "Notes",
     "template_name": "Template",
     "template_sheetsize": "Sheet size",
     "harness_kind": "Harness kind",
@@ -827,3 +837,40 @@ PASTE_TOO_WIDE: Final = (
 GIVE_DEVICE_NAME: Final = "Give the device a name."
 CANNOT_SAVE_DEVICE: Final = "Not saved: {error}"
 SAVED_DEVICE: Final = "Saved the device {name} to the library ({file})."
+
+# ---- the Pin matrix tab, the pin table in the Inspector, File > Import ---------------------------
+PIN_MATRIX_TABLE: Final = "Pin matrix"
+PIN_MATRIX_TIP: Final = "Read only. Double-click the row of a wire to select it on the canvas."
+PIN_MATRIX_TEXT: Final = (
+    "One block per connector or splice: each wire at its A end, and the pin at its far end in "
+    "the columns of that far connector. Read only; double-click a wire to show it on the canvas."
+)
+PIN_MATRIX_EMPTY: Final = "The harness has no wire yet."
+PIN_MATRIX_PROBLEM: Final = "The Pin matrix shows the last good state. The harness: {error}"
+NOTES_COLUMN: Final = "Notes"
+CONNECTOR_NOTES: Final = "Notes"
+CONNECTOR_NOTES_TIP: Final = "The WireViz notes of the connector, drawn below it."
+PINS_HEADING: Final = "Pins"
+PIN_PANEL_NAME: Final = "Pins of {cid}"
+MENU_IMPORT: Final = "Import"
+IMPORT_TOOL_TITLE: Final = "Import a harness of the tool format"
+IMPORT_TOOL_FILTER: Final = "Harness of the tool (*.yaml *.yml);;All files (*)"
+IMPORT_TEMPLATES_FOLDER: Final = "Templates folder of the tool (Cancel: no templates)"
+IMPORT_TEMPLATES_SOURCE: Final = "Templates folder of the tool"
+IMPORT_LIBRARY_FOLDER: Final = "Library folder to write the parts into"
+IMPORT_FAILED_TITLE: Final = "Import failed"
+IMPORT_FAILED: Final = "Nothing was imported.\n\n{error}"
+IMPORT_NOTES_TITLE: Final = "Notes of the import"
+IMPORT_NOTES_TEXT: Final = (
+    "{name} is open as a new harness that is not saved. Read the notes, then save it."
+)
+UNDO_IMPORT_TOOL: Final = "Import {name}"
+IMPORTED_TOOL: Final = "Imported {name} as a new harness ({n} notes). Save it to keep it."
+IMPORT_TEMPLATES_TITLE: Final = "Part templates imported"
+IMPORT_TEMPLATES_WROTE: Final = "Wrote {n} files into {folder}."
+IMPORT_TEMPLATES_NONE: Final = "No file was written into {folder}."
+IMPORT_TEMPLATES_REPLACE_TITLE: Final = "Replace library entries?"
+IMPORT_TEMPLATES_REPLACE: Final = (
+    "{error}\n\nReplace the entries and pictures that are in the library already?"
+)
+IMPORTED_TEMPLATES: Final = "Imported the part templates: {n} files written into {folder}."

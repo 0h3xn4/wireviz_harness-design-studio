@@ -52,7 +52,7 @@ LAYERS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ),
     ("adapter", ("hds.adapter",)),
     ("provenance", ("hds.provenance",)),
-    ("core", ("hds.yaml_writer", "hds.drc", "hds.diff")),
+    ("core", ("hds.yaml_writer", "hds.drc", "hds.diff", "hds.pin_matrix")),
     ("plan", ("hds.ods",)),  # the harness plan holds the rule report: above hds.drc
     ("io", ("hds.wires_io", "hds.schema", "hds.library", "hds.example_copy")),
     ("import", ("hds.tool_import",)),  # the tool format: into a document and the library
@@ -136,8 +136,16 @@ IO: dict[str, tuple[str, str]] = {
         "The WireViz metadata of the `.yml`, edited",
     ),
     "hds.gui.main_window": ("The document", "The window, its menus, toolbar and tabs"),
-    "hds.gui.pin_table": ("The document, pasted cells", "The pin table of a connector; edits"),
+    "hds.gui.pin_matrix_tab": ("The document", "The Pin matrix tab: the quick review table"),
+    "hds.gui.pin_table": (
+        "The document, pasted cells",
+        "The pin table of a connector (Inspector and window); edits",
+    ),
     "hds.gui.preview_pane": ("The document", "The Preview tab: the SVG of `wireviz.parse()`"),
+    "hds.gui.tool_import_gui": (
+        "A harness file, templates and library folders of the tool format",
+        "File > Import: a new unsaved harness, library entries, the notes",
+    ),
     "hds.gui.theme": ("The colour scheme of the system", "The look of the Workbench"),
     "hds.gui.theme.fonts": ("The bundled fonts (package data)", "The font families"),
     "hds.gui.theme.manager": ("The colour scheme of the system", "The applied theme"),
@@ -178,6 +186,10 @@ IO: dict[str, tuple[str, str]] = {
         "A pure WireViz document with its sidecar and notes; library entries; copied pictures",
     ),
     "hds.wires_io": ("CSV, TSV, XLSX or pasted text; a document", "Wire rows; a CSV or TSV file"),
+    "hds.pin_matrix": (
+        "`HarnessView`",
+        "The rows of the Pin matrix as text (the quick review table of the Workbench)",
+    ),
     "hds.yaml_writer": (
         "A `.yml` file and its sidecar; edits",
         "Pure WireViz YAML and the sidecar, written deterministically",

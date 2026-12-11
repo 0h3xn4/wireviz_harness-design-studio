@@ -1,8 +1,8 @@
 # SPDX-FileCopyrightText: 2026 0h3xn4
 # SPDX-License-Identifier: GPL-3.0-only
 """The feature table of docs/EXAMPLES.md names each menu entry of the Workbench (each action of
-`MainWindow.actions_`), with its command or the reason that it has none, and names only menu
-entries that exist."""
+`MainWindow.actions_`, also those of a submenu such as File > Import), with its command or the
+reason that it has none, and names only menu entries that exist."""
 
 from __future__ import annotations
 
@@ -24,8 +24,15 @@ def _menu_paths(window: MainWindow) -> dict[str, str]:
         menu = top.menu()
         assert menu is not None
         for act in menu.actions():
-            if not act.isSeparator():
-                out[f"{top.text().replace('&', '')} > {act.text()}"] = keys[id(act)]
+            if act.isSeparator():
+                continue
+            path = f"{top.text().replace('&', '')} > {act.text()}"
+            out[path] = keys[id(act)]
+            sub = act.menu()
+            # a submenu of actions (File > Import), not one of files (File > Open recent)
+            if sub is not None and all(id(a) in keys for a in sub.actions()):
+                for inner in sub.actions():
+                    out[f"{path} > {inner.text()}"] = keys[id(inner)]
     return out
 
 

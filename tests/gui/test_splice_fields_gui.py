@@ -94,14 +94,14 @@ def test_the_pin_table_has_description_and_shared(window: MainWindow) -> None:
     dialog = window.show_pin_table("J1")
     assert isinstance(dialog, PinTableDialog)
     headers = dialog.model.headers
-    assert headers[-2:] == ["Description", S.SHARED_COLUMN]
+    assert headers[-3:] == ["Description", S.SHARED_COLUMN, S.NOTES_COLUMN]
     first = headers.index("Description")
     assert dialog.paste_cells(0, first, [["EX one", "true"], ["EX two", "no"]])
     assert store.undo_stack.count() == 1
     assert store.doc.meta.pin("J1", "1").shared is True
     assert store.doc.meta.pin("J1", "2").shared is False
-    assert dialog.model.rows[0][first:] == ["EX one", "true"]
-    assert dialog.model.rows[1][first:] == ["EX two", "false"]
+    assert dialog.model.rows[0][first:] == ["EX one", "true", ""]
+    assert dialog.model.rows[1][first:] == ["EX two", "false", ""]
     assert not dialog.paste_cells(2, first + 1, [["maybe"]])
     assert "Shared" in dialog.outcome.text() and "true or false" in dialog.outcome.text()
     assert store.undo_stack.count() == 1

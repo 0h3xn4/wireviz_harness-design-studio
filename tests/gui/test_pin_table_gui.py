@@ -25,7 +25,17 @@ from hds.gui.pin_table import PinColumn, PinTableDialog, pin_table_columns
 from hds.yaml_writer import HarnessDoc
 from wireviz import wireviz
 
-HEADERS = ["Pin", "Pin label", "Function", "Direction", "Level", "Role", "Description", "Shared"]
+HEADERS = [
+    "Pin",
+    "Pin label",
+    "Function",
+    "Direction",
+    "Level",
+    "Role",
+    "Description",
+    "Shared",
+    "Notes",
+]
 EMPTY = [""] * (len(HEADERS) - 2)
 
 
@@ -104,8 +114,8 @@ def test_a_paste_is_one_undo_step(dialog: PinTableDialog, store: DocStore) -> No
     assert store.undo_stack.count() == 1
     assert store.undo_stack.undoText() == S.UNDO_PIN_PASTE.format(n=9, cid="J1")
     assert dialog.model.rows[1:3] == [
-        ["2", "SIG_A", "EX function", "out", "3V3", "", "", ""],
-        ["3", "SIG_B", "", "in", "5V", "signal", "", ""],
+        ["2", "SIG_A", "EX function", "out", "3V3", "", "", "", ""],
+        ["3", "SIG_B", "", "in", "5V", "signal", "", "", ""],
     ]
     assert dialog.outcome.text() == S.PASTED_CELLS.format(n=9)
     store.undo_stack.undo()
@@ -140,7 +150,7 @@ def test_a_paste_from_the_pin_column_must_name_the_same_pins(
     ("row", "column", "block", "message"),
     [
         (3, 1, [["A"], ["B"]], "room for 1 rows"),  # below the last pin
-        (0, 4, [["5V", "signal", "EX", "true", "more"]], "room for 4 rows and 4 columns"),
+        (0, 4, [["5V", "signal", "EX", "true", "EX", "more"]], "room for 4 rows and 5 columns"),
         (-1, -1, [["A"]], S.PASTE_SELECT_CELL),
         (0, 1, [[""]], S.PASTE_NO_CELLS),
         (0, 1, [["A_EX", "f", "out"], ["B_EX", "f", "sideways"]], "J1:2, Direction"),
@@ -182,7 +192,7 @@ def test_one_function_gives_the_columns(
     d = PinTableDialog(store, "J1")
     qtbot.addWidget(d)  # type: ignore[attr-defined]
     assert d.model.headers == [*HEADERS, "Contact part"]
-    assert d.paste_cells(0, 5, [["signal", "", "", "EX-CONTACT-01"]])
+    assert d.paste_cells(0, 5, [["signal", "", "", "", "EX-CONTACT-01"]])
     assert store.doc.meta.pin("J1", "1").contact_part == "EX-CONTACT-01"
 
 

@@ -27,7 +27,7 @@ from PySide6.QtWidgets import (
 )
 
 from hds.files import LockInfo
-from hds.gui import a11y
+from hds.gui import a11y, tool_import_gui
 from hds.gui import strings as S
 from hds.gui.commands import cable_id, conn_id, pin_id, wire_id
 from hds.gui.dialogs import WaiveDialog
@@ -166,6 +166,12 @@ def test_every_field_of_the_inspector_has_the_name_of_its_label(
     if selection == [conn_id("J1")]:
         button = window.inspector.pin_button
         assert button is not None and button.accessibleName() == "Pin table"
+        panel = window.inspector.pin_panel  # the pin table in the Inspector
+        assert panel is not None and panel.table.accessibleName() == S.PIN_PANEL_NAME.format(
+            cid="J1"
+        )
+        notes = window.inspector.editors["connector_notes"]
+        assert notes.accessibleName() == S.CONNECTOR_NOTES
 
 
 def test_every_control_of_every_dialog_has_a_name(window: MainWindow) -> None:
@@ -178,6 +184,17 @@ def test_every_control_of_every_dialog_has_a_name(window: MainWindow) -> None:
         assert dialog.findChildren(QPushButton), name
     check = dialogs["check"].findChild(QTreeWidget)
     assert check is not None and check.accessibleName() == S.FINDINGS
+
+
+def test_the_pin_matrix_tab_and_the_import_menu_have_names(window: MainWindow) -> None:
+    _fill(window)
+    window.tabs.setCurrentWidget(window.pin_matrix)
+    QApplication.processEvents()
+    assert window.pin_matrix.view.accessibleName() == S.PIN_MATRIX_TABLE
+    assert window.pin_matrix.model.rowCount() > 0
+    assert not a11y.unnamed(window), _names(a11y.unnamed(window))
+    for key in ("import", "import_tool", "import_templates"):
+        assert window.actions_[key].text(), key
 
 
 def test_the_inline_editor_of_the_canvas_has_a_name(window: MainWindow) -> None:
@@ -206,7 +223,10 @@ def test_every_question_box_has_names(
     window.ask_restore(path, "today")
     window.ask_delete_pin_wires([("J1", "1")], 2)
     assert not window.show_devices().ask_replace("OBC")
-    assert len(boxes) == 7
+    assert not tool_import_gui.ask_replace(window, "The library has EX_PART already.")
+    tool_import_gui.show_failed(window, "EXAMPLE problem")
+    assert S.IMPORT_TEMPLATES_REPLACE_TITLE in boxes and S.IMPORT_FAILED_TITLE in boxes
+    assert len(boxes) == 9
 
 
 def test_the_canvas_describes_what_it_shows(window: MainWindow) -> None:

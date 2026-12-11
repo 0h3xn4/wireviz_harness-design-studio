@@ -175,12 +175,41 @@ To see one part of the harness, use the box **Show** at the right of the tabs. S
 - A connector has the field **Interface**, for example `UART1 (EXAMPLE)`. A pin has the field **Description** and the check box **Shared by design**. Tick it when several wires go to the pin by design: the sidecar gets `shared: true`, and the rule `pin-shared` leaves the pin out.
 - A splice has the field **Termination**: `crimp splice`, `solder joint` or `not set`. After **Add splice**, the new splice is selected, so you can set it at once.
 - To split a wire at a splice, right-click the wire on the canvas or on the **Wires** tab, and select **Split wire at a splice** (also in the **Edit** menu). The wire then goes to a new splice, and a new wire goes from the splice to the other end. The new wire has no length: check the length of both parts. The Workbench selects the new splice, so you can set its **Termination**.
-- To edit the pins of a connector in a table, select the connector and click **Pin table…** in the Inspector. The table has one row for each pin, with **Pin label** (the WireViz `pinlabels`) and the sidecar fields **Function**, **Direction**, **Level**, **Role**, **Description** and **Shared** (`true` or `false`). Double-click a cell to change it. To paste from a spreadsheet, copy a block of cells, click the first cell in the table and push Ctrl+V. The paste is one step of **Undo**. If the block does not fit the table or a value is not permitted (for example a direction that is not `in`, `out` or `bidir`), nothing changes and the window gives the reason. To rename a pin, use the canvas.
+- To edit the pins of a connector, select the connector. Below **Notes**, the Inspector shows its pin table at once: one row for each pin, with **Pin label** (the WireViz `pinlabels`) and the sidecar fields **Function**, **Direction**, **Level**, **Role**, **Description**, **Shared** (`true` or `false`) and **Notes** (the pin notes). Double-click a cell to change it. Delete empties the selected cell. To paste from a spreadsheet, copy a block of cells, click the first cell in the table and push Ctrl+V. The paste is one step of **Undo**. If the block does not fit the table or a value is not permitted (for example a direction that is not `in`, `out` or `bidir`), nothing changes and the line below the table gives the reason. To rename a pin, use the canvas. For a larger view of the same table, click **Pin table…**.
+- The field **Notes** of a connector is the WireViz `notes`: WireViz draws them below the connector. To remove them, clear the field.
 - When the config folder has a reviewed `naming.json` with a `role_map`, a pin with no role shows the role that the map gives its signal name in grey, for example `return (auto)`, in the Inspector and in the **Role** column of the pin table. It is not saved. To keep it, type the role. See [naming.json](META_FORMAT.md#namingjson).
 
 Each of these edits is one step of **Undo**.
 
 A large harness stays fast: an edit changes only the items on the canvas and the rows of the **Wires** tab that it touches. When you zoom out far, the blocks show only their names, because the pin rows are too small to read. Zoom in (Ctrl+wheel) to see the pins again.
+
+### Review the Pin matrix
+
+Click the tab **Pin matrix**. It is the quick review table of the harness, with the same content as the sheet *Pin matrix* of the harness plan:
+
+- One block for each connector or splice where a wire starts (the A end). The heading row of a block names the far ends.
+- One row for each wire at its A end: the pin, the pin label, the wire, the colour and its name, the gauge and the length. The pin and the pin label at the far end are in the two columns of that far connector.
+- A pin without a wire reads `not connected`. A pin where wires only end reads `B end:` and the wires; their rows are in the block of their A end. A value that the harness does not hold reads `to fill in`.
+
+The table is read only, and it changes after each edit, **Undo** and **Redo**. Double-click the row of a wire (or select it and push Enter): the Workbench selects the wire on the canvas and shows it.
+
+### Import a harness or part templates of the tool format
+
+The tool format is WireViz YAML with the pin keys `pinlevel` and `pinfunction`, and parts through YAML anchors (`<<: *name`) of a templates folder (see [the tool format](CLI.md#the-tool-format)).
+
+1. Select **File > Import > Harness from the tool format…**.
+2. Select the harness file (`.yaml`), then the templates folder of the tool. Click **Cancel** in the second window when the harness uses no template.
+3. The harness opens as a new harness that is not saved. `pinlevel` and `pinfunction` are now the sidecar fields **Level** and **Function** of each pin. One message lists the notes of the import: keys that are moved or not written, placeholder values (such as `NC` or `-`) that are not written, names that changed, pictures. Read them.
+4. Select **File > Save as…** to keep the harness. The save also copies the pictures of the parts next to the `.yml` file. **Undo** removes the import.
+
+If the files cannot be read (for example an anchor that is in no templates file), a message gives the reason, and nothing changes.
+
+To put the part templates into your library:
+
+1. Select **File > Import > Part templates into the library…**.
+2. Select the templates folder of the tool, then the library folder. The second window starts at the folder of `config/library.json`.
+3. Each connector template becomes a library connector, and each cable template a library cable, named as its anchor. One message lists the files written and the notes.
+4. If an entry of the same name is in the library already, the Workbench asks first. **Replace** writes the entries again; **Cancel** writes nothing.
 
 ### Give the harness its drawing data
 

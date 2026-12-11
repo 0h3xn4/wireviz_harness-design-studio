@@ -454,5 +454,19 @@ def test_the_main_window_fits_the_screen(
         rows = table.cells.rowCount()
         bottom = table.rowViewportPosition(rows - 1) + table.rowHeight(rows - 1)
         assert bottom <= table.viewport().height(), (scale, key)  # every row shows
+    # the pin table of a connector: as wide as the panel at most (it scrolls inside), its
+    # header and first row show
+    panel = inspector.pin_panel
+    assert (panel is not None) == selection.startswith("conn:"), scale
+    if panel is not None:
+        left = panel.mapTo(inspector.scroll_area.viewport(), panel.rect().topLeft()).x()
+        assert 0 <= left and left + panel.width() <= viewport.width(), scale
+        table = panel.table
+        assert table.horizontalHeader().height() > 0 and table.rowHeight(0) > 0, scale
+        assert table.horizontalHeader().height() + table.rowHeight(0) <= table.height(), scale
+    # the Pin matrix tab
+    window.tabs.setCurrentWidget(window.pin_matrix)
+    QApplication.processEvents()
+    assert window.pin_matrix.view.isVisible() and not _clipped(window.pin_matrix), scale
     window.ask_unsaved = lambda: "discard"  # type: ignore[method-assign]
     window.close()

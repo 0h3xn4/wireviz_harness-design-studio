@@ -5,8 +5,10 @@
 The table holds no data of its own. The owner shows the rows of the document with `set_rows`.
 An edit of a cell calls `on_edit(row, column, text)`, and a paste (Ctrl+V, a block of
 tab-separated cells from a spreadsheet) calls `on_paste(row, column, cells)` at the current
-cell. These functions make the change through `DocStore.apply` (one undo step) and show the
-document again. After a change the model tells the view only what changed (REQ-PERF-01).
+cell. Delete empties the current cell (an edit to ""); the key stays in the table, so that it
+never deletes what the canvas has selected. These functions make the change through
+`DocStore.apply` (one undo step) and show the document again. After a change the model tells
+the view only what changed (REQ-PERF-01).
 
 An empty cell may show a hint (`set_rows(rows, hints)`): a muted text with a tooltip, such as
 `return (auto)`. A hint is not a value: an edit of the cell starts empty, and a copy or a paste
@@ -17,7 +19,14 @@ from __future__ import annotations
 from collections.abc import Callable, Sequence
 from typing import Any
 
-from PySide6.QtCore import QAbstractTableModel, QModelIndex, QPersistentModelIndex, QSize, Qt
+from PySide6.QtCore import (
+    QAbstractTableModel,
+    QEvent,
+    QModelIndex,
+    QPersistentModelIndex,
+    QSize,
+    Qt,
+)
 from PySide6.QtGui import QBrush, QGuiApplication, QKeyEvent, QKeySequence
 from PySide6.QtWidgets import QAbstractItemView, QTableView, QWidget
 
@@ -149,7 +158,7 @@ class CellModel(QAbstractTableModel):
 class CellTable(QTableView):
     """A view of a `CellModel`: Ctrl+V pastes a block at the current cell. With `fit_rows`, the
     size it asks for is the width of all its columns and the height of up to `fit_rows` rows
-    (more rows scroll)."""
+    (more rows scroll); with `widest_column` (characters) no column asks for more."""
 
     def __init__(
         self,
@@ -163,6 +172,7 @@ class CellTable(QTableView):
         self.cells = model
         self.on_paste = on_paste
         self.fit_rows = fit_rows
+        self.widest_column: int | None = None  # characters: the widest column it asks for
         self.setModel(model)
         self.setAccessibleName(name)
         self.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectItems)
@@ -186,6 +196,9 @@ class CellTable(QTableView):
             max(self.sizeHintForColumn(c), header.sectionSizeHint(c))
             for c in range(self.cells.columnCount())
         ]
+        if self.widest_column is not None:  # a longer value shows whole in its tooltip
+            most = self.fontMetrics().averageCharWidth() * self.widest_column
+            need = [min(n, most) for n in need]
         if need and header.stretchLastSection():  # a stretched section is at least this wide
             need[-1] = max(need[-1], header.defaultSectionSize())
         columns = sum(need)
@@ -204,7 +217,31 @@ class CellTable(QTableView):
         row, column = (index.row(), index.column()) if index.isValid() else (-1, -1)
         return self.on_paste(row, column, clipboard_cells(text))
 
+    @staticmethod
+    def _is_delete(event: QKeyEvent) -> bool:
+        return event.key() == Qt.Key.Key_Delete and not (
+            event.modifiers() & ~Qt.KeyboardModifier.KeypadModifier
+        )
+
+    def event(self, event: QEvent) -> bool:
+        # Delete is a key of the table here, not the shortcut of the window (Edit > Delete)
+        if (
+            event.type() == QEvent.Type.ShortcutOverride
+            and isinstance(event, QKeyEvent)
+            and self._is_delete(event)
+            and self.cells.on_edit is not None
+        ):
+            event.accept()
+            return True
+        return super().event(event)
+
     def keyPressEvent(self, event: QKeyEvent) -> None:
+        if self._is_delete(event) and self.cells.on_edit is not None:
+            index = self.currentIndex()
+            if index.isValid() and self.cells.flags(index) & Qt.ItemFlag.ItemIsEditable:
+                self.cells.setData(index, "", Qt.ItemDataRole.EditRole)
+            event.accept()
+            return
         if self.on_paste is not None and event.matches(QKeySequence.StandardKey.Paste):
             self.paste_text(QGuiApplication.clipboard().text())
             event.accept()

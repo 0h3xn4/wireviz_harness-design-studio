@@ -1,12 +1,13 @@
 # SPDX-FileCopyrightText: 2026 0h3xn4
 # SPDX-License-Identifier: GPL-3.0-only
-"""The pin table of one connector: a small window that the button "Pin table…" of the Inspector
-opens.
+"""The pin table of one connector: in the Inspector when one connector is selected
+(`PinTablePanel`), and in a larger window that the button "Pin table…" of the Inspector opens
+(`PinTableDialog`, the same panel).
 
 One row for each pin. The column Pin shows the pin name (rename a pin on the canvas); the other
 columns are `pin_table_columns()`: the pin label (the WireViz `pinlabels`) and the sidecar pin
-fields of a pinout (`pins.<connector>.<pin>`: function, direction, level, role, description and
-shared; the column Shared shows and takes `true` or `false`).
+fields of a pinout (`pins.<connector>.<pin>`: function, direction, level, role, description,
+shared and notes; the column Shared shows and takes `true` or `false`).
 
 - Edit a cell in place: one undo step.
 - Select a cell and paste (Ctrl+V) a block of tab-separated cells from a spreadsheet: the block
@@ -24,7 +25,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
-from PySide6.QtWidgets import QHeaderView, QPushButton, QWidget
+from PySide6.QtWidgets import QHeaderView, QLabel, QPushButton, QVBoxLayout, QWidget
 
 from hds.gui import strings as S
 from hds.gui.cell_table import CellModel, CellTable, Hints
@@ -37,6 +38,7 @@ from hds.yaml_writer import DocError, HarnessDoc
 
 _SPECS = {f.key: f for f in PIN_FIELDS}
 VISIBLE_ROWS = 12  # the rows that the window shows when it opens; more rows scroll
+WIDEST_COLUMN = 24  # characters: a longer value shows whole in its tooltip
 
 
 @dataclass(frozen=True)
@@ -63,6 +65,7 @@ def pin_table_columns() -> list[PinColumn]:
         PinColumn("role", label_of("role")),
         PinColumn("description", label_of("description")),
         PinColumn("shared", S.SHARED_COLUMN, S.SHARED_COLUMN_TIP),
+        PinColumn("notes", S.NOTES_COLUMN),
     ]
 
 
@@ -122,42 +125,52 @@ def set_pin_cells(doc: HarnessDoc, cid: str, cells: dict[tuple[str, str], str]) 
     return len(cells)
 
 
-class PinTableDialog(Dialog):
-    """The pin table of connector `cid`. It follows the document (undo, redo, other edits)."""
+class PinTablePanel(QWidget):
+    """The pin table of connector `cid` with its line of outcome: an edit of a cell and a paste
+    are one undo step each. It follows the document (undo, redo, other edits). `fit_rows` is the
+    count of rows it shows before it scrolls."""
 
     def __init__(
         self,
         store: DocStore,
         cid: str,
         parent: QWidget | None = None,
+        fit_rows: int = VISIBLE_ROWS,
+        name: str = S.PIN_TABLE_NAME,
         roles: Callable[[], dict[str, str]] = dict,
     ) -> None:
-        super().__init__(S.PIN_TABLE_TITLE.format(cid=cid), parent)
+        super().__init__(parent)
         self.store = store
         self.cid = cid
-        self.roles = roles
+        self.roles = roles  # the reviewed role_map of the config folder (hints)
         self.columns = pin_table_columns()
-        self.box.addWidget(note_label(S.PIN_TABLE_TEXT))
         model = CellModel(
             [S.PIN, *(c.title for c in self.columns)], self, read_only=(0,), on_edit=self.edit_cell
         )
         model.tips = {i + 1: c.tip for i, c in enumerate(self.columns) if c.tip}
-        self.table = CellTable(
-            model, S.PIN_TABLE_NAME, on_paste=self.paste_cells, fit_rows=VISIBLE_ROWS
-        )
+        self.table = CellTable(model, name, on_paste=self.paste_cells, fit_rows=fit_rows)
         self.table.setObjectName("pin_table")
+        self.table.widest_column = WIDEST_COLUMN
         header = self.table.horizontalHeader()
         header.setSectionResizeMode(QHeaderView.ResizeMode.Interactive)
         header.setStretchLastSection(True)
-        self.box.addWidget(self.table, 1)
         self.outcome = note_label()
-        self.box.addWidget(self.outcome)
-        close = QPushButton(S.CLOSE)
-        close.clicked.connect(self.close)
-        self.box.addLayout(_button_row(close))
+        box = QVBoxLayout(self)
+        box.setContentsMargins(0, 0, 0, 0)
+        box.addWidget(self.table, 1)
+        box.addWidget(self.outcome)
         store.changed.connect(self.refresh)
         self.refresh()
+        self.fit_columns()
+
+    def fit_columns(self) -> None:
+        """Each column as wide as its contents, at most `WIDEST_COLUMN` characters."""
         self.table.resizeColumnsToContents()
+        widest = self.table.fontMetrics().averageCharWidth() * WIDEST_COLUMN
+        header = self.table.horizontalHeader()
+        for c in range(self.model.columnCount()):
+            if header.sectionSize(c) > widest:
+                header.resizeSection(c, widest)
         self.table.updateGeometry()
 
     @property
@@ -244,3 +257,54 @@ class PinTableDialog(Dialog):
         if ok:
             self.outcome.setText(S.PASTED_CELLS.format(n=len(cells)))
         return ok
+
+
+class PinTableDialog(Dialog):
+    """The pin table of connector `cid` in a window of its own (the large view)."""
+
+    def __init__(
+        self,
+        store: DocStore,
+        cid: str,
+        parent: QWidget | None = None,
+        roles: Callable[[], dict[str, str]] = dict,
+    ) -> None:
+        super().__init__(S.PIN_TABLE_TITLE.format(cid=cid), parent)
+        self.store = store
+        self.cid = cid
+        self.box.addWidget(note_label(S.PIN_TABLE_TEXT))
+        self.panel = PinTablePanel(store, cid, self, roles=roles)
+        self.box.addWidget(self.panel, 1)
+        close = QPushButton(S.CLOSE)
+        close.clicked.connect(self.close)
+        self.box.addLayout(_button_row(close))
+
+    # the panel, as the window had them before
+    @property
+    def table(self) -> CellTable:
+        return self.panel.table
+
+    @property
+    def model(self) -> CellModel:
+        return self.panel.model
+
+    @property
+    def outcome(self) -> QLabel:
+        return self.panel.outcome
+
+    @property
+    def columns(self) -> list[PinColumn]:
+        return self.panel.columns
+
+    @property
+    def roles(self) -> Callable[[], dict[str, str]]:
+        return self.panel.roles
+
+    def refresh(self) -> None:
+        self.panel.refresh()
+
+    def edit_cell(self, row: int, column: int, text: str) -> bool:
+        return self.panel.edit_cell(row, column, text)
+
+    def paste_cells(self, row: int, column: int, block: list[list[str]]) -> bool:
+        return self.panel.paste_cells(row, column, block)

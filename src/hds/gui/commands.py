@@ -211,6 +211,14 @@ class DocStore(QObject):
         self._set(doc)
         self.path_changed.emit()
 
+    def new_from(self, doc: HarnessDoc, text: str) -> None:
+        """`doc` as a new document without a file name (an import): an empty document, then
+        `doc` as one undo step `text`, so it is not saved and Undo empties it. The document is
+        kept as it is, with its folder and pictures: the first save copies the pictures of an
+        import next to the new file."""
+        self.new()
+        self.undo_stack.push(_Swap(self, text, Snapshot(self._doc), doc))
+
     def open(self, path: str | Path) -> None:
         """Load a `.yml` (and its `.meta.yaml`). Raises DocError, HarnessError or MetaError."""
         p = Path(path)
