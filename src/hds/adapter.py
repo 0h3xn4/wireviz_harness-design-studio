@@ -145,9 +145,12 @@ class ConnectorView:
     subtype: str | None
     pins: tuple[str, ...]
     signals: dict[str, str]  # pin -> pin label (WireViz `pinlabels`)
-    is_splice: bool  # `style: simple`
+    # `style: simple`, or a joint: all pins are one electrical node (rules, nets, plan)
+    is_splice: bool
     meta: ConnectorMeta
     pin_meta: dict[str, PinMeta]
+    # a joint (sidecar `joint: true`): a WireViz connector with input pins and an output pin
+    is_joint: bool = False
 
     def pin(self, pin: object) -> PinMeta:
         return self.pin_meta.get(pin_key(pin), PinMeta())
@@ -219,6 +222,8 @@ class HarnessView:
             labels = {
                 pin_key(p): str(lab) for p, lab in zip(c.pins, c.pinlabels, strict=False) if lab
             }
+            meta = self.meta.connector(cid)
+            joint = meta.joint is True
             out.append(
                 ConnectorView(
                     id=cid,
@@ -226,9 +231,10 @@ class HarnessView:
                     subtype=None if c.subtype is None else str(c.subtype),
                     pins=pins,
                     signals=labels,
-                    is_splice=c.style == "simple",
-                    meta=self.meta.connector(cid),
+                    is_splice=c.style == "simple" or joint,
+                    meta=meta,
                     pin_meta={p: self.meta.pin(cid, p) for p in pins},
+                    is_joint=joint,
                 )
             )
         return out

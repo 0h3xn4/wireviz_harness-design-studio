@@ -8,7 +8,8 @@ dict; `check()` runs `wireviz.parse()` on it. Extra engineering data goes to `Ha
 
 The normal form (made on load, kept by every edit):
 - connectors are listed by designator, with `pins` (and `pinlabels` when a pin has a signal);
-  a splice is a connector with `style: simple`;
+  a splice is a connector with `style: simple`; a joint (`add_solder_joint`) is a connector with
+  the pins IN1..INn and OUT and the sidecar mark `joint: true`;
 - every wire is one connection set `[{A: [pin]}, {CABLE: [wire]}, {B: [pin]}]`;
 - a wire that belongs to no multi-wire cable is a one-wire cable of its own (`W1`, `W2`, ...);
 - connection sets with arrows (mates) are kept as they are."""
@@ -18,7 +19,7 @@ from __future__ import annotations
 import copy
 import io
 import re
-from collections.abc import Iterator, Mapping, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from contextlib import redirect_stdout
 from dataclasses import dataclass, replace
 from pathlib import Path
@@ -35,6 +36,7 @@ from hds.adapter import (
 )
 from hds.files import atomic_write, disk_message, remove_with_backup
 from hds.meta import (
+    TERMINATIONS,
     ConnectorMeta,
     Meta,
     PinMeta,
@@ -55,6 +57,14 @@ WIRE_META_FIELDS = tuple(WireMeta.CHECKS)
 # The sidecar fields of the shield of a cable (`wires.<cable>.s`).
 SHIELD_FIELDS = ("shield_end_a", "shield_end_b", "shield_pin_a", "shield_pin_b")
 T = TypeVar("T")
+# The first line of the clipboard text of `copy_items`; `paste_items` reads only such a text.
+CLIPBOARD_MARK = "# hds clipboard 1"
+CLIPBOARD_LIMIT = 5 * 1024 * 1024  # the largest clipboard text that `paste_items` reads
+CLIPBOARD_KEYS = ("connectors", "cables", "connections", "meta")
+JOINT_INPUTS = (2, 16)  # the fewest and the most inputs of a joint
+# The WireViz keys of the gauge and of the length of a cable: a wire takes them along.
+GAUGE_KEYS = ("gauge", "gauge_unit", "show_equiv")
+LENGTH_KEYS = ("length", "length_unit")
 _GAUGE = re.compile(r"^\s*(\d+(?:\.\d+)?)\s*(mm2|mm²|AWG|awg)?\s*$")
 
 
@@ -368,6 +378,16 @@ class HarnessDoc:
                 c.pop(k, None)
             else:
                 c[k] = v
+
+    def set_connector_notes(self, cid: str, notes: str | None) -> None:
+        """The WireViz `notes` of connector `cid` (WireViz draws them below the connector).
+        None or an empty text removes them."""
+        c = self._connector(cid)
+        text = (notes or "").strip()
+        if text:
+            c["notes"] = text
+        else:
+            c.pop("notes", None)
 
     def set_signal(self, cid: str, pin: str, signal: str | None) -> None:
         c = self._connector(cid)
@@ -722,23 +742,31 @@ class HarnessDoc:
     # ---- solder joints, device connectors (added in one block, see the module) -------------
     def set_splice_termination(self, cid: str, termination: str | None) -> None:
         """A splice is a crimp splice or a solder joint: the sidecar `termination` (`crimp` or
-        `solder`) of its pin 1. None removes it."""
-        if self._connector(cid).get("style") != "simple":
-            raise DocError(f"{cid} is not a splice.")
-        old = self.meta.pin(cid, "1")
-        try:
-            rec = PinMeta.read(f"pins.{cid}.1", {**old.to_dict(), "termination": termination})
-        except ValueError as exc:  # MetaError: a value that is not crimp or solder
-            raise DocError(str(exc)) from None
-        if termination is None:
-            rec = replace(rec, termination=None)
-        pins = self.meta.pins.setdefault(cid, {})
-        if rec.to_dict():
-            pins["1"] = rec
+        `solder`) of its pin 1. For a joint (`add_solder_joint`) it is the termination of each
+        of its pins. None removes it."""
+        if self._connector(cid).get("style") == "simple":
+            pins = ["1"]
+        elif self.is_joint(cid):
+            pins = self.pins(cid)
         else:
-            pins.pop("1", None)
-            if not pins:
-                del self.meta.pins[cid]
+            raise DocError(f"{cid} is not a splice.")
+        records = self.meta.pins.setdefault(cid, {})
+        for pin in pins:
+            old = self.meta.pin(cid, pin)
+            try:
+                rec = PinMeta.read(
+                    f"pins.{cid}.{pin}", {**old.to_dict(), "termination": termination}
+                )
+            except ValueError as exc:  # MetaError: a value that is not crimp or solder
+                raise DocError(str(exc)) from None
+            if termination is None:
+                rec = replace(rec, termination=None)
+            if rec.to_dict():
+                records[pin] = rec
+            else:
+                records.pop(pin, None)
+        if not records:
+            del self.meta.pins[cid]
 
     def split_wire(
         self,
@@ -855,6 +883,367 @@ class HarnessDoc:
         self.data["connections"].append(entry_new)
         return cable, wire
 
+    # ---- joints, groups of wires, the clipboard (wave 10) -----------------------------------
+    def _all_or_nothing(self, what: str, edit: Callable[[], T]) -> T:
+        """Run `edit`, then let WireViz check the document. On an error the document does not
+        change: a `DocError` comes through as it is, any other error becomes a `DocError` that
+        starts with `what`."""
+        before = copy_data(self.data), copy.deepcopy(self.meta)
+        try:
+            out = edit()
+            self.check()
+        except (ValueError, KeyError) as exc:  # DocError, HarnessError, MetaError
+            self.data, self.meta = before
+            if isinstance(exc, DocError):
+                raise
+            raise DocError(f"{what}: {exc}") from exc
+        return out
+
+    def is_joint(self, cid: str) -> bool:
+        """True for a joint: the sidecar marks the connector `joint: true`."""
+        return self.meta.connector(cid).joint is True
+
+    def add_solder_joint(self, inputs: int = 2, cid: str | None = None) -> str:
+        """A new solder joint: a WireViz connector with the pins IN1..IN<inputs> and OUT (2 to 16
+        inputs), named `cid` or the next free `S<n>`. WireViz draws it as a connector, so that
+        each input pin and the output pin is visible. The sidecar marks it `joint: true` (the
+        rules, the nets and the plan take all its pins as one electrical node, as the pin of a
+        splice) and gives each pin the termination `solder`. Returns the name."""
+        low, high = JOINT_INPUTS
+        if isinstance(inputs, bool) or not isinstance(inputs, int) or not low <= inputs <= high:
+            raise DocError(f"A solder joint has {low} to {high} inputs, not {inputs}.")
+        cid = (cid or self.next_id("S")).strip()
+        self._new_id(cid)
+        pins = [f"IN{n}" for n in range(1, inputs + 1)] + ["OUT"]
+        self.connectors[cid] = {"type": "Solder joint", "pins": pins}
+        self.meta.connectors[cid] = ConnectorMeta(joint=True)
+        self.meta.pins[cid] = {p: PinMeta(termination="solder") for p in pins}
+        return cid
+
+    def set_joint(self, cid: str, kind: str | None) -> None:
+        """Treat the connector `cid` as a joint, or not: `kind` (`solder` or `crimp`) marks it
+        `joint: true` in the sidecar and gives each of its pins that termination; all its pins
+        are then one electrical node for the rules, the nets and the plan (for a connector that
+        is drawn as a part, such as an imported lap splice of 1 or 2 pins). None removes the
+        mark; the terminations of the pins stay. The `.yml` does not change."""
+        c = self._connector(cid)
+        if c.get("style") == "simple":
+            raise DocError(f"{cid} is a splice already: its one pin is one node.")
+        if kind is None:
+            rec = self.meta.connector(cid)
+            if rec.joint is not None:
+                rec = replace(rec, joint=None)
+                if rec.to_dict():
+                    self.meta.connectors[cid] = rec
+                else:
+                    self.meta.connectors.pop(cid, None)
+            return
+        if kind not in TERMINATIONS:
+            raise DocError(f"A joint is {' or '.join(TERMINATIONS)}, not {kind}.")
+        self.meta.connectors[cid] = replace(self.meta.connector(cid), joint=True)
+        self.set_splice_termination(cid, kind)
+
+    def _wire_values(self, wires: Sequence[Wire]) -> list[tuple[str, str]]:
+        """(colour, signal) of each wire, as WireViz reads them (also from a `color_code`)."""
+        harness = parse_harness(self.data)
+        out = []
+        for w in wires:
+            n = w.wire - 1
+            colours = harness.cables[w.cable].colors if w.cable in harness.cables else []
+            labels = self.cables[w.cable].get("wirelabels", [])
+            colour = str(colours[n]) if n < len(colours) and colours[n] else ""
+            label = str(labels[n]) if n < len(labels) and labels[n] else ""
+            out.append((colour, label))
+        return out
+
+    def _same_cable_value(
+        self, sources: Sequence[str], keys: Sequence[str], what: str
+    ) -> dict[str, Any]:
+        """The WireViz `keys` (gauge or length) that all `sources` share; `DocError` when they
+        differ: one cable holds one gauge and one length."""
+        values = {s: {k: self.cables[s][k] for k in keys if k in self.cables[s]} for s in sources}
+        first = values[sources[0]]
+        other = next((s for s in sources if values[s] != first), None)
+        if other is not None:
+
+            def show(v: dict[str, Any]) -> str:
+                return " ".join(str(x) for x in v.values()) or "none"
+
+            raise DocError(
+                f"The wires have different {what}s ({sources[0]}: {show(first)}, {other}: "
+                f"{show(values[other])}). A cable has one {what}: give the wires the same "
+                f"{what} first."
+            )
+        return copy_data(first)
+
+    def _place_wire(self, w: Wire, cable: str, wire: int) -> None:
+        """Make the connection set of wire `w` name wire `wire` of `cable`."""
+        entry = self.data["connections"][w.index]
+        for i, item in enumerate(entry):
+            if isinstance(item, dict) and w.cable in item:
+                entry[i] = {cable: [wire]}
+                return
+
+    def _named(self, cable: str) -> bool:
+        """True when a connection set names `cable` (a wire or its shield)."""
+        return any(
+            isinstance(entry, list) and any(isinstance(x, dict) and cable in x for x in entry)
+            for entry in self.data["connections"]
+        )
+
+    def _rename_targets(self, moves: Mapping[str, str]) -> None:
+        """Waiver targets that name a moved wire (`W1:1`, `W1:1+W2:1`) or a moved shield end
+        (`C1:s/a`) name its new place."""
+
+        def one(part: str) -> str:
+            head, sep, tail = part.partition("/")
+            return moves.get(part) or (moves[head] + sep + tail if head in moves else part)
+
+        self.meta.waivers = [
+            replace(w, target="+".join(one(p) for p in w.target.split("+")))
+            for w in self.meta.waivers
+        ]
+
+    def group_wires(
+        self, wires: Sequence[tuple[str, int]], cable: str | None = None, *, bundle: bool = False
+    ) -> str:
+        """Move the wires (cable, wire number; at least 2) into ONE new cable, named `cable` or
+        the next free `W<n>`. Returns its name. All or nothing.
+
+        Each wire keeps its ends, its colour, its signal and its sidecar record (which moves to
+        the new cable and wire number); the twisted groups are names in the sidecar and keep
+        their meaning. The wires get the numbers 1, 2, ... in the order given, but the wires
+        without a colour come last (the WireViz colours are a list without gaps). WireViz holds
+        one gauge and one length per cable: the wires must have the same gauge and length (or
+        none), else `DocError`. `bundle=True` makes a WireViz bundle (`category: bundle`). The
+        part data of the old cables (WireViz `pn`, `manufacturer`, ...) is not copied: it names
+        the old cable. Old cables left with no connection are removed. Waivers that name a
+        moved wire name it at its new place.
+
+        Shields: a shielded cable that keeps wires keeps its shield. When all wires of a
+        shielded cable move, the new cable takes its shield (with the shield connections and
+        the sidecar `wires.<cable>.s`) only if the wires come from that cable alone and the new
+        cable is not a bundle; else `DocError` (set Shield to no first)."""
+        keys = [(str(c), int(n)) for c, n in wires]
+        if len(keys) < 2:
+            raise DocError("Select at least two wires to group into one cable.")
+        twice = next((k for k in keys if keys.count(k) > 1), None)
+        if twice is not None:
+            raise DocError(f"The wire {twice[0]}:{twice[1]} is named twice.")
+        found = [self.wire(c, n) for c, n in keys]
+        name = (cable or self.next_id("W")).strip()
+        self._new_id(name)
+        sources = list(dict.fromkeys(w.cable for w in found))
+        moving = set(keys)
+        emptied = [
+            s
+            for s in sources
+            if all((x.cable, x.wire) in moving for x in self.wires() if x.cable == s)
+        ]
+        shield: Any = None
+        for s in sources:
+            if not self.cables[s].get("shield") or s not in emptied:
+                continue
+            if bundle or len(sources) > 1:
+                why = "a bundle has no shield" if bundle else "the other wires are not in it"
+                raise DocError(
+                    f"{s} has a shield, and the shield cannot go to the new cable: {why}. "
+                    f"Set Shield of {s} to no first, or group the wires of {s} alone."
+                )
+            shield = self.cables[s]["shield"]
+        gauge = self._same_cable_value(sources, GAUGE_KEYS, "gauge")
+        length = self._same_cable_value(sources, LENGTH_KEYS, "length")
+        values = self._wire_values(found)
+        order = sorted(range(len(found)), key=lambda i: not values[i][0])  # stable
+
+        def edit() -> str:
+            attrs: dict[str, Any] = {"wirecount": len(found)}
+            colours = [values[i][0] for i in order if values[i][0]]
+            labels = [values[i][1] for i in order]
+            if colours:
+                attrs["colors"] = colours
+            if any(labels):
+                attrs["wirelabels"] = labels
+            attrs.update(gauge)
+            attrs.update(length)
+            if bundle:
+                attrs["category"] = "bundle"
+            if shield is not None:
+                attrs["shield"] = shield
+            self.cables[name] = attrs
+            moves: dict[str, str] = {}
+            records: dict[str, WireMeta] = {}
+            for number, i in enumerate(order, start=1):
+                w = found[i]
+                self._place_wire(w, name, number)
+                rec = self.meta.wires.get(w.cable, {}).pop(str(w.wire), None)
+                if rec is not None:
+                    records[str(number)] = rec
+                moves[w.id] = f"{name}:{number}"
+            if shield is not None:  # the one source: its shield connections and record move
+                src = sources[0]
+                for entry in self.data["connections"]:
+                    for k, item in enumerate(entry if isinstance(entry, list) else []):
+                        if isinstance(item, dict) and src in item:
+                            entry[k] = {name: item[src]}
+                rec = self.meta.wires.get(src, {}).pop("s", None)
+                if rec is not None:
+                    records["s"] = rec
+                moves[f"{src}:s"] = f"{name}:s"
+            for s in sources:
+                if not self._named(s):
+                    del self.cables[s]
+                    self.meta.wires.pop(s, None)
+                elif s in self.meta.wires and not self.meta.wires[s]:
+                    del self.meta.wires[s]
+            if records:
+                self.meta.wires[name] = records
+            self._rename_targets(moves)
+            return name
+
+        return self._all_or_nothing(f"The wires cannot be grouped into {name}", edit)
+
+    def ungroup_cable(self, cable: str) -> list[tuple[str, int]]:
+        """Make each wire of `cable` a one-wire cable of its own (the next free names `W<n>`, in
+        the order of the wire numbers) and remove `cable`. Each wire keeps its ends, colour,
+        signal, the gauge and length of the cable and its sidecar record. A shield cannot be
+        split over single wires: a shielded cable is a `DocError` (set Shield to no first).
+        Returns the new (cable, 1) pairs. All or nothing."""
+        c = self.cables.get(cable)
+        if c is None:
+            raise DocError(f"There is no cable {cable}.")
+        if c.get("shield"):
+            raise DocError(
+                f"{cable} has a shield, and a shield cannot be split over single wires. "
+                f"Set Shield of {cable} to no first."
+            )
+        found = sorted((w for w in self.wires() if w.cable == cable), key=lambda w: w.wire)
+        if not found:
+            raise DocError(f"{cable} has no wire to ungroup.")
+        values = self._wire_values(found)
+        keep = {k: copy_data(c[k]) for k in (*GAUGE_KEYS, *LENGTH_KEYS) if k in c}
+
+        def edit() -> list[tuple[str, int]]:
+            out: list[tuple[str, int]] = []
+            moves: dict[str, str] = {}
+            for w, (colour, label) in zip(found, values, strict=True):
+                name = self.next_id("W")
+                attrs: dict[str, Any] = {"wirecount": 1}
+                if colour:
+                    attrs["colors"] = [colour]
+                if label:
+                    attrs["wirelabels"] = [label]
+                attrs.update(copy_data(keep))
+                self.cables[name] = attrs
+                self._place_wire(w, name, 1)
+                rec = self.meta.wires.get(cable, {}).get(str(w.wire))
+                if rec is not None:
+                    self.meta.wires[name] = {"1": rec}
+                moves[w.id] = f"{name}:1"
+                out.append((name, 1))
+            del self.cables[cable]
+            self.meta.wires.pop(cable, None)
+            self._rename_targets(moves)
+            return out
+
+        return self._all_or_nothing(f"{cable} cannot be ungrouped", edit)
+
+    # ---- the clipboard ----------------------------------------------------------------------
+    def copy_items(self, connectors: Sequence[str], cables: Sequence[str] = ()) -> str:
+        """The clipboard text of the connectors and cables: `CLIPBOARD_MARK`, then YAML with
+        `connectors` (their WireViz data), `cables`, `connections` and `meta` (the sidecar
+        records of these objects). It holds each connection set whose connectors are all
+        selected (the wires between selected connectors, a wire with an open end at a selected
+        connector, a mate of two selected connectors), the cables of these wires, and the
+        selected cables. No positions, no waivers. `DocError` for an unknown name."""
+        chosen = list(dict.fromkeys(str(c) for c in connectors))
+        for cid in chosen:
+            self._connector(cid)
+        picked = list(dict.fromkeys(str(c) for c in cables))
+        for cab in picked:
+            if cab not in self.cables:
+                raise DocError(f"There is no cable {cab}.")
+        if not chosen and not picked:
+            raise DocError("Select a connector or a cable to copy.")
+        selected = set(chosen)
+        sets: list[Any] = []
+        used: dict[str, set[str]] = {cab: set() for cab in picked}
+        for entry in self.data["connections"]:
+            if not isinstance(entry, list):
+                continue
+            names = [k for x in entry if isinstance(x, dict) for k in x]
+            ends = [k for k in names if k in self.connectors]
+            if not ends or not set(ends) <= selected:
+                continue
+            sets.append(copy_data(entry))
+            for x in entry:
+                for k, via in x.items() if isinstance(x, dict) else ():
+                    if k in self.cables:
+                        items = via if isinstance(via, list) else [via]
+                        used.setdefault(k, set()).update(pin_key(v) for v in items)
+        meta = Meta()
+        for cid in chosen:
+            if cid in self.meta.connectors:
+                meta.connectors[cid] = self.meta.connectors[cid]
+            if self.meta.pins.get(cid):
+                meta.pins[cid] = dict(self.meta.pins[cid])
+        for cab, numbers in used.items():
+            records = self.meta.wires.get(cab, {})
+            recs = {w: r for w, r in records.items() if w in numbers or w == "s"}
+            if recs:
+                meta.wires[cab] = recs
+        out: dict[str, Any] = {
+            "connectors": {cid: copy_data(self.connectors[cid]) for cid in chosen},
+            "cables": {cab: copy_data(self.cables[cab]) for cab in used},
+            "connections": sets,
+            "meta": meta.to_dict(),
+        }
+        out = {k: v for k, v in out.items() if v}
+        return f"{CLIPBOARD_MARK}\n{dump_yaml(out)}"
+
+    def paste_items(self, text: str) -> list[str]:
+        """Insert the clipboard text of `copy_items`. Each connector and cable keeps its name
+        when the name is free, else it gets the next free name with the same letters (J3 ->
+        J7); the wires and the sidecar records follow the new names. Returns the new connector
+        names, then the new cable names, in the order of the text. All or nothing: a text
+        without `CLIPBOARD_MARK`, larger than 5 MB, or with bad data is a `DocError` with the
+        reason, and the document does not change."""
+        clip, side = read_clipboard(text)
+        taken = set(self.connectors) | set(self.cables)
+        rename: dict[str, str] = {}
+        for old in [*clip["connectors"], *clip["cables"]]:
+            new = old
+            if new in taken:
+                prefix = re.sub(r"\d+$", "", old)
+                n = 1
+                while f"{prefix}{n}" in taken:
+                    n += 1
+                new = f"{prefix}{n}"
+            taken.add(new)
+            rename[old] = new
+
+        def edit() -> list[str]:
+            for cid, attrs in clip["connectors"].items():
+                self.connectors[rename[cid]] = attrs
+            for cab, attrs in clip["cables"].items():
+                self.cables[rename[cab]] = attrs
+            for entry in clip["connections"]:
+                self.data["connections"].append(
+                    [
+                        {rename.get(k, k): v for k, v in x.items()} if isinstance(x, dict) else x
+                        for x in entry
+                    ]
+                )
+            for cid, rec in side.connectors.items():
+                self.meta.connectors[rename[cid]] = rec
+            for cid, pins in side.pins.items():
+                self.meta.pins[rename[cid]] = pins
+            for cab, recs in side.wires.items():
+                self.meta.wires[rename[cab]] = recs
+            return list(rename.values())
+
+        return self._all_or_nothing("The clipboard text cannot be pasted", edit)
+
 
 _ATOMS = frozenset((str, int, float, bool, type(None)))
 
@@ -889,6 +1278,89 @@ def _copy(value: Any, memo: dict[int, Any]) -> Any:
     if kind in _ATOMS:
         return value
     return copy.deepcopy(value, memo)
+
+
+# ---- the clipboard ------------------------------------------------------------------------------
+_BAD_INPUT = (ValueError, TypeError, KeyError, AttributeError, IndexError)
+
+
+def _clip_table(raw: Mapping[str, Any], key: str) -> dict[str, Any]:
+    """The mapping `key` of a clipboard text: names (text) to mappings of WireViz data."""
+    table = raw.get(key) or {}
+    if not isinstance(table, dict):
+        raise DocError(f"The clipboard text: {key} must be a mapping.")
+    for name, attrs in table.items():
+        if not isinstance(name, str) or not isinstance(attrs, dict):
+            raise DocError(f"The clipboard text: each of the {key} is a name with a mapping.")
+    return table
+
+
+def read_clipboard(text: str) -> tuple[dict[str, Any], Meta]:
+    """The data of a clipboard text of `HarnessDoc.copy_items`, checked strictly: the WireViz
+    data (connectors, cables, connections) in the normal form, and the sidecar records. The
+    text starts with `CLIPBOARD_MARK`, is at most 5 MB, is safe YAML without aliases, has only
+    the keys of `CLIPBOARD_KEYS`, names in its connections only what it holds, and WireViz
+    reads it. Else `DocError` with the reason."""
+    if not isinstance(text, str) or not text.startswith(CLIPBOARD_MARK):
+        raise DocError("The clipboard holds no connectors or cables of Harness Design Studio.")
+    if len(text) > CLIPBOARD_LIMIT:
+        raise DocError("The clipboard text is larger than 5 MB. Copy fewer connectors.")
+    if text[len(CLIPBOARD_MARK) :].split("\n", 1)[0].strip():
+        raise DocError("The clipboard holds no connectors or cables of Harness Design Studio.")
+    try:
+        for event in yaml.parse(text, Loader=yaml.SafeLoader):
+            if isinstance(event, yaml.AliasEvent):
+                raise DocError("The clipboard text uses a YAML alias (*name). Paste plain data.")
+        raw = load_yaml(text)
+    except yaml.YAMLError as exc:
+        raise DocError(yaml_error("clipboard", exc, text)) from exc
+    if not isinstance(raw, dict):
+        raise DocError("The clipboard text holds no connectors or cables.")
+    unknown = sorted(str(k) for k in raw if k not in CLIPBOARD_KEYS)
+    if unknown:
+        raise DocError(
+            f"The clipboard text has the unknown key {unknown[0]}; the keys are "
+            f"{', '.join(CLIPBOARD_KEYS)}."
+        )
+    connectors, cables = _clip_table(raw, "connectors"), _clip_table(raw, "cables")
+    if not connectors and not cables:
+        raise DocError("The clipboard text holds no connector and no cable.")
+    check = HarnessDoc()
+    for name in [*connectors, *cables]:
+        check._new_id(name)  # a name that a connector or a cable can have
+        check.connectors[name] = {}
+    connections = raw.get("connections") or []
+    if not isinstance(connections, list) or not all(isinstance(e, list) for e in connections):
+        raise DocError("The clipboard text: connections must be a list of connection sets.")
+    for entry in connections:
+        for item in entry:
+            if isinstance(item, str) and is_arrow(item):
+                continue
+            if not isinstance(item, dict) or len(item) != 1:
+                raise DocError("The clipboard text: a connection set holds a bad value.")
+            name = next(iter(item))
+            if name not in connectors and name not in cables:
+                raise DocError(
+                    f"The clipboard text: a connection names {name}, which it does not hold."
+                )
+    side_raw = raw.get("meta") or {}
+    if not isinstance(side_raw, dict):
+        raise DocError("The clipboard text: meta must be a mapping.")
+    extra = sorted(str(k) for k in side_raw if k not in ("connectors", "pins", "wires"))
+    if extra:
+        raise DocError(f"The clipboard text: meta has the unknown key {extra[0]}.")
+    data = {"connectors": connectors, "cables": cables, "connections": connections}
+    try:
+        side = Meta.from_dict(side_raw)
+        clip = normalise(copy_data(data))
+        check_sidecar(parse_harness(clip), side, clip)
+    except _BAD_INPUT as exc:  # MetaError, HarnessError, or a value of a wrong kind
+        raise DocError(f"The clipboard text is not a valid harness: {exc}") from exc
+    if set(clip["connectors"]) != set(connectors) or set(clip["cables"]) != set(cables):
+        raise DocError("The clipboard text names objects that it does not hold.")
+    clip["connectors"] = {k: clip["connectors"][k] for k in connectors}
+    clip["cables"] = {k: clip["cables"][k] for k in cables}
+    return clip, side
 
 
 # ---- the normal form ----------------------------------------------------------------------------

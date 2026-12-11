@@ -1,0 +1,16 @@
+# EXAMPLE cable templates in the format of a team's own WireViz tool (fictitious parts).
+cables:
+  - &example_pigtail_4
+    type: EXAMPLE pigtail 4 wires
+    wirecount: 4
+    gauge: 28 AWG
+    colors: [BK, BN, RD, OG]
+    length: 0.0
+    tool_note: EXAMPLE key of the tool
+  - &example_twisted_pair
+    type: EXAMPLE twisted pair
+    wirecount: 2
+    gauge: 24 AWG
+    colors: [WH, BK]
+  - &example_empty_cable
+    type: EXAMPLE cable without wires

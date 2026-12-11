@@ -13,11 +13,12 @@ Every field is optional. A missing value is never replaced by a default; the rul
            icd_link: "ICD-001.pdf", depth_mm: 12.5, length_to: rear, part_id: CONN-001,
            max_mating_cycles: 50, manufacturer: "EXAMPLE", label: "J1 OBC", rows: "1:11 / 12:21",
            checked_by: "EXAMPLE", checked_on: 2026-12-31, checked_sha256: "<64 hex>"}
+      S1: {joint: true}
     pins:
       J1:
         "1": {direction: out, level: 28V, current_a: 1.5, role: power, termination: crimp,
               contact_part: C-01, function: "Main power", description: "EXAMPLE",
-              shared: true}
+              shared: true, notes: "EXAMPLE"}
     wires:
       W1:
         "1": {part_id: WIRE-001, strip_a_mm: 5, strip_b_mm: 5, shield_end_a: grounded,
@@ -246,6 +247,9 @@ class ConnectorMeta(_Record):
     checked_by: str | None = None
     checked_on: str | None = None
     checked_sha256: str | None = None
+    # true: a joint (a solder joint of several inputs and one output). All its pins are one
+    # electrical node for the rules, the nets and the plan, as the one pin of a splice.
+    joint: bool | None = None
 
     CHECKS: ClassVar[dict[str, Any]] = {
         "mates_device": _text,
@@ -264,6 +268,7 @@ class ConnectorMeta(_Record):
         "checked_by": _text,
         "checked_on": _date,
         "checked_sha256": _sha256,
+        "joint": _bool,
     }
 
 
@@ -279,6 +284,7 @@ class PinMeta(_Record):
     description: str | None = None
     # true: several wires on this pin by design (rule pin-shared leaves the pin out)
     shared: bool | None = None
+    notes: str | None = None  # free notes on the pin, in words
 
     CHECKS: ClassVar[dict[str, Any]] = {
         "direction": _choice(DIRECTIONS),
@@ -290,6 +296,7 @@ class PinMeta(_Record):
         "function": _text,
         "description": _text,
         "shared": _bool,
+        "notes": _text,
     }
 
 
