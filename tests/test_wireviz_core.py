@@ -38,6 +38,12 @@ def test_the_adapter_imports_wireviz_directly() -> None:
     assert "wireviz.parse(" in source
 
 
+# The modules that may import the graphviz package; none of them draws a diagram: the preview,
+# the export (the full path of `dot` that WireViz starts, AUD-43) and the provenance (the
+# version of `dot`, AUD-44).
+GRAPHVIZ_USERS = {"preview_pane.py", "export.py", "provenance.py"}
+
+
 def test_no_hds_module_holds_a_parallel_renderer_or_model() -> None:
     """Diagrams come from WireViz: no hds module writes Graphviz, SVG or BOM files itself, and
     none defines its own Connector, Cable or Wire class."""
@@ -45,7 +51,7 @@ def test_no_hds_module_holds_a_parallel_renderer_or_model() -> None:
         tree = ast.parse(path.read_text(encoding="utf-8"))
         classes = {n.name for n in ast.walk(tree) if isinstance(n, ast.ClassDef)}
         assert not classes & {"Connector", "Cable", "Harness", "Connection"}, path
-        assert "graphviz" not in _imports(path) or path.name == "preview_pane.py", path
+        assert "graphviz" not in _imports(path) or path.name in GRAPHVIZ_USERS, path
 
 
 def test_src_wireviz_is_unchanged() -> None:

@@ -96,14 +96,15 @@ def test_the_part_lists_follow_the_kind(window: MainWindow, tmp_path: Path) -> N
 
 
 def test_the_export_state_hashes_the_config_files_of_the_kind(
-    window: MainWindow, tmp_path: Path
+    window: MainWindow, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     yml = _power_lead(tmp_path / "lead")
     assert window.open_file(yml)
     dialog = window.show_export()
     out = tmp_path / "out"
     dialog.folder.edit.setText(str(out))
-    assert dialog.export()
+    monkeypatch.setattr(dialog, "confirm", lambda *args: True)  # the lead has open errors
+    assert dialog.export(wait=True)
     assert folder_state(window.store, out, window.config_dir).startswith(
         S.OUTPUTS_CURRENT.split("{")[0]
     )

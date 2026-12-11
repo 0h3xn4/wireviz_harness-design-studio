@@ -78,10 +78,7 @@ def _mask_text(text: str) -> str:
 
 def _mask(obj: Any) -> Any:
     if isinstance(obj, dict):
-        return {
-            k: VERSION if k in MASKED_KEYS else _mask(v)
-            for k, v in obj.items()
-        }
+        return {k: VERSION if k in MASKED_KEYS else _mask(v) for k, v in obj.items()}
     if isinstance(obj, list):
         return [_mask(v) for v in obj]
     if isinstance(obj, str):
