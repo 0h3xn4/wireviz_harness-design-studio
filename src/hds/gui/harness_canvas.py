@@ -14,7 +14,9 @@
   "Split wire at a splice", "Group into one cable", "Group into a bundle" and "Ungroup cable").
 - Right-click a block: it is selected, and a menu shows `block_actions` (the main window gives
   "Connect pins…" with that connector as From, "Copy" and "Cut"); `menu_cid` names the
-  connector while the menu is open.
+  connector while the menu is open. A block that is not a `style: simple` splice also has the
+  check item "Treat as solder joint" (`HarnessDoc.set_joint`, one undo step): all pins of the
+  connector are then one node, for example an imported lap splice part.
 - A solder joint (`HarnessDoc.add_solder_joint`) is a block with its pins IN1… and OUT, without
   the "+ pin" row: its pins are fixed.
 - `free_offset` finds a place where new blocks cover no block (Paste).
@@ -531,6 +533,12 @@ class HarnessCanvas(QGraphicsView):
         self.wire_actions: list[QAction] = []  # the menu of a wire (right click)
         self.block_actions: list[QAction] = []  # the menu of a block (right click)
         self.menu_cid: str | None = None  # the connector whose menu is open
+        self.joint_action = QAction(S.TREAT_AS_JOINT, self)  # in the menu of a block
+        self.joint_action.setObjectName("action_treat_as_joint")
+        self.joint_action.setCheckable(True)
+        self.joint_action.setToolTip(S.TREAT_AS_JOINT_TIP)
+        self.joint_action.setStatusTip(S.TREAT_AS_JOINT_TIP)
+        self.joint_action.triggered.connect(self._joint_toggled)
         self.setAccessibleName(S.CANVAS)
         store.changed.connect(self.sync)
         current_theme().changed.connect(self.rebuild)
@@ -1237,7 +1245,33 @@ class HarnessCanvas(QGraphicsView):
         menu.setAccessibleName(S.CONNECTOR_MENU)
         for action in self.block_actions:
             menu.addAction(action)
+        doc = self.store.doc
+        if doc.connectors[item.cid].get("style") != "simple":  # a splice is one node already
+            menu.addSeparator()
+            self.joint_action.setChecked(doc.is_joint(item.cid))
+            menu.addAction(self.joint_action)
         return menu
+
+    def set_joint(self, cid: str, on: bool) -> bool:
+        """Treat connector `cid` as a solder joint (`on`: all its pins are one node) or as a
+        connector again, in one undo step. True when it changed."""
+        kind = "solder" if on else None
+        what, done = (
+            (S.UNDO_SET_JOINT, S.SET_JOINT_DONE) if on else (S.UNDO_UNSET_JOINT, S.UNSET_JOINT_DONE)
+        )
+
+        def edit(d: HarnessDoc) -> bool:
+            d.set_joint(cid, kind)
+            return True
+
+        if self.store.apply(what.format(cid=cid), edit) is None:
+            return False
+        self.store.message.emit(done.format(cid=cid))
+        return True
+
+    def _joint_toggled(self, on: bool) -> None:
+        if self.menu_cid is not None:
+            self.set_joint(self.menu_cid, on)
 
     def contextMenuEvent(self, event: QContextMenuEvent) -> None:
         menu = self.wire_menu(event.pos()) or self.block_menu(event.pos())

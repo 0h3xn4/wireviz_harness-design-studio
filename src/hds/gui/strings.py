@@ -242,6 +242,19 @@ JOINT_TEXT: Final = (
 JOINT_INPUTS: Final = "Inputs"
 UNDO_ADD_JOINT: Final = "Add solder joint ({n} inputs)"
 ADDED_JOINT: Final = "Added solder joint {cid} with {n} inputs."
+TREAT_AS_JOINT: Final = "Treat as solder joint"
+TREAT_AS_JOINT_TIP: Final = (
+    "All pins of the connector are one electrical node, for example an imported lap splice"
+)
+UNDO_SET_JOINT: Final = "Treat {cid} as a solder joint"
+UNDO_UNSET_JOINT: Final = "Treat {cid} as a connector"
+SET_JOINT_DONE: Final = (
+    "{cid} is a solder joint: all its pins are one node. For a crimp splice, set its "
+    "termination in the panel on the right."
+)
+UNSET_JOINT_DONE: Final = (
+    "{cid} is not a joint now: its pins are separate. Their terminations stay."
+)
 
 # ---- the canvas ----------------------------------------------------------------------------------
 ADD_PIN_ROW: Final = "+ pin"
@@ -335,7 +348,8 @@ KIND_TIP: Final = (
 #: The texts of the splice terminations (sidecar `termination` of pin 1 of a splice).
 SPLICE_TERMINATIONS: Final[dict[str, str]] = {"crimp": "crimp splice", "solder": "solder joint"}
 SPLICE_TERMINATION_TIP: Final = (
-    "How the wires are joined in the splice. It goes into the sidecar (termination of pin 1)."
+    "How the wires are joined in the splice or joint. It goes into the sidecar (termination of "
+    "pin 1, or of each pin of a joint)."
 )
 SHARED_BY_DESIGN: Final = "Shared by design"
 SHARED_TIP: Final = (
