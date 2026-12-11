@@ -119,7 +119,7 @@ def test_a_missing_wire_row_is_found(plan: Path, bench: HarnessView) -> None:
 
     rewrite(plan, "content.xml", drop)
     problems = verify_plan(plan, bench)
-    assert "Test: wire C1:2 is in 0 row(s), not 1" in problems
+    assert "Test: pin J2.4 of wire C1:2 is in no test" in problems
 
 
 def test_an_extra_cell_is_found(plan: Path, bench: HarnessView) -> None:
@@ -172,7 +172,7 @@ def test_the_messages_are_capped(plan: Path) -> None:
             "repeats no rows on every printed page",
         ),
         (
-            sub(r"Production\.A1:Production\.Q\d+", "Production.A1:Production.C3"),
+            sub(r"Production\.A1:Production\.P\d+", "Production.A1:Production.C3"),
             "prints the range",
         ),
     ],

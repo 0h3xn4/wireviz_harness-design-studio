@@ -99,33 +99,33 @@ def test_the_pin_matrix_has_a_row_per_wire_and_a_column_pair_per_far_end(
     rows = matrix(multi)
     assert rows[0] == ["multi · Pin matrix"]
     assert rows[3] == ["Pin", "Pin label", "Wire", "Colour", "Colour name", "Gauge",
-                       "Length (end to end)", "Unit"] + [
+                       "Length [mm] (end to end)"] + [
         f"Far end {n}: {w}" for n in (1, 2, 3) for w in ("pin", "pin label")
     ]  # fmt: skip
     assert rows[4] == ["J1 · connector · type: D-sub · far ends: J2, J3, open end"]
-    assert rows[5] == [""] * 8 + [
+    assert rows[5] == [""] * 7 + [
         "J2: pin", "J2: pin label", "J3: pin", "J3: pin label",
         "open end: pin", "open end: pin label",
     ]  # fmt: skip
     assert rows[6:] == [
-        ["1", "PWR", "W1:1", "RD", "red", "0.5 mm²", 2.0, "m", "1"],
-        ["1", "PWR", "W2:1", TO_FILL, "", TO_FILL, 0.5, "m", "", "", "1"],
-        ["2", "SIG", "W1:2", "BUWH", "blue/white", "0.5 mm²", 2.0, "m", "2"],
+        ["1", "PWR", "W1:1", "RD", "red", "0.5 mm²", 2000.0, "1"],
+        ["1", "PWR", "W2:1", TO_FILL, "", TO_FILL, 500.0, "", "", "1"],
+        ["2", "SIG", "W1:2", "BUWH", "blue/white", "0.5 mm²", 2000.0, "2"],
         ["3", "NC", "not connected"],
-        ["4", "OPEN", "W1:3", "PK", "pink", "0.5 mm²", 2.0, "m", "", "", "", "", "open end"],
+        ["4", "OPEN", "W1:3", "PK", "pink", "0.5 mm²", 2000.0, "", "", "", "", "open end"],
     ]
 
 
 def test_a_b_end_names_its_wires_and_a_splice_is_a_far_end(bench: Path) -> None:
     rows = matrix(load_harness(bench))
     j2 = rows.index(["J2 · connector · type: D-sub male · far ends: S1"])
-    assert rows[j2 + 1][8:] == ["S1: pin", "S1: pin label"]
+    assert rows[j2 + 1][7:] == ["S1: pin", "S1: pin label"]
     assert rows[j2 + 2 : j2 + 7] == [
         ["1", "+28V", "B end: W1:1"],
         ["2", "RTN", "B end: W2:1"],
         ["3", "CAN_H", "B end: C1:1"],
         ["4", "CAN_L", "B end: C1:2"],
-        ["5", "SHLD", "W3:1", "GNYE", "green/yellow", "0.5 mm²", 0.3, "m", "1"],
+        ["5", "SHLD", "W3:1", "GNYE", "green/yellow", "0.5 mm²", 300.0, "1"],
     ]
 
 
@@ -165,8 +165,8 @@ def test_a_written_matrix_passes_the_verifier(multi: HarnessView, tmp_path: Path
 @pytest.mark.parametrize(
     ("change", "message"),
     [
-        (sub(r">not connected<", ">open<"), "Pin matrix C10"),
-        (sub(r">J3: pin label<", ">J3: label<"), "Pin matrix L6"),
+        (sub(r">not connected<", ">open<", count=0), "Pin matrix C10"),
+        (sub(r">J3: pin label<", ">J3: label<"), "Pin matrix K6"),
         (sub(r">blue/white<", ">blue<"), "Production"),
         (sub(r'fo:background-color="#ff66cc"', 'fo:background-color="#ff0000"'), "Pin matrix"),
     ],

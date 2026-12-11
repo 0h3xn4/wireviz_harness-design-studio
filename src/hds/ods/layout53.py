@@ -25,11 +25,11 @@ pin code) is not shown, or the table is empty with the 5.3 text (`No backshells.
   *used Connectors*, *used Cable Types* (the sidecar `part_id` of the wires) and *used
   Backshells*; one block per connector of the near end with the *Device Side* (from the
   `CON_...` sheet, when the connector mates a device: sidecar `mates_device` and
-  `mates_connector`) and the *Harness Side* (pinout, function, direction mirrored, colour, cable
-  type, shielding, length in mm from rear to rear, level, and the far end: cable type, colour,
-  direction, function and the far pin in the column of its connector); *Further wires* (each
-  wire that ends on no near row); the sums per cable type; the reference pinout of each far box
-  connector with *Used in Row*.
+  `mates_connector`) and the *Harness Side* (pinout, function, direction as the device sees
+  its pin, colour, cable type, shielding, length in mm from rear to rear, level, and the far end:
+  cable type, colour, direction of the far device pin, function and the far pin in the column of
+  its connector); *Further wires* (each wire that ends on no near row); the sums per cable type;
+  the reference pinout of each far box connector with *Used in Row*.
 - *Notes*: the legend.
 - `CON_...`: the device side of one box connector: device, connector, interface, ICD, and one row
   per pin (function, direction, level, description of the sidecar pin data).
@@ -41,9 +41,10 @@ end with more connectors is the near end. A near row takes the first wire on its
 reaches a far pin, directly or through splices; every other wire is a further wire.
 
 Formulas (OpenFormula, each cell also holds its value): the device side and the far device side
-copy the `CON_...` sheets, the harness side copies Pinout, Function and Level of the device side
-and mirrors its Direction, the far Cable / Type copies the near one, and the title, the
-connector descriptions, the sums per cable type and *Used in Row* are formulas. A copy of an
+copy the `CON_...` sheets, the harness side copies Pinout, Function, Direction and Level of the
+device side (a direction is always the device's own, never mirrored), the far Direction and
+Function copy the far `CON_...` sheet, the far Cable / Type copies the near one, and the title,
+the connector descriptions, the sums per cable type and *Used in Row* are formulas. A copy of an
 empty cell is no cell (a reference to an empty cell shows 0). All other cells are values.
 
 The independent check of these sheets is `hds.ods.verify53`; it imports nothing from here."""
@@ -106,7 +107,7 @@ ROLE_WORDS = {
     "spare": "",
 }
 DIRECTION_WORDS = {"in": "IN", "out": "OUT", "bidir": "IN/OUT"}
-MIRRORED = {"IN": "OUT", "OUT": "IN"}
+DEVICE_VIEW = "Direction (device view)"  # the harness side: the direction of the device pin
 
 _BLUE, _GREY, _LIGHT, _RED = "#9bc2e6", "#dddddd", "#eeeeee", "#ce181e"
 _YELLOW, _AMBER, _REGISTER = "#ffff99", "#ffe699", "#83caff"
@@ -133,9 +134,17 @@ COL_I, COL_J, COL_K, COL_L, COL_M, COL_N, COL_O = 8, 9, 10, 11, 12, 13, 14
 COL_P, COL_Q, COL_R, COL_S, COL_T = 15, 16, 17, 18, 19
 GROUP_WIDTH = 7  # Pinout, Function, Direction, Level, Description, Used in Row, a gap
 LENGTH_HEAD = "Length [mm] rear to rear"
+WIRES_PER = "Wires of the type per cable (1 in a bundle)"
+TOTAL_HEAD = "Total length [mm] rear to rear"  # of a cable type, in used Cable Types
+SUMS_TITLE = "Total length of each cable type"
+SUM_HEAD = "Total length [mm]"
+# The values of these sheets that manufacture needs (Start here counts them first).
+MANUFACTURE_53 = frozenset(
+    {"Part No.", "Color", "Cable / Type", LENGTH_HEAD, WIRES_PER, TOTAL_HEAD, SUM_HEAD}
+)
 HARNESS_HEAD = (
-    "Pinout", "Function", "Direction", "Color", "Cable / Type", "Shielding / (Grouping)",
-    LENGTH_HEAD, "Level", "Cable / Type", "Color", "Direction", "Function",
+    "Pinout", "Function", DEVICE_VIEW, "Color", "Cable / Type", "Shielding / (Grouping)",
+    LENGTH_HEAD, "Level", "Cable / Type", "Color", DEVICE_VIEW, "Function",
 )  # fmt: skip
 DEVICE_HEAD = ("Pin No.", "Function", "Direction", "Level", "Description")
 PIN_HEAD = ("Pinout", "Function", "Direction", "Level", "Description")
@@ -154,14 +163,22 @@ CON_EXTRA_WIDTH = 22
 LEGEND = (
     "Direction: PWR power, PWR-RET power return, GND ground, SGND signal ground, SHIELD shield, "
     "IN input, OUT output, IN/OUT both ways (sidecar role, then direction); empty for a spare pin "
-    "or a pin with no direction set. On the harness side IN and OUT are swapped.",
+    "or a pin with no direction set. Every Direction column, Direction (device view) on the "
+    "harness side too, gives the direction as the device sees its pin, as the sidecar, the "
+    "Workbench and the sheet Pinout do; IN and OUT are never swapped.",
     "A yellow row is a pin of the device connector with no wire in this harness.",
     f"{NO_SGND} in the header: a pin of the role signal ground (SGND) of a device connector of "
     "this harness has no wire.",
-    "Formulas: the device side and the far device side copy the CON_ sheets; Pinout, Function and "
-    "Level of the harness side copy the device side; the two Direction columns mirror it; the "
+    "Formulas: the device side and the far device side copy the CON_ sheets; Pinout, Function, "
+    "Direction and Level of the harness side copy the device side, the far Direction the far "
+    "CON_ sheet; the "
     "title, the connector descriptions, the sums per cable type, the cable type lengths and Used "
     "in Row are formulas too. Every other cell is a value of the design.",
+    "Total length of a cable type: the lengths (rear to rear) of its wires added up and divided "
+    "by its wires per cable (1 for a wire of a WireViz bundle, which is a part of its own; else "
+    "the wires of the type in one cable). It reads to fill in while a wire of the type has no "
+    "length. Wires without a part number (sidecar part_id) are a row of their cable that asks "
+    "for it.",
     "Search: type a text into I3 (Function) or M3 (Shielding); a cell of that column in the rows "
     "of the near connectors that contains it, without regard to case, shows in red bold. An "
     "empty box marks nothing. LibreOffice reads the text as typed; Excel reads *, ? and ~ as "
@@ -198,10 +215,6 @@ def direction_word(c: ConnectorView, pin: str) -> str:
     if m.role in ROLE_WORDS:
         return ROLE_WORDS[m.role]
     return DIRECTION_WORDS.get(m.direction or "", "")
-
-
-def mirrored(word: str) -> str:
-    return MIRRORED.get(word, word)
 
 
 def pin_function(c: ConnectorView, pin: str) -> str:
@@ -456,11 +469,6 @@ class _Grid:
 def _copy(value: Value, ref: str, style: Style = BOX) -> Cell | None:
     """A cell that copies `ref`, or no cell while the source is empty."""
     return Cell(value, style, ref) if value != "" else None
-
-
-def _mirror(value: str, ref: str, style: Style = BOX) -> Cell | None:
-    formula = f'IF({ref}="IN";"OUT";IF({ref}="OUT";"IN";{ref}))'
-    return Cell(mirrored(value), style, formula) if value else None
 
 
 # ---- the CON_ sheets -----------------------------------------------------------------------------
@@ -842,28 +850,32 @@ class _HarnessSheet:
             row += 1
         row += 1
         g.put(row, COL_H, "used Cable Types", BOLD)
-        heads = ((COL_H, "No."), (COL_I, "Part No."), (COL_K, "AWG"),
-                 (COL_L, "Conductor"), (COL_O, "Colours"),
-                 (COL_R, "No. of wires in cable"), (COL_S, LENGTH_HEAD))  # fmt: skip
+        heads = ((COL_H, "No."), (COL_I, "Part No."), (COL_K, "Gauge"),
+                 (COL_L, "Conductor"), (COL_N, "Remark"), (COL_O, "Colours"),
+                 (COL_R, WIRES_PER), (COL_S, TOTAL_HEAD))  # fmt: skip
         for col, head in heads:
             g.put(row + 1, col, head, HEAD)
         row += 2
-        cables = {c.id: c for c in view.cables()}
         for n, part in enumerate(self.cable_types, start=1):
             ws = [w for w in self.wires if w.meta.part_id and str(w.meta.part_id) == part]
-            gauges = sorted({f"{w.gauge} {w.gauge_unit}" if w.gauge_unit else str(w.gauge)
-                             for w in ws if w.gauge and not w.is_shield}, key=natural)  # fmt: skip
-            colours = sorted({w.colour for w in ws if w.colour}, key=str.casefold)
-            counts = {cables[w.cable].wirecount for w in ws if w.cable in cables}
-            per: Value = counts.pop() if len(counts) == 1 else TO_FILL
+            per = self.wires_per_cable(ws)
             g.put(row, COL_H, n)
             g.put(row, COL_I, part)
-            g.put(row, COL_K, ", ".join(gauges))
-            g.put(row, COL_L, "")
-            g.put(row, COL_O, ", ".join(colours))
-            g.given(row, COL_R, "" if per == TO_FILL else per, "No. of wires in cable")
+            self.type_cells(row, ws)
+            g.given(row, COL_R, "" if per == TO_FILL else per, WIRES_PER)
             self.per_cable[part] = per
             self.type_rows[part] = row
+            row += 1
+        by_cable: dict[str, list[WireView]] = defaultdict(list)
+        for w in self.wires:
+            if not w.meta.part_id and not w.is_shield:
+                by_cable[w.cable].append(w)
+        for cable in sorted(by_cable, key=natural):
+            ws = by_cable[cable]
+            g.given(row, COL_I, None, "Part No.")
+            self.type_cells(row, ws)
+            g.put(row, COL_N, f"{cable}: {', '.join(w.id for w in ws)} without part_id")
+            g.put(row, COL_R, self.wires_per_cable(ws))
             row += 1
         row += 1
         g.put(row, COL_H, "used Backshells", BOLD)
@@ -872,6 +884,28 @@ class _HarnessSheet:
             g.put(row + 1, col, head, HEAD)
         g.put(row + 2, COL_I, NO_BACKSHELLS, Style())
         return row + 4
+
+    def wires_per_cable(self, ws: Sequence[WireView]) -> Value:
+        """The wires of one type in one cable: 1 in a WireViz bundle (each wire a part of its
+        own), else the wires of the type in the cable; `to fill in` when cables differ."""
+        cables = {c.id: c for c in self.view.cables()}
+        counts: dict[str, int] = defaultdict(int)
+        for w in ws:
+            counts[w.cable] += 1
+        sizes = {
+            1 if w.cable in cables and cables[w.cable].category == "bundle" else counts[w.cable]
+            for w in ws
+        }
+        return sizes.pop() if len(sizes) == 1 else TO_FILL
+
+    def type_cells(self, row: int, ws: Sequence[WireView]) -> None:
+        """Gauge, Conductor (not held: empty) and Colours of a row of used Cable Types."""
+        gauges = sorted({f"{w.gauge} {w.gauge_unit}" if w.gauge_unit else str(w.gauge)
+                         for w in ws if w.gauge and not w.is_shield}, key=natural)  # fmt: skip
+        colours = sorted({w.colour for w in ws if w.colour}, key=str.casefold)
+        self.g.put(row, COL_K, ", ".join(gauges))
+        self.g.put(row, COL_L, "")
+        self.g.put(row, COL_O, ", ".join(colours))
 
     def block(self, row: int, c: ConnectorView, rows: list[_Row], first: bool) -> int:
         """One near connector: its heading rows, then one row per pin; the next free row."""
@@ -946,14 +980,14 @@ class _HarnessSheet:
                 return
             g.put(row, COL_H, vals[0], BOX, _here(row, COL_B))
             g.put_cell(row, COL_I, _copy(vals[1], _here(row, COL_C)))
-            g.put_cell(row, COL_J, _mirror(vals[2], _here(row, COL_D)))
+            g.put_cell(row, COL_J, _copy(vals[2], _here(row, COL_D)))
             g.put_cell(row, COL_O, _copy(vals[3], _here(row, COL_E)))
         else:
             c = r.connector
             g.put(row, COL_H, cell_value(pin))
             if pin_function(c, pin):
                 g.put(row, COL_I, pin_function(c, pin))
-            word = mirrored(direction_word(c, pin))
+            word = direction_word(c, pin)
             if word:
                 g.put(row, COL_J, word)
             if c.pin(pin).level:
@@ -976,7 +1010,7 @@ class _HarnessSheet:
         con_f = far.con
         if con_f is not None and far_pin in con_f.pins:
             pr, vals = con_f.pins[far_pin], con_f.values[far_pin]
-            g.put_cell(row, COL_R, _mirror(vals[2], _there(con_f.name, pr, 2)))
+            g.put_cell(row, COL_R, _copy(vals[2], _there(con_f.name, pr, 2)))
             g.put_cell(row, COL_S, _copy(vals[1], _there(con_f.name, pr, 1)))
         else:
             word, signal = self.far_words(far_c, far_pin)
@@ -987,12 +1021,12 @@ class _HarnessSheet:
         self.group_cells(row, far, [far_pin])
 
     def far_words(self, c: ConnectorView, pin: str) -> tuple[str, str]:
-        """The mirrored Direction word and the Function of a far pin, as values."""
+        """The Direction word (device view) and the Function of a far pin, as values."""
         con = self.con_of(c)
         if con is not None and pin in con.values:
             vals = con.values[pin]
-            return mirrored(vals[2]), vals[1]
-        return mirrored(direction_word(c, pin)), pin_function(c, pin)
+            return str(vals[2]), vals[1]
+        return direction_word(c, pin), pin_function(c, pin)
 
     def group_cells(self, row: int, far: _Far, pins: list[str]) -> None:
         """The far device side of a row: one pin with the copies of its far `CON_...` row; two
@@ -1072,10 +1106,11 @@ class _HarnessSheet:
         return start + len(wires) + 1
 
     def sums(self, row: int) -> int:
-        """*Sum of length of cable type [mm]*: one row per type; the last row used."""
+        """*Total length of each cable type*: one row per type; the last row used. A type with a
+        wire without a length has no total (`to fill in`), not the sum of the others."""
         g = self.g
-        g.put(row, COL_H, "Sum of length of cable type [mm]", BOLD)
-        for col, text in ((COL_H, "No."), (COL_I, "Part No."), (COL_N, "Sum of length [mm]")):
+        g.put(row, COL_H, SUMS_TITLE, BOLD)
+        for col, text in ((COL_H, "No."), (COL_I, "Part No."), (COL_N, SUM_HEAD)):
             g.put(row + 1, col, text, HEAD)
         lengths: dict[int, list[Fraction]] = defaultdict(list)
         missing: dict[int, int] = defaultdict(int)
@@ -1094,8 +1129,8 @@ class _HarnessSheet:
             type_row, per = self.type_rows[part], self.per_cable[part]
             g.put(r, COL_H, no)
             g.put(r, COL_I, part)
-            if isinstance(per, str):
-                g.given(r, COL_N, None, "Sum of length [mm]")
+            if isinstance(per, str) or missing[no]:
+                g.given(r, COL_N, None, SUM_HEAD)
             else:
                 terms = [
                     f"SUMIF({_span(COL_L, a, b)};{_here(r, COL_H)};{_span(COL_N, a, b)})"
@@ -1277,6 +1312,7 @@ def front_sheets(view: HarnessView) -> list[tuple[Sheet, list[Open]]]:
 
 __all__ = [
     "COVER",
+    "MANUFACTURE_53",
     "NOTES",
     "REGISTER",
     "front_sheets",

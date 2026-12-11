@@ -17,8 +17,9 @@ the bytes of the file and checks:
    *Test*, *Review* and *Provenance* in that order, and every cell of each: the value, its kind
    (text or number) and `to fill in` wherever the view holds no value; nothing more and nothing
    less. The length note on
-   *Production* and *Cut list*; the cut length from rear to rear on *Cut list* (the length less the
-   depth of each face end, worked out here again with fractions); the strip length at each wire
+   *Production* and *Cut list*; every length in mm (a unit without mm as written, with its unit);
+   the cut length from rear to rear on *Cut list* (the length less the depth of each face end,
+   worked out here again with fractions); the strip length at each wire
    end; the lines of the contact parts and of the open ends under the WireViz BOM; the crimp tool
    of the contact part of each pin (from a reviewed `config/parts.json`); the labels in the label
    format of `config/plan.json` (the sidecar label, HARNESS:DEVICE:DEVICE CONNECTOR, or the type
@@ -37,8 +38,9 @@ the bytes of the file and checks:
    files (a config file of the folder of the harness kind in place of the base file), and the
    row *Config set* when there is a config folder. Then, read from the sheets themselves: each
    connector has its block, each pin its row, each wire a row at each connected end on
-   *Production*, one row on *Cut list* and *Test*, one row on *Pin matrix* (at its A end), a row
-   at each end on *Labels*, and the harness a row on *Labels*. The *Pin matrix* is worked out
+   *Production*, one row on *Cut list*, one row on *Pin matrix* (at its A end), a row at each end
+   on *Labels*, each connector pin of a wire a test on *Test* (worked out again per net, through
+   the splices), and the harness a row on *Labels*. The *Pin matrix* is worked out
    again from the wires: the far ends of each block, a row per wire at its A end, `B end:` and
    `not connected`. The colour name beside each colour code on *Production*, *Pin matrix* and
    *Cut list* is the WireViz name of the code (`wireviz.wv_colors`), and the background of its
@@ -50,7 +52,9 @@ the bytes of the file and checks:
    no fit to pages, the heading rows repeated on every page (rows 1 to 3, or 1 to 4 with the
    length note), the print range, and the page breaks: on *Production*, *Pin matrix* and
    *Pinout* a break before each connector block that does not fit on what is left of a page
-   (worked out here from an estimate of the row heights), on the other sheets none.
+   (worked out here from an estimate of the row heights), on the other sheets none;
+7. each number cell shows its number as it stores it: the text of the cell is the stored value
+   (`office:value`), so a program that reads the text sees the same number.
 
 Not checked: the cell styles (other than the colour backgrounds) and how a program shows the
 file."""
@@ -63,7 +67,7 @@ import math
 import re
 import zipfile
 import zlib
-from collections import Counter
+from collections import Counter, deque
 from collections.abc import Iterable
 from dataclasses import dataclass, field
 from fractions import Fraction
@@ -110,16 +114,14 @@ TITLE_PT = 14
 A4_LANDSCAPE = ("297mm", "210mm", "landscape")
 MAX_MESSAGES = 50
 MAX_REPEAT = 100_000
-LENGTH = "Length (end to end)"
+LENGTH = "Length [mm] (end to end)"
 NOTE = (
-    "Length: the cable length of WireViz, between the points of Length to "
-    "(rear: the rear of the connector; face: its mating face)."
+    "Lengths are in mm. Length: the cable length of WireViz in mm, between the points of Length "
+    "to (rear: the rear of the connector; face: its mating face); a length in a unit other than "
+    "mm, cm or m is shown as written, with its unit."
 )
-CUT = "Cut length (rear to rear)"
-CUT_NOTE = (
-    f"{NOTE} {CUT}: the length less the depth (depth_mm) of each end measured to the face, in "
-    "the unit of the length."
-)
+CUT = "Cut length [mm] (rear to rear)"
+CUT_NOTE = f"{NOTE} {CUT}: the length less the depth (depth_mm) of each end measured to the face."
 MM = {"mm": 1, "cm": 10, "m": 1000}
 LABEL_FORMATS = ("sidecar", "harness_device_connector", "type_harness_device_connector")
 NOT_CONNECTED = "not connected"
@@ -129,17 +131,28 @@ KIND_WORDS = {
     "TVAC": "thermal vacuum test harness",
 }
 PLAN_INPUTS = ("derating", "emc", "segregation", "parts", "plan", "colours")  # of a plan
+# The headings of the `to fill in` cells that manufacture needs (counted first on Start here).
+FOR_MAKING = {
+    "Wire part", "Colour", "Gauge", LENGTH, "Length to (here)", "Length to (far end)",
+    "Length to (A)", "Length to (B)", CUT, "Strip (here) [mm]", "Strip A [mm]",
+    "Strip B [mm]", "Label", "Shield end (here)", "Shield end (far end)", "Qty", "P/N",
+    "Termination", "Contact part", "Crimp tool",
+    # the 5.3 layout
+    "Part No.", "Color", "Cable / Type", "Length [mm] rear to rear",
+    "Wires of the type per cable (1 in a bundle)", "Total length [mm] rear to rear",
+    "Total length [mm]",
+}  # fmt: skip
 
 HEADS = {
     "Start here": ("Open item", "Count", "Where"),
     "Production": (
         "Pin", "Signal", "Wire", "Goes to", "Wire part", "Colour", "Colour name", "Gauge",
-        LENGTH, "Unit", "Length to (here)", "Length to (far end)", "Label", "Shield end (here)",
+        LENGTH, "Length to (here)", "Length to (far end)", "Label", "Shield end (here)",
         "Shield end (far end)", "Strip (here) [mm]", "Done",
     ),
-    "Pin matrix": ("Pin", "Pin label", "Wire", "Colour", "Colour name", "Gauge", LENGTH, "Unit"),
+    "Pin matrix": ("Pin", "Pin label", "Wire", "Colour", "Colour name", "Gauge", LENGTH),
     "Cut list": (
-        "Wire", "Cable", "Colour", "Colour name", "Gauge", LENGTH, "Unit", "Length to (A)",
+        "Wire", "Cable", "Colour", "Colour name", "Gauge", LENGTH, "Length to (A)",
         "Length to (B)", CUT, "Strip A [mm]", "Strip B [mm]", "From (A)", "To (B)", "Label",
     ),
     "Pinout": (
@@ -147,7 +160,9 @@ HEADS = {
         "Contact part", "Crimp tool", "Function", "Wires",
     ),
     "Labels": ("Item", "Kind", "End", "At", "Label"),
-    "Test": ("Test", "Wire", "From", "To", "Signal", "Expected", "Result", "Checked by"),
+    "Test": (
+        "Test", "Net", "Wires", "From", "To", "Signal", "Expected", "Result", "Checked by",
+    ),
     "Review": ("Kind", "Item", "Rule", "Requirement", "Text"),
     "Provenance": ("Item", "Value", "SHA-256"),
 }  # fmt: skip
@@ -159,7 +174,7 @@ SEARCHED = {
     "BOM": ("Description", "Designators"),
     "Pinout": ("Signal", "Function", "Wires"),
     "Labels": ("At", "Label"),
-    "Test": ("Wire", "Signal"),
+    "Test": ("Wires", "From", "To", "Signal"),
     "Review": ("Item", "Rule", "Text"),
     "Provenance": ("Value",),
 }
@@ -333,10 +348,19 @@ def _gauge(w: WireView) -> Value:
     return w.gauge + (f" {w.gauge_unit}" if w.gauge_unit else "")
 
 
-def _length(w: WireView) -> tuple[Value, Value]:
+def _mm_of(length: Fraction, unit: str | None) -> Value:
+    """A length in `unit` as the plan shows it: a number of mm, or for a unit without mm the
+    text of the length and its unit."""
+    if unit not in MM:
+        return f"{_num_text(float(length))} {unit or TO_FILL}"
+    mm = length * MM[str(unit)]
+    return int(mm) if mm.denominator == 1 else float(mm)
+
+
+def _length(w: WireView) -> Value:
     if not w.length > 0:
-        return TO_FILL, TO_FILL
-    return round(w.length, 9), _given(w.length_unit)
+        return TO_FILL
+    return _mm_of(Fraction(repr(round(w.length, 9))), w.length_unit)
 
 
 def _measured_to(view: HarnessView, cid: str | None) -> Value:
@@ -378,7 +402,7 @@ def _end_row(
         _given(w.colour),
         _colour_words(w.colour),
         _gauge(w),
-        *_length(w),
+        _length(w),
         _measured_to(view, cid),
         _measured_to(view, far),
         _wire_label(w),
@@ -410,12 +434,13 @@ def _production(view: HarnessView) -> Rows:
                 run.append(p)
                 continue
             if run:
-                rows.append((run[0] if len(run) == 1 else f"{run[0]} to {run[-1]}", "", "(spare)"))
+                pins = run[0] if len(run) == 1 else f"{run[0]} to {run[-1]}"
+                rows.append((pins, "", NOT_CONNECTED))
                 run = []
             if p is None:
                 break
             if not here:
-                rows.append((p, signal, "(no wire)"))
+                rows.append((p, signal, NOT_CONNECTED))
             rows += [_end_row(view, c.id, p, w, end, shielded, emc) for w, end in here]
     return rows
 
@@ -470,7 +495,7 @@ def _pin_matrix(view: HarnessView) -> tuple[tuple[str, ...], Rows]:
                         _given(w.colour),
                         _colour_words(w.colour),
                         _gauge(w),
-                        *_length(w),
+                        _length(w),
                         *gap,
                         *pair,
                     )
@@ -493,7 +518,7 @@ def _off(view: HarnessView, cid: str | None) -> Fraction | None:
 
 
 def _cut(view: HarnessView, w: WireView) -> Value:
-    """The length from rear to rear, worked out with fractions."""
+    """The length from rear to rear in mm, worked out with fractions."""
     a, b = _off(view, w.from_connector), _off(view, w.to_connector)
     if not w.length > 0 or a is None or b is None:
         return TO_FILL
@@ -504,7 +529,7 @@ def _cut(view: HarnessView, w: WireView) -> Value:
         rest -= (a + b) / MM[str(w.length_unit)]
     if rest <= 0:
         return "not longer than the depths"
-    return float(rest)
+    return _mm_of(rest, w.length_unit)
 
 
 def _cut_list(view: HarnessView) -> Rows:
@@ -515,7 +540,7 @@ def _cut_list(view: HarnessView) -> Rows:
             _given(w.colour),
             _colour_words(w.colour),
             _gauge(w),
-            *_length(w),
+            _length(w),
             _measured_to(view, w.from_connector),
             _measured_to(view, w.to_connector),
             _cut(view, w),
@@ -535,6 +560,30 @@ def _open_ends(view: HarnessView) -> list[str]:
         for end, cid in (("A", w.from_connector), ("B", w.to_connector)):
             if cid is None:
                 out.append(f"{w.cable}:{w.wire} end {end}")
+    return out
+
+
+def _unwired(view: HarnessView) -> list[tuple[str, str]]:
+    """The connectors, then the cables, of the YAML that no connection set names (neither as
+    themselves nor as the template `T` of `T.X1`), each as (kind, name) in natural order."""
+    sep = view.harness.options.template_separator
+    names: set[str] = set()
+    todo: list[object] = [view.yaml_data.get("connections")]
+    while todo:
+        x = todo.pop()
+        if isinstance(x, list):
+            todo += x
+        elif isinstance(x, dict | str):
+            for n in [x] if isinstance(x, str) else map(str, x):
+                names |= {n, n.split(sep, 1)[0]}
+    out = []
+    for section, kind, made in (
+        ("connectors", "connector", view.harness.connectors),
+        ("cables", "cable", view.harness.cables),
+    ):
+        raw = view.yaml_data.get(section)
+        declared = [str(k) for k in raw] if isinstance(raw, dict) else []
+        out += [(kind, n) for n in sorted(declared, key=_nat) if n not in made and n not in names]
     return out
 
 
@@ -558,7 +607,7 @@ def _bom(view: HarnessView) -> tuple[tuple[str, ...], Rows]:
             if h == "Id":
                 row.append(int(entry["id"]))
             elif h == "Qty":
-                row.append(entry["qty"])
+                row.append(entry["qty"] if entry["qty"] > 0 else TO_FILL)
             elif h in BOM_PART_COLUMNS:
                 row.append(text or TO_FILL)
             else:
@@ -581,6 +630,18 @@ def _bom(view: HarnessView) -> tuple[tuple[str, ...], Rows]:
     if loose:
         rows.append(("Open ends (a wire end on no connector); not in the WireViz BOM",))
         rows.append(line("Open end", loose))
+    unwired = _unwired(view)
+    if unwired:
+        rows.append(
+            (
+                "Connectors and cables of the .yml without a wire (in no connection set); not in "
+                "the WireViz BOM",
+            )
+        )
+        for kind, what in (("connector", "Connector"), ("cable", "Cable")):
+            names = [n for k, n in unwired if k == kind]
+            if names:
+                rows.append(line(f"{what} without a wire", names))
     return head, rows
 
 
@@ -612,19 +673,24 @@ def _pinout(view: HarnessView) -> Rows:
         for p in c.pins:
             m = c.pin(p)
             ids = list(dict.fromkeys(f"{w.cable}:{w.wire}" for w, _ in ends.get((c.id, p), [])))
+            data: tuple[Value, ...] = (
+                _given(c.signals.get(p)),
+                _given(m.direction),
+                _given(m.level),
+                _given(m.current_a),
+                _given(m.role),
+                _given(m.termination),
+                _given(m.contact_part),
+                _crimp(parts, m.termination, m.contact_part),
+                _given(m.function),
+            )
+            if not ids:  # a pin without a wire asks for nothing
+                data = tuple("" if v == TO_FILL else v for v in data)
             rows.append(
                 (
                     p,
-                    _given(c.signals.get(p)),
-                    _given(m.direction),
-                    _given(m.level),
-                    _given(m.current_a),
-                    _given(m.role),
-                    _given(m.termination),
-                    _given(m.contact_part),
-                    _crimp(parts, m.termination, m.contact_part),
-                    _given(m.function),
-                    ", ".join(ids) if ids else "(no wire)",
+                    *data,
+                    ", ".join(ids) if ids else NOT_CONNECTED,
                     *((_face_row(face, p),) if faced else ()),
                 )
             )
@@ -648,16 +714,108 @@ def _labels(view: HarnessView) -> Rows:
 
 
 def _test(view: HarnessView) -> Rows:
-    rows: Rows = []
-    for n, w in enumerate(sorted(view.wires(), key=_wire_order), start=1):
-        signal = view.signal_of(w.from_connector, w.from_pin) or view.signal_of(
-            w.to_connector, w.to_pin
+    """The Test sheet, worked out here again: the nets by a walk over the wires (all the pins of
+    a splice are one node), a continuity row from the first connector pin of a net to each other
+    one with the wires of the first way a walk in breadth finds, a row without a test for a net
+    with one pin or none, and an isolation row per net with a pin when there are two nets."""
+    splice = {c.id for c in view.connectors() if c.is_splice}
+    wires = sorted(view.wires(), key=_wire_order)
+
+    def node(cid: str | None, pin: str | None) -> tuple[str, str | None] | None:
+        return None if cid is None else (cid, None if cid in splice else pin)
+
+    ends = {
+        f"{w.cable}:{w.wire}": (node(w.from_connector, w.from_pin), node(w.to_connector, w.to_pin))
+        for w in wires
+    }
+    order = [f"{w.cable}:{w.wire}" for w in wires]
+    place = {wid: n for n, wid in enumerate(order)}
+    by_wid = {f"{w.cable}:{w.wire}": w for w in wires}
+    at_node: dict[tuple[str, str | None], list[str]] = {}
+    for wid in order:
+        for e in ends[wid]:
+            if e is not None:
+                at_node.setdefault(e, []).append(wid)
+    seen: set[str] = set()
+    groups = []
+    for wid in order:
+        if wid in seen:
+            continue
+        group, nodes, todo = [], set(), [wid]
+        seen.add(wid)
+        while todo:
+            x = todo.pop()
+            group.append(x)
+            for e in ends[x]:
+                if e is None or e in nodes:
+                    continue
+                nodes.add(e)
+                for y in at_node[e]:
+                    if y not in seen:
+                        seen.add(y)
+                        todo.append(y)
+        group.sort(key=place.__getitem__)
+        pins = sorted(
+            (e for e in nodes if e[1] is not None), key=lambda e: (_nat(e[0]), _nat(str(e[1])))
         )
-        open_end = w.from_connector is None or w.to_connector is None
-        expected = "no continuity test (open end)" if open_end else "continuity"
-        a, b = _at(w.from_connector, w.from_pin), _at(w.to_connector, w.to_pin)
-        rows.append((n, f"{w.cable}:{w.wire}", a, b, _given(signal), expected))
-    return rows
+        spl = sorted((e[0] for e in nodes if e[1] is None), key=_nat)
+        loose = any(e is None for x in group for e in ends[x])
+        groups.append((pins, spl, group, loose))
+    groups.sort(key=lambda g: (not g[0], (_nat(g[0][0][0]), _nat(str(g[0][0][1]))) if g[0] else ()))
+
+    def sig(*pins: tuple[str, str | None]) -> str:
+        for c, p in pins:
+            if view.signal_of(c, p):
+                return str(view.signal_of(c, p))
+        return ""
+
+    def way(group: list[str], start: tuple[str, str | None], goal: tuple[str, str | None]) -> str:
+        back: dict[tuple[str, str | None], tuple[tuple[str, str | None], str]] = {}
+        queue, reached = deque([start]), {start}
+        while queue and goal not in reached:
+            here = queue.popleft()
+            for x in at_node.get(here, []):
+                a, b = ends[x]
+                for p, q in ((a, b), (b, a)):
+                    if p == here and q is not None and q not in reached:
+                        reached.add(q)
+                        back[q] = (here, x)
+                        queue.append(q)
+        steps: list[str] = []
+        at = goal
+        while at in back:
+            at, x = back[at]
+            steps.insert(0, x)
+        return ", ".join(steps)
+
+    rows: Rows = []
+    for k, (pins, spl, group, loose) in enumerate(groups, 1):
+        net = f"N{k}"
+        if len(pins) > 1:
+            for goal in pins[1:]:
+                rows.append((net, way(group, pins[0], goal), _at(*pins[0]), _at(*goal),
+                             sig(pins[0], goal), "continuity"))  # fmt: skip
+            for w in (by_wid[x] for x in group):
+                for cid, pin, other in ((w.from_connector, w.from_pin, w.to_connector),
+                                        (w.to_connector, w.to_pin, w.from_connector)):  # fmt: skip
+                    if other is None and cid is not None:
+                        rows.append((net, f"{w.cable}:{w.wire}", _at(cid, pin), OPEN,
+                                     sig((cid, pin)), "no continuity test (open end)"))  # fmt: skip
+        elif pins:
+            far = OPEN if loose else ", ".join(f"{s} (splice)" for s in spl)
+            why = "no continuity test (" + ("open end)" if loose else "one pin)")
+            rows.append((net, ", ".join(group), _at(*pins[0]), far, sig(pins[0]), why))
+        else:
+            w = by_wid[group[0]]
+            rows.append((net, ", ".join(group), _at(w.from_connector, w.from_pin),
+                         _at(w.to_connector, w.to_pin), "",
+                         "no continuity test (no connector pin)"))  # fmt: skip
+    if len(groups) > 1:
+        for k, (pins, _spl, _group, _loose) in enumerate(groups, 1):
+            if pins:
+                rows.append((f"N{k}", "", _at(*pins[0]), "every other net", sig(*pins),
+                             "isolation"))  # fmt: skip
+    return [(n, *row) for n, row in enumerate(rows, 1)]
 
 
 def _sources(view: HarnessView) -> Rows:
@@ -713,11 +871,19 @@ def _start(
     front: tuple[str, ...] = (),
 ) -> Rows:
     loose = _open_ends(view)
-    per = [(s, [x[0] for x in open_cells].count(s)) for s in (*front, *OPEN_SHEETS)]
+
+    def counted(cells: list[tuple[str, str, str]]) -> tuple[int, str]:
+        per = [(s, [x[0] for x in cells].count(s)) for s in (*front, *OPEN_SHEETS)]
+        return len(cells), ", ".join(f"{s} {n}" for s, n in per if n)
+
+    unwired = _unwired(view)
     rows: Rows = [
         ("Ends not decided", len(loose), ", ".join(loose)),
-        ("Values to fill in", len(open_cells), ", ".join(f"{s} {n}" for s, n in per if n)),
-    ]
+        ("Parts without a wire", len(unwired), ", ".join(f"{n} ({k})" for k, n in unwired)),
+        ("Values to fill in for manufacture",
+         *counted([x for x in open_cells if x[2] in FOR_MAKING])),
+        ("Other values to fill in", *counted([x for x in open_cells if x[2] not in FOR_MAKING])),
+    ]  # fmt: skip
     for what, n in (
         ("Open errors", sum(f.severity == "error" for f in report.findings)),
         ("Open warnings", sum(f.severity == "warning" for f in report.findings)),
@@ -726,6 +892,15 @@ def _start(
         ("Not checked", len(report.not_checked)),
     ):
         rows.append((what, n, "see the sheet Review" if n else ""))
+    if report.not_checked:
+        by: Counter[str] = Counter()
+        for x in report.not_checked:
+            file = re.search(r"config/[\w./-]+?\.json", x.reason)
+            by[file.group(0) if file else "sidecar data" if "sidecar" in x.reason else "other"] += 1
+        keys = sorted((k for k in by if k.startswith("config/")), key=_nat)
+        keys += [k for k in ("sidecar data", "other") if k in by]
+        text = "; ".join(f"{k}: {by[k]}" for k in keys)
+        rows[-1] = ("Not checked", len(report.not_checked), f"{text}; see the sheet Review")
     return rows
 
 
@@ -945,6 +1120,8 @@ def _manifest(root: Element) -> list[str]:
 class _Got:
     kind: str  # "float", "string" or ""
     value: str | float
+    shown: str = ""  # the text of the cell (what a reader that ignores the value sees)
+    stored: str = ""  # a number: `office:value` as the file holds it
 
 
 @dataclass
@@ -1051,8 +1228,10 @@ def _tables(content: Element) -> list[_Table]:
                     kind = cell.get(_q("office", "value-type"), "")
                     shown = "\n".join(_text(p) for p in cell.findall(_q("text", "p")))
                     value: str | float = shown
+                    stored = ""
                     if kind == "float":
-                        value = float(cell.get(_q("office", "value"), "nan"))
+                        stored = cell.get(_q("office", "value"), "")
+                        value = float(stored or "nan")
                     formula = cell.get(_q("table", "formula"), "")
                     style_name = cell.get(_q("table", "style-name"), "")
                     style = maps.get(style_name, ())
@@ -1060,7 +1239,7 @@ def _tables(content: Element) -> list[_Table]:
                     for rr in range(r, r + n_rows):
                         for cc in range(c, c + n):
                             if kind or shown:
-                                t.cells[rr, cc] = _Got(kind, value)
+                                t.cells[rr, cc] = _Got(kind, value, shown, stored)
                             if style:
                                 t.maps[rr, cc] = style
                             if fill:
@@ -1100,6 +1279,13 @@ def _same(want: Value, got: _Got | None) -> bool:
     )
 
 
+def _shown_text(sheet: str, at: str, got: _Got | None) -> Iterable[str]:
+    """A number cell shows its number as the file stores it (`office:value`): a program that
+    reads the text, not the value, must see the same number."""
+    if got is not None and got.kind == "float" and got.shown != got.stored:
+        yield f"{sheet} {at}: shows {got.shown!r}, but holds the number {got.stored}"
+
+
 def _check_cells(sheet: str, t: _Table, want: dict[tuple[int, int], Value]) -> Iterable[str]:
     for r, c in sorted({*want, *t.cells}):
         w, g = want.get((r, c)), t.cells.get((r, c))
@@ -1108,6 +1294,8 @@ def _check_cells(sheet: str, t: _Table, want: dict[tuple[int, int], Value]) -> I
                 yield f"{sheet} {_col(c)}{r + 1}: holds {g.value!r}, where the plan has nothing"
         elif not _same(w, g):
             yield f"{sheet} {_col(c)}{r + 1}: expected {w!r}, found {_show(g and g.value)}"
+        else:
+            yield from _shown_text(sheet, f"{_col(c)}{r + 1}", g)
 
 
 def _check_search(sheet: str, t: _Table, want: _Want) -> Iterable[str]:
@@ -1248,16 +1436,19 @@ def _check_coverage(
     wires_prod = column_texts("Production", 2)
     wires_matrix = column_texts("Pin matrix", 2)
     wires_cut = column_texts("Cut list", 0)
-    wires_test = column_texts("Test", 1)
+    tested = column_texts("Test", 3) + column_texts("Test", 4)
     for w in view.wires():
         wid = f"{w.cable}:{w.wire}"
         n = (w.from_connector is not None) + (w.to_connector is not None)
         if wires_prod[wid] != n:
             found = wires_prod[wid]
             yield f"Production: wire {wid} is in {found} row(s), not {n} (one per end)"
-        for sheet, texts in (("Cut list", wires_cut), ("Test", wires_test)):
-            if texts[wid] != 1:
-                yield f"{sheet}: wire {wid} is in {texts[wid]} row(s), not 1"
+        if wires_cut[wid] != 1:
+            yield f"Cut list: wire {wid} is in {wires_cut[wid]} row(s), not 1"
+        for cid, pin in ((w.from_connector, w.from_pin), (w.to_connector, w.to_pin)):
+            plug = view.connector(cid) if cid is not None else None
+            if plug is not None and not plug.is_splice and not tested[f"{cid}.{pin}"]:
+                yield f"Test: pin {cid}.{pin} of wire {wid} is in no test"
         if w.from_connector is not None and wires_matrix[wid] != 1:
             yield f"Pin matrix: wire {wid} is in {wires_matrix[wid]} row(s), not 1"
         if label_items[wid] != 2:
@@ -1286,6 +1477,8 @@ def _check_front(
             pass
         elif not _same(value, g):
             yield f"{at}: expected {value!r}, found {_show(g and g.value)}"
+        else:
+            yield from _shown_text(sheet, f"{_col(c)}{r + 1}", g)
         if f != formula:
             yield f"{at}: the formula is {f or 'none'!r}, not {formula or 'none'!r}"
     for (r, c), maps_needed in sorted(want.conditions.items()):

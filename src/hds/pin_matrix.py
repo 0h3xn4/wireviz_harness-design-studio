@@ -10,7 +10,7 @@ It is the content of the sheet *Pin matrix* of the harness plan (`hds.ods`), cel
 text: one block per connector or splice that is the A end (from) of a wire, in the order of the
 plan (natural ID order, the splices last). A block is a heading row, a row with the names of the
 far connectors over their column pairs, then a row per wire at each pin where the wire starts:
-pin, pin label, wire, colour, colour name, gauge, length, unit, and the pin and pin label at its
+pin, pin label, wire, colour, colour name, gauge, length in mm, and the pin and pin label at its
 far end in the column pair of that far end. A pin with no wire reads `not connected`; a pin
 where wires only end (B) names them (`B end: W1:2`). A value that the harness does not hold
 reads `to fill in`, as in the plan; nothing is invented.
@@ -23,6 +23,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import dataclass
+from decimal import Decimal
 from itertools import groupby
 from typing import Literal
 
@@ -42,9 +43,9 @@ HEAD = (
     "Colour",
     "Colour name",
     "Gauge",
-    "Length (end to end)",
-    "Unit",
+    "Length [mm] (end to end)",
 )
+MM_PER_UNIT = {"mm": 1, "cm": 10, "m": 1000}  # by definition
 FAR_HEAD = ("Far end {n}: pin", "Far end {n}: pin label")
 
 RowKind = Literal["heading", "far", "pin"]
@@ -106,10 +107,18 @@ def _gauge(w: WireView) -> str:
     return _or_fill(gauge)
 
 
-def _length(w: WireView) -> tuple[str, str]:
-    if w.length > 0:
-        return number_text(w.length), _or_fill(w.length_unit)
-    return TO_FILL, TO_FILL
+def length_mm(length: float, unit: str | None) -> str:
+    """A length (more than 0) in mm, as the plan shows it: `1200` for 1.2 m; a length in a unit
+    other than mm, cm or m as written, with its unit (`3 ft`)."""
+    per = MM_PER_UNIT.get(unit or "")
+    if per is None:
+        return f"{number_text(length)} {unit or TO_FILL}"
+    mm = Decimal(repr(round(float(length), 9))) * per
+    return number_text(float(mm))
+
+
+def _length(w: WireView) -> str:
+    return length_mm(w.length, w.length_unit) if w.length > 0 else TO_FILL
 
 
 def _wire_key(w: WireView) -> tuple[object, ...]:
@@ -187,7 +196,7 @@ def pin_matrix(view: HarnessView) -> PinMatrix:
                     _or_fill(w.colour),
                     colour_name(w.colour),
                     _gauge(w),
-                    *_length(w),
+                    _length(w),
                 ]
                 cells += [""] * (column[w.to_connector] - len(cells))
                 if w.to_connector is None:
