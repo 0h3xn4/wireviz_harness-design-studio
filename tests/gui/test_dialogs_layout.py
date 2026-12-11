@@ -14,6 +14,7 @@ tables Authors and Revisions)."""
 
 from __future__ import annotations
 
+import contextlib
 from collections.abc import Callable, Iterator
 from pathlib import Path
 from types import SimpleNamespace
@@ -363,6 +364,9 @@ def test_dialog_fits_the_screen(name: str, scale: float, qtbot: object, tmp_path
     assert hint.width() <= SCREEN_W and hint.height() <= SCREEN_H, (name, scale, hint)
     assert dialog.width() <= SCREEN_W and dialog.height() <= SCREEN_H, (name, dialog.size())
     assert dialog.minimumSizeHint().width() <= SCREEN_W
+    # on xcb the window manager resizes after the event pass: give the layout time to settle
+    with contextlib.suppress(Exception):
+        qtbot.waitUntil(lambda: not _clipped(dialog), timeout=2000)  # type: ignore[attr-defined]
     assert not _clipped(dialog), _clipped(dialog)
     dialog.close()
 

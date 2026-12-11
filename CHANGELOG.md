@@ -4,6 +4,20 @@ This page lists the changes of Harness Design Studio (`hds`). The changes of Wir
 
 `harness-design-studio --version` (short: `hds --version`) shows the version of the tool and of WireViz, for example `harness-design-studio 6.7.0 (WireViz 0.4.1)`.
 
+## 6.11.0
+
+The Workbench part of the tenth wave, from the feedback of AIT engineers: copy and paste, groups of wires, solder joints, a quick review table, the pin table in the Inspector and the import of the tool format.
+
+- **Copy, cut and paste.** Ctrl+C, Ctrl+X and Ctrl+V (and the Edit menu) copy the selected connectors with the wires between them and their pin data. A paste gives each taken name the next free one and selects the new blocks. In a text field or a table cell the keys keep their normal text meaning. A paste with a problem changes nothing and tells why.
+- **Group wires.** In the Wires view and the context menu of a wire: *Group into one cable*, *Group into a bundle* and *Ungroup cable*.
+- **Solder joints.** *Add solder joint…* (toolbar and Edit menu) asks for 2 to 16 inputs and adds a part with the pins IN1…INn and OUT. *Treat as solder joint* in the context menu of a connector marks an existing part, for example a lap splice from the team's library, as one node.
+- **Connect pins** is now also a toolbar button and in the context menu of a connector, with that connector as *From*.
+- **Several parts at once.** The Library window has a quantity (1 to 50) next to *Add*.
+- **Pin matrix tab.** A new tab next to *Wires* shows the pin matrix of the plan: each pin, its wire, colour, gauge and length, and the far pin. It follows each edit. A double click selects the wire on the canvas.
+- **Pin table in the Inspector.** When one connector is selected, the Inspector shows its pin table to edit in place (pin label, function, direction, level, role, description and the new *Notes*), and a *Notes* field of the connector. *Pin table…* still opens the large window.
+- **File > Import.** *Harness from the tool format…* opens a harness of a team's own WireViz tool as a new document (the notes of the import are shown; the save copies the part pictures). *Part templates into the library…* puts its templates into a library folder.
+- **The requirements of 5.3.0:** 131 of 187 are met (no change).
+
 ## 6.10.0
 
 The tenth wave, from the feedback of AIT engineers: solder joints as parts, groups of wires, copy and paste, pin notes, the import of the tool format, the plan in the 5.3 layout, part pictures from the folder of the harness, and the (auto) pin role. The last two gaps of 5.3.0 are closed.
