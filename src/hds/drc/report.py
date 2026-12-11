@@ -5,22 +5,16 @@ the rules (or parts of rules) that were not checked, with the reason."""
 
 from __future__ import annotations
 
-import re
 from dataclasses import dataclass, field, replace
 from typing import Any, Literal
 
 from hds.config import config_lines
 from hds.meta import Waiver
+from hds.pin_rows import natural_key
 from hds.provenance import stamp_lines
 
 Severity = Literal["error", "warning"]
 _SEVERITY_ORDER = {"error": 0, "warning": 1}
-
-
-def natural_key(text: str) -> tuple[tuple[int, int, str], ...]:
-    """Text in the order a person reads it: W2 before W10, J1:2 before J1:10."""
-    parts = re.split(r"(\d+)", text)
-    return tuple((0, int(p), "") if p.isdigit() else (1, 0, p) for p in parts if p)
 
 
 @dataclass(frozen=True)

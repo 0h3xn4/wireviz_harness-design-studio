@@ -44,7 +44,7 @@ import yaml
 from yaml.composer import ComposerError
 from yaml.nodes import MappingNode, Node, ScalarNode, SequenceNode
 
-from hds.pin_rows import RowLayout, RowsError, parse_rows
+from hds.pin_rows import RowLayout, RowsError, natural_key, parse_rows
 
 
 class MetaError(ValueError):
@@ -465,14 +465,22 @@ class Meta:
         if conns:
             out["connectors"] = conns
         pins = {
-            c: {p: r.to_dict() for p, r in sorted(ps.items(), key=_natural) if r.to_dict()}
+            c: {
+                p: r.to_dict()
+                for p, r in sorted(ps.items(), key=lambda kv: natural_key(kv[0]))
+                if r.to_dict()
+            }
             for c, ps in sorted(self.pins.items())
         }
         pins = {c: ps for c, ps in pins.items() if ps}
         if pins:
             out["pins"] = pins
         wires = {
-            c: {w: r.to_dict() for w, r in sorted(ws.items(), key=_natural) if r.to_dict()}
+            c: {
+                w: r.to_dict()
+                for w, r in sorted(ws.items(), key=lambda kv: natural_key(kv[0]))
+                if r.to_dict()
+            }
             for c, ws in sorted(self.wires.items())
         }
         wires = {c: ws for c, ws in wires.items() if ws}
@@ -505,14 +513,14 @@ class Meta:
             if cid not in connectors:
                 out.append((f"pins.{cid}", f"there is no connector {cid}"))
                 continue
-            for pin in sorted(pins, key=lambda k: _natural((k, None))):
+            for pin in sorted(pins, key=natural_key):
                 if pin not in connectors[cid]:
                     out.append((f"pins.{cid}.{pin}", f"connector {cid} has no pin {pin}"))
         for cab, wires in sorted(self.wires.items()):
             if cab not in cables:
                 out.append((f"wires.{cab}", f"there is no cable {cab}"))
                 continue
-            for wire in sorted(wires, key=lambda k: _natural((k, None))):
+            for wire in sorted(wires, key=natural_key):
                 if wire not in cables[cab]:
                     out.append((f"wires.{cab}.{wire}", f"cable {cab} has no wire {wire}"))
         for cid in sorted(self.layout):
@@ -558,11 +566,6 @@ def _mapping(path: str, v: object) -> Mapping[Any, Any]:
 
 def _plain(v: float) -> float | int:
     return int(v) if float(v).is_integer() else v
-
-
-def _natural(item: tuple[str, object]) -> tuple[int, int | str]:
-    k = item[0]
-    return (0, int(k)) if k.isdigit() else (1, k)
 
 
 def meta_path_for(yaml_path: Path) -> Path:

@@ -103,10 +103,10 @@ def test_a_disk_error_on_save_is_plain_words(bench: Path, monkeypatch: pytest.Mo
     doc.set_wire("W1", 1, label="W1-EXAMPLE")
     before = bench.read_bytes()
 
-    def refuse(*_a: object, **_k: object) -> bool:
+    def refuse(*_a: object, **_k: object) -> Path:
         raise PermissionError(errno.EACCES, "Permission denied")
 
-    monkeypatch.setattr("hds.yaml_writer.atomic_write", refuse)
+    monkeypatch.setattr(files, "_temporary", refuse)
     with pytest.raises(DocError, match="You have no permission to write bench.yml"):
         doc.save(bench)
     assert bench.read_bytes() == before
@@ -170,10 +170,10 @@ def test_a_lock_of_another_computer_is_held(tmp_path: Path) -> None:
 def test_a_folder_without_write_access_gets_no_lock(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    def refuse(*_a: object, **_k: object) -> bool:
+    def refuse(*_a: object, **_k: object) -> int:
         raise PermissionError(errno.EACCES, "x")
 
-    monkeypatch.setattr(files, "atomic_write", refuse)
+    monkeypatch.setattr(files.os, "open", refuse)
     assert not FileLock(tmp_path / "h.yml").acquire()
 
 

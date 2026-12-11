@@ -412,12 +412,16 @@ def read_tool_templates(path: str | Path) -> dict[str, dict[str, Any]]:
 class _Notes:
     """The notes for the person, in the order found; the same note once."""
 
-    def __init__(self) -> None:
+    def __init__(self, by_position: bool = False) -> None:
         self.lines: list[str] = []
         self.dropped: dict[str, list[str]] = {}  # an unknown key -> the parts with it
         self.links: list[str] = []  # the parts with a link in a text
         self.moved: list[str] = []  # the parts whose pin levels or functions moved
         self.grouped: dict[str, list[str]] = {}  # a note -> the parts it is about
+        # read a `pinlevel` or `pinfunction` list of another length than the pins by position
+        # (the person confirmed it); else such a list is not written (AUD-52)
+        self.by_position = by_position
+        self.misaligned: list[str] = []  # the parts with such a list that was not written
 
     def group(self, text: str, owner: str) -> None:
         """One note for each `text`, with the list of the parts (`owner`) it is about."""
@@ -534,11 +538,6 @@ def _target(folder: Path, rel: str) -> Path:
     return target
 
 
-def _differs(source: Path, folder: Path, rel: str) -> bool:
-    target = _target(folder, rel)
-    return target.exists() and not same_picture(source, target)
-
-
 # ---- the parts ----------------------------------------------------------------------------------
 def _is_placeholder(value: object) -> bool:
     return value is None or (
@@ -650,9 +649,17 @@ def _pin_values(
         notes.add(f"{owner}: {key} is not a list of values (one for each pin): not written.")
         return {}
     if values and len(values) != len(pins):
+        if not notes.by_position:  # decision D20: refused unless the person confirms (AUD-52)
+            notes.add(
+                f"{owner}: {key} has {len(values)} values for {len(pins)} pins: not written, "
+                "because a list of another length may not be in the order of the pins. Correct "
+                "the list, or import again and read the lists by position."
+            )
+            notes.misaligned.append(owner)
+            return {}
         notes.add(
             f"{owner}: {key} has {len(values)} values for {len(pins)} pins. They are read in "
-            "the order of the pins, as the tool reads them; check them."
+            "the order of the pins, as asked; check them."
         )
     out: dict[str, str] = {}
     placeholders: list[str] = []
@@ -832,7 +839,7 @@ def _parts(
 
 
 def import_tool_harness(
-    path: str | Path, templates: Sequence[str | Path] = ()
+    path: str | Path, templates: Sequence[str | Path] = (), *, by_position: bool = False
 ) -> tuple[ToolHarnessDoc, list[str]]:
     """A harness file of the tool as a pure WireViz document with its sidecar, and the notes
     for the person: keys moved and dropped, placeholders, names given anew, pictures, links.
@@ -840,11 +847,13 @@ def import_tool_harness(
     of the harness file, as the tool does, so that `<<: *name` finds its part. Raises
     `ToolImportError` (with the file and the line) when a file cannot be read, an anchor is not
     found, or WireViz refuses the result. Writes no file; `ToolHarnessDoc.save` writes the
-    harness with its pictures."""
+    harness with its pictures. A `pinlevel` or `pinfunction` list with another number of values
+    than the part has pins is not written (a note) unless `by_position`: then it is read in
+    the order of the pins, as the tool reads it."""
     path = Path(path)
     files = template_files(templates)
     data, own = _load_harness(path, files)
-    notes = _Notes()
+    notes = _Notes(by_position)
     pictures = _Pictures([path.parent, *(f.parent for f in files)])
     for key in data:
         if key in own and key not in WIREVIZ_KEYS and key not in CONNECTOR_SECTIONS:
@@ -1018,6 +1027,7 @@ def import_tool_templates(
     *,
     replace: bool = False,
     notes: list[str] | None = None,
+    by_position: bool = False,
 ) -> list[Path]:
     """Each template of a templates file (or of each file of a templates folder) of the tool as
     one entry of the library `library_dir`: a part of `connectors`, `devices`, `splices` or
@@ -1027,11 +1037,12 @@ def import_tool_templates(
     sections, templates that WireViz refuses and cables without wires are listed in `notes`
     (when given) and not written. Everything is checked first: when an entry or a different
     picture of the same name is in the library and not `replace`, nothing is written. Returns
-    the files written; writes only into `library_dir`."""
+    the files written; writes only into `library_dir`. `by_position` as for
+    `import_tool_harness`."""
     files = template_files([path])
     folder = Path(library_dir)
     found = _read_templates(files)
-    out_notes = _Notes()
+    out_notes = _Notes(by_position)
     pictures = _Pictures([f.parent for f in files])
     entries: list[_Entry] = []
     taken: set[str] = set()

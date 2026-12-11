@@ -174,10 +174,10 @@ def test_a_disk_error_is_plain_words(
     assert window.open_file(bench)
     _rename_j1(window)
 
-    def refuse(*_a: object, **_k: object) -> bool:
+    def refuse(*_a: object, **_k: object) -> Path:
         raise PermissionError(13, "Permission denied")
 
-    monkeypatch.setattr("hds.yaml_writer.atomic_write", refuse)
+    monkeypatch.setattr("hds.files._temporary", refuse)
     assert not window.save()
     message = window.statusBar().currentMessage()
     assert "Cannot save bench.yml: You have no permission to write bench.yml" in message

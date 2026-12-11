@@ -19,8 +19,9 @@ from hds.config import ConfigFile
 from hds.config import gauge_table as gauge_table
 from hds.config import number as number
 from hds.meta import PinMeta
+from hds.pin_rows import natural_key
 
-from .report import Finding, NotChecked, Severity, natural_key
+from .report import Finding, NotChecked, Severity
 
 Q = "ECSS-Q-ST-30-11_"
 E = "ECSS-E-ST-20-07_"

@@ -19,6 +19,7 @@ from __future__ import annotations
 from collections import defaultdict
 
 from hds.adapter import WireView
+from hds.pin_rows import natural_key
 
 from .context import (
     ESCC,
@@ -36,7 +37,6 @@ from .context import (
 )
 from .electrical import skip_open_nets
 from .numbers import exact, text, to_metres
-from .report import natural_key
 
 # ---- connectors ---------------------------------------------------------------------------------
 
