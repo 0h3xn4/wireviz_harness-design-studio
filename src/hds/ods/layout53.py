@@ -134,6 +134,10 @@ COL_I, COL_J, COL_K, COL_L, COL_M, COL_N, COL_O = 8, 9, 10, 11, 12, 13, 14
 COL_P, COL_Q, COL_R, COL_S, COL_T = 15, 16, 17, 18, 19
 GROUP_WIDTH = 7  # Pinout, Function, Direction, Level, Description, Used in Row, a gap
 LENGTH_HEAD = "Length [mm] rear to rear"
+WIRES_PER = "Wires of the type per cable (1 in a bundle)"
+TOTAL_HEAD = "Total length [mm] rear to rear"  # of a cable type, in used Cable Types
+SUMS_TITLE = "Total length of each cable type"
+SUM_HEAD = "Total length [mm]"
 HARNESS_HEAD = (
     "Pinout", "Function", DEVICE_VIEW, "Color", "Cable / Type", "Shielding / (Grouping)",
     LENGTH_HEAD, "Level", "Cable / Type", "Color", DEVICE_VIEW, "Function",
@@ -166,6 +170,11 @@ LEGEND = (
     "CON_ sheet; the "
     "title, the connector descriptions, the sums per cable type, the cable type lengths and Used "
     "in Row are formulas too. Every other cell is a value of the design.",
+    "Total length of a cable type: the lengths (rear to rear) of its wires added up and divided "
+    "by its wires per cable (1 for a wire of a WireViz bundle, which is a part of its own; else "
+    "the wires of the type in one cable). It reads to fill in while a wire of the type has no "
+    "length. Wires without a part number (sidecar part_id) are a row of their cable that asks "
+    "for it.",
     "Search: type a text into I3 (Function) or M3 (Shielding); a cell of that column in the rows "
     "of the near connectors that contains it, without regard to case, shows in red bold. An "
     "empty box marks nothing. LibreOffice reads the text as typed; Excel reads *, ? and ~ as "
@@ -838,27 +847,31 @@ class _HarnessSheet:
         row += 1
         g.put(row, COL_H, "used Cable Types", BOLD)
         heads = ((COL_H, "No."), (COL_I, "Part No."), (COL_K, "Gauge"),
-                 (COL_L, "Conductor"), (COL_O, "Colours"),
-                 (COL_R, "No. of wires in cable"), (COL_S, LENGTH_HEAD))  # fmt: skip
+                 (COL_L, "Conductor"), (COL_N, "Remark"), (COL_O, "Colours"),
+                 (COL_R, WIRES_PER), (COL_S, TOTAL_HEAD))  # fmt: skip
         for col, head in heads:
             g.put(row + 1, col, head, HEAD)
         row += 2
-        cables = {c.id: c for c in view.cables()}
         for n, part in enumerate(self.cable_types, start=1):
             ws = [w for w in self.wires if w.meta.part_id and str(w.meta.part_id) == part]
-            gauges = sorted({f"{w.gauge} {w.gauge_unit}" if w.gauge_unit else str(w.gauge)
-                             for w in ws if w.gauge and not w.is_shield}, key=natural)  # fmt: skip
-            colours = sorted({w.colour for w in ws if w.colour}, key=str.casefold)
-            counts = {cables[w.cable].wirecount for w in ws if w.cable in cables}
-            per: Value = counts.pop() if len(counts) == 1 else TO_FILL
+            per = self.wires_per_cable(ws)
             g.put(row, COL_H, n)
             g.put(row, COL_I, part)
-            g.put(row, COL_K, ", ".join(gauges))
-            g.put(row, COL_L, "")
-            g.put(row, COL_O, ", ".join(colours))
-            g.given(row, COL_R, "" if per == TO_FILL else per, "No. of wires in cable")
+            self.type_cells(row, ws)
+            g.given(row, COL_R, "" if per == TO_FILL else per, WIRES_PER)
             self.per_cable[part] = per
             self.type_rows[part] = row
+            row += 1
+        by_cable: dict[str, list[WireView]] = defaultdict(list)
+        for w in self.wires:
+            if not w.meta.part_id and not w.is_shield:
+                by_cable[w.cable].append(w)
+        for cable in sorted(by_cable, key=natural):
+            ws = by_cable[cable]
+            g.given(row, COL_I, None, "Part No.")
+            self.type_cells(row, ws)
+            g.put(row, COL_N, f"{cable}: {', '.join(w.id for w in ws)} without part_id")
+            g.put(row, COL_R, self.wires_per_cable(ws))
             row += 1
         row += 1
         g.put(row, COL_H, "used Backshells", BOLD)
@@ -867,6 +880,28 @@ class _HarnessSheet:
             g.put(row + 1, col, head, HEAD)
         g.put(row + 2, COL_I, NO_BACKSHELLS, Style())
         return row + 4
+
+    def wires_per_cable(self, ws: Sequence[WireView]) -> Value:
+        """The wires of one type in one cable: 1 in a WireViz bundle (each wire a part of its
+        own), else the wires of the type in the cable; `to fill in` when cables differ."""
+        cables = {c.id: c for c in self.view.cables()}
+        counts: dict[str, int] = defaultdict(int)
+        for w in ws:
+            counts[w.cable] += 1
+        sizes = {
+            1 if w.cable in cables and cables[w.cable].category == "bundle" else counts[w.cable]
+            for w in ws
+        }
+        return sizes.pop() if len(sizes) == 1 else TO_FILL
+
+    def type_cells(self, row: int, ws: Sequence[WireView]) -> None:
+        """Gauge, Conductor (not held: empty) and Colours of a row of used Cable Types."""
+        gauges = sorted({f"{w.gauge} {w.gauge_unit}" if w.gauge_unit else str(w.gauge)
+                         for w in ws if w.gauge and not w.is_shield}, key=natural)  # fmt: skip
+        colours = sorted({w.colour for w in ws if w.colour}, key=str.casefold)
+        self.g.put(row, COL_K, ", ".join(gauges))
+        self.g.put(row, COL_L, "")
+        self.g.put(row, COL_O, ", ".join(colours))
 
     def block(self, row: int, c: ConnectorView, rows: list[_Row], first: bool) -> int:
         """One near connector: its heading rows, then one row per pin; the next free row."""
@@ -1067,10 +1102,11 @@ class _HarnessSheet:
         return start + len(wires) + 1
 
     def sums(self, row: int) -> int:
-        """*Sum of length of cable type [mm]*: one row per type; the last row used."""
+        """*Total length of each cable type*: one row per type; the last row used. A type with a
+        wire without a length has no total (`to fill in`), not the sum of the others."""
         g = self.g
-        g.put(row, COL_H, "Sum of length of cable type [mm]", BOLD)
-        for col, text in ((COL_H, "No."), (COL_I, "Part No."), (COL_N, "Sum of length [mm]")):
+        g.put(row, COL_H, SUMS_TITLE, BOLD)
+        for col, text in ((COL_H, "No."), (COL_I, "Part No."), (COL_N, SUM_HEAD)):
             g.put(row + 1, col, text, HEAD)
         lengths: dict[int, list[Fraction]] = defaultdict(list)
         missing: dict[int, int] = defaultdict(int)
@@ -1089,8 +1125,8 @@ class _HarnessSheet:
             type_row, per = self.type_rows[part], self.per_cable[part]
             g.put(r, COL_H, no)
             g.put(r, COL_I, part)
-            if isinstance(per, str):
-                g.given(r, COL_N, None, "Sum of length [mm]")
+            if isinstance(per, str) or missing[no]:
+                g.given(r, COL_N, None, SUM_HEAD)
             else:
                 terms = [
                     f"SUMIF({_span(COL_L, a, b)};{_here(r, COL_H)};{_span(COL_N, a, b)})"

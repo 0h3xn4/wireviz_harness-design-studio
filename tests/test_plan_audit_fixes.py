@@ -279,3 +279,80 @@ def test_the_harness_sheet_shows_the_direction_of_the_device(tmp_path: Path) -> 
     assert pinout["1", "TX"] == "OUT".lower()
     notes = " ".join(str(v) for r in sheets["Notes"] for v in r)
     assert "IN and OUT are swapped" not in notes and "device view" in notes
+
+
+# ---- AUD-10: the cable summary of the 5.3 harness sheet ------------------------------------------
+
+MIXED = """\
+connectors:
+  J1: {pins: [1, 2, 3, 4, 5, 6, 7]}
+  J2: {pins: [1, 2, 3, 4, 5, 6, 7]}
+cables:
+  W1: {category: bundle, wirecount: 4, colors: [RD, BK, WH, GN], length: 2}
+  C1: {wirecount: 2, colors: [WH, BU], length: 1.5, shield: true}
+  W9: {wirecount: 1, colors: [YE], gauge: 0.25 mm2}
+connections:
+  - - J1: [1, 2, 3, 4]
+    - W1: [1, 2, 3, 4]
+    - J2: [1, 2, 3, 4]
+  - - J1: [5, 6]
+    - C1: [1, 2]
+    - J2: [5, 6]
+  - - J1: [7]
+    - W9: [1]
+    - J2: [7]
+"""
+MIXED_META = """\
+connectors:
+  J1: {length_to: rear}
+  J2: {length_to: rear}
+wires:
+  W1:
+    "1": {part_id: WIRE-20AWG}
+    "2": {part_id: WIRE-20AWG}
+    "3": {part_id: WIRE-24AWG}
+    "4": {part_id: WIRE-24AWG}
+  C1:
+    "1": {part_id: CABLE-STP}
+    "2": {part_id: CABLE-STP}
+"""
+
+
+def _cable_types(rows: list[list[str | float]]) -> dict[str, dict[str, str | float]]:
+    """The rows of *used Cable Types* by part number (or by remark for a row without one)."""
+    at = next(i for i, r in enumerate(rows) if r[7:8] == ["used Cable Types"])
+    head = rows[at + 1]
+    out = {}
+    for r in rows[at + 2 :]:
+        if len(r) < 9:
+            break
+        cells = {str(h): r[c] if c < len(r) else "" for c, h in enumerate(head) if h}
+        part = cells["Part No."]
+        out[str(part if part != "to fill in" else cells["Remark"])] = cells
+    return out
+
+
+def test_the_cable_types_give_the_length_to_order(tmp_path: Path) -> None:
+    rows = _plan(tmp_path, "mixed", MIXED, MIXED_META)["mixed"]
+    types = _cable_types(rows)
+    per, total = "Wires of the type per cable (1 in a bundle)", "Total length [mm] rear to rear"
+    # a WireViz bundle: each wire is a part of its own, 2 wires of 2000 mm each
+    assert (types["WIRE-20AWG"][per], types["WIRE-20AWG"][total]) == (1.0, 4000.0)
+    assert (types["WIRE-24AWG"][per], types["WIRE-24AWG"][total]) == (1.0, 4000.0)
+    # a cable of 2 wires of one type: 1500 mm of that cable
+    assert (types["CABLE-STP"][per], types["CABLE-STP"][total]) == (2.0, 1500.0)
+    # wires without a part number: a row that asks for it, not a silent gap
+    untyped = types["W9: W9:1 without part_id"]
+    assert untyped["Part No."] == "to fill in" and untyped["Gauge"] == "0.25 mm²"
+    sums = next(i for i, r in enumerate(rows) if r[7:8] == ["Total length of each cable type"])
+    assert rows[sums + 1][7:14] == ["No.", "Part No.", "", "", "", "", "Total length [mm]"]
+
+
+def test_a_cable_type_with_a_wire_without_a_length_has_no_total(tmp_path: Path) -> None:
+    meta = MIXED_META + '  W9:\n    "1": {part_id: WIRE-20AWG}\n'
+    rows = _plan(tmp_path, "short", MIXED, meta)["short"]
+    wire = _cable_types(rows)["WIRE-20AWG"]
+    assert wire["Total length [mm] rear to rear"] == "to fill in"  # not a sum of the others
+    sums = next(i for i, r in enumerate(rows) if r[7:8] == ["Total length of each cable type"])
+    line = next(r for r in rows[sums + 2 :] if r[8] == "WIRE-20AWG")
+    assert line[13:15] == ["to fill in", "1 wire without a length"]

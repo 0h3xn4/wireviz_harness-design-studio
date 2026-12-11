@@ -243,7 +243,7 @@ def test_the_near_block_copies_the_con_sheet_and_its_direction(
 
 def test_the_sums_and_the_used_in_row_are_formulas(link_plan: bytes) -> None:
     c = cells_of(link_plan, "link")
-    assert text(c, "H37") == "Sum of length of cable type [mm]"
+    assert text(c, "H37") == "Total length of each cable type"
     assert (text(c, "N39"), formula(c, "N39")) == (
         "1478",
         "(SUMIF([.L30:.L35];[.H39];[.N30:.N35]))/[.R17]",
@@ -267,11 +267,13 @@ def test_splices_join_the_wires_of_one_node(splices_plan: bytes) -> None:
     c = cells_of(splices_plan, "splices")
     # PCDU on one side, OBC and RIU on the other: the larger side is near
     assert text(c, "H8").endswith("OBC (EXAMPLE) + RIU (EXAMPLE) <–> PCDU (EXAMPLE)")
-    assert text(c, "B21") == "OBC (EXAMPLE)-J1"
-    assert text(c, "B30") == "RIU (EXAMPLE)-J2"
+    # its three cables have no part number: three rows of used Cable Types ask for one
+    assert [text(c, f"I{r}") for r in (16, 17, 18)] == ["to fill in"] * 3
+    assert text(c, "B24") == "OBC (EXAMPLE)-J1"
+    assert text(c, "B33") == "RIU (EXAMPLE)-J2"
     # each near pin reaches the far pin through a splice
-    assert [text(c, a) for a in ("H27", "T27", "Q27")] == ["1", "1", "RD"]
-    assert [text(c, a) for a in ("H37", "T37", "Q37")] == ["2", "2", "BK"]
+    assert [text(c, a) for a in ("H30", "T30", "Q30")] == ["1", "1", "RD"]
+    assert [text(c, a) for a in ("H40", "T40", "Q40")] == ["2", "2", "BK"]
     # the wires from the far box to the splices are further wires
     rows = sheets_of(splices_plan)["splices"]
     further = [r[7:10] for r in rows if len(r) > 9 and str(r[7]).startswith("W1:")]

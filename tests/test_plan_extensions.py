@@ -510,7 +510,10 @@ def test_a_block_that_does_not_fit_starts_a_page(tmp_path: Path) -> None:
     assert breaks and all(len(rows[i]) == 1 and " · connector · " in rows[i][0] for i in breaks)
     assert verify_plan(out, view) == []
     small = write_plan(load_harness(FIX / "bench.yml"), tmp_path / "small.ods")
-    assert 'fo:break-before="page"' not in small.read_bytes().decode("utf-8", "replace")
+    text = zipfile.ZipFile(small).read("content.xml").decode("utf-8")
+    sheet = text[text.index('table:name="Production"') :]
+    sheet = sheet[: sheet.index("</table:table>")]
+    assert "<table:table-row table:style-name=" not in sheet  # one page: no break
 
 
 def test_a_moved_or_removed_page_break_is_found(tmp_path: Path) -> None:
