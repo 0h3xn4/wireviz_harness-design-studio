@@ -4,6 +4,14 @@ This page lists the changes of Harness Design Studio (`hds`). The changes of Wir
 
 `harness-design-studio --version` (short: `hds --version`) shows the version of the tool and of WireViz, for example `harness-design-studio 6.7.0 (WireViz 0.4.1)`.
 
+## 6.12.1
+
+The first release with the changes of 6.12.0: the tag `v6.12.0` was made, but its release workflow stopped before it built the packages, so 6.12.0 has no release files. 6.12.1 holds every change of 6.12.0 (see below) and these two fixes of the release workflow.
+
+- **Release gate waits.** The release workflow now waits while the CI of the `master` head still runs, instead of stopping at once.
+- **Linux release build.** The build upgrades only the Ubuntu libraries that have an update, so `apt-get` no longer stops on library names that are not installed.
+- **The requirements of 5.3.0:** 131 of 187 are met (no change).
+
 ## 6.12.0
 
 The fixes of the December 2026 audit: split connection sets, lengths with units, new design rules and waiver records, a per-net test plan, one export pipeline for the command line and the Workbench, safer saves, and a stricter release gate.
