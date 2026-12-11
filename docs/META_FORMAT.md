@@ -102,6 +102,33 @@ To set the label and the kind, write them in the sidecar, for example `harness: 
 | `checked_by` | text | any | The person who checked the connector against its ICD. See [The check of a connector](#the-check-of-a-connector). |
 | `checked_on` | text | a day, `2026-12-31` | The day of the check. |
 | `checked_sha256` | text | 64 hexadecimal characters, in quotes | The hash of what the person checked. |
+| `joint` | true or false | `true`, `false` | `true`: the connector is a joint. All its pins are one electrical node, as the one pin of a splice. See [Joints](#joints). Write `true` or `false` without quotes. |
+
+#### Joints
+
+A splice of WireViz (`style: simple`) has one pin, and WireViz draws it as a small node. A solder joint with several inputs and one output is a normal WireViz connector, so that WireViz draws each input pin and the output pin:
+
+- In the `.yml`: the pins `IN1`, `IN2`, ... and `OUT`, for example `S2: {type: Solder joint, pins: [IN1, IN2, OUT]}`. The `.yml` stays pure WireViz.
+- In the sidecar: `connectors.S2.joint: true`, and the `termination` of each pin (`solder` or `crimp`).
+
+The mark `joint: true` makes all pins of the connector one electrical node:
+
+- The rules follow a net through a joint as through a splice. Two wire ends on one pin of a joint are by design: the rule `pin-shared` leaves the pins of a joint out. The connector rules (part number, mates, depth) leave a joint out, as a splice.
+- The harness plan gives a joint the heading of a splice, with the termination of its first pin.
+
+A new solder joint has 2 to 16 inputs and the next free name `S<n>` (`HarnessDoc.add_solder_joint`). The mark can also be set on a connector that is drawn as a part, for example a lap splice of 1 or 2 pins from a template (`HarnessDoc.set_joint`). The mark has no effect on a WireViz splice (`style: simple`), which is one node already.
+
+Example (EXAMPLE data):
+
+```yaml
+connectors:
+  S2: {joint: true}
+pins:
+  S2:
+    IN1: {termination: solder}
+    IN2: {termination: solder}
+    OUT: {termination: solder}
+```
 
 #### The cut length
 
@@ -188,8 +215,9 @@ connectors:
 | `function` | text | any | The function of the pin, in words. |
 | `description` | text | any | A description of the pin, for example from the pinout table of a device. |
 | `shared` | true or false | `true`, `false` | `true`: several wires on this pin by design (for example one pin wired to two pins of another device). The rule `pin-shared` leaves the pin out. When fewer than two wire ends land on a pin with `shared: true`, the rule `pin-shared-mark` gives a warning: the mark is stale. Write `true` or `false` without quotes. |
+| `notes` | text | any | Notes on the pin, in words. |
 
-The pin of a splice (a WireViz connector with `style: simple`) has the name `1`. Its `termination` tells the kind of the splice: `crimp` for a crimp splice, `solder` for a solder joint. The sheet *Production* of the harness plan shows it in the heading of the splice (*to fill in* when it is not given).
+The pin of a splice (a WireViz connector with `style: simple`) has the name `1`. Its `termination` tells the kind of the splice: `crimp` for a crimp splice, `solder` for a solder joint. The sheet *Production* of the harness plan shows it in the heading of the splice (*to fill in* when it is not given). A joint (`joint: true`) has the termination on each of its pins; the heading shows the termination of its first pin.
 
 ### wires
 
@@ -208,6 +236,15 @@ The pin of a splice (a WireViz connector with `style: simple`) has the name `1`.
 | `label` | text | any | The label printed on the wire. The sheet *Labels* of the harness plan shows it at each end. |
 | `note` | text | any | A note. |
 | `emc_class` | text | a name, not empty, no spaces at the ends | The EMC class of the wire, for example `EXAMPLE-A`. The project names the classes. The rule `emc-mixed` compares the classes of the wires with `conflicting_class_pairs` in `config/emc.json`. When a wire has a class, the wire list has the column `EMC class`, and the sheets *Production* and *Labels* of the plan have the last column *EMC class*. When no wire has a class, these columns are not there. |
+
+#### Groups of wires and the clipboard
+
+These edits move the sidecar records with the wires and the connectors:
+
+- **Group wires** (`HarnessDoc.group_wires`) puts single wires into one new cable, or into a WireViz bundle (`category: bundle`). Each wire keeps its ends, colour, signal and sidecar record; the record moves to the new cable and wire number, and a waiver of the wire follows it. WireViz holds one gauge and one length for each cable: the wires must have the same gauge and length, else the edit is refused. The part data of the old cables (WireViz `pn`, `manufacturer`, ...) is not copied. An old cable with no connection left is removed. Twisted groups are names: they keep their meaning.
+- A shielded cable that keeps wires keeps its shield. When all wires of a shielded cable go into a new cable of their own, the shield goes with them (also `wires.<cable>.s`). The edit is refused when the shield would cover wires of other cables or a bundle: set the shield to no first.
+- **Ungroup cable** (`HarnessDoc.ungroup_cable`) makes each wire a one-wire cable of its own, with its colour, signal, the gauge and length of the cable and its sidecar record. A shielded cable is refused: a shield cannot be split over single wires.
+- **Copy and paste** writes the selected connectors as plain text: the first line `# hds clipboard 1`, then YAML with the keys `connectors`, `cables`, `connections` (WireViz data) and `meta` (the sidecar keys `connectors`, `pins` and `wires`). It holds the wires whose ends are all on selected connectors, with their cables. It holds no positions and no waivers. A paste reads only such a text, at most 5 MB, safe YAML without aliases, with the same strict checks as the files; WireViz must read it. A name that is taken becomes the next free name with the same letters (`J3` to `J7`). A paste is all or nothing.
 
 ### waivers
 

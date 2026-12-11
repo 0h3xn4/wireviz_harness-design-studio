@@ -375,6 +375,26 @@ def add_entry(doc: HarnessDoc, entry: LibraryEntry) -> str:
     )
 
 
+MAX_ADD = 50  # the most connectors that `add_entries` adds at one time
+
+
+def add_entries(doc: HarnessDoc, entry: LibraryEntry, count: int) -> list[str]:
+    """Add the connector of `entry` `count` times (1 to 50), each with the next free name and
+    its sidecar data. Returns the new names in order. All or nothing: on an error (a
+    `LibraryError` for a bad count, else `DocError` or `HarnessError`) `doc` does not change."""
+    if isinstance(count, bool) or not isinstance(count, int) or not 1 <= count <= MAX_ADD:
+        raise LibraryError(f"Add 1 to {MAX_ADD} connectors at one time, not {count}.")
+    names: list[str] = []
+    try:
+        for _ in range(count):
+            names.append(add_entry(doc, entry))
+    except ValueError:
+        for name in reversed(names):
+            doc.remove_connector(name)
+        raise
+    return names
+
+
 def part_meta(meta: ConnectorMeta) -> ConnectorMeta:
     """Only the fields of the part (`PART_FIELDS`) of a sidecar connector record."""
     return replace(ConnectorMeta(), **{f: getattr(meta, f) for f in PART_FIELDS})
