@@ -216,7 +216,7 @@ def test_the_part_tables_list_the_parts_in_use(link_plan: bytes) -> None:
     assert (text(c, "H20"), text(c, "I22")) == ("used Backshells", "No backshells.")
 
 
-def test_the_near_block_copies_the_con_sheet_and_mirrors_the_direction(
+def test_the_near_block_copies_the_con_sheet_and_its_direction(
     link_plan: bytes,
 ) -> None:
     c = cells_of(link_plan, "link")
@@ -224,8 +224,8 @@ def test_the_near_block_copies_the_con_sheet_and_mirrors_the_direction(
     assert (text(c, "F27"), text(c, "H27")) == ("Device Side", "Harness Side")
     assert (text(c, "B30"), formula(c, "B30")) == ("1", f"[{con}.A19]")
     assert (text(c, "C30"), formula(c, "C30")) == ("Main power", f"[{con}.B19]")
-    assert (text(c, "D32"), text(c, "J32")) == ("OUT", "IN")
-    assert formula(c, "J32") == 'IF([.D32]="IN";"OUT";IF([.D32]="OUT";"IN";[.D32]))'
+    assert (text(c, "D32"), text(c, "J32")) == ("OUT", "OUT")  # as the device sees its pin
+    assert formula(c, "J32") == "[.D32]"
     # the wire: colour, cable type number, shielding and grouping, length rear to rear
     assert [text(c, a) for a in ("K32", "L32", "M32", "N32")] == [
         "WH",
@@ -235,7 +235,7 @@ def test_the_near_block_copies_the_con_sheet_and_mirrors_the_direction(
     ]
     # the far side: the pin and the data of the far CON sheet
     assert (text(c, "T32"), text(c, "S32")) == ("3", "RX")
-    assert text(c, "R32") == "OUT"
+    assert text(c, "R32") == "IN"  # the far device pin RX, as its device sees it
     # a pin with no wire: a yellow row, with the note on the first one
     assert text(c, "I34") == "Not connected pins will be marked yellow"
     assert text(c, "H34") == ""
@@ -243,7 +243,7 @@ def test_the_near_block_copies_the_con_sheet_and_mirrors_the_direction(
 
 def test_the_sums_and_the_used_in_row_are_formulas(link_plan: bytes) -> None:
     c = cells_of(link_plan, "link")
-    assert text(c, "H37") == "Sum of length of cable type [mm]"
+    assert text(c, "H37") == "Total length of each cable type"
     assert (text(c, "N39"), formula(c, "N39")) == (
         "1478",
         "(SUMIF([.L30:.L35];[.H39];[.N30:.N35]))/[.R17]",
@@ -267,11 +267,13 @@ def test_splices_join_the_wires_of_one_node(splices_plan: bytes) -> None:
     c = cells_of(splices_plan, "splices")
     # PCDU on one side, OBC and RIU on the other: the larger side is near
     assert text(c, "H8").endswith("OBC (EXAMPLE) + RIU (EXAMPLE) <–> PCDU (EXAMPLE)")
-    assert text(c, "B21") == "OBC (EXAMPLE)-J1"
-    assert text(c, "B30") == "RIU (EXAMPLE)-J2"
+    # its three cables have no part number: three rows of used Cable Types ask for one
+    assert [text(c, f"I{r}") for r in (16, 17, 18)] == ["to fill in"] * 3
+    assert text(c, "B24") == "OBC (EXAMPLE)-J1"
+    assert text(c, "B33") == "RIU (EXAMPLE)-J2"
     # each near pin reaches the far pin through a splice
-    assert [text(c, a) for a in ("H27", "T27", "Q27")] == ["1", "1", "RD"]
-    assert [text(c, a) for a in ("H37", "T37", "Q37")] == ["2", "2", "BK"]
+    assert [text(c, a) for a in ("H30", "T30", "Q30")] == ["1", "1", "RD"]
+    assert [text(c, a) for a in ("H40", "T40", "Q40")] == ["2", "2", "BK"]
     # the wires from the far box to the splices are further wires
     rows = sheets_of(splices_plan)["splices"]
     further = [r[7:10] for r in rows if len(r) > 9 and str(r[7]).startswith("W1:")]
@@ -327,11 +329,12 @@ def test_a_con_sheet_holds_the_box_connector(link_plan: bytes) -> None:
 
 def test_start_here_counts_the_open_values_of_the_new_sheets(link_plan: bytes) -> None:
     rows = sheets_of(link_plan)["Start here"]
-    row = next(r for r in rows if r and r[0] == "Values to fill in")
-    assert row[1] == to_fill_count(link_plan, skip=("Start here",))
-    # the harness sheet holds no open value here, so it is not listed
-    assert str(row[2]).startswith(
-        "Cover 4, CON_OBC (EXAMPLE)-J3 3, CON_PCDU (EXAMPLE)-J1 2, Production "
+    making = next(r for r in rows if r and r[0] == "Values to fill in for manufacture")
+    other = next(r for r in rows if r and r[0] == "Other values to fill in")
+    assert making[1] + other[1] == to_fill_count(link_plan, skip=("Start here",))
+    # the harness sheet holds no open value here, so it is not listed; the 5.3 sheets first
+    assert str(other[2]).startswith(
+        "Cover 4, CON_OBC (EXAMPLE)-J3 3, CON_PCDU (EXAMPLE)-J1 2, Pinout "
     )
 
 

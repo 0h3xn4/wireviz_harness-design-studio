@@ -40,12 +40,12 @@ KIND_WORDS = {
 ROLE = {"power": "PWR", "return": "PWR-RET", "ground": "GND", "signal_ground": "SGND",
         "shield": "SHIELD", "spare": ""}  # fmt: skip
 DIRECTION = {"in": "IN", "out": "OUT", "bidir": "IN/OUT"}
-SWAP = {"IN": "OUT", "OUT": "IN"}
 MM = {"mm": 1, "cm": 10, "m": 1000}
 LENGTH_HEAD = "Length [mm] rear to rear"
 SIDE_HEAD = (
-    "Pinout", "Function", "Direction", "Color", "Cable / Type", "Shielding / (Grouping)",
-    LENGTH_HEAD, "Level", "Cable / Type", "Color", "Direction", "Function",
+    "Pinout", "Function", "Direction (device view)", "Color", "Cable / Type",
+    "Shielding / (Grouping)", LENGTH_HEAD, "Level", "Cable / Type", "Color",
+    "Direction (device view)", "Function",
 )  # fmt: skip
 DEVICE_HEAD = ("Pin No.", "Function", "Direction", "Level", "Description")
 CON_HEAD = ("Pinout", "Function", "Direction", "Level", "Description")
@@ -58,14 +58,22 @@ LENGTH_NOTE = (
 LEGEND = (
     "Direction: PWR power, PWR-RET power return, GND ground, SGND signal ground, SHIELD shield, "
     "IN input, OUT output, IN/OUT both ways (sidecar role, then direction); empty for a spare pin "
-    "or a pin with no direction set. On the harness side IN and OUT are swapped.",
+    "or a pin with no direction set. Every Direction column, Direction (device view) on the "
+    "harness side too, gives the direction as the device sees its pin, as the sidecar, the "
+    "Workbench and the sheet Pinout do; IN and OUT are never swapped.",
     "A yellow row is a pin of the device connector with no wire in this harness.",
     "[no SGND*] in the header: a pin of the role signal ground (SGND) of a device connector of "
     "this harness has no wire.",
-    "Formulas: the device side and the far device side copy the CON_ sheets; Pinout, Function and "
-    "Level of the harness side copy the device side; the two Direction columns mirror it; the "
+    "Formulas: the device side and the far device side copy the CON_ sheets; Pinout, Function, "
+    "Direction and Level of the harness side copy the device side, the far Direction the far "
+    "CON_ sheet; the "
     "title, the connector descriptions, the sums per cable type, the cable type lengths and Used "
     "in Row are formulas too. Every other cell is a value of the design.",
+    "Total length of a cable type: the lengths (rear to rear) of its wires added up and divided "
+    "by its wires per cable (1 for a wire of a WireViz bundle, which is a part of its own; else "
+    "the wires of the type in one cable). It reads to fill in while a wire of the type has no "
+    "length. Wires without a part number (sidecar part_id) are a row of their cable that asks "
+    "for it.",
     "Search: type a text into I3 (Function) or M3 (Shielding); a cell of that column in the rows "
     "of the near connectors that contains it, without regard to case, shows in red bold. An "
     "empty box marks nothing. LibreOffice reads the text as typed; Excel reads *, ? and ~ as "
@@ -570,31 +578,49 @@ def _harness(
         r += 1
     r += 1
     e.set(r, 7, "used Cable Types")
-    for col, t in ((7, "No."), (8, "Part No."), (10, "AWG"), (11, "Conductor"), (14, "Colours"),
-                   (17, "No. of wires in cable"), (18, LENGTH_HEAD)):  # fmt: skip
+    per_head = "Wires of the type per cable (1 in a bundle)"
+    for col, t in ((7, "No."), (8, "Part No."), (10, "Gauge"), (11, "Conductor"), (13, "Remark"),
+                   (14, "Colours"), (17, per_head),
+                   (18, "Total length [mm] rear to rear")):  # fmt: skip
         wide(r + 1, col, t)
     r += 2
-    count = {c.id: c.wirecount for c in view.cables()}
-    type_row: dict[str, int] = {}
-    per: dict[str, Value] = {}
-    for n, t in enumerate(types, 1):
-        mine = [w for w in wires if w.meta.part_id and str(w.meta.part_id) == t]
+    bundles = {c.id for c in view.cables() if c.category == "bundle"}
+
+    def per_cable(mine: list[WireView]) -> Value:
+        """1 for a wire of a bundle, else the wires of `mine` in its cable; one value or none."""
+        sizes = {1 if w.cable in bundles else sum(v.cable == w.cable for v in mine) for w in mine}
+        return sizes.pop() if len(sizes) == 1 else TO_FILL
+
+    def gauge_colours(r: int, mine: list[WireView]) -> None:
         gauges = sorted(
             {(f"{w.gauge} {w.gauge_unit}" if w.gauge_unit else str(w.gauge))
              for w in mine if w.gauge and not w.is_shield},
             key=_nat,
         )  # fmt: skip
-        e.set(r, 7, n)
-        e.set(r, 8, t)
         if gauges:
             e.set(r, 10, ", ".join(gauges))
         colours = sorted({w.colour for w in mine if w.colour}, key=str.casefold)
         if colours:
             e.set(r, 14, ", ".join(colours))
-        sizes = {count[w.cable] for w in mine if w.cable in count}
-        per[t] = sizes.pop() if len(sizes) == 1 else TO_FILL
-        e.given(r, 17, per[t], "No. of wires in cable")
+
+    type_row: dict[str, int] = {}
+    per: dict[str, Value] = {}
+    for n, t in enumerate(types, 1):
+        mine = [w for w in wires if w.meta.part_id and str(w.meta.part_id) == t]
+        e.set(r, 7, n)
+        e.set(r, 8, t)
+        gauge_colours(r, mine)
+        per[t] = per_cable(mine)
+        e.given(r, 17, per[t], per_head)
         type_row[t] = r
+        r += 1
+    loose = [w for w in wires if not w.meta.part_id and not w.is_shield]
+    for cable in sorted({w.cable for w in loose}, key=_nat):
+        mine = [w for w in loose if w.cable == cable]
+        e.given(r, 8, None, "Part No.")
+        gauge_colours(r, mine)
+        e.set(r, 13, f"{cable}: {', '.join(w.id for w in mine)} without part_id")
+        e.set(r, 17, per_cable(mine))
         r += 1
     r += 1
     e.set(r, 7, "used Backshells")
@@ -647,17 +673,12 @@ def _harness(
         con = con_of(c)
         if con is not None and pin in con.five:
             v = con.five[pin]
-            return SWAP.get(v[2], v[2]), v[1]
-        word = _word(c, pin)
-        return SWAP.get(word, word), _function(c, pin)
+            return str(v[2]), v[1]
+        return _word(c, pin), _function(c, pin)
 
     def copy(r: int, c: int, value: Value, ref: str) -> None:
         if value != "":
             e.set(r, c, value, ref)
-
-    def mirror(r: int, c: int, word: str, ref: str) -> None:
-        if word:
-            e.set(r, c, SWAP.get(word, word), f'IF({ref}="IN";"OUT";IF({ref}="OUT";"IN";{ref}))')
 
     def group(r: int, cid: str, pins: list[str]) -> None:
         if cid not in group_at:
@@ -775,7 +796,7 @@ def _harness(
                     continue
                 e.set(r, 7, five[0], _ref(r, 1))
                 copy(r, 8, five[1], _ref(r, 2))
-                mirror(r, 9, five[2], _ref(r, 3))
+                copy(r, 9, five[2], _ref(r, 3))
                 copy(r, 14, five[3], _ref(r, 4))
             else:
                 e.set(r, 7, _pin_cell(p))
@@ -783,7 +804,7 @@ def _harness(
                     e.set(r, 8, _function(c, p))
                 word = _word(c, p)
                 if word:
-                    e.set(r, 9, SWAP.get(word, word))
+                    e.set(r, 9, word)
                 if c.pin(p).level:
                     e.set(r, 14, str(c.pin(p).level))
             if near_w is None or not reach:
@@ -820,7 +841,7 @@ def _harness(
             e.given(r, 16, v.colour, "Color")
             fcon = con_of(by_id[cid])
             if fcon is not None and pin in fcon.five:
-                mirror(r, 17, fcon.five[pin][2], _far_ref(fcon.want.name, fcon.row[pin], 2))
+                copy(r, 17, fcon.five[pin][2], _far_ref(fcon.want.name, fcon.row[pin], 2))
                 copy(r, 18, fcon.five[pin][1], _far_ref(fcon.want.name, fcon.row[pin], 1))
             else:
                 word, fn = far_words(cid, pin)
@@ -871,8 +892,8 @@ def _harness(
         row = start + len(further) + 1
     # the sums per cable type
     sums = row
-    e.set(row, 7, "Sum of length of cable type [mm]")
-    for col, t in ((7, "No."), (8, "Part No."), (13, "Sum of length [mm]")):
+    e.set(row, 7, "Total length of each cable type")
+    for col, t in ((7, "No."), (8, "Part No."), (13, "Total length [mm]")):
         wide(row + 1, col, t)
     r = row + 1
     for n, t in enumerate(types, 1):
@@ -890,8 +911,8 @@ def _harness(
         e.set(r, 7, n)
         e.set(r, 8, t)
         wires_in = per[t]
-        if isinstance(wires_in, str):
-            e.given(r, 13, None, "Sum of length [mm]")
+        if isinstance(wires_in, str) or missing:
+            e.given(r, 13, None, "Total length [mm]")
         else:
             whole = float(total / Fraction(repr(wires_in)))
             shown: Value = int(whole) if whole.is_integer() else round(whole, 9)

@@ -88,7 +88,7 @@ def test_a_solder_joint_and_a_splice_are_blocks_after_the_connectors() -> None:
 
 def test_an_empty_harness_has_no_rows() -> None:
     matrix = pin_matrix(view_of(HarnessDoc().data))
-    assert matrix.rows == () and len(matrix.head) == 8
+    assert matrix.rows == () and len(matrix.head) == 7
 
 
 def test_colour_names_and_numbers() -> None:
