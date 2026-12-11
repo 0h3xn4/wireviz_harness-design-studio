@@ -1,4 +1,4 @@
-Design rule check of bench: 0 error(s), 6 warning(s), 0 waived, 33 not checked. No open error.
+Design rule check of bench: 0 error(s), 6 warning(s), 0 waived, 36 not checked. No open error.
 
 Findings:
   WARNING part-number-missing C1: The cable C1 has no part number: no WireViz pn or mpn; the wires C1:1 and C1:2 have no part_id in the sidecar
@@ -20,12 +20,15 @@ Not checked (silence here is not a pass):
   signal-unshielded: config/emc.json does not exist
   level-conflict: config/segregation.json does not exist
   wire-direction: Directions were not checked for 3 net(s) (first: wire C1:1): a pin at an end has no stated direction and its signal name says none
+  wire-direction: Directions were not checked for 1 net(s) with an open wire end or fewer than two pins at its ends (first: wire W3:1)
+  wire-signal-mismatch: Signal names were not compared for 1 wire(s) that end on a splice or a joint (first: W3:1): the pins beyond the splice are not compared
   current-over-contact [ECSS-Q-ST-30-11_0140050]: config/derating.json does not exist
   current-over-contact [ECSS-Q-ST-30-11_0140050]: config/parts.json does not exist
   current-over-wire [ECSS-Q-ST-30-11_0140217]: config/derating.json does not exist
   voltage-drop: config/derating.json does not exist
   voltage-drop: config/parts.json does not exist
   current-unbalanced: The current balance was not worked out for 4 net(s) (first: wire C1:1): a pin at an end states no current
+  current-unbalanced: The current balance was not checked for 1 net(s) with an open wire end or fewer than two pins at its ends (first: wire W3:1)
   shield-wrong-end [ECSS-E-ST-20-07_0080041, ECSS-E-ST-20-07_0080042]: config/emc.json does not exist
   category-mixed [ECSS-E-ST-20-07_0080034]: config/segregation.json does not exist
   emc-mixed [ECSS-E-ST-20-07_0080034]: No wire has an EMC class (sidecar wires.<cable>.<wire>.emc_class)
