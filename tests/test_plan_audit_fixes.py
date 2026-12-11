@@ -8,6 +8,7 @@ of a number cell. Each test failed before its fix."""
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 from test_ods_plan import sheets_of
@@ -391,3 +392,40 @@ def test_each_net_has_an_isolation_test_against_the_others(tmp_path: Path) -> No
     ]
     assert [r["Test"] for r in rows] == [float(n) for n in range(1, len(rows) + 1)]
     assert all(r.get("Result", "") == "" for r in rows)
+
+
+# ---- AUD-35: fewer and sorted open items ---------------------------------------------------------
+
+
+def test_a_pin_without_a_wire_asks_for_nothing_on_pinout(tmp_path: Path) -> None:
+    rows = _table(_plan(tmp_path, "unwired", UNWIRED)["Pinout"], "Pin")
+    spare = [r for r in rows if r["Wires"] == "not connected"]
+    assert [r["Pin"] for r in spare] == ["3", "4"]
+    assert not any(v == "to fill in" for r in spare for v in r.values())
+    wired = next(r for r in rows if r["Pin"] == "1")
+    assert wired["Termination"] == "to fill in"  # a wired pin still asks
+
+
+def test_start_here_puts_the_values_for_manufacture_first(tmp_path: Path) -> None:
+    from test_ods_plan import to_fill_count
+
+    view = load_harness(_write(tmp_path, "bench", BENCH.read_text(encoding="utf-8")))
+    plan = write_plan(view, tmp_path / "bench.ods")
+    assert verify_plan(plan, view) == []
+    data = plan.read_bytes()
+    start = {r[0]: r[1:] for r in sheets_of(data)["Start here"][3:]}
+    make, other = start["Values to fill in for manufacture"], start["Other values to fill in"]
+    assert make[0] + other[0] == to_fill_count(data, skip=("Start here",))
+    assert make[0] > 0 and other[0] > 0
+    assert "Cut list" in str(make[1]) and "Labels" in str(make[1])
+    assert "Cover" in str(other[1]) and "Cut list" not in str(other[1])
+
+
+def test_not_checked_is_grouped_by_what_would_check_it(tmp_path: Path) -> None:
+    sheets = _plan(tmp_path, "unwired", UNWIRED)
+    start = {r[0]: r[1:] for r in sheets["Start here"][3:]}
+    count, where = start["Not checked"]
+    assert re.search(r"config/segregation.json: \d+", str(where))
+    assert "sidecar data:" in str(where) and str(where).endswith("; see the sheet Review")
+    numbers = [int(x) for x in re.findall(r": (\d+)", str(where))]
+    assert sum(numbers) == count

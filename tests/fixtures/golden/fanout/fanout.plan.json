@@ -112,12 +112,13 @@
     ["Open item", "Count", "Where"],
     ["Ends not decided", 0.0],
     ["Parts without a wire", 0.0],
-    ["Values to fill in", 98.0, "Cover 5, fanout 10, Production 30, Cut list 18, Pinout 24, Labels 11"],
+    ["Values to fill in for manufacture", 78.0, "fanout 10, Production 30, Cut list 18, Pinout 9, Labels 11"],
+    ["Other values to fill in", 20.0, "Cover 5, Pinout 15"],
     ["Open errors", 0.0],
     ["Open warnings", 7.0, "see the sheet Review"],
     ["Waived warnings", 0.0],
     ["Waivers without effect", 0.0],
-    ["Not checked", 31.0, "see the sheet Review"]
+    ["Not checked", 31.0, "config/colours.json: 1; config/derating.json: 1; config/emc.json: 1; config/segregation.json: 3; sidecar data: 8; other: 17; see the sheet Review"]
   ],
   "Production": [
     ["fanout · Production"],

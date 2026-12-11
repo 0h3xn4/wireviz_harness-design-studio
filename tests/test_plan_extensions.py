@@ -173,11 +173,15 @@ def test_start_here_lists_the_open_items(bench: Path) -> None:
     assert rows[0] == ["Ends not decided", 0.0]
     assert rows[1] == ["Parts without a wire", 0.0]
     fill = to_fill_count(data, skip=("Start here",))  # a formula cell copies one: not counted
-    assert rows[2][:2] == ["Values to fill in", float(fill)]
-    assert str(rows[2][2]).startswith("Cover ")
+    assert [r[0] for r in rows[2:4]] == [
+        "Values to fill in for manufacture",
+        "Other values to fill in",
+    ]
+    assert rows[2][1] + rows[3][1] == float(fill)
+    assert str(rows[3][2]).startswith("Cover ")
     assert ", Production " in str(rows[2][2])
     report = run_drc(view)
-    counts = [r[1] for r in rows[3:]]
+    counts = [r[1] for r in rows[4:]]
     assert counts == [
         len(report.errors),
         len(report.warnings),
@@ -185,7 +189,7 @@ def test_start_here_lists_the_open_items(bench: Path) -> None:
         len(report.ignored_waivers),
         len(report.not_checked),
     ]
-    assert [r[0] for r in rows[3:]] == [
+    assert [r[0] for r in rows[4:]] == [
         "Open errors", "Open warnings", "Waived warnings", "Waivers without effect",
         "Not checked",
     ]  # fmt: skip
@@ -574,10 +578,10 @@ def test_a_changed_count_on_start_here_is_found(bench: Path, tmp_path: Path) -> 
     rewrite(
         out,
         "content.xml",
-        sub(r'(>Values to fill in</text:p></table:table-cell><table:table-cell[^>]*'
+        sub(r'(>Other values to fill in</text:p></table:table-cell><table:table-cell[^>]*'
             r'office:value=")\d+', r"\g<1>1"),
     )  # fmt: skip
-    assert any(p.startswith("Start here B6: expected") for p in verify_plan(out, view))
+    assert any(p.startswith("Start here B7: expected") for p in verify_plan(out, view))
 
 
 def test_a_plan_of_another_label_format_is_found(bench: Path, tmp_path: Path) -> None:

@@ -138,6 +138,10 @@ WIRES_PER = "Wires of the type per cable (1 in a bundle)"
 TOTAL_HEAD = "Total length [mm] rear to rear"  # of a cable type, in used Cable Types
 SUMS_TITLE = "Total length of each cable type"
 SUM_HEAD = "Total length [mm]"
+# The values of these sheets that manufacture needs (Start here counts them first).
+MANUFACTURE_53 = frozenset(
+    {"Part No.", "Color", "Cable / Type", LENGTH_HEAD, WIRES_PER, TOTAL_HEAD, SUM_HEAD}
+)
 HARNESS_HEAD = (
     "Pinout", "Function", DEVICE_VIEW, "Color", "Cable / Type", "Shielding / (Grouping)",
     LENGTH_HEAD, "Level", "Cable / Type", "Color", DEVICE_VIEW, "Function",
@@ -1308,6 +1312,7 @@ def front_sheets(view: HarnessView) -> list[tuple[Sheet, list[Open]]]:
 
 __all__ = [
     "COVER",
+    "MANUFACTURE_53",
     "NOTES",
     "REGISTER",
     "front_sheets",

@@ -131,6 +131,17 @@ KIND_WORDS = {
     "TVAC": "thermal vacuum test harness",
 }
 PLAN_INPUTS = ("derating", "emc", "segregation", "parts", "plan", "colours")  # of a plan
+# The headings of the `to fill in` cells that manufacture needs (counted first on Start here).
+FOR_MAKING = {
+    "Wire part", "Colour", "Gauge", LENGTH, "Length to (here)", "Length to (far end)",
+    "Length to (A)", "Length to (B)", CUT, "Strip (here) [mm]", "Strip A [mm]",
+    "Strip B [mm]", "Label", "Shield end (here)", "Shield end (far end)", "Qty", "P/N",
+    "Termination", "Contact part", "Crimp tool",
+    # the 5.3 layout
+    "Part No.", "Color", "Cable / Type", "Length [mm] rear to rear",
+    "Wires of the type per cable (1 in a bundle)", "Total length [mm] rear to rear",
+    "Total length [mm]",
+}  # fmt: skip
 
 HEADS = {
     "Start here": ("Open item", "Count", "Where"),
@@ -662,18 +673,23 @@ def _pinout(view: HarnessView) -> Rows:
         for p in c.pins:
             m = c.pin(p)
             ids = list(dict.fromkeys(f"{w.cable}:{w.wire}" for w, _ in ends.get((c.id, p), [])))
+            data: tuple[Value, ...] = (
+                _given(c.signals.get(p)),
+                _given(m.direction),
+                _given(m.level),
+                _given(m.current_a),
+                _given(m.role),
+                _given(m.termination),
+                _given(m.contact_part),
+                _crimp(parts, m.termination, m.contact_part),
+                _given(m.function),
+            )
+            if not ids:  # a pin without a wire asks for nothing
+                data = tuple("" if v == TO_FILL else v for v in data)
             rows.append(
                 (
                     p,
-                    _given(c.signals.get(p)),
-                    _given(m.direction),
-                    _given(m.level),
-                    _given(m.current_a),
-                    _given(m.role),
-                    _given(m.termination),
-                    _given(m.contact_part),
-                    _crimp(parts, m.termination, m.contact_part),
-                    _given(m.function),
+                    *data,
                     ", ".join(ids) if ids else NOT_CONNECTED,
                     *((_face_row(face, p),) if faced else ()),
                 )
@@ -847,13 +863,19 @@ def _start(
     front: tuple[str, ...] = (),
 ) -> Rows:
     loose = _open_ends(view)
-    per = [(s, [x[0] for x in open_cells].count(s)) for s in (*front, *OPEN_SHEETS)]
+
+    def counted(cells: list[tuple[str, str, str]]) -> tuple[int, str]:
+        per = [(s, [x[0] for x in cells].count(s)) for s in (*front, *OPEN_SHEETS)]
+        return len(cells), ", ".join(f"{s} {n}" for s, n in per if n)
+
     unwired = _unwired(view)
     rows: Rows = [
         ("Ends not decided", len(loose), ", ".join(loose)),
         ("Parts without a wire", len(unwired), ", ".join(f"{n} ({k})" for k, n in unwired)),
-        ("Values to fill in", len(open_cells), ", ".join(f"{s} {n}" for s, n in per if n)),
-    ]
+        ("Values to fill in for manufacture",
+         *counted([x for x in open_cells if x[2] in FOR_MAKING])),
+        ("Other values to fill in", *counted([x for x in open_cells if x[2] not in FOR_MAKING])),
+    ]  # fmt: skip
     for what, n in (
         ("Open errors", sum(f.severity == "error" for f in report.findings)),
         ("Open warnings", sum(f.severity == "warning" for f in report.findings)),
@@ -862,6 +884,15 @@ def _start(
         ("Not checked", len(report.not_checked)),
     ):
         rows.append((what, n, "see the sheet Review" if n else ""))
+    if report.not_checked:
+        by: Counter[str] = Counter()
+        for x in report.not_checked:
+            file = re.search(r"config/[\w./-]+?\.json", x.reason)
+            by[file.group(0) if file else "sidecar data" if "sidecar" in x.reason else "other"] += 1
+        keys = sorted((k for k in by if k.startswith("config/")), key=_nat)
+        keys += [k for k in ("sidecar data", "other") if k in by]
+        text = "; ".join(f"{k}: {by[k]}" for k in keys)
+        rows[-1] = ("Not checked", len(report.not_checked), f"{text}; see the sheet Review")
     return rows
 
 

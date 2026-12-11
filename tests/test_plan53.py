@@ -329,11 +329,12 @@ def test_a_con_sheet_holds_the_box_connector(link_plan: bytes) -> None:
 
 def test_start_here_counts_the_open_values_of_the_new_sheets(link_plan: bytes) -> None:
     rows = sheets_of(link_plan)["Start here"]
-    row = next(r for r in rows if r and r[0] == "Values to fill in")
-    assert row[1] == to_fill_count(link_plan, skip=("Start here",))
-    # the harness sheet holds no open value here, so it is not listed
-    assert str(row[2]).startswith(
-        "Cover 4, CON_OBC (EXAMPLE)-J3 3, CON_PCDU (EXAMPLE)-J1 2, Production "
+    making = next(r for r in rows if r and r[0] == "Values to fill in for manufacture")
+    other = next(r for r in rows if r and r[0] == "Other values to fill in")
+    assert making[1] + other[1] == to_fill_count(link_plan, skip=("Start here",))
+    # the harness sheet holds no open value here, so it is not listed; the 5.3 sheets first
+    assert str(other[2]).startswith(
+        "Cover 4, CON_OBC (EXAMPLE)-J3 3, CON_PCDU (EXAMPLE)-J1 2, Pinout "
     )
 
 

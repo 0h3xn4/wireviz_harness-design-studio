@@ -14,8 +14,11 @@ top of every page:
 - *Start here*: the open items: the ends that are not decided (a wire end on no connector), the
   connectors and cables of the `.yml` that no connection set uses (WireViz leaves them out), the
   count of the cells that read `to fill in` on each sheet (the sheets of the 5.3 layout first;
-  a formula cell that copies one is not counted), and the counts of the rule report
-  (open errors, open warnings, waived warnings, waivers without effect, not checked).
+  a formula cell that copies one is not counted): first those that manufacture needs (parts,
+  lengths, gauges, colours, labels, terminations: `MANUFACTURE`), then the others; and the
+  counts of the rule report (open errors, open warnings, waived warnings, waivers without
+  effect, not checked; the rules not checked grouped by the config file, or the sidecar data,
+  that would let them be checked).
 - *Production*: one block per connector (natural ID order, the splices last) with a heading row,
   then one row per wire end at each pin, so both ends of every wire are listed: where it goes, its
   part, colour, gauge, length (in mm) and where the length is measured to at each end
@@ -52,7 +55,8 @@ top of every page:
   the connectors and the cables of the `.yml` without a wire.
 - *Pinout*: one block per connector that is not a splice, one row per pin with the sidecar pin
   data (direction, level, current, role, termination, contact part, the crimp tool of the contact
-  part in `config/parts.json`, function). When a connector of the harness has rows (sidecar
+  part in `config/parts.json`, function); a pin without a wire asks for nothing (an empty cell,
+  not `to fill in`). When a connector of the harness has rows (sidecar
   `connectors.<c>.rows`), the last column *Pin row* gives the row of each pin on the face of its
   connector (counted from 1); it is empty for a pin in no row and for a connector without rows.
   Without rows the column is not there. A page starts before a block that does not fit, as on
@@ -107,6 +111,7 @@ from __future__ import annotations
 
 import math
 import os
+import re
 from collections.abc import Sequence
 from dataclasses import dataclass
 from decimal import Decimal
@@ -178,7 +183,19 @@ HARNESS_KIND = "harness kind"  # the Kind of the second row of Labels
 CONFIG_SET = "Config set"
 ENDS_NOT_DECIDED = "Ends not decided"
 NOT_WIRED = "Parts without a wire"
-VALUES_TO_FILL = "Values to fill in"
+VALUES_FOR_MAKING = "Values to fill in for manufacture"
+OTHER_VALUES = "Other values to fill in"
+# The column headings whose `to fill in` cells hold up manufacture: parts, lengths, gauges,
+# colours, labels, terminations. The headings of the 5.3 layout come from `hds.ods.layout53`.
+MANUFACTURE = frozenset({
+    "Wire part", "Colour", "Gauge", "Length [mm] (end to end)", "Length to (here)",
+    "Length to (far end)", "Length to (A)", "Length to (B)", "Cut length [mm] (rear to rear)",
+    "Strip (here) [mm]", "Strip A [mm]", "Strip B [mm]", "Label", "Shield end (here)",
+    "Shield end (far end)", "Qty", "P/N", "Termination", "Contact part", "Crimp tool",
+})  # fmt: skip
+NOT_CHECKED_BY = re.compile(r"config/[\w./-]+?\.json")
+SIDECAR_DATA = "sidecar data"
+OTHER_REASONS = "other"
 RULE_COUNTS = (
     "Open errors", "Open warnings", "Waived warnings", "Waivers without effect", "Not checked",
 )  # fmt: skip
@@ -279,6 +296,11 @@ def _or_fill(v: object) -> Value:
     if isinstance(v, int | float) and not isinstance(v, bool):
         return v
     return str(v)
+
+
+def _or_blank(v: object) -> Value:
+    """A value, or "" (nothing asked) when there is none."""
+    return "" if v is None or v == "" else _or_fill(v)
 
 
 def _cell(v: Value) -> Cell:
@@ -963,17 +985,18 @@ def pinout_body(view: HarnessView) -> Body:
         for p in c.pins:
             m = c.pin(p)
             here = sorted({w.id: w for w, _ in at.get((c.id, p), [])}.values(), key=_wire_key)
+            ask = _or_fill if here else _or_blank  # a pin without a wire asks for nothing
             values: tuple[Value, ...] = (
                 p,
-                _or_fill(c.signals.get(p)),
-                _or_fill(m.direction),
-                _or_fill(m.level),
-                _or_fill(m.current_a),
-                _or_fill(m.role),
-                _or_fill(m.termination),
-                _or_fill(m.contact_part),
-                crimp_tool(parts, m.termination, m.contact_part),
-                _or_fill(m.function),
+                ask(c.signals.get(p)),
+                ask(m.direction),
+                ask(m.level),
+                ask(m.current_a),
+                ask(m.role),
+                ask(m.termination),
+                ask(m.contact_part),
+                crimp_tool(parts, m.termination, m.contact_part) if here else ask(None),
+                ask(m.function),
                 ", ".join(w.id for w in here) or NOT_CONNECTED,
             )
             if rows:
@@ -1200,15 +1223,35 @@ def review_body(
     return [tuple(Cell(v, CELL) for v in row) for row in rows]
 
 
+def not_checked_groups(report: DrcReport) -> list[tuple[str, int]]:
+    """The rules not checked, counted by what would let them be checked: the config file that
+    the reason names (natural order), then data of the sidecar, then the other reasons."""
+    found: dict[str, int] = {}
+    for n in report.not_checked:
+        m = NOT_CHECKED_BY.search(n.reason)
+        key = m.group(0) if m else SIDECAR_DATA if "sidecar" in n.reason else OTHER_REASONS
+        found[key] = found.get(key, 0) + 1
+    files = sorted((k for k in found if k not in (SIDECAR_DATA, OTHER_REASONS)), key=natural)
+    return [(k, found[k]) for k in (*files, SIDECAR_DATA, OTHER_REASONS) if k in found]
+
+
 def start_body(
     view: HarnessView,
     report: DrcReport,
     values: Sequence[tuple[str, str, str]],
     sheets: Sequence[str] = OPEN_VALUE_SHEETS,
+    manufacture: frozenset[str] = MANUFACTURE,
 ) -> Body:
-    """The open items; `sheets`: the sheets whose `to fill in` cells are counted, in order."""
+    """The open items; `sheets`: the sheets whose `to fill in` cells are counted, in order;
+    `manufacture`: the headings of the values that manufacture needs, counted first."""
     ends = open_ends(view)
-    per_sheet = [(s, sum(1 for v in values if v[0] == s)) for s in sheets]
+
+    def count(of: Sequence[tuple[str, str, str]]) -> tuple[int, str]:
+        per_sheet = [(s, sum(1 for v in of if v[0] == s)) for s in sheets]
+        return len(of), ", ".join(f"{s} {n}" for s, n in per_sheet if n)
+
+    making = [v for v in values if v[2] in manufacture]
+    other = [v for v in values if v[2] not in manufacture]
     counts = (
         len(report.errors),
         len(report.warnings),
@@ -1220,9 +1263,13 @@ def start_body(
     rows: list[tuple[Value, ...]] = [
         (ENDS_NOT_DECIDED, len(ends), ", ".join(ends)),
         (NOT_WIRED, len(unwired), ", ".join(f"{name} ({kind})" for kind, name in unwired)),
-        (VALUES_TO_FILL, len(values), ", ".join(f"{s} {n}" for s, n in per_sheet if n)),
+        (VALUES_FOR_MAKING, *count(making)),
+        (OTHER_VALUES, *count(other)),
     ]
     rows += [(t, n, SEE_REVIEW if n else "") for t, n in zip(RULE_COUNTS, counts, strict=True)]
+    if report.not_checked:  # grouped by what would let the rules be checked
+        groups = "; ".join(f"{k}: {n}" for k, n in not_checked_groups(report))
+        rows[-1] = (RULE_COUNTS[-1], counts[-1], f"{groups}; {SEE_REVIEW}")
     return [tuple(Cell(v, CELL) for v in row) for row in rows]
 
 
@@ -1246,7 +1293,7 @@ def provenance_body(view: HarnessView) -> Body:
 
 
 def plan_workbook(view: HarnessView) -> Workbook:
-    from hds.ods.layout53 import front_sheets  # it uses the helpers of this module
+    from hds.ods.layout53 import MANUFACTURE_53, front_sheets  # it uses this module
 
     view = snapshot(view)  # each list of the harness once, not once per row
     front = front_sheets(view)
@@ -1295,7 +1342,8 @@ def plan_workbook(view: HarnessView) -> Workbook:
     sheets = (
         *(sh for sh, _ in front),
         _sheet(
-            view, START, START_HEAD, START_WIDTHS, (), start_body(view, report, values, counted),
+            view, START, START_HEAD, START_WIDTHS, (),
+            start_body(view, report, values, counted, MANUFACTURE | MANUFACTURE_53),
         ),
         *(sh for sh, _ in middle),
         _sheet(
