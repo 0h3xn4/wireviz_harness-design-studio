@@ -22,12 +22,14 @@ top of every page:
   (`WireMeta.strip_a_mm` / `strip_b_mm`) and an empty column *Done* to tick by hand. When a wire of
   the harness has an EMC class (sidecar `emc_class`), the last column *EMC class* (after *Done*)
   gives the class of each wire row (`to fill in` for a wire without one); else it is not there. A
-  run of pins with no wire and no signal is one row "3 to 9 (spare)"; a pin with a signal and no
-  wire is "(no wire)". The heading of a splice gives its termination (sidecar `termination` of
-  its pin 1: a crimp splice or a solder joint). A page starts before a block that does not fit
-  on what is left of a page. The column *Colour name* after *Colour* gives the name of the
-  colour code in the words of WireViz (`GNYE`: green/yellow) on the WireViz colour of the code
-  (its first colour) as the background; *Cut list* and *Pin matrix* have it too.
+  run of pins with no wire and no signal is one row "3 to 9"; it and a pin with a signal and no
+  wire read `not connected`, the word of every sheet. The heading of a splice gives its
+  termination (sidecar `termination` of its pin 1: a crimp splice or a solder joint). A page
+  starts before a block that does not fit on what is left of a page. The column *Colour name*
+  after *Colour* gives the name of the colour code in the words of WireViz (`GNYE`:
+  green/yellow) on the WireViz colour of the code (its first colour) as the background; *Cut
+  list* and *Pin matrix* have it too. The colour names and the blocks of *Pin matrix* come from
+  `hds.pin_matrix`, the rows of the Workbench.
 - *Pin matrix*: one block per connector and splice (in the order of *Production*), with a
   heading row that names the far ends, and a row under it with a column pair (pin, pin label)
   for each far connector or splice (and `open end`). Then one row per wire at each pin where
@@ -115,9 +117,11 @@ from hds.ods.odf import (
     column,
     write_ods,
 )
+from hds.pin_matrix import NOT_CONNECTED, colour_name
+from hds.pin_matrix import blocks as matrix_blocks
 from hds.provenance import ROLES, TOOL_NAME, stamp
 from wireviz.wv_bom import bom_list
-from wireviz.wv_colors import _color_full, _color_hex
+from wireviz.wv_colors import _color_hex
 
 TO_FILL = "to fill in"
 START, PRODUCTION, CUT_LIST, BOM, PINOUT = "Start here", "Production", "Cut list", "BOM", "Pinout"
@@ -127,8 +131,6 @@ SHEETS = (START, PRODUCTION, PIN_MATRIX, CUT_LIST, BOM, PINOUT, LABELS, TEST, RE
 # The sheets whose `to fill in` cells are counted on Start here and listed on Review.
 OPEN_VALUE_SHEETS = (PRODUCTION, CUT_LIST, BOM, PINOUT, LABELS, TEST)
 DOT = " · "
-SPARE = "(spare)"
-NO_WIRE = "(no wire)"
 OPEN_END = "open end"
 NO_SHIELD = "no shield"
 SPLICE = "splice"
@@ -183,7 +185,6 @@ MATRIX_WIDTHS = (14, 24, 16, 14, 22, 16, 18, 10)
 MATRIX_FAR_HEAD = ("Far end {n}: pin", "Far end {n}: pin label")
 MATRIX_FAR_WIDTHS = (16, 24)
 MATRIX_SEARCH = (1, 2)  # Pin label, Wire
-NOT_CONNECTED = "not connected"
 B_END = "B end: "  # a pin where wires end (B) and none starts (A): see the block of their A end
 EMC_CLASS, EMC_CLASS_WIDTH = "EMC class", 18  # the last Production and Labels column, when used
 PINOUT_HEAD = (
@@ -261,19 +262,6 @@ def _cell(v: Value) -> Cell:
 
 def _cells(values: Sequence[Value]) -> tuple[Cell, ...]:
     return tuple(_cell(v) for v in values)
-
-
-def colour_name(code: str | None) -> str:
-    """The name of a WireViz colour code in the words of WireViz (`wireviz.wv_colors`): `RD`
-    -> `red`, `GNYE` -> `green/yellow`. A code that WireViz does not know (or a hex colour) is
-    given as it is; no colour gives ""."""
-    code = (code or "").strip()
-    if not code or code.startswith("#") or len(code) % 2:
-        return code
-    parts = [code[i : i + 2] for i in range(0, len(code), 2)]
-    if not all(x in _color_full for x in parts):
-        return code
-    return "/".join(_color_full[x] for x in parts)
 
 
 def colour_style(code: str | None) -> Style:
@@ -630,7 +618,7 @@ def _close_run(body: Body, spare: list[str]) -> None:
     """A run of spare pins as one row "3 to 9"; `to` and not a dash: a pin name may hold one."""
     if spare:
         text = spare[0] if len(spare) == 1 else f"{spare[0]} to {spare[-1]}"
-        body.append(_plain_row(text, "", SPARE))
+        body.append(_plain_row(text, "", NOT_CONNECTED))
         spare.clear()
 
 
@@ -663,7 +651,7 @@ def production_body(view: HarnessView) -> Body:
                 continue
             _close_run(body, spare)
             if not ends:
-                body.append(_plain_row(p, signal, NO_WIRE))
+                body.append(_plain_row(p, signal, NOT_CONNECTED))
             for w, end in ends:
                 body.append(_wire_row(view, c, p, w, end, shielded, emc))
         _close_run(body, spare)
@@ -724,28 +712,6 @@ def cut_list_body(view: HarnessView) -> Body:
 
 
 # ---- Pin matrix ---------------------------------------------------------------------------------
-
-
-def _far_key(cid: str | None) -> tuple[int, tuple[tuple[int, int | str], ...]]:
-    """The order of the far connectors of a block: natural ID order, an open end last."""
-    return (1, ()) if cid is None else (0, natural(cid))
-
-
-def matrix_blocks(
-    view: HarnessView,
-) -> list[tuple[ConnectorView, list[str | None]]]:
-    """The connectors that are the A end (from) of a wire, in the order of Production (natural
-    ID order, the splices last), each with its far connectors (the B ends of those wires, None
-    for an open end) in natural order."""
-    far: dict[str, set[str | None]] = {}
-    for w in view.wires():
-        if w.from_connector is not None:
-            far.setdefault(w.from_connector, set()).add(w.to_connector)
-    out = []
-    for c in sorted(view.connectors(), key=lambda x: (x.is_splice, natural(x.id))):
-        if c.id in far:
-            out.append((c, sorted(far[c.id], key=_far_key)))
-    return out
 
 
 def matrix_head(view: HarnessView) -> tuple[tuple[str, ...], tuple[float, ...]]:
@@ -922,7 +888,7 @@ def pinout_body(view: HarnessView) -> Body:
                 _or_fill(m.contact_part),
                 crimp_tool(parts, m.termination, m.contact_part),
                 _or_fill(m.function),
-                ", ".join(w.id for w in here) or NO_WIRE,
+                ", ".join(w.id for w in here) or NOT_CONNECTED,
             )
             if rows:
                 row = c.meta.rows.row_of(p) if c.meta.rows is not None else None

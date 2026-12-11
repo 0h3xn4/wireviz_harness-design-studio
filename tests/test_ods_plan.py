@@ -218,8 +218,8 @@ def test_spare_runs_no_wire_and_shield_ends_from_the_sidecar() -> None:
     rows = rows_of_block(sheets_of(plan_bytes(view_of(data, meta)))["Production"], "X1")
     assert [r[:3] for r in rows] == [
         ["1", "A", "C1:1"],
-        ["2 to 4", "", "(spare)"],
-        ["5", "E", "(no wire)"],
+        ["2 to 4", "", "not connected"],
+        ["5", "E", "not connected"],
         ["6", "SH", "C1:s"],
     ]
     assert rows[0][13:15] == ["grounded (pin 6)", TO_FILL]

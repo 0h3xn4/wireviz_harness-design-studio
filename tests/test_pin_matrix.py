@@ -165,7 +165,7 @@ def test_a_written_matrix_passes_the_verifier(multi: HarnessView, tmp_path: Path
 @pytest.mark.parametrize(
     ("change", "message"),
     [
-        (sub(r">not connected<", ">open<"), "Pin matrix C10"),
+        (sub(r">not connected<", ">open<", count=0), "Pin matrix C10"),
         (sub(r">J3: pin label<", ">J3: label<"), "Pin matrix L6"),
         (sub(r">blue/white<", ">blue<"), "Production"),
         (sub(r'fo:background-color="#ff66cc"', 'fo:background-color="#ff0000"'), "Pin matrix"),

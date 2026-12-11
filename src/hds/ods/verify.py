@@ -412,12 +412,13 @@ def _production(view: HarnessView) -> Rows:
                 run.append(p)
                 continue
             if run:
-                rows.append((run[0] if len(run) == 1 else f"{run[0]} to {run[-1]}", "", "(spare)"))
+                pins = run[0] if len(run) == 1 else f"{run[0]} to {run[-1]}"
+                rows.append((pins, "", NOT_CONNECTED))
                 run = []
             if p is None:
                 break
             if not here:
-                rows.append((p, signal, "(no wire)"))
+                rows.append((p, signal, NOT_CONNECTED))
             rows += [_end_row(view, c.id, p, w, end, shielded, emc) for w, end in here]
     return rows
 
@@ -626,7 +627,7 @@ def _pinout(view: HarnessView) -> Rows:
                     _given(m.contact_part),
                     _crimp(parts, m.termination, m.contact_part),
                     _given(m.function),
-                    ", ".join(ids) if ids else "(no wire)",
+                    ", ".join(ids) if ids else NOT_CONNECTED,
                     *((_face_row(face, p),) if faced else ()),
                 )
             )
