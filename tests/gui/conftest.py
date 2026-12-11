@@ -5,7 +5,10 @@ here has the `gui` marker, and no test can block on a question box or a file dia
 
 from __future__ import annotations
 
+import inspect
 import os
+import re
+import sys
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
@@ -51,6 +54,60 @@ def _no_blocking_boxes(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(QMessageBox, "exec", refuse)
     for name in ("question", "warning", "critical", "information"):
         monkeypatch.setattr(QMessageBox, name, refuse)
+
+
+CLIPBOARD_USE = re.compile(r"clipboard|copy|cut|paste", re.IGNORECASE)
+
+
+def _lock(fd: int) -> None:
+    if sys.platform == "win32":
+        import msvcrt
+
+        while True:
+            try:
+                msvcrt.locking(fd, msvcrt.LK_LOCK, 1)  # tries for 10 s, then raises
+                return
+            except OSError:
+                continue
+    else:
+        import fcntl
+
+        fcntl.flock(fd, fcntl.LOCK_EX)
+
+
+def _unlock(fd: int) -> None:
+    if sys.platform == "win32":
+        import msvcrt
+
+        os.lseek(fd, 0, os.SEEK_SET)
+        msvcrt.locking(fd, msvcrt.LK_UNLCK, 1)
+    else:
+        import fcntl
+
+        fcntl.flock(fd, fcntl.LOCK_UN)
+
+
+@pytest.fixture(autouse=True)
+def _one_clipboard_user(
+    request: pytest.FixtureRequest, tmp_path_factory: pytest.TempPathFactory
+) -> Iterator[None]:
+    """The parallel test processes share one system clipboard: on Windows a second process cannot
+    open it while one has it, and a process can read the text of another one. A test that uses
+    the clipboard holds a lock of all processes while it runs. The operating system releases the
+    lock when a process stops."""
+    if not CLIPBOARD_USE.search(inspect.getsource(request.function)):
+        yield
+        return
+    # with xdist each process has its own base folder; their parent is the same for all
+    fd = os.open(tmp_path_factory.getbasetemp().parent / "clipboard.lock", os.O_RDWR | os.O_CREAT)
+    try:
+        _lock(fd)
+        try:
+            yield
+        finally:
+            _unlock(fd)
+    finally:
+        os.close(fd)
 
 
 @pytest.fixture(autouse=True)
