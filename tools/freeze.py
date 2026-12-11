@@ -12,10 +12,20 @@ The folder (PyInstaller, one folder, as the 5.3.0 packages):
   LICENSE, README.md, LICENSES/     the licence of this program and of each bundled part
 
 The start script (packaging/frozen_entry.py) selects the command by the name it is started with,
-and puts graphviz/bin first on the PATH. Graphviz comes from the build computer: on Linux the
-Ubuntu package `graphviz` (the `dot` program, the plug-ins core, dot_layout, neato_layout and
-pango, and each library they load except the C library, the C++ run time and the graphics
-drivers, which every Ubuntu has), on Windows the bin folder of the Graphviz installation.
+puts graphviz/bin first on the PATH and gives the graphviz package the full path of the bundled
+`dot`. Graphviz comes from the build computer, in the version that packaging/graphviz.txt pins for
+the platform (the build stops on another one): on Linux the Ubuntu package `graphviz` (the `dot`
+program, the plug-ins core, dot_layout, neato_layout and pango, and each library they load except
+the C library, the C++ run time and the graphics drivers, which every Ubuntu has), on Windows the
+same plug-ins of the Graphviz installation with `dot.exe` and the DLLs that they load (read from
+their import tables), each with its licence text (WINDOWS_GV_LICENCES).
+
+On Linux the C++ run time (libstdc++, libgcc_s) and GTK 3 are left out of _internal too
+(LINUX_DROPPED): the computer has the C++ run time (the .deb depends on it), and a bundled older
+copy next to newer graphics drivers can stop Mesa from loading.
+
+LICENSES/components.json lists the native parts of the folder (Python, Graphviz, and on Linux the
+Ubuntu package and version of each bundled library) for the SBOM (tools/gen_sbom.py --package).
 
 The folder holds no network-capable native file (REQ-OFFLINE-04): Qt Network with its TLS,
 network-status, VNC and TUIO plug-ins, Python's `ssl`, OpenSSL libssl and Kerberos are left out
@@ -28,12 +38,17 @@ Needs PyInstaller (a build tool only). Downloads nothing.
 
 from __future__ import annotations
 
+import json
 import os
 import re
 import shutil
 import subprocess
 import sys
+from collections.abc import Callable
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from pins import graphviz_problem  # noqa: E402  (tools/pins.py)
 
 ROOT = Path(__file__).resolve().parents[1]
 APP = "harness-design-studio"
@@ -46,6 +61,41 @@ ICON_ICO = ROOT / "src" / "hds" / "gui" / "resources" / "harness-design-studio.i
 # Graphviz plug-ins in the Linux bundle: the layouts WireViz uses (dot; neato for `dot -K`), the
 # core output formats (svg, dot) and cairo/pango (png)
 LINUX_GV_PLUGINS = ("core", "dot_layout", "neato_layout", "pango")
+# The same plug-ins in the Windows bundle (gvplugin_<name>.dll): dot.exe, these and the DLLs that
+# they load. The other programs and plug-ins of Graphviz (gvpr, gd, gdiplus, webp, Tcl, ...) are
+# left out (AUD-46).
+WINDOWS_GV_PLUGINS = LINUX_GV_PLUGINS
+# The licence of each program and DLL of the Windows Graphviz bundle (AUD-46): (pattern on the
+# file name in lower case, part, SPDX licence, licence texts). The texts are in
+# packaging/licences/windows/ (EPL-1.0.txt one folder up, in LICENSES/) and go to
+# LICENSES/graphviz-windows/. The build stops when a bundled file matches no entry.
+WINDOWS_GV_LICENCES: tuple[tuple[str, str, str, tuple[str, ...]], ...] = (
+    (r"dot\.exe|(cdt|cgraph|gvc|pathplan|xdot|gvplugin_[a-z_]+)\.dll",
+     "Graphviz", "EPL-1.0", ("../EPL-1.0.txt",)),
+    (r"gts\.dll", "GTS", "LGPL-2.0-or-later", ("gts.txt", "LGPL-2.0.txt")),
+    (r"cairo-2\.dll", "cairo", "LGPL-2.1-only OR MPL-1.1",
+     ("cairo.txt", "LGPL-2.1.txt", "MPL-1.1.txt")),
+    (r"pixman-1-0\.dll", "pixman", "MIT", ("pixman.txt",)),
+    (r"pango(cairo|ft2|win32)?-1\.0-0\.dll", "Pango", "LGPL-2.0-or-later",
+     ("pango.txt", "LGPL-2.0.txt")),
+    (r"(glib|gobject|gmodule|gio)-2\.0-0\.dll", "GLib", "LGPL-2.1-or-later",
+     ("glib.txt", "LGPL-2.1.txt")),
+    (r"ffi-\d+\.dll", "libffi", "MIT", ("libffi.txt",)),
+    (r"intl-\d+\.dll", "gettext (libintl)", "LGPL-2.1-or-later", ("gettext.txt", "LGPL-2.1.txt")),
+    (r"iconv-\d+\.dll", "GNU libiconv", "LGPL-2.1-or-later", ("libiconv.txt", "LGPL-2.1.txt")),
+    (r"pcre2-8\.dll", "PCRE2", "BSD-3-Clause WITH PCRE2-exception", ("pcre2.txt",)),
+    (r"harfbuzz\.dll", "HarfBuzz", "MIT", ("harfbuzz.txt",)),
+    (r"fribidi-0\.dll", "GNU FriBidi", "LGPL-2.1-or-later", ("fribidi.txt", "LGPL-2.1.txt")),
+    (r"freetype\.dll", "FreeType", "FTL OR GPL-2.0-or-later", ("freetype.txt", "GPL-2.0.txt")),
+    (r"fontconfig-1\.dll", "Fontconfig", "HPND-sell-variant", ("fontconfig.txt",)),
+    (r"libexpat\.dll", "Expat", "MIT", ("expat.txt",)),
+    (r"libpng16\.dll", "libpng", "libpng-2.0", ("libpng.txt",)),
+    (r"zlib1\.dll", "zlib", "Zlib", ("zlib.txt",)),
+    (r"bz2\.dll", "bzip2", "bzip2-1.0.6", ("bzip2.txt",)),
+    (r"brotli(common|dec|enc)\.dll", "Brotli", "MIT", ("brotli.txt",)),
+    (r"(vcruntime140(_1)?|msvcp140(_[a-z0-9_]+)?|concrt140)\.dll",
+     "Microsoft Visual C++ run time", "LicenseRef-MSVC-Redistributable", ("msvc-runtime.txt",)),
+)  # fmt: skip
 # Libraries that every Ubuntu 24.04 has and that must come from the computer: the C library, the
 # C++ run time, and the graphics drivers and display protocol libraries that match its hardware.
 # The .deb depends on their packages (DEB_DEPENDS).
@@ -56,6 +106,18 @@ SYSTEM_LIB = re.compile(
     r"|libxcb\.so.*|libwayland-(client|cursor|egl|server)\.so.*)$"
 )
 DEB_DEPENDS = ["libc6 (>= 2.39)", "libstdc++6", "libgcc-s1", "libgl1", "libegl1", "libxcb1"]
+# Linux libraries that PyInstaller collects into _internal but that the package must not hold
+# (AUD-70): the C++ run time, which comes from the computer (see SYSTEM_LIB; a bundled older copy
+# makes newer Mesa drivers fail to load), and GTK 3 with the libraries that only it loads (the
+# accessibility bridge, gdk-pixbuf, epoxy and the X extensions of GDK). Only the GTK theme plug-in
+# of Qt loads GTK, and it is left out (QT_PLUGIN_EXCLUDES). The build stops when a file left in the
+# folder still needs one of the GTK libraries (check_dropped_libraries).
+LINUX_CXX_RUNTIME = r"libstdc\+\+|libgcc_s"
+LINUX_GTK = (
+    r"libgtk-3|libgdk-3|libatk-1\.0|libatk-bridge-2\.0|libatspi|libgdk_pixbuf-2\.0|libepoxy"
+    r"|libcairo-gobject|libXcomposite|libXcursor|libXdamage|libXinerama|libXrandr|libXi|libXfixes"
+)
+LINUX_DROPPED = re.compile(rf"^({LINUX_CXX_RUNTIME}|{LINUX_GTK})\.so")
 # Qt plug-ins that would load a second toolkit (GTK) from the bundle next to the one of the
 # computer; Qt uses its own dialogs (or the desktop portal) without them
 QT_PLUGIN_EXCLUDES = ("platformthemes/libqgtk3",)
@@ -173,7 +235,14 @@ def spec_text(windows: bool) -> str:
         f"a.binaries = [b for b in a.binaries if not any(x in b[0].replace('\\\\', '/') "
         f"for x in {QT_PLUGIN_EXCLUDES!r})\n"
         "              and not refused.search(b[0].replace('\\\\', '/').lower())]\n"
-        "a.datas = [d for d in a.datas if not refused.search(d[0].replace('\\\\', '/').lower())]\n"
+        + (
+            ""
+            if windows
+            else f"dropped = re.compile({LINUX_DROPPED.pattern!r})\n"
+            "a.binaries = [b for b in a.binaries if not dropped.match(b[0].split('/')[-1])]\n"
+        )
+        + "a.datas = [d for d in a.datas\n"
+        "           if not refused.search(d[0].replace('\\\\', '/').lower())]\n"
         "pyz = PYZ(a.pure)\n"
         f"cli = EXE(pyz, a.scripts, [], exclude_binaries=True, name={APP!r}, console=True,\n"
         f"          strip=False, upx=False{icon})\n"
@@ -246,10 +315,61 @@ def bundle_graphviz_linux(app: Path) -> Path:
     wrapper = gv / "bin" / "dot"
     wrapper.write_text(GV_WRAPPER, encoding="utf-8", newline="\n")
     wrapper.chmod(0o755)
+    check_graphviz_version(wrapper, "linux")
     # the plug-in list (config6a) of this bundle
     subprocess.run([str(wrapper), "-c"], check=True)
     _check_dot(wrapper)
     return gv
+
+
+def pe_imports(path: Path) -> list[str]:
+    """The DLL names (lower case) in the import and delay-import tables of a Windows program or
+    DLL. pefile comes with PyInstaller (a build tool only)."""
+    import pefile
+
+    pe = pefile.PE(str(path), fast_load=True)
+    try:
+        pe.parse_data_directories(
+            directories=[
+                pefile.DIRECTORY_ENTRY["IMAGE_DIRECTORY_ENTRY_IMPORT"],
+                pefile.DIRECTORY_ENTRY["IMAGE_DIRECTORY_ENTRY_DELAY_IMPORT"],
+            ]
+        )
+        names = [
+            entry.dll.decode("ascii", "replace").lower()
+            for table in ("DIRECTORY_ENTRY_IMPORT", "DIRECTORY_ENTRY_DELAY_IMPORT")
+            for entry in getattr(pe, table, [])
+        ]
+    finally:
+        pe.close()
+    return names
+
+
+def dll_closure(
+    folder: Path, roots: list[str], imports: Callable[[Path], list[str]] = pe_imports
+) -> list[str]:
+    """The roots and every DLL of `folder` that they load, directly or through another one (the
+    names as in the folder, sorted). A DLL that is not in the folder comes from Windows."""
+    have = {p.name.lower(): p.name for p in folder.iterdir() if p.is_file()}
+    todo = [r.lower() for r in roots]
+    seen: set[str] = set()
+    while todo:
+        name = todo.pop()
+        if name in seen:
+            continue
+        if name not in have:
+            raise SystemExit(f"{folder / name} is missing")
+        seen.add(name)
+        todo += [dll for dll in imports(folder / have[name]) if dll in have and dll not in seen]
+    return sorted((have[n] for n in seen), key=str.lower)
+
+
+def windows_licence(name: str) -> tuple[str, str, tuple[str, ...]] | None:
+    """(part, SPDX licence, licence texts) of a file of the Windows Graphviz bundle."""
+    for pattern, part, spdx, texts in WINDOWS_GV_LICENCES:
+        if re.fullmatch(pattern, name.lower()):
+            return part, spdx, texts
+    return None
 
 
 def bundle_graphviz_windows(app: Path) -> Path:
@@ -257,11 +377,40 @@ def bundle_graphviz_windows(app: Path) -> Path:
     if not dot:
         raise SystemExit("Graphviz is not installed on the build computer (its bin on the PATH)")
     src = Path(dot).resolve().parent
+    roots = ["dot.exe", *(f"gvplugin_{name}.dll" for name in WINDOWS_GV_PLUGINS)]
+    names = dll_closure(src, roots)
+    unknown = [n for n in names if windows_licence(n) is None]
+    if unknown:
+        raise SystemExit(
+            "These files of the Windows Graphviz have no licence entry (tools/freeze.py "
+            "WINDOWS_GV_LICENCES): " + ", ".join(unknown)
+        )
     gv = app / "graphviz"
-    shutil.copytree(src, gv / "bin")
-    subprocess.run([str(gv / "bin" / "dot.exe"), "-c"], check=True)
-    _check_dot(gv / "bin" / "dot.exe")
+    (gv / "bin").mkdir(parents=True)
+    for name in names:
+        shutil.copy2(src / name, gv / "bin" / name)
+    dot_exe = gv / "bin" / "dot.exe"
+    check_graphviz_version(dot_exe, "windows")
+    # the plug-in list (config<N>) of the plug-ins that this bundle holds
+    subprocess.run([str(dot_exe), "-c"], check=True)
+    _check_dot(dot_exe)
     return gv
+
+
+def dot_version(dot: Path) -> str:
+    """The Graphviz version that `dot -V` prints, for example 2.43.0."""
+    done = subprocess.run([str(dot), "-V"], capture_output=True, text=True, check=False)
+    m = re.search(r"graphviz version (\S+)", done.stderr + done.stdout)
+    if not m:
+        raise SystemExit(f"{dot} -V gave no version: {(done.stderr + done.stdout).strip()!r}")
+    return m.group(1)
+
+
+def check_graphviz_version(dot: Path, platform: str) -> None:
+    """Stop the build when the Graphviz is not the version that packaging/graphviz.txt pins."""
+    problem = graphviz_problem(platform, dot_version(dot))
+    if problem:
+        raise SystemExit(problem)
 
 
 def _check_dot(dot: Path) -> None:
@@ -302,6 +451,209 @@ def _debian_copyrights(app: Path, dest: Path) -> list[str]:
     return copied
 
 
+WINDOWS_LICENCE_TEXTS = LICENCE_TEXTS / "windows"
+
+
+def windows_licences(app: Path, dest: Path) -> list[str]:
+    """Copy the licence texts of the Windows Graphviz bundle to `dest` and write its README.txt:
+    one line per program and DLL with its project, licence and texts (AUD-46)."""
+    rows = []
+    for f in sorted((app / "graphviz" / "bin").iterdir(), key=lambda x: x.name.lower()):
+        if f.suffix.lower() not in (".exe", ".dll"):
+            continue
+        entry = windows_licence(f.name)
+        if entry is None:
+            raise SystemExit(f"{f.name} has no licence entry (tools/freeze.py WINDOWS_GV_LICENCES)")
+        part, spdx, texts = entry
+        for text in texts:
+            if not (WINDOWS_LICENCE_TEXTS / text).is_file():
+                raise SystemExit(f"the licence text {text} of {f.name} is missing")
+        rows.append(f"{f.name}: {part}; {spdx}; " + ", ".join(texts))
+    dest.mkdir(parents=True, exist_ok=True)
+    for text_file in sorted(WINDOWS_LICENCE_TEXTS.glob("*.txt")):
+        shutil.copyfile(text_file, dest / text_file.name)
+    (dest / "README.txt").write_text(
+        "The programs and libraries in graphviz/bin and their licences: file: project; SPDX\n"
+        "licence; the licence texts (in this folder; ../EPL-1.0.txt is in LICENSES). The texts of\n"
+        "the open source projects come from the Debian copyright files of the same projects.\n\n"
+        + "\n".join(rows)
+        + "\n",
+        encoding="utf-8",
+    )
+    return rows
+
+
+def _elf_needed(path: Path) -> list[str]:
+    """The DT_NEEDED names of an ELF file (64-bit little endian, as on x86-64 Linux)."""
+    import struct
+
+    data = path.read_bytes()
+    if data[:4] != b"\x7fELF" or data[4] != 2 or data[5] != 1:
+        return []
+    shoff, shentsize, shnum = (
+        struct.unpack_from("<Q", data, 0x28)[0],
+        *struct.unpack_from("<HH", data, 0x3A),
+    )
+    sections = [
+        struct.unpack_from("<IIQQQQIIQQ", data, shoff + i * shentsize) for i in range(shnum)
+    ]
+    names = []
+    for _name, kind, _flags, _addr, offset, size, link, _info, _align, entsize in sections:
+        if kind != 6:  # SHT_DYNAMIC
+            continue
+        strtab = sections[link]
+        for at in range(offset, offset + size, entsize or 16):
+            tag, value = struct.unpack_from("<qQ", data, at)
+            if tag == 0:
+                break
+            if tag == 1:  # DT_NEEDED
+                start = strtab[4] + value
+                names.append(data[start : data.index(b"\0", start)].decode())
+    return names
+
+
+def check_dropped_libraries(app: Path) -> None:
+    """Stop the build when a file of the folder needs a GTK library that LINUX_DROPPED left out
+    (the C++ run time comes from the computer)."""
+    gtk = re.compile(rf"^({LINUX_GTK})\.so")
+    found = []
+    for f in sorted(app.rglob("*")):
+        if f.is_file() and not f.is_symlink() and (".so" in f.name or os.access(f, os.X_OK)):
+            for name in _elf_needed(f):
+                if gtk.match(name) and not (app / "_internal" / name).exists():
+                    found.append(f"{f.relative_to(app).as_posix()} needs {name}")
+    if found:
+        raise SystemExit("The package left out libraries that it needs:\n  " + "\n  ".join(found))
+
+
+# ---- the native parts (for the SBOM) ------------------------------------------------------------
+LINUX_LIB_DIRS = ("/usr/lib/x86_64-linux-gnu", "/lib/x86_64-linux-gnu",
+                  "/usr/lib/x86_64-linux-gnu/graphviz")  # fmt: skip
+
+
+def _dpkg_owner(path: str) -> tuple[str, str, str, str] | None:
+    """(package, version, source package, source version) of the Ubuntu package of a file."""
+    out = subprocess.run(["dpkg", "-S", path], capture_output=True, text=True, check=False).stdout
+    if not out or ":" not in out:
+        return None
+    pkg = out.split(":")[0].strip()
+    fmt = "${Package}\t${Version}\t${source:Package}\t${source:Version}"
+    q = subprocess.run(["dpkg-query", "-W", "-f", fmt, pkg], capture_output=True, text=True,
+                       check=False).stdout.split("\t")  # fmt: skip
+    return (q[0], q[1], q[2], q[3]) if len(q) == 4 else None
+
+
+def _same_file(a: Path, b: Path) -> bool:
+    try:
+        return a.stat().st_size == b.stat().st_size and a.read_bytes() == b.read_bytes()
+    except OSError:
+        return False
+
+
+def _ubuntu_release() -> str:
+    try:
+        text = Path("/etc/os-release").read_text(encoding="utf-8")
+    except OSError:
+        return ""
+    m = re.search(r'^VERSION_ID="?([^"\n]+)"?', text, re.M)
+    return m.group(1) if m else ""
+
+
+def _pe_version(path: Path) -> str:
+    """The FileVersion of a Windows DLL, or "" (pefile, a build tool only)."""
+    try:
+        import pefile
+
+        pe = pefile.PE(str(path), fast_load=True)
+        pe.parse_data_directories(
+            directories=[pefile.DIRECTORY_ENTRY["IMAGE_DIRECTORY_ENTRY_RESOURCE"]]
+        )
+        for info in getattr(pe, "FileInfo", None) or []:
+            for entry in info:
+                for table in getattr(entry, "StringTable", []):
+                    v = table.entries.get(b"FileVersion") or table.entries.get(b"ProductVersion")
+                    if v:
+                        return str(v.decode("utf-8", "replace").strip())
+    except Exception:  # noqa: BLE001  (a DLL without version information)
+        return ""
+    return ""
+
+
+def native_components(app: Path, windows: bool) -> dict[str, object]:
+    """The native parts of the frozen folder, for LICENSES/components.json and the SBOM (AUD-45):
+    Python; on Linux the Ubuntu package and version of each bundled library and of Graphviz (a
+    file counts when it is the same as the file of that package); on Windows Graphviz with the
+    project, licence and file version of each DLL, and OpenSSL libcrypto."""
+    import platform
+    import ssl
+
+    comps: list[dict[str, object]] = [
+        {"kind": "generic", "name": "CPython", "version": platform.python_version(),
+         "licence": "PSF-2.0", "files": ["_internal (the Python run time)"]},
+    ]  # fmt: skip
+    if windows:
+        bin_dir = app / "graphviz" / "bin"
+        comps.append(
+            {
+                "kind": "generic",
+                "name": "Graphviz",
+                "version": dot_version(bin_dir / "dot.exe"),
+                "licence": "EPL-1.0",
+                "files": [],
+            }  # fmt: skip
+        )
+        for f in sorted(bin_dir.iterdir(), key=lambda x: x.name.lower()):
+            entry = windows_licence(f.name)
+            if entry is None:
+                continue
+            part, spdx, _texts = entry
+            if part == "Graphviz":
+                files = comps[1]["files"]
+                assert isinstance(files, list)
+                files.append(f"graphviz/bin/{f.name}")
+                continue
+            comps.append({"kind": "generic", "name": part, "version": _pe_version(f),
+                          "licence": spdx, "files": [f"graphviz/bin/{f.name}"]})  # fmt: skip
+        crypto = sorted(p.name for p in app.rglob("libcrypto*.dll"))
+        if crypto:
+            v = ".".join(str(x) for x in ssl.OPENSSL_VERSION_INFO[:3])
+            comps.append({"kind": "generic", "name": "OpenSSL", "version": v,
+                          "licence": "Apache-2.0", "files": crypto})  # fmt: skip
+        return {"format": "hds-native-components", "version": 1, "platform": "windows",
+                "components": comps}  # fmt: skip
+    packages: dict[str, dict[str, object]] = {}
+    files = [p for p in sorted(app.rglob("*")) if p.is_file() and not p.is_symlink()]
+    dot = shutil.which("dot")
+    for f in files:
+        rel = f.relative_to(app).as_posix()
+        cands = [Path(d) / f.name for d in LINUX_LIB_DIRS]
+        if rel == "graphviz/libexec/dot" and dot:
+            cands = [Path(dot)]  # /usr/bin/dot of the package graphviz (a link on Ubuntu)
+        src = next((c for c in cands if c.is_file() and _same_file(c, f)), None)
+        if src is None:
+            continue
+        owner = _dpkg_owner(str(src)) or _dpkg_owner(str(src.resolve()))
+        if owner is None:
+            continue
+        pkg, ver, source, source_ver = owner
+        comp = packages.setdefault(pkg, {"kind": "deb", "name": pkg, "version": ver,
+                                         "source": source, "source_version": source_ver,
+                                         "files": []})  # fmt: skip
+        listed = comp["files"]
+        assert isinstance(listed, list)
+        listed.append(rel)
+    return {"format": "hds-native-components", "version": 1, "platform": "linux",
+            "distro": f"ubuntu-{_ubuntu_release()}", "components": comps + [
+                packages[k] for k in sorted(packages)]}  # fmt: skip
+
+
+def write_components(app: Path, windows: bool) -> Path:
+    out = app / "LICENSES" / "components.json"
+    data = native_components(app, windows)
+    out.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    return out
+
+
 def _python_licence() -> Path | None:
     base = Path(sys.base_prefix)
     ver = f"python{sys.version_info.major}.{sys.version_info.minor}"
@@ -326,7 +678,9 @@ def collect_licences(app: Path, windows: bool) -> None:
     shutil.copyfile(py, lic / "Python.txt")
     subprocess.run([sys.executable, str(ROOT / "tools" / "collect_licences.py"),
                     "--dest", str(lic / "python-packages")], check=True)  # fmt: skip
-    if not windows:
+    if windows:
+        windows_licences(app, lic / "graphviz-windows")
+    else:
         _debian_copyrights(app, lic / "ubuntu")
     (lic / "README.txt").write_text(
         "The licences of the parts that this folder holds.\n\n"
@@ -337,10 +691,13 @@ def collect_licences(app: Path, windows: bool) -> None:
         "  libraries are separate files in _internal/ and can be replaced.\n"
         "- Graphviz: EPL-1.0 (EPL-1.0.txt).\n"
         + (
-            ""
+            "- Graphviz for Windows and the libraries that it loads (cairo, pango, GLib, ...):\n"
+            "  graphviz-windows/README.txt names each program and DLL, its project, its licence\n"
+            "  and the licence texts in graphviz-windows/.\n"
             if windows
             else "- The libraries from Ubuntu: ubuntu/<package>.copyright (Debian copyright).\n"
         )
+        + "- components.json: the native parts of this folder with their versions (for the SBOM).\n"
         + "\nThe source code of this program: https://github.com/0h3xn4/wireviz_harness-design-studio\n",
         encoding="utf-8",
     )
@@ -355,8 +712,11 @@ def freeze(work: Path, windows: bool | None = None) -> Path:
         bundle_graphviz_windows(app)
     else:
         bundle_graphviz_linux(app)
+    if not windows:
+        check_dropped_libraries(app)
     check_no_network_files(app)
     collect_licences(app, windows)
+    write_components(app, windows)
     return app
 
 
