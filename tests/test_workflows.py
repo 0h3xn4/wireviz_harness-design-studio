@@ -104,7 +104,10 @@ def test_permissions_read_by_default(name: str) -> None:
     assert data.get("concurrency")
     for job_name, job in data["jobs"].items():
         perms = job.get("permissions")
-        if name == "release.yml" and job_name in ("tag", "release"):
+        if name == "release.yml" and job_name == "tag":
+            # the release gate (AUD-42) reads the workflow runs of the commit
+            assert perms == {"contents": "write", "actions": "read"}
+        elif name == "release.yml" and job_name == "release":
             assert perms == {"contents": "write"}
         else:
             assert perms in (None, {"contents": "read"}), f"{name}:{job_name}"

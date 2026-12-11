@@ -35,9 +35,12 @@ concurrency:
 jobs:
   tag:
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    # the gate below waits up to 75 minutes for the CI of the commit (ci takes about 30 minutes
+    # on master with the package builds)
+    timeout-minutes: 90
     permissions:
       contents: write  # push the tag (workflow_dispatch only)
+      actions: read  # the release gate reads the workflow runs of the commit
     outputs:
       tag: ${{ steps.tag.outputs.tag }}
       version: ${{ steps.tag.outputs.version }}
@@ -45,8 +48,7 @@ jobs:
       prerelease: ${{ steps.tag.outputs.prerelease }}
     steps:
       - uses: actions/checkout@v6
-      - name: Check the version and make the tag
-        id: tag
+      - name: Check the version
         env:
           EVENT: ${{ github.event_name }}
           INPUT_VERSION: ${{ inputs.version }}
@@ -68,6 +70,41 @@ jobs:
           if [ "$version" != "$have" ]; then
             echo "::error::$version is not the version in src/hds/__init__.py ($have)"; exit 1
           fi
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+      # AUD-42: release only a commit whose CI passed: the workflows `ci` (tests on Linux and
+      # Windows, GUI tests, the timed test, and on master the package builds with the pinned
+      # versions and their tests) and `offline-audit` of its push to master. The gate waits while
+      # they run (at most 75 minutes) and stops the release when one failed or never ran.
+      - name: The CI of this commit passed (release gate)
+        env:
+          TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -uo pipefail
+          url="$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/actions/runs?head_sha=$GITHUB_SHA&per_page=100"
+          for i in $(seq 1 75); do
+            final=""
+            [ "$i" -eq 75 ] && final="--final"
+            curl -fsSL --retry 3 -H "Authorization: Bearer $TOKEN" \
+              -H "Accept: application/vnd.github+json" "$url" -o "$RUNNER_TEMP/runs.json" \
+              || { echo "::error::Cannot read the workflow runs of $GITHUB_SHA"; exit 1; }
+            python3 tools/release_gate.py "$RUNNER_TEMP/runs.json" --sha "$GITHUB_SHA" $final
+            code=$?
+            [ "$code" -eq 0 ] && exit 0
+            if [ "$code" -ne 3 ]; then
+              echo "::error::The CI of $GITHUB_SHA did not pass: no release"; exit 1
+            fi
+            sleep 60
+          done
+          echo "::error::The CI of $GITHUB_SHA did not finish in time: no release"; exit 1
+      - name: Make the tag
+        id: tag
+        env:
+          EVENT: ${{ github.event_name }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="$VERSION"
           tag="v$version"
           if [ "$EVENT" = "workflow_dispatch" ]; then
             if git ls-remote --exit-code --tags origin "refs/tags/$tag" >/dev/null; then
