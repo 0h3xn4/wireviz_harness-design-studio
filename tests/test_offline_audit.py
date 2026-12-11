@@ -584,3 +584,21 @@ def test_the_markdown_summary_of_a_report(tmp_path: Path) -> None:
     rep["windows"] = {"parts": {"firewall": {"status": "not collected: EXAMPLE",
                                              "details": ["Outbound Block x.exe"]}}}  # fmt: skip
     assert "- firewall: not collected: EXAMPLE" in oa.report_markdown(rep)
+
+
+def test_the_hook_names_a_program_in_a_quoted_windows_path() -> None:
+    """On Windows the Popen audit event carries one command line; git lives in a folder with a
+    space (C:\\Program Files\\Git), so the program name comes from the quoted first word."""
+    oa = _tool("offline_audit")
+    line = '"C:\\Program Files\\Git\\bin\\git.EXE" -c protocol.allow=never -C "C:\\x y" show HEAD'
+    assert oa._split_command(line) == (
+        "C:\\Program Files\\Git\\bin\\git.EXE",
+        '-c protocol.allow=never -C "C:\\x y" show HEAD',
+    )
+    assert oa._split_command('dot -Kdot -Tsvg -O "a b.tmp"') == (
+        "dot",
+        '-Kdot -Tsvg -O "a b.tmp"',
+    )
+    assert oa._split_command('  cmd /c "ver"') == ("cmd", '/c "ver"')
+    assert oa._split_command("") == ("", "")
+    assert oa._split_command('"C:\\no end') == ("C:\\no end", "")

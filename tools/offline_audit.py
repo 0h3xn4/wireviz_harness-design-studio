@@ -113,6 +113,20 @@ STRACE_CALLS = "%network,open,openat,openat2,creat,execve,execveat"
 # ---- the child side: the audit hook --------------------------------------------------------------
 # This function runs in the audited process. It uses only `sys`, `os` and `json`, which are imported
 # before the hook is installed.
+def _split_command(line: str) -> tuple[str, str]:
+    """A Windows command line -> (program, the rest). The first word may be quoted, as
+    `subprocess` writes a program path with a space:
+    `"C:\\Program Files\\Git\\bin\\git.EXE" -C ...`."""
+    line = line.lstrip()
+    if line.startswith('"'):
+        end = line.find('"', 1)
+        if end < 0:
+            return line[1:], ""
+        return line[1:end], line[end + 1 :].lstrip()
+    parts = line.split(None, 1)
+    return (parts[0], parts[1]) if len(parts) == 2 else (parts[0] if parts else "", "")
+
+
 def install_hook(log_path: str, programs: list[str], commands: list[str] | None = None) -> None:
     allowed = {p.lower() for p in programs}
     allowed_lines = {c.lower() for c in commands or []}
@@ -133,8 +147,10 @@ def install_hook(log_path: str, programs: list[str], commands: list[str] | None 
         return name[:-4] if name.endswith(".exe") else name
 
     def first(args: Any) -> Any:
-        if isinstance(args, (str, bytes)):
-            return args.split()[0] if args.split() else ""
+        if isinstance(args, (bytes, bytearray)):
+            args = os.fsdecode(bytes(args))
+        if isinstance(args, str):  # Windows: one command line
+            return _split_command(args)[0]
         try:
             return list(args)[0]
         except (TypeError, IndexError):
@@ -146,7 +162,7 @@ def install_hook(log_path: str, programs: list[str], commands: list[str] | None 
         if isinstance(argv, (bytes, bytearray)):
             argv = os.fsdecode(bytes(argv))
         if isinstance(argv, str):
-            rest = argv.split(None, 1)[1] if len(argv.split(None, 1)) > 1 else ""
+            rest = _split_command(argv)[1]
         else:
             rest = " ".join(str(a) for a in list(argv)[1:])
         return f"{program_name(prog)} {rest}".strip().lower()
