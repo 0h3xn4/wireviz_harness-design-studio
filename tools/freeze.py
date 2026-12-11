@@ -565,15 +565,20 @@ def _pe_version(path: Path) -> str:
         import pefile
 
         pe = pefile.PE(str(path), fast_load=True)
-        pe.parse_data_directories(
-            directories=[pefile.DIRECTORY_ENTRY["IMAGE_DIRECTORY_ENTRY_RESOURCE"]]
-        )
-        for info in getattr(pe, "FileInfo", None) or []:
-            for entry in info:
-                for table in getattr(entry, "StringTable", []):
-                    v = table.entries.get(b"FileVersion") or table.entries.get(b"ProductVersion")
-                    if v:
-                        return str(v.decode("utf-8", "replace").strip())
+        try:  # close it: Windows cannot delete a file that is still mapped
+            pe.parse_data_directories(
+                directories=[pefile.DIRECTORY_ENTRY["IMAGE_DIRECTORY_ENTRY_RESOURCE"]]
+            )
+            for info in getattr(pe, "FileInfo", None) or []:
+                for entry in info:
+                    for table in getattr(entry, "StringTable", []):
+                        v = table.entries.get(b"FileVersion") or table.entries.get(
+                            b"ProductVersion"
+                        )
+                        if v:
+                            return str(v.decode("utf-8", "replace").strip())
+        finally:
+            pe.close()
     except Exception:  # noqa: BLE001  (a DLL without version information)
         return ""
     return ""

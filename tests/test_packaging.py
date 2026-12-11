@@ -8,6 +8,7 @@ them uses the network; nothing heavy is built here."""
 
 from __future__ import annotations
 
+import collections
 import hashlib
 import importlib
 import importlib.util
@@ -1223,3 +1224,34 @@ def test_every_workflow_installs_the_pinned_windows_graphviz() -> None:
                 found += 1
                 assert "--version $gv" in line, f"{wf.name}: {line.strip()}"
     assert found >= 6
+
+
+@pytest.mark.parametrize("reader", ["pe_imports", "_pe_version"])
+def test_the_build_closes_each_dll_that_it_reads(
+    reader: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Windows cannot delete a DLL that pefile still maps, so the build's temporary folder
+    could not be removed (WinError 32 on graphviz/bin/freetype.dll)."""
+    freeze = _tool("freeze")
+    opened: list[str] = []
+    closed: list[str] = []
+
+    class PE:
+        def __init__(self, name: str, fast_load: bool = False) -> None:
+            opened.append(name)
+            self.name = name
+
+        def parse_data_directories(self, directories: object = None) -> None:
+            pass
+
+        def close(self) -> None:
+            closed.append(self.name)
+
+    fake = ModuleType("pefile")
+    fake.PE = PE  # type: ignore[attr-defined]
+    fake.DIRECTORY_ENTRY = collections.defaultdict(int)  # type: ignore[attr-defined]
+    monkeypatch.setitem(sys.modules, "pefile", fake)
+    dll = tmp_path / "freetype.dll"
+    dll.write_bytes(b"MZ")
+    getattr(freeze, reader)(dll)
+    assert opened and opened == closed
