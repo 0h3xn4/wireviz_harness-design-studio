@@ -505,3 +505,44 @@ def test_no_windows_job_needs_unzip() -> None:
             for step in job.get("steps", []):
                 run = str(step.get("run", ""))
                 assert not re.search(r"(^|[\s;|&])unzip\s", run), f"{path.name}: {name}: {run}"
+
+
+def test_ci_runs_every_check_of_claude_md() -> None:
+    """AUD-67: ruff format, ruff on packaging/, mypy on tools/ and coverage run in CI."""
+    runs = _job_runs(_load(WORKFLOWS / "ci.yml"), "test")
+    assert "ruff check src/hds tests tools packaging" in runs
+    assert "ruff format --check src/hds tests tools packaging" in runs
+    assert "mypy tools packaging/frozen_entry.py" in runs
+    assert "--cov=hds" in runs and "GITHUB_STEP_SUMMARY" in runs
+
+
+def test_ci_tests_the_system_python_and_the_lowest_python() -> None:
+    """AUD-66: Ubuntu's own Python 3.12 runs the whole suite with strace; the wheel is checked on
+    Python 3.10, the lowest version of requires-python."""
+    data = _load(WORKFLOWS / "ci.yml")
+    system = data["jobs"]["system-python"]
+    assert system["runs-on"] == "ubuntu-24.04"
+    runs = _job_runs(data, "system-python")
+    assert "/usr/bin/python3 -m venv" in runs and "strace" in runs and "pytest -n auto" in runs
+    assert not [s for s in system["steps"] if "setup-python" in str(s.get("uses", ""))]
+    lowest = data["jobs"]["lowest-python"]
+    versions = [s["with"]["python-version"] for s in lowest["steps"] if "setup-python" in
+                str(s.get("uses", ""))]  # fmt: skip
+    assert "3.10" in versions
+    assert "tools/release_check.py" in _job_runs(data, "lowest-python")
+    import tomllib
+
+    project = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]
+    assert project["requires-python"] == ">=3.10"
+
+
+def test_the_package_job_tests_the_pinned_versions_and_a_planted_dot() -> None:
+    """AUD-42: pytest runs with the versions of constraints.txt; AUD-43: a dot.exe in the folder
+    of the harness does not run."""
+    runs = _job_runs(_load(WORKFLOWS / "ci.yml"), "package")
+    assert (
+        runs.index('-c packaging/constraints.txt -e ".[dev,gui,freeze]"')
+        < runs.index("pytest -n auto")
+        < runs.index("tools/build_installer.py")
+    )
+    assert 'whoami.exe" "$w/dot.exe"' in runs and '"<svg" in svg.read_text' in runs
