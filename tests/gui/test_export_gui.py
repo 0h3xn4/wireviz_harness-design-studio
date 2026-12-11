@@ -1,0 +1,191 @@
+# SPDX-FileCopyrightText: 2026 0h3xn4
+# SPDX-License-Identifier: GPL-3.0-only
+"""The Export window (audit batch B4): it runs the export of `hds.export` in a worker thread and
+shows each step (AUD-27), asks before it exports a harness with open rule errors (AUD-12), before
+it replaces outputs that were changed after the last export (AUD-25) and before it replaces
+another harness file of the same name (AUD-62), saves through the Save of the window (AUD-26),
+fills in the folder of the harness that is open now (AUD-24) and gives one count (AUD-57)."""
+
+from __future__ import annotations
+
+import shutil
+import threading
+from pathlib import Path
+
+import pytest
+from PySide6.QtWidgets import QApplication
+
+import hds.gui.dialogs as dialogs
+from hds.export import ExportResult
+from hds.gui.main_window import MainWindow
+
+FIXTURES = Path(__file__).resolve().parents[1] / "fixtures"
+needs_dot = pytest.mark.skipif(shutil.which("dot") is None, reason="Graphviz dot is missing")
+
+DRIVEN_TWICE = """\
+connectors:
+  J1: {pins: [1, 2], pinlabels: [TX, B]}
+  J2: {pins: [1, 2], pinlabels: [TX, B]}
+cables:
+  W1: {wirecount: 2, length: 1}
+connections:
+  - - J1: [1, 2]
+    - W1: [1, 2]
+    - J2: [1, 2]
+"""
+DRIVEN_TWICE_META = 'pins:\n  J1:\n    "1": {direction: out}\n  J2:\n    "1": {direction: out}\n'
+
+
+def _bench(folder: Path) -> Path:
+    folder.mkdir(parents=True, exist_ok=True)
+    for name in ("bench.yml", "bench.meta.yaml"):
+        shutil.copy(FIXTURES / name, folder / name)
+    return folder / "bench.yml"
+
+
+class Answers:
+    """The answers to the questions of the Export window, and the questions asked."""
+
+    def __init__(self, *answers: bool) -> None:
+        self.answers = list(answers)
+        self.asked: list[str] = []
+
+    def __call__(self, title: str, text: str, go: str) -> bool:
+        self.asked.append(title)
+        return self.answers.pop(0)
+
+
+def test_the_export_runs_in_a_worker_and_the_window_stays_usable(
+    window: MainWindow, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    window.open_file(_bench(tmp_path / "lead"))
+    gate = threading.Event()
+    threads: list[int] = []
+
+    def slow(yml: Path, folder: Path, **kwargs: object) -> ExportResult:
+        threads.append(threading.get_ident())
+        progress = kwargs["progress"]
+        progress("harness plan")  # type: ignore[operator]
+        assert gate.wait(10)
+        return ExportResult(folder, yml.stem)
+
+    monkeypatch.setattr(dialogs, "export_harness", slow)
+    dialog = window.show_export()
+    assert dialog.export() is None  # started; the result comes later
+    assert dialog.busy and not dialog.export_button.isEnabled()
+    assert dialog.export_button.text() == "Exporting…" and not dialog.folder.isEnabled()
+    for _ in range(50):
+        QApplication.processEvents()
+        if "harness plan" in dialog.outcome.text():
+            break
+    assert "Exporting: harness plan…" in dialog.outcome.text()
+    assert dialog.export() is None  # a second click does nothing while it runs
+    gate.set()
+    dialog.wait()
+    assert not dialog.busy and dialog.export_button.text() == "Export"
+    assert dialog.exported is not None
+    assert threads and threads[0] != threading.get_ident()
+
+
+@needs_dot
+def test_the_folder_follows_the_open_harness(window: MainWindow, tmp_path: Path) -> None:
+    window.open_file(_bench(tmp_path / "a"))
+    dialog = window.show_export()
+    assert dialog.folder.edit.text() == str(tmp_path / "a")
+    dialog.folder.edit.setText(str(tmp_path / "a" / "delivery"))
+    dialog.close()
+    assert window.show_export().folder.edit.text() == str(tmp_path / "a" / "delivery")  # kept
+    window.open_file(_bench(tmp_path / "b"))
+    assert window.show_export().folder.edit.text() == str(tmp_path / "b")  # not the folder of a
+
+
+@needs_dot
+def test_open_rule_errors_are_asked_about(
+    window: MainWindow, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    yml = tmp_path / "driven.yml"
+    yml.write_text(DRIVEN_TWICE, encoding="utf-8")
+    yml.with_name("driven.meta.yaml").write_text(DRIVEN_TWICE_META, encoding="utf-8")
+    window.open_file(yml)
+    dialog = window.show_export()
+    dialog.folder.edit.setText(str(tmp_path / "out"))
+    no = Answers(False)
+    monkeypatch.setattr(dialog, "confirm", no)
+    assert dialog.export(wait=True) is None
+    assert no.asked == ["Export with open errors?"]
+    assert dialog.outcome.text() == "Not exported." and not (tmp_path / "out").exists()
+    yes = Answers(True)
+    monkeypatch.setattr(dialog, "confirm", yes)
+    result = dialog.export(wait=True)
+    assert result is not None and result.open_errors == 1
+    assert "Design rules: 1 open error(s)." in dialog.outcome.text()
+
+
+@needs_dot
+def test_changed_outputs_are_asked_about(
+    window: MainWindow, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    window.open_file(_bench(tmp_path / "lead"))
+    dialog = window.show_export()
+    out = tmp_path / "out"
+    dialog.folder.edit.setText(str(out))
+    assert dialog.export(wait=True) is not None
+    plan = out / "bench.ods"
+    filled = plan.read_bytes() + b"filled in"
+    plan.write_bytes(filled)
+    no = Answers(False)
+    monkeypatch.setattr(dialog, "confirm", no)
+    assert dialog.export(wait=True) is None
+    assert no.asked == ["Replace changed outputs?"] and plan.read_bytes() == filled
+    monkeypatch.setattr(dialog, "confirm", Answers(True))
+    assert dialog.export(wait=True) is not None
+    assert plan.read_bytes() != filled
+
+
+@needs_dot
+def test_another_harness_file_of_the_same_name_is_asked_about(
+    window: MainWindow, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    window.open_file(_bench(tmp_path / "lead"))
+    other = tmp_path / "other"
+    other.mkdir()
+    (other / "bench.yml").write_text("connectors: {X1: {pins: [1]}}\n", encoding="utf-8")
+    dialog = window.show_export()
+    dialog.folder.edit.setText(str(other))
+    no = Answers(False)
+    monkeypatch.setattr(dialog, "confirm", no)
+    assert dialog.export(wait=True) is None
+    assert no.asked == ["Replace the harness file?"]
+    assert "X1" in (other / "bench.yml").read_text(encoding="utf-8")
+    monkeypatch.setattr(dialog, "confirm", Answers(True))
+    assert dialog.export(wait=True) is not None
+    assert "X1" not in (other / "bench.yml").read_text(encoding="utf-8")
+    assert "Wrote the harness file bench.yml into the folder." in dialog.outcome.text()
+    asked = Answers()
+    monkeypatch.setattr(dialog, "confirm", asked)
+    assert dialog.export(wait=True) is not None  # the same file now: no question
+    assert asked.asked == []
+
+
+@needs_dot
+def test_the_export_saves_through_the_window_and_its_questions(
+    window: MainWindow, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    yml = _bench(tmp_path / "lead")
+    window.open_file(yml)
+    window.add_splice()
+    theirs = yml.read_text(encoding="utf-8") + "# a colleague's change\n"
+    yml.write_text(theirs, encoding="utf-8")  # changed on disk while it is open
+    asked: list[Path] = []
+
+    def keep_theirs(path: Path) -> bool:
+        asked.append(path)
+        return False
+
+    monkeypatch.setattr(window, "ask_overwrite", keep_theirs)
+    dialog = window.show_export()
+    assert dialog.export(wait=True) is None
+    assert asked == [yml]
+    assert yml.read_text(encoding="utf-8") == theirs  # not saved over
+    assert dialog.outcome.text() == "Not exported: the harness is not saved."
+    assert not yml.with_name("bench.svg").exists()

@@ -531,7 +531,6 @@ CHECK_AGAIN: Final = "Check again"
 SHOW_FINDING_TIP: Final = "Select the target of the finding on the canvas"
 WAIVE_MORE: Final = "Waive…"
 CHECK_STALE: Final = 'The harness changed. Click "Check again".'
-CHECK_MISSING: Final = "The rule check is not installed."
 CHECK_CANNOT_RUN: Final = "The check cannot run: {error}"
 CHECK_SUMMARY: Final = (
     "{errors} errors, {warnings} warnings, {waived} waived, {not_checked} rules not checked."
@@ -549,21 +548,45 @@ TARGET_NOT_ON_CANVAS: Final = "The target of this finding is not on the canvas."
 EXPORT_TITLE: Final = "Export"
 EXPORT_TEXT: Final = (
     "Writes the .yml file, the diagram (SVG, PNG, HTML), the BOM (TSV), the harness plan "
-    "(.ods), the rule report and the provenance file into the folder."
+    "(.ods), the rule report and the provenance file into the folder. When the folder is the "
+    "folder of the open harness, the harness is saved first."
 )
 EXPORT_FOLDER: Final = "Export folder"
 EXPORT: Final = "Export"
+EXPORT_BUSY: Final = "Exporting…"
+EXPORT_RUNNING: Final = "Exporting: {step}…"
 EXPORT_EMPTY: Final = "The harness is empty. Add a connector first."
 EXPORT_STOPPED: Final = "Export stopped: {error}"
-EXPORT_WROTE: Final = "Wrote {n} files to {folder}."
+EXPORT_WROTE: Final = "Exported {n} outputs and the provenance file to {folder}."
+EXPORT_WROTE_NO_PROVENANCE: Final = "Exported {n} outputs to {folder}. No provenance file."
+EXPORT_SAVED_FIRST: Final = "Saved {name} first."
+EXPORT_COPIED: Final = "Wrote the harness file {name} into the folder."
 EXPORT_NOT_DONE: Final = "Not done: {step}"
 EXPORT_SOME_FAILED: Final = "Export: some steps failed."
-STEP_FAILED: Final = "{step}: {error}"
-STEP_RENDER: Final = "diagram and BOM"
-STEP_PLAN: Final = "harness plan"
-STEP_RULES: Final = "design rules"
-STEP_PROVENANCE: Final = "provenance"
+EXPORT_NOT_SAVED: Final = "Not exported: the harness is not saved."
+EXPORT_CANCELLED: Final = "Not exported."
+EXPORT_RULES_OPEN: Final = (
+    "Design rules: {n} open error(s). Read the rule report before you hand over."
+)
+EXPORT_RULES_CLEAN: Final = "Design rules: no open error."
 PLAN_CHECK: Final = "plan check: {problem}"
+ASK_ERRORS_TITLE: Final = "Export with open errors?"
+ASK_ERRORS_TEXT: Final = (
+    "The design rules find {n} open error(s) in {name}. The outputs could reach manufacturing "
+    "with these errors. Open Check to see them. Export anyway?"
+)
+ASK_ERRORS_GO: Final = "Export anyway"
+ASK_CHANGED_TITLE: Final = "Replace changed outputs?"
+ASK_CHANGED_TEXT: Final = (
+    "These outputs in the folder were changed after the last export, for example a plan that "
+    "people filled in: {files}. The export replaces them. Save a copy first if you need them."
+)
+ASK_CHANGED_GO: Final = "Replace them"
+ASK_YML_TITLE: Final = "Replace the harness file?"
+ASK_YML_TEXT: Final = (
+    "The folder holds a different {name}. The export replaces it with the harness of the editor."
+)
+ASK_YML_GO: Final = "Replace it"
 OUTPUTS_UNCHECKED: Final = "The outputs in this folder cannot be checked: {error}"
 OUTPUTS_CURRENT: Final = "The {n} outputs in this folder are current."
 OUTPUTS_OUT_OF_DATE: Final = "The outputs in this folder are out of date ({first}). Export again."
@@ -598,7 +621,6 @@ PROFILE_WRITTEN: Final = (
 )
 IMPORT_PARTS_TITLE: Final = "Import parts"
 PARTS_FILTER: Final = "Parts lists (*.csv *.tsv *.json *.xlsx);;All files (*)"
-PARTS_IMPORT_MISSING: Final = "The parts import is not installed."
 CANNOT_IMPORT_PARTS: Final = "Cannot import the parts: {error}"
 IMPORT_COUNT: Final = "{n} {what}"
 IMPORT_SUMMARY: Final = "Parts: {counts}."

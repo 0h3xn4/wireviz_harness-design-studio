@@ -451,7 +451,7 @@ def test_waive_a_warning_needs_a_reason(
     import hds.gui.dialogs as dialogs
 
     fake = _FakeDrc()
-    monkeypatch.setattr(dialogs, "_drc", lambda: fake)
+    monkeypatch.setattr(dialogs, "run_drc", fake.run_drc)
     _two_connectors(window.store)
     dialog = window.show_check()
     assert "1 errors, 1 warnings, 0 waived, 1 rules not checked" in dialog.summary.text()
@@ -483,7 +483,7 @@ def test_the_check_window_shows_how_to_fix_the_selected_finding(
 ) -> None:
     import hds.gui.dialogs as dialogs
 
-    monkeypatch.setattr(dialogs, "_drc", _FakeDrc)
+    monkeypatch.setattr(dialogs, "run_drc", _FakeDrc().run_drc)
     _two_connectors(window.store)
     dialog = window.show_check()
     assert dialog.fix.text() == "Select a finding to see how to fix it."
@@ -493,30 +493,20 @@ def test_the_check_window_shows_how_to_fix_the_selected_finding(
     assert "How to fix: Move the wire" in item.toolTip(2)
 
 
-def test_check_dialog_without_drc(window: MainWindow, monkeypatch: pytest.MonkeyPatch) -> None:
-    import hds.gui.dialogs as dialogs
-
-    def missing() -> None:
-        raise ImportError("no")
-
-    monkeypatch.setattr(dialogs, "_drc", missing)
-    window.add_splice()
-    d = window.show_check()
-    assert d.report is None and "not installed" in d.summary.text()
-
-
 def test_export_dialog(window: MainWindow, tmp_path: Path) -> None:
     _two_connectors(window.store)
     dialog = window.show_export()
-    assert not dialog.export()
+    assert dialog.export(wait=True) is None
     assert "Choose a folder" in dialog.outcome.text()
     dialog.folder.edit.setText(str(tmp_path / "out"))
-    written = dialog.export()
-    assert tmp_path / "out" / "harness.yml" in written
-    names = {p.name for p in written}
+    result = dialog.export(wait=True)
+    assert result is not None and result.ok
+    assert (tmp_path / "out" / "harness.yml").is_file()
+    names = {p.name for p in result.outputs}
     assert {"harness.svg", "harness.png", "harness.html", "harness.bom.tsv"} <= names
     assert {"harness.ods", "harness.drc.txt", "harness.drc.json"} <= names
-    assert "Wrote" in dialog.outcome.text() and "Not done" not in dialog.outcome.text()
+    assert "Exported 7 outputs" in dialog.outcome.text()
+    assert "Not done" not in dialog.outcome.text()
     assert window.store.path is None  # export does not change the file of the editor
 
 
@@ -527,9 +517,10 @@ def test_export_into_the_folder_of_the_file_saves_it(window: MainWindow, tmp_pat
     assert not window.store.is_saved
     dialog = window.show_export()
     assert dialog.folder.edit.text() == str(tmp_path)
-    dialog.export()
+    dialog.export(wait=True)
     assert window.store.is_saved
     assert "S1" in (tmp_path / "lead.yml").read_text(encoding="utf-8")
+    assert "Saved lead.yml first." in dialog.outcome.text()
 
 
 def test_export_writes_provenance_and_the_window_says_if_outputs_are_current(
@@ -541,9 +532,11 @@ def test_export_writes_provenance_and_the_window_says_if_outputs_are_current(
     out = tmp_path / "out"
     dialog.folder.edit.setText(str(out))
     assert dialog.state.text() == ""  # no provenance file in the folder yet
-    written = dialog.export()
-    assert out / "harness.provenance.json" in written
+    result = dialog.export(wait=True)
+    assert result is not None and result.provenance == out / "harness.provenance.json"
     assert dialog.state.text() == "The 7 outputs in this folder are current."
+    # one count in both lines (AUD-57)
+    assert dialog.outcome.text().startswith("Exported 7 outputs and the provenance file to ")
     window.add_splice()  # the document of the editor is now different from the export
     assert "out of date (harness.yml: changed since the export)" in dialog.check_folder()
     (out / "harness.provenance.json").write_text("{", encoding="utf-8")
@@ -555,7 +548,7 @@ def test_export_writes_provenance_and_the_window_says_if_outputs_are_current(
 def test_export_an_empty_harness(window: MainWindow, tmp_path: Path) -> None:
     dialog = window.show_export()
     dialog.folder.edit.setText(str(tmp_path))
-    assert dialog.export() == []
+    assert dialog.export(wait=True) is None
     assert "empty" in dialog.outcome.text()
 
 

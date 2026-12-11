@@ -8,14 +8,13 @@ screen at 100, 125 and 150 % scale, also with long names."""
 
 from __future__ import annotations
 
-import importlib
 import json
 from collections.abc import Callable
 from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
-from PySide6.QtCore import Qt, Signal
+from PySide6.QtCore import QCoreApplication, QObject, QRunnable, Qt, QThreadPool, Signal
 from PySide6.QtGui import QShowEvent
 from PySide6.QtWidgets import (
     QComboBox,
@@ -25,6 +24,7 @@ from PySide6.QtWidgets import (
     QHBoxLayout,
     QLabel,
     QLineEdit,
+    QMessageBox,
     QPushButton,
     QTreeWidget,
     QTreeWidgetItem,
@@ -32,6 +32,9 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from hds.drc import run_drc
+from hds.drc.parts import ImportResult, import_parts
+from hds.export import STEPS, ExportResult, export_harness, modified_outputs
 from hds.gui import strings as S
 from hds.gui.a11y import name_controls
 from hds.gui.commands import EDIT_ERRORS, DocStore, conn_id
@@ -380,14 +383,6 @@ class WaiveDialog(Dialog):
         return True
 
 
-def _drc() -> Any:
-    """The rule check (`hds.drc`), imported when it is needed. Raises ImportError."""
-    drc = importlib.import_module("hds.drc")
-    if not callable(getattr(drc, "run_drc", None)):
-        raise ImportError("hds.drc has no run_drc")
-    return drc
-
-
 def config_line(folder: Path | None, kind: str | None) -> str:
     """One line on what the rules use: the config folder and the kind of the harness."""
     return S.CONFIG_IN_USE.format(
@@ -474,14 +469,9 @@ class CheckDialog(Dialog):
         doc = self.store.doc
         self.config_line.setText(config_line(self.config_dir(), doc.meta.harness.kind))
         try:
-            drc = _drc()
-        except ImportError:
-            self.summary.setText(S.CHECK_MISSING)
-            return None
-        try:
             config = config_for(self.config_dir(), doc.meta)  # the files of its kind too
             view = view_of(doc.wireviz_data(), doc.meta, config)
-            report = drc.run_drc(view)
+            report = run_drc(view)
         except (HarnessError, ConfigError, OSError) as exc:
             self.summary.setText(S.CHECK_CANNOT_RUN.format(error=exc))
             return None
@@ -598,74 +588,33 @@ def _check_size(dialog: QWidget) -> tuple[int, int]:
 
 
 # ---- export -------------------------------------------------------------------------------------
-def export_all(
-    store: DocStore, folder: Path, config_dir: Path | None = None
-) -> tuple[list[Path], list[str]]:
-    """What `hds export` writes, for the document of the editor: the `.yml` (and `.meta.yaml`),
-    the WireViz outputs, the harness plan (.ods) and the rule report. Returns the files written
-    and the steps that failed (each failed step is reported; the others are made)."""
-    from hds.adapter import load_harness
+class _ExportRelay(QObject):
+    step = Signal(str)
+    done = Signal(object)  # ExportResult or the exception that stopped the export
 
-    folder.mkdir(parents=True, exist_ok=True)
-    stem = store.path.stem if store.path else "harness"
-    yml = folder / f"{stem}.yml"
-    written: list[Path] = []
-    failed: list[str] = []
-    if store.path is not None and yml.resolve() == store.path.resolve():
-        store.save()
-        written.append(yml)
-    else:
-        path, meta = store.doc.copy().save(yml)  # an export: the document keeps its folder
-        written += [p for p in (path, meta) if p is not None]
-    inputs = len(written)
 
-    def step(name: str, fn: Callable[[], list[Path]]) -> None:
+class _ExportJob(QRunnable):
+    """`hds.export.export_harness` in a worker thread: the window stays responsive (AUD-27)."""
+
+    def __init__(self, relay: _ExportRelay, yml: Path, folder: Path, config: Path | None) -> None:
+        super().__init__()
+        self.relay = relay
+        self.yml = yml
+        self.folder = folder
+        self.config = config
+
+    def run(self) -> None:
         try:
-            written.extend(fn())
-        except Exception as exc:  # report every step that fails, make the others
-            failed.append(S.STEP_FAILED.format(step=name, error=exc))
-
-    def render() -> list[Path]:
-        from hds.cli import DEFAULT_FORMATS, render_files
-
-        return render_files(yml, folder, DEFAULT_FORMATS)
-
-    view: list[Any] = []
-
-    def get_view() -> Any:
-        if not view:
-            view.append(load_harness(yml, None, config_dir))
-        return view[0]
-
-    def plan() -> list[Path]:
-        from hds.ods import verify_plan, write_plan
-
-        out = write_plan(get_view(), folder / f"{stem}.ods")
-        failed.extend(S.PLAN_CHECK.format(problem=p) for p in verify_plan(out, get_view()))
-        return [out]
-
-    def drc() -> list[Path]:
-        report = _drc().run_drc(get_view())
-        txt = folder / f"{stem}.drc.txt"
-        js = folder / f"{stem}.drc.json"
-        txt.write_text(report.to_text().rstrip("\n") + "\n", encoding="utf-8", newline="\n")
-        js.write_text(
-            json.dumps(report.to_dict(), indent=2, ensure_ascii=False) + "\n",
-            encoding="utf-8",
-            newline="\n",
-        )
-        return [txt, js]
-
-    def provenance() -> list[Path]:
-        from hds.provenance import write_provenance
-
-        return [write_provenance(get_view(), folder, written[inputs:])]
-
-    step(S.STEP_RENDER, render)
-    step(S.STEP_PLAN, plan)
-    step(S.STEP_RULES, drc)
-    step(S.STEP_PROVENANCE, provenance)
-    return written, failed
+            result: object = export_harness(
+                self.yml,
+                self.folder,
+                config_dir=self.config,
+                force=True,  # the window asked about changed outputs before
+                progress=self.relay.step.emit,
+            )
+        except Exception as exc:  # shown in the window; the export of the CLI raises the same
+            result = exc
+        self.relay.done.emit(result)
 
 
 def folder_state(store: DocStore, folder: Path | None, config_dir: Path | None = None) -> str:
@@ -732,17 +681,32 @@ class _FolderRow(QWidget):
 
 
 class ExportDialog(Dialog):
-    """Choose a folder and write the WireViz outputs, the plan (.ods) and the rule report."""
+    """Choose a folder and write the WireViz outputs, the plan (.ods), the rule report and the
+    provenance file (`hds.export`, the same as the command line). The questions come first (open
+    rule errors, outputs changed by hand, another harness file of the same name), then the
+    harness is saved or copied, then the export runs in a worker thread."""
+
+    finished = Signal(object)  # ExportResult, or None when the export stopped
 
     def __init__(
         self,
         store: DocStore,
         config_dir: Callable[[], Path | None] = lambda: None,
         parent: QWidget | None = None,
+        save: Callable[[], bool] | None = None,
     ) -> None:
         super().__init__(S.EXPORT_TITLE, parent)
         self.store = store
         self.config_dir = config_dir
+        self.save = save or self._save
+        self.exported: ExportResult | None = None
+        self._lines: list[str] = []
+        self._filled_for: Path | None = None
+        self._pool = QThreadPool(self)
+        self._pool.setMaxThreadCount(1)
+        self._relay = _ExportRelay(self)
+        self._relay.step.connect(self._step, Qt.ConnectionType.QueuedConnection)
+        self._relay.done.connect(self._done, Qt.ConnectionType.QueuedConnection)
         self.config_line = note_label()
         self.box.addWidget(self.config_line)
         self.box.addWidget(note_label(S.EXPORT_TEXT))
@@ -760,9 +724,21 @@ class ExportDialog(Dialog):
         close.clicked.connect(self.close)
         self.box.addLayout(_button_row(self.export_button, close))
 
+    def _save(self) -> bool:
+        self.store.save()
+        return True
+
+    @property
+    def busy(self) -> bool:
+        return not self.export_button.isEnabled()
+
     def present(self) -> None:
-        if not self.folder.edit.text() and self.store.path is not None:
-            self.folder.edit.setText(str(self.store.path.parent))
+        # the folder of this harness: a folder filled in for another harness is replaced (AUD-24)
+        path = self.store.path
+        if path != self._filled_for and not self.busy:
+            self.folder.edit.setText(str(path.parent) if path is not None else "")
+            self.outcome.setText("")
+            self._filled_for = path
         self.check_folder()
         super().present()
 
@@ -774,40 +750,149 @@ class ExportDialog(Dialog):
         self.state.setVisible(bool(text))
         return text
 
-    def export(self) -> list[Path]:
-        folder = self.folder.folder()
-        if folder is None:
-            self.outcome.setText(S.CHOOSE_A_FOLDER)
-            return []
-        if self.store.is_empty:
-            self.outcome.setText(S.EXPORT_EMPTY)
-            return []
-        try:
-            written, failed = export_all(self.store, folder, self.config_dir())
-        except (*EDIT_ERRORS, OSError) as exc:
-            self.outcome.setText(S.EXPORT_STOPPED.format(error=exc))
-            return []
-        lines = [S.EXPORT_WROTE.format(n=len(written), folder=folder)]
-        lines += [S.EXPORT_NOT_DONE.format(step=f) for f in failed]
+    def confirm(self, title: str, text: str, go: str) -> bool:
+        """Ask one question; True when the person chooses `go`."""
+        box = QMessageBox(self)
+        box.setIcon(QMessageBox.Icon.Warning)
+        box.setWindowTitle(title)
+        box.setText(text)
+        yes = box.addButton(go, QMessageBox.ButtonRole.AcceptRole)
+        box.addButton(QMessageBox.StandardButton.Cancel)
+        box.setDefaultButton(QMessageBox.StandardButton.Cancel)
+        name_controls(box)
+        box.exec()
+        return box.clickedButton() is yes
+
+    def _show(self, lines: list[str]) -> None:
         self.outcome.setText("\n".join(lines))
+        self.adjustSize()  # the text of the outcome can be longer than before (AUD-57)
+
+    def _open_errors(self) -> int:
+        """The open errors of the harness in the editor (the same check as Check)."""
+        from hds.adapter import HarnessError, config_for, view_of
+        from hds.config import ConfigError
+
+        doc = self.store.doc
+        try:
+            config = config_for(self.config_dir(), doc.meta)
+            return len(run_drc(view_of(doc.wireviz_data(), doc.meta, config)).errors)
+        except (HarnessError, ConfigError, OSError):
+            return 0  # the export itself reports why the harness cannot be read
+
+    def export(self, wait: bool = False) -> ExportResult | None:
+        """Ask, save or copy the harness, and start the export. With `wait`, block until it is
+        done and return its result (tests); else the result comes with `finished`."""
+        folder = self.folder.folder()
+        if self.busy:
+            return None
+        if folder is None:
+            self._show([S.CHOOSE_A_FOLDER])
+            return None
+        if self.store.is_empty:
+            self._show([S.EXPORT_EMPTY])
+            return None
+        stem = self.store.path.stem if self.store.path else "harness"
+        yml = folder / f"{stem}.yml"
+        own = self.store.path is not None and yml.resolve() == self.store.path.resolve()
+        try:
+            changed = modified_outputs(folder, stem)
+            if changed and not self.confirm(
+                S.ASK_CHANGED_TITLE,
+                S.ASK_CHANGED_TEXT.format(files=", ".join(changed)),
+                S.ASK_CHANGED_GO,
+            ):
+                self._show([S.EXPORT_CANCELLED])
+                return None
+            errors = self._open_errors()
+            if errors and not self.confirm(
+                S.ASK_ERRORS_TITLE,
+                S.ASK_ERRORS_TEXT.format(n=errors, name=yml.name),
+                S.ASK_ERRORS_GO,
+            ):
+                self._show([S.EXPORT_CANCELLED])
+                return None
+            self._lines = []
+            if own:  # the Save of the window: it asks about a file changed on disk (AUD-26)
+                if not self.store.is_saved or self.store.disk_changed():
+                    if not self.save():
+                        self._show([S.EXPORT_NOT_SAVED])
+                        return None
+                    self._lines.append(S.EXPORT_SAVED_FIRST.format(name=yml.name))
+            else:
+                text = self.store.doc.to_yaml()
+                if (
+                    yml.is_file()
+                    and yml.read_text(encoding="utf-8") != text
+                    and not self.confirm(
+                        S.ASK_YML_TITLE, S.ASK_YML_TEXT.format(name=yml.name), S.ASK_YML_GO
+                    )
+                ):  # another harness of the same name (AUD-62)
+                    self._show([S.EXPORT_CANCELLED])
+                    return None
+                folder.mkdir(parents=True, exist_ok=True)
+                self.store.doc.copy().save(yml)  # an export: the document keeps its folder
+                self._lines.append(S.EXPORT_COPIED.format(name=yml.name))
+        except (*EDIT_ERRORS, OSError) as exc:
+            self._show([S.EXPORT_STOPPED.format(error=exc)])
+            return None
+        self.exported = None
+        self._busy(True)
+        self._pool.start(_ExportJob(self._relay, yml, folder, self.config_dir()))
+        if wait:
+            self.wait()
+        return self.exported
+
+    def wait(self) -> None:
+        """Block until the running export is done and its result is shown."""
+        self._pool.waitForDone()
+        QCoreApplication.sendPostedEvents(self._relay)
+        QCoreApplication.processEvents()
+
+    def _busy(self, on: bool) -> None:
+        self.export_button.setEnabled(not on)
+        self.export_button.setText(S.EXPORT_BUSY if on else S.EXPORT)
+        self.folder.setEnabled(not on)
+        if on:
+            self.setCursor(Qt.CursorShape.BusyCursor)
+            self._show([*self._lines, S.EXPORT_RUNNING.format(step=STEPS[0])])
+        else:
+            self.unsetCursor()
+
+    def _step(self, name: str) -> None:
+        self._show([*self._lines, S.EXPORT_RUNNING.format(step=name)])
+        self.store.message.emit(S.EXPORT_RUNNING.format(step=name))
+
+    def _done(self, result: object) -> None:
+        self._busy(False)
+        if not isinstance(result, ExportResult):
+            self._show([*self._lines, S.EXPORT_STOPPED.format(error=result)])
+            self.store.message.emit(S.EXPORT_STOPPED.format(error=result))
+            self.finished.emit(None)
+            return
+        self.exported = result
+        folder = result.folder
+        n = len(result.files)
+        lines = [
+            S.EXPORT_WROTE.format(n=n, folder=folder)
+            if result.provenance is not None
+            else S.EXPORT_WROTE_NO_PROVENANCE.format(n=n, folder=folder),
+            *self._lines,
+        ]
+        if result.rules is not None:
+            errors = result.open_errors
+            lines.append(S.EXPORT_RULES_OPEN.format(n=errors) if errors else S.EXPORT_RULES_CLEAN)
+        lines += [S.EXPORT_NOT_DONE.format(step=f) for f in result.failed]
+        lines += [
+            S.EXPORT_NOT_DONE.format(step=S.PLAN_CHECK.format(problem=p))
+            for p in result.plan_problems
+        ]
+        self._show(lines)
         self.check_folder()
-        self.store.message.emit(lines[0] if not failed else S.EXPORT_SOME_FAILED)
-        return written
+        self.store.message.emit(lines[0] if result.ok else S.EXPORT_SOME_FAILED)
+        self.finished.emit(result)
 
 
 # ---- config and parts ---------------------------------------------------------------------------
-def _import_parts() -> Callable[[Path, Path], Any]:
-    for name in ("hds.drc.parts", "hds.parts_import"):
-        try:
-            mod = importlib.import_module(name)
-        except ImportError:
-            continue
-        fn = getattr(mod, "import_parts", None)
-        if callable(fn):
-            return fn  # type: ignore[no-any-return]
-    raise ImportError(S.PARTS_IMPORT_MISSING)
-
-
 def edit_targets() -> list[str]:
     """Each FILE.KEY that the Config window can set, as `config --set` takes it."""
     from hds.config import CONFIG_FILES, settable
@@ -815,17 +900,19 @@ def edit_targets() -> list[str]:
     return [f"{name}.{key}" for name in CONFIG_FILES for key in settable(name)]
 
 
-def import_summary(result: Any) -> str:
+def import_summary(result: ImportResult) -> str:
     """One short text for the result of a parts import."""
     counts = [
-        S.IMPORT_COUNT.format(n=len(getattr(result, key)), what=key)
-        for key in ("added", "updated", "unchanged")
-        if isinstance(getattr(result, key, None), list)
+        S.IMPORT_COUNT.format(n=len(names), what=key)
+        for key, names in (
+            ("added", result.added),
+            ("updated", result.updated),
+            ("unchanged", result.unchanged),
+        )
     ]
-    text = S.IMPORT_SUMMARY.format(counts=", ".join(counts)) if counts else str(result)
-    problems = getattr(result, "problems", None) or []
-    if problems:
-        text += S.IMPORT_LEFT_OUT.format(n=len(problems), first=problems[0])
+    text = S.IMPORT_SUMMARY.format(counts=", ".join(counts))
+    if result.problems:
+        text += S.IMPORT_LEFT_OUT.format(n=len(result.problems), first=result.problems[0])
     return text
 
 
@@ -994,13 +1081,13 @@ class ConfigDialog(Dialog):
         if source:
             self.import_parts(Path(source))
 
-    def import_parts(self, source: Path) -> Any:
+    def import_parts(self, source: Path) -> ImportResult | None:
         folder = self._folder(create=True)
         if folder is None:
             return None
         try:
-            result = _import_parts()(source, folder)
-        except (ImportError, OSError, ValueError) as exc:
+            result = import_parts(source, folder)
+        except (OSError, ValueError) as exc:
             self.outcome.setText(S.CANNOT_IMPORT_PARTS.format(error=exc))
             return None
         self.outcome.setText(import_summary(result))
