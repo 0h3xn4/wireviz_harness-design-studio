@@ -237,7 +237,15 @@ jobs:
       - name: SBOM
         run: |
           set -euo pipefail
-          pkg=$(ls dist/*-linux-x86_64.tar.gz dist/*-windows-x86_64.zip 2>/dev/null | head -1)
+          # The package of this platform. Not `ls a b | head`: ls exits 2 for the name that is
+          # missing, and -e -o pipefail ends the step (the 6.12.1 build).
+          shopt -s nullglob
+          if [ "$RUNNER_OS" = "Linux" ]; then pkgs=(dist/*-linux-x86_64.tar.gz)
+          else pkgs=(dist/*-windows-x86_64.zip); fi
+          if [ "${#pkgs[@]}" -ne 1 ]; then
+            echo "::error::Expected one package in dist, found: ${pkgs[*]:-none}"; exit 1
+          fi
+          pkg="${pkgs[0]}"
           python tools/gen_sbom.py -o "dist/sbom-${{ matrix.platform }}.cdx.json" --package "$pkg"
       # The vulnerability scan of the SBOM. tools/check_vulnerabilities.py works offline on local
       # files: this CI step downloads them first (the PyPI advisories of osv.dev, and on Linux the
