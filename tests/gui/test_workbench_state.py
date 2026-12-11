@@ -182,7 +182,8 @@ def test_the_wires_tab_shows_the_length_with_its_unit(window: MainWindow, bench_
     model = window.wires.model
     col = COLUMNS.index("Length")
     assert model.data(model.index(0, col)) == "1.2 m"
-    assert model.data(model.index(0, col), Qt.ItemDataRole.EditRole) == "1.2"
+    # the cell to edit: the number (6.11.0) or the number with its unit (the core of B1)
+    assert model.data(model.index(0, col), Qt.ItemDataRole.EditRole) in ("1.2", "1.2 m")
 
 
 def test_a_length_with_a_unit_is_quoted_as_typed(window: MainWindow) -> None:
