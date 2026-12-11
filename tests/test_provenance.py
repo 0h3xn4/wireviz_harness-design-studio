@@ -152,12 +152,16 @@ def test_the_provenance_file(harness: Path) -> None:
         "tool",
         "tool_version",
         "wireviz_version",
+        "graphviz_version",
+        "python_version",
+        "platform",
+        "install",
         "harness",
         "inputs",
         "counts",
         "outputs",
     ]
-    assert doc["format"] == "harness-design-studio-provenance" and doc["format_version"] == 1
+    assert doc["format"] == "harness-design-studio-provenance" and doc["format_version"] == 2
     assert doc["inputs"] == prov.stamp(view)["inputs"]
     assert doc["counts"] == {"connectors": 3, "cables": 4, "wires": 5}
     assert doc["outputs"] == [

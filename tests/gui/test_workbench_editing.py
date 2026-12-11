@@ -427,7 +427,7 @@ def test_show_in_the_check_window_selects_the_target(
         rule_id="r", severity="warning", target="W1:1+J2:3", message="m", requirement="q", fix=""
     )
     report = SimpleNamespace(findings=[finding], waived=[], not_checked=[])
-    monkeypatch.setattr(dialogs, "_drc", lambda: SimpleNamespace(run_drc=lambda view: report))
+    monkeypatch.setattr(dialogs, "run_drc", lambda view: report)
     dialog = window.show_check()
     assert not dialog.show_button.isEnabled()
     group = dialog.tree.topLevelItem(0)

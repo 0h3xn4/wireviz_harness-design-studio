@@ -1,9 +1,13 @@
 {
   "format": "harness-design-studio-provenance",
-  "format_version": 1,
+  "format_version": 2,
   "tool": "harness-design-studio",
   "tool_version": "<version>",
   "wireviz_version": "<version>",
+  "graphviz_version": "<version>",
+  "python_version": "<version>",
+  "platform": "<version>",
+  "install": "<version>",
   "harness": "power",
   "inputs": [
     {
@@ -16,6 +20,16 @@
     "connectors": 2,
     "cables": 1,
     "wires": 2
+  },
+  "plan_check": {
+    "status": "passed",
+    "problems": []
+  },
+  "rule_check": {
+    "errors": 0,
+    "warnings": 5,
+    "waived": 0,
+    "not_checked": 25
   },
   "outputs": [
     {

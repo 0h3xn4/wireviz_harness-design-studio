@@ -773,6 +773,7 @@ out = yml.parent / "gui-export"
 out.mkdir(exist_ok=True)
 export.folder.edit.setText(str(out))
 export.export_button.click()
+getattr(export, "wait", lambda: None)()  # the export runs in a worker thread (AUD-27)
 for _ in range(50):
     QApplication.processEvents()
 names = sorted(p.name for p in out.iterdir())

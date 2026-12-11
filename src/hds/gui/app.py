@@ -70,6 +70,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         if sys.stderr is not None:  # pythonw (the Start menu entry) has no stderr
             print(QT_MISSING.format(exc=exc), file=sys.stderr)
         return 2
+    from hds.export import use_local_dot
+
+    use_local_dot()  # WireViz starts this `dot`, never one of the current folder (AUD-43)
     app = application()
     window = create_window(args[0] if args else None)
     window.show()
