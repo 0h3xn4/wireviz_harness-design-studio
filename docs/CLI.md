@@ -162,7 +162,7 @@ The command prints `wrote <path>`. With `--config`, it then prints the config fi
 ## harness-design-studio export
 
 ```
-harness-design-studio export [--meta META] [--config CONFIG] [-o OUTPUT] [--check] file
+harness-design-studio export [--meta META] [--config CONFIG] [-o OUTPUT] [--check] [--strict] [--force] file
 ```
 
 Makes all outputs in one step: the WireViz outputs, the harness plan, the rule report and the provenance file.
@@ -171,7 +171,9 @@ Makes all outputs in one step: the WireViz outputs, the harness plan, the rule r
 | --- | --- |
 | `file`, `--meta`, `--config` | See [Options that many commands share](#options-that-many-commands-share). |
 | `-o`, `--output OUTPUT` | The output folder. Default: the folder of the `.yml` file. The command makes the folder if it does not exist. |
-| `--check` | Write nothing. Compare the provenance file in the output folder with the input files as they are now, and with the outputs. See [Check the outputs](#check-the-outputs). |
+| `--check` | Write nothing. Compare the provenance file in the output folder with the input files as they are now, and with the outputs. See [Check the outputs](#check-the-outputs). It does not go with `--strict` or `--force` (code `2`). |
+| `--strict` | Give code `1` when the design rules have an open error. The outputs are made all the same, so that you can read the rule report. |
+| `--force` | Replace outputs that were changed after the last export into the folder. Without it, the command writes nothing in that case and gives code `1`. |
 
 Outputs (`<stem>` is the name of the `.yml` file without its extension):
 
@@ -185,9 +187,15 @@ Outputs (`<stem>` is the name of the `.yml` file without its extension):
 | `<stem>.drc.json` | Harness Design Studio: the rule report as JSON |
 | `<stem>.provenance.json` | Harness Design Studio: the provenance of the outputs (see [Provenance](#provenance)) |
 
-The command prints `wrote <path>` for each file and then, with `--config`, the config files that it used. If one step fails, the command makes the other outputs, prints `harness-design-studio export: <step>: <reason>` and gives code `1`. A plan check problem also gives code `1`.
+The command prints `wrote <path>` for each file and then, with `--config`, the config files that it used. If one step fails, the command makes the other outputs, prints `harness-design-studio export: <step>: <reason>` and gives code `1`. A plan check problem also gives code `1`; the provenance file records it (see [Provenance](#provenance)).
 
-DRC findings do not stop the export and do not change the exit code. The command then prints `design rules: findings, see the report (export goes on)`. Read `<stem>.drc.txt`.
+Open DRC errors do not stop the export. The command prints `design rules: <n> open error(s), see <stem>.drc.txt (export goes on)` on the standard error stream and gives code `0`, or code `1` with `--strict`. Read `<stem>.drc.txt` before you hand the outputs over.
+
+When an output that the last export wrote into the folder was changed after it (for example a harness plan that people filled in), the command writes nothing. It prints `<path> was changed after the last export.` for each such file and gives code `1`. Save a copy of the file, then export again with `--force`.
+
+The command removes the provenance file of the last export first and writes the new one last. A folder that an export left half made has no provenance file, and `export --check` says so.
+
+The command gives the Graphviz package the full path of the `dot` program on the PATH. A `dot` program in the current folder never runs. When Python loads a WireViz that is not the copy of Harness Design Studio (for example the PyPI package `wireviz` in the same environment), each command prints a warning first.
 
 ### Provenance
 
@@ -195,16 +203,21 @@ The export writes `<stem>.provenance.json` next to the outputs. The harness plan
 
 | Key | Meaning |
 | --- | --- |
-| `format`, `format_version` | `harness-design-studio-provenance` and `1`. |
+| `format`, `format_version` | `harness-design-studio-provenance` and `2`. The check also reads files of version `1`. |
 | `tool`, `tool_version` | `harness-design-studio` and its version. |
 | `wireviz_version` | The version of WireViz that made the diagram and the BOM. |
+| `graphviz_version` | The version of Graphviz `dot` that drew the diagram, or `null` when it could not run. |
+| `python_version`, `platform` | The Python version and the operating system with its processor, for example `Linux x86_64`. |
+| `install` | How the program is installed: `installer` (a package of a release), `wheel` (installed by pip) or `source` (a checkout, also `pip install -e`). |
 | `harness` | The name of the `.yml` file without its extension. |
 | `source_date` | Only when the environment variable `SOURCE_DATE_EPOCH` is set: that time in UTC, for example `2023-11-14T22:13:20Z`. If the value is not a whole number of seconds, the step `provenance` fails. |
 | `inputs` | One entry for each input file: `file`, `role` (`harness`, `sidecar` or `config`) and `sha256`. A config file also has `placeholder` (`true` or `false`). |
 | `counts` | The number of `connectors`, `cables` and `wires`. |
+| `plan_check` | `status` (`passed`, `failed`, or `not made` when the plan step failed) and the `problems` of the plan check. |
+| `rule_check` | The counts of the rule report: `errors`, `warnings`, `waived`, `not_checked`. Missing when the rule step failed. |
 | `outputs` | One entry for each output file: `file` and `sha256`. |
 
-The input files are the `.yml` file, the sidecar (when it exists) and each file of the config folder that exists, except `naming.json` (only the wire import reads it). When a file of the kind folder replaces a base file, the input is the file of the kind folder, for example `config/kinds/FM/derating.json`. The file names are relative to the folder of the `.yml` file, for example `config/derating.json`. A file outside that folder has its file name only. The output names are file names in the output folder. The file holds no absolute path, no user name and no host name. It holds no date unless `SOURCE_DATE_EPOCH` is set. Thus the same inputs give the same bytes.
+The input files are the `.yml` file, the sidecar (when it exists) and each file of the config folder that exists, except `naming.json` (only the wire import reads it). When a file of the kind folder replaces a base file, the input is the file of the kind folder, for example `config/kinds/FM/derating.json`. The file names are relative to the folder of the `.yml` file, for example `config/derating.json`. A file outside that folder has its file name only. The output names are file names in the output folder. The file holds no absolute path, no user name and no host name. It holds no date unless `SOURCE_DATE_EPOCH` is set. Thus the same inputs give the same bytes on the same computer.
 
 The WireViz outputs (`.svg`, `.png`, `.html`, `.bom.tsv`) stay as WireViz makes them. Their hashes are in the provenance file only.
 
@@ -222,13 +235,16 @@ Give the same `file`, `--meta`, `--config` and `-o` as for the export. The comma
 | `<input>: is a new input since the export` | The export did not use this file. For example, you added a sidecar or a config file. |
 | `<input>: was an input of the export, is not an input now` | The file is gone, or you did not give the same `--meta` or `--config`. |
 | `made by ...; this is ...` | A different version of Harness Design Studio or WireViz made the outputs. |
+| `made with Graphviz ...; this is Graphviz ...` | A different version of Graphviz drew the diagram. |
+| `plan check failed at the export: <problem>` | The export made the plan, but its own check found it wrong. Fix the harness and export again. |
+| `design rules: <n> open error(s) at the export; see the rule report` | For your information: it does not change the exit code. |
 | `stale: <output>` | The output is as the export wrote it, but an input or a version changed. |
 | `modified: <output> (changed after the export)` | A person or a program changed the output file. |
 | `missing: <output>` | The output file is not in the folder. |
 
-The last line is `<n> output(s) are current.` when all outputs are current. Then the exit code is `0`. Else the last line is `<n> of <m> output(s) are current. Export again.` and the exit code is `1`. When there is no provenance file, the command prints `<path>: there is no provenance file. Export first.` and gives code `1`.
+The last line is `<n> output(s) are current.` when all outputs are current. Then the exit code is `0`. Else the exit code is `1` and the last line is `<n> of <m> output(s) are current. Export again.`, or, when an output was modified, `... Save a copy of each modified output before you export again: the export replaces it.` When there is no provenance file, the command prints `<path>: there is no provenance file. Export first.` and gives code `1`.
 
-The **Export** window of the Workbench does the same check for the folder that you choose. It compares the provenance file with the harness in the editor and shows one line: the outputs are current, or they are out of date.
+The **Export** window of the Workbench does the same check for the folder that you choose. It compares the provenance file with the harness in the editor and shows one line: the outputs are current, or they are out of date. The window makes the same export as the command. It asks before it exports a harness with open rule errors, before it replaces outputs that were changed after the last export, and before it replaces another harness file of the same name in the folder. When the folder is the folder of the open harness, it saves the harness first, with the questions of **Save**. The export runs while the window stays usable, and the window shows each step.
 
 ## harness-design-studio config
 

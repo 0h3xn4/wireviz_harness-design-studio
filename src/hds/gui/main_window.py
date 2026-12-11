@@ -1602,7 +1602,8 @@ class MainWindow(QMainWindow):
     def show_export(self) -> ExportDialog:
         self.commit_edits()
         dialog = self._dialog(
-            "export", lambda: ExportDialog(self.store, lambda: self.config_dir, self)
+            "export",
+            lambda: ExportDialog(self.store, lambda: self.config_dir, self, save=self.save),
         )
         assert isinstance(dialog, ExportDialog)
         return dialog

@@ -56,6 +56,7 @@ LAYERS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("plan", ("hds.ods",)),  # the harness plan holds the rule report: above hds.drc
     ("io", ("hds.wires_io", "hds.schema", "hds.library", "hds.example_copy")),
     ("import", ("hds.tool_import",)),  # the tool format: into a document and the library
+    ("export", ("hds.export",)),  # every output of a harness: the CLI and the Workbench call it
     ("cli", ("hds.cli",)),
     ("gui", ("hds.gui",)),
 )
@@ -81,6 +82,11 @@ IO: dict[str, tuple[str, str]] = {
         "The added, removed and changed objects, as text or JSON",
     ),
     "hds.drc": ("`HarnessView`", "`DrcReport`"),
+    "hds.export": (
+        "A WireViz `.yml` file with its sidecar and config folder, an output folder",
+        "The WireViz outputs, the harness plan, the rule report and the provenance file; "
+        "`ExportResult`",
+    ),
     "hds.drc.build_rules": ("The rule context", "Findings and not-checked items; the check hash"),
     "hds.drc.context": ("`HarnessView`", "The rule record and the context the rules share"),
     "hds.drc.electrical": ("The rule context", "Findings and not-checked items of the rules"),

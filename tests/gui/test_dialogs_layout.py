@@ -123,7 +123,9 @@ def _export(store: DocStore) -> Dialog:
     d = ExportDialog(store)
     d.present()
     d.folder.edit.setText(str(Path("/tmp") / NAME / NAME))
-    d.outcome.setText(f"Wrote 9 files to /{NAME}/{NAME}.\nNot done: {NAME}: {NAME}")
+    d.outcome.setText(
+        f"Exported 7 outputs and the provenance file to /{NAME}/{NAME}.\nNot done: {NAME}: {NAME}"
+    )
     return d
 
 

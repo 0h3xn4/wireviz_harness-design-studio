@@ -248,40 +248,32 @@ def test_import_parts_bad_inputs(tmp_path: Path) -> None:
 def test_import_parts_summary(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    """The command prints the result of `import_parts` and fails on its problems."""
+    """The command prints the result of `hds.drc.parts.import_parts` and fails on its problems
+    (called directly, AUD-78)."""
+    from hds.drc import parts
+
     calls: list[tuple[Path, Path]] = []
-
-    class Result:
-        def __init__(self, problems: list[str]) -> None:
-            self.problems = problems
-
-        def summary(self) -> str:
-            return "2 parts merged (EXAMPLE)"
-
     problems: list[str] = []
 
-    def fake(source: Path, config_dir: Path) -> Result:
+    def fake(source: Path, config_dir: Path) -> parts.ImportResult:
         calls.append((source, config_dir))
-        return Result(problems)
+        return parts.ImportResult(
+            config_dir / "parts.json", "csv", added=["A", "B"], problems=list(problems)
+        )
 
-    mod = types.ModuleType("hds.parts_import")
-    mod.import_parts = fake  # type: ignore[attr-defined]
-    monkeypatch.setitem(sys.modules, "hds.drc.parts", None)
-    monkeypatch.setitem(sys.modules, "hds.parts_import", mod)
+    monkeypatch.setattr(parts, "import_parts", fake)
     src = tmp_path / "parts.csv"
     src.write_text("id\nEXAMPLE-1\n", encoding="utf-8")
     assert main(["import-parts", str(src), "--config", str(tmp_path)]) == 0
     assert calls == [(src, tmp_path)]
-    assert "2 parts merged" in capsys.readouterr().out
+    out = capsys.readouterr().out
+    assert f"parts: 2 added, 0 updated, 0 unchanged; wrote {tmp_path / 'parts.json'}" in out
     problems.append("row 3: no part id")
     assert main(["import-parts", str(src), "--config", str(tmp_path)]) == 1
     assert "row 3" in capsys.readouterr().err
 
 
 def test_import_parts_real(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    parts = pytest.importorskip("hds.drc.parts")
-    if not hasattr(parts, "import_parts"):
-        pytest.skip("import_parts is not there yet")
     cfg = tmp_path / "config"
     cfg.mkdir()
     src = tmp_path / "parts.csv"

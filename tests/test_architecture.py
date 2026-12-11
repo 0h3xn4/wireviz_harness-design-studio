@@ -12,10 +12,11 @@
     5 plan        hds.ods.* (the harness plan holds the rule report of hds.drc)
     6 io          hds.wires_io, hds.schema, hds.library (a connector library), hds.example_copy
     7 import      hds.tool_import (the harness files and templates of the tool format)
-    8 cli         hds.cli
-    9 gui         hds.gui.*
+    8 export      hds.export (every output of a harness, for the command line and the Workbench)
+    9 cli         hds.cli
+   10 gui         hds.gui.*
 
-The core (layers 0 to 7) imports no Qt, no command line parser and no hds.gui or hds.cli. Only the
+The core (layers 0 to 8) imports no Qt, no command line parser and no hds.gui or hds.cli. Only the
 modules in WIREVIZ_IMPORTS import WireViz, and only what is listed there for them. Only the
 modules in PARSE_CALLERS call `wireviz.parse()`. Outside `hds.drc` and `hds.ods`, only their
 public modules are imported. The network boundary is in tests/test_offline.py."""
@@ -47,7 +48,8 @@ MODULES: dict[str, Path] = C.modules()
 # `parse()`; the others are helpers that hds uses as WireViz has them (no copy of their code).
 WIREVIZ_IMPORTS: dict[str, set[str]] = {
     "hds.adapter": {"wireviz.wireviz", "wireviz.Harness"},  # parse() for the Harness object
-    "hds.cli": {"wireviz", "wireviz.wireviz"},  # the version; parse() writes the outputs
+    "hds.cli": {"wireviz"},  # the version
+    "hds.export": {"wireviz", "wireviz.wireviz"},  # its folder; parse() writes the outputs
     "hds.yaml_writer": {"wireviz.DataClasses", "wireviz.wv_colors", "wireviz.wv_helper"},
     "hds.config": {"wireviz.wv_colors"},
     "hds.pin_matrix": {
@@ -62,9 +64,9 @@ WIREVIZ_IMPORTS: dict[str, set[str]] = {
     "hds.gui.metadata": {"wireviz"},  # the folder of its HTML templates
     "hds.tool_import": {"wireviz.DataClasses", "wireviz.wv_helper"},  # the keys, arrows
 }
-# The modules that call wireviz.parse(): the adapter for the Harness object, the command line
-# (and the Export of the Workbench through it) for the output files, the preview for its SVG.
-PARSE_CALLERS = {"hds.adapter", "hds.cli", "hds.gui.preview_pane"}
+# The modules that call wireviz.parse(): the adapter for the Harness object, the export (of the
+# command line and the Workbench) for the output files, the preview for its SVG.
+PARSE_CALLERS = {"hds.adapter", "hds.export", "hds.gui.preview_pane"}
 
 # The public modules of the two packages of the core; the others are internal to them.
 PUBLIC = {"hds.drc": {"hds.drc", "hds.drc.parts"}, "hds.ods": {"hds.ods"}}
@@ -101,6 +103,15 @@ def test_the_core_imports_no_gui_and_no_command_line(name: str) -> None:
     for mod in _imports(name):
         for bad in CORE_FORBIDDEN:
             assert mod != bad and not mod.startswith(bad + "."), f"{name} imports {mod}"
+
+
+def test_the_workbench_does_not_import_the_command_line() -> None:
+    """The Workbench and the command line share the export through `hds.export` (AUD-36): no
+    module of the Workbench imports `hds.cli`."""
+    for name in MODULES:
+        if name.startswith("hds.gui"):
+            bad = {m for m in _imports(name) if m == "hds.cli" or m.startswith("hds.cli.")}
+            assert not bad, f"{name} imports {sorted(bad)}"
 
 
 def test_the_gui_package_itself_is_qt_free() -> None:
