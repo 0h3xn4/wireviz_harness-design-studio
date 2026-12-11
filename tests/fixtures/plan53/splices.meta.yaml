@@ -1,0 +1,8 @@
+connectors:
+  P1: {mates_device: PCDU (EXAMPLE), mates_connector: J7}
+  P2: {mates_device: OBC (EXAMPLE), mates_connector: J1}
+  P3: {mates_device: RIU (EXAMPLE), mates_connector: J2}
+pins:
+  P1:
+    "1": {direction: out, role: power, function: Main power}
+    "2": {direction: in, role: return, function: Main return}

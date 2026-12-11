@@ -55,7 +55,8 @@ def _q(p: str, n: str) -> str:
 
 
 def sheets_of(data: bytes) -> dict[str, list[Row]]:
-    """The cells of each sheet as the test reads them: text, or a float for a number."""
+    """The cells of each sheet as the test reads them: text, or a float for a number (a run of
+    empty cells written once with a repeat count is read as that many cells)."""
     with zipfile.ZipFile(io.BytesIO(data)) as z:
         root = SafeET.fromstring(z.read("content.xml"))
     out: dict[str, list[Row]] = {}
@@ -64,17 +65,33 @@ def sheets_of(data: bytes) -> dict[str, list[Row]]:
         for row in table.iter(_q("table", "table-row")):
             cells: Row = []
             for cell in row:
+                repeat = int(cell.get(_q("table", "number-columns-repeated"), "1"))
                 if cell.get(_q("office", "value-type")) == "float":
-                    cells.append(float(cell.get(_q("office", "value"))))
+                    value: str | float = float(cell.get(_q("office", "value")))
                 else:
-                    cells.append(
-                        "\n".join("".join(p.itertext()) for p in cell.findall("text:p", NS))
-                    )
+                    value = "\n".join("".join(p.itertext()) for p in cell.findall("text:p", NS))
+                cells += [value] * repeat
             while cells and cells[-1] == "":
                 cells.pop()
             rows.append(cells)
         out[table.get(_q("table", "name"))] = rows
     return out
+
+
+def to_fill_count(data: bytes, skip: tuple[str, ...] = ()) -> int:
+    """The cells that read `to fill in` and are not formulas (a formula cell copies another
+    cell), on each sheet but those of `skip`."""
+    with zipfile.ZipFile(io.BytesIO(data)) as z:
+        root = SafeET.fromstring(z.read("content.xml"))
+    n = 0
+    for table in root.iter(_q("table", "table")):
+        if table.get(_q("table", "name")) in skip:
+            continue
+        for cell in table.iter(_q("table", "table-cell")):
+            text = "\n".join("".join(p.itertext()) for p in cell.findall("text:p", NS))
+            if text == TO_FILL and not cell.get(_q("table", "formula")):
+                n += int(cell.get(_q("table", "number-columns-repeated"), "1"))
+    return n
 
 
 def entry(data: bytes, name: str) -> str:
@@ -139,10 +156,11 @@ def test_the_package_starts_with_the_stored_mimetype(bench: HarnessView) -> None
 
 def test_the_sheets_in_their_order(bench_sheets: dict[str, list[Row]]) -> None:
     assert list(bench_sheets) == [
+        "Cover", "Change_Register", "bench", "Notes", "CON_OBC (EXAMPLE)-J5",
         "Start here", "Production", "Pin matrix", "Cut list", "BOM", "Pinout", "Labels", "Test",
         "Review", "Provenance",
     ]  # fmt: skip
-    for name, rows in bench_sheets.items():
+    for name, rows in list(bench_sheets.items())[5:]:
         noted = name in ("Production", "Pin matrix", "Cut list")
         assert rows[0] == [f"bench · {name}"]
         assert rows[2 if noted else 1] == ([] if name == "Start here" else ["Search:"])
@@ -262,14 +280,36 @@ def test_print_set_up_a4_landscape_fixed_scale_repeated_headings(bench: HarnessV
     data = plan_bytes(bench)
     styles = entry(data, "styles.xml")
     layouts = re.findall(r"<style:page-layout-properties [^>]*/>", styles)
+    portrait = 'fo:page-width="210mm" fo:page-height="297mm" style:print-orientation="portrait"'
+    landscape = 'fo:page-width="297mm" fo:page-height="210mm" style:print-orientation="landscape"'
     assert layouts and all(
-        'fo:page-width="297mm" fo:page-height="210mm" style:print-orientation="landscape"' in x
+        (landscape in x or portrait in x)
         and re.search(r'style:scale-to="\d+%"', x)
         and "scale-to-pages" not in x
         for x in layouts
     )
     content = entry(data, "content.xml")
-    assert content.count("<table:table-header-rows>") == 10
+    # Cover, Notes and the CON_ sheets print portrait; Change_Register and the others landscape
+    tables = re.findall(r'<table:table table:name="([^"]+)" table:style-name="(ta\d+)"', content)
+    masters = dict(
+        re.findall(
+            r'style:name="(ta\d+)" style:family="table" style:master-page-name="(mp\d+)"', content
+        )
+    )
+    pages = dict(
+        re.findall(
+            r'style:master-page style:name="(mp\d+)" style:page-layout-name="(pm\d+)"', styles
+        )
+    )
+    props = dict(
+        re.findall(
+            r'style:page-layout style:name="(pm\d+)"><style:page-layout-properties ([^>]*)/>',
+            styles,
+        )
+    )
+    upright = {n for n, ta in tables if portrait in props[pages[masters[ta]]]}
+    assert upright == {"Cover", "Notes", "CON_OBC (EXAMPLE)-J5"}
+    assert content.count("<table:table-header-rows>") == 11  # the work sheets and the harness
     assert 'table:print-ranges="Production.A1:Production.Q' in content
 
 
