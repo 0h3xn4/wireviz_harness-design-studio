@@ -1,0 +1,26 @@
+harness: {label: "W101 EXAMPLE", kind: EM}
+connectors:
+  X1: {mates_device: PCDU (EXAMPLE), mates_connector: J1, interface: Power and data,
+       icd_doc: ICD-EX-0001, icd_version: "3", depth_mm: 10, length_to: face,
+       part_id: CONN-EX-09M, rows: "1:3 / 4:6"}
+  X2: {mates_device: OBC (EXAMPLE), mates_connector: J3, icd_doc: ICD-EX-0002,
+       icd_version: "1", depth_mm: 12, length_to: face, part_id: CONN-EX-09F}
+pins:
+  X1:
+    "1": {direction: out, level: 28V, current_a: 2.0, role: power, function: Main power}
+    "2": {direction: in, role: return, function: Main return}
+    "3": {direction: out, level: RS422, function: Data out}
+    "4": {direction: in, level: RS422, function: Data in}
+    "5": {role: signal_ground, function: Signal ground}
+  X2:
+    "1": {direction: in, level: 28V, role: power}
+    "2": {direction: out, role: return}
+    "3": {direction: in, level: RS422}
+    "4": {direction: out, level: RS422}
+wires:
+  W1:
+    "1": {part_id: WIRE-EX-20}
+    "2": {part_id: WIRE-EX-20}
+  C1:
+    "1": {part_id: CABLE-EX-24S, twisted_group: TP1}
+    "2": {part_id: CABLE-EX-24S, twisted_group: TP1}

@@ -1,0 +1,45 @@
+metadata:
+  title: Power and data link (EXAMPLE)
+  pn: HAR-EX-0001
+  description: Link from the power unit to the computer (EXAMPLE)
+  revisions:
+    A:
+      date: 2026-01-15
+      name: Designer (EXAMPLE)
+      changelog: First issue (EXAMPLE)
+    B:
+      date: 2026-03-02
+      name: Checker (EXAMPLE)
+      changelog: Shield added to the data pair (EXAMPLE)
+connectors:
+  X1:
+    type: D-sub
+    subtype: male
+    pins: [1, 2, 3, 4, 5, 6]
+    pinlabels: [+28V, RTN, TX, RX, SGND, SPARE]
+  X2:
+    type: D-sub
+    subtype: female
+    pins: [1, 2, 3, 4, 5]
+    pinlabels: [+28V, RTN, RX, TX, SGND]
+cables:
+  W1:
+    wirecount: 2
+    colors: [RD, BK]
+    gauge: 0.5 mm2
+    length: 1500
+    length_unit: mm
+  C1:
+    wirecount: 2
+    colors: [WH, BU]
+    gauge: 0.25 mm2
+    length: 1.5
+    length_unit: m
+    shield: true
+connections:
+  - - X1: [1, 2]
+    - W1: [1, 2]
+    - X2: [1, 2]
+  - - X1: [3, 4]
+    - C1: [1, 2]
+    - X2: [3, 4]
