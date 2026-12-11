@@ -38,6 +38,7 @@ The schema is strict:
 - A value of the wrong type is an error. The message gives the path of the value.
 - A key that is written two times in one mapping is an error. This applies to the `.yml` file too.
 - Each key must name an object of the `.yml` file: a connector ID under `connectors`, `pins` and `layout`, a pin of that connector, a cable ID under `wires`, and a wire of that cable (`s` is the shield). A key that names nothing is an error, also when you save. Remove the key, or add the object to the `.yml` file. Waivers are not checked this way: the rule report lists a waiver that matches no finding.
+- A number must be finite: `.nan` and `.inf` are errors. A depth and a strip length must be 0 or more.
 - Each field is optional. `null` is the same as a missing field.
 - Pin keys and wire keys are text. Pin `1` and pin `"1"` are the same pin.
 
@@ -92,7 +93,7 @@ To set the label and the kind, write them in the sidecar, for example `harness: 
 | `icd_doc` | text | any | The interface control document (ICD). |
 | `icd_version` | text | any | The version of the ICD. |
 | `icd_link` | text | any | A link to the ICD, as text. Harness Design Studio does not open it. |
-| `depth_mm` | number | any number | The depth of the connector, in millimetres: the length of a wire inside the connector, from its rear to its mating face. |
+| `depth_mm` | number | 0 or more | The depth of the connector, in millimetres: the length of a wire inside the connector, from its rear to its mating face. |
 | `length_to` | text | `rear`, `face` | The point of the connector that the wire length is measured to. With `face` and no `depth_mm`, the rule `depth-missing` gives a warning. With `face` and `depth_mm`, the sheet *Cut list* of the harness plan takes the depth off the length. See [The cut length](#the-cut-length). |
 | `part_id` | text | any | The part ID of the connector in `config/parts.json`. |
 | `max_mating_cycles` | whole number | 0 or more | The rated number of mating cycles. |
@@ -208,7 +209,7 @@ connectors:
 | --- | --- | --- | --- |
 | `direction` | text | `in`, `out`, `bidir` | The direction of the signal at this pin. A stated direction is a fact for the rules. |
 | `level` | text | any | The signal level, for example `28V` or `3V3`. The rules read a voltage only from a plain voltage such as `28V`, `+28 V` or `5VDC`. |
-| `current_a` | number | any number | The current at this pin, in amperes. |
+| `current_a` | number | a finite number | The current at this pin, in amperes. |
 | `role` | text | any | The interface category, for example `power`, `return`, `ground` or `signal`. |
 | `termination` | text | `crimp`, `solder` | How the wire is attached to the contact. |
 | `contact_part` | text | any | The part ID of the contact in `config/parts.json`. The sheet *BOM* of the harness plan counts each contact part. |
@@ -226,8 +227,8 @@ The pin of a splice (a WireViz connector with `style: simple`) has the name `1`.
 | Field | Type | Allowed values | Meaning |
 | --- | --- | --- | --- |
 | `part_id` | text | any | The part ID of the wire in `config/parts.json`. |
-| `strip_a_mm` | number | any number | The strip length at end A (the `from` end), in millimetres. The sheets *Production* and *Cut list* of the harness plan show it. |
-| `strip_b_mm` | number | any number | The strip length at end B (the `to` end), in millimetres. The sheets *Production* and *Cut list* of the harness plan show it. |
+| `strip_a_mm` | number | 0 or more | The strip length at end A (the `from` end), in millimetres. The sheets *Production* and *Cut list* of the harness plan show it. |
+| `strip_b_mm` | number | 0 or more | The strip length at end B (the `to` end), in millimetres. The sheets *Production* and *Cut list* of the harness plan show it. |
 | `shield_end_a` | text | any, for example `backshell_360`, `pigtail`, `floating` | How the shield ends at end A. |
 | `shield_end_b` | text | any, for example `backshell_360`, `pigtail`, `floating` | How the shield ends at end B. |
 | `shield_pin_a` | text | any | The pin that the shield goes to at end A. The rules check that the connector at end A has the pin and that no wire ends on it. A `pigtail` end without a pin gives a warning. |
@@ -248,15 +249,30 @@ These edits move the sidecar records with the wires and the connectors:
 
 ### waivers
 
-`waivers` is a list. Each item has exactly these three fields:
+`waivers` is a list. Each item has the fields `rule_id`, `target` and `reason`, and may have the record of what was accepted: `finding`, `waived_by` and `waived_on`.
 
 | Field | Type | Allowed values | Meaning |
 | --- | --- | --- | --- |
 | `rule_id` | text | a rule ID, see [ECSS rules](ECSS_RULES.md) | The rule of the finding. |
 | `target` | text | the target of a finding | What the finding is about: a wire `W1:1`, a pin `J1:3`, a pair `C1:1+C1:2`, a connector `J1`, two mated connectors `J1+P1`, a cable `C1`, a shield end `C1:s/a`, two roles or classes `power+signal`, or a part ID. Copy it from the rule report. |
 | `reason` | text | not empty | Why the finding is acceptable. A waiver without a reason is an error. |
+| `finding` | text | the text of the finding, not empty | The text of the finding as it was accepted, copied from the rule report. When the text of the finding is not the same any more, the waiver has no effect: the finding is open again. Optional; without it, the waiver covers any finding of its rule on its target. |
+| `waived_by` | text | a name, not empty | Who accepted the finding. Optional. |
+| `waived_on` | date | a day in the form `2026-12-31` | The day the finding was accepted. Optional. |
 
-A waiver accepts a **warning** only. A waiver on an error has no effect: the error stays open, and the report lists the waiver under *Waivers without effect*. A waiver that matches no finding is also listed there.
+A waiver accepts a **warning** only. A waiver on an error has no effect: the error stays open, and the report lists the waiver under *Waivers without effect*. A waiver that matches no finding is also listed there, and so is a waiver whose `finding` is not the text of the finding now ("the finding changed since it was waived"). The report shows `waived_by` and `waived_on` with each waived finding, and says when a waiver records no `finding`.
+
+Example (EXAMPLE data):
+
+```yaml
+waivers:
+  - rule_id: level-missing
+    target: J1
+    reason: "EXAMPLE: pin 6 is a spare return of the bench lead"
+    finding: "J1: pin 6 has a wire but no level in the sidecar (pins.J1.<pin>.level)"
+    waived_by: "A. Person"
+    waived_on: 2026-12-11
+```
 
 ### layout
 
@@ -264,8 +280,8 @@ A waiver accepts a **warning** only. A waiver on an error has no effect: the err
 
 | Field | Type | Allowed values | Meaning |
 | --- | --- | --- | --- |
-| `x` | number | any number | The horizontal position. |
-| `y` | number | any number | The vertical position. |
+| `x` | number | a finite number | The horizontal position. |
+| `y` | number | a finite number | The vertical position. |
 
 Both fields are necessary.
 

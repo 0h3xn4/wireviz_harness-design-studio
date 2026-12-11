@@ -12,6 +12,10 @@ connectors; a whole-connector mate (`==>`) pairs no pins and is not checked.
   level-conflict     a net, or a pin mate, that joins two pin levels the project keeps apart
                      (`config/segregation.json` `level_pairs_to_separate`)
   wire-direction     a net that joins two outputs, or only inputs
+  wire-signal-mismatch  a wire whose two end pins both have a signal name, and the names are
+                     neither the same nor the two ends of one line (UART_TX and UART_RX): a
+                     crossed pair or a row shifted by one
+  wire-end-open      a wire with an end on no connector (a flying lead, or an end not wired yet)
   link-unpaired         a pin with a signal (not of role spare) on a connector with pin mates,
                         that no pin mate pairs
   link-direction        a WireViz pin mate (`-->`) that joins two outputs or two inputs
@@ -41,6 +45,7 @@ from .context import (
     Out,
     Rule,
     and_list,
+    level_voltage,
     level_word,
     pin_ref,
     signal_relation,
@@ -164,11 +169,36 @@ def _level_text(ctx: Ctx, node: Node) -> str:
     return f"{_pin_text(ctx, node)} (level {(ctx.pin(node).level or '').strip()})"
 
 
+class LevelWords:
+    """The levels of `config/segregation.json` `level_pairs_to_separate` and what each pin level
+    is among them: the same word (case and outer spaces left out), or the same plain voltage
+    (`+28 V`, `28VDC` and `28V` are all 28 V; `level_voltage`). A pin level that is neither a
+    word of the pairs nor a plain voltage cannot be compared: it is not guessed."""
+
+    def __init__(self, raw: list[list[str]]) -> None:
+        self.pairs = {frozenset(level_word(x) for x in p) for p in raw}
+        words = sorted({level_word(x) for p in raw for x in p})
+        self.voltages = [(w, v) for w in words if (v := level_voltage(w)) is not None]
+        self.words = set(words)
+
+    def of(self, level: str | None) -> set[str] | None:
+        """The words of the pairs that `level` is; None when it can be compared with none."""
+        word = level_word(level)
+        found = {word} if word in self.words else set()
+        v = level_voltage(level)
+        found |= {w for w, x in self.voltages if v is not None and v.same(x)}
+        return found if found or v is not None else None
+
+    def conflict(self, a: str | None, b: str | None) -> bool:
+        wa, wb = self.of(a) or set(), self.of(b) or set()
+        return any(frozenset((x, y)) in self.pairs for x in wa for y in wb)
+
+
 def _level_conflict(ctx: Ctx, out: Out) -> None:
     raw = ctx.need(out, "segregation", "level_pairs_to_separate")
     if raw is None:
         return
-    pairs = {frozenset(level_word(x) for x in p) for p in raw}
+    words = LevelWords(raw)
     with_level = [
         (c.id, p) for c in ctx.connectors.values() for p in c.pins if level_word(c.pin(p).level)
     ]
@@ -176,22 +206,30 @@ def _level_conflict(ctx: Ctx, out: Out) -> None:
         out.skip("No pin has a level yet (sidecar pins.<connector>.<pin>.level)")
         return
     unknown: list[str] = []
+    unread: dict[Node, None] = {}  # pins whose level is no word of the pairs and no voltage
+
+    def level(node: Node) -> str | None:
+        text = ctx.pin(node).level
+        if level_word(text) and words.of(text) is None:
+            unread[node] = None
+        return text
+
     for net in ctx.nets():
         ends = list(net.ends)
         if any(not level_word(ctx.pin(e).level) for e in ends) and len(ends) >= 2:
             unknown.append(net.wires[0])
+        if len(ends) < 2:
+            continue
         for i, x in enumerate(ends):
             for y in ends[i + 1 :]:
-                lx, ly = level_word(ctx.pin(x).level), level_word(ctx.pin(y).level)
-                if lx and ly and frozenset((lx, ly)) in pairs:
+                if words.conflict(level(x), level(y)):
                     out.hit(
                         net.wires[0],
                         f"{_wires_text(net, 'join')} {_level_text(ctx, x)} and "
                         f"{_level_text(ctx, y)}, two levels the project keeps apart",
                     )
     for x, y in ctx.mate_pins():
-        lx, ly = level_word(ctx.pin(x).level), level_word(ctx.pin(y).level)
-        if lx and ly and frozenset((lx, ly)) in pairs:
+        if words.conflict(level(x), level(y)):
             out.hit(
                 f"{pin_ref(*x)}+{pin_ref(*y)}",
                 f"The mate of {x[0]} and {y[0]} joins {_level_text(ctx, x)} and "
@@ -201,6 +239,14 @@ def _level_conflict(ctx: Ctx, out: Out) -> None:
         out.skip(
             f"Signal levels were not checked for {len(unknown)} net(s) (first: wire {unknown[0]}): "
             "a pin at an end has no level"
+        )
+    if unread:
+        shown = [f"{pin_ref(*n)} ({(ctx.pin(n).level or '').strip()})" for n in unread]
+        more = f" and {len(shown) - 3} more" if len(shown) > 3 else ""
+        out.skip(
+            f"Signal levels were not compared for {len(shown)} pin(s) ({', '.join(shown[:3])}"
+            f"{more}): the level is no word of config/segregation.json level_pairs_to_separate "
+            "and no plain voltage such as 28V, +28 V or 5VDC"
         )
 
 
@@ -216,10 +262,22 @@ def _dir_text(ctx: Ctx, node: Node, d: Direction) -> str:
     return f"{_pin_text(ctx, node)} ({', '.join(words)})"
 
 
+def skip_open_nets(out: Out, skipped: list[Net], what: str) -> None:
+    """Say which nets a rule on the ends of a net did not judge: a net with an open wire end, or
+    with fewer than two pins at its ends (the rest of it on splices)."""
+    if skipped:
+        out.skip(
+            f"{what} not checked for {len(skipped)} net(s) with an open wire end or fewer than "
+            f"two pins at its ends (first: wire {skipped[0].wires[0]})"
+        )
+
+
 def _wire_direction(ctx: Ctx, out: Out) -> None:
     unknown: list[str] = []
+    skipped: list[Net] = []
     for net in ctx.nets():
         if net.loose or len(net.ends) < 2:
+            skipped.append(net)
             continue
         dirs = [(e, ctx.direction(e)) for e in net.ends]
         values = [d.value for _e, d in dirs]
@@ -248,6 +306,7 @@ def _wire_direction(ctx: Ctx, out: Out) -> None:
             f"Directions were not checked for {len(unknown)} net(s) (first: wire {unknown[0]}): "
             "a pin at an end has no stated direction and its signal name says none"
         )
+    skip_open_nets(out, skipped, "Directions were")
 
 
 def _whole_mates(ctx: Ctx, out: Out, what: str) -> None:
@@ -291,6 +350,71 @@ def _link_direction(ctx: Ctx, out: Out) -> None:
 GOOD_PRACTICE = (
     "Good practice of electrical design; the design assessment has no requirement for it."
 )
+
+
+# ---- wire-signal-mismatch ----------------------------------------------------------------------
+
+
+def _end_text(ctx: Ctx, cid: str, pid: str) -> str:
+    sig = ctx.signal((cid, pid))
+    return f"pin {pid} of {cid}" + (f" ({sig})" if sig else "")
+
+
+def _wire_signal_mismatch(ctx: Ctx, out: Out) -> None:
+    unnamed: list[str] = []
+    splice: list[str] = []
+    for w in ctx.conductors():
+        if w.from_connector is None or w.to_connector is None:
+            continue  # wire-end-open
+        if w.from_pin is None or w.to_pin is None:
+            continue
+        a, b = ctx.connectors.get(w.from_connector), ctx.connectors.get(w.to_connector)
+        if a is None or b is None:
+            continue
+        if a.is_splice or b.is_splice:
+            splice.append(w.id)
+            continue
+        sa, sb = ctx.signal((a.id, w.from_pin)), ctx.signal((b.id, w.to_pin))
+        if not sa or not sb:
+            unnamed.append(w.id)
+            continue
+        if not signal_relation(sa, sb):
+            out.hit(
+                w.id,
+                f"Wire {w.id} joins {_end_text(ctx, a.id, w.from_pin)} and "
+                f"{_end_text(ctx, b.id, w.to_pin)}: the names are neither the same nor the two "
+                "ends of one line (TX and RX)",
+            )
+    if unnamed:
+        out.skip(
+            f"Signal names were not compared for {len(unnamed)} wire(s) (first: {unnamed[0]}): "
+            "a pin at an end has no signal name (WireViz pinlabels)"
+        )
+    if splice:
+        out.skip(
+            f"Signal names were not compared for {len(splice)} wire(s) that end on a splice or "
+            f"a joint (first: {splice[0]}): the pins beyond the splice are not compared"
+        )
+
+
+# ---- wire-end-open -----------------------------------------------------------------------------
+
+
+def _open_text(w: WireView) -> str:
+    if w.from_connector is None and w.to_connector is None:
+        return f"Wire {w.id} ends on no connector at either end"
+    cid, pid = (
+        (w.to_connector, w.to_pin) if w.from_connector is None else (w.from_connector, w.from_pin)
+    )
+    where = f"pin {pid} of {cid}" if pid is not None else str(cid)
+    return f"Wire {w.id} runs from {where} to no connector: the other end is open"
+
+
+def _wire_end_open(ctx: Ctx, out: Out) -> None:
+    for w in ctx.conductors():
+        if w.from_connector is None or w.to_connector is None:
+            out.hit(w.id, _open_text(w))
+
 
 # ---- link-unpaired, link-signal-mismatch and link-power-return -----------------------------------
 # A "link" of the archive is, on a WireViz harness, the pin mates (-->) between two connectors.
@@ -402,6 +526,18 @@ ELECTRICAL_RULES: tuple[Rule, ...] = (
          "them.",
          "Move the wire to a pin that fits, or correct the direction of the pin in the sidecar.",
          _wire_direction, basis=GOOD_PRACTICE),
+    Rule("wire-signal-mismatch", "warning", "Signal names at the ends of a wire", (),
+         "A wire between two pins whose signal names differ is often a crossed pair, a "
+         "neighbouring pin or a pasted row shifted by one. The harness is built and tested as "
+         "drawn, so the mistake is found only at integration.",
+         "Move the wire to the pin with the matching signal, or rename a signal so that the two "
+         "names are the same or the two ends of one line (TX and RX); waive the warning with a "
+         "reason when the two devices name the line differently.",
+         _wire_signal_mismatch, basis=GOOD_PRACTICE),
+    Rule("wire-end-open", "warning", "Open wire ends", (),
+         "A wire end on no connector is either a flying lead or an end that was not wired yet.",
+         "Connect the end to a pin, a splice or a ferrule (a connector of style simple); waive "
+         "the warning with a reason for a flying lead.", _wire_end_open, basis=GOOD_PRACTICE),
 )  # fmt: skip
 
 LINK_RULES: tuple[Rule, ...] = (

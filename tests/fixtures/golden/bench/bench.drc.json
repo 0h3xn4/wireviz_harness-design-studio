@@ -5,7 +5,7 @@
     "errors": 0,
     "warnings": 6,
     "waived": 0,
-    "not_checked": 33
+    "not_checked": 36
   },
   "findings": [
     {
@@ -88,6 +88,16 @@
       "reason": "Directions were not checked for 3 net(s) (first: wire C1:1): a pin at an end has no stated direction and its signal name says none"
     },
     {
+      "rule_id": "wire-direction",
+      "requirement": "",
+      "reason": "Directions were not checked for 1 net(s) with an open wire end or fewer than two pins at its ends (first: wire W3:1)"
+    },
+    {
+      "rule_id": "wire-signal-mismatch",
+      "requirement": "",
+      "reason": "Signal names were not compared for 1 wire(s) that end on a splice or a joint (first: W3:1): the pins beyond the splice are not compared"
+    },
+    {
       "rule_id": "current-over-contact",
       "requirement": "ECSS-Q-ST-30-11_0140050",
       "reason": "config/derating.json does not exist"
@@ -116,6 +126,11 @@
       "rule_id": "current-unbalanced",
       "requirement": "",
       "reason": "The current balance was not worked out for 4 net(s) (first: wire C1:1): a pin at an end states no current"
+    },
+    {
+      "rule_id": "current-unbalanced",
+      "requirement": "",
+      "reason": "The current balance was not checked for 1 net(s) with an open wire end or fewer than two pins at its ends (first: wire W3:1)"
     },
     {
       "rule_id": "shield-wrong-end",
@@ -270,6 +285,16 @@
       "status": "not_checked"
     },
     {
+      "rule_id": "wire-signal-mismatch",
+      "requirement": "",
+      "status": "not_checked"
+    },
+    {
+      "rule_id": "wire-end-open",
+      "requirement": "",
+      "status": "pass"
+    },
+    {
       "rule_id": "current-over-contact",
       "requirement": "ECSS-Q-ST-30-11_0140050",
       "status": "not_checked"
@@ -353,6 +378,21 @@
       "rule_id": "wire-colour",
       "requirement": "",
       "status": "not_checked"
+    },
+    {
+      "rule_id": "part-unused",
+      "requirement": "",
+      "status": "pass"
+    },
+    {
+      "rule_id": "length-missing",
+      "requirement": "",
+      "status": "pass"
+    },
+    {
+      "rule_id": "gauge-unit-missing",
+      "requirement": "",
+      "status": "pass"
     },
     {
       "rule_id": "connector-voltage",
