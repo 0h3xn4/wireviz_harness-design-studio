@@ -193,6 +193,10 @@ jobs:
           sudo apt-get install -y graphviz libegl1 libgl1 libxkbcommon0 libxkbcommon-x11-0 \
             libfontconfig1 libdbus-1-3 libxcb-cursor0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 \
             libxcb-randr0 libxcb-render-util0 libxcb-shape0 libxcb-xinerama0 libxcb-xkb1
+          # AUD-45: the package bundles libraries of this computer; take Ubuntu's security
+          # updates of the runner image's libraries first (the scan below fails on a library
+          # that Ubuntu has fixed)
+          sudo apt-get install -y --only-upgrade $(dpkg-query -W -f='${binary:Package}\n' 'lib*')
       - name: Graphviz (Windows)
         if: runner.os == 'Windows'
         shell: pwsh
@@ -218,20 +222,36 @@ jobs:
         run: |
           python tools/release_bundle.py info --platform "${{ matrix.platform }}" \
             --out "dist/build-info-${{ matrix.platform }}.json" --commit "$SHA"
+      # AUD-45: the SBOM lists the Python packages and the native parts of the package (Python,
+      # Graphviz, the Ubuntu libraries or the Windows DLLs: LICENSES/components.json of the
+      # .tar.gz or the .zip)
       - name: SBOM
-        run: python tools/gen_sbom.py -o "dist/sbom-${{ matrix.platform }}.cdx.json"
-      # The vulnerability scan of the SBOM. tools/check_vulnerabilities.py works offline on a
-      # local file: this CI step downloads that file first (the PyPI advisories of osv.dev; the
-      # product never downloads anything). A known vulnerability (exit 1) or a scan that cannot
-      # run (exit 2) stops the release.
-      - name: Vulnerability scan of the SBOM (the PyPI advisories of osv.dev)
+        run: |
+          set -euo pipefail
+          pkg=$(ls dist/*-linux-x86_64.tar.gz dist/*-windows-x86_64.zip 2>/dev/null | head -1)
+          python tools/gen_sbom.py -o "dist/sbom-${{ matrix.platform }}.cdx.json" --package "$pkg"
+      # The vulnerability scan of the SBOM. tools/check_vulnerabilities.py works offline on local
+      # files: this CI step downloads them first (the PyPI advisories of osv.dev, and on Linux the
+      # Ubuntu advisories for the bundled Ubuntu libraries; the product never downloads anything).
+      # A known vulnerability (a PyPI advisory, or an Ubuntu advisory that Ubuntu has fixed in a
+      # newer version) (exit 1) or a scan that cannot run (exit 2) stops the release. Ubuntu
+      # advisories without a fix and the parts that no database covers (Python, the Windows DLLs)
+      # are listed in the job summary.
+      - name: Vulnerability scan of the SBOM (the PyPI and Ubuntu advisories of osv.dev)
         run: |
           set -euo pipefail
           curl -fsSL --retry 3 -o "$RUNNER_TEMP/osv-pypi.zip" \
             https://osv-vulnerabilities.storage.googleapis.com/PyPI/all.zip
           python -m zipfile -e "$RUNNER_TEMP/osv-pypi.zip" "$RUNNER_TEMP/osv-pypi"
+          dbs=(--db "$RUNNER_TEMP/osv-pypi")
+          if [ "$RUNNER_OS" = "Linux" ]; then
+            curl -fsSL --retry 3 -o "$RUNNER_TEMP/osv-ubuntu.zip" \
+              https://osv-vulnerabilities.storage.googleapis.com/Ubuntu/all.zip
+            dbs+=(--db "$RUNNER_TEMP/osv-ubuntu.zip")
+          fi
           python tools/check_vulnerabilities.py --sbom "dist/sbom-${{ matrix.platform }}.cdx.json" \
-            --db "$RUNNER_TEMP/osv-pypi"
+            "${dbs[@]}" | tee "$RUNNER_TEMP/scan.txt"
+          { echo "### Vulnerability scan (${{ matrix.platform }})"; echo '```'; cat "$RUNNER_TEMP/scan.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       # REQ-OFFLINE-02: the offline audit of the INSTALLED .deb: each step under strace (files,
       # libraries, programs, socket calls), in a network namespace, with canaries in the design
       # data. The JSON report and its Markdown summary go into the release bundle
