@@ -24,7 +24,7 @@ All the data on this page is fictitious (EXAMPLE).
 
 The window has these parts:
 
-- The toolbar: the file name, **Undo**, **Redo**, **Add connector**, **Add splice**, **Wire**, **Check** and **Export**.
+- The toolbar: the file name, **Undo**, **Redo**, **Add connector**, **Add splice**, **Wire**, **Check** and **Export**. Hold the pointer on the file name to see its full path. The window title names the file and its last two folders, for example *bench.yml (projB/rev_B)*, so that two files of the same name do not look the same. In a narrow window, the toolbar drops the texts of the less used buttons first and keeps their icons.
 - Three tabs: **Harness** (the canvas), **Wires** (one row for each wire) and **Preview** (the WireViz diagram).
 - The **Inspector** on the right. It shows the values of the selected item. When nothing is selected, it shows the fields **Harness label** and **Harness kind** and the WireViz metadata of the harness.
 - The menus **File**, **Edit**, **Design** and **Help**. **Help > Getting started** shows a short version of this page.
@@ -64,7 +64,7 @@ You can also drag from a pin dot to another pin dot without **Wire**.
 To paste a wire list:
 
 1. Open the **Wires** tab.
-2. Copy rows from a spreadsheet, with the columns `From`, `To`, `Cable`, `Signal`, `Colour`, `Gauge`, `Length`, `Part` and `Note`. `Signal` is the WireViz wire label; a heading `Wire label` is read as the same column.
+2. Copy rows from a spreadsheet, with the columns `From`, `To`, `Cable`, `Wire label`, `Colour`, `Gauge`, `Length`, `Part` and `Note`. `Wire label` is the WireViz wire label, not the signal of a pin. A heading `Signal` is read as the same column.
 3. Click in the table and push Ctrl+V.
 
 ```
@@ -162,6 +162,10 @@ The Workbench always starts with an empty harness. It does not restore anything 
 4. Select **Delete the copy** to remove it. Select **Not now** to keep it for later.
 5. Save the harness to keep the restored work.
 
+A harness that has no file name yet is not lost either. Its copy is in the folder `unsaved` of the settings folder of the Workbench. When the next Workbench starts, the start card offers it: click **Restore** to load it, or **Delete copy** to remove it. The Workbench still starts with an empty harness.
+
+If the Workbench meets an error that it does not expect, it shows one box that names the log file `workbench-errors.log` in its settings folder, and you can go on working. Save your work, and give the log when you report the problem.
+
 ### Find an item and show a part of the harness
 
 1. Select **Edit > Find…** (Ctrl+F).
@@ -188,7 +192,7 @@ To see one part of the harness, use the box **Show** at the right of the tabs. S
 
 Each of these edits is one step of **Undo**.
 
-A large harness stays fast: an edit changes only the items on the canvas and the rows of the **Wires** tab that it touches. When you zoom out far, the blocks show only their names, because the pin rows are too small to read. Zoom in (Ctrl+wheel) to see the pins again.
+A large harness stays fast: an edit changes only the items on the canvas and the rows of the **Wires** tab that it touches. To zoom, use Ctrl+wheel or **Edit > Zoom in** (Ctrl++), **Edit > Zoom out** (Ctrl+-) and **Edit > Fit to window** (Ctrl+0). When you zoom out far, the blocks show only their names, because the pin rows are too small to read. Zoom in to see the pins again. A cable of two or more wires shows its name as a tag on the canvas. A selected wire has a dashed outline, so it does not look like a blue wire.
 
 ### Review the Pin matrix
 
@@ -284,7 +288,7 @@ If the Workbench cannot write a file (a read-only file or folder), it opens the 
 
 For the harness of the pasted wire list, the findings are warnings. One of them is `pair-untwisted` on `W1:1+W1:2`: the wires carry `TX+` and `TX-`, but they are not twisted together. The others ask for values that you did not give yet: the part numbers (`part-number-missing`) and the levels of the pins (`level-missing`).
 
-When you change the harness while the dialog is open, the findings are old. The list is then off, **Show** and **Waive…** are off, and the dialog says *The harness changed. Click "Check again".*
+When you change the harness while the dialog is open, the findings are old. The list is then grey and cannot be selected, **Show** and **Waive…** are off, and the dialog says *The harness changed. Click "Check again".*
 
 Many rules show as **Not checked**. They need values that you did not give yet (for example a current or a config file). This is correct: Harness Design Studio does not invent values. Each line gives the reason.
 
@@ -303,11 +307,14 @@ Or you can accept the warning with a written reason (a waiver):
 1. In the check dialog, select the warning.
 2. Click **Waive…**.
 3. Type the reason, for example `Short bench lead. Noise is not a concern (EXAMPLE).`
-4. Click **Waive**.
+4. Check **Waived by**: who accepts the warning. The field starts with your login name.
+5. Click **Waive**.
 
-The warning moves to the group **Waived**, with its reason. The waiver goes into the sidecar. Save the harness again.
+The warning moves to the group **Waived**, with its reason, for example *Reason: Short bench lead. … (waived by A. Person on 2026-12-11)*. The waiver goes into the sidecar with the text of the finding, the name and the date (see [waivers](META_FORMAT.md#waivers)). Save the harness again.
 
-You cannot waive an error. The button **Waive…** is available for warnings only. A waiver without a reason is not permitted.
+You cannot waive an error. The button **Waive…** is available for warnings only. A waiver needs a reason and a name.
+
+When the text of a waived finding changes later (for example because a wire moved to another pin), the waiver no longer covers it: the warning is open again. The group **Waivers that no longer apply** lists such waivers, and waivers that name an error or match no finding. Read them, then waive the new finding or remove the old waiver from the sidecar.
 
 To find the item of a finding, select the finding and click **Show**. The Workbench selects the connector, pin, wire or cable on the canvas. **Show** is not available for a finding whose target is not on the canvas, for example two roles.
 
@@ -320,6 +327,8 @@ The rules need team values: derating factors, ampacity tables, the shield concep
 3. Click **Write ECSS profile** to write the opt-in values of ECSS-Q-ST-30-11C as placeholders. Or click **Use folder** for a folder that you filled in before.
 4. Click **Import parts…** to merge a parts list (CSV, TSV, JSON or XLSX) into `parts.json`.
 5. To change one value, choose the key in **Key** (for example `derating.contact_current_factor`), type the value in **Value** and click **Set**. Click **Unset** to remove the key. A value that the rules cannot use is refused, and the window says why.
+
+The config files are shared by every harness that uses the folder. So **Set**, **Unset**, **Write ECSS profile** and **Import parts…** ask before they write. The question names the file and the old and the new value, and says when a change marks a file as reviewed. A folder that does not exist is made only after you click **Create folder**. Only **Use folder** changes the folder that the rules use. When you write into another folder, the window says which folder the rules still use.
 
 A file with `"placeholder": true` is not reviewed yet. The rules do not use it. Review the values, then set `placeholder` to `false` (for example the key `derating.placeholder` with the value `false`).
 
@@ -350,7 +359,7 @@ When the folder is the folder of the open harness, the Workbench saves the harne
 
 When the folder holds a provenance file, the **Export** window tells you if the outputs are current. If you change the harness after the export, the window shows that the outputs are out of date. Then export again.
 
-The **Preview** tab shows the WireViz diagram. It needs Graphviz.
+The **Preview** tab shows the WireViz diagram. It needs Graphviz. While WireViz draws, the tab says *Drawing the diagram…*, and over an old diagram a line says that it is out of date. Zoom with Ctrl+wheel or the zoom entries of the **Edit** menu, and drag to move the diagram. What WireViz warns about while it draws (an unknown colour, an ignored unit) is shown under the diagram. The rule `wireviz-warning` of the rule report lists the same warnings.
 
 ## Part B: the command line
 

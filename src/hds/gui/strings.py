@@ -501,8 +501,8 @@ Click "Add". The dialog stays open for the next connector.
 3. Click "Wire", then drag from one pin to a different pin. You can also drag from a pin \
 without "Wire". Drag again from the same pin to add more wires to it.
 4. On the Wires tab, you can paste a wire list from a spreadsheet. The columns are From, To, \
-Cable, Signal, Colour, Gauge, Length, Part and Note. From and To are connector:pin, for \
-example J1:3.
+Cable, Wire label, Colour, Gauge, Length, Part and Note. From and To are connector:pin, for \
+example J1:3. Write the units: 0.25 mm2, 450 mm.
 5. Select an item to change its values in the panel on the right. An empty field means \
 "not given". The tool does not fill in values for you.
 6. Click "Check" to apply the ECSS rules. A rule that needs a missing value shows as \
