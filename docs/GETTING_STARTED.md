@@ -96,14 +96,18 @@ Each paste and each cut is one step of **Undo**. Paste uses only a text that the
 1. Select two or more wires: Ctrl+click them on the canvas, or select their rows on the **Wires** tab.
 2. Right-click a selected wire (or a row) and select **Group into one cable**. To make a WireViz bundle (`category: bundle`), select **Group into a bundle**. The same entries are in the **Edit** menu.
 3. The wires go into one new cable, for example `W5`. Each wire keeps its ends, colour, gauge, length, signal and sidecar data. A cable that has no wire left goes.
+4. The wires of one cable must have the same gauge and length. If they do not, or a shield does not fit, nothing changes, and the status bar gives the reason.
 
-To ungroup a cable, select it or one of its wires, then select **Ungroup cable**. Each wire then gets a cable of its own. Each of these edits is one step of **Undo**.
+To ungroup a cable, select it or one of its wires, then select **Ungroup cable**. Each wire then gets a cable of its own. A shielded cable cannot be ungrouped. Each of these edits is one step of **Undo**.
 
 ### Add a solder joint
 
 1. Click **Solder joint** in the toolbar, or select **Edit > Add solder joint…**.
 2. In **Inputs**, type the number of input wires (2 to 16; the default is 2). Click **Add**.
 3. The joint comes in selected, for example `S1`. Its pins are `IN1`, `IN2`, … and `OUT`, and the canvas shows them, so you can draw a wire to each pin. The rules and the harness plan take all the pins of the joint as one electrical node.
+4. In the Inspector, **Termination** of the joint is `solder joint`. Select `crimp splice` for a crimped joint.
+
+A part that joins wires but came in as a connector (for example an imported lap splice) can be a joint too: right-click its block and select **Treat as solder joint**. All its pins are then one electrical node, and the block keeps its pins. Select the item again to make it a connector again. Each change is one step of **Undo**.
 
 ### Add several connectors of one kind
 
