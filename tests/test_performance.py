@@ -7,9 +7,10 @@ colour), undo, redo, a change of the selection, and redraw.
 
 The timed tests have the marker `slow`. The default run leaves them out (addopts in
 pyproject.toml); CI runs them in the job `performance` with `pytest -m slow`. Each test prints its
-times. The limits are generous, about ten times the times measured on a developer computer, so
-that a slow CI computer passes but a step that grows with the square of the wires (a plan of 500
-wires took 40 s before 6.6.0) fails. The generated data is EXAMPLE data, not a design."""
+times, and in CI also writes them to the job summary, so that a trend shows. The limits are about
+twice the slower of two runs of the CI job `performance` (ubuntu-24.04, 6.11.0), with at least 1 s,
+so that a slow runner passes but a step that becomes twice as slow fails (AUD-72). The generated
+data is EXAMPLE data, not a design."""
 
 from __future__ import annotations
 
@@ -35,22 +36,52 @@ ROOT = Path(__file__).resolve().parents[1]
 TOOLS = ROOT / "tools"
 T = TypeVar("T")
 
-# The limits in seconds. Measured on a developer computer for 20,000 wires (6.6.0): parse 7,
-# rules 1.3, plan 34, plan check 60. The Workbench (6.7.0, off screen): open 8, each edit, undo
-# and redo 0.3 to 0.8, a change of the selection 0.15, redraw 0.15. In 6.6.0 one edit took 14 s:
-# the canvas and the Wires table were made again for each change.
-LIMITS = {
-    "parse": 90.0,
-    "rules": 30.0,
-    "plan": 400.0,
-    "plan check": 600.0,
-    "open": 90.0,
-    "edit": 6.0,
-    "undo": 6.0,
-    "redo": 6.0,
-    "select": 2.0,
-    "redraw": 2.0,
+# The times in seconds of the CI job `performance` on ubuntu-24.04 for 20,000 wires: the slower of
+# two runs on master at 6.11.0 (the other run was about 1.3 times faster). The limits are about
+# twice these, with at least 1 s for the short Workbench steps (the timer of a shared runner jitters
+# by tenths of a second). Change a baseline only with the times of a new CI run.
+BASELINE = {
+    "parse": 6.2,
+    "rules": 1.8,
+    "plan": 50.6,
+    "plan check": 73.6,
+    "open": 9.0,
+    "edit": 0.63,
+    "undo": 0.83,
+    "redo": 0.81,
+    "select": 0.46,
+    "redraw": 0.18,
 }
+LIMITS = {
+    "parse": 13.0,
+    "rules": 3.6,
+    "plan": 100.0,
+    "plan check": 150.0,
+    "open": 18.0,
+    "edit": 1.3,
+    "undo": 1.7,
+    "redo": 1.7,
+    "select": 1.0,
+    "redraw": 1.0,
+}
+# pytest-timeout (pyproject.toml: 120 s per test) would stop the rules, plan and check of 20,000
+# wires before their own limits; the timed tests get the sum of their limits and a margin.
+SLOW_TIMEOUT = 900
+
+
+def _summary(row: str) -> None:
+    """Add a row to the table of times in the GitHub job summary (only in GitHub Actions)."""
+    path = os.environ.get("GITHUB_STEP_SUMMARY")
+    if not path:
+        return
+    new = not os.path.exists(path) or "| Step | Seconds | Limit |" not in Path(path).read_text(
+        encoding="utf-8"
+    )
+    with open(path, "a", encoding="utf-8") as fh:
+        if new:
+            fh.write("\n### REQ-PERF-01: 20,000 wires\n\n")
+            fh.write("| Step | Seconds | Limit |\n| --- | --- | --- |\n")
+        fh.write(row + "\n")
 
 
 def _generator() -> ModuleType:
@@ -65,7 +96,9 @@ def timed(name: str, step: Callable[[], T], what: str = "") -> T:
     result = step()
     seconds = time.perf_counter() - start
     label = f"{name} ({what})" if what else name
-    print(f"REQ-PERF-01 {label}: {seconds:.2f} s (limit {LIMITS[name]:.0f} s)")
+    line = f"REQ-PERF-01 {label}: {seconds:.2f} s (limit {LIMITS[name]:g} s)"
+    print(line)
+    _summary(f"| {label} | {seconds:.2f} | {LIMITS[name]:g} |")
     assert seconds < LIMITS[name], f"{label} took {seconds:.1f} s; the limit is {LIMITS[name]} s"
     return result
 
@@ -103,6 +136,25 @@ def test_the_default_size_is_the_size_of_the_requirement() -> None:
     assert sum(c["wirecount"] for c in data["cables"].values()) == 20_000
 
 
+def test_the_limits_catch_a_step_that_becomes_twice_as_slow() -> None:
+    """AUD-72: each limit is at most about twice the CI time of its step (at least 1 s), so a
+    regression of 2.5 times fails; before, the limits were ten times the time."""
+    assert set(LIMITS) == set(BASELINE)
+    for step, limit in LIMITS.items():
+        assert BASELINE[step] < limit <= max(2.2 * BASELINE[step], 1.0), step
+    assert SLOW_TIMEOUT > LIMITS["rules"] + LIMITS["plan"] + LIMITS["plan check"] + LIMITS["parse"]
+
+
+def test_the_times_go_to_the_job_summary(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    summary = tmp_path / "summary.md"
+    monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(summary))
+    assert timed("redraw", lambda: 7) == 7
+    timed("select", lambda: None, "one wire")
+    text = summary.read_text(encoding="utf-8")
+    assert text.count("| Step | Seconds | Limit |") == 1
+    assert "| redraw | " in text and "| select (one wire) | " in text
+
+
 # ---- the timed steps (marker slow) --------------------------------------------------------------
 
 
@@ -119,6 +171,7 @@ def large_view(large: Path) -> HarnessView:
 
 
 @pytest.mark.slow
+@pytest.mark.timeout(SLOW_TIMEOUT)
 def test_the_rules_plan_and_check_of_20000_wires(large_view: HarnessView, large: Path) -> None:
     assert len(large_view.wires()) == 20_000
     report = timed("rules", lambda: run_drc(large_view))
@@ -147,6 +200,7 @@ def window(qapp: Any) -> Iterator[Any]:
 
 @pytest.mark.slow
 @pytest.mark.gui
+@pytest.mark.timeout(SLOW_TIMEOUT)
 def test_the_workbench_opens_edits_and_redraws_20000_wires(
     large: Path, window: Any, qapp: Any
 ) -> None:

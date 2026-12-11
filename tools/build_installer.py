@@ -749,8 +749,50 @@ begin
 end;
 """
     + """
+// AUD-71: the [InstallDelete] entries run only over an earlier install of this program: the
+// uninstall entry of this AppId names the folder, or the folder holds the program (5.3.0 and 6.x)
+function PreviousInstallLocation(): string;
+var
+  Key: string;
+begin
+  Key := 'Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\"""
+    + "{"
+    + APP_ID.upper()
+    + "}"
+    + """_is1';
+  if not RegQueryStringValue(HKCU, Key, 'InstallLocation', Result) then
+    if not RegQueryStringValue(HKLM, Key, 'InstallLocation', Result) then
+      Result := '';
+end;
+
+// The answer is taken once, before any file is copied (the [UninstallDelete] check runs later,
+// when the folder holds the new program)
+var
+  EarlierKnown, Earlier: Boolean;
+
+function IsEarlierInstall(): Boolean;
+var
+  Dir: string;
+begin
+  if not EarlierKnown then
+  begin
+    Dir := ExpandConstant('{app}');
+    Earlier := ((PreviousInstallLocation() <> '') and SamePath(PreviousInstallLocation(), Dir))
+      or FileExists(Dir + '\\"""
+    + "harness-design-studio-gui.exe"
+    + """')
+      or FileExists(Dir + '\\"""
+    + "harness-design-studio.exe"
+    + """');
+    EarlierKnown := True;
+  end;
+  Result := Earlier;
+end;
+
 procedure CurStepChanged(CurStep: TSetupStep);
 begin
+  if CurStep = ssInstall then
+    IsEarlierInstall();
   if CurStep = ssPostInstall then
   begin
     RemoveFromUserPath(ExpandConstant('{app}\\cli'));
@@ -814,17 +856,24 @@ def inno_script(stage: Path, version: str, out_dir: Path, base_name: str) -> str
         f'Name: "{{group}}\\Uninstall {APP_NAME}"; Filename: "{{uninstallexe}}"\n'
         "\n[InstallDelete]\n"
         "; an update removes the old program first: no old file stays next to the new ones\n"
-        "; (lib\\ is the folder of 6.0 and 6.1, which needed Python on the computer)\n"
-        'Type: filesandordirs; Name: "{app}\\lib"\n'
-        'Type: filesandordirs; Name: "{app}\\bin"\n'
-        'Type: filesandordirs; Name: "{app}\\graphviz"\n'
-        "; and the PDF documents: the names change with the version (the release notes)\n"
-        f'Type: filesandordirs; Name: "{{app}}\\{DOCS_DIR}"\n'
+        "; (lib\\ is the folder of 6.0 and 6.1, which needed Python on the computer). Only when\n"
+        "; the folder holds an earlier install of this program (IsEarlierInstall): a folder that\n"
+        "; the user chose, such as C:\\Tools, keeps its own bin\\, lib\\ and docs\\ (AUD-71)\n"
+        + "".join(
+            f'Type: filesandordirs; Name: "{{app}}\\{name}"; Check: IsEarlierInstall\n'
+            for name in ("lib", "bin", "graphviz")
+        )
+        + "; and the PDF documents: the names change with the version (the release notes)\n"
+        f'Type: filesandordirs; Name: "{{app}}\\{DOCS_DIR}"; Check: IsEarlierInstall\n'
         "; an update of 5.3.0 removes the files of that program\n"
-        + "".join(f'Type: filesandordirs; Name: "{{app}}\\{name}"\n' for name in ISS_OLD_53)
+        + "".join(
+            f'Type: filesandordirs; Name: "{{app}}\\{name}"; Check: IsEarlierInstall\n'
+            for name in ISS_OLD_53
+        )
         + "\n[UninstallDelete]\n"
-        "; the lib\\ folder of a 6.0 or 6.1 install, with the __pycache__ that Python wrote\n"
-        'Type: filesandordirs; Name: "{app}\\lib"\n'
+        "; the lib\\ folder of a 6.0 or 6.1 install, with the __pycache__ that Python wrote (the\n"
+        "; check runs at install time: only over an earlier install of this program)\n"
+        'Type: filesandordirs; Name: "{app}\\lib"; Check: IsEarlierInstall\n'
         "\n[Code]\n" + ISS_CODE
     )
 
@@ -1174,16 +1223,16 @@ def selftest() -> int:
                 failures.append(".tar.gz is not reproducible")
             with tarfile.open(a) as tf:
                 names = tf.getnames()
-                for want in (f"x/{freeze.APP}", "x/install.sh", "x/uninstall.sh"):
-                    if want not in names or not tf.getmember(want).mode & 0o111:
-                        failures.append(f".tar.gz: {want} missing or not executable")
-                link = "x/bin/harness-design-studio"
-                if link not in names or not tf.getmember(link).issym():
+                for member in (f"x/{freeze.APP}", "x/install.sh", "x/uninstall.sh"):
+                    if member not in names or not tf.getmember(member).mode & 0o111:
+                        failures.append(f".tar.gz: {member} missing or not executable")
+                tar_link = "x/bin/harness-design-studio"
+                if tar_link not in names or not tf.getmember(tar_link).issym():
                     failures.append(".tar.gz: bin/harness-design-studio is not a link")
                 for name in FAKE_DOCS:
-                    want = f"x/{DOCS_DIR}/{name}"
-                    if want not in names or tf.getmember(want).mode != 0o644:
-                        failures.append(f".tar.gz: {want} is missing or not mode 644")
+                    doc = f"x/{DOCS_DIR}/{name}"
+                    if doc not in names or tf.getmember(doc).mode != 0o644:
+                        failures.append(f".tar.gz: {doc} is missing or not mode 644")
             made.append(a)
         z = make_zip(win, out / "a.zip", "x")
         if make_zip(win, work / "b.zip", "x").read_bytes() != z.read_bytes():

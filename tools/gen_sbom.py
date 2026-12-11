@@ -1,12 +1,16 @@
 # SPDX-FileCopyrightText: 2026 0h3xn4
 # SPDX-License-Identifier: GPL-3.0-only
 """A CycloneDX 1.5 SBOM (JSON) of the runtime dependencies of `hds` (with WireViz and the `gui`
-extra), from the metadata of the installed distributions. No network.
+extra), from the metadata of the installed distributions; with --package also the native parts
+that a release package holds (AUD-45): Python, Graphviz, and on Linux each Ubuntu package whose
+library the package bundles (from LICENSES/components.json, which tools/freeze.py writes). No
+network.
 
 The output is deterministic: components and dependencies are sorted by name, there is no
 timestamp unless SOURCE_DATE_EPOCH is set, and the serial number is derived from the content.
 
-Usage: python tools/gen_sbom.py [-o FILE] [--no-extras] [--allow-missing]
+Usage: python tools/gen_sbom.py [-o FILE] [--no-extras] [--allow-missing] [--package FILE]
+  --package: a .tar.gz, .zip or .deb release package, or the frozen folder itself
 Exit code: 0 written, 1 a runtime dependency is not installed (the SBOM would be incomplete).
 """
 
@@ -14,10 +18,15 @@ from __future__ import annotations
 
 import argparse
 import datetime
+import io
 import json
 import os
+import re
+import subprocess
 import sys
+import tarfile
 import uuid
+import zipfile
 from pathlib import Path
 from typing import Any
 
@@ -32,9 +41,12 @@ SPDX_IDS = (ALLOWED - {"BSD"}) | {
     for s in (
         "GPL-2.0-only", "GPL-2.0-or-later", "LGPL-2.1-only", "LGPL-2.1-or-later",
         "AGPL-3.0-only", "AGPL-3.0-or-later", "EPL-2.0", "0BSD", "CC0-1.0", "Unlicense",
+        # the native parts of the packages (tools/freeze.py WINDOWS_GV_LICENCES, components.json)
+        "EPL-1.0", "MPL-1.1", "LGPL-2.0-or-later", "FTL", "Zlib", "libpng-2.0", "bzip2-1.0.6",
+        "HPND-sell-variant", "PCRE2-exception",
     )
 }  # fmt: skip
-OPERATORS = {"AND", "OR", "(", ")"}
+OPERATORS = {"AND", "OR", "WITH", "(", ")"}
 
 
 def purl(name: str, version: str) -> str:
@@ -47,7 +59,7 @@ def licences(text: str) -> list[dict[str, Any]]:
         return []
     text = ALIASES.get(" ".join(text.split()).upper(), text)
     ids = [t for t in _tokens(text) if t.upper() not in OPERATORS]
-    if ids and all(t.upper() in SPDX_IDS for t in ids):
+    if ids and all(t.upper() in SPDX_IDS or t.startswith("LicenseRef-") for t in ids):
         return [{"expression": text}]
     return [{"license": {"name": text}}]
 
@@ -70,22 +82,99 @@ def _component(dist: Any) -> dict[str, Any]:
     return comp
 
 
-def build_sbom(extras: tuple[str, ...] = DEFAULT_EXTRAS) -> tuple[dict[str, Any], list[str]]:
+COMPONENTS_JSON = "LICENSES/components.json"
+
+
+def read_components(package: Path) -> dict[str, Any]:
+    """LICENSES/components.json of a release package (.tar.gz, .zip, .deb) or frozen folder."""
+    name = package.name
+    data: bytes | None = None
+    if package.is_dir():
+        data = (package / COMPONENTS_JSON).read_bytes()
+    elif name.endswith(".zip"):
+        with zipfile.ZipFile(package) as z:
+            member = next((n for n in z.namelist() if n.endswith("/" + COMPONENTS_JSON)), None)
+            data = z.read(member) if member else None
+    elif name.endswith((".tar.gz", ".tar")):
+        with tarfile.open(package) as tf:
+            m = next((m for m in tf.getmembers() if m.name.endswith("/" + COMPONENTS_JSON)), None)
+            f = tf.extractfile(m) if m else None
+            data = f.read() if f else None
+    elif name.endswith(".deb"):
+        raw = subprocess.run(["dpkg-deb", "--fsys-tarfile", str(package)], capture_output=True,
+                             check=True).stdout  # fmt: skip
+        with tarfile.open(fileobj=io.BytesIO(raw)) as tf:
+            m = next((m for m in tf.getmembers() if m.name.endswith("/" + COMPONENTS_JSON)), None)
+            f = tf.extractfile(m) if m else None
+            data = f.read() if f else None
+    if data is None:
+        raise ValueError(f"{package} holds no {COMPONENTS_JSON}")
+    parsed = json.loads(data)
+    if not isinstance(parsed, dict) or parsed.get("format") != "hds-native-components":
+        raise ValueError(f"{package}: {COMPONENTS_JSON} is not an hds-native-components file")
+    return parsed
+
+
+def _slug(name: str) -> str:
+    return re.sub(r"[^a-z0-9.+-]+", "-", name.lower()).strip("-")
+
+
+def native_component(comp: dict[str, Any], distro: str) -> dict[str, Any]:
+    """The CycloneDX component of one entry of components.json."""
+    name, version = str(comp["name"]), str(comp.get("version") or "")
+    if comp.get("kind") == "deb":
+        ref = f"pkg:deb/ubuntu/{name}@{version}?arch=amd64&distro={distro}"
+        props = [{"name": "hds:deb-source", "value": str(comp.get("source", name))},
+                 {"name": "hds:deb-source-version", "value": str(comp.get("source_version",
+                                                                         version))}]  # fmt: skip
+    else:
+        ref = f"pkg:generic/{_slug(name)}" + (f"@{version}" if version else "")
+        props = []
+    out: dict[str, Any] = {"type": "library", "bom-ref": ref, "name": name, "purl": ref}
+    if version:
+        out["version"] = version
+    lic = licences(str(comp.get("licence", "")))
+    if lic:
+        out["licenses"] = lic
+    files = [str(f) for f in comp.get("files", [])]
+    if files:
+        props.append({"name": "hds:files", "value": ", ".join(files)})
+    if props:
+        out["properties"] = props
+    return out
+
+
+def build_sbom(
+    extras: tuple[str, ...] = DEFAULT_EXTRAS, native: dict[str, Any] | None = None
+) -> tuple[dict[str, Any], list[str]]:
     closure = runtime_closure(extras=extras)
     root_key = norm(closure.root.metadata["Name"])
     root = _component(closure.root)
     root["type"] = "application"
     refs = {k: purl(d.metadata["Name"], d.version) for k, d in closure.dists.items()}
     components = [_component(closure.dists[k]) for k in closure.names() if k != root_key]
-    dependencies = [
+    dependencies: list[dict[str, Any]] = [
         {"ref": refs[k], "dependsOn": [refs[n] for n in closure.edges.get(k, [])]}
         for k in closure.names()
     ]
+    if native is not None:
+        distro = str(native.get("distro") or "ubuntu")
+        parts = sorted(
+            (native_component(c, distro) for c in native.get("components", [])),
+            key=lambda c: (c["purl"].split("/", 1)[0], c["name"].lower()),
+        )
+        components += parts
+        for dep in dependencies:
+            if dep["ref"] == refs[root_key]:
+                dep["dependsOn"] = dep["dependsOn"] + [c["bom-ref"] for c in parts]
+        dependencies += [{"ref": c["bom-ref"], "dependsOn": []} for c in parts]
     metadata: dict[str, Any] = {
         "tools": {"components": [{"type": "application", "name": "tools/gen_sbom.py"}]},
         "component": root,
         "properties": [{"name": "extras", "value": ",".join(extras) or "none"}],
     }
+    if native is not None:
+        metadata["properties"].append({"name": "platform", "value": str(native.get("platform"))})
     epoch = os.environ.get("SOURCE_DATE_EPOCH")
     if epoch and epoch.isdigit():
         stamp = datetime.datetime.fromtimestamp(int(epoch), tz=datetime.timezone.utc)
@@ -109,8 +198,16 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument(
         "--allow-missing", action="store_true", help="write it even if a dependency is missing"
     )
+    ap.add_argument("--package", type=Path, help="add the native parts of this release package")
     args = ap.parse_args(argv)
-    sbom, missing = build_sbom(() if args.no_extras else DEFAULT_EXTRAS)
+    native = None
+    if args.package:
+        try:
+            native = read_components(args.package)
+        except (OSError, ValueError, subprocess.CalledProcessError) as exc:
+            print(f"gen_sbom: {exc}", file=sys.stderr)
+            return 1
+    sbom, missing = build_sbom(() if args.no_extras else DEFAULT_EXTRAS, native)
     for m in missing:
         print(f"gen_sbom: {m} is required but not installed", file=sys.stderr)
     if missing and not args.allow_missing:

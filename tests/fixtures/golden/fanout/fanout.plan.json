@@ -118,7 +118,7 @@
     ["Open warnings", 7.0, "see the sheet Review"],
     ["Waived warnings", 0.0],
     ["Waivers without effect", 0.0],
-    ["Not checked", 31.0, "config/colours.json: 1; config/derating.json: 1; config/emc.json: 1; config/segregation.json: 3; sidecar data: 8; other: 17; see the sheet Review"]
+    ["Not checked", 32.0, "config/colours.json: 1; config/derating.json: 1; config/emc.json: 1; config/segregation.json: 3; sidecar data: 8; other: 18; see the sheet Review"]
   ],
   "Production": [
     ["fanout · Production"],
@@ -215,6 +215,7 @@
     ["not checked", "", "signal-unshielded", "", "config/emc.json does not exist"],
     ["not checked", "", "level-conflict", "", "config/segregation.json does not exist"],
     ["not checked", "", "wire-direction", "", "Directions were not checked for 1 net(s) (first: wire W1:1): a pin at an end has no stated direction and its signal name says none"],
+    ["not checked", "", "wire-signal-mismatch", "", "Signal names were not compared for 3 wire(s) that end on a splice or a joint (first: W1:1): the pins beyond the splice are not compared"],
     ["not checked", "", "current-over-contact", "ECSS-Q-ST-30-11_0140050", "No pin states a current (sidecar pins.<connector>.<pin>.current_a)"],
     ["not checked", "", "current-over-wire", "ECSS-Q-ST-30-11_0140217", "No pin at a wire end states a current, so no wire current is known"],
     ["not checked", "", "voltage-drop", "", "No pin at a wire end states a current, so no wire current is known"],

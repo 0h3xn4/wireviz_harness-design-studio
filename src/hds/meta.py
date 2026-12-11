@@ -33,6 +33,7 @@ Every field is optional. A missing value is never replaced by a default; the rul
 from __future__ import annotations
 
 import datetime
+import math
 import re
 from collections.abc import Collection, Mapping
 from dataclasses import dataclass, field, fields
@@ -81,9 +82,20 @@ def _kind(v: object) -> str:
 
 
 def _num(path: str, v: object) -> float:
+    """A finite number (not .nan or .inf)."""
     if isinstance(v, bool) or not isinstance(v, (int, float)):
         raise MetaError(f"{path}: give a number, not {_kind(v)}.")
+    if not math.isfinite(v):
+        raise MetaError(f"{path}: give a finite number, not .nan or .inf.")
     return float(v)
+
+
+def _size(path: str, v: object) -> float:
+    """A finite number of 0 or more: a depth or a strip length, in mm."""
+    n = _num(path, v)
+    if n < 0:
+        raise MetaError(f"{path}: give a number of 0 or more (a length in mm).")
+    return n
 
 
 def _text(path: str, v: object) -> str:
@@ -165,6 +177,7 @@ def _bool(path: str, v: object) -> bool:
 TEXT_OR_NUMBER: dict[str, Any] = {"type": ["string", "number"]}
 _SCHEMAS: dict[Any, dict[str, Any]] = {
     _num: {"type": "number"},
+    _size: {"type": "number", "minimum": 0},
     _text: TEXT_OR_NUMBER,
     _rows: {"type": "string", "description": 'The rows of pins, such as "1:11 / 12:21".'},
     _date: {"type": "string", "pattern": r"^\s*[0-9]{4}-[0-9]{2}-[0-9]{2}\s*$"},
@@ -258,7 +271,7 @@ class ConnectorMeta(_Record):
         "icd_doc": _text,
         "icd_version": _text,
         "icd_link": _text,
-        "depth_mm": _num,
+        "depth_mm": _size,
         "length_to": _choice(LENGTH_TO),
         "part_id": _text,
         "max_mating_cycles": _int,
@@ -316,8 +329,8 @@ class WireMeta(_Record):
 
     CHECKS: ClassVar[dict[str, Any]] = {
         "part_id": _text,
-        "strip_a_mm": _num,
-        "strip_b_mm": _num,
+        "strip_a_mm": _size,
+        "strip_b_mm": _size,
         "shield_end_a": _text,
         "shield_end_b": _text,
         "shield_pin_a": _text,
@@ -331,14 +344,35 @@ class WireMeta(_Record):
 
 @dataclass(frozen=True)
 class Waiver:
+    """A warning that a person accepted: the rule, the target and the written reason. The
+    record of what was accepted is optional, for the waivers written before it: `finding` is the
+    text of the finding as it was waived (the rule report shows the waiver as "changed since
+    waived" and leaves the finding open when the text differs), `waived_by` who accepted it and
+    `waived_on` the day."""
+
     rule_id: str
     target: str
     reason: str
+    finding: str | None = None
+    waived_by: str | None = None
+    waived_on: str | None = None
+
+    REQUIRED: ClassVar[tuple[str, ...]] = ("rule_id", "target", "reason")
+    OPTIONAL: ClassVar[tuple[str, ...]] = ("finding", "waived_by", "waived_on")
+    # the checks of the optional fields (`field_schema` gives their JSON Schema)
+    CHECKS: ClassVar[dict[str, Any]] = {"finding": _name, "waived_by": _name, "waived_on": _date}
 
     @classmethod
     def read(cls, path: str, raw: object) -> Waiver:
-        if not isinstance(raw, Mapping) or set(raw) != {"rule_id", "target", "reason"}:
-            raise MetaError(f"{path}: a waiver has exactly rule_id, target and reason.")
+        if (
+            not isinstance(raw, Mapping)
+            or not set(cls.REQUIRED) <= set(raw)
+            or not set(raw) <= {*cls.REQUIRED, *cls.OPTIONAL}
+        ):
+            raise MetaError(
+                f"{path}: a waiver has rule_id, target and reason, and may have finding, "
+                "waived_by and waived_on."
+            )
         rule_id = _text(f"{path}.rule_id", raw["rule_id"]).strip()
         target = _text(f"{path}.target", raw["target"]).strip()
         reason = _text(f"{path}.reason", raw["reason"]).strip() if raw["reason"] else ""
@@ -346,10 +380,20 @@ class Waiver:
             raise MetaError(f"{path}: a waiver names a rule and a target.")
         if not reason:
             raise MetaError(f"{path}: a waiver needs a written reason.")
-        return cls(rule_id, target, reason)
+        record = {
+            k: cls.CHECKS[k](f"{path}.{k}", v)
+            for k in cls.OPTIONAL
+            if (v := raw.get(k)) is not None
+        }
+        return cls(rule_id, target, reason, **record)
 
     def to_dict(self) -> dict[str, str]:
-        return {"rule_id": self.rule_id, "target": self.target, "reason": self.reason}
+        out = {"rule_id": self.rule_id, "target": self.target, "reason": self.reason}
+        for key in self.OPTIONAL:
+            value = getattr(self, key)
+            if value is not None:
+                out[key] = value
+        return out
 
 
 @dataclass(frozen=True)
