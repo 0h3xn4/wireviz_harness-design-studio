@@ -31,6 +31,7 @@ import re
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from contextlib import redirect_stdout
 from dataclasses import dataclass, replace
+from decimal import Decimal
 from pathlib import Path
 from typing import Any, TypeVar
 
@@ -39,6 +40,7 @@ import yaml
 from hds.adapter import (
     HarnessError,
     check_sidecar,
+    join_ends,
     locate_harness_error,
     parse_harness,
     pin_key,
@@ -74,7 +76,11 @@ JOINT_INPUTS = (2, 16)  # the fewest and the most inputs of a joint
 # The WireViz keys of the gauge and of the length of a cable: a wire takes them along.
 GAUGE_KEYS = ("gauge", "gauge_unit", "show_equiv")
 LENGTH_KEYS = ("length", "length_unit")
-_GAUGE = re.compile(r"^\s*(\d+(?:\.\d+)?)\s*(mm2|mm²|AWG|awg)?\s*$")
+_GAUGE = re.compile(r"^\s*(\d+(?:\.\d+)?)\s*(mm2|mm²|awg)?\s*$", re.IGNORECASE)
+_LENGTH = re.compile(r"^\s*(\d+(?:\.\d+)?)\s*(mm|cm|m)?\s*$", re.IGNORECASE)
+# The length units that an entry may give, in metres. WireViz holds other units (ft, in) as they
+# are written; an entry does not convert them.
+LENGTH_UNITS = {"mm": Decimal("0.001"), "cm": Decimal("0.01"), "m": Decimal(1)}
 
 
 class DocError(ValueError):
@@ -113,12 +119,69 @@ def check_colour(code: str) -> str:
 
 
 def check_gauge(text: object) -> str:
-    """`0.5`, `0.5 mm2` or `24 AWG` in the form WireViz reads (`number unit`)."""
-    m = _GAUGE.match(str(text))
+    """A gauge entry (`0.5 mm2`, `0.5mm²`, `24 AWG`) in the form WireViz reads (`number unit`).
+    A number without a unit is refused: `24` may mean 24 AWG or 24 mm2 (AUD-04). A `.yml` file
+    with a gauge without a unit is still read as WireViz reads it (mm2)."""
+    t = str(text).strip()
+    m = _GAUGE.match(t)
     if not m:
-        raise DocError(f"'{text}' is not a gauge; write 0.5 mm2 or 24 AWG.")
-    unit = (m.group(2) or "mm2").replace("²", "2")
-    return f"{m.group(1)} {'AWG' if unit.lower() == 'awg' else 'mm2'}"
+        raise DocError(f"'{t}' is not a gauge; write 0.5 mm2 or 24 AWG.")
+    if not m.group(2):
+        raise DocError(f"'{t}' has no unit; write {t} mm2 or {t} AWG.")
+    unit = m.group(2).lower().replace("²", "2")
+    return f"{m.group(1)} {'AWG' if unit == 'awg' else 'mm2'}"
+
+
+def parse_length(value: object) -> tuple[Decimal, str | None]:
+    """The number and the unit (`mm`, `cm`, `m`, or None when the entry gives none) of a length
+    entry (`1.5`, `1.5 m`, `450mm`, `45 cm`). Raises `DocError` that quotes the entry."""
+    if isinstance(value, bool):
+        raise DocError(f"'{value}' is not a length.")
+    if isinstance(value, (int, float)):
+        if value < 0:
+            raise DocError("A length cannot be below 0.")
+        return Decimal(str(value)), None
+    text = str(value).strip()
+    m = _LENGTH.match(text)
+    if not m:
+        if text.startswith("-"):
+            raise DocError("A length cannot be below 0.")
+        raise DocError(
+            f"'{text}' is not a length; write it with its unit, such as 1.5 m or 450 mm."
+        )
+    return Decimal(m.group(1)), (m.group(2).lower() if m.group(2) else None)
+
+
+def length_number(value: Decimal) -> int | float:
+    """A length as YAML writes it: `1600`, not `1600.000`."""
+    return int(value) if value == value.to_integral_value() else float(value.normalize())
+
+
+def cable_length_unit(c: Mapping[str, Any]) -> str | None:
+    """The unit of the length of a cable as WireViz reads it (`400 mm` or `length_unit`, else
+    m); None when the cable has no length."""
+    v = c.get("length")
+    if v is None or v == "":
+        return None
+    if isinstance(v, str) and " " in v.strip():
+        return v.strip().split(" ")[-1]
+    return str(c.get("length_unit") or "m")
+
+
+def cable_length(c: Mapping[str, Any], value: object) -> tuple[int | float, str]:
+    """The length and the unit that the length entry `value` gives the cable `c` (D3): an entry
+    without a unit is in the unit of the cable (m when it has none); an entry with a unit is
+    converted into the unit of the cable when that is mm, cm or m. A cable without a length
+    takes the unit of the entry."""
+    number, unit = parse_length(value)
+    own = cable_length_unit(c)
+    if own is None:
+        return length_number(number), unit or str(c.get("length_unit") or "m")
+    if unit is None or unit == own:
+        return length_number(number), own
+    if own in LENGTH_UNITS:
+        return length_number(number * LENGTH_UNITS[unit] / LENGTH_UNITS[own]), own
+    return length_number(number), unit
 
 
 # ---- YAML output --------------------------------------------------------------------------------
@@ -380,6 +443,59 @@ class HarnessDoc:
                 out.append(Wire(i, *w))
         return out
 
+    def joined_wires(self) -> list[Wire]:
+        """The wires as `wires`, but a wire written in two connection sets (`J1 -> W1`, then
+        `W1 -> J2`: one end in each) is one `Wire` with both ends, at the place of its first set
+        (AUD-01, as `hds.adapter` reads it). The file keeps its sets (D1). A wire with more than
+        two ends stays in its parts here; the adapter refuses it."""
+        wires = self.wires()
+        groups: dict[tuple[str, int], list[Wire]] = {}
+        for w in wires:
+            groups.setdefault((w.cable, w.wire), []).append(w)
+        out: list[Wire] = []
+        for w in wires:
+            group = groups[(w.cable, w.wire)]
+            if len(group) == 1:
+                out.append(w)
+                continue
+            if w is not group[0]:
+                continue
+            parts = [
+                (_end_of(x.from_connector, x.from_pin), _end_of(x.to_connector, x.to_pin))
+                for x in group
+            ]
+            try:
+                joined = join_ends(w.id, parts)
+            except HarnessError:
+                out += group
+                continue
+            for a, b, members in joined:
+                first = group[members[0]]
+                out.append(
+                    replace(
+                        first,
+                        from_connector=None if a is None else a[0],
+                        from_pin=None if a is None else a[1],
+                        to_connector=None if b is None else b[0],
+                        to_pin=None if b is None else b[1],
+                    )
+                )
+        return out
+
+    def wire_colours(self, cable: str) -> list[str]:
+        """The colour of each wire of a cable as WireViz draws it (from `colors`, a shorter
+        `colors` list that WireViz repeats, or a `color_code`); "" for a wire without one."""
+        c = self.cables[cable]
+        colours = [str(x or "") for x in c.get("colors", [])]
+        count = int(c.get("wirecount") or len(colours))
+        if "color_code" not in c and (not colours or len(colours) >= count):
+            return colours + [""] * (count - len(colours))
+        try:
+            harness = self.parse({"cables": {cable: copy.deepcopy(c)}, "connections": [[cable]]})
+        except HarnessError:  # the document is checked on each edit: only a broken input
+            return colours + [""] * (count - len(colours))
+        return [str(x or "") for x in harness.cables[cable].colors]
+
     def wire(self, cable: str, wire: int) -> Wire:
         cables = self.cables
         for i, entry in enumerate(self.data["connections"]):
@@ -397,7 +513,7 @@ class HarnessDoc:
         """The values of one wire: signal, colour, gauge, length and the sidecar fields."""
         c = self.cables[cable]
         n = wire - 1
-        colours = c.get("colors", [])
+        colours = self.wire_colours(cable)
         labels = c.get("wirelabels", [])
         out: dict[str, Any] = {
             "signal": labels[n] if n < len(labels) and labels[n] else None,
@@ -710,7 +826,7 @@ class HarnessDoc:
             count = int(c.get("wirecount", len(c.get("colors", []))))
             wire = next((n for n in range(1, count + 1) if n not in used), count + 1)
             if wire > count:
-                c["wirecount"] = wire
+                self._grow(cable, wire)
         entry: list[dict[str, list[Any]]] = []
         if ea:
             entry.append({ea[0]: [yaml_pin(ea[1])]})
@@ -722,10 +838,23 @@ class HarnessDoc:
             self.set_wire(cable, wire, **fields)
         return cable, wire
 
+    def _grow(self, cable: str, count: int) -> None:
+        """Set the wire count of a cable to `count`. A full `colors` list gets "" for the new
+        wires, so that WireViz does not repeat the list on them (AUD-05)."""
+        c = self.cables[cable]
+        colours = c.get("colors")
+        old = int(c.get("wirecount") or len(colours or []))
+        if isinstance(colours, list) and "color_code" not in c and len(colours) == old > 0:
+            c["colors"] = list(colours) + [""] * (count - old)
+        c["wirecount"] = count
+
     def set_wire(self, cable: str, wire: int, **fields: Any) -> None:
         """Set values of one wire. `signal` (WireViz wire label), `colour` (code), `gauge` and
-        `length` (metres) are WireViz fields; gauge and length belong to the whole cable. The
-        sidecar fields (`hds.meta.WireMeta`) go to the meta file. None or "" clears a value."""
+        `length` are WireViz fields; gauge and length belong to the whole cable. A gauge needs
+        its unit (`check_gauge`); a length may give mm, cm or m and keeps the unit of the cable
+        (`cable_length`). A colour writes the full list of colours that WireViz draws, so the
+        other wires keep theirs (a `color_code` becomes that list, D5). The sidecar fields
+        (`hds.meta.WireMeta`) go to the meta file. None or "" clears a value."""
         self.wire(cable, wire)
         c = self.cables[cable]
         n = wire - 1
@@ -735,7 +864,14 @@ class HarnessDoc:
             if k == "signal":
                 self._slot(c, "wirelabels", n, "" if empty else str(v).strip())
             elif k == "colour":
-                self._slot(c, "colors", n, "" if empty else check_colour(str(v)))
+                colours = self.wire_colours(cable)
+                colours += [""] * (n + 1 - len(colours))
+                colours[n] = "" if empty else check_colour(str(v))
+                c.pop("color_code", None)
+                if any(colours):
+                    c["colors"] = colours
+                else:
+                    c.pop("colors", None)
             elif k == "gauge":
                 if empty:
                     c.pop("gauge", None)
@@ -746,14 +882,7 @@ class HarnessDoc:
                     c.pop("length", None)
                     c.pop("length_unit", None)
                 else:
-                    try:
-                        value = float(v)
-                    except (TypeError, ValueError):
-                        raise DocError(f"'{v}' is not a length in metres.") from None
-                    if value < 0:
-                        raise DocError("A length cannot be below 0.")
-                    c["length"] = int(value) if value.is_integer() else value
-                    c["length_unit"] = "m"
+                    c["length"], c["length_unit"] = cable_length(c, v)
             elif k in WIRE_META_FIELDS:
                 side[k] = None if empty else v
             else:
@@ -771,8 +900,6 @@ class HarnessDoc:
         values[n] = value
         while values and not values[-1]:
             values.pop()
-        if key == "colors" and values and any(not v for v in values):
-            raise DocError("Give every wire of the cable before this one a colour first.")
         if values:
             c[key] = values
         else:
@@ -801,13 +928,19 @@ class HarnessDoc:
         a = None if w.from_connector is None else (w.from_connector, str(w.from_pin))
         b = None if w.to_connector is None else (w.to_connector, str(w.to_pin))
         fields = {k: v for k, v in self.wire_fields(cable, wire).items() if v not in (None, "")}
-        if new is not None and new in self.cables:  # gauge and length belong to that cable
-            fields.pop("gauge", None)
-            fields.pop("length", None)
+        fields.pop("gauge", None)
+        fields.pop("length", None)
+        old = self.cables[cable]
+        # gauge and length belong to a cable: a new cable takes them as WireViz holds them
+        carry = {k: copy_data(old[k]) for k in (*GAUGE_KEYS, *LENGTH_KEYS) if k in old}
+        if new is not None and new in self.cables:
+            carry = {}
         if new is not None and new in self.connectors:
             raise DocError(f"{new} is a connector, not a cable.")
         self.remove_wire(cable, wire)
-        return self.add_wire(a, b, cable=new, **fields)
+        result = self.add_wire(a, b, cable=new, **fields)
+        self.cables[result[0]].update(carry)
+        return result
 
     def set_shield(self, cable: str, on: bool) -> None:
         """Give cable `cable` an overall shield (WireViz `shield: true`) or take it away. A
@@ -995,7 +1128,7 @@ class HarnessDoc:
                     raise DocError(f"Wire {wire} of {cable} is in use.")
         count = int(c.get("wirecount", len(c.get("colors", []))))
         if wire > count:
-            c["wirecount"] = wire
+            self._grow(cable, wire)
         entry_new: list[dict[str, list[Any]]] = []
         if ea:
             entry_new.append({ea[0]: [yaml_pin(ea[1])]})
@@ -1543,6 +1676,10 @@ def copy_picture(source: Path, target: Path) -> bool:
 
 
 # ---- the normal form ----------------------------------------------------------------------------
+def _end_of(cid: str | None, pin: str | None) -> tuple[str, str] | None:
+    return None if cid is None or pin is None else (cid, pin)
+
+
 def _one_wire(
     entry: object, cables: Mapping[str, Any]
 ) -> tuple[str, int, str | None, str | None, str | None, str | None] | None:

@@ -46,7 +46,7 @@ def bench() -> HarnessDoc:
     d.add_connector("J2", "A1-A8")
     d.add_connector("J3", "1, 2, 3, GND")
     s = d.add_splice()
-    d.add_wire(("J1", "1"), ("J2", "A1"), signal="+28V", colour="RD", gauge="0.5", length=1.5)
+    d.add_wire(("J1", "1"), ("J2", "A1"), signal="+28V", colour="RD", gauge="0.5 mm2", length=1.5)
     d.add_wire(("J1", "1"), ("J3", "1"), colour="RD")  # fan-out from J1.1
     d.add_wire(("J1", "2"), (s, "1"), colour="BK")
     d.add_wire(("J3", "GND"), (s, "1"), colour="BK")
