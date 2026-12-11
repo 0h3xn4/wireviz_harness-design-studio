@@ -19,6 +19,7 @@ This page describes each command and each option of the Harness Design Studio co
 - [harness-design-studio diff](#harness-design-studio-diff)
 - [harness-design-studio schema](#harness-design-studio-schema)
 - [harness-design-studio library](#harness-design-studio-library)
+- [harness-design-studio import-tool](#harness-design-studio-import-tool)
 - [harness-design-studio gui](#harness-design-studio-gui)
 
 ## Exit codes
@@ -405,13 +406,14 @@ harness-design-studio library add-device file device [--connector ID]... [--all]
 harness-design-studio library import-device table --name NAME [--replace] (--dir DIR | --config DIR)
 harness-design-studio library import-kicad netlist --name NAME [--connector REF]... [--all] [--replace] [--dir DIR] [--config DIR]
 harness-design-studio library import-kicad netlist --list [--config DIR]
+harness-design-studio library import-templates templates [--replace] (--dir DIR | --config DIR)
 ```
 
-Uses a connector library. A library holds connectors and cables. The `action` is `list`, `add`, `save`, `devices`, `add-device`, `import-device` or `import-kicad`.
+Uses a connector library. A library holds connectors and cables. The `action` is `list`, `add`, `save`, `devices`, `add-device`, `import-device`, `import-kicad` or `import-templates`.
 
 | Option | Meaning |
 | --- | --- |
-| `action` | `list`: list the devices, connectors and cables. `add`: add the connector or the cable of an entry to a harness. `save`: save a connector or a cable of a harness to the library. `devices`: list the devices. `add-device`: add the connectors of a device to a harness. `import-device`: make a device from a table. `import-kicad`: make a device from a KiCad netlist. See [Devices](#devices) and [A device from a KiCad netlist](#a-device-from-a-kicad-netlist). |
+| `action` | `list`: list the devices, connectors and cables. `add`: add the connector or the cable of an entry to a harness. `save`: save a connector or a cable of a harness to the library. `devices`: list the devices. `add-device`: add the connectors of a device to a harness. `import-device`: make a device from a table. `import-kicad`: make a device from a KiCad netlist. `import-templates`: write the part templates of the tool format to the library. See [Devices](#devices), [A device from a KiCad netlist](#a-device-from-a-kicad-netlist) and [The part templates of the tool format](#the-part-templates-of-the-tool-format). |
 | `search` | `list` only: list only the items that contain each word of `search` in the entry name, a part number (WireViz `pn` or `mpn`, sidecar `part_id`), the type, the subtype, the sidecar `manufacturer`, a pin or a pin label; for a cable, in the name, a part number (also the `part_id` of each wire), the type, the gauge or the `manufacturer`. Case does not matter. |
 | `--search TEXT` | `list` only: the same as `search`. Give `search` or `--search`, not both (code `2`). |
 | `entry` | `add` only: the entry name, see below. |
@@ -422,11 +424,12 @@ Uses a connector library. A library holds connectors and cables. The `action` is
 | `--list` | `import-kicad` only: list the connector parts of the netlist and write nothing. |
 | `table` | `import-device` only: the device table, a `.csv` file in UTF-8 or an `.ods` file. |
 | `netlist` | `import-kicad` only: the KiCad netlist, a `.net` file (S-expression, KiCad 5 to 9). |
+| `templates` | `import-templates` only: a templates file of the tool format (`.yaml`), or its templates folder (each `.yaml` and `.yml` file in it). |
 | `item` | `save` only: the connector or the cable of the harness to save, for example `J1` or `W1`. |
 | `--dir DIR` | The library folder. `import-kicad` also accepts `--library DIR`. |
 | `--config DIR` | The config folder. Its file `library.json` gives the library folder. See [library.json](META_FORMAT.md#libraryjson). Give `--dir` or `--config`, not both. If `library.json` gives no folder, the code is `2`. The tool has no default library folder. `import-kicad` accepts `--dir` and `--config` together: then the folder comes from `--dir`, and `exclude` and `kicad` come from `library.json`. |
 | `--name NAME` | `save`: the entry name. Default: the connector or cable name. `import-device` and `import-kicad`: the device name; you must give it (not with `--list`). Use letters, digits, `_`, `+`, `-` and dots inside the name. |
-| `--replace` | `save`, `import-device` and `import-kicad`: replace the entry of that name. Without it, a name that the library has already gives code `1`. |
+| `--replace` | `save`, `import-device`, `import-kicad` and `import-templates`: replace the entry of that name (`import-templates`: also a picture of the same name). Without it, a name that the library has already gives code `1`. |
 
 ### The library folder
 
@@ -557,6 +560,95 @@ harness-design-studio library import-kicad example_obc.net --list --config confi
 harness-design-studio library import-kicad example_obc.net --name OBC --config config
 harness-design-studio library import-kicad example_obc.net --name OBC --dir library --connector J101 --connector J102
 ```
+
+### The part templates of the tool format
+
+`import-templates` writes the part templates of a team's own WireViz tool to the library. The format is in [The tool format](#the-tool-format). A templates file is a list of parts with an anchor each, under a section:
+
+```yaml
+connectors:
+  - &example_d9_female
+    type: EXAMPLE D-sub 9 female
+    pincount: 9
+    pinlevel: [GND, NC, NC, RS422, RS422, NC, NC, RS422, RS422]
+    pinfunction: [Ground, '-', '-', Receive, Receive, '-', '-', Transmit, Transmit]
+    image: {src: resources/EX-D9F.png, height: 100}
+cables:
+  - &example_twisted_pair
+    type: EXAMPLE twisted pair
+    wirecount: 2
+    colors: [WH, BK]
+```
+
+- Each template becomes one entry. The entry name is the anchor name (`example_d9_female`). A character that cannot be in a file name becomes `_`.
+- A part of `connectors`, `devices`, `splices` or `ferrules` becomes a connector entry: its WireViz keys in `<name>.yml`, its `pinlevel` and `pinfunction` as the pin `level` and `function` in `<name>.meta.yaml`. A device of the tool is one connector: its entry is also a device of one connector (`library devices`).
+- A part of `cables` becomes a cable entry. The library does not keep `length` and `wirelabels`: they belong to one harness. A cable without `wirecount` and `colors` is not imported (a note).
+- The picture of a part (`image: {src: ...}`, a path in the templates folder) is copied into the library folder with the same relative path (`resources/EX-D9F.png`), so that WireViz finds it. A path that leaves the folder, or a picture that is not there, is not copied, and the entry has no image (a note).
+- Templates of another section, and templates that WireViz cannot read, are not imported (a note).
+- The command checks all templates before it writes. An entry or a different picture of the same name that the library has already gives code `1`, and nothing is written. Give `--replace` to replace them.
+
+The command prints `note: ...` for each note and `wrote <path>` for each file.
+
+Example (EXAMPLE data):
+
+```
+harness-design-studio library import-templates templates --dir library
+```
+
+## harness-design-studio import-tool
+
+```
+harness-design-studio import-tool file [--templates FILE]... -o OUT.yml
+```
+
+Imports a harness file of the tool format (see below) as a pure WireViz `.yml` file with its sidecar `OUT.meta.yaml`. Upstream WireViz reads and draws the result; `drc`, `plan` and the Workbench read it as each other harness. The command works offline and writes only `OUT.yml`, `OUT.meta.yaml` (a `.bak` of an old one) and the pictures of the parts next to `OUT.yml`.
+
+| Option | Meaning |
+| --- | --- |
+| `file` | The harness file of the tool (`.yaml`). |
+| `--templates FILE` | A templates file of the tool, or its templates folder (each `.yaml` and `.yml` file in it, in the order of the names). Give it one time for each file or folder. The command puts their text in front of `file`, as the tool does, so that `<<: *name` finds its part. |
+| `-o OUT.yml`, `--output OUT.yml` | The WireViz file to write. It must end with `.yml` or `.yaml` and must not be an input file (code `2`). |
+
+The command prints `note: ...` for each note, then `wrote <path>` for each file. Read the notes: they tell what the import did not take over, and what you must check.
+
+Examples (EXAMPLE data):
+
+```
+harness-design-studio import-tool EXAMPLE_harness.yaml --templates templates -o example.yml
+harness-design-studio drc example.yml
+```
+
+### The tool format
+
+The tool format is WireViz YAML with two more keys on a connector: `pinlevel` and `pinfunction`. Each is a list with one value for each pin, in the order of the pins (as `pinlabels`). A part can come from a template: `<<: *name` merges the part `&name` of a templates file of the tool into the part. The tool keeps its templates in a folder (`connectors.yaml`, `cables.yaml`, `devices.yaml`, `splices.yaml`, `ferrules.yaml`, ...) and puts their text in front of the harness file. The pictures of the parts are in that folder too (`image: {src: resources/x.png}`).
+
+```
+connectors:
+  uD9F [EX1; DEV-A]:
+    <<: *example_d9_female
+    pinlabels: [GND, NC, NC, RX_P, RX_N, NC, NC, TX_P, TX_N]
+    pinlevel: [GND, NC, '/', RS422, RS422, '-', '', RS422, RS422]
+```
+
+What the import does:
+
+| In the tool file | In the result |
+| --- | --- |
+| `<<: *name` | The part of the templates file, merged as YAML merges it. Without the templates file the anchor is not found: code `1` and a message that names the anchor and asks for `--templates`. The import never guesses a part. |
+| `pinlevel`, `pinfunction` | The sidecar pin keys `level` and `function` (see [META_FORMAT.md](META_FORMAT.md)), by position, as the tool reads them. A list with more or fewer values than pins gives a note. |
+| `''`, `-`, `--`, `/`, `NC`, `N/C`, `N.C.` in `pinlevel` or `pinfunction` | Not data: not written. A note lists the pins. You decide what to write there. |
+| `pinlabels` | Kept (WireViz). |
+| A key that WireViz does not know | Not written; a note names it. |
+| `devices`, `splices`, `ferrules` sections | WireViz connectors. |
+| A name that WireViz takes (spaces, brackets, commas) | Kept. |
+| A name with `:`, `.`, `<`, `>`, `&`, spaces at the ends, a leading `__`, or an arrow (`-->`) | A new name with `_` (for example `BOX:1` becomes `BOX_1`); the connections follow; a note gives the old and the new name. WireViz, Graphviz or the sidecar cannot hold such a name. |
+| `image: {src: ...}` | Kept. The picture is copied next to `OUT.yml` with the same relative path. It is found next to the harness file or in the folder of a templates file. A path that leaves the folder, or a picture that is not there, is not written (a note). A different picture of the same name next to `OUT.yml` gives code `1`. |
+| A text with an HTML link (`<a href=...>`, for example in `mpn`) | Kept as text; a note says that it holds a link. Harness Design Studio never opens it. |
+| `metadata.company` with HTML (a picture tag of a logo) | The tags are removed, because WireViz writes this field into its HTML page as it is. Only text stays; without text, the key is not written (a note). The other `metadata` keys (`title`, `pn`, `authors`, `revisions`, `template`) stay. |
+| Cable `length: 0` (or `0.0`) | The empty value of the tool: not written (a note). |
+| Cable `length` or `gauge` without a unit (`100.0`) | Kept. A note says that WireViz reads it in metres (`m`) or in `mm2`. Write the unit if that is not right, for example `400 mm`. |
+
+Limits: 5 MB for each harness or templates file, 20 MB for each picture. The command reads YAML with the safe loader only. A key that one mapping of one file holds twice gives code `1` with the file and the line.
 
 ## harness-design-studio gui
 
