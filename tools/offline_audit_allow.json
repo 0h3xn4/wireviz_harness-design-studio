@@ -109,6 +109,12 @@
     },
     {
       "kind": "path",
+      "pattern": "/etc/python3*/sitecustomize.py",
+      "access": "read",
+      "reason": "The site customisation of the Python of Debian and Ubuntu (python3.12 on Ubuntu 24.04): Python reads it at start-up when hds runs on the system Python (from source or a pip install). It sets up the system's apport crash hook; reading it sends nothing. The frozen packages do not read it."
+    },
+    {
+      "kind": "path",
       "pattern": "/proc/*",
       "access": "read",
       "reason": "Facts of the running process from the kernel: its memory map (the loaded libraries), its open files, the CPU and memory limits."
