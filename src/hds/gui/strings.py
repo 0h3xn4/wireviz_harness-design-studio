@@ -170,11 +170,27 @@ NOT_SAVED_CHANGED: Final = "Not saved: {name} changed on disk."
 CANNOT_SAVE: Final = "Cannot save {name}: {error}"
 SAVED: Final = "Saved {name}."
 OPENED_EXAMPLE: Final = "Opened {name}. The rules use the config folder {config}."
+# the config folder of the harness (AUD-08): after Open, and at the top of Check and Export
+CONFIG_IN_USE: Final = "Config: {folder} (kind {kind})"
+NO_CONFIG_FOLDER: Final = "no config folder next to the harness"
+KIND_NOT_SET: Final = "not set"
+NOT_SAVED_EDIT: Final = "Not saved: the value you typed was not taken. {error}"
+SAVED_ROWS_WAIT: Final = (
+    "Saved {name}, but {n} pasted wire rows are not in the file: they wait in the Wires tab. "
+    "Correct or delete them."
+)
+ERROR_TITLE: Final = "Harness Design Studio"
 PARTS_UNREADABLE: Final = "The parts list cannot be read: {error}"
 
 # the question boxes
 UNSAVED_TITLE: Final = "Unsaved changes"
 UNSAVED_TEXT: Final = "{name} has changes that are not saved."
+WAITING_TITLE: Final = "Pasted rows not added"
+WAITING_TEXT: Final = (
+    "{n} pasted wire rows wait in the Wires tab: they are not in the harness. They are lost "
+    "if you go on."
+)
+DISCARD_ROWS: Final = "Discard the rows"
 LOCKED_TITLE: Final = "File is open"
 LOCKED_TEXT: Final = (
     "{name} is open in another Workbench ({holder}). If you open it here too, one save can "
@@ -302,6 +318,18 @@ ROWS_WITH_PROBLEM_ONE: Final = (
 ROWS_WITH_PROBLEM: Final = (
     "{n} rows with a problem: no wire was added. Correct the red rows or delete them.{renamed}"
 )
+# the text under the table while rows wait (the reason of a red row, not only its tooltip)
+WAITING_ROWS: Final = "{n} pasted rows wait, {bad} with a problem. Row {row}: {problem}"
+LENGTH_NEEDS_UNIT: Final = (
+    "'{text}': cable {cable} has its length in {unit}. Write the unit, such as {text} {unit} "
+    "or {text} m."
+)
+# a gauge or length is a value of the whole cable (AUD-16)
+CABLE_FIELD_LABEL: Final = "{label} (cable {cable})"
+CABLES_FIELD_LABEL: Final = "{label} (whole cable)"
+UNDO_SET_CABLE_FIELD: Final = "Set {field} of cable {cable}"
+CABLE_FIELD_SET: Final = "{field} of all {n} wires of {cable} set to {value}."
+CABLE_FIELD_CLEARED: Final = "{field} of all {n} wires of {cable} cleared."
 
 # ---- the Preview tab ----------------------------------------------------------------------------
 PREVIEW_EMPTY: Final = "Add a connector to see the diagram."
@@ -331,7 +359,7 @@ FIELD_LABELS: Final[dict[str, str]] = {
     "current_a": "Current (A)",
     "strip_a_mm": "Strip A (mm)",
     "strip_b_mm": "Strip B (mm)",
-    "length": "Length (m)",
+    "length": "Length",
     "rows": "Pin rows",
     "checked_on": "Checked on (YYYY-MM-DD)",
     "emc_class": "EMC class",

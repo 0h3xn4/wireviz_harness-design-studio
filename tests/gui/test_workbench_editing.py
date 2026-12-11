@@ -87,8 +87,10 @@ def test_a_file_that_cannot_be_written_opens_read_only(
     before = path.read_bytes()
     assert window.store.write_autosave() is False  # no autosave copy next to it
     assert path.read_bytes() == before
-    monkeypatch.undo()
+    # not `monkeypatch.undo()`: it would also undo the fixtures of conftest.py (the settings
+    # file of the test, no lock files, no blocking boxes)
     monkeypatch.setattr(commands, "can_write", lambda *_p: True)
+    monkeypatch.delattr(window, "save_as")  # the real Save as again
     copy = tmp_path / "copy.yml"
     assert window.save_as(copy)
     assert not window.store.read_only and window.store.path == copy

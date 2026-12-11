@@ -70,7 +70,16 @@ from hds.gui import metadata
 from hds.gui import strings as S
 from hds.gui.a11y import name_controls
 from hds.gui.cell_table import CellModel, CellTable
-from hds.gui.commands import DocStore, cable_id, conn_id, split_id, wire_id
+from hds.gui.commands import (
+    DocStore,
+    cable_field_message,
+    cable_id,
+    conn_id,
+    length_entry,
+    length_text,
+    split_id,
+    wire_id,
+)
 from hds.gui.dialogs import breakable, part_details, parts_for
 from hds.gui.lookup import auto_direction, auto_role
 from hds.gui.theme import current_theme, mark
@@ -170,6 +179,8 @@ WIRE_FIELDS = [
     *_meta_fields(WireMeta),
 ]
 CABLE_FIELDS = [Field("shield", YES_NO), *(Field(k) for k in SHIELD_FIELDS)]
+# The fields of a wire that belong to its whole cable (WireViz `gauge` and `length`).
+CABLE_KEYS = ("gauge", "length")
 # The fields of the harness itself: field key -> key of `HarnessMeta`.
 HARNESS_KEYS = {"harness_label": "label", "harness_kind": "kind"}
 # The WireViz metadata of the harness: field key -> path in `metadata` (`hds.gui.metadata`).
@@ -419,6 +430,11 @@ class Inspector(QWidget):
             self._fields[spec.key] = spec
             if isinstance(editor, QCheckBox):  # its own text is its label
                 form.addRow("", editor)
+            elif self._kind == "wire" and spec.key in CABLE_KEYS:  # it names the cable
+                label = QLabel(breakable(self._label(spec.key)))
+                label.setWordWrap(True)  # a long cable name must not widen the panel
+                editor.setAccessibleName(self._label(spec.key))  # without the break marks
+                form.addRow(label, editor)
             else:
                 form.addRow(label_of(spec.key), editor)
             if spec.key == "part_id" and self._part_list:
@@ -454,6 +470,17 @@ class Inspector(QWidget):
         name_controls(host)  # each field has the name of its label
         self.updateGeometry()  # the splitter gives the panel the width of its fields
         self.refresh()
+
+    def _label(self, key: str) -> str:
+        """The label of a field. A gauge or length of a wire is a value of its whole cable: the
+        label names the cable (AUD-16)."""
+        label = label_of(key)
+        if self._kind != "wire" or key not in CABLE_KEYS:
+            return label
+        cables = sorted({t[1] for t in self._targets})
+        if len(cables) == 1:
+            return S.CABLE_FIELD_LABEL.format(label=label, cable=cables[0])
+        return S.CABLES_FIELD_LABEL.format(label=label)
 
     def _add_pins(self, form: QFormLayout, cid: str) -> None:
         """The pin table of connector `cid` (as wide as the panel; it scrolls inside) and the
@@ -630,7 +657,9 @@ class Inspector(QWidget):
                         {"signal": doc.signals(t[1]).get(t[2])} | doc.meta.pin(t[1], t[2]).to_dict()
                     )
                 elif t[0] == "wire":
-                    out.append({"cable": t[1]} | doc.wire_fields(t[1], int(t[2])))
+                    values = doc.wire_fields(t[1], int(t[2]))
+                    values["length"] = length_text(doc.cables[t[1]]) or None  # with its unit
+                    out.append({"cable": t[1]} | values)
                 elif t[0] == "cable":
                     c = doc.cables[t[1]]
                     out.append(
@@ -722,12 +751,27 @@ class Inspector(QWidget):
         self.part_note.setVisible(bool(pid))
 
     # ---- edits ------------------------------------------------------------------------------
-    def _commit_text(self, key: str) -> None:
+    def commit_pending(self) -> bool:
+        """Set each field whose text is typed but not taken yet (no Enter, no Tab), as Save,
+        Check and Export need it (AUD-15). False when a value is refused."""
+        ok = True
+        for key, editor in list(self.editors.items()):
+            if self.editors.get(key) is not editor:  # an edit before rebuilt the fields
+                continue
+            line = editor.lineEdit() if isinstance(editor, QComboBox) else editor
+            if isinstance(line, QLineEdit) and line.isModified():
+                if isinstance(editor, QComboBox):
+                    ok = self._commit_part(key) and ok
+                else:
+                    ok = self._commit_text(key) and ok
+        return ok
+
+    def _commit_text(self, key: str) -> bool:
         editor = self.editors.get(key)
         if not isinstance(editor, QLineEdit) or not editor.isModified():
-            return
+            return True
         editor.setModified(False)
-        self.set_value(key, editor.text())
+        return self.set_value(key, editor.text())
 
     def _commit_choice(self, key: str) -> None:
         editor = self.editors.get(key)
@@ -740,18 +784,18 @@ class Inspector(QWidget):
         if isinstance(editor, QCheckBox):  # not ticked: the key goes
             self.set_value(key, TRUE_WORDS[0] if editor.isChecked() else "")
 
-    def _commit_part(self, key: str) -> None:
+    def _commit_part(self, key: str) -> bool:
         editor = self.editors.get(key)
         if not isinstance(editor, QComboBox):
-            return
+            return True
         line = editor.lineEdit()
         if line is not None:
             line.setModified(False)
         text = editor.currentText().strip()
         values = {str(v.get(key) or "") for v in self._values()}
         if values == {text}:
-            return
-        self.set_value(key, text)
+            return True
+        return self.set_value(key, text)
 
     def set_value(self, key: str, text: str) -> bool:
         """Set field `key` of every selected item to `text` ("" = not given), in one undo
@@ -771,8 +815,11 @@ class Inspector(QWidget):
                 _EDITS[kind](doc, t, key, value)
             return True
 
+        cables = sorted({t[1] for t in targets}) if kind == "wire" else []
         if kind == "conn" and key == "id":
             what = S.UNDO_RENAME.format(old=targets[0][1], new=text.strip())
+        elif kind == "wire" and key in CABLE_KEYS and len(cables) == 1:
+            what = S.UNDO_SET_CABLE_FIELD.format(field=label_of(key).lower(), cable=cables[0])
         elif kind == "wire" and key == "cable":
             into = text.strip() or S.OWN_CABLES
             what = S.UNDO_MOVE_WIRES.format(n=len(targets), cable=into)
@@ -786,6 +833,10 @@ class Inspector(QWidget):
             self.store.select([conn_id(text.strip())])
         elif kind == "wire" and key == "cable" and isinstance(result, list):
             self.store.select(result)
+        elif kind == "wire" and key in CABLE_KEYS:  # say that the other wires changed too
+            notes = [cable_field_message(self.store.doc, c, key) for c in cables]
+            if any(notes):
+                self.store.message.emit(" ".join(n for n in notes if n))
         return ok
 
 
@@ -814,6 +865,8 @@ def _edit_pin(doc: HarnessDoc, t: tuple[str, ...], key: str, value: Any) -> None
 
 
 def _edit_wire(doc: HarnessDoc, t: tuple[str, ...], key: str, value: Any) -> None:
+    if key == "length":
+        value = length_entry(doc, t[1], value)
     doc.set_wire(t[1], int(t[2]), **{key: value})
 
 
