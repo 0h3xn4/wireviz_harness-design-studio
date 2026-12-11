@@ -17,8 +17,9 @@ the bytes of the file and checks:
    *Test*, *Review* and *Provenance* in that order, and every cell of each: the value, its kind
    (text or number) and `to fill in` wherever the view holds no value; nothing more and nothing
    less. The length note on
-   *Production* and *Cut list*; the cut length from rear to rear on *Cut list* (the length less the
-   depth of each face end, worked out here again with fractions); the strip length at each wire
+   *Production* and *Cut list*; every length in mm (a unit without mm as written, with its unit);
+   the cut length from rear to rear on *Cut list* (the length less the depth of each face end,
+   worked out here again with fractions); the strip length at each wire
    end; the lines of the contact parts and of the open ends under the WireViz BOM; the crimp tool
    of the contact part of each pin (from a reviewed `config/parts.json`); the labels in the label
    format of `config/plan.json` (the sidecar label, HARNESS:DEVICE:DEVICE CONNECTOR, or the type
@@ -112,16 +113,14 @@ TITLE_PT = 14
 A4_LANDSCAPE = ("297mm", "210mm", "landscape")
 MAX_MESSAGES = 50
 MAX_REPEAT = 100_000
-LENGTH = "Length (end to end)"
+LENGTH = "Length [mm] (end to end)"
 NOTE = (
-    "Length: the cable length of WireViz, between the points of Length to "
-    "(rear: the rear of the connector; face: its mating face)."
+    "Lengths are in mm. Length: the cable length of WireViz in mm, between the points of Length "
+    "to (rear: the rear of the connector; face: its mating face); a length in a unit other than "
+    "mm, cm or m is shown as written, with its unit."
 )
-CUT = "Cut length (rear to rear)"
-CUT_NOTE = (
-    f"{NOTE} {CUT}: the length less the depth (depth_mm) of each end measured to the face, in "
-    "the unit of the length."
-)
+CUT = "Cut length [mm] (rear to rear)"
+CUT_NOTE = f"{NOTE} {CUT}: the length less the depth (depth_mm) of each end measured to the face."
 MM = {"mm": 1, "cm": 10, "m": 1000}
 LABEL_FORMATS = ("sidecar", "harness_device_connector", "type_harness_device_connector")
 NOT_CONNECTED = "not connected"
@@ -136,12 +135,12 @@ HEADS = {
     "Start here": ("Open item", "Count", "Where"),
     "Production": (
         "Pin", "Signal", "Wire", "Goes to", "Wire part", "Colour", "Colour name", "Gauge",
-        LENGTH, "Unit", "Length to (here)", "Length to (far end)", "Label", "Shield end (here)",
+        LENGTH, "Length to (here)", "Length to (far end)", "Label", "Shield end (here)",
         "Shield end (far end)", "Strip (here) [mm]", "Done",
     ),
-    "Pin matrix": ("Pin", "Pin label", "Wire", "Colour", "Colour name", "Gauge", LENGTH, "Unit"),
+    "Pin matrix": ("Pin", "Pin label", "Wire", "Colour", "Colour name", "Gauge", LENGTH),
     "Cut list": (
-        "Wire", "Cable", "Colour", "Colour name", "Gauge", LENGTH, "Unit", "Length to (A)",
+        "Wire", "Cable", "Colour", "Colour name", "Gauge", LENGTH, "Length to (A)",
         "Length to (B)", CUT, "Strip A [mm]", "Strip B [mm]", "From (A)", "To (B)", "Label",
     ),
     "Pinout": (
@@ -335,10 +334,19 @@ def _gauge(w: WireView) -> Value:
     return w.gauge + (f" {w.gauge_unit}" if w.gauge_unit else "")
 
 
-def _length(w: WireView) -> tuple[Value, Value]:
+def _mm_of(length: Fraction, unit: str | None) -> Value:
+    """A length in `unit` as the plan shows it: a number of mm, or for a unit without mm the
+    text of the length and its unit."""
+    if unit not in MM:
+        return f"{_num_text(float(length))} {unit or TO_FILL}"
+    mm = length * MM[str(unit)]
+    return int(mm) if mm.denominator == 1 else float(mm)
+
+
+def _length(w: WireView) -> Value:
     if not w.length > 0:
-        return TO_FILL, TO_FILL
-    return round(w.length, 9), _given(w.length_unit)
+        return TO_FILL
+    return _mm_of(Fraction(repr(round(w.length, 9))), w.length_unit)
 
 
 def _measured_to(view: HarnessView, cid: str | None) -> Value:
@@ -380,7 +388,7 @@ def _end_row(
         _given(w.colour),
         _colour_words(w.colour),
         _gauge(w),
-        *_length(w),
+        _length(w),
         _measured_to(view, cid),
         _measured_to(view, far),
         _wire_label(w),
@@ -473,7 +481,7 @@ def _pin_matrix(view: HarnessView) -> tuple[tuple[str, ...], Rows]:
                         _given(w.colour),
                         _colour_words(w.colour),
                         _gauge(w),
-                        *_length(w),
+                        _length(w),
                         *gap,
                         *pair,
                     )
@@ -496,7 +504,7 @@ def _off(view: HarnessView, cid: str | None) -> Fraction | None:
 
 
 def _cut(view: HarnessView, w: WireView) -> Value:
-    """The length from rear to rear, worked out with fractions."""
+    """The length from rear to rear in mm, worked out with fractions."""
     a, b = _off(view, w.from_connector), _off(view, w.to_connector)
     if not w.length > 0 or a is None or b is None:
         return TO_FILL
@@ -507,7 +515,7 @@ def _cut(view: HarnessView, w: WireView) -> Value:
         rest -= (a + b) / MM[str(w.length_unit)]
     if rest <= 0:
         return "not longer than the depths"
-    return float(rest)
+    return _mm_of(rest, w.length_unit)
 
 
 def _cut_list(view: HarnessView) -> Rows:
@@ -518,7 +526,7 @@ def _cut_list(view: HarnessView) -> Rows:
             _given(w.colour),
             _colour_words(w.colour),
             _gauge(w),
-            *_length(w),
+            _length(w),
             _measured_to(view, w.from_connector),
             _measured_to(view, w.to_connector),
             _cut(view, w),

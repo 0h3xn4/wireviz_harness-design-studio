@@ -172,7 +172,7 @@ def test_the_messages_are_capped(plan: Path) -> None:
             "repeats no rows on every printed page",
         ),
         (
-            sub(r"Production\.A1:Production\.Q\d+", "Production.A1:Production.C3"),
+            sub(r"Production\.A1:Production\.P\d+", "Production.A1:Production.C3"),
             "prints the range",
         ),
     ],

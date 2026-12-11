@@ -14,7 +14,7 @@ from test_ods_plan import sheets_of
 from test_ods_verify import rewrite, sub
 
 from hds.adapter import load_harness
-from hds.ods import verify_plan, write_plan
+from hds.ods import verify, verify_plan, write_plan
 
 ROOT = Path(__file__).resolve().parents[1]
 BENCH = ROOT / "tests" / "fixtures" / "bench.yml"
@@ -35,8 +35,8 @@ def test_a_changed_shown_text_of_a_number_is_found(tmp_path: Path) -> None:
             count=0,
         ),
     )
-    problems = verify_plan(plan, view)
-    for sheet in ("bench ", "Start here ", "Test "):  # a sheet of the 5.3 layout and work sheets
+    problems = verify._check(plan, view)  # all of them, not the first 50
+    for sheet in ("bench ", "Start here ", "Production ", "Test "):  # 5.3 layout and work sheets
         assert any(p.startswith(sheet) and "shows" in p and "X'" in p for p in problems), sheet
 
 
@@ -165,3 +165,69 @@ def test_the_bom_asks_for_the_quantity_of_a_cable_without_a_length(tmp_path: Pat
     cables = [r for r in rows if str(r["Designators"]).startswith("W")]
     assert [r["Qty"] for r in cables] == ["to fill in", "to fill in"]
     assert all(isinstance(r["Qty"], float) and r["Qty"] > 0 for r in rows if r not in cables)
+
+
+# ---- AUD-21: one length unit (mm) with the unit in every length heading --------------------------
+
+UNITS = """\
+connectors:
+  J1: {pins: [1, 2, 3]}
+  J2: {pins: [1, 2, 3]}
+cables:
+  W1: {wirecount: 1, gauge: 0.5 mm2, length: 1.2, length_unit: m}
+  W2: {wirecount: 1, gauge: 0.5 mm2, length: 45, length_unit: cm}
+  W3: {wirecount: 1, gauge: 0.5 mm2, length: 3, length_unit: ft}
+connections:
+  - - J1: [1]
+    - W1: [1]
+    - J2: [1]
+  - - J1: [2]
+    - W2: [1]
+    - J2: [2]
+  - - J1: [3]
+    - W3: [1]
+    - J2: [3]
+"""
+UNITS_META = "connectors:\n  J1: {length_to: face, depth_mm: 12.5}\n  J2: {length_to: rear}\n"
+
+
+def _table(rows: list[list[str | float]], first: str) -> list[dict[str | float, str | float]]:
+    """The body rows of a sheet as dicts by heading; `first`: the first heading."""
+    at = next(i for i, r in enumerate(rows) if r and r[0] == first)
+    head = rows[at]
+    return [dict(zip(head, r, strict=False)) for r in rows[at + 1 :] if len(r) > 2]
+
+
+def test_every_length_heading_names_its_unit_and_the_work_sheets_are_in_mm(
+    tmp_path: Path,
+) -> None:
+    sheets = _plan(tmp_path, "units", UNITS, UNITS_META)
+    for name in ("Production", "Pin matrix", "Cut list"):
+        head = next(r for r in sheets[name] if r and r[0] in ("Pin", "Wire"))
+        assert "Unit" not in head, name
+        lengths = [h for h in head if "ength" in str(h) and "to (" not in str(h)]
+        assert lengths and all("[mm]" in str(h) for h in lengths), (name, lengths)
+    cut = {r["Wire"]: r for r in _table(sheets["Cut list"], "Wire")}
+    assert cut["W1:1"]["Length [mm] (end to end)"] == 1200.0
+    assert cut["W2:1"]["Length [mm] (end to end)"] == 450.0
+    assert cut["W1:1"]["Cut length [mm] (rear to rear)"] == 1187.5  # less the depth at J1
+    assert cut["W3:1"]["Length [mm] (end to end)"] == "3 ft"  # no mm for a foot: as written
+    assert cut["W3:1"]["Cut length [mm] (rear to rear)"] == "to fill in"
+    assert cut["W1:1"]["Strip A [mm]"] == "to fill in"
+    matrix = [r for r in _table(sheets["Pin matrix"], "Pin") if r.get("Wire") == "W2:1"]
+    assert matrix[0]["Length [mm] (end to end)"] == 450.0
+
+
+def test_the_cable_types_of_the_5_3_sheet_are_headed_gauge(tmp_path: Path) -> None:
+    sheets = _plan(tmp_path, "units", UNITS, UNITS_META)
+    words = {str(v) for row in sheets["units"] for v in row}
+    assert "Gauge" in words and "AWG" not in words
+
+
+def test_the_workbench_pin_matrix_is_in_mm() -> None:
+    from hds.pin_matrix import pin_matrix
+
+    m = pin_matrix(load_harness(BENCH))
+    assert "Unit" not in m.head and "Length [mm] (end to end)" in m.head
+    at = m.head.index("Length [mm] (end to end)")
+    assert {r.cells[at] for r in m.rows if r.wire and r.wire[0] == "W1"} == {"1200"}

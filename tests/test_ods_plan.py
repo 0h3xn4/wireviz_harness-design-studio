@@ -166,7 +166,7 @@ def test_the_sheets_in_their_order(bench_sheets: dict[str, list[Row]]) -> None:
         assert rows[2 if noted else 1] == ([] if name == "Start here" else ["Search:"])
         if noted:
             note = CUT_NOTE if name == "Cut list" else LENGTH_NOTE
-            assert rows[1] == [note] and "Length (end to end)" in rows[3]
+            assert rows[1] == [note] and "Length [mm] (end to end)" in rows[3]
 
 
 # ---- Production -------------------------------------------------------------------------------
@@ -187,14 +187,14 @@ def test_production_lists_both_ends_of_every_wire(
 def test_production_values_and_to_fill_in(bench_sheets: dict[str, list[Row]]) -> None:
     j1 = rows_of_block(bench_sheets["Production"], "J1")
     assert j1[0] == [
-        "1", "+28V", "W1:1", "J2.1", "WIRE-EX-01", "RD", "red", "0.5 mm²", 1.2, "m", "rear",
+        "1", "+28V", "W1:1", "J2.1", "WIRE-EX-01", "RD", "red", "0.5 mm²", 1200.0, "rear",
         TO_FILL, "W1-1", "no shield", "no shield", TO_FILL,
     ]  # fmt: skip  # the strip length: to fill in; Done: empty
     c1 = row_of(j1, "3")
-    assert c1[4] == TO_FILL and c1[12] == TO_FILL  # no part, no label in the sidecar
-    assert c1[13:15] == [TO_FILL, TO_FILL]  # a shielded cable without shield ends
+    assert c1[4] == TO_FILL and c1[11] == TO_FILL  # no part, no label in the sidecar
+    assert c1[12:14] == [TO_FILL, TO_FILL]  # a shielded cable without shield ends
     j2 = rows_of_block(bench_sheets["Production"], "J2")
-    assert row_of(j2, "1")[10:12] == [TO_FILL, "rear"]  # the length reference of each end
+    assert row_of(j2, "1")[9:11] == [TO_FILL, "rear"]  # the length reference of each end
     assert row_of(j2, "5")[3] == "S1.1 (splice)"
     head = next(str(r[0]) for r in bench_sheets["Production"] if str(r[0]).startswith("J2 · "))
     assert "part: to fill in" in head and "length to: to fill in" in head
@@ -222,9 +222,9 @@ def test_spare_runs_no_wire_and_shield_ends_from_the_sidecar() -> None:
         ["5", "E", "not connected"],
         ["6", "SH", "C1:s"],
     ]
-    assert rows[0][13:15] == ["grounded (pin 6)", TO_FILL]
+    assert rows[0][12:14] == ["grounded (pin 6)", TO_FILL]
     shield = rows[3]
-    assert shield[3] == "open end" and shield[11] == "open end"
+    assert shield[3] == "open end" and shield[10] == "open end"
     assert shield[5] == TO_FILL and shield[6] == "" and shield[7] == TO_FILL  # no colour, gauge
 
 
@@ -310,7 +310,7 @@ def test_print_set_up_a4_landscape_fixed_scale_repeated_headings(bench: HarnessV
     upright = {n for n, ta in tables if portrait in props[pages[masters[ta]]]}
     assert upright == {"Cover", "Notes", "CON_OBC (EXAMPLE)-J5"}
     assert content.count("<table:table-header-rows>") == 11  # the work sheets and the harness
-    assert 'table:print-ranges="Production.A1:Production.Q' in content
+    assert 'table:print-ranges="Production.A1:Production.P' in content
 
 
 def test_the_scale_fits_the_columns_on_one_page() -> None:

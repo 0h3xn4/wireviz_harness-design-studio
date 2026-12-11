@@ -570,7 +570,7 @@ def _harness(
         r += 1
     r += 1
     e.set(r, 7, "used Cable Types")
-    for col, t in ((7, "No."), (8, "Part No."), (10, "AWG"), (11, "Conductor"), (14, "Colours"),
+    for col, t in ((7, "No."), (8, "Part No."), (10, "Gauge"), (11, "Conductor"), (14, "Colours"),
                    (17, "No. of wires in cable"), (18, LENGTH_HEAD)):  # fmt: skip
         wide(r + 1, col, t)
     r += 2

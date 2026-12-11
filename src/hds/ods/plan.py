@@ -18,7 +18,7 @@ top of every page:
   (open errors, open warnings, waived warnings, waivers without effect, not checked).
 - *Production*: one block per connector (natural ID order, the splices last) with a heading row,
   then one row per wire end at each pin, so both ends of every wire are listed: where it goes, its
-  part, colour, gauge, length (as WireViz holds it) and where the length is measured to at each end
+  part, colour, gauge, length (in mm) and where the length is measured to at each end
   (`ConnectorMeta.length_to`), the label, the shield end at each end, the strip length at this end
   (`WireMeta.strip_a_mm` / `strip_b_mm`) and an empty column *Done* to tick by hand. When a wire of
   the harness has an EMC class (sidecar `emc_class`), the last column *EMC class* (after *Done*)
@@ -42,7 +42,7 @@ top of every page:
 - *Cut list*: one row per wire: cable, colour, gauge, length, the point each end is measured to,
   the cut length from rear to rear, the strip length at each end, both ends and the label. The cut
   length is the length less the depth (`ConnectorMeta.depth_mm`) of each end measured to the face,
-  in the unit of the length, worked out with exact decimals. It reads `to fill in` when the length,
+  in mm, worked out with exact decimals. It reads `to fill in` when the length,
   the point of an end or the depth of a face end is missing, or when the unit is not mm, cm or m
   and a depth is to be taken off. An open end takes nothing off. A length that is not longer than
   the depths reads `not longer than the depths`.
@@ -78,6 +78,11 @@ top of every page:
   config files; with a config folder, the row *Config set* says which files the kind of the
   harness chose (`config/kinds/<KIND>/`). Names are relative to the harness folder; the sheet
   holds no date.
+
+Every length is in mm, and every length heading names its unit (`Length [mm] (end to end)`,
+`Strip A [mm]`): one unit for all the sheets. WireViz holds a length in its own unit (m unless
+the cable says otherwise); mm, cm and m are turned into mm with exact decimals, and a length in
+another unit is shown as written, with its unit (`3 ft`).
 
 A value that neither the `.yml`, the `.meta.yaml` nor the config holds reads exactly `to fill in`:
 nothing is invented. WireViz stores 0 for a cable without a length, so a length of 0 reads
@@ -144,15 +149,16 @@ PAGE_HEIGHT_MM = 175  # A4 landscape less the margins and the page header
 ROW_MM = Fraction("4.52")  # one line of 10 pt
 CHAR_MM = Fraction("1.9")  # one character of 10 pt
 PAD_MM = Fraction(2)  # the inner space of a cell
-LENGTH = "Length (end to end)"
+LENGTH = "Length [mm] (end to end)"
 LENGTH_NOTE = (
-    "Length: the cable length of WireViz, between the points of Length to "
-    "(rear: the rear of the connector; face: its mating face)."
+    "Lengths are in mm. Length: the cable length of WireViz in mm, between the points of Length "
+    "to (rear: the rear of the connector; face: its mating face); a length in a unit other than "
+    "mm, cm or m is shown as written, with its unit."
 )
-CUT_LENGTH = "Cut length (rear to rear)"
+CUT_LENGTH = "Cut length [mm] (rear to rear)"
 CUT_NOTE = (
     f"{LENGTH_NOTE} {CUT_LENGTH}: the length less the depth (depth_mm) of each end measured to "
-    "the face, in the unit of the length."
+    "the face."
 )
 NOT_LONGER = "not longer than the depths"
 MM_PER_UNIT = {"mm": Decimal(1), "cm": Decimal(10), "m": Decimal(1000)}  # by definition
@@ -171,20 +177,20 @@ SEE_REVIEW = "see the sheet Review"
 COLOUR_NAME = "Colour name"  # next to the colour code; the cell has the colour as background
 PRODUCTION_HEAD = (
     "Pin", "Signal", "Wire", "Goes to", "Wire part", "Colour", COLOUR_NAME, "Gauge", LENGTH,
-    "Unit", "Length to (here)", "Length to (far end)", "Label", "Shield end (here)",
+    "Length to (here)", "Length to (far end)", "Label", "Shield end (here)",
     "Shield end (far end)", "Strip (here) [mm]", "Done",
 )  # fmt: skip
-PRODUCTION_WIDTHS = (14, 24, 14, 22, 22, 14, 22, 16, 18, 10, 20, 20, 20, 30, 30, 18, 12)
-PRODUCTION_SEARCH = (1, 2, 3, 12)  # Signal, Wire, Goes to, Label
+PRODUCTION_WIDTHS = (14, 24, 14, 22, 22, 14, 22, 16, 22, 20, 20, 20, 30, 30, 18, 12)
+PRODUCTION_SEARCH = (1, 2, 3, 11)  # Signal, Wire, Goes to, Label
 CUT_HEAD = (
-    "Wire", "Cable", "Colour", COLOUR_NAME, "Gauge", LENGTH, "Unit", "Length to (A)",
+    "Wire", "Cable", "Colour", COLOUR_NAME, "Gauge", LENGTH, "Length to (A)",
     "Length to (B)", CUT_LENGTH, "Strip A [mm]", "Strip B [mm]", "From (A)", "To (B)", "Label",
 )  # fmt: skip
-CUT_WIDTHS = (16, 14, 14, 22, 16, 18, 10, 20, 20, 22, 16, 16, 22, 22, 24)
-CUT_SEARCH = (1, 12, 13, 14)  # Cable, From (A), To (B), Label (A holds the word Search:)
+CUT_WIDTHS = (16, 14, 14, 22, 16, 22, 20, 20, 24, 16, 16, 22, 22, 24)
+CUT_SEARCH = (1, 11, 12, 13)  # Cable, From (A), To (B), Label (A holds the word Search:)
 # Pin matrix: the columns of each pin, then a pair of columns for each far connector.
-MATRIX_HEAD = ("Pin", "Pin label", "Wire", "Colour", COLOUR_NAME, "Gauge", LENGTH, "Unit")
-MATRIX_WIDTHS = (14, 24, 16, 14, 22, 16, 18, 10)
+MATRIX_HEAD = ("Pin", "Pin label", "Wire", "Colour", COLOUR_NAME, "Gauge", LENGTH)
+MATRIX_WIDTHS = (14, 24, 16, 14, 22, 16, 22)
 MATRIX_FAR_HEAD = ("Far end {n}: pin", "Far end {n}: pin label")
 MATRIX_FAR_WIDTHS = (16, 24)
 MATRIX_SEARCH = (1, 2)  # Pin label, Wire
@@ -610,11 +616,21 @@ def _gauge(w: WireView) -> Value:
     return _or_fill(gauge)
 
 
-def _length(w: WireView) -> tuple[Value, Value]:
-    """The length and its unit; `to fill in` for both when WireViz holds no length (0)."""
-    if w.length > 0:
-        return round(w.length, 9), _or_fill(w.length_unit)
-    return TO_FILL, TO_FILL
+def in_mm(value: Value, unit: str | None) -> Value:
+    """A length in `unit` in mm, with exact decimals; a text (`to fill in`) as it is. A unit
+    other than mm, cm or m has no mm here: the length is shown as written (`3 ft`)."""
+    if isinstance(value, str):
+        return value
+    per = MM_PER_UNIT.get(unit or "")
+    if per is None:
+        return f"{_figure(value)} {unit or TO_FILL}"
+    mm = Decimal(repr(round(value, 9))) * per
+    return int(mm) if mm == mm.to_integral_value() else float(mm)
+
+
+def _length(w: WireView) -> Value:
+    """The length in mm; `to fill in` when WireViz holds no length (0 or less)."""
+    return in_mm(round(w.length, 9), w.length_unit) if w.length > 0 else TO_FILL
 
 
 def _wire_row(
@@ -639,7 +655,7 @@ def _wire_row(
     )
     rest: tuple[Value, ...] = (
         _gauge(w),
-        *_length(w),
+        _length(w),
         _length_to(here),
         _length_to(far),
         _wire_label(w),
@@ -734,6 +750,12 @@ def cut_length(w: WireView, a: ConnectorView | None, b: ConnectorView | None) ->
     return int(length) if length == length.to_integral_value() else float(length)
 
 
+def cut_length_mm(w: WireView, a: ConnectorView | None, b: ConnectorView | None) -> Value:
+    """The cut length from rear to rear (`cut_length`) in mm; when the unit has no mm and
+    nothing is taken off, the length as written (`3 ft`)."""
+    return in_mm(cut_length(w, a, b), w.length_unit)
+
+
 def cut_list_body(view: HarnessView) -> Body:
     body: Body = []
     for w in sorted(view.wires(), key=_wire_key):
@@ -741,10 +763,10 @@ def cut_list_body(view: HarnessView) -> Body:
         b = view.connector(w.to_connector) if w.to_connector is not None else None
         values: tuple[Value, ...] = (
             _gauge(w),
-            *_length(w),
+            _length(w),
             _length_to(a),
             _length_to(b),
-            cut_length(w, a, b),
+            cut_length_mm(w, a, b),
             _or_fill(w.meta.strip_a_mm),
             _or_fill(w.meta.strip_b_mm),
             _end_text(w.from_connector, w.from_pin),
@@ -813,7 +835,7 @@ def pin_matrix_body(view: HarnessView) -> Body:
                     Cell(w.id, CELL),
                     *_colour_cells(w.colour),
                     _cell(_gauge(w)),
-                    *_cells(_length(w)),
+                    _cell(_length(w)),
                 ]
                 at = column[w.to_connector]
                 row += [None] * (at - len(row))

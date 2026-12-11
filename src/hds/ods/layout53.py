@@ -842,7 +842,7 @@ class _HarnessSheet:
             row += 1
         row += 1
         g.put(row, COL_H, "used Cable Types", BOLD)
-        heads = ((COL_H, "No."), (COL_I, "Part No."), (COL_K, "AWG"),
+        heads = ((COL_H, "No."), (COL_I, "Part No."), (COL_K, "Gauge"),
                  (COL_L, "Conductor"), (COL_O, "Colours"),
                  (COL_R, "No. of wires in cable"), (COL_S, LENGTH_HEAD))  # fmt: skip
         for col, head in heads:
