@@ -423,7 +423,32 @@ def test_iss_removes_the_lib_folder_on_update_and_uninstall(tmp_path: Path) -> N
     iss = bi.inno_script(stage, "1.2.3", tmp_path / "out", "setup")
     for section in ("[InstallDelete]", "[UninstallDelete]"):
         tail = iss.split(section, 1)[1].split("\n[", 1)[0]
-        assert 'Type: filesandordirs; Name: "{app}\\lib"' in tail, section
+        assert 'Type: filesandordirs; Name: "{app}\\lib"; Check: IsEarlierInstall' in tail, section
+
+
+def test_setup_deletes_folders_only_over_an_earlier_install(tmp_path: Path) -> None:
+    """AUD-71: setup into a folder that the user chose (C:\\Tools) keeps its bin, lib and docs:
+    each delete runs only when the folder holds an earlier install of this program, and that is
+    decided before the new files are copied."""
+    bi = _tool("build_installer")
+    stage = tmp_path / "stage"
+    (stage / "bin").mkdir(parents=True)
+    (stage / "LICENSE").write_text("GPL", encoding="utf-8")
+    (stage / "INSTALL.txt").write_text("x", encoding="utf-8")
+    iss = bi.inno_script(stage, "1.2.3", tmp_path / "out", "setup")
+    for section in ("[InstallDelete]", "[UninstallDelete]"):
+        entries = [
+            ln
+            for ln in iss.split(section, 1)[1].split("\n[", 1)[0].splitlines()
+            if ln.startswith("Type:")
+        ]
+        assert entries and all(ln.endswith("; Check: IsEarlierInstall") for ln in entries)
+    code = iss.split("[Code]", 1)[1]
+    assert "function IsEarlierInstall(): Boolean;" in code
+    assert f"Uninstall\\{{{bi.APP_ID.upper()}}}_is1" in code
+    assert "'InstallLocation'" in code and "EarlierKnown := True" in code
+    assert "if CurStep = ssInstall then\n    IsEarlierInstall();" in code
+    assert bi.check_iss(iss) == []
 
 
 def test_launcher_targets_come_from_the_entry_points(tmp_path: Path) -> None:
