@@ -388,3 +388,59 @@ def test_quantity_adds_connectors_in_a_row_in_one_undo_step(
     assert not store.doc.connectors
     assert dialog.select_entry("terminal_pair", "device")
     assert not q.isEnabled()  # a device: Edit > Devices… adds it
+
+
+def test_a_group_that_the_core_refuses_shows_why_and_changes_nothing(window: MainWindow) -> None:
+    store = _filled(window).store
+    assert store.apply("gauge", lambda d: d.set_wire("W1", 1, gauge="0.5 mm2") or True)
+    store.undo_stack.clear()
+    before = store.doc.to_yaml()
+    store.select([wire_id("W1", 1), wire_id("W2", 1)])
+    assert window.group_wires() is None
+    message = window.statusBar().currentMessage()
+    assert message.startswith(S.UNDO_GROUP_CABLE.format(n=2) + ":") and len(message) > 40
+    assert store.doc.to_yaml() == before and store.undo_stack.count() == 0
+
+
+# ---- treat a connector as a solder joint ------------------------------------------------------
+
+
+def test_treat_as_solder_joint_is_a_check_item_of_the_connector_menu(
+    window: MainWindow, tmp_path: Path
+) -> None:
+    store = _filled(window).store
+    canvas = window.canvas
+    pos = canvas.mapFromScene(canvas.block("J3").sceneBoundingRect().center())
+    menu = canvas.block_menu(pos)
+    assert menu is not None and canvas.joint_action in menu.actions()
+    assert canvas.joint_action.isCheckable() and not canvas.joint_action.isChecked()
+    canvas.joint_action.trigger()  # checks it: J3 is one node now
+    canvas.menu_cid = None
+    menu.deleteLater()
+    assert store.undo_stack.count() == 1 and store.doc.is_joint("J3")
+    assert store.undo_stack.undoText() == S.UNDO_SET_JOINT.format(cid="J3")
+    assert {store.doc.meta.pin("J3", p).termination for p in ("1", "2")} == {"solder"}
+    QApplication.processEvents()
+    assert canvas.block("J3").is_joint  # still drawn with its pins
+    # the Inspector shows the termination; crimp is chosen there
+    store.select([conn_id("J3")])
+    QApplication.processEvents()
+    assert "splice_termination" in window.inspector.editors
+    assert "joint" not in window.inspector.editors
+    _check_pure(tmp_path, store.doc)
+    # the menu shows it checked; a second click makes J3 a connector again
+    menu = canvas.block_menu(pos)
+    assert menu is not None and canvas.joint_action.isChecked()
+    canvas.joint_action.trigger()
+    canvas.menu_cid = None
+    menu.deleteLater()
+    assert not store.doc.is_joint("J3") and store.undo_stack.count() == 2
+    # a `style: simple` splice has no such item: its one pin is one node already
+    sid = window.store.apply("splice", lambda d: d.add_splice(None))
+    assert sid is not None
+    QApplication.processEvents()
+    splice = canvas.block(sid)
+    menu = canvas.block_menu(canvas.mapFromScene(splice.sceneBoundingRect().center()))
+    assert menu is not None and canvas.joint_action not in menu.actions()
+    canvas.menu_cid = None
+    menu.deleteLater()
