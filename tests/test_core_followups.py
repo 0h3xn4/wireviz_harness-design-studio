@@ -14,9 +14,10 @@ import shutil
 from pathlib import Path
 
 import pytest
+import yaml
 
 from hds import files
-from hds.adapter import load_harness
+from hds.adapter import HarnessError, load_harness, view_of
 from hds.drc import run_drc
 from hds.ods import verify_plan, write_plan
 from hds.pin_rows import natural_key
@@ -224,3 +225,75 @@ def test_another_users_process_on_windows_counts_as_alive(
     assert files._alive(4242)
     monkeypatch.setattr(ctypes, "get_last_error", lambda: 87, raising=False)  # no such process
     assert not files._alive(4242)
+
+
+# ---- AUD-49: pins 1 and "1" ----------------------------------------------------------------------
+
+INT_STR = """\
+connectors:
+  J1: {pins: [1, "1", 2], pinlabels: [A, B, C]}
+  J2: {pincount: 3}
+cables:
+  W1: {wirecount: 2}
+connections:
+  - - J1: [1, "1"]
+    - W1: [1, 2]
+    - J2: [1, 2]
+"""
+
+
+def test_pins_one_and_text_one_are_refused_with_a_reason(tmp_path: Path) -> None:
+    path = tmp_path / "int_str.yml"
+    path.write_text(INT_STR, encoding="utf-8")
+    with pytest.raises(HarnessError, match=r"int_str.yml, line 2.*J1 has two pins named 1"):
+        load_harness(path)
+    with pytest.raises(HarnessError, match="J1 has two pins named 1"):
+        view_of(yaml.safe_load(INT_STR))
+
+
+# ---- AUD-65: a YAML alias bomb ------------------------------------------------------------------
+
+
+def _bomb(levels: int = 9) -> str:
+    """A harness of a few hundred bytes whose notes are 9**9 entries once expanded."""
+    lines = ['  a0: &a0 ["x", "x", "x", "x", "x", "x", "x", "x", "x"]']
+    lines += [f"  a{i}: &a{i} [{', '.join([f'*a{i - 1}'] * 9)}]" for i in range(1, levels)]
+    return (
+        "metadata:\n" + "\n".join(lines) + "\n"
+        f"connectors:\n  J1: {{pins: [1], notes: *a{levels - 1}}}\n  J2: {{pins: [1]}}\n"
+        "cables:\n  W1: {wirecount: 1}\n"
+        "connections:\n  - - J1: [1]\n    - W1: [1]\n    - J2: [1]\n"
+    )
+
+
+def test_a_yaml_alias_bomb_is_refused_at_once(tmp_path: Path) -> None:
+    path = tmp_path / "bomb.yml"
+    path.write_text(_bomb(), encoding="utf-8")
+    assert len(path.read_bytes()) < 1000
+    with pytest.raises(HarnessError, match="bomb.yml holds too much once its YAML aliases"):
+        load_harness(path)
+    with pytest.raises(HarnessError, match="too much once its YAML aliases"):
+        view_of(yaml.safe_load(path.read_text(encoding="utf-8")))
+
+
+def test_a_few_aliases_are_fine(tmp_path: Path) -> None:
+    path = tmp_path / "few.yml"
+    path.write_text(
+        "metadata:\n  t: &t {pins: [1, 2]}\n"
+        "connectors:\n  J1: *t\n  J2: *t\n"
+        "cables:\n  W1: {wirecount: 2}\n"
+        "connections:\n  - - J1: [1, 2]\n    - W1: [1, 2]\n    - J2: [1, 2]\n",
+        encoding="utf-8",
+    )
+    assert len(load_harness(path).wires()) == 2
+
+
+def test_an_error_without_text_is_named_by_its_type(monkeypatch: pytest.MonkeyPatch) -> None:
+    from hds import adapter
+
+    def fail(*_a: object, **_k: object) -> None:
+        raise MemoryError
+
+    monkeypatch.setattr(adapter.wireviz, "parse", fail)
+    with pytest.raises(HarnessError, match="^MemoryError$"):
+        adapter.parse_harness({"connectors": {}})

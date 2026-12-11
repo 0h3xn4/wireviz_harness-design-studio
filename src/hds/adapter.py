@@ -63,6 +63,8 @@ def parse_harness_warnings(
     """`parse_harness`, and the warnings that WireViz prints for the harness, each line once in
     WireViz's own words: an ignored `gauge_unit` or `length_unit` while parsing, and an unknown
     colour code, which WireViz finds only when it draws (`wireviz_colour_warnings`) (AUD-23)."""
+    if isinstance(data, dict):
+        check_expanded_size(data)
     inp = copy.deepcopy(data) if isinstance(data, dict) else data
     images: list[Any] = [base_dir] if base_dir is not None else []  # a new list: parse() appends
     text = io.StringIO()
@@ -74,6 +76,46 @@ def parse_harness_warnings(
     assert isinstance(harness, Harness)
     lines = [*_warning_lines(text.getvalue()), *wireviz_colour_warnings(harness)]
     return harness, tuple(dict.fromkeys(lines))
+
+
+# The most nodes (mappings, lists, keys and values) that a harness may hold once its YAML aliases
+# are expanded: 16 times the 121,000 of the 20,000-wire harness of tests/test_performance.py.
+# WireViz expands the aliases, so a few hundred bytes of nested aliases would take minutes and
+# gigabytes to render (AUD-65).
+MAX_EXPANDED_NODES = 2_000_000
+
+
+def check_expanded_size(data: object, label: str = "the harness") -> None:
+    """Raise `HarnessError` when `data` (YAML as read, with its aliases as shared objects) holds
+    more than `MAX_EXPANDED_NODES` nodes once the aliases are expanded. Counts each shared
+    object once (memo), so the count itself is fast."""
+    memo: dict[int, int] = {}
+
+    def size(obj: object) -> int:
+        if isinstance(obj, dict):
+            items: list[object] = [*obj.keys(), *obj.values()]
+        elif isinstance(obj, list):
+            items = list(obj)
+        else:
+            return 1
+        known = memo.get(id(obj))
+        if known is not None:
+            return known
+        memo[id(obj)] = MAX_EXPANDED_NODES + 1  # a cycle counts as too large
+        n = 1 + sum(size(v) for v in items)
+        memo[id(obj)] = n
+        return n
+
+    try:
+        n = size(data)
+    except RecursionError:
+        n = MAX_EXPANDED_NODES + 1
+    if n > MAX_EXPANDED_NODES:
+        raise HarnessError(
+            f"{label} holds too much once its YAML aliases (*name) are expanded: more than "
+            f"{MAX_EXPANDED_NODES:,} entries. Write the repeated parts out, or use fewer nested "
+            "aliases."
+        )
 
 
 def _warning_lines(text: str) -> list[str]:
@@ -241,9 +283,27 @@ def _cable_wires(
 
 
 def check_wire_ends(harness: Harness) -> None:
-    """Raise `HarnessError` when a wire of the harness has more than two ends (`join_ends`)."""
+    """Raise `HarnessError` when a wire of the harness has more than two ends (`join_ends`), or
+    when two pins of a connector have the same name as text (`check_pin_names`)."""
+    check_pin_names(harness)
     for cid, c in harness.cables.items():
         _cable_wires(cid, c.connections)
+
+
+def check_pin_names(harness: Harness) -> None:
+    """Raise `HarnessError` when two pins of a connector are the same text (`pin_key`), such as
+    the number `1` and the text `"1"`: WireViz keeps them apart, but the sidecar, the rules and
+    the plan name a pin by its text and would make them one pin (AUD-49)."""
+    for cid, c in harness.connectors.items():
+        seen: dict[str, object] = {}
+        for p in c.pins:
+            key = pin_key(p)
+            if key in seen and seen[key] is not p and seen[key] != p:
+                raise HarnessError(
+                    f"Connector {cid} has two pins named {key} ({seen[key]!r} and {p!r}: a "
+                    "number and a text). Give each pin its own name."
+                )
+            seen.setdefault(key, p)
 
 
 @dataclass(frozen=True)
@@ -491,6 +551,7 @@ def load_harness(
         raise HarnessError(yaml_error(path, exc, text)) from exc
     if not isinstance(data, dict):
         raise HarnessError(f"{path.name}: the file holds no WireViz harness (no mapping at top).")
+    check_expanded_size(data, path.name)
     try:
         harness, warnings = parse_harness_warnings(path)
     except HarnessError as exc:
