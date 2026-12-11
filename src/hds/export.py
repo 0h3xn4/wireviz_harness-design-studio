@@ -78,7 +78,7 @@ def use_local_dot() -> Path | None:
     if sys.platform == "win32":
         os.environ["NoDefaultCurrentDirectoryInExePath"] = "1"
     try:
-        from graphviz.backend import dot_command  # type: ignore[import-untyped]
+        from graphviz.backend import dot_command  # type: ignore[import-untyped,unused-ignore]
     except ImportError:  # pragma: no cover - the graphviz package comes with WireViz
         return None
     current = Path(dot_command.DOT_BINARY)

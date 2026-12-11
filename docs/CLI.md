@@ -208,7 +208,7 @@ The export writes `<stem>.provenance.json` next to the outputs. The harness plan
 | `wireviz_version` | The version of WireViz that made the diagram and the BOM. |
 | `graphviz_version` | The version of Graphviz `dot` that drew the diagram, or `null` when it could not run. |
 | `python_version`, `platform` | The Python version and the operating system with its processor, for example `Linux x86_64`. |
-| `install` | How the program is installed: `installer` (a package of a release), `wheel`, `editable` or `source`. |
+| `install` | How the program is installed: `installer` (a package of a release), `wheel` (installed by pip) or `source` (a checkout, also `pip install -e`). |
 | `harness` | The name of the `.yml` file without its extension. |
 | `source_date` | Only when the environment variable `SOURCE_DATE_EPOCH` is set: that time in UTC, for example `2023-11-14T22:13:20Z`. If the value is not a whole number of seconds, the step `provenance` fails. |
 | `inputs` | One entry for each input file: `file`, `role` (`harness`, `sidecar` or `config`) and `sha256`. A config file also has `placeholder` (`true` or `false`). |

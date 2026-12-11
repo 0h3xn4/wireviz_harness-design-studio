@@ -114,7 +114,8 @@ def test_importing_hds_loads_no_network_module() -> None:
     # to read the computer name.
     code = (
         "import sys, pathlib, platform; platform.system(); base = set(sys.modules); "
-        "import hds.cli, hds.ods, hds.ods.odf, hds.adapter, hds.drc; "
+        "import hds.cli, hds.ods, hds.ods.odf, hds.adapter, hds.drc, hds.export, hds.provenance; "
+        "hds.provenance.environment(); "
         "print(sorted(m for m in set(sys.modules) - base if m.split('.')[0] in "
         "{'urllib','http','socket','ssl','ftplib','smtplib','requests','urllib3'}))"
     )

@@ -211,7 +211,7 @@ def test_the_provenance_names_graphviz_python_platform_and_install(
     assert doc["format_version"] == 2
     assert doc["graphviz_version"] == prov.graphviz_version() and doc["graphviz_version"]
     assert doc["python_version"] == ".".join(map(str, sys.version_info[:3]))
-    assert doc["platform"] and doc["install"] in ("installer", "editable", "wheel", "source")
+    assert doc["platform"] and doc["install"] in ("installer", "wheel", "source")
 
 
 @needs_dot

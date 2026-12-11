@@ -27,7 +27,6 @@ from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from functools import lru_cache
-from importlib import metadata
 from pathlib import Path, PurePosixPath
 from typing import TYPE_CHECKING, Any
 
@@ -58,7 +57,7 @@ def graphviz_version() -> str | None:
     """The version of the Graphviz `dot` that WireViz starts (`dot -V`, through the graphviz
     package), or None when it cannot run."""
     try:
-        import graphviz
+        import graphviz  # type: ignore[import-untyped,unused-ignore]
 
         return ".".join(str(n) for n in graphviz.version())
     except Exception:  # the graphviz package raises its own errors and OSError
@@ -66,20 +65,14 @@ def graphviz_version() -> str | None:
 
 
 def install_kind() -> str:
-    """How this program is installed: `installer` (the frozen program of a package), `editable`
-    (`pip install -e`), `wheel` (`pip install`) or `source` (no installed distribution)."""
+    """How this program is installed: `installer` (the frozen program of a package), `wheel`
+    (installed by pip into `site-packages`) or `source` (a checkout, also `pip install -e`).
+    Read from the place of the package, not from `importlib.metadata`: that loads the `email`
+    package, which loads `socket` (rule 6, `tools/release_check.py`)."""
     if getattr(sys, "frozen", False):
         return "installer"
-    try:
-        dist = metadata.distribution(TOOL)
-    except metadata.PackageNotFoundError:
-        return "source"
-    try:
-        direct = json.loads(dist.read_text("direct_url.json") or "{}")
-    except ValueError:
-        direct = {}
-    editable = isinstance(direct, dict) and direct.get("dir_info", {}).get("editable")
-    return "editable" if editable else "wheel"
+    parts = {p.lower() for p in Path(hds.__file__).resolve().parts}
+    return "wheel" if parts & {"site-packages", "dist-packages"} else "source"
 
 
 def environment() -> dict[str, str | None]:
