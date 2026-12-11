@@ -55,6 +55,7 @@ LAYERS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("core", ("hds.yaml_writer", "hds.drc", "hds.diff")),
     ("plan", ("hds.ods",)),  # the harness plan holds the rule report: above hds.drc
     ("io", ("hds.wires_io", "hds.schema", "hds.library", "hds.example_copy")),
+    ("import", ("hds.tool_import",)),  # the tool format: into a document and the library
     ("cli", ("hds.cli",)),
     ("gui", ("hds.gui",)),
 )
@@ -169,6 +170,11 @@ IO: dict[str, tuple[str, str]] = {
         "JSON Schemas of the sidecar and the config files; a VS Code settings fragment",
     ),
     "hds.sexpr": ("S-expression text (a KiCad netlist)", "A tree of atoms and lists with lines"),
+    "hds.tool_import": (
+        "A harness file and the templates files of the tool format (YAML with pinlevel and "
+        "pinfunction, parts through anchors)",
+        "A pure WireViz document with its sidecar and notes; library entries; copied pictures",
+    ),
     "hds.wires_io": ("CSV, TSV, XLSX or pasted text; a document", "Wire rows; a CSV or TSV file"),
     "hds.yaml_writer": (
         "A `.yml` file and its sidecar; edits",

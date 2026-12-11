@@ -1,0 +1,52 @@
+# EXAMPLE templates file in the format of a team's own WireViz tool (fictitious parts).
+# The tool puts this text in front of a harness file, so that `<<: *name` finds a part.
+connectors:
+  - &example_d9_female
+    type: EXAMPLE D-sub 9 female
+    pn: EX-D9F
+    mpn: '<a href="https://example.invalid/EX-D9F-01">EX-D9F-01</a>'
+    pincount: 9
+    pinlabels: [GND, '', '', RX_P, RX_N, '', '', TX_P, TX_N]
+    pinlevel: [GND, NC, NC, RS422, RS422, NC, NC, RS422, RS422]
+    pinfunction: [Ground, '-', '-', Receive, Receive, '-', '-', Transmit, Transmit]
+    image: {src: resources/EX-D9F.png, height: 100}
+    additional_components:
+      - type: EXAMPLE crimp contact
+        qty_multiplier: populated
+        mpn: '<a href="https://example.invalid/EX-C01">EX-C01</a>'
+  - &example_d9_male
+    <<: *example_d9_female
+    type: EXAMPLE D-sub 9 male
+    pn: EX-D9M
+    mpn: EX-D9M-01
+  - &example_banana_red
+    type: EXAMPLE banana socket 4 mm red
+    pincount: 1
+    pinlevel: [PWR]
+  - &example_banana_black
+    type: EXAMPLE banana socket 4 mm black
+    pincount: 1
+    pinlevel: [GND]
+devices:
+  - &example_sensor
+    type: EXAMPLE temperature sensor
+    pincount: 3
+    pinlabels: [GND, DQ, VDD]
+    pinlevel: [GND, 3V3, 3V3]
+    pinfunction: [Ground, Data, Supply]
+splices:
+  - &example_splice
+    type: EXAMPLE lap splice
+    pincount: 1
+    image: {src: resources/missing-EX-splice.png}
+  - &example_splice_2
+    type: EXAMPLE lap splice 2 pins
+    pincount: 2
+    image: {src: ../outside/EX.png}
+ferrules:
+  - &example_ferrule
+    type: EXAMPLE ferrule 0.5 mm2
+    pincount: 1
+markers:
+  - &example_marker
+    type: EXAMPLE marker sleeve
