@@ -4,6 +4,21 @@ This page lists the changes of Harness Design Studio (`hds`). The changes of Wir
 
 `harness-design-studio --version` (short: `hds --version`) shows the version of the tool and of WireViz, for example `harness-design-studio 6.7.0 (WireViz 0.4.1)`.
 
+## 6.10.0
+
+The tenth wave, from the feedback of AIT engineers: solder joints as parts, groups of wires, copy and paste, pin notes, the import of the tool format, the plan in the 5.3 layout, part pictures from the folder of the harness, and the (auto) pin role. The last two gaps of 5.3.0 are closed.
+
+- **Solder joint part.** A solder joint is a WireViz connector `{type: Solder joint, pins: [IN1..INn, OUT]}` with 2 to 16 inputs (next free `S<n>`) and the sidecar key `joint: true`. An existing connector (for example a lap splice drawn as a part) can be marked as a solder or crimp joint. Every rule, net and plan heading that goes through a splice goes through a joint.
+- **Group wires.** Single wires become one cable or a bundle, and a cable can be ungrouped again. The wires must share gauge and length (WireViz holds one of each for a cable); different values are refused, no value is invented. A shield moves only when all wires of its cable move together.
+- **Copy and paste.** Connectors and cables, with their wires and the sidecar data of their connectors, pins and wires, copy as WireViz YAML with a mark line. A paste checks the mark, the size (5 MB), safe YAML without anchors, the keys and the names; a taken name becomes the next free one (`J3` -> `J7`).
+- **Pin notes and connector notes.** The sidecar pin key `notes` (Inspector and pin table) and the WireViz `notes` of a connector. The library adds 1 to 50 copies of an entry in one step.
+- **Import of the tool format.** `import-tool HARNESS.yaml [--templates FILE|FOLDER]... -o OUT.yml` reads a harness of a team's own WireViz tool (`pinlevel`, `pinfunction`, parts through anchors of a templates folder) into pure WireViz and the sidecar. `library import-templates` puts its part templates into the connector library. Placeholders, unknown keys, names that WireViz or Graphviz cannot take, links and missing pictures each give a note; nothing is guessed. Only safe YAML, at most 5 MB, and no file is written outside the output or library folder.
+- **The plan starts with the 5.3 sheets.** The `.ods` plan starts with `Cover`, `Change_Register`, the harness sheet (named after the harness), `Notes` and one `CON_<device>-<connector>` sheet per box connector, in the layout of HDS 5.3.0, then the ten 6.x sheets, unchanged. Values that the harness does not hold read `to fill in`. The verifier works the new sheets out again from the harness.
+- **Part pictures are found from the folder of the harness and the library.** A part with a relative WireViz `image.src` failed in `library add`, the Check window and the Workbench save when the working folder did not hold the picture. The document now keeps its folder; a save copies each picture it uses next to the new file (same relative path, never out of the folder, never over a different picture).
+- **(auto) pin role.** The optional key `role_map` of `config/naming.json` maps signal-name patterns to pin roles. For a pin with no stated role, the Inspector and the pin table show the role as `(auto)`. It is a display hint only: the rules and the plan read only a stated role. No mapping is shipped.
+- **Fix:** a harness without wires now gives a plan.
+- **The requirements of 5.3.0:** 131 of 187 are met (103 `met`, 28 `met-wireviz-way`). REQ-GUI-19 is met; REQ-OUT-16 (a release journal in the plan) is `not-on-core` under rule 7. No `gap-fits` are left.
+
 ## 6.9.0
 
 The ninth wave, from the feedback of AIT engineers: a device for the library from the KiCad netlist of a board, or from an `.ods` table.

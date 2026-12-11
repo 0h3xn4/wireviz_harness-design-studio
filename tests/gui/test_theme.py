@@ -56,7 +56,7 @@ def test_every_action_and_tab_has_an_icon(window: MainWindow) -> None:
         assert not action.icon().isNull(), key
         assert not action.icon().pixmap(16, 16).isNull(), key
     buttons = [b for b in window.toolbar.findChildren(QToolButton) if b.defaultAction()]
-    assert len(buttons) == 7
+    assert len(buttons) == 9
     for b in buttons:
         assert not b.icon().isNull(), b.text()
         assert b.toolButtonStyle().name == "ToolButtonTextBesideIcon"

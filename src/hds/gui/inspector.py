@@ -7,7 +7,7 @@
   and the pin notes; edit a cell or paste a block from a spreadsheet, one undo step each), then
   the sidecar fields (`ConnectorMeta`, with the interface name of a device connector); a splice
   also has its termination (crimp splice, solder joint or not set: the sidecar `termination` of
-  its pin 1);
+  its pin 1), and a joint the termination of all its pins;
 - one pin: signal and the sidecar fields (`PinMeta`, with the description); the field `shared`
   is the check box "Shared by design" (ticked: `shared: true`; not ticked: no key);
 - one or more wires: cable, signal, colour, gauge, length and the sidecar fields (`WireMeta`).
@@ -33,7 +33,11 @@ never fills in a default. Two read-only helps:
   in the list can still be typed;
 - for a pin with no stated direction, the empty choice of Direction shows the direction that
   the rules read from the signal name, as `out (auto)`. It is not written to the sidecar: choose
-  `out` to state it."""
+  `out` to state it;
+- for a pin with no stated role, the empty Role field shows the role that the reviewed
+  `role_map` of `config/naming.json` gives its signal name, as `return (auto)`
+  (`hds.config.role_map`, REQ-GUI-19). It is not written to the sidecar, and the rules and the
+  outputs do not read it: type the role to state it."""
 
 from __future__ import annotations
 
@@ -68,7 +72,7 @@ from hds.gui.a11y import name_controls
 from hds.gui.cell_table import CellModel, CellTable
 from hds.gui.commands import DocStore, cable_id, conn_id, split_id, wire_id
 from hds.gui.dialogs import breakable, part_details, parts_for
-from hds.gui.lookup import auto_direction
+from hds.gui.lookup import auto_direction, auto_role
 from hds.gui.theme import current_theme, mark
 from hds.meta import (
     DIRECTIONS,
@@ -146,12 +150,14 @@ def _meta_fields(cls: type) -> list[Field]:
     return out
 
 
+# `joint` is not a field: "Add solder joint…" and "Treat as solder joint" (the menu of a block)
+# set it, and a joint shows the termination field of a splice
 CONNECTOR_FIELDS = [
     Field("id"),
     Field("type"),
     Field("subtype"),
     Field("connector_notes"),  # the WireViz `notes` of the connector
-    *_meta_fields(ConnectorMeta),
+    *(f for f in _meta_fields(ConnectorMeta) if f.key != "joint"),
 ]
 PIN_ROWS = 8  # the rows of the pin table in the panel before it scrolls
 PIN_FIELDS = [Field("signal"), *_meta_fields(PinMeta)]
@@ -288,10 +294,12 @@ class Inspector(QWidget):
         store: DocStore,
         parent: QWidget | None = None,
         parts: Callable[[], dict[str, dict[str, Any]]] = dict,
+        roles: Callable[[], dict[str, str]] = dict,
     ) -> None:
         super().__init__(parent)
         self.store = store
         self.parts = parts
+        self.roles = roles
         self._part_list: dict[str, dict[str, Any]] = {}
         self.part_note: QLabel | None = None
         self.cable_button: QPushButton | None = None
@@ -372,8 +380,7 @@ class Inspector(QWidget):
         elif self._kind == "conn":
             cid = self._targets[0][1]
             self.title.setText(S.INSPECTOR_CONNECTOR.format(cid=cid))
-            splice = self.store.doc.connectors.get(cid, {}).get("style") == "simple"
-            specs = SPLICE_FIELDS if splice else CONNECTOR_FIELDS
+            specs = SPLICE_FIELDS if self._splice_like() else CONNECTOR_FIELDS
         elif self._kind == "pin":
             cid, pin = self._targets[0][1], self._targets[0][2]
             self.title.setText(S.INSPECTOR_PIN.format(cid=cid, pin=pin))
@@ -457,7 +464,11 @@ class Inspector(QWidget):
         heading.setFont(current_theme().font("base", weight=600))
         form.addRow(heading)
         panel = PinTablePanel(
-            self.store, cid, fit_rows=PIN_ROWS, name=S.PIN_PANEL_NAME.format(cid=cid)
+            self.store,
+            cid,
+            fit_rows=PIN_ROWS,
+            name=S.PIN_PANEL_NAME.format(cid=cid),
+            roles=self.roles,  # an empty Role cell shows the hint of the role_map
         )
         panel.setObjectName("inspector_pins")
         table = panel.table
@@ -574,8 +585,18 @@ class Inspector(QWidget):
         empty or not empty)."""
         if self._kind in ("", "harness") and self._read_selection()[0] != self._kind:
             self.rebuild()
+        elif self._kind == "conn" and self._splice_like() != ("splice_termination" in self.editors):
+            self.rebuild()  # it became a joint, or no longer is one
         else:
             self.refresh()
+
+    def _splice_like(self) -> bool:
+        """True when the one connector shown is a splice or a joint (it has a termination)."""
+        doc = self.store.doc
+        cid = self._targets[0][1] if self._targets else ""
+        if cid not in doc.connectors:
+            return "splice_termination" in self.editors  # the selection follows
+        return doc.connectors[cid].get("style") == "simple" or doc.is_joint(cid)
 
     # ---- values -----------------------------------------------------------------------------
     def _values(self) -> list[dict[str, Any]]:
@@ -591,6 +612,9 @@ class Inspector(QWidget):
                         if c.get("style") == "simple"
                         else {}
                     )
+                    pins = doc.pins(t[1]) if doc.is_joint(t[1]) else []
+                    if pins:  # a joint: the termination of its pins (all the same)
+                        splice = {"splice_termination": doc.meta.pin(t[1], pins[0]).termination}
                     out.append(
                         {
                             "id": t[1],
@@ -666,13 +690,28 @@ class Inspector(QWidget):
         except (KeyError, DocError):
             return ""
 
+    def auto_role(self) -> str:
+        """The role that the reviewed `role_map` gives the signal name of the selected pin (""
+        when the sidecar states one, or no pattern gives one)."""
+        if self._kind != "pin" or not self._targets:
+            return ""
+        _, cid, pin = self._targets[0]
+        try:
+            return auto_role(self.store.doc, cid, pin, self.roles())
+        except (KeyError, DocError):
+            return ""
+
     def _show_auto(self) -> None:
         box = self.editors.get("direction")
-        if not isinstance(box, QComboBox):
-            return
-        auto = self.auto_direction()
-        box.setItemText(0, S.AUTO_VALUE.format(value=auto) if auto else "")
-        box.setItemData(0, S.AUTO_DIRECTION_TIP if auto else None, Qt.ItemDataRole.ToolTipRole)
+        if isinstance(box, QComboBox):
+            auto = self.auto_direction()
+            box.setItemText(0, S.AUTO_VALUE.format(value=auto) if auto else "")
+            box.setItemData(0, S.AUTO_DIRECTION_TIP if auto else None, Qt.ItemDataRole.ToolTipRole)
+        line = self.editors.get("role")
+        if isinstance(line, QLineEdit) and not line.text():
+            role = self.auto_role()
+            line.setPlaceholderText(S.AUTO_VALUE.format(value=role) if role else S.NOT_GIVEN)
+            line.setToolTip(S.AUTO_ROLE_TIP if role else FIELD_TIPS.get("role", ""))
 
     def _show_part(self, values: list[dict[str, Any]]) -> None:
         if self.part_note is None:

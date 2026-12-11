@@ -6,10 +6,10 @@ This page maps the 187 requirements of Harness Design Studio 5.3.0 onto the new 
 
 | Status | Count | Meaning |
 | --- | --- | --- |
-| `met` | 102 | The new tool satisfies it. Tests or files show it. |
+| `met` | 103 | The new tool satisfies it. Tests or files show it. |
 | `met-wireviz-way` | 28 | The intent is satisfied: the WireViz YAML is the model, the sidecar holds the extra data. |
-| `gap-fits` | 2 | Not satisfied yet. It can be built within the 8 rules. |
-| `not-on-core` | 42 | It cannot be met without breaking a rule. |
+| `gap-fits` | 0 | Not satisfied yet. It can be built within the 8 rules. |
+| `not-on-core` | 43 | It cannot be met without breaking a rule. |
 | `not-applicable` | 13 | It refers to old-program internals with no counterpart. |
 | Total | 187 | |
 
@@ -45,6 +45,8 @@ Add the sheets Start here, Cut list, Labels and Review to the .ods plan. Show st
 
 **Done in 6.7.0**: the Inspector shows the field **Harness label** when nothing is selected. Each change is one undo step, and an empty field removes `harness.label` from the sidecar file.
 
+**Closed after 6.9.0**: REQ-OUT-16 is `not-on-core` (rule 7). Its release entry and checklist ticks are a release journal, like REQ-CC-11 and REQ-GUI-31. The Review sheet keeps the findings, the open values and the sources.
+
 ### WP-D Design rule extensions (size L)
 
 Requirements: CHECK-01 (S), DRC-02 (S), DRC-05 (M), WIRE-04 (S), WIRE-09 (S), WIRE-10 (S), NUM-01 (M), STD-01 (S), STD-04 (M), OUT-17 (S), LIB-08 (S).
@@ -70,6 +72,8 @@ Requirements: GUI-01 (S), GUI-03 (S), GUI-04 (M), GUI-05 (S), GUI-11 (M), GUI-19
 Add find, read-only open, Open example, a recent-files list and a canvas filter. Add a part picker, delete pin, cable and shield editing, and 'Connect by signal names'. Add Show in the Check window, the (auto) pin role and the last Git author.
 
 **Done in 6.5.0** (eleven of the twelve requirements are met; see the R-GUI-03 to R-GUI-10 rows of `docs/traceability.csv`). REQ-GUI-19 stays `gap-fits`: the codebase takes only the pin direction from a signal name, and the Inspector shows it as (auto) and writes it only when the person chooses it. A pin role taken from a name would be an invented value (rule 5).
+
+**Done after 6.9.0**: REQ-GUI-19 is met. The optional strict key `role_map` of `config/naming.json` maps signal-name patterns to pin roles. The tool ships no mapping (rule 5). For a pin with no stated role, the Inspector and the Role column of the pin table show the role of the reviewed map as `return (auto)`. It is not written, and the rules read only a stated role. See the R-CFG-07 and R-CFG-08 rows of `docs/traceability.csv`.
 
 ### WP-G Workbench foundation (size L)
 
@@ -164,7 +168,7 @@ Do not build these. The note in the CSV gives the reason for each.
 | REQ-PIN-08 | With far_device_names, an interface gets the port named after its far device. | port allocation by the generator. |
 | REQ-PIN-09 | Pairing reads the far device's name. | device links and their pairing. |
 
-### Rule 7: no roles, wizards, rails, release journals or background chips (16)
+### Rule 7: no roles, wizards, rails, release journals or background chips (17)
 
 | Requirement | What it asks | Why it breaks the rule |
 | --- | --- | --- |
@@ -184,6 +188,7 @@ Do not build these. The note in the CSV gives the reason for each.
 | REQ-GUI-18 | The Systems engineer role hides engineering menu entries; role tour. | user roles. |
 | REQ-GUI-31 | A Review page per harness with checklist ticks, findings, open values and sources. | a review page with release ticks is a release journal and a further area. Findings are in the Check window; see REQ-OUT-16 for a Review sheet. |
 | REQ-REACH-02 | Every area is in the Go menu and Ctrl+K of every role and Quick mode. | roles, Quick mode and areas. The Workbench has three tabs and one menu bar. |
+| REQ-OUT-16 | A Review sheet: release entry, checklist, findings, open values and sources. | the release entry and the checklist ticks are a release journal. The Review sheet of the plan has the findings, the open values and the sources. |
 
 ### Rules 1 and 7 (4)
 

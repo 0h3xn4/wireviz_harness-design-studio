@@ -57,6 +57,7 @@ INLINE_PIN: Final = "Pin name of {cid}:{pin}"
 INLINE_SIGNAL: Final = "Signal of {cid}:{pin}"
 WIRES_TABLE: Final = "Wires"
 WIRE_MENU: Final = "Menu of the wire"
+CONNECTOR_MENU: Final = "Menu of the connector"
 
 # (text, tooltip) of each action of the menus and the toolbar
 ACTIONS: Final[dict[str, tuple[str, str]]] = {
@@ -86,6 +87,19 @@ ACTIONS: Final[dict[str, tuple[str, str]]] = {
         "Connect pins…",
         "Add wires between lists or ranges of pins, for example 1-4 to 24-21",
     ),
+    "copy": ("Copy", "Copy the selected connectors and the wires between them"),
+    "cut": ("Cut", "Copy the selected connectors, then remove them"),
+    "paste": ("Paste", "Add the copied connectors and wires with new names"),
+    "add_solder_joint": (
+        "Add solder joint…",
+        "Add a solder joint with 2 to 16 inputs and one output",
+    ),
+    "group_cable": ("Group into one cable", "Move the selected wires into one new cable"),
+    "group_bundle": (
+        "Group into a bundle",
+        "Move the selected wires into one new bundle (WireViz category: bundle)",
+    ),
+    "ungroup_cable": ("Ungroup cable", "Give each wire of the selected cable a cable of its own"),
     "find": ("Find…", "Find a connector, pin, cable or wire"),
     "delete": ("Delete", ""),
     "select_all": ("Select all", ""),
@@ -106,6 +120,8 @@ ACTIONS: Final[dict[str, tuple[str, str]]] = {
 CHECK_MENU: Final = "Check ECSS rules"  # the Check action in the Design menu
 CHECK_ICON_TEXT: Final = "Check"
 EXPORT_ICON_TEXT: Final = "Export"
+JOINT_ICON_TEXT: Final = "Solder joint"
+CONNECT_PINS_ICON_TEXT: Final = "Connect pins"
 OPEN_RECENT: Final = "Open recent"
 RECENT_MENU_ITEM: Final = "&{n} {name}  ({folder})"
 NO_RECENT: Final = "No recent files"
@@ -204,6 +220,51 @@ AND_MORE: Final = " and {n} more"
 SELECTED: Final = "Selected {what}{more}."
 SELECT_TWO: Final = "Select exactly two connectors, then connect them by signal names."
 
+# copy, cut and paste of the canvas
+N_CABLES: Final = "{n} cables"
+SELECT_TO_COPY: Final = "Select connectors or a cable, then copy them."
+COPIED_ITEMS: Final = "Copied {what}. Paste them with Ctrl+V."
+UNDO_CUT: Final = "Cut {what}"
+CUT_DONE: Final = "Cut {what}. Paste them with Ctrl+V."
+CLIPBOARD_NOT_HDS: Final = (
+    "The clipboard holds no connectors of Harness Design Studio. Copy connectors first."
+)
+UNDO_PASTE_ITEMS: Final = "Paste connectors and cables"
+PASTED_ITEMS: Final = "Pasted {names}."
+
+# group wires, ungroup a cable
+SELECT_TWO_WIRES: Final = "Select two or more wires, then group them."
+UNDO_GROUP_CABLE: Final = "Group {n} wires into one cable"
+UNDO_GROUP_BUNDLE: Final = "Group {n} wires into a bundle"
+GROUPED_CABLE: Final = "Moved {n} wires into the new cable {cable}."
+GROUPED_BUNDLE: Final = "Moved {n} wires into the new bundle {cable}."
+SELECT_ONE_CABLE: Final = "Select one cable or wires of one cable, then ungroup it."
+UNDO_UNGROUP: Final = "Ungroup cable {cable}"
+UNGROUPED: Final = "Ungrouped {cable}: each wire has a cable of its own ({names})."
+
+# solder joint
+JOINT_TITLE: Final = "Add solder joint"
+JOINT_TEXT: Final = (
+    "A solder joint joins 2 to 16 input wires to one output wire. Its pins are IN1, IN2, … and "
+    "OUT. The rules and the harness plan take all its pins as one electrical node."
+)
+JOINT_INPUTS: Final = "Inputs"
+UNDO_ADD_JOINT: Final = "Add solder joint ({n} inputs)"
+ADDED_JOINT: Final = "Added solder joint {cid} with {n} inputs."
+TREAT_AS_JOINT: Final = "Treat as solder joint"
+TREAT_AS_JOINT_TIP: Final = (
+    "All pins of the connector are one electrical node, for example an imported lap splice"
+)
+UNDO_SET_JOINT: Final = "Treat {cid} as a solder joint"
+UNDO_UNSET_JOINT: Final = "Treat {cid} as a connector"
+SET_JOINT_DONE: Final = (
+    "{cid} is a solder joint: all its pins are one node. For a crimp splice, set its "
+    "termination in the panel on the right."
+)
+UNSET_JOINT_DONE: Final = (
+    "{cid} is not a joint now: its pins are separate. Their terminations stay."
+)
+
 # ---- the canvas ----------------------------------------------------------------------------------
 ADD_PIN_ROW: Final = "+ pin"
 ADD_PIN_TIP: Final = "Add a pin."
@@ -297,7 +358,8 @@ KIND_TIP: Final = (
 #: The texts of the splice terminations (sidecar `termination` of pin 1 of a splice).
 SPLICE_TERMINATIONS: Final[dict[str, str]] = {"crimp": "crimp splice", "solder": "solder joint"}
 SPLICE_TERMINATION_TIP: Final = (
-    "How the wires are joined in the splice. It goes into the sidecar (termination of pin 1)."
+    "How the wires are joined in the splice or joint. It goes into the sidecar (termination of "
+    "pin 1, or of each pin of a joint)."
 )
 SHARED_BY_DESIGN: Final = "Shared by design"
 SHARED_TIP: Final = (
@@ -328,6 +390,10 @@ EDIT_CABLE: Final = "Edit cable {cable}"
 EDIT_CABLE_TIP: Final = "Select the cable: its shield and shield ends"
 AUTO_DIRECTION_TIP: Final = (
     "Read from the signal name; not written. Choose a direction to state it."
+)
+AUTO_ROLE_TIP: Final = (
+    "From the role_map of config/naming.json; not written, and the rules do not read it. Type "
+    "the role to state it."
 )
 UNDO_RENAME: Final = "Rename {old} to {new}"
 UNDO_MOVE_WIRES: Final = "Move {n} wires into {cable}"
@@ -658,6 +724,11 @@ UNDO_ADD_ENTRY: Final = "Add {entry} from the library"
 CANNOT_ADD_ENTRY: Final = "Cannot add {entry}; see the status bar."
 ADDED_FROM_ENTRY: Final = "Added {cid} from the entry {entry}."
 ADDED_FROM_LIBRARY: Final = "Added connector {cid} from the library."
+QUANTITY: Final = "Quantity"
+QUANTITY_TIP: Final = "How many connectors of the entry Add to harness adds (1 to 50)"
+UNDO_ADD_ENTRIES: Final = "Add {n} × {entry} from the library"
+ADDED_ENTRIES: Final = "Added {cids} from the entry {entry}."
+ADDED_N_FROM_LIBRARY: Final = "Added {n} connectors from the library: {cids}."
 SELECT_HARNESS_CONNECTOR: Final = "Select a connector of the harness."
 CANNOT_SAVE_ENTRY: Final = "Cannot save {cid}: {error}"
 SAVED_ENTRY: Final = "Saved {cid} to the library as {name}."

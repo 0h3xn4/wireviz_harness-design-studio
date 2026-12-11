@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2026 0h3xn4
 # SPDX-License-Identifier: GPL-3.0-only
-"""Five small windows of the Workbench: New harness, Find, Open example, Connect by signal names
-and Connect pins.
+"""Six small windows of the Workbench: New harness, Find, Open example, Connect by signal names,
+Connect pins and Add solder joint.
 
 - `NewHarnessDialog` (File > New…, and "New harness…" of the start card): one choice, the kind
   of the harness (FM, EM, TVAC or not set; the sidecar `harness.kind`), then "Create". One
@@ -19,7 +19,10 @@ and Connect pins.
   and pins, a cable (one that exists, a new name, or empty for a cable for each wire) and its
   wires, To connector and pins. Pins and wires are lists and ranges (`1,2,5`, `1-4`, `24-19`,
   `1-3,7`; `hds.wires_io.parse_list`). The list below shows the wires before they are added;
-  "Add wires" adds them all in one undo step.
+  "Add wires" adds them all in one undo step. The menu of a connector on the canvas (and its
+  toolbar button) opens it too; `set_from` makes a connector its From connector.
+- `JointDialog` (Edit > Add solder joint…): the number of inputs (2 to 16), then "Add". One
+  field, no steps.
 
 Each dialog is non-modal (`hds.gui.dialogs.Dialog`)."""
 
@@ -36,6 +39,7 @@ from PySide6.QtWidgets import (
     QListWidget,
     QListWidgetItem,
     QPushButton,
+    QSpinBox,
     QTreeWidget,
     QTreeWidgetItem,
     QWidget,
@@ -52,6 +56,7 @@ from hds.wires_io import PinLink, add_links, plan_links
 from hds.yaml_writer import DocError, HarnessDoc
 
 ITEM = Qt.ItemDataRole.UserRole
+MIN_INPUTS, MAX_INPUTS = 2, 16  # the inputs of a solder joint (`HarnessDoc.add_solder_joint`)
 
 
 class NewHarnessDialog(Dialog):
@@ -374,6 +379,18 @@ class ConnectPinsDialog(Dialog):
         store.changed.connect(self._doc_changed)
         self.update_preview()
 
+    def set_from(self, cid: str) -> bool:
+        """Make `cid` the From connector. When it was the To connector too, the To connector is
+        the next other connector. False when the harness has no connector `cid`."""
+        index = self.from_cid.findText(cid)
+        if index < 0:
+            return False
+        self.from_cid.setCurrentIndex(index)
+        if self.to_cid.currentText() == cid and self.to_cid.count() > 1:
+            self.to_cid.setCurrentIndex((index + 1) % self.to_cid.count())
+        self.from_pins.setFocus()
+        return True
+
     def _fill_names(self) -> None:
         """The connectors and the cables of the document in the boxes; the choices stay."""
         doc = self.store.doc
@@ -450,3 +467,43 @@ class ConnectPinsDialog(Dialog):
         self.update_preview()
         self.outcome.setText(S.ADDED_WIRES.format(n=len(made)) + self.outcome.text())
         return made
+
+
+class JointDialog(Dialog):
+    """Add a solder joint: the number of inputs (2 to 16, default 2), then "Add" calls
+    `add(inputs)` (the main window adds, places and selects it); the dialog closes when the
+    joint was added."""
+
+    def __init__(self, add: Callable[[int], str | None], parent: QWidget | None = None) -> None:
+        super().__init__(S.JOINT_TITLE, parent)
+        self.add_joint = add
+        text = note_label(S.JOINT_TEXT)
+        # a line of about 50 characters; a width in characters follows the font and the scale
+        text.setMinimumWidth(text.fontMetrics().averageCharWidth() * 50)
+        self.box.addWidget(text)
+        form = QFormLayout()
+        self.inputs = QSpinBox()
+        self.inputs.setRange(MIN_INPUTS, MAX_INPUTS)
+        self.inputs.setValue(MIN_INPUTS)
+        form.addRow(S.JOINT_INPUTS, self.inputs)
+        self.box.addLayout(form)
+        self.add_button = QPushButton(S.ADD)
+        mark(self.add_button, "primary")
+        self.add_button.setDefault(True)
+        cancel = QPushButton(S.CANCEL)
+        self.add_button.clicked.connect(self.submit)
+        cancel.clicked.connect(self.close)
+        self.box.addLayout(_button_row(self.add_button, cancel))
+
+    def present(self) -> None:
+        self.inputs.setValue(MIN_INPUTS)  # each joint starts with 2 inputs
+        super().present()
+        self.inputs.setFocus()
+        self.inputs.selectAll()
+
+    def submit(self) -> str | None:
+        """Add the joint. Returns its name (then the dialog closes), or None."""
+        cid = self.add_joint(self.inputs.value())
+        if cid is not None:
+            self.close()
+        return cid

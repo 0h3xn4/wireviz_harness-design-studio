@@ -7,6 +7,8 @@
   When a row has a problem, nothing is added: the pasted rows stay below the wires, a bad row is
   red and its tooltip tells the reason. Correct a cell and the rows are tried again; Delete
   removes rows that are not added.
+- A paste of connectors copied on the canvas (a text that starts with
+  `hds.yaml_writer.CLIPBOARD_MARK`) goes to `paste_items` (the main window: Paste).
 - The selection is the store selection (`wire:W1:1`), the same as on the canvas.
 - After a change the model tells the view only what changed: the rows that changed, or the rows
   added or removed in one place; only a larger change resets the model (REQ-PERF-01).
@@ -40,7 +42,7 @@ from hds.gui import strings as S
 from hds.gui.commands import DocStore, split_id, wire_id
 from hds.gui.theme import current_theme
 from hds.wires_io import COLUMNS, WireRow, WiresError
-from hds.yaml_writer import DocError, HarnessDoc, yaml_pin
+from hds.yaml_writer import CLIPBOARD_MARK, DocError, HarnessDoc, yaml_pin
 
 _ATTR = {  # column -> WireRow attribute
     "From": "from_end",
@@ -271,7 +273,9 @@ class _View(QTableView):
     def keyPressEvent(self, event: QKeyEvent) -> None:
         if event.matches(QKeySequence.StandardKey.Paste):
             text = QGuiApplication.clipboard().text()
-            if text:
+            if text.startswith(CLIPBOARD_MARK) and self.table.paste_items is not None:
+                self.table.paste_items(text)
+            elif text:
                 self.table.paste_text(text)
             event.accept()
             return
@@ -296,6 +300,8 @@ class WiresTable(QWidget):
         self.store = store
         self.config_dir = config_dir
         self.renames: list[str] = []  # the renames of the signal map in the last paste
+        # Paste of the clipboard text of `HarnessDoc.copy_items` (the main window sets it)
+        self.paste_items: Callable[[str], object] | None = None
         self._syncing = False
         self.model = WiresModel(self)
         self.view = _View(self)

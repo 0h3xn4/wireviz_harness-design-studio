@@ -29,6 +29,7 @@ from typing import Any
 import pytest
 import yaml
 from PySide6.QtCore import Qt
+from PySide6.QtGui import QGuiApplication, QKeySequence
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QFileDialog, QMessageBox
 
@@ -38,7 +39,7 @@ from hds.gui import tool_import_gui
 from hds.gui.commands import conn_id, wire_id
 from hds.gui.main_window import MainWindow
 from hds.gui.pin_matrix_tab import without_pictures
-from hds.gui.pin_table import PinTableDialog, pin_rows
+from hds.gui.pin_table import PinTableDialog, pin_rows, pin_table_columns
 from hds.pin_matrix import NOT_CONNECTED, pin_matrix
 from hds.tool_import import ToolHarnessDoc, import_tool_harness
 from hds.yaml_writer import HarnessDoc
@@ -218,6 +219,37 @@ def test_delete_in_the_pin_table_empties_the_cell_only(filled: MainWindow) -> No
     assert "J1" in store.doc.connectors  # not Edit > Delete of the connector
     assert store.doc.signals("J1").get("1", "") == ""
     assert store.undo_stack.count() == 1
+
+
+def test_the_inspector_pin_table_shows_the_role_hint(filled: MainWindow) -> None:
+    """REQ-GUI-19 in the Inspector: an empty Role cell shows the role of the reviewed
+    role_map, muted; Ctrl+C copies the value, Delete writes nothing."""
+    window, store = filled, filled.store
+    window.roles = {"PWR_*": "power"}
+    store.select([conn_id("J1")])
+    QApplication.processEvents()
+    panel = window.inspector.pin_panel
+    assert panel is not None
+    m = panel.model
+    role = 1 + [c.key for c in pin_table_columns()].index("role")
+    cell = m.index(0, role)
+    assert m.data(cell, Qt.ItemDataRole.DisplayRole) == "power (auto)"
+    assert m.data(cell, Qt.ItemDataRole.EditRole) == ""
+    assert m.data(cell, Qt.ItemDataRole.ForegroundRole) is not None
+    assert m.data(m.index(1, role), Qt.ItemDataRole.DisplayRole) == ""
+    table = panel.table
+    table.setFocus()
+    table.setCurrentIndex(cell)
+    QGuiApplication.clipboard().setText("x")
+    QTest.keySequence(table, QKeySequence.StandardKey.Copy)
+    assert QGuiApplication.clipboard().text() == ""  # the value, never the hint
+    QTest.keyClick(table, Qt.Key.Key_Delete)
+    assert store.undo_stack.count() == 0  # the hint is no value: nothing to empty
+    assert store.doc.meta.pin("J1", "1").role is None
+    assert m.setData(cell, "power", Qt.ItemDataRole.EditRole)
+    assert m.data(cell, Qt.ItemDataRole.ForegroundRole) is None
+    store.undo_stack.undo()
+    assert m.data(cell, Qt.ItemDataRole.DisplayRole) == "power (auto)"
 
 
 def test_the_connector_notes_field(filled: MainWindow, tmp_path: Path) -> None:

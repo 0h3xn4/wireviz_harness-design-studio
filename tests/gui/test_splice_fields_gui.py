@@ -147,7 +147,7 @@ def test_split_wire_from_the_menu_of_a_wire_on_the_canvas(
     assert canvas.wire_menu(canvas.mapFromScene(-90000, -90000)) is None  # no wire there
     menu = canvas.wire_menu(point)
     assert menu is not None and store.selection == [wire_id("W1", 1)]
-    assert [a.text() for a in menu.actions()] == ["Split wire at a splice"]
+    assert [a.text() for a in menu.actions()][0] == "Split wire at a splice"
     menu.actions()[0].trigger()
     assert store.undo_stack.count() == 1
     assert store.undo_stack.undoText() == S.UNDO_SPLIT_WIRE.format(cable="W1", wire="1")

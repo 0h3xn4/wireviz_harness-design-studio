@@ -11,7 +11,15 @@
   `wire:W1:1`; a click on a pin dot selects `pin:J1:3`).
 - Double-click a pin name to rename the pin, or the space after it to set the signal.
 - Right-click a wire: it is selected, and a menu shows `wire_actions` (the main window gives
-  "Split wire at a splice").
+  "Split wire at a splice", "Group into one cable", "Group into a bundle" and "Ungroup cable").
+- Right-click a block: it is selected, and a menu shows `block_actions` (the main window gives
+  "Connect pins…" with that connector as From, "Copy" and "Cut"); `menu_cid` names the
+  connector while the menu is open. A block that is not a `style: simple` splice also has the
+  check item "Treat as solder joint" (`HarnessDoc.set_joint`, one undo step): all pins of the
+  connector are then one node, for example an imported lap splice part.
+- A solder joint (`HarnessDoc.add_solder_joint`) is a block with its pins IN1… and OUT, without
+  the "+ pin" row: its pins are fixed.
+- `free_offset` finds a place where new blocks cover no block (Paste).
 - Ctrl+wheel zooms, the middle button pans, `fit()` shows all.
 - `set_filter()` (the Show box of the Harness tab) fades what one pin role, connector or cable
   does not use; the file does not change. `show_items()` scrolls to the items of a selection
@@ -117,6 +125,39 @@ _NO_PEN = QPen(Qt.PenStyle.NoPen)
 _DOT_TOKENS = {"target": "canvas.target", "hover": "canvas.drop", "selected": "accent"}
 
 
+def free_offset(
+    taken: list[QRectF], shapes: list[QRectF], start: QPointF, step: float = GAP / 2
+) -> QPointF:
+    """The first offset `start + k * (step, step)` (k = 0, 1, ...) at which none of `shapes`
+    (scene rectangles of new blocks) meets a rectangle of `taken` (with a margin of a quarter
+    of `GAP`)."""
+    margin = GAP / 4
+    near = [r.adjusted(-margin, -margin, margin, margin) for r in taken]
+    offset = QPointF(start)
+    for _ in range(1000):
+        if not any(s.translated(offset).intersects(r) for s in shapes for r in near):
+            break
+        offset += QPointF(step, step)
+    return offset
+
+
+def row_shapes(pins: list[int], width: float = 200.0) -> list[QRectF]:
+    """The rectangles of new blocks with `pins` pins each, in a row from (0, 0); a block is
+    about `width` wide (its true width comes with its pin names)."""
+    out = []
+    for i, n in enumerate(pins):
+        out.append(QRectF(i * (width + GAP), 0, width, HEAD + ROW * (n + 1)))
+    return out
+
+
+def shapes_rect(shapes: list[QRectF]) -> QRectF:
+    """The rectangle around `shapes`."""
+    rect = QRectF()
+    for shape in shapes:
+        rect = rect.united(shape)
+    return rect
+
+
 def wire_colours(code: str | None) -> list[QColor]:
     """`GNYE` -> [green, yellow]; an unknown or empty code -> []."""
     if not code:
@@ -204,15 +245,21 @@ class AddPinItem(QGraphicsRectItem):
         self.setToolTip(S.ADD_PIN_TIP)
 
 
-BlockKey = tuple[Any, Any, tuple[str, ...], tuple[str, ...]]
+BlockKey = tuple[Any, Any, tuple[str, ...], tuple[str, ...], bool]
 
 
 def block_key(doc: HarnessDoc, cid: str, pins: list[str]) -> BlockKey:
-    """All that a block shows of connector `cid`: style, type, pins and their signals. A block
-    is made again only when this changes."""
+    """All that a block shows of connector `cid`: style, type, pins and their signals, and
+    whether it is a solder joint. A block is made again only when this changes."""
     c = doc.connectors[cid]
     signals = doc.signals(cid)
-    return (c.get("style"), c.get("type"), tuple(pins), tuple(signals.get(p, "") for p in pins))
+    return (
+        c.get("style"),
+        c.get("type"),
+        tuple(pins),
+        tuple(signals.get(p, "") for p in pins),
+        doc.is_joint(cid),
+    )
 
 
 class BlockItem(QGraphicsRectItem):
@@ -237,6 +284,8 @@ class BlockItem(QGraphicsRectItem):
         pins = doc.pins(cid)
         signals = doc.signals(cid)
         self.key = block_key(doc, cid, pins)
+        self.is_joint = self.key[4]
+        fixed = self.is_splice or self.is_joint  # no "+ pin" row
         self.rows = QGraphicsRectItem(self)  # draws nothing; holds the pin rows
         self.rows.setPen(QPen(Qt.PenStyle.NoPen))
         self.rows.setFlag(QGraphicsItem.GraphicsItemFlag.ItemHasNoContents)
@@ -257,7 +306,7 @@ class BlockItem(QGraphicsRectItem):
             pin_w = max(fm.horizontalAdvance(p) for p in pins) + 14 if pins else 20.0
             sig_w = max([fm.horizontalAdvance(s) for s in signals.values()] + [40.0]) + 14
             width = max(130.0, pin_w + sig_w + 16, title_w)
-        rows = len(pins) + (0 if self.is_splice else 1)
+        rows = len(pins) + (0 if fixed else 1)
         self.setRect(QRectF(0, 0, width, HEAD + ROW * rows))
         self.setBrush(QBrush(_c("canvas.splice" if self.is_splice else "canvas.block")))
         self.setPen(QPen(_c("border.control"), 1.2))
@@ -292,7 +341,7 @@ class BlockItem(QGraphicsRectItem):
             on = (cid, p) in wired
             for side, x in ((-1, 0.0), (1, width)):
                 self.dots[(p, side)] = PinDot(self, p, side, QPointF(x, y), on)
-        if not self.is_splice:
+        if not fixed:
             AddPinItem(self, QRectF(8, HEAD + len(pins) * ROW, width - 16, ROW), font)
 
     def dot(self, pin: str, side: int) -> PinDot:
@@ -482,6 +531,14 @@ class HarnessCanvas(QGraphicsView):
         self._filter: FilterOption | None = None
         self.editor: _InlineEditor | None = None
         self.wire_actions: list[QAction] = []  # the menu of a wire (right click)
+        self.block_actions: list[QAction] = []  # the menu of a block (right click)
+        self.menu_cid: str | None = None  # the connector whose menu is open
+        self.joint_action = QAction(S.TREAT_AS_JOINT, self)  # in the menu of a block
+        self.joint_action.setObjectName("action_treat_as_joint")
+        self.joint_action.setCheckable(True)
+        self.joint_action.setToolTip(S.TREAT_AS_JOINT_TIP)
+        self.joint_action.setStatusTip(S.TREAT_AS_JOINT_TIP)
+        self.joint_action.triggered.connect(self._joint_toggled)
         self.setAccessibleName(S.CANVAS)
         store.changed.connect(self.sync)
         current_theme().changed.connect(self.rebuild)
@@ -812,7 +869,11 @@ class HarnessCanvas(QGraphicsView):
         doc = self.store.doc
         if not doc.connectors:
             return S.CANVAS_EMPTY
-        splices = sum(1 for c in doc.connectors.values() if c.get("style") == "simple")
+        splices = sum(
+            1
+            for cid, c in doc.connectors.items()
+            if c.get("style") == "simple" or doc.is_joint(cid)
+        )
         text = S.CANVAS_CONTENT.format(
             connectors=len(doc.connectors) - splices, splices=splices, wires=len(self.wires)
         )
@@ -1167,13 +1228,61 @@ class HarnessCanvas(QGraphicsView):
             menu.addAction(action)
         return menu
 
+    def block_menu(self, pos: QPoint) -> QMenu | None:
+        """The menu of the block at `pos` (viewport coordinates), with `block_actions`; sets
+        `menu_cid`. The block is selected first, unless it is in the selection already. None:
+        no block there."""
+        item = self._item_at(pos)
+        while item is not None and not isinstance(item, BlockItem):
+            item = item.parentItem()
+        if not isinstance(item, BlockItem) or not self.block_actions:
+            return None
+        cid = conn_id(item.cid)
+        if cid not in self.store.selection:
+            self.store.select([cid])
+        self.menu_cid = item.cid
+        menu = QMenu(self)
+        menu.setAccessibleName(S.CONNECTOR_MENU)
+        for action in self.block_actions:
+            menu.addAction(action)
+        doc = self.store.doc
+        if doc.connectors[item.cid].get("style") != "simple":  # a splice is one node already
+            menu.addSeparator()
+            self.joint_action.setChecked(doc.is_joint(item.cid))
+            menu.addAction(self.joint_action)
+        return menu
+
+    def set_joint(self, cid: str, on: bool) -> bool:
+        """Treat connector `cid` as a solder joint (`on`: all its pins are one node) or as a
+        connector again, in one undo step. True when it changed."""
+        kind = "solder" if on else None
+        what, done = (
+            (S.UNDO_SET_JOINT, S.SET_JOINT_DONE) if on else (S.UNDO_UNSET_JOINT, S.UNSET_JOINT_DONE)
+        )
+
+        def edit(d: HarnessDoc) -> bool:
+            d.set_joint(cid, kind)
+            return True
+
+        if self.store.apply(what.format(cid=cid), edit) is None:
+            return False
+        self.store.message.emit(done.format(cid=cid))
+        return True
+
+    def _joint_toggled(self, on: bool) -> None:
+        if self.menu_cid is not None:
+            self.set_joint(self.menu_cid, on)
+
     def contextMenuEvent(self, event: QContextMenuEvent) -> None:
-        menu = self.wire_menu(event.pos())
+        menu = self.wire_menu(event.pos()) or self.block_menu(event.pos())
         if menu is None:
             super().contextMenuEvent(event)
             return
-        menu.exec(event.globalPos())
-        menu.deleteLater()
+        try:
+            menu.exec(event.globalPos())
+        finally:
+            self.menu_cid = None
+            menu.deleteLater()
         event.accept()
 
     def wheelEvent(self, event: QWheelEvent) -> None:

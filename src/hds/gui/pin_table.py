@@ -14,20 +14,25 @@ shared and notes; the column Shared shows and takes `true` or `false`).
   goes in from that cell, as ONE undo step. When the block does not fit the table, or a value
   fails the check of the sidecar, nothing changes and the window tells why. A block that starts
   in the column Pin must give the pin names of its rows as they are.
-- An empty cell means "not given": it removes the value. The table fills in nothing."""
+- An empty cell means "not given": it removes the value. The table fills in nothing.
+- An empty Role cell shows, muted, the role that the reviewed `role_map` of `config/naming.json`
+  gives the signal name, as `return (auto)` (REQ-GUI-19). It is a hint, not a value: it is not
+  written, copied or read by the rules. Type the role to state it."""
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
 from PySide6.QtWidgets import QHeaderView, QLabel, QPushButton, QVBoxLayout, QWidget
 
 from hds.gui import strings as S
-from hds.gui.cell_table import CellModel, CellTable
+from hds.gui.cell_table import CellModel, CellTable, Hints
 from hds.gui.commands import EDIT_ERRORS, DocStore
 from hds.gui.dialogs import Dialog, _button_row, note_label
 from hds.gui.inspector import PIN_FIELDS, label_of, set_pin_meta
+from hds.gui.lookup import auto_role
 from hds.meta import DIRECTIONS
 from hds.yaml_writer import DocError, HarnessDoc
 
@@ -88,6 +93,18 @@ def pin_rows(doc: HarnessDoc, cid: str) -> list[list[str]]:
     return rows
 
 
+def role_hints(doc: HarnessDoc, cid: str, table: dict[str, str]) -> Hints:
+    """The hints of the pin table of `cid`: `return (auto)` in the Role cell of each pin with no
+    stated role whose signal name the reviewed `role_map` (`table`) gives a role."""
+    column = 1 + [c.key for c in pin_table_columns()].index("role")
+    out: Hints = {}
+    for row, pin in enumerate(doc.pins(cid)):
+        role = auto_role(doc, cid, pin, table)
+        if role:
+            out[(row, column)] = (S.AUTO_VALUE.format(value=role), S.AUTO_ROLE_TIP)
+    return out
+
+
 def set_pin_cells(doc: HarnessDoc, cid: str, cells: dict[tuple[str, str], str]) -> int:
     """Set the cells {(pin, column key): text} of the pin table of `cid` ("" = not given).
     Raises `DocError` (or the error of the sidecar check) that names the pin and the column.
@@ -120,10 +137,12 @@ class PinTablePanel(QWidget):
         parent: QWidget | None = None,
         fit_rows: int = VISIBLE_ROWS,
         name: str = S.PIN_TABLE_NAME,
+        roles: Callable[[], dict[str, str]] = dict,
     ) -> None:
         super().__init__(parent)
         self.store = store
         self.cid = cid
+        self.roles = roles  # the reviewed role_map of the config folder (hints)
         self.columns = pin_table_columns()
         model = CellModel(
             [S.PIN, *(c.title for c in self.columns)], self, read_only=(0,), on_edit=self.edit_cell
@@ -167,7 +186,7 @@ class PinTablePanel(QWidget):
             self.outcome.setText(S.PIN_TABLE_GONE.format(cid=self.cid))
             return
         self.table.setEnabled(True)
-        self.model.set_rows(pin_rows(doc, self.cid))
+        self.model.set_rows(pin_rows(doc, self.cid), role_hints(doc, self.cid, self.roles()))
 
     def _apply(self, what: str, cells: dict[tuple[str, str], str]) -> bool:
         """Set `cells` in one undo step; on a problem show it and change nothing."""
@@ -243,12 +262,18 @@ class PinTablePanel(QWidget):
 class PinTableDialog(Dialog):
     """The pin table of connector `cid` in a window of its own (the large view)."""
 
-    def __init__(self, store: DocStore, cid: str, parent: QWidget | None = None) -> None:
+    def __init__(
+        self,
+        store: DocStore,
+        cid: str,
+        parent: QWidget | None = None,
+        roles: Callable[[], dict[str, str]] = dict,
+    ) -> None:
         super().__init__(S.PIN_TABLE_TITLE.format(cid=cid), parent)
         self.store = store
         self.cid = cid
         self.box.addWidget(note_label(S.PIN_TABLE_TEXT))
-        self.panel = PinTablePanel(store, cid, self)
+        self.panel = PinTablePanel(store, cid, self, roles=roles)
         self.box.addWidget(self.panel, 1)
         close = QPushButton(S.CLOSE)
         close.clicked.connect(self.close)
@@ -270,6 +295,10 @@ class PinTableDialog(Dialog):
     @property
     def columns(self) -> list[PinColumn]:
         return self.panel.columns
+
+    @property
+    def roles(self) -> Callable[[], dict[str, str]]:
+        return self.panel.roles
 
     def refresh(self) -> None:
         self.panel.refresh()

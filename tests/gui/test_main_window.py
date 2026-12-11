@@ -71,10 +71,17 @@ def test_menus_and_toolbar(window: MainWindow) -> None:
         "Edit": [
             "Undo",
             "Redo",
+            "Cut",
+            "Copy",
+            "Paste",
             "Find…",
             "Add connector",
             "Add splice",
+            "Add solder joint…",
             "Split wire at a splice",
+            "Group into one cable",
+            "Group into a bundle",
+            "Ungroup cable",
             "Connector library…",
             "Devices…",
             "Wire",
@@ -89,7 +96,17 @@ def test_menus_and_toolbar(window: MainWindow) -> None:
     tools = [
         b.text() for b in window.toolbar.findChildren(QToolButton) if b.defaultAction() is not None
     ]
-    assert tools == ["Undo", "Redo", "Add connector", "Add splice", "Wire", "Check", "Export"]
+    assert tools == [
+        "Undo",
+        "Redo",
+        "Add connector",
+        "Add splice",
+        "Solder joint",
+        "Wire",
+        "Connect pins",
+        "Check",
+        "Export",
+    ]
 
 
 def test_add_connector_from_the_start_card(window: MainWindow, qtbot: object) -> None:
