@@ -632,7 +632,12 @@ def test_the_cli_doc_lists_each_sheet_in_order_and_the_new_columns() -> None:
         "Strip (here) [mm]",
         "Done",
         "Crimp tool",
-        "Ends not decided",
-        "Values to fill in",
+        plan.ENDS_NOT_DECIDED,
+        plan.NOT_WIRED,
+        plan.VALUES_FOR_MAKING,
+        plan.OTHER_VALUES,
+        plan.LENGTH,
+        plan.CUT_LENGTH,
+        *plan.TEST_HEAD,
     ):
         assert f"`{name}`" in part, name

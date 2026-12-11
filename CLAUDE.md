@@ -51,9 +51,16 @@ not hold it.
 
 ## Commands
 
-- Install: `pip install -e ".[gui,dev]"` (Graphviz `dot` must be on the PATH).
-- Lint and types: `ruff check src/hds tests tools` and `mypy src/hds`.
-- Tests: `pytest -n auto` (GUI tests use `QT_QPA_PLATFORM=offscreen`).
+- Python 3.11 or later for development (the tests and `tools/` use `tomllib`); the program
+  itself needs 3.10.
+- A bare Ubuntu image (a container) first needs `sudo apt-get update` and
+  `sudo apt-get install graphviz libegl1 libgl1 libxkbcommon0 libfontconfig1 libdbus-1-3`;
+  without them the GUI tests fail to collect (`ImportError: libEGL.so.1`).
+- Install: `pip install -e ".[gui,dev]"` (Graphviz `dot` must be on the PATH). Do not install
+  the PyPI `wireviz` into the same environment: it replaces `src/wireviz`.
+- Lint and types: `ruff check src/hds tests tools packaging`, `ruff format --check src/hds tests
+  tools`, `mypy src/hds` and `mypy --platform win32 src/hds`.
+- Tests: `QT_QPA_PLATFORM=offscreen pytest -n auto`.
 - The archived standalone tool (HDS 5.3) is on branch `archive/standalone-hds-5.3`. Read files
   from it with `git show archive/standalone-hds-5.3:<path>`. Do not restore it.
 
@@ -151,7 +158,9 @@ Repository: `0h3xn4/wireviz_harness-design-studio`. Default branch: `master`.
 - Choose the version with semver from the conventional commits: a breaking change = major
   (minor while the version is 0.x), feat = minor, fix or perf = patch. Tag format: `vX.Y.Z`;
   a pre-release is `vX.Y.ZrcN` (PEP 440, for example `6.3.0rc1`; the workflow marks it as a
-  pre-release). Latest version at the time of writing: `6.11.0` (tag `v6.11.0`).
+  pre-release). Find the latest version with
+  `gh api repos/0h3xn4/wireviz_harness-design-studio/releases/latest --jq .tag_name`, not
+  from this file.
 - Open a release PR named `chore(release): <version>`. In it, set `__version__` in
   `src/hds/__init__.py` (the only version file; `pyproject.toml` reads it) and add a section
   `## <version>` at the top of `CHANGELOG.md` (below the introduction), in the style of the

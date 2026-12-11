@@ -420,6 +420,52 @@ def test_readme_head_describes_hds_and_links_the_docs() -> None:
         assert f"(docs/{doc})" in head
 
 
+def test_getting_started_tells_package_users_not_to_install_again() -> None:
+    """AUD-74: the guide (a PDF in each package) does not tell every user to pip-install: the
+    first step tells a package install from a source install, and Part B does not repeat the
+    Workbench sections of Part A."""
+    guide = read(DOCS / "GETTING_STARTED.md")
+    start = section(guide, "## Before you start")
+    assert "From a release package" in start and "nothing more to install" in start
+    assert "From the source or the wheel" in start
+    assert start.index("From a release package") < start.index("pip install")
+    part_a, part_b = guide.split("## Part B: the command line", 1)
+    workbench = {h for h in re.findall(r"^### (.+)$", part_a, flags=re.MULTILINE)}
+    repeated = [h for h in re.findall(r"^### (.+)$", part_b, flags=re.MULTILINE) if h in workbench]
+    assert repeated == ["Check the rules", "Export"], repeated  # the CLI steps of the same task
+
+
+def test_getting_started_pins_text_matches_the_parser() -> None:
+    """AUD-09: each Pins range that the guide calls refused is refused by `parse_pins`, each one
+    it calls accepted is accepted, and the guide no longer says that an empty field is allowed."""
+    from hds.pins import PinSpecError, parse_pins
+
+    guide = read(DOCS / "GETTING_STARTED.md")
+    para = next(p for p in guide.split("\n\n") if p.startswith("The field **Pins** accepts"))
+    accepted = para.split("The field must not be empty.")[0]
+    refused = para.split("The dialog refuses", 1)[1].split("A word that", 1)[0]
+    for item in re.findall(r"`([^`]+)`", accepted):
+        assert parse_pins(item)[0], item
+    for item in re.findall(r"`([^`]+)`", refused):
+        with pytest.raises(PinSpecError):
+            parse_pins(item)
+    with pytest.raises(PinSpecError):
+        parse_pins("")
+    assert "An empty field means" not in guide
+
+
+def test_readme_names_the_install_traps() -> None:
+    """AUD-47, AUD-66, AUD-68, AUD-75: the README tells about the unsigned Windows programs, the
+    PyPI `wireviz` clash and Python 3.11 for development, and marks the upstream install text."""
+    head = readme_head()
+    install = section(head, "## Install")
+    for words in ("not signed", "SmartScreen", "SHA256SUMS", "PyPI package `wireviz`", "3.11"):
+        assert words in install, words
+    intro = read(README).split(MARKER, 1)[1].split(BEGIN, 1)[0]
+    assert "pip3 install wireviz" in intro and "(#install)" in intro
+    assert not (ROOT / "requirements.txt").exists(), "pyproject.toml is the only dependency list"
+
+
 # ---- links, the removed folder and names --------------------------------------------------------
 
 

@@ -6,8 +6,10 @@ All the data on this page is fictitious (EXAMPLE).
 
 ## Before you start
 
-1. Install Harness Design Studio with the Workbench: `pip install ".[gui]"`. The steps are in the [README](../README.md#install).
-2. Install Graphviz. Make sure that `dot -V` works.
+1. Check how Harness Design Studio is installed on your computer:
+   - **From a release package** (the `.deb`, the `.tar.gz`, the Windows setup or the `.zip`): there is nothing more to install. The package holds Python, Qt and Graphviz. Do not install Python, Graphviz or Harness Design Studio with `pip` as well: a second copy can be another version, and its Graphviz can draw the diagrams in a different way.
+   - **From the source or the wheel**: install it with the Workbench (`pip install ".[gui]"`) and install Graphviz. Make sure that `dot -V` works. The steps are in the [README](../README.md#install-from-the-source).
+2. Type `harness-design-studio --version`. It shows the version of Harness Design Studio and of WireViz. Give this line when you report a problem.
 3. Make an empty folder for your work, for example `demo`.
 
 ## Part A: the Workbench
@@ -40,7 +42,7 @@ To start from an example, select **File > Open example…**. Select an example, 
 4. In **Name**, keep `J2`. In **Pins**, type `1-3`. In **Type**, type `D-sub`. In **Subtype**, type `male`.
 5. Click **Add**, then click **Close**.
 
-The field **Pins** accepts a count (`8`), a range (`1-8`, `A1-A8`) or a list (`1, 2, GND`). An empty field means "not given". The Workbench never fills in a value for you.
+The field **Pins** accepts a count (`8`), a range (`1-8`, `A1-A8`, or from high to low `8-1`) or a list (`1, 2, GND`). The field must not be empty. Type a range with a plain hyphen and no spaces. The dialog refuses a range that is typed in another way and tells you how to write it: `1–8` (an en dash, often copied from a datasheet), `1 - 8`, `-3`, `1-`, `A1-B3` (two prefixes) and `5.5`. A word that cannot be a pin name, for example `+5V`, becomes the signal of the next free pin, and the dialog tells you so. **Connect pins** uses the same rule for ranges. The Workbench never fills in a value for you.
 
 ### Give the pins their signals
 
@@ -62,22 +64,24 @@ You can also drag from a pin dot to another pin dot without **Wire**.
 To paste a wire list:
 
 1. Open the **Wires** tab.
-2. Copy rows from a spreadsheet, with the columns `From`, `To`, `Cable`, `Signal`, `Colour`, `Gauge`, `Length`, `Part` and `Note`.
+2. Copy rows from a spreadsheet, with the columns `From`, `To`, `Cable`, `Signal`, `Colour`, `Gauge`, `Length`, `Part` and `Note`. `Signal` is the WireViz wire label; a heading `Wire label` is read as the same column.
 3. Click in the table and push Ctrl+V.
 
 ```
 From	To	Cable	Colour	Gauge	Length
-J1:1	J2:1	W1	WH	0.25 mm2	0.5
-J1:2	J2:2	W1	BU	0.25 mm2	0.5
-J1:3	J2:3	W1	BK	0.25 mm2	0.5
+J1:1	J2:1	W1	WH	0.25 mm2	0.5 m
+J1:2	J2:2	W1	BU	0.25 mm2	0.5 m
+J1:3	J2:3	W1	BK	0.25 mm2	0.5 m
 ```
 
-The paste is all or nothing. If one row has a problem, no row is added. The bad row is red, and its tooltip gives the reason.
+Write each gauge and each length with its unit. A gauge without a unit (`24`) is refused: write `24 AWG` or `0.25 mm2`. A length can be in `mm`, `cm` or `m`. The Workbench converts it into the unit that the cable has already, so `450 mm` on a cable in metres is stored as `0.45`. A number without a unit is in the unit of the cable. For a cable that is not in metres, a number without a unit is refused, and the message asks you to write the unit.
+
+The paste is all or nothing. If one row has a problem, no row is added. The rows stay below the wires. The bad row is red, its row header shows `!`, and the line under the table gives the reason. A row that only waits for the others shows `…`. Correct a cell, and the rows are tried again. Push Delete to remove rows that are not added. The Workbench asks before rows that wait are lost (**New**, **Open** or **Close**), and **Save** tells you that they are not in the file.
 
 To connect many pins in one step:
 
 1. Select **Edit > Connect pins…**, or click **Connect pins** in the toolbar. You can also right-click the **Wires** table and select **Connect pins…**. When two connectors are selected, they are the **From connector** and the **To connector**. To start from one connector, right-click its block on the canvas and select **Connect pins…**: that connector is the **From connector**.
-2. Type the pins in **From pins** and **To pins** as a list (`1,2,5`), a range (`1-4`), a range from high to low (`24-19`) or a mixture (`1-3,7`). For example, `1-4` to `24-21` connects 1 to 24, 2 to 23, 3 to 22 and 4 to 21.
+2. Type the pins in **From pins** and **To pins** as a list (`1,2,5`), a range (`1-4`), a range from high to low (`24-19`) or a mixture (`1-3,7`). For example, `1-4` to `24-21` connects 1 to 24, 2 to 23, 3 to 22 and 4 to 21. Type a range with a plain hyphen and no spaces, as in **Add connector**: `1 - 4` and `1–4` are refused.
 3. Leave **Cable** empty to give each wire a cable of its own. Or type a cable name: a name that exists adds the wires to that cable, and a new name makes a new cable. In **Wires**, type the wire numbers of the cable in the same way, or leave it empty to use the first free wires.
 4. The list below shows each wire before it is added. The two lists must have the same count, or one side has one pin (all wires then go to that pin). An unknown pin, a wire number in use or a count that does not match shows its reason, and **Add wires** stays off.
 5. Click **Add wires**. All the wires come in one step of **Undo**.
@@ -127,6 +131,8 @@ The Workbench writes two files:
 
 The format of the sidecar is in [Sidecar and config format](META_FORMAT.md).
 
+**Save**, **Save as…**, **Check** and **Export** first take the value that you are still typing in the Inspector or in a cell. If the Workbench refuses that value, the save stops, the message gives the reason, and the file does not change.
+
 Each save keeps the file before as a backup: `demo.yml.bak` and `demo.meta.yaml.bak`. If the disk is full or you cannot write to the folder, the status bar tells you in plain words. The old file then stays as it was.
 
 ### Files that the Workbench keeps next to the harness
@@ -168,6 +174,7 @@ To see one part of the harness, use the box **Show** at the right of the tabs. S
 
 - To delete a pin, select it (click its dot) and push Delete. If wires use the pin, the Workbench asks first; the wires then go with the pin. A splice keeps its pin, and a connector keeps at least one pin. A pin of a mate or of the pin rows of the face is not deleted: change the mate or the rows first.
 - To move wires into a cable, select the wires. In the Inspector, type the cable name in **Cable**. A new name makes a new cable. A cable that exists keeps its gauge and length.
+- The gauge and the length belong to the whole cable. The Inspector labels them with the cable, for example **Gauge (cable W1)** and **Length (cable W1)**, and shows the length with its unit (`300 mm`, `1.2 m`). A change applies to all the wires of the cable, and the status bar says so, for example *Gauge of all 2 wires of C1 set to 20 AWG.* Type a gauge with its unit (`0.25 mm2`, `24 AWG`) and a length with its unit (`450 mm`, `1.2 m`). The rules for units are those of the [wire list paste](#add-the-wires).
 - To edit a cable, select one of its wires and click **Edit cable** in the Inspector. Set **Shield** to `yes` or `no` (the WireViz `shield`). **Shield end A**, **Shield end B**, **Shield pin A** and **Shield pin B** go into the sidecar (`wires.<cable>.s`). When you set **Shield** to `no`, the shield ends go too.
 - A pin with no **Direction** in the sidecar shows the direction that the rules read from its signal name, for example `out (auto)` for `UART_TX`. The Workbench does not write this value. Select `out` to state it.
 - To give the harness its label, click an empty place of the canvas, so that nothing is selected. In the Inspector, type the label in **Harness label**, for example `W001 (EXAMPLE)`. The label goes into the sidecar (`harness.label`) and into the first row of the sheet *Labels* of the plan. To remove the label, clear the field.
@@ -269,10 +276,13 @@ If the Workbench cannot write a file (a read-only file or folder), it opens the 
 ### Check the rules
 
 1. Click **Check** (Ctrl+R). The dialog **Check ECSS rules** opens.
-2. The summary line gives the number of errors, warnings, waived findings and rules that are not checked.
-3. The list has three groups: **Findings**, **Waived** and **Not checked**.
+2. The line at the top names the config folder that the rules use and the harness kind, for example *Config: demo/config (kind FM)*, or *no config folder next to the harness*. See [Which config folder the Workbench uses](#which-config-folder-the-workbench-uses).
+3. The summary line gives the number of errors, warnings, waived findings and rules that are not checked.
+4. The list has three groups: **Findings**, **Waived** and **Not checked**.
 
-For this harness, the list shows one warning: `pair-untwisted` on `W1:1+W1:2`. The wires carry `TX+` and `TX-`, but they are not twisted together.
+For the harness of the pasted wire list, the findings are warnings. One of them is `pair-untwisted` on `W1:1+W1:2`: the wires carry `TX+` and `TX-`, but they are not twisted together. The others ask for values that you did not give yet: the part numbers (`part-number-missing`) and the levels of the pins (`level-missing`).
+
+When you change the harness while the dialog is open, the findings are old. The list is then off, **Show** and **Waive…** are off, and the dialog says *The harness changed. Click "Check again".*
 
 Many rules show as **Not checked**. They need values that you did not give yet (for example a current or a config file). This is correct: Harness Design Studio does not invent values. Each line gives the reason.
 
@@ -304,20 +314,37 @@ To find the item of a finding, select the finding and click **Show**. The Workbe
 The rules need team values: derating factors, ampacity tables, the shield concept, the parts list. These values go into a config folder.
 
 1. Select **Design > Config and parts…**.
-2. Choose a folder, for example `demo/config`.
+2. Choose a folder, for example `demo/config`. Keep it next to the harness file, so that **Open** finds it the next time.
 3. Click **Write ECSS profile** to write the opt-in values of ECSS-Q-ST-30-11C as placeholders. Or click **Use folder** for a folder that you filled in before.
 4. Click **Import parts…** to merge a parts list (CSV, TSV, JSON or XLSX) into `parts.json`.
 5. To change one value, choose the key in **Key** (for example `derating.contact_current_factor`), type the value in **Value** and click **Set**. Click **Unset** to remove the key. A value that the rules cannot use is refused, and the window says why.
 
 A file with `"placeholder": true` is not reviewed yet. The rules do not use it. Review the values, then set `placeholder` to `false` (for example the key `derating.placeholder` with the value `false`).
 
+#### Which config folder the Workbench uses
+
+- **File > Open…** uses the folder `config` next to the harness file when it exists. Else the harness has no config folder. The Workbench never keeps the config folder of the harness that was open before. The status bar names the folder after the open.
+- **File > New…** starts with no config folder.
+- **File > Save as…** into another folder uses the folder `config` there, but only when no config folder is set. A folder that you chose stays.
+- **File > Open example…** uses the config folder of the copied example.
+- The files of the harness kind (`config/kinds/<KIND>/`) replace the base files, as on the command line. When you change the harness kind, the Workbench reads the files of the new kind.
+- The **Check** and **Export** windows show the folder and the kind in one line at the top. **Design > Config and parts…** shows the folder in use each time it opens.
+
 ### Export
 
 1. Click **Export** (Ctrl+E).
-2. Choose the export folder.
+2. Check the export folder. It follows the open harness: a folder that you chose for another harness is replaced.
 3. Click **Export**.
 
-The Workbench writes the `.yml` file and the sidecar, the diagram (SVG, PNG, HTML), the BOM (TSV), the harness plan (`.ods`), the rule report (`.drc.txt`, `.drc.json`) and the provenance file (`.provenance.json`) into the folder. If a step fails, the dialog shows it, and the Workbench makes the other files.
+The Workbench writes the `.yml` file and the sidecar, the diagram (SVG, PNG, HTML), the BOM (TSV), the harness plan (`.ods`), the rule report (`.drc.txt`, `.drc.json`) and the provenance file (`.provenance.json`) into the folder. While it works, the button shows *Exporting…* and the window shows each step. If a step fails, the window shows it, and the Workbench makes the other files. At the end, the window gives the count, for example *Exported 7 outputs and the provenance file to …*, and the line *Design rules: no open error.* or the count of open errors.
+
+Before it writes anything, the Workbench asks when:
+
+- the design rules find open errors (*Export with open errors?*). The outputs could reach manufacturing with these errors. Click **Check** to see them first.
+- outputs in the folder were changed after the last export, for example a harness plan that people filled in (*Replace changed outputs?*). The export replaces them. Save a copy first if you need them.
+- the folder holds a different harness file of the same name (*Replace the harness file?*).
+
+When the folder is the folder of the open harness, the Workbench saves the harness first, with the questions of **Save**. If you do not save, nothing is exported.
 
 When the folder holds a provenance file, the **Export** window tells you if the outputs are current. If you change the harness after the export, the window shows that the outputs are out of date. Then export again.
 
@@ -363,38 +390,6 @@ harness-design-studio render demo.yml
 
 The command writes `demo.svg`, `demo.png`, `demo.html` and `demo.bom.tsv`. WireViz makes each file.
 
-### Find an item and show a part of the harness
-
-1. Select **Edit > Find…** (Ctrl+F).
-2. Type a part of a name or a signal, for example `J2`, `J1:3`, `CAN_H` or `W1`.
-3. Click a row. The Workbench selects the connector, pin, cable or wire and scrolls the canvas to it.
-
-To see one part of the harness, use the box **Show** at the right of the tabs. Select a pin role (from the sidecar), a connector or a cable. The canvas fades all the other items. Select **All** to show everything again. The box does not change the file.
-
-### Edit pins, cables and shields
-
-- To delete a pin, select it (click its dot) and push Delete. If wires use the pin, the Workbench asks first; the wires then go with the pin. A splice keeps its pin, and a connector keeps at least one pin. A pin of a mate or of the pin rows of the face is not deleted: change the mate or the rows first.
-- To move wires into a cable, select the wires. In the Inspector, type the cable name in **Cable**. A new name makes a new cable. A cable that exists keeps its gauge and length.
-- To edit a cable, select one of its wires and click **Edit cable** in the Inspector. Set **Shield** to `yes` or `no` (the WireViz `shield`). **Shield end A**, **Shield end B**, **Shield pin A** and **Shield pin B** go into the sidecar (`wires.<cable>.s`). When you set **Shield** to `no`, the shield ends go too.
-- A pin with no **Direction** in the sidecar shows the direction that the rules read from its signal name, for example `out (auto)` for `UART_TX`. The Workbench does not write this value. Select `out` to state it.
-
-Each of these edits is one step of **Undo**.
-
-### Connect two connectors by signal names
-
-1. Select two connectors (Ctrl+click on the canvas).
-2. Select **Edit > Connect by signal names…**.
-3. The list shows the proposed wires: pins with the same signal name, or with the names of the two ends of one line (for example `UART_TX` and `UART_RX`). Pins that a wire joins already are not in the list.
-4. Clear the rows that you do not want. Click **Add wires**. All the wires come in one step of **Undo**.
-
-### Choose a part
-
-When the config folder holds a reviewed `parts.json` (see [Give the config folder](#give-the-config-folder)), **Add connector** has a field **Part**, and the field **Part** of the Inspector lists the parts. The text below the field tells what the part is: the description, the maker, the approval and the ratings, as `parts.json` gives them. A part that is not in the list can still be typed in the Inspector. Without a reviewed `parts.json`, there is no list: the Workbench does not offer parts that nobody reviewed.
-
-### Read-only files
-
-If the Workbench cannot write a file (a read-only file or folder), it opens the file read-only. The title shows *(read-only)*, and the status bar says so. **File > Save** then asks for a new name, as **Save as…** does. The Workbench writes no lock file and no autosave copy next to a read-only file.
-
 ### Check the rules
 
 ```
@@ -404,13 +399,14 @@ harness-design-studio drc demo.yml
 The first lines of the report:
 
 ```
-Design rule check of demo: 0 error(s), 1 warning(s), 0 waived, 20 not checked. No open error.
+Design rule check of demo: 0 error(s), 6 warning(s), 0 waived, 25 not checked. No open error.
 
 Findings:
   WARNING pair-untwisted W1:1+W1:2: Wires W1:1 (TX+) and W1:2 (TX-) are a pair by their names but are not twisted together (no common twisted_group in the sidecar)
+  WARNING part-number-missing J1: J1 has no part number: no WireViz pn or mpn, and no part_id in the sidecar
 ```
 
-The exit code is `0`, because there is no open error. For a JSON report, add `--json`.
+The other warnings ask for the part numbers of `J2` and `W1` and for the levels of the pins. The part *How to fix* tells what to change for each rule. The exit code is `0`, because there is no open error. For a JSON report, add `--json`.
 
 ### Waive the warning
 
@@ -422,7 +418,12 @@ waivers:
   - rule_id: pair-untwisted
     target: "W1:1+W1:2"
     reason: "Short bench lead. Noise is not a concern (EXAMPLE)."
+    finding: "Wires W1:1 (TX+) and W1:2 (TX-) are a pair by their names but are not twisted together (no common twisted_group in the sidecar)"
+    waived_by: "A. Person (EXAMPLE)"
+    waived_on: 2026-12-11
 ```
+
+Copy `rule_id`, `target` and the text of the finding (`finding`) from the report. With `finding`, the waiver has no effect when the text of the finding changes later, for example because a wire was moved: the warning is then open again. `waived_by` and `waived_on` record who accepted it and when. Only `rule_id`, `target` and `reason` are necessary. See [waivers](META_FORMAT.md#waivers).
 
 Run the check again:
 
@@ -430,7 +431,7 @@ Run the check again:
 harness-design-studio drc demo.yml
 ```
 
-The warning is now in the part `Waived`, with its reason.
+The warning is now in the part `Waived`, with its reason, the name and the date.
 
 ### Make a config folder
 
@@ -464,7 +465,10 @@ harness-design-studio config config --apply-profile ecss-q-st-30-11c --reviewed
 harness-design-studio export demo.yml --config config -o out
 ```
 
-The command writes these files into `out`: `demo.svg`, `demo.png`, `demo.html`, `demo.bom.tsv`, `demo.ods`, `demo.drc.txt`, `demo.drc.json` and `demo.provenance.json`. The provenance file holds the tool versions and the SHA-256 hash of each input and output file.
+The command writes these files into `out`: `demo.svg`, `demo.png`, `demo.html`, `demo.bom.tsv`, `demo.ods`, `demo.drc.txt`, `demo.drc.json` and `demo.provenance.json`. The provenance file holds the versions of the tool, WireViz, Graphviz and Python, the result of the rule check and of the plan check, and the SHA-256 hash of each input and output file.
+
+- Open rule errors do not stop the export. The command prints `design rules: <n> open error(s), see demo.drc.txt (export goes on)` and gives code `0`. Add `--strict` to get code `1` in that case. Read `demo.drc.txt` before you hand the outputs over.
+- When an output in `out` was changed after the last export (for example a harness plan that people filled in), the command writes nothing and gives code `1`. Save a copy of the file, then export again with `--force`.
 
 To find outputs that are out of date, type the same command with `--check`:
 
