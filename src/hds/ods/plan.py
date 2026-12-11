@@ -116,7 +116,6 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from decimal import Decimal
 from fractions import Fraction
-from itertools import groupby
 from pathlib import Path
 from typing import Any
 
@@ -136,6 +135,7 @@ from hds.ods.odf import (
 )
 from hds.pin_matrix import NOT_CONNECTED, colour_name
 from hds.pin_matrix import blocks as matrix_blocks
+from hds.pin_rows import natural_key
 from hds.provenance import ROLES, TOOL_NAME, stamp
 from wireviz.wv_bom import bom_list
 from wireviz.wv_colors import _color_hex
@@ -277,15 +277,6 @@ Part = dict[str, Any]
 # ---- small helpers ------------------------------------------------------------------------------
 
 
-def natural(text: str) -> tuple[tuple[int, int | str], ...]:
-    """`J2` before `J10`: digits as numbers, the rest as text."""
-    out: list[tuple[int, int | str]] = []
-    for digits, chars in groupby(text, key=str.isdecimal):
-        piece = "".join(chars)
-        out.append((1, int(piece)) if digits else (0, piece))
-    return tuple(out)
-
-
 def _figure(v: float) -> str:
     return str(int(v)) if float(v).is_integer() else repr(v)
 
@@ -331,11 +322,13 @@ def _colour_cells(code: str | None) -> tuple[Cell, Cell]:
 
 
 def _wire_key(w: WireView) -> tuple[object, ...]:
-    return (natural(w.cable), w.wire == "s", natural(w.wire))
+    return (natural_key(w.cable), w.wire == "s", natural_key(w.wire))
 
 
 def _not_splices(view: HarnessView) -> list[ConnectorView]:
-    return sorted((c for c in view.connectors() if not c.is_splice), key=lambda c: natural(c.id))
+    return sorted(
+        (c for c in view.connectors() if not c.is_splice), key=lambda c: natural_key(c.id)
+    )
 
 
 def print_scale(widths: Sequence[float]) -> int:
@@ -407,7 +400,7 @@ def not_wired(view: HarnessView) -> list[tuple[str, str]]:
         ("cables", "cable", view.harness.cables),
     ):
         entries = view.yaml_data.get(section)
-        for name in sorted(map(str, entries if isinstance(entries, dict) else ()), key=natural):
+        for name in sorted(map(str, entries if isinstance(entries, dict) else ()), key=natural_key):
             if name not in used and name not in named:
                 out.append((kind, name))
     return out
@@ -733,7 +726,7 @@ def production_body(view: HarnessView) -> Body:
     shielded = _shielded(view)
     emc = has_emc_class(view)
     body: Body = []
-    for c in sorted(view.connectors(), key=lambda x: (x.is_splice, natural(x.id))):
+    for c in sorted(view.connectors(), key=lambda x: (x.is_splice, natural_key(x.id))):
         body.append((Cell(connector_heading(view, c), BAND),))
         spare: list[str] = []
         for p in c.pins:
@@ -853,7 +846,7 @@ def pin_matrix_body(view: HarnessView) -> Body:
             sub += [Cell(f"{name}: pin", FAR), Cell(f"{name}: pin label", FAR)]
         body.append(tuple(sub))
         column = {f: fixed + 2 * i for i, f in enumerate(fars)}
-        for p in sorted(c.pins, key=natural):
+        for p in sorted(c.pins, key=natural_key):
             label = c.signals.get(p, "")
             here = starts.get((c.id, p), [])
             if not here:
@@ -910,12 +903,12 @@ def bom_table(view: HarnessView) -> tuple[list[str], list[tuple[Value, ...]]]:
 def contact_parts(view: HarnessView) -> list[tuple[str, list[str]]]:
     """Each contact part of the sidecar (in natural order) with the pins that name it."""
     used: dict[str, list[str]] = {}
-    for c in sorted(view.connectors(), key=lambda x: natural(x.id)):
+    for c in sorted(view.connectors(), key=lambda x: natural_key(x.id)):
         for p in c.pins:
             part = c.pin(p).contact_part
             if part:
                 used.setdefault(part, []).append(f"{c.id}.{p}")
-    return sorted(used.items(), key=lambda kv: natural(kv[0]))
+    return sorted(used.items(), key=lambda kv: natural_key(kv[0]))
 
 
 def bom_extra(view: HarnessView, head: Sequence[str]) -> Body:
@@ -1028,7 +1021,7 @@ Node = tuple[str, str | None]  # (connector, pin); (splice, None): all pins of a
 
 
 def _pin_key(node: Node) -> tuple[object, ...]:
-    return (natural(node[0]), natural(node[1] or ""))
+    return (natural_key(node[0]), natural_key(node[1] or ""))
 
 
 @dataclass(frozen=True)
@@ -1079,7 +1072,7 @@ def nets(view: HarnessView) -> list[Net]:
                 tuple(sorted((e for e in known if e[1] is not None or e[0] not in splices),
                              key=_pin_key)),
                 tuple(sorted((e[0] for e in known if e[0] in splices and e[1] is None),
-                             key=natural)),
+                             key=natural_key)),
                 tuple(ws),
                 None in ends,
             )
@@ -1193,7 +1186,7 @@ def sources(view: HarnessView) -> list[tuple[str, str]]:
     named |= {w.meta.part_id for w in view.wires()}
     named |= {part for part, _ in contact_parts(view)}
     parts = _parts(view)
-    for pid in sorted((p for p in named if p), key=natural):
+    for pid in sorted((p for p in named if p), key=natural_key):
         if pid not in parts:
             out.append((pid, "part: not in a reviewed config/parts.json"))
             continue
@@ -1231,7 +1224,7 @@ def not_checked_groups(report: DrcReport) -> list[tuple[str, int]]:
         m = NOT_CHECKED_BY.search(n.reason)
         key = m.group(0) if m else SIDECAR_DATA if "sidecar" in n.reason else OTHER_REASONS
         found[key] = found.get(key, 0) + 1
-    files = sorted((k for k in found if k not in (SIDECAR_DATA, OTHER_REASONS)), key=natural)
+    files = sorted((k for k in found if k not in (SIDECAR_DATA, OTHER_REASONS)), key=natural_key)
     return [(k, found[k]) for k in (*files, SIDECAR_DATA, OTHER_REASONS) if k in found]
 
 

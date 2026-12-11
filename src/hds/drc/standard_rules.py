@@ -21,7 +21,7 @@ from __future__ import annotations
 from collections import defaultdict
 
 from hds.adapter import ConnectorView
-from hds.pin_rows import face_gap
+from hds.pin_rows import face_gap, natural_key
 
 from .context import (
     ESCC,
@@ -37,7 +37,6 @@ from .context import (
     level_volts,
     pin_ref,
 )
-from .report import natural_key
 from .rules import _judge_wires, bundle_k, shield_ends
 
 

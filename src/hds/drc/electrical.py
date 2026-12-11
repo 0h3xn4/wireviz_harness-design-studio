@@ -35,6 +35,7 @@ from __future__ import annotations
 from collections import defaultdict
 
 from hds.adapter import WireView
+from hds.pin_rows import natural_key
 
 from .context import (
     PAIR_SUFFIXES,
@@ -50,7 +51,6 @@ from .context import (
     pin_ref,
     signal_relation,
 )
-from .report import natural_key
 
 # ---- pair-untwisted ------------------------------------------------------------------------------
 

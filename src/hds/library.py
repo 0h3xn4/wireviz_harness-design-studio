@@ -66,6 +66,7 @@ from xml.etree.ElementTree import Element
 from hds.adapter import load_harness, parse_harness
 from hds.config import KicadSettings
 from hds.meta import DIRECTIONS, ConnectorMeta, Meta, MetaError, PinMeta, WireMeta
+from hds.pin_rows import natural_key
 from hds.sexpr import SexprError, SList, read_sexpr
 from hds.yaml_writer import DocError, HarnessDoc, normalise, yaml_pin
 
@@ -1121,16 +1122,6 @@ class KicadBoard:
     title: str | None  # the title of the design (title block), else None
     source: Path  # the netlist file
     connectors: tuple[KicadConnector, ...]  # natural order by ref
-
-
-def natural_key(text: str) -> tuple[tuple[tuple[int, int | str], ...], str]:
-    """The key of a natural sort: the numbers in `text` compare as numbers and case is ignored
-    (1, 2, 10, A1, A2, A10); the text itself decides between equal keys."""
-    parts = tuple(
-        (0, int(part)) if part.isdigit() else (1, part.casefold())
-        for part in re.findall(r"\d+|\D+", text)
-    )
-    return parts, text
 
 
 def _atoms(node: SList) -> list[str]:

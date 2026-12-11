@@ -37,8 +37,9 @@ import re
 from fnmatch import fnmatchcase
 from typing import Any
 
+from hds.pin_rows import natural_key
+
 from .context import Ctx, Out, Rule, and_list, pin_ref
-from .report import natural_key
 
 PART_BASIS = (
     "A part without a part number cannot be bought, checked against the list of approved parts "
