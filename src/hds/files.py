@@ -25,6 +25,7 @@ import platform
 import secrets
 import shutil
 import sys
+import time
 from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import datetime, timezone
@@ -79,12 +80,33 @@ def _temporary(path: Path, data: bytes) -> Path:
     return tmp
 
 
+# Windows: ERROR_ACCESS_DENIED and ERROR_SHARING_VIOLATION while another program (a virus
+# scanner, a search indexer, a sync client) has a file open for a moment.
+_BUSY_WINERRORS = (5, 32)
+REPLACE_TRIES = 5
+REPLACE_WAIT_S = 0.05  # the wait before the second try; it grows by this much each time
+
+
+def replace_file(src: Path, dst: Path) -> None:
+    """`os.replace(src, dst)`, tried again up to `REPLACE_TRIES` times when Windows says that
+    another program has one of the files open (a virus scanner checks a new file). Raises the
+    last `OSError`."""
+    for attempt in range(1, REPLACE_TRIES + 1):
+        try:
+            os.replace(src, dst)
+            return
+        except OSError as exc:
+            if getattr(exc, "winerror", None) not in _BUSY_WINERRORS or attempt == REPLACE_TRIES:
+                raise
+            time.sleep(REPLACE_WAIT_S * attempt)
+
+
 def _replace(tmp: Path, path: Path, backup: bool) -> None:
     if path.is_file():
         shutil.copymode(path, tmp)
         if backup:
             shutil.copyfile(path, backup_path(path))
-    os.replace(tmp, path)
+    replace_file(tmp, path)
 
 
 class PairError(OSError):
@@ -160,7 +182,7 @@ def _put_back(path: Path, old: bytes | None) -> bool:
         else:
             tmp = _temporary(path, old)
             try:
-                os.replace(tmp, path)
+                replace_file(tmp, path)
             finally:
                 with contextlib.suppress(OSError):
                     tmp.unlink()
@@ -172,7 +194,7 @@ def _put_back(path: Path, old: bytes | None) -> bool:
 def remove_with_backup(path: Path) -> None:
     """Remove `path`; its content stays in `<file>.bak`."""
     if path.is_file():
-        os.replace(path, backup_path(path))
+        replace_file(path, backup_path(path))
 
 
 def disk_message(exc: OSError, path: Path, *, writing: bool = True) -> str:
