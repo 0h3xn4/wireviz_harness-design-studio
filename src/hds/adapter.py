@@ -37,6 +37,7 @@ from hds.meta import (
 )
 from wireviz import wireviz  # the core engine: parse() and nothing parallel to it
 from wireviz.Harness import Harness
+from wireviz.wv_colors import get_color_hex
 
 
 class HarnessError(ValueError):
@@ -51,16 +52,56 @@ def pin_key(pin: object) -> str:
 def parse_harness(data: dict[str, Any] | str | Path, base_dir: Path | None = None) -> Harness:
     """`wireviz.parse()` for the Harness object only (no files, no Graphviz). A dict is copied
     first, because WireViz fills in missing sections of the dict it gets. `base_dir` resolves
-    the image paths of a harness held in memory."""
+    the image paths of a harness held in memory. The warnings of WireViz are dropped here:
+    `parse_harness_warnings` keeps them."""
+    return parse_harness_warnings(data, base_dir)[0]
+
+
+def parse_harness_warnings(
+    data: dict[str, Any] | str | Path, base_dir: Path | None = None
+) -> tuple[Harness, tuple[str, ...]]:
+    """`parse_harness`, and the warnings that WireViz prints for the harness, each line once in
+    WireViz's own words: an ignored `gauge_unit` or `length_unit` while parsing, and an unknown
+    colour code, which WireViz finds only when it draws (`wireviz_colour_warnings`) (AUD-23)."""
     inp = copy.deepcopy(data) if isinstance(data, dict) else data
     images: list[Any] = [base_dir] if base_dir is not None else []  # a new list: parse() appends
+    text = io.StringIO()
     try:
-        with redirect_stdout(io.StringIO()):  # WireViz prints warnings; the caller reports
+        with redirect_stdout(text):  # WireViz prints its warnings; they are kept below
             harness = wireviz.parse(inp, return_types="harness", image_paths=images)
     except Exception as exc:  # WireViz raises plain Exception for every input problem
-        raise HarnessError(str(exc)) from exc
+        raise HarnessError(str(exc) or type(exc).__name__) from exc
     assert isinstance(harness, Harness)
-    return harness
+    lines = [*_warning_lines(text.getvalue()), *wireviz_colour_warnings(harness)]
+    return harness, tuple(dict.fromkeys(lines))
+
+
+def _warning_lines(text: str) -> list[str]:
+    out = []
+    for line in text.splitlines():
+        line = line.strip()
+        if line.startswith("Warning:"):
+            line = line[len("Warning:") :].strip()
+        if line:
+            out.append(line)
+    return out
+
+
+def wireviz_colour_warnings(harness: Harness) -> list[str]:
+    """The colour codes of the harness that WireViz does not know, as WireViz says it when it
+    draws them (`Unknown color name: QQ`): the colours of the connectors, the cables and their
+    wires, each looked up with WireViz's own `get_color_hex`."""
+    codes: list[str] = []
+    for c in harness.connectors.values():
+        codes += [str(c.color)] if c.color else []
+    for c in harness.cables.values():
+        codes += [str(c.color)] if c.color else []
+        codes += [str(x) for x in c.colors if x]
+    text = io.StringIO()
+    with redirect_stdout(text):
+        for code in dict.fromkeys(codes):
+            get_color_hex(code)
+    return _warning_lines(text.getvalue())
 
 
 End = tuple[str, str]  # (connector, pin)
@@ -277,6 +318,8 @@ class HarnessView:
     config: Config
     path: Path | None = None
     meta_path: Path | None = None
+    # what WireViz warned about while reading the harness (`parse_harness_warnings`)
+    wireviz_warnings: tuple[str, ...] = ()
 
     @property
     def name(self) -> str:
@@ -449,7 +492,7 @@ def load_harness(
     if not isinstance(data, dict):
         raise HarnessError(f"{path.name}: the file holds no WireViz harness (no mapping at top).")
     try:
-        harness = parse_harness(path)
+        harness, warnings = parse_harness_warnings(path)
     except HarnessError as exc:
         raise HarnessError(locate_harness_error(path.name, text, str(exc))) from exc
     try:
@@ -460,7 +503,9 @@ def load_harness(
     meta = load_meta(mp)
     check_sidecar(harness, meta, data, mp, path.name)
     config = config_for(config_dir, meta)
-    return HarnessView(harness, data, meta, config, path, mp if mp.is_file() else None)
+    return HarnessView(
+        harness, data, meta, config, path, mp if mp.is_file() else None, wireviz_warnings=warnings
+    )
 
 
 def load_harness_text(
@@ -478,13 +523,13 @@ def load_harness_text(
     if not isinstance(data, dict):
         raise HarnessError(f"{label} holds no WireViz harness (no mapping at the top).")
     try:
-        harness = parse_harness(data, base_dir)
+        harness, warnings = parse_harness_warnings(data, base_dir)
         check_wire_ends(harness)
     except HarnessError as exc:
         raise HarnessError(locate_harness_error(label, text, str(exc))) from exc
     meta = meta or Meta()
     check_sidecar(harness, meta, data, None, label)
-    return HarnessView(harness, data, meta, Config())
+    return HarnessView(harness, data, meta, Config(), wireviz_warnings=warnings)
 
 
 def config_for(config_dir: str | Path | None, meta: Meta) -> Config:
@@ -498,6 +543,8 @@ def view_of(
     data: dict[str, Any], meta: Meta | None = None, config: Config | None = None
 ) -> HarnessView:
     """The same view for a harness held in memory (the editor, the tests)."""
-    harness = parse_harness(data)
+    harness, warnings = parse_harness_warnings(data)
     check_wire_ends(harness)
-    return HarnessView(harness, copy.deepcopy(data), meta or Meta(), config or Config())
+    return HarnessView(
+        harness, copy.deepcopy(data), meta or Meta(), config or Config(), wireviz_warnings=warnings
+    )

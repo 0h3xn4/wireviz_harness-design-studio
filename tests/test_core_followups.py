@@ -64,3 +64,43 @@ def test_a_pin_named_superscript_two_is_checked_and_planned(tmp_path: Path) -> N
     run_drc(view)  # stopped with "invalid literal for int()" before
     plan = write_plan(view, tmp_path / "sup.ods")
     assert verify_plan(plan, view) == []
+
+
+# ---- AUD-23: the warnings of WireViz -------------------------------------------------------------
+
+UNITS = """\
+connectors:
+  J1: {pins: [1, 2]}
+  J2: {pins: [1, 2]}
+cables:
+  W1: {wirecount: 2, colors: [RD, QQ], gauge: 0.5 mm2, gauge_unit: AWG, length: 1500 mm,
+       length_unit: m}
+connections:
+  - - J1: [1, 2]
+    - W1: [1, 2]
+    - J2: [1, 2]
+"""
+
+
+def test_the_warnings_of_wireviz_are_kept_and_reported(tmp_path: Path) -> None:
+    path = tmp_path / "units.yml"
+    path.write_text(UNITS, encoding="utf-8")
+    view = load_harness(path)
+    assert view.wireviz_warnings == (
+        "Cable W1 gauge_unit=AWG is ignored because its gauge contains mm2",
+        "Cable W1 length_unit=m is ignored because its length contains mm",
+        "Unknown color name: QQ",
+    )
+    found = [f for f in run_drc(view).findings if f.rule_id == "wireviz-warning"]
+    assert [(f.target, f.severity) for f in found] == [
+        ("colour QQ", "warning"),
+        ("W1", "warning"),
+        ("W1", "warning"),
+    ]
+    assert "WireViz: Unknown color name: QQ" in [f.message for f in found]
+
+
+def test_a_harness_without_warnings_has_none(tmp_path: Path) -> None:
+    path = tmp_path / "sup.yml"
+    path.write_text(SUPERSCRIPT, encoding="utf-8")
+    assert load_harness(path).wireviz_warnings == ()
