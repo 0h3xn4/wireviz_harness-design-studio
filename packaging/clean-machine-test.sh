@@ -2,7 +2,8 @@
 # SPDX-FileCopyrightText: 2026 0h3xn4
 # SPDX-License-Identifier: GPL-3.0-only
 # Install the .deb on a clean Ubuntu (no Python, no Graphviz, no Qt) and use it. Run it in a
-# container, with this repository in /src and the .deb in /dist:
+# container of a supported Ubuntu (ubuntu:24.04 or ubuntu:26.04), with this repository in /src
+# and the .deb in /dist:
 #   docker run --rm -v "$PWD:/src:ro" -v "$PWD/dist:/dist:ro" ubuntu:24.04 \
 #     sh /src/packaging/clean-machine-test.sh /dist/harness-design-studio_X_amd64.deb
 set -eu

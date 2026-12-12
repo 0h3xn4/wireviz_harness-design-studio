@@ -137,7 +137,7 @@ def test_a_push_runs_only_on_master(name: str) -> None:
 def test_ci_runs_lint_and_types_once_for_both_platforms() -> None:
     steps = _steps(_load(WORKFLOWS / "ci.yml"))
     lint = [s for s in steps if any(c in str(s.get("run", "")) for c in ("ruff check", "mypy"))]
-    assert lint and all(s.get("if") == "runner.os == 'Linux'" for s in lint)
+    assert lint and all(s.get("if") == "matrix.os == 'ubuntu-24.04'" for s in lint)
     runs = "\n".join(str(s.get("run", "")) for s in lint)
     assert "mypy --platform win32 src/hds" in runs
 
@@ -447,7 +447,11 @@ def test_ci_runs_the_gui_tests_on_the_real_qt_platforms() -> None:
     platform on Windows, after a step that fails when Qt starts on another platform."""
     job = _load(WORKFLOWS / "ci.yml")["jobs"]["gui-platform"]
     platforms = {(i["os"], i["qpa"]) for i in job["strategy"]["matrix"]["include"]}
-    assert platforms == {("ubuntu-24.04", "xcb"), ("windows-2022", "windows")}
+    assert platforms == {
+        ("ubuntu-24.04", "xcb"),
+        ("ubuntu-26.04", "xcb"),
+        ("windows-2022", "windows"),
+    }
     assert job["env"]["QT_QPA_PLATFORM"] == "${{ matrix.qpa }}"
     runs = "\n".join(str(s.get("run", "")) for s in job["steps"])
     assert "platformName()" in runs and 'os.environ["QT_QPA_PLATFORM"]' in runs
@@ -557,3 +561,38 @@ def test_users_learn_that_the_windows_programs_are_unsigned() -> None:
         assert words in security, words
     notes = _job_runs(_load(WORKFLOWS / "release.yml"), "release")
     assert "not signed" in notes and "SmartScreen" in notes
+
+
+# R1 (roadmap 6.13): "Ubuntu 24.04 or later" (CLAUDE.md rule 8). GitHub moves `ubuntu-latest`
+# to 26.04, so CI and the check of a release test each supported Ubuntu LTS. The packages are
+# still built once, on 24.04, so that one .deb serves both.
+UBUNTUS = ("ubuntu-24.04", "ubuntu-26.04")
+
+
+def test_ci_and_the_release_check_cover_every_supported_ubuntu() -> None:
+    ci = _load(WORKFLOWS / "ci.yml")["jobs"]
+    test_os = ci["test"]["strategy"]["matrix"]["os"]
+    assert all(u in test_os for u in UBUNTUS), test_os
+    gui = {(i["os"], i["qpa"]) for i in ci["gui-platform"]["strategy"]["matrix"]["include"]}
+    assert all((u, "xcb") in gui for u in UBUNTUS), gui
+    # one build, on the oldest supported Ubuntu; its .deb on a clean container of each Ubuntu
+    assert ci["package"]["strategy"]["matrix"]["os"] == ["ubuntu-24.04", "windows-2022"]
+    package = _job_runs(_load(WORKFLOWS / "ci.yml"), "package")
+    for u in UBUNTUS:
+        assert f"ubuntu:{u.removeprefix('ubuntu-')}" in package, u
+    # the PDF documents are built and uploaded once (an artifact name may be used once per run)
+    for step in ci["test"]["steps"]:
+        text = str(step.get("run", "")) + str(step.get("with", {}))
+        if any(w in text for w in ("build_pdfs.py", "playwright", "docs-pdf")):
+            assert step.get("if") == "matrix.os == 'ubuntu-24.04'", step.get("name")
+
+    check = _load(WORKFLOWS / "release-check.yml")["jobs"]["ubuntu"]
+    include = check["strategy"]["matrix"]["include"]
+    assert check["strategy"]["fail-fast"] is False
+    assert [(i["os"], i["image"]) for i in include] == [
+        (u, f"ubuntu:{u.removeprefix('ubuntu-')}") for u in UBUNTUS
+    ]
+    assert check["runs-on"] == "${{ matrix.os }}"
+    runs = "\n".join(str(s.get("run", "")) for s in check["steps"])
+    assert '"$PWD/rel:/dist:ro" "${{ matrix.image }}"' in runs
+    assert "ubuntu:24.04" not in runs

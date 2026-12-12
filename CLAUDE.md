@@ -85,8 +85,9 @@ Repository: `0h3xn4/wireviz_harness-design-studio`. Default branch: `master`.
     - Tests: `QT_QPA_PLATFORM=offscreen pytest -n auto`.
     - Build check: `python tools/build_installer.py --selftest`.
   - Push with `git push -u origin <branch>`.
-- CI checks on a pull request: workflow `ci` (jobs `test (ubuntu-24.04)`, `test (windows-2022)`,
-  `test (windows-2025)`, `gui (ubuntu-24.04, xcb)`, `gui (windows-2022, windows)`, `performance`)
+- CI checks on a pull request: workflow `ci` (jobs `test (ubuntu-24.04)`, `test (ubuntu-26.04)`,
+  `test (windows-2022)`, `test (windows-2025)`, `gui (ubuntu-24.04, xcb)`,
+  `gui (ubuntu-26.04, xcb)`, `gui (windows-2022, windows)`, `performance`)
   and workflow `offline-audit` (jobs `linux`, `windows`); a full run takes about 11 minutes. The
   job `generated` runs only on a release PR. The `package (ubuntu-24.04)` and
   `package (windows-2022)` jobs take about 5 minutes. They run on each push to `master`, on a
@@ -105,9 +106,9 @@ Repository: `0h3xn4/wireviz_harness-design-studio`. Default branch: `master`.
   protection, so check these points yourself before each merge:
   - Read the head SHA of the PR (`.../pulls/<n>` → `head.sha`) and the check runs of exactly
     that commit. Every run is completed with `success`, or `skipped` by a job condition; none
-    failed. The checks `test (ubuntu-24.04)`, `test (windows-2022)`, `test (windows-2025)`,
-    `gui (ubuntu-24.04, xcb)`, `gui (windows-2022, windows)`, `performance`, `linux` and
-    `windows` are there and passed. Each run comes from GitHub Actions (`app.id` 15368).
+    failed. The checks `test (ubuntu-24.04)`, `test (ubuntu-26.04)`, `test (windows-2022)`,
+    `test (windows-2025)`, `gui (ubuntu-24.04, xcb)`, `gui (ubuntu-26.04, xcb)`,
+    `gui (windows-2022, windows)`, `performance`, `linux` and `windows` are there and passed. Each run comes from GitHub Actions (`app.id` 15368).
   - Read the head SHA again; it must be the same. Give it to the merge (`-f sha=<head sha>`), so
     that GitHub refuses the merge when the branch moved after the checks.
   - A release PR: the `package (...)` and `generated` jobs ran and passed too.

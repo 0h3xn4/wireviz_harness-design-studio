@@ -7,9 +7,9 @@ name: release-check
 #     the current user, Start menu entries, uninstall entry, the Workbench starts, uninstall) and
 #     the portable zip, both with no Python and no Graphviz on the PATH (they hold their own);
 #     then the wheel (Python 3.10 and 3.14, with Graphviz installed).
-#   - Ubuntu 24.04: the .deb on a clean container (no Python, no Graphviz), the .deb with
-#     `dpkg -i` on the runner (the Workbench on an X server), the .tar.gz with install.sh, and
-#     the wheel.
+#   - Ubuntu 24.04 and 26.04 (one job each, R1): the .deb on a clean container of the same
+#     Ubuntu (no Python, no Graphviz), the .deb with `dpkg -i` on the runner (the Workbench on an
+#     X server), the offline audit, the .tar.gz with install.sh, and the wheel.
 # The installed .deb, the .tar.gz (also after install.sh), the setup and the .zip must hold each
 # PDF document of the set of the version (tools/build_pdfs.py --check; releases after 6.7.0).
 on:
@@ -151,7 +151,17 @@ jobs:
             --hds "$s\\harness-design-studio.exe" --wireviz "$s\\wireviz.exe" --python "$s\\python.exe"
 
   ubuntu:
-    runs-on: ubuntu-24.04
+    # R1: each supported Ubuntu LTS ("Ubuntu 24.04 or later", CLAUDE.md rule 8); the clean
+    # container is the same Ubuntu as the runner
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            image: ubuntu:24.04
+          - os: ubuntu-26.04
+            image: ubuntu:26.04
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v6
@@ -170,9 +180,9 @@ jobs:
         run: |
           python3 tools/release_bundle.py check "rel/harness-design-studio-$VERSION-release-bundle.tar" --version "$VERSION"
           tar -tf "rel/harness-design-studio-$VERSION-release-bundle.tar"
-      - name: The .deb on a clean Ubuntu 24.04 container (no Python, no Graphviz)
+      - name: The .deb on a clean ${{ matrix.image }} container (no Python, no Graphviz)
         run: |
-          docker run --rm -v "$PWD:/src:ro" -v "$PWD/rel:/dist:ro" ubuntu:24.04 \
+          docker run --rm -v "$PWD:/src:ro" -v "$PWD/rel:/dist:ro" "${{ matrix.image }}" \
             sh /src/packaging/clean-machine-test.sh "/dist/harness-design-studio_${VERSION}_amd64.deb"
       - name: The X server and the libraries of a desktop (for the Workbench checks)
         run: |

@@ -26,7 +26,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, windows-2022, windows-2025]
+        # R1: each supported Ubuntu LTS ("Ubuntu 24.04 or later", CLAUDE.md rule 8)
+        os: [ubuntu-24.04, ubuntu-26.04, windows-2022, windows-2025]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     env:
@@ -55,23 +56,23 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install -e ".[dev,gui]"
       # The PDF documents (tools/build_pdfs.py) print with the Chromium of Playwright. It is a build
-      # tool only; the product works offline and never starts a browser.
-      - name: Playwright and Chromium for the PDF documents (Linux)
-        if: runner.os == 'Linux'
+      # tool only; the product works offline and never starts a browser. Built once, on 24.04.
+      - name: Playwright and Chromium for the PDF documents (Ubuntu 24.04)
+        if: matrix.os == 'ubuntu-24.04'
         run: |
           python -m pip install "playwright==1.63.0"
           python -m playwright install --with-deps chromium
       - run: dot -V
-      # Lint and types do not depend on the runner: run them once, on Linux. Mypy also checks the
-      # Windows code paths (--platform win32).
+      # Lint and types do not depend on the runner: run them once, on Ubuntu 24.04. Mypy also
+      # checks the Windows code paths (--platform win32).
       # AUD-67: the lint, format and type checks of CLAUDE.md, also for tools/ and packaging/
-      - name: Ruff (Linux)
-        if: runner.os == 'Linux'
+      - name: Ruff (Ubuntu 24.04)
+        if: matrix.os == 'ubuntu-24.04'
         run: |
           python -m ruff check src/hds tests tools packaging
           python -m ruff format --check src/hds tests tools packaging
-      - name: Mypy, Linux and Windows code paths (Linux)
-        if: runner.os == 'Linux'
+      - name: Mypy, Linux and Windows code paths (Ubuntu 24.04)
+        if: matrix.os == 'ubuntu-24.04'
         run: |
           python -m mypy src/hds
           python -m mypy --platform win32 src/hds
@@ -90,11 +91,11 @@ jobs:
       - name: Upstream WireViz example build
         working-directory: src/wireviz
         run: python build_examples.py
-      - name: Build the PDF documents (Linux)
-        if: runner.os == 'Linux'
+      - name: Build the PDF documents (Ubuntu 24.04)
+        if: matrix.os == 'ubuntu-24.04'
         run: python tools/build_pdfs.py --out dist/docs-pdf
-      - name: Upload the PDF documents (Linux)
-        if: runner.os == 'Linux'
+      - name: Upload the PDF documents (Ubuntu 24.04)
+        if: matrix.os == 'ubuntu-24.04'
         uses: actions/upload-artifact@v6
         with:
           name: docs-pdf
@@ -142,6 +143,8 @@ jobs:
       matrix:
         include:
           - os: ubuntu-24.04
+            qpa: xcb
+          - os: ubuntu-26.04
             qpa: xcb
           - os: windows-2022
             qpa: windows
@@ -295,7 +298,8 @@ jobs:
   # the build computer needs PyInstaller, Graphviz and the X11 libraries that Qt loads. On Windows
   # this compiles the setup .exe with Inno Setup 6. Then each package is checked as it will be
   # used: with no Python and no Graphviz on the PATH (release_check.py --frozen), and the .deb on
-  # a clean Ubuntu 24.04 container.
+  # a clean container of each supported Ubuntu (24.04 and 26.04). The build stays on 24.04, so
+  # that one .deb serves every supported Ubuntu (R1).
   # The packages take about 20 minutes. On a pull request they are built only for a release PR
   # (branch chore/release-*) or a PR with the label `package` (for a change of the packaging).
   # A push to master and a run by hand always build them, and the release builds them again.
@@ -378,11 +382,17 @@ jobs:
           fi
           pkg="${pkgs[0]}"
           python tools/gen_sbom.py -o "dist/sbom.cdx.json" --package "$pkg"
-      - name: The .deb on a clean Ubuntu 24.04 (no Python, no Graphviz)
+      - name: The .deb on a clean Ubuntu 24.04 and 26.04 (no Python, no Graphviz)
         if: runner.os == 'Linux'
         run: |
-          docker run --rm -v "$PWD:/src:ro" -v "$PWD/dist:/dist:ro" ubuntu:24.04 \
-            sh /src/packaging/clean-machine-test.sh /dist/$(cd dist && ls *_amd64.deb)
+          set -euo pipefail
+          deb=$(cd dist && ls *_amd64.deb)
+          for image in ubuntu:24.04 ubuntu:26.04; do
+            echo "::group::$image"
+            docker run --rm -v "$PWD:/src:ro" -v "$PWD/dist:/dist:ro" "$image" \
+              sh /src/packaging/clean-machine-test.sh "/dist/$deb"
+            echo "::endgroup::"
+          done
       - name: The .tar.gz with an empty PATH, on an X server
         if: runner.os == 'Linux'
         run: |

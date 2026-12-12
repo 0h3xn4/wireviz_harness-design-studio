@@ -180,7 +180,7 @@ Everything else is upstream WireViz. [`src/wireviz/`](src/wireviz) is not change
 ## Status and licence
 
 - **Version.** The [latest release](https://github.com/0h3xn4/wireviz_harness-design-studio/releases/latest) and the [changelog](CHANGELOG.md).
-- **Platforms.** Ubuntu 24.04 or later and Windows 10 or 11, 64-bit. CI runs the tests on both, and the release workflow builds, installs and checks each package. macOS is not supported.
+- **Platforms.** Ubuntu 24.04 or later and Windows 10 or 11, 64-bit. CI runs the tests on Ubuntu 24.04 and 26.04 and on Windows 10 and 11 (Windows Server 2022 and 2025), and the release workflow builds, installs and checks each package; the `.deb` is built once, on 24.04, and installed on a clean 24.04 and 26.04. macOS is not supported.
 - **Builds.** The packages are built from pinned versions (`packaging/constraints.txt`). Two builds of the same commit give the same `.tar.gz`, `.zip` and `.deb`. Before each release, the release workflow scans the SBOM for known vulnerabilities; a known vulnerability, or a scan that cannot run, stops the release.
 - **Licence.** This repository is licensed under the GNU General Public Licence, version 3 only (GPL-3.0-only). The full text is in [`LICENSE`](LICENSE).
 - **WireViz.** Harness Design Studio uses WireViz (GPL-3.0) as its engine and does not change it. This project is not affiliated with the WireViz project.
