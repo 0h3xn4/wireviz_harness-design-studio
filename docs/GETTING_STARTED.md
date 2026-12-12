@@ -501,6 +501,16 @@ harness-design-studio diff --rev HEAD demo.yml
 
 The command lists the connectors, pins, cables, wires, connections and sidecar fields that are added, removed or changed. It gives code `0` when nothing changed and `1` when something changed.
 
+### Check against the ICD wire list
+
+Check the drawn harness against the ICD it was drawn from, as a from/to pin list (`.csv`, `.tsv` or `.xlsx`, the columns of the wire list) or as a KiCad netlist:
+
+```
+harness-design-studio verify demo.yml --against icd.csv
+```
+
+The command lists each connection that is missing, extra, crossed (two pins swapped), wired to the wrong pin or duplicated, and each signal name that differs. It writes nothing. It gives code `0` when the harness matches the ICD and `1` when it does not. See [harness-design-studio verify](CLI.md#harness-design-studio-verify).
+
 ### Reuse a connector
 
 Keep connectors that you use again in a library folder. Each entry is a pure WireViz `.yml` file, with its pin data in the sidecar next to it:
