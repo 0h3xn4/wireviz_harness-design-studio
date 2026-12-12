@@ -614,6 +614,11 @@ EXPORT_RULES_OPEN: Final = (
     "Design rules: {n} open error(s). Read the rule report before you hand over."
 )
 EXPORT_RULES_CLEAN: Final = "Design rules: no open error."
+EXPORT_REVISION: Final = "On the drawing: {revision}."
+EXPORT_NO_REVISION: Final = (
+    "No revision: the drawing shows none. Add one under Revisions in the Inspector (select "
+    "nothing to see the metadata); the template din-6771 also shows them in a title block."
+)
 PLAN_CHECK: Final = "plan check: {problem}"
 ASK_ERRORS_TITLE: Final = "Export with open errors?"
 ASK_ERRORS_TEXT: Final = (

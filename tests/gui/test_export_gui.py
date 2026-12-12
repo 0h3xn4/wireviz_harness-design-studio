@@ -192,3 +192,22 @@ def test_the_export_saves_through_the_window_and_its_questions(
     assert yml.read_text(encoding="utf-8") == theirs  # not saved over
     assert dialog.outcome.text() == "Not exported: the harness is not saved."
     assert not yml.with_name("bench.svg").exists()
+
+
+@needs_dot
+def test_the_window_says_the_revision_on_the_drawing(window: MainWindow, tmp_path: Path) -> None:
+    window.open_file(_bench(tmp_path / "bare"))
+    dialog = window.show_export()
+    result = dialog.export(wait=True)
+    assert result is not None and result.revision is None
+    assert "No revision: the drawing shows none." in dialog.outcome.text()
+    yml = tmp_path / "rev" / "lead.yml"
+    yml.parent.mkdir()
+    yml.write_text(
+        "metadata:\n  revisions:\n    A: {date: 2026-12-01}\n" + DRIVEN_TWICE, encoding="utf-8"
+    )
+    window.open_file(yml)
+    dialog = window.show_export()
+    result = dialog.export(wait=True)
+    assert result is not None and result.revision == "Revision A (2026-12-01)"
+    assert "On the drawing: Revision A (2026-12-01)." in dialog.outcome.text()

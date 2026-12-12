@@ -76,6 +76,8 @@ Formats and the files they make (`<stem>` is the name of the `.yml` file without
 | `tsv` | `<stem>.bom.tsv` (the bill of materials) |
 | `gv` | `<stem>.gv` (the Graphviz source) |
 
+The drawing (`svg`, `png` and the diagram of `html`) shows the revision at its bottom right: see [The revision on the drawing](#the-revision-on-the-drawing).
+
 The command prints `wrote <path>` for each file. The messages of WireViz go to the standard error stream. An unknown format gives code `2`. A WireViz or Graphviz error gives code `1`.
 
 ## harness-design-studio drc
@@ -192,6 +194,14 @@ Outputs (`<stem>` is the name of the `.yml` file without its extension):
 | `<stem>.provenance.json` | Harness Design Studio: the provenance of the outputs (see [Provenance](#provenance)) |
 
 The command prints `wrote <path>` for each file and then, with `--config`, the config files that it used. If one step fails, the command makes the other outputs, prints `harness-design-studio export: <step>: <reason>` and gives code `1`. A plan check problem also gives code `1`; the provenance file records it (see [Provenance](#provenance)).
+
+### The revision on the drawing
+
+The drawing (`<stem>.svg`, `<stem>.png` and the diagram of `<stem>.html`) shows one line at its bottom right: `Revision <key> (<date>), P/N <pn>`. It is the last entry of the WireViz `metadata.revisions` (in the order of the file, the same entry as the version on the cover of the harness plan), its `date`, and `metadata.pn`; the date and the part number are left out when the harness has none. WireViz draws the line (a Graphviz label through its `tweak.append`); the `.yml` file does not change. A `tweak.append` of the harness comes after it, so a `label` of its own wins.
+
+The file names stay `<stem>.*`, and `<stem>.bom.tsv` stays the table of WireViz, because other tools read them. The provenance file ties the `.bom.tsv` to its harness.
+
+When the harness has no revision, the command prints `<file>: the WireViz metadata has no revision (metadata: revisions), so the drawing shows none. ...` on the standard error stream. The code does not change. The WireViz template `din-6771` (`metadata: template: name: din-6771`) also shows the revisions in a title block of the HTML page.
 
 Open DRC errors do not stop the export. The command prints `design rules: <n> open error(s), see <stem>.drc.txt (export goes on)` on the standard error stream and gives code `0`, or code `1` with `--strict`. Read `<stem>.drc.txt` before you hand the outputs over.
 
