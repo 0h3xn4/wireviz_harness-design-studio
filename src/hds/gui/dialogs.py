@@ -35,7 +35,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from hds.drc import run_drc
+from hds.drc import release_check, run_drc
 from hds.drc.parts import ImportResult, import_parts
 from hds.export import STEPS, ExportResult, export_harness, modified_outputs
 from hds.gui import strings as S
@@ -448,6 +448,8 @@ class CheckDialog(Dialog):
         self.box.addWidget(self.config_line)
         self.summary = note_label()
         self.box.addWidget(self.summary)
+        self.release_line = note_label()  # the release check (`hds.drc.release`): stores nothing
+        self.box.addWidget(self.release_line)
         self.tree = QTreeWidget()
         self.tree.setHeaderLabels(list(S.CHECK_COLUMNS))
         self.tree.setAccessibleName(S.FINDINGS)
@@ -486,6 +488,7 @@ class CheckDialog(Dialog):
         the next check."""
         if self.report is not None:
             self.summary.setText(S.CHECK_STALE)
+            self._release(None)
             self.stale = True
             self.tree.setEnabled(False)
             self._fade.setEnabled(True)  # grey: the theme sets the text colour of the items
@@ -502,6 +505,7 @@ class CheckDialog(Dialog):
         self.stale = False
         self._findings = []
         self.report = None
+        self._release(None)
         self._update_buttons()
         doc = self.store.doc
         self.config_line.setText(config_line(self.config_dir(), doc.meta.harness.kind))
@@ -514,7 +518,29 @@ class CheckDialog(Dialog):
             return None
         self.report = report
         self._fill(report)
+        self._release(release_check(view, report))
         return report
+
+    def _release(self, rc: Any) -> None:
+        """The line of the release check: the blockers by kind; its tooltip lists each one.
+        Empty without a check (none yet, an old one, or one that cannot run)."""
+        if rc is None:
+            self.release_line.setText("")
+            self.release_line.setToolTip("")
+            return
+        if rc.ready:
+            self.release_line.setText(S.RELEASE_NONE)
+            self.release_line.setToolTip(S.RELEASE_TIP)
+            return
+        counts: dict[str, int] = {}
+        for b in rc.blockers:
+            kind = "error" if b.severity == "error" else b.rule_id
+            counts[kind] = counts.get(kind, 0) + 1
+        kinds = ", ".join(
+            S.RELEASE_KIND.format(kind=S.RELEASE_KINDS.get(k, k), n=n) for k, n in counts.items()
+        )
+        self.release_line.setText(S.RELEASE_NOT_READY.format(kinds=kinds))
+        self.release_line.setToolTip("\n".join([S.RELEASE_TIP, *(b.line() for b in rc.blockers)]))
 
     def _group(self, text: str) -> QTreeWidgetItem:
         item = QTreeWidgetItem(self.tree, [text])

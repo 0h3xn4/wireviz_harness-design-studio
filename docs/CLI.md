@@ -83,7 +83,7 @@ The command prints `wrote <path>` for each file. The messages of WireViz go to t
 ## harness-design-studio drc
 
 ```
-harness-design-studio drc [--meta META] [--config CONFIG] [--json] [--connector-hash ID] file
+harness-design-studio drc [--meta META] [--config CONFIG] [--json] [--connector-hash ID | --release [--since REV]] file
 ```
 
 Checks the design rules of a harness. The rules are in [ECSS rules](ECSS_RULES.md).
@@ -93,6 +93,8 @@ Checks the design rules of a harness. The rules are in [ECSS rules](ECSS_RULES.m
 | `file`, `--meta`, `--config` | See [Options that many commands share](#options-that-many-commands-share). |
 | `--json` | Print the report as JSON. Default: a text report. |
 | `--connector-hash ID` | Run no rule. Print the hash of what a check of connector `ID` against its ICD covers, as the line to copy into the sidecar (`connectors.ID.checked_sha256: ...`). See [The check of a connector](META_FORMAT.md#the-check-of-a-connector). Exit code `2` when the harness has no connector `ID`. |
+| `--release` | Also run the release check: print its result after the rule report and give code `1` while a release blocker is open. See [The release check](#the-release-check). It does not go with `--connector-hash` (code `2`). |
+| `--since REV` | Only with `--release`. Also print what changed in the harness and its sidecar since the file of the Git revision `REV` (a tag of the last release, for example), as `harness-design-studio diff --rev REV file` prints it. The changes do not change the exit code. Code `2` when Git cannot read `REV`. |
 
 The text report has these parts:
 
@@ -107,7 +109,34 @@ The text report has these parts:
 
 The JSON report has these keys: `harness`, `ok`, `counts` (`errors`, `warnings`, `waived`, `not_checked`), `findings` (each with `rule_id`, `severity`, `target`, `message`, `requirement` and `fix`, the text on how to fix it), `waived`, `ignored_waivers`, `not_checked`, `rules` (the status `pass`, `fail` or `not_checked` of each rule), `config` (only with `--config`: `kind` and `files`, the file used for each config file or `null`) and `provenance` (`tool`, `tool_version`, `wireviz_version` and `inputs`).
 
-Exit code: `0` when no open error remains. Warnings and not-checked rules do not change the exit code. `1` when an open error remains, or when a file cannot be read.
+Exit code: `0` when no open error remains. Warnings and not-checked rules do not change the exit code. `1` when an open error remains, or when a file cannot be read. With `--release`: `0` when no release blocker is open, else `1`.
+
+### The release check
+
+`drc --release` and `export --release` list what still blocks handing the harness over. A blocker is:
+
+- an open error (an error cannot be waived),
+- an open warning of `part-unapproved` (a part that is not approved, not in `parts.json`, or marked as unverified example data), `wire-end-open` (a loose wire end) or `connector-check-stale` (a check of a connector against its ICD that no longer matches it),
+- a config file that the outputs read (`derating.json`, `emc.json`, `segregation.json`, `parts.json`, `plan.json`, `colours.json`) and that is still a placeholder (`config-placeholder`) or does not exist in the config folder (`config-missing`): the tool has none of its values, so the rules that read it are not checked,
+- no config folder at all: one `config-missing` blocker with the target `config`.
+
+A waiver with a written reason clears a blocking warning, as it waives any warning (see [waivers](META_FORMAT.md#waivers)). It also clears a config blocker: the waiver names the rule ID of the blocker (`config-placeholder` or `config-missing`) and its target as the release check prints it.
+
+```yaml
+waivers:
+  - rule_id: config-placeholder
+    target: config/plan.json
+    reason: "EXAMPLE: the default label format of the plan is the one we use"
+  - rule_id: config-missing
+    target: config
+    reason: "EXAMPLE: bench lead for a test only; no ECSS limits apply"
+```
+
+The other warnings and not-checked rules do not block; read them in the rule report. The check stores nothing: it writes no release record, journal or lock, and it does not change the rule report files of an export. A release of a harness is a Git tag of its `.yml` and `.meta.yaml`; `--since` shows what changed since that tag.
+
+The text of `drc --release` is the rule report, then `Release check of <harness>: no blocker.` or `Release check of <harness>: <n> blocker(s). Not ready for release.`, each open blocker, the blockers that a waiver cleared with its reason, and the `config-placeholder` and `config-missing` waivers without effect. With `--since REV` it ends with `Changes since REV:` and the diff. The JSON report gets the key `release` (`harness`, `ready`, `blockers`, `cleared`, `ignored_waivers`; each blocker with `rule_id`, `severity` (`error`, `warning` or `config`), `target`, `message` and, when cleared, `reason`), and with `--since` the key `since` (the JSON of `diff`).
+
+The Workbench shows the same check as one line in **Check ECSS rules**.
 
 ## harness-design-studio plan
 
@@ -168,7 +197,7 @@ The command prints `wrote <path>`. With `--config`, it then prints the config fi
 ## harness-design-studio export
 
 ```
-harness-design-studio export [--meta META] [--config CONFIG] [-o OUTPUT] [--check] [--strict] [--force] file
+harness-design-studio export [--meta META] [--config CONFIG] [-o OUTPUT] [--check] [--strict] [--release] [--force] file
 ```
 
 Makes all outputs in one step: the WireViz outputs, the harness plan, the rule report and the provenance file.
@@ -177,8 +206,9 @@ Makes all outputs in one step: the WireViz outputs, the harness plan, the rule r
 | --- | --- |
 | `file`, `--meta`, `--config` | See [Options that many commands share](#options-that-many-commands-share). |
 | `-o`, `--output OUTPUT` | The output folder. Default: the folder of the `.yml` file. The command makes the folder if it does not exist. |
-| `--check` | Write nothing. Compare the provenance file in the output folder with the input files as they are now, and with the outputs. See [Check the outputs](#check-the-outputs). It does not go with `--strict` or `--force` (code `2`). |
+| `--check` | Write nothing. Compare the provenance file in the output folder with the input files as they are now, and with the outputs. See [Check the outputs](#check-the-outputs). It does not go with `--strict`, `--release` or `--force` (code `2`). |
 | `--strict` | Give code `1` when the design rules have an open error. The outputs are made all the same, so that you can read the rule report. |
+| `--release` | Give code `1` while a release blocker is open (see [The release check](#the-release-check)), and print each blocker. An open error is a blocker, so `--release` includes `--strict`. The outputs are made all the same; they do not hold the release check. |
 | `--force` | Replace outputs that were changed after the last export into the folder. Without it, the command writes nothing in that case and gives code `1`. |
 
 Outputs (`<stem>` is the name of the `.yml` file without its extension):
@@ -203,7 +233,7 @@ The file names stay `<stem>.*`, and `<stem>.bom.tsv` stays the table of WireViz,
 
 When the harness has no revision, the command prints `<file>: the WireViz metadata has no revision (metadata: revisions), so the drawing shows none. ...` on the standard error stream. The code does not change. The WireViz template `din-6771` (`metadata: template: name: din-6771`) also shows the revisions in a title block of the HTML page.
 
-Open DRC errors do not stop the export. The command prints `design rules: <n> open error(s), see <stem>.drc.txt (export goes on)` on the standard error stream and gives code `0`, or code `1` with `--strict`. Read `<stem>.drc.txt` before you hand the outputs over.
+Open DRC errors do not stop the export. The command prints `design rules: <n> open error(s), see <stem>.drc.txt (export goes on)` on the standard error stream and gives code `0`, or code `1` with `--strict`. Read `<stem>.drc.txt` before you hand the outputs over. With `--release`, the command also prints `release check: <n> blocker(s) (--release: code 1)` and each blocker on the standard error stream and gives code `1`.
 
 When an output that the last export wrote into the folder was changed after it (for example a harness plan that people filled in), the command writes nothing. It prints `<path> was changed after the last export.` for each such file and gives code `1`. Save a copy of the file, then export again with `--force`.
 

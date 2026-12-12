@@ -284,7 +284,8 @@ If the Workbench cannot write a file (a read-only file or folder), it opens the 
 1. Click **Check** (Ctrl+R). The dialog **Check ECSS rules** opens.
 2. The line at the top names the config folder that the rules use and the harness kind, for example *Config: demo/config (kind FM)*, or *no config folder next to the harness*. See [Which config folder the Workbench uses](#which-config-folder-the-workbench-uses).
 3. The summary line gives the number of errors, warnings, waived findings and rules that are not checked.
-4. The list has three groups: **Findings**, **Waived** and **Not checked**.
+4. The release line says *Release check: no blocker.*, or *Release check: not ready (...)* with the blockers by kind: open errors, parts not approved, open wire ends, stale connector checks, and placeholder or missing config files. Point at the line to see each blocker. The command `harness-design-studio drc demo.yml --release` gives the same check. See [The release check](CLI.md#the-release-check).
+5. The list has three groups: **Findings**, **Waived** and **Not checked**.
 
 For the harness of the pasted wire list, the findings are warnings. One of them is `pair-untwisted` on `W1:1+W1:2`: the wires carry `TX+` and `TX-`, but they are not twisted together. The others ask for values that you did not give yet: the part numbers (`part-number-missing`) and the levels of the pins (`level-missing`).
 
@@ -478,7 +479,7 @@ harness-design-studio export demo.yml --config config -o out
 
 The command writes these files into `out`: `demo.svg`, `demo.png`, `demo.html`, `demo.bom.tsv`, `demo.ods`, `demo.drc.txt`, `demo.drc.json` and `demo.provenance.json`. The provenance file holds the versions of the tool, WireViz, Graphviz and Python, the result of the rule check and of the plan check, and the SHA-256 hash of each input and output file.
 
-- Open rule errors do not stop the export. The command prints `design rules: <n> open error(s), see demo.drc.txt (export goes on)` and gives code `0`. Add `--strict` to get code `1` in that case. Read `demo.drc.txt` before you hand the outputs over.
+- Open rule errors do not stop the export. The command prints `design rules: <n> open error(s), see demo.drc.txt (export goes on)` and gives code `0`. Add `--strict` to get code `1` in that case, or `--release` to get code `1` while a release blocker is open. Read `demo.drc.txt` before you hand the outputs over.
 - When an output in `out` was changed after the last export (for example a harness plan that people filled in), the command writes nothing and gives code `1`. Save a copy of the file, then export again with `--force`.
 
 To find outputs that are out of date, type the same command with `--check`:
