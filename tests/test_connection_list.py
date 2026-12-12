@@ -296,7 +296,7 @@ def test_the_command_prints_the_tsv_and_flags_the_claim(
     assert out.splitlines()[0] == "\t".join(COLUMNS)
     assert "OBC\tJ5\t3\tW001.yml\tJ1\tW2:1" in out
     assert "claimed: OBC J5:3 is reached by W001.yml J1 and W002.yml P1" in err
-    assert "11 box pins" in err
+    assert "11 connections to box pins in 2 harnesses" in err
 
 
 def test_the_command_writes_the_file(
@@ -310,7 +310,7 @@ def test_the_command_writes_the_file(
     assert cli.main(["wires", "--project", str(project), "--export", str(out)]) == 0
     assert out.is_file() and snapshot(project) == before
     text = capsys.readouterr().out
-    assert f"wrote {out}" in text and "11 box pins" in text
+    assert f"wrote {out}" in text and "11 connections to box pins in 2 harnesses" in text
 
 
 @pytest.mark.parametrize(

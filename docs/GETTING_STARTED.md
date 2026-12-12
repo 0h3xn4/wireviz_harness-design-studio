@@ -511,6 +511,16 @@ harness-design-studio verify demo.yml --against icd.csv
 
 The command lists each connection that is missing, extra, crossed (two pins swapped), wired to the wrong pin or duplicated, and each signal name that differs. It writes nothing. It gives code `0` when the harness matches the ICD and `1` when it does not. See [harness-design-studio verify](CLI.md#harness-design-studio-verify).
 
+### List the box pins of all harnesses
+
+When a folder holds the harnesses of a project, list which harness reaches which pin of which box:
+
+```
+harness-design-studio wires --project harnesses --export connections.ods
+```
+
+A box connector is a connector whose sidecar gives `mates_device` and `mates_connector` (`library add-device` writes both). The list has one row for each box pin with a wire: the box, the pin, the harness, the wire, the far end and the signal. A box pin that two harness connectors reach is flagged, and the code is then `1`. See [The connection list of a project](CLI.md#the-connection-list-of-a-project).
+
 ### Reuse a connector
 
 Keep connectors that you use again in a library folder. Each entry is a pure WireViz `.yml` file, with its pin data in the sidecar next to it:

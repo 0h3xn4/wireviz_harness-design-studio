@@ -56,6 +56,7 @@ LAYERS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("plan", ("hds.ods",)),  # the harness plan holds the rule report: above hds.drc
     ("io", ("hds.wires_io", "hds.schema", "hds.library", "hds.example_copy")),
     ("verify", ("hds.verify_icd",)),  # an ICD wire list against a harness: reads io
+    ("project", ("hds.connection_list",)),  # the box pins of a folder: the nets of verify
     ("import", ("hds.tool_import",)),  # the tool format: into a document and the library
     ("export", ("hds.export",)),  # every output of a harness: the CLI and the Workbench call it
     ("cli", ("hds.cli",)),
@@ -187,6 +188,7 @@ IO: dict[str, tuple[str, str]] = {
     "hds.ods.odf": ("Sheets of cells", "An `.ods` file"),
     "hds.ods.layout53": ("`HarnessView`", "The sheets of the 5.3 layout of the plan"),
     "hds.ods.plan": ("`HarnessView`, its `DrcReport`", "The harness plan (`.ods`)"),
+    "hds.ods.table": ("A heading and rows of text", "One `.ods` sheet of the table"),
     "hds.ods.verify": ("An `.ods` file, `HarnessView`, its `DrcReport`", "The list of differences"),
     "hds.ods.verify53": ("`HarnessView`", "What the sheets of the 5.3 layout must hold"),
     "hds.provenance": (
@@ -212,6 +214,10 @@ IO: dict[str, tuple[str, str]] = {
     "hds.verify_icd": (
         "`HarnessView`, an ICD wire list (CSV, TSV, XLSX) or a KiCad netlist",
         "The missing, extra, crossed, miswired and duplicated wires and other signal names",
+    ),
+    "hds.connection_list": (
+        "A folder of `.yml` files and their sidecars (`HarnessView`)",
+        "The box pins that the harnesses reach and the pins two of them claim; TSV, CSV, `.ods`",
     ),
     "hds.pin_matrix": (
         "`HarnessView`",
