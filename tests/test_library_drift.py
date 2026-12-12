@@ -10,8 +10,8 @@ from __future__ import annotations
 
 import io
 import json
-import shutil
 from contextlib import redirect_stdout
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -20,7 +20,14 @@ import yaml
 from hds.adapter import load_harness
 from hds.cli import main
 from hds.drc import run_drc
-from hds.library import add_device, add_entry, find_device, load_library, update_entry
+from hds.library import (
+    add_device,
+    add_entry,
+    find_device,
+    load_library,
+    save_entry,
+    update_entry,
+)
 from hds.meta import ConnectorMeta, Meta, MetaError, Waiver, load_meta, meta_path_for
 from hds.schema import meta_schema
 from hds.yaml_writer import DocError, HarnessDoc
@@ -153,8 +160,6 @@ def test_add_device_records_the_entry_of_each_connector(lib: Path) -> None:
 
 
 def test_a_saved_entry_does_not_carry_the_field(harness: Path, tmp_path: Path) -> None:
-    from hds.library import save_entry
-
     doc = HarnessDoc.load(harness)
     _, meta = save_entry(doc, "J1", tmp_path / "lib2", "copy")
     assert meta is not None
@@ -190,27 +195,23 @@ def test_a_changed_pin_label_part_field_and_pin_level_are_listed(
     assert status == "fail" and len(found) == 1
     text = found[0]
     assert text.startswith("J1 differs from its library entry D38")
-    assert "pin label of pin 1: PWR here, PWR_28V in the library" in text
-    assert "part_id: CONN-001 here, CONN-002 in the library" in text
-    assert "level of pin 1: 28V here, 50V in the library" in text
+    assert "pin label of pin 1: PWR in the harness, PWR_28V in the library" in text
+    assert "part_id: CONN-001 in the harness, CONN-002 in the library" in text
+    assert "level of pin 1: 28V in the harness, 50V in the library" in text
 
 
 def test_a_changed_pin_count_and_type_are_listed(harness: Path, config: Path, lib: Path) -> None:
     edit_entry(lib, "pins: [1, 2, 3]", "pins: [1, 2, 3, 4]")
     edit_entry(lib, "type: D38999 (EXAMPLE)", "type: D38999 III (EXAMPLE)")
     (found,), _, _ = drift(harness, config)
-    assert "pins: 3 here (1 to 3), 4 in the library (pin 4 is new)" in found
-    assert "type: D38999 (EXAMPLE) here, D38999 III (EXAMPLE) in the library" in found
+    assert "pins: 3 in the harness (1 to 3), 4 in the library (pin 4 is new)" in found
+    assert "type: D38999 (EXAMPLE) in the harness, D38999 III (EXAMPLE) in the library" in found
 
 
-def test_harness_data_where_the_library_gives_none_is_no_drift(
-    harness: Path, config: Path
-) -> None:
+def test_harness_data_where_the_library_gives_none_is_no_drift(harness: Path, config: Path) -> None:
     doc = HarnessDoc.load(harness)
     doc.set_signal("J1", "3", "SPARE")  # the library gives no label for pin 3
     pins = dict(doc.meta.pins["J1"])
-    from dataclasses import replace
-
     pins["2"] = replace(doc.meta.pin("J1", "2"), level="0V")  # nor a level for pin 2
     doc.meta.pins["J1"] = pins
     doc.meta.connectors["J1"] = replace(
@@ -222,19 +223,17 @@ def test_harness_data_where_the_library_gives_none_is_no_drift(
 
 def test_a_part_field_dropped_from_the_harness_is_drift(harness: Path, config: Path) -> None:
     doc = HarnessDoc.load(harness)
-    from dataclasses import replace
-
     doc.meta.connectors["J1"] = replace(doc.meta.connector("J1"), depth_mm=None)
     doc.save(harness)
     (found,), _, _ = drift(harness, config)
-    assert "depth_mm: none here, 12 in the library" in found
+    assert "depth_mm: none in the harness, 12 in the library" in found
 
 
 def test_an_entry_that_is_gone_is_a_finding(harness: Path, config: Path, lib: Path) -> None:
     (lib / "D38.yml").unlink()
     (lib / "D38.meta.yaml").unlink()
     (found,), _, _ = drift(harness, config)
-    assert found == f"J1 names the library entry D38, which the library {lib} does not have"
+    assert found == "J1 names the library entry D38, which the library does not have"
 
 
 def test_an_entry_that_cannot_be_read_is_not_checked(
@@ -265,8 +264,6 @@ def test_update_takes_the_library_version_and_keeps_the_place(
     edit_entry(lib, "part_id: CONN-001", "part_id: CONN-002", "D38.meta.yaml")
     doc = HarnessDoc.load(harness)
     doc.set_signal("J1", "3", "SPARE")
-    from dataclasses import replace
-
     doc.meta.connectors["J1"] = replace(
         doc.meta.connector("J1"), mates_device="PCDU", checked_by="EXAMPLE"
     )
@@ -303,9 +300,7 @@ def test_update_of_a_connector_without_the_field_is_an_error(harness: Path, lib:
         update_entry(doc, "X1", load_library(lib).find("D38"))
 
 
-def test_the_command_updates_and_says_what_it_took(
-    harness: Path, config: Path, lib: Path
-) -> None:
+def test_the_command_updates_and_says_what_it_took(harness: Path, config: Path, lib: Path) -> None:
     code, out = run("library", "update", str(harness), "J1", "--config", str(config))
     assert code == 0 and out == "J1 matches the library entry D38; nothing to update\n"
     edit_entry(lib, "pn: P-123", "pn: P-124")
@@ -313,7 +308,7 @@ def test_the_command_updates_and_says_what_it_took(
     assert code == 0
     lines = out.splitlines()
     assert lines[0] == "updated J1 from the library entry D38:"
-    assert "  pn: P-123 here, P-124 in the library" in lines
+    assert "  pn: P-123 in the harness, P-124 in the library" in lines
     assert lines[-1] == f"wrote {harness}" or f"wrote {harness}" in lines
     assert drift(harness, config) == ([], [], "pass")
     assert ConnectorMeta.read("x", {"library": "D38"}).library == "D38"

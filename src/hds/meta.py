@@ -12,7 +12,8 @@ Every field is optional. A missing value is never replaced by a default; the rul
            icd_version: "2",
            icd_link: "ICD-001.pdf", depth_mm: 12.5, length_to: rear, part_id: CONN-001,
            max_mating_cycles: 50, manufacturer: "EXAMPLE", label: "J1 OBC", rows: "1:11 / 12:21",
-           checked_by: "EXAMPLE", checked_on: 2026-12-31, checked_sha256: "<64 hex>"}
+           checked_by: "EXAMPLE", checked_on: 2026-12-31, checked_sha256: "<64 hex>",
+           library: "D38999_26"}
       S1: {joint: true}
     pins:
       J1:
@@ -263,6 +264,9 @@ class ConnectorMeta(_Record):
     # true: a joint (a solder joint of several inputs and one output). All its pins are one
     # electrical node for the rules, the nets and the plan, as the one pin of a splice.
     joint: bool | None = None
+    # The connector library entry that the connector came from (`NAME` or `NAME:ITEM`): an add
+    # from the library writes it, and the rule library-drift compares the two.
+    library: str | None = None
 
     CHECKS: ClassVar[dict[str, Any]] = {
         "mates_device": _text,
@@ -282,7 +286,16 @@ class ConnectorMeta(_Record):
         "checked_on": _date,
         "checked_sha256": _sha256,
         "joint": _bool,
+        "library": _name,
     }
+
+
+# The sidecar fields of a connector that describe the part, not its place in one harness: a save
+# to the library keeps them, and library-drift compares them with the library entry.
+PART_FIELDS = ("part_id", "manufacturer", "depth_mm", "length_to", "max_mating_cycles", "rows")
+# The fields of the interface that a library entry (a device) may give: library-drift compares
+# each one that the entry gives.
+ICD_FIELDS = ("interface", "icd_doc", "icd_version", "icd_link")
 
 
 @dataclass(frozen=True)

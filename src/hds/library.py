@@ -57,7 +57,7 @@ import re
 import zipfile
 import zlib
 from collections.abc import Iterator, Mapping, Sequence
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, field, fields, replace
 from fnmatch import fnmatchcase
 from pathlib import Path
 from typing import Any, NoReturn
@@ -65,14 +65,22 @@ from xml.etree.ElementTree import Element
 
 from hds.adapter import load_harness, parse_harness
 from hds.config import KicadSettings
-from hds.meta import DIRECTIONS, ConnectorMeta, Meta, MetaError, PinMeta, WireMeta
+from hds.drc import PART_ATTRS, PartSide, differences, part_of
+from hds.meta import (
+    DIRECTIONS,
+    ICD_FIELDS,
+    PART_FIELDS,
+    ConnectorMeta,
+    Meta,
+    MetaError,
+    PinMeta,
+    WireMeta,
+)
 from hds.pin_rows import natural_key
 from hds.sexpr import SexprError, SList, read_sexpr
 from hds.yaml_writer import DocError, HarnessDoc, normalise, yaml_pin
 
 ENTRY_SUFFIXES = (".yml", ".yaml")
-# The sidecar fields of a connector that describe the part, not its place in one harness.
-PART_FIELDS = ("part_id", "manufacturer", "depth_mm", "length_to", "max_mating_cycles", "rows")
 _NAME = re.compile(r"^[A-Za-z0-9_+-][A-Za-z0-9_.+-]*$")
 DEFAULT_PREFIX = "J"  # the prefix of a library connector whose name has no letters
 CABLE_PREFIX = "W"  # a cable from the library gets the next free name W1, W2, ...
@@ -366,14 +374,15 @@ def prefix_of(connector: str) -> str:
 
 
 def add_entry(doc: HarnessDoc, entry: LibraryEntry) -> str:
-    """Add the connector of `entry` to `doc` with the next free name and its sidecar data.
+    """Add the connector of `entry` to `doc` with the next free name and its sidecar data; the
+    sidecar `library` names the entry (the rule library-drift compares the two later).
     Its picture (a relative `image.src`) is read from the folder of the entry file; a save of
     `doc` copies it next to the harness (`hds.yaml_writer`). Returns the new name. Raises
     `DocError` or `HarnessError`; then `doc` does not change."""
     return doc.insert_connector(
         entry.attrs,
         prefix_of(entry.connector),
-        connector_meta=entry.connector_meta,
+        connector_meta=replace(entry.connector_meta, library=entry.name),
         pin_meta=entry.pin_meta,
         base=entry.file.parent,
     )
@@ -460,6 +469,131 @@ def save_entry(
     written = entry.save(path)
     read_entries(path)
     return written
+
+
+# ---- library drift: take the library version ---------------------------------------------------
+
+# The WireViz lists of a connector with one value per pin.
+_PIN_LISTS = ("pinlabels", "pincolors")
+
+
+def entry_side(entry: LibraryEntry) -> PartSide:
+    """The library entry as the rule library-drift reads it."""
+    return PartSide(
+        part_of(entry.attrs), entry.pins, entry.signals, entry.connector_meta, entry.pin_meta
+    )
+
+
+def doc_side(doc: HarnessDoc, cid: str) -> PartSide:
+    """The connector `cid` of `doc` as the rule library-drift reads it."""
+    return PartSide(
+        part_of(doc.connectors[cid]),
+        tuple(doc.pins(cid)),
+        doc.signals(cid),
+        doc.meta.connector(cid),
+        dict(doc.meta.pins.get(cid, {})),
+    )
+
+
+def drift(doc: HarnessDoc, cid: str, entry: LibraryEntry) -> list[str]:
+    """What differs between the connector `cid` of `doc` and the library entry `entry`, in the
+    words of the rule library-drift; empty when they match."""
+    return differences(doc_side(doc, cid), entry_side(entry))
+
+
+def _updated_attrs(
+    old: Mapping[str, Any], old_pins: list[str], entry: LibraryEntry
+) -> dict[str, Any]:
+    """The WireViz attributes of a connector after it takes the library version: the entry's
+    attributes and pins; a pin label that the entry does not give stays (the harness's signal);
+    an attribute that the entry does not give and that names no part (notes, loops, ...) stays."""
+    new: dict[str, Any] = {
+        k: copy.deepcopy(v) for k, v in entry.attrs.items() if k not in ("pincount", *_PIN_LISTS)
+    }
+    pins = list(entry.pins)
+    if entry.attrs.get("style") != "simple":  # a splice has its one pin without `pins`
+        new["pins"] = [yaml_pin(p) for p in pins]
+    mine = dict(zip(old_pins, old.get("pinlabels") or [], strict=False))
+    theirs = dict(zip(pins, entry.attrs.get("pinlabels") or [], strict=False))
+    labels = [theirs.get(p) or mine.get(p) or "" for p in pins]
+    if any(labels):
+        new["pinlabels"] = labels
+    if "pincolors" in entry.attrs:
+        new["pincolors"] = copy.deepcopy(entry.attrs["pincolors"])
+    elif "pincolors" in old and old_pins == pins:
+        new["pincolors"] = copy.deepcopy(old["pincolors"])
+    skip = {*PART_ATTRS, "pins", "pincount", *_PIN_LISTS}
+    for k, v in old.items():
+        if k not in new and k not in skip:
+            new[k] = copy.deepcopy(v)
+    return new
+
+
+def update_entry(doc: HarnessDoc, cid: str, entry: LibraryEntry) -> list[str]:
+    """Take the library version of the connector `cid` of `doc`, whose sidecar `library` names
+    `entry`: the WireViz attributes and pins of the entry, its pin labels, its part fields
+    (`PART_FIELDS`), the interface fields and the pin data that it gives. What belongs to the
+    place of the connector in this harness stays: its name, wires, mates, label, check record,
+    the pin labels and pin data that the entry does not give. Returns what differed (the words
+    of the rule library-drift); empty when the connector matches the entry, and then `doc` does
+    not change. All or nothing: a pin with a wire that the entry does not have, or a result that
+    WireViz refuses, raises `DocError` or `HarnessError`, and `doc` does not change."""
+    if cid not in doc.connectors:
+        raise DocError(f"There is no connector {cid}.")
+    named = doc.meta.connector(cid).library
+    if not named:
+        raise DocError(
+            f"{cid} names no library entry (sidecar connectors.{cid}.library); add the connector "
+            "from the library, or write the entry name into the sidecar."
+        )
+    if named != entry.name:
+        raise DocError(f"{cid} names the library entry {named}, not {entry.name}.")
+    found = drift(doc, cid, entry)
+    if not found:
+        return []
+    old_pins = doc.pins(cid)
+    for pin in old_pins:
+        if pin in entry.pins:
+            continue
+        wires = doc.wires_at(cid, pin)
+        if wires:
+            n = len(wires)
+            raise DocError(
+                f"pin {pin} of {cid} has {n} wire{'' if n == 1 else 's'}, and the library entry "
+                f"{entry.name} has no pin {pin}. Move or delete the wires first; nothing was "
+                "changed."
+            )
+    before = doc.copy()
+    try:
+        doc.connectors[cid] = _updated_attrs(doc.connectors[cid], old_pins, entry)
+        part = {"connectors": {cid: doc.connectors[cid]}, "connections": [[cid]]}
+        pictures = doc.new_pictures(part, entry.file.parent)
+        doc.pictures.update(pictures)
+        values: dict[str, Any] = {f: getattr(entry.connector_meta, f) for f in PART_FIELDS}
+        for f in ICD_FIELDS:
+            if getattr(entry.connector_meta, f) is not None:
+                values[f] = getattr(entry.connector_meta, f)
+        doc.meta.connectors[cid] = replace(doc.meta.connector(cid), **values)
+        old_pin_meta = doc.meta.pins.get(cid, {})
+        pin_meta: dict[str, PinMeta] = {}
+        for pin in entry.pins:
+            given = {
+                f.name: v
+                for f in fields(PinMeta)
+                if (v := getattr(entry.pin(pin), f.name)) is not None
+            }
+            record = replace(old_pin_meta.get(pin, PinMeta()), **given)
+            if record.to_dict():
+                pin_meta[pin] = record
+        if pin_meta:
+            doc.meta.pins[cid] = pin_meta
+        else:
+            doc.meta.pins.pop(cid, None)
+        doc.check()
+    except Exception:
+        doc.data, doc.meta, doc.pictures = before.data, before.meta, before.pictures
+        raise
+    return found
 
 
 # ---- cables -------------------------------------------------------------------------------------
@@ -680,7 +814,8 @@ def add_device(
 ) -> list[str]:
     """Add connectors of `device` to `doc`: the named `connectors` (an excluded one too), or by
     default `device.default()`. Each one gets the name `<DEVICE>_<CONNECTOR>`, a copy of the
-    WireViz attributes and the sidecar data of the library (as `hds.library.add_entry`), and the
+    WireViz attributes and the sidecar data of the library (as `hds.library.add_entry`, with the
+    sidecar `library`), and the
     sidecar `mates_device` (the device) and `mates_connector` (its name in the device). All or
     nothing: a name that is taken is a `DocError`, an unknown connector a `LibraryError`; then
     `doc` does not change. Returns the new names, in the order of the device."""
@@ -703,7 +838,9 @@ def add_device(
     try:
         for c, name in zip(order, names, strict=True):
             e = device.entry(c)
-            meta = replace(e.connector_meta, mates_device=device.name, mates_connector=c)
+            meta = replace(
+                e.connector_meta, mates_device=device.name, mates_connector=c, library=e.name
+            )
             doc.insert_connector_as(
                 name, e.attrs, connector_meta=meta, pin_meta=e.pin_meta, base=e.file.parent
             )
