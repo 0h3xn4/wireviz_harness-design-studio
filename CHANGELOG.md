@@ -4,6 +4,15 @@ This page lists the changes of Harness Design Studio (`hds`). The changes of Wir
 
 `harness-design-studio --version` (short: `hds --version`) shows the version of the tool and of WireViz, for example `harness-design-studio 6.7.0 (WireViz 0.4.1)`.
 
+## 6.12.3
+
+The drawing now shows the revision of the harness, and the Getting started guide and the Help text describe the Workbench changes of 6.12.0.
+
+- **Revision on the drawing.** The drawing of `hds export` and `hds render` (`.svg`, `.png` and the diagram of the `.html` page) shows `Revision <key> (<date>), P/N <pn>` at its bottom right: the last entry of the WireViz `metadata.revisions`, its date and `metadata.pn`. WireViz draws it through its own `tweak.append`; the `.yml` file does not change. The output file names and the `.bom.tsv` table stay as they were, because other tools read them.
+- **Warning without a revision.** When the harness has no revision, the command line and the Export window warn that the drawing shows none and name the WireViz template `din-6771`, which also shows the revisions in a title block. The exit code does not change.
+- **Getting started and Help.** The guide and the in-app Help describe the Waive window (Waived by, waiver record), waivers that no longer apply, the questions of the Config window and Use folder, untitled autosave, the error log, zoom, the Preview drawing state and WireViz warnings, the *Wire label* column and the units to type (`0.25 mm2`, `450 mm`).
+- **The requirements of 5.3.0:** 131 of 187 are met (no change).
+
 ## 6.12.2
 
 The first release with the changes of 6.12.0 and 6.12.1: the tags `v6.12.0` and `v6.12.1` were made, but their release workflow stopped before it built the packages, so neither has release files. 6.12.2 holds every change of 6.12.0 and 6.12.1 (see below) and this fix of the release workflow.
