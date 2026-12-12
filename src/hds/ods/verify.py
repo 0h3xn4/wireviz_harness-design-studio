@@ -78,11 +78,11 @@ from xml.etree.ElementTree import Element
 
 from hds import __version__ as HDS_VERSION
 from hds.adapter import ConnectorView, HarnessView, WireView, snapshot
+from hds.colours import COLOUR_HEX, COLOUR_NAMES
 from hds.drc import DrcReport, run_drc
 from hds.ods.verify53 import Expect, front_expected
 from wireviz import __version__ as WIREVIZ_VERSION
 from wireviz.wv_bom import bom_list, generate_bom
-from wireviz.wv_colors import _color_full, _color_hex
 
 try:  # defusedxml refuses entity expansion and DTDs
     from defusedxml import ElementTree as _SafeET
@@ -330,9 +330,9 @@ def _colour_words(code: str | None) -> str:
     the words of `wireviz.wv_colors`, joined with "/"; a code it does not know as it is."""
     code = (code or "").strip()
     pieces = [code[i : i + 2] for i in range(0, len(code), 2)]
-    if code.startswith("#") or len(code) % 2 or any(x not in _color_full for x in pieces):
+    if code.startswith("#") or len(code) % 2 or any(x not in COLOUR_NAMES for x in pieces):
         return code
-    return "/".join(_color_full[x] for x in pieces)
+    return "/".join(COLOUR_NAMES[x] for x in pieces)
 
 
 def _colour_fill(code: str | None) -> str:
@@ -341,7 +341,7 @@ def _colour_fill(code: str | None) -> str:
     if code.startswith("#"):
         first = code.split(":")[0].lower()
         return first if re.fullmatch(r"#[0-9a-f]{6}", first) else ""
-    return str(_color_hex.get(code[:2], "")).lower()
+    return str(COLOUR_HEX.get(code[:2], "")).lower()
 
 
 def _gauge(w: WireView) -> Value:
@@ -715,15 +715,17 @@ def _labels(view: HarnessView) -> Rows:
     return rows
 
 
-def _test(view: HarnessView) -> Rows:
-    """The Test sheet, worked out here again: the nets by a walk over the wires (all the pins of
-    a splice are one node), a continuity row from the first connector pin of a net to each other
-    one with the wires of the first way a walk in breadth finds, a row without a test for a net
-    with one pin or none, and an isolation row per net with a pin when there are two nets."""
-    splice = {c.id for c in view.connectors() if c.is_splice}
-    wires = sorted(view.wires(), key=_wire_order)
+_Node = tuple[str, str | None]  # a connector pin; (splice, None) for all the pins of a splice
+_Net = tuple[list[_Node], list[str], list[str], bool]  # pins, splices, wires, has an open end
 
-    def node(cid: str | None, pin: str | None) -> tuple[str, str | None] | None:
+
+def _test_nets(
+    wires: list[WireView], splice: set[str]
+) -> tuple[list[_Net], dict[str, tuple[_Node | None, _Node | None]], dict[_Node, list[str]]]:
+    """The nets of the Test sheet in their order, the two end nodes of each wire, and the wires
+    at each node."""
+
+    def node(cid: str | None, pin: str | None) -> _Node | None:
         return None if cid is None else (cid, None if cid in splice else pin)
 
     ends = {
@@ -732,18 +734,19 @@ def _test(view: HarnessView) -> Rows:
     }
     order = [f"{w.cable}:{w.wire}" for w in wires]
     place = {wid: n for n, wid in enumerate(order)}
-    by_wid = {f"{w.cable}:{w.wire}": w for w in wires}
-    at_node: dict[tuple[str, str | None], list[str]] = {}
+    at_node: dict[_Node, list[str]] = {}
     for wid in order:
         for e in ends[wid]:
             if e is not None:
                 at_node.setdefault(e, []).append(wid)
     seen: set[str] = set()
-    groups = []
+    groups: list[_Net] = []
     for wid in order:
         if wid in seen:
             continue
-        group, nodes, todo = [], set(), [wid]
+        group: list[str] = []
+        nodes: set[_Node] = set()
+        todo = [wid]
         seen.add(wid)
         while todo:
             x = todo.pop()
@@ -764,39 +767,58 @@ def _test(view: HarnessView) -> Rows:
         loose = any(e is None for x in group for e in ends[x])
         groups.append((pins, spl, group, loose))
     groups.sort(key=lambda g: (not g[0], (_nat(g[0][0][0]), _nat(str(g[0][0][1]))) if g[0] else ()))
+    return groups, ends, at_node
 
-    def sig(*pins: tuple[str, str | None]) -> str:
+
+def _test_way(
+    ends: dict[str, tuple[_Node | None, _Node | None]],
+    at_node: dict[_Node, list[str]],
+    start: _Node,
+    goal: _Node,
+) -> str:
+    """The wires from `start` to `goal` on the first way a walk in breadth finds."""
+    back: dict[_Node, tuple[_Node, str]] = {}
+    queue, reached = deque([start]), {start}
+    while queue and goal not in reached:
+        here = queue.popleft()
+        for x in at_node.get(here, []):
+            a, b = ends[x]
+            for p, q in ((a, b), (b, a)):
+                if p == here and q is not None and q not in reached:
+                    reached.add(q)
+                    back[q] = (here, x)
+                    queue.append(q)
+    steps: list[str] = []
+    at = goal
+    while at in back:
+        at, x = back[at]
+        steps.insert(0, x)
+    return ", ".join(steps)
+
+
+def _test(view: HarnessView) -> Rows:
+    """The Test sheet, worked out here again: the nets by a walk over the wires (all the pins of
+    a splice are one node), a continuity row from the first connector pin of a net to each other
+    one with the wires of the first way a walk in breadth finds, a row without a test for a net
+    with one pin or none, and an isolation row per net with a pin when there are two nets."""
+    splice = {c.id for c in view.connectors() if c.is_splice}
+    wires = sorted(view.wires(), key=_wire_order)
+    by_wid = {f"{w.cable}:{w.wire}": w for w in wires}
+    groups, ends, at_node = _test_nets(wires, splice)
+
+    def sig(*pins: _Node) -> str:
         for c, p in pins:
             if view.signal_of(c, p):
                 return str(view.signal_of(c, p))
         return ""
-
-    def way(group: list[str], start: tuple[str, str | None], goal: tuple[str, str | None]) -> str:
-        back: dict[tuple[str, str | None], tuple[tuple[str, str | None], str]] = {}
-        queue, reached = deque([start]), {start}
-        while queue and goal not in reached:
-            here = queue.popleft()
-            for x in at_node.get(here, []):
-                a, b = ends[x]
-                for p, q in ((a, b), (b, a)):
-                    if p == here and q is not None and q not in reached:
-                        reached.add(q)
-                        back[q] = (here, x)
-                        queue.append(q)
-        steps: list[str] = []
-        at = goal
-        while at in back:
-            at, x = back[at]
-            steps.insert(0, x)
-        return ", ".join(steps)
 
     rows: Rows = []
     for k, (pins, spl, group, loose) in enumerate(groups, 1):
         net = f"N{k}"
         if len(pins) > 1:
             for goal in pins[1:]:
-                rows.append((net, way(group, pins[0], goal), _at(*pins[0]), _at(*goal),
-                             sig(pins[0], goal), "continuity"))  # fmt: skip
+                rows.append((net, _test_way(ends, at_node, pins[0], goal), _at(*pins[0]),
+                             _at(*goal), sig(pins[0], goal), "continuity"))  # fmt: skip
             for w in (by_wid[x] for x in group):
                 for cid, pin, other in ((w.from_connector, w.from_pin, w.to_connector),
                                         (w.to_connector, w.to_pin, w.from_connector)):  # fmt: skip
@@ -1457,14 +1479,8 @@ def _check_coverage(
             yield f"Labels: wire {wid} is in {label_items[wid]} row(s), not 2 (one per end)"
 
 
-def _check_front(
-    t: _Table,
-    want: Expect,
-    widths: dict[str, str],
-    pages: dict[str, Element | None],
-) -> Iterable[str]:
-    """A sheet of the 5.3 layout: each cell (value and formula), the conditional formats, the
-    print set-up (page, scale, print range, heading rows, page breaks)."""
+def _front_cells(t: _Table, want: Expect) -> Iterable[str]:
+    """Each cell of a 5.3 sheet: its value, its shown text and its formula."""
     sheet = want.name
     for r, c in sorted({*want.cells, *t.cells, *t.formulas}):
         at = f"{sheet} {_col(c)}{r + 1}"
@@ -1483,6 +1499,11 @@ def _check_front(
             yield from _shown_text(sheet, f"{_col(c)}{r + 1}", g)
         if f != formula:
             yield f"{at}: the formula is {f or 'none'!r}, not {formula or 'none'!r}"
+
+
+def _front_print_rows(t: _Table, want: Expect) -> Iterable[str]:
+    """The conditional formats, the print range and the heading rows of a 5.3 sheet."""
+    sheet = want.name
     for (r, c), maps_needed in sorted(want.conditions.items()):
         lacking = maps_needed - set(t.maps.get((r, c), ()))
         if lacking:
@@ -1500,6 +1521,14 @@ def _check_front(
         got_rows = f"rows {t.heading[0] + 1} to {t.heading[1] + 1}" if t.heading else "no rows"
         need = f"rows {want.heading[0] + 1} to {want.heading[1] + 1}" if want.heading else "no rows"
         yield f"{sheet}: repeats {got_rows} on every printed page, not {need}"
+
+
+def _front_page(
+    t: _Table, want: Expect, widths: dict[str, str], pages: dict[str, Element | None]
+) -> Iterable[str]:
+    """The page of a 5.3 sheet: A4 in its orientation, a fixed scale that fits the scale
+    columns on one page width, and the page breaks before the blocks that do not fit."""
+    sheet = want.name
     page = pages.get(t.style)
     if page is None:
         yield f"{sheet}: has no page layout"
@@ -1528,6 +1557,19 @@ def _check_front(
         shown = ", ".join(str(r + 1) for r in t.breaks) or "none"
         need = ", ".join(str(r + 1) for r in breaks) or "none"
         yield f"{sheet}: starts a page before the rows {shown}, not before the rows {need}"
+
+
+def _check_front(
+    t: _Table,
+    want: Expect,
+    widths: dict[str, str],
+    pages: dict[str, Element | None],
+) -> Iterable[str]:
+    """A sheet of the 5.3 layout: each cell (value and formula), the conditional formats, the
+    print set-up (page, scale, print range, heading rows, page breaks)."""
+    yield from _front_cells(t, want)
+    yield from _front_print_rows(t, want)
+    yield from _front_page(t, want, widths, pages)
 
 
 def _check(path: Path, view: HarnessView) -> list[str]:

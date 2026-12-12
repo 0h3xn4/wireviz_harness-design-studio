@@ -27,8 +27,8 @@ from decimal import Decimal
 from typing import Literal
 
 from hds.adapter import ConnectorView, HarnessView, WireView, snapshot
+from hds.colours import COLOUR_NAMES
 from hds.pin_rows import NaturalKey, natural_key
-from wireviz.wv_colors import _color_full
 
 TO_FILL = "to fill in"
 OPEN_END = "open end"
@@ -76,9 +76,9 @@ def colour_name(code: str | None) -> str:
     if not code or code.startswith("#") or len(code) % 2:
         return code
     parts = [code[i : i + 2] for i in range(0, len(code), 2)]
-    if not all(x in _color_full for x in parts):
+    if not all(x in COLOUR_NAMES for x in parts):
         return code
-    return "/".join(_color_full[x] for x in parts)
+    return "/".join(COLOUR_NAMES[x] for x in parts)
 
 
 def number_text(value: float) -> str:

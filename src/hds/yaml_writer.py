@@ -45,6 +45,7 @@ from hds.adapter import (
     parse_harness,
     pin_key,
 )
+from hds.colours import COLOUR_HEX
 from hds.files import PairError, atomic_write_bytes, disk_message, write_pair
 from hds.meta import (
     TERMINATIONS,
@@ -61,7 +62,6 @@ from hds.meta import (
 )
 from hds.pins import parse_pins
 from wireviz.DataClasses import MatePin
-from wireviz.wv_colors import _color_hex
 from wireviz.wv_helper import expand, is_arrow
 
 WIRE_META_FIELDS = tuple(WireMeta.CHECKS)
@@ -113,7 +113,7 @@ def yaml_pin(pin: object) -> int | str:
 def check_colour(code: str) -> str:
     """A WireViz / IEC 60757 colour code (`RD`, `BKWH`); raises `DocError` with the reason."""
     c = code.strip().upper()
-    if not c or len(c) % 2 or any(c[i : i + 2] not in _color_hex for i in range(0, len(c), 2)):
+    if not c or len(c) % 2 or any(c[i : i + 2] not in COLOUR_HEX for i in range(0, len(c), 2)):
         raise DocError(f"'{code}' is not a colour code; use codes such as RD, BK, GNYE.")
     return c
 
