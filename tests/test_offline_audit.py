@@ -286,6 +286,24 @@ def test_the_strace_judgement_uses_the_allow_list(tmp_path: Path) -> None:
     assert all(e["access"] == "read" for e in every if e["pattern"] != "/dev/null")
 
 
+def test_the_audit_s_own_timeout_may_read_the_coreutils_messages_of_ubuntu_26_04() -> None:
+    """R1: Ubuntu 26.04 ships the Rust coreutils (uutils). Its `timeout`, the audit's own tool
+    that ends the Workbench step, reads its message catalogue at start. Only that folder is
+    allowed, only for reading; the rest of /usr/share stays a finding."""
+    oa = _tool("offline_audit")
+    every = oa.load_allow_paths()
+    ftl = "/usr/share/coreutils/locales/uucore/en-US.ftl"
+    entry = next(e for e in every if oa.path_matches(ftl, e["pattern"]))
+    assert entry["pattern"] == "/usr/share/coreutils/*" and entry["access"] == "read"
+    assert "timeout" in entry["reason"]
+    assert not any(oa.path_matches("/usr/share/misc/magic", e["pattern"]) for e in every)
+    trace = {"opened": {ftl: "read"}, "programs": [], "network": [], "sockets": []}
+    step = oa.StepResult("gui", ["hds"], 124, "ok", trace=trace)
+    judged = oa.judge_trace([step], inside=["/w"], program_roots=["/opt/x"], own_programs=[],
+                            programs=["dot"], allow_paths=every)  # fmt: skip
+    assert judged["findings"] == []
+
+
 def test_a_path_or_canary_entry_needs_its_keys(tmp_path: Path) -> None:
     oa = _tool("offline_audit")
     bad = tmp_path / "allow.json"

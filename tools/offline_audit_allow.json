@@ -108,6 +108,12 @@
     },
     {
       "kind": "path",
+      "pattern": "/usr/share/coreutils/*",
+      "access": "read",
+      "reason": "The message catalogue of the Rust coreutils (uutils), the coreutils of Ubuntu 26.04. Its `timeout`, which the audit itself starts to end the Workbench step, reads it at start. The program of hds does not read it; reading it sends nothing."
+    },
+    {
+      "kind": "path",
       "pattern": "/etc/ssl/openssl.cnf",
       "access": "read",
       "reason": "The OpenSSL configuration. libcrypto reads it when Python's hashlib starts (the SHA-256 of hds). The package holds no TLS library (tools/freeze.py REFUSED_FILES), so it opens no TLS connection."
