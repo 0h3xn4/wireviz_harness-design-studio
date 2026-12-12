@@ -589,10 +589,12 @@ RELEASE_KINDS: Final = {
     "wire-end-open": "open wire ends",
     "connector-check-stale": "stale connector checks",
     "config-placeholder": "placeholder config files",
+    "config-missing": "missing config",
 }
 RELEASE_TIP: Final = (
     "Open errors, unapproved or example parts, open wire ends, stale connector checks and "
-    "placeholder config files block a release until they are fixed or waived with a reason."
+    "placeholder or missing config files block a release until they are fixed or waived with "
+    "a reason."
 )
 GROUP_FINDINGS: Final = "Findings ({n})"
 GROUP_WAIVED: Final = "Waived ({n})"

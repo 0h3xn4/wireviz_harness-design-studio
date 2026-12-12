@@ -20,8 +20,9 @@ from test_drc_support import reviewed
 
 from hds.adapter import load_harness
 from hds.cli import main
+from hds.config import OUTPUT_FILES
 from hds.drc import run_drc
-from hds.drc.release import BLOCKING_RULES, PLACEHOLDER, release_check
+from hds.drc.release import BLOCKING_RULES, MISSING, PLACEHOLDER, release_check
 
 FIX = Path(__file__).parent / "fixtures"
 needs_git = pytest.mark.skipif(shutil.which("git") is None, reason="Git is not installed")
@@ -45,15 +46,18 @@ connections:
 CLOSED = YML + "    - J2: [2]\n"
 OPEN_END = "W2:1"
 REASON = "Flying lead, terminated at integration (EXAMPLE)"
+# a config folder with each file that the outputs read, reviewed and without values
+FULL = reviewed(**{name: {} for name in OUTPUT_FILES})
 
 
 def harness(
     tmp_path: Path,
     yml: str = YML,
     meta: dict[str, Any] | None = None,
-    config: dict[str, dict[str, Any]] | None = None,
+    config: dict[str, dict[str, Any]] | None = FULL,
 ) -> list[str]:
-    """Write the harness, its sidecar and its config folder; return the CLI arguments."""
+    """Write the harness, its sidecar and its config folder (None: no folder); return the CLI
+    arguments."""
     path = tmp_path / "harness.yml"
     path.write_text(yml, encoding="utf-8")
     (tmp_path / "harness.meta.yaml").write_text(yaml.safe_dump(meta or {}), encoding="utf-8")
@@ -87,10 +91,36 @@ def test_the_blocking_warnings_are_those_of_decision_d_r2() -> None:
     assert BLOCKING_RULES == ("part-unapproved", "wire-end-open", "connector-check-stale")
 
 
-def test_a_closed_harness_without_config_has_no_blocker(tmp_path: Path) -> None:
+def test_a_closed_harness_with_its_config_has_no_blocker(tmp_path: Path) -> None:
     rc = check(tmp_path, yml=CLOSED)
     assert rc.ready and rc.blockers == []
     assert "no blocker" in rc.to_text()
+
+
+def test_a_harness_without_a_config_folder_is_blocked_until_waived(tmp_path: Path) -> None:
+    rc = check(tmp_path, yml=CLOSED, config=None)
+    assert blockers(rc) == [(MISSING, "config")]
+    assert rc.blockers[0].message.startswith("The harness has no config folder")
+    rc = check(tmp_path, yml=CLOSED, config=None, meta=waiver(MISSING, "config"))
+    assert rc.ready
+    assert [(b.rule_id, b.target, b.reason) for b in rc.cleared] == [(MISSING, "config", REASON)]
+
+
+def test_a_missing_config_file_blocks_and_a_waiver_clears_it(tmp_path: Path) -> None:
+    config = {k: v for k, v in FULL.items() if k != "plan"}
+    rc = check(tmp_path, yml=CLOSED, config=config)
+    assert blockers(rc) == [(MISSING, "config/plan.json")]
+    assert rc.blockers[0].message.startswith("config/plan.json does not exist")
+    rc = check(tmp_path, yml=CLOSED, config=config, meta=waiver(MISSING, "config/plan.json"))
+    assert rc.ready
+
+
+def test_a_config_waiver_names_its_kind_of_blocker(tmp_path: Path) -> None:
+    """A config-placeholder waiver does not clear a missing file, and the other way round."""
+    rc = check(tmp_path, yml=CLOSED, config=None, meta=waiver(PLACEHOLDER, "config"))
+    assert blockers(rc) == [(MISSING, "config")]
+    [ig] = rc.ignored_waivers
+    assert ig.waiver.rule_id == PLACEHOLDER
 
 
 def test_an_open_wire_end_blocks_and_a_waiver_with_a_reason_clears_it(tmp_path: Path) -> None:
@@ -111,7 +141,7 @@ def test_an_open_error_blocks_and_cannot_be_waived(tmp_path: Path) -> None:
     text = meta.read_text(encoding="utf-8")
     meta.write_text(text.replace('"1": {direction: in, level: 28V', '"1": {direction: out, '
                                  'level: 28V'), encoding="utf-8")  # fmt: skip
-    view = load_harness(tmp_path / "bench.yml")
+    view = load_harness(tmp_path / "bench.yml")  # no config folder: one more blocker
     report = run_drc(view)
     assert report.errors
     rc = release_check(view, report)
@@ -123,7 +153,7 @@ def test_an_unapproved_or_example_part_blocks(tmp_path: Path) -> None:
     parts = {"parts": {"CONN-A": {"approval": "approved"},
                        "EX-1": {"approval": "approved", "unverified": True}}}  # fmt: skip
     meta = {"connectors": {"J1": {"part_id": "CONN-A"}, "J2": {"part_id": "EX-1"}}}
-    rc = check(tmp_path, yml=CLOSED, meta=meta, config=reviewed(parts=parts))
+    rc = check(tmp_path, yml=CLOSED, meta=meta, config={**FULL, **reviewed(parts=parts)})
     assert blockers(rc) == [("part-unapproved", "EX-1")]
 
 
@@ -135,14 +165,15 @@ def test_a_stale_connector_check_blocks(tmp_path: Path) -> None:
 
 
 def test_other_warnings_do_not_block(tmp_path: Path) -> None:
-    view = load_harness(Path(harness(tmp_path, yml=CLOSED)[0]))
+    args = harness(tmp_path, yml=CLOSED)
+    view = load_harness(Path(args[0]), config_dir=Path(args[2]))
     report = run_drc(view)
     assert report.warnings  # part-number-missing, for example
     assert release_check(view, report).blockers == []
 
 
 def test_a_placeholder_config_file_blocks_and_a_waiver_clears_it(tmp_path: Path) -> None:
-    config = {"derating": {"placeholder": True}, **reviewed(emc={})}
+    config = {**FULL, "derating": {"placeholder": True}}
     rc = check(tmp_path, yml=CLOSED, config=config)
     assert blockers(rc) == [(PLACEHOLDER, "config/derating.json")]
     [b] = rc.blockers
@@ -158,7 +189,7 @@ def test_a_placeholder_waiver_is_no_rule_waiver(tmp_path: Path) -> None:
     """The design rule report does not list a placeholder waiver as one without effect; the
     release check lists it when the file is not a placeholder."""
     meta = waiver(PLACEHOLDER, "config/derating.json")
-    args = harness(tmp_path, yml=CLOSED, meta=meta, config=reviewed(derating={}))
+    args = harness(tmp_path, yml=CLOSED, meta=meta)
     view = load_harness(Path(args[0]), config_dir=Path(args[2]))
     report = run_drc(view)
     assert report.ignored_waivers == []

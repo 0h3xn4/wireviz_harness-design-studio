@@ -117,20 +117,24 @@ Exit code: `0` when no open error remains. Warnings and not-checked rules do not
 
 - an open error (an error cannot be waived),
 - an open warning of `part-unapproved` (a part that is not approved, not in `parts.json`, or marked as unverified example data), `wire-end-open` (a loose wire end) or `connector-check-stale` (a check of a connector against its ICD that no longer matches it),
-- a config file that the outputs read (`derating.json`, `emc.json`, `segregation.json`, `parts.json`, `plan.json`, `colours.json`) and that is still a placeholder: the tool uses none of its values, so the rules that read it are not checked. A config folder without the file is no blocker; the rule report lists those rules as not checked.
+- a config file that the outputs read (`derating.json`, `emc.json`, `segregation.json`, `parts.json`, `plan.json`, `colours.json`) and that is still a placeholder (`config-placeholder`) or does not exist in the config folder (`config-missing`): the tool has none of its values, so the rules that read it are not checked,
+- no config folder at all: one `config-missing` blocker with the target `config`.
 
-A waiver with a written reason clears a blocking warning, as it waives any warning (see [waivers](META_FORMAT.md#waivers)). It also clears a placeholder config file: the waiver names the rule ID `config-placeholder` and the file as the rule report names it.
+A waiver with a written reason clears a blocking warning, as it waives any warning (see [waivers](META_FORMAT.md#waivers)). It also clears a config blocker: the waiver names the rule ID of the blocker (`config-placeholder` or `config-missing`) and its target as the release check prints it.
 
 ```yaml
 waivers:
   - rule_id: config-placeholder
     target: config/plan.json
     reason: "EXAMPLE: the default label format of the plan is the one we use"
+  - rule_id: config-missing
+    target: config
+    reason: "EXAMPLE: bench lead for a test only; no ECSS limits apply"
 ```
 
 The other warnings and not-checked rules do not block; read them in the rule report. The check stores nothing: it writes no release record, journal or lock, and it does not change the rule report files of an export. A release of a harness is a Git tag of its `.yml` and `.meta.yaml`; `--since` shows what changed since that tag.
 
-The text of `drc --release` is the rule report, then `Release check of <harness>: no blocker.` or `Release check of <harness>: <n> blocker(s). Not ready for release.`, each open blocker, the blockers that a waiver cleared with its reason, and the `config-placeholder` waivers without effect. With `--since REV` it ends with `Changes since REV:` and the diff. The JSON report gets the key `release` (`harness`, `ready`, `blockers`, `cleared`, `ignored_waivers`; each blocker with `rule_id`, `severity` (`error`, `warning` or `config`), `target`, `message` and, when cleared, `reason`), and with `--since` the key `since` (the JSON of `diff`).
+The text of `drc --release` is the rule report, then `Release check of <harness>: no blocker.` or `Release check of <harness>: <n> blocker(s). Not ready for release.`, each open blocker, the blockers that a waiver cleared with its reason, and the `config-placeholder` and `config-missing` waivers without effect. With `--since REV` it ends with `Changes since REV:` and the diff. The JSON report gets the key `release` (`harness`, `ready`, `blockers`, `cleared`, `ignored_waivers`; each blocker with `rule_id`, `severity` (`error`, `warning` or `config`), `target`, `message` and, when cleared, `reason`), and with `--since` the key `since` (the JSON of `diff`).
 
 The Workbench shows the same check as one line in **Check ECSS rules**.
 

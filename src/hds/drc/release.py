@@ -9,11 +9,14 @@ A blocker is
 - an open error (errors cannot be waived),
 - an open warning of `part-unapproved`, `wire-end-open` or `connector-check-stale`, and
 - a config file that the outputs read (`hds.config.OUTPUT_FILES`) and that is still a
-  placeholder: the tool uses none of its values, so the rules that read it are not checked.
+  placeholder (`config-placeholder`) or does not exist (`config-missing`): the tool has none of its
+  values, so the rules that read it are not checked; a harness without a config folder has one
+  `config-missing` blocker with the target `config`.
 
-A waiver with a written reason clears a blocking warning (as for any warning) and a placeholder
-config file: `{rule_id: config-placeholder, target: config/derating.json, reason: ...}` in the
-sidecar. The other warnings and not-checked rules do not block; the rule report lists them."""
+A waiver with a written reason clears a blocking warning (as for any warning) and a config
+blocker: `{rule_id: config-placeholder, target: config/derating.json, reason: ...}` or
+`{rule_id: config-missing, target: config, reason: ...}` in the sidecar. The other warnings and
+not-checked rules do not block; the rule report lists them."""
 
 from __future__ import annotations
 
@@ -21,23 +24,26 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from hds.adapter import HarnessView
-from hds.config import OUTPUT_FILES, ConfigFile
+from hds.config import OUTPUT_FILES
 from hds.meta import Waiver
 
 from .report import DrcReport, Finding, IgnoredWaiver
 
 BLOCKING_RULES: tuple[str, ...] = ("part-unapproved", "wire-end-open", "connector-check-stale")
 PLACEHOLDER = "config-placeholder"  # the rule ID that a waiver of a placeholder config file names
-WAIVER_RULES: tuple[str, ...] = (PLACEHOLDER,)  # waivers that only the release check reads
+MISSING = "config-missing"  # ... and of a config file (or the config folder) that does not exist
+WAIVER_RULES: tuple[str, ...] = (PLACEHOLDER, MISSING)  # waivers that only the release check reads
+CONFIG_FOLDER = "config"  # the target of the blocker of a harness without a config folder
 
 NOT_A_PLACEHOLDER = "the file is not a placeholder config file of the harness"
+NOT_MISSING = "the harness has that config file (or config folder)"
 
 
 @dataclass(frozen=True)
 class Blocker:
     """One thing that blocks a release: an open finding (`severity` error or warning) or a
-    placeholder config file (`severity` "config"). `reason` is set on a cleared blocker only:
-    the written reason of its waiver."""
+    config file that is a placeholder or missing (`severity` "config"). `reason` is set on a
+    cleared blocker only: the written reason of its waiver."""
 
     rule_id: str
     severity: str
@@ -63,7 +69,7 @@ class Blocker:
 @dataclass
 class ReleaseCheck:
     """`blockers` are open; `cleared` were waived with a written reason; `ignored_waivers` are
-    placeholder waivers that had no effect."""
+    config waivers that had no effect."""
 
     harness: str = "harness"
     blockers: list[Blocker] = field(default_factory=list)
@@ -106,7 +112,7 @@ class ReleaseCheck:
             for b in self.cleared:
                 lines += [f"  {b.line()}", f"          because: {b.reason}"]
         if self.ignored_waivers:
-            lines += ["", "Release waivers without effect:"]
+            lines += ["", "Config waivers without effect:"]
             for w in self.ignored_waivers:
                 lines.append(
                     f"  {w.waiver.rule_id} {w.waiver.target}: {w.why} (reason given: "
@@ -123,13 +129,39 @@ def _blocks(f: Finding) -> bool:
     return f.severity == "error" or f.rule_id in BLOCKING_RULES
 
 
-def _placeholder_text(f: ConfigFile, report: DrcReport) -> str:
-    rules = list(dict.fromkeys(n.rule_id for n in report.not_checked if f.label in n.reason))
-    which = f", so these rules are not checked: {', '.join(rules)}" if rules else ""
-    return (
-        f"{f.label} is a placeholder (not reviewed by a person yet): the tool uses none of its "
-        f"values{which}"
-    )
+def _not_checked(label: str, report: DrcReport) -> str:
+    rules = list(dict.fromkeys(n.rule_id for n in report.not_checked if label in n.reason))
+    return f", so these rules are not checked: {', '.join(rules)}" if rules else ""
+
+
+def _config_blockers(view: HarnessView, report: DrcReport) -> list[Blocker]:
+    """A blocker for each config file that the outputs read and that is a placeholder or does
+    not exist; one blocker for the whole folder when the harness has none."""
+    if view.config.directory is None:
+        return [
+            Blocker(
+                MISSING,
+                "config",
+                CONFIG_FOLDER,
+                "The harness has no config folder: the tool has no config values, so the rules "
+                "that read them are not checked",
+            )
+        ]
+    out = []
+    for name in OUTPUT_FILES:
+        f = view.config.file(name)
+        if not f.present:
+            text = f"{f.label} does not exist: the tool has none of its values"
+            out.append(Blocker(MISSING, "config", f.label, text + _not_checked(f.label, report)))
+        elif f.placeholder:
+            text = (
+                f"{f.label} is a placeholder (not reviewed by a person yet): the tool uses none "
+                "of its values"
+            )
+            out.append(
+                Blocker(PLACEHOLDER, "config", f.label, text + _not_checked(f.label, report))
+            )
+    return out
 
 
 def release_check(view: HarnessView, report: DrcReport) -> ReleaseCheck:
@@ -137,30 +169,26 @@ def release_check(view: HarnessView, report: DrcReport) -> ReleaseCheck:
     rc = ReleaseCheck(harness=view.name)
     rc.blockers = [_of(f) for f in report.findings if _blocks(f)]
     rc.cleared = [_of(f) for f in report.waived if _blocks(f)]
-    waivers = [w for w in view.meta.waivers if w.rule_id == PLACEHOLDER]
+    waivers = [w for w in view.meta.waivers if w.rule_id in WAIVER_RULES]
     used: set[int] = set()
-    if view.config.directory is not None:
-        for name in OUTPUT_FILES:
-            f = view.config.file(name)
-            if not (f.present and f.placeholder):
-                continue
-            b = Blocker(PLACEHOLDER, "config", f.label, _placeholder_text(f, report))
-            current: list[Waiver] = []
-            for w in waivers:
-                if w.target in (f.label, f.source):
-                    used.add(id(w))
-                    if w.finding is None or w.finding == b.message:
-                        current.append(w)
-                    else:
-                        why = f"the file changed since it was waived (waived: {w.finding})"
-                        rc.ignored_waivers.append(IgnoredWaiver(w, why))
-            if current:
-                rc.cleared.append(Blocker(**{**b.to_dict(), "reason": _reasons(current)}))
-            else:
-                rc.blockers.append(b)
+    for b in _config_blockers(view, report):
+        current: list[Waiver] = []
+        for w in waivers:
+            if w.rule_id == b.rule_id and w.target in (b.target, b.target.removeprefix("config/")):
+                used.add(id(w))
+                if w.finding is None or w.finding == b.message:
+                    current.append(w)
+                else:
+                    why = f"the config changed since it was waived (waived: {w.finding})"
+                    rc.ignored_waivers.append(IgnoredWaiver(w, why))
+        if current:
+            rc.cleared.append(Blocker(**{**b.to_dict(), "reason": _reasons(current)}))
+        else:
+            rc.blockers.append(b)
     for w in waivers:
         if id(w) not in used:
-            rc.ignored_waivers.append(IgnoredWaiver(w, NOT_A_PLACEHOLDER))
+            why = NOT_A_PLACEHOLDER if w.rule_id == PLACEHOLDER else NOT_MISSING
+            rc.ignored_waivers.append(IgnoredWaiver(w, why))
     return rc
 
 
@@ -170,6 +198,7 @@ def _reasons(waivers: list[Waiver]) -> str:
 
 __all__ = [
     "BLOCKING_RULES",
+    "MISSING",
     "PLACEHOLDER",
     "WAIVER_RULES",
     "Blocker",

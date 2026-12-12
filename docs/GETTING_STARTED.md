@@ -284,7 +284,7 @@ If the Workbench cannot write a file (a read-only file or folder), it opens the 
 1. Click **Check** (Ctrl+R). The dialog **Check ECSS rules** opens.
 2. The line at the top names the config folder that the rules use and the harness kind, for example *Config: demo/config (kind FM)*, or *no config folder next to the harness*. See [Which config folder the Workbench uses](#which-config-folder-the-workbench-uses).
 3. The summary line gives the number of errors, warnings, waived findings and rules that are not checked.
-4. The release line says *Release check: no blocker.*, or *Release check: not ready (...)* with the blockers by kind: open errors, parts not approved, open wire ends, stale connector checks and placeholder config files. Point at the line to see each blocker. The command `harness-design-studio drc demo.yml --release` gives the same check. See [The release check](CLI.md#the-release-check).
+4. The release line says *Release check: no blocker.*, or *Release check: not ready (...)* with the blockers by kind: open errors, parts not approved, open wire ends, stale connector checks, and placeholder or missing config files. Point at the line to see each blocker. The command `harness-design-studio drc demo.yml --release` gives the same check. See [The release check](CLI.md#the-release-check).
 5. The list has three groups: **Findings**, **Waived** and **Not checked**.
 
 For the harness of the pasted wire list, the findings are warnings. One of them is `pair-untwisted` on `W1:1+W1:2`: the wires carry `TX+` and `TX-`, but they are not twisted together. The others ask for values that you did not give yet: the part numbers (`part-number-missing`) and the levels of the pins (`level-missing`).
