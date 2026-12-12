@@ -18,6 +18,7 @@
                                  [--format text|json]
     harness-design-studio library list (--dir DIR | --config DIR) [SEARCH] [--search TEXT]
     harness-design-studio library add ENTRY <file.yml> (--dir DIR | --config DIR)
+    harness-design-studio library update <file.yml> CONNECTOR (--dir DIR | --config DIR)
     harness-design-studio library save <file.yml> ITEM (--dir DIR | --config DIR)
                                        [--name NAME] [--replace]
     harness-design-studio library devices (--dir DIR | --config DIR)
@@ -56,7 +57,7 @@ from hds.gui import QT_MISSING
 
 if TYPE_CHECKING:
     from hds.adapter import HarnessView
-    from hds.library import LibraryItem
+    from hds.library import Library, LibraryItem
 
 OK, FAIL, USAGE = 0, 1, 2
 
@@ -547,6 +548,8 @@ def cmd_library(args: argparse.Namespace) -> int:
                 _out(f"wrote {p}")
         return OK
     lib = load_library(folder)
+    if args.action == "update":
+        return library_update(args, lib)
     if args.action == "add":
         yml = _input(args.file)
         doc = HarnessDoc.load(yml)
@@ -579,6 +582,36 @@ def cmd_library(args: argparse.Namespace) -> int:
     for path, why in lib.problems:
         _err(f"{path.name}: cannot be read: {why}")
     return FAIL if lib.problems else OK
+
+
+def library_update(args: argparse.Namespace, lib: Library) -> int:
+    """`library update`: the connector takes the version of the library entry that its sidecar
+    `library` names (rule library-drift); says what differed and writes the files."""
+    from hds.library import LibraryError, update_entry
+    from hds.yaml_writer import HarnessDoc
+
+    yml = _input(args.file)
+    doc = HarnessDoc.load(yml)
+    cid = args.connector
+    if cid not in doc.connectors:
+        raise LibraryError(f"{yml.name} has no connector {cid}.")
+    name = doc.meta.connector(cid).library
+    if not name:
+        raise LibraryError(
+            f"{cid} names no library entry (sidecar connectors.{cid}.library); add the connector "
+            "from the library, or write the entry name into the sidecar."
+        )
+    taken = update_entry(doc, cid, lib.find(name))
+    if not taken:
+        _out(f"{cid} matches the library entry {name}; nothing to update")
+        return OK
+    _out(f"updated {cid} from the library entry {name}:")
+    for line in taken:
+        _out(f"  {line}")
+    for p in [*doc.save(yml), *doc.copied]:
+        if p is not None:
+            _out(f"wrote {p}")
+    return OK
 
 
 def library_devices(args: argparse.Namespace, folder: Path) -> int:
@@ -932,6 +965,13 @@ def build_parser() -> argparse.ArgumentParser:
     )
     q.add_argument("entry", help="the entry name (NAME, or NAME:ITEM)")
     q.add_argument("file", help="the WireViz .yml file to change")
+    lib_args(q)
+    q = acts.add_parser(
+        "update",
+        help="take the library version of a connector added from the library (library-drift)",
+    )
+    q.add_argument("file", help="the WireViz .yml file to change")
+    q.add_argument("connector", help="the connector; its sidecar library names the entry")
     lib_args(q)
     q = acts.add_parser("save", help="save a connector or cable of a harness to the library")
     q.add_argument("file", help="the WireViz .yml file")

@@ -27,7 +27,7 @@ RULE_IDS = [
     "current-unbalanced", "shield-wrong-end",
     "shield-place-not-stated", "shield-pin-missing", "shield-pin-wired", "category-mixed",
     "emc-mixed", "connector-lookalike", "part-unapproved", "depth-missing",
-    "connector-check-stale", "part-number-missing", "level-missing", "wire-colour",
+    "connector-check-stale", "library-drift", "part-number-missing", "level-missing", "wire-colour",
     "part-unused", "length-missing", "gauge-unit-missing", "wireviz-warning",
     "connector-voltage", "wire-voltage", "temperature-margin",
     "mating-cycles", "connector-manufacturer", "wire-specification", "shield-bonding",

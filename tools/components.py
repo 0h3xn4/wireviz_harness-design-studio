@@ -95,6 +95,10 @@ IO: dict[str, tuple[str, str]] = {
     "hds.drc.build_rules": ("The rule context", "Findings and not-checked items; the check hash"),
     "hds.drc.context": ("`HarnessView`", "The rule record and the context the rules share"),
     "hds.drc.electrical": ("The rule context", "Findings and not-checked items of the rules"),
+    "hds.drc.library_rules": (
+        "The rule context; the connector library folder of `config/library.json`",
+        "Findings and not-checked items; what differs from a library entry",
+    ),
     "hds.drc.numbers": ("Values written in files", "Exact decimal numbers, lengths, AWG sizes"),
     "hds.drc.parts": ("A CSV, TSV, JSON or XLSX parts list", "`config/parts.json`"),
     "hds.drc.release": (

@@ -14,7 +14,10 @@ selection".
   (`hds.library.add_entries`), in a row, and selects them all. A device opens Edit >
   Devices… with that device selected (`device_requested`): there the person ticks its
   connectors.
-- "Save selection": the selected connector (or cable) of the harness goes to the library."""
+- "Save selection": the selected connector (or cable) of the harness goes to the library.
+- "Update from library": the selected connector of the harness takes the version of the library
+  entry that its sidecar `library` names (`hds.library.update_entry`, rule library-drift), in
+  one undo step; a connector that matches its entry is left as it is."""
 
 from __future__ import annotations
 
@@ -41,13 +44,16 @@ from hds.library import (
     Device,
     Library,
     LibraryEntry,
+    LibraryError,
     LibraryItem,
     add_cable,
     add_entries,
+    drift,
     load_library,
     save_cable,
     save_entry,
     search_library,
+    update_entry,
 )
 from hds.yaml_writer import HarnessDoc
 
@@ -146,9 +152,12 @@ class LibraryWindow(Dialog):
         mark(self.add_button, "primary")
         self.save_button = QPushButton(S.SAVE_SELECTION)
         self.save_button.setToolTip(S.SAVE_SELECTION_TIP)
+        self.update_button = QPushButton(S.UPDATE_FROM_LIBRARY)
+        self.update_button.setToolTip(S.UPDATE_FROM_LIBRARY_TIP)
         close = QPushButton(S.CLOSE)
         self.add_button.clicked.connect(self.add_selected)
         self.save_button.clicked.connect(self.save_selection)
+        self.update_button.clicked.connect(self.update_selection)
         close.clicked.connect(self.close)
         self.quantity = QSpinBox()
         self.quantity.setRange(1, MAX_QUANTITY)
@@ -156,7 +165,7 @@ class LibraryWindow(Dialog):
         self.quantity.setToolTip(S.QUANTITY_TIP)
         quantity = QLabel(S.QUANTITY)
         quantity.setBuddy(self.quantity)
-        row = _button_row(self.add_button, self.save_button, close)
+        row = _button_row(self.add_button, self.save_button, self.update_button, close)
         row.insertWidget(1, quantity)
         row.insertWidget(2, self.quantity)
         self.box.addLayout(row)
@@ -312,8 +321,10 @@ class LibraryWindow(Dialog):
     def _update_buttons(self) -> None:
         self.add_button.setEnabled(self.selected_item() is not None)
         self.quantity.setEnabled(self.selected_entry() is not None)  # connectors only
-        self.save_button.setEnabled(
-            self.selected_connector() is not None or self.selected_cable() is not None
+        cid = self.selected_connector()
+        self.save_button.setEnabled(cid is not None or self.selected_cable() is not None)
+        self.update_button.setEnabled(
+            cid is not None and bool(self.store.doc.meta.connector(cid).library)
         )
 
     def add_selected(self) -> str | None:
@@ -402,3 +413,40 @@ class LibraryWindow(Dialog):
         saved = S.SAVED_CABLE_TO_LIBRARY if cable is not None else S.SAVED_TO_LIBRARY
         self.store.message.emit(saved.format(cid=cid))
         return path
+
+    def update_selection(self) -> list[str] | None:
+        """The selected connector of the harness takes the version of its library entry (the
+        sidecar `library`) in one undo step. Returns what differed (empty when it matches the
+        entry: then nothing changes), or None when it cannot be updated."""
+        cid = self.selected_connector()
+        if cid is None:
+            self.outcome.setText(S.SELECT_HARNESS_CONNECTOR)
+            return None
+        name = self.store.doc.meta.connector(cid).library
+        if not name:
+            self.outcome.setText(S.NO_LIBRARY_ENTRY.format(cid=cid))
+            return None
+        if self.library is None:
+            self.outcome.setText(S.CHOOSE_LIBRARY)
+            return None
+        try:
+            entry = self.library.find(name)
+        except LibraryError as exc:
+            self.outcome.setText(S.CANNOT_UPDATE_ENTRY.format(cid=cid, error=exc))
+            return None
+        if not drift(self.store.doc, cid, entry):
+            self.outcome.setText(S.ENTRY_MATCHES.format(cid=cid, entry=name))
+            return []
+        taken = self.store.apply(
+            S.UNDO_UPDATE_ENTRY.format(cid=cid, entry=name),
+            lambda doc: update_entry(doc, cid, entry),
+        )
+        if taken is None:
+            self.outcome.setText(S.UPDATE_FAILED.format(cid=cid))
+            return None
+        what = "; ".join(taken[:3])
+        if len(taken) > 3:
+            what += S.AND_N_MORE.format(n=len(taken) - 3)
+        self.outcome.setText(S.UPDATED_FROM_ENTRY.format(cid=cid, entry=name, what=what))
+        self.store.message.emit(S.UPDATED_FROM_LIBRARY.format(cid=cid))
+        return taken

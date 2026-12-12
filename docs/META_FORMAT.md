@@ -104,6 +104,7 @@ To set the label and the kind, write them in the sidecar, for example `harness: 
 | `checked_on` | text | a day, `2026-12-31` | The day of the check. |
 | `checked_sha256` | text | 64 hexadecimal characters, in quotes | The hash of what the person checked. |
 | `joint` | true or false | `true`, `false` | `true`: the connector is a joint. All its pins are one electrical node, as the one pin of a splice. See [Joints](#joints). Write `true` or `false` without quotes. |
+| `library` | text | an entry name, not empty, no spaces at the ends | The connector library entry that the connector came from: `NAME`, or `NAME:ITEM` for a file with more items (`OBC:J101`). *Add to harness*, `library add` and `library add-device` write it; the rule `library-drift` compares the connector with the entry. See [Library drift](#library-drift). |
 
 #### Joints
 
@@ -199,6 +200,24 @@ connectors:
     checked_by: EXAMPLE
     checked_on: 2026-12-01
     checked_sha256: "3f9c000000000000000000000000000000000000000000000000000000000000"
+```
+
+#### Library drift
+
+A connector that comes from the connector library remembers its entry in the sidecar field `library`. When the entry changes later (an ICD update, for example), or the connector is edited in the harness, the rule `library-drift` gives a warning that lists what differs. The rule reads the library folder of [library.json](#libraryjson). It compares:
+
+- both ways: the WireViz `type`, `subtype`, `pn`, `mpn` and `manufacturer`, the pins (the same names in the same order), and the sidecar part fields `part_id`, `manufacturer`, `depth_mm`, `length_to`, `max_mating_cycles` and `rows`;
+- only where the entry gives a value: each pin label, the interface fields `interface`, `icd_doc`, `icd_version` and `icd_link`, and each field of the pin data (`level`, `direction`, `function`, ...). A pin label or a level that the harness adds where the entry gives none is the harness's own data, not drift.
+
+The fields of one place in one harness (`mates_device`, `mates_connector`, `label`, the check record) and the look of the connector in the drawing (notes, colours, picture) are not compared. Without a connector that names an entry, or without a library folder, the rule is not checked. An entry that the library no longer has is a warning; an entry file that cannot be read is listed as not checked.
+
+To take the library version, type `harness-design-studio library update harness.yml J1 --config config` (see [harness-design-studio library](CLI.md#harness-design-studio-library)), or select the connector and click *Update from library* in the library window of the Workbench (one undo step). The update keeps the name, the wires, the mates, the label and the check record of the connector, and the pin labels and pin data that the entry does not give. A pin with a wire that the entry does not have stops the update: move or delete the wire first. To keep the harness's own version, waive the warning with a reason. A harness made before the field existed has no `library` field: write the entry name into the sidecar to link a connector to its entry. Example (EXAMPLE data):
+
+```yaml
+connectors:
+  J1:
+    library: dsub9_female
+    part_id: EX-CONN-09
 ```
 
 ### pins
@@ -534,7 +553,7 @@ This example is fictitious (EXAMPLE). It is not a colour code of a real project:
 
 ### library.json
 
-`library.json` tells where the connector library is, which connectors of a device are left out by default, and how a KiCad netlist is read. The command `harness-design-studio library --config DIR`, the library and device windows of the Workbench and `harness-design-studio config DIR` (a check only) read it. It is not an input of the rules or of the harness plan, so the provenance file does not list it. It can hold only these keys. Another key is an error.
+`library.json` tells where the connector library is, which connectors of a device are left out by default, and how a KiCad netlist is read. The command `harness-design-studio library --config DIR`, the library and device windows of the Workbench and `harness-design-studio config DIR` (a check only) read it. The rule `library-drift` reads its `folder` to find the library entries of the connectors (see [Library drift](#library-drift)); the provenance file does not list `library.json` or the entry files. It can hold only these keys. Another key is an error.
 
 | Key | Type | Allowed values | Meaning |
 | --- | --- | --- | --- |

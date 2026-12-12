@@ -540,6 +540,7 @@ When your config folder has another name than `config`, change the `fileMatch` p
 ```
 harness-design-studio library list [search] [--search TEXT] (--dir DIR | --config DIR)
 harness-design-studio library add entry file (--dir DIR | --config DIR)
+harness-design-studio library update file connector (--dir DIR | --config DIR)
 harness-design-studio library save file item (--dir DIR | --config DIR) [--name NAME] [--replace]
 harness-design-studio library devices (--dir DIR | --config DIR)
 harness-design-studio library add-device file device [--connector ID]... [--all] (--dir DIR | --config DIR)
@@ -549,15 +550,16 @@ harness-design-studio library import-kicad netlist --list [--config DIR]
 harness-design-studio library import-templates templates [--replace] [--by-position] (--dir DIR | --config DIR)
 ```
 
-Uses a connector library. A library holds connectors and cables. The `action` is `list`, `add`, `save`, `devices`, `add-device`, `import-device`, `import-kicad` or `import-templates`.
+Uses a connector library. A library holds connectors and cables. The `action` is `list`, `add`, `update`, `save`, `devices`, `add-device`, `import-device`, `import-kicad` or `import-templates`.
 
 | Option | Meaning |
 | --- | --- |
-| `action` | `list`: list the devices, connectors and cables. `add`: add the connector or the cable of an entry to a harness. `save`: save a connector or a cable of a harness to the library. `devices`: list the devices. `add-device`: add the connectors of a device to a harness. `import-device`: make a device from a table. `import-kicad`: make a device from a KiCad netlist. `import-templates`: write the part templates of the tool format to the library. See [Devices](#devices), [A device from a KiCad netlist](#a-device-from-a-kicad-netlist) and [The part templates of the tool format](#the-part-templates-of-the-tool-format). |
+| `action` | `list`: list the devices, connectors and cables. `add`: add the connector or the cable of an entry to a harness. `update`: take the library version of a connector that came from the library (see [Library drift](#library-drift)). `save`: save a connector or a cable of a harness to the library. `devices`: list the devices. `add-device`: add the connectors of a device to a harness. `import-device`: make a device from a table. `import-kicad`: make a device from a KiCad netlist. `import-templates`: write the part templates of the tool format to the library. See [Devices](#devices), [A device from a KiCad netlist](#a-device-from-a-kicad-netlist) and [The part templates of the tool format](#the-part-templates-of-the-tool-format). |
 | `search` | `list` only: list only the items that contain each word of `search` in the entry name, a part number (WireViz `pn` or `mpn`, sidecar `part_id`), the type, the subtype, the sidecar `manufacturer`, a pin or a pin label; for a cable, in the name, a part number (also the `part_id` of each wire), the type, the gauge or the `manufacturer`. Case does not matter. |
 | `--search TEXT` | `list` only: the same as `search`. Give `search` or `--search`, not both (code `2`). |
 | `entry` | `add` only: the entry name, see below. |
-| `file` | The WireViz `.yml` file of the harness. `add` and `add-device` change it; `save` reads it. |
+| `file` | The WireViz `.yml` file of the harness. `add`, `update` and `add-device` change it; `save` reads it. |
+| `connector` | `update` only: the connector of the harness. Its sidecar field `library` names the entry. |
 | `device` | `add-device` only: the device name, the entry file name without `.yml`. |
 | `--connector ID` | `add-device`: add the connector `ID` of the device. `import-kicad`: import the connector part `REF` (its reference designator, for example `J101`). Give it one time for each connector. Without it, `add-device` adds each connector that `exclude` of `library.json` does not exclude, and `import-kicad` imports the parts that start ticked. |
 | `--all` | `add-device`: add each connector of the device, also the excluded ones. `import-kicad`: import each connector part of the netlist. Give `--connector` or `--all`, not both (code `2`). |
@@ -610,7 +612,7 @@ connections:
 
 - The entry name is the file name without `.yml`, for example `dsub9_female`. When a file has more than one connector or cable, each one is an entry `<name>:<item>`, for example `terminal_pair:X1`.
 - `list` prints one line for each item. The line starts with the kind (`device`, `connector` or `cable`) and the name. For a connector it gives the type and subtype, the count of pins, `pin data` when the sidecar has pin data, and `part` with the part numbers. For a cable it gives the type, the count of wires, the gauge and the part numbers. A file with more than one connector is also listed as a device, before its connectors. Examples: `connector dsub9_female: D-sub (EXAMPLE), female; 9 pins, pin data; part EX-CONN-09`, `device    terminal_pair: 2 connectors` and `cable     tp025: Twisted pair (EXAMPLE); 2 wires; gauge 0.25 mm2; part CBL-EX-01`. A file that cannot be read is listed on the standard error stream with the reason, and the code is `1`.
-- `add` gives the connector the next free name with the letters of its name in the library: the entry connector `J1` becomes `J3` in a harness that has `J1` and `J2`. A connector name without letters gets `J`. The command copies the WireViz attributes, the pin data and the part fields of the sidecar. WireViz must accept the result. Then the command writes the `.yml` file and the sidecar (with one `.bak` backup), and prints `added <name> from the library entry <entry>`. The new connector has no wire.
+- `add` gives the connector the next free name with the letters of its name in the library: the entry connector `J1` becomes `J3` in a harness that has `J1` and `J2`. A connector name without letters gets `J`. The command copies the WireViz attributes, the pin data and the part fields of the sidecar, and writes the entry name into the sidecar field `library` of the new connector. WireViz must accept the result. Then the command writes the `.yml` file and the sidecar (with one `.bak` backup), and prints `added <name> from the library entry <entry>`. The new connector has no wire.
 - `add` of a cable entry gives the cable the next free name `W<n>` (`W4` in a harness that has `W1` to `W3`). It copies the WireViz attributes of the cable and the `part_id` and `twisted_group` of its wires from the sidecar. It prints `added the cable <name> from the library entry <entry>`. The new cable has no connection. A wire that you connect to it later takes its colour, gauge and part data.
 - `save` writes `<name>.yml` and, when there is data, `<name>.meta.yaml`. It makes the folder when it does not exist. It copies the WireViz attributes of the connector, the sidecar data of its pins, and these sidecar fields of the part: `part_id`, `manufacturer`, `depth_mm`, `length_to`, `max_mating_cycles` and `rows`. The fields of one place in one harness stay in the harness: `mates_device`, `mates_connector`, `label`, `icd_doc`, `icd_version`, `icd_link`, `checked_by`, `checked_on` and `checked_sha256`. The command reads the new file again with WireViz before it stops. The `.yml` file of the harness does not change.
 - `save` of a cable writes the cable with one connection set for each wire. It copies the WireViz attributes, but not the attributes of one place in one harness: `length`, `length_unit` and `wirelabels`. From the sidecar it copies only the `part_id` and the `twisted_group` of each wire.
@@ -618,7 +620,7 @@ connections:
 
 The Workbench uses the same rule. A library part that you add to a harness keeps the path of its picture; the Preview shows the picture before the save. **Save** and **Save as** copy each picture that the harness uses next to the `.yml` file, and **Export** copies them into the export folder.
 
-In the Workbench, click **Edit > Connector library…** (Ctrl+L). The window does not block the main window. It has the library folder, a search box, the list of entries and a preview of the pins of the selected entry (pin, pin label and pin data). **Add to harness** adds the selected entry in one undo step. **Save selection** saves the selected connector of the harness to the library, with the entry name that you type (default: the connector name). The window takes the folder from `library.json` of the config folder (**Design > Config and parts…**), when there is one.
+In the Workbench, click **Edit > Connector library…** (Ctrl+L). The window does not block the main window. It has the library folder, a search box, the list of entries and a preview of the pins of the selected entry (pin, pin label and pin data). **Add to harness** adds the selected entry in one undo step. **Save selection** saves the selected connector of the harness to the library, with the entry name that you type (default: the connector name). **Update from library** takes the library version of the selected connector in one undo step (see [Library drift](#library-drift)). The window takes the folder from `library.json` of the config folder (**Design > Config and parts…**), when there is one.
 
 Examples:
 
@@ -631,12 +633,26 @@ harness-design-studio library save power_lead.yml W1 --dir library --name red_wi
 harness-design-studio library add power_connector harness.yml --dir library
 ```
 
+### Library drift
+
+A connector that `add`, `add-device` or the Workbench adds from the library keeps the name of its entry in the sidecar field `library` (see [connectors](META_FORMAT.md#connectors)). The rule `library-drift` of `harness-design-studio drc` compares the connector with the entry in the library folder of `library.json` and gives one warning for each connector that differs, with what differs, for example `J1 differs from its library entry dsub9_female: pin label of pin 1: PWR in the harness, PWR_28V in the library`. What it compares is in [Library drift](META_FORMAT.md#library-drift).
+
+- `update` takes the library version of the connector: the WireViz attributes and pins of the entry, its pin labels, the part fields of the sidecar, and the interface fields and pin data that the entry gives. The name, the wires, the mates, the label and the check record of the connector stay, and so do the pin labels and the pin data that the entry does not give. It prints `updated J1 from the library entry dsub9_female:`, one line for each difference that it took, then `wrote <path>` for the `.yml` file and the sidecar (with one `.bak` backup).
+- A connector that matches its entry is not changed: the command prints `J1 matches the library entry dsub9_female; nothing to update` and writes nothing.
+- A connector without the field `library`, an entry that the library does not have, a pin with a wire that the entry does not have, or a result that WireViz refuses gives code `1`, and nothing is written.
+
+Example:
+
+```
+harness-design-studio library update harness.yml J1 --config config
+```
+
 ### Devices
 
 A device is an entry file of the library with all the connectors of one unit, for example the board computer `OBC`. Each entry file is a device: the device name is the file name without `.yml`. A device is a group of WireViz connectors. It is not a model of the unit. The sidecar of the entry file holds the interface name of each connector (`interface`) and the pin data (`function`, `direction`, `level`, `description`). See [connectors](META_FORMAT.md#connectors) and [pins](META_FORMAT.md#pins).
 
 - `devices` prints one line for each device (`OBC: 3 connectors`), then one line for each connector: the type, the count of pins and the interface. A connector that `exclude` of `library.json` excludes has `(excluded)`.
-- `add-device` gives each connector the name `<DEVICE>_<CONNECTOR>`, for example `OBC_J101`. It sets `mates_device` and `mates_connector` in the sidecar (`OBC` and `J101`) and copies the WireViz attributes, the interface and the pin data. If a name is taken in the harness, or the device has no connector of that name, the command changes nothing and gives code `1`. It prints `added OBC_J101, OBC_J102 from the device OBC`, then `left out (exclude of library.json): J1` when it left out excluded connectors, then `wrote <path>` for the `.yml` file and the sidecar (with one `.bak` backup). The new connectors have no wire.
+- `add-device` gives each connector the name `<DEVICE>_<CONNECTOR>`, for example `OBC_J101`. It sets `mates_device`, `mates_connector` and `library` in the sidecar (`OBC`, `J101` and `OBC:J101`) and copies the WireViz attributes, the interface and the pin data. If a name is taken in the harness, or the device has no connector of that name, the command changes nothing and gives code `1`. It prints `added OBC_J101, OBC_J102 from the device OBC`, then `left out (exclude of library.json): J1` when it left out excluded connectors, then `wrote <path>` for the `.yml` file and the sidecar (with one `.bak` backup). The new connectors have no wire.
 - `import-device` reads a device table and writes `<NAME>.yml` and `<NAME>.meta.yaml` into the library folder. The command reads the new file again with WireViz before it stops.
 - `import-kicad` reads the connector parts of a KiCad netlist and writes them as a device in the same way. See [A device from a KiCad netlist](#a-device-from-a-kicad-netlist).
 

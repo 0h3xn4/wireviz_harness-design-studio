@@ -904,6 +904,22 @@ SELECT_HARNESS_CONNECTOR: Final = "Select a connector of the harness."
 CANNOT_SAVE_ENTRY: Final = "Cannot save {cid}: {error}"
 SAVED_ENTRY: Final = "Saved {cid} to the library as {name}."
 SAVED_TO_LIBRARY: Final = "Saved connector {cid} to the library."
+UPDATE_FROM_LIBRARY: Final = "Update from library"
+UPDATE_FROM_LIBRARY_TIP: Final = (
+    "Take the library version of the selected connector: the entry that its sidecar library "
+    "names (rule library-drift). Its wires, mates and label stay."
+)
+NO_LIBRARY_ENTRY: Final = (
+    "{cid} names no library entry. Add the connector from the library, or write the entry name "
+    "into the sidecar (connectors.{cid}.library)."
+)
+ENTRY_MATCHES: Final = "{cid} matches the library entry {entry}; nothing to update."
+UNDO_UPDATE_ENTRY: Final = "Update {cid} from the library entry {entry}"
+CANNOT_UPDATE_ENTRY: Final = "Cannot update {cid}: {error}"
+UPDATE_FAILED: Final = "Cannot update {cid}; see the status bar."
+AND_N_MORE: Final = "; and {n} more"
+UPDATED_FROM_ENTRY: Final = "Updated {cid} from the entry {entry}: {what}"
+UPDATED_FROM_LIBRARY: Final = "Updated connector {cid} from the library."
 UNDO_ADD_CABLE: Final = "Add cable {entry} from the library"
 ADDED_CABLE_FROM_ENTRY: Final = (
     "Added the cable {cable} from the entry {entry}. It has no wires yet."
