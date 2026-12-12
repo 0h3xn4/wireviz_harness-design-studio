@@ -17,6 +17,7 @@ This page describes each command and each option of the Harness Design Studio co
 - [harness-design-studio import-parts](#harness-design-studio-import-parts)
 - [harness-design-studio wires](#harness-design-studio-wires)
 - [harness-design-studio diff](#harness-design-studio-diff)
+- [harness-design-studio verify](#harness-design-studio-verify)
 - [harness-design-studio schema](#harness-design-studio-schema)
 - [harness-design-studio library](#harness-design-studio-library)
 - [harness-design-studio import-tool](#harness-design-studio-import-tool)
@@ -30,9 +31,9 @@ This page describes each command and each option of the Harness Design Studio co
 | `1` | The command found a problem: an open DRC error, a file that is missing or not correct, a WireViz error, a failed step of `export`, an output that `export --check` finds stale, modified or missing, a row that `import-parts` or `wires` cannot use, a library entry that cannot be read or saved. The message is on the standard error stream (for `export --check`, on the standard output stream). |
 | `2` | Wrong use of the command: an unknown command or option, a missing argument, an unknown format or profile, `--reviewed` without `--apply-profile`, or an unknown file or key for `config --set` or `--unset`. Harness Design Studio without a command also gives `2`. |
 
-The command `diff` is different: it gives `0` when the harnesses are equal, `1` when they are different, and `2` for wrong use or a file that it cannot read. See [harness-design-studio diff](#harness-design-studio-diff).
+The command `diff` is different: it gives `0` when the harnesses are equal, `1` when they are different, and `2` for wrong use or a file that it cannot read. See [harness-design-studio diff](#harness-design-studio-diff). The command `verify` is the same: `0` when the harness matches the ICD, `1` when it does not, and `2` for wrong use or a file that it cannot read. See [harness-design-studio verify](#harness-design-studio-verify).
 
-A damaged file never gives a traceback. The command prints one message and gives code `1` (`2` for `diff`). The message gives the file, the line and the column when they are known, for example:
+A damaged file never gives a traceback. The command prints one message and gives code `1` (`2` for `diff` and `verify`). The message gives the file, the line and the column when they are known, for example:
 
 ```
 harness-design-studio drc: bench.yml, line 3, column 7: not valid YAML: mapping values are not allowed here
@@ -443,6 +444,65 @@ The JSON report has the keys `old`, `new`, `equal`, `counts` and `changes`. Each
 - The command calls the local `git` program (`git show`). It reads the repository on your disk only. It does not fetch or push, and it does not use the network.
 - If Git is not installed, or the revision or the file does not exist, the command prints the reason and gives code `2`.
 - A file name that exists, or a Windows path such as `C:\work\harness.yml`, is always a file and never `REV:PATH`.
+
+## harness-design-studio verify
+
+```
+harness-design-studio verify [--meta META] [--config CONFIG] --against ICD [--format {text,json}] file
+```
+
+Checks a harness against an ICD wire list: the from/to pin list that the harness was drawn from. It finds connections that are missing, extra, crossed or duplicated, and signal names that differ. The command reads the harness through WireViz (`wireviz.parse()`) and its sidecar, reads the ICD for this check only, and writes nothing.
+
+| Option | Meaning |
+| --- | --- |
+| `file` | The WireViz `.yml` file. |
+| `--against ICD` | The ICD: a wire list in `.csv`, `.tsv` (also `.txt`) or `.xlsx` (also `.xlsm`), or a KiCad netlist (`.net`). You must give it, else the code is `2`. |
+| `--meta META` | The sidecar file. See [Options that many commands share](#options-that-many-commands-share). |
+| `--config CONFIG` | The config folder. When it has a reviewed `naming.json`, the command first renames each signal name of the ICD that is a team name of `signal_map` to its project name and prints one line for each rename (`renamed: row 4: signal EXAMPLE_CANH -> CAN_H`). The KiCad settings of `library.json` choose the connector parts of a netlist. |
+| `--format {text,json}` | `text` (default): a report to read. `json`: the same data as JSON. |
+
+Examples:
+
+```
+harness-design-studio verify harness.yml --against icd.csv
+harness-design-studio verify harness.yml --against icd.xlsx --config config --format json
+harness-design-studio verify harness.yml --against interconnect.net
+```
+
+The ICD:
+
+- A wire list has the columns of [harness-design-studio wires](#harness-design-studio-wires): one row for each wire, `From` and `To` as `connector:pin` (`J1:3`), a splice named alone (`S1`). The command reads `From`, `To`, `Wire label` (or `Signal`), `From signal` and `To signal`. It does not compare the other columns (cable, colour, gauge, length, part, note). So the list that `wires --export` writes for a harness matches that harness.
+- A row with one end names a pin that the ICD joins to nothing.
+- A row number is the line of the file or sheet: the header is line 1, so the first wire is `row 2`.
+- A KiCad netlist (KiCad 5 to 9, S-expression) is read as for [A device from a KiCad netlist](#a-device-from-a-kicad-netlist). Give the netlist of the interconnect schematic: the reference designator of each connector symbol is the connector name of the harness. Each net joins the pins of the connector parts on it, and the net name (with or without its sheet path) is its signal name. A name that KiCad made (`Net-(...)`) is no signal name.
+- A part that WireViz makes from a template (`F.`) has the name that the Workbench and `wires --export` give it, for example `F1`.
+
+The check:
+
+- Each side becomes nets: the connector pins that the wires (or rows) join, also through a splice. All pins of a splice or a joint are one point. A wire that the `.yml` file writes in two connection sets is one wire. So the ICD can list a net pin to pin (`J1:2` to `J2:2` and `J1:2` to `J3:2`) or wire by wire through the splice (`J1:2` to `S1`, `S1` to `J2:2`, `S1` to `J3:2`).
+- A net of the ICD that the harness has with the same pins matches. The order of the rows and of the two ends of a row does not matter.
+
+The command reports these differences:
+
+| Kind | Meaning |
+| --- | --- |
+| `missing` | The ICD joins pins that the harness does not join to another pin, or it lists more wires between two pins than the harness has. The message names a connector or pin that the harness does not have. |
+| `crossed` | The harness joins the pins of nets of the ICD in other groups, with no pin more or less. For example the ICD joins `J1:3` to `J2:3` and `J1:4` to `J2:4`, and the harness joins `J1:3` to `J2:4` and `J1:4` to `J2:3`. One finding names both rows and both wires. |
+| `miswired` | Another mix: a wire to the wrong pin, a net split in two, two nets joined. The message gives what the ICD joins and what the harness joins. |
+| `extra` | The harness joins pins that the ICD does not join. |
+| `duplicated` | The harness has more wires between two pins than the rows of the ICD list. A netlist gives no number of wires, so it is not counted. |
+| `signal` | A signal name of the ICD (`Wire label`, the net name of a netlist) that the harness does not give the net: the harness gives a net the wire labels of its wires and the pin labels of its pins. Also a `From signal` or `To signal` cell that is not the pin label of that pin. |
+
+The text report starts with `<file> against <ICD>:`. Then it gives `the harness matches the ICD (<n> connections).`, or the number of differences by kind and one line for each difference, for example:
+
+```
+harness.yml against icd.csv: 1 difference (1 crossed) in 4 connections of the ICD
+  crossed: the ICD joins J1:3 to J2:3 (row 4) and J1:4 to J2:4 (row 5), but the harness joins J1:3 to J2:4 (C1:1) and J1:4 to J2:3 (C1:2).
+```
+
+The JSON report has the keys `harness`, `icd`, `match`, `connections`, `counts`, `findings` and `renamed`. Each finding has `kind`, `message`, `icd` (the rows or nets of the ICD) and `harness` (the wires of the harness, `cable:wire`).
+
+The code is `0` when the harness matches the ICD and `1` when it does not. A harness or ICD file that does not exist or that the command cannot read (an unknown column, a row without `From` and `To`, an end that is not `connector:pin`) gives code `2`.
 
 ## harness-design-studio schema
 
