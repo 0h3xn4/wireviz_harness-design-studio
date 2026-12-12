@@ -933,6 +933,12 @@ class ExportDialog(Dialog):
         if result.rules is not None:
             errors = result.open_errors
             lines.append(S.EXPORT_RULES_OPEN.format(n=errors) if errors else S.EXPORT_RULES_CLEAN)
+        if any(f.endswith(".svg") for f in map(str, result.files)):  # the drawing was made
+            lines.append(
+                S.EXPORT_REVISION.format(revision=result.revision)
+                if result.revision
+                else S.EXPORT_NO_REVISION
+            )
         lines += [S.EXPORT_NOT_DONE.format(step=f) for f in result.failed]
         lines += [
             S.EXPORT_NOT_DONE.format(step=S.PLAN_CHECK.format(problem=p))

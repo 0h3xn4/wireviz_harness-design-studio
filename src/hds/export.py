@@ -8,16 +8,25 @@ same checks (AUD-36).
     modified_outputs(out_dir, stem)     # outputs changed after the last export (filled in by hand)
     rule_counts(report)                 # the counts of a rule report
     render_files(yml, out_dir, formats) # the WireViz outputs only (`render`)
+    drawing_revision(metadata)          # the revision line on the drawing (AUD-12)
     use_local_dot()                     # the full path of Graphviz `dot` for WireViz (AUD-43)
     wireviz_problem()                   # a WireViz that is not the one next to hds (AUD-68)
 
 The export removes the provenance file of the last export first and writes the new one last, so
 a folder that an export left half made (a crash, a killed program) has no provenance file that
 vouches for it (AUD-27). WireViz writes its outputs into the output folder itself: its HTML page
-reads a template of that folder and names the output path."""
+reads a template of that folder and names the output path.
+
+The drawing (`.svg`, `.png` and the diagram of the `.html` page) shows the revision of the
+harness at its bottom right: the last entry of the WireViz `metadata.revisions`, its date and the
+part number (`metadata.pn`). WireViz draws it, as a Graphviz label from its own `tweak.append`,
+added to the data that `wireviz.parse()` gets; the `.yml` file is not changed (rule 3). The
+output names stay the same, and so does the `.bom.tsv` table, which other tools read. A harness
+without a revision gets a warning (AUD-12)."""
 
 from __future__ import annotations
 
+import html
 import io
 import json
 import os
@@ -109,6 +118,59 @@ def wireviz_problem() -> str | None:
     )
 
 
+# ---- the revision on the drawing (AUD-12) -------------------------------------------------------
+NO_REVISION = (
+    "{name}: the WireViz metadata has no revision (metadata: revisions), so the drawing shows "
+    "none. Add the revision of this harness; the WireViz template din-6771 (metadata: template: "
+    "name: din-6771) also shows the revisions in a title block."
+)
+
+
+def _given(value: Any) -> bool:
+    return value is not None and str(value).strip() != ""
+
+
+def drawing_revision(metadata: Any) -> str | None:
+    """The line that the drawing shows: the last entry of the WireViz `metadata.revisions` (in
+    the order of the file, as the change register of the plan), with its date and the part
+    number (`metadata.pn`) when they are given. None when the metadata has no revision."""
+    if not isinstance(metadata, dict):
+        return None
+    revisions = metadata.get("revisions")
+    if not isinstance(revisions, dict) or not revisions:
+        return None
+    key, entry = list(revisions.items())[-1]
+    line = f"Revision {key}"
+    date = entry.get("date") if isinstance(entry, dict) else None
+    if _given(date):
+        line += f" ({date})"
+    pn = metadata.get("pn")
+    if _given(pn):
+        line += f", P/N {pn}"
+    return " ".join(line.split())  # one line
+
+
+def with_revision_label(data: dict[str, Any], line: str) -> dict[str, Any]:
+    """A copy of the WireViz data whose drawing shows `line` at its bottom right: a Graphviz
+    graph label, through the `tweak.append` of WireViz. An `append` of the harness comes after
+    it, so a label of its own wins. Data with a `tweak` that WireViz would refuse is returned
+    unchanged (WireViz reports it)."""
+    tweak = data.get("tweak")
+    if tweak is None:
+        tweak = {}
+    if not isinstance(tweak, dict):
+        return data
+    own = tweak.get("append")
+    if own is None:
+        own = []
+    elif isinstance(own, str):
+        own = [own]
+    elif not isinstance(own, list):
+        return data
+    label = f"\tgraph [label=<{html.escape(line)}> labelloc=b labeljust=r]\n"
+    return {**data, "tweak": {**tweak, "append": [label, *own]}}
+
+
 # ---- WireViz ------------------------------------------------------------------------------------
 class _ThreadOutput(io.TextIOBase):
     """`sys.stdout` that keeps what one thread prints (WireViz prints its warnings) and passes
@@ -146,8 +208,9 @@ def _capture() -> tuple[_ThreadOutput, io.StringIO]:
 def render_files(
     yml: Path, out_dir: Path, formats: Sequence[str], warnings: list[str] | None = None
 ) -> list[Path]:
-    """The WireViz outputs of `yml` in `out_dir`, made by `wireviz.parse()` itself. What WireViz
-    prints goes into `warnings` (or to stderr when no list is given)."""
+    """The WireViz outputs of `yml` in `out_dir`, made by `wireviz.parse()` itself, with the
+    revision on the drawing (AUD-12). What WireViz prints, and the warning on a harness without
+    a revision, go into `warnings` (or to stderr when no list is given)."""
     import yaml
 
     from hds.adapter import HarnessError, check_expanded_size
@@ -162,13 +225,22 @@ def render_files(
     except yaml.YAMLError as exc:
         raise HarnessError(yaml_error(yml, exc, text)) from exc
     check_expanded_size(data, yml.name)  # WireViz would expand an alias bomb (AUD-65)
+    inp: Path | dict[str, Any] = yml
+    printed: list[str] = []
+    if isinstance(data, dict):  # anything else: WireViz reads the file and reports it
+        line = drawing_revision(data.get("metadata"))
+        if line is None:
+            printed.append(NO_REVISION.format(name=yml.name))
+        else:
+            inp = with_revision_label(data, line)
     out_dir.mkdir(parents=True, exist_ok=True)
     out, buf = _capture()
     try:
         wireviz.parse(
-            yml,
+            inp,
             output_formats=tuple(formats),
             output_dir=out_dir,
+            output_name=yml.stem,
             image_paths=[yml.parent],
         )
     except Exception as exc:  # WireViz and Graphviz raise plain exceptions
@@ -178,7 +250,7 @@ def render_files(
         raise HarnessError(f"WireViz cannot render {yml.name}: {reason}") from exc
     finally:
         out.buffers.pop(threading.get_ident(), None)
-        printed = [line for line in buf.getvalue().splitlines() if line.strip()]
+        printed += [text for text in buf.getvalue().splitlines() if text.strip()]
         if warnings is not None:
             warnings.extend(printed)
         elif printed:
@@ -219,9 +291,10 @@ class ExportResult:
     """What `export_harness` did. `outputs` are the files written into the output folder (the
     provenance file last, when it was written); `failed` the steps that failed with their reason;
     `plan_problems` what the check of the plan found; `rules` the counts of the rule report (None
-    when the rules could not run); `warnings` what WireViz printed; `refused` the outputs that
-    were changed after the last export, when the export refused to replace them (nothing is
-    written then)."""
+    when the rules could not run); `warnings` what WireViz printed (and the warning on a harness
+    without a revision); `revision` the revision line on the drawing (None: the harness has no
+    revision, AUD-12); `refused` the outputs that were changed after the last export, when the
+    export refused to replace them (nothing is written then)."""
 
     folder: Path
     stem: str
@@ -230,6 +303,7 @@ class ExportResult:
     plan_problems: list[str] = field(default_factory=list)
     rules: dict[str, int] | None = None
     warnings: list[str] = field(default_factory=list)
+    revision: str | None = None
     refused: list[str] = field(default_factory=list)
 
     @property
@@ -283,6 +357,7 @@ def export_harness(
     result = ExportResult(out_dir, stem)
     if view is None:
         view = load_harness(yml, meta, config_dir)
+    result.revision = drawing_revision(view.harness.metadata)
     if not force and out_dir.is_dir():
         result.refused = modified_outputs(out_dir, stem)
         if result.refused:
@@ -340,8 +415,10 @@ def export_harness(
 __all__ = [
     "DEFAULT_FORMATS",
     "RENDER_FORMATS",
+    "NO_REVISION",
     "STEPS",
     "ExportResult",
+    "drawing_revision",
     "export_harness",
     "find_dot",
     "modified_outputs",
@@ -350,4 +427,5 @@ __all__ = [
     "rule_counts",
     "use_local_dot",
     "wireviz_problem",
+    "with_revision_label",
 ]
