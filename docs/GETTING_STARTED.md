@@ -187,6 +187,7 @@ To see one part of the harness, use the box **Show** at the right of the tabs. S
 - A splice has the field **Termination**: `crimp splice`, `solder joint` or `not set`. After **Add splice**, the new splice is selected, so you can set it at once.
 - To split a wire at a splice, right-click the wire on the canvas or on the **Wires** tab, and select **Split wire at a splice** (also in the **Edit** menu). The wire then goes to a new splice, and a new wire goes from the splice to the other end. The new wire has no length: check the length of both parts. The Workbench selects the new splice, so you can set its **Termination**.
 - To edit the pins of a connector, select the connector. Below **Notes**, the Inspector shows its pin table at once: one row for each pin, with **Pin label** (the WireViz `pinlabels`) and the sidecar fields **Function**, **Direction**, **Level**, **Role**, **Description**, **Shared** (`true` or `false`) and **Notes** (the pin notes). Double-click a cell to change it. Delete empties the selected cell. To paste from a spreadsheet, copy a block of cells, click the first cell in the table and push Ctrl+V. The paste is one step of **Undo**. If the block does not fit the table or a value is not permitted (for example a direction that is not `in`, `out` or `bidir`), nothing changes and the line below the table gives the reason. To rename a pin, use the canvas. For a larger view of the same table, click **Pin table…**.
+- To list the accessories of a connector or a cable (backshell, sleeving, heat shrink, labels), select it. The Inspector shows the table **Accessories** below the pin table of a connector and below the shield fields of a cable. Type the type of an accessory in the empty last row, for example `Backshell (EXAMPLE)`, then fill in **Subtype**, **Qty**, **Unit**, **Multiplier** and the part fields **Manufacturer**, **MPN**, **Supplier**, **SPN** and **Part number**. **Multiplier** is empty or one of the words of WireViz: `pincount`, `populated` or `unpopulated` for a connector, `wirecount`, `terminations`, `length` or `total_length` for a cable; the BOM quantity is **Qty** times that value. To remove an accessory, clear its type. You can paste a block of cells from a spreadsheet. Each change is one step of **Undo**. The accessories go into the `.yml` file as the WireViz `additional_components`, so standard WireViz reads them and lists each one in the BOM.
 - The field **Notes** of a connector is the WireViz `notes`: WireViz draws them below the connector. To remove them, clear the field.
 - When the config folder has a reviewed `naming.json` with a `role_map`, a pin with no role shows the role that the map gives its signal name in grey, for example `return (auto)`, in the Inspector and in the **Role** column of the pin table. It is not saved. To keep it, type the role. See [naming.json](META_FORMAT.md#namingjson).
 
@@ -499,6 +500,16 @@ harness-design-studio diff --rev HEAD demo.yml
 ```
 
 The command lists the connectors, pins, cables, wires, connections and sidecar fields that are added, removed or changed. It gives code `0` when nothing changed and `1` when something changed.
+
+### Check against the ICD wire list
+
+Check the drawn harness against the ICD it was drawn from, as a from/to pin list (`.csv`, `.tsv` or `.xlsx`, the columns of the wire list) or as a KiCad netlist:
+
+```
+harness-design-studio verify demo.yml --against icd.csv
+```
+
+The command lists each connection that is missing, extra, crossed (two pins swapped), wired to the wrong pin or duplicated, and each signal name that differs. It writes nothing. It gives code `0` when the harness matches the ICD and `1` when it does not. See [harness-design-studio verify](CLI.md#harness-design-studio-verify).
 
 ### Reuse a connector
 

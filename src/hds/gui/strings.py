@@ -492,6 +492,37 @@ UNDO_SET_ROW: Final = "Set {table}: {key} {column}"
 UNDO_ADD_ROW: Final = "Add {table}: {key}"
 UNDO_REMOVE_ROW: Final = "Remove {table}: {key}"
 
+# the accessories of a connector or a cable (WireViz additional_components, roadmap R6)
+ACCESSORIES: Final = "Accessories"
+ACCESSORIES_TIP: Final = (
+    "Backshells, sleeving, heat shrink, labels and other parts that go with this one (WireViz "
+    "additional_components, in the .yml file). WireViz lists each one in the BOM."
+)
+ACCESSORIES_NAME: Final = "Accessories of {name}"
+ACCESSORY_COLUMNS: Final = (
+    "Type",
+    "Subtype",
+    "Qty",
+    "Unit",
+    "Multiplier",
+    "Manufacturer",
+    "MPN",
+    "Supplier",
+    "SPN",
+    "Part number",
+)
+ACCESSORY_MULTIPLIER_TIP: Final = (
+    "The BOM quantity is Qty times this value of the {part}: {words}. Empty: Qty as it is."
+)
+ACCESSORIES_HINT: Final = (
+    "Type a type in the empty last row to add an accessory. Clear its type to remove it. "
+    "Paste from a spreadsheet."
+)
+UNDO_SET_ACCESSORY: Final = "Set accessory {column} of {name}"
+UNDO_ADD_ACCESSORY: Final = "Add accessory {type} to {name}"
+UNDO_REMOVE_ACCESSORY: Final = "Remove accessory {type} from {name}"
+UNDO_PASTE_ACCESSORIES: Final = "Paste accessories of {name}"
+
 # ---- the dialogs ---------------------------------------------------------------------------------
 GETTING_STARTED_TITLE: Final = "Getting started"
 GETTING_STARTED: Final = """\

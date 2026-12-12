@@ -55,6 +55,7 @@ LAYERS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("core", ("hds.yaml_writer", "hds.drc", "hds.diff", "hds.pin_matrix")),
     ("plan", ("hds.ods",)),  # the harness plan holds the rule report: above hds.drc
     ("io", ("hds.wires_io", "hds.schema", "hds.library", "hds.example_copy")),
+    ("verify", ("hds.verify_icd",)),  # an ICD wire list against a harness: reads io
     ("import", ("hds.tool_import",)),  # the tool format: into a document and the library
     ("export", ("hds.export",)),  # every output of a harness: the CLI and the Workbench call it
     ("cli", ("hds.cli",)),
@@ -208,6 +209,10 @@ IO: dict[str, tuple[str, str]] = {
         "A pure WireViz document with its sidecar and notes; library entries; copied pictures",
     ),
     "hds.wires_io": ("CSV, TSV, XLSX or pasted text; a document", "Wire rows; a CSV or TSV file"),
+    "hds.verify_icd": (
+        "`HarnessView`, an ICD wire list (CSV, TSV, XLSX) or a KiCad netlist",
+        "The missing, extra, crossed, miswired and duplicated wires and other signal names",
+    ),
     "hds.pin_matrix": (
         "`HarnessView`",
         "The rows of the Pin matrix as text (the quick review table of the Workbench)",

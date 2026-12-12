@@ -67,6 +67,25 @@ from wireviz.wv_helper import expand, is_arrow
 WIRE_META_FIELDS = tuple(WireMeta.CHECKS)
 # The sidecar fields of the shield of a cable (`wires.<cable>.s`).
 SHIELD_FIELDS = ("shield_end_a", "shield_end_b", "shield_pin_a", "shield_pin_b")
+#: The fields of an accessory (WireViz `additional_components`) that the Inspector edits, in its
+#: column order. Its `bgcolor` stays as the file has it.
+ACCESSORY_KEYS = (
+    "type",
+    "subtype",
+    "qty",
+    "unit",
+    "qty_multiplier",
+    "manufacturer",
+    "mpn",
+    "supplier",
+    "spn",
+    "pn",
+)
+#: The words of `qty_multiplier` that upstream WireViz knows for a connector and for a cable.
+QTY_MULTIPLIERS = {
+    "connector": ("pincount", "populated", "unpopulated"),
+    "cable": ("wirecount", "terminations", "length", "total_length"),
+}
 T = TypeVar("T")
 # The first line of the clipboard text of `copy_items`; `paste_items` reads only such a text.
 CLIPBOARD_MARK = "# hds clipboard 1"
@@ -985,6 +1004,70 @@ class HarnessDoc:
             if not records:
                 del self.meta.wires[cable]
 
+    # ---- accessories (WireViz `additional_components`) ---------------------------------------
+    def _accessory_owner(self, part: str, name: str) -> dict[str, Any]:
+        table = {"connector": self.connectors, "cable": self.cables}.get(part)
+        if table is None:
+            raise DocError(f"Only a connector or a cable has accessories, not a {part}.")
+        if name not in table:
+            raise DocError(f"There is no {part} {name}.")
+        return table[name]
+
+    def accessories(self, part: str, name: str) -> list[dict[str, Any]]:
+        """The accessories (WireViz `additional_components`) of connector or cable `name`
+        (`part`: "connector" or "cable"), as the file has them. Read them, do not change them."""
+        items = self._accessory_owner(part, name).get("additional_components")
+        return [a for a in items if isinstance(a, dict)] if isinstance(items, list) else []
+
+    def set_accessory(self, part: str, name: str, row: int, key: str, value: object) -> None:
+        """Set field `key` (`ACCESSORY_KEYS`) of accessory `row` of connector or cable `name`.
+        Row `len(accessories)` is a new accessory: give its type first. An empty type removes
+        the accessory, an empty other field its key. `qty` is a number above 0; a
+        `qty_multiplier` is one of `QTY_MULTIPLIERS[part]`. The list stays WireViz data."""
+        owner = self._accessory_owner(part, name)
+        items = [dict(a) for a in self.accessories(part, name)]
+        if key not in ACCESSORY_KEYS:
+            raise DocError(f"An accessory has no field '{key}'.")
+        if not 0 <= row <= len(items):
+            raise DocError(f"{name} has no accessory {row + 1}.")
+        text = "" if value is None else str(value).strip()
+        if row == len(items):  # the new row
+            if key != "type":
+                raise DocError("Give the type of a new accessory first.")
+            if not text:
+                return
+            items.append({})
+        if key == "type" and not text:
+            del items[row]
+        elif not text:
+            items[row].pop(key, None)
+        else:
+            items[row][key] = _accessory_value(part, key, text)
+        if items:
+            owner["additional_components"] = [_accessory_order(a) for a in items]
+        else:
+            owner.pop("additional_components", None)
+
+    def set_accessory_cells(
+        self, part: str, name: str, row: int, column: int, cells: Sequence[Sequence[str]]
+    ) -> None:
+        """Set a block of cells (a paste from a spreadsheet) of the accessories of `name`, from
+        cell (`row`, `column`); the columns are `ACCESSORY_KEYS`. A row past the last one is a
+        new accessory: the block must hold its type. A pasted type may not be empty. Every cell
+        is set or, on an error, none (`DocError`)."""
+        if any(column + len(line) > len(ACCESSORY_KEYS) for line in cells) or column < 0:
+            raise DocError(f"The cells reach past the last column ({len(ACCESSORY_KEYS)}).")
+
+        def edit() -> None:
+            for r, line in enumerate(cells):
+                for c, text in enumerate(line):
+                    key = ACCESSORY_KEYS[column + c]
+                    if key == "type" and not text.strip():
+                        raise DocError(f"Row {row + r + 1}: an accessory needs a type.")
+                    self.set_accessory(part, name, row + r, key, text)
+
+        self._all_or_nothing("paste", edit)
+
     def wires_at(self, cid: str, pin: str) -> list[Wire]:
         return [
             w
@@ -1684,6 +1767,28 @@ def _pair_message(exc: PairError, yml: Path) -> str:
 
 
 # ---- the normal form ----------------------------------------------------------------------------
+def _accessory_value(part: str, key: str, text: str) -> Any:
+    """The value of field `key` of an accessory as WireViz reads it (see `set_accessory`)."""
+    if key == "qty":
+        try:
+            number = Decimal(text)
+        except ArithmeticError:
+            number = Decimal(0)
+        if not number.is_finite() or number <= 0:
+            raise DocError(f"The quantity must be a number above 0, not '{text}'.")
+        return length_number(number)
+    if key == "qty_multiplier" and text not in QTY_MULTIPLIERS[part]:
+        words = ", ".join(QTY_MULTIPLIERS[part])
+        raise DocError(f"The multiplier of a {part} accessory is one of {words}, not '{text}'.")
+    return text
+
+
+def _accessory_order(item: Mapping[str, Any]) -> dict[str, Any]:
+    """`item` with its keys in the order of `ACCESSORY_KEYS`, then the others (`bgcolor`)."""
+    known = {k: item[k] for k in ACCESSORY_KEYS if k in item}
+    return known | {k: v for k, v in item.items() if k not in known}
+
+
 def _end_of(cid: str | None, pin: str | None) -> tuple[str, str] | None:
     return None if cid is None or pin is None else (cid, pin)
 

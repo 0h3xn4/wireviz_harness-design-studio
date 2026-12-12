@@ -14,6 +14,8 @@
     harness-design-studio wires <file.yml> (--import FILE [--config DIR] | --export FILE)
     harness-design-studio schema [--out DIR]
     harness-design-studio diff OLD NEW | --rev REV <file.yml> [--format text|json]
+    harness-design-studio verify <file.yml> --against ICD [--meta PATH] [--config DIR]
+                                 [--format text|json]
     harness-design-studio library list (--dir DIR | --config DIR) [SEARCH] [--search TEXT]
     harness-design-studio library add ENTRY <file.yml> (--dir DIR | --config DIR)
     harness-design-studio library update <file.yml> CONNECTOR (--dir DIR | --config DIR)
@@ -36,7 +38,8 @@ Every diagram, BOM and HTML page comes from `wireviz.parse()`; the rules (`hds.d
 harness plan (`hds.ods`) read the harness through `hds.adapter`.
 
 Exit codes: 0 done, 1 findings or an error, 2 wrong use of the command. `diff` gives 0 for
-equal harnesses, 1 for different ones and 2 for wrong use or a file that it cannot read."""
+equal harnesses, 1 for different ones and 2 for wrong use or a file that it cannot read; `verify`
+gives 0 when the harness matches the ICD, 1 for differences and 2 in the same cases."""
 
 from __future__ import annotations
 
@@ -454,6 +457,23 @@ def cmd_diff(args: argparse.Namespace) -> int:
     else:
         _out(result.to_text())
     return OK if result.equal else FAIL
+
+
+def cmd_verify(args: argparse.Namespace) -> int:
+    """`verify --against`: compare the harness with an ICD wire list or a KiCad netlist. Code 0
+    when it matches, 1 for differences, 2 for wrong use or a file that it cannot read (as
+    `diff`). Writes nothing."""
+    from hds.config import library_kicad
+    from hds.verify_icd import verify
+
+    try:
+        view = _view(args)
+        result = verify(view, args.against, library_kicad(_config_dir(args.config)))
+    except (OSError, ValueError) as exc:  # 1 means "different", so a read error is 2
+        _err(f"{PROG} verify: {exc}")
+        return USAGE
+    _out(result.to_json() if args.format == "json" else result.to_text())
+    return OK if result.ok else FAIL
 
 
 def _library_dir(args: argparse.Namespace) -> Path:
@@ -905,6 +925,19 @@ def build_parser() -> argparse.ArgumentParser:
         "--format", choices=("text", "json"), default="text", help="text (default) or json"
     )
     p.set_defaults(fn=cmd_diff)
+
+    p = sub.add_parser(
+        "verify", help="check the harness against an ICD wire list (crossed, missing, extra wires)"
+    )
+    _harness_args(p)
+    p.add_argument(
+        "--against",
+        required=True,
+        metavar="ICD",
+        help="the ICD: a .csv, .tsv or .xlsx wire list, or a KiCad netlist (.net)",
+    )
+    p.add_argument("--format", choices=("text", "json"), default="text")
+    p.set_defaults(fn=cmd_verify)
 
     p = sub.add_parser(
         "library", help="list, add and save connectors and devices of a connector library"
