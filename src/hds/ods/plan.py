@@ -119,6 +119,7 @@ from pathlib import Path
 from typing import Any
 
 from hds.adapter import ConnectorView, HarnessView, WireView, snapshot
+from hds.colours import COLOUR_HEX
 from hds.config import KINDS_DIR, LABEL_FORMATS, OUTPUT_FILES, label_format
 from hds.drc import DrcReport, run_drc
 from hds.files import atomic_write_bytes
@@ -138,7 +139,6 @@ from hds.pin_matrix import blocks as matrix_blocks
 from hds.pin_rows import natural_key
 from hds.provenance import ROLES, TOOL_NAME, stamp
 from wireviz.wv_bom import bom_list
-from wireviz.wv_colors import _color_hex
 
 TO_FILL = "to fill in"
 START, PRODUCTION, CUT_LIST, BOM, PINOUT = "Start here", "Production", "Cut list", "BOM", "Pinout"
@@ -307,7 +307,7 @@ def colour_style(code: str | None) -> Style:
     code with more) as the background, the text white on a dark colour. A plain cell when the
     code has no WireViz colour."""
     code = (code or "").strip()
-    first = code.split(":", 1)[0] if code.startswith("#") else _color_hex.get(code[:2], "")
+    first = code.split(":", 1)[0] if code.startswith("#") else COLOUR_HEX.get(code[:2], "")
     first = first.lower()
     if len(first) != 7 or any(ch not in "0123456789abcdef" for ch in first[1:]):
         return CELL

@@ -78,11 +78,11 @@ from xml.etree.ElementTree import Element
 
 from hds import __version__ as HDS_VERSION
 from hds.adapter import ConnectorView, HarnessView, WireView, snapshot
+from hds.colours import COLOUR_HEX, COLOUR_NAMES
 from hds.drc import DrcReport, run_drc
 from hds.ods.verify53 import Expect, front_expected
 from wireviz import __version__ as WIREVIZ_VERSION
 from wireviz.wv_bom import bom_list, generate_bom
-from wireviz.wv_colors import _color_full, _color_hex
 
 try:  # defusedxml refuses entity expansion and DTDs
     from defusedxml import ElementTree as _SafeET
@@ -330,9 +330,9 @@ def _colour_words(code: str | None) -> str:
     the words of `wireviz.wv_colors`, joined with "/"; a code it does not know as it is."""
     code = (code or "").strip()
     pieces = [code[i : i + 2] for i in range(0, len(code), 2)]
-    if code.startswith("#") or len(code) % 2 or any(x not in _color_full for x in pieces):
+    if code.startswith("#") or len(code) % 2 or any(x not in COLOUR_NAMES for x in pieces):
         return code
-    return "/".join(_color_full[x] for x in pieces)
+    return "/".join(COLOUR_NAMES[x] for x in pieces)
 
 
 def _colour_fill(code: str | None) -> str:
@@ -341,7 +341,7 @@ def _colour_fill(code: str | None) -> str:
     if code.startswith("#"):
         first = code.split(":")[0].lower()
         return first if re.fullmatch(r"#[0-9a-f]{6}", first) else ""
-    return str(_color_hex.get(code[:2], "")).lower()
+    return str(COLOUR_HEX.get(code[:2], "")).lower()
 
 
 def _gauge(w: WireView) -> Value:
