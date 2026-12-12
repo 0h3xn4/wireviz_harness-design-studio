@@ -15,6 +15,12 @@
   that cable. "Edit cable" selects the cable of the wires;
 - one cable: the WireViz `shield` (yes or no) and the sidecar data of the shield ends
   (`wires.<cable>.s`);
+- one connector (after its pins) or one cable (after its shield): its accessories (the
+  WireViz `additional_components`: backshells, sleeving, heat shrink, labels), one row each:
+  type, subtype, quantity, unit, multiplier (a choice of the words that WireViz knows for a
+  connector or a cable) and the part fields. Type a type in the empty last row to add one;
+  clear its type to remove it; paste a block from a spreadsheet. WireViz lists each one in its
+  BOM (roadmap R6, REQ-ACC-01);
 - nothing (and the harness is not empty): the label of the harness (sidecar `harness.label`,
   REQ-LABEL-01), its kind (sidecar `harness.kind`: FM, EM, TVAC or not set), and the WireViz
   `metadata` of the `.yml` (`hds.gui.metadata`): title, part
@@ -45,7 +51,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, fields
 from typing import TYPE_CHECKING, Any
 
-from PySide6.QtCore import QSize, Qt, Signal
+from PySide6.QtCore import QAbstractItemModel, QModelIndex, QPersistentModelIndex, QSize, Qt, Signal
 from PySide6.QtGui import QPaintEvent
 from PySide6.QtWidgets import (
     QAbstractItemView,
@@ -60,7 +66,9 @@ from PySide6.QtWidgets import (
     QScrollArea,
     QSizePolicy,
     QStyle,
+    QStyledItemDelegate,
     QStyleOptionButton,
+    QStyleOptionViewItem,
     QStylePainter,
     QVBoxLayout,
     QWidget,
@@ -94,7 +102,13 @@ from hds.meta import (
     PinMeta,
     WireMeta,
 )
-from hds.yaml_writer import SHIELD_FIELDS, DocError, HarnessDoc
+from hds.yaml_writer import (
+    ACCESSORY_KEYS,
+    QTY_MULTIPLIERS,
+    SHIELD_FIELDS,
+    DocError,
+    HarnessDoc,
+)
 
 if TYPE_CHECKING:
     from hds.gui.pin_table import PinTablePanel
@@ -201,6 +215,9 @@ SPLICE_FIELD = Field(
     "splice_termination", TERMINATIONS, texts=dict(S.SPLICE_TERMINATIONS), empty=S.NOT_SET
 )
 SPLICE_FIELDS = [*CONNECTOR_FIELDS[:3], SPLICE_FIELD, *CONNECTOR_FIELDS[3:]]
+#: The columns of the accessories table: the headers of `ACCESSORY_KEYS`.
+ACCESSORY_COLUMNS = S.ACCESSORY_COLUMNS
+ACCESSORY_ROWS = 4  # the rows of the accessories table before it scrolls
 FIELD_TIPS = {
     "template_name": S.TEMPLATE_TIP,
     "template_sheetsize": S.SHEETSIZE_TIP,
@@ -295,6 +312,48 @@ class ElidedButton(QPushButton):
         QStylePainter(self).drawControl(QStyle.ControlElement.CE_PushButton, self._option())
 
 
+class ChoiceDelegate(QStyledItemDelegate):
+    """The editor of a table cell that holds one of a few words: a choice box of an empty
+    choice and `choices`. A choice is set at once."""
+
+    def __init__(self, choices: tuple[str, ...], parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self.choices = choices
+
+    def createEditor(
+        self,
+        parent: QWidget,
+        option: QStyleOptionViewItem,
+        index: QModelIndex | QPersistentModelIndex,
+    ) -> QWidget:
+        box = QComboBox(parent)
+        box.addItems(["", *self.choices])
+        box.activated.connect(lambda _i: self._choose(box))
+        return box
+
+    def _choose(self, box: QComboBox) -> None:
+        self.commitData.emit(box)
+        self.closeEditor.emit(box)
+
+    def setEditorData(self, editor: QWidget, index: QModelIndex | QPersistentModelIndex) -> None:
+        if isinstance(editor, QComboBox):
+            text = str(index.data(Qt.ItemDataRole.EditRole) or "")
+            found = editor.findText(text)
+            if found < 0 and text:  # a value of the file that is not a choice
+                editor.addItem(text)
+                found = editor.count() - 1
+            editor.setCurrentIndex(max(found, 0))
+
+    def setModelData(
+        self,
+        editor: QWidget,
+        model: QAbstractItemModel,
+        index: QModelIndex | QPersistentModelIndex,
+    ) -> None:
+        if isinstance(editor, QComboBox):
+            model.setData(index, editor.currentText(), Qt.ItemDataRole.EditRole)
+
+
 class Inspector(QWidget):
     """Edits the selection of the store. See the module text."""
 
@@ -317,6 +376,8 @@ class Inspector(QWidget):
         self.pin_button: QPushButton | None = None
         self.pin_panel: PinTablePanel | None = None  # the pin table of a connector
         self.tables: dict[str, CellTable] = {}  # the metadata tables of the harness
+        self.accessories: CellTable | None = None  # of the selected connector or cable
+        self._accessory_target: tuple[str, str] = ("", "")  # (part, name)
         self.editors: dict[str, QLineEdit | QComboBox | QCheckBox] = {}
         self._fields: dict[str, Field] = {}
         self._kind = ""
@@ -380,6 +441,7 @@ class Inspector(QWidget):
         self.cable_button = None
         self.pin_button = None
         self.pin_panel = None
+        self.accessories = None
         if self._kind == "":
             self.title.setText(S.INSPECTOR_EMPTY)
         elif self._kind == "harness":
@@ -442,8 +504,11 @@ class Inspector(QWidget):
                 self.part_note.setObjectName("inspector_part_note")
                 mark(self.part_note, "muted")
                 form.addRow("", self.part_note)
-            if spec.key == "connector_notes":  # the pins follow the WireViz fields
+            if spec.key == "connector_notes":  # then the pins and the accessories
                 self._add_pins(form, self._targets[0][1])
+                self._add_accessories(form, "connector", self._targets[0][1])
+        if self._kind == "cable":
+            self._add_accessories(form, "cable", self._targets[0][1])
         cables = {t[1] for t in self._targets} if self._kind == "wire" else set()
         if len(cables) == 1:
             cable = next(iter(cables))
@@ -515,6 +580,90 @@ class Inspector(QWidget):
         self.pin_button.setToolTip(S.PIN_TABLE_TIP)
         self.pin_button.clicked.connect(lambda: self.pin_table_requested.emit(cid))
         form.addRow("", self.pin_button)
+
+    def _add_accessories(self, form: QFormLayout, part: str, name: str) -> None:
+        """The accessories table of connector or cable `name` (`part`), as wide as the panel (it
+        scrolls inside), with its heading and a hint."""
+        heading = QLabel(S.ACCESSORIES)
+        heading.setFont(current_theme().font("base", weight=600))
+        heading.setToolTip(S.ACCESSORIES_TIP)
+        form.addRow(heading)
+        self._accessory_target = (part, name)
+        model = CellModel(ACCESSORY_COLUMNS, self, on_edit=self.set_accessory_cell)
+        column = ACCESSORY_KEYS.index("qty_multiplier")
+        words = QTY_MULTIPLIERS[part]
+        model.tips[column] = S.ACCESSORY_MULTIPLIER_TIP.format(part=part, words=", ".join(words))
+        table = CellTable(
+            model,
+            S.ACCESSORIES_NAME.format(name=name),
+            on_paste=self.paste_accessories,
+            fit_rows=ACCESSORY_ROWS,
+        )
+        table.setObjectName("inspector_accessories")
+        table.setToolTip(S.ACCESSORIES_TIP)
+        table.setItemDelegateForColumn(column, ChoiceDelegate(words, table))
+        table.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
+        policy = table.sizePolicy()
+        policy.setVerticalPolicy(QSizePolicy.Policy.Fixed)  # ACCESSORY_ROWS rows, then it scrolls
+        policy.setHorizontalPolicy(QSizePolicy.Policy.Ignored)  # never wider than the panel
+        table.setSizePolicy(policy)
+        form.addRow(table)
+        hint = QLabel(S.ACCESSORIES_HINT)
+        hint.setWordWrap(True)
+        mark(hint, "muted")
+        form.addRow(hint)
+        self.accessories = table
+
+    def _show_accessories(self) -> None:
+        if self.accessories is None:
+            return
+        part, name = self._accessory_target
+        try:
+            items = self.store.doc.accessories(part, name)
+        except DocError:  # it is gone: the selection follows
+            return
+        rows = [[_text(a.get(k)) for k in ACCESSORY_KEYS] for a in items]
+        self.accessories.cells.set_rows([*rows, []])
+        self.accessories.updateGeometry()
+
+    def set_accessory_cell(self, row: int, column: int, text: str) -> bool:
+        """Set one cell of the accessories table (one undo step). True when the document
+        changed."""
+        part, name = self._accessory_target
+        key = ACCESSORY_KEYS[column]
+        try:
+            items = self.store.doc.accessories(part, name)
+        except DocError:
+            return False
+        if row >= len(items) and key == "type":
+            what = S.UNDO_ADD_ACCESSORY.format(type=text, name=name)
+        elif key == "type" and not text:
+            what = S.UNDO_REMOVE_ACCESSORY.format(type=_text(items[row].get("type")), name=name)
+        else:
+            what = S.UNDO_SET_ACCESSORY.format(column=ACCESSORY_COLUMNS[column].lower(), name=name)
+
+        def edit(doc: HarnessDoc) -> bool:
+            doc.set_accessory(part, name, row, key, text)
+            return True
+
+        if self.store.apply(what, edit) is None:
+            self._show_accessories()
+            return False
+        return True
+
+    def paste_accessories(self, row: int, column: int, cells: list[list[str]]) -> bool:
+        """Paste a block of cells into the accessories table from cell (`row`, `column`) (one
+        undo step). True when the document changed."""
+        part, name = self._accessory_target
+
+        def edit(doc: HarnessDoc) -> bool:
+            doc.set_accessory_cells(part, name, max(row, 0), max(column, 0), cells)
+            return True
+
+        if not cells or self.store.apply(S.UNDO_PASTE_ACCESSORIES.format(name=name), edit) is None:
+            self._show_accessories()
+            return False
+        return True
 
     def _table(self, item: str) -> CellTable:
         """The table `item` of the metadata (authors, revisions): its rows, then an empty row to
@@ -707,6 +856,7 @@ class Inspector(QWidget):
         self._show_auto()
         self._show_part(values)
         self._show_tables()
+        self._show_accessories()
 
     def auto_direction(self) -> str:
         """The direction read from the signal name of the selected pin ("" when the sidecar
