@@ -425,6 +425,7 @@ class _FakeDrc:
             message="m",
             requirement="r",
             fix="Move the wire to a pin that fits (EXAMPLE).",
+            waiver_reason=None,
         )
         self.error = SimpleNamespace(**{**vars(self.warning), "severity": "error"})
         self.error.rule_id = "pin-unknown"

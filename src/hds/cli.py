@@ -4,10 +4,10 @@
 
     harness-design-studio render <file.yml> [-o DIR] [--format svg,png,html,tsv]
     harness-design-studio drc <file.yml> [--meta PATH] [--config DIR] [--json]
-                              [--connector-hash ID]
+                              [--connector-hash ID | --release [--since REV]]
     harness-design-studio plan <file.yml> [--meta PATH] [--config DIR] [-o out.ods]
     harness-design-studio export <file.yml> [--meta PATH] [--config DIR] [-o DIR] [--check]
-                                 [--strict] [--force]
+                                 [--strict] [--release] [--force]
     harness-design-studio config <dir> [--apply-profile NAME [--reviewed]]
     harness-design-studio config <dir> [--set FILE.KEY VALUE]... [--unset FILE.KEY]...
     harness-design-studio import-parts <file> --config <dir>
@@ -133,6 +133,10 @@ def cmd_render(args: argparse.Namespace) -> int:
 def cmd_drc(args: argparse.Namespace) -> int:
     from hds.drc import connector_hash, run_drc
 
+    if args.since is not None and not args.release:
+        raise UsageError("--since goes with --release.")
+    if args.connector_hash is not None and args.release:
+        raise UsageError("--connector-hash does not go with --release.")
     view = _view(args)
     if args.connector_hash is not None:  # print the hash a person records; run no rule
         cid = args.connector_hash
@@ -143,11 +147,43 @@ def cmd_drc(args: argparse.Namespace) -> int:
         _out(f"connectors.{cid}.checked_sha256: {digest}")
         return OK
     report = run_drc(view)
+    if args.release:
+        return drc_release(args, view, report)
     if args.json:
         _out(json.dumps(report.to_dict(), indent=2, ensure_ascii=False))
     else:
         _out(report.to_text())
     return OK if report.ok else FAIL
+
+
+def drc_release(args: argparse.Namespace, view: HarnessView, report: Any) -> int:
+    """`drc --release`: the rule report, then the release blockers (and, with `--since REV`,
+    what changed since that Git revision). Code 1 while a blocker is open. Writes nothing."""
+    from hds.diff import diff_views, load_revision
+    from hds.drc import release_check
+
+    rc = release_check(view, report)
+    since = None
+    if args.since is not None:
+        path = Path(args.file)
+        folder = path.resolve().parent
+        try:
+            old = load_revision(args.since, f"./{path.name}", folder, folder)
+        except (OSError, ValueError) as exc:
+            _err(f"{PROG} drc: {exc}")
+            return USAGE
+        since = diff_views(old, view, f"{args.since}:{args.file}", args.file)
+    if args.json:
+        data = {**report.to_dict(), "release": rc.to_dict()}
+        if since is not None:
+            data["since"] = since.to_dict()
+        _out(json.dumps(data, indent=2, ensure_ascii=False))
+    else:
+        text = report.to_text() + "\n" + rc.to_text()
+        if since is not None:
+            text += f"\nChanges since {args.since}:\n" + since.to_text()
+        _out(text.rstrip("\n"))
+    return OK if rc.ready else FAIL
 
 
 def _plan(view: HarnessView, out: Path) -> tuple[Path, list[str]]:
@@ -204,8 +240,8 @@ def cmd_export(args: argparse.Namespace) -> int:
     from hds.export import export_harness
 
     if args.check:
-        if args.strict or args.force:
-            raise UsageError("--check does not go with --strict or --force.")
+        if args.strict or args.force or args.release:
+            raise UsageError("--check does not go with --strict, --release or --force.")
         return export_check(args)
     view = _view(args)
     yml = Path(args.file)
@@ -234,9 +270,25 @@ def cmd_export(args: argparse.Namespace) -> int:
             f"design rules: {n} open error(s), see {out_dir / (yml.stem + '.drc.txt')}"
             + (" (--strict: code 1)" if args.strict else " (export goes on)")
         )
+    if args.release and not export_release(result):
+        return FAIL
     if not result.ok:
         return FAIL
     return FAIL if args.strict and result.open_errors else OK
+
+
+def export_release(result: Any) -> bool:
+    """`export --release`: print the open release blockers. False while one is open, or when
+    the rules could not run."""
+    rc = result.release
+    if rc is None:
+        _err("release check: the design rules did not run, so the release check cannot pass")
+        return False
+    if not rc.ready:
+        _err(f"release check: {len(rc.blockers)} blocker(s) (--release: code 1)")
+        for b in rc.blockers:
+            _err(f"  {b.line()}")
+    return bool(rc.ready)
 
 
 def cmd_config(args: argparse.Namespace) -> int:
@@ -724,6 +776,16 @@ def build_parser() -> argparse.ArgumentParser:
         metavar="ID",
         help="print the hash that a check of connector ID covers (to record it); run no rule",
     )
+    p.add_argument(
+        "--release",
+        action="store_true",
+        help="also list the release blockers; exit with code 1 while one is open",
+    )
+    p.add_argument(
+        "--since",
+        metavar="REV",
+        help="with --release: also list what changed since the file of Git revision REV",
+    )
     p.set_defaults(fn=cmd_drc)
 
     p = sub.add_parser("plan", help="write the harness plan (.ods) and verify it")
@@ -745,6 +807,11 @@ def build_parser() -> argparse.ArgumentParser:
         "--strict",
         action="store_true",
         help="exit with code 1 when the design rules have an open error (the outputs are made)",
+    )
+    p.add_argument(
+        "--release",
+        action="store_true",
+        help="exit with code 1 while a release blocker is open (the outputs are made)",
     )
     p.add_argument(
         "--force",

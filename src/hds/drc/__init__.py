@@ -18,6 +18,7 @@ from hds.provenance import stamp
 from .build_rules import BUILD_RULES, connector_hash
 from .context import Ctx, E, Q, Rule, name_direction, signal_relation
 from .electrical import ELECTRICAL_RULES, LINK_RULES
+from .release import WAIVER_RULES, Blocker, ReleaseCheck, release_check
 from .report import DrcReport, Finding, IgnoredWaiver, NotChecked, RuleStatus, apply_waivers
 from .review_rules import REVIEW_RULES
 from .rules import RULES as _CONNECTOR_RULES
@@ -71,7 +72,8 @@ def rule(rule_id: str) -> Rule:
 def run_drc(view: HarnessView) -> DrcReport:
     """Run every rule on `view` and apply the sidecar's waivers. The same input gives the same
     report, in a stable order. The report carries the tool and WireViz versions and the SHA-256
-    of each input file (`hds.provenance.stamp`)."""
+    of each input file (`hds.provenance.stamp`). A waiver of the release check (a placeholder
+    config file, `hds.drc.release`) is no rule waiver: the release check reads it."""
     ctx = Ctx(view)
     report = DrcReport(harness=view.name, provenance=stamp(view), config=config_record(view.config))
     found: list[Finding] = []
@@ -79,7 +81,8 @@ def run_drc(view: HarnessView) -> DrcReport:
         out = r.run(ctx)
         found += out.hits
         report.not_checked += out.skips
-    apply_waivers(report, list(view.meta.waivers), found)
+    waivers = [w for w in view.meta.waivers if w.rule_id not in WAIVER_RULES]
+    apply_waivers(report, waivers, found)
     report.not_checked += ANALYSES
     report.sort([r.id for r in RULES])
     open_rules = {f.rule_id for f in report.findings}
@@ -97,15 +100,18 @@ def run_drc(view: HarnessView) -> DrcReport:
 
 __all__ = [
     "ANALYSES",
+    "Blocker",
     "RULES",
     "DrcReport",
     "Finding",
     "IgnoredWaiver",
     "NotChecked",
+    "ReleaseCheck",
     "Rule",
     "RuleStatus",
     "connector_hash",
     "name_direction",
+    "release_check",
     "rule",
     "run_drc",
     "signal_relation",

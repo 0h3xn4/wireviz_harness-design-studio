@@ -578,6 +578,22 @@ CHECK_CANNOT_RUN: Final = "The check cannot run: {error}"
 CHECK_SUMMARY: Final = (
     "{errors} errors, {warnings} warnings, {waived} waived, {not_checked} rules not checked."
 )
+RELEASE_NONE: Final = "Release check: no blocker."
+RELEASE_NOT_READY: Final = (
+    "Release check: not ready ({kinds}). Fix each one, or waive it with a written reason."
+)
+RELEASE_KIND: Final = "{kind}: {n}"
+RELEASE_KINDS: Final = {
+    "error": "open errors",
+    "part-unapproved": "parts not approved",
+    "wire-end-open": "open wire ends",
+    "connector-check-stale": "stale connector checks",
+    "config-placeholder": "placeholder config files",
+}
+RELEASE_TIP: Final = (
+    "Open errors, unapproved or example parts, open wire ends, stale connector checks and "
+    "placeholder config files block a release until they are fixed or waived with a reason."
+)
 GROUP_FINDINGS: Final = "Findings ({n})"
 GROUP_WAIVED: Final = "Waived ({n})"
 GROUP_NOT_CHECKED: Final = "Not checked ({n})"

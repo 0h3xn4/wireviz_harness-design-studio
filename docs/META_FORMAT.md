@@ -253,7 +253,7 @@ These edits move the sidecar records with the wires and the connectors:
 
 | Field | Type | Allowed values | Meaning |
 | --- | --- | --- | --- |
-| `rule_id` | text | a rule ID, see [ECSS rules](ECSS_RULES.md) | The rule of the finding. |
+| `rule_id` | text | a rule ID, see [ECSS rules](ECSS_RULES.md), or `config-placeholder` | The rule of the finding. `config-placeholder` accepts a placeholder config file for the release check (see [The release check](CLI.md#the-release-check)); its `target` is the file, for example `config/plan.json`. |
 | `target` | text | the target of a finding | What the finding is about: a wire `W1:1`, a pin `J1:3`, a pair `C1:1+C1:2`, a connector `J1`, two mated connectors `J1+P1`, a cable `C1`, a shield end `C1:s/a`, two roles or classes `power+signal`, or a part ID. Copy it from the rule report. |
 | `reason` | text | not empty | Why the finding is acceptable. A waiver without a reason is an error. |
 | `finding` | text | the text of the finding, not empty | The text of the finding as it was accepted, copied from the rule report. When the text of the finding is not the same any more, the waiver has no effect: the finding is open again. Optional; without it, the waiver covers any finding of its rule on its target. |

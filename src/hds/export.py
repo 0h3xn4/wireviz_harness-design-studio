@@ -294,7 +294,8 @@ class ExportResult:
     when the rules could not run); `warnings` what WireViz printed (and the warning on a harness
     without a revision); `revision` the revision line on the drawing (None: the harness has no
     revision, AUD-12); `refused` the outputs that were changed after the last export, when the
-    export refused to replace them (nothing is written then)."""
+    export refused to replace them (nothing is written then); `release` the release check
+    (`hds.drc.release.ReleaseCheck`, None when the rules could not run). No output holds it."""
 
     folder: Path
     stem: str
@@ -305,6 +306,7 @@ class ExportResult:
     warnings: list[str] = field(default_factory=list)
     revision: str | None = None
     refused: list[str] = field(default_factory=list)
+    release: Any = None
 
     @property
     def ok(self) -> bool:
@@ -389,10 +391,11 @@ def export_harness(
         return [path]
 
     def rules() -> list[Path]:
-        from hds.drc import run_drc
+        from hds.drc import release_check, run_drc
 
         report = run_drc(view)
         result.rules = rule_counts(report)
+        result.release = release_check(view, report)
         txt = out_dir / f"{stem}.drc.txt"
         js = out_dir / f"{stem}.drc.json"
         atomic_write(txt, report.to_text().rstrip("\n") + "\n", backup=False)
