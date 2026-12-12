@@ -358,16 +358,18 @@ The command prints `parts: <n> added, <n> updated, <n> unchanged; wrote <path>`.
 
 ```
 harness-design-studio wires (--import FILE | --export FILE) [--config CONFIG] file
+harness-design-studio wires --project DIR [--export FILE]
 ```
 
-Imports or exports the wire list of a harness. You must give one of `--import` and `--export`, else the code is `2`.
+Imports or exports the wire list of a harness. You must give one of `--import` and `--export`, else the code is `2`. With `--project`, it writes the connection list of a folder of harnesses instead: see [The connection list of a project](#the-connection-list-of-a-project).
 
 | Option | Meaning |
 | --- | --- |
-| `file` | The WireViz `.yml` file. |
+| `file` | The WireViz `.yml` file. Not with `--project`. |
 | `--import FILE` | Read a wire list from `.csv`, `.tsv` (also `.txt`) or `.xlsx` (also `.xlsm`), and apply it to the harness. |
-| `--export FILE` | Write the wire list to `.csv` or `.tsv`. |
-| `--config CONFIG` | The config folder. Use with `--import` only (with `--export` the code is `2`). When the folder has a reviewed `naming.json`, the import renames the signals of its `signal_map`. |
+| `--export FILE` | Write the wire list to `.csv` or `.tsv`. With `--project`, write the connection list to `.tsv`, `.csv` or `.ods`. |
+| `--config CONFIG` | The config folder. Use with `--import` only (with `--export` or `--project` the code is `2`). When the folder has a reviewed `naming.json`, the import renames the signals of its `signal_map`. |
+| `--project DIR` | Write the connection list of the harnesses in the folder `DIR`: the box pins that they reach. Without `--export`, the list goes to the standard output as TSV. |
 
 The columns are `From`, `To`, `Cable`, `Wire label`, `Colour`, `Gauge`, `Length`, `Part` and `Note`. The headings are not case-sensitive. Some other names are also accepted, for example `Signal` for `Wire label`, `Color` and `Part ID`.
 
@@ -389,6 +391,43 @@ Rules of the import:
 - The import does not set, change or clear the `rows` of a connector. A cell of `From pin row` or `To pin row` must give the row that the sidecar gives, else the row has a problem. An empty cell is not checked.
 - WireViz must accept the result. Then the command writes the `.yml` file and the sidecar, and prints `<n> wires added, <n> changed`.
 - The command keeps the old files as `<file>.bak` (one backup). It writes each file through a temporary file in the same folder.
+
+### The connection list of a project
+
+```
+harness-design-studio wires --project harnesses
+harness-design-studio wires --project harnesses --export connections.ods
+```
+
+The connection list shows which harness reaches which pin of which box (unit), across all harnesses of a folder, as an ICD-style table. The command reads each `.yml` file of the folder (not of its subfolders) through WireViz (`wireviz.parse()`) with its sidecar. It writes nothing next to the harnesses and stores nothing.
+
+- A *box connector* is a connector whose sidecar gives `mates_device` (the box) and `mates_connector` (the connector of the box). [`library add-device`](#devices) writes both for each `<DEVICE>_<CONNECTOR>` that it adds. A connector without `mates_device` is not a box connector.
+- Each pin of a box connector that a wire reaches is one row. A pin without a wire is not listed.
+- The rows are sorted by device, box connector, pin, then harness.
+
+| Column | Meaning |
+| --- | --- |
+| `Device` | The sidecar `mates_device`. |
+| `Box connector` | The sidecar `mates_connector`. Empty when the sidecar does not give it (`to fill in` in the `.ods`). |
+| `Pin` | The pin. The pin of the harness connector is the pin of the box connector that it mates. |
+| `Harness` | The `.yml` file. |
+| `Connector` | The connector of the harness. A part that WireViz makes from a template has the name that the Workbench gives it, for example `F1`. |
+| `Wire` | The wires on the pin, as `cable:wire`. |
+| `Far end` | The other pins of the same net in the harness, also through a splice or a joint. A pin of a box connector shows its box, for example `J2:3 (PCDU J1)`. |
+| `Signal` | The pin label of the pin. Without one, the sidecar `function` of the pin (which `library add-device` writes). Without one, the wire labels. |
+| `Also claimed by` | The other harness connectors that reach the same pin of the same box connector, for example `W002.yml P1`. |
+
+A box pin that two harness connectors reach is *claimed* two times: in two harnesses, or by two connectors of one harness. Two wires on one pin of one connector are no claim. The command prints one line for each claim on the standard error stream, for example:
+
+```
+claimed: OBC J5:3 is reached by W001.yml J1 and W002.yml P1
+```
+
+It also prints the number of connections to box pins and harnesses (on the standard error stream without `--export`, after `wrote <file>` with it). A box connector whose sidecar gives `mates_device` and no `mates_connector` is listed, but its pins are *not checked* for a second harness; the command prints `not checked: <file> <connector> (<device>)` for it.
+
+Keep each kind of harness (for example the FM and the EM harnesses of one box) in its own folder: the harnesses of two kinds reach the same box pins, and the list would flag each of those pins.
+
+The code is `0` when no box pin is claimed two times and `1` when one is. A folder without a `.yml` file or a harness that the command cannot read gives code `1` and no list: a list without that harness could miss a claim. Fix the file or move it out of the folder.
 
 ## harness-design-studio diff
 

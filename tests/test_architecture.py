@@ -13,12 +13,13 @@
     5 plan        hds.ods.* (the harness plan holds the rule report of hds.drc)
     6 io          hds.wires_io, hds.schema, hds.library (a connector library), hds.example_copy
     7 verify      hds.verify_icd (a harness against an ICD wire list or a KiCad netlist)
-    8 import      hds.tool_import (the harness files and templates of the tool format)
-    9 export      hds.export (every output of a harness, for the command line and the Workbench)
-   10 cli         hds.cli
-   11 gui         hds.gui.*
+    8 project     hds.connection_list (the box pins that the harnesses of a folder reach)
+    9 import      hds.tool_import (the harness files and templates of the tool format)
+   10 export      hds.export (every output of a harness, for the command line and the Workbench)
+   11 cli         hds.cli
+   12 gui         hds.gui.*
 
-The core (layers 0 to 9) imports no Qt, no command line parser and no hds.gui or hds.cli. Only the
+The core (layers 0 to 10) imports no Qt, no command line parser and no hds.gui or hds.cli. Only the
 modules in WIREVIZ_IMPORTS import WireViz, and only what is listed there for them. Only the
 modules in PARSE_CALLERS call `wireviz.parse()`. Outside `hds.drc` and `hds.ods`, only their
 public modules are imported. The network boundary is in tests/test_offline.py."""

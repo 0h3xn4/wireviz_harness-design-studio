@@ -1,0 +1,288 @@
+# SPDX-FileCopyrightText: 2026 0h3xn4
+# SPDX-License-Identifier: GPL-3.0-only
+"""The connection list of a folder of harnesses (`harness-design-studio wires --project DIR`).
+
+Each `.yml` file of the folder (not of its subfolders) is read through `hds.adapter` with its
+sidecar. A box connector is a connector whose sidecar names the device it mates
+(`mates_device`, and `mates_connector` for the connector of the device): `library add-device`
+writes both for each `<DEVICE>_<CONNECTOR>` it adds. Each pin of a box connector that a wire
+reaches is one row of the list:
+
+- `Device`, `Box connector` (the sidecar `mates_device` and `mates_connector`), `Pin`;
+- `Harness` (the file name) and `Connector` (the connector of the harness, by its normal name);
+- `Wire`: the wires on the pin (`cable:wire`);
+- `Far end`: the other pins of its net in the harness, also through a splice or a joint (the nets
+  of `hds.verify_icd`), each with the device and connector it mates when its sidecar names one;
+- `Signal`: the pin label, else the sidecar `function` of the pin, else the wire labels;
+- `Also claimed by`: the other harness connectors that reach the same pin of the same box
+  connector. A box pin that two harness connectors reach is a claim: the list flags it.
+
+A connector that names a device but not its connector is listed, and its pins are not checked for
+a second harness (`unchecked`). The list is a derived, read-only view (roadmap R5, decision D-R5):
+no device model is stored, and the harness files and sidecars are not written. It is written as
+`.tsv`, `.csv` or `.ods`."""
+
+from __future__ import annotations
+
+import csv
+import io
+from collections.abc import Sequence
+from dataclasses import dataclass
+from pathlib import Path
+
+from hds.adapter import ConnectorView, HarnessView, load_harness, snapshot
+from hds.files import atomic_write, atomic_write_bytes
+from hds.ods import TO_FILL, table_ods
+from hds.pin_rows import natural_key
+from hds.verify_icd import Net, harness_links, nets, normal_names
+
+COLUMNS = (
+    "Device",
+    "Box connector",
+    "Pin",
+    "Harness",
+    "Connector",
+    "Wire",
+    "Far end",
+    "Signal",
+    "Also claimed by",
+)
+WIDTHS = (40.0, 24.0, 12.0, 30.0, 24.0, 25.0, 70.0, 30.0, 40.0)  # mm, in the .ods
+SUFFIXES = (".tsv", ".csv", ".ods")
+
+
+class ProjectError(ValueError):
+    """The folder holds no harness, a harness cannot be read, or the file cannot be written."""
+
+
+@dataclass(frozen=True)
+class BoxPinRow:
+    """One pin of a box connector that a harness connector reaches."""
+
+    device: str
+    box_connector: str  # "" when the sidecar gives no mates_connector
+    pin: str
+    harness: str  # the file name
+    connector: str  # the connector of the harness (normal name)
+    wires: tuple[str, ...]
+    far_ends: tuple[str, ...]
+    signal: str
+    claimed_by: tuple[str, ...] = ()  # the other harness connectors: "W002.yml P1"
+
+    @property
+    def claimant(self) -> str:
+        return f"{self.harness} {self.connector}"
+
+    def cells(self) -> tuple[str, ...]:
+        return (
+            self.device,
+            self.box_connector,
+            self.pin,
+            self.harness,
+            self.connector,
+            ", ".join(self.wires),
+            ", ".join(self.far_ends),
+            self.signal,
+            ", ".join(self.claimed_by),
+        )
+
+
+@dataclass(frozen=True)
+class Claim:
+    """A pin of a box connector that two or more harness connectors reach."""
+
+    device: str
+    box_connector: str
+    pin: str
+    claimants: tuple[str, ...]  # "W001.yml J1"
+
+    def text(self) -> str:
+        who = ", ".join(self.claimants[:-1]) + f" and {self.claimants[-1]}"
+        return f"{self.device} {self.box_connector}:{self.pin} is reached by {who}"
+
+
+@dataclass(frozen=True)
+class ConnectionList:
+    folder: Path
+    harnesses: tuple[str, ...]  # the file names, in the order they were read
+    rows: tuple[BoxPinRow, ...]
+    claims: tuple[Claim, ...]
+    unchecked: tuple[str, ...]  # "W002.yml P2 (Camera)": a device without its connector name
+
+    @property
+    def ok(self) -> bool:
+        """No box pin is reached by two harness connectors."""
+        return not self.claims
+
+    def summary(self) -> str:
+        n, k = len(self.rows), len(self.harnesses)
+        lines = [
+            f"{n} connection{'' if n == 1 else 's'} to box pins in {k} "
+            f"harness{'' if k == 1 else 'es'}; "
+            + (
+                "no box pin is reached by two harness connectors."
+                if self.ok
+                else f"{len(self.claims)} box pin{' is' if len(self.claims) == 1 else 's are'} "
+                "reached by two harness connectors."
+            )
+        ]
+        if not self.rows:
+            lines.append("No connector with a wire names a device (sidecar mates_device).")
+        lines += [
+            f"not checked: {u}: the sidecar gives mates_device but no mates_connector, so a "
+            "second harness on its pins is not found."
+            for u in self.unchecked
+        ]
+        return "\n".join(lines)
+
+    def tsv(self) -> str:
+        return _delimited(self, "\t")
+
+
+def _delimited(result: ConnectionList, delimiter: str) -> str:
+    buf = io.StringIO()
+    w = csv.writer(buf, delimiter=delimiter, lineterminator="\n")
+    w.writerow(COLUMNS)
+    for r in result.rows:
+        w.writerow(r.cells())
+    return buf.getvalue()
+
+
+# ---- reading ------------------------------------------------------------------------------------
+def _box(c: ConnectorView | None) -> str | None:
+    """The device (and its connector) that `c` mates, or None for a connector that names none."""
+    if c is None or c.meta.mates_device is None:
+        return None
+    m = c.meta
+    return m.mates_device if m.mates_connector is None else f"{m.mates_device} {m.mates_connector}"
+
+
+def _signal(c: ConnectorView, pin: str, labels: Sequence[str]) -> str:
+    return c.signals.get(pin) or c.pin(pin).function or ", ".join(dict.fromkeys(labels))
+
+
+def _rows_of(view: HarnessView, harness: str) -> list[BoxPinRow]:
+    names = normal_names(view)
+    by_name = {names.get(c.id, c.id): c for c in view.connectors()}
+    out: list[BoxPinRow] = []
+    net: Net
+    for net in nets(harness_links(view)):
+        for pin in net.pins:
+            c = by_name.get(pin[0])
+            if c is None or c.meta.mates_device is None:
+                continue
+            on_pin = [k for k in net.links if pin in (k.a, k.b)]
+            far = []
+            for other in net.pins:
+                if other == pin:
+                    continue
+                box = _box(by_name.get(other[0]))
+                far.append(f"{other[0]}:{other[1]}" + ("" if box is None else f" ({box})"))
+            out.append(
+                BoxPinRow(
+                    device=c.meta.mates_device,
+                    box_connector=c.meta.mates_connector or "",
+                    pin=pin[1],
+                    harness=harness,
+                    connector=pin[0],
+                    wires=tuple(k.source for k in on_pin),
+                    far_ends=tuple(far),
+                    signal=_signal(c, pin[1], [s for k in on_pin for s in k.signals]),
+                )
+            )
+    return out
+
+
+def _unchecked(view: HarnessView, harness: str) -> list[str]:
+    names = normal_names(view)
+    return [
+        f"{harness} {names.get(c.id, c.id)} ({c.meta.mates_device})"
+        for c in view.connectors()
+        if c.meta.mates_device is not None and c.meta.mates_connector is None
+    ]
+
+
+def _claims(rows: Sequence[BoxPinRow]) -> tuple[list[BoxPinRow], tuple[Claim, ...]]:
+    by_pin: dict[tuple[str, str, str], list[str]] = {}
+    for r in rows:
+        if r.box_connector:
+            who = by_pin.setdefault((r.device, r.box_connector, r.pin), [])
+            if r.claimant not in who:
+                who.append(r.claimant)
+    claims = tuple(Claim(*key, tuple(who)) for key, who in by_pin.items() if len(who) > 1)
+    out = []
+    for r in rows:
+        who = by_pin.get((r.device, r.box_connector, r.pin), []) if r.box_connector else []
+        others = tuple(x for x in who if x != r.claimant)
+        out.append(r if not others else BoxPinRow(**{**r.__dict__, "claimed_by": others}))
+    return out, claims
+
+
+def read_project(folder: str | Path) -> ConnectionList:
+    """The connection list of the `.yml` files of `folder` (see the module). Reads only. A
+    folder without a `.yml` file, or a harness that cannot be read, is a `ProjectError`: a
+    list without one harness could miss a claim."""
+    root = Path(folder)
+    if not root.is_dir():
+        raise ProjectError(f"There is no folder {root}.")
+    paths = sorted((p for p in root.glob("*.yml") if p.is_file()), key=lambda p: p.name)
+    if not paths:
+        raise ProjectError(f"There is no .yml file in {root}: give the folder of the harnesses.")
+    rows: list[BoxPinRow] = []
+    unchecked: list[str] = []
+    for path in paths:
+        try:
+            view = snapshot(load_harness(path))
+        except (OSError, ValueError) as exc:
+            raise ProjectError(
+                f"{path.name}: {exc} No connection list was made: fix or move the file."
+            ) from exc
+        rows += _rows_of(view, path.name)
+        unchecked += _unchecked(view, path.name)
+    order = {p.name: n for n, p in enumerate(paths)}
+    rows.sort(
+        key=lambda r: (
+            natural_key(r.device),
+            natural_key(r.box_connector),
+            natural_key(r.pin),
+            order[r.harness],
+            natural_key(r.connector),
+        )
+    )
+    rows, claims = _claims(rows)
+    return ConnectionList(root, tuple(p.name for p in paths), tuple(rows), claims, tuple(unchecked))
+
+
+# ---- writing ------------------------------------------------------------------------------------
+def connection_list_ods(result: ConnectionList) -> bytes:
+    """The `.ods` bytes: one sheet *Connections*; a box connector that the sidecar does not give
+    reads `to fill in`. The same list always gives the same bytes."""
+    rows = [(r.device, r.box_connector or TO_FILL, *r.cells()[2:]) for r in result.rows]
+    title = f"Connection list of {result.folder.resolve().name}"
+    return table_ods(title, "Connections", COLUMNS, rows, WIDTHS)
+
+
+def write_connection_list(result: ConnectionList, path: str | Path) -> Path:
+    """Write the list to `path`: `.tsv` (tab), `.csv` (comma) or `.ods`. Returns the path."""
+    p = Path(path)
+    suffix = p.suffix.lower()
+    if suffix not in SUFFIXES:
+        raise ProjectError(f"{p.name}: write a .tsv, .csv or .ods file.")
+    p.parent.mkdir(parents=True, exist_ok=True)
+    if suffix == ".ods":
+        atomic_write_bytes(p, connection_list_ods(result), backup=False)
+    else:
+        atomic_write(p, _delimited(result, "\t" if suffix == ".tsv" else ","), backup=False)
+    return p
+
+
+__all__ = [
+    "COLUMNS",
+    "BoxPinRow",
+    "Claim",
+    "ConnectionList",
+    "ProjectError",
+    "connection_list_ods",
+    "read_project",
+    "write_connection_list",
+]

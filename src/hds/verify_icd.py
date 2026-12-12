@@ -289,7 +289,9 @@ def rename(icd: Icd, names: Mapping[str, str]) -> tuple[Icd, list[str]]:
 
 # ---- nets ---------------------------------------------------------------------------------------
 @dataclass
-class _Net:
+class Net:
+    """The connector pins that links join (also through a splice) and those links."""
+
     pins: list[Pin] = field(default_factory=list)  # the connector pins, in order of first use
     links: list[Link] = field(default_factory=list)
 
@@ -298,7 +300,7 @@ class _Net:
         return frozenset(self.pins)
 
 
-def _nets(links: Iterable[Link]) -> list[_Net]:
+def nets(links: Iterable[Link]) -> list[Net]:
     """The nets of `links`: the groups of connector pins that they join, through splices."""
     parent: dict[End, End] = {}
 
@@ -317,9 +319,9 @@ def _nets(links: Iterable[Link]) -> list[_Net]:
             ra, rb = find(k.a), find(k.b)
             if ra != rb:
                 parent[rb] = ra
-    groups: dict[End, _Net] = {}
+    groups: dict[End, Net] = {}
     for node in parent:  # in order of first use
-        net = groups.setdefault(find(node), _Net())
+        net = groups.setdefault(find(node), Net())
         if node[1] is not None:
             net.pins.append((node[0], node[1]))
     for k in links:
@@ -373,15 +375,15 @@ def _names(sources: Sequence[str]) -> str:
     return f"rows {text}" if rows else text
 
 
-def _sources(net: _Net) -> tuple[str, ...]:
+def _sources(net: Net) -> tuple[str, ...]:
     return tuple(dict.fromkeys(k.source for k in net.links))
 
 
-def _net_text(net: _Net) -> str:
+def _net_text(net: Net) -> str:
     return f"{_join_text(net.pins)} ({_names(_sources(net))})"
 
 
-def _first(net: _Net) -> int:
+def _first(net: Net) -> int:
     return min((k.order for k in net.links), default=0)
 
 
@@ -392,16 +394,16 @@ class _Compare:
         names = normal_names(self.view)
         self.pins_of = {names.get(c.id, c.id): set(c.pins) for c in self.view.connectors()}
         self.labels = {names.get(c.id, c.id): c.signals for c in self.view.connectors()}
-        self.icd_nets = _nets(icd.links)
-        self.h_nets = _nets(harness_links(self.view))
+        self.icd_nets = nets(icd.links)
+        self.h_nets = nets(harness_links(self.view))
         self.findings: list[Finding] = []
 
     def _add(
         self,
         kind: str,
         message: str,
-        icd: Sequence[_Net] = (),
-        harness: Sequence[_Net] = (),
+        icd: Sequence[Net] = (),
+        harness: Sequence[Net] = (),
         icd_sources: Sequence[str] | None = None,
         wires: Sequence[str] | None = None,
     ) -> None:
@@ -425,8 +427,8 @@ class _Compare:
         icd_multi = [n for n in self.icd_nets if len(n.pins) > 1]
         h_multi = [n for n in self.h_nets if len(n.pins) > 1]
         h_by_key = {n.key: n for n in h_multi}
-        matched: list[tuple[_Net, _Net]] = []
-        open_icd: list[_Net] = []
+        matched: list[tuple[Net, Net]] = []
+        open_icd: list[Net] = []
         for n in icd_multi:
             h = h_by_key.get(n.key)
             if h is None:
@@ -445,7 +447,7 @@ class _Compare:
         name = self.view.path.name if self.view.path is not None else self.view.name
         return Verification(name, self.icd.name, len(icd_multi), tuple(found))
 
-    def _differences(self, open_icd: list[_Net], open_h: list[_Net]) -> None:
+    def _differences(self, open_icd: list[Net], open_h: list[Net]) -> None:
         """Group the nets that do not match by the pins they share, and name each group."""
         nets = [*open_icd, *open_h]
         parent = list(range(len(nets)))
@@ -461,14 +463,14 @@ class _Compare:
             for p in n.pins:
                 if p in h_of:
                     parent[find(h_of[p])] = find(i)
-        groups: dict[int, tuple[list[_Net], list[_Net]]] = {}
+        groups: dict[int, tuple[list[Net], list[Net]]] = {}
         for i, n in enumerate(nets):
             group = groups.setdefault(find(i), ([], []))
             group[0 if i < len(open_icd) else 1].append(n)
         for icd_nets, h_nets in groups.values():
             self._group(icd_nets, h_nets)
 
-    def _group(self, icd_nets: list[_Net], h_nets: list[_Net]) -> None:
+    def _group(self, icd_nets: list[Net], h_nets: list[Net]) -> None:
         if not h_nets:
             (n,) = icd_nets
             notes = [x for x in (self._pin_note(p) for p in n.pins) if x]
@@ -512,7 +514,7 @@ class _Compare:
             h_nets,
         )
 
-    def _wire_counts(self, n: _Net, h: _Net) -> None:
+    def _wire_counts(self, n: Net, h: Net) -> None:
         """More (or fewer) wires between two pins of a matched net than the ICD rows list."""
         icd_edges = _edges(n.links)
         if icd_edges is None:  # a netlist: no wire count
@@ -535,7 +537,7 @@ class _Compare:
                 wires=wires,
             )
 
-    def _signals(self, n: _Net, h: _Net) -> None:
+    def _signals(self, n: Net, h: Net) -> None:
         names = {s for k in h.links for s in k.signals}
         for p in h.pins:
             label = self.labels.get(p[0], {}).get(p[1])
@@ -578,7 +580,7 @@ class _Compare:
             )
 
 
-def _all(nets: Sequence[_Net]) -> tuple[str, ...]:
+def _all(nets: Sequence[Net]) -> tuple[str, ...]:
     return tuple(dict.fromkeys(s for n in nets for s in _sources(n)))
 
 
@@ -623,12 +625,14 @@ __all__ = [
     "Icd",
     "IcdError",
     "Link",
+    "Net",
     "PinSignal",
     "Verification",
     "compare",
     "harness_links",
     "icd_from_netlist",
     "icd_from_rows",
+    "nets",
     "normal_names",
     "read_icd",
     "rename",
