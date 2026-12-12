@@ -1,0 +1,21 @@
+# Wire colours that look alike once printed in greyscale: GN, GY, OG and PK come out at nearly the
+# same grey, and so do RD and VT. tests/test_greyscale.py renders this harness and checks that
+# each wire stays legible without colour (REQ-OUT-03). Plain WireViz YAML, no sidecar.
+metadata:
+  title: Greyscale legibility (EXAMPLE)
+connectors:
+  X1: {pincount: 11}
+  X2: {pincount: 11}
+  X3: {pincount: 4}
+  X4: {pincount: 4}
+cables:
+  W1:
+    colors: [GN, GY, OG, PK, RD, VT, BU, BN, WH, BK, GNYE]
+    length: 1
+  W2:
+    color_code: IEC
+    wirecount: 4
+    length: 0.5
+connections:
+  - [X1: [1-11], W1: [1-11], X2: [1-11]]
+  - [X3: [1-4], W2: [1-4], X4: [1-4]]
