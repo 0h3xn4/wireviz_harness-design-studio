@@ -4,7 +4,8 @@
 `tools/components.py` (LAYERS) and imports only from its own layer entry and the layers below it:
 
     0 files       hds.files (safe writes, lock files, autosave copies), hds.pin_rows (the rows of
-                  a connector face); standard library only
+                  a connector face): standard library only; hds.colours (the colour tables of
+                  WireViz, the only module of hds that reads them)
     1 base        hds, hds.meta, hds.config, hds.pins, hds.git_show, hds.git_author, hds.sexpr
     2 adapter     hds.adapter (the only entry to a harness: it calls wireviz.parse())
     3 provenance  hds.provenance (the stamp of the plan, the rule report and the export)
@@ -51,16 +52,13 @@ WIREVIZ_IMPORTS: dict[str, set[str]] = {
     "hds.adapter": {"wireviz.wireviz", "wireviz.Harness", "wireviz.wv_colors"},
     "hds.cli": {"wireviz"},  # the version
     "hds.export": {"wireviz", "wireviz.wireviz"},  # its folder; parse() writes the outputs
-    "hds.yaml_writer": {"wireviz.DataClasses", "wireviz.wv_colors", "wireviz.wv_helper"},
-    "hds.config": {"wireviz.wv_colors"},
-    "hds.pin_matrix": {
-        "wireviz.wv_colors"
-    },  # the colour names, as the plan gives them  # the colour codes that colours.json may name
-    "hds.ods.plan": {"wireviz.wv_bom", "wireviz.wv_colors"},  # the BOM, the colour names
-    "hds.ods.verify": {"wireviz", "wireviz.wv_bom", "wireviz.wv_colors"},  # and the version
+    "hds.yaml_writer": {"wireviz.DataClasses", "wireviz.wv_helper"},
+    # the colour codes with their hex values and names: the only reader of these private tables
+    "hds.colours": {"wireviz.wv_colors"},
+    "hds.ods.plan": {"wireviz.wv_bom"},  # the BOM
+    "hds.ods.verify": {"wireviz", "wireviz.wv_bom"},  # the version, the BOM
     "hds.provenance": {"wireviz"},  # the version in the stamp
     "hds.gui.preview_pane": {"wireviz.wireviz"},  # parse() draws the preview
-    "hds.gui.harness_canvas": {"wireviz.wv_colors"},
     "hds.gui.dialogs": {"wireviz"},  # the version in About
     "hds.gui.metadata": {"wireviz"},  # the folder of its HTML templates
     "hds.tool_import": {"wireviz.DataClasses", "wireviz.wv_helper"},  # the keys, arrows
@@ -138,6 +136,48 @@ def test_the_wireviz_list_is_current() -> None:
     for name, allowed in WIREVIZ_IMPORTS.items():
         got = _of(name, "wireviz")
         assert allowed <= got, f"{name}: {sorted(allowed - got)} is no longer imported"
+
+
+# The modules that may read a private name (`_color_hex`) of WireViz: one place, so a WireViz
+# update that renames one changes one file (audit AUD-84).
+WIREVIZ_PRIVATE = {"hds.colours"}
+
+
+def _private_wireviz_names(path: Path) -> set[str]:
+    """The private names that `path` imports from WireViz or reads as an attribute of it."""
+    tree = ast.parse(path.read_text(encoding="utf-8"))
+    out: set[str] = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.ImportFrom) and (node.module or "").split(".")[0] == "wireviz":
+            out |= {a.name for a in node.names if a.name.startswith("_")}
+        elif isinstance(node, ast.Attribute) and node.attr.startswith("_"):
+            base = node.value
+            while isinstance(base, ast.Attribute):
+                base = base.value
+            if isinstance(base, ast.Name) and base.id in {"wireviz", "wv_colors", "wv_helper"}:
+                out.add(node.attr)
+    return {n for n in out if not n.startswith("__")}
+
+
+@pytest.mark.parametrize("name", sorted(MODULES))
+def test_only_hds_colours_reads_private_wireviz_names(name: str) -> None:
+    got = _private_wireviz_names(MODULES[name])
+    if name in WIREVIZ_PRIVATE:
+        assert got, f"{name} no longer reads a private name of WireViz: drop it from the list"
+    else:
+        assert not got, f"{name} reads {sorted(got)} of WireViz: import it from hds.colours"
+
+
+def test_the_private_name_reader(tmp_path: Path) -> None:
+    mod = tmp_path / "x.py"
+    mod.write_text(
+        "from wireviz.wv_colors import _color_hex, get_color_hex\n"
+        "from wireviz import wv_helper\n"
+        "x = wv_helper._secret\n"
+        "y = wireviz.__version__\n",
+        encoding="utf-8",
+    )
+    assert _private_wireviz_names(mod) == {"_color_hex", "_secret"}
 
 
 def test_the_rules_read_the_harness_only_through_the_adapter() -> None:

@@ -37,7 +37,7 @@ PAGE = ROOT / "docs" / "COMPONENTS.md"
 
 # The layers, lowest first. A module imports only from its own entry and from lower layers.
 LAYERS: tuple[tuple[str, tuple[str, ...]], ...] = (
-    ("files", ("hds.files", "hds.pin_rows")),
+    ("files", ("hds.files", "hds.pin_rows", "hds.colours")),
     (
         "base",
         (
@@ -73,6 +73,10 @@ IO: dict[str, tuple[str, str]] = {
         "`HarnessView`: the WireViz `Harness` with the sidecar and the config, read only",
     ),
     "hds.cli": ("Command line arguments, the files they name", "Output files, text, exit code"),
+    "hds.colours": (
+        "The colour tables of WireViz (`wireviz.wv_colors`)",
+        "The hex value and the name of each colour code, read only",
+    ),
     "hds.config": (
         "The JSON files of the config folder; the edit of one key",
         "`Config`; a new folder of placeholder files; the opt-in profile; the edited file",

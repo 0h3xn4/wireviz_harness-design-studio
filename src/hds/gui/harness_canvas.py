@@ -69,6 +69,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from hds.colours import COLOUR_HEX
 from hds.gui import strings as S
 from hds.gui.commands import DocStore, conn_id, pin_id, split_id, wire_id
 from hds.gui.lookup import FilterOption, filter_items
@@ -76,7 +77,6 @@ from hds.gui.theme import current_theme
 from hds.gui.theme.tokens import RADIUS_CONTROL
 from hds.meta import Point
 from hds.yaml_writer import HarnessDoc
-from wireviz.wv_colors import _color_hex
 
 ROW = 20.0  # height of one pin row
 HEAD = 26.0  # height of the block title
@@ -166,7 +166,7 @@ def wire_colours(code: str | None) -> list[QColor]:
         return []
     out = []
     for i in range(0, len(code) - 1, 2):
-        hexa = _color_hex.get(code[i : i + 2].upper())
+        hexa = COLOUR_HEX.get(code[i : i + 2].upper())
         if hexa:
             out.append(QColor(str(hexa)))
     return out

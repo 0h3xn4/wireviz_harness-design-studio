@@ -33,11 +33,11 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, NamedTuple
 
+from hds.colours import COLOUR_HEX
 from hds.files import atomic_write, disk_message
-from wireviz.wv_colors import _color_hex
 
 # The colour codes of WireViz (two capital letters each), for `colours.json`.
-WIREVIZ_COLOURS = frozenset(_color_hex)
+WIREVIZ_COLOURS = frozenset(COLOUR_HEX)
 
 CONFIG_FILES = ("derating", "emc", "segregation", "parts", "plan", "naming", "colours")
 # The files that an output (diagram, plan, rule report) reads; `naming.json` steers only the wire

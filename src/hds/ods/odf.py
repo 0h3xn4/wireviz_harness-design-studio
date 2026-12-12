@@ -339,8 +339,10 @@ def _empty_run(n: int) -> str:
     return EMPTY_CELL if n == 1 else f'<table:table-cell table:number-columns-repeated="{n}"/>'
 
 
-def _table_xml(sh: Sheet, styles: _Styles) -> str:
-    name = f"sheet {sh.name!r}"
+def _condition_maps(
+    sh: Sheet, styles: _Styles, name: str
+) -> dict[tuple[int, int], tuple[tuple[str, str, str], ...]]:
+    """The conditional formats of each cell: (formula, style, base cell) in the sheet's order."""
     maps: dict[tuple[int, int], tuple[tuple[str, str, str], ...]] = {}
     for cond in sh.conditions:
         _check_style(cond.style)
@@ -356,6 +358,10 @@ def _table_xml(sh: Sheet, styles: _Styles) -> str:
         for r in range(r0, r1 + 1):
             for c in range(c0, c1 + 1):
                 maps[r, c] = (*maps.get((r, c), ()), entry)
+    return maps
+
+
+def _check_print_and_page(sh: Sheet, name: str) -> None:
     if sh.print_range:
         try:
             parse_range(sh.print_range)
@@ -365,10 +371,11 @@ def _table_xml(sh: Sheet, styles: _Styles) -> str:
         _check_page(sh.page)
     except ValueError as exc:
         raise ValueError(f"{name}, page: {exc}") from None
-    width = max(
-        [len(sh.widths), *(len(row) for row in sh.rows), *(c + 1 for _, c in maps)], default=0
-    )
-    n = max([len(sh.rows), *(r + 1 for r, _ in maps)], default=0)
+
+
+def _check_heading_and_breaks(sh: Sheet, name: str, n: int) -> None:
+    """The heading rows and the page breaks are rows of a sheet of `n` rows; no break inside
+    the heading."""
     head = sh.repeat_rows
     if head is not None and not (0 <= head[0] <= head[1] < n):
         raise ValueError(f"{name}: the heading rows {head!r} are not rows of the sheet")
@@ -378,12 +385,10 @@ def _table_xml(sh: Sheet, styles: _Styles) -> str:
         raise ValueError(f"{name}: the page breaks {sh.breaks!r} are not rising rows of the sheet")
     if head is not None and any(head[0] < b <= head[1] for b in sh.breaks):
         raise ValueError(f"{name}: a page break {sh.breaks!r} is inside the heading rows")
-    out = [f'<table:table table:name="{attr(sh.name)}" table:style-name="ta{styles.page(sh.page)}"']
-    if sh.print_range:
-        first, _, last = sh.print_range.partition(":")
-        ref = attr(sheet_ref(sh.name))
-        out.append(f' table:print-ranges="{ref}.{first}:{ref}.{last or first}"')
-    out.append(">")
+
+
+def _columns_xml(sh: Sheet, styles: _Styles, name: str, width: int) -> list[str]:
+    out = []
     for c in range(width):
         w = sh.widths[c] if c < len(sh.widths) else 0
         if w < 0 or not math.isfinite(w):
@@ -393,42 +398,74 @@ def _table_xml(sh: Sheet, styles: _Styles) -> str:
             if w
             else "<table:table-column/>"
         )
+    return out
+
+
+def _row_xml(
+    sh: Sheet,
+    styles: _Styles,
+    name: str,
+    r: int,
+    maps: dict[tuple[int, int], tuple[tuple[str, str, str], ...]],
+    mapped_to: int,
+) -> str:
+    """Row `r` of the sheet, at least up to the column `mapped_to` of its last conditional
+    format: a run of empty cells without a style is one element, a cell that spans columns
+    covers the cells after it."""
+    row = sh.rows[r] if r < len(sh.rows) else ()
+    length = max(len(row), mapped_to)
+    items = []
+    empty = 0  # the empty cells without a style not yet written
+    covered = 0  # the cells still covered by a cell that spans columns
+    for c in range(length):
+        cell = row[c] if c < len(row) else None
+        where = f"{name}, cell {column(c)}{r + 1}"
+        if covered:
+            if cell is not None:
+                raise ValueError(f"{where}: the cell is covered by a cell that spans it")
+            covered -= 1
+            items.append("<table:covered-table-cell/>")
+            continue
+        cell = cell if cell is not None else Cell()
+        _check_style(cell.style)
+        style = styles.cell(cell.style, maps.get((r, c), ()))
+        if not style and cell.value == "" and not cell.formula and cell.span == 1:
+            empty += 1
+            continue
+        if empty:
+            items.append(_empty_run(empty))
+            empty = 0
+        if isinstance(cell.span, bool) or not isinstance(cell.span, int) or cell.span < 1:
+            raise ValueError(f"{where}: {cell.span!r} is not a number of columns")
+        covered = cell.span - 1
+        items.append(_cell_xml(cell, style, where))
+    items += ["<table:covered-table-cell/>"] * covered  # a span past the last cell
+    cells = "".join(items) or EMPTY_CELL
+    style = f' table:style-name="{styles.row(BREAK_ROW)}"' if r in sh.breaks else ""
+    return f"<table:table-row{style}>{cells}</table:table-row>"
+
+
+def _table_xml(sh: Sheet, styles: _Styles) -> str:
+    name = f"sheet {sh.name!r}"
+    maps = _condition_maps(sh, styles, name)
+    _check_print_and_page(sh, name)
+    width = max(
+        [len(sh.widths), *(len(row) for row in sh.rows), *(c + 1 for _, c in maps)], default=0
+    )
+    n = max([len(sh.rows), *(r + 1 for r, _ in maps)], default=0)
+    _check_heading_and_breaks(sh, name, n)
+    out = [f'<table:table table:name="{attr(sh.name)}" table:style-name="ta{styles.page(sh.page)}"']
+    if sh.print_range:
+        first, _, last = sh.print_range.partition(":")
+        ref = attr(sheet_ref(sh.name))
+        out.append(f' table:print-ranges="{ref}.{first}:{ref}.{last or first}"')
+    out.append(">")
+    out += _columns_xml(sh, styles, name, width)
     mapped: dict[int, int] = {}  # row -> the columns up to its last conditional format
     for r, c in maps:
         mapped[r] = max(mapped.get(r, 0), c + 1)
-    rows: list[str] = []
-    for r in range(n):
-        row = sh.rows[r] if r < len(sh.rows) else ()
-        length = max(len(row), mapped.get(r, 0))
-        items = []
-        empty = 0  # the empty cells without a style not yet written
-        covered = 0  # the cells still covered by a cell that spans columns
-        for c in range(length):
-            cell = row[c] if c < len(row) else None
-            where = f"{name}, cell {column(c)}{r + 1}"
-            if covered:
-                if cell is not None:
-                    raise ValueError(f"{where}: the cell is covered by a cell that spans it")
-                covered -= 1
-                items.append("<table:covered-table-cell/>")
-                continue
-            cell = cell if cell is not None else Cell()
-            _check_style(cell.style)
-            style = styles.cell(cell.style, maps.get((r, c), ()))
-            if not style and cell.value == "" and not cell.formula and cell.span == 1:
-                empty += 1
-                continue
-            if empty:
-                items.append(_empty_run(empty))
-                empty = 0
-            if isinstance(cell.span, bool) or not isinstance(cell.span, int) or cell.span < 1:
-                raise ValueError(f"{where}: {cell.span!r} is not a number of columns")
-            covered = cell.span - 1
-            items.append(_cell_xml(cell, style, where))
-        items += ["<table:covered-table-cell/>"] * covered  # a span past the last cell
-        cells = "".join(items) or EMPTY_CELL
-        style = f' table:style-name="{styles.row(BREAK_ROW)}"' if r in sh.breaks else ""
-        rows.append(f"<table:table-row{style}>{cells}</table:table-row>")
+    rows = [_row_xml(sh, styles, name, r, maps, mapped.get(r, 0)) for r in range(n)]
+    head = sh.repeat_rows
     if head is None:
         out.extend(rows)
     else:
