@@ -467,18 +467,21 @@ A device can have many box connectors, in many harnesses, to many other devices:
 | Column | Meaning |
 | --- | --- |
 | `Device A`, `Device B` | The two devices that the wires of a harness join, box connector to box connector, also through a splice or a joint. The device whose name sorts first is `Device A`. When the wires end at a connector that mates no box (an inline or a bulkhead connector to the next harness), `Device B` is `inline, not traced`: the command does not follow a signal into the next harness. |
+| `Connectors of A`, `Connectors of B` | The box connectors (sidecar `mates_connector`) of each device that carry the interface; `to fill in` when the sidecar does not give one. For an inline end, the connectors of the harness. |
 | `Interface` | The sidecar `interface` of the connectors at the two ends. When only one end gives it, that name; when the two ends give two names, both, as `CAN / CAN bus`; when neither gives one, `not given`. HDS does not guess it. |
-| `Harnesses` | The `.yml` files that carry this interface between the two devices, for example `W001.yml, W011.yml` for a redundant pair. |
+| `Harnesses` | The `.yml` files that carry this interface between the two devices. |
+| `Count` | The number of connector pairs that carry it: more than `1` when the same interface name runs over several connector pairs, for example `2` for `28V power` on J5 to J1 and on J15 to J11. Give two links two names (`RS422 data nominal`, `RS422 data redundant`) to list them as two rows. |
 
 Two interfaces between the same two devices (for example `28V power` and `CAN bus` between the OBC and the PCDU) are two rows. For example:
 
-| Device A | Device B | Interface | Harnesses |
-| --- | --- | --- | --- |
-| EGSE | OBC | Test UART | W004.yml |
-| OBC | Payload | RS422 data | W003.yml |
-| OBC | PCDU | 28V power | W001.yml |
-| OBC | PCDU | CAN bus | W001.yml |
-| Payload | PCDU | 28V power | W003.yml |
+| Device A | Connectors of A | Device B | Connectors of B | Interface | Harnesses | Count |
+| --- | --- | --- | --- | --- | --- | --- |
+| EGSE | P1 | OBC | J8 | Test UART | W004.yml | 1 |
+| OBC | J7 | Payload | J1 | RS422 data | W003.yml | 1 |
+| OBC | J5 | PCDU | J1 | 28V power | W001.yml | 1 |
+| OBC | J4 | PCDU | J3 | CAN bus | W001.yml | 1 |
+| OBC | J6 | inline, not traced | X4 | HK_UART | W002.yml | 1 |
+| Payload | J2 | PCDU | J2 | 28V power | W003.yml | 1 |
 
 **Devices** is the view for AIT: what each device exposes on each pin, and where that pin goes. It has one row for each row of the connection list (each pin of a box connector that a wire reaches), in the same order:
 
@@ -502,7 +505,7 @@ The sheet *Devices* writes `to fill in` where the sidecar does not give the box 
 | `format`, `version` | `hds-interfaces` and `1`. |
 | `folder`, `harnesses` | The name of the folder and its `.yml` files. |
 | `devices` | The devices, in the order of the box pins. |
-| `interfaces` | One object for each row of *Interfaces*: `device_a`, `device_b` (`null` when the link ends inline), `interface` (`null` when not given), `harnesses` (a list) and `traced` (`false` when the link ends inline). |
+| `interfaces` | One object for each row of *Interfaces*: `device_a`, `connectors_a` (a list; `null` for a box connector that is not given), `device_b` (`null` when the link ends inline), `connectors_b`, `interface` (`null` when not given), `harnesses` (a list), `count` and `traced` (`false` when the link ends inline). |
 | `pins` | One object for each row of *Devices*: `device`, `box_connector`, `pin`, `signal`, `direction`, `level`, `current_a` (a number), `function`, `interface`, `icd_doc`, `icd_version`, `harness`, `connector`, `wires` (a list) and `far_ends`. |
 | `far_ends` | One object for each far end: `device` and `box_connector` (`null` for an inline end), `pin`, `harness_connector` (the connector of the harness at that end), `interface` (its sidecar `interface`) and `traced` (`true` for a box end). |
 | `claims` | The box pins that two harness connectors reach: `device`, `box_connector`, `pin` and `claimants`. |

@@ -109,12 +109,12 @@ def snapshot(folder: Path) -> dict[str, bytes]:
 def test_each_pair_of_devices_and_interface_is_one_row(project: Path) -> None:
     result = read_interfaces(project)
     assert [i.cells() for i in result.interfaces] == [
-        ("EGSE", "OBC", "Test UART", "W004.yml"),
-        ("OBC", "Payload", "RS422 data", "W003.yml"),
-        ("OBC", "PCDU", "28V power", "W001.yml"),
-        ("OBC", "PCDU", "CAN bus", "W001.yml"),
-        ("OBC", INLINE, "HK_UART", "W002.yml"),
-        ("Payload", "PCDU", "28V power", "W003.yml"),
+        ("EGSE", "P1", "OBC", "J8", "Test UART", "W004.yml", "1"),
+        ("OBC", "J7", "Payload", "J1", "RS422 data", "W003.yml", "1"),
+        ("OBC", "J5", "PCDU", "J1", "28V power", "W001.yml", "1"),
+        ("OBC", "J4", "PCDU", "J3", "CAN bus", "W001.yml", "1"),
+        ("OBC", "J6", INLINE, "X4", "HK_UART", "W002.yml", "1"),
+        ("Payload", "J2", "PCDU", "J2", "28V power", "W003.yml", "1"),
     ]
 
 
@@ -151,9 +151,31 @@ def test_the_harnesses_of_one_interface_are_listed_together(tmp_path: Path) -> N
     meta = meta.replace("J3,", "J13,").replace("CAN bus", "CAN bus redundant")
     (folder / "W011.meta.yaml").write_text(meta, encoding="utf-8")
     rows = {(i.device_a, i.device_b, i.interface): i for i in read_interfaces(folder).interfaces}
-    assert rows[("OBC", "PCDU", "28V power")].harnesses == ("W001.yml", "W011.yml")
+    power = rows[("OBC", "PCDU", "28V power")]
+    assert power.harnesses == ("W001.yml", "W011.yml")
+    assert power.cells() == (
+        "OBC",
+        "J5, J15",
+        "PCDU",
+        "J1, J11",
+        "28V power",
+        "W001.yml, W011.yml",
+        "2",
+    )  # one name over two connector pairs: counted
     assert rows[("OBC", "PCDU", "CAN bus")].harnesses == ("W001.yml",)
+    assert rows[("OBC", "PCDU", "CAN bus")].count == 1
     assert rows[("OBC", "PCDU", "CAN bus redundant")].harnesses == ("W011.yml",)
+
+
+def test_one_name_on_two_connector_pairs_of_one_harness_is_counted(tmp_path: Path) -> None:
+    folder = tmp_path / "p"
+    shutil.copytree(FIX, folder)
+    meta = (folder / "W001.meta.yaml").read_text(encoding="utf-8")
+    (folder / "W001.meta.yaml").write_text(meta.replace("CAN bus", "28V power"), encoding="utf-8")
+    rows = [i for i in read_interfaces(folder).interfaces if i.device_b == "PCDU"]
+    obc = next(i for i in rows if i.device_a == "OBC")
+    assert (obc.connectors_a, obc.connectors_b, obc.count) == (("J4", "J5"), ("J1", "J3"), 2)
+    assert obc.harnesses == ("W001.yml",)
 
 
 def test_an_interface_without_a_name_reads_not_given(tmp_path: Path) -> None:
@@ -161,9 +183,10 @@ def test_an_interface_without_a_name_reads_not_given(tmp_path: Path) -> None:
     (tmp_path / "W005.meta.yaml").write_text(SPLICE_META, encoding="utf-8")
     rows = read_interfaces(tmp_path).interfaces
     assert [i.cells() for i in rows] == [
-        ("OBC", "PCDU", NOT_GIVEN, "W005.yml"),
-        ("OBC", INLINE, NOT_GIVEN, "W005.yml"),
-        ("PCDU", "PCDU", NOT_GIVEN, "W005.yml"),  # two PCDU pins joined through the splice
+        ("OBC", "J5", "PCDU", "to fill in", NOT_GIVEN, "W005.yml", "1"),
+        ("OBC", "J5", INLINE, "P3", NOT_GIVEN, "W005.yml", "1"),
+        # two PCDU pins joined through the splice: one device, one connector pair
+        ("PCDU", "to fill in", "PCDU", "to fill in", NOT_GIVEN, "W005.yml", "1"),
     ]
     assert rows[0].interface is None and rows[1].device_b is None
 
@@ -283,8 +306,8 @@ def test_the_ods_holds_connections_interfaces_and_devices_the_same_each_time(
     got = sheets(first)
     assert list(got) == ["Connections", "Interfaces", "Devices"]
     assert got["Interfaces"][0] == list(INTERFACE_COLUMNS)
-    assert got["Interfaces"][3] == ["OBC", "PCDU", "28V power", "W001.yml"]
-    assert got["Interfaces"][5] == ["OBC", INLINE, "HK_UART", "W002.yml"]
+    assert got["Interfaces"][3] == ["OBC", "J5", "PCDU", "J1", "28V power", "W001.yml", "1"]
+    assert got["Interfaces"][5] == ["OBC", "J6", INLINE, "X4", "HK_UART", "W002.yml", "1"]
     assert got["Devices"][0] == list(DEVICE_COLUMNS)
     assert got["Devices"][1][:3] == ["EGSE", "P1", "1"]
     assert "OBC : J8 : 2" in got["Devices"][1]
@@ -323,9 +346,12 @@ def test_the_json_holds_the_table_and_follows_its_schema(project: Path, tmp_path
     assert len(data["interfaces"]) == 6
     assert data["interfaces"][2] == {
         "device_a": "OBC",
+        "connectors_a": ["J5"],
         "device_b": "PCDU",
+        "connectors_b": ["J1"],
         "interface": "28V power",
         "harnesses": ["W001.yml"],
+        "count": 1,
         "traced": True,
     }
     assert data["interfaces"][4]["device_b"] is None

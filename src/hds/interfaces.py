@@ -5,10 +5,11 @@
 Two levels, both read only:
 
 - **Interfaces** (`interface_rows`), the view of a systems engineer: one row for each pair of
-  devices and interface name, with the harnesses that carry it ("OBC, Payload, RS422 data,
-  W101.yml"). The name is the sidecar `interface` of the connectors at the two ends, `not given`
-  when neither names one. A link that ends at an inline connector gives a row whose second
-  device is `inline, not traced`.
+  devices and interface name, with the box connectors of each device, the harnesses that carry it
+  and the number of connector pairs ("OBC J2, Payload P1, RS422 data nominal, W101.yml, 1").
+  The name is the sidecar `interface` of the connectors at the two ends, `not given` when
+  neither names one. A link that ends at an inline connector gives a row whose second device is
+  `inline, not traced`.
 - **Devices** (`device_pins`), the box pins for AIT: for each pin of a box connector that a wire
   reaches (the rows of `hds.connection_list`), what the box exposes on that pin and where the pin
   goes:
@@ -76,8 +77,16 @@ DEVICE_COLUMNS = (
 )
 DEVICE_WIDTHS: tuple[float, ...] = (30.0, 22.0, 12.0, 28.0, 18.0, 16.0, 16.0, 30.0)
 DEVICE_WIDTHS += (24.0, 26.0, 16.0, 28.0, 20.0, 24.0, 70.0)  # mm, in the .ods
-INTERFACE_COLUMNS = ("Device A", "Device B", "Interface", "Harnesses")
-INTERFACE_WIDTHS: tuple[float, ...] = (40.0, 40.0, 50.0, 60.0)  # mm, in the .ods
+INTERFACE_COLUMNS = (
+    "Device A",
+    "Connectors of A",
+    "Device B",
+    "Connectors of B",
+    "Interface",
+    "Harnesses",
+    "Count",
+)
+INTERFACE_WIDTHS: tuple[float, ...] = (35.0, 30.0, 35.0, 30.0, 50.0, 50.0, 14.0)  # mm
 SUFFIXES = (*CONNECTION_SUFFIXES, ".json")
 INLINE = "inline, not traced"
 NOT_GIVEN = "not given"  # an interface that no sidecar names
@@ -202,34 +211,48 @@ class BoxLink:
 
 @dataclass(frozen=True)
 class InterfaceRow:
-    """One interface between two devices, the view of a systems engineer: "OBC and Payload,
-    RS422 data, in W101.yml". `device_b` is None for the interfaces of `device_a` that end at an
-    inline connector (not traced to a box). `interface` is None when no connector of the link
-    gives the sidecar `interface`; two different names of the two ends read `A / B`."""
+    """One interface between two devices, the view of a systems engineer: "OBC J2 and Payload
+    P1, RS422 data nominal, in W101.yml". `device_b` is None for the interfaces of `device_a`
+    that end at an inline connector (not traced to a box); its `connectors_b` are then the inline
+    connectors of the harness. `interface` is None when no connector of the link gives the
+    sidecar `interface`; two different names of the two ends read `A / B`. `count` is the number
+    of connector pairs that carry it (more than 1 when one name runs over several pairs)."""
 
     device_a: str
+    connectors_a: tuple[str, ...]  # the box connectors of A ("" when the sidecar names none)
     device_b: str | None
+    connectors_b: tuple[str, ...]
     interface: str | None
     harnesses: tuple[str, ...]
+    count: int = 1
 
     @property
     def traced(self) -> bool:
         return self.device_b is not None
 
-    def cells(self) -> tuple[str, str, str, str]:
+    def cells(self) -> tuple[str, ...]:
+        def names(cs: tuple[str, ...]) -> str:
+            return ", ".join(c or TO_FILL for c in cs)
+
         return (
             self.device_a,
+            names(self.connectors_a),
             self.device_b if self.device_b is not None else INLINE,
+            names(self.connectors_b),
             self.interface or NOT_GIVEN,
             ", ".join(self.harnesses),
+            str(self.count),
         )
 
     def data(self) -> dict[str, Any]:
         return {
             "device_a": self.device_a,
+            "connectors_a": [c or None for c in self.connectors_a],
             "device_b": self.device_b,
+            "connectors_b": [c or None for c in self.connectors_b],
             "interface": self.interface,
             "harnesses": list(self.harnesses),
+            "count": self.count,
             "traced": self.traced,
         }
 
@@ -383,30 +406,68 @@ def _name(*names: str | None) -> str | None:
     return " / ".join(given) if given else None
 
 
+@dataclass
+class _Found:
+    harnesses: list[str]
+    connectors_a: list[str]
+    connectors_b: list[str]
+    pairs: set[tuple[str, str, str]]
+
+
 def interface_rows(pins: Sequence[DevicePin]) -> list[InterfaceRow]:
     """The interfaces of `pins` between devices: one row for each pair of devices and interface
-    name, with the harnesses that carry it. The pair is not ordered (the device that sorts first
-    is `device_a`); a link that ends at an inline connector gives a row without `device_b`. The
-    block diagram of a project and the project checks read these rows."""
-    found: dict[tuple[str, str | None, str | None], list[str]] = {}
+    name, with the connectors of each device, the harnesses that carry it and the number of
+    connector pairs. The pair is not ordered (the device that sorts first is `device_a`); a link
+    that ends at an inline connector gives a row without `device_b`. The block diagram of a
+    project and the project checks read these rows."""
+    found: dict[tuple[str, str | None, str | None], _Found] = {}
     for p in pins:
+        here = (p.box_connector or "", p.connector)  # (box connector, harness connector)
         for f in p.far_ends:
-            if f.device is None:
-                key: tuple[str, str | None, str | None] = (p.device, None, p.interface)
-            elif (natural_key(p.device), p.interface or "") <= (
+            there = (f.harness_connector, f.harness_connector)
+            if f.device is not None:
+                there = (f.box_connector or "", f.harness_connector)
+            flip = f.device is not None and (natural_key(p.device), p.interface or "") > (
                 natural_key(f.device),
                 f.interface or "",
-            ):
-                key = (p.device, f.device, _name(p.interface, f.interface))
-            else:
+            )
+            if f.device is None:
+                key: tuple[str, str | None, str | None] = (p.device, None, p.interface)
+            elif flip:
                 key = (f.device, p.device, _name(f.interface, p.interface))
-            harnesses = found.setdefault(key, [])
-            if p.harness not in harnesses:
-                harnesses.append(p.harness)
+            else:
+                key = (p.device, f.device, _name(p.interface, f.interface))
+            a, b = (there, here) if flip else (here, there)
+            entry = found.setdefault(key, _Found([], [], [], set()))
+            if p.harness not in entry.harnesses:
+                entry.harnesses.append(p.harness)
+            if a[0] not in entry.connectors_a:
+                entry.connectors_a.append(a[0])
+            if b[0] not in entry.connectors_b:
+                entry.connectors_b.append(b[0])
+            x, y = (a[1], b[1]) if key[0] != key[1] else sorted((a[1], b[1]))
+            entry.pairs.add((p.harness, x, y))
+            if key[0] == key[1]:  # one device on both ends: its connectors are one list
+                for c in (b[0], a[0]):
+                    if c not in entry.connectors_a:
+                        entry.connectors_a.append(c)
+                entry.connectors_b[:] = entry.connectors_a
     order = {h: n for n, h in enumerate(dict.fromkeys(p.harness for p in pins))}
+
+    def named(cs: list[str]) -> tuple[str, ...]:
+        return tuple(sorted(cs, key=natural_key))
+
     rows = [
-        InterfaceRow(a, b, name, tuple(sorted(hs, key=lambda h: (order[h], h))))
-        for (a, b, name), hs in found.items()
+        InterfaceRow(
+            a,
+            named(e.connectors_a),
+            b,
+            named(e.connectors_b),
+            name,
+            tuple(sorted(e.harnesses, key=lambda h: (order[h], h))),
+            len(e.pairs),
+        )
+        for (a, b, name), e in found.items()
     ]
     rows.sort(
         key=lambda r: (

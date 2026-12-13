@@ -143,9 +143,12 @@ def interfaces_schema() -> dict[str, Any]:
     interface = record(
         {
             "device_a": text,
+            "connectors_a": {"type": "array", "items": text_or_null},
             "device_b": {**text_or_null, "description": "null: the link ends inline, not traced"},
+            "connectors_b": {"type": "array", "items": text_or_null},
             "interface": {**text_or_null, "description": "null: no connector names it"},
             "harnesses": texts,
+            "count": {"type": "integer", "minimum": 1},
             "traced": {"type": "boolean"},
         }
     )
