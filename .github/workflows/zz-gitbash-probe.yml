@@ -32,9 +32,11 @@ jobs:
           python -m pip install -e ".[dev,gui]"
       - name: Timing (bash)
         run: python tools/zz_pipe_probe.py
-      - name: Timing (bash, no HOME)
+      - name: Timing (bash, unused)
+        if: false
         run: env -u HOME python tools/zz_pipe_probe.py
-      - name: Timing (bash, no MSYSTEM)
+      - name: Timing (bash, unused2)
+        if: false
         run: env -u MSYSTEM python tools/zz_pipe_probe.py
       - name: Timing (pwsh)
         shell: pwsh
