@@ -11,6 +11,7 @@ import time
 from typing import Any
 
 import pytest
+from PySide6.QtWidgets import QApplication
 
 from hds.gui import graphviz_check
 from hds.gui.commands import DocStore
@@ -104,7 +105,10 @@ def test_stale_results_are_dropped(
     one_connector(store, "J2")
     pane.refresh()  # the first job is stale now
     qtbot.waitUntil(lambda: bool(shown), timeout=5000)
-    qtbot.wait(100)
+    # R9: no fixed wait. One worker thread draws the jobs in turn, so both have ended; deliver
+    # what they still queued before the check
+    assert pane._pool.waitForDone(5000) and not pane.busy
+    QApplication.processEvents()
     assert shown == [SVG.format(n=2)]  # the result of the old document never showed
     assert len(spy.calls) == 2
 
@@ -155,8 +159,13 @@ def test_hidden_pane_waits_until_shown(
     p = PreviewPane(store)
     qtbot.addWidget(p)
     one_connector(store)
-    qtbot.wait(DELAY_MS + 200)
-    assert spy.calls == []
+    # R9: wait for the timer itself, not for a fixed time that a busy machine can overrun
+    assert p._timer.isActive()
+    with qtbot.waitSignal(p._timer.timeout, timeout=DELAY_MS + 5000):
+        pass
+    assert p._pool.waitForDone(5000)
+    QApplication.processEvents()
+    assert spy.calls == [] and not p.busy
     with qtbot.waitSignal(p.rendered, timeout=DELAY_MS + 5000):
         p.show()
     assert len(spy.calls) == 1

@@ -435,10 +435,14 @@ def test_the_canary_scan(tmp_path: Path) -> None:
     old = shared / "old.txt"
     old.write_text(token, encoding="utf-8")
     os.utime(old, (time.time() - 3600, time.time() - 3600))
-    time.sleep(0.05)
-    since = time.time()  # the start of the run: old.txt was not changed after it
-    time.sleep(0.05)
-    (shared / "new.txt").write_text(token, encoding="utf-8")
+    # R9: the start of the run comes from the file times, not from the clock and a sleep (a file
+    # system with a coarse time step made the order of the two flaky). old.txt was not changed
+    # after it (its change time on Linux is when utime ran), new.txt was.
+    st = old.stat()
+    since = max(st.st_mtime, st.st_ctime) + 1
+    new = shared / "new.txt"
+    new.write_text(token, encoding="utf-8")
+    os.utime(new, (since + 10, since + 10))
     roots = [oa.ScanRoot("HOME", home), oa.ScanRoot("SYSTEM-TMP", shared, since)]
     hits, count = oa.scan_canaries(roots, token, prune=[work])
     assert sorted(h["place"] for h in hits) == [
