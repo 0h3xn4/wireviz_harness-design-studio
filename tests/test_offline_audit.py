@@ -458,8 +458,8 @@ def test_the_canary_scan(tmp_path: Path) -> None:
 def test_the_canary_scan_does_not_follow_a_junction_or_a_link(tmp_path: Path) -> None:
     """R14: AppData\\Local holds the junction "Application Data" that points back to Local. A
     process started from Git Bash may list it (Python under PowerShell is refused), and the scan
-    followed it in a loop for minutes: the pytest timeout ended the worker. The scan reads each
-    folder once, through its real path, and follows no junction and no link."""
+    followed it in a loop for minutes: the pytest timeout ended the worker. The scan follows no
+    junction and no link."""
     oa = _tool("offline_audit")
     token = "hdscanary0123456789ab"
     local = tmp_path / "home" / "Local"
