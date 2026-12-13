@@ -757,7 +757,11 @@ class IcdDialog(Dialog):
         self.config_line = note_label()
         self.box.addWidget(self.config_line)
         self.file_line = note_label(S.ICD_NO_FILE)
-        self.box.addWidget(self.file_line)
+        self.choose_button = QPushButton(S.ICD_CHOOSE_BUTTON)
+        file_row = QHBoxLayout()
+        file_row.addWidget(self.file_line, 1)
+        file_row.addWidget(self.choose_button, 0, Qt.AlignmentFlag.AlignTop)
+        self.box.addLayout(file_row)
         self.summary = note_label(S.ICD_STORES_NOTHING)
         self.box.addWidget(self.summary)
         self.renamed = note_label()
@@ -777,7 +781,6 @@ class IcdDialog(Dialog):
         self.resize(*_check_size(self))
         self.note = note_label(S.ICD_SELECT)
         self.box.addWidget(self.note)
-        self.choose_button = QPushButton(S.ICD_CHOOSE_BUTTON)
         self.run_button = QPushButton(icon("check"), S.CHECK_AGAIN)
         self.show_button = QPushButton(S.SHOW)
         self.show_button.setToolTip(S.ICD_SHOW_TIP)
@@ -789,11 +792,8 @@ class IcdDialog(Dialog):
         self.show_button.clicked.connect(self.show_selected)
         self.copy_button.clicked.connect(self.copy)
         close.clicked.connect(self.close)
-        self.box.addLayout(
-            _button_row(
-                self.choose_button, self.run_button, self.show_button, self.copy_button, close
-            )
-        )
+        self.choose_button.setAutoDefault(False)
+        self.box.addLayout(_button_row(self.run_button, self.show_button, self.copy_button, close))
         self._findings: list[Any] = []
         store.changed.connect(self._stale)
         self._update_buttons()
