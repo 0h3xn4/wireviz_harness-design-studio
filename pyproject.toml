@@ -42,7 +42,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-gui = ["PySide6-Essentials==6.11.2"]  # the Qt binding of the archived HDS 5.3
+gui = ["PySide6-Essentials==6.12.1"]  # the Qt binding of the archived HDS 5.3
 freeze = ["pyinstaller==6.22.3"]  # build tool of the release packages (tools/freeze.py)
 dev = [
   "pytest", "pytest-qt", "pytest-xdist", "pytest-timeout", "pytest-cov", "mypy", "ruff",
