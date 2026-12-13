@@ -822,6 +822,7 @@ class IcdDialog(Dialog):
 
         if icd is not None:
             self.icd = Path(icd)
+        self.show_file()
         self.tree.clear()
         self.tree.setEnabled(True)
         self._fade.setEnabled(False)
@@ -830,10 +831,7 @@ class IcdDialog(Dialog):
         self.result = None
         self.renamed.setVisible(False)
         doc = self.store.doc
-        self.config_line.setText(config_line(self.config_dir(), doc.meta.harness.kind))
-        self.file_line.setText(
-            S.ICD_FILE.format(path=self.icd) if self.icd is not None else S.ICD_NO_FILE
-        )
+        self.config_line.setText(breakable(config_line(self.config_dir(), doc.meta.harness.kind)))
         self._update_buttons()
         if self.icd is None:
             return None
@@ -842,12 +840,18 @@ class IcdDialog(Dialog):
             view = view_of(doc.wireviz_data(), doc.meta, config)
             result = verify(view, self.icd, library_kicad(self.config_dir()))
         except (OSError, ValueError) as exc:  # IcdError, WiresError, HarnessError, ConfigError
-            self.summary.setText(S.ICD_CANNOT_RUN.format(error=exc))
+            self.summary.setText(breakable(S.ICD_CANNOT_RUN.format(error=exc)))
             return None
         path = self.store.path
         self.result = replace(result, harness=path.name if path is not None else S.UNTITLED)
         self._fill(self.result)
         return self.result
+
+    def show_file(self) -> None:
+        """The line of the ICD file; a long path breaks at its separators (`breakable`)."""
+        self.file_line.setText(
+            breakable(S.ICD_FILE.format(path=self.icd)) if self.icd is not None else S.ICD_NO_FILE
+        )
 
     def _fill(self, result: Any) -> None:
         connections = _connections(result.connections)
@@ -859,7 +863,7 @@ class IcdDialog(Dialog):
             text = S.ICD_ONE_DIFFERENT if n == 1 else S.ICD_DIFFERENT
             self.summary.setText(text.format(n=n, counts=counts, connections=connections))
         if result.renamed:
-            self.renamed.setText(S.ICD_RENAMED.format(lines="; ".join(result.renamed)))
+            self.renamed.setText(breakable(S.ICD_RENAMED.format(lines="; ".join(result.renamed))))
             self.renamed.setVisible(True)
         for f in result.findings:
             icd_text, wires = ", ".join(f.icd), ", ".join(f.harness)

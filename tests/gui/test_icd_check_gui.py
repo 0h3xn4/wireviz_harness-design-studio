@@ -64,6 +64,11 @@ def bench(window: MainWindow, tmp_path: Path) -> Path:
     return yml
 
 
+def _text(label_text: str) -> str:
+    """A label text without the zero-width spaces that let a long path break."""
+    return label_text.replace("\u200b", "")
+
+
 def _files(folder: Path) -> dict[str, bytes]:
     return {p.name: p.read_bytes() for p in folder.iterdir() if p.is_file()}
 
@@ -90,7 +95,7 @@ def test_a_matching_ods_icd_gives_the_report_of_the_command(
     assert dialog.result is not None and dialog.result.ok
     assert dialog.tree.topLevelItemCount() == 0
     assert "matches the ICD: 4 connections" in dialog.summary.text()
-    assert str(icd) in dialog.file_line.text()
+    assert str(icd) in _text(dialog.file_line.text())
     # Copy gives the text of `verify --against` on the same files
     expected = verify(load_harness(bench), icd).to_text()
     assert dialog.copy() == expected
@@ -177,7 +182,7 @@ def test_choose_icd_in_the_window_checks_the_new_file(
     assert dialog is not None
     monkeypatch.setattr(QFileDialog, "getOpenFileName", lambda *a, **k: (str(other), ""))
     dialog.choose_button.click()
-    assert dialog.icd == other and str(other) in dialog.file_line.text()
+    assert dialog.icd == other and str(other) in _text(dialog.file_line.text())
     assert dialog.result is not None and not dialog.result.ok
 
 
@@ -187,12 +192,12 @@ def test_an_icd_that_cannot_be_read_says_why(
     bad = _csv(tmp_path / "bad.csv", [["From", "To"], ["J1", "J2:1"]])
     dialog = window.check_icd(bad)
     assert dialog is not None and dialog.result is None
-    assert dialog.summary.text().startswith("The ICD check cannot run:")
-    assert "row 2" in dialog.summary.text()
+    assert _text(dialog.summary.text()).startswith("The ICD check cannot run:")
+    assert "row 2" in _text(dialog.summary.text())
     assert not dialog.copy_button.isEnabled() and dialog.tree.topLevelItemCount() == 0
     assert dialog.run_button.isEnabled()  # fix the file, then Check again
     missing = window.check_icd(tmp_path / "gone.csv")
-    assert missing is dialog and "There is no ICD file" in dialog.summary.text()
+    assert missing is dialog and "There is no ICD file" in _text(dialog.summary.text())
 
 
 def test_the_signal_map_of_the_config_renames_the_icd(
@@ -212,8 +217,8 @@ def test_the_signal_map_of_the_config_renames_the_icd(
     dialog = window.check_icd(_csv(tmp_path / "icd.csv", rows))
     assert dialog is not None and dialog.result is not None and dialog.result.ok
     assert dialog.renamed.isVisibleTo(dialog)
-    assert "row 4: signal EXAMPLE_CANH -> CAN_H" in dialog.renamed.text()
-    assert str(config) in dialog.config_line.text()
+    assert "row 4: signal EXAMPLE_CANH -> CAN_H" in _text(dialog.renamed.text())
+    assert str(config) in _text(dialog.config_line.text())
 
 
 def test_help_and_guide_describe_the_icd_check_and_library_drift() -> None:

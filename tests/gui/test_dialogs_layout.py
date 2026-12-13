@@ -129,7 +129,7 @@ def _check_icd(store: DocStore) -> Dialog:
     d = IcdDialog(store)
     d.show()
     d.icd = Path("/tmp") / NAME / f"{NAME}.ods"
-    d.file_line.setText(f"ICD: {d.icd}")
+    d.show_file()
     d.result = result
     d._fill(result)
     return d
