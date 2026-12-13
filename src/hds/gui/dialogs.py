@@ -56,6 +56,9 @@ SEVERITY_ICONS = {
     "info": ("info", "status.standby"),
 }
 
+#: The height of the lowest screen that the Workbench supports (REQ-GUI-23: 1440 x 900).
+SMALLEST_SCREEN_HEIGHT = 900
+
 #: Space between two new blocks on the canvas (scene units).
 BLOCK_STEP = 260.0
 
@@ -211,10 +214,13 @@ class _TextArea(QScrollArea):
         label = self.label
         width = self.minimumWidth()
         need = label.heightForWidth(label.minimumWidth()) + 2 * self.frameWidth()
+        # the rest of the dialog needs room too, on this screen and on the lowest screen that
+        # the Workbench supports (1440 x 900, REQ-GUI-23)
+        room = SMALLEST_SCREEN_HEIGHT
         screen = self.screen()
-        if screen is not None:  # the rest of the dialog needs room too
-            need = min(need, screen.availableGeometry().height() * 3 // 4)
-        return QSize(width, need)
+        if screen is not None:
+            room = min(room, screen.availableGeometry().height())
+        return QSize(width, min(need, room * 3 // 4))
 
     def minimumSizeHint(self) -> QSize:
         return QSize(self.minimumWidth(), self.label.fontMetrics().height() * 4)
