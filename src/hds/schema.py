@@ -1,6 +1,7 @@
 # SPDX-FileCopyrightText: 2026 0h3xn4
 # SPDX-License-Identifier: GPL-3.0-only
-"""The JSON Schemas (draft 2020-12) of the sidecar and of each config file, for an editor.
+"""The JSON Schemas (draft 2020-12) of the sidecar and of each config file, for an editor, and of
+the JSON of the device interface table of a project (`wires --project DIR --format json`).
 
 They are made from the code that reads the files: the field checks of `hds.meta`, the keys and
 value checks of `hds.config` and the part fields of `hds.drc.parts`. So they cannot drift from
@@ -21,6 +22,11 @@ from hds.drc.parts import FIELDS, RATING_KEYS
 from hds.files import atomic_write
 
 META_FILE = "hds-meta.schema.json"
+# The JSON of the device interface table of a project (`wires --project DIR --format json`,
+# `hds.interfaces`): its format name, its version and the file of its schema.
+INTERFACES_FORMAT = "hds-interfaces"
+INTERFACES_VERSION = 1
+INTERFACES_FILE = "hds-interfaces.schema.json"
 SETTINGS_FILE = "vscode-settings.json"
 META_GLOB = "*.meta.yaml"
 NULL: dict[str, Any] = {"type": "null"}
@@ -109,11 +115,75 @@ def config_schema(name: str) -> dict[str, Any]:
     return config.json_schema(name, part_schema() if name == "parts" else None)
 
 
+def interfaces_schema() -> dict[str, Any]:
+    """The schema of the JSON that `wires --project DIR --format json` writes (`hds.interfaces`).
+    Every key is always written; a value that the sidecar does not give is null."""
+    text = {"type": "string"}
+    text_or_null = {"type": ["string", "null"]}
+    texts = {"type": "array", "items": text}
+
+    def record(props: dict[str, Any]) -> dict[str, Any]:
+        return {
+            "type": "object",
+            "properties": props,
+            "required": list(props),
+            "additionalProperties": False,
+        }
+
+    far_end = record(
+        {
+            "device": {**text_or_null, "description": "null: the end mates no box (inline)"},
+            "box_connector": text_or_null,
+            "pin": text,
+            "harness_connector": text,
+            "traced": {"type": "boolean"},
+        }
+    )
+    pin = record(
+        {
+            "device": text,
+            "box_connector": text_or_null,
+            "pin": text,
+            "signal": text,
+            "direction": text_or_null,
+            "level": text_or_null,
+            "current_a": {"type": ["number", "null"]},
+            "function": text_or_null,
+            "interface": text_or_null,
+            "icd_doc": text_or_null,
+            "icd_version": text_or_null,
+            "harness": text,
+            "connector": text,
+            "wires": texts,
+            "far_ends": {"type": "array", "items": far_end},
+        }
+    )
+    claim = record({"device": text, "box_connector": text, "pin": text, "claimants": texts})
+    return {
+        "$schema": config.SCHEMA_DIALECT,
+        "title": "Harness Design Studio device interface table of a project",
+        **record(
+            {
+                "format": {"const": INTERFACES_FORMAT},
+                "version": {"const": INTERFACES_VERSION},
+                "folder": text,
+                "harnesses": texts,
+                "devices": texts,
+                "pins": {"type": "array", "items": pin},
+                "claims": {"type": "array", "items": claim},
+                "unchecked": texts,
+            }
+        ),
+    }
+
+
 def schemas() -> dict[str, dict[str, Any]]:
-    """Each schema by its file name: the sidecar, then the config files."""
+    """Each schema by its file name: the sidecar, the config files, then the JSON of the device
+    interface table of a project."""
     out = {META_FILE: meta_schema()}
     out.update({config_file(n): config_schema(n) for n in config.CONFIG_FILES})
     out[config_file(LIBRARY)] = config.library_json_schema()
+    out[INTERFACES_FILE] = interfaces_schema()
     return out
 
 

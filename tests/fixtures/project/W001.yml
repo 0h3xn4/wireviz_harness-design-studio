@@ -1,0 +1,30 @@
+# Example project: OBC J5 to PCDU J1 (power and a CAN bus pair). Fictitious.
+connectors:
+  X1:
+    type: D-Sub
+    subtype: female
+    pins: [1, 2, 3, 4]
+    pinlabels: [+28V, RTN, CAN_H, CAN_L]
+  X2:
+    type: D-Sub
+    subtype: male
+    pins: [1, 2, 3, 4]
+    pinlabels: [+28V, RTN, CAN_H, CAN_L]
+cables:
+  W1:
+    wirecount: 2
+    gauge: 0.5 mm2
+    colors: [RD, BK]
+    wirelabels: [PWR, PWR_RTN]
+  W2:
+    wirecount: 2
+    gauge: 0.25 mm2
+    colors: [WH, BU]
+    wirelabels: [CAN_H, CAN_L]
+connections:
+  - - X1: [1, 2]
+    - W1: [1, 2]
+    - X2: [1, 2]
+  - - X1: [3, 4]
+    - W2: [1, 2]
+    - X2: [3, 4]

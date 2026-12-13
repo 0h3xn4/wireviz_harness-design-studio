@@ -12,7 +12,7 @@
     harness-design-studio config <dir> [--set FILE.KEY VALUE]... [--unset FILE.KEY]...
     harness-design-studio import-parts <file> --config <dir>
     harness-design-studio wires <file.yml> (--import FILE [--config DIR] | --export FILE)
-    harness-design-studio wires --project DIR [--export FILE]
+    harness-design-studio wires --project DIR [--export FILE] [--format tsv|json]
     harness-design-studio schema [--out DIR]
     harness-design-studio diff OLD NEW | --rev REV <file.yml> [--format text|json]
     harness-design-studio verify <file.yml> --against ICD [--meta PATH] [--config DIR]
@@ -385,22 +385,31 @@ def cmd_import_parts(args: argparse.Namespace) -> int:
 
 def cmd_project_wires(args: argparse.Namespace) -> int:
     """`wires --project DIR`: the connection list of the harnesses of a folder (the box pins
-    that they reach), as TSV on the standard output or written with `--export`. Code 1 when a
-    box pin is reached by two harness connectors. Writes nothing next to the harnesses."""
-    from hds.connection_list import read_project, write_connection_list
+    that they reach), as TSV on the standard output or written with `--export`; `--format json`
+    gives the device interface table (`hds.interfaces`) as JSON instead. An `.ods` export holds
+    the sheets *Connections* and *Devices*. Code 1 when a box pin is reached by two harness
+    connectors. Writes nothing next to the harnesses."""
+    from hds.interfaces import read_interfaces, write_project
 
     if args.file is not None:
         raise UsageError("Give a harness file or --project DIR, not both.")
     if args.import_ is not None or args.config is not None:
         raise UsageError("--project lists the connections; it goes with --export only.")
-    result = read_project(args.project)
+    if args.export and args.format is not None:
+        want = ".json" if args.format == "json" else ".tsv"
+        if Path(args.export).suffix.lower() != want:
+            raise UsageError(
+                f"--format {args.format} goes with an --export file {want}, or with no --export "
+                "(the suffix of the file chooses its format)."
+            )
+    result = read_interfaces(args.project)
     if args.export:
-        _out(f"wrote {write_connection_list(result, args.export)}")
+        _out(f"wrote {write_project(result, args.export)}")
         _out(result.summary())
     else:
-        sys.stdout.write(result.tsv())
+        sys.stdout.write(result.json() if args.format == "json" else result.connections.tsv())
         _err(result.summary())
-    for claim in result.claims:
+    for claim in result.connections.claims:
         _err(f"claimed: {claim.text()}")
     return OK if result.ok else FAIL
 
@@ -414,6 +423,8 @@ def cmd_wires(args: argparse.Namespace) -> int:
         return cmd_project_wires(args)
     if args.file is None:
         raise UsageError("Give the harness file, or --project DIR for the connection list.")
+    if args.format is not None:
+        raise UsageError("--format goes with --project only.")
     if not (args.import_ or args.export):
         raise UsageError("Give --import FILE or --export FILE.")
     yml = _input(args.file)
@@ -941,11 +952,19 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("file", nargs="?", help="the WireViz .yml file")
     g = p.add_mutually_exclusive_group()
     g.add_argument("--import", dest="import_", metavar="FILE", help=".csv, .tsv, .xlsx or .ods")
-    g.add_argument("--export", metavar="FILE", help=".csv or .tsv (with --project also .ods)")
+    g.add_argument(
+        "--export", metavar="FILE", help=".csv or .tsv (with --project also .ods or .json)"
+    )
     p.add_argument(
         "--project",
         metavar="DIR",
         help="list the box pins that the harnesses of this folder reach (connection list)",
+    )
+    p.add_argument(
+        "--format",
+        choices=("tsv", "json"),
+        help="with --project: the connection list as TSV (default) or the device interface "
+        "table as JSON",
     )
     p.add_argument("--config", help="the config folder: its naming.json renames imported signals")
     p.set_defaults(fn=cmd_wires)

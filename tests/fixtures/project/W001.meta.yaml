@@ -1,0 +1,13 @@
+# Example project: fictitious devices and ICD names.
+connectors:
+  X1: {mates_device: OBC, mates_connector: J5, interface: PWR_CAN, icd_doc: ICD-OBC-001, icd_version: "B"}
+  X2: {mates_device: PCDU, mates_connector: J1, interface: PWR_CAN, icd_doc: ICD-PCDU-002, icd_version: "A"}
+pins:
+  X1:
+    "1": {direction: in, level: 28V, current_a: 1.5, function: Main power}
+    "2": {direction: in, level: 0V, current_a: 1.5, function: Main power return}
+    "3": {direction: bidir, level: CAN, function: CAN bus high}
+    "4": {direction: bidir, level: CAN, function: CAN bus low}
+  X2:
+    "1": {direction: out, level: 28V, current_a: 1.5, function: Main power}
+    "2": {direction: out, level: 0V, current_a: 1.5, function: Main power return}

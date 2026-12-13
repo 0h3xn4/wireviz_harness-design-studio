@@ -157,7 +157,8 @@ def _box(c: ConnectorView | None) -> str | None:
     return m.mates_device if m.mates_connector is None else f"{m.mates_device} {m.mates_connector}"
 
 
-def _signal(c: ConnectorView, pin: str, labels: Sequence[str]) -> str:
+def pin_signal(c: ConnectorView, pin: str, labels: Sequence[str]) -> str:
+    """The signal of a pin: its label, else its sidecar `function`, else the wire labels."""
     return c.signals.get(pin) or c.pin(pin).function or ", ".join(dict.fromkeys(labels))
 
 
@@ -187,7 +188,7 @@ def _rows_of(view: HarnessView, harness: str) -> list[BoxPinRow]:
                     connector=pin[0],
                     wires=tuple(k.source for k in on_pin),
                     far_ends=tuple(far),
-                    signal=_signal(c, pin[1], [s for k in on_pin for s in k.signals]),
+                    signal=pin_signal(c, pin[1], [s for k in on_pin for s in k.signals]),
                 )
             )
     return out
@@ -218,18 +219,18 @@ def _claims(rows: Sequence[BoxPinRow]) -> tuple[list[BoxPinRow], tuple[Claim, ..
     return out, claims
 
 
-def read_project(folder: str | Path) -> ConnectionList:
-    """The connection list of the `.yml` files of `folder` (see the module). Reads only. A
-    folder without a `.yml` file, or a harness that cannot be read, is a `ProjectError`: a
-    list without one harness could miss a claim."""
+def load_views(folder: str | Path) -> list[tuple[str, HarnessView]]:
+    """Each `.yml` file of `folder` (not of its subfolders), by file name, with its view (read
+    through the adapter with its sidecar). A folder without a `.yml` file, or a harness that
+    cannot be read, is a `ProjectError`: a project view without one harness could miss a link.
+    The project views (`read_project`, `hds.interfaces`) all read a folder with this."""
     root = Path(folder)
     if not root.is_dir():
         raise ProjectError(f"There is no folder {root}.")
     paths = sorted((p for p in root.glob("*.yml") if p.is_file()), key=lambda p: p.name)
     if not paths:
         raise ProjectError(f"There is no .yml file in {root}: give the folder of the harnesses.")
-    rows: list[BoxPinRow] = []
-    unchecked: list[str] = []
+    out: list[tuple[str, HarnessView]] = []
     for path in paths:
         try:
             view = snapshot(load_harness(path))
@@ -237,9 +238,18 @@ def read_project(folder: str | Path) -> ConnectionList:
             raise ProjectError(
                 f"{path.name}: {exc} No connection list was made: fix or move the file."
             ) from exc
-        rows += _rows_of(view, path.name)
-        unchecked += _unchecked(view, path.name)
-    order = {p.name: n for n, p in enumerate(paths)}
+        out.append((path.name, view))
+    return out
+
+
+def connection_list(folder: str | Path, views: Sequence[tuple[str, HarnessView]]) -> ConnectionList:
+    """The connection list of `views` (file name, view), the harnesses of `folder`."""
+    rows: list[BoxPinRow] = []
+    unchecked: list[str] = []
+    for name, view in views:
+        rows += _rows_of(view, name)
+        unchecked += _unchecked(view, name)
+    order = {name: n for n, (name, _) in enumerate(views)}
     rows.sort(
         key=lambda r: (
             natural_key(r.device),
@@ -250,7 +260,15 @@ def read_project(folder: str | Path) -> ConnectionList:
         )
     )
     rows, claims = _claims(rows)
-    return ConnectionList(root, tuple(p.name for p in paths), tuple(rows), claims, tuple(unchecked))
+    harnesses = tuple(name for name, _ in views)
+    return ConnectionList(Path(folder), harnesses, tuple(rows), claims, tuple(unchecked))
+
+
+def read_project(folder: str | Path) -> ConnectionList:
+    """The connection list of the `.yml` files of `folder` (see the module). Reads only. A
+    folder without a `.yml` file, or a harness that cannot be read, is a `ProjectError`: a
+    list without one harness could miss a claim."""
+    return connection_list(folder, load_views(folder))
 
 
 # ---- writing ------------------------------------------------------------------------------------
@@ -282,7 +300,10 @@ __all__ = [
     "Claim",
     "ConnectionList",
     "ProjectError",
+    "connection_list",
     "connection_list_ods",
+    "load_views",
+    "pin_signal",
     "read_project",
     "write_connection_list",
 ]
