@@ -13,7 +13,6 @@ import threading
 from pathlib import Path
 
 import pytest
-from PySide6.QtWidgets import QApplication
 
 import hds.gui.dialogs as dialogs
 from hds.export import ExportResult
@@ -56,7 +55,7 @@ class Answers:
 
 
 def test_the_export_runs_in_a_worker_and_the_window_stays_usable(
-    window: MainWindow, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    window: MainWindow, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, qtbot: object
 ) -> None:
     window.open_file(_bench(tmp_path / "lead"))
     gate = threading.Event()
@@ -74,10 +73,9 @@ def test_the_export_runs_in_a_worker_and_the_window_stays_usable(
     assert dialog.export() is None  # started; the result comes later
     assert dialog.busy and not dialog.export_button.isEnabled()
     assert dialog.export_button.text() == "Exporting…" and not dialog.folder.isEnabled()
-    for _ in range(50):
-        QApplication.processEvents()
-        if "harness plan" in dialog.outcome.text():
-            break
+    # The worker thread may start late on a busy runner: wait for its step, not a fixed count of
+    # event loop turns.
+    qtbot.waitUntil(lambda: "harness plan" in dialog.outcome.text(), timeout=10000)  # type: ignore[attr-defined]
     assert "Exporting: harness plan…" in dialog.outcome.text()
     assert dialog.export() is None  # a second click does nothing while it runs
     gate.set()
