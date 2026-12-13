@@ -1013,13 +1013,17 @@ def _pyproject() -> dict[str, object]:
 
 
 def test_the_wheel_needs_the_python_that_hds_needs() -> None:
-    """AUD-66: hds needs Python 3.10 (zip(strict=)); the wheel must not install on 3.9."""
-    project = _pyproject()["project"]
+    """AUD-66, R-BLD-20: hds needs Python 3.11 (3.10 is end of life); the wheel must not install
+    on 3.10, and ruff writes code for 3.11."""
+    data = _pyproject()
+    project = data["project"]
     assert isinstance(project, dict)
-    assert project["requires-python"] == ">=3.10"
+    assert project["requires-python"] == ">=3.11"
     classifiers = project["classifiers"]
-    for minor in range(10, 15):
+    for minor in range(11, 15):
         assert f"Programming Language :: Python :: 3.{minor}" in classifiers
+    assert "Programming Language :: Python :: 3.10" not in classifiers
+    assert data["tool"]["ruff"]["target-version"] == "py311"
     assert not [d for d in project["dependencies"] if "python_version" in d]
 
 

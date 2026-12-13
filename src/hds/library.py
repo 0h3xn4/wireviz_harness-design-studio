@@ -54,14 +54,11 @@ import copy
 import csv
 import io
 import re
-import zipfile
-import zlib
 from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass, field, fields, replace
 from fnmatch import fnmatchcase
 from pathlib import Path
 from typing import Any, NoReturn
-from xml.etree.ElementTree import Element
 
 from hds.adapter import load_harness, parse_harness
 from hds.config import KicadSettings
@@ -76,6 +73,7 @@ from hds.meta import (
     PinMeta,
     WireMeta,
 )
+from hds.odf_read import OdsError, ods_rows
 from hds.pin_rows import natural_key
 from hds.sexpr import SexprError, SList, read_sexpr
 from hds.yaml_writer import DocError, HarnessDoc, normalise, yaml_pin
@@ -961,18 +959,6 @@ def save_device(
 
 
 TABLE_SUFFIXES = (".csv", ".ods")  # the device tables that `read_device_table` reads
-MAX_TABLE_BYTES = 50 * 1024 * 1024  # the largest `content.xml` of an .ods table, uncompressed
-MAX_TABLE_CELLS = 1000  # the most cells of one row of an .ods table (before empty cells at its end)
-_ODS_MIMETYPE = b"application/vnd.oasis.opendocument.spreadsheet"
-_ODS_NS = {
-    "office": "urn:oasis:names:tc:opendocument:xmlns:office:1.0",
-    "table": "urn:oasis:names:tc:opendocument:xmlns:table:1.0",
-    "text": "urn:oasis:names:tc:opendocument:xmlns:text:1.0",
-}
-
-
-def _odf(prefix: str, name: str) -> str:
-    return f"{{{_ODS_NS[prefix]}}}{name}"
 
 
 def _csv_rows(path: Path) -> Iterator[tuple[int, list[str]]]:
@@ -988,109 +974,13 @@ def _csv_rows(path: Path) -> Iterator[tuple[int, list[str]]]:
         yield reader.line_num, row
 
 
-def _ods_content(path: Path) -> Element:
-    """The parsed `content.xml` of an `.ods` file: a zip with at most `MAX_TABLE_BYTES` of
-    content, read with `defusedxml` (a DOCTYPE or an entity declaration is refused)."""
-    from defusedxml import ElementTree as SafeET
-
-    try:
-        with zipfile.ZipFile(path) as z:
-            names = z.namelist()
-            if "mimetype" in names and (
-                z.getinfo("mimetype").file_size > 1024
-                or z.read("mimetype").strip() != _ODS_MIMETYPE
-            ):
-                raise DeviceTableError(f"{path.name}: the file is not an OpenDocument spreadsheet.")
-            if "content.xml" not in names:
-                raise DeviceTableError(f"{path.name}: the file has no content.xml.")
-            if z.getinfo("content.xml").file_size > MAX_TABLE_BYTES:
-                raise DeviceTableError(f"{path.name}: the table is larger than 50 MB.")
-            with z.open("content.xml") as fh:
-                data = fh.read(MAX_TABLE_BYTES + 1)
-    except (zipfile.BadZipFile, zlib.error, EOFError, NotImplementedError, RuntimeError):
-        raise DeviceTableError(
-            f"{path.name}: the file is not an .ods file (not a readable zip). Save the table as "
-            "OpenDocument spreadsheet (.ods)."
-        ) from None
-    if len(data) > MAX_TABLE_BYTES:
-        raise DeviceTableError(f"{path.name}: the table is larger than 50 MB.")
-    try:
-        root: Element = SafeET.fromstring(data, forbid_dtd=True)
-    except Exception as exc:  # defusedxml raises its own errors and ParseError
-        raise DeviceTableError(
-            f"{path.name}: content.xml cannot be read as safe XML ({type(exc).__name__})."
-        ) from None
-    return root
-
-
-def _ods_text(e: Element, where: str, depth: int = 0) -> str:
-    """The text of a `text:p` element: its spans, spaces (`text:s`), tabs and line breaks."""
-    if depth > 64:
-        raise DeviceTableError(f"{where}: the text of a cell is nested deeper than 64.")
-    out = [e.text or ""]
-    for child in e:
-        if child.tag == _odf("text", "s"):
-            try:
-                n = int(child.get(_odf("text", "c"), "1"))
-            except ValueError:
-                n = 1
-            out.append(" " * max(1, min(n, 1000)))
-        elif child.tag == _odf("text", "tab"):
-            out.append("\t")
-        elif child.tag == _odf("text", "line-break"):
-            out.append("\n")
-        else:
-            out.append(_ods_text(child, where, depth + 1))
-        out.append(child.tail or "")
-    return "".join(out)
-
-
-def _repeat(e: Element, attr: str, where: str) -> int:
-    try:
-        n = int(e.get(_odf("table", attr), "1"))
-    except ValueError:
-        raise DeviceTableError(f"{where}: table:{attr} is not a whole number.") from None
-    if n < 1:
-        raise DeviceTableError(f"{where}: table:{attr} is less than 1.")
-    return n
-
-
 def _ods_rows(path: Path) -> Iterator[tuple[int, list[str]]]:
-    """The rows of the first sheet of an `.ods` table: (row number, cells). Repeated cells and
-    rows are expanded; empty cells at the end of a row and empty rows give no cells."""
-    root = _ods_content(path)
-    sheet = next(root.iter(_odf("table", "table")), None)
-    if sheet is None:
-        raise DeviceTableError(f"{path.name}: the file has no sheet.")
-    row_tag, cell_tags = (
-        _odf("table", "table-row"),
-        (
-            _odf("table", "table-cell"),
-            _odf("table", "covered-table-cell"),
-        ),
-    )
-    n = 0
-    for row in sheet.iter(row_tag):
-        where = f"{path.name}, row {n + 1}"
-        times = _repeat(row, "number-rows-repeated", where)
-        cells: list[str] = []
-        empty = 0  # empty cells not yet added: added only when a cell with text follows
-        for cell in row:
-            if cell.tag not in cell_tags:
-                continue
-            count = _repeat(cell, "number-columns-repeated", where)
-            text = "\n".join(_ods_text(p, where) for p in cell.findall(_odf("text", "p")))
-            if not text:
-                empty += count
-                continue
-            if len(cells) + empty + count > MAX_TABLE_CELLS:
-                raise DeviceTableError(f"{where}: the row has more than {MAX_TABLE_CELLS} cells.")
-            cells += [""] * empty + [text] * count
-            empty = 0
-        if cells:
-            for k in range(times):
-                yield n + k + 1, list(cells)
-        n += times
+    """The rows of the first sheet of an `.ods` table (`hds.odf_read.ods_rows`); a problem of the
+    file is a `DeviceTableError` with the same text."""
+    try:
+        yield from ods_rows(path)
+    except OdsError as exc:
+        raise DeviceTableError(str(exc)) from None
 
 
 def read_device_table(path: str | Path) -> list[DeviceConnector]:

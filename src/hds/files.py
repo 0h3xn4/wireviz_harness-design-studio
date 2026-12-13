@@ -28,7 +28,7 @@ import sys
 import time
 from collections.abc import Iterable
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 BACKUP_SUFFIX = ".bak"
@@ -336,7 +336,7 @@ class FileLock:
     def acquire(self) -> bool:
         """Write the lock. Returns False when the folder takes no lock file (read-only), or when
         another Workbench took the lock after `holder()` looked."""
-        since = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
+        since = datetime.now(UTC).strftime("%Y-%m-%d %H:%M UTC")
         data = f"pid={os.getpid()}\nhost={_host()}\nsince={since}\ntoken={self.token}\n"
         target = lock_path(self.path)
         try:

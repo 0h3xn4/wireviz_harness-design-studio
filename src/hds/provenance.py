@@ -25,7 +25,7 @@ import platform
 import sys
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from functools import lru_cache
 from pathlib import Path, PurePosixPath
 from typing import TYPE_CHECKING, Any
@@ -191,7 +191,7 @@ def source_date() -> str | None:
         return None
     if not raw.isdigit():
         raise ValueError(f"SOURCE_DATE_EPOCH is {raw!r}; give a whole number of seconds.")
-    return datetime.fromtimestamp(int(raw), tz=timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    return datetime.fromtimestamp(int(raw), tz=UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 def provenance_path(out_dir: Path, stem: str) -> Path:

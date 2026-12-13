@@ -540,8 +540,8 @@ def test_ci_runs_every_check_of_claude_md() -> None:
 
 
 def test_ci_tests_the_system_python_and_the_lowest_python() -> None:
-    """AUD-66: Ubuntu's own Python 3.12 runs the whole suite with strace; the wheel is checked on
-    Python 3.10, the lowest version of requires-python."""
+    """AUD-66, R-BLD-20: Ubuntu's own Python 3.12 runs the whole suite with strace; the wheel is
+    checked on Python 3.11, the lowest version of requires-python."""
     data = _load(WORKFLOWS / "ci.yml")
     system = data["jobs"]["system-python"]
     assert system["runs-on"] == "ubuntu-24.04"
@@ -551,12 +551,12 @@ def test_ci_tests_the_system_python_and_the_lowest_python() -> None:
     lowest = data["jobs"]["lowest-python"]
     versions = [s["with"]["python-version"] for s in lowest["steps"] if "setup-python" in
                 str(s.get("uses", ""))]  # fmt: skip
-    assert "3.10" in versions
+    assert "3.11" in versions and "3.10" not in versions
     assert "tools/release_check.py" in _job_runs(data, "lowest-python")
     import tomllib
 
     project = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]
-    assert project["requires-python"] == ">=3.10"
+    assert project["requires-python"] == ">=3.11"
 
 
 def test_the_package_job_tests_the_pinned_versions_and_a_planted_dot() -> None:

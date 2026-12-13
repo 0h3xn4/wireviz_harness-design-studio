@@ -2,9 +2,9 @@
 # SPDX-License-Identifier: GPL-3.0-only
 """Verify a harness against an ICD wire list (`harness-design-studio verify --against`).
 
-The ICD (interface control document) is a from/to pin list: a `.csv`, `.tsv` or `.xlsx` table
-read with the reader of the wire import (`hds.wires_io.read_wires`), or a KiCad netlist (`.net`)
-of the interconnect schematic, read with the netlist reader of the library
+The ICD (interface control document) is a from/to pin list: a `.csv`, `.tsv`, `.xlsx` or `.ods`
+table read with the reader of the wire import (`hds.wires_io.read_wires`), or a KiCad netlist
+(`.net`) of the interconnect schematic, read with the netlist reader of the library
 (`hds.library.read_kicad_netlist`). The harness is read through `hds.adapter`, so a wire that the
 `.yml` writes in two connection sets is one wire (the lesson of AUD-01). The ICD is an input of
 this one check: it is read, compared and dropped. Nothing is stored, and the `.yml` and the
@@ -262,8 +262,8 @@ def icd_from_netlist(path: Path, view: HarnessView, settings: KicadSettings) -> 
 
 
 def read_icd(path: str | Path, view: HarnessView, settings: KicadSettings | None = None) -> Icd:
-    """The ICD of a `.csv`, `.tsv`, `.txt`, `.xlsx` or `.xlsm` wire list or of a KiCad `.net`
-    netlist. Raises `IcdError` (or `WiresError`, `KicadError`: all are `ValueError`)."""
+    """The ICD of a `.csv`, `.tsv`, `.txt`, `.xlsx`, `.xlsm` or `.ods` wire list or of a KiCad
+    `.net` netlist. Raises `IcdError` (or `WiresError`, `KicadError`: all are `ValueError`)."""
     p = Path(path)
     if not p.is_file():
         raise FileNotFoundError(f"There is no ICD file {p}.")

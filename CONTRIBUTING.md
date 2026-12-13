@@ -26,7 +26,7 @@ The full rules are in [`CLAUDE.md`](CLAUDE.md). In short:
 
 ## Set up and test
 
-You need Python 3.11 or later to work on the code. The program itself runs on Python 3.10, but the tests and the tools in `tools/` use `tomllib`, which came with Python 3.11. Graphviz `dot` must be on the `PATH`.
+You need Python 3.11 or later to work on the code, the same version that the program needs. Graphviz `dot` must be on the `PATH`.
 
 On a bare Ubuntu 24.04 (for example a container), install Graphviz and the system libraries of Qt first. Without them, the GUI tests stop before they start with `ImportError: libEGL.so.1`:
 

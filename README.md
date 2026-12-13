@@ -32,10 +32,10 @@ changed: its README is [below](#original-wireviz-readme). Your harness stays a p
 | Ubuntu 24.04 or later, no administrator rights | The `.tar.gz` from the [releases page](https://github.com/0h3xn4/wireviz_harness-design-studio/releases) | Unpack it, then type `./install.sh` |
 | Windows 10 or 11 | The setup program from the [releases page](https://github.com/0h3xn4/wireviz_harness-design-studio/releases) | Double-click `harness-design-studio-<version>-windows-x86_64-setup.exe` |
 | Windows 10 or 11, no installation | The `.zip` from the [releases page](https://github.com/0h3xn4/wireviz_harness-design-studio/releases) | Unpack it, then start `harness-design-studio-gui.exe` |
-| From source, Python 3.10 or later | A clone of this repository, and Graphviz (`dot`) | `pip install ".[gui]"` |
+| From source, Python 3.11 or later | A clone of this repository, and Graphviz (`dot`) | `pip install ".[gui]"` |
 
 The packages hold Python, Qt and Graphviz. They need nothing else on the computer and no
-internet. The Python wheel and the source need Python 3.10 or later and Graphviz. Use one way of
+internet. The Python wheel and the source need Python 3.11 or later and Graphviz. Use one way of
 install on a computer: a package and a second copy from `pip` can be different versions, and a
 different Graphviz can draw the diagrams in a different way.
 
@@ -69,7 +69,7 @@ You need one of these computers:
 - Ubuntu 24.04 or later, 64-bit.
 - Windows 10 or 11, 64-bit.
 
-You also need Python 3.10 or later and Graphviz (the `dot` program). macOS is not supported.
+You also need Python 3.11 or later and Graphviz (the `dot` program). macOS is not supported.
 
 On Ubuntu, open a terminal in a clone of this repository:
 
@@ -82,7 +82,7 @@ pip install ".[gui]"
 
 On Windows:
 
-1. Install Python 3.10 or later (64-bit).
+1. Install Python 3.11 or later (64-bit).
 2. Install Graphviz (for example `winget install graphviz`). Make sure that its `bin` folder is on the `PATH`.
 3. Open a terminal in a clone of this repository:
 
@@ -107,8 +107,7 @@ files: `pip install wireviz` or `pip uninstall wireviz` breaks the install. When
 WireViz that is not the copy of Harness Design Studio, each command prints a warning first. Use
 a venv of its own for Harness Design Studio, as above.
 
-To work on the code, use Python 3.11 or later: the tests and the tools in `tools/` need
-`tomllib`. The steps are in [Contributing](CONTRIBUTING.md#set-up-and-test).
+To work on the code, use Python 3.11 or later, as for the program itself. The steps are in [Contributing](CONTRIBUTING.md#set-up-and-test).
 
 ## Your first harness
 
@@ -136,7 +135,7 @@ The next steps (signals, waivers, the config folder and the export) are in
 | Area | What | How-to |
 |---|---|---|
 | Workbench | Draw connectors, splices and wires; edit the values in the Inspector; undo and redo | [Getting started](docs/GETTING_STARTED.md#part-a-the-workbench) |
-| Wire list | Paste or import a wire list; export it as CSV | [`wires`](docs/CLI.md#harness-design-studio-wires) |
+| Wire list | Paste or import a wire list (CSV, TSV, XLSX or ODS); export it as CSV | [`wires`](docs/CLI.md#harness-design-studio-wires) |
 | Diagram and BOM | SVG, PNG, HTML page and BOM, made by WireViz | [`render`](docs/CLI.md#harness-design-studio-render) |
 | Design rules | Rules of ECSS-Q-ST-30-11C, ECSS-E-ST-20-07C and ESCC 3901; waivers with a reason | [ECSS rules](docs/ECSS_RULES.md) |
 | Harness plan | An `.ods` file: open items, production, cut list, BOM, pinout, labels, test, review | [`plan`](docs/CLI.md#harness-design-studio-plan) |
