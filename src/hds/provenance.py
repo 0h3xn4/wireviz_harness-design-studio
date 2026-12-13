@@ -7,8 +7,10 @@
     check_outputs(provenance_file, inputs_now)    # stale, modified and missing outputs
     modified_outputs(provenance_file)             # outputs changed after the export
 
-The inputs are the WireViz `.yml`, the sidecar `.meta.yaml` (when there is one) and the files of
-the config folder that exist. Each input is named relative to the harness folder (the folder of
+The inputs are the WireViz `.yml`, the sidecar `.meta.yaml` (when there is one), the files of
+the config folder that exist and the library files that the rule library-drift reads: the entry
+file of each connector whose sidecar names a library entry, and its sidecar (roadmap R12). Each
+input is named relative to the harness folder (the folder of
 the `.yml`); a file outside that folder is named by its file name only. The outputs are named by
 their file name in the output folder. So the provenance holds no absolute path, user name or host
 name. It holds no date either, unless `SOURCE_DATE_EPOCH` is set: the same inputs give the same
@@ -31,11 +33,19 @@ from pathlib import Path, PurePosixPath
 from typing import TYPE_CHECKING, Any
 
 import hds
-from hds.config import OUTPUT_FILES, Config
+from hds.config import (
+    OUTPUT_FILES,
+    Config,
+    ConfigError,
+    library_entry_candidates,
+    library_folder,
+)
 from hds.files import atomic_write
+from hds.meta import meta_path_for
 
 if TYPE_CHECKING:
     from hds.adapter import HarnessView
+    from hds.meta import Meta
 
 FORMAT = "harness-design-studio-provenance"
 FORMAT_VERSION = 2
@@ -44,7 +54,12 @@ READ_VERSIONS = (1, 2)
 TOOL = "harness-design-studio"
 TOOL_NAME = "Harness Design Studio"
 SUFFIX = ".provenance.json"
-ROLES = {"harness": "Harness file", "sidecar": "Sidecar", "config": "Config file"}
+ROLES = {
+    "harness": "Harness file",
+    "sidecar": "Sidecar",
+    "config": "Config file",
+    "library": "Library file",
+}
 
 
 def wireviz_version() -> str:
@@ -116,7 +131,7 @@ class InputFile:
     of a config file (None for the other roles)."""
 
     file: str
-    role: str  # "harness", "sidecar" or "config"
+    role: str  # "harness", "sidecar", "config" or "library"
     sha256: str
     placeholder: bool | None = None
 
@@ -127,14 +142,42 @@ class InputFile:
         return out
 
 
+def library_files(meta: Meta | None, directory: Path | None) -> list[Path]:
+    """The library files that the rule library-drift reads for the connectors of `meta` that
+    name a library entry (`connectors.<c>.library`): the entry files that can hold the entry
+    (`hds.config.library_entry_candidates`) and the sidecar of each, when it exists. Sorted by
+    name, each once. Empty when no connector names an entry, or when `config/library.json` in the
+    config folder `directory` gives no library folder that exists or cannot be read: then the
+    rule reads no file either. An entry file that cannot be read is listed all the same."""
+    names = sorted({c.library for c in meta.connectors.values() if c.library}) if meta else []
+    if not names:
+        return []
+    try:
+        folder = library_folder(directory)
+    except ConfigError:
+        return []
+    if folder is None or not folder.is_dir():
+        return []
+    found: set[Path] = set()
+    for name in names:
+        for path in library_entry_candidates(folder, name):
+            found.add(path)
+            side = meta_path_for(path)
+            if side.is_file():
+                found.add(side)
+    return sorted(found, key=lambda p: (p.name.casefold(), p.name))
+
+
 def input_files(
     yml: Path | None,
     meta_path: Path | None,
     config: Config | None,
     base: Path | None = None,
+    meta: Meta | None = None,
 ) -> tuple[InputFile, ...]:
-    """The input files, hashed now: the `.yml`, the sidecar and each config file that exists.
-    Names are relative to `base` (default: the folder of the `.yml`)."""
+    """The input files, hashed now: the `.yml`, the sidecar, each config file that exists and,
+    with the sidecar data `meta`, the library files of `library_files`. Names are relative to
+    `base` (default: the folder of the `.yml`)."""
     if base is None and yml is not None:
         base = Path(yml).parent
     out: list[InputFile] = []
@@ -149,12 +192,15 @@ def input_files(
             if f.present and path.is_file():
                 label = file_label(path, base)
                 out.append(InputFile(label, "config", sha256_file(path), f.placeholder))
+    directory = config.directory if config is not None else None
+    for path in library_files(meta, directory):
+        out.append(InputFile(file_label(path, base), "library", sha256_file(path)))
     return tuple(out)
 
 
 def view_inputs(view: HarnessView) -> tuple[InputFile, ...]:
     """The input files of a view (none for the `.yml` of a harness held in memory)."""
-    return input_files(view.path, view.meta_path, view.config)
+    return input_files(view.path, view.meta_path, view.config, meta=view.meta)
 
 
 def stamp(view: HarnessView) -> dict[str, Any]:
@@ -354,6 +400,12 @@ def read_provenance(path: Path) -> dict[str, Any]:
     return doc
 
 
+def _input_name(key: tuple[str, str]) -> str:
+    """The name of an input in a line of the check: a library file says so."""
+    role, name = key
+    return f"{name} (library)" if role == "library" else name
+
+
 def check_outputs(path: Path, inputs_now: Sequence[InputFile]) -> OutputCheck:
     """Compare the provenance file at `path` with the inputs as they are now and with the output
     files next to it. ValueError when the file cannot be read as a provenance file."""
@@ -378,16 +430,20 @@ def check_outputs(path: Path, inputs_now: Sequence[InputFile]) -> OutputCheck:
         result.notes.append(
             f"design rules: {rules['errors']} open error(s) at the export; see the rule report"
         )
-    then = {x["file"]: x["sha256"] for x in doc["inputs"]}
-    current = {i.file: i.sha256 for i in inputs_now}
-    for name, sha in then.items():
-        if name not in current:
-            result.reasons.append(f"{name}: was an input of the export, is not an input now")
-        elif current[name] != sha:
-            result.reasons.append(f"{name}: changed since the export")
-    for name in current:
-        if name not in then:
-            result.reasons.append(f"{name}: is a new input since the export")
+    # An input is its role and its name: a library file outside the harness folder is named by
+    # its file name only, which can be the name of the harness file too.
+    then = {(str(x.get("role", "")), x["file"]): x["sha256"] for x in doc["inputs"]}
+    current = {(i.role, i.file): i.sha256 for i in inputs_now}
+    for key, sha in then.items():
+        if key not in current:
+            result.reasons.append(
+                f"{_input_name(key)}: was an input of the export, is not an input now"
+            )
+        elif current[key] != sha:
+            result.reasons.append(f"{_input_name(key)}: changed since the export")
+    for key in current:
+        if key not in then:
+            result.reasons.append(f"{_input_name(key)}: is a new input since the export")
     folder = Path(path).parent
     for x in doc["outputs"]:
         name, out = x["file"], folder / x["file"]
@@ -414,6 +470,7 @@ __all__ = [
     "graphviz_version",
     "input_files",
     "install_kind",
+    "library_files",
     "modified_outputs",
     "provenance",
     "provenance_path",
