@@ -16,19 +16,21 @@ from datetime import date
 from pathlib import Path
 from typing import Any
 
-from PySide6.QtCore import QCoreApplication, QObject, QRunnable, Qt, QThreadPool, Signal
-from PySide6.QtGui import QShowEvent
+from PySide6.QtCore import QCoreApplication, QObject, QRunnable, QSize, Qt, QThreadPool, Signal
+from PySide6.QtGui import QGuiApplication, QShowEvent
 from PySide6.QtWidgets import (
     QComboBox,
     QDialog,
     QFileDialog,
     QFormLayout,
+    QFrame,
     QGraphicsOpacityEffect,
     QHBoxLayout,
     QLabel,
     QLineEdit,
     QMessageBox,
     QPushButton,
+    QScrollArea,
     QTreeWidget,
     QTreeWidgetItem,
     QVBoxLayout,
@@ -53,6 +55,9 @@ SEVERITY_ICONS = {
     "warning": ("warning", "status.caution"),
     "info": ("info", "status.standby"),
 }
+
+#: The height of the lowest screen that the Workbench supports (REQ-GUI-23: 1440 x 900).
+SMALLEST_SCREEN_HEIGHT = 900
 
 #: Space between two new blocks on the canvas (scene units).
 BLOCK_STEP = 260.0
@@ -190,8 +195,39 @@ class Dialog(QDialog):
         raise RuntimeError(S.NO_BLOCKING)
 
 
+class _TextArea(QScrollArea):
+    """The scroll area of a `TextDialog`: as wide as its text label wants and as high as the
+    word-wrapped text needs, up to the height of the screen. A vertical scroll bar shows only
+    when the screen is too low for the text (a large text size, such as 200 %)."""
+
+    def __init__(self, label: QLabel) -> None:
+        super().__init__()
+        self.label = label
+        self.setWidget(label)
+        self.setWidgetResizable(True)
+        self.setFrameShape(QFrame.Shape.NoFrame)
+        self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        bar = self.verticalScrollBar().sizeHint().width()
+        self.setMinimumWidth(label.minimumWidth() + bar)
+
+    def sizeHint(self) -> QSize:
+        label = self.label
+        width = self.minimumWidth()
+        need = label.heightForWidth(label.minimumWidth()) + 2 * self.frameWidth()
+        # the rest of the dialog needs room too, on this screen and on the lowest screen that
+        # the Workbench supports (1440 x 900, REQ-GUI-23)
+        room = SMALLEST_SCREEN_HEIGHT
+        screen = self.screen()
+        if screen is not None:
+            room = min(room, screen.availableGeometry().height())
+        return QSize(width, min(need, room * 3 // 4))
+
+    def minimumSizeHint(self) -> QSize:
+        return QSize(self.minimumWidth(), self.label.fontMetrics().height() * 4)
+
+
 class TextDialog(Dialog):
-    """A short text (Getting started, About)."""
+    """A short text (Getting started, About). The text scrolls when the screen is too low for it."""
 
     def __init__(self, title: str, text: str, parent: QWidget | None = None) -> None:
         super().__init__(title, parent)
@@ -201,10 +237,24 @@ class TextDialog(Dialog):
         self.text.setOpenExternalLinks(False)
         # a line of about 70 characters; a width in characters follows the font and the scale
         self.text.setMinimumWidth(self.text.fontMetrics().averageCharWidth() * 70)
-        self.box.addWidget(self.text)
+        self.area = _TextArea(self.text)
+        self.box.addWidget(self.area, 1)
         close = QPushButton(S.CLOSE)
         close.clicked.connect(self.close)
         self.box.addLayout(_button_row(close))
+
+    def fit_height(self) -> None:
+        """As high as the text needs (the size hint of the scroll area), up to the screen."""
+        layout = self.layout()
+        screen = self.screen()
+        if layout is None or screen is None:
+            return
+        need = layout.sizeHint().height()
+        if need > self.height():
+            room = (
+                screen.availableGeometry().height() - self.frameGeometry().height() + self.height()
+            )
+            self.resize(self.width(), min(need, room))
 
 
 def about_text() -> str:
@@ -663,6 +713,213 @@ def _check_size(dialog: QWidget) -> tuple[int, int]:
         room = screen.availableGeometry()
         width, height = min(width, room.width()), min(height, room.height())
     return width, height
+
+
+# ---- check against an ICD ------------------------------------------------------------------------
+def ask_icd_file(parent: QWidget, start: Path | None) -> Path | None:
+    """The ICD file that the person chooses (a wire list or a KiCad netlist), or None. The file
+    dialog starts in `start` (the folder of the harness); no path is remembered."""
+    chosen, _ = QFileDialog.getOpenFileName(
+        parent, S.ICD_CHOOSE, str(start) if start is not None else "", S.ICD_FILTER
+    )
+    return Path(chosen) if chosen else None
+
+
+def _connections(n: int) -> str:
+    return S.ICD_ONE_CONNECTION if n == 1 else S.ICD_CONNECTIONS.format(n=n)
+
+
+class IcdDialog(Dialog):
+    """Design > Check against ICD…: compares the harness, as Save and Export would write it, with
+    an ICD wire list (`.csv`, `.tsv`, `.xlsx`, `.ods`) or a KiCad netlist (`.net`), with the
+    logic of `harness-design-studio verify --against` (`hds.verify_icd.verify`, the signal map of
+    the reviewed `naming.json` and the KiCad settings of `library.json` of the config folder). It
+    lists each difference (kind, ICD rows, harness wires, text) read-only. The ICD is read for
+    this check only: the window keeps its path while it is open (for "Check again"), nothing is
+    stored, and the `.yml` and the sidecar are not written. "Show" selects the wires of the
+    selected difference on the canvas (`show_items`); "Copy" puts the report of the command on
+    the clipboard."""
+
+    show_items = Signal(list)  # list[str] of selection ids
+
+    def __init__(
+        self,
+        store: DocStore,
+        config_dir: Callable[[], Path | None] = lambda: None,
+        parent: QWidget | None = None,
+    ) -> None:
+        super().__init__(S.ICD_TITLE, parent)
+        self.store = store
+        self.config_dir = config_dir
+        self.icd: Path | None = None
+        self.result: Any = None  # the last `hds.verify_icd.Verification`
+        self.stale = False  # the harness changed after the check: the list is old
+        self.config_line = note_label()
+        self.box.addWidget(self.config_line)
+        self.file_line = note_label(S.ICD_NO_FILE)
+        self.choose_button = QPushButton(S.ICD_CHOOSE_BUTTON)
+        file_row = QHBoxLayout()
+        file_row.addWidget(self.file_line, 1)
+        file_row.addWidget(self.choose_button, 0, Qt.AlignmentFlag.AlignTop)
+        self.box.addLayout(file_row)
+        self.summary = note_label(S.ICD_STORES_NOTHING)
+        self.box.addWidget(self.summary)
+        self.renamed = note_label()
+        self.renamed.setVisible(False)
+        self.box.addWidget(self.renamed)
+        self.tree = QTreeWidget()
+        self.tree.setHeaderLabels(list(S.ICD_COLUMNS))
+        self.tree.setAccessibleName(S.ICD_DIFFERENCES)
+        self.tree.setRootIsDecorated(False)
+        self.tree.setWordWrap(True)
+        self.tree.itemSelectionChanged.connect(self._update_buttons)
+        self._fade = QGraphicsOpacityEffect(self.tree)  # an old list looks grey
+        self._fade.setOpacity(0.4)
+        self._fade.setEnabled(False)
+        self.tree.setGraphicsEffect(self._fade)
+        self.box.addWidget(self.tree, 1)
+        self.resize(*_check_size(self))
+        self.note = note_label(S.ICD_SELECT)
+        self.box.addWidget(self.note)
+        self.run_button = QPushButton(icon("check"), S.CHECK_AGAIN)
+        self.show_button = QPushButton(S.SHOW)
+        self.show_button.setToolTip(S.ICD_SHOW_TIP)
+        self.copy_button = QPushButton(S.ICD_COPY)
+        self.copy_button.setToolTip(S.ICD_COPY_TIP)
+        close = QPushButton(S.CLOSE)
+        self.choose_button.clicked.connect(lambda _checked=False: self.choose())
+        self.run_button.clicked.connect(lambda _checked=False: self.run())
+        self.show_button.clicked.connect(self.show_selected)
+        self.copy_button.clicked.connect(self.copy)
+        close.clicked.connect(self.close)
+        self.choose_button.setAutoDefault(False)
+        self.box.addLayout(_button_row(self.run_button, self.show_button, self.copy_button, close))
+        self._findings: list[Any] = []
+        store.changed.connect(self._stale)
+        self._update_buttons()
+
+    def choose(self) -> Any:
+        """Ask for the ICD file and check against it; None when the person cancels."""
+        path = self.store.path
+        chosen = ask_icd_file(self, path.parent if path is not None else None)
+        return self.run(chosen) if chosen is not None else None
+
+    def _stale(self) -> None:
+        """The harness changed: the differences are old. Grey them until the next check."""
+        if self.result is not None:
+            self.summary.setText(S.CHECK_STALE)
+            self.stale = True
+            self.tree.setEnabled(False)
+            self._fade.setEnabled(True)
+            self._update_buttons()
+
+    def run(self, icd: Path | None = None) -> Any:
+        """Check the harness against `icd` (default: the ICD of the last check). Returns the
+        `Verification`, or None when the check cannot run (the window says why)."""
+        from hds.adapter import config_for, view_of
+        from hds.config import library_kicad
+        from hds.verify_icd import verify
+
+        if icd is not None:
+            self.icd = Path(icd)
+        self.show_file()
+        self.tree.clear()
+        self.tree.setEnabled(True)
+        self._fade.setEnabled(False)
+        self.stale = False
+        self._findings = []
+        self.result = None
+        self.renamed.setVisible(False)
+        doc = self.store.doc
+        self.config_line.setText(breakable(config_line(self.config_dir(), doc.meta.harness.kind)))
+        self._update_buttons()
+        if self.icd is None:
+            return None
+        try:
+            config = config_for(self.config_dir(), doc.meta)  # the files of its kind too
+            view = view_of(doc.wireviz_data(), doc.meta, config)
+            result = verify(view, self.icd, library_kicad(self.config_dir()))
+        except (OSError, ValueError) as exc:  # IcdError, WiresError, HarnessError, ConfigError
+            self.summary.setText(breakable(S.ICD_CANNOT_RUN.format(error=exc)))
+            return None
+        path = self.store.path
+        self.result = replace(result, harness=path.name if path is not None else S.UNTITLED)
+        self._fill(self.result)
+        return self.result
+
+    def show_file(self) -> None:
+        """The line of the ICD file; a long path breaks at its separators (`breakable`)."""
+        self.file_line.setText(
+            breakable(S.ICD_FILE.format(path=self.icd)) if self.icd is not None else S.ICD_NO_FILE
+        )
+
+    def _fill(self, result: Any) -> None:
+        connections = _connections(result.connections)
+        n = len(result.findings)
+        if result.ok:
+            self.summary.setText(S.ICD_MATCH.format(connections=connections))
+        else:
+            counts = ", ".join(f"{v} {k}" for k, v in result.counts().items())
+            text = S.ICD_ONE_DIFFERENT if n == 1 else S.ICD_DIFFERENT
+            self.summary.setText(text.format(n=n, counts=counts, connections=connections))
+        if result.renamed:
+            self.renamed.setText(breakable(S.ICD_RENAMED.format(lines="; ".join(result.renamed))))
+            self.renamed.setVisible(True)
+        for f in result.findings:
+            icd_text, wires = ", ".join(f.icd), ", ".join(f.harness)
+            item = QTreeWidgetItem(self.tree, [f.kind, icd_text, wires, f.message])
+            item.setToolTip(3, f.message)
+            item.setData(0, Qt.ItemDataRole.UserRole, len(self._findings))
+            self._findings.append(f)
+        width = max(self.width(), self.tree.viewport().width())
+        for column, share in ((0, 6), (1, 5), (2, 5)):
+            self.tree.resizeColumnToContents(column)
+            most = max(80, width // share)
+            if self.tree.columnWidth(column) > most:
+                self.tree.setColumnWidth(column, most)
+        self._update_buttons()
+
+    def selected_finding(self) -> Any:
+        items = self.tree.selectedItems()
+        if len(items) != 1:
+            return None
+        index = items[0].data(0, Qt.ItemDataRole.UserRole)
+        return self._findings[index] if isinstance(index, int) else None
+
+    def targets_of(self, finding: Any) -> list[str]:
+        from hds.gui.lookup import target_items
+
+        return target_items(self.store.doc, "+".join(finding.harness))
+
+    def _update_buttons(self) -> None:
+        f = None if self.stale else self.selected_finding()
+        self.run_button.setEnabled(self.icd is not None)
+        self.copy_button.setEnabled(self.result is not None and not self.stale)
+        self.show_button.setEnabled(f is not None and bool(self.targets_of(f)))
+        if f is None:
+            self.note.setText(S.ICD_SELECT)
+        else:  # the whole text of the difference (the column may cut it off)
+            self.note.setText(" ".join([f.message, *([] if f.harness else [S.ICD_NO_WIRES])]))
+
+    def show_selected(self) -> list[str]:
+        """Select the wires of the selected difference on the canvas. Returns the selection
+        ids."""
+        f = None if self.stale else self.selected_finding()
+        ids = self.targets_of(f) if f is not None else []
+        if not ids:
+            self.note.setText(S.ICD_NO_WIRES)
+            return []
+        self.show_items.emit(ids)
+        return ids
+
+    def copy(self) -> str:
+        """Put the report on the clipboard, as `verify --against` prints it. Returns the text."""
+        if self.result is None or self.stale:
+            return ""
+        text = str(self.result.to_text())
+        QGuiApplication.clipboard().setText(text)
+        self.note.setText(S.ICD_COPIED)
+        return text
 
 
 # ---- export -------------------------------------------------------------------------------------

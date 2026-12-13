@@ -4,13 +4,13 @@
 screen at 100, 125, 150, 175 and 200 % scale with 40-character names, and no label, button,
 tab or toolbar action is cut off (REQ-GUI-23).
 
-The scale is made with the application font (point size x scale): the dialogs have no fixed
-pixel sizes, so a larger font is what a higher display scale does to them. The dialogs include
-the Check and library windows (with the Quantity field), the Find, Open example, Connect and
-Connect pins windows, the pin table, the New harness and Add solder joint dialogs and the
-Devices, New device and Import from KiCad windows. The Inspector is tested with a connector, a
-pin, a splice, a wire and nothing selected (the harness: its label, the WireViz metadata and the
-tables Authors and Revisions)."""
+The scale is made with the application font (point size x scale): the dialogs have no fixed pixel
+sizes, so a larger font is what a higher display scale does to them. The dialogs include the Check,
+Check against ICD and library windows (with the Quantity field), the Find, Open example, Connect and
+Connect pins windows, the pin table, the New harness and Add solder joint dialogs and the Devices,
+New device and Import from KiCad windows. The Inspector is tested with a connector, a pin, a splice,
+a wire and nothing selected (the harness: its label, the WireViz metadata and the tables Authors and
+Revisions)."""
 
 from __future__ import annotations
 
@@ -32,6 +32,7 @@ from hds.gui.dialogs import (
     ConfigDialog,
     Dialog,
     ExportDialog,
+    IcdDialog,
     TextDialog,
     WaiveDialog,
     about_text,
@@ -108,6 +109,29 @@ def _check(store: DocStore) -> Dialog:
     d.report = report
     d._fill(report)
     d.summary.setText(f"{NAME}: " + d.summary.text())
+    return d
+
+
+def _check_icd(store: DocStore) -> Dialog:
+    finding = SimpleNamespace(
+        kind="miswired",
+        message=f"the ICD joins {NAME}:1 to {NAME}:2 (row 2), but the harness joins " * 3,
+        icd=("row 2", "row 3"),
+        harness=(f"{NAME}:1", f"{NAME}:2"),
+    )
+    result = SimpleNamespace(
+        ok=False,
+        connections=40,
+        findings=[finding, finding],
+        renamed=(f"row 4: signal {NAME} -> {NAME}",),
+        counts=lambda: {"miswired": 2},
+    )
+    d = IcdDialog(store)
+    d.show()
+    d.icd = Path("/tmp") / NAME / f"{NAME}.ods"
+    d.show_file()
+    d.result = result
+    d._fill(result)
     return d
 
 
@@ -308,6 +332,7 @@ DIALOGS: dict[str, Callable[[DocStore], Dialog]] = {
     "pin_table": _pin_table,
     "add_connector": _add_connector,
     "check": _check,
+    "check_icd": _check_icd,
     "waive": _waive,
     "export": _export,
     "config": _config,

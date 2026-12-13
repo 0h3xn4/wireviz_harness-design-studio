@@ -129,6 +129,10 @@ ACTIONS: Final[dict[str, tuple[str, str]]] = {
     "zoom_out": ("Zoom out", "Make the harness smaller (also Ctrl+wheel)"),
     "fit": ("Fit to window", "Show the whole harness"),
     "check": ("Check", "Check the ECSS rules"),
+    "check_icd": (
+        "Check against ICD…",
+        "Compare the harness with an ICD wire list or a KiCad netlist; changes nothing",
+    ),
     "config": ("Config and parts…", ""),
     "help": ("Getting started", ""),
     "about": ("About", ""),
@@ -546,6 +550,14 @@ example J1:3. Write the units: 0.25 mm2, 450 mm.
 24-21. "Pin table…" in the panel on the right edits the pins of the selected \
 connector in a table. With nothing selected, the panel also edits the WireViz metadata: title, \
 part number, template, authors and revisions.
+11. "Design > Check against ICD…" compares the harness with the ICD it was drawn from: a wire \
+list (.csv, .tsv, .xlsx or .ods, with the columns of step 4) or a KiCad netlist (.net). It lists \
+the connections that are missing, extra, crossed, miswired or duplicated, and the signal names \
+that differ. It changes nothing.
+12. A connector added from the connector library keeps the name of its entry. When the entry \
+changes, the rule library-drift of "Check" warns and says what differs. Select the connector and \
+click "Update from library" in "Edit > Connector library…" to take the library version. Its \
+wires, mates and label stay.
 
 The Preview tab needs Graphviz (the "dot" program)."""
 ABOUT_TITLE: Final = "About hds"
@@ -637,6 +649,35 @@ WAIVED_RECORD: Final = "Reason: {reason} (waived by {by} on {on})"
 HOW_TO_FIX: Final = "How to fix: {fix}"
 SELECT_A_FINDING: Final = "Select a finding to see how to fix it."
 TARGET_NOT_ON_CANVAS: Final = "The target of this finding is not on the canvas."
+
+# Check against ICD (Design menu, `hds.verify_icd`: the logic of `verify --against`)
+ICD_TITLE: Final = "Check against ICD"
+ICD_CHOOSE: Final = "Choose the ICD wire list or KiCad netlist"
+ICD_FILTER: Final = (
+    "ICD wire list or KiCad netlist (*.csv *.tsv *.txt *.xlsx *.xlsm *.ods *.net);;"
+    "Wire list (*.csv *.tsv *.txt *.xlsx *.xlsm *.ods);;KiCad netlist (*.net);;All files (*)"
+)
+ICD_COLUMNS: Final = ("Kind", "ICD", "Harness", "Difference")
+ICD_DIFFERENCES: Final = "Differences"
+ICD_FILE: Final = "ICD: {path}"
+ICD_NO_FILE: Final = 'ICD: none. Click "Choose ICD…".'
+ICD_CHOOSE_BUTTON: Final = "Choose ICD…"
+ICD_COPY: Final = "Copy"
+ICD_COPY_TIP: Final = "Copy the report as text, as the command verify --against prints it"
+ICD_COPIED: Final = "Copied the report to the clipboard."
+ICD_SHOW_TIP: Final = "Select the wires of the difference on the canvas"
+ICD_MATCH: Final = "The harness matches the ICD: {connections}, no difference."
+ICD_DIFFERENT: Final = "{n} differences ({counts}) in {connections} of the ICD."
+ICD_ONE_DIFFERENT: Final = "1 difference ({counts}) in {connections} of the ICD."
+ICD_CONNECTIONS: Final = "{n} connections"
+ICD_ONE_CONNECTION: Final = "1 connection"
+ICD_RENAMED: Final = "Renamed by naming.json before the check: {lines}"
+ICD_CANNOT_RUN: Final = "The ICD check cannot run: {error}"
+ICD_NO_WIRES: Final = "It names no wire of the harness, so there is nothing to show."
+ICD_SELECT: Final = 'Select a difference and click "Show" to see its wires on the canvas.'
+ICD_STORES_NOTHING: Final = (
+    "The ICD is read for this check only. Nothing is stored, and the harness is not changed."
+)
 
 # Export
 EXPORT_TITLE: Final = "Export"
