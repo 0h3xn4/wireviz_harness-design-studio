@@ -500,7 +500,7 @@ The JSON report has the keys `old`, `new`, `equal`, `counts` and `changes`. Each
 harness-design-studio verify [--meta META] [--config CONFIG] --against ICD [--format {text,json}] file
 ```
 
-Checks a harness against an ICD wire list: the from/to pin list that the harness was drawn from. It finds connections that are missing, extra, crossed or duplicated, and signal names that differ. The command reads the harness through WireViz (`wireviz.parse()`) and its sidecar, reads the ICD for this check only, and writes nothing.
+Checks a harness against an ICD wire list: the from/to pin list that the harness was drawn from. It finds connections that are missing, extra, crossed or duplicated, and signal names that differ. The command reads the harness through WireViz (`wireviz.parse()`) and its sidecar, reads the ICD for this check only, and writes nothing. In the Workbench, **Design > Check against ICD…** runs the same check on the open harness (see [Check against the ICD](GETTING_STARTED.md#check-against-the-icd)).
 
 | Option | Meaning |
 | --- | --- |
