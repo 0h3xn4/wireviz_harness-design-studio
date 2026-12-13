@@ -20,6 +20,10 @@ format (`hds.gui.tool_import_gui`); a fourth tab, Pin matrix (after Wires), is t
 table (`hds.gui.pin_matrix_tab`). The look (colours, fonts, icons) comes from `hds.gui.theme` and
 `hds.gui.icons`.
 
+Design > Check against ICD… asks for an ICD wire list or KiCad netlist and compares the harness
+with it in a read-only window (`hds.gui.dialogs.IcdDialog`, the logic of `verify --against`); it
+stores nothing and remembers no path.
+
 More on the Harness tab: the Show box (`hds.gui.lookup` filter options) fades what one pin role,
 connector or cable does not use; Edit > Find and Show in the Check window select an item and
 scroll to it. The status bar shows the author of the last Git commit of the folder of the file
@@ -103,8 +107,10 @@ from hds.gui.dialogs import (
     ConfigDialog,
     Dialog,
     ExportDialog,
+    IcdDialog,
     TextDialog,
     about_text,
+    ask_icd_file,
     config_line,
     place_new,
 )
@@ -165,6 +171,7 @@ ACTION_ICONS = {
     "delete": "delete",
     "select_all": "select-all",
     "check": "check",
+    "check_icd": "wires",  # a check against a wire list
     "config": "config",
     "help": "help",
     "about": "info",
@@ -541,6 +548,7 @@ class MainWindow(QMainWindow):
         a("zoom_out", lambda: self.zoom("out"), "Ctrl+-")
         a("fit", lambda: self.zoom("fit"), "Ctrl+0")
         a("check", self.show_check, "Ctrl+R")
+        a("check_icd", lambda: self.check_icd())
         a("config", self.show_config)
         a("help", self.show_getting_started, sk.HelpContents)
         a("about", self.show_about)
@@ -614,7 +622,7 @@ class MainWindow(QMainWindow):
                 "zoom_out",
                 "fit",
             ],
-            S.MENU_DESIGN: ["check", "config"],
+            S.MENU_DESIGN: ["check", "check_icd", "config"],
             S.MENU_HELP: ["help", "about"],
         }
         for title, keys in groups.items():
@@ -784,6 +792,7 @@ class MainWindow(QMainWindow):
             "select_all",
             "wire",
             "check",
+            "check_icd",
             "export",
             "find",
             "connect_signals",
@@ -1715,6 +1724,27 @@ class MainWindow(QMainWindow):
 
         dialog = self._dialog("check", make)
         assert isinstance(dialog, CheckDialog)
+        return dialog
+
+    def check_icd(self, path: str | Path | None = None) -> IcdDialog | None:
+        """Design > Check against ICD…: ask for the ICD file (`path` skips the question) and
+        check the harness against it in the ICD window. None when the person cancels."""
+        self.commit_edits()  # check what the person sees
+        if path is None:
+            start = self.store.path.parent if self.store.path is not None else None
+            chosen = ask_icd_file(self, start)
+            if chosen is None:
+                return None
+            path = chosen
+
+        def make() -> IcdDialog:
+            d = IcdDialog(self.store, lambda: self.config_dir, self)
+            d.show_items.connect(self.show_items)
+            return d
+
+        dialog = self._dialog("check_icd", make)
+        assert isinstance(dialog, IcdDialog)
+        dialog.run(Path(path))
         return dialog
 
     def show_find(self) -> FindDialog:

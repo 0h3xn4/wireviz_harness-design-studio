@@ -94,7 +94,7 @@ def test_menus_and_toolbar(window: MainWindow) -> None:
             "Zoom out",
             "Fit to window",
         ],
-        "Design": ["Check ECSS rules", "Config and parts…"],
+        "Design": ["Check ECSS rules", "Check against ICD…", "Config and parts…"],
         "Help": ["Getting started", "About"],
     }
     tools = [

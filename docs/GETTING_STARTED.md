@@ -119,6 +119,16 @@ A part that joins wires but came in as a connector (for example an imported lap 
 2. In **Quantity**, next to **Add to harness**, type how many you need (1 to 50), for example `4`.
 3. Click **Add to harness**. The connectors come in a row with the next free names, for example `X1` to `X4`. They are selected, and they are one step of **Undo**.
 
+### Keep connectors in step with the library
+
+A connector that you add from the library (**Edit > Connector library…** or **Edit > Devices…**) keeps the name of its library entry in the sidecar field `library`. When the entry changes later, for example a pin label in the library file, the rule `library-drift` of **Check** gives a warning that names what differs, for example *J1 differs from its library entry dsub9_female: pin label of pin 1: PWR in the harness, PWR_28V in the library*. The rule reads the library folder of `config/library.json`. See [Library drift](CLI.md#library-drift).
+
+1. Select the connector on the canvas.
+2. Select **Edit > Connector library…**.
+3. Click **Update from library**. The connector takes the library version: the type, the pins, the pin labels, the part fields and the pin data that the entry gives. Its name, wires, mates and label stay. The change is one step of **Undo**.
+
+When the connector matches its entry, the window says *nothing to update* and changes nothing. A connector that names no library entry cannot be updated: the window says so.
+
 ### Save the harness
 
 1. Select **File > Save as…**.
@@ -319,6 +329,23 @@ You cannot waive an error. The button **Waive…** is available for warnings onl
 When the text of a waived finding changes later (for example because a wire moved to another pin), the waiver no longer covers it: the warning is open again. The group **Waivers that no longer apply** lists such waivers, and waivers that name an error or match no finding. Read them, then waive the new finding or remove the old waiver from the sidecar.
 
 To find the item of a finding, select the finding and click **Show**. The Workbench selects the connector, pin, wire or cable on the canvas. **Show** is not available for a finding whose target is not on the canvas, for example two roles.
+
+### Check against the ICD
+
+Compare the harness with the ICD (interface control document) that it was drawn from: a from/to pin list or the netlist of the interconnect schematic.
+
+1. Select **Design > Check against ICD…**.
+2. Select the ICD file: a wire list in `.csv`, `.tsv`, `.xlsx` or `.ods` (the columns of the wire list that you paste in [Add the wires](#add-the-wires)), or a KiCad netlist (`.net`). The file dialog starts in the folder of the harness.
+3. The window **Check against ICD** opens. The summary says *The harness matches the ICD: 4 connections, no difference.*, or gives the number of differences by kind.
+
+Each row of the list is one difference: its kind, the rows of the ICD, the wires of the harness and the text. The kinds are `missing`, `extra`, `crossed` (two pins swapped), `miswired` (a pin wired to the wrong pin), `duplicated` (more wires than the ICD lists) and `signal` (a signal name that differs). They are the kinds of [harness-design-studio verify](CLI.md#harness-design-studio-verify), and the check is the same.
+
+- Select a difference to read its whole text below the list. Click **Show** to select its wires on the canvas. A connection that the harness does not have names no wire, so **Show** is off.
+- Click **Copy** to put the report on the clipboard, as `harness-design-studio verify --against` prints it.
+- The window checks the harness as you see it, also before you save. When you change the harness, the list is grey: click **Check again**. Click **Choose ICD…** to check against another file.
+- With a reviewed `naming.json` in the config folder, the signal names of the ICD are renamed with its `signal_map` first. The window lists each rename.
+
+The Workbench reads the ICD for this check only. It stores nothing, remembers no file, and does not change the harness.
 
 ### Give the config folder
 

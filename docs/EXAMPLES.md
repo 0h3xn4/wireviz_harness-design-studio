@@ -71,7 +71,7 @@ Each command of [the command line](CLI.md) has an entry in the Workbench, or a r
 | `wires` | Imports or exports the wire list. With `--config`, the import renames signals with the signal map of `naming.json`. With `--project DIR`, it writes the connection list of a folder: the box pins that its harnesses reach, and each box pin that two of them claim. | The **Wires** tab: paste rows (Ctrl+V) to import them, copy rows (Ctrl+C) to export them. A paste uses the signal map of the config folder that you chose in **Design > Config and parts…**. The connection list has no entry: it reads a folder of harnesses. Type the command. | `signal_pair.yml` |
 | `schema` | Writes the JSON Schemas of the sidecar and the config files, and a settings file for VS Code. | The Workbench has no entry: the schemas are for a text editor. Type the command. | `config/naming.json` |
 | `diff` | Lists what changed between two harnesses and their sidecars, also against a Git revision. | The Workbench has no entry: it edits one harness at a time. Type the command. | `power_lead.yml` |
-| `verify` | Checks the harness against an ICD wire list or a KiCad netlist: missing, crossed, miswired, extra and duplicated wires, and other signal names. | The Workbench has no entry yet: the check reads a second file, the ICD. Type the command. To try it, export the wire list of an example with `wires --export`, change a row and verify against it. | `power_lead.yml` |
+| `verify` | Checks the harness against an ICD wire list or a KiCad netlist: missing, crossed, miswired, extra and duplicated wires, and other signal names. | **Design > Check against ICD…**: choose the ICD file; the window lists the same differences, and **Copy** gives the report of the command. To try it, export the wire list of an example with `wires --export`, change a row and verify against it. | `power_lead.yml` |
 | `library` | Lists the entries of a connector library, adds a library connector to a harness, or saves a connector of a harness to the library. | **Edit > Connector library…**: the search box (name or part number), the column Kind, **Add to harness** (a connector or a cable) and **Save selection**. **Edit > Devices…** for the devices. | `power_lead.yml` |
 | `import-tool` | Imports a harness file of the tool format (`pinlevel`, `pinfunction`, parts through anchors of a templates folder) as a pure WireViz `.yml` file with its sidecar. `library import-templates` writes the part templates of that tool to the library. | **File > Import > Harness from the tool format…** (the result opens as a new harness that is not saved) and **File > Import > Part templates into the library…**. | No example: the input is the file of another tool. See [the tool format](CLI.md#the-tool-format). |
 | `gui` | Opens the Workbench. | This command starts the Workbench. | `power_lead.yml` |
@@ -117,6 +117,7 @@ Each menu entry of the Workbench has a command, or a reason.
 | **Edit > Zoom out** | No command: the command line draws no canvas. |
 | **Edit > Fit to window** | No command: the command line draws no canvas. |
 | **Design > Check ECSS rules** | `drc` |
+| **Design > Check against ICD…** | `verify --against` |
 | **Design > Config and parts…** | `config`, `import-parts` |
 | **Help > Getting started** | No command: read [Getting started](GETTING_STARTED.md). |
 | **Help > About** | `--version` |
