@@ -85,9 +85,10 @@ The command prints `wrote <path>` for each file. The messages of WireViz go to t
 
 ```
 harness-design-studio drc [--meta META] [--config CONFIG] [--json] [--connector-hash ID | --release [--since REV]] file
+harness-design-studio drc --project DIR [--config CONFIG] [--outputs DIR] [--release] [--json | --export FILE]
 ```
 
-Checks the design rules of a harness. The rules are in [ECSS rules](ECSS_RULES.md).
+Checks the design rules of a harness. The rules are in [ECSS rules](ECSS_RULES.md). With `--project`, it prints the status table of all harnesses of a folder instead: see [The status table of a project](#the-status-table-of-a-project).
 
 | Option | Meaning |
 | --- | --- |
@@ -95,6 +96,9 @@ Checks the design rules of a harness. The rules are in [ECSS rules](ECSS_RULES.m
 | `--json` | Print the report as JSON. Default: a text report. |
 | `--connector-hash ID` | Run no rule. Print the hash of what a check of connector `ID` against its ICD covers, as the line to copy into the sidecar (`connectors.ID.checked_sha256: ...`). See [The check of a connector](META_FORMAT.md#the-check-of-a-connector). Exit code `2` when the harness has no connector `ID`. |
 | `--release` | Also run the release check: print its result after the rule report and give code `1` while a release blocker is open. See [The release check](#the-release-check). It does not go with `--connector-hash` (code `2`). |
+| `--project DIR` | Print the status table of the harnesses in the folder `DIR`, not the report of one harness. Not with `file`, `--meta`, `--connector-hash` or `--since` (code `2`). |
+| `--outputs DIR` | Only with `--project`. The folder where the outputs of the harnesses were exported (the `-o` folder of `export`). Default: the folder of the harnesses. |
+| `--export FILE` | Only with `--project`. Write the status table to `.ods`, `.csv` or `.tsv` instead of printing it. Not with `--json` (code `2`). |
 | `--since REV` | Only with `--release`. Also print what changed in the harness and its sidecar since the file of the Git revision `REV` (a tag of the last release, for example), as `harness-design-studio diff --rev REV file` prints it. The changes do not change the exit code. Code `2` when Git cannot read `REV`. |
 
 The text report has these parts:
@@ -138,6 +142,35 @@ The other warnings and not-checked rules do not block; read them in the rule rep
 The text of `drc --release` is the rule report, then `Release check of <harness>: no blocker.` or `Release check of <harness>: <n> blocker(s). Not ready for release.`, each open blocker, the blockers that a waiver cleared with its reason, and the `config-placeholder` and `config-missing` waivers without effect. With `--since REV` it ends with `Changes since REV:` and the diff. The JSON report gets the key `release` (`harness`, `ready`, `blockers`, `cleared`, `ignored_waivers`; each blocker with `rule_id`, `severity` (`error`, `warning` or `config`), `target`, `message` and, when cleared, `reason`), and with `--since` the key `since` (the JSON of `diff`).
 
 The Workbench shows the same check as one line in **Check ECSS rules**.
+
+### The status table of a project
+
+```
+harness-design-studio drc --project harnesses
+harness-design-studio drc --project harnesses --release
+harness-design-studio drc --project harnesses --outputs out --export status.ods
+```
+
+Before a review or a delivery, the table tells which harnesses are ready. The command reads each `.yml` file of the folder (not of its subfolders) with its sidecar, runs the rules and the [release check](#the-release-check) on it, and checks its exported outputs as `export --check` does (see [Check the outputs](#check-the-outputs)). It prints one row for each harness:
+
+| Column | Value |
+| --- | --- |
+| `Harness` | The file name. |
+| `Kind` | The kind of the sidecar (`harness.kind`: FM, EM or TVAC). |
+| `Revision` | The last entry of the WireViz `metadata.revisions`: the revision that the drawing shows. |
+| `Errors`, `Warnings` | The open errors and open warnings of the rule report. |
+| `Not checked` | The rules of the tool that did not run because a value is missing. The analyses outside the tool, which every report lists, are not counted. |
+| `Blockers` | The open release blockers. |
+| `Outputs` | The outputs in the outputs folder, from the provenance file `<stem>.provenance.json`: `current`, `stale` (an input or a version changed since the export), `modified` (an output was changed after the export), `missing` (an output is gone), `check failed` (the plan check of the export failed), `not exported` (no provenance file) or `unreadable`. |
+| `Note` | Why the outputs are not current, or why the harness cannot be read. |
+
+The config folder is the one of `--config`, else the folder `config` in `DIR` when it exists (as the Workbench finds it next to a harness), else none: then each harness has the `config-missing` blocker. The first line of the text names the config folder and the outputs folder. A value that is not given prints as `-` in the text, stays empty in `.csv` and `.tsv`, and reads `to fill in` in the `.ods` (one sheet `Status`, the same bytes each time). With `--release`, the text lists the open blockers of each harness under the table; with `--export`, they go to the standard error stream.
+
+A harness that cannot be read is a row with its problem in `Note`; the other harnesses are still listed. The command writes nothing next to the harnesses and stores nothing.
+
+The JSON (`--json`) has the keys `format` (`hds-project-status`), `format_version` (`1`), `folder`, `config` and `outputs` (relative to the folder), `ready`, `ok`, `summary` and `harnesses`. Each harness has `file`, `kind`, `revision`, `ready` and either `problem` (it cannot be read) or `counts` (`errors`, `warnings`, `not_checked`, `blockers`), `blockers` (as in the release check) and `outputs` (`status` and `notes`).
+
+Exit code: `0` when every harness can be read and has no open error; with `--release`, when every harness can be read and has no release blocker. Else `1`. A folder that does not exist or holds no `.yml` file, and a config or outputs folder that does not exist, gives `1`. The Workbench has no entry: the table reads a folder of harnesses.
 
 ## harness-design-studio plan
 

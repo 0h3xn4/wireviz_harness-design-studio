@@ -1,0 +1,370 @@
+# SPDX-FileCopyrightText: 2026 0h3xn4
+# SPDX-License-Identifier: GPL-3.0-only
+"""The status table of the harnesses of a folder (`harness-design-studio drc --project DIR`):
+which harnesses are ready for a review or a delivery (roadmap R18).
+
+Each `.yml` file of the folder (not of its subfolders) is one row. It is read through
+`hds.adapter` with its sidecar and the config folder: the one given, else `config/` in the
+folder when it exists (as the Workbench finds it next to a harness, D7), else none. A row gives
+
+- `Harness` (the file name), `Kind` (sidecar `harness.kind`) and `Revision` (the last entry of the
+  WireViz `metadata.revisions`, the one that the drawing shows);
+- `Errors`, `Warnings`: the open findings of the rule report (`hds.drc.run_drc`), `Not checked`:
+  the rules of the tool that did not run for missing values (the analyses outside the tool, which
+  every harness lists, are not counted);
+- `Blockers`: the open blockers of the release check (`hds.drc.release_check`);
+- `Outputs`: the provenance check of `export --check` (`hds.provenance.check_outputs`) on the
+  provenance file `<stem>.provenance.json` in the outputs folder (default: the folder of the
+  harnesses): `current`, `stale` (an input or a version changed), `modified` (an output was
+  changed after the export), `missing` (an output is gone), `check failed` (the plan check of the
+  export failed), `not exported` (no provenance file) or `unreadable`;
+- `Note`: why the outputs are not current, or why the harness cannot be read.
+
+A harness that cannot be read is a row with its problem, and the other harnesses are still
+listed. The table is a derived, read-only view: nothing is stored, and no file is written next to
+the harnesses. It is printed as text or JSON, or written as `.ods`, `.csv` or `.tsv`."""
+
+from __future__ import annotations
+
+import csv
+import io
+import json
+from collections.abc import Sequence
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+from hds.adapter import HarnessView, load_harness
+from hds.drc import Blocker, release_check, run_drc
+from hds.files import atomic_write, atomic_write_bytes
+from hds.ods import TO_FILL, table_ods
+from hds.provenance import OutputCheck, check_outputs, file_label, provenance_path, view_inputs
+
+FORMAT = "hds-project-status"
+FORMAT_VERSION = 1
+COLUMNS = (
+    "Harness",
+    "Kind",
+    "Revision",
+    "Errors",
+    "Warnings",
+    "Not checked",
+    "Blockers",
+    "Outputs",
+    "Note",
+)
+WIDTHS = (40.0, 14.0, 18.0, 16.0, 18.0, 20.0, 18.0, 24.0, 90.0)  # mm, in the .ods
+SUFFIXES = (".ods", ".csv", ".tsv")
+CONFIG_FOLDER = "config"  # the config folder of a project: next to its harnesses
+
+
+class ProjectError(ValueError):
+    """The folder (or the config or outputs folder) does not exist, holds no harness, or the
+    table cannot be written."""
+
+
+# The output states, in the order a person must act on them.
+NOT_EXPORTED, UNREADABLE, MODIFIED, MISSING, STALE, FAILED, CURRENT = (
+    "not exported",
+    "unreadable",
+    "modified",
+    "missing",
+    "stale",
+    "check failed",
+    "current",
+)
+
+
+@dataclass(frozen=True)
+class HarnessStatus:
+    """One row. `problem` is set (and the counts are None) for a harness that cannot be read."""
+
+    file: str
+    kind: str | None = None
+    revision: str | None = None
+    errors: int | None = None
+    warnings: int | None = None
+    not_checked: int | None = None
+    blockers: tuple[Blocker, ...] = ()
+    outputs: str = ""
+    notes: tuple[str, ...] = ()
+    problem: str | None = None
+
+    @property
+    def ready(self) -> bool:
+        """No open release blocker, and the harness can be read."""
+        return self.problem is None and not self.blockers
+
+    @property
+    def ok(self) -> bool:
+        """No open error, and the harness can be read."""
+        return self.problem is None and not self.errors
+
+    def note(self) -> str:
+        if self.problem is not None:
+            return f"cannot be read: {self.problem}"
+        return "; ".join(self.notes)
+
+    def cells(self) -> tuple[str, ...]:
+        def n(v: int | None) -> str:
+            return "" if v is None else str(v)
+
+        read = self.problem is None
+        return (
+            self.file,
+            self.kind or "",
+            self.revision or "",
+            n(self.errors),
+            n(self.warnings),
+            n(self.not_checked),
+            str(len(self.blockers)) if read else "",
+            self.outputs,
+            self.note(),
+        )
+
+    def to_dict(self) -> dict[str, Any]:
+        out: dict[str, Any] = {"file": self.file, "kind": self.kind, "revision": self.revision}
+        if self.problem is not None:
+            return {**out, "ready": False, "problem": self.problem}
+        return {
+            **out,
+            "ready": self.ready,
+            "counts": {
+                "errors": self.errors,
+                "warnings": self.warnings,
+                "not_checked": self.not_checked,
+                "blockers": len(self.blockers),
+            },
+            "blockers": [b.to_dict() for b in self.blockers],
+            "outputs": {"status": self.outputs, "notes": list(self.notes)},
+        }
+
+
+@dataclass(frozen=True)
+class ProjectStatus:
+    folder: Path
+    config: Path | None  # the config folder that was used
+    outputs: Path  # the folder of the provenance files
+    rows: tuple[HarnessStatus, ...] = field(default_factory=tuple)
+
+    @property
+    def ready(self) -> bool:
+        """Every harness can be read and has no open release blocker (`--release`: code 0)."""
+        return all(r.ready for r in self.rows)
+
+    @property
+    def ok(self) -> bool:
+        """Every harness can be read and has no open error (code 0 without `--release`)."""
+        return all(r.ok for r in self.rows)
+
+    def summary(self) -> str:
+        k = len(self.rows)
+        bad = [r for r in self.rows if r.problem is not None]
+        blocked = [r for r in self.rows if r.problem is None and r.blockers]
+        ready = k - len(bad) - len(blocked)
+        line = (
+            f"{k} harness{'' if k == 1 else 'es'}: {ready} without a blocker, "
+            f"{len(blocked)} with blockers"
+        )
+        if bad:
+            line += f", {len(bad)} that cannot be read"
+        line += "."
+        counts: dict[str, int] = {}
+        for r in self.rows:
+            if r.problem is None:
+                counts[r.outputs] = counts.get(r.outputs, 0) + 1
+        order = (CURRENT, STALE, MODIFIED, MISSING, FAILED, NOT_EXPORTED, UNREADABLE)
+        parts = [f"{counts[s]} {s}" for s in order if s in counts]
+        if parts:
+            line += f" Outputs: {', '.join(parts)}."
+        return line
+
+    def _where(self) -> str:
+        config = (
+            str(self.config)
+            if self.config is not None
+            else f"none (no folder {CONFIG_FOLDER}/ in {self.folder}; give --config)"
+        )
+        return f"config: {config}; outputs: {self.outputs}"
+
+    def to_text(self, release: bool = False) -> str:
+        """The table, aligned in columns (`-` for a value that is not given), then the summary.
+        With `release`, each open blocker of each harness under the table."""
+        table: list[tuple[str, ...]] = [COLUMNS[:-1]]
+        notes: list[str] = []
+        for r in self.rows:
+            cells = r.cells()
+            if r.problem is not None:
+                table.append((r.file, *("-" for _ in COLUMNS[1:-1])))
+            else:
+                table.append(tuple(c or "-" for c in cells[:-1]))
+            if cells[-1]:
+                notes.append(f"  {r.file}: {cells[-1]}")
+        widths = [max(len(row[i]) for row in table) for i in range(len(COLUMNS) - 1)]
+        lines = [f"Status of the harnesses in {self.folder} ({self._where()})", ""]
+        lines += ["  ".join(c.ljust(w) for c, w in zip(row, widths, strict=True)).rstrip()
+                  for row in table]  # fmt: skip
+        if notes:
+            lines += ["", "Notes:", *notes]
+        if release:
+            for r in self.rows:
+                if r.blockers:
+                    lines += ["", f"Blockers of {r.file}:"]
+                    lines += [f"  {r.file}: {b.line()}" for b in r.blockers]
+        lines += ["", self.summary()]
+        return "\n".join(lines) + "\n"
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "format": FORMAT,
+            "format_version": FORMAT_VERSION,
+            "folder": self.folder.resolve().name,
+            "config": None if self.config is None else file_label(self.config, self.folder),
+            "outputs": file_label(self.outputs, self.folder)
+            if self.outputs.resolve() != self.folder.resolve()
+            else ".",
+            "ready": self.ready,
+            "ok": self.ok,
+            "summary": self.summary(),
+            "harnesses": [r.to_dict() for r in self.rows],
+        }
+
+    def json(self) -> str:
+        return json.dumps(self.to_dict(), indent=2, ensure_ascii=False) + "\n"
+
+
+# ---- reading ------------------------------------------------------------------------------------
+def revision_of(view: HarnessView) -> str | None:
+    """The last entry of the WireViz `metadata.revisions` (the revision that the drawing shows),
+    or None when the metadata gives none."""
+    metadata = view.yaml_data.get("metadata")
+    revisions = metadata.get("revisions") if isinstance(metadata, dict) else None
+    if not isinstance(revisions, dict) or not revisions:
+        return None
+    key = str(list(revisions)[-1]).strip()
+    return key or None
+
+
+def _outputs(view: HarnessView, folder: Path) -> tuple[str, tuple[str, ...]]:
+    """The output state of `view` from its provenance file in `folder`, and why."""
+    path = provenance_path(folder, view.name)
+    if not path.is_file():
+        return NOT_EXPORTED, ()
+    try:
+        check: OutputCheck = check_outputs(path, view_inputs(view))
+    except (OSError, ValueError) as exc:
+        return UNREADABLE, (str(exc),)
+    notes = [*check.reasons, *check.failed]
+    if check.modified:
+        notes.append(f"modified: {', '.join(check.modified)} (changed after the export)")
+    if check.missing:
+        notes.append(f"missing: {', '.join(check.missing)}")
+    if check.modified:
+        state = MODIFIED
+    elif check.missing:
+        state = MISSING
+    elif check.reasons or check.stale:
+        state = STALE
+    elif check.failed:
+        state = FAILED
+    else:
+        state = CURRENT
+    return state, tuple(notes)
+
+
+def _row(path: Path, config: Path | None, outputs: Path) -> HarnessStatus:
+    try:
+        view = load_harness(path, None, config)
+    except (OSError, ValueError) as exc:
+        return HarnessStatus(path.name, problem=" ".join(str(exc).split()))
+    report = run_drc(view)
+    rc = release_check(view, report)
+    state, notes = _outputs(view, outputs)
+    return HarnessStatus(
+        file=path.name,
+        kind=view.meta.harness.kind,
+        revision=revision_of(view),
+        errors=len(report.errors),
+        warnings=len(report.warnings),
+        not_checked=sum(r.status == "not_checked" for r in report.rules),
+        blockers=tuple(rc.blockers),
+        outputs=state,
+        notes=notes,
+    )
+
+
+def read_status(
+    folder: str | Path, config: str | Path | None = None, outputs: str | Path | None = None
+) -> ProjectStatus:
+    """The status table of the `.yml` files of `folder` (see the module). `config` is the config
+    folder (default: `config/` in `folder` when it exists); `outputs` the folder of the provenance
+    files (default: `folder`). Reads only. A folder that does not exist or holds no `.yml` file,
+    and a `config` or `outputs` folder that does not exist, is a `ProjectError`."""
+    root = Path(folder)
+    if not root.is_dir():
+        raise ProjectError(f"There is no folder {root}.")
+    if config is None:
+        conf = root / CONFIG_FOLDER if (root / CONFIG_FOLDER).is_dir() else None
+    else:
+        conf = Path(config)
+        if not conf.is_dir():
+            raise ProjectError(f"There is no config folder {conf}.")
+    out = root if outputs is None else Path(outputs)
+    if not out.is_dir():
+        raise ProjectError(f"There is no outputs folder {out}.")
+    paths = sorted((p for p in root.glob("*.yml") if p.is_file()), key=lambda p: p.name)
+    if not paths:
+        raise ProjectError(f"There is no .yml file in {root}: give the folder of the harnesses.")
+    return ProjectStatus(root, conf, out, tuple(_row(p, conf, out) for p in paths))
+
+
+# ---- writing ------------------------------------------------------------------------------------
+def _delimited(status: ProjectStatus, delimiter: str) -> str:
+    buf = io.StringIO()
+    w = csv.writer(buf, delimiter=delimiter, lineterminator="\n")
+    w.writerow(COLUMNS)
+    for r in status.rows:
+        w.writerow(r.cells())
+    return buf.getvalue()
+
+
+def status_ods(status: ProjectStatus) -> bytes:
+    """The `.ods` bytes: one sheet *Status*; a kind or revision that is not given reads
+    `to fill in` (rule 5). The same table always gives the same bytes."""
+    rows: list[Sequence[str]] = []
+    for r in status.rows:
+        cells = list(r.cells())
+        if r.problem is None:
+            cells[1] = cells[1] or TO_FILL
+            cells[2] = cells[2] or TO_FILL
+        rows.append(cells)
+    title = f"Status of the harnesses of {status.folder.resolve().name}"
+    return table_ods(title, "Status", COLUMNS, rows, WIDTHS)
+
+
+def write_status(status: ProjectStatus, path: str | Path) -> Path:
+    """Write the table to `path`: `.ods`, `.csv` (comma) or `.tsv` (tab). Returns the path."""
+    p = Path(path)
+    suffix = p.suffix.lower()
+    if suffix not in SUFFIXES:
+        raise ProjectError(f"{p.name}: write a .ods, .csv or .tsv file.")
+    p.parent.mkdir(parents=True, exist_ok=True)
+    if suffix == ".ods":
+        atomic_write_bytes(p, status_ods(status), backup=False)
+    else:
+        atomic_write(p, _delimited(status, "\t" if suffix == ".tsv" else ","), backup=False)
+    return p
+
+
+__all__ = [
+    "COLUMNS",
+    "FORMAT",
+    "FORMAT_VERSION",
+    "HarnessStatus",
+    "ProjectError",
+    "ProjectStatus",
+    "read_status",
+    "revision_of",
+    "status_ods",
+    "write_status",
+]
