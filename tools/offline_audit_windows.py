@@ -42,7 +42,7 @@ import subprocess
 import sys
 import time
 from collections.abc import Callable
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Any
 
 from offline_audit import Evidence, load_allow, main, network_verdict
@@ -173,7 +173,7 @@ def events_script(start: float, end: float) -> str:
     """The Security events EVENT_IDS between two times, as a JSON list of flat objects."""
 
     def iso(t: float) -> str:
-        return datetime.fromtimestamp(t, timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+        return datetime.fromtimestamp(t, UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
 
     ids = ",".join(str(i) for i in EVENT_IDS)
     return "\n".join(

@@ -367,7 +367,7 @@ def _install_markdown(docs: Sequence[Document], version: str) -> str:
             (
                 "Ubuntu, Windows",
                 f"`{wheel}`",
-                f"For pip users: install Python 3.10 or later and Graphviz, then type `pip install "
+                f"For pip users: install Python 3.11 or later and Graphviz, then type `pip install "
                 f'"./{wheel}[gui]"`. Without `[gui]`, you get the command line only.',
             ),
         ],
@@ -810,10 +810,10 @@ def edition() -> Edition:
     tags = _git("tag", "--points-at", "HEAD").split()
     epoch = os.environ.get("SOURCE_DATE_EPOCH", "").strip() or _git("log", "-1", "--format=%ct")
     if epoch.isdigit():
-        when = _dt.datetime.fromtimestamp(int(epoch), _dt.timezone.utc)
+        when = _dt.datetime.fromtimestamp(int(epoch), _dt.UTC)
         date = when.date().isoformat()
     else:
-        when = _dt.datetime.fromtimestamp(0, _dt.timezone.utc)
+        when = _dt.datetime.fromtimestamp(0, _dt.UTC)
         date = "not known"
     stamp = when.strftime("D:%Y%m%d%H%M%S+00'00'")
     return Edition(ver, date, commit, f"v{ver}" in tags, stamp)

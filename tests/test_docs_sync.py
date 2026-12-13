@@ -466,6 +466,33 @@ def test_readme_names_the_install_traps() -> None:
     assert not (ROOT / "requirements.txt").exists(), "pyproject.toml is the only dependency list"
 
 
+# The files that tell a user or a contributor which Python the program needs (R-BLD-20).
+PYTHON_TEXTS = (
+    README,
+    ROOT / "CONTRIBUTING.md",
+    DOCS / "GETTING_STARTED.md",
+    ROOT / "CLAUDE.md",
+    ROOT / "tools" / "build_pdfs.py",
+    ROOT / ".github" / "workflows" / "release.yml",
+    ROOT / ".github" / "workflows" / "release-check.yml",
+)
+
+
+@pytest.mark.parametrize("path", PYTHON_TEXTS, ids=lambda p: p.name)
+def test_the_documents_name_the_lowest_python_of_the_wheel(path: Path) -> None:
+    """R-BLD-20: Python 3.10 is end of life; each text names 3.11, the lowest version of
+    requires-python, and none still says that the program runs on 3.10."""
+    import tomllib
+
+    project = tomllib.loads(read(ROOT / "pyproject.toml"))["project"]
+    assert project["requires-python"] == ">=3.11"
+    text = readme_head() if path == README else read(path)
+    assert "3.11" in text, f"{path.name} does not name Python 3.11"
+    assert not re.search(r"Python 3\.10|3\.10 or later|needs 3\.10|\"3\.10\"", text), (
+        f"{path.name} still names Python 3.10"
+    )
+
+
 # ---- links, the removed folder and names --------------------------------------------------------
 
 
