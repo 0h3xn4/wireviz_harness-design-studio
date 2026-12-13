@@ -939,7 +939,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p.add_argument("file", nargs="?", help="the WireViz .yml file")
     g = p.add_mutually_exclusive_group()
-    g.add_argument("--import", dest="import_", metavar="FILE", help=".csv, .tsv or .xlsx")
+    g.add_argument("--import", dest="import_", metavar="FILE", help=".csv, .tsv, .xlsx or .ods")
     g.add_argument("--export", metavar="FILE", help=".csv or .tsv (with --project also .ods)")
     p.add_argument(
         "--project",
@@ -972,7 +972,7 @@ def build_parser() -> argparse.ArgumentParser:
         "--against",
         required=True,
         metavar="ICD",
-        help="the ICD: a .csv, .tsv or .xlsx wire list, or a KiCad netlist (.net)",
+        help="the ICD: a .csv, .tsv, .xlsx or .ods wire list, or a KiCad netlist (.net)",
     )
     p.add_argument("--format", choices=("text", "json"), default="text")
     p.set_defaults(fn=cmd_verify)

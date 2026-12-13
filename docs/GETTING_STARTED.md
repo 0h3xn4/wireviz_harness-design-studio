@@ -503,7 +503,7 @@ The command lists the connectors, pins, cables, wires, connections and sidecar f
 
 ### Check against the ICD wire list
 
-Check the drawn harness against the ICD it was drawn from, as a from/to pin list (`.csv`, `.tsv` or `.xlsx`, the columns of the wire list) or as a KiCad netlist:
+Check the drawn harness against the ICD it was drawn from, as a from/to pin list (`.csv`, `.tsv`, `.xlsx` or `.ods`, the columns of the wire list) or as a KiCad netlist:
 
 ```
 harness-design-studio verify demo.yml --against icd.csv

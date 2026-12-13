@@ -16,7 +16,7 @@ from pathlib import Path
 import pytest
 import yaml
 
-import hds.library as library
+import hds.odf_read as odf_read
 from hds.cli import main
 from hds.library import (
     DEVICE_COLUMNS,
@@ -168,7 +168,7 @@ def test_a_file_that_is_not_a_safe_ods_is_refused(
 
 def test_a_large_or_empty_ods_is_refused(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     path = ods_of_rows(tmp_path / "big.ods", csv_rows())
-    monkeypatch.setattr(library, "MAX_TABLE_BYTES", 100)
+    monkeypatch.setattr(odf_read, "MAX_TABLE_BYTES", 100)
     with pytest.raises(DeviceTableError, match="larger than 50 MB"):
         read_device_table(path)
     monkeypatch.undo()
