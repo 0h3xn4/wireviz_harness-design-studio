@@ -31,7 +31,7 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install -e ".[dev,gui]"
       - name: Privileges (bash)
-        run: whoami //priv | grep -i -E "backup|restore" || true
+        run: python -c "import subprocess; print(subprocess.run(['whoami', '/priv'], capture_output=True, text=True).stdout)" | grep -i -E "backup|restore" || true
       - name: Privileges (pwsh)
         shell: pwsh
         run: whoami /priv | Select-String -Pattern 'Backup|Restore'
