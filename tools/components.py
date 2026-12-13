@@ -68,7 +68,8 @@ LAYERS: tuple[tuple[str, tuple[str, ...]], ...] = (
         ),
     ),
     ("verify", ("hds.verify_icd",)),  # an ICD wire list against a harness: reads io
-    ("project", ("hds.connection_list",)),  # the box pins of a folder: the nets of verify
+    # the box pins of a folder (the nets of verify); the status table of a folder (the rules)
+    ("project", ("hds.connection_list", "hds.project_status")),
     ("import", ("hds.tool_import",)),  # the tool format: into a document and the library
     ("export", ("hds.export",)),  # every output of a harness: the CLI and the Workbench call it
     ("cli", ("hds.cli",)),
@@ -248,6 +249,10 @@ IO: dict[str, tuple[str, str]] = {
     "hds.connection_list": (
         "A folder of `.yml` files and their sidecars (`HarnessView`)",
         "The box pins that the harnesses reach and the pins two of them claim; TSV, CSV, `.ods`",
+    ),
+    "hds.project_status": (
+        "A folder of `.yml` files, their sidecars, the config folder, the provenance files",
+        "Per harness: errors, warnings, not checked, blockers, outputs; text, JSON, `.ods`, CSV",
     ),
     "hds.pin_matrix": (
         "`HarnessView`",

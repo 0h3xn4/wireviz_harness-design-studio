@@ -35,7 +35,8 @@ The lanes (each one adds evidence to the same report):
    run, the audit scans every file written outside the project folder (the HOME, temp and XDG
    folders of the steps, and the system temp folders, the real HOME; on Windows APPDATA,
    LOCALAPPDATA, TEMP and the registry keys of HKCU\\Software) and fails when a canary is found
-   there, except in a place that a `canary` entry of the allow-list names.
+   there, except in a place that a `canary` entry of the allow-list names. The scan follows no
+   symbolic link and no Windows junction (AppData\\Local holds junctions that point back to it).
 5. Windows evidence (tools/offline_audit_windows.py --windows-evidence): firewall block rules,
    the Windows Filtering Platform and process-creation events of the run.
 
@@ -70,6 +71,7 @@ import json
 import os
 import re
 import shutil
+import stat
 import subprocess
 import sys
 import tempfile
@@ -808,11 +810,30 @@ def _needles(token: str) -> tuple[bytes, ...]:
     return (t.encode("utf-8"), t.encode("utf-16-le"))
 
 
+IO_REPARSE_TAG_MOUNT_POINT = 0xA0000003  # winnt.h: a junction (os.lstat().st_reparse_tag)
+
+
+def _linked_folder(path: str) -> bool:
+    """A symbolic link or a Windows junction (a mount point reparse point) to a folder. R14:
+    AppData\\Local holds the junction "Application Data" that points back to Local. Python under
+    PowerShell may not list it, but a process started from Git Bash may (the MSYS2 runtime turns
+    on the backup privilege of an administrator), and os.walk follows a junction: the scan went
+    round that loop for minutes."""
+    try:
+        st = os.lstat(path)
+    except OSError:
+        return False
+    if stat.S_ISLNK(st.st_mode):
+        return True
+    return getattr(st, "st_reparse_tag", 0) == IO_REPARSE_TAG_MOUNT_POINT
+
+
 def scan_canaries(
     roots: list[ScanRoot], token: str, prune: list[Path], max_bytes: int = 64 << 20
 ) -> tuple[list[dict[str, str]], int]:
     """The files under the roots that hold the token (in their content, UTF-8 or UTF-16, any
-    case, or in their name), and the number of files read. Folders in `prune` are skipped."""
+    case, or in their name), and the number of files read. Folders in `prune` are skipped, and
+    so are symbolic links and Windows junctions to folders."""
     needles = _needles(token)
     pruned = {os.path.normcase(os.path.realpath(p)) for p in prune}
     hits: list[dict[str, str]] = []
@@ -823,7 +844,8 @@ def scan_canaries(
         if not os.path.isdir(top):
             continue
         for folder, dirs, files in os.walk(top, onerror=None):
-            dirs[:] = [d for d in dirs if os.path.normcase(os.path.join(folder, d)) not in pruned
+            dirs[:] = [d for d in dirs if not _linked_folder(os.path.join(folder, d))
+                       and os.path.normcase(os.path.join(folder, d)) not in pruned
                        and os.path.normcase(os.path.realpath(os.path.join(folder, d)))
                        not in pruned]  # fmt: skip
             for name in files:

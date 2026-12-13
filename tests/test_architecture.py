@@ -17,7 +17,8 @@
                   hds.clipboard (the clipboard text of copy and paste), hds.block_outputs (the
                   drawing and the list of the block diagram)
     7 verify      hds.verify_icd (a harness against an ICD wire list or a KiCad netlist)
-    8 project     hds.connection_list (the box pins that the harnesses of a folder reach)
+    8 project     hds.connection_list (the box pins that the harnesses of a folder reach),
+                  hds.project_status (the status table of the harnesses of a folder)
     9 import      hds.tool_import (the harness files and templates of the tool format)
    10 export      hds.export (every output of a harness, for the command line and the Workbench)
    11 cli         hds.cli

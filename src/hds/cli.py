@@ -5,6 +5,8 @@
     harness-design-studio render <file.yml> [-o DIR] [--format svg,png,html,tsv]
     harness-design-studio drc <file.yml> [--meta PATH] [--config DIR] [--json]
                               [--connector-hash ID | --release [--since REV]]
+    harness-design-studio drc --project DIR [--config DIR] [--outputs DIR] [--release]
+                              [--json | --export FILE]
     harness-design-studio plan <file.yml> [--meta PATH] [--config DIR] [-o out.ods]
     harness-design-studio export <file.yml> [--meta PATH] [--config DIR] [-o DIR] [--check]
                                  [--strict] [--release] [--force]
@@ -46,7 +48,8 @@ writes into a harness.
 Exit codes: 0 done, 1 findings or an error, 2 wrong use of the command. `diff` gives 0 for
 equal harnesses, 1 for different ones and 2 for wrong use or a file that it cannot read; `verify`
 gives 0 when the harness matches the ICD, 1 for differences and 2 in the same cases. `wires
---project` gives 1 when a box pin is reached by two harness connectors."""
+--project` gives 1 when a box pin is reached by two harness connectors. `drc --project` gives 1
+when a harness has an open error (with `--release`: a release blocker) or cannot be read."""
 
 from __future__ import annotations
 
@@ -144,6 +147,12 @@ def cmd_render(args: argparse.Namespace) -> int:
 def cmd_drc(args: argparse.Namespace) -> int:
     from hds.drc import connector_hash, run_drc
 
+    if args.project is not None:
+        return drc_project(args)
+    if args.file is None:
+        raise UsageError("Give the harness file, or --project DIR for the status table.")
+    if args.export is not None or args.outputs is not None:
+        raise UsageError("--export and --outputs go with --project only.")
     if args.since is not None and not args.release:
         raise UsageError("--since goes with --release.")
     if args.connector_hash is not None and args.release:
@@ -195,6 +204,40 @@ def drc_release(args: argparse.Namespace, view: HarnessView, report: Any) -> int
             text += f"\nChanges since {args.since}:\n" + since.to_text()
         _out(text.rstrip("\n"))
     return OK if rc.ready else FAIL
+
+
+def drc_project(args: argparse.Namespace) -> int:
+    """`drc --project DIR`: the status table of the harnesses of a folder (`hds.project_status`),
+    as text or JSON, or written with `--export`. Code 1 when a harness has an open error (with
+    `--release`: an open release blocker) or cannot be read. Writes nothing next to the
+    harnesses."""
+    from hds.project_status import read_status, write_status
+
+    if args.file is not None:
+        raise UsageError("Give a harness file or --project DIR, not both.")
+    for given, name in (
+        (args.meta, "--meta"),
+        (args.connector_hash, "--connector-hash"),
+        (args.since, "--since"),
+    ):
+        if given is not None:
+            raise UsageError(f"{name} does not go with --project.")
+    if args.json and args.export is not None:
+        raise UsageError("--project prints JSON or writes --export FILE, not both.")
+    status = read_status(args.project, args.config, args.outputs)
+    if args.export is not None:
+        _out(f"wrote {write_status(status, args.export)}")
+        _out(status.summary())
+        if args.release:
+            for r in status.rows:
+                for b in r.blockers:
+                    _err(f"release check: {r.file}: {b.line()}")
+    elif args.json:
+        sys.stdout.write(status.json())
+    else:
+        _out(status.to_text(release=args.release).rstrip("\n"))
+    good = status.ready if args.release else status.ok
+    return OK if good else FAIL
 
 
 def _plan(view: HarnessView, out: Path) -> tuple[Path, list[str]]:
@@ -959,8 +1002,13 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p.set_defaults(fn=cmd_render)
 
-    p = sub.add_parser("drc", help="check the design rules")
-    _harness_args(p)
+    p = sub.add_parser("drc", help="check the design rules; the status table of a folder")
+    p.add_argument("file", nargs="?", help="the WireViz .yml file")
+    p.add_argument("--meta", help="the sidecar (default: <file>.meta.yaml next to it)")
+    p.add_argument(
+        "--config",
+        help="the config folder (default: none; with --project: config/ in DIR when it exists)",
+    )
     p.add_argument("--json", action="store_true", help="the report as JSON")
     p.add_argument(
         "--connector-hash",
@@ -976,6 +1024,19 @@ def build_parser() -> argparse.ArgumentParser:
         "--since",
         metavar="REV",
         help="with --release: also list what changed since the file of Git revision REV",
+    )
+    p.add_argument(
+        "--project",
+        metavar="DIR",
+        help="the status table of the harnesses of this folder (errors, blockers, outputs)",
+    )
+    p.add_argument(
+        "--outputs",
+        metavar="DIR",
+        help="with --project: the folder of the exported outputs (default: DIR)",
+    )
+    p.add_argument(
+        "--export", metavar="FILE", help="with --project: write the table to .ods, .csv or .tsv"
     )
     p.set_defaults(fn=cmd_drc)
 

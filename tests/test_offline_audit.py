@@ -455,6 +455,28 @@ def test_the_canary_scan(tmp_path: Path) -> None:
     assert len(findings) == 3
 
 
+def test_the_canary_scan_does_not_follow_a_junction_or_a_link(tmp_path: Path) -> None:
+    """R14: AppData\\Local holds the junction "Application Data" that points back to Local. A
+    process started from Git Bash may list it (Python under PowerShell is refused), and the scan
+    followed it in a loop for minutes: the pytest timeout ended the worker. The scan follows no
+    junction and no link."""
+    oa = _tool("offline_audit")
+    token = "hdscanary0123456789ab"
+    local = tmp_path / "home" / "Local"
+    local.mkdir(parents=True)
+    (local / "leak.txt").write_text(token, encoding="utf-8")
+    loop = local / "Application Data"
+    if sys.platform == "win32":
+        import _winapi  # Windows only
+
+        _winapi.CreateJunction(str(local), str(loop))
+    else:
+        loop.symlink_to(local, target_is_directory=True)
+    hits, count = oa.scan_canaries([oa.ScanRoot("HOME", tmp_path / "home")], token, prune=[])
+    assert [h["place"] for h in hits] == ["HOME/Local/leak.txt"]
+    assert count == 1
+
+
 def test_the_canary_roots_of_each_platform(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     oa = _tool("offline_audit")
     for name in ("appdata", "local", "temp", "home", "run"):
