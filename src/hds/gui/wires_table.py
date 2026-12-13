@@ -13,7 +13,7 @@
   refused (`commands.length_entry`). A gauge or length is a value of the whole cable: the
   message says so when the cable has more wires.
 - A paste of connectors copied on the canvas (a text that starts with
-  `hds.yaml_writer.CLIPBOARD_MARK`) goes to `paste_items` (the main window: Paste).
+  `hds.clipboard.CLIPBOARD_MARK`) goes to `paste_items` (the main window: Paste).
 - The selection is the store selection (`wire:W1:1`), the same as on the canvas.
 - After a change the model tells the view only what changed: the rows that changed, or the rows
   added or removed in one place; only a larger change resets the model (REQ-PERF-01).
@@ -50,6 +50,7 @@ from PySide6.QtWidgets import (
 
 from hds import wires_io
 from hds.adapter import config_for
+from hds.clipboard import CLIPBOARD_MARK
 from hds.config import ConfigError, signal_map
 from hds.gui import strings as S
 from hds.gui.commands import (
@@ -61,7 +62,7 @@ from hds.gui.commands import (
 )
 from hds.gui.theme import current_theme, mark
 from hds.wires_io import COLUMNS, WireRow, WiresError, header
-from hds.yaml_writer import CLIPBOARD_MARK, DocError, HarnessDoc, yaml_pin
+from hds.yaml_writer import DocError, HarnessDoc, yaml_pin
 
 _ATTR = {  # column -> WireRow attribute
     "From": "from_end",
@@ -324,7 +325,7 @@ class WiresTable(QWidget):
         self.store = store
         self.config_dir = config_dir
         self.renames: list[str] = []  # the renames of the signal map in the last paste
-        # Paste of the clipboard text of `HarnessDoc.copy_items` (the main window sets it)
+        # Paste of the clipboard text of `hds.clipboard.copy_items` (the main window sets it)
         self.paste_items: Callable[[str], object] | None = None
         self._syncing = False
         self.model = WiresModel(self)

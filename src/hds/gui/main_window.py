@@ -10,7 +10,7 @@ File > New (and "New harness…" of the start card) asks for the kind of the new
 small dialog. Edit > Split wire at a splice (also in the menu of a wire on the canvas and of the
 Wires tab) cuts the selected wire at a new splice and selects it, so that the Inspector shows
 its termination. Edit > Copy, Cut and Paste (Ctrl+C, Ctrl+X, Ctrl+V on the canvas) copy the
-selected connectors through the system clipboard (`HarnessDoc.copy_items`, `paste_items`); Edit
+selected connectors through the system clipboard (`hds.clipboard.copy_items`, `paste_items`); Edit
 > Group into one cable, Group into a bundle and Ungroup cable (also in the menu of a wire) call
 `group_wires` and `ungroup_cable`; Edit > Add solder joint… asks for the number of inputs. The
 window always starts with an empty document; it opens a file only when the person asks (File >
@@ -86,6 +86,7 @@ from PySide6.QtWidgets import (
 )
 
 from hds.adapter import HarnessError, config_for
+from hds.clipboard import CLIPBOARD_MARK, copy_items, paste_items
 from hds.config import ConfigError, reviewed_parts, role_map
 from hds.files import FileLock, LockInfo, disk_message
 from hds.git_author import last_author
@@ -134,7 +135,7 @@ from hds.gui.theme import current_theme, mark
 from hds.gui.theme.tokens import LOGO_SIZE
 from hds.gui.wires_table import WiresTable
 from hds.meta import MetaError, Point
-from hds.yaml_writer import CLIPBOARD_MARK, DocError, HarnessDoc
+from hds.yaml_writer import DocError, HarnessDoc
 
 FILE_FILTER = S.FILE_FILTER
 OPEN_ERRORS = (DocError, HarnessError, MetaError, OSError, yaml.YAMLError, UnicodeDecodeError)
@@ -1386,7 +1387,7 @@ class MainWindow(QMainWindow):
 
     def copy(self) -> str | None:
         """Edit > Copy (Ctrl+C on the canvas): the selected connectors, the wires between them
-        and the selected cables go to the clipboard as text (`HarnessDoc.copy_items`). In a
+        and the selected cables go to the clipboard as text (`hds.clipboard.copy_items`). In a
         text field the text is copied; in the Wires table its rows. Returns the clipboard text
         of the harness, or None."""
         field = self._text_field()
@@ -1414,7 +1415,7 @@ class MainWindow(QMainWindow):
             self.show_message(S.SELECT_TO_COPY)
             return None
         try:
-            text = self.store.doc.copy_items(conns, cables)
+            text = copy_items(self.store.doc, conns, cables)
         except EDIT_ERRORS as exc:
             self.show_message(S.EDIT_FAILED.format(what=S.ACTIONS["copy"][0], error=exc))
             return None
@@ -1466,7 +1467,7 @@ class MainWindow(QMainWindow):
 
     def paste(self) -> list[str] | None:
         """Edit > Paste (Ctrl+V on the canvas): the connectors and cables of the clipboard come
-        in with new names (`HarnessDoc.paste_items`), in one undo step, near the copied blocks
+        in with new names (`hds.clipboard.paste_items`), in one undo step, near the copied blocks
         or in the middle of the view, where they cover no block; they are selected. In a text
         field the text is pasted. A clipboard without `CLIPBOARD_MARK` changes nothing."""
         field = self._text_field()
@@ -1480,7 +1481,7 @@ class MainWindow(QMainWindow):
         return self.paste_text(text)
 
     def paste_text(self, text: str) -> list[str] | None:
-        """Paste the clipboard text `text` of `HarnessDoc.copy_items` (see `paste`). Returns the
+        """Paste the clipboard text `text` of `hds.clipboard.copy_items` (see `paste`). Returns the
         new names, or None when nothing changed."""
         if not text.startswith(CLIPBOARD_MARK):
             self.show_message(S.CLIPBOARD_NOT_HDS)
@@ -1491,7 +1492,7 @@ class MainWindow(QMainWindow):
         centre = canvas.mapToScene(canvas.viewport().rect().center())
 
         def edit(doc: HarnessDoc) -> list[str]:
-            names = doc.paste_items(text)
+            names = paste_items(doc, text)
             conns = [n for n in names if n in doc.connectors]
             if len(copied) == len(conns) and conns:  # near the copied blocks
                 shapes = [QRectF(r) for r in copied]

@@ -28,7 +28,7 @@ import copy
 import io
 import os
 import re
-from collections.abc import Callable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Container, Iterator, Mapping, Sequence
 from contextlib import redirect_stdout
 from dataclasses import dataclass, replace
 from decimal import Decimal
@@ -87,10 +87,6 @@ QTY_MULTIPLIERS = {
     "cable": ("wirecount", "terminations", "length", "total_length"),
 }
 T = TypeVar("T")
-# The first line of the clipboard text of `copy_items`; `paste_items` reads only such a text.
-CLIPBOARD_MARK = "# hds clipboard 1"
-CLIPBOARD_LIMIT = 5 * 1024 * 1024  # the largest clipboard text that `paste_items` reads
-CLIPBOARD_KEYS = ("connectors", "cables", "connections", "meta")
 JOINT_INPUTS = (2, 16)  # the fewest and the most inputs of a joint
 # The WireViz keys of the gauge and of the length of a cable: a wire takes them along.
 GAUGE_KEYS = ("gauge", "gauge_unit", "show_equiv")
@@ -221,6 +217,18 @@ def dump_yaml(data: Mapping[str, Any]) -> str:
 
 
 # ---- the document -------------------------------------------------------------------------------
+def check_new_name(cid: str, *taken: Container[str]) -> None:
+    """`DocError` when `cid` cannot be the name of a new connector or cable: it is empty, it
+    holds other characters than letters, digits, _ + and -, it is an arrow or starts with __,
+    or one of `taken` holds it."""
+    if not cid:
+        raise DocError("Give the connector a name.")
+    if not re.match(r"^[A-Za-z0-9_+-]+$", cid) or is_arrow(cid) or cid.startswith("__"):
+        raise DocError(f"'{cid}' cannot be a name: use letters, digits, _ + and -.")
+    if any(cid in names for names in taken):
+        raise DocError(f"The name {cid} is taken.")
+
+
 def leading_comments(text: str) -> str:
     """The comment lines at the top of a file (blank lines between them included), so that a
     save keeps them. Empty when the file does not start with a comment."""
@@ -624,12 +632,7 @@ class HarnessDoc:
         return cid
 
     def _new_id(self, cid: str) -> None:
-        if not cid:
-            raise DocError("Give the connector a name.")
-        if not re.match(r"^[A-Za-z0-9_+-]+$", cid) or is_arrow(cid) or cid.startswith("__"):
-            raise DocError(f"'{cid}' cannot be a name: use letters, digits, _ + and -.")
-        if cid in self.connectors or cid in self.cables:
-            raise DocError(f"The name {cid} is taken.")
+        check_new_name(cid, self.connectors, self.cables)
 
     def set_connector(self, cid: str, **fields: Any) -> None:
         """Set WireViz fields of a connector (type, subtype, ...); None removes one."""
@@ -1483,66 +1486,14 @@ class HarnessDoc:
         return self._all_or_nothing(f"{cable} cannot be ungrouped", edit)
 
     # ---- the clipboard ----------------------------------------------------------------------
-    def copy_items(self, connectors: Sequence[str], cables: Sequence[str] = ()) -> str:
-        """The clipboard text of the connectors and cables: `CLIPBOARD_MARK`, then YAML with
-        `connectors` (their WireViz data), `cables`, `connections` and `meta` (the sidecar
-        records of these objects). It holds each connection set whose connectors are all
-        selected (the wires between selected connectors, a wire with an open end at a selected
-        connector, a mate of two selected connectors), the cables of these wires, and the
-        selected cables. No positions, no waivers. `DocError` for an unknown name."""
-        chosen = list(dict.fromkeys(str(c) for c in connectors))
-        for cid in chosen:
-            self._connector(cid)
-        picked = list(dict.fromkeys(str(c) for c in cables))
-        for cab in picked:
-            if cab not in self.cables:
-                raise DocError(f"There is no cable {cab}.")
-        if not chosen and not picked:
-            raise DocError("Select a connector or a cable to copy.")
-        selected = set(chosen)
-        sets: list[Any] = []
-        used: dict[str, set[str]] = {cab: set() for cab in picked}
-        for entry in self.data["connections"]:
-            if not isinstance(entry, list):
-                continue
-            names = [k for x in entry if isinstance(x, dict) for k in x]
-            ends = [k for k in names if k in self.connectors]
-            if not ends or not set(ends) <= selected:
-                continue
-            sets.append(copy_data(entry))
-            for x in entry:
-                for k, via in x.items() if isinstance(x, dict) else ():
-                    if k in self.cables:
-                        items = via if isinstance(via, list) else [via]
-                        used.setdefault(k, set()).update(pin_key(v) for v in items)
-        meta = Meta()
-        for cid in chosen:
-            if cid in self.meta.connectors:
-                meta.connectors[cid] = self.meta.connectors[cid]
-            if self.meta.pins.get(cid):
-                meta.pins[cid] = dict(self.meta.pins[cid])
-        for cab, numbers in used.items():
-            records = self.meta.wires.get(cab, {})
-            recs = {w: r for w, r in records.items() if w in numbers or w == "s"}
-            if recs:
-                meta.wires[cab] = recs
-        out: dict[str, Any] = {
-            "connectors": {cid: copy_data(self.connectors[cid]) for cid in chosen},
-            "cables": {cab: copy_data(self.cables[cab]) for cab in used},
-            "connections": sets,
-            "meta": meta.to_dict(),
-        }
-        out = {k: v for k, v in out.items() if v}
-        return f"{CLIPBOARD_MARK}\n{dump_yaml(out)}"
-
-    def paste_items(self, text: str) -> list[str]:
-        """Insert the clipboard text of `copy_items`. Each connector and cable keeps its name
-        when the name is free, else it gets the next free name with the same letters (J3 ->
-        J7); the wires and the sidecar records follow the new names. Returns the new connector
-        names, then the new cable names, in the order of the text. All or nothing: a text
-        without `CLIPBOARD_MARK`, larger than 5 MB, or with bad data is a `DocError` with the
-        reason, and the document does not change."""
-        clip, side = read_clipboard(text, self)
+    def insert_items(self, clip: Mapping[str, Any], side: Meta) -> list[str]:
+        """Insert the connectors, cables and connection sets of `clip` (the WireViz data of a
+        clipboard text, `hds.clipboard.read_clipboard`) with their sidecar records `side`. Each
+        connector and cable keeps its name when the name is free, else it gets the next free
+        name with the same letters (J3 -> J7); the wires and the sidecar records follow the new
+        names. Returns the new connector names, then the new cable names, in the order of
+        `clip`. All or nothing: when WireViz refuses the result, a `DocError` and the document
+        does not change."""
         taken = set(self.connectors) | set(self.cables)
         rename: dict[str, str] = {}
         for old in [*clip["connectors"], *clip["cables"]]:
@@ -1612,91 +1563,6 @@ def _copy(value: Any, memo: dict[int, Any]) -> Any:
     if kind in _ATOMS:
         return value
     return copy.deepcopy(value, memo)
-
-
-# ---- the clipboard ------------------------------------------------------------------------------
-_BAD_INPUT = (ValueError, TypeError, KeyError, AttributeError, IndexError)
-
-
-def _clip_table(raw: Mapping[str, Any], key: str) -> dict[str, Any]:
-    """The mapping `key` of a clipboard text: names (text) to mappings of WireViz data."""
-    table = raw.get(key) or {}
-    if not isinstance(table, dict):
-        raise DocError(f"The clipboard text: {key} must be a mapping.")
-    for name, attrs in table.items():
-        if not isinstance(name, str) or not isinstance(attrs, dict):
-            raise DocError(f"The clipboard text: each of the {key} is a name with a mapping.")
-    return table
-
-
-def read_clipboard(text: str, doc: HarnessDoc | None = None) -> tuple[dict[str, Any], Meta]:
-    """The data of a clipboard text of `HarnessDoc.copy_items`, checked strictly: the WireViz
-    data (connectors, cables, connections) in the normal form, and the sidecar records. The
-    text starts with `CLIPBOARD_MARK`, is at most 5 MB, is safe YAML without aliases, has only
-    the keys of `CLIPBOARD_KEYS`, names in its connections only what it holds, and WireViz
-    reads it (with the pictures of `doc`, the document to paste into). Else `DocError` with
-    the reason."""
-    if not isinstance(text, str) or not text.startswith(CLIPBOARD_MARK):
-        raise DocError("The clipboard holds no connectors or cables of Harness Design Studio.")
-    if len(text) > CLIPBOARD_LIMIT:
-        raise DocError("The clipboard text is larger than 5 MB. Copy fewer connectors.")
-    if text[len(CLIPBOARD_MARK) :].split("\n", 1)[0].strip():
-        raise DocError("The clipboard holds no connectors or cables of Harness Design Studio.")
-    try:
-        for event in yaml.parse(text, Loader=yaml.SafeLoader):
-            if isinstance(event, yaml.AliasEvent):
-                raise DocError("The clipboard text uses a YAML alias (*name). Paste plain data.")
-        raw = load_yaml(text)
-    except yaml.YAMLError as exc:
-        raise DocError(yaml_error("clipboard", exc, text)) from exc
-    if not isinstance(raw, dict):
-        raise DocError("The clipboard text holds no connectors or cables.")
-    unknown = sorted(str(k) for k in raw if k not in CLIPBOARD_KEYS)
-    if unknown:
-        raise DocError(
-            f"The clipboard text has the unknown key {unknown[0]}; the keys are "
-            f"{', '.join(CLIPBOARD_KEYS)}."
-        )
-    connectors, cables = _clip_table(raw, "connectors"), _clip_table(raw, "cables")
-    if not connectors and not cables:
-        raise DocError("The clipboard text holds no connector and no cable.")
-    check = HarnessDoc()
-    for name in [*connectors, *cables]:
-        check._new_id(name)  # a name that a connector or a cable can have
-        check.connectors[name] = {}
-    connections = raw.get("connections") or []
-    if not isinstance(connections, list) or not all(isinstance(e, list) for e in connections):
-        raise DocError("The clipboard text: connections must be a list of connection sets.")
-    for entry in connections:
-        for item in entry:
-            if isinstance(item, str) and is_arrow(item):
-                continue
-            if not isinstance(item, dict) or len(item) != 1:
-                raise DocError("The clipboard text: a connection set holds a bad value.")
-            name = next(iter(item))
-            if name not in connectors and name not in cables:
-                raise DocError(
-                    f"The clipboard text: a connection names {name}, which it does not hold."
-                )
-    side_raw = raw.get("meta") or {}
-    if not isinstance(side_raw, dict):
-        raise DocError("The clipboard text: meta must be a mapping.")
-    extra = sorted(str(k) for k in side_raw if k not in ("connectors", "pins", "wires"))
-    if extra:
-        raise DocError(f"The clipboard text: meta has the unknown key {extra[0]}.")
-    data = {"connectors": connectors, "cables": cables, "connections": connections}
-    try:
-        side = Meta.from_dict(side_raw)
-        here = doc if doc is not None else HarnessDoc()
-        clip = normalise(copy_data(data), here.base, here.wireviz_data(data))
-        check_sidecar(here.parse(clip), side, clip)
-    except _BAD_INPUT as exc:  # MetaError, HarnessError, or a value of a wrong kind
-        raise DocError(f"The clipboard text is not a valid harness: {exc}") from exc
-    if set(clip["connectors"]) != set(connectors) or set(clip["cables"]) != set(cables):
-        raise DocError("The clipboard text names objects that it does not hold.")
-    clip["connectors"] = {k: clip["connectors"][k] for k in connectors}
-    clip["cables"] = {k: clip["cables"][k] for k in cables}
-    return clip, side
 
 
 # ---- pictures -----------------------------------------------------------------------------------

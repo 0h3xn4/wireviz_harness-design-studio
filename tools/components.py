@@ -55,7 +55,10 @@ LAYERS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("provenance", ("hds.provenance",)),
     ("core", ("hds.yaml_writer", "hds.drc", "hds.diff", "hds.pin_matrix")),
     ("plan", ("hds.ods",)),  # the harness plan holds the rule report: above hds.drc
-    ("io", ("hds.wires_io", "hds.schema", "hds.library", "hds.example_copy")),
+    (
+        "io",
+        ("hds.wires_io", "hds.schema", "hds.library", "hds.example_copy", "hds.clipboard"),
+    ),
     ("verify", ("hds.verify_icd",)),  # an ICD wire list against a harness: reads io
     ("project", ("hds.connection_list",)),  # the box pins of a folder: the nets of verify
     ("import", ("hds.tool_import",)),  # the tool format: into a document and the library
@@ -76,6 +79,10 @@ IO: dict[str, tuple[str, str]] = {
         "`HarnessView`: the WireViz `Harness` with the sidecar and the config, read only",
     ),
     "hds.cli": ("Command line arguments, the files they name", "Output files, text, exit code"),
+    "hds.clipboard": (
+        "A document and the selected connectors and cables; a clipboard text",
+        "The clipboard text (`CLIPBOARD_MARK`, then YAML); the pasted objects with free names",
+    ),
     "hds.colours": (
         "The colour tables of WireViz (`wireviz.wv_colors`)",
         "The hex value and the name of each colour code, read only",

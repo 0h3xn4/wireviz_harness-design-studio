@@ -19,6 +19,7 @@ import yaml
 
 from hds.adapter import HarnessError, view_of
 from hds.cli import main
+from hds.clipboard import copy_items, paste_items
 from hds.library import (
     add_cable,
     add_device,
@@ -289,7 +290,7 @@ def test_a_device_brings_its_pictures_and_the_rules_read_them(
 
 def test_copy_and_paste_keep_the_pictures(harness: Path, elsewhere: Path) -> None:
     doc = HarnessDoc.load(harness)
-    names = doc.paste_items(doc.copy_items(["J1"]))
+    names = paste_items(doc, copy_items(doc, ["J1"]))
     assert names == ["J3"] and doc.connectors["J3"]["image"]["src"] == "pics/J1.png"
     doc.check()
 

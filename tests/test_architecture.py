@@ -12,7 +12,8 @@
     3 provenance  hds.provenance (the stamp of the plan, the rule report and the export)
     4 core        hds.yaml_writer, hds.drc.*, hds.diff, hds.pin_matrix (the Pin matrix rows)
     5 plan        hds.ods.* (the harness plan holds the rule report of hds.drc)
-    6 io          hds.wires_io, hds.schema, hds.library (a connector library), hds.example_copy
+    6 io          hds.wires_io, hds.schema, hds.library (a connector library), hds.example_copy,
+                  hds.clipboard (the clipboard text of copy and paste)
     7 verify      hds.verify_icd (a harness against an ICD wire list or a KiCad netlist)
     8 project     hds.connection_list (the box pins that the harnesses of a folder reach)
     9 import      hds.tool_import (the harness files and templates of the tool format)
@@ -56,6 +57,7 @@ WIREVIZ_IMPORTS: dict[str, set[str]] = {
     "hds.cli": {"wireviz"},  # the version
     "hds.export": {"wireviz", "wireviz.wireviz"},  # its folder; parse() writes the outputs
     "hds.yaml_writer": {"wireviz.DataClasses", "wireviz.wv_helper"},
+    "hds.clipboard": {"wireviz.wv_helper"},  # the arrows of a connection set
     # the colour codes with their hex values and names: the only reader of these private tables
     "hds.colours": {"wireviz.wv_colors"},
     "hds.ods.plan": {"wireviz.wv_bom"},  # the BOM
