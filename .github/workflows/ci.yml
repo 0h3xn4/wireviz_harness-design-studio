@@ -80,6 +80,16 @@ jobs:
       - name: Pytest (includes the src/wireviz hash check) (Windows)
         if: runner.os == 'Windows'
         run: python -m pytest -n auto
+      # R14: a developer may run the suite from Git Bash. A process started there may list the
+      # "Application Data" junction loop of AppData\Local; the canary scan once followed it
+      # until the pytest timeout ended the worker. These tests run under Git Bash too.
+      - name: Offline audit tests under Git Bash (Windows)
+        if: runner.os == 'Windows'
+        shell: bash
+        run: >-
+          python -m pytest -n 2
+          "tests/test_offline_audit.py::test_the_hds_workflow_on_the_fixture_is_clean"
+          "tests/test_offline_audit.py::test_the_canary_scan_does_not_follow_a_junction_or_a_link"
       # AUD-67: the line coverage of src/hds, in the job summary (no floor yet)
       - name: Pytest with coverage (includes the src/wireviz hash check) (Linux)
         if: runner.os == 'Linux'
