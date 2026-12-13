@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2026 0h3xn4
 # SPDX-License-Identifier: GPL-3.0-only
 """The JSON Schemas (draft 2020-12) of the sidecar and of each config file, for an editor, and of
-the JSON of the device interface table of a project (`wires --project DIR --format json`).
+the JSON of the interfaces between the devices of a project (`wires --project DIR --format json`).
 
 They are made from the code that reads the files: the field checks of `hds.meta`, the keys and
 value checks of `hds.config` and the part fields of `hds.drc.parts`. So they cannot drift from
@@ -22,7 +22,7 @@ from hds.drc.parts import FIELDS, RATING_KEYS
 from hds.files import atomic_write
 
 META_FILE = "hds-meta.schema.json"
-# The JSON of the device interface table of a project (`wires --project DIR --format json`,
+# The JSON of the interfaces between the devices of a project (`wires --project DIR --format json`,
 # `hds.interfaces`): its format name, its version and the file of its schema.
 INTERFACES_FORMAT = "hds-interfaces"
 INTERFACES_VERSION = 1
@@ -136,6 +136,16 @@ def interfaces_schema() -> dict[str, Any]:
             "box_connector": text_or_null,
             "pin": text,
             "harness_connector": text,
+            "interface": text_or_null,
+            "traced": {"type": "boolean"},
+        }
+    )
+    interface = record(
+        {
+            "device_a": text,
+            "device_b": {**text_or_null, "description": "null: the link ends inline, not traced"},
+            "interface": {**text_or_null, "description": "null: no connector names it"},
+            "harnesses": texts,
             "traced": {"type": "boolean"},
         }
     )
@@ -161,7 +171,7 @@ def interfaces_schema() -> dict[str, Any]:
     claim = record({"device": text, "box_connector": text, "pin": text, "claimants": texts})
     return {
         "$schema": config.SCHEMA_DIALECT,
-        "title": "Harness Design Studio device interface table of a project",
+        "title": "Harness Design Studio interfaces between the devices of a project",
         **record(
             {
                 "format": {"const": INTERFACES_FORMAT},
@@ -169,6 +179,7 @@ def interfaces_schema() -> dict[str, Any]:
                 "folder": text,
                 "harnesses": texts,
                 "devices": texts,
+                "interfaces": {"type": "array", "items": interface},
                 "pins": {"type": "array", "items": pin},
                 "claims": {"type": "array", "items": claim},
                 "unchecked": texts,

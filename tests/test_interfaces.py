@@ -1,11 +1,14 @@
 # SPDX-FileCopyrightText: 2026 0h3xn4
 # SPDX-License-Identifier: GPL-3.0-only
-"""The device interface table of a project (`wires --project DIR`, roadmap R16, for systems
-engineers; REQ-OUT-09 and REQ-IO-02 in intent). Each box pin that a harness reaches gives its pin
-data, the interface fields of its connector and its far ends, traced to device : box connector :
-pin where the far end is a box connector and marked `inline, not traced` elsewhere. It is written
-as the sheet *Devices* of the project `.ods` (the sheet *Connections* stays as it was) and as JSON
-with a schema."""
+"""The interfaces between the devices of a project (`wires --project DIR`, roadmap R16, for
+systems engineers; REQ-OUT-09 and REQ-IO-02 in intent). The sheet *Interfaces* has one row for
+each pair of devices and interface name ("OBC, Payload, RS422 data, W003.yml"). The sheet
+*Devices* (for AIT) gives each box pin that a harness reaches with its pin data, the interface
+fields of its connector and its far ends, traced to device : box connector : pin where the far end
+is a box connector and marked `inline, not traced` elsewhere. Both are in the project `.ods` (the
+sheet *Connections* stays as it was) and in the JSON, which has a schema. The example project
+has one device (the OBC) on five connectors in four harnesses with four partners, a GSE among
+them, and two interfaces between the same pair."""
 
 from __future__ import annotations
 
@@ -25,6 +28,8 @@ from hds.connection_list import COLUMNS, connection_list_ods, read_project
 from hds.interfaces import (
     DEVICE_COLUMNS,
     INLINE,
+    INTERFACE_COLUMNS,
+    NOT_GIVEN,
     BoxEnd,
     ProjectError,
     box_links,
@@ -100,22 +105,90 @@ def snapshot(folder: Path) -> dict[str, bytes]:
     return {p.name: p.read_bytes() for p in sorted(folder.iterdir()) if p.is_file()}
 
 
-# ---- the table ----------------------------------------------------------------------------------
+# ---- the interfaces (device to device) ---------------------------------------------------------
+def test_each_pair_of_devices_and_interface_is_one_row(project: Path) -> None:
+    result = read_interfaces(project)
+    assert [i.cells() for i in result.interfaces] == [
+        ("EGSE", "OBC", "Test UART", "W004.yml"),
+        ("OBC", "Payload", "RS422 data", "W003.yml"),
+        ("OBC", "PCDU", "28V power", "W001.yml"),
+        ("OBC", "PCDU", "CAN bus", "W001.yml"),
+        ("OBC", INLINE, "HK_UART", "W002.yml"),
+        ("Payload", "PCDU", "28V power", "W003.yml"),
+    ]
+
+
+def test_one_device_on_many_connectors_reaches_many_partners(project: Path) -> None:
+    """The OBC has five connectors in four harnesses, to the PCDU (two interfaces), the payload,
+    a GSE and an inline connector; the PCDU has three connectors to two partners."""
+    result = read_interfaces(project)
+    obc = {(p.box_connector, p.harness) for p in result.pins if p.device == "OBC"}
+    assert obc == {
+        ("J4", "W001.yml"),
+        ("J5", "W001.yml"),
+        ("J6", "W002.yml"),
+        ("J7", "W003.yml"),
+        ("J8", "W004.yml"),
+    }
+    partners = {
+        (i.device_b if i.device_a == "OBC" else i.device_a)
+        for i in result.interfaces
+        if "OBC" in (i.device_a, i.device_b)
+    }
+    assert partners == {"EGSE", "Payload", "PCDU", None}
+    pcdu = sorted({p.box_connector for p in result.pins if p.device == "PCDU"})
+    assert pcdu == ["J1", "J2", "J3"]
+
+
+def test_the_harnesses_of_one_interface_are_listed_together(tmp_path: Path) -> None:
+    folder = tmp_path / "p"
+    shutil.copytree(FIX, folder)
+    # a second, redundant power harness between OBC and PCDU, on other connectors
+    yml = (folder / "W001.yml").read_text(encoding="utf-8")
+    (folder / "W011.yml").write_text(yml, encoding="utf-8")
+    meta = (folder / "W001.meta.yaml").read_text(encoding="utf-8")
+    meta = meta.replace("J5,", "J15,").replace("J1,", "J11,").replace("J4,", "J14,")
+    meta = meta.replace("J3,", "J13,").replace("CAN bus", "CAN bus redundant")
+    (folder / "W011.meta.yaml").write_text(meta, encoding="utf-8")
+    rows = {(i.device_a, i.device_b, i.interface): i for i in read_interfaces(folder).interfaces}
+    assert rows[("OBC", "PCDU", "28V power")].harnesses == ("W001.yml", "W011.yml")
+    assert rows[("OBC", "PCDU", "CAN bus")].harnesses == ("W001.yml",)
+    assert rows[("OBC", "PCDU", "CAN bus redundant")].harnesses == ("W011.yml",)
+
+
+def test_an_interface_without_a_name_reads_not_given(tmp_path: Path) -> None:
+    (tmp_path / "W005.yml").write_text(SPLICE, encoding="utf-8")
+    (tmp_path / "W005.meta.yaml").write_text(SPLICE_META, encoding="utf-8")
+    rows = read_interfaces(tmp_path).interfaces
+    assert [i.cells() for i in rows] == [
+        ("OBC", "PCDU", NOT_GIVEN, "W005.yml"),
+        ("OBC", INLINE, NOT_GIVEN, "W005.yml"),
+        ("PCDU", "PCDU", NOT_GIVEN, "W005.yml"),  # two PCDU pins joined through the splice
+    ]
+    assert rows[0].interface is None and rows[1].device_b is None
+
+
+def test_two_names_of_one_link_show_both(tmp_path: Path) -> None:
+    (tmp_path / "W005.yml").write_text(SPLICE, encoding="utf-8")
+    meta = SPLICE_META.replace("J5}", "J5, interface: CAN}").replace(
+        "PCDU}", "PCDU, interface: CAN bus}"
+    )
+    (tmp_path / "W005.meta.yaml").write_text(meta, encoding="utf-8")
+    names = [i.interface for i in read_interfaces(tmp_path).interfaces]
+    assert names == ["CAN / CAN bus", "CAN", "CAN bus"]
+
+
+# ---- the box pins (AIT) -------------------------------------------------------------------------
 def test_each_box_pin_gives_its_pin_and_interface_data(project: Path) -> None:
     result = read_interfaces(project)
-    assert result.devices == ("OBC", "PCDU")
+    assert result.devices == ("EGSE", "OBC", "Payload", "PCDU")
     rows = rows_of(result)
-    assert list(rows) == [
-        ("OBC", "J5", "1"),
-        ("OBC", "J5", "2"),
-        ("OBC", "J5", "3"),
-        ("OBC", "J5", "4"),
-        ("OBC", "J6", "1"),
-        ("OBC", "J6", "2"),
-        ("PCDU", "J1", "1"),
-        ("PCDU", "J1", "2"),
-        ("PCDU", "J1", "3"),
-        ("PCDU", "J1", "4"),
+    assert len(rows) == 22
+    assert list(rows)[:4] == [
+        ("EGSE", "P1", "1"),
+        ("EGSE", "P1", "2"),
+        ("OBC", "J4", "1"),
+        ("OBC", "J4", "2"),
     ]
     power = rows[("OBC", "J5", "1")]
     assert power["Signal"] == "+28V"
@@ -123,7 +196,7 @@ def test_each_box_pin_gives_its_pin_and_interface_data(project: Path) -> None:
     assert power["Level"] == "28V"
     assert power["Current (A)"] == "1.5"
     assert power["Function"] == "Main power"
-    assert power["Interface"] == "PWR_CAN"
+    assert power["Interface"] == "28V power"
     assert power["ICD document"] == "ICD-OBC-001"
     assert power["ICD version"] == "B"
     assert power["Harness"] == "W001.yml"
@@ -136,16 +209,17 @@ def test_each_box_pin_gives_its_pin_and_interface_data(project: Path) -> None:
 def test_a_far_end_on_a_box_connector_is_traced_to_its_device(project: Path) -> None:
     rows = rows_of(read_interfaces(project))
     assert rows[("OBC", "J5", "1")]["Far end"] == "PCDU : J1 : 1"
-    assert rows[("PCDU", "J1", "4")]["Far end"] == "OBC : J5 : 4"
-    (pin,) = [p for p in read_interfaces(project).pins if (p.device, p.pin) == ("PCDU", "4")]
+    assert rows[("OBC", "J8", "1")]["Far end"] == "EGSE : P1 : 2"  # crossed in the GSE cable
+    (pin,) = [p for p in read_interfaces(project).pins if (p.device, p.pin) == ("PCDU", "2")][:1]
     (far,) = pin.far_ends
     assert far.traced
     assert (far.device, far.box_connector, far.pin, far.harness_connector) == (
         "OBC",
         "J5",
-        "4",
+        "2",
         "X1",
     )
+    assert far.interface == "28V power"
 
 
 def test_a_far_end_on_an_inline_connector_is_marked_not_traced(project: Path) -> None:
@@ -178,8 +252,8 @@ def test_a_missing_interface_value_reads_to_fill_in(project: Path) -> None:
     assert hk["ICD version"] == "to fill in"
     assert hk["Current (A)"] == ""  # optional: not every pin carries a current
     assert hk["Function"] == ""
-    assert rows[("PCDU", "J1", "3")]["Direction"] == "to fill in"
-    assert rows[("PCDU", "J1", "3")]["Level"] == "to fill in"
+    assert rows[("PCDU", "J3", "1")]["Direction"] == "to fill in"
+    assert rows[("PCDU", "J3", "1")]["Level"] == "to fill in"
 
 
 def test_box_links_join_each_pair_of_box_pins_once(tmp_path: Path) -> None:
@@ -200,17 +274,20 @@ def test_the_connection_list_is_the_same_as_before(project: Path) -> None:
 
 
 # ---- the files ----------------------------------------------------------------------------------
-def test_the_ods_holds_connections_then_devices_and_is_the_same_each_time(
+def test_the_ods_holds_connections_interfaces_and_devices_the_same_each_time(
     project: Path, tmp_path: Path
 ) -> None:
     first = write_project(read_interfaces(project), tmp_path / "a.ods").read_bytes()
     second = write_project(read_interfaces(project), tmp_path / "b.ods").read_bytes()
     assert first == second
     got = sheets(first)
-    assert list(got) == ["Connections", "Devices"]
+    assert list(got) == ["Connections", "Interfaces", "Devices"]
+    assert got["Interfaces"][0] == list(INTERFACE_COLUMNS)
+    assert got["Interfaces"][3] == ["OBC", "PCDU", "28V power", "W001.yml"]
+    assert got["Interfaces"][5] == ["OBC", INLINE, "HK_UART", "W002.yml"]
     assert got["Devices"][0] == list(DEVICE_COLUMNS)
-    assert got["Devices"][1][:3] == ["OBC", "J5", "1"]
-    assert "PCDU : J1 : 1" in got["Devices"][1]
+    assert got["Devices"][1][:3] == ["EGSE", "P1", "1"]
+    assert "OBC : J8 : 2" in got["Devices"][1]
     assert got["Connections"][0] == list(COLUMNS)
 
 
@@ -241,10 +318,20 @@ def test_the_json_holds_the_table_and_follows_its_schema(project: Path, tmp_path
     data = json.loads(path.read_text(encoding="utf-8"))
     assert data["format"] == "hds-interfaces" and data["version"] == 1
     assert data["folder"] == "project"
-    assert data["harnesses"] == ["W001.yml", "W002.yml"]
-    assert data["devices"] == ["OBC", "PCDU"]
-    assert len(data["pins"]) == 10
-    first = data["pins"][0]
+    assert data["harnesses"] == ["W001.yml", "W002.yml", "W003.yml", "W004.yml"]
+    assert data["devices"] == ["EGSE", "OBC", "Payload", "PCDU"]
+    assert len(data["interfaces"]) == 6
+    assert data["interfaces"][2] == {
+        "device_a": "OBC",
+        "device_b": "PCDU",
+        "interface": "28V power",
+        "harnesses": ["W001.yml"],
+        "traced": True,
+    }
+    assert data["interfaces"][4]["device_b"] is None
+    assert data["interfaces"][4]["traced"] is False
+    assert len(data["pins"]) == 22
+    first = next(p for p in data["pins"] if p["box_connector"] == "J5")
     assert first["current_a"] == 1.5
     assert first["far_ends"] == [
         {
@@ -252,6 +339,7 @@ def test_the_json_holds_the_table_and_follows_its_schema(project: Path, tmp_path
             "box_connector": "J1",
             "pin": "1",
             "harness_connector": "X2",
+            "interface": "28V power",
             "traced": True,
         }
     ]
@@ -261,6 +349,8 @@ def test_the_json_holds_the_table_and_follows_its_schema(project: Path, tmp_path
     assert data["claims"] == [] and data["unchecked"] == []
     s = schema.schemas()[schema.INTERFACES_FILE]
     assert set(s["required"]) == set(data)
+    interface_schema = s["properties"]["interfaces"]["items"]
+    assert set(interface_schema["required"]) == set(data["interfaces"][0])
     pin_schema = s["properties"]["pins"]["items"]
     assert set(pin_schema["required"]) == set(first)
     assert set(pin_schema["properties"]["far_ends"]["items"]["required"]) == set(
@@ -326,7 +416,7 @@ def test_the_command_prints_the_json(project: Path, capsys: pytest.CaptureFixtur
     assert cli.main(["wires", "--project", str(project), "--format", "json"]) == 0
     out, err = capsys.readouterr()
     assert json.loads(out) == read_interfaces(project).data()
-    assert "10 connections to box pins in 2 harnesses" in err
+    assert "22 connections to box pins in 4 harnesses" in err
 
 
 def test_the_command_still_prints_the_tsv_by_default(

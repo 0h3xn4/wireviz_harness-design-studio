@@ -1,10 +1,17 @@
 # SPDX-FileCopyrightText: 2026 0h3xn4
 # SPDX-License-Identifier: GPL-3.0-only
-"""The device interface table of a folder of harnesses (`wires --project DIR`, roadmap R16).
+"""The interfaces between the devices of a folder of harnesses (`wires --project DIR`, R16).
 
-A systems engineer reads a project by its boxes (devices), not by its harnesses. This module
-gives, for each pin of a box connector that a wire reaches (the rows of `hds.connection_list`),
-what the box exposes on that pin and where the pin goes:
+Two levels, both read only:
+
+- **Interfaces** (`interface_rows`), the view of a systems engineer: one row for each pair of
+  devices and interface name, with the harnesses that carry it ("OBC, Payload, RS422 data,
+  W101.yml"). The name is the sidecar `interface` of the connectors at the two ends, `not given`
+  when neither names one. A link that ends at an inline connector gives a row whose second
+  device is `inline, not traced`.
+- **Devices** (`device_pins`), the box pins for AIT: for each pin of a box connector that a wire
+  reaches (the rows of `hds.connection_list`), what the box exposes on that pin and where the pin
+  goes:
 
 - the device, the box connector and the pin;
 - the signal (as the connection list), and the sidecar data of the pin: `direction`, `level`,
@@ -20,8 +27,9 @@ what the box exposes on that pin and where the pin goes:
 `box_links` gives the box-to-box links of the same nets (one for each pair of box pins that a net
 joins), for the project checks that compare boxes. Everything here is a read-only view built from
 `hds.adapter` views: no device model is stored, and no harness file or sidecar is written. The
-table is written as a sheet *Devices* of the project `.ods` (after the sheet *Connections* of the
-connection list, which stays as it is) and as JSON (`hds-interfaces`, schema in `hds.schema`)."""
+tables are written as the sheets *Interfaces* and *Devices* of the project `.ods` (after the sheet
+*Connections* of the connection list, which stays as it is) and as JSON (`hds-interfaces`, schema
+in `hds.schema`)."""
 
 from __future__ import annotations
 
@@ -68,8 +76,11 @@ DEVICE_COLUMNS = (
 )
 DEVICE_WIDTHS: tuple[float, ...] = (30.0, 22.0, 12.0, 28.0, 18.0, 16.0, 16.0, 30.0)
 DEVICE_WIDTHS += (24.0, 26.0, 16.0, 28.0, 20.0, 24.0, 70.0)  # mm, in the .ods
+INTERFACE_COLUMNS = ("Device A", "Device B", "Interface", "Harnesses")
+INTERFACE_WIDTHS: tuple[float, ...] = (40.0, 40.0, 50.0, 60.0)  # mm, in the .ods
 SUFFIXES = (*CONNECTION_SUFFIXES, ".json")
 INLINE = "inline, not traced"
+NOT_GIVEN = "not given"  # an interface that no sidecar names
 
 
 @dataclass(frozen=True)
@@ -80,6 +91,7 @@ class FarEnd:
     pin: str
     device: str | None = None  # None: the connector mates no box (inline, not traced)
     box_connector: str | None = None  # None when the sidecar gives no mates_connector
+    interface: str | None = None  # the sidecar interface of the connector at this end
 
     @property
     def traced(self) -> bool:
@@ -96,6 +108,7 @@ class FarEnd:
             "box_connector": self.box_connector,
             "pin": self.pin,
             "harness_connector": self.harness_connector,
+            "interface": self.interface,
             "traced": self.traced,
         }
 
@@ -188,11 +201,47 @@ class BoxLink:
 
 
 @dataclass(frozen=True)
+class InterfaceRow:
+    """One interface between two devices, the view of a systems engineer: "OBC and Payload,
+    RS422 data, in W101.yml". `device_b` is None for the interfaces of `device_a` that end at an
+    inline connector (not traced to a box). `interface` is None when no connector of the link
+    gives the sidecar `interface`; two different names of the two ends read `A / B`."""
+
+    device_a: str
+    device_b: str | None
+    interface: str | None
+    harnesses: tuple[str, ...]
+
+    @property
+    def traced(self) -> bool:
+        return self.device_b is not None
+
+    def cells(self) -> tuple[str, str, str, str]:
+        return (
+            self.device_a,
+            self.device_b if self.device_b is not None else INLINE,
+            self.interface or NOT_GIVEN,
+            ", ".join(self.harnesses),
+        )
+
+    def data(self) -> dict[str, Any]:
+        return {
+            "device_a": self.device_a,
+            "device_b": self.device_b,
+            "interface": self.interface,
+            "harnesses": list(self.harnesses),
+            "traced": self.traced,
+        }
+
+
+@dataclass(frozen=True)
 class Interfaces:
-    """The device interface table of a folder, and its connection list (read once)."""
+    """The interfaces between the devices of a folder (both levels), and its connection list
+    (read once)."""
 
     connections: ConnectionList
     pins: tuple[DevicePin, ...]
+    interfaces: tuple[InterfaceRow, ...] = ()
 
     @property
     def folder(self) -> Path:
@@ -219,6 +268,7 @@ class Interfaces:
             "folder": c.folder.resolve().name,
             "harnesses": list(c.harnesses),
             "devices": list(self.devices),
+            "interfaces": [i.data() for i in self.interfaces],
             "pins": [p.data() for p in self.pins],
             "claims": [
                 {
@@ -234,6 +284,10 @@ class Interfaces:
 
     def json(self) -> str:
         return json.dumps(self.data(), indent=2, ensure_ascii=False) + "\n"
+
+
+def _meta_interface(c: Any) -> str | None:
+    return None if c is None else c.meta.interface
 
 
 # ---- reading ------------------------------------------------------------------------------------
@@ -254,10 +308,12 @@ def _pins_of(view: HarnessView, harness: str) -> list[DevicePin]:
                     continue
                 oc = by_name.get(other[0])
                 if oc is None or oc.meta.mates_device is None:
-                    far.append(FarEnd(other[0], other[1]))
+                    far.append(FarEnd(other[0], other[1], interface=_meta_interface(oc)))
                 else:
                     m = oc.meta
-                    far.append(FarEnd(other[0], other[1], m.mates_device, m.mates_connector))
+                    far.append(
+                        FarEnd(other[0], other[1], m.mates_device, m.mates_connector, m.interface)
+                    )
             pm, cm = c.pin(pin[1]), c.meta
             out.append(
                 DevicePin(
@@ -322,31 +378,75 @@ def _end_key(e: BoxEnd) -> tuple[Any, ...]:
     return (natural_key(e.device), natural_key(e.box_connector), natural_key(e.pin))
 
 
+def _name(*names: str | None) -> str | None:
+    given = list(dict.fromkeys(n for n in names if n))
+    return " / ".join(given) if given else None
+
+
+def interface_rows(pins: Sequence[DevicePin]) -> list[InterfaceRow]:
+    """The interfaces of `pins` between devices: one row for each pair of devices and interface
+    name, with the harnesses that carry it. The pair is not ordered (the device that sorts first
+    is `device_a`); a link that ends at an inline connector gives a row without `device_b`. The
+    block diagram of a project and the project checks read these rows."""
+    found: dict[tuple[str, str | None, str | None], list[str]] = {}
+    for p in pins:
+        for f in p.far_ends:
+            if f.device is None:
+                key: tuple[str, str | None, str | None] = (p.device, None, p.interface)
+            elif (natural_key(p.device), p.interface or "") <= (
+                natural_key(f.device),
+                f.interface or "",
+            ):
+                key = (p.device, f.device, _name(p.interface, f.interface))
+            else:
+                key = (f.device, p.device, _name(f.interface, p.interface))
+            harnesses = found.setdefault(key, [])
+            if p.harness not in harnesses:
+                harnesses.append(p.harness)
+    order = {h: n for n, h in enumerate(dict.fromkeys(p.harness for p in pins))}
+    rows = [
+        InterfaceRow(a, b, name, tuple(sorted(hs, key=lambda h: (order[h], h))))
+        for (a, b, name), hs in found.items()
+    ]
+    rows.sort(
+        key=lambda r: (
+            natural_key(r.device_a),
+            r.device_b is None,
+            natural_key(r.device_b or ""),
+            natural_key(r.interface or ""),
+        )
+    )
+    return rows
+
+
 def interfaces_of(folder: str | Path, views: Sequence[tuple[str, HarnessView]]) -> Interfaces:
-    """The device interface table and the connection list of `views`, the harnesses of
+    """The interfaces (both levels) and the connection list of `views`, the harnesses of
     `folder`. A project view of another source (a Git revision) calls this with its views."""
-    return Interfaces(connection_list(folder, views), tuple(device_pins(views)))
+    pins = device_pins(views)
+    return Interfaces(connection_list(folder, views), tuple(pins), tuple(interface_rows(pins)))
 
 
 def read_interfaces(folder: str | Path) -> Interfaces:
-    """The device interface table of the `.yml` files of `folder` (see the module). Reads only;
-    raises `ProjectError` as `hds.connection_list.read_project`."""
+    """The interfaces between the devices of the `.yml` files of `folder` (see the module).
+    Reads only; raises `ProjectError` as `hds.connection_list.read_project`."""
     return interfaces_of(folder, load_views(folder))
 
 
 # ---- writing ------------------------------------------------------------------------------------
 def project_ods(result: Interfaces) -> bytes:
     """The `.ods` bytes of the project: the sheet *Connections* (the connection list, as
-    `hds.connection_list.connection_list_ods` writes it), then the sheet *Devices*. The same
-    project always gives the same bytes."""
+    `hds.connection_list.connection_list_ods` writes it), the sheet *Interfaces* (device to
+    device) and the sheet *Devices* (box pins). The same project always gives the same bytes."""
     c = result.connections
     title = f"Connection list of {c.folder.resolve().name}"
     connections = [(r.device, r.box_connector or TO_FILL, *r.cells()[2:]) for r in c.rows]
+    interfaces = [i.cells() for i in result.interfaces]
     devices = [p.cells() for p in result.pins]
     return tables_ods(
         title,
         (
             table_sheet(title, "Connections", CONNECTION_COLUMNS, connections, CONNECTION_WIDTHS),
+            table_sheet(title, "Interfaces", INTERFACE_COLUMNS, interfaces, INTERFACE_WIDTHS),
             table_sheet(title, "Devices", DEVICE_COLUMNS, devices, DEVICE_WIDTHS),
         ),
     )
@@ -354,7 +454,7 @@ def project_ods(result: Interfaces) -> bytes:
 
 def write_project(result: Interfaces, path: str | Path) -> Path:
     """Write the project to `path`: `.tsv` or `.csv` (the connection list alone, as before),
-    `.ods` (the sheets *Connections* and *Devices*) or `.json` (`Interfaces.json`)."""
+    `.ods` (the sheets *Connections*, *Interfaces* and *Devices*) or `.json` (`Interfaces.json`)."""
     p = Path(path)
     suffix = p.suffix.lower()
     if suffix not in SUFFIXES:
@@ -372,13 +472,18 @@ def write_project(result: Interfaces, path: str | Path) -> Path:
 __all__ = [
     "DEVICE_COLUMNS",
     "INLINE",
+    "INTERFACE_COLUMNS",
+    "NOT_GIVEN",
     "BoxEnd",
     "BoxLink",
     "DevicePin",
     "FarEnd",
+    "InterfaceRow",
     "Interfaces",
+    "ProjectError",
     "box_links",
     "device_pins",
+    "interface_rows",
     "interfaces_of",
     "project_ods",
     "read_interfaces",

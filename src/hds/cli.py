@@ -386,9 +386,9 @@ def cmd_import_parts(args: argparse.Namespace) -> int:
 def cmd_project_wires(args: argparse.Namespace) -> int:
     """`wires --project DIR`: the connection list of the harnesses of a folder (the box pins
     that they reach), as TSV on the standard output or written with `--export`; `--format json`
-    gives the device interface table (`hds.interfaces`) as JSON instead. An `.ods` export holds
-    the sheets *Connections* and *Devices*. Code 1 when a box pin is reached by two harness
-    connectors. Writes nothing next to the harnesses."""
+    gives the interfaces between the devices (`hds.interfaces`) as JSON instead. An `.ods`
+    export holds the sheets *Connections*, *Interfaces* and *Devices*. Code 1 when a box pin is
+    reached by two harness connectors. Writes nothing next to the harnesses."""
     from hds.interfaces import read_interfaces, write_project
 
     if args.file is not None:
@@ -963,8 +963,8 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument(
         "--format",
         choices=("tsv", "json"),
-        help="with --project: the connection list as TSV (default) or the device interface "
-        "table as JSON",
+        help="with --project: the connection list as TSV (default) or the interfaces between "
+        "the devices as JSON",
     )
     p.add_argument("--config", help="the config folder: its naming.json renames imported signals")
     p.set_defaults(fn=cmd_wires)

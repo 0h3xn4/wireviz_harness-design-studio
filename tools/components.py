@@ -61,7 +61,7 @@ LAYERS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ),
     ("verify", ("hds.verify_icd",)),  # an ICD wire list against a harness: reads io
     ("project", ("hds.connection_list",)),  # the box pins of a folder: the nets of verify
-    ("interfaces", ("hds.interfaces",)),  # the device interface table: reads the project
+    ("interfaces", ("hds.interfaces",)),  # the interfaces between devices: reads the project
     ("import", ("hds.tool_import",)),  # the tool format: into a document and the library
     ("export", ("hds.export",)),  # every output of a harness: the CLI and the Workbench call it
     ("cli", ("hds.cli",)),
@@ -234,7 +234,7 @@ IO: dict[str, tuple[str, str]] = {
     ),
     "hds.interfaces": (
         "A folder of `.yml` files and their sidecars (`HarnessView`)",
-        "The device interface table (pin data, ICD fields, traced far ends); `.ods`, JSON",
+        "Device-to-device interfaces and the box pins (pin data, ICD, far ends); `.ods`, JSON",
     ),
     "hds.pin_matrix": (
         "`HarnessView`",

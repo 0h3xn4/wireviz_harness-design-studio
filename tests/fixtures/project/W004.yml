@@ -1,0 +1,19 @@
+# Example project: a ground support equipment (GSE) test cable to the OBC. Fictitious.
+connectors:
+  X11:
+    type: D-Sub
+    pins: [1, 2]
+    pinlabels: [TEST_TX, TEST_RX]
+  X12:
+    type: D-Sub
+    pins: [1, 2]
+    pinlabels: [TEST_RX, TEST_TX]
+cables:
+  W6:
+    wirecount: 2
+    gauge: 0.25 mm2
+    colors: [GN, YE]
+connections:
+  - - X11: [1, 2]
+    - W6: [1, 2]
+    - X12: [2, 1]
