@@ -57,6 +57,10 @@ The GUI tests use `QT_QPA_PLATFORM=offscreen`. CI runs the same steps (`.github/
 QT_QPA_PLATFORM=xcb xvfb-run -a -s "-screen 0 1920x1200x24" pytest -n auto tests/gui
 ```
 
+A test waits for an event, not for a fixed time. A busy CI runner starts a worker thread or a timer later than your computer does, so `time.sleep`, `qtbot.wait(ms)` or a loop of `processEvents` with a `break` makes a flaky test, and a flaky test on `master` stops a release. Wait with `qtbot.waitUntil(...)`, `qtbot.waitSignal(...)` or the end of the thread pool instead. `tests/test_no_fixed_waits.py` fails on a fixed wait in `tests/`.
+
+The workflow `real-platform` builds the wheel each Monday, installs it into a fresh virtual environment and runs the installed commands (export, rules, an offscreen Workbench start) on Ubuntu 24.04 and 26.04 and on Windows 2022 and 2025. Start it by hand from the Actions page before a release that changes the packaging. Keep a probe or a temporary workflow on its branch: `tests/test_workflows.py` fails on a workflow file it does not know.
+
 The timed test of a large harness (`tests/test_performance.py`, marker `slow`) is not in the default run. It makes a harness of 200 connectors, 2,000 cables and 20,000 wires with `tools/make_large_harness.py`, and times the parse, the rules, the plan and its check, and the Workbench (open, four edits, undo, redo, three selection changes, redraw). The CI job `performance` runs it. To run it, type `pytest -m slow -s tests/test_performance.py`. To make a large harness of another size, type `python tools/make_large_harness.py big.yml --units 50 --cables 500 --meta`.
 
 For a usability test of the Workbench, `python tools/usability_kit.py sheets OUT_DIR` writes the task sheets (from the Workbench tasks of [Getting started](docs/GETTING_STARTED.md)) and an empty table of answers. `python tools/usability_kit.py score answers.csv` gives the SUS score and the success rate of each task. The table holds participant codes such as `P01` only, never names.

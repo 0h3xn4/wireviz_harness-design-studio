@@ -61,6 +61,15 @@ def test_expected_workflows_exist() -> None:
     assert (WORKFLOWS / "main.yml").is_file()  # the upstream WireViz example build stays
 
 
+def test_the_workflow_folder_holds_no_probe_or_temporary_workflow() -> None:
+    """R9: a probe or temporary workflow (a flake hunt, a dry run) stays on its branch. Four of
+    them were merged once and their registrations ran on GitHub long after the files were gone;
+    they are disabled now (`.../actions/workflows/<id>/disable`). main.yml is upstream WireViz
+    (disabled on GitHub); release-check.yml checks the published files of a release."""
+    known = {*EXPECTED, "release-check.yml", "main.yml"}
+    assert {p.name for p in ALL} == known
+
+
 def test_no_harness_workflows() -> None:
     assert not list(WORKFLOWS.glob("harness-*"))
 
@@ -163,6 +172,16 @@ def test_real_platform_installs_the_wheel() -> None:
         "harness-design-studio drc",
     ):
         assert cmd in runs
+
+
+def test_the_weekly_run_of_the_installed_program_covers_every_ci_platform() -> None:
+    """R9: the installed wheel runs each week on the same four runners as the test job of ci.yml
+    (Ubuntu 24.04 and 26.04, Windows 2022 and 2025), not on two of them only."""
+    weekly = _load(WORKFLOWS / "real-platform.yml")["jobs"]["installed"]["strategy"]
+    ci = _load(WORKFLOWS / "ci.yml")["jobs"]["test"]["strategy"]["matrix"]["os"]
+    assert weekly["fail-fast"] is False
+    assert weekly["matrix"]["os"] == ci
+    assert set(ci) == {"ubuntu-24.04", "ubuntu-26.04", "windows-2022", "windows-2025"}
 
 
 def test_release_on_tags_without_signing() -> None:
