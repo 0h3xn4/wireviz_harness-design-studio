@@ -8,7 +8,7 @@ All the data on this page is fictitious (EXAMPLE).
 
 1. Check how Harness Design Studio is installed on your computer:
    - **From a release package** (the `.deb`, the `.tar.gz`, the Windows setup or the `.zip`): there is nothing more to install. The package holds Python, Qt and Graphviz. Do not install Python, Graphviz or Harness Design Studio with `pip` as well: a second copy can be another version, and its Graphviz can draw the diagrams in a different way.
-   - **From the source or the wheel**: install it with the Workbench (`pip install ".[gui]"`) and install Graphviz. Make sure that `dot -V` works. The steps are in the [README](../README.md#install-from-the-source).
+   - **From the source or the wheel**: you need Python 3.11 or later. Install it with the Workbench (`pip install ".[gui]"`) and install Graphviz. Make sure that `dot -V` works. The steps are in the [README](../README.md#install-from-the-source).
 2. Type `harness-design-studio --version`. It shows the version of Harness Design Studio and of WireViz. Give this line when you report a problem.
 3. Make an empty folder for your work, for example `demo`.
 

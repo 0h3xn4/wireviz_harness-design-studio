@@ -10,7 +10,7 @@ dynamic = ["version"]
 description = "Harness Design Studio: offline harness design on the WireViz core"
 readme = "README.md"
 license = { text = "GPL-3.0-only" }
-requires-python = ">=3.10"  # `hds` needs 3.10 (zip(strict=), X | Y types); upstream WireViz alone needs 3.7
+requires-python = ">=3.11"  # 3.10 is end of life (R-BLD-20); upstream WireViz alone needs 3.7
 # Harness Design Studio is maintained here; report problems to this repository (urls below).
 # WireViz, the core engine in src/wireviz, is by Daniel Rojas and the WireViz contributors
 # (README.md, "Original WireViz README").
@@ -22,7 +22,6 @@ classifiers = [
   "Environment :: Console",
   "Programming Language :: Python :: 3",
   "Programming Language :: Python :: 3 :: Only",
-  "Programming Language :: Python :: 3.10",
   "Programming Language :: Python :: 3.11",
   "Programming Language :: Python :: 3.12",
   "Programming Language :: Python :: 3.13",
@@ -96,7 +95,7 @@ markers = [
 
 [tool.ruff]
 line-length = 100
-target-version = "py310"
+target-version = "py311"
 extend-exclude = ["src/wireviz"]
 
 [tool.ruff.lint]

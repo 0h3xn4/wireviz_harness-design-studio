@@ -492,6 +492,7 @@ def test_the_documents_name_the_lowest_python_of_the_wheel(path: Path) -> None:
         f"{path.name} still names Python 3.10"
     )
 
+
 # ---- links, the removed folder and names --------------------------------------------------------
 
 

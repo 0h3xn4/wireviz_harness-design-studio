@@ -177,7 +177,7 @@ def build_sbom(
         metadata["properties"].append({"name": "platform", "value": str(native.get("platform"))})
     epoch = os.environ.get("SOURCE_DATE_EPOCH")
     if epoch and epoch.isdigit():
-        stamp = datetime.datetime.fromtimestamp(int(epoch), tz=datetime.timezone.utc)
+        stamp = datetime.datetime.fromtimestamp(int(epoch), tz=datetime.UTC)
         metadata["timestamp"] = stamp.strftime("%Y-%m-%dT%H:%M:%SZ")
     body = {"metadata": metadata, "components": components, "dependencies": dependencies}
     serial = uuid.uuid5(uuid.NAMESPACE_URL, json.dumps(body, sort_keys=True))

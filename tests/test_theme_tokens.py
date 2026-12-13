@@ -21,11 +21,11 @@ import itertools
 import math
 import re
 import sys
+import tomllib
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
 import pytest
-import tomllib
 
 pytest.importorskip("PySide6")  # hds.gui.theme imports Qt; tokens.py itself does not
 

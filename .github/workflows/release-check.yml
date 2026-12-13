@@ -6,7 +6,7 @@ name: release-check
 #   - Windows 10/11 (windows-2022 and windows-2025 runners): the setup.exe (silent install for
 #     the current user, Start menu entries, uninstall entry, the Workbench starts, uninstall) and
 #     the portable zip, both with no Python and no Graphviz on the PATH (they hold their own);
-#     then the wheel (Python 3.10 and 3.14, with Graphviz installed).
+#     then the wheel (Python 3.11 and 3.14, with Graphviz installed).
 #   - Ubuntu 24.04 and 26.04 (one job each, R1): the .deb on a clean container of the same
 #     Ubuntu (no Python, no Graphviz), the .deb with `dpkg -i` on the runner (the Workbench on an
 #     X server), the offline audit, the .tar.gz with install.sh, and the wheel.
@@ -39,7 +39,7 @@ jobs:
       matrix:
         include:
           - os: windows-2022
-            python: "3.10"
+            python: "3.11"
           - os: windows-2025
             python: "3.14"
     runs-on: ${{ matrix.os }}

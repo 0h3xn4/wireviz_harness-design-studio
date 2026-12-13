@@ -51,8 +51,7 @@ not hold it.
 
 ## Commands
 
-- Python 3.11 or later for development (the tests and `tools/` use `tomllib`); the program
-  itself needs 3.10.
+- Python 3.11 or later, for development and for the program itself (3.10 is end of life).
 - A bare Ubuntu image (a container) first needs `sudo apt-get update` and
   `sudo apt-get install graphviz libegl1 libgl1 libxkbcommon0 libfontconfig1 libdbus-1-3`;
   without them the GUI tests fail to collect (`ImportError: libEGL.so.1`).

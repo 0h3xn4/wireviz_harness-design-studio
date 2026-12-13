@@ -345,7 +345,7 @@ jobs:
                 "Windows setup and the .zip are complete: they hold Python, Qt and Graphviz and "
                 "need nothing else. Ubuntu: `sudo apt install ./harness-design-studio_" + version
                 + "_amd64.deb` (or `sudo dpkg -i`). The wheel is for pip users "
-                "(Python 3.10 or later and Graphviz needed). The .deb, the .tar.gz, the Windows "
+                "(Python 3.11 or later and Graphviz needed). The .deb, the .tar.gz, the Windows "
                 "setup and the .zip also hold the documentation as PDF (the .deb in "
                 "/usr/share/doc/harness-design-studio, the others in the docs folder of the "
                 "program). The release bundle "
