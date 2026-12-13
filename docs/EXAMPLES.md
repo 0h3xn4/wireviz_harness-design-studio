@@ -63,7 +63,7 @@ Each command of [the command line](CLI.md) has an entry in the Workbench, or a r
 | Command | What it does | Workbench entry | Example |
 | --- | --- | --- | --- |
 | `render` | Makes the diagram, the BOM and the HTML page with WireViz. | **File > Export…** writes the SVG, PNG, HTML and BOM files. The **Preview** tab shows the diagram. | `power_lead.yml` |
-| `drc` | Checks the design rules. | **Design > Check ECSS rules** (Ctrl+R). Click **Waive…** to add a waiver. | `power_lead.yml`, `waived_lead.yml` |
+| `drc` | Checks the design rules. With `--project DIR`, it prints the status table of a folder: errors, warnings, rules not checked, release blockers and whether the outputs are current, for each harness. | **Design > Check ECSS rules** (Ctrl+R). Click **Waive…** to add a waiver. The status table has no entry: it reads a folder of harnesses. Type the command. | `power_lead.yml`, `waived_lead.yml` |
 | `plan` | Writes the harness plan (`.ods`) and verifies it. | **File > Export…** writes the plan and verifies it. | `splice_ground.yml` |
 | `export` | Writes the diagram, the BOM, the plan, the rule report and the provenance file. With `--check`, it tells whether the outputs in the folder are current. | **File > Export…**. When you choose a folder, the window tells whether its outputs are current. | `power_lead.yml` |
 | `config` | Makes a config folder, writes the opt-in profile, or sets and unsets one key (`--set`, `--unset`). | **Design > Config and parts…**: **Use folder**, **Write ECSS profile**, and **Set** and **Unset** for one key. The Workbench has no entry for `--reviewed`: review the files, then set the key `placeholder` of each file to `false` with **Set**. | `config/derating.json` |
