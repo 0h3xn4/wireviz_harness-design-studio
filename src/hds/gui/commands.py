@@ -254,10 +254,10 @@ class DocStore(QObject):
 
     # ---- files ------------------------------------------------------------------------------
     def new(self, kind: str | None = None) -> None:
-        """An empty document; `kind` is its sidecar `harness.kind` (FM, EM or TVAC; None: not
-        set). It is a part of the new document, not an undo step. The autosave copy of the file
-        before is removed (its work was saved or discarded). Raises `MetaError` for a kind that
-        is not one of `hds.meta.KINDS`; then nothing changes."""
+        """An empty document; `kind` is its sidecar `harness.kind` (one of `hds.meta.KINDS`;
+        None: not set). It is a part of the new document, not an undo step. The autosave copy of
+        the file before is removed (its work was saved or discarded). Raises `MetaError` for a
+        kind that is not one of `hds.meta.KINDS`; then nothing changes."""
         doc = HarnessDoc()
         if kind is not None:
             doc.meta.harness = HarnessMeta.read("harness", {"kind": kind})

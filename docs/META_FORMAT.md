@@ -77,7 +77,7 @@ The file has these top keys:
 | Field | Type | Allowed values | Meaning |
 | --- | --- | --- | --- |
 | `label` | text | any | The label printed on the harness. The sheet *Labels* of the harness plan shows it in its first row. When the sidecar has no label, the plan shows *to fill in*. The label format of [plan.json](#planjson) applies to connector labels only. |
-| `kind` | text | `FM`, `EM`, `TVAC` | The kind of the harness. `FM`: a flight model harness. `EM`: an EM, test or standalone harness. `TVAC`: a thermal vacuum test harness. The sheet *Labels* of the harness plan shows it in its second row (*harness kind*); without a kind, the plan shows *to fill in*. The kind chooses the config files of the kind. See [Config files of a harness kind](#config-files-of-a-harness-kind). |
+| `kind` | text | `FM`, `EM`, `QM`, `Flatsat`, `TVAC` | The kind of the harness. `FM`: a flight model harness. `EM`: an EM, test or standalone harness. `QM`: a qualification model harness. `Flatsat`: a flatsat harness. `TVAC`: a thermal vacuum test harness. `FM`, `EM`, `QM` and `Flatsat` are also the models of a flight block of the [block diagram](BLOCKS_FORMAT.md#harness-per-model). The sheet *Labels* of the harness plan shows it in its second row (*harness kind*); without a kind, the plan shows *to fill in*. The kind chooses the config files of the kind. See [Config files of a harness kind](#config-files-of-a-harness-kind). |
 
 To set the label and the kind, write them in the sidecar, for example `harness: {label: "W001 EXAMPLE", kind: FM}`. In the Workbench, **File > New…** asks for the kind of a new harness. To change them later, click an empty place of the canvas and use **Harness label** and **Harness kind** in the Inspector.
 
@@ -367,9 +367,9 @@ To set or remove one key, type `harness-design-studio config config --set FILE.K
 
 ### Config files of a harness kind
 
-A team can give other values for each kind of harness (sidecar `harness.kind`: `FM`, `EM` or `TVAC`). Put them in the optional folder `kinds/<KIND>/` of the config folder, for example `config/kinds/FM/derating.json`.
+A team can give other values for each kind of harness (sidecar `harness.kind`: `FM`, `EM`, `QM`, `Flatsat` or `TVAC`). Put them in the optional folder `kinds/<KIND>/` of the config folder, for example `config/kinds/FM/derating.json`.
 
-- A kind folder can hold only files with the names of the seven files above. A kind folder has the name `FM`, `EM` or `TVAC`. Another file or folder is an error. A name that starts with a dot (for example `.gitkeep`) is left out.
+- A kind folder can hold only files with the names of the seven files above. A kind folder has the name `FM`, `EM`, `QM`, `Flatsat` or `TVAC`. Another file or folder is an error. A name that starts with a dot (for example `.gitkeep`) is left out.
 - For a harness of a kind, a file of its kind folder replaces the base file of the same name. The tool does not merge the two files key by key: the file of the kind is used as it is, with its own `placeholder`.
 - A harness without a kind, a kind without a folder, and a file that the kind folder does not have: the base file is used.
 - Each file of a kind folder has the rules of all files (above).

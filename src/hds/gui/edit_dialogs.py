@@ -4,8 +4,9 @@
 Connect pins and Add solder joint.
 
 - `NewHarnessDialog` (File > New…, and "New harness…" of the start card): one choice, the kind
-  of the harness (FM, EM, TVAC or not set; the sidecar `harness.kind`), then "Create". One
-  dialog, no steps. The Workbench never opens it at start-up: it starts with an empty harness.
+  of the harness (FM, EM, QM, Flatsat, TVAC or not set; the sidecar `harness.kind`), then
+  "Create". One dialog, no steps. The Workbench never opens it at start-up: it starts with an
+  empty harness.
 - `FindDialog` (Edit > Find, Ctrl+F): type a part of a name or a signal; the list shows the
   connectors, pins, cables and wires that hold it. Click a row (or press Enter) to select the
   item and show it on the canvas.
