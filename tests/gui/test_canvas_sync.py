@@ -22,6 +22,7 @@ from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QApplication
 
 from hds.adapter import view_of
+from hds.clipboard import copy_items, paste_items
 from hds.gui import metadata
 from hds.gui.commands import DocStore, Snapshot, cable_id, conn_id, pin_id, wire_id
 from hds.gui.harness_canvas import BlockItem, HarnessCanvas, PinField, WireItem
@@ -214,7 +215,7 @@ def _ungroup(d: HarnessDoc) -> None:  # Ungroup cable: the first cable with two 
 
 
 def _paste(d: HarnessDoc) -> None:  # Copy and Paste of the first two connectors
-    d.paste_items(d.copy_items(list(d.connectors)[:2]))
+    paste_items(d, copy_items(d, list(d.connectors)[:2]))
 
 
 def _add_entries(d: HarnessDoc) -> None:  # the Quantity field of the library window

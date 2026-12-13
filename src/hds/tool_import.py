@@ -838,6 +838,88 @@ def _parts(
     return out
 
 
+def _top_level(data: Mapping[str, Any], own: set[str], notes: _Notes) -> dict[str, Any]:
+    """The WireViz top-level keys of the harness file (not those of the templates), with a note
+    for each other key; the HTML of `metadata.company` is made text."""
+    for key in data:
+        if key in own and key not in WIREVIZ_KEYS and key not in CONNECTOR_SECTIONS:
+            notes.add(f"The top-level key {key} is not a WireViz key: not written.")
+    raw: dict[str, Any] = {k: data[k] for k in WIREVIZ_KEYS if k in own and k in data}
+    if isinstance(raw.get("metadata"), dict):
+        _company(raw["metadata"], notes)
+    return raw
+
+
+def _separator(raw: Mapping[str, Any]) -> str:
+    """The template separator of WireViz (`options.template_separator`, default `.`)."""
+    options = raw.get("options")
+    return str(options.get("template_separator", ".")) if isinstance(options, dict) else "."
+
+
+def _harness_parts(
+    data: Mapping[str, Any], own: set[str], file: str, notes: _Notes
+) -> tuple[list[tuple[object, Any]], list[tuple[object, Any]]]:
+    """The connectors (of all part sections) and the cables of the harness file, in the order of
+    the file. A connector written twice is a `ToolImportError`."""
+    conn_parts = _parts(data, own, file, notes)
+    cab_src = data.get("cables") if "cables" in own else None
+    if cab_src is not None and not isinstance(cab_src, Mapping):
+        raise ToolImportError(f"{file}: cables: give a mapping of cables with their names.")
+    cab_parts = list((cab_src or {}).items())
+    seen: set[object] = set()
+    for name, _ in conn_parts:
+        if name in seen:
+            raise ToolImportError(f"{file}: the connector {name} is written twice.")
+        seen.add(name)
+    return conn_parts, cab_parts
+
+
+_ToolKeys = dict[str, tuple[str, dict[str, Any]]]  # new name -> (tool name, tool-only keys)
+
+
+def _clean_harness_parts(
+    conn_parts: Sequence[tuple[object, Any]],
+    cab_parts: Sequence[tuple[object, Any]],
+    names: tuple[Mapping[object, str], Mapping[object, str]],
+    notes: _Notes,
+    pictures: _Pictures,
+) -> tuple[dict[str, Any], dict[str, Any], _ToolKeys]:
+    """The WireViz connectors and cables under their new names, and the keys of the tool of each
+    connector (pinlevel, pinfunction) for the sidecar. A key of the tool in a cable is dropped
+    (a note)."""
+    conn_names, cab_names = names
+    connectors: dict[str, Any] = {}
+    tool_keys: _ToolKeys = {}
+    for name, attrs in conn_parts:
+        new = conn_names[name]
+        connectors[new], tool = _clean_part(str(name), attrs, CONNECTOR_KEYS, notes, pictures)
+        tool_keys[new] = (str(name), tool)
+    cables: dict[str, Any] = {}
+    for name, attrs in cab_parts:
+        new = cab_names[name]
+        cables[new], tool = _clean_part(str(name), attrs, CABLE_KEYS, notes, pictures)
+        for key in tool:
+            notes.dropped.setdefault(key, []).append(str(name))
+        _cable_values(str(name), cables[new], notes)
+    return connectors, cables, tool_keys
+
+
+def _harness_doc(raw: dict[str, Any], pictures: _Pictures, file: str) -> ToolHarnessDoc:
+    """The document of the imported WireViz data in the normal form, with the relative picture
+    paths of `raw` and the pictures that it uses."""
+    try:
+        normal = normalise(_with_sources(raw, pictures.files))
+    except HarnessError as exc:
+        raise ToolImportError(f"{file}: WireViz cannot read the imported harness: {exc}") from exc
+    for section in ("connectors", "cables"):  # the relative picture paths again
+        for name, attrs in normal[section].items():
+            image = raw[section].get(name, {}).get("image")
+            if image is not None and "image" in attrs:
+                attrs["image"] = copy.deepcopy(image)
+    used = _pictures_of(normal)
+    return ToolHarnessDoc(normal, pictures={r: f for r, f in pictures.files.items() if r in used})
+
+
 def import_tool_harness(
     path: str | Path,
     templates: Sequence[str | Path] = (),
@@ -860,61 +942,20 @@ def import_tool_harness(
     data, own = _load_harness(path, files)
     notes = _Notes(by_position)
     pictures = _Pictures([path.parent, *(f.parent for f in files)])
-    for key in data:
-        if key in own and key not in WIREVIZ_KEYS and key not in CONNECTOR_SECTIONS:
-            notes.add(f"The top-level key {key} is not a WireViz key: not written.")
-    raw: dict[str, Any] = {k: data[k] for k in WIREVIZ_KEYS if k in own and k in data}
-    if isinstance(raw.get("metadata"), dict):
-        _company(raw["metadata"], notes)
-    options = raw.get("options")
-    sep = str(options.get("template_separator", ".")) if isinstance(options, dict) else "."
-    conn_parts = _parts(data, own, path.name, notes)
-    cab_src = data.get("cables") if "cables" in own else None
-    if cab_src is not None and not isinstance(cab_src, Mapping):
-        raise ToolImportError(f"{path.name}: cables: give a mapping of cables with their names.")
-    cab_parts = list((cab_src or {}).items())
-    seen: set[object] = set()
-    for name, _ in conn_parts:
-        if name in seen:
-            raise ToolImportError(f"{path.name}: the connector {name} is written twice.")
-        seen.add(name)
-    conn_names, cab_names = _names(
-        [n for n, _ in conn_parts], [n for n, _ in cab_parts], sep, notes, path.name
+    raw = _top_level(data, own, notes)
+    sep = _separator(raw)
+    conn_parts, cab_parts = _harness_parts(data, own, path.name, notes)
+    names = _names([n for n, _ in conn_parts], [n for n, _ in cab_parts], sep, notes, path.name)
+    raw["connectors"], raw["cables"], tool_keys = _clean_harness_parts(
+        conn_parts, cab_parts, names, notes, pictures
     )
-    connectors: dict[str, Any] = {}
-    tool_keys: dict[str, tuple[str, dict[str, Any]]] = {}
-    for name, attrs in conn_parts:
-        new = conn_names[name]
-        connectors[new], tool = _clean_part(str(name), attrs, CONNECTOR_KEYS, notes, pictures)
-        tool_keys[new] = (str(name), tool)
-    cables: dict[str, Any] = {}
-    for name, attrs in cab_parts:
-        new = cab_names[name]
-        cables[new], tool = _clean_part(str(name), attrs, CABLE_KEYS, notes, pictures)
-        for key in tool:
-            notes.dropped.setdefault(key, []).append(str(name))
-        _cable_values(str(name), cables[new], notes)
-    raw["connectors"] = connectors
-    raw["cables"] = cables
-    rename = {**conn_names, **cab_names}
+    rename = {**names[0], **names[1]}
     connections = raw.get("connections")
     if connections is not None:
         if not isinstance(connections, list):
             raise ToolImportError(f"{path.name}: connections: give a list of connection sets.")
         raw["connections"] = [_rename_item(entry, rename) for entry in connections]
-    try:
-        normal = normalise(_with_sources(raw, pictures.files))
-    except HarnessError as exc:
-        raise ToolImportError(
-            f"{path.name}: WireViz cannot read the imported harness: {exc}"
-        ) from exc
-    for section in ("connectors", "cables"):  # the relative picture paths again
-        for name, attrs in normal[section].items():
-            image = raw[section].get(name, {}).get("image")
-            if image is not None and "image" in attrs:
-                attrs["image"] = copy.deepcopy(image)
-    used = _pictures_of(normal)
-    doc = ToolHarnessDoc(normal, pictures={r: f for r, f in pictures.files.items() if r in used})
+    doc = _harness_doc(raw, pictures, path.name)
     for cid, (owner, tool) in tool_keys.items():
         if cid not in doc.connectors:
             continue
@@ -1028,6 +1069,76 @@ def _write_entry(entry: _Entry, folder: Path, header: str) -> list[Path]:
     return written
 
 
+def _template_entries(
+    found: Sequence[_Template], notes: _Notes, pictures: _Pictures
+) -> list[_Entry]:
+    """The library entry of each template of a connector or cable section, with its entry name
+    (a note when the name is not the anchor); a note for each template of another section."""
+    entries: list[_Entry] = []
+    taken: set[str] = set()
+    for t in found:
+        owner = f"*{t.anchor}"
+        if t.section is None:
+            continue
+        if t.section != "cables" and t.section not in TEMPLATE_ITEMS:
+            notes.add(
+                f"{owner} ({t.section}): the library holds connectors and cables only: not "
+                "imported."
+            )
+            continue
+        name = _entry_name(t.anchor, taken)
+        if name != t.anchor:
+            notes.add(f"{owner}: the entry name is {name} (a file name).")
+        entry = _template_entry(t, name, notes, pictures)
+        if entry is not None:
+            entries.append(entry)
+    return entries
+
+
+def _picture_plan(
+    entries: Sequence[_Entry], pictures: _Pictures, folder: Path, replace: bool
+) -> list[tuple[Path, Path]]:
+    """The pictures to copy into the library folder (source, target). An entry or a different
+    picture of the same name in the library is a `LibraryError` unless `replace`."""
+    there = [e.name for e in entries if _taken(folder, e.name)]
+    used = sorted(set().union(*(_pictures_of(e.doc.data) for e in entries)))
+    plan = [(pictures.files[r], _target(folder, r)) for r in used if r in pictures.files]
+    other = [
+        str(t.relative_to(folder.resolve()))
+        for s, t in plan
+        if t.exists() and not same_picture(s, t)
+    ]
+    if (there or other) and not replace:
+        what = [*there, *(f"the picture {o}" for o in other)]
+        raise LibraryError(
+            f"The library has {_some(what)} already. Give --replace to replace them; nothing "
+            "is written."
+        )
+    return plan
+
+
+def _write_library(
+    entries: Sequence[_Entry], plan: Sequence[tuple[Path, Path]], folder: Path
+) -> list[Path]:
+    """Copy the pictures and write the entries into the library folder; the files written."""
+    written: list[Path] = []
+    try:
+        folder.mkdir(parents=True, exist_ok=True)
+        for source, target in plan:
+            if copy_picture(source, target):
+                written.append(target)
+        for e in entries:
+            kind = "Cable" if e.item == CABLE_ITEM else "Part"
+            header = (
+                f"# {kind} {e.name} of the connector library, from the templates of the tool.\n"
+                "# Pure WireViz YAML.\n"
+            )
+            written.extend(_write_entry(e, folder, header))
+    except OSError as exc:
+        raise LibraryError(f"The library cannot be written: {exc}") from exc
+    return written
+
+
 def import_tool_templates(
     path: str | Path,
     library_dir: str | Path,
@@ -1052,61 +1163,17 @@ def import_tool_templates(
     found = _read_templates(files)
     out_notes = _Notes(by_position)
     pictures = _Pictures([f.parent for f in files])
-    entries: list[_Entry] = []
-    taken: set[str] = set()
-    for t in found:
-        owner = f"*{t.anchor}"
-        if t.section is None:
-            continue
-        if t.section != "cables" and t.section not in TEMPLATE_ITEMS:
-            out_notes.add(
-                f"{owner} ({t.section}): the library holds connectors and cables only: not "
-                "imported."
-            )
-            continue
-        name = _entry_name(t.anchor, taken)
-        if name != t.anchor:
-            out_notes.add(f"{owner}: the entry name is {name} (a file name).")
-        entry = _template_entry(t, name, out_notes, pictures)
-        if entry is not None:
-            entries.append(entry)
+    entries = _template_entries(found, out_notes, pictures)
     if misaligned is not None:
         misaligned.extend(out_notes.misaligned)
-    there = [e.name for e in entries if _taken(folder, e.name)]
-    used = sorted(set().union(*(_pictures_of(e.doc.data) for e in entries)))
-    plan = [(pictures.files[r], _target(folder, r)) for r in used if r in pictures.files]
-    other = [
-        str(t.relative_to(folder.resolve()))
-        for s, t in plan
-        if t.exists() and not same_picture(s, t)
-    ]
-    if (there or other) and not replace:
-        what = [*there, *(f"the picture {o}" for o in other)]
-        raise LibraryError(
-            f"The library has {_some(what)} already. Give --replace to replace them; nothing "
-            "is written."
-        )
+    plan = _picture_plan(entries, pictures, folder, replace)
     for e in entries:  # each entry with its pictures in the library folder, before a write
         try:
             data = _with_sources(e.doc.data, pictures.files)
             check_sidecar(parse_harness(data), e.doc.meta, e.doc.data)
         except (HarnessError, MetaError) as exc:
             raise ToolImportError(f"*{e.name}: WireViz cannot read it: {exc}") from exc
-    written: list[Path] = []
-    try:
-        folder.mkdir(parents=True, exist_ok=True)
-        for source, target in plan:
-            if copy_picture(source, target):
-                written.append(target)
-        for e in entries:
-            kind = "Cable" if e.item == CABLE_ITEM else "Part"
-            header = (
-                f"# {kind} {e.name} of the connector library, from the templates of the tool.\n"
-                "# Pure WireViz YAML.\n"
-            )
-            written.extend(_write_entry(e, folder, header))
-    except OSError as exc:
-        raise LibraryError(f"The library cannot be written: {exc}") from exc
+    written = _write_library(entries, plan, folder)
     if not entries:
         out_notes.add("The files hold no connector or cable template to import.")
     if notes is not None:

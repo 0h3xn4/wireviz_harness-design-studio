@@ -33,6 +33,7 @@ reading is a WARNING, which a waiver can accept.
 from __future__ import annotations
 
 from collections import defaultdict
+from collections.abc import Sequence
 
 from hds.adapter import WireView
 from hds.pin_rows import natural_key
@@ -67,6 +68,47 @@ def name_pair(a: str, b: str) -> str | None:
     return None
 
 
+def _pair_names(
+    ctx: Ctx, ends: frozenset[str], group: Sequence[WireView]
+) -> tuple[dict[str, dict[str, str]], dict[str, set[tuple[str, str]]], dict[str, dict[str, int]]]:
+    """For each of the two connectors of a group of wires: the signal of each wire there, the
+    pairs of wires whose signals there are the two signals of a pair, and how many such
+    partners each wire has there."""
+    at: dict[str, dict[str, str]] = {c: {} for c in ends}
+    for w in group:
+        for cid, pid in ((w.from_connector, w.from_pin), (w.to_connector, w.to_pin)):
+            sig = ctx.view.signal_of(cid, pid)
+            if cid is not None and sig:
+                at[cid][w.id] = sig
+    found: dict[str, set[tuple[str, str]]] = {c: set() for c in ends}
+    partners: dict[str, dict[str, int]] = {c: defaultdict(int) for c in ends}
+    for c in ends:
+        here = [w.id for w in group if w.id in at[c]]
+        for i, a in enumerate(here):
+            for b in here[i + 1 :]:
+                if name_pair(at[c][a], at[c][b]) is not None:
+                    found[c].add((a, b))
+                    partners[c][a] += 1
+                    partners[c][b] += 1
+    return at, found, partners
+
+
+def _group_pairs(
+    ctx: Ctx, ends: frozenset[str], group: Sequence[WireView]
+) -> list[tuple[WireView, WireView, str, str]]:
+    """The pairs of a group of wires between the same two connectors (see `signal_pairs`)."""
+    at, found, partners = _pair_names(ctx, ends, group)
+    wire = {w.id: w for w in group}
+    conns = sorted(ends, key=natural_key)
+    out = []
+    for a, b in sorted({k for c in conns for k in found[c]}):
+        both = [c for c in conns if a in at[c] and b in at[c]]
+        if all((a, b) in found[c] and partners[c][a] == 1 and partners[c][b] == 1 for c in both):
+            first = both[0]
+            out.append((wire[a], wire[b], at[first][a], at[first][b]))
+    return out
+
+
 def signal_pairs(ctx: Ctx) -> list[tuple[WireView, WireView, str, str]]:
     """Two wires that join the same two connectors and, at each end where both have a signal,
     carry the two signals of a pair; a wire that could pair with two others at one connector is in
@@ -77,34 +119,8 @@ def signal_pairs(ctx: Ctx) -> list[tuple[WireView, WireView, str, str]]:
             by_ends[frozenset((w.from_connector, w.to_connector))].append(w)
     out = []
     for ends, group in by_ends.items():
-        if len(group) < 2:
-            continue
-        group = sorted(group, key=lambda w: natural_key(w.id))
-        at: dict[str, dict[str, str]] = {c: {} for c in ends}
-        for w in group:
-            for cid, pid in ((w.from_connector, w.from_pin), (w.to_connector, w.to_pin)):
-                sig = ctx.view.signal_of(cid, pid)
-                if cid is not None and sig:
-                    at[cid][w.id] = sig
-        found: dict[str, set[tuple[str, str]]] = {c: set() for c in ends}
-        partners: dict[str, dict[str, int]] = {c: defaultdict(int) for c in ends}
-        for c in ends:
-            here = [w.id for w in group if w.id in at[c]]
-            for i, a in enumerate(here):
-                for b in here[i + 1 :]:
-                    if name_pair(at[c][a], at[c][b]) is not None:
-                        found[c].add((a, b))
-                        partners[c][a] += 1
-                        partners[c][b] += 1
-        wire = {w.id: w for w in group}
-        conns = sorted(ends, key=natural_key)
-        for a, b in sorted({k for c in conns for k in found[c]}):
-            both = [c for c in conns if a in at[c] and b in at[c]]
-            if all(
-                (a, b) in found[c] and partners[c][a] == 1 and partners[c][b] == 1 for c in both
-            ):
-                first = both[0]
-                out.append((wire[a], wire[b], at[first][a], at[first][b]))
+        if len(group) >= 2:
+            out += _group_pairs(ctx, ends, sorted(group, key=lambda w: natural_key(w.id)))
     return sorted(out, key=lambda p: (natural_key(p[0].id), natural_key(p[1].id)))
 
 

@@ -79,6 +79,8 @@ When you change a command, a sidecar field, a config key or a rule, update the d
 
 When you add a module to `src/hds`, give it a layer and its inputs and outputs in `tools/components.py`. The page [Components](docs/COMPONENTS.md) is made again in the release PR (`python tools/components.py`); a feature branch does not change it, so that parallel branches do not conflict on it. When you add a requirement, add a row to [`docs/traceability.csv`](docs/traceability.csv). The page [Requirement trace](docs/TRACEABILITY.md) tells how.
 
+Keep each function of the core (layers 0 to 10 of `tools/components.py`) at 30 decision points or fewer (cyclomatic complexity as `radon cc` counts it: rank D at most). Split a function that grows past that into helpers that keep the same order of checks and messages. `tests/test_architecture.py` checks it.
+
 ### Texts, colours and names in the Workbench
 
 - Put each text that the Workbench shows into `src/hds/gui/strings.py` as a constant. Use a `str.format` template for a text with a value. `tests/test_gui_strings.py` fails on literal text in a Qt text call outside this module. Do not add to its short list of exceptions without a reason in the pull request.

@@ -12,7 +12,8 @@
     3 provenance  hds.provenance (the stamp of the plan, the rule report and the export)
     4 core        hds.yaml_writer, hds.drc.*, hds.diff, hds.pin_matrix (the Pin matrix rows)
     5 plan        hds.ods.* (the harness plan holds the rule report of hds.drc)
-    6 io          hds.wires_io, hds.schema, hds.library (a connector library), hds.example_copy
+    6 io          hds.wires_io, hds.schema, hds.library (a connector library), hds.example_copy,
+                  hds.clipboard (the clipboard text of copy and paste)
     7 verify      hds.verify_icd (a harness against an ICD wire list or a KiCad netlist)
     8 project     hds.connection_list (the box pins that the harnesses of a folder reach)
     9 import      hds.tool_import (the harness files and templates of the tool format)
@@ -56,6 +57,7 @@ WIREVIZ_IMPORTS: dict[str, set[str]] = {
     "hds.cli": {"wireviz"},  # the version
     "hds.export": {"wireviz", "wireviz.wireviz"},  # its folder; parse() writes the outputs
     "hds.yaml_writer": {"wireviz.DataClasses", "wireviz.wv_helper"},
+    "hds.clipboard": {"wireviz.wv_helper"},  # the arrows of a connection set
     # the colour codes with their hex values and names: the only reader of these private tables
     "hds.colours": {"wireviz.wv_colors"},
     "hds.ods.plan": {"wireviz.wv_bom"},  # the BOM
@@ -244,3 +246,72 @@ def test_the_import_reader(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> N
     assert {"PySide6.QtCore", "hds.drc.report", "hds.drc", "hds.gui.app", "importlib"} <= got
     assert "hds" not in got  # `from hds import drc` imports the package hds.drc
     assert "hds.nothing" not in got  # no such module
+
+
+# The most decision points that one function of the core may have (cyclomatic complexity as radon
+# counts it: rank D, 21 to 30, is the most; E and F are refused). Audit AUD-80, roadmap R13.
+MAX_COMPLEXITY = 30
+
+
+def complexity(fn: ast.FunctionDef | ast.AsyncFunctionDef) -> int:
+    """1 + the decision points of `fn` (if, elif, a conditional expression, assert, a loop and
+    its else, each except and the else of a try, each extra operand of `and`/`or`, each for and
+    if of a comprehension, each case), as radon counts them. A function or class defined inside
+    `fn` counts on its own."""
+    n = 1
+    stack = list(ast.iter_child_nodes(fn))
+    while stack:
+        node = stack.pop()
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            continue
+        stack.extend(ast.iter_child_nodes(node))
+        if isinstance(node, (ast.If, ast.IfExp, ast.Assert, ast.match_case)):
+            n += 1
+        elif isinstance(node, (ast.For, ast.AsyncFor, ast.While)):
+            n += 1 + bool(node.orelse)
+        elif isinstance(node, ast.Try):
+            n += len(node.handlers) + bool(node.orelse)
+        elif isinstance(node, ast.BoolOp):
+            n += len(node.values) - 1
+        elif isinstance(node, ast.comprehension):
+            n += 1 + len(node.ifs)
+    return n
+
+
+def test_the_complexity_count() -> None:
+    tree = ast.parse(
+        "def f(a, b):\n"
+        "    if a and b or a:\n"
+        "        return [x for x in a if x]\n"
+        "    for x in b:\n"
+        "        pass\n"
+        "    else:\n"
+        "        pass\n"
+        "    try:\n"
+        "        pass\n"
+        "    except ValueError:\n"
+        "        pass\n"
+        "    def g():\n"
+        "        if a:\n"
+        "            pass\n"
+        "    return 1 if a else 2\n"
+    )
+    fn = tree.body[0]
+    assert isinstance(fn, ast.FunctionDef)
+    # 1 + if + 2 (and, or) + comprehension (for, if) + for with else + except + if-expression
+    assert complexity(fn) == 1 + 1 + 2 + 2 + 2 + 1 + 1
+
+
+@pytest.mark.parametrize("name", CORE)
+def test_no_function_of_the_core_is_too_complex(name: str) -> None:
+    """Each function of the core (layers 0 to 10) has at most `MAX_COMPLEXITY` decision points;
+    split a function that grows past it (audit AUD-80). The Workbench is not checked: its two
+    big classes stay as they are (decision of R13)."""
+    tree = ast.parse(MODULES[name].read_text(encoding="utf-8"))
+    too = [
+        f"{node.name} (line {node.lineno}): {complexity(node)}"
+        for node in ast.walk(tree)
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+        and complexity(node) > MAX_COMPLEXITY
+    ]
+    assert not too, f"{name}: split {', '.join(too)} (at most {MAX_COMPLEXITY})"

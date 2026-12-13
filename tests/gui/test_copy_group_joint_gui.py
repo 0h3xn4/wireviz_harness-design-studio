@@ -3,7 +3,7 @@
 """The editing features of wave 10 in the Workbench (EXAMPLE data only):
 
 - Copy, Cut and Paste (Edit menu, Ctrl+C, Ctrl+X, Ctrl+V on the canvas): the selected connectors
-  and the wires between them go to the system clipboard as text (`HarnessDoc.copy_items`); Paste
+  and the wires between them go to the system clipboard as text (`hds.clipboard.copy_items`); Paste
   adds them with free names in ONE undo step where they cover no block, and selects them; Cut
   is a copy and a removal in ONE undo step. In a text field the keys keep their text meaning. A
   text without `CLIPBOARD_MARK`, or with bad data, changes nothing and tells why.
@@ -25,6 +25,7 @@ from PySide6.QtCore import QPoint
 from PySide6.QtGui import QGuiApplication, QKeySequence
 from PySide6.QtWidgets import QApplication, QLineEdit, QToolButton, QWidget
 
+from hds.clipboard import CLIPBOARD_MARK, copy_items
 from hds.gui import strings as S
 from hds.gui.commands import cable_id, conn_id, wire_id
 from hds.gui.edit_dialogs import ConnectPinsDialog, JointDialog
@@ -32,7 +33,7 @@ from hds.gui.harness_canvas import AddPinItem, free_offset, row_shapes
 from hds.gui.library_window import LibraryWindow
 from hds.gui.main_window import MainWindow
 from hds.meta import Point
-from hds.yaml_writer import CLIPBOARD_MARK, HarnessDoc
+from hds.yaml_writer import HarnessDoc
 from wireviz import wireviz
 
 EXAMPLE_LIBRARY = Path(__file__).resolve().parents[1] / "fixtures" / "library"
@@ -127,7 +128,7 @@ def test_paste_places_and_selects_the_new_blocks_in_one_undo_step(
 
 def test_paste_of_another_window_goes_to_the_middle_of_the_view(window: MainWindow) -> None:
     store = _filled(window).store
-    text = store.doc.copy_items(["J3"])
+    text = copy_items(store.doc, ["J3"])
     QGuiApplication.clipboard().setText(text)
     names = window.paste()
     assert names is not None and len(names) == 1
@@ -209,7 +210,7 @@ def test_the_keys_act_on_the_canvas_and_keep_their_meaning_in_a_text_field(
     assert isinstance(field, QLineEdit)
     field.selectAll()
     _press(qtbot, window, field, keys.Copy, lambda: clipboard.text() == "J1")
-    copied = store.doc.copy_items(["J3"])
+    copied = copy_items(store.doc, ["J3"])
     clipboard.setText(copied)
     field.selectAll()
     _press(qtbot, window, field, keys.Paste, lambda: field.text().startswith(CLIPBOARD_MARK))
@@ -231,7 +232,7 @@ def test_the_keys_act_on_the_canvas_and_keep_their_meaning_in_a_text_field(
 
 def test_the_wires_table_pastes_copied_connectors_and_keeps_its_rows(window: MainWindow) -> None:
     store = _filled(window).store
-    QGuiApplication.clipboard().setText(store.doc.copy_items(["J3"]))
+    QGuiApplication.clipboard().setText(copy_items(store.doc, ["J3"]))
     window.tabs.setCurrentWidget(window.wires)
     window.wires.view.setFocus()
     window.actions_["paste"].trigger()
@@ -486,7 +487,7 @@ def test_a_paste_whose_picture_the_target_lacks_shows_why(
     (tmp_path / "a" / "part.png").write_bytes(b"EXAMPLE")
     source = tmp_path / "a" / "a.yml"
     source.write_text("connectors:\n  J1:\n    pins: [1, 2]\n    image:\n      src: part.png\n")
-    text = HarnessDoc.load(source).copy_items(["J1"])
+    text = copy_items(HarnessDoc.load(source), ["J1"])
     target = tmp_path / "b" / "b.yml"
     target.write_text("connectors:\n  X1:\n    pins: [1]\n")
     assert window.open_file(target)
