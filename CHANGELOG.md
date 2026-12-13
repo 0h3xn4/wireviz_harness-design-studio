@@ -4,6 +4,19 @@ This page lists the changes of Harness Design Studio (`hds`). The changes of Wir
 
 `harness-design-studio --version` (short: `hds --version`) shows the version of the tool and of WireViz, for example `harness-design-studio 6.7.0 (WireViz 0.4.1)`.
 
+## 6.14.0
+
+The roadmap after 6.13: `.ods` wire lists and ICDs, the ICD check in the Workbench, library files in the provenance, Python 3.11 or later for the wheel and the source, a hunt for flaky tests, and the last complex functions of the core split.
+
+- **Python 3.11 or later.** The wheel and the source now need Python 3.11 or later, because Python 3.10 reached its end of life in October 2026; pip refuses the wheel on 3.10. The packages (`.deb`, `.tar.gz`, Windows setup and `.zip`) bring their own Python and are unchanged.
+- **`.ods` wire lists and ICDs.** `harness-design-studio wires --import` and `verify --against` read the first sheet of an `.ods` file, with the same columns and rules as `.csv` and `.xlsx`. Row numbers in messages are the rows of the sheet. The device table import, the wire list import and the ICD check share one hardened `.ods` reader, which now also refuses a sheet with more than 100 000 rows with text.
+- **Check against an ICD in the Workbench.** *Design > Check against ICD…* asks for an ICD (`.csv`, `.tsv`, `.txt`, `.xlsx`, `.xlsm`, `.ods` or a KiCad `.net`) and shows the differences of `verify --against` for the harness as it is open, unsaved edits included: kind, ICD rows, harness wires and the full text. *Show* selects the wires of a difference on the canvas, *Copy* copies the same report as the command line, and *Check again* reads the ICD again. Nothing is written and the ICD path is not stored.
+- **Library files in the provenance.** When a connector names a library entry (`connectors.<c>.library`), the provenance file, the stamp of the rule report and the plan sheet *Provenance* (new row *Library file*) list the library file that holds the entry and its sidecar, with the new input role `library`. `export --check` and the Export window now call the outputs stale when such a library file changes, and mark its line `(library)`. **After the upgrade, the outputs of a harness with a library-linked connector that 6.13 exported show as out of date; export them again.** The outputs of other harnesses are byte-identical.
+- **Help scrolls.** The Getting started and Help window scrolls at large display scales instead of cutting its text off; the guide and the Help describe the ICD check, `library-drift` and *Update from library*.
+- **Flaky tests.** A hunt of 160 test rounds on the four CI platforms found no flaky test. Tests no longer wait for a fixed time, and a guard test keeps it so. The weekly check of the installed program runs on Ubuntu 24.04 and 26.04 and Windows 2022 and 2025. The Windows package build tries again for up to 10 s when a virus scanner holds a temporary file, instead of failing a finished build. Known issue for developers: on Windows, one offline audit test crashes its pytest worker when the suite runs under Git Bash; it passes under PowerShell, which CI uses.
+- **Code structure.** The clipboard code moves from `hds.yaml_writer` into its own module `hds.clipboard`, and the seven most complex functions left in the core are split; a test keeps every core function at a complexity of 30 or less. The outputs are byte-identical.
+- **The requirements of 5.3.0:** 131 of 187 are met (no change).
+
 ## 6.13.0
 
 The roadmap after the 5.3 backlog: a release readiness check, a check of a harness against its ICD wire list, a connection list across a folder of harnesses, a warning when a connector drifts from its library entry, an accessories editor in the Inspector, and CI and the release check on Ubuntu 26.04.
