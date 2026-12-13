@@ -230,13 +230,14 @@ def export_check(args: argparse.Namespace) -> int:
     if args.meta is not None and not Path(args.meta).is_file():
         raise FileNotFoundError(f"There is no meta file {args.meta}.")
     meta = Path(args.meta) if args.meta is not None else meta_path_for(yml)
-    config = config_for(_config_dir(args.config), load_meta(meta))  # the files of its kind
+    sidecar = load_meta(meta)
+    config = config_for(_config_dir(args.config), sidecar)  # the files of its kind
     out_dir = Path(args.output) if args.output else yml.parent
     prov = provenance_path(out_dir, yml.stem)
     if not prov.is_file():
         _out(f"{prov}: there is no provenance file. Export first.")
         return FAIL
-    result = check_outputs(prov, input_files(yml, meta, config))
+    result = check_outputs(prov, input_files(yml, meta, config, meta=sidecar))
     for line in result.lines():
         _out(line)
     return OK if result.ok else FAIL

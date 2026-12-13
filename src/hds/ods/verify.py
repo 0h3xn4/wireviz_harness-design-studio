@@ -79,6 +79,7 @@ from xml.etree.ElementTree import Element
 from hds import __version__ as HDS_VERSION
 from hds.adapter import ConnectorView, HarnessView, WireView, snapshot
 from hds.colours import COLOUR_HEX, COLOUR_NAMES
+from hds.config import ConfigError, library_entry_candidates, library_folder
 from hds.drc import DrcReport, run_drc
 from hds.ods.verify53 import Expect, front_expected
 from wireviz import __version__ as WIREVIZ_VERSION
@@ -942,6 +943,28 @@ def _name(path: Path, folder: Path | None) -> str:
     return path.name
 
 
+def _library_rows(view: HarnessView, folder: Path | None) -> Rows:
+    """The library files that the rule library-drift reads (roadmap R12): for each entry that a
+    connector names, the entry files that can hold it (as the rule finds them) and their
+    sidecars; sorted by file name. None without a library folder that exists."""
+    names = {c.library for c in view.meta.connectors.values() if c.library}
+    try:
+        library = library_folder(view.config.directory) if names else None
+    except ConfigError:
+        library = None
+    if library is None or not library.is_dir():
+        return []
+    files: set[Path] = set()
+    for name in names:
+        for path in library_entry_candidates(library, name):
+            files.add(path)
+            side = path.with_name(f"{path.stem}.meta.yaml")
+            if side.is_file():
+                files.add(side)
+    ordered = sorted(files, key=lambda p: (p.name.casefold(), p.name))
+    return [("Library file", _name(p, folder), _sha256(p)) for p in ordered]
+
+
 def _provenance(view: HarnessView) -> Rows:
     rows: Rows = [
         ("Made by", f"Harness Design Studio {HDS_VERSION}", ""),
@@ -967,6 +990,7 @@ def _provenance(view: HarnessView) -> Rows:
             continue
         flag = " (placeholder)" if f.placeholder else ""
         rows.append(("Config file", _name(path, folder) + flag, _sha256(path)))
+    rows += _library_rows(view, folder)
     if directory is not None:
         if not kind:
             text = "the base files (no harness kind)"

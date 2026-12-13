@@ -35,7 +35,7 @@ from pathlib import Path
 from typing import Any
 
 from hds.adapter import HarnessView, load_harness
-from hds.config import ConfigError, library_folder
+from hds.config import ConfigError, library_entry_candidates, library_folder
 from hds.meta import ICD_FIELDS, PART_FIELDS, ConnectorMeta, PinMeta
 from hds.pin_rows import RowLayout, natural_key
 
@@ -44,7 +44,6 @@ from .context import Ctx, Out, Rule, and_list
 RULE_ID = "library-drift"
 # The WireViz attributes of a connector that name the part: compared both ways.
 PART_ATTRS = ("type", "subtype", "pn", "mpn", "manufacturer")
-ENTRY_SUFFIXES = (".yml", ".yaml")  # the same as `hds.library.ENTRY_SUFFIXES`
 MAX_SHOWN = 10  # the most differences that one finding lists
 
 
@@ -166,33 +165,13 @@ def differences(harness: PartSide, library: PartSide) -> list[str]:
 # ---- the entries of a library folder -----------------------------------------------------------
 
 
-def _entry_files(folder: Path) -> list[Path]:
-    """The entry files of `folder` in the order of `hds.library.entry_files`."""
-    return sorted(
-        (
-            p
-            for p in folder.iterdir()
-            if p.is_file()
-            and p.suffix.lower() in ENTRY_SUFFIXES
-            and not p.name.startswith(".")
-            and not p.name.lower().endswith(".meta.yaml")
-        ),
-        key=lambda p: (p.name.casefold(), p.name),
-    )
-
-
 def find_entry(folder: Path, name: str, cache: dict[Path, Any] | None = None) -> PartSide | None:
     """The connector of the library entry `name` in `folder`, or None when the library has no
     such connector entry. Raises `EntryUnreadable` when its file cannot be read. `cache` keeps
-    the files read in one check (file -> view, or the error)."""
+    the files read in one check (file -> view, or the error). It reads only the files of
+    `hds.config.library_entry_candidates`: the provenance lists the same files (roadmap R12)."""
     cache = {} if cache is None else cache
-    seen: set[str] = set()
-    for path in _entry_files(folder):
-        if path.stem in seen:
-            continue  # `hds.library.load_library` reads the first file of a name only
-        seen.add(path.stem)
-        if name != path.stem and not name.startswith(f"{path.stem}:"):
-            continue
+    for path in library_entry_candidates(folder, name):
         if path not in cache:
             try:
                 cache[path] = load_harness(path)

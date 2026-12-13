@@ -884,13 +884,49 @@ def library_folder(directory: Path | None) -> Path | None:
     relative to the config folder). None when there is no config folder, no file, no `folder` or
     a placeholder file. The file is strict: another key, a `folder` that is not a text or an
     `exclude` that is not a list of names, is a `ConfigError`. The folder need not exist yet. The
-    file is optional and is not one of `CONFIG_FILES`: it tells where the library is and is no
-    input of the rules or the plan."""
+    file is optional and is not one of `CONFIG_FILES`: it tells where the library is. It is no
+    input itself; the entry files that the rule library-drift reads from the folder are
+    (`library_entry_candidates`, `hds.provenance.library_files`)."""
     data = _library_json(directory)
     if data is None or data.get("placeholder", False) or data.get("folder") is None:
         return None
     p = Path(str(data["folder"]).strip())
     return p if p.is_absolute() else Path(str(directory)) / p
+
+
+# The suffixes of a library entry file: the same as `hds.library.ENTRY_SUFFIXES`.
+LIBRARY_ENTRY_SUFFIXES = (".yml", ".yaml")
+
+
+def library_entry_files(folder: Path) -> list[Path]:
+    """The entry files of the library `folder` in the order of `hds.library.entry_files`: sorted
+    by name without case (no sidecars, no hidden files)."""
+    return sorted(
+        (
+            p
+            for p in Path(folder).iterdir()
+            if p.is_file()
+            and p.suffix.lower() in LIBRARY_ENTRY_SUFFIXES
+            and not p.name.startswith(".")
+            and not p.name.lower().endswith(".meta.yaml")
+        ),
+        key=lambda p: (p.name.casefold(), p.name),
+    )
+
+
+def library_entry_candidates(folder: Path, name: str) -> list[Path]:
+    """The entry files of `folder` that can hold the library entry `name` (`NAME` or
+    `NAME:ITEM`), in the order that the rule library-drift reads them: the first file of each
+    name without suffix (as `hds.library.load_library`) that is `name` or the `NAME` of it."""
+    seen: set[str] = set()
+    out: list[Path] = []
+    for path in library_entry_files(folder):
+        if path.stem in seen:
+            continue
+        seen.add(path.stem)
+        if name == path.stem or name.startswith(f"{path.stem}:"):
+            out.append(path)
+    return out
 
 
 def library_exclude(directory: Path | None) -> tuple[str, ...]:

@@ -720,7 +720,8 @@ def folder_state(store: DocStore, folder: Path | None, config_dir: Path | None =
         if meta is not None:
             doc.append(InputFile(f"{stem}.meta.yaml", "sidecar", sha256_bytes(meta.encode())))
         kind_config = config_for(config_dir, store.doc.meta)  # the files of its kind too
-        config = input_files(None, None, kind_config, base=folder)
+        # the config files and the library files of library-drift (roadmap R12)
+        config = input_files(None, None, kind_config, base=folder, meta=store.doc.meta)
         result = check_outputs(prov, [*doc, *config])
     except (OSError, ValueError) as exc:
         return S.OUTPUTS_UNCHECKED.format(error=exc)
