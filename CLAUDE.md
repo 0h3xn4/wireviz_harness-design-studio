@@ -16,9 +16,14 @@ not hold it.
 
 ## Rules
 
-1. **WireViz is the core engine.** `hds` imports `wireviz` and calls `wireviz.parse()` directly.
-   Do not make a second harness generator. Do not make a second data model for connectors,
-   cables or wires. Do not make a second renderer for SVG, PNG, HTML or BOM.
+1. **WireViz is the core engine for harnesses.** `hds` imports `wireviz` and calls
+   `wireviz.parse()` directly. Do not make a second harness generator, a second data model for
+   connectors, cables or wires, or a second renderer for the harness SVG, PNG, HTML or BOM.
+   **One exception: the system block diagram.** `hds` has its own block diagram model
+   (`src/hds/blocks.py`, one file `system.blocks.yaml` per project): blocks, subsystems and
+   typed interfaces between blocks, with no connectors, pins or wires. The Workbench edits and
+   draws it and exports it as SVG and PNG. A harness refers to it only through its sidecar. A
+   block diagram never writes wires or pins into a harness.
 2. **Do not change `src/wireviz`.** It is upstream code. Read it; do not edit it.
    `tests/test_wireviz_core.py` holds the hash of each upstream file and fails on a change.
    Keep the upstream examples (`src/wireviz/build_examples.py`) working.
@@ -46,6 +51,8 @@ not hold it.
   sidecar and the config in one read-only view.
 - `src/hds/yaml_writer.py`: edits a harness as a pure WireViz dict and writes `.yml` and
   `.meta.yaml`.
+- `src/hds/blocks.py`, `src/hds/block_outputs.py`: the block diagram of a project (the rule 1
+  exception) and its drawing (SVG, PNG) and list. They read no harness.
 - `src/hds/drc/`, `src/hds/ods/`, `src/hds/cli.py`, `src/hds/gui/`: the rules, the harness plan,
   the command line and the Qt Workbench. All of them read through `adapter.py`.
 

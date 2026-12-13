@@ -1,26 +1,29 @@
 # SPDX-FileCopyrightText: 2026 0h3xn4
 # SPDX-License-Identifier: GPL-3.0-only
-"""The JSON Schemas (draft 2020-12) of the sidecar and of each config file, for an editor.
+"""The JSON Schemas (draft 2020-12) of the sidecar, of each config file and of the block diagram
+`system.blocks.yaml` of a project, for an editor.
 
 They are made from the code that reads the files: the field checks of `hds.meta`, the keys and
-value checks of `hds.config` and the part fields of `hds.drc.parts`. So they cannot drift from
-it. `write_schemas` writes them with a settings fragment for VS Code (`yaml.schemas`,
-`json.schemas`) that names them by relative paths. Nothing is downloaded: `$schema` is the
-identifier of the draft, and no tool fetches it."""
+value checks of `hds.config`, the part fields of `hds.drc.parts` and the keys of `hds.blocks`.
+So they cannot drift from it. `write_schemas` writes them with a settings fragment for VS Code
+(`yaml.schemas`, `json.schemas`) that names them by relative paths. Nothing is downloaded:
+`$schema` is the identifier of the draft, and no tool fetches it."""
 
 from __future__ import annotations
 
 import dataclasses
 import json
 import os
+from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
-from hds import config, meta
+from hds import blocks, config, meta
 from hds.drc.parts import FIELDS, RATING_KEYS
 from hds.files import atomic_write
 
 META_FILE = "hds-meta.schema.json"
+BLOCKS_FILE = "hds-blocks.schema.json"  # the block diagram `system.blocks.yaml` (`hds.blocks`)
 SETTINGS_FILE = "vscode-settings.json"
 META_GLOB = "*.meta.yaml"
 NULL: dict[str, Any] = {"type": "null"}
@@ -109,11 +112,86 @@ def config_schema(name: str) -> dict[str, Any]:
     return config.json_schema(name, part_schema() if name == "parts" else None)
 
 
+def blocks_schema() -> dict[str, Any]:
+    """The schema of the block diagram `system.blocks.yaml` (`hds.blocks`). What the values mean
+    together (an interface to a missing block, a subsystem in itself) is `blocks check`."""
+    name = {"type": "string", "pattern": r"^\S([\s\S]*\S)?$"}
+    text = {"type": ["string", "number"]}
+    number = {"type": "number"}
+    box = {k: number for k in blocks.BOX_KEYS}
+    size_rule = {"dependentRequired": {k: list(blocks.BOX_KEYS) for k in blocks.BOX_KEYS}}
+
+    def record(props: dict[str, Any], required: Sequence[str] = ()) -> dict[str, Any]:
+        out: dict[str, Any] = {
+            "type": "object",
+            "properties": {k: _or_null(v) for k, v in props.items()},
+            "additionalProperties": False,
+        }
+        if required:
+            out["required"] = list(required)
+        return out
+
+    subsystem = record({"parent": name, "notes": text, **box}) | size_rule
+    subsystem["type"] = ["object", "null"]
+    block = (
+        record(
+            {
+                "type": {"enum": list(blocks.BLOCK_TYPES)},
+                "models": {
+                    "type": "array",
+                    "items": {"enum": list(blocks.MODELS)},
+                    "uniqueItems": True,
+                },
+                "subsystem": name,
+                "library": name,
+                "notes": text,
+                **box,
+            },
+            required=("type",),
+        )
+        | size_rule
+    )
+    block["properties"]["type"] = {"enum": list(blocks.BLOCK_TYPES)}
+    point = {"type": "array", "items": number, "minItems": 2, "maxItems": 2}
+    interface = record(
+        {
+            "id": {"type": "string", "pattern": blocks.ID_PATTERN},
+            "from": name,
+            "to": name,
+            "name": text,
+            "type": {"enum": list(blocks.INTERFACE_TYPES)},
+            "notes": text,
+            "route": {"type": "array", "items": point},
+        },
+        required=("id", "from", "to", "type"),
+    )
+    for key in ("id", "from", "to", "type"):
+        interface["properties"][key] = interface["properties"][key]["anyOf"][0]
+    props: dict[str, Any] = {
+        "format": {"const": blocks.FORMAT},
+        "title": text,
+        "subsystems": _table(subsystem),
+        "blocks": _table(block),
+        "interfaces": {"type": ["array", "null"], "items": interface},
+    }
+    if list(props) != list(blocks.TOP_KEYS):  # a new top key needs its schema here
+        raise AssertionError(f"blocks_schema: {sorted(set(blocks.TOP_KEYS) ^ set(props))}")
+    return {
+        "$schema": config.SCHEMA_DIALECT,
+        "title": f"Harness Design Studio block diagram {blocks.FILE_NAME}",
+        "type": "object",
+        "properties": props,
+        "required": ["format"],
+        "additionalProperties": False,
+    }
+
+
 def schemas() -> dict[str, dict[str, Any]]:
-    """Each schema by its file name: the sidecar, then the config files."""
+    """Each schema by its file name: the sidecar, the config files, then the block diagram."""
     out = {META_FILE: meta_schema()}
     out.update({config_file(n): config_schema(n) for n in config.CONFIG_FILES})
     out[config_file(LIBRARY)] = config.library_json_schema()
+    out[BLOCKS_FILE] = blocks_schema()
     return out
 
 
@@ -128,7 +206,8 @@ def _relative(path: Path, base: Path) -> str:
 
 def vscode_settings(out: Path, base: Path) -> dict[str, Any]:
     """The settings of VS Code that give the schemas to the files of the project folder `base`:
-    `yaml.schemas` (the YAML extension) for the sidecars and `json.schemas` for the config files
+    `yaml.schemas` (the YAML extension) for the sidecars and the block diagram, and
+    `json.schemas` for the config files
     in a folder `config` and in its kind folders `config/kinds/<KIND>`."""
     rel = _relative(out, base)
 
@@ -138,7 +217,10 @@ def vscode_settings(out: Path, base: Path) -> dict[str, Any]:
         return [f"**/config/{n}.json", f"**/config/{config.KINDS_DIR}/*/{n}.json"]
 
     return {
-        "yaml.schemas": {f"{rel}/{META_FILE}": [META_GLOB]},
+        "yaml.schemas": {
+            f"{rel}/{META_FILE}": [META_GLOB],
+            f"{rel}/{BLOCKS_FILE}": [f"**/{blocks.FILE_NAME}"],
+        },
         "json.schemas": [
             {"fileMatch": match(n), "url": f"{rel}/{config_file(n)}"}
             for n in (*config.CONFIG_FILES, LIBRARY)

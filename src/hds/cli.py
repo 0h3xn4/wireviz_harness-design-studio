@@ -33,10 +33,15 @@
                                        [--replace] [--by-position]
     harness-design-studio import-tool HARNESS.yaml [--templates FILE|FOLDER]... -o OUT.yml
                                        [--by-position]
+    harness-design-studio blocks check [DIR] [--config DIR] [--json]
+    harness-design-studio blocks list [DIR] [--export FILE] [--json]
+    harness-design-studio blocks export [DIR] [--svg] [--png] [-o OUT]
     harness-design-studio gui [file]
 
 Every diagram, BOM and HTML page comes from `wireviz.parse()`; the rules (`hds.drc`) and the
-harness plan (`hds.ods`) read the harness through `hds.adapter`.
+harness plan (`hds.ods`) read the harness through `hds.adapter`. The block diagram of a project
+(`blocks`, `system.blocks.yaml`) is the one model that is not a harness (`hds.blocks`); it never
+writes into a harness.
 
 Exit codes: 0 done, 1 findings or an error, 2 wrong use of the command. `diff` gives 0 for
 equal harnesses, 1 for different ones and 2 for wrong use or a file that it cannot read; `verify`
@@ -794,6 +799,108 @@ def cmd_import_tool(args: argparse.Namespace) -> int:
     return OK
 
 
+# ---- the block diagram of a project -----------------------------------------------------------
+def _blocks_folder(args: argparse.Namespace) -> Path:
+    folder = Path(args.folder)
+    if not folder.is_dir():
+        raise FileNotFoundError(f"There is no folder {folder}.")
+    return folder
+
+
+def _diagram(folder: Path) -> Any:
+    from hds.blocks import FILE_NAME, blocks_path, load_blocks
+
+    path = blocks_path(folder)
+    if not path.is_file():
+        raise FileNotFoundError(
+            f"There is no block diagram {FILE_NAME} in {folder}; a project has one, next to its "
+            "harnesses (docs/BLOCKS_FORMAT.md)."
+        )
+    return load_blocks(path)
+
+
+def _library_devices(folder: Path, config_arg: str | None) -> tuple[list[str] | None, str]:
+    """The device names of the connector library of the project, and why they are missing
+    (None: the library links are not checked)."""
+    from hds.config import LIBRARY_FILE, library_folder
+    from hds.library import devices, load_library
+
+    config_dir = Path(config_arg) if config_arg is not None else folder / "config"
+    if config_arg is not None and not config_dir.is_dir():
+        raise FileNotFoundError(f"There is no config folder {config_dir}.")
+    if not config_dir.is_dir():
+        return None, f"there is no config folder {config_dir}"
+    lib_dir = library_folder(config_dir)
+    if lib_dir is None:
+        return None, f"{config_dir / LIBRARY_FILE} gives no library folder"
+    if not lib_dir.is_dir():
+        return None, f"there is no library folder {lib_dir}"
+    return [d.name for d in devices(load_library(lib_dir))], ""
+
+
+def cmd_blocks(args: argparse.Namespace) -> int:
+    """`blocks check|list|export [DIR]`: the block diagram `system.blocks.yaml` of a project.
+    Nothing is written into a harness."""
+    from hds.block_outputs import list_json, list_text, write_drawing, write_list
+    from hds.blocks import FILE_NAME
+
+    folder = _blocks_folder(args)
+    diagram = _diagram(folder)
+    if args.action == "list":
+        if args.export:
+            if args.json:
+                raise UsageError(
+                    "--json writes to the standard output; the suffix of --export "
+                    "chooses the format of the file."
+                )
+            _out(f"wrote {write_list(diagram, args.export)}")
+        else:
+            sys.stdout.write(list_json(diagram) if args.json else list_text(diagram))
+        return OK
+    library: list[str] | None = None
+    why = "no block names a library device"
+    if diagram.library_links():
+        library, why = _library_devices(folder, getattr(args, "config", None))
+    problems = diagram.check(library)
+    errors = [p for p in problems if p.severity == "error"]
+    if args.action == "check":
+        warnings = len(problems) - len(errors)
+        library_state = "checked" if library is not None else f"not checked ({why})"
+        if args.json:
+            data = {
+                "file": FILE_NAME,
+                "errors": len(errors),
+                "warnings": warnings,
+                "library": library_state,
+                "problems": [p.to_dict() for p in problems],
+            }
+            _out(json.dumps(data, indent=2, ensure_ascii=False))
+        else:
+            for p in problems:
+                _out(p.text())
+            _out(
+                f"{FILE_NAME}: {_count_of(len(diagram.blocks), 'block')}, "
+                f"{_count_of(len(diagram.subsystems), 'subsystem')}, "
+                f"{_count_of(len(diagram.interfaces), 'interface')}; "
+                f"{_count_of(len(errors), 'error')}, {_count_of(warnings, 'warning')}; "
+                f"library links {library_state}"
+            )
+        return FAIL if errors else OK
+    # export
+    if errors:
+        for p in errors:
+            _err(p.text())
+        _err(f"{FILE_NAME} is not drawn: fix the errors above (blocks check).")
+        return FAIL
+    out = Path(args.output) if args.output else folder
+    out.mkdir(parents=True, exist_ok=True)
+    stem = FILE_NAME.removesuffix(".yaml")
+    suffixes = [s for s, on in ((".svg", args.svg), (".png", args.png)) if on] or [".svg", ".png"]
+    for suffix in suffixes:
+        _out(f"wrote {write_drawing(diagram, out / (stem + suffix))}")
+    return OK
+
+
 def cmd_gui(args: argparse.Namespace) -> int:
     argv: list[str] = []
     if args.file:
@@ -1096,6 +1203,32 @@ def build_parser() -> argparse.ArgumentParser:
         "the order of the pins (without it, such a list is not written)",
     )
     p.set_defaults(fn=cmd_import_tool)
+
+    p = sub.add_parser(
+        "blocks", help="check, list and draw the block diagram of a project (system.blocks.yaml)"
+    )
+    acts = p.add_subparsers(dest="action", metavar="action", required=True)
+    folder_help = "the project folder that holds system.blocks.yaml (default: this folder)"
+    q = acts.add_parser("check", help="check the block diagram; exit with code 1 on an error")
+    q.add_argument("folder", nargs="?", default=".", metavar="DIR", help=folder_help)
+    q.add_argument(
+        "--config",
+        metavar="DIR",
+        help="the config folder whose library.json gives the library (default: DIR/config)",
+    )
+    q.add_argument("--json", action="store_true", help="the result as JSON")
+    q = acts.add_parser("list", help="list the blocks and the interfaces")
+    q.add_argument("folder", nargs="?", default=".", metavar="DIR", help=folder_help)
+    q.add_argument(
+        "--export", metavar="FILE", help="write the list to a .txt, .csv, .ods or .json file"
+    )
+    q.add_argument("--json", action="store_true", help="the list as JSON on the standard output")
+    q = acts.add_parser("export", help="draw the block diagram as SVG and PNG")
+    q.add_argument("folder", nargs="?", default=".", metavar="DIR", help=folder_help)
+    q.add_argument("--svg", action="store_true", help="write system.blocks.svg")
+    q.add_argument("--png", action="store_true", help="write system.blocks.png")
+    q.add_argument("-o", "--output", metavar="OUT", help="the output folder (default: DIR)")
+    p.set_defaults(fn=cmd_blocks)
 
     p = sub.add_parser("gui", help="open the Workbench (empty unless a file is given)")
     p.add_argument("file", nargs="?", help="a WireViz .yml file to open")

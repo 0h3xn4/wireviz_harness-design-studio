@@ -1,0 +1,40 @@
+# The block diagram of a project (EXAMPLE): a small satellite and its TVAC test setup.
+# Format: docs/BLOCKS_FORMAT.md. Check, list and draw it with
+#   harness-design-studio blocks check|list|export <this folder>
+format: 1
+title: Small satellite with its TVAC setup (EXAMPLE)
+subsystems:
+  Spacecraft: {}
+  Avionics: {parent: Spacecraft}
+  Power: {parent: Spacecraft}
+  Payload module: {parent: Spacecraft}
+  TVAC test setup: {notes: Thermal vacuum test of the FM (EXAMPLE)}
+blocks:
+  OBC: {type: flight, models: [FM, EM, Flatsat], subsystem: Avionics}
+  Transceiver: {type: flight, models: [FM, EM], subsystem: Avionics}
+  Antenna: {type: flight, models: [FM], subsystem: Avionics}
+  PCDU: {type: flight, models: [FM, EM, QM, Flatsat], subsystem: Power}
+  Battery: {type: flight, models: [FM, QM], subsystem: Power}
+  Solar array: {type: flight, models: [FM], subsystem: Power}
+  Payload: {type: flight, models: [FM, EM], subsystem: Payload module}
+  Bench power supply: {type: egse, subsystem: TVAC test setup}
+  RS422 tester: {type: egse, subsystem: TVAC test setup}
+  Chamber feedthrough: {type: facility, subsystem: TVAC test setup}
+  Battery charger: {type: gse, notes: Charges the battery before launch (EXAMPLE)}
+interfaces:
+- {id: IF-1, from: OBC, to: Payload, name: RS422 data nominal, type: data}
+- {id: IF-2, from: OBC, to: Payload, name: RS422 data redundant, type: data}
+- {id: IF-3, from: PCDU, to: Payload, name: 28 V power, type: power}
+- {id: IF-4, from: PCDU, to: OBC, name: 28 V power, type: power}
+- {id: IF-5, from: OBC, to: PCDU, name: Separation switch status, type: discrete}
+- {id: IF-6, from: OBC, to: Transceiver, name: TM/TC UART, type: data}
+- {id: IF-7, from: PCDU, to: Transceiver, name: 28 V power, type: power}
+- {id: IF-8, from: Transceiver, to: Antenna, name: S-band, type: rf}
+- {id: IF-9, from: Battery, to: PCDU, name: Battery power, type: power}
+- {id: IF-10, from: Battery, to: PCDU, name: Battery temperature, type: analog}
+- {id: IF-11, from: Solar array, to: PCDU, name: Solar array power, type: power}
+- {id: IF-12, from: Bench power supply, to: Chamber feedthrough, name: Bench power, type: power}
+- {id: IF-13, from: Chamber feedthrough, to: PCDU, name: Bench power, type: power}
+- {id: IF-14, from: RS422 tester, to: Chamber feedthrough, name: RS422 test link, type: data}
+- {id: IF-15, from: Chamber feedthrough, to: OBC, name: RS422 test link, type: data}
+- {id: IF-16, from: Battery charger, to: Battery, name: Charge line, type: power}

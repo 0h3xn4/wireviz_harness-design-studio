@@ -35,6 +35,8 @@ The config folder holds these files:
 
 Some values are not in the folder, for example the ampacity tables and the highest ambient temperature. The tool does not invent them. The rules that need them are *not checked*, and the report says why.
 
+The folder also holds a block diagram, `system.blocks.yaml`: a small satellite (OBC, transceiver, antenna, PCDU, battery, solar array, payload) and its TVAC setup (a bench power supply, an RS422 tester and a chamber feedthrough), with 16 interfaces. It is not tied to the example harnesses. To check, list and draw it, type `harness-design-studio blocks check`, `blocks list` and `blocks export` in the example folder. See [Block diagram format](BLOCKS_FORMAT.md).
+
 ## Use an example
 
 In the Workbench:
@@ -74,6 +76,7 @@ Each command of [the command line](CLI.md) has an entry in the Workbench, or a r
 | `verify` | Checks the harness against an ICD wire list or a KiCad netlist: missing, crossed, miswired, extra and duplicated wires, and other signal names. | **Design > Check against ICD…**: choose the ICD file; the window lists the same differences, and **Copy** gives the report of the command. To try it, export the wire list of an example with `wires --export`, change a row and verify against it. | `power_lead.yml` |
 | `library` | Lists the entries of a connector library, adds a library connector to a harness, or saves a connector of a harness to the library. | **Edit > Connector library…**: the search box (name or part number), the column Kind, **Add to harness** (a connector or a cable) and **Save selection**. **Edit > Devices…** for the devices. | `power_lead.yml` |
 | `import-tool` | Imports a harness file of the tool format (`pinlevel`, `pinfunction`, parts through anchors of a templates folder) as a pure WireViz `.yml` file with its sidecar. `library import-templates` writes the part templates of that tool to the library. | **File > Import > Harness from the tool format…** (the result opens as a new harness that is not saved) and **File > Import > Part templates into the library…**. | No example: the input is the file of another tool. See [the tool format](CLI.md#the-tool-format). |
+| `blocks` | Checks, lists and draws the block diagram of a project (`system.blocks.yaml`): blocks, subsystems and the interfaces between blocks. | The Workbench has no entry yet: the block diagram editor comes in a later version. Type the command. | `system.blocks.yaml` |
 | `gui` | Opens the Workbench. | This command starts the Workbench. | `power_lead.yml` |
 
 ## Every Workbench entry and its command
