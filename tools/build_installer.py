@@ -42,6 +42,7 @@ from __future__ import annotations
 
 import argparse
 import configparser
+import contextlib
 import gzip
 import hashlib
 import importlib.util
@@ -54,7 +55,9 @@ import subprocess
 import sys
 import tarfile
 import tempfile
+import time
 import zipfile
+from collections.abc import Callable, Iterator
 from email.parser import Parser
 from importlib import metadata
 from pathlib import Path
@@ -951,6 +954,41 @@ def build_windows(stage: Path, dist: Path, version: str, work: Path) -> list[Pat
 
 
 # ---- the build -----------------------------------------------------------------------------------
+
+
+def remove_tree(
+    path: Path, tries: int = 20, pause: float = 0.5, sleep: Callable[[float], None] = time.sleep
+) -> bool:
+    """Remove the folder `path`; False (with a warning) when it stays.
+
+    On Windows a virus scanner may still hold a file that the build has just written (WinError 32
+    on `freetype.dll` stopped the package job of 6.11.0 after the setup was built). The removal
+    tries again for a few seconds and then leaves the temporary folder instead of failing a
+    finished build (R9)."""
+    last: OSError | None = None
+    for _ in range(tries):
+        try:
+            shutil.rmtree(path)
+            return True
+        except FileNotFoundError:
+            return True
+        except PermissionError as exc:
+            last = exc
+            sleep(pause)
+    print(f"warning: left the temporary folder {path}: {last}", file=sys.stderr)
+    return False
+
+
+@contextlib.contextmanager
+def build_folder(prefix: str) -> Iterator[Path]:
+    """A temporary work folder that `remove_tree` removes at the end."""
+    path = Path(tempfile.mkdtemp(prefix=prefix))
+    try:
+        yield path
+    finally:
+        remove_tree(path)
+
+
 def build(dist: Path, only: set[str], docs: list[Path] | None = None) -> list[Path]:
     problems = pin_problems(read_pins())
     if problems:
@@ -965,8 +1003,7 @@ def build(dist: Path, only: set[str], docs: list[Path] | None = None) -> list[Pa
     made: list[Path] = []
     if "wheel" in only:
         made += build_python(dist)
-    with tempfile.TemporaryDirectory(prefix="hds-build-") as tmp:
-        work = Path(tmp)
+    with build_folder("hds-build-") as work:
         if only & {"deb", "tar", "iss", "zip"}:
             app = freeze.freeze(work / "freeze", windows)
         if not windows:

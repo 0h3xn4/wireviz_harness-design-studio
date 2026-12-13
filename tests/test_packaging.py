@@ -57,6 +57,38 @@ def _run(name: str, *args: str) -> subprocess.CompletedProcess[str]:
 
 
 # ---- build_installer -----------------------------------------------------------------------------
+def test_a_held_file_does_not_fail_a_finished_build(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """R9: WinError 32 on the temporary folder (a virus scanner holds a file that was just
+    written) stopped the package job of 6.11.0 after the setup was built. The removal tries
+    again, then leaves the folder with a warning."""
+    bi = _tool("build_installer")
+    real = shutil.rmtree
+    held = {"times": 2}
+
+    def rmtree(path: object) -> None:
+        if held["times"]:
+            held["times"] -= 1
+            raise PermissionError(32, "being used by another process", "freetype.dll")
+        real(path)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(bi.shutil, "rmtree", rmtree)
+    pauses: list[float] = []
+    folder = tmp_path / "work"
+    (folder / "bin").mkdir(parents=True)
+    assert bi.remove_tree(folder, sleep=pauses.append)
+    assert not folder.exists() and len(pauses) == 2
+    held["times"] = 100
+    folder.mkdir()
+    assert not bi.remove_tree(folder, tries=3, sleep=pauses.append)
+    assert folder.exists() and "warning: left the temporary folder" in capsys.readouterr().err
+    held["times"] = 0
+    with bi.build_folder("hds-test-") as work:
+        (work / "a.txt").write_text("x", encoding="utf-8")
+    assert not work.exists()
+
+
 def test_build_installer_selftest_passes() -> None:
     proc = _run("build_installer.py", "--selftest")
     assert proc.returncode == 0, proc.stdout + proc.stderr

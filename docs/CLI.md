@@ -256,7 +256,7 @@ The export writes `<stem>.provenance.json` next to the outputs. The harness plan
 | `install` | How the program is installed: `installer` (a package of a release), `wheel` (installed by pip) or `source` (a checkout, also `pip install -e`). |
 | `harness` | The name of the `.yml` file without its extension. |
 | `source_date` | Only when the environment variable `SOURCE_DATE_EPOCH` is set: that time in UTC, for example `2023-11-14T22:13:20Z`. If the value is not a whole number of seconds, the step `provenance` fails. |
-| `inputs` | One entry for each input file: `file`, `role` (`harness`, `sidecar` or `config`) and `sha256`. A config file also has `placeholder` (`true` or `false`). |
+| `inputs` | One entry for each input file: `file`, `role` (`harness`, `sidecar`, `config` or `library`) and `sha256`. A config file also has `placeholder` (`true` or `false`). A `library` input is a file that the rule `library-drift` reads: the library entry file of each connector whose sidecar names an entry (`connectors.<c>.library`), and the sidecar of that entry file. A harness without such a connector has no `library` input. See [Library files](#library-files). |
 | `counts` | The number of `connectors`, `cables` and `wires`. |
 | `plan_check` | `status` (`passed`, `failed`, or `not made` when the plan step failed) and the `problems` of the plan check. |
 | `rule_check` | The counts of the rule report: `errors`, `warnings`, `waived`, `not_checked`. Missing when the rule step failed. |
@@ -265,6 +265,15 @@ The export writes `<stem>.provenance.json` next to the outputs. The harness plan
 The input files are the `.yml` file, the sidecar (when it exists) and each file of the config folder that exists, except `naming.json` (only the wire import reads it). When a file of the kind folder replaces a base file, the input is the file of the kind folder, for example `config/kinds/FM/derating.json`. The file names are relative to the folder of the `.yml` file, for example `config/derating.json`. A file outside that folder has its file name only. The output names are file names in the output folder. The file holds no absolute path, no user name and no host name. It holds no date unless `SOURCE_DATE_EPOCH` is set. Thus the same inputs give the same bytes on the same computer.
 
 The WireViz outputs (`.svg`, `.png`, `.html`, `.bom.tsv`) stay as WireViz makes them. Their hashes are in the provenance file only.
+
+#### Library files
+
+The rule report and the harness plan depend on the library entries that the connectors name, because the rule `library-drift` compares each such connector with its entry (see [Library drift](META_FORMAT.md#library-drift)). So the provenance file, the rule report and the sheet `Provenance` of the plan (row `Library file`) list the files that the rule reads:
+
+- for each entry name (`NAME` or `NAME:ITEM`): the entry file `NAME.yml` (or `NAME.yaml`) of the library folder of `config/library.json`, and
+- its sidecar `NAME.meta.yaml`, when it exists.
+
+A file in the harness folder is named relative to it (`lib/D38.yml`); a library outside the harness folder is named by the file name only (`D38.yml`). An entry file that cannot be read is listed all the same. An entry that the library does not have adds no file. Without a library folder, or when `config/library.json` cannot be read, no library file is listed: then the rule is not checked either. `library.json` itself is no input.
 
 ### Check the outputs
 
@@ -279,6 +288,7 @@ Give the same `file`, `--meta`, `--config` and `-o` as for the export. The comma
 | `<input>: changed since the export` | The SHA-256 of the input file is different now. |
 | `<input>: is a new input since the export` | The export did not use this file. For example, you added a sidecar or a config file. |
 | `<input>: was an input of the export, is not an input now` | The file is gone, or you did not give the same `--meta` or `--config`. |
+| `<file> (library): changed since the export` | A library file that the rule `library-drift` read changed: the rule report and the plan may be out of date. The other two lines above also come with `(library)` for a library file. |
 | `made by ...; this is ...` | A different version of Harness Design Studio or WireViz made the outputs. |
 | `made with Graphviz ...; this is Graphviz ...` | A different version of Graphviz drew the diagram. |
 | `plan check failed at the export: <problem>` | The export made the plan, but its own check found it wrong. Fix the harness and export again. |

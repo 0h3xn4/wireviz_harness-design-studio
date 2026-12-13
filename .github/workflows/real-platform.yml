@@ -2,6 +2,7 @@ name: real-platform
 
 # Installs the built wheel (not editable) into a fresh virtual environment and runs the installed
 # commands as a user would: CLI export and DRC on the bench fixture, and an offscreen GUI start.
+# R9: on each platform of the test job of ci.yml (both supported Ubuntu LTS, both Windows images).
 on:
   workflow_dispatch:
   schedule:
@@ -19,7 +20,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, windows-2022]
+        os: [ubuntu-24.04, ubuntu-26.04, windows-2022, windows-2025]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     env:
