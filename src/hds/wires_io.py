@@ -646,80 +646,108 @@ def _match(
     return None
 
 
+def _row_ends(work: HarnessDoc, row: WireRow) -> tuple[tuple[str, str] | None, ...]:
+    """The From and To ends of a row, checked against the pin rows and signals that it gives."""
+    a = _parse_end(work, row.from_end, "From")
+    b = _parse_end(work, row.to_end, "To")
+    if a is None and b is None:
+        raise DocError("give From or To (connector:pin).")
+    _check_row(work, a, row.from_row, "From pin row")
+    _check_row(work, b, row.to_row, "To pin row")
+    _check_same(a, row.from_signal, "From signal", _pin_signal(work, a))
+    _check_same(b, row.to_signal, "To signal", _pin_signal(work, b))
+    return a, b
+
+
+class _RowApply:
+    """The rows applied one after the other to `work`, a copy of the document: the wires that
+    rows have matched or added, the gauge and length that rows gave each cable, the counts."""
+
+    def __init__(self, work: HarnessDoc) -> None:
+        self.work = work
+        self.seen: dict[tuple[str, str], tuple[str, int]] = {}  # (cable, key) -> (value, row)
+        self.taken: set[tuple[str, int]] = set()
+        self.added = self.updated = 0
+
+    def apply(self, row: WireRow) -> None:
+        """Match the row to a wire (by its ends, and its cable when given) and change that wire,
+        or add a new one. `DocError` or `MetaError` with the problem of the row."""
+        work = self.work
+        a, b = _row_ends(work, row)
+        cable = (row.cable or "").strip()
+        found = _match(work, a, b, cable, self.taken)
+        label = "" if found is None else str(work.meta.wire(*found).label or "")
+        _check_same(None, row.printed_label, "Printed label", label)
+        wanted = _wanted(row, None if found is None else _texts(work, *found))
+        if "length" in wanted:
+            name = found[0] if found is not None else cable
+            _check_unit(work.cables.get(name), name, wanted["length"])
+        if found is not None:
+            self._update(found, wanted)
+            target = found
+        else:
+            given = {k: v for k, v in wanted.items() if v}
+            target = work.add_wire(a, b, cable=cable or None, **given)
+            self.added += 1
+        self.taken.add(target)
+        self._one_value_per_cable(row, target[0])
+
+    def _update(self, found: tuple[str, int], wanted: Mapping[str, str]) -> None:
+        """Set the values of the matched wire that differ from the wanted ones."""
+        work = self.work
+        old = _current(work, *found)
+        change: dict[str, Any] = {
+            k: v
+            for k, v in wanted.items()
+            if not (
+                _same_length(work.cables[found[0]], v) if k == "length" else _same(k, v, old[k])
+            )
+        }
+        if change:
+            work.set_wire(found[0], found[1], **change)
+            self.updated += 1
+
+    def _one_value_per_cable(self, row: WireRow, cable: str) -> None:
+        """A cable has one gauge and one length: a row that gives another one than an earlier
+        row of the same cable is a `DocError`."""
+        for key, check in (("gauge", check_gauge), ("length", _length)):
+            cell: str | None = getattr(row, key)
+            if cell is None:
+                continue
+            value = _norm(check, cell)
+            prev = self.seen.setdefault((cable, key), (value, row.line))
+            if key == "length" and prev[0] and value:
+                same = _same_lengths(self.work.cables[cable], prev[0], value)
+            else:
+                same = prev[0] == value
+            if not same:
+                raise DocError(
+                    f"the {key} of cable {cable} is '{prev[0] or 'empty'}' in row "
+                    f"{prev[1]} and '{value or 'empty'}' here; a cable has one {key}."
+                )
+
+
 def apply_rows(doc: HarnessDoc, rows: Sequence[WireRow]) -> WireImport:
     """Apply the rows to `doc`, all or nothing (see the module). The result names every problem;
     `doc` changes only when there is none."""
-    work = doc.copy()
+    run = _RowApply(doc.copy())
     problems: list[str] = []
-    seen: dict[tuple[str, str], tuple[str, int]] = {}  # (cable, gauge|length) -> (value, row)
-    taken: set[tuple[str, int]] = set()
-    added = updated = 0
     for row in rows:
-        where = f"Row {row.line}" if row.line else "Row"
         try:
-            a = _parse_end(work, row.from_end, "From")
-            b = _parse_end(work, row.to_end, "To")
-            if a is None and b is None:
-                raise DocError("give From or To (connector:pin).")
-            _check_row(work, a, row.from_row, "From pin row")
-            _check_row(work, b, row.to_row, "To pin row")
-            _check_same(a, row.from_signal, "From signal", _pin_signal(work, a))
-            _check_same(b, row.to_signal, "To signal", _pin_signal(work, b))
-            cable = (row.cable or "").strip()
-            found = _match(work, a, b, cable, taken)
-            label = "" if found is None else str(work.meta.wire(*found).label or "")
-            _check_same(None, row.printed_label, "Printed label", label)
-            wanted = _wanted(row, None if found is None else _texts(work, *found))
-            if "length" in wanted:
-                name = found[0] if found is not None else cable
-                _check_unit(work.cables.get(name), name, wanted["length"])
-            if found is not None:
-                old = _current(work, *found)
-                change: dict[str, Any] = {
-                    k: v
-                    for k, v in wanted.items()
-                    if not (
-                        _same_length(work.cables[found[0]], v)
-                        if k == "length"
-                        else _same(k, v, old[k])
-                    )
-                }
-                if change:
-                    work.set_wire(found[0], found[1], **change)
-                    updated += 1
-                target = found
-            else:
-                given = {k: v for k, v in wanted.items() if v}
-                target = work.add_wire(a, b, cable=cable or None, **given)
-                added += 1
-            taken.add(target)
-            for key, check in (("gauge", check_gauge), ("length", _length)):
-                cell: str | None = getattr(row, key)
-                if cell is None:
-                    continue
-                value = _norm(check, cell)
-                prev = seen.setdefault((target[0], key), (value, row.line))
-                if key == "length" and prev[0] and value:
-                    same = _same_lengths(work.cables[target[0]], prev[0], value)
-                else:
-                    same = prev[0] == value
-                if not same:
-                    raise DocError(
-                        f"the {key} of cable {target[0]} is '{prev[0] or 'empty'}' in row "
-                        f"{prev[1]} and '{value or 'empty'}' here; a cable has one {key}."
-                    )
+            run.apply(row)
         except (DocError, MetaError) as exc:
+            where = f"Row {row.line}" if row.line else "Row"
             problems.append(f"{where}: {exc}")
     if not problems:
         try:
-            work.check()
+            run.work.check()
         except HarnessError as exc:
             problems.append(f"WireViz refuses the result: {exc}")
     if problems:
         return WireImport(problems)
-    doc.data = work.data
-    doc.meta = work.meta
-    return WireImport([], added, updated)
+    doc.data = run.work.data
+    doc.meta = run.work.meta
+    return WireImport([], run.added, run.updated)
 
 
 def rename_signals(

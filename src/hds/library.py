@@ -983,6 +983,100 @@ def _ods_rows(path: Path) -> Iterator[tuple[int, list[str]]]:
         raise DeviceTableError(str(exc)) from None
 
 
+def _device_head(cells: list[str], where: str) -> list[str]:
+    """The columns of the header row of a device table, in lower case. An unknown column, a
+    column twice or a missing needed column is a `DeviceTableError`."""
+    head = [c.casefold() for c in cells]
+    for c in head:
+        if c not in DEVICE_COLUMNS:
+            raise DeviceTableError(
+                f"{where}: unknown column {c!r}; the columns are {', '.join(DEVICE_COLUMNS)}."
+            )
+    twice = [c for c in head if head.count(c) > 1]
+    if twice:
+        raise DeviceTableError(f"{where}: the column {twice[0]} is there twice.")
+    missing = [c for c in NEEDED_COLUMNS if c not in head]
+    if missing:
+        raise DeviceTableError(f"{where}: the column {missing[0]} is missing.")
+    return head
+
+
+@dataclass
+class _TableConnector:
+    """A connector of a device table while it is read: its pins by name with their row number,
+    and its interface and type (None until a row gives them)."""
+
+    pins: dict[str, tuple[int, DevicePin]] = field(default_factory=dict)
+    interface: str | None = None
+    type: str | None = None
+
+    def set_once(self, key: str, given: str | None, connector: str, where: str) -> None:
+        """Set the interface or type (`key`) from a row; a second, different value of one
+        connector is a `DeviceTableError`."""
+        if given is None:
+            return
+        have = getattr(self, key)
+        if have is not None and have != given:
+            raise DeviceTableError(
+                f"{where}: connector {connector} has the {key} {have!r} on an earlier row, not "
+                f"{given!r}."
+            )
+        setattr(self, key, given)
+
+
+class _DeviceRows:
+    """The pin rows of a device table, read one after the other: the connectors in the order of
+    their first row. A row without a connector belongs to the connector of the row above."""
+
+    def __init__(self) -> None:
+        self.found: dict[str, _TableConnector] = {}
+        self.current: str | None = None
+
+    def add(self, n: int, value: Mapping[str, str], where: str) -> None:
+        """Add the row `n` (cells by column) or raise `DeviceTableError` with `where`."""
+        connector = value["connector"] or self.current
+        if not connector:
+            raise DeviceTableError(f"{where}: give the connector.")
+        self.current = connector
+        rec = self.found.setdefault(connector, _TableConnector())
+        for key in ("interface", "type"):
+            rec.set_once(key, value.get(key) or None, connector, where)
+        pin = value["pin"]
+        if not pin:
+            raise DeviceTableError(f"{where}: give the pin.")
+        if pin in rec.pins:
+            raise DeviceTableError(
+                f"{where}: connector {connector} has the pin {pin} on row {rec.pins[pin][0]} "
+                "already."
+            )
+        direction = value.get("direction") or None
+        if direction is not None and direction not in DIRECTIONS:
+            raise DeviceTableError(
+                f"{where}: direction: give one of {', '.join(DIRECTIONS)}, or leave it empty."
+            )
+        rec.pins[pin] = (
+            n,
+            DevicePin(
+                pin,
+                function=value.get("function") or None,
+                direction=direction,
+                level=value.get("level") or None,
+                description=value.get("description") or None,
+            ),
+        )
+
+    def connectors(self) -> list[DeviceConnector]:
+        return [
+            DeviceConnector(
+                cid,
+                interface=rec.interface,
+                type=rec.type,
+                pins=tuple(p for _n, p in rec.pins.values()),
+            )
+            for cid, rec in self.found.items()
+        ]
+
+
 def read_device_table(path: str | Path) -> list[DeviceConnector]:
     """The connectors of a device table: a CSV file in UTF-8, or the first sheet of an `.ods`
     file, with a header row of the columns `DEVICE_COLUMNS` (`connector` and `pin` are needed;
@@ -1000,91 +1094,23 @@ def read_device_table(path: str | Path) -> list[DeviceConnector]:
         )
     rows = _csv_rows(path) if suffix == ".csv" else _ods_rows(path)
     head: list[str] | None = None
-    order: list[str] = []
-    found: dict[str, dict[str, object]] = {}
-    current: str | None = None
+    table = _DeviceRows()
     for n, row in rows:
         cells = [c.strip() for c in row]
         if not any(cells):
             continue
         where = f"{path.name}, row {n}"
         if head is None:
-            head = [c.casefold() for c in cells]
-            for c in head:
-                if c not in DEVICE_COLUMNS:
-                    raise DeviceTableError(
-                        f"{where}: unknown column {c!r}; the columns are "
-                        f"{', '.join(DEVICE_COLUMNS)}."
-                    )
-            twice = [c for c in head if head.count(c) > 1]
-            if twice:
-                raise DeviceTableError(f"{where}: the column {twice[0]} is there twice.")
-            missing = [c for c in NEEDED_COLUMNS if c not in head]
-            if missing:
-                raise DeviceTableError(f"{where}: the column {missing[0]} is missing.")
+            head = _device_head(cells, where)
             continue
         if len(cells) > len(head):
             raise DeviceTableError(f"{where}: the row has more cells than the header.")
-        value = dict(zip(head, cells + [""] * (len(head) - len(cells)), strict=True))
-        connector = value["connector"] or current
-        if not connector:
-            raise DeviceTableError(f"{where}: give the connector.")
-        current = connector
-        rec = found.setdefault(connector, {"pins": {}, "interface": None, "type": None})
-        if connector not in order:
-            order.append(connector)
-        for key in ("interface", "type"):
-            given = value.get(key) or None
-            if given is None:
-                continue
-            if rec[key] is not None and rec[key] != given:
-                raise DeviceTableError(
-                    f"{where}: connector {connector} has the {key} {rec[key]!r} on an earlier "
-                    f"row, not {given!r}."
-                )
-            rec[key] = given
-        pin = value["pin"]
-        if not pin:
-            raise DeviceTableError(f"{where}: give the pin.")
-        pins = rec["pins"]
-        assert isinstance(pins, dict)
-        if pin in pins:
-            raise DeviceTableError(
-                f"{where}: connector {connector} has the pin {pin} on row {pins[pin][0]} already."
-            )
-        direction = value.get("direction") or None
-        if direction is not None and direction not in DIRECTIONS:
-            raise DeviceTableError(
-                f"{where}: direction: give one of {', '.join(DIRECTIONS)}, or leave it empty."
-            )
-        pins[pin] = (
-            n,
-            DevicePin(
-                pin,
-                function=value.get("function") or None,
-                direction=direction,
-                level=value.get("level") or None,
-                description=value.get("description") or None,
-            ),
-        )
+        table.add(n, dict(zip(head, cells + [""] * (len(head) - len(cells)), strict=True)), where)
     if head is None:
         raise DeviceTableError(f"{path.name}: the file has no header row.")
-    if not order:
+    if not table.found:
         raise DeviceTableError(f"{path.name}: the file has no pin rows.")
-    out = []
-    for cid in order:
-        rec = found[cid]
-        pins = rec["pins"]
-        assert isinstance(pins, dict)
-        out.append(
-            DeviceConnector(
-                cid,
-                interface=rec["interface"] if isinstance(rec["interface"], str) else None,
-                type=rec["type"] if isinstance(rec["type"], str) else None,
-                pins=tuple(p for _n, p in pins.values()),
-            )
-        )
-    return out
+    return table.connectors()
 
 
 def import_device(
