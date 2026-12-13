@@ -53,9 +53,10 @@ def _blocked(rep: dict[str, Any]) -> list[str]:
 def test_the_hds_workflow_on_the_fixture_is_clean() -> None:
     code, rep = _audit("--gui-seconds", "2")
     steps = {s["name"]: s for s in rep["steps"]}
-    # AUD-73: `diff --rev` starts the local `git show` (only where Git is installed)
+    # AUD-73: `diff --rev` starts the local `git show` (only where Git is installed); so does
+    # `wires --project --since` (R19)
     git = shutil.which("git") is not None
-    assert set(steps) == {"export", "drc", "plan", "gui"} | ({"diff"} if git else set())
+    assert set(steps) == {"export", "drc", "plan", "gui"} | ({"diff", "since"} if git else set())
     assert code == 0, json.dumps(rep, indent=2)
     assert rep["verdict"] == "clean"
     assert not _blocked(rep)
@@ -66,9 +67,9 @@ def test_the_hds_workflow_on_the_fixture_is_clean() -> None:
     # the diagram really was drawn: the only program started is Graphviz `dot`
     started = [e for e in steps["export"]["events"] if e["event"] == "subprocess.Popen"]
     assert started and all(e["kind"] == "allowed" for e in started)
-    if git:  # the diff step starts git, and only git
-        assert steps["diff"]["status"] == "ok", steps["diff"]
-        started = [e for e in steps["diff"]["events"] if e["event"] == "subprocess.Popen"]
+    for name in ("diff", "since") if git else ():  # each starts git, and only git
+        assert steps[name]["status"] == "ok", steps[name]
+        started = [e for e in steps[name]["events"] if e["event"] == "subprocess.Popen"]
         assert started and all(e["kind"] == "allowed" and "git" in e["detail"] for e in started)
     # REQ-OFFLINE-03: the canaries were in the design data and nowhere outside the project
     can = rep["canaries"]

@@ -402,9 +402,10 @@ The command prints `parts: <n> added, <n> updated, <n> unchanged; wrote <path>`.
 ```
 harness-design-studio wires (--import FILE | --export FILE) [--config CONFIG] file
 harness-design-studio wires --project DIR [--export FILE] [--format {tsv,json}]
+harness-design-studio wires --project DIR --since REV [--export FILE]
 ```
 
-Imports or exports the wire list of a harness. You must give one of `--import` and `--export`, else the code is `2`. With `--project`, it writes the connection list and the interfaces between the devices of a folder of harnesses instead: see [The connection list of a project](#the-connection-list-of-a-project) and [The interfaces between devices](#the-interfaces-between-devices).
+Imports or exports the wire list of a harness. You must give one of `--import` and `--export`, else the code is `2`. With `--project`, it writes the connection list and the interfaces between the devices of a folder of harnesses instead: see [The connection list of a project](#the-connection-list-of-a-project) and [The interfaces between devices](#the-interfaces-between-devices). With `--since REV`, it lists the interfaces and box pins that changed since a Git revision: see [Interface changes since a Git revision](#interface-changes-since-a-git-revision).
 
 | Option | Meaning |
 | --- | --- |
@@ -545,6 +546,41 @@ The sheet *Devices* writes `to fill in` where the sidecar does not give the box 
 | `unchecked` | The connectors that give `mates_device` without `mates_connector`, as in the `not checked` lines. |
 
 The codes and the lines on the standard error stream are those of the connection list.
+
+### Interface changes since a Git revision
+
+```
+harness-design-studio wires --project harnesses --since v1.0
+harness-design-studio wires --project harnesses --since v1.0 --export changes.ods
+```
+
+For a change request: what changed between the boxes since a baseline. `--since REV` reads every `.yml` file of the folder (not of its subfolders) as it was at the Git revision `REV` (a tag such as `v1.0`, a branch or a commit), with its sidecar of that revision, through the local `git show` (as [`diff --rev`](#harness-design-studio-diff)). It compares them with the files of the folder now, at both levels of [the interfaces between devices](#the-interfaces-between-devices). It writes nothing next to the harnesses, and Git only reads the local repository.
+
+- **Interfaces** (for the systems engineer): a row (device pair and interface name) that is new is *added*, one that went away is *removed*, and one whose `Connectors of A`, `Connectors of B`, `Harnesses` or `Count` differ is *changed*, with the values before and after. An interface that moved to another harness is changed (`Harnesses: W003.yml -> W005.yml`). An interface with a new name is one removed and one added row: HDS does not guess that two names mean one interface.
+- **Box pins** (for AIT), grouped by device: a box pin (device, box connector, pin) that a wire now reaches is *added*, one that no wire reaches any more is *removed*, and one with another value in a column of the sheet *Devices* (`Signal` to `Far end`) is *changed*, one line for each column. An added or removed pin lists its values that are given.
+
+For example:
+
+```
+Interface changes in harnesses since v1.0
+Harnesses: added W005.yml; removed W002.yml
+Interfaces: 1 added, 1 removed, 0 changed
+  added: OBC J9 - Payload J3: SpaceWire (W005.yml)
+  removed: OBC J6 - inline, not traced X4: HK_UART (W002.yml)
+Box pins: 4 added, 2 removed, 1 changed
+  OBC
+    changed: J7:1
+      Signal: TX+ -> TXD+
+    added: J9:1: signal SPW_D; interface SpaceWire; harness W005.yml; connector X1; wire W9:1; far end Payload : J3 : 1
+    ...
+```
+
+| Option | Meaning |
+| --- | --- |
+| `--since REV` | With `--project` only (else the code is `2`). The Git revision to compare with. When `REV` has no `.yml` file in the folder (the folder is newer), every interface and box pin is added, and the text says so. |
+| `--export FILE` | Also write the changes to `.ods` (the sheets *Interface changes* and *Pin changes*, one row for each changed column of a box pin, the same bytes each time) or `.txt` (the text). Another suffix, or `--format`, gives code `2`. |
+
+The code is `0` when no interface, box pin or harness file changed, `1` when one did, and `2` for wrong use, a folder or a harness (of now or of `REV`) that cannot be read, a folder outside a Git repository, a missing Git or a revision that Git does not know. Claims are not listed with `--since`: run `wires --project` for them.
 
 ## harness-design-studio diff
 

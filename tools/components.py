@@ -63,6 +63,7 @@ LAYERS: tuple[tuple[str, tuple[str, ...]], ...] = (
     # the box pins of a folder (the nets of verify); the status table of a folder (the rules)
     ("project", ("hds.connection_list", "hds.project_status")),
     ("interfaces", ("hds.interfaces",)),  # the interfaces between devices: reads the project
+    ("changes", ("hds.interface_changes",)),  # the interfaces of now against a Git revision
     ("import", ("hds.tool_import",)),  # the tool format: into a document and the library
     ("export", ("hds.export",)),  # every output of a harness: the CLI and the Workbench call it
     ("cli", ("hds.cli",)),
@@ -236,6 +237,10 @@ IO: dict[str, tuple[str, str]] = {
     "hds.interfaces": (
         "A folder of `.yml` files and their sidecars (`HarnessView`)",
         "Device-to-device interfaces and the box pins (pin data, ICD, far ends); `.ods`, JSON",
+    ),
+    "hds.interface_changes": (
+        "A folder of `.yml` files and a Git revision (local `git show`)",
+        "Interfaces and box pins added, removed or changed since the revision; text, `.ods`",
     ),
     "hds.project_status": (
         "A folder of `.yml` files, their sidecars, the config folder, the provenance files",

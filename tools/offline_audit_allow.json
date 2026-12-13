@@ -11,7 +11,7 @@
     {
       "kind": "program",
       "name": "git",
-      "reason": "Git, only for `harness-design-studio diff --rev` (src/hds/git_show.py): `git rev-parse` and `git show REV:PATH` read a file of a revision from the object store of the local repository. Every Git transport is off (`-c protocol.allow=never`) and a partial clone fetches nothing (`GIT_NO_LAZY_FETCH=1`), so it cannot reach a remote. No other step starts it."
+      "reason": "Git, only for `harness-design-studio diff --rev`, `drc --release --since` and `wires --project --since` (src/hds/git_show.py): `git rev-parse` and `git show REV:PATH` read a file (or the file list of a folder) of a revision from the object store of the local repository. Every Git transport is off (`-c protocol.allow=never`) and a partial clone fetches nothing (`GIT_NO_LAZY_FETCH=1`), so it cannot reach a remote. No other step starts it."
     },
     {
       "kind": "command",
@@ -128,7 +128,7 @@
       "kind": "path",
       "pattern": "/etc/gitconfig",
       "access": "read",
-      "reason": "The system settings file of Git, which `git` reads when `harness-design-studio diff --rev` starts it (src/hds/git_show.py). hds runs `git` with every transport off, so no setting in it can make Git use a network. Reading it sends nothing."
+      "reason": "The system settings file of Git, which `git` reads when `harness-design-studio diff --rev` (or `wires --project --since`) starts it (src/hds/git_show.py). hds runs `git` with every transport off, so no setting in it can make Git use a network. Reading it sends nothing."
     },
     {
       "kind": "path",

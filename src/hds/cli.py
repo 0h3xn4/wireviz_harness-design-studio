@@ -15,6 +15,7 @@
     harness-design-studio import-parts <file> --config <dir>
     harness-design-studio wires <file.yml> (--import FILE [--config DIR] | --export FILE)
     harness-design-studio wires --project DIR [--export FILE] [--format tsv|json]
+    harness-design-studio wires --project DIR --since REV [--export FILE.ods|FILE.txt]
     harness-design-studio schema [--out DIR]
     harness-design-studio diff OLD NEW | --rev REV <file.yml> [--format text|json]
     harness-design-studio verify <file.yml> --against ICD [--meta PATH] [--config DIR]
@@ -43,7 +44,8 @@ harness plan (`hds.ods`) read the harness through `hds.adapter`.
 Exit codes: 0 done, 1 findings or an error, 2 wrong use of the command. `diff` gives 0 for
 equal harnesses, 1 for different ones and 2 for wrong use or a file that it cannot read; `verify`
 gives 0 when the harness matches the ICD, 1 for differences and 2 in the same cases. `wires
---project` gives 1 when a box pin is reached by two harness connectors. `drc --project` gives 1
+--project` gives 1 when a box pin is reached by two harness connectors; with `--since` it gives
+0 when no interface or box pin changed, 1 for changes and 2 as `diff`. `drc --project` gives 1
 when a harness has an open error (with `--release`: a release blocker) or cannot be read."""
 
 from __future__ import annotations
@@ -438,6 +440,8 @@ def cmd_project_wires(args: argparse.Namespace) -> int:
         raise UsageError("Give a harness file or --project DIR, not both.")
     if args.import_ is not None or args.config is not None:
         raise UsageError("--project lists the connections; it goes with --export only.")
+    if args.since is not None:
+        return project_changes(args)
     if args.export and args.format is not None:
         want = ".json" if args.format == "json" else ".tsv"
         if Path(args.export).suffix.lower() != want:
@@ -457,6 +461,30 @@ def cmd_project_wires(args: argparse.Namespace) -> int:
     return OK if result.ok else FAIL
 
 
+def project_changes(args: argparse.Namespace) -> int:
+    """`wires --project DIR --since REV`: the interfaces and the box pins of the folder that
+    were added, removed or changed since the Git revision REV (`hds.interface_changes`), as text
+    or written with `--export` (`.ods` or `.txt`). Code 0 when nothing changed, 1 for changes, 2
+    for wrong use or a folder or revision that it cannot read (as `diff`)."""
+    from hds.interface_changes import SUFFIXES, read_changes, write_changes
+
+    if args.format is not None:
+        raise UsageError(
+            "--since writes text, or an .ods or .txt file with --export; not --format."
+        )
+    if args.export and Path(args.export).suffix.lower() not in SUFFIXES:
+        raise UsageError(f"{Path(args.export).name}: --since writes an .ods or .txt file.")
+    try:
+        result = read_changes(args.project, args.since)
+    except (OSError, ValueError) as exc:  # 1 means "changed", so a read error is 2
+        _err(f"{PROG} wires: {exc}")
+        return USAGE
+    if args.export:
+        _out(f"wrote {write_changes(result, args.export)}")
+    sys.stdout.write(result.text())
+    return FAIL if result.changed else OK
+
+
 def cmd_wires(args: argparse.Namespace) -> int:
     from hds.config import load_config, signal_map
     from hds.wires_io import apply_rows, export_wires, read_wires, rename_signals
@@ -468,6 +496,8 @@ def cmd_wires(args: argparse.Namespace) -> int:
         raise UsageError("Give the harness file, or --project DIR for the connection list.")
     if args.format is not None:
         raise UsageError("--format goes with --project only.")
+    if args.since is not None:
+        raise UsageError("--since goes with --project only (the interface changes of a folder).")
     if not (args.import_ or args.export):
         raise UsageError("Give --import FILE or --export FILE.")
     yml = _input(args.file)
@@ -1026,6 +1056,12 @@ def build_parser() -> argparse.ArgumentParser:
         choices=("tsv", "json"),
         help="with --project: the connection list as TSV (default) or the interfaces between "
         "the devices as JSON",
+    )
+    p.add_argument(
+        "--since",
+        metavar="REV",
+        help="with --project: list the interfaces and box pins that changed since this Git "
+        "revision (a tag, branch or commit)",
     )
     p.add_argument("--config", help="the config folder: its naming.json renames imported signals")
     p.set_defaults(fn=cmd_wires)
