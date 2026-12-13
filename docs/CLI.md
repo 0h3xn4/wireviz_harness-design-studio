@@ -366,10 +366,20 @@ Imports or exports the wire list of a harness. You must give one of `--import` a
 | Option | Meaning |
 | --- | --- |
 | `file` | The WireViz `.yml` file. Not with `--project`. |
-| `--import FILE` | Read a wire list from `.csv`, `.tsv` (also `.txt`) or `.xlsx` (also `.xlsm`), and apply it to the harness. |
+| `--import FILE` | Read a wire list from `.csv`, `.tsv` (also `.txt`), `.xlsx` (also `.xlsm`) or `.ods`, and apply it to the harness. Of a workbook, the command reads only the first sheet. |
 | `--export FILE` | Write the wire list to `.csv` or `.tsv`. With `--project`, write the connection list to `.tsv`, `.csv` or `.ods`. |
 | `--config CONFIG` | The config folder. Use with `--import` only (with `--export` or `--project` the code is `2`). When the folder has a reviewed `naming.json`, the import renames the signals of its `signal_map`. |
 | `--project DIR` | Write the connection list of the harnesses in the folder `DIR`: the box pins that they reach. Without `--export`, the list goes to the standard output as TSV. |
+
+### Reading an .ods table
+
+`wires --import`, `verify --against` and `library import-device` read an `.ods` file (OpenDocument spreadsheet, for example from LibreOffice Calc) with one reader and the same rules:
+
+- Only the first sheet is read. The row numbers in a message are the row numbers of the sheet, empty rows included.
+- The file must be a zip with a `content.xml` of at most 50 MB. It is read as safe XML (no DOCTYPE, no entities).
+- Repeated cells and rows count one time for each repeat. Empty cells at the end of a row and empty rows are ignored. A row has at most 1000 cells, and the sheet at most 100000 rows with text.
+- The text of a cell is its text as shown, so the number `1` is the pin `1`, and `0.5` is shown as LibreOffice shows it.
+- A file that breaks a rule gives code `1` (`2` for the ICD of `verify`, as for any ICD that cannot be read) and a message with the file name. Nothing is written.
 
 The columns are `From`, `To`, `Cable`, `Wire label`, `Colour`, `Gauge`, `Length`, `Part` and `Note`. The headings are not case-sensitive. Some other names are also accepted, for example `Signal` for `Wire label`, `Color` and `Part ID`.
 
@@ -495,7 +505,7 @@ Checks a harness against an ICD wire list: the from/to pin list that the harness
 | Option | Meaning |
 | --- | --- |
 | `file` | The WireViz `.yml` file. |
-| `--against ICD` | The ICD: a wire list in `.csv`, `.tsv` (also `.txt`) or `.xlsx` (also `.xlsm`), or a KiCad netlist (`.net`). You must give it, else the code is `2`. |
+| `--against ICD` | The ICD: a wire list in `.csv`, `.tsv` (also `.txt`), `.xlsx` (also `.xlsm`) or `.ods` (the first sheet), or a KiCad netlist (`.net`). You must give it, else the code is `2`. |
 | `--meta META` | The sidecar file. See [Options that many commands share](#options-that-many-commands-share). |
 | `--config CONFIG` | The config folder. When it has a reviewed `naming.json`, the command first renames each signal name of the ICD that is a team name of `signal_map` to its project name and prints one line for each rename (`renamed: row 4: signal EXAMPLE_CANH -> CAN_H`). The KiCad settings of `library.json` choose the connector parts of a netlist. |
 | `--format {text,json}` | `text` (default): a report to read. `json`: the same data as JSON. |
@@ -505,6 +515,7 @@ Examples:
 ```
 harness-design-studio verify harness.yml --against icd.csv
 harness-design-studio verify harness.yml --against icd.xlsx --config config --format json
+harness-design-studio verify harness.yml --against icd.ods
 harness-design-studio verify harness.yml --against interconnect.net
 ```
 
@@ -703,7 +714,7 @@ The device table is a `.csv` file in UTF-8, or an `.ods` file (OpenDocument spre
 - `type` becomes the WireViz `type` of the connector. `interface` and the pin columns go into the sidecar.
 - `direction` is empty or one of `in`, `out` and `bidir`.
 - The command checks all rows before it writes. An unknown column, a column twice, a row without a pin, a pin twice in one connector, two different interfaces or types of one connector, or a bad direction gives code `1`. The message gives the row, for example `obc.csv, row 5: connector J101 has the pin 2 on row 4 already.` Then the command writes nothing.
-- An `.ods` file must be a zip with a `content.xml` of at most 50 MB. The command reads it as safe XML (no DOCTYPE, no entities). Repeated cells and rows count one time for each repeat. Empty cells at the end of a row and empty rows are ignored. The text of a cell is its text as shown, so the number `1` is the pin `1`.
+- An `.ods` file is read as described in [Reading an .ods table](#reading-an-ods-table).
 
 An example table (EXAMPLE data):
 

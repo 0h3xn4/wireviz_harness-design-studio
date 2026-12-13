@@ -1,6 +1,6 @@
 # SPDX-FileCopyrightText: 2026 0h3xn4
 # SPDX-License-Identifier: GPL-3.0-only
-"""Wire lists in and out: CSV, TSV (also pasted text) and XLSX.
+"""Wire lists in and out: CSV, TSV (also pasted text), XLSX and ODS in; CSV and TSV out.
 
 One row is one wire. The columns are `COLUMNS` (the same as the Wires table of the Workbench);
 the header is matched without case, and a few other names are accepted (`Color`, `Part ID`, ...).
@@ -53,6 +53,7 @@ from typing import Any
 from hds.adapter import HarnessError
 from hds.config import colour_code
 from hds.meta import MetaError
+from hds.odf_read import OdsError, ods_rows
 from hds.pins import PinSpecError, check_dashes, range_items
 from hds.yaml_writer import (
     DocError,
@@ -180,7 +181,13 @@ def _cell(value: object) -> str:
 def rows_from_table(table: Iterable[Sequence[object]]) -> list[WireRow]:
     """Rows from a table of cells. The first non-empty line is the header when one of its cells
     is a known column name; else the columns are taken in `COLUMNS` order."""
-    lines = [(n, [_cell(v) for v in row]) for n, row in enumerate(table, start=1)]
+    return _rows_from_lines(enumerate(table, start=1))
+
+
+def _rows_from_lines(table: Iterable[tuple[int, Sequence[object]]]) -> list[WireRow]:
+    """`rows_from_table` of numbered lines (line number, cells), for a reader that skips empty
+    lines but keeps their numbers (`hds.odf_read.ods_rows`)."""
+    lines = [(n, [_cell(v) for v in row]) for n, row in table]
     lines = [(n, cells) for n, cells in lines if any(cells)]
     if not lines:
         return []
@@ -289,14 +296,28 @@ def _read_xlsx(path: Path) -> list[WireRow]:
         wb.close()
 
 
+def _read_ods(path: Path) -> list[WireRow]:
+    """Rows from the first sheet of an `.ods` file, read with the safe reader of the library
+    (`hds.odf_read`); a row number of a problem is the row of the sheet."""
+    try:
+        return _rows_from_lines(ods_rows(path))
+    except OdsError as exc:
+        raise WiresError(str(exc)) from None
+    except OSError as exc:
+        raise WiresError(f"{path.name}: {exc}") from exc
+
+
 def read_wires(path: str | Path) -> list[WireRow]:
-    """Rows from a `.csv`, `.tsv` / `.txt` or `.xlsx` file."""
+    """Rows from a `.csv`, `.tsv` / `.txt`, `.xlsx` / `.xlsm` or `.ods` file (the first sheet of a
+    workbook)."""
     p = Path(path)
     suffix = p.suffix.lower()
     if suffix in (".xlsx", ".xlsm"):
         return _read_xlsx(p)
+    if suffix == ".ods":
+        return _read_ods(p)
     if suffix not in (".csv", ".tsv", ".txt"):
-        raise WiresError(f"{p.name}: read .csv, .tsv or .xlsx files.")
+        raise WiresError(f"{p.name}: read .csv, .tsv, .xlsx or .ods files.")
     try:
         text = p.read_text(encoding="utf-8-sig")
     except (OSError, UnicodeDecodeError) as exc:

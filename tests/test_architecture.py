@@ -6,7 +6,8 @@
     0 files       hds.files (safe writes, lock files, autosave copies), hds.pin_rows (the rows of
                   a connector face): standard library only; hds.colours (the colour tables of
                   WireViz, the only module of hds that reads them)
-    1 base        hds, hds.meta, hds.config, hds.pins, hds.git_show, hds.git_author, hds.sexpr
+    1 base        hds, hds.meta, hds.config, hds.pins, hds.git_show, hds.git_author, hds.sexpr,
+                  hds.odf_read (the safe reader of .ods tables)
     2 adapter     hds.adapter (the only entry to a harness: it calls wireviz.parse())
     3 provenance  hds.provenance (the stamp of the plan, the rule report and the export)
     4 core        hds.yaml_writer, hds.drc.*, hds.diff, hds.pin_matrix (the Pin matrix rows)

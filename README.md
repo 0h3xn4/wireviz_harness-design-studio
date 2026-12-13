@@ -135,7 +135,7 @@ The next steps (signals, waivers, the config folder and the export) are in
 | Area | What | How-to |
 |---|---|---|
 | Workbench | Draw connectors, splices and wires; edit the values in the Inspector; undo and redo | [Getting started](docs/GETTING_STARTED.md#part-a-the-workbench) |
-| Wire list | Paste or import a wire list; export it as CSV | [`wires`](docs/CLI.md#harness-design-studio-wires) |
+| Wire list | Paste or import a wire list (CSV, TSV, XLSX or ODS); export it as CSV | [`wires`](docs/CLI.md#harness-design-studio-wires) |
 | Diagram and BOM | SVG, PNG, HTML page and BOM, made by WireViz | [`render`](docs/CLI.md#harness-design-studio-render) |
 | Design rules | Rules of ECSS-Q-ST-30-11C, ECSS-E-ST-20-07C and ESCC 3901; waivers with a reason | [ECSS rules](docs/ECSS_RULES.md) |
 | Harness plan | An `.ods` file: open items, production, cut list, BOM, pinout, labels, test, review | [`plan`](docs/CLI.md#harness-design-studio-plan) |

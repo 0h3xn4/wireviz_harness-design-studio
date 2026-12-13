@@ -1,6 +1,7 @@
 # SPDX-FileCopyrightText: 2026 0h3xn4
 # SPDX-License-Identifier: GPL-3.0-only
-"""Wire lists in and out (CSV, TSV, pasted text, XLSX): all or nothing, never invent a value."""
+"""Wire lists in and out (CSV, TSV, pasted text, XLSX): all or nothing, never invent a value.
+The .ods input is in tests/test_ods_input.py."""
 
 from __future__ import annotations
 
@@ -94,8 +95,8 @@ def test_bad_xlsx_and_unknown_suffix(tmp_path: Path) -> None:
     f.write_text("not a workbook", encoding="utf-8")
     with pytest.raises(WiresError, match="xlsx"):
         read_wires(f)
-    with pytest.raises(WiresError, match="csv"):
-        read_wires(tmp_path / "w.ods")
+    with pytest.raises(WiresError, match=r"read \.csv, \.tsv, \.xlsx or \.ods files"):
+        read_wires(tmp_path / "w.xls")
 
 
 @pytest.mark.parametrize(

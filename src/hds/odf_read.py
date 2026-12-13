@@ -1,0 +1,146 @@
+# SPDX-FileCopyrightText: 2026 0h3xn4
+# SPDX-License-Identifier: GPL-3.0-only
+"""Read the first sheet of an OpenDocument spreadsheet (`.ods`) as rows of text cells.
+
+One reader for every `.ods` input of hds: the device tables of the library
+(`hds.library.read_device_table`), the wire list import (`hds.wires_io.read_wires`) and the ICD
+of `verify --against` (`hds.verify_icd.read_icd`). It reads offline with the standard library and
+`defusedxml` only. A cell gives the text that LibreOffice shows (a number as shown, not its value).
+
+The read is safe for a file from elsewhere: the file must be a zip, its `content.xml` at most
+`MAX_TABLE_BYTES` uncompressed, the XML has no DOCTYPE or entity declaration, a row has at most
+`MAX_TABLE_CELLS` cells (empty cells at its end are not counted), the sheet gives at most
+`MAX_TABLE_ROWS` rows with text (repeated rows counted), and the text of a cell is nested at most
+64 deep. Every problem is an `OdsError` whose text names the file and, where there is one, the
+row."""
+
+from __future__ import annotations
+
+import zipfile
+import zlib
+from collections.abc import Iterator
+from pathlib import Path
+from xml.etree.ElementTree import Element
+
+MAX_TABLE_BYTES = 50 * 1024 * 1024  # the largest `content.xml` of an .ods table, uncompressed
+MAX_TABLE_CELLS = 1000  # the most cells of one row of an .ods table (before empty cells at its end)
+MAX_TABLE_ROWS = 100_000  # the most rows with text of one sheet, repeated rows counted
+_MIMETYPE = b"application/vnd.oasis.opendocument.spreadsheet"
+_NS = {
+    "office": "urn:oasis:names:tc:opendocument:xmlns:office:1.0",
+    "table": "urn:oasis:names:tc:opendocument:xmlns:table:1.0",
+    "text": "urn:oasis:names:tc:opendocument:xmlns:text:1.0",
+}
+
+
+class OdsError(ValueError):
+    """An `.ods` file that cannot be read safely, with the file name (and the row) in its text."""
+
+
+def _odf(prefix: str, name: str) -> str:
+    return f"{{{_NS[prefix]}}}{name}"
+
+
+def _content(path: Path) -> Element:
+    """The parsed `content.xml` of an `.ods` file: a zip with at most `MAX_TABLE_BYTES` of
+    content, read with `defusedxml` (a DOCTYPE or an entity declaration is refused)."""
+    from defusedxml import ElementTree as SafeET
+
+    try:
+        with zipfile.ZipFile(path) as z:
+            names = z.namelist()
+            if "mimetype" in names and (
+                z.getinfo("mimetype").file_size > 1024 or z.read("mimetype").strip() != _MIMETYPE
+            ):
+                raise OdsError(f"{path.name}: the file is not an OpenDocument spreadsheet.")
+            if "content.xml" not in names:
+                raise OdsError(f"{path.name}: the file has no content.xml.")
+            if z.getinfo("content.xml").file_size > MAX_TABLE_BYTES:
+                raise OdsError(f"{path.name}: the table is larger than 50 MB.")
+            with z.open("content.xml") as fh:
+                data = fh.read(MAX_TABLE_BYTES + 1)
+    except (zipfile.BadZipFile, zlib.error, EOFError, NotImplementedError, RuntimeError):
+        raise OdsError(
+            f"{path.name}: the file is not an .ods file (not a readable zip). Save the table as "
+            "OpenDocument spreadsheet (.ods)."
+        ) from None
+    if len(data) > MAX_TABLE_BYTES:
+        raise OdsError(f"{path.name}: the table is larger than 50 MB.")
+    try:
+        root: Element = SafeET.fromstring(data, forbid_dtd=True)
+    except Exception as exc:  # defusedxml raises its own errors and ParseError
+        raise OdsError(
+            f"{path.name}: content.xml cannot be read as safe XML ({type(exc).__name__})."
+        ) from None
+    return root
+
+
+def _text(e: Element, where: str, depth: int = 0) -> str:
+    """The text of a `text:p` element: its spans, spaces (`text:s`), tabs and line breaks."""
+    if depth > 64:
+        raise OdsError(f"{where}: the text of a cell is nested deeper than 64.")
+    out = [e.text or ""]
+    for child in e:
+        if child.tag == _odf("text", "s"):
+            try:
+                n = int(child.get(_odf("text", "c"), "1"))
+            except ValueError:
+                n = 1
+            out.append(" " * max(1, min(n, 1000)))
+        elif child.tag == _odf("text", "tab"):
+            out.append("\t")
+        elif child.tag == _odf("text", "line-break"):
+            out.append("\n")
+        else:
+            out.append(_text(child, where, depth + 1))
+        out.append(child.tail or "")
+    return "".join(out)
+
+
+def _repeat(e: Element, attr: str, where: str) -> int:
+    try:
+        n = int(e.get(_odf("table", attr), "1"))
+    except ValueError:
+        raise OdsError(f"{where}: table:{attr} is not a whole number.") from None
+    if n < 1:
+        raise OdsError(f"{where}: table:{attr} is less than 1.")
+    return n
+
+
+def ods_rows(path: str | Path) -> Iterator[tuple[int, list[str]]]:
+    """The rows of the first sheet of an `.ods` table: (row number in the sheet, cells). Repeated
+    cells and rows are expanded; empty cells at the end of a row and empty rows give no cells, so
+    an empty row is not yielded (the row numbers still count it). Raises `OdsError`."""
+    path = Path(path)
+    root = _content(path)
+    sheet = next(root.iter(_odf("table", "table")), None)
+    if sheet is None:
+        raise OdsError(f"{path.name}: the file has no sheet.")
+    row_tag = _odf("table", "table-row")
+    cell_tags = (_odf("table", "table-cell"), _odf("table", "covered-table-cell"))
+    n = 0
+    given = 0  # the rows with text yielded so far
+    for row in sheet.iter(row_tag):
+        where = f"{path.name}, row {n + 1}"
+        times = _repeat(row, "number-rows-repeated", where)
+        cells: list[str] = []
+        empty = 0  # empty cells not yet added: added only when a cell with text follows
+        for cell in row:
+            if cell.tag not in cell_tags:
+                continue
+            count = _repeat(cell, "number-columns-repeated", where)
+            text = "\n".join(_text(p, where) for p in cell.findall(_odf("text", "p")))
+            if not text:
+                empty += count
+                continue
+            if len(cells) + empty + count > MAX_TABLE_CELLS:
+                raise OdsError(f"{where}: the row has more than {MAX_TABLE_CELLS} cells.")
+            cells += [""] * empty + [text] * count
+            empty = 0
+        if cells:
+            if given + times > MAX_TABLE_ROWS:
+                raise OdsError(f"{where}: the sheet has more than {MAX_TABLE_ROWS} rows.")
+            given += times
+            for k in range(times):
+                yield n + k + 1, list(cells)
+        n += times

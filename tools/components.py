@@ -48,6 +48,7 @@ LAYERS: tuple[tuple[str, tuple[str, ...]], ...] = (
             "hds.git_show",
             "hds.git_author",
             "hds.sexpr",
+            "hds.odf_read",
         ),
     ),
     ("adapter", ("hds.adapter",)),
@@ -205,6 +206,10 @@ IO: dict[str, tuple[str, str]] = {
         "JSON Schemas of the sidecar and the config files; a VS Code settings fragment",
     ),
     "hds.sexpr": ("S-expression text (a KiCad netlist)", "A tree of atoms and lists with lines"),
+    "hds.odf_read": (
+        "An `.ods` file (a device table, a wire list, an ICD), read safely",
+        "The text rows of its first sheet with their row numbers",
+    ),
     "hds.tool_import": (
         "A harness file and the templates files of the tool format (YAML with pinlevel and "
         "pinfunction, parts through anchors)",
