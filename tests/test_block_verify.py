@@ -90,7 +90,7 @@ def test_each_planned_interface_has_its_state_per_model(project: Path) -> None:
     assert result.counts() == (5, 3)  # type: ignore[attr-defined]
     assert result.counts("EM") == (1, 2)  # type: ignore[attr-defined]
     text = result.text()  # type: ignore[attr-defined]
-    assert "IF-1  OBC - PCDU: 28 V power (power): FM: W001.yml; EM: open" in text
+    assert "IF-1  OBC - PCDU: 28 V power (power): FM: W001.yml (OBC J5 - PCDU J1); EM: open" in text
     assert text.endswith("5 done and 3 open; 0 findings\n")
     assert "IF-3" not in result.text("EM")  # type: ignore[attr-defined]  # Payload has no EM
 
@@ -164,6 +164,7 @@ def test_blocks_verify_on_the_command_line(
         "model": "FM",
         "state": "done",
         "harnesses": ["W001.yml"],
+        "connectors": {"from": ["J5"], "to": ["J1"]},
     }
     # an error of the diagram: nothing is compared, code 1
     (project / FILE_NAME).write_text(

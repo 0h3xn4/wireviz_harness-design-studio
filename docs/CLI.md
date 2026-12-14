@@ -1078,10 +1078,10 @@ The problems are in [The check](BLOCKS_FORMAT.md#the-check). `export` draws noth
 
 `list` writes one row for each interface: `ID`, `From`, `From type`, `From subsystem`, `To`, `To type`, `To subsystem`, `Interface`, `Interface type`, `Harness per model` and `Notes`. *Harness per model* says which harnesses the interface needs: one for each model that both flight blocks have (for example `FM, EM`), or `one, of any kind` when one end is an EGSE, GSE or facility block. A block with no interface has a row with only its `From` cells.
 
-`verify` reads every `.yml` file of the folder (as `wires --project`) and compares the harnesses with the planned interfaces: a harness implements a planned interface when its end connectors mate the two blocks (`mates_device`) and name the interface (`interface`, compared without case, spaces, `-` and `_`). For each planned interface it prints the state per model, then the findings and a summary:
+`verify` reads every `.yml` file of the folder (as `wires --project`) and compares the harnesses with the planned interfaces: a harness implements a planned interface when its end connectors mate the two blocks (`mates_device`) and name the interface (`interface`, compared without case, spaces, `-` and `_`). For each planned interface it prints the state per model, with the box connectors at both ends of a built link (`not given` when the sidecar has no `mates_connector`), then the findings and a summary:
 
 ```
-IF-1  OBC - Payload: RS422 data nominal (data): FM: W101.yml; EM: open
+IF-1  OBC - Payload: RS422 data nominal (data): FM: W101.yml (OBC J2 - Payload J1); EM: open
 IF-12  Bench power supply - Chamber feedthrough: Bench power (power): any: open
 WARNING not-planned OBC - PCDU: W001.yml has interface CAN bus between these blocks, which the block diagram does not plan: add the interface to the diagram, or correct the harness.
 system.blocks.yaml: 16 planned interfaces, 4 harnesses; 1 done and 26 open; 1 findings

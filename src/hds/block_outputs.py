@@ -22,8 +22,9 @@ optional `status` (interface id -> `LinkStatus`, made by `hds.block_verify.link_
 harnesses of the project). The lines then show the state of each planned interface instead of
 the plain plan: a harness (solid, in the colour of its type, the harness names on the label), no
 harness yet (grey, dashed, "not built yet"), a problem (red), or not needed for the model shown
-(pale, dotted); `highlight` puts a halo under the lines of one harness. The legend then also
-explains the states. Without `status` the drawing is the plan, as before."""
+(pale, dotted); `highlight` puts a halo under the lines of one harness; a built line has the
+box connectors at its two ends (`LinkStatus.ends`, roadmap R30). The legend then also explains
+the states. Without `status` the drawing is the plan, as before."""
 
 from __future__ import annotations
 
@@ -164,11 +165,13 @@ class Drawing:
 class LinkStatus:
     """The state of a planned interface for the model shown: `state` (`DONE`, `OPEN`, `PROBLEM`
     or `NOT_NEEDED`), `text` after the name on its label (the harness names, or what is open),
-    and `highlight` for a line of the harness that is open in the Workbench."""
+    `highlight` for a line of the harness that is open in the Workbench, and `ends`: the box
+    connectors written at the from end and the to end of the line ("" for none)."""
 
     state: str
     text: str = ""
     highlight: bool = False
+    ends: tuple[str, str] = ("", "")
 
 
 def item_key(kind: str, name: str) -> str:
@@ -422,18 +425,39 @@ def _overlaps(a: Box, b: Box) -> bool:
     )
 
 
+def _covered(a: Box, b: Box) -> float:
+    """The area that the boxes `a` and `b` have in common."""
+    w = min(a.x + a.width, b.x + b.width) - max(a.x, b.x)
+    h = min(a.y + a.height, b.y + b.height) - max(a.y, b.y)
+    return max(w, 0.0) * max(h, 0.0)
+
+
 def _label_place(
-    points: Sequence[tuple[float, float]], where: float, width: float, taken: list[Box]
+    points: Sequence[tuple[float, float]],
+    where: float,
+    width: float,
+    taken: list[Box],
+    least: bool = False,
 ) -> tuple[float, float]:
     """Where along the line its label goes: the first place from `where` outward that covers no
-    block and no label placed before (else `where`). The place is added to `taken`."""
+    block and no label placed before (else `where`; with `least`, the place that covers the
+    least). The place is added to `taken`."""
     w, h = width + 6.0, SMALL_SIZE * 1.5
-    for t in (where, 0.5, 0.35, 0.65, 0.25, 0.75, 0.15, 0.85):
+    tries = (where, 0.5, 0.35, 0.65, 0.25, 0.75, 0.15, 0.85)
+    for t in tries:
         x, y = _along(points, t)
         box = Box(x - w / 2, y - h / 2, w, h)
         if not any(_overlaps(box, other) for other in taken):
             taken.append(box)
             return x, y
+    if least:
+
+        def cover(t: float) -> float:
+            x, y = _along(points, t)
+            box = Box(x - w / 2, y - h / 2, w, h)
+            return sum(_covered(box, other) for other in taken)
+
+        where = min(tries, key=cover)
     x, y = _along(points, where)
     taken.append(Box(x - w / 2, y - h / 2, w, h))
     return x, y
@@ -476,14 +500,20 @@ def _line_shapes(
 
 
 def _label_shapes(
-    lines: Lines, status: Mapping[str, LinkStatus], dx: float, dy: float, taken: list[Box]
+    lines: Lines,
+    status: Mapping[str, LinkStatus],
+    dx: float,
+    dy: float,
+    taken: list[Box],
+    least: bool = False,
 ) -> list[Shape]:
-    """The labels of the interface lines, placed where they cover no block and no label."""
+    """The labels of the interface lines, placed where they cover no block and no label (where
+    no place is free: with `least`, where they cover the least)."""
     out: list[Shape] = []
     for i, pts, where in lines:
         st = status.get(i.id)
         label = _label(i, st)
-        mx, my = _label_place(pts, where, text_width(label, SMALL_SIZE), taken)
+        mx, my = _label_place(pts, where, text_width(label, SMALL_SIZE), taken, least)
         colour = LINE_STYLE[i.type][0]
         if st is not None and st.state in (PROBLEM, OPEN):
             colour = str(STATE_STYLE[st.state][0])
@@ -493,9 +523,110 @@ def _label_shapes(
     return out
 
 
+PORT_PAD = (4.0, 2.0)  # between a box connector name in a block and its side, its top or bottom
+
+
+def _text_box(x: float, y: float, width: float, size: float = SMALL_SIZE, high: float = 1.5) -> Box:
+    """The box of a text of `width` centred at (x, y), `high` times the size high."""
+    return Box(x - width / 2, y - size * high / 2, width, size * high)
+
+
+def _port_place(block: Box, end: tuple[float, float], width: float) -> tuple[float, float]:
+    """Where the name of the box connector of a line end goes inside its block: at the point
+    `end` where the line meets the border, moved in from that border."""
+    x, y = end
+    h = SMALL_SIZE
+    across, down = PORT_PAD
+    right, bottom = block.x + block.width, block.y + block.height
+    sides = {
+        "left": abs(x - block.x),
+        "right": abs(x - right),
+        "top": abs(y - block.y),
+        "bottom": abs(y - bottom),
+    }
+    side = min(sides, key=lambda k: sides[k])
+    if side == "left":
+        x = block.x + across + width / 2
+    elif side == "right":
+        x = right - across - width / 2
+    elif side == "top":
+        y = block.y + down + h / 2
+    else:
+        y = bottom - down - h / 2
+    x = min(max(x, block.x + across + width / 2), right - across - width / 2)
+    y = min(max(y, block.y + down + h / 2), bottom - down - h / 2)
+    return x, y
+
+
+def _line_end_place(
+    points: Sequence[tuple[float, float]], at_start: bool, width: float
+) -> tuple[float, float]:
+    """Where the name of the box connector of a line end goes when the block has no room for
+    it: on the line, just off the block (at most halfway along the first segment)."""
+    p, q = (points[0], points[1]) if at_start else (points[-1], points[-2])
+    length = math.dist(p, q)
+    if not length:
+        return p
+    t = min((width / 2 + 6.0) / length, 0.5)
+    return p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t
+
+
+def _end_shapes(
+    diagram: Diagram,
+    lines: Lines,
+    status: Mapping[str, LinkStatus],
+    boxes: Mapping[str, Box],
+    dx: float,
+    dy: float,
+    taken: list[Box],
+) -> list[Shape]:
+    """The box connectors at the two ends of each built line (`LinkStatus.ends`, roadmap R30):
+    inside its block where the line meets it, as the port of the block; where that would cover
+    the name of the block, its models or another connector name, on the line just off the block
+    (that place is added to `taken`, so that the line labels keep off it)."""
+    out: list[Shape] = []
+    inside: list[Box] = []
+    for block in diagram.blocks:
+        b = boxes.get(block.name)
+        if b is None:
+            continue
+        cx, cy = b.centre
+        wide = text_width(block.name, NAME_SIZE)
+        inside.append(_text_box(cx, cy - 8.0, wide, NAME_SIZE, 1.0))
+        inside.append(
+            _text_box(cx, cy + 11.0, text_width(_models_line(block), SMALL_SIZE), high=1.0)
+        )
+    for i, pts, _ in lines:
+        st = status.get(i.id)
+        if st is None or len(pts) < 2:
+            continue
+        key = item_key("interface", i.id)
+        colour = LINE_STYLE[i.type][0]
+        for text, name in ((st.ends[0], i.from_block), (st.ends[1], i.to_block)):
+            b = boxes.get(name)
+            if not text or b is None:
+                continue
+            at_start = math.dist(pts[0], b.centre) <= math.dist(pts[-1], b.centre)
+            width = text_width(text, SMALL_SIZE)
+            x, y = _port_place(b, pts[0] if at_start else pts[-1], width)
+            box = _text_box(x, y, width + 4.0, high=1.0)
+            fits = width + 2 * PORT_PAD[0] <= b.width
+            if fits and not any(_overlaps(box, other) for other in inside):
+                inside.append(box)
+                out.append(
+                    Text(x + dx, y + dy, text, SMALL_SIZE, colour, True, "middle", None, key)
+                )
+                continue
+            x, y = _line_end_place(pts, at_start, width)
+            taken.append(_text_box(x, y, width + 6.0))
+            out.append(Text(x + dx, y + dy, text, SMALL_SIZE, colour, False, "middle", PAPER, key))
+    return out
+
+
 def drawing(diagram: Diagram, status: Mapping[str, LinkStatus] | None = None) -> Drawing:
     """The shapes of the drawing of the diagram, in canvas units, in drawing order: the title, the
-    frames (outer first), the lines, the blocks, the line labels, then the legend. `status`: the
+    frames (outer first), the lines, the blocks, the line labels, the box connectors at the ends
+    of the built lines, then the legend. `status`: the
     state of each interface (see the module); None draws the plan."""
     boxes = layout(diagram)
     lines = _lines(diagram, boxes)
@@ -536,7 +667,11 @@ def drawing(diagram: Diagram, status: Mapping[str, LinkStatus] | None = None) ->
         models = _models_line(block)
         shapes.append(Text(cx, cy + 11.0, models, SMALL_SIZE, MUTED, False, "middle", key=key))
     taken = [boxes[b.name] for b in diagram.blocks if b.name in boxes]
-    shapes += _label_shapes(lines, status or {}, dx, dy, taken)
+    placed = len(taken)
+    ends = _end_shapes(diagram, lines, status or {}, boxes, dx, dy, taken)
+    off = len(taken) > placed  # a connector name on a line: the labels keep off it
+    shapes += _label_shapes(lines, status or {}, dx, dy, taken, least=off)
+    shapes += ends
     width = max(xs) + dx + MARGIN
     height = max(ys) + dy + MARGIN
     states = None
