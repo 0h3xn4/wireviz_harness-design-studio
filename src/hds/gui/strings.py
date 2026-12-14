@@ -86,6 +86,10 @@ ACTIONS: Final[dict[str, tuple[str, str]]] = {
     "new": ("New…", "Start a new harness and choose its kind"),
     "open": ("Open…", ""),
     "open_example": ("Open example…", "Copy an example into a folder and open the copy"),
+    "block_diagram": (
+        "Block diagram…",
+        "Draw the block diagram of the project: devices, subsystems and their interfaces",
+    ),
     "save": ("Save", ""),
     "save_as": ("Save as…", ""),
     "export": ("Export…", "Write the outputs into a folder"),
@@ -558,6 +562,9 @@ that differ. It changes nothing.
 changes, the rule library-drift of "Check" warns and says what differs. Select the connector and \
 click "Update from library" in "Edit > Connector library…" to take the library version. Its \
 wires, mates and label stay.
+13. "File > Block diagram…" draws the one block diagram of the project: devices, subsystems and \
+the interfaces between devices (RS422 data, 28 V power), with no connectors or pins. Its "Check" \
+shows which harnesses of the folder implement each interface, per model.
 
 The Preview tab needs Graphviz (the "dot" program)."""
 ABOUT_TITLE: Final = "About hds"
@@ -1111,3 +1118,118 @@ IMPORT_TEMPLATES_REPLACE: Final = (
     "{error}\n\nReplace the entries and pictures that are in the library already?"
 )
 IMPORTED_TEMPLATES: Final = "Imported the part templates: {n} files written into {folder}."
+
+# ---- the block diagram editor (`hds.gui.block_window`, R25) -------------------------------------
+BLK_TITLE: Final = "Block diagram - {folder}"
+BLK_FOLDER_TITLE: Final = "Choose the project folder (the folder of its harnesses)"
+BLK_UNREADABLE: Final = "Cannot open the block diagram: {error}"
+BLK_LOCKED: Final = (
+    "The block diagram is open in another Workbench ({holder}): it opens read-only here."
+)
+BLK_READ_ONLY_SUFFIX: Final = " (read-only)"
+BLK_TOOLBAR: Final = "Block diagram tools"
+BLK_MENU_FILE: Final = "&File"
+BLK_MENU_EDIT: Final = "&Edit"
+BLK_MENU_ADD: Final = "&Add"
+BLK_MENU_VIEW: Final = "&View"
+BLK_ACTIONS: Final[dict[str, tuple[str, str]]] = {
+    "save": ("Save", "Save the block diagram (system.blocks.yaml)"),
+    "export": ("Export picture…", "Write the drawing as SVG or PNG"),
+    "export_list": ("Export list…", "Write the blocks and interfaces as .ods, .csv, .txt or .json"),
+    "copy_picture": ("Copy as picture", "Copy the drawing to the clipboard, for slides"),
+    "close": ("Close", ""),
+    "undo": ("Undo", ""),
+    "redo": ("Redo", ""),
+    "cut": ("Cut", ""),
+    "copy": ("Copy", ""),
+    "paste": ("Paste", ""),
+    "delete": ("Delete", "Delete the selected blocks, frames and interfaces"),
+    "select_all": ("Select all", ""),
+    "align_left": ("Align left", "Give the selected blocks the left edge of the leftmost"),
+    "align_top": ("Align top", "Give the selected blocks the top edge of the highest"),
+    "add_flight": ("Unit", "Add a flight unit (B)"),
+    "add_egse": ("EGSE", "Add an EGSE block"),
+    "add_gse": ("GSE", "Add a GSE block"),
+    "add_facility": ("Facility", "Add a facility block (a chamber, a feedthrough)"),
+    "add_subsystem": ("Subsystem", "Add a frame; round the selected blocks when some are selected"),
+    "link": ("Link", "Drag from one block to another to add an interface (L)"),
+    "zoom_in": ("Zoom in", ""),
+    "zoom_out": ("Zoom out", ""),
+    "fit": ("Fit to window", ""),
+    "check": ("Check", "Check the diagram and compare the harnesses of the folder with it"),
+}
+BLK_FIT_ICON_TEXT: Final = "Fit"
+BLK_EXPORT_ICON_TEXT: Final = "Export"
+BLK_LINK_TYPE: Final = "Type of a new link"
+BLK_CANVAS: Final = "Block diagram canvas"
+BLK_PANEL: Final = "Properties"
+BLK_NAME: Final = "Name"
+BLK_TYPE: Final = "Type"
+BLK_MODELS: Final = "Models"
+BLK_SUBSYSTEM: Final = "Subsystem"
+BLK_PARENT: Final = "Inside"
+BLK_TOP: Final = "(top of the diagram)"
+BLK_LIBRARY: Final = "Library device"
+BLK_LIBRARY_TIP: Final = (
+    "The device entry of the connector library: it gives the AIT engineer the box connectors"
+)
+BLK_NOTES: Final = "Notes"
+BLK_DIAGRAM_TITLE: Final = "Title"
+BLK_FROM_TO: Final = "Between"
+BLK_FROM_TO_TEXT: Final = "{a} and {b}"
+BLK_SWAP: Final = "Swap ends"
+BLK_HARNESSES: Final = "Harnesses needed"
+BLK_INTERFACES: Final = "Interfaces"
+BLK_NO_INTERFACE: Final = "No interface yet: drag from this block to another one."
+BLK_SEVERAL: Final = "{n} items are selected."
+BLK_EMPTY_HINT: Final = (
+    "Double-click the canvas or use Unit, EGSE, GSE or Facility to add a block. Drag from the "
+    "edge of a block (or use Link) to another block to add an interface. Put blocks into a "
+    "Subsystem frame. The diagram holds no connectors and no pins: the AIT engineer builds the "
+    "harness of each interface."
+)
+BLK_COUNTS: Final = "{blocks} blocks, {subsystems} subsystems, {interfaces} interfaces"
+BLK_PROBLEMS: Final = "{errors} errors, {warnings} warnings"
+BLK_SAVED: Final = "Saved {path}."
+BLK_SAVE_FAILED: Final = "Cannot save the block diagram: {error}"
+BLK_WROTE: Final = "Wrote {path}."
+BLK_EXPORT_TITLE: Final = "Export the drawing"
+BLK_EXPORT_FILTER: Final = "SVG drawing (*.svg);;PNG picture (*.png)"
+BLK_EXPORT_LIST_TITLE: Final = "Export the list of blocks and interfaces"
+BLK_EXPORT_LIST_FILTER: Final = (
+    "Spreadsheet (*.ods);;CSV table (*.csv);;Text (*.txt);;JSON (*.json)"
+)
+BLK_EXPORT_ERRORS: Final = "The drawing is not written: the diagram has {n} errors (Check)."
+BLK_COPIED_PICTURE: Final = "Copied the drawing to the clipboard."
+BLK_COPIED: Final = "Copied {n} items."
+BLK_PASTED: Final = "Pasted {n} items."
+BLK_NOTHING_TO_PASTE: Final = "The clipboard holds no blocks."
+BLK_REFUSED: Final = "Not changed: {error}"
+BLK_LINK_HINT: Final = "Drag from a block to another block to add an interface. Esc stops."
+BLK_LINKED: Final = "Added {id} between {a} and {b}: give it a name and a type."
+BLK_UNDO_ADD: Final = "Add {name}"
+BLK_UNDO_LINK: Final = "Add interface {id}"
+BLK_UNDO_MOVE: Final = "Move"
+BLK_UNDO_RESIZE: Final = "Resize {name}"
+BLK_UNDO_DELETE: Final = "Delete {n} items"
+BLK_UNDO_PASTE: Final = "Paste {n} items"
+BLK_UNDO_CUT: Final = "Cut {n} items"
+BLK_UNDO_ALIGN: Final = "Align"
+BLK_UNDO_EDIT: Final = "Change {name}"
+BLK_UNDO_TITLE: Final = "Change the title"
+BLK_UNDO_RESTORE: Final = "Restore the autosave copy"
+BLK_CHECK_TITLE: Final = "Check of the block diagram"
+BLK_CHECK_CLEAN: Final = "The block diagram has no problem."
+BLK_CHECK_DIAGRAM: Final = "The block diagram:"
+BLK_CHECK_HARNESSES: Final = "The harnesses of the folder against the diagram:"
+BLK_CHECK_NO_HARNESS: Final = "The folder has no harness yet: nothing to compare."
+BLK_CHECK_NOT_VERIFIED: Final = "The harnesses are not compared until the errors are fixed."
+BLK_CHECK_UNREADABLE: Final = "The harnesses are not compared: {error}"
+BLK_RESTORE_TITLE: Final = "Restore unsaved work?"
+BLK_RESTORE_TEXT: Final = (
+    "An autosave copy of the block diagram from {when} holds work that was not saved. Restore "
+    "it? (Delete removes the copy.)"
+)
+BLK_RESTORE: Final = "Restore"
+BLK_DELETE_COPY: Final = "Delete copy"
+BLK_UNSAVED_TEXT: Final = "The block diagram has changes that are not saved."

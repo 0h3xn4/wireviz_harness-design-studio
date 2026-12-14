@@ -39,6 +39,7 @@
     harness-design-studio blocks check [DIR] [--config DIR] [--json]
     harness-design-studio blocks list [DIR] [--export FILE] [--json]
     harness-design-studio blocks export [DIR] [--svg] [--png] [-o OUT]
+    harness-design-studio blocks verify [DIR] [--model MODEL] [--json]
     harness-design-studio gui [file]
 
 Every diagram, BOM and HTML page comes from `wireviz.parse()`; the rules (`hds.drc`) and the
@@ -51,7 +52,9 @@ equal harnesses, 1 for different ones and 2 for wrong use or a file that it cann
 gives 0 when the harness matches the ICD, 1 for differences and 2 in the same cases. `wires
 --project` gives 1 when a box pin is reached by two harness connectors; with `--since` it gives
 0 when no interface or box pin changed, 1 for changes and 2 as `diff`. `drc --project` gives 1
-when a harness has an open error (with `--release`: a release blocker) or cannot be read."""
+when a harness has an open error (with `--release`: a release blocker) or cannot be read.
+`blocks check` and `blocks verify` give 1 when the block diagram has an error; `blocks verify`
+also when a harness of the folder cannot be read (an open interface is work to do, not a fault)."""
 
 from __future__ import annotations
 
@@ -64,6 +67,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 import hds
+from hds.blocks import MODELS as MODEL_CHOICES
 from hds.export import DEFAULT_FORMATS, RENDER_FORMATS, render_files, use_local_dot, wireviz_problem
 from hds.gui import QT_MISSING
 
@@ -923,13 +927,15 @@ def _library_devices(folder: Path, config_arg: str | None) -> tuple[list[str] | 
 
 
 def cmd_blocks(args: argparse.Namespace) -> int:
-    """`blocks check|list|export [DIR]`: the block diagram `system.blocks.yaml` of a project.
-    Nothing is written into a harness."""
+    """`blocks check|list|export|verify [DIR]`: the block diagram `system.blocks.yaml` of a
+    project. Nothing is written into a harness."""
     from hds.block_outputs import list_json, list_text, write_drawing, write_list
     from hds.blocks import FILE_NAME
 
     folder = _blocks_folder(args)
     diagram = _diagram(folder)
+    if args.action == "verify":
+        return _blocks_verify(folder, diagram, args)
     if args.action == "list":
         if args.export:
             if args.json:
@@ -982,6 +988,25 @@ def cmd_blocks(args: argparse.Namespace) -> int:
     suffixes = [s for s, on in ((".svg", args.svg), (".png", args.png)) if on] or [".svg", ".png"]
     for suffix in suffixes:
         _out(f"wrote {write_drawing(diagram, out / (stem + suffix))}")
+    return OK
+
+
+def _blocks_verify(folder: Path, diagram: Any, args: argparse.Namespace) -> int:
+    """`blocks verify [DIR]`: the harnesses of the folder against the planned block diagram.
+    Exit code 1 when the diagram has an error (`blocks check`) or a harness cannot be read; the
+    findings are warnings and an open interface is work to do, not a fault."""
+    from hds.block_verify import verify
+    from hds.blocks import FILE_NAME
+    from hds.connection_list import load_views
+
+    errors = [p for p in diagram.check() if p.severity == "error"]
+    if errors:
+        for p in errors:
+            _err(p.text())
+        _err(f"{FILE_NAME} is not verified: fix the errors above (blocks check).")
+        return FAIL
+    result = verify(diagram, load_views(folder))
+    sys.stdout.write(result.json(args.model) if args.json else result.text(args.model))
     return OK
 
 
@@ -1344,6 +1369,17 @@ def build_parser() -> argparse.ArgumentParser:
     q.add_argument("--svg", action="store_true", help="write system.blocks.svg")
     q.add_argument("--png", action="store_true", help="write system.blocks.png")
     q.add_argument("-o", "--output", metavar="OUT", help="the output folder (default: DIR)")
+    q = acts.add_parser(
+        "verify",
+        help="compare the harnesses of the folder with the planned interfaces of the diagram",
+    )
+    q.add_argument("folder", nargs="?", default=".", metavar="DIR", help=folder_help)
+    q.add_argument(
+        "--model",
+        choices=MODEL_CHOICES,
+        help="show the state for this model only (default: every model)",
+    )
+    q.add_argument("--json", action="store_true", help="the result as JSON")
     p.set_defaults(fn=cmd_blocks)
 
     p = sub.add_parser("gui", help="open the Workbench (empty unless a file is given)")

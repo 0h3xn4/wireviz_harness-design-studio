@@ -644,6 +644,166 @@ class Diagram:
             ),
         )
 
+    # ---- edits of the canvas (the Workbench editor) ---------------------------------------------
+    def inside(self, subsystem: str) -> tuple[str, ...]:
+        """The names of every block and subsystem that the subsystem holds, at any depth (a
+        subsystem in a loop holds nothing)."""
+        return tuple(
+            x.name for x in self.items() if x.name != subsystem and subsystem in self.path(x.name)
+        )
+
+    def items(self) -> tuple[Block | Subsystem, ...]:
+        """The subsystems, then the blocks, in the order of the file."""
+        return (*self.subsystems, *self.blocks)
+
+    def with_boxes(self, boxes: Mapping[str, Box]) -> Diagram:
+        """The diagram with the places `boxes` (by name) for its blocks and subsystems; the
+        others keep theirs."""
+        return replace(
+            self,
+            subsystems=tuple(replace(s, box=boxes.get(s.name, s.box)) for s in self.subsystems),
+            blocks=tuple(replace(b, box=boxes.get(b.name, b.box)) for b in self.blocks),
+        )
+
+    def move(self, names: Collection[str], dx: float, dy: float) -> Diagram:
+        """The diagram with the blocks and subsystems `names` moved by (dx, dy), each subsystem
+        with all it holds, and the bend points of each line whose two blocks both move. An item
+        without a place does not move."""
+        moving = set(names) & self.names()
+        for n in list(moving):
+            if self.subsystem(n) is not None:
+                moving.update(self.inside(n))
+
+        def shift(box: Box | None) -> Box | None:
+            return None if box is None else Box(box.x + dx, box.y + dy, box.width, box.height)
+
+        return replace(
+            self,
+            subsystems=tuple(
+                replace(s, box=shift(s.box)) if s.name in moving else s for s in self.subsystems
+            ),
+            blocks=tuple(
+                replace(b, box=shift(b.box)) if b.name in moving else b for b in self.blocks
+            ),
+            interfaces=tuple(
+                replace(i, route=tuple((x + dx, y + dy) for x, y in i.route))
+                if i.route and i.from_block in moving and i.to_block in moving
+                else i
+                for i in self.interfaces
+            ),
+        )
+
+    def set_parent(self, name: str, parent: str | None) -> Diagram:
+        """Put the block or subsystem `name` into the subsystem `parent` (None: at the top)."""
+        block = self.block(name)
+        if block is not None:
+            return self.update_block(replace(block, subsystem=parent))
+        sub = self.subsystem(name)
+        if sub is None:
+            raise BlocksError(f"{name}: the diagram has no block or subsystem of that name.")
+        return self.update_subsystem(replace(sub, parent=parent))
+
+    def free_name(self, base: str) -> str:
+        """`base`, or `base 2`, `base 3`, ... : the first that no block or subsystem has."""
+        names = self.names()
+        if base not in names:
+            return base
+        n = 2
+        while f"{base} {n}" in names:
+            n += 1
+        return f"{base} {n}"
+
+    def part(self, names: Collection[str]) -> Diagram:
+        """The part of the diagram that copy takes: the blocks and subsystems `names` with all
+        that the subsystems hold, and the interfaces between two blocks of the part. A parent
+        that is not in the part is left out."""
+        keep = set(names) & self.names()
+        for n in list(keep):
+            if self.subsystem(n) is not None:
+                keep.update(self.inside(n))
+        return Diagram(
+            None,
+            tuple(
+                replace(s, parent=s.parent if s.parent in keep else None)
+                for s in self.subsystems
+                if s.name in keep
+            ),
+            tuple(
+                replace(b, subsystem=b.subsystem if b.subsystem in keep else None)
+                for b in self.blocks
+                if b.name in keep
+            ),
+            tuple(i for i in self.interfaces if i.from_block in keep and i.to_block in keep),
+        )
+
+    def paste(
+        self, part: Diagram, dx: float = 0.0, dy: float = 0.0, into: str | None = None
+    ) -> tuple[Diagram, list[str]]:
+        """The diagram with a copy of `part` (`Diagram.part`) moved by (dx, dy): each block and
+        subsystem gets a free name (`free_name`), each interface a new id; what has no parent in
+        the part goes into `into`. Returns the new diagram and the new names."""
+        self._known_subsystem(into)
+        taken = set(self.names())
+        new: dict[str, str] = {}
+        for x in part.items():
+            name = x.name
+            if name in taken:
+                n = 2
+                while f"{x.name} {n}" in taken:
+                    n += 1
+                name = f"{x.name} {n}"
+            taken.add(name)
+            new[x.name] = name
+
+        def box(b: Box | None) -> Box | None:
+            return None if b is None else Box(b.x + dx, b.y + dy, b.width, b.height)
+
+        out = replace(
+            self,
+            subsystems=(
+                *self.subsystems,
+                *(
+                    replace(
+                        s,
+                        name=new[s.name],
+                        parent=new[s.parent] if s.parent in new else into,
+                        box=box(s.box),
+                    )
+                    for s in part.subsystems
+                ),
+            ),
+            blocks=(
+                *self.blocks,
+                *(
+                    replace(
+                        b,
+                        name=new[b.name],
+                        subsystem=new[b.subsystem] if b.subsystem in new else into,
+                        box=box(b.box),
+                    )
+                    for b in part.blocks
+                ),
+            ),
+        )
+        for i in part.interfaces:
+            if i.from_block not in new or i.to_block not in new:
+                continue
+            iid = out.next_interface_id()
+            out = replace(
+                out,
+                interfaces=(
+                    *out.interfaces,
+                    replace(
+                        i,
+                        id=iid,
+                        from_block=new[i.from_block],
+                        to_block=new[i.to_block],
+                        route=tuple((x + dx, y + dy) for x, y in i.route),
+                    ),
+                ),
+            )
+        return out, list(new.values())
+
     # ---- the check ------------------------------------------------------------------------------
     def check(self, library: Collection[str] | None = None) -> list[Problem]:
         """What the values of the diagram mean together, errors first. `library`: the device names

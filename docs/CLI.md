@@ -1012,18 +1012,20 @@ Limits: 5 MB for each harness or templates file, 20 MB for each picture. The com
 harness-design-studio blocks check [DIR] [--config DIR] [--json]
 harness-design-studio blocks list [DIR] [--export FILE] [--json]
 harness-design-studio blocks export [DIR] [--svg] [--png] [-o OUT]
+harness-design-studio blocks verify [DIR] [--model MODEL] [--json]
 ```
 
-Checks, lists and draws the block diagram of a project: the file `system.blocks.yaml` in the project folder `DIR` (the folder of the harnesses; default: the current folder). The block diagram holds the blocks of the system (flight units, EGSE, GSE and facility items), the subsystems and the interfaces between the blocks ("OBC to payload, RS422 data nominal"). It holds no connectors, pins or wires, and the command writes nothing into a harness. The format of the file is in [Block diagram format](BLOCKS_FORMAT.md).
+Checks, lists, draws and verifies the block diagram of a project: the file `system.blocks.yaml` in the project folder `DIR` (the folder of the harnesses; default: the current folder). The block diagram holds the blocks of the system (flight units, EGSE, GSE and facility items), the subsystems and the interfaces between the blocks ("OBC to payload, RS422 data nominal"). It holds no connectors, pins or wires, and the command writes nothing into a harness. The format of the file is in [Block diagram format](BLOCKS_FORMAT.md).
 
-The `action` is `check`, `list` or `export`.
+The `action` is `check`, `list`, `export` or `verify`. The systems engineer draws the diagram in the Workbench (**File > Block diagram…**, see [Getting started](GETTING_STARTED.md#part-c-the-block-diagram-for-systems-engineers)) or writes the file by hand.
 
 | Option | Meaning |
 | --- | --- |
-| `action` | `check`: check the block diagram. `list`: list the blocks and the interfaces. `export`: draw the block diagram as SVG and PNG. |
+| `action` | `check`: check the block diagram. `list`: list the blocks and the interfaces. `export`: draw the block diagram as SVG and PNG. `verify`: compare the harnesses of the folder with the planned interfaces. |
 | `DIR` | The project folder that holds `system.blocks.yaml`. Default: the current folder. A folder without the file gives code `1`. |
 | `--config DIR` | `check` only: the config folder whose `library.json` gives the connector library. Default: the folder `config` in the project folder. The `library` of each block must name a device of that library. Without a library folder, the library links are *not checked* (the summary says so). |
-| `--json` | `check`: the result as JSON (`file`, `errors`, `warnings`, `library`, `problems`). `list`: the list as JSON on the standard output (see [The list as JSON](BLOCKS_FORMAT.md#the-list-as-json)). |
+| `--json` | `check`: the result as JSON (`file`, `errors`, `warnings`, `library`, `problems`). `list`: the list as JSON on the standard output (see [The list as JSON](BLOCKS_FORMAT.md#the-list-as-json)). `verify`: the result as JSON (see [Harnesses against the diagram](BLOCKS_FORMAT.md#harnesses-against-the-diagram)). |
+| `--model MODEL` | `verify` only: show the state for one model (`FM`, `EM`, `QM` or `Flatsat`); an interface to an EGSE, GSE or facility block counts for every model. Default: every model. |
 | `--export FILE` | `list` only: write the list to a file. The suffix chooses the format: `.txt` (the text of the standard output), `.csv`, `.ods` (one sheet *Interfaces*) or `.json`. Not with `--json`. |
 | `--svg` | `export` only: write `system.blocks.svg`. |
 | `--png` | `export` only: write `system.blocks.png`. Without `--svg` and `--png`, the command writes both. |
@@ -1040,6 +1042,17 @@ system.blocks.yaml: 9 blocks, 4 subsystems, 10 interfaces; 1 error, 1 warning; l
 The problems are in [The check](BLOCKS_FORMAT.md#the-check). `export` draws nothing while the diagram has an error: it lists the errors and gives code `1`. A file that cannot be read (bad YAML, an unknown key, a value of the wrong kind) gives code `1` and one message with the file, the line and the column.
 
 `list` writes one row for each interface: `ID`, `From`, `From type`, `From subsystem`, `To`, `To type`, `To subsystem`, `Interface`, `Interface type`, `Harness per model` and `Notes`. *Harness per model* says which harnesses the interface needs: one for each model that both flight blocks have (for example `FM, EM`), or `one, of any kind` when one end is an EGSE, GSE or facility block. A block with no interface has a row with only its `From` cells.
+
+`verify` reads every `.yml` file of the folder (as `wires --project`) and compares the harnesses with the planned interfaces: a harness implements a planned interface when its end connectors mate the two blocks (`mates_device`) and name the interface (`interface`, compared without case, spaces, `-` and `_`). For each planned interface it prints the state per model, then the findings and a summary:
+
+```
+IF-1  OBC - Payload: RS422 data nominal (data): FM: W101.yml; EM: open
+IF-12  Bench power supply - Chamber feedthrough: Bench power (power): any: open
+WARNING not-planned OBC - PCDU: W001.yml has interface CAN bus between these blocks, which the block diagram does not plan: add the interface to the diagram, or correct the harness.
+system.blocks.yaml: 16 planned interfaces, 4 harnesses; 1 done and 26 open; 1 findings
+```
+
+An open interface is work to do, not a fault: `verify` gives code `0` with open interfaces and findings, and `1` when the diagram has an error (it compares nothing then), when the folder has no `.yml` file or when a harness cannot be read. It writes nothing. The findings are in [Harnesses against the diagram](BLOCKS_FORMAT.md#harnesses-against-the-diagram).
 
 The drawing uses the places of the blocks and subsystems in the file when every block and subsystem has one. Otherwise the command places them: each subsystem is a frame around what it holds, in rows. Each block type has its colour, and each interface type its colour and line pattern; a legend below the drawing names them. Several interfaces between two blocks are drawn side by side, each with its name. The same file always gives the same SVG and PNG bytes. The command uses the font that ships with Pillow, so the drawing does not depend on the fonts of the computer.
 
