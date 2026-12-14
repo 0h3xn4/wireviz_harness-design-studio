@@ -43,8 +43,10 @@ from hds.trace import Trace, trace_of
 SUFFIX = ".ods"
 REPORT_COLUMNS = ("Part", "Result")
 REPORT_WIDTHS = (45.0, 230.0)  # mm
-PLANNED_COLUMNS = ("ID", "From", "To", "Interface", "Type", "Model", "State", "Harnesses")
-PLANNED_WIDTHS = (20.0, 35.0, 35.0, 50.0, 18.0, 16.0, 16.0, 60.0)
+PLANNED_COLUMNS = (
+    "ID", "From", "To", "Interface", "Type", "Model", "State", "Harnesses", "Box connectors",
+)  # fmt: skip
+PLANNED_WIDTHS = (20.0, 35.0, 35.0, 50.0, 18.0, 16.0, 16.0, 60.0, 70.0)
 FINDING_COLUMNS = ("Severity", "Code", "Target", "Message")
 FINDING_WIDTHS = (18.0, 26.0, 50.0, 180.0)
 NO_MODEL = "no model in common"
@@ -148,15 +150,16 @@ class ProjectReport:
 
 def planned_rows(v: Verification) -> list[tuple[str, ...]]:
     """One row per planned interface and model (`any` for a link to an EGSE, GSE or facility
-    block); a planned interface between blocks without a model in common is one row."""
+    block); a planned interface between blocks without a model in common is one row. *Box
+    connectors*: the box connectors at both ends of a built link (`OBC J2 - Payload J1`)."""
     rows: list[tuple[str, ...]] = []
     for p in v.planned:
         i = p.interface
         head = (i.id, i.from_block, i.to_block, i.label, i.type)
         if not p.states:
-            rows.append((*head, "", NO_MODEL, ""))
+            rows.append((*head, "", NO_MODEL, "", ""))
         for s in p.states:
-            rows.append((*head, s.model, s.state, ", ".join(s.harnesses)))
+            rows.append((*head, s.model, s.state, ", ".join(s.harnesses), s.ends_text(i)))
     return rows
 
 

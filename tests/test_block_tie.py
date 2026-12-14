@@ -210,7 +210,8 @@ def test_the_json_of_verify_has_the_problems(
     data = json.loads(capsys.readouterr().out)
     first = data["interfaces"][0]
     assert first["id"] == "IF-1" and first["problem"] is True and data["problems"] == 1
-    assert {"model": "EM", "state": "problem", "harnesses": []} in first["models"]
+    em = {"model": "EM", "state": "problem", "harnesses": [], "connectors": {"from": [], "to": []}}
+    assert em in first["models"]
 
 
 def test_a_tied_harness_without_wires_is_still_to_be_built(project: Path) -> None:
@@ -239,7 +240,7 @@ def test_link_status_per_model_and_the_open_harness(project: Path) -> None:
     assert em["IF-3"].state == NOT_NEEDED  # the payload has no EM
     assert em["IF-5"].state == DONE  # a link to the EGSE counts for every model
     fm = link_status(result, "FM")
-    assert fm["IF-1"] == type(fm["IF-1"])(DONE, "W001", False)
+    assert fm["IF-1"] == type(fm["IF-1"])(DONE, "W001", False, ("J5", "J1"))
 
 
 def test_the_drawing_shows_the_status_and_the_plan_stays_as_it_was(project: Path) -> None:
@@ -248,7 +249,7 @@ def test_the_drawing_shows_the_status_and_the_plan_stays_as_it_was(project: Path
     assert drawing(d, None) == plan
     status = link_status(result, None, "W003.yml")
     shown = drawing(d, status)
-    labels = {s.key: s.text for s in shown.shapes if hasattr(s, "text") and s.key}
+    labels = {s.key: s.text for s in shown.shapes if hasattr(s, "text") and ": " in s.text}
     assert labels["interface:IF-1"] == "28 V power: FM W001; EM not built yet"
     assert labels["interface:IF-3"] == "RS422 data: W003"
     lines = [s for s in shown.shapes if type(s).__name__ == "Line" and s.key == "interface:IF-3"]
