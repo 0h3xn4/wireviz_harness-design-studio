@@ -89,7 +89,7 @@ To set the label and the kind, write them in the sidecar, for example `harness: 
 
 `harness.implements` ties a harness explicitly to the interfaces of the [block diagram](BLOCKS_FORMAT.md) of its project that it implements: `harness: {kind: FM, implements: [IF-1, IF-3]}`. The ids are those of the one `system.blocks.yaml` in the folder of the harness. One harness may implement several interfaces (data and power to the payload); one pair of blocks can have several interfaces, so the tie is by id, not by name.
 
-- The rule `interface-tie` checks each id: the block diagram has it, a connector of the harness mates each of its two blocks (`mates_device` is the block name), the harness kind is a model of both blocks (for a link between two flight blocks; a link to an EGSE, GSE or facility block takes any kind), and no other harness of the folder of the same kind implements it too. A problem is an error, so it blocks `drc --release` and `drc --project --release`. A harness without a kind is a warning.
+- The rule `interface-tie` checks each id: the block diagram has it, a connector of the harness mates each of its two blocks (`mates_device` is the block name; for an interface split at inline connectors, a connector of a harness of the chain, see [Inline connectors](#inline-connectors)), the harness kind is a model of both blocks (for a link between two flight blocks; a link to an EGSE, GSE or facility block takes any kind), and no other harness of the folder of the same kind implements it too. A problem is an error, so it blocks `drc --release` and `drc --project --release`. A harness without a kind is a warning.
 - `blocks verify` counts a harness with `implements` for exactly those interfaces, whatever the interface names of its connectors say. A harness without `implements` is still matched by device pair and interface name.
 - In the Workbench, **New harness…** of the block diagram writes it, with the kind; **Implement in open harness** adds the selected interfaces; the Inspector shows it as **Implements** (ids separated by commas) with what each interface is, and **Show in block diagram**.
 - Without `implements`, the rule is not checked. An empty list is no list: the key is left out.
@@ -101,7 +101,8 @@ To set the label and the kind, write them in the sidecar, for example `harness: 
 | Field | Type | Allowed values | Meaning |
 | --- | --- | --- | --- |
 | `mates_device` | text | any | The device that the connector plugs into. |
-| `mates_connector` | text | any | The connector that this connector plugs into. When it names a connector of the same harness, the rules compare the two. |
+| `mates_harness` | text | a file name of a harness in the same folder, without `.yml`; not with `mates_device` | For an inline, bulkhead or separation connector: the harness that the connector plugs into, for example `W011` for `W011.yml`. `mates_connector` names the connector of that harness. See [Inline connectors](#inline-connectors). |
+| `mates_connector` | text | any | The connector that this connector plugs into: of the device (`mates_device`), of the other harness (`mates_harness`), else of the same harness. When it names a connector of the same harness, the rules compare the two. |
 | `interface` | text | any | The name of the interface of the connector, for example `UART1`. A device of the connector library gives it (see [Devices](CLI.md#devices)). |
 | `icd_doc` | text | any | The interface control document (ICD). |
 | `icd_version` | text | any | The version of the ICD. |
@@ -119,6 +120,28 @@ To set the label and the kind, write them in the sidecar, for example `harness: 
 | `joint` | true or false | `true`, `false` | `true`: the connector is a joint. All its pins are one electrical node, as the one pin of a splice. See [Joints](#joints). Write `true` or `false` without quotes. |
 | `library` | text | an entry name, not empty, no spaces at the ends | The connector library entry that the connector came from: `NAME`, or `NAME:ITEM` for a file with more items (`OBC:J101`). *Add to harness*, `library add` and `library add-device` write it; the rule `library-drift` compares the connector with the entry. See [Library drift](#library-drift). |
 | `reqs` | list of texts | requirement IDs: not empty, no spaces at the ends, no comma, no line break, each once | The requirements that the connector serves, for example `[REQ-PWR-010]`. See [Requirement IDs](#requirement-ids). |
+
+#### Inline connectors
+
+A spacecraft harness is often split at a panel break, a bulkhead or a separation connector, so that one interface from box to box runs over two or three harnesses. Give both halves of such a pair in the sidecars of their harnesses, each naming the other:
+
+```yaml
+# W010.meta.yaml (EXAMPLE)
+connectors:
+  J2: {mates_device: OBC, mates_connector: J2, interface: RS422 data}
+  P5: {mates_harness: W011, mates_connector: J5}
+# W011.meta.yaml (EXAMPLE)
+connectors:
+  J5: {mates_harness: W010, mates_connector: P5}
+  J1: {mates_device: Payload, mates_connector: J1, interface: RS422 data}
+```
+
+- A pair **matches** when both harnesses are in the same folder, each connector names the other (`mates_harness` and `mates_connector`), and the two connectors have the same pin names. Pins are joined by pin name, as a WireViz mate joins them: pin 3 of `P5` is pin 3 of `J5`.
+- The project views follow a pin through any number of matched pairs to a box: `wires --project` (the sheets *Connections*, *Interfaces* and *Devices*, and the JSON), `wires --project --since`, `blocks verify` and the project report. The link above is one interface `OBC J2 - Payload J1` over the harnesses `W010.yml, W011.yml`; a far end reads `Payload : J1 : 3 via W011.yml`.
+- The rule `interface-tie` counts the devices that the harnesses of the chain mate together: `W010.yml` and `W011.yml` can both name `implements: [IF-1]`, and they are not a second claim on it.
+- A pair that does not match (no `mates_connector`, the other harness or connector is not there, it does not name this one back, or the pins differ) is the warning `inline-pair` of `drc --project`. It is not a release blocker, because the other harness may not be drawn yet. The link then stays `inline, not traced`.
+- With the label formats of [plan.json](#planjson), the harness name takes the place of the device: `W010:W011:J5`. The heading of the connector in the harness plan reads `mates: harness W011 / J5`.
+- The `.yml` files stay pure WireViz: each harness draws only its own half.
 
 #### Joints
 
@@ -528,7 +551,7 @@ This example is fictitious (EXAMPLE). The values are not real ratings.
 The label formats:
 
 - `sidecar` (the default, also when the file is missing or a placeholder): the `label` of the connector in the sidecar. When the sidecar has no label, the plan shows *to fill in*.
-- `harness_device_connector`: the harness name, the device and the device connector, with `:` between them, for example `W001:MTQ1:J01` for the harness `W001.yml` and a connector with `mates_device: MTQ1` and `mates_connector: J01`. A connector without `mates_device` and `mates_connector` plugs into nothing: its label is the harness name and the connector ID, for example `W001:P3`. When only one of the two is given, the other shows *to fill in*. The `label` of the sidecar is not used in this format: the form is fixed, so that the bench can rely on it.
+- `harness_device_connector`: the harness name, the device and the device connector, with `:` between them, for example `W001:MTQ1:J01` for the harness `W001.yml` and a connector with `mates_device: MTQ1` and `mates_connector: J01`. A connector without `mates_device` and `mates_connector` plugs into nothing: its label is the harness name and the connector ID, for example `W001:P3`. When only one of the two is given, the other shows *to fill in*. An inline connector gives its `mates_harness` in place of the device: `W010:W011:J5` (see [Inline connectors](#inline-connectors)). The `label` of the sidecar is not used in this format: the form is fixed, so that the bench can rely on it.
 
 - `type_harness_device_connector`: the WireViz `type` of the connector, then the label of `harness_device_connector` in square brackets, for example `CONN-EX-25 [H1:CDH:J3]` for the harness `H1.yml` and a connector with `type: CONN-EX-25`, `mates_device: CDH` and `mates_connector: J3` (EXAMPLE). A connector without a `type` shows *to fill in* in its place: `to fill in [H1:CDH:J3]`. The rest is as in `harness_device_connector`.
 

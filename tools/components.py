@@ -57,6 +57,8 @@ LAYERS: tuple[tuple[str, tuple[str, ...]], ...] = (
     # the block diagram model (rule 1 exception) needs only the strict YAML reader of the base;
     # the rules read it (interface-tie) and the new harness of a link writes from it
     ("model", ("hds.blocks",)),
+    # the inline pairs of a folder (mates_harness): the rule interface-tie and the project views
+    ("inline", ("hds.inline",)),
     # the mass and length budget (hds.budget) reads the view and the parts only
     ("core", ("hds.yaml_writer", "hds.drc", "hds.diff", "hds.pin_matrix", "hds.budget")),
     ("plan", ("hds.ods",)),  # the harness plan holds the rule report: above hds.drc
@@ -301,6 +303,10 @@ IO: dict[str, tuple[str, str]] = {
     "hds.verify_icd": (
         "`HarnessView`, an ICD wire list (CSV, TSV, XLSX) or a KiCad netlist",
         "The missing, extra, crossed, miswired and duplicated wires and other signal names",
+    ),
+    "hds.inline": (
+        "The `HarnessView`s of a folder (sidecar `mates_harness`, `mates_connector`)",
+        "The matched inline pairs between harnesses and the `inline-pair` findings",
     ),
     "hds.connection_list": (
         "A folder of `.yml` files and their sidecars (`HarnessView`)",

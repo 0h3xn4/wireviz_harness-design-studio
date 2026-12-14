@@ -251,6 +251,7 @@ FIELD_TIPS = {
     "template_sheetsize": S.SHEETSIZE_TIP,
     "harness_kind": S.KIND_TIP,
     "harness_implements": S.IMPLEMENTS_TIP,
+    "mates_harness": S.MATES_HARNESS_TIP,
     "splice_termination": S.SPLICE_TERMINATION_TIP,
     "shared": S.SHARED_TIP,
     "connector_notes": S.CONNECTOR_NOTES_TIP,

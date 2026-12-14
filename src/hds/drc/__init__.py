@@ -20,6 +20,8 @@ from .context import Ctx, E, Q, Rule, name_direction, signal_relation
 from .diagram_rules import (
     DIAGRAM_RULES,
     TieProblem,
+    chain_mates,
+    chain_views,
     ends_text,
     mated_devices,
     sibling_ties,
@@ -128,6 +130,8 @@ __all__ = [
     "connector_hash",
     "differences",
     "ends_text",
+    "chain_mates",
+    "chain_views",
     "mated_devices",
     "items_with_reqs",
     "name_direction",

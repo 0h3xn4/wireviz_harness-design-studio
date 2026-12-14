@@ -138,7 +138,7 @@ from hds.colours import COLOUR_HEX
 from hds.config import KINDS_DIR, LABEL_FORMATS, OUTPUT_FILES, label_format
 from hds.drc import DrcReport, items_with_reqs, run_drc
 from hds.files import atomic_write_bytes
-from hds.meta import KIND_NAMES
+from hds.meta import KIND_NAMES, ConnectorMeta
 from hds.ods.odf import (
     Cell,
     Condition,
@@ -564,20 +564,30 @@ def _sheet(
 def connector_label(view: HarnessView, c: ConnectorView) -> str | None:
     """The label of a connector in the label format of the config: the sidecar `label` (None
     when there is none); or HARNESS:DEVICE:DEVICE CONNECTOR, `to fill in` for the one of the two
-    that is missing, and HARNESS:ID for a connector that plugs into nothing; or, with
+    that is missing (an inline connector names the harness it plugs into in place of the device,
+    sidecar `mates_harness`), and HARNESS:ID for a connector that plugs into nothing; or, with
     `type_harness_device_connector`, the WireViz type before that in brackets
     (`CONN-EX-25 [H1:CDH:J3]`, `to fill in` for a connector without a type)."""
     m = c.meta
     fmt = label_format(view.config)
     if fmt == LABEL_FORMATS[0]:
         return m.label or None
-    if not m.mates_device and not m.mates_connector:
+    device = m.mates_device or m.mates_harness
+    if not device and not m.mates_connector:
         place = f"{view.name}:{c.id}"
     else:
-        place = f"{view.name}:{m.mates_device or TO_FILL}:{m.mates_connector or TO_FILL}"
+        place = f"{view.name}:{device or TO_FILL}:{m.mates_connector or TO_FILL}"
     if fmt == LABEL_FORMATS[2]:
         return f"{c.type or TO_FILL} [{place}]"
     return place
+
+
+def mates_text(m: ConnectorMeta) -> str:
+    """What a connector plugs into, for the heading of its block: the device, `harness W011`
+    for an inline connector (sidecar `mates_harness`, R31), else `to fill in`."""
+    if m.mates_device:
+        return m.mates_device
+    return f"harness {m.mates_harness}" if m.mates_harness else TO_FILL
 
 
 def _wire_label(w: WireView) -> Value:
@@ -596,7 +606,7 @@ def connector_heading(view: HarnessView, c: ConnectorView, full: bool = False) -
     if c.is_splice:  # a crimp splice or a solder joint: the termination of its pin
         parts.append(f"termination: {splice_termination(c) or TO_FILL}")
     if not c.is_splice:
-        parts.append(f"mates: {m.mates_device or TO_FILL} / {m.mates_connector or TO_FILL}")
+        parts.append(f"mates: {mates_text(m)} / {m.mates_connector or TO_FILL}")
         parts.append(f"length to: {m.length_to or TO_FILL}")
         label = connector_label(view, c)
         if label:

@@ -1,0 +1,4 @@
+harness: {kind: FM, implements: [IF-1]}
+connectors:
+  J5: {mates_harness: W010, mates_connector: P5}
+  J1: {mates_device: Payload, mates_connector: J1, interface: RS422 data}

@@ -56,7 +56,7 @@ from typing import Any
 from hds.adapter import HarnessView
 from hds.block_outputs import NOT_NEEDED, LinkStatus
 from hds.blocks import FILE_NAME, MODELS, Diagram, Interface
-from hds.drc import TieProblem, mated_devices, tie_problems
+from hds.drc import TieProblem, chain_mates, tie_problems
 from hds.interfaces import NOT_GIVEN, DevicePin, InterfaceRow, device_pins, interface_rows
 
 VERIFY_FORMAT = "hds-blocks-verify"  # the `format` of the JSON result
@@ -436,12 +436,13 @@ def _explicit(
     kinds = {name: view.meta.harness.kind for name, view in views}
     problems: dict[str, list[tuple[str, TieProblem]]] = {}
     findings: list[Finding] = []
-    for name, view in views:
+    for name, _ in views:
         ids = ties[name]
         if not ids:
             continue
         others = {h: (kinds[h], ties[h]) for h in ties if h != name and ties[h]}
-        found_problems = tie_problems(diagram, name, kinds[name], ids, mated_devices(view), others)
+        mates, chain = chain_mates(views, name)
+        found_problems = tie_problems(diagram, name, kinds[name], ids, mates, others, chain)
         failed = {t.interface for t in found_problems if t.severity == "error"}
         for t in found_problems:
             if diagram.interface(t.interface) is None:

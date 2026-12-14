@@ -13,6 +13,9 @@ reaches is one row of the list:
 - `Wire`: the wires on the pin (`cable:wire`);
 - `Far end`: the other pins of its net in the harness, also through a splice or a joint (the nets
   of `hds.verify_icd`), each with the device and connector it mates when its sidecar names one;
+  A far end on an inline connector whose pair matches (sidecar `mates_harness`, `hds.inline`)
+  is followed into the next harness, pin by pin name, through any number of breaks: the list
+  gives the pins reached there, with the harnesses passed (`J1:3 (Payload J1) via W011.yml`);
 - `Signal`: the pin label, else the sidecar `function` of the pin, else the wire labels;
 - `Also claimed by`: the other harness connectors that reach the same pin of the same box
   connector. A box pin that two harness connectors reach is a claim: the list flags it.
@@ -32,9 +35,10 @@ from pathlib import Path
 
 from hds.adapter import ConnectorView, HarnessView, load_harness, snapshot
 from hds.files import atomic_write, atomic_write_bytes
+from hds.inline import InlinePairs, inline_pairs
 from hds.ods import TO_FILL, table_ods
 from hds.pin_rows import natural_key
-from hds.verify_icd import Net, harness_links, nets, normal_names
+from hds.verify_icd import Net, Pin, harness_links, nets, normal_names
 
 COLUMNS = (
     "Device",
@@ -148,6 +152,93 @@ def _delimited(result: ConnectionList, delimiter: str) -> str:
     return buf.getvalue()
 
 
+# ---- the nets of a folder -----------------------------------------------------------------------
+@dataclass(frozen=True)
+class Reached:
+    """A pin of another harness that a pin reaches through matched inline pairs: the harness
+    (file name), its connector (normal name), the pin and the harnesses passed, ending with
+    `harness` (`("W011.yml",)` for one break)."""
+
+    harness: str
+    connector: str
+    pin: str
+    via: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class _Harness:
+    by_name: dict[str, ConnectorView]  # by normal name
+    names: dict[str, str]  # connector id (and normal name) -> normal name
+    nets: tuple[Net, ...]
+    net_of: dict[Pin, Net]
+
+
+class ProjectNets:
+    """The nets of each harness of a folder, joined at the matched inline pairs of
+    `hds.inline` (roadmap R31). Read once for a folder; the project views ask it for the pins
+    beyond an inline connector."""
+
+    def __init__(
+        self, views: Sequence[tuple[str, HarnessView]], pairs: InlinePairs | None = None
+    ) -> None:
+        self.pairs = inline_pairs(views) if pairs is None else pairs
+        self._of: dict[str, _Harness] = {}
+        for name, view in views:
+            names = normal_names(view)
+            found = tuple(nets(harness_links(view)))
+            self._of[name] = _Harness(
+                {names.get(c.id, c.id): c for c in view.connectors()},
+                names,
+                found,
+                {pin: net for net in found for pin in net.pins},
+            )
+
+    def nets(self, harness: str) -> tuple[Net, ...]:
+        return self._of[harness].nets
+
+    def connector(self, harness: str, name: str) -> ConnectorView | None:
+        """The connector of `harness` by its normal name."""
+        return self._of[harness].by_name.get(name)
+
+    def beyond(
+        self,
+        harness: str,
+        pin: Pin,
+        seen: set[tuple[str, Pin]],
+        via: tuple[str, ...] = (),
+    ) -> list[Reached] | None:
+        """The pins that `pin` (normal connector name, pin) of `harness` reaches in the other
+        harnesses when its connector is one half of a matched inline pair: the other pins of
+        the net of the same pin name in the other harness, and through each further matched
+        pair the pins beyond it. None when the connector is no matched inline connector or the
+        pin has no wire on the other side (the pin is then a far end not traced). `seen`: the
+        pins already reached (each harness pin is followed once); this adds to it."""
+        mine = self._of[harness]
+        c = mine.by_name.get(pin[0])
+        partner = None if c is None else self.pairs.partner(harness, c.id)
+        if partner is None or partner.harness not in self._of:
+            return None
+        there = self._of[partner.harness]
+        start = (there.names.get(partner.connector, partner.connector), pin[1])
+        net = there.net_of.get(start)
+        if net is None:
+            return None
+        if (partner.harness, start) in seen:
+            return []
+        seen.update((partner.harness, p) for p in net.pins)
+        path = (*via, partner.harness)
+        out: list[Reached] = []
+        for other in net.pins:
+            if other == start:
+                continue
+            more = self.beyond(partner.harness, other, seen, path)
+            if more is None:
+                out.append(Reached(partner.harness, other[0], other[1], path))
+            else:
+                out += more
+        return out
+
+
 # ---- reading ------------------------------------------------------------------------------------
 def _box(c: ConnectorView | None) -> str | None:
     """The device (and its connector) that `c` mates, or None for a connector that names none."""
@@ -162,23 +253,42 @@ def pin_signal(c: ConnectorView, pin: str, labels: Sequence[str]) -> str:
     return c.signals.get(pin) or c.pin(pin).function or ", ".join(dict.fromkeys(labels))
 
 
-def _rows_of(view: HarnessView, harness: str) -> list[BoxPinRow]:
-    names = normal_names(view)
-    by_name = {names.get(c.id, c.id): c for c in view.connectors()}
+def far_pins(
+    project: ProjectNets, harness: str, net: Net, pin: Pin
+) -> list[tuple[Pin, Reached | None]]:
+    """The far ends of `pin` on its `net` of `harness`: each other pin of the net (with None),
+    and in place of a pin on a matched inline connector the pins reached beyond it (with their
+    `Reached`). An inline pin without a wire on the other side stays a far end of its own."""
+    seen = {(harness, p) for p in net.pins}
+    out: list[tuple[Pin, Reached | None]] = []
+    for other in net.pins:
+        if other == pin:
+            continue
+        reached = project.beyond(harness, other, seen)
+        if reached is None:
+            out.append((other, None))
+        else:
+            out += [((r.connector, r.pin), r) for r in reached]
+    return out
+
+
+def _rows_of(project: ProjectNets, harness: str) -> list[BoxPinRow]:
     out: list[BoxPinRow] = []
     net: Net
-    for net in nets(harness_links(view)):
+    for net in project.nets(harness):
         for pin in net.pins:
-            c = by_name.get(pin[0])
+            c = project.connector(harness, pin[0])
             if c is None or c.meta.mates_device is None:
                 continue
             on_pin = [k for k in net.links if pin in (k.a, k.b)]
             far = []
-            for other in net.pins:
-                if other == pin:
-                    continue
-                box = _box(by_name.get(other[0]))
-                far.append(f"{other[0]}:{other[1]}" + ("" if box is None else f" ({box})"))
+            for other, reached in far_pins(project, harness, net, pin):
+                where = harness if reached is None else reached.harness
+                box = _box(project.connector(where, other[0]))
+                text = f"{other[0]}:{other[1]}" + ("" if box is None else f" ({box})")
+                if reached is not None:
+                    text += f" via {', '.join(reached.via)}"
+                far.append(text)
             out.append(
                 BoxPinRow(
                     device=c.meta.mates_device,
@@ -242,12 +352,19 @@ def load_views(folder: str | Path) -> list[tuple[str, HarnessView]]:
     return out
 
 
-def connection_list(folder: str | Path, views: Sequence[tuple[str, HarnessView]]) -> ConnectionList:
-    """The connection list of `views` (file name, view), the harnesses of `folder`."""
+def connection_list(
+    folder: str | Path,
+    views: Sequence[tuple[str, HarnessView]],
+    project: ProjectNets | None = None,
+) -> ConnectionList:
+    """The connection list of `views` (file name, view), the harnesses of `folder`. `project`:
+    their nets when the caller has them already."""
+    if project is None:
+        project = ProjectNets(views)
     rows: list[BoxPinRow] = []
     unchecked: list[str] = []
     for name, view in views:
-        rows += _rows_of(view, name)
+        rows += _rows_of(project, name)
         unchecked += _unchecked(view, name)
     order = {name: n for n, (name, _) in enumerate(views)}
     rows.sort(
@@ -300,8 +417,11 @@ __all__ = [
     "Claim",
     "ConnectionList",
     "ProjectError",
+    "ProjectNets",
+    "Reached",
     "connection_list",
     "connection_list_ods",
+    "far_pins",
     "load_views",
     "pin_signal",
     "read_project",

@@ -9,7 +9,9 @@ Two levels, both read only:
   and the number of connector pairs ("OBC J2, Payload P1, RS422 data nominal, W101.yml, 1").
   The name is the sidecar `interface` of the connectors at the two ends, `not given` when
   neither names one. A link that ends at an inline connector gives a row whose second device is
-  `inline, not traced`.
+  `inline, not traced`, unless the inline connector is one half of a matched pair (`hds.inline`,
+  sidecar `mates_harness`, roadmap R31): the link is then followed into the next harness, and
+  the row names the far device, with all the harnesses of the chain.
 - **Devices** (`device_pins`), the box pins for AIT: for each pin of a box connector that a wire
   reaches (the rows of `hds.connection_list`), what the box exposes on that pin and where the pin
   goes:
@@ -21,9 +23,11 @@ Two levels, both read only:
   `icd_doc`, `icd_version`;
 - the harness, its connector and the wires on the pin;
 - the far ends: each other pin of the net in the same harness (also through a splice or a
-  joint). A far end on a box connector is traced to **device : box connector : pin**. Any other
-  far end is the pin of a harness connector that mates no box, for example an inline or a
-  bulkhead connector to the next harness: it is marked `inline, not traced`, so the gap shows.
+  joint). A far end on a box connector is traced to **device : box connector : pin**. A far end
+  on a matched inline connector is followed through the next harness to the pins there (`...
+  via W011.yml`). Any other far end is the pin of a harness connector that mates no box, for
+  example an inline connector without a matched pair: it is marked `inline, not traced`, so the
+  gap shows.
 
 `box_links` gives the box-to-box links of the same nets (one for each pair of box pins that a net
 joins), for the project checks that compare boxes. Everything here is a read-only view built from
@@ -47,7 +51,9 @@ from hds.connection_list import WIDTHS as CONNECTION_WIDTHS
 from hds.connection_list import (
     ConnectionList,
     ProjectError,
+    ProjectNets,
     connection_list,
+    far_pins,
     load_views,
     pin_signal,
     write_connection_list,
@@ -56,7 +62,6 @@ from hds.files import atomic_write, atomic_write_bytes
 from hds.ods import TO_FILL, Sheet, table_sheet, tables_ods
 from hds.pin_rows import natural_key
 from hds.schema import INTERFACES_FORMAT, INTERFACES_VERSION
-from hds.verify_icd import harness_links, nets, normal_names
 
 DEVICE_COLUMNS = (
     "Device",
@@ -101,18 +106,22 @@ class FarEnd:
     device: str | None = None  # None: the connector mates no box (inline, not traced)
     box_connector: str | None = None  # None when the sidecar gives no mates_connector
     interface: str | None = None  # the sidecar interface of the connector at this end
+    # the harnesses passed through matched inline pairs (R31), ending with the harness of
+    # `harness_connector`; empty for a far end in the same harness
+    via: tuple[str, ...] = ()
 
     @property
     def traced(self) -> bool:
         return self.device is not None
 
     def text(self) -> str:
+        through = f" via {', '.join(self.via)}" if self.via else ""
         if self.device is None:
-            return f"{self.harness_connector}:{self.pin} ({INLINE})"
-        return f"{self.device} : {self.box_connector or TO_FILL} : {self.pin}"
+            return f"{self.harness_connector}:{self.pin}{through} ({INLINE})"
+        return f"{self.device} : {self.box_connector or TO_FILL} : {self.pin}{through}"
 
     def data(self) -> dict[str, Any]:
-        return {
+        out: dict[str, Any] = {
             "device": self.device,
             "box_connector": self.box_connector,
             "pin": self.pin,
@@ -120,6 +129,9 @@ class FarEnd:
             "interface": self.interface,
             "traced": self.traced,
         }
+        if self.via:  # only for a far end beyond an inline pair, so older files stay the same
+            out["via"] = list(self.via)
+        return out
 
 
 @dataclass(frozen=True)
@@ -204,7 +216,7 @@ class BoxLink:
 
     a: BoxEnd
     b: BoxEnd
-    harness: str
+    harness: str  # the file name; the file names with ", " for a link over inline pairs (R31)
     wires: tuple[str, ...]
     signal: str
 
@@ -314,28 +326,32 @@ def _meta_interface(c: Any) -> str | None:
 
 
 # ---- reading ------------------------------------------------------------------------------------
-def _pins_of(view: HarnessView, harness: str) -> list[DevicePin]:
-    names = normal_names(view)
-    by_name = {names.get(c.id, c.id): c for c in view.connectors()}
+def _pins_of(project: ProjectNets, harness: str) -> list[DevicePin]:
     out: list[DevicePin] = []
-    for net in nets(harness_links(view)):
+    for net in project.nets(harness):
         for pin in net.pins:
-            c = by_name.get(pin[0])
+            c = project.connector(harness, pin[0])
             device = None if c is None else c.meta.mates_device
             if c is None or device is None:
                 continue
             on_pin = [k for k in net.links if pin in (k.a, k.b)]
             far = []
-            for other in net.pins:
-                if other == pin:
-                    continue
-                oc = by_name.get(other[0])
+            for other, reached in far_pins(project, harness, net, pin):
+                via = () if reached is None else reached.via
+                oc = project.connector(harness if reached is None else reached.harness, other[0])
                 if oc is None or oc.meta.mates_device is None:
-                    far.append(FarEnd(other[0], other[1], interface=_meta_interface(oc)))
+                    far.append(FarEnd(other[0], other[1], interface=_meta_interface(oc), via=via))
                 else:
                     m = oc.meta
                     far.append(
-                        FarEnd(other[0], other[1], m.mates_device, m.mates_connector, m.interface)
+                        FarEnd(
+                            other[0],
+                            other[1],
+                            m.mates_device,
+                            m.mates_connector,
+                            m.interface,
+                            via,
+                        )
                     )
             pm, cm = c.pin(pin[1]), c.meta
             out.append(
@@ -360,11 +376,16 @@ def _pins_of(view: HarnessView, harness: str) -> list[DevicePin]:
     return out
 
 
-def device_pins(views: Sequence[tuple[str, HarnessView]]) -> list[DevicePin]:
+def device_pins(
+    views: Sequence[tuple[str, HarnessView]], project: ProjectNets | None = None
+) -> list[DevicePin]:
     """The device interface rows of `views` (file name, view), sorted as the connection list:
-    device, box connector, pin, then harness and its connector."""
+    device, box connector, pin, then harness and its connector. `project`: their nets, when the
+    caller has them already."""
+    if project is None:
+        project = ProjectNets(views)
     order = {name: n for n, (name, _) in enumerate(views)}
-    rows = [p for name, view in views for p in _pins_of(view, name)]
+    rows = [p for name, _ in views for p in _pins_of(project, name)]
     rows.sort(
         key=lambda r: (
             natural_key(r.device),
@@ -390,10 +411,12 @@ def box_links(pins: Sequence[DevicePin]) -> list[BoxLink]:
                 continue
             there = BoxEnd(f.device, f.box_connector or "", f.pin)
             a, b = sorted((here, there), key=_end_key)
-            if (p.harness, a, b) in seen:
+            # a link over inline pairs (R31) names all its harnesses, the same from both ends
+            harness = ", ".join(sorted({p.harness, *f.via})) if f.via else p.harness
+            if (harness, a, b) in seen:
                 continue
-            seen.add((p.harness, a, b))
-            out.append(BoxLink(a, b, p.harness, p.wires, p.signal))
+            seen.add((harness, a, b))
+            out.append(BoxLink(a, b, harness, p.wires, p.signal))
     return out
 
 
@@ -411,7 +434,7 @@ class _Found:
     harnesses: list[str]
     connectors_a: list[str]
     connectors_b: list[str]
-    pairs: set[tuple[str, str, str]]
+    pairs: set[tuple[tuple[str, str], tuple[str, str]]]  # (harness, connector) of both ends
 
 
 def interface_rows(pins: Sequence[DevicePin]) -> list[InterfaceRow]:
@@ -421,12 +444,17 @@ def interface_rows(pins: Sequence[DevicePin]) -> list[InterfaceRow]:
     that ends at an inline connector gives a row without `device_b`. The block diagram of a
     project and the project checks read these rows."""
     found: dict[tuple[str, str | None, str | None], _Found] = {}
+    order: dict[str, int] = {}
     for p in pins:
         here = (p.box_connector or "", p.connector)  # (box connector, harness connector)
+        order.setdefault(p.harness, len(order))
         for f in p.far_ends:
+            for h in f.via:
+                order.setdefault(h, len(order))
             there = (f.harness_connector, f.harness_connector)
             if f.device is not None:
                 there = (f.box_connector or "", f.harness_connector)
+            far_harness = f.via[-1] if f.via else p.harness
             flip = f.device is not None and (natural_key(p.device), p.interface or "") > (
                 natural_key(f.device),
                 f.interface or "",
@@ -439,20 +467,23 @@ def interface_rows(pins: Sequence[DevicePin]) -> list[InterfaceRow]:
                 key = (p.device, f.device, _name(p.interface, f.interface))
             a, b = (there, here) if flip else (here, there)
             entry = found.setdefault(key, _Found([], [], [], set()))
-            if p.harness not in entry.harnesses:
-                entry.harnesses.append(p.harness)
+            for h in (p.harness, *f.via):
+                if h not in entry.harnesses:
+                    entry.harnesses.append(h)
             if a[0] not in entry.connectors_a:
                 entry.connectors_a.append(a[0])
             if b[0] not in entry.connectors_b:
                 entry.connectors_b.append(b[0])
-            x, y = (a[1], b[1]) if key[0] != key[1] else sorted((a[1], b[1]))
-            entry.pairs.add((p.harness, x, y))
+            # the two harness connectors: a link over inline pairs counts once from both ends
+            ends = ((p.harness, here[1]), (far_harness, there[1]))
+            ea, eb = (ends[1], ends[0]) if flip else ends
+            x, y = (ea, eb) if key[0] != key[1] else sorted((ea, eb))
+            entry.pairs.add((x, y))
             if key[0] == key[1]:  # one device on both ends: its connectors are one list
                 for c in (b[0], a[0]):
                     if c not in entry.connectors_a:
                         entry.connectors_a.append(c)
                 entry.connectors_b[:] = entry.connectors_a
-    order = {h: n for n, h in enumerate(dict.fromkeys(p.harness for p in pins))}
 
     def named(cs: list[str]) -> tuple[str, ...]:
         return tuple(sorted(cs, key=natural_key))
@@ -483,8 +514,11 @@ def interface_rows(pins: Sequence[DevicePin]) -> list[InterfaceRow]:
 def interfaces_of(folder: str | Path, views: Sequence[tuple[str, HarnessView]]) -> Interfaces:
     """The interfaces (both levels) and the connection list of `views`, the harnesses of
     `folder`. A project view of another source (a Git revision) calls this with its views."""
-    pins = device_pins(views)
-    return Interfaces(connection_list(folder, views), tuple(pins), tuple(interface_rows(pins)))
+    project = ProjectNets(views)
+    pins = device_pins(views, project)
+    return Interfaces(
+        connection_list(folder, views, project), tuple(pins), tuple(interface_rows(pins))
+    )
 
 
 def read_interfaces(folder: str | Path) -> Interfaces:

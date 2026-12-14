@@ -1,0 +1,10 @@
+# EXAMPLE: the OBC half of an interface split at a panel break (roadmap R31). Not a real design.
+connectors:
+  J2: {type: D-Sub, subtype: female, pins: [1, 2, 3], pinlabels: [TX+, TX-, GND]}
+  P5: {type: Panel connector, subtype: male, pins: [1, 2, 3]}
+cables:
+  W1: {wirecount: 3, colors: [WH, BU, BK], gauge: 0.25 mm2, length: 1.2}
+connections:
+  - - J2: [1, 2, 3]
+    - W1: [1, 2, 3]
+    - P5: [1, 2, 3]

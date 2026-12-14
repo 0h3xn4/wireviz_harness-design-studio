@@ -280,12 +280,19 @@ def _label(view: HarnessView, c: ConnectorView) -> str:
     fmt = f.data.get("label_format") if f.present and not f.placeholder else None
     if fmt not in LABEL_FORMATS[1:]:
         return c.meta.label or ""
-    device, plug = c.meta.mates_device, c.meta.mates_connector
+    device, plug = c.meta.mates_device or c.meta.mates_harness, c.meta.mates_connector
     if not device and not plug:
         where = f"{view.name}:{c.id}"
     else:
         where = ":".join((view.name, device or TO_FILL, plug or TO_FILL))
     return where if fmt == LABEL_FORMATS[1] else f"{c.type or TO_FILL} [{where}]"
+
+
+def _mates(device: str | None, harness: str | None) -> str:
+    """As `hds.ods.plan.mates_text`, written again so that the check does not trust the plan."""
+    if device:
+        return device
+    return f"harness {harness}" if harness else TO_FILL
 
 
 def _heading(view: HarnessView, cid: str, pinout: bool) -> str:
@@ -303,7 +310,7 @@ def _heading(view: HarnessView, cid: str, pinout: bool) -> str:
         words.append("termination: " + ((first.termination if first else None) or TO_FILL))
     if not c.is_splice:
         words += [
-            f"mates: {m.mates_device or TO_FILL} / {m.mates_connector or TO_FILL}",
+            f"mates: {_mates(m.mates_device, m.mates_harness)} / {m.mates_connector or TO_FILL}",
             "length to: " + (m.length_to or TO_FILL),
         ]
         if _label(view, c):

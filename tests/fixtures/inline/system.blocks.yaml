@@ -1,0 +1,8 @@
+# EXAMPLE: one interface built as two harnesses with a panel break (roadmap R31).
+format: 1
+title: Inline break (EXAMPLE)
+blocks:
+  OBC: {type: flight, models: [FM]}
+  Payload: {type: flight, models: [FM]}
+interfaces:
+- {id: IF-1, from: OBC, to: Payload, name: RS422 data, type: data}
