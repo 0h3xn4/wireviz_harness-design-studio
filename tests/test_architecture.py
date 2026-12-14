@@ -18,7 +18,8 @@
     7 plan        hds.ods.* (the harness plan holds the rule report of hds.drc)
     8 io          hds.wires_io, hds.schema, hds.library (a connector library), hds.example_copy,
                   hds.clipboard (the clipboard text of copy and paste), hds.block_outputs (the
-                  drawing and the list of the block diagram)
+                  drawing and the list of the block diagram), hds.block_changes (the block
+                  diagram of now against a Git revision)
     9 edit        hds.block_edit (the canvas edits of the block diagram)
    10 verify      hds.verify_icd (a harness against an ICD wire list or a KiCad netlist)
    11 project     hds.connection_list (the box pins that the harnesses of a folder reach),
