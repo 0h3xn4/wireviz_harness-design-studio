@@ -16,6 +16,7 @@
     harness-design-studio wires <file.yml> (--import FILE [--config DIR] | --export FILE)
     harness-design-studio wires --project DIR [--export FILE] [--format tsv|json]
     harness-design-studio wires --project DIR --since REV [--export FILE.ods|FILE.txt]
+    harness-design-studio wires --project DIR --trace FILE [--config DIR]
     harness-design-studio schema [--out DIR]
     harness-design-studio diff OLD NEW | --rev REV <file.yml> [--format text|json]
     harness-design-studio verify <file.yml> --against ICD [--meta PATH] [--config DIR]
@@ -355,6 +356,7 @@ def export_release(result: Any) -> bool:
 
 def cmd_config(args: argparse.Namespace) -> int:
     from hds import config
+    from hds.reqs import REQUIREMENTS_FILE, load_requirements
 
     if args.edits:
         return config_edit(args)
@@ -385,6 +387,9 @@ def cmd_config(args: argparse.Namespace) -> int:
     if (directory / config.LIBRARY_FILE).is_file():
         config.library_kicad(directory)  # the whole file is strict: folder, exclude and kicad
         _out(f"checked {config.LIBRARY_FILE}")
+    listed = load_requirements(directory)  # strict too; a RequirementsError names the line
+    if listed is not None:
+        _out(f"checked {REQUIREMENTS_FILE}: {len(listed.ids)} requirement IDs")
     return OK
 
 
@@ -448,6 +453,8 @@ def cmd_project_wires(args: argparse.Namespace) -> int:
 
     if args.file is not None:
         raise UsageError("Give a harness file or --project DIR, not both.")
+    if args.trace is not None:
+        return project_trace(args)
     if args.import_ is not None or args.config is not None:
         raise UsageError("--project lists the connections; it goes with --export only.")
     if args.since is not None:
@@ -469,6 +476,25 @@ def cmd_project_wires(args: argparse.Namespace) -> int:
     for claim in result.connections.claims:
         _err(f"claimed: {claim.text()}")
     return OK if result.ok else FAIL
+
+
+def project_trace(args: argparse.Namespace) -> int:
+    """`wires --project DIR --trace FILE`: the requirement trace matrix of the harnesses of a
+    folder (`hds.trace`), written to FILE (`.ods`, `.tsv` or `.csv`), with the known requirement
+    IDs of `config/requirements.csv` (of `--config DIR`, default `config/` in the folder). Code 0
+    when it is written; the summary says how many known requirements are not traced."""
+    from hds.trace import SUFFIXES, read_trace, write_trace
+
+    for value, name in ((args.import_, "--import"), (args.export, "--export"),
+                        (args.since, "--since"), (args.format, "--format")):  # fmt: skip
+        if value is not None:
+            raise UsageError(f"--trace writes the trace matrix; it does not go with {name}.")
+    if Path(args.trace).suffix.lower() not in SUFFIXES:
+        raise UsageError(f"{Path(args.trace).name}: --trace writes an .ods, .tsv or .csv file.")
+    result = read_trace(args.project, _config_dir(args.config) if args.config else None)
+    _out(f"wrote {write_trace(result, args.trace)}")
+    _out(result.summary())
+    return OK
 
 
 def project_changes(args: argparse.Namespace) -> int:
@@ -508,6 +534,8 @@ def cmd_wires(args: argparse.Namespace) -> int:
         raise UsageError("--format goes with --project only.")
     if args.since is not None:
         raise UsageError("--since goes with --project only (the interface changes of a folder).")
+    if args.trace is not None:
+        raise UsageError("--trace goes with --project only (the trace matrix of a folder).")
     if not (args.import_ or args.export):
         raise UsageError("Give --import FILE or --export FILE.")
     yml = _input(args.file)
@@ -1197,7 +1225,17 @@ def build_parser() -> argparse.ArgumentParser:
         help="with --project: list the interfaces and box pins that changed since this Git "
         "revision (a tag, branch or commit)",
     )
-    p.add_argument("--config", help="the config folder: its naming.json renames imported signals")
+    p.add_argument(
+        "--trace",
+        metavar="FILE",
+        help="with --project: write the requirement trace matrix (sidecar reqs) to .ods, .tsv "
+        "or .csv",
+    )
+    p.add_argument(
+        "--config",
+        help="the config folder: its naming.json renames imported signals; with --trace its "
+        "requirements.csv lists the known requirement IDs (default: config/ in DIR)",
+    )
     p.set_defaults(fn=cmd_wires)
 
     p = sub.add_parser("schema", help="write JSON Schemas of the sidecar and the config files")

@@ -29,15 +29,18 @@ from .electrical import ELECTRICAL_RULES, LINK_RULES
 from .library_rules import LIBRARY_RULES, PART_ATTRS, PartSide, differences, part_of
 from .release import WAIVER_RULES, Blocker, ReleaseCheck, release_check
 from .report import DrcReport, Finding, IgnoredWaiver, NotChecked, RuleStatus, apply_waivers
+from .req_rules import REQ_RULES, items_with_reqs
 from .review_rules import REVIEW_RULES
 from .rules import RULES as _CONNECTOR_RULES
 from .standard_rules import STANDARD_RULES
 
 _ALL = {r.id: r for r in (*_CONNECTOR_RULES, *ELECTRICAL_RULES, *BUILD_RULES, *STANDARD_RULES,
-                          *LINK_RULES, *REVIEW_RULES, *LIBRARY_RULES, *DIAGRAM_RULES)}  # fmt: skip
+                          *LINK_RULES, *REVIEW_RULES, *LIBRARY_RULES, *DIAGRAM_RULES,
+                          *REQ_RULES)}  # fmt: skip
 
 # Report order: the archive's (connectors and parts, electrical, ratings, standards, links), with
-# the rules on the build data of the sidecar next to the rules on the same things.
+# the rules on the build data of the sidecar next to the rules on the same things; the requirement
+# IDs of the sidecar last.
 ORDER = (
     "pin-shared", "pin-shared-mark", "mate-mismatch", *(r.id for r in ELECTRICAL_RULES),
     "current-over-contact", "current-over-wire", "voltage-drop", "current-unbalanced",
@@ -45,7 +48,7 @@ ORDER = (
     "category-mixed", "emc-mixed", "connector-lookalike", "part-unapproved",
     "depth-missing", "connector-check-stale", "library-drift", "interface-tie",
     *(r.id for r in REVIEW_RULES),
-    *(r.id for r in STANDARD_RULES), *(r.id for r in LINK_RULES),
+    *(r.id for r in STANDARD_RULES), *(r.id for r in LINK_RULES), *(r.id for r in REQ_RULES),
 )  # fmt: skip
 RULES: tuple[Rule, ...] = tuple(_ALL[i] for i in ORDER)
 assert len(set(ORDER)) == len(ORDER) == len(_ALL), "each rule is in ORDER once"
@@ -126,6 +129,7 @@ __all__ = [
     "differences",
     "ends_text",
     "mated_devices",
+    "items_with_reqs",
     "name_direction",
     "part_of",
     "release_check",

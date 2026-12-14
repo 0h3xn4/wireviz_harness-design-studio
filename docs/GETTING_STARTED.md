@@ -597,9 +597,22 @@ The AIT engineer gets the map and connects the dots:
 
 The rule `interface-tie` of the rule report checks each tie: the harness mates both blocks, its kind is a model of both, and no other harness of the same kind implements the interface. An error blocks the release (`drc --release`). See [Implements](META_FORMAT.md#implements).
 
+### Write the project report
+
+Click **File > Project report…**, check the project folder (the folder of the open harness, or choose one), click **Write report…** and choose where to save. The Workbench writes one `.ods` file on all harnesses of the folder, the same tables that the command line writes one by one:
+
+- *Report*: one line per part (how many harnesses have release blockers, how many interfaces, the requirement trace, the planned interfaces that are done or open) and what each sheet holds;
+- *Status*: the rules, release blockers, outputs and mass of each harness (`drc --project`);
+- *Interfaces*, *Devices* and *Connections*: the interfaces between devices, the box pins and the connection list (`wires --project`);
+- *Trace matrix*: the requirement IDs of the sidecars (`wires --project --trace`), when an item names one or the project has `config/requirements.csv`;
+- *Planned interfaces* and *Diagram findings*: the harnesses against `system.blocks.yaml` (`blocks verify`), when the folder has a block diagram without errors.
+
+The report reads the saved files and the `config/` folder of the project folder. A harness that cannot be read is a row of *Status* with its problem; the sheets that need every harness are then left out, and *Report* says why. The report changes no harness.
+
 ## Next steps
 
 - Add more data to the sidecar: currents, levels, directions, roles, part IDs. Then more rules can run.
 - Read the rule report. Each item under *Not checked* tells you which value is missing.
 - Open the harness plan (`demo.ods`). Each cell that shows `to fill in` needs a value from you.
+- For the mass budget, add `mass_g` (per piece) and `mass_g_per_m` (per metre of wire) to the parts in `parts.json`. The sheet *Budget* of the harness plan adds up the mass of the harness and the length of its wires per gauge and per cable; `harness-design-studio drc --project harnesses` gives the mass of each harness and of the project. A part without a mass shows `to fill in`, and the total says it is incomplete.
 - Open the [examples](EXAMPLES.md). They show the sidecar, the config folder, a splice and a waiver.

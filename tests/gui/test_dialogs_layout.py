@@ -6,11 +6,11 @@ tab or toolbar action is cut off (REQ-GUI-23).
 
 The scale is made with the application font (point size x scale): the dialogs have no fixed pixel
 sizes, so a larger font is what a higher display scale does to them. The dialogs include the Check,
-Check against ICD and library windows (with the Quantity field), the Find, Open example, Connect and
-Connect pins windows, the pin table, the New harness and Add solder joint dialogs and the Devices,
-New device and Import from KiCad windows. The Inspector is tested with a connector, a pin, a splice,
-a wire and nothing selected (the harness: its label, the WireViz metadata and the tables Authors and
-Revisions)."""
+Check against ICD, Project report and library windows (with the Quantity field), the Find, Open
+example, Connect and Connect pins windows, the pin table, the New harness and Add solder joint
+dialogs and the Devices, New device and Import from KiCad windows. The Inspector is tested with a
+connector, a pin, a splice, a wire and nothing selected (the harness: its label, the WireViz
+metadata and the tables Authors and Revisions)."""
 
 from __future__ import annotations
 
@@ -33,6 +33,7 @@ from hds.gui.dialogs import (
     Dialog,
     ExportDialog,
     IcdDialog,
+    ProjectReportDialog,
     TextDialog,
     WaiveDialog,
     about_text,
@@ -151,6 +152,20 @@ def _export(store: DocStore) -> Dialog:
     d.outcome.setText(
         f"Exported 7 outputs and the provenance file to /{NAME}/{NAME}.\nNot done: {NAME}: {NAME}"
     )
+    return d
+
+
+def _project_report(store: DocStore) -> Dialog:
+    d = ProjectReportDialog(store)
+    d.present()
+    d.folder.edit.setText(str(Path("/tmp") / NAME / NAME))
+    d.unsaved.setText(f"{NAME}.yml has changes that are not saved. " * 2)
+    d.unsaved.setVisible(True)
+    lines = [
+        f"{part}: 4 harnesses: 0 without a blocker, 4 with blockers, {NAME}. Outputs: 4 stale."
+        for part in ("Harnesses", "Interfaces", "Connections", "Requirements", "Block diagram")
+    ]
+    d._show(f"Wrote /tmp/{NAME}/{NAME}/{NAME}-project-report.ods.", lines * 2)
     return d
 
 
@@ -335,6 +350,7 @@ DIALOGS: dict[str, Callable[[DocStore], Dialog]] = {
     "check_icd": _check_icd,
     "waive": _waive,
     "export": _export,
+    "project_report": _project_report,
     "config": _config,
     "library": _library,
     "getting_started": _help,

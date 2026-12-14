@@ -76,6 +76,7 @@ def test_the_fields_show_when_nothing_is_selected(store: DocStore) -> None:
         "harness_label",
         "harness_kind",
         "harness_implements",
+        "harness_reqs",
         "title",
         "pn",
         "company",

@@ -111,6 +111,7 @@ from hds.gui.dialogs import (
     Dialog,
     ExportDialog,
     IcdDialog,
+    ProjectReportDialog,
     TextDialog,
     about_text,
     ask_icd_file,
@@ -199,6 +200,7 @@ ACTION_ICONS = {
     "import_tool": "open",
     "import_templates": "library",
     "block_diagram": "harness",
+    "project_report": "export",
 }
 TAB_ICONS = ("harness", "wires", "pin_matrix", "preview")
 #: The toolbar buttons that show their icon only when the toolbar is too narrow for all texts, in
@@ -524,6 +526,7 @@ class MainWindow(QMainWindow):
         a("save", self.save, sk.Save)
         a("save_as", lambda: self.save_as(), sk.SaveAs)
         a("export", self.show_export, "Ctrl+E")
+        a("project_report", self.show_project_report)
         a("quit", self.close, sk.Quit)
         a("undo", self.store.undo_stack.undo, sk.Undo)
         a("redo", self.store.undo_stack.redo, sk.Redo)
@@ -605,6 +608,7 @@ class MainWindow(QMainWindow):
                 "save",
                 "save_as",
                 "export",
+                "project_report",
                 None,
                 "quit",
             ],
@@ -1827,6 +1831,13 @@ class MainWindow(QMainWindow):
             "pin_table", lambda: PinTableDialog(self.store, cid, self, roles=lambda: self.roles)
         )
         assert isinstance(dialog, PinTableDialog)
+        return dialog
+
+    def show_project_report(self) -> ProjectReportDialog:
+        """File > Project report…: one .ods file on all harnesses of a folder (works without an
+        open harness too)."""
+        dialog = self._dialog("project_report", lambda: ProjectReportDialog(self.store, self))
+        assert isinstance(dialog, ProjectReportDialog)
         return dialog
 
     def show_export(self) -> ExportDialog:

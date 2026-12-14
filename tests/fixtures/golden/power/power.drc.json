@@ -5,7 +5,7 @@
     "errors": 0,
     "warnings": 5,
     "waived": 0,
-    "not_checked": 27
+    "not_checked": 28
   },
   "findings": [
     {
@@ -171,6 +171,11 @@
       "rule_id": "bundle-current",
       "requirement": "ECSS-Q-ST-30-11_0140217, ECSS-Q-ST-30-11_0140218",
       "reason": "No pin at a wire end states a current, so no wire current is known"
+    },
+    {
+      "rule_id": "req-unknown",
+      "requirement": "",
+      "reason": "No harness, connector or wire names a requirement ID (sidecar reqs)"
     },
     {
       "rule_id": "bundle-separation",
@@ -423,6 +428,11 @@
       "rule_id": "link-power-return",
       "requirement": "",
       "status": "pass"
+    },
+    {
+      "rule_id": "req-unknown",
+      "requirement": "",
+      "status": "not_checked"
     }
   ],
   "provenance": {

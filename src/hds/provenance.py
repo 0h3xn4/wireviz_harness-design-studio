@@ -7,16 +7,16 @@
     check_outputs(provenance_file, inputs_now)    # stale, modified and missing outputs
     modified_outputs(provenance_file)             # outputs changed after the export
 
-The inputs are the WireViz `.yml`, the sidecar `.meta.yaml` (when there is one), the files of
-the config folder that exist and the library files that the rule library-drift reads: the entry
-file of each connector whose sidecar names a library entry, and its sidecar (roadmap R12). Each
-input is named relative to the harness folder (the folder of
-the `.yml`); a file outside that folder is named by its file name only. The outputs are named by
-their file name in the output folder. So the provenance holds no absolute path, user name or host
-name. It holds no date either, unless `SOURCE_DATE_EPOCH` is set: the same inputs give the same
-bytes on the same computer. It names the Graphviz version, the Python version, the platform and the
-kind of installation, because the drawing depends on them (AUD-44), and the result of the plan check
-and the rule counts of the export (AUD-12, AUD-13)."""
+The inputs are the WireViz `.yml`, the sidecar `.meta.yaml` (when there is one), the files of the
+config folder that exist (with `requirements.csv`, roadmap R20) and the library files that the rule
+library-drift reads: the entry file of each connector whose sidecar names a library entry, and its
+sidecar (roadmap R12). Each input is named relative to the harness folder (the folder of the
+`.yml`); a file outside that folder is named by its file name only. The outputs are named by their
+file name in the output folder. So the provenance holds no absolute path, user name or host name. It
+holds no date either, unless `SOURCE_DATE_EPOCH` is set: the same inputs give the same bytes on the
+same computer. It names the Graphviz version, the Python version, the platform and the kind of
+installation, because the drawing depends on them (AUD-44), and the result of the plan check and the
+rule counts of the export (AUD-12, AUD-13)."""
 
 from __future__ import annotations
 
@@ -42,6 +42,7 @@ from hds.config import (
 )
 from hds.files import atomic_write
 from hds.meta import meta_path_for
+from hds.reqs import requirements_path
 
 if TYPE_CHECKING:
     from hds.adapter import HarnessView
@@ -175,9 +176,9 @@ def input_files(
     base: Path | None = None,
     meta: Meta | None = None,
 ) -> tuple[InputFile, ...]:
-    """The input files, hashed now: the `.yml`, the sidecar, each config file that exists and,
-    with the sidecar data `meta`, the library files of `library_files`. Names are relative to
-    `base` (default: the folder of the `.yml`)."""
+    """The input files, hashed now: the `.yml`, the sidecar, each config file that exists (and
+    `config/requirements.csv`, `hds.reqs`) and, with the sidecar data `meta`, the library files
+    of `library_files`. Names are relative to `base` (default: the folder of the `.yml`)."""
     if base is None and yml is not None:
         base = Path(yml).parent
     out: list[InputFile] = []
@@ -193,6 +194,9 @@ def input_files(
                 label = file_label(path, base)
                 out.append(InputFile(label, "config", sha256_file(path), f.placeholder))
     directory = config.directory if config is not None else None
+    known = requirements_path(directory)  # the rule req-unknown reads it
+    if known is not None:
+        out.append(InputFile(file_label(known, base), "config", sha256_file(known)))
     for path in library_files(meta, directory):
         out.append(InputFile(file_label(path, base), "library", sha256_file(path)))
     return tuple(out)

@@ -8,29 +8,33 @@
                   WireViz, the only module of hds that reads them)
     1 base        hds, hds.meta, hds.config, hds.pins, hds.git_show, hds.git_author, hds.sexpr,
                   hds.odf_read (the safe reader of .ods tables)
-    2 adapter     hds.adapter (the only entry to a harness: it calls wireviz.parse())
-    3 provenance  hds.provenance (the stamp of the plan, the rule report and the export)
-    4 model       hds.blocks (the block diagram model, the exception of rule 1; it reads no
+    2 reqs        hds.reqs (the known requirement IDs of config/requirements.csv)
+    3 adapter     hds.adapter (the only entry to a harness: it calls wireviz.parse())
+    4 provenance  hds.provenance (the stamp of the plan, the rule report and the export)
+    5 model       hds.blocks (the block diagram model, the exception of rule 1; it reads no
                   harness)
-    5 core        hds.yaml_writer, hds.drc.*, hds.diff, hds.pin_matrix (the Pin matrix rows)
-    6 plan        hds.ods.* (the harness plan holds the rule report of hds.drc)
-    7 io          hds.wires_io, hds.schema, hds.library (a connector library), hds.example_copy,
+    6 core        hds.yaml_writer, hds.drc.*, hds.diff, hds.pin_matrix (the Pin matrix rows),
+                  hds.budget (the mass and length budget)
+    7 plan        hds.ods.* (the harness plan holds the rule report of hds.drc)
+    8 io          hds.wires_io, hds.schema, hds.library (a connector library), hds.example_copy,
                   hds.clipboard (the clipboard text of copy and paste), hds.block_outputs (the
                   drawing and the list of the block diagram)
-    8 edit        hds.block_edit (the canvas edits of the block diagram)
-    9 verify      hds.verify_icd (a harness against an ICD wire list or a KiCad netlist)
-   10 project     hds.connection_list (the box pins that the harnesses of a folder reach),
+    9 edit        hds.block_edit (the canvas edits of the block diagram)
+   10 verify      hds.verify_icd (a harness against an ICD wire list or a KiCad netlist)
+   11 project     hds.connection_list (the box pins that the harnesses of a folder reach),
                   hds.project_status (the status table of the harnesses of a folder)
-   11 interfaces  hds.interfaces (the interfaces between the devices of a folder)
-   12 changes     hds.interface_changes (the interfaces of now against a Git revision)
-   13 diagram     hds.block_verify (the harnesses of a folder against the block diagram)
-   14 connect     hds.block_harness (a new harness from interfaces of the block diagram)
-   15 import      hds.tool_import (the harness files and templates of the tool format)
-   16 export      hds.export (every output of a harness, for the command line and the Workbench)
-   17 cli         hds.cli
-   18 gui         hds.gui.*
+   12 trace       hds.trace (the requirement trace matrix of a folder)
+   13 interfaces  hds.interfaces (the interfaces between the devices of a folder)
+   14 changes     hds.interface_changes (the interfaces of now against a Git revision)
+   15 diagram     hds.block_verify (the harnesses of a folder against the block diagram)
+   16 connect     hds.block_harness (a new harness from interfaces of the block diagram)
+   17 report      hds.project_report (the project report of the Workbench)
+   18 import      hds.tool_import (the harness files and templates of the tool format)
+   19 export      hds.export (every output of a harness, for the command line and the Workbench)
+   20 cli         hds.cli
+   21 gui         hds.gui.*
 
-The core (layers 0 to 16) imports no Qt, no command line parser and no hds.gui or hds.cli. Only the
+The core (layers 0 to 19) imports no Qt, no command line parser and no hds.gui or hds.cli. Only the
 modules in WIREVIZ_IMPORTS import WireViz, and only what is listed there for them. Only the
 modules in PARSE_CALLERS call `wireviz.parse()`. Outside `hds.drc` and `hds.ods`, only their
 public modules are imported. The network boundary is in tests/test_offline.py."""

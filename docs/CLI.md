@@ -162,6 +162,7 @@ Before a review or a delivery, the table tells which harnesses are ready. The co
 | `Errors`, `Warnings` | The open errors and open warnings of the rule report. |
 | `Not checked` | The rules of the tool that did not run because a value is missing. The analyses outside the tool, which every report lists, are not counted. |
 | `Blockers` | The open release blockers. |
+| `Mass [g]` | The mass of the harness from its parts, as the sheet `Budget` of the harness plan works it out (the `mass_g` and `mass_g_per_m` of `config/parts.json`): the total, `at least <total> (<n> lines without a mass)` while a line has no mass, or `to fill in (<n> lines without a mass)` when no line has one. No mass is invented. |
 | `Outputs` | The outputs in the outputs folder, from the provenance file `<stem>.provenance.json`: `current`, `stale` (an input or a version changed since the export), `modified` (an output was changed after the export), `missing` (an output is gone), `check failed` (the plan check of the export failed), `not exported` (no provenance file) or `unreadable`. |
 | `Note` | Why the outputs are not current, or why the harness cannot be read. |
 
@@ -169,7 +170,9 @@ The config folder is the one of `--config`, else the folder `config` in `DIR` wh
 
 A harness that cannot be read is a row with its problem in `Note`; the other harnesses are still listed. The command writes nothing next to the harnesses and stores nothing.
 
-The JSON (`--json`) has the keys `format` (`hds-project-status`), `format_version` (`1`), `folder`, `config` and `outputs` (relative to the folder), `ready`, `ok`, `summary` and `harnesses`. Each harness has `file`, `kind`, `revision`, `ready` and either `problem` (it cannot be read) or `counts` (`errors`, `warnings`, `not_checked`, `blockers`), `blockers` (as in the release check) and `outputs` (`status` and `notes`).
+The summary under the table ends with the mass of the project: `Mass: <total> g.` when every line of every harness has a mass, else `Mass: at least <total> g, incomplete (<n> lines without a mass, <k> harnesses not counted)` (a harness that cannot be read is not counted).
+
+The JSON (`--json`) has the keys `format` (`hds-project-status`), `format_version` (`1`), `folder`, `config` and `outputs` (relative to the folder), `ready`, `ok`, `summary`, `mass` (`mass_g` as exact decimal text, `complete`, `lines_without_mass`, `harnesses_not_counted`) and `harnesses`. Each harness has `file`, `kind`, `revision`, `ready` and either `problem` (it cannot be read) or `counts` (`errors`, `warnings`, `not_checked`, `blockers`), `blockers` (as in the release check), `mass` (`mass_g`, `complete`, `lines_without_mass`) and `outputs` (`status` and `notes`).
 
 Exit code: `0` when every harness can be read and has no open error; with `--release`, when every harness can be read and has no release blocker. Else `1`. A folder that does not exist or holds no `.yml` file, and a config or outputs folder that does not exist, gives `1`. The Workbench has no entry: the table reads a folder of harnesses.
 
@@ -204,7 +207,7 @@ Each direction column gives the direction as the device sees its pin, as the sid
 
 The formulas of these sheets (the device side copies the `CON_` sheet, the harness side copies the device side, the far direction copies the far `CON_` sheet, the sums, the cable type lengths and `Used in Row`) are stored with their values, so a reader that does not calculate shows the same text. A formula cell is not counted as a value to fill in. `Cover`, `Notes` and the `CON_` sheets print on A4 portrait, the `Change_Register` and the harness sheet on A4 landscape, each at a fixed scale.
 
-After these sheets, the plan has the ten work sheets:
+After these sheets, the plan has the eleven work sheets:
 
 | Sheet | Contents |
 | --- | --- |
@@ -213,6 +216,7 @@ After these sheets, the plan has the ten work sheets:
 | `Pin matrix` | One block for each connector that is the A end (the From end of WireViz) of a wire, in the order of `Production`. The block has every pin of the connector in ascending order, also a pin with no wire. Each wire that starts at a pin has one row: the pin, its pin label, the wire (`cable:wire`), the colour (code and `Colour name`), the gauge and the length. Then the columns of the far connectors follow, two for each far connector (pin and pin label): the row fills the pair of the connector where the wire ends, and the other pairs stay empty. A row under the heading of the block names the far connector of each pair. A pin with two wires has two rows; the pin and its label are on each row. A pin with no wire shows `not connected`. A pin where wires only end (B end) shows `B end:` and the wires; their rows are in the block of their A end. A wire to an open end has `open end` in the last pair. The `to fill in` cells of this sheet repeat values of `Production`: `Start here` and `Review` do not count them again. |
 | `Cut list` | One row for each wire: wire, cable, colour (code and `Colour name`), gauge, length (`Length [mm] (end to end)`), the point that the length is measured to at each end, the cut length from rear to rear (`Cut length [mm] (rear to rear)`: the length less the `depth_mm` of each end measured to the face), the strip length at end A and end B, both ends and the label. See [The cut length](META_FORMAT.md#the-cut-length). |
 | `BOM` | The WireViz bill of materials. A quantity of 0 or less (a cable without a length) shows `to fill in`. Under it, one line for each contact part of the sidecar (`contact_part`), with the count and the pins, one line for the open ends, and one line each for the connectors and the cables of the `.yml` that have no wire. These lines are not in the WireViz BOM. The WireViz BOM file (`.bom.tsv`) stays as WireViz makes it. |
+| `Budget` | The mass and length budget. `Length per gauge`: the wires of each gauge, counted, and their length added up. `Length per cable`: each cable, its wire count and its length. `Mass`: one line for each connector (not a solder joint), each contact part (the pins that name it, counted), each wire part of a cable (its wires, counted, and their length) and each shield, with the part, the `mass_g` (per piece) or `mass_g_per_m` (per metre) of the part in `config/parts.json` and the mass, worked out with exact decimals. Every wire of a cable counts, also one that no connection uses, over the length of the cable. A line without a part, without a mass of its part or without a length shows `to fill in` and says why in `Note`. The last line `total` adds up the lines that have a mass; its note is `complete`, or `incomplete: N lines without a mass`. Not counted: the jacket of a cable, sleeving, ties, labels, potting and anything else that is not a part of the sidecar. No mass is invented: add `mass_g` and `mass_g_per_m` to the parts (see [parts.json](META_FORMAT.md#partsjson)). |
 | `Pinout` | One block for each connector, with one row for each pin and the pin data of the sidecar. A pin with no wire asks for nothing: its empty cells do not show `to fill in`. `Crimp tool` is the `crimp_tool` of the contact part in `config/parts.json` (empty for a soldered pin). When a connector has `rows` in the sidecar, the last column `Pin row` gives the row of each pin on the face. |
 | `Labels` | The label of the harness (sidecar `harness.label`, see [harness](META_FORMAT.md#harness)), the harness kind (sidecar `harness.kind`, for example `FM (flight model harness)`; `to fill in` when the sidecar has none), the label of each connector, and the label at each end of each wire. An open end shows `open end`. The connector label follows the label format of `config/plan.json`. See [plan.json](META_FORMAT.md#planjson). When a wire has an `emc_class` in the sidecar, the last column `EMC class` gives the class at each wire end (`to fill in` for a wire without one). |
 | `Test` | The tests of each net, with the columns `Test`, `Net`, `Wires`, `From`, `To`, `Signal`, `Expected`, `Result` and `Checked by`. A net is the wires that are joined at connector pins and at splices. A splice or a solder joint is one node inside the insulation, so it is never a probe point. Each net has a `continuity` test from its first connector pin to each other connector pin of the net, with the wires on the way. A net with an open end or with only one pin has a row that says why it has no continuity test. With two nets or more, each net has an `isolation` test against every other net. The plan gives no limit values. The columns `Result` and `Checked by` stay empty for the person who tests. |
@@ -390,6 +394,7 @@ Rules of the import:
 
 - The first row holds the headings. The command finds the columns by their headings (for example `Part ID`, `Manufacturer`, `Approval`).
 - A column with the name of a rating (`contact_current_a`, `rated_voltage_v`, `dielectric_withstand_v`, `max_temp_c`, `mating_cycles`, `shield_insulated`, `conductive_finish`, `resistance_ohm_per_km`) goes into the `ratings` of the part. The cell must be a plain number.
+- A column `mass_g` (also `Mass [g]`, `Weight [g]`) goes into the `mass_g` of the part, a column `mass_g_per_m` (also `Mass [g/m]`, `Weight [g/m]`) into its `mass_g_per_m`. The cell must be a plain number. A heading without the unit (`Mass`, `Weight`) is not read: the unit would be a guess.
 - The command merges the rows by part ID. A filled cell replaces the stored value. An empty cell keeps the stored value.
 - The command copies the approval status only when a column states it. It never guesses an approval status.
 - Limits: 8 MB for the file, 20000 rows, 200 columns.
@@ -404,16 +409,17 @@ The command prints `parts: <n> added, <n> updated, <n> unchanged; wrote <path>`.
 harness-design-studio wires (--import FILE | --export FILE) [--config CONFIG] file
 harness-design-studio wires --project DIR [--export FILE] [--format {tsv,json}]
 harness-design-studio wires --project DIR --since REV [--export FILE]
+harness-design-studio wires --project DIR --trace FILE [--config CONFIG]
 ```
 
-Imports or exports the wire list of a harness. You must give one of `--import` and `--export`, else the code is `2`. With `--project`, it writes the connection list and the interfaces between the devices of a folder of harnesses instead: see [The connection list of a project](#the-connection-list-of-a-project) and [The interfaces between devices](#the-interfaces-between-devices). With `--since REV`, it lists the interfaces and box pins that changed since a Git revision: see [Interface changes since a Git revision](#interface-changes-since-a-git-revision).
+Imports or exports the wire list of a harness. You must give one of `--import` and `--export`, else the code is `2`. With `--project`, it writes the connection list and the interfaces between the devices of a folder of harnesses instead: see [The connection list of a project](#the-connection-list-of-a-project) and [The interfaces between devices](#the-interfaces-between-devices). With `--since REV`, it lists the interfaces and box pins that changed since a Git revision: see [Interface changes since a Git revision](#interface-changes-since-a-git-revision). With `--trace FILE`, it writes the requirement trace matrix of the folder: see [Requirement trace matrix](#requirement-trace-matrix).
 
 | Option | Meaning |
 | --- | --- |
 | `file` | The WireViz `.yml` file. Not with `--project`. |
 | `--import FILE` | Read a wire list from `.csv`, `.tsv` (also `.txt`), `.xlsx` (also `.xlsm`) or `.ods`, and apply it to the harness. Of a workbook, the command reads only the first sheet. |
 | `--export FILE` | Write the wire list to `.csv` or `.tsv`. With `--project`, write the connection list to `.tsv` or `.csv`, the connection list and the interfaces to `.ods` (sheets *Connections*, *Interfaces* and *Devices*), or the interfaces to `.json`. |
-| `--config CONFIG` | The config folder. Use with `--import` only (with `--export` or `--project` the code is `2`). When the folder has a reviewed `naming.json`, the import renames the signals of its `signal_map`. |
+| `--config CONFIG` | The config folder. Use with `--import`, or with `--project` and `--trace` (with `--export`, or with `--project` without `--trace`, the code is `2`). When the folder has a reviewed `naming.json`, the import renames the signals of its `signal_map`. With `--trace`, its `requirements.csv` gives the known requirement IDs (default: `config/` in `DIR`). |
 | `--project DIR` | Write the connection list of the harnesses in the folder `DIR`: the box pins that they reach. Without `--export`, the list goes to the standard output as TSV. |
 | `--format {tsv,json}` | With `--project` only (else the code is `2`). Without `--export`: `tsv` (the default) writes the connection list to the standard output, `json` writes the interfaces (both levels) as JSON. With `--export`, the suffix of the file chooses the format; a `--format` that does not match it (`json` with a file that is not `.json`, `tsv` with a file that is not `.tsv`) gives code `2`. |
 
@@ -582,6 +588,31 @@ Box pins: 4 added, 2 removed, 1 changed
 | `--export FILE` | Also write the changes to `.ods` (the sheets *Interface changes* and *Pin changes*, one row for each changed column of a box pin, the same bytes each time) or `.txt` (the text). Another suffix, or `--format`, gives code `2`. |
 
 The code is `0` when no interface, box pin or harness file changed, `1` when one did, and `2` for wrong use, a folder or a harness (of now or of `REV`) that cannot be read, a folder outside a Git repository, a missing Git or a revision that Git does not know. Claims are not listed with `--since`: run `wires --project` for them.
+
+### Requirement trace matrix
+
+```
+harness-design-studio wires --project harnesses --trace trace.ods
+harness-design-studio wires --project harnesses --trace trace.csv --config harnesses/config
+```
+
+For the verification matrix of a project: which harness, connector or wire meets which requirement. `--trace FILE` reads every `.yml` file of the folder (not of its subfolders) with its sidecar and writes one row for each requirement ID that a harness, a connector or a wire names in its sidecar field `reqs` (see [Requirement IDs](META_FORMAT.md#requirement-ids)). It writes nothing next to the harnesses and looks nothing up.
+
+| Column | Meaning |
+| --- | --- |
+| Requirement | The requirement ID. |
+| Title | Its title in `config/requirements.csv`; `not in config/requirements.csv` when the file does not list the ID; empty without the file. |
+| Harness | The harness file; empty for a requirement that is not traced. |
+| Item | `harness`, `connector J1` or `wire W1:1`; `not traced` for a requirement of `config/requirements.csv` that no item names. |
+
+The rows are in natural order of the requirement, then of the harness file, then in the order of the sidecar (the harness, the connectors, the wires). Without `config/requirements.csv`, nothing is listed as `not traced`. The last line on the standard output counts the IDs that are traced, the known requirements that are not traced and the IDs that the file does not list, for example `requirements: 12 IDs traced to 30 items in 4 harness files; 3 of 15 known not traced; 0 not in config/requirements.csv`.
+
+| Option | Meaning |
+| --- | --- |
+| `--trace FILE` | With `--project` only (else the code is `2`). Write the matrix to `.ods` (one sheet *Trace matrix*, the same bytes each time), `.tsv` or `.csv`. Another suffix, or `--export`, `--since` or `--format`, gives code `2`. |
+| `--config CONFIG` | The config folder whose `requirements.csv` lists the known requirement IDs. Default: `config/` in the folder `DIR`, when it exists. |
+
+The code is `0` when the matrix is written, `1` for a folder or a harness that cannot be read, or a `requirements.csv` that cannot be read (the message names the line), and `2` for wrong use. Untraced requirements do not change the code: the rule `req-unknown` of `drc` warns about an unknown ID.
 
 ## harness-design-studio diff
 

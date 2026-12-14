@@ -27,7 +27,7 @@ from hds.ods.odf import (
     parse_range,
     write_ods,
 )
-from hds.ods.plan import CUT_NOTE, LENGTH_NOTE, plan_bytes, print_scale
+from hds.ods.plan import BUDGET_NOTE, CUT_NOTE, LENGTH_NOTE, plan_bytes, print_scale
 from wireviz.wv_bom import bom_list
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -157,14 +157,16 @@ def test_the_package_starts_with_the_stored_mimetype(bench: HarnessView) -> None
 def test_the_sheets_in_their_order(bench_sheets: dict[str, list[Row]]) -> None:
     assert list(bench_sheets) == [
         "Cover", "Change_Register", "bench", "Notes", "CON_OBC (EXAMPLE)-J5",
-        "Start here", "Production", "Pin matrix", "Cut list", "BOM", "Pinout", "Labels", "Test",
-        "Review", "Provenance",
+        "Start here", "Production", "Pin matrix", "Cut list", "BOM", "Budget", "Pinout", "Labels",
+        "Test", "Review", "Provenance",
     ]  # fmt: skip
     for name, rows in list(bench_sheets.items())[5:]:
-        noted = name in ("Production", "Pin matrix", "Cut list")
+        noted = name in ("Production", "Pin matrix", "Cut list", "Budget")
         assert rows[0] == [f"bench · {name}"]
         assert rows[2 if noted else 1] == ([] if name == "Start here" else ["Search:"])
-        if noted:
+        if name == "Budget":
+            assert rows[1] == [BUDGET_NOTE] and "Mass [g]" in rows[3]
+        elif noted:
             note = CUT_NOTE if name == "Cut list" else LENGTH_NOTE
             assert rows[1] == [note] and "Length [mm] (end to end)" in rows[3]
 
@@ -310,7 +312,7 @@ def test_print_set_up_a4_landscape_fixed_scale_repeated_headings(bench: HarnessV
     )
     upright = {n for n, ta in tables if portrait in props[pages[masters[ta]]]}
     assert upright == {"Cover", "Notes", "CON_OBC (EXAMPLE)-J5"}
-    assert content.count("<table:table-header-rows>") == 11  # the work sheets and the harness
+    assert content.count("<table:table-header-rows>") == 12  # the work sheets and the harness
     assert 'table:print-ranges="Production.A1:Production.P' in content
 
 

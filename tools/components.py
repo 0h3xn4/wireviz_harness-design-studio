@@ -51,12 +51,14 @@ LAYERS: tuple[tuple[str, tuple[str, ...]], ...] = (
             "hds.odf_read",
         ),
     ),
+    ("reqs", ("hds.reqs",)),  # the known requirement IDs of config/requirements.csv
     ("adapter", ("hds.adapter",)),
     ("provenance", ("hds.provenance",)),
     # the block diagram model (rule 1 exception) needs only the strict YAML reader of the base;
     # the rules read it (interface-tie) and the new harness of a link writes from it
     ("model", ("hds.blocks",)),
-    ("core", ("hds.yaml_writer", "hds.drc", "hds.diff", "hds.pin_matrix")),
+    # the mass and length budget (hds.budget) reads the view and the parts only
+    ("core", ("hds.yaml_writer", "hds.drc", "hds.diff", "hds.pin_matrix", "hds.budget")),
     ("plan", ("hds.ods",)),  # the harness plan holds the rule report: above hds.drc
     (
         "io",
@@ -73,12 +75,15 @@ LAYERS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("verify", ("hds.verify_icd",)),  # an ICD wire list against a harness: reads io
     # the box pins of a folder (the nets of verify); the status table of a folder (the rules)
     ("project", ("hds.connection_list", "hds.project_status")),
+    ("trace", ("hds.trace",)),  # the requirement trace matrix of a folder: reads the project
     ("interfaces", ("hds.interfaces",)),  # the interfaces between devices: reads the project
     ("changes", ("hds.interface_changes",)),  # the interfaces of now against a Git revision
     # the harnesses of a project against its planned block diagram: reads the interfaces
     ("diagram", ("hds.block_verify",)),
     # a new harness from interfaces of the block diagram: its end connectors from the library
     ("connect", ("hds.block_harness",)),
+    # the project report of the Workbench: the status, interfaces, trace and diagram check
+    ("report", ("hds.project_report",)),
     ("import", ("hds.tool_import",)),  # the tool format: into a document and the library
     ("export", ("hds.export",)),  # every output of a harness: the CLI and the Workbench call it
     ("cli", ("hds.cli",)),
@@ -116,6 +121,10 @@ IO: dict[str, tuple[str, str]] = {
         "The block diagram file `system.blocks.yaml` of a project; an edit; the library devices",
         "`Diagram` (blocks, subsystems, interfaces), its problems; the written file",
     ),
+    "hds.budget": (
+        "`HarnessView` and the masses of `config/parts.json`",
+        "`Budget`: length per gauge and per cable, mass lines and the total (`to fill in` gaps)",
+    ),
     "hds.cli": ("Command line arguments, the files they name", "Output files, text, exit code"),
     "hds.clipboard": (
         "A document and the selected connectors and cables; a clipboard text",
@@ -149,6 +158,10 @@ IO: dict[str, tuple[str, str]] = {
     "hds.drc.library_rules": (
         "The rule context; the connector library folder of `config/library.json`",
         "Findings and not-checked items; what differs from a library entry",
+    ),
+    "hds.drc.req_rules": (
+        "The rule context; the known requirement IDs of `config/requirements.csv`",
+        "Findings and not-checked items; the items of a sidecar that name requirement IDs",
     ),
     "hds.drc.numbers": ("Values written in files", "Exact decimal numbers, lengths, AWG sizes"),
     "hds.drc.parts": ("A CSV, TSV, JSON or XLSX parts list", "`config/parts.json`"),
@@ -258,6 +271,10 @@ IO: dict[str, tuple[str, str]] = {
         "`RowLayout`; the place of two pins on the face",
     ),
     "hds.pins": ("Pins as a person types them", "A list of pin names"),
+    "hds.reqs": (
+        "`config/requirements.csv`: the requirement IDs and titles of the project",
+        "`KnownRequirements`",
+    ),
     "hds.schema": (
         "The field checks of the sidecar, the keys and checks of the config files, the keys of "
         "the block diagram",
@@ -283,6 +300,10 @@ IO: dict[str, tuple[str, str]] = {
         "A folder of `.yml` files and their sidecars (`HarnessView`)",
         "The box pins that the harnesses reach and the pins two of them claim; TSV, CSV, `.ods`",
     ),
+    "hds.trace": (
+        "A folder of `.yml` files and their sidecars (`HarnessView`), `config/requirements.csv`",
+        "The requirement trace matrix (requirement, title, harness, item): `.ods`, TSV, CSV",
+    ),
     "hds.interfaces": (
         "A folder of `.yml` files and their sidecars (`HarnessView`)",
         "Device-to-device interfaces and the box pins (pin data, ICD, far ends); `.ods`, JSON",
@@ -294,6 +315,10 @@ IO: dict[str, tuple[str, str]] = {
     "hds.project_status": (
         "A folder of `.yml` files, their sidecars, the config folder, the provenance files",
         "Per harness: errors, warnings, not checked, blockers, outputs; text, JSON, `.ods`, CSV",
+    ),
+    "hds.project_report": (
+        "A folder of `.yml` files, their sidecars, the config folder, `system.blocks.yaml`",
+        "The project report: status, interfaces, devices, connections, trace, diagram; `.ods`",
     ),
     "hds.pin_matrix": (
         "`HarnessView`",

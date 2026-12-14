@@ -413,8 +413,10 @@ def test_the_harness_label_is_a_strict_sidecar_field() -> None:
     with pytest.raises(MetaError, match="harness: give a mapping"):
         Meta.from_dict({"harness": "W001"})
     node = schema.meta_schema()["properties"]["harness"]
-    assert list(node["properties"]) == ["label", "kind", "implements"]
-    assert node["additionalProperties"] is False
+    assert (
+        list(node["properties"]) == ["label", "kind", "implements", "reqs"]
+        and node["additionalProperties"] is False
+    )
 
 
 def test_the_labels_sheet_gives_the_harness_label(bench: Path, tmp_path: Path) -> None:
@@ -625,7 +627,7 @@ def test_the_cli_doc_lists_each_sheet_in_order_and_the_new_columns() -> None:
     ]
     listed = [m for m in re.findall(r"^\| `([^`]+)` \|", part, flags=re.MULTILINE)]
     assert [x for x in listed if x in plan.SHEETS] == list(plan.SHEETS) == list(verify.SHEETS)
-    word = ["eight", "nine", "ten"][len(plan.SHEETS) - 8]
+    word = ["eight", "nine", "ten", "eleven"][len(plan.SHEETS) - 8]
     assert f"the plan has the {word} work sheets" in part
     for name in ("Cover", "Change_Register", "<harness>", "Notes", "CON_<device>-<connector>"):
         assert f"| `{name}` |" in part, name

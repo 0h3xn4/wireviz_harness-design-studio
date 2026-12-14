@@ -14,7 +14,9 @@ the bytes of the file and checks:
 2. the XML, parsed with `defusedxml` (a DOCTYPE or entity declaration is refused);
 3. `table:calculation-settings` with regular expressions and wildcards off;
 4. the sheets *Start here*, *Production*, *Pin matrix*, *Cut list*, *BOM*, *Pinout*, *Labels*,
-   *Test*, *Review* and *Provenance* in that order, and every cell of each: the value, its kind
+   *Test*, *Requirements* (only when an item of the sidecar names a requirement ID, `reqs`: the
+   harness, the ID, its title in `config/requirements.csv` and the item), *Review* and
+   *Provenance* in that order, and every cell of each: the value, its kind
    (text or number) and `to fill in` wherever the view holds no value; nothing more and nothing
    less. The length note on
    *Production* and *Cut list*; every length in mm (a unit without mm as written, with its unit);
@@ -35,7 +37,8 @@ the bytes of the file and checks:
    an EMC class in the sidecar, *Production* has the last column *EMC class* (after *Done*), and
    *Labels* too (the class at each wire end). On *Provenance*, the versions of Harness Design
    Studio and WireViz, and the name and SHA-256 of each input file, hashed here again from the
-   files (a config file of the folder of the harness kind in place of the base file), and the
+   files (a config file of the folder of the harness kind in place of the base file, and
+   `config/requirements.csv` when it exists), and the
    row *Config set* when there is a config folder. Then, read from the sheets themselves: each
    connector has its block, each pin its row, each wire a row at each connected end on
    *Production*, one row on *Cut list*, one row on *Pin matrix* (at its A end), a row at each end
@@ -68,7 +71,7 @@ import re
 import zipfile
 import zlib
 from collections import Counter, deque
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from fractions import Fraction
 from itertools import groupby
@@ -77,11 +80,12 @@ from typing import Any
 from xml.etree.ElementTree import Element
 
 from hds import __version__ as HDS_VERSION
-from hds.adapter import ConnectorView, HarnessView, WireView, snapshot
+from hds.adapter import CableView, ConnectorView, HarnessView, WireView, snapshot
 from hds.colours import COLOUR_HEX, COLOUR_NAMES
 from hds.config import ConfigError, library_entry_candidates, library_folder
 from hds.drc import DrcReport, run_drc
 from hds.ods.verify53 import Expect, front_expected
+from hds.reqs import RequirementsError, load_requirements
 from wireviz import __version__ as WIREVIZ_VERSION
 from wireviz.wv_bom import bom_list, generate_bom
 
@@ -97,10 +101,10 @@ ENTRIES = ("mimetype", "META-INF/manifest.xml", "meta.xml", "styles.xml", "conte
 ZIP_DATE = (1980, 1, 1, 0, 0, 0)
 TO_FILL = "to fill in"
 SHEETS = (
-    "Start here", "Production", "Pin matrix", "Cut list", "BOM", "Pinout", "Labels", "Test",
-    "Review", "Provenance",
+    "Start here", "Production", "Pin matrix", "Cut list", "BOM", "Budget", "Pinout", "Labels",
+    "Test", "Review", "Provenance",
 )  # fmt: skip
-OPEN_SHEETS = ("Production", "Cut list", "BOM", "Pinout", "Labels", "Test")
+OPEN_SHEETS = ("Production", "Cut list", "BOM", "Budget", "Pinout", "Labels", "Test")
 BREAK_SHEETS = ("Production", "Pin matrix", "Pinout")
 COLOUR_SHEETS = ("Production", "Pin matrix", "Cut list")  # with the column Colour name
 SEP = " · "
@@ -163,9 +167,14 @@ HEADS = {
         "Contact part", "Crimp tool", "Function", "Wires",
     ),
     "Labels": ("Item", "Kind", "End", "At", "Label"),
+    "Budget": (
+        "Line", "Item", "Part", "Count", "Length [mm]", "Mass per piece [g]",
+        "Mass per metre [g/m]", "Mass [g]", "Note",
+    ),
     "Test": (
         "Test", "Net", "Wires", "From", "To", "Signal", "Expected", "Result", "Checked by",
     ),
+    "Requirements": ("Harness", "Requirement", "Title", "Item"),
     "Review": ("Kind", "Item", "Rule", "Requirement", "Text"),
     "Provenance": ("Item", "Value", "SHA-256"),
 }  # fmt: skip
@@ -175,13 +184,21 @@ SEARCHED = {
     "Pin matrix": ("Pin label", "Wire"),
     "Cut list": ("Cable", "From (A)", "To (B)", "Label"),
     "BOM": ("Description", "Designators"),
+    "Budget": ("Item", "Part"),
     "Pinout": ("Signal", "Function", "Wires"),
     "Labels": ("At", "Label"),
     "Test": ("Wires", "From", "To", "Signal"),
+    "Requirements": ("Requirement", "Title", "Item"),
     "Review": ("Item", "Rule", "Text"),
     "Provenance": ("Value",),
 }
 BOM_PART_COLUMNS = ("P/N", "Manufacturer", "MPN", "Supplier", "SPN")
+BUDGET_NOTE = (
+    "Lengths are in mm, masses in g, from WireViz (lengths), the sidecar (part_id, contact_part) "
+    "and config/parts.json (mass_g, mass_g_per_m); each cable counts all its wires and its "
+    "shield over its length. Not counted: the jacket of a cable, sleeving, ties, labels, potting "
+    "and anything else that is not a part of the sidecar."
+)
 
 Value = str | int | float
 Rows = list[tuple[Value, ...]]
@@ -650,6 +667,142 @@ def _bom(view: HarnessView) -> tuple[tuple[str, ...], Rows]:
     return head, rows
 
 
+# ---- Budget (worked out again with fractions: wire by wire, piece by piece) ----------------------
+
+
+def _plural(n: int, word: str) -> str:
+    return f"{n} {word}{'' if n == 1 else 's'}"
+
+
+def _frac_value(f: Fraction | None) -> Value:
+    if f is None:
+        return TO_FILL
+    return int(f) if f.denominator == 1 else float(f)
+
+
+def _cable_length(c: CableView) -> Fraction | None:
+    unit = (c.length_unit or "").strip()
+    if not c.length > 0 or unit not in MM:
+        return None
+    return Fraction(repr(round(c.length, 9))) * MM[unit]
+
+
+def _budget_lengths(cables: list[CableView]) -> Rows:
+    """The length per gauge (natural order, a cable without a gauge last) and per cable."""
+    if not cables:
+        return []
+    gauges: dict[str, list[CableView]] = {}
+    for c in cables:
+        g = (f"{c.gauge} {c.gauge_unit}" if c.gauge_unit else c.gauge) if c.gauge else ""
+        gauges.setdefault(g, []).append(c)
+
+    def order(g: str) -> tuple[str, int, float, object]:  # by unit, then by number
+        c = gauges[g][0]
+        try:
+            n = float(c.gauge or "")
+        except ValueError:
+            n = float("nan")
+        plain = n == n and abs(n) != float("inf")
+        return ((c.gauge_unit or "").casefold(), 0 if plain else 1, n if plain else 0, _nat(g))
+
+    rows: Rows = [("Length per gauge",)]
+    for g in sorted((k for k in gauges if k), key=order) + ([""] if "" in gauges else []):
+        wires = sum(c.wirecount for c in gauges[g])
+        lost = sum(c.wirecount for c in gauges[g] if _cable_length(c) is None)
+        total = sum((_cable_length(c) or Fraction(0)) * c.wirecount for c in gauges[g])
+        note = f"{_plural(lost, 'wire')} without a length in mm" if lost else ""
+        rows.append(("gauge", g or TO_FILL, "", wires, TO_FILL if lost else
+                     _frac_value(Fraction(total)), "", "", "", note))  # fmt: skip
+    rows.append(("Length per cable",))
+    for c in cables:
+        rows.append(("cable", c.id, "", c.wirecount, _frac_value(_cable_length(c)),
+                     "", "", "", ""))  # fmt: skip
+    return rows
+
+
+def _mass_of(view: HarnessView) -> Callable[[str | None, str, str], tuple[Fraction | None, str]]:
+    """(part, key, what) -> (the mass `key` of the part in a reviewed parts.json, "") or (None,
+    why not)."""
+    f = view.config.file("parts")
+    parts = _parts(view)
+    problem = (
+        "config/parts.json does not exist"
+        if not f.present
+        else f"{f.label} is a placeholder (not reviewed by a person yet)"
+        if f.placeholder
+        else ""
+    )
+
+    def mass(part: str | None, key: str, what: str) -> tuple[Fraction | None, str]:
+        if not part:
+            return None, f"no part_id of the {what} in the sidecar"
+        if problem:
+            return None, problem
+        if part not in parts:
+            return None, f"{part} is not in config/parts.json"
+        v = parts[part].get(key)
+        if isinstance(v, bool) or not isinstance(v, int | float) or not v >= 0:
+            return None, f"config/parts.json gives no {key} for {part}"
+        return Fraction(repr(v)) if isinstance(v, float) else Fraction(v), ""
+
+    return mass
+
+
+def _budget(view: HarnessView) -> Rows:
+    """The rows of Budget: the length per gauge and per cable, then a mass line per connector
+    (not a solder joint), contact part, cable and wire part, and shield, and the total."""
+    cables = sorted(view.cables(), key=lambda c: _nat(c.id))
+    mass = _mass_of(view)
+    rows = [*_budget_lengths(cables), ("Mass",)]
+    got: list[Fraction | None] = []
+
+    def piece(kind: str, item: str, part: str | None, n: int) -> None:
+        each, note = mass(part, "mass_g", kind)
+        got.append(None if each is None else each * n)
+        rows.append((kind, item, part or TO_FILL, n, "", _frac_value(each), "",
+                     _frac_value(got[-1]), note))  # fmt: skip
+
+    def run(kind: str, item: str, part: str | None, n: int, c: CableView) -> None:
+        per_m, note = mass(part, "mass_g_per_m", kind)
+        one = _cable_length(c)
+        length = None if one is None else one * n
+        if per_m is not None and length is None:
+            note = (
+                f"the cable {c.id} has no length"
+                if not c.length > 0
+                else f"the length unit of {c.id} ({c.length_unit or 'none'}) is not mm, cm or m"
+            )
+        got.append(None if per_m is None or length is None else per_m * length / 1000)
+        rows.append((kind, item, part or TO_FILL, n, _frac_value(length), "",
+                     _frac_value(per_m), _frac_value(got[-1]), note))  # fmt: skip
+
+    plugs = sorted(view.connectors(), key=lambda c: _nat(c.id))
+    for plug in plugs:
+        if not plug.is_joint:
+            piece("connector", plug.id, plug.meta.part_id, 1)
+    contacts: dict[str, list[str]] = {}
+    for plug in plugs:
+        for p in plug.pins:
+            if plug.pin(p).contact_part:
+                contacts.setdefault(str(plug.pin(p).contact_part), []).append(plug.id)
+    for part in sorted(contacts, key=_nat):
+        piece("contact", ", ".join(dict.fromkeys(contacts[part])), part, len(contacts[part]))
+    for c in cables:
+        own: dict[str, int] = {}
+        for n in range(1, c.wirecount + 1):
+            pid = view.meta.wire(c.id, str(n)).part_id or ""
+            own[pid] = own.get(pid, 0) + 1
+        for pid in sorted((k for k in own if k), key=_nat) + ([""] if "" in own else []):
+            run("wire", c.id, pid or None, own[pid], c)
+        if c.shield:
+            run("shield", f"{c.id}:s", view.meta.wire(c.id, "s").part_id, 1, c)
+    lacking = got.count(None)
+    total = sum((g for g in got if g is not None), Fraction(0))
+    end = f"incomplete: {_plural(lacking, 'line')} without a mass" if lacking else "complete"
+    rows.append(("total", "", "", "", "", "", "", _frac_value(total), end))
+    return rows
+
+
 def _faced(view: HarnessView) -> bool:
     """Whether a connector that is not a splice has rows in the sidecar."""
     return any(not c.is_splice and c.meta.rows is not None for c in view.connectors())
@@ -922,7 +1075,7 @@ def _start(
     if report.not_checked:
         by: Counter[str] = Counter()
         for x in report.not_checked:
-            file = re.search(r"config/[\w./-]+?\.json", x.reason)
+            file = re.search(r"config/[\w./-]+?\.(?:json|csv)", x.reason)
             by[file.group(0) if file else "sidecar data" if "sidecar" in x.reason else "other"] += 1
         keys = sorted((k for k in by if k.startswith("config/")), key=_nat)
         keys += [k for k in ("sidecar data", "other") if k in by]
@@ -967,6 +1120,45 @@ def _library_rows(view: HarnessView, folder: Path | None) -> Rows:
     return [("Library file", _name(p, folder), _sha256(p)) for p in ordered]
 
 
+def _requirements(view: HarnessView) -> Rows:
+    """The sheet *Requirements*: each requirement ID of the sidecar (`reqs`) of the harness, of
+    each connector, then of each wire, as the sidecar orders them (natural order of the keys),
+    with its title in `config/requirements.csv`. Empty when no item names one: then the sheet is
+    not there."""
+    m = view.meta
+    items: list[tuple[str, tuple[str, ...] | None]] = [("harness", m.harness.reqs)]
+    items += [(f"connector {c}", m.connectors[c].reqs) for c in sorted(m.connectors, key=_nat)]
+    for cable in sorted(m.wires, key=_nat):
+        items += [
+            (f"wire {cable}:{w}", m.wires[cable][w].reqs) for w in sorted(m.wires[cable], key=_nat)
+        ]
+    try:
+        known = load_requirements(view.config.directory)
+    except RequirementsError:
+        known = None
+    harness = view.path.name if view.path is not None else view.name
+    rows: Rows = []
+    for item, reqs in items:
+        for rid in reqs or ():
+            if known is None:
+                title = ""
+            elif rid in known:
+                title = known.title(rid)
+            else:
+                title = "not in config/requirements.csv"
+            rows.append((harness, rid, title, item))
+    return rows
+
+
+def _sheets(view: HarnessView) -> tuple[str, ...]:
+    """The work sheets of the plan of `view` in order: *Requirements* before *Review* only when
+    an item names a requirement ID."""
+    if not _requirements(view):
+        return SHEETS
+    at = SHEETS.index("Review")
+    return (*SHEETS[:at], "Requirements", *SHEETS[at:])
+
+
 def _provenance(view: HarnessView) -> Rows:
     rows: Rows = [
         ("Made by", f"Harness Design Studio {HDS_VERSION}", ""),
@@ -992,6 +1184,9 @@ def _provenance(view: HarnessView) -> Rows:
             continue
         flag = " (placeholder)" if f.placeholder else ""
         rows.append(("Config file", _name(path, folder) + flag, _sha256(path)))
+    known = directory / "requirements.csv" if directory is not None else None
+    if known is not None and known.is_file():  # the known requirement IDs (rule req-unknown)
+        rows.append(("Config file", _name(known, folder), _sha256(known)))
     rows += _library_rows(view, folder)
     if directory is not None:
         if not kind:
@@ -1061,6 +1256,7 @@ def _expected(view: HarnessView, front: list[Expect] | None = None) -> dict[str,
         "Pin matrix": _Want(matrix_head, matrix_rows, NOTE),
         "Cut list": _Want(HEADS["Cut list"], _cut_list(view), CUT_NOTE),
         "BOM": _Want(bom_head, bom_rows),
+        "Budget": _Want(HEADS["Budget"], _budget(view), BUDGET_NOTE),
         "Pinout": _Want(HEADS["Pinout"] + pin_row, _pinout(view)),
         "Labels": _Want(HEADS["Labels"] + (("EMC class",) if _emc(view) else ()), _labels(view)),
         "Test": _Want(HEADS["Test"], _test(view)),
@@ -1073,6 +1269,9 @@ def _expected(view: HarnessView, front: list[Expect] | None = None) -> dict[str,
     out["Start here"] = _Want(HEADS["Start here"], _start(view, report, open_cells, names))
     out["Review"] = _Want(HEADS["Review"], _review(view, report, open_cells))
     out["Provenance"] = _Want(HEADS["Provenance"], _provenance(view))
+    reqs = _requirements(view)
+    if reqs:
+        out["Requirements"] = _Want(HEADS["Requirements"], reqs)
     for name, want in out.items():
         want.searched = SEARCHED[name]
     return out
@@ -1620,7 +1819,8 @@ def _check(path: Path, view: HarnessView) -> list[str]:
         if calc is None or calc.get(_q("table", a)) != "false":
             problems.append(f"content.xml: table:calculation-settings does not set table:{a}=false")
     front = front_expected(view, f"Harness Design Studio {HDS_VERSION}, WireViz {WIREVIZ_VERSION}")
-    order = (*(f.name for f in front), *SHEETS)
+    sheets = _sheets(view)
+    order = (*(f.name for f in front), *sheets)
     names = tuple(t.name for t in tables)
     if names != order:
         problems.append(f"the sheets are {', '.join(names) or 'none'}, not {', '.join(order)}")
@@ -1631,7 +1831,7 @@ def _check(path: Path, view: HarnessView) -> list[str]:
         t = by_name.get(want_front.name)
         if t is not None:
             problems += _check_front(t, want_front, widths, pages)
-    for sheet in SHEETS:
+    for sheet in sheets:
         t = by_name.get(sheet)
         if t is None:
             continue

@@ -34,6 +34,7 @@ RULE_IDS = [
     "mating-cycles", "connector-manufacturer", "wire-specification", "shield-bonding",
     "shield-parts", "emc-class-split", "power-return-adjacent", "bundle-current",
     "link-unpaired", "link-direction", "link-signal-mismatch", "link-power-return",
+    "req-unknown",
 ]  # fmt: skip
 
 REQUIREMENTS = {

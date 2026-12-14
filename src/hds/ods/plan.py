@@ -5,11 +5,11 @@
     write_plan(load_harness("bench.yml"), Path("bench_plan.ods"))
 
 The plan starts with the sheets in the layout of HDS 5.3.0 (`hds.ods.layout53`: *Cover*,
-*Change_Register*, the harness sheet, *Notes* and the `CON_...` sheets), then the ten work sheets
-below (`SHEETS`), each printed on A4 landscape at a fixed scale (the largest whole percent, at
-most 100, at which the columns fit one page wide) with the heading rows (the title, the length
-note on the sheets that show lengths, the search boxes and the column headings) repeated at the
-top of every page:
+*Change_Register*, the harness sheet, *Notes* and the `CON_...` sheets), then the eleven work sheets
+below (`SHEETS`, with *Requirements* when it is used), each printed on A4 landscape at a fixed
+scale (the largest whole percent, at most 100, at which the columns fit one page wide) with the
+heading rows (the title, the length note on the sheets that show lengths, the search boxes and
+the column headings) repeated at the top of every page:
 
 - *Start here*: the open items: the ends that are not decided (a wire end on no connector), the
   connectors and cables of the `.yml` that no connection set uses (WireViz leaves them out), the
@@ -53,6 +53,15 @@ top of every page:
   of 0 or less (a cable without a length) reads `to fill in`. Under it, a line per contact part
   of the sidecar (`PinMeta.contact_part`, counted), a line for the open ends, and a line each for
   the connectors and the cables of the `.yml` without a wire.
+- *Budget*: the mass and length budget (`hds.budget`, roadmap R21): the length of the wires of
+  each gauge and the length of each cable (every wire of a cable, also one that no connection
+  uses, over the length of the cable), then one mass line per connector (not a solder joint),
+  contact part, cable and wire part, and shield: its part, count, length, the `mass_g` (per
+  piece) or `mass_g_per_m` (per metre) of its part in `config/parts.json`, and its mass with
+  exact decimals; then the total. A line without a part, a mass or a length reads `to fill in`
+  and says why in *Note*; the total is then the total of the other lines and reads
+  `incomplete: N lines without a mass`. Its `to fill in` cells count on *Start here* with the
+  other values (not those for manufacture) and are listed on *Review*.
 - *Pinout*: one block per connector that is not a splice, one row per pin with the sidecar pin
   data (direction, level, current, role, termination, contact part, the crimp tool of the contact
   part in `config/parts.json`, function); a pin without a wire asks for nothing (an empty cell,
@@ -77,6 +86,11 @@ top of every page:
   and a net with one pin or none say why they have no test; then, with two nets or more, an
   isolation test of each net against every other net. The pins and nets are in natural order;
   Result and Checked by stay empty for the person who tests.
+- *Requirements* (only when an item of the harness names a requirement ID: sidecar `reqs` of the
+  harness, a connector or a wire; else the sheet is not there, roadmap R20): one row per ID of
+  each item, in the order of the sidecar: the harness file, the requirement ID, its title in
+  `config/requirements.csv` (`not in config/requirements.csv` when the list does not have it;
+  empty without a list) and the item (`harness`, `connector J1`, `wire W1:1`).
 - *Review*: the rule report (`hds.drc.run_drc`): the open findings, the waived findings with the
   reason, the waivers without effect and what was not checked; then each cell that reads
   `to fill in`, by sheet and cell; then the sources: the ICD of each connector and the link of
@@ -119,9 +133,10 @@ from pathlib import Path
 from typing import Any
 
 from hds.adapter import ConnectorView, HarnessView, WireView, snapshot
+from hds.budget import NOT_COUNTED, MassLine, harness_budget
 from hds.colours import COLOUR_HEX
 from hds.config import KINDS_DIR, LABEL_FORMATS, OUTPUT_FILES, label_format
-from hds.drc import DrcReport, run_drc
+from hds.drc import DrcReport, items_with_reqs, run_drc
 from hds.files import atomic_write_bytes
 from hds.meta import KIND_NAMES
 from hds.ods.odf import (
@@ -138,15 +153,20 @@ from hds.pin_matrix import NOT_CONNECTED, colour_name
 from hds.pin_matrix import blocks as matrix_blocks
 from hds.pin_rows import natural_key
 from hds.provenance import ROLES, TOOL_NAME, stamp
+from hds.reqs import LABEL as REQS_LABEL
+from hds.reqs import KnownRequirements, RequirementsError, load_requirements
 from wireviz.wv_bom import bom_list
 
 TO_FILL = "to fill in"
 START, PRODUCTION, CUT_LIST, BOM, PINOUT = "Start here", "Production", "Cut list", "BOM", "Pinout"
 LABELS, TEST, REVIEW, PROVENANCE = "Labels", "Test", "Review", "Provenance"
-PIN_MATRIX = "Pin matrix"
-SHEETS = (START, PRODUCTION, PIN_MATRIX, CUT_LIST, BOM, PINOUT, LABELS, TEST, REVIEW, PROVENANCE)
+PIN_MATRIX, BUDGET = "Pin matrix", "Budget"
+REQUIREMENTS = "Requirements"  # only when an item of the harness names a requirement ID
+SHEETS = (
+    START, PRODUCTION, PIN_MATRIX, CUT_LIST, BOM, BUDGET, PINOUT, LABELS, TEST, REVIEW, PROVENANCE,
+)  # fmt: skip
 # The sheets whose `to fill in` cells are counted on Start here and listed on Review.
-OPEN_VALUE_SHEETS = (PRODUCTION, CUT_LIST, BOM, PINOUT, LABELS, TEST)
+OPEN_VALUE_SHEETS = (PRODUCTION, CUT_LIST, BOM, BUDGET, PINOUT, LABELS, TEST)
 DOT = " · "
 OPEN_END = "open end"
 NO_SHIELD = "no shield"
@@ -193,7 +213,7 @@ MANUFACTURE = frozenset({
     "Strip (here) [mm]", "Strip A [mm]", "Strip B [mm]", "Label", "Shield end (here)",
     "Shield end (far end)", "Qty", "P/N", "Termination", "Contact part", "Crimp tool",
 })  # fmt: skip
-NOT_CHECKED_BY = re.compile(r"config/[\w./-]+?\.json")
+NOT_CHECKED_BY = re.compile(r"config/[\w./-]+?\.(?:json|csv)")
 SIDECAR_DATA = "sidecar data"
 OTHER_REASONS = "other"
 RULE_COUNTS = (
@@ -240,10 +260,27 @@ TEST_SEARCH = (2, 3, 4, 5)  # Wires, From, To, Signal
 REVIEW_HEAD = ("Kind", "Item", "Rule", "Requirement", "Text")
 REVIEW_WIDTHS = (30, 36, 40, 50, 170)
 REVIEW_SEARCH = (1, 2, 4)  # Item, Rule, Text
+REQUIREMENTS_HEAD = ("Harness", "Requirement", "Title", "Item")
+REQUIREMENTS_WIDTHS = (50, 40, 110, 40)
+REQUIREMENTS_SEARCH = (1, 2, 3)  # Requirement, Title, Item
+NOT_IN_LIST = f"not in {REQS_LABEL}"  # the title of an ID that the known list does not have
 PROVENANCE_HEAD = ("Item", "Value", "SHA-256")
 PROVENANCE_WIDTHS = (34, 80, 150)
 PROVENANCE_SEARCH = (1,)  # Value
 PLACEHOLDER = " (placeholder)"
+BUDGET_HEAD = (
+    "Line", "Item", "Part", "Count", "Length [mm]", "Mass per piece [g]",
+    "Mass per metre [g/m]", "Mass [g]", "Note",
+)  # fmt: skip
+BUDGET_WIDTHS = (20, 34, 30, 14, 22, 22, 24, 20, 100)
+BUDGET_SEARCH = (1, 2)  # Item, Part
+BUDGET_NOTE = (
+    "Lengths are in mm, masses in g, from WireViz (lengths), the sidecar (part_id, contact_part) "
+    "and config/parts.json (mass_g, mass_g_per_m); each cable counts all its wires and its "
+    f"shield over its length. {NOT_COUNTED}"
+)
+GAUGE_BAND, CABLE_BAND, MASS_BAND = "Length per gauge", "Length per cable", "Mass"
+TOTAL, COMPLETE = "total", "complete"
 BOM_WIDTHS = {"Id": 10, "Description": 90, "Qty": 14, "Unit": 14, "Designators": 50}
 BOM_WIDTH = 30  # every other column of the WireViz BOM
 BOM_SEARCH = ("Description", "Designators")
@@ -947,6 +984,59 @@ def bom_extra(view: HarnessView, head: Sequence[str]) -> Body:
     return body
 
 
+# ---- Budget -------------------------------------------------------------------------------------
+
+
+def _number(d: Decimal | None) -> Value:
+    """An exact decimal as a number cell; `to fill in` for None."""
+    if d is None:
+        return TO_FILL
+    return int(d) if d == d.to_integral_value() else float(d)
+
+
+def _wires(n: int) -> str:
+    return f"{n} wire{'' if n == 1 else 's'}"
+
+
+def _mass_row(m: MassLine) -> tuple[Value, ...]:
+    pieces = m.length_mm is None and m.unit == "g"
+    return (
+        m.kind,
+        m.item,
+        _or_fill(m.part),
+        m.count,
+        "" if pieces else _number(m.length_mm),
+        _number(m.per_unit) if pieces else "",
+        "" if pieces else _number(m.per_unit),
+        _number(m.mass_g),
+        m.note,
+    )
+
+
+def budget_body(view: HarnessView) -> Body:
+    """The length per gauge and per cable, then a mass line per connector, contact part, cable
+    part and shield, and the total (`hds.budget`)."""
+    budget = harness_budget(view)
+    body: Body = []
+    if budget.gauges:
+        body.append((Cell(GAUGE_BAND, BAND),))
+        for g in budget.gauges:
+            note = f"{_wires(g.missing)} without a length in mm" if g.missing else ""
+            body.append(_cells(("gauge", _or_fill(g.name), "", g.wires, _number(g.wires_mm),
+                                "", "", "", note)))  # fmt: skip
+        body.append((Cell(CABLE_BAND, BAND),))
+        for c in budget.cables:
+            body.append(_cells(("cable", c.name or "", "", c.wires, _number(c.cable_mm),
+                                "", "", "", "")))  # fmt: skip
+    body.append((Cell(MASS_BAND, BAND),))
+    body += [_cells(_mass_row(m)) for m in budget.masses]
+    missing = budget.missing
+    lines = f"{missing} line{'' if missing == 1 else 's'} without a mass"
+    body.append(_cells((TOTAL, "", "", "", "", "", "", _number(budget.total_g),
+                        f"incomplete: {lines}" if missing else COMPLETE)))  # fmt: skip
+    return body
+
+
 # ---- Pinout, Labels, Test -----------------------------------------------------------------------
 def has_emc_class(view: HarnessView) -> bool:
     """True when a wire has an EMC class in the sidecar: the Production sheet then has the
@@ -1159,6 +1249,34 @@ def continuity_body(view: HarnessView) -> Body:
     return [(*_cells((n, *row)), Cell("", CELL), Cell("", CELL)) for n, row in enumerate(rows, 1)]
 
 
+# ---- Requirements -------------------------------------------------------------------------------
+
+
+def known_requirements(view: HarnessView) -> KnownRequirements | None:
+    """The known requirement IDs of the config folder (`config/requirements.csv`); None when there
+    is none or it cannot be read (the rule req-unknown then says why on *Review*)."""
+    try:
+        return load_requirements(view.config.directory)
+    except RequirementsError:
+        return None
+
+
+def requirements_body(view: HarnessView) -> Body:
+    """One row per requirement ID of each item that names one (sidecar `reqs`), in the order of
+    the sidecar: the harness file, the ID, its title in the known list (`not in
+    config/requirements.csv` when the list does not have it; empty without a list) and the item
+    (`harness`, `connector J1`, `wire W1:1`)."""
+    known = known_requirements(view)
+    harness = view.path.name if view.path is not None else view.name
+    rows: Body = []
+    for kind, target, reqs in items_with_reqs(view.meta):
+        item = kind if kind == "harness" else f"{kind} {target}"
+        for rid in reqs:
+            title = "" if known is None else known.title(rid) if rid in known else NOT_IN_LIST
+            rows.append(tuple(Cell(v, CELL) for v in (harness, rid, title, item)))
+    return rows
+
+
 # ---- Review, Start here, Provenance -------------------------------------------------------------
 
 
@@ -1301,7 +1419,7 @@ def plan_workbook(view: HarnessView) -> Workbook:
     production_head = (*PRODUCTION_HEAD, *emc)
     labels_head = (*LABELS_HEAD, *emc)
     matrix, matrix_widths = matrix_head(view)
-    middle = (
+    middle: tuple[tuple[Sheet, Sequence[str]], ...] = (
         (_sheet(
             view, PRODUCTION, production_head, (*PRODUCTION_WIDTHS, *emc_width),
             PRODUCTION_SEARCH, production_body(view), LENGTH_NOTE, breaks=True,
@@ -1318,6 +1436,10 @@ def plan_workbook(view: HarnessView) -> Workbook:
             [_cells(row) for row in bom_rows] + bom_extra(view, head),
         ), head),
         (_sheet(
+            view, BUDGET, BUDGET_HEAD, BUDGET_WIDTHS, BUDGET_SEARCH, budget_body(view),
+            BUDGET_NOTE,
+        ), BUDGET_HEAD),
+        (_sheet(
             view, PINOUT, pinout_head, (*PINOUT_WIDTHS, *pin_row_width), PINOUT_SEARCH,
             pinout_body(view), breaks=True,
         ), pinout_head),
@@ -1328,6 +1450,12 @@ def plan_workbook(view: HarnessView) -> Workbook:
         (_sheet(view, TEST, TEST_HEAD, TEST_WIDTHS, TEST_SEARCH, continuity_body(view)),
          TEST_HEAD),
     )  # fmt: skip
+    reqs = requirements_body(view)
+    if reqs:  # only then: the plan of a harness without requirement IDs keeps its sheets
+        sheet = _sheet(
+            view, REQUIREMENTS, REQUIREMENTS_HEAD, REQUIREMENTS_WIDTHS, REQUIREMENTS_SEARCH, reqs
+        )
+        middle = (*middle, (sheet, REQUIREMENTS_HEAD))
     report = run_drc(view)
     values = [v for _, opened in front for v in opened]
     values += open_values([m for m in middle if m[0].name in OPEN_VALUE_SHEETS])

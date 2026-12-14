@@ -86,6 +86,7 @@ The rules are in the order of the report.
 | `link-direction` | — | error (warning when a direction comes from a signal name) | A WireViz pin mate (`-->`) pairs two outputs or two inputs. A whole-connector mate (`==>`) pairs no pins and is not checked. | WireViz pin mates. Sidecar pin `direction`, or signal names (as for `wire-direction`). | only the warning |
 | `link-signal-mismatch` | — | warning | A WireViz pin mate pairs a pin with a signal name and a pin without one, or two names that are not the same and not the two ends of one line (`UART_TX` and `UART_RX`, `DOUT` and `DIN`; the words of `wire-direction`). Case is ignored. A whole-connector mate (`==>`) is not checked. | WireViz pin mates and `pinlabels`. | yes |
 | `link-power-return` | — | warning | The pin mates of two connectors pair a pin of role `power` but no pin of role `return` or `ground`. Two power pins whose signals are the two ends of a pair (`HTR+` and `HTR-`) are a loop with their own return. Without a role on a mated pin, the mate is not checked. | WireViz pin mates. Sidecar pin `role`. Signal names. | yes |
+| `req-unknown` | — | warning | A harness, connector or wire names a requirement ID in the sidecar (`reqs`) that `config/requirements.csv` does not list: a typing error, or a requirement that was withdrawn or renamed. One finding for each item lists its unknown IDs. Without an item that names a requirement, or without `config/requirements.csv`, the rule is not checked; a file that cannot be read is listed as not checked with the line. See [Requirement IDs](META_FORMAT.md#requirement-ids). | Sidecar `reqs` of the harness, the connectors and the wires. `config/requirements.csv`. | yes |
 
 ## How to fix a finding
 
@@ -140,6 +141,7 @@ The tool never changes the harness to fix a finding. This table tells a person w
 | `link-direction` | Mate the pin with a pin that fits, or correct the direction or the signal of a pin. |
 | `link-signal-mismatch` | Check the pin mate, or rename a signal so that the two names are the same or the two ends of one line (TX and RX). |
 | `link-power-return` | Mate the return pin too, or set the role of the return pin to return in the sidecar. |
+| `req-unknown` | Correct the ID in the sidecar (reqs), or add the requirement to config/requirements.csv from the requirement tool; waive the warning with a reason when the ID is right and the list is not yet up to date. |
 
 ## Requirement IDs of the rules
 
@@ -221,6 +223,7 @@ A rule that names no requirement ID gives a written reason why it is a rule. A t
 | `link-direction` | Good practice of electrical design; the design assessment has no requirement for it. |
 | `link-signal-mismatch` | Good practice of electrical design; the design assessment has no requirement for it. |
 | `link-power-return` | Good practice of electrical design; the design assessment has no requirement for it. |
+| `req-unknown` | It keeps the trace from a harness to the requirements of the project correct: an ID that the project does not know cannot be verified. The design assessment has no requirement for it. |
 
 ## Checks that are never done by the tool
 
