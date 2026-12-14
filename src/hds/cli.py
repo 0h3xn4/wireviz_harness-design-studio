@@ -41,6 +41,7 @@
     harness-design-studio blocks list [DIR] [--export FILE] [--json]
     harness-design-studio blocks export [DIR] [--svg] [--png] [-o OUT]
     harness-design-studio blocks verify [DIR] [--model MODEL] [--json]
+    harness-design-studio blocks diff [DIR] --since REV [--export FILE.ods|FILE.txt]
     harness-design-studio gui [file]
 
 Every diagram, BOM and HTML page comes from `wireviz.parse()`; the rules (`hds.drc`) and the
@@ -56,7 +57,9 @@ gives 0 when the harness matches the ICD, 1 for differences and 2 in the same ca
 when a harness has an open error (with `--release`: a release blocker) or cannot be read.
 `blocks check` and `blocks verify` give 1 when the block diagram has an error; `blocks verify`
 also when a harness of the folder cannot be read or a harness that implements an interface
-(`harness.implements`) has a problem with it (an open interface is work to do, not a fault)."""
+(`harness.implements`) has a problem with it (an open interface is work to do, not a fault).
+`blocks diff --since` gives 0 when no subsystem, block or interface changed, 1 for changes and 2
+as `diff`."""
 
 from __future__ import annotations
 
@@ -956,11 +959,13 @@ def _library_devices(folder: Path, config_arg: str | None) -> tuple[list[str] | 
 
 
 def cmd_blocks(args: argparse.Namespace) -> int:
-    """`blocks check|list|export|verify [DIR]`: the block diagram `system.blocks.yaml` of a
+    """`blocks check|list|export|verify|diff [DIR]`: the block diagram `system.blocks.yaml` of a
     project. Nothing is written into a harness."""
     from hds.block_outputs import list_json, list_text, write_drawing, write_list
     from hds.blocks import FILE_NAME
 
+    if args.action == "diff":  # a missing folder is a read error (2), not a change (1)
+        return _blocks_diff(Path(args.folder), args)
     folder = _blocks_folder(args)
     diagram = _diagram(folder)
     if args.action == "verify":
@@ -1018,6 +1023,27 @@ def cmd_blocks(args: argparse.Namespace) -> int:
     for suffix in suffixes:
         _out(f"wrote {write_drawing(diagram, out / (stem + suffix))}")
     return OK
+
+
+def _blocks_diff(folder: Path, args: argparse.Namespace) -> int:
+    """`blocks diff [DIR] --since REV`: the subsystems, blocks and interfaces of the block
+    diagram that were added, removed or changed since the Git revision REV
+    (`hds.block_changes`), as text or written with `--export` (`.ods` or `.txt`). Code 0 when
+    nothing changed, 1 for changes, 2 for wrong use or a diagram or revision that it cannot read
+    (as `diff`)."""
+    from hds.block_changes import SUFFIXES, read_changes, write_changes
+
+    if args.export and Path(args.export).suffix.lower() not in SUFFIXES:
+        raise UsageError(f"{Path(args.export).name}: diff writes an .ods or .txt file.")
+    try:
+        result = read_changes(folder, args.since)
+    except (OSError, ValueError) as exc:  # 1 means "changed", so a read error is 2
+        _err(f"{PROG} blocks: {exc}")
+        return USAGE
+    if args.export:
+        _out(f"wrote {write_changes(result, args.export)}")
+    sys.stdout.write(result.text())
+    return FAIL if result.changed else OK
 
 
 def _blocks_verify(folder: Path, diagram: Any, args: argparse.Namespace) -> int:
@@ -1386,7 +1412,8 @@ def build_parser() -> argparse.ArgumentParser:
     p.set_defaults(fn=cmd_import_tool)
 
     p = sub.add_parser(
-        "blocks", help="check, list and draw the block diagram of a project (system.blocks.yaml)"
+        "blocks",
+        help="check, list, draw and compare the block diagram of a project (system.blocks.yaml)",
     )
     acts = p.add_subparsers(dest="action", metavar="action", required=True)
     folder_help = "the project folder that holds system.blocks.yaml (default: this folder)"
@@ -1420,6 +1447,19 @@ def build_parser() -> argparse.ArgumentParser:
         help="show the state for this model only (default: every model)",
     )
     q.add_argument("--json", action="store_true", help="the result as JSON")
+    q = acts.add_parser(
+        "diff",
+        help="list the subsystems, blocks and interfaces that changed since a Git revision; "
+        "exit with code 1 on a change",
+    )
+    q.add_argument("folder", nargs="?", default=".", metavar="DIR", help=folder_help)
+    q.add_argument(
+        "--since",
+        required=True,
+        metavar="REV",
+        help="the Git revision (a tag, a branch or a commit) to compare with",
+    )
+    q.add_argument("--export", metavar="FILE", help="also write the changes to a .ods or .txt file")
     p.set_defaults(fn=cmd_blocks)
 
     p = sub.add_parser("gui", help="open the Workbench (empty unless a file is given)")

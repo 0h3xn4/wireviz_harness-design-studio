@@ -6,7 +6,7 @@ The block diagram works at interface level. It holds blocks, subsystems and inte
 
 There is one block diagram per project, to keep it clean, clear and simple. Test setups (TVAC, EMC, Flatsat) are parts of the same diagram: their EGSE and facility blocks sit in their own subsystems. The command line and the Workbench find the file by its name in the project folder; you never pick it.
 
-Draw and edit it in the Workbench: **File > Block diagram…** (see [The editor](#the-editor)). To check, list, draw and verify it on the command line, see [harness-design-studio blocks](CLI.md#harness-design-studio-blocks). The example folder of the tool holds one: `src/hds/examples/system.blocks.yaml`, a small satellite and its TVAC setup.
+Draw and edit it in the Workbench: **File > Block diagram…** (see [The editor](#the-editor)). To check, list, draw, verify and compare it on the command line, see [harness-design-studio blocks](CLI.md#harness-design-studio-blocks). The example folder of the tool holds one: `src/hds/examples/system.blocks.yaml`, a small satellite and its TVAC setup.
 
 ## Contents
 
@@ -20,6 +20,7 @@ Draw and edit it in the Workbench: **File > Block diagram…** (see [The editor]
 - [The editor](#the-editor)
 - [Harnesses against the diagram](#harnesses-against-the-diagram)
 - [Connect the dots: status and new harnesses](#connect-the-dots-status-and-new-harnesses)
+- [Changes since a revision](#changes-since-a-revision)
 - [The list as JSON](#the-list-as-json)
 - [JSON Schema](#json-schema)
 
@@ -202,6 +203,21 @@ The AIT engineer uses the diagram as the map of the harnesses to build. In the e
 The editor reads the harnesses of the folder when the status is shown, and again after a harness is saved or changed on disk (**View > Read harnesses again**, `F5`, forces it). **Export picture…** and **Copy as picture** write what the canvas shows, with the status; `blocks export` always draws the plan.
 
 The diagram never writes wires, pins or cables into a harness (CLAUDE.md rule 1): **New harness…** writes only end connectors and sidecar fields, on your click.
+
+## Changes since a revision
+
+The block diagram is the baseline of the system. For a change request or a review board, `harness-design-studio blocks diff [DIR] --since REV` lists what changed in the plan since a Git revision (a tag such as `v2`, a branch or a commit): blocks, subsystems and interfaces added, removed or changed, field by field. It reads the file of the revision with the local `git show`; it never reaches a remote.
+
+| Item | The same item when | Compared fields |
+| --- | --- | --- |
+| Title | — | `title` |
+| Subsystem | it has the same name | `parent`, `notes` |
+| Block | it has the same name | `type`, `models`, `subsystem`, `library`, `notes` |
+| Interface | it has the same `id` | `from`, `to`, `name`, `type`, `notes` |
+
+Every other field that the file gives is compared too. The places on the canvas (`x`, `y`, `width`, `height` and the `route` of an interface) are not: moving a box or a line is not a change of the plan. A renamed block or subsystem is one removed and one added item, and its interfaces show `from` or `to` changed; nothing is guessed from a similar name.
+
+The changes are printed as text, and with `--export` also written to `.ods` (one sheet *Block diagram changes*, one row for each changed field: `Change`, `Item`, `Name or ID`, `Interface` (the blocks and the name of an interface), `What`, `Before`, `After`) or `.txt`. The command line only: a Git revision is typed, and the Workbench has no Git dialog. See [harness-design-studio blocks](CLI.md#harness-design-studio-blocks) for the exit codes. To see what changed in the harnesses (the interfaces and box pins they build), use `harness-design-studio wires --project DIR --since REV`.
 
 ## The list as JSON
 

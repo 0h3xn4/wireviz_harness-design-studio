@@ -69,6 +69,7 @@ LAYERS: tuple[tuple[str, tuple[str, ...]], ...] = (
             "hds.example_copy",
             "hds.clipboard",
             "hds.block_outputs",  # the drawing and the list of the block diagram (an .ods sheet)
+            "hds.block_changes",  # the block diagram of now against a Git revision (an .ods sheet)
         ),
     ),
     ("edit", ("hds.block_edit",)),  # the canvas edits of the block diagram: its drawing geometry
@@ -104,6 +105,11 @@ IO: dict[str, tuple[str, str]] = {
     "hds.block_outputs": (
         "The block diagram (`Diagram`)",
         "The drawing (SVG, PNG) and the list of blocks and interfaces (text, CSV, `.ods`, JSON)",
+    ),
+    "hds.block_changes": (
+        "The block diagram of a folder and a Git revision (local `git show`)",
+        "Subsystems, blocks and interfaces added, removed or changed since the revision; text, "
+        "`.ods`",
     ),
     "hds.block_edit": (
         "The block diagram (`Diagram`); an edit of the canvas (drop, resize, align, new item)",
