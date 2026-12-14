@@ -591,4 +591,5 @@ For each planned interface, you see per model which harness implements it, or th
 - Add more data to the sidecar: currents, levels, directions, roles, part IDs. Then more rules can run.
 - Read the rule report. Each item under *Not checked* tells you which value is missing.
 - Open the harness plan (`demo.ods`). Each cell that shows `to fill in` needs a value from you.
+- For the mass budget, add `mass_g` (per piece) and `mass_g_per_m` (per metre of wire) to the parts in `parts.json`. The sheet *Budget* of the harness plan adds up the mass of the harness and the length of its wires per gauge and per cable; `harness-design-studio drc --project harnesses` gives the mass of each harness and of the project. A part without a mass shows `to fill in`, and the total says it is incomplete.
 - Open the [examples](EXAMPLES.md). They show the sidecar, the config folder, a splice and a waiver.

@@ -7,7 +7,8 @@ InvenTree part export in CSV or JSON. Nothing connects to a server.
 Columns are mapped by their heading (with common aliases). In an InvenTree export (a column `IPN`)
 the IPN is the part ID; InvenTree's `ID` column is a database number and is never used as one.
 A column headed with the name of a rating (`contact_current_a`, `rated_voltage_v`, ...) is read
-into the part's `ratings`, as a plain number.
+into the part's `ratings`, as a plain number; a column `mass_g` or `mass_g_per_m` (also `Mass [g]`,
+`Mass [g/m]`, `Weight [g]`, `Weight [g/m]`: the heading names the unit) into the part's mass.
 
 `config/parts.json` holds `{"placeholder": ..., "parts": {ID: {field: value}}}`. Rows are merged by
 part ID: a field the file gives replaces the stored one, a field the file leaves empty keeps the
@@ -64,6 +65,11 @@ _ALIASES: dict[str, tuple[str, ...]] = {
     "mates_with": ("mateswith", "mate", "mating", "matingpart"),
     "link": ("link", "url", "weblink", "partlink", "parturl"),
     "crimp_tool": ("crimptool", "crimpingtool"),
+}
+# The mass of a part (`hds.budget`): only a heading that names the unit, gram or gram per metre.
+MASS_ALIASES: dict[str, tuple[str, ...]] = {
+    "mass_g": ("massg", "weightg", "massgrams", "weightgrams"),
+    "mass_g_per_m": ("massgperm", "massgm", "weightgperm", "weightgm"),
 }
 RATING_KEYS = (
     "contact_current_a",
@@ -243,6 +249,11 @@ def map_columns(header: list[str]) -> tuple[dict[str, int], dict[str, int], bool
         name = re.sub(r"^ratings?_", "", re.sub(r"[^a-z0-9]+", "_", h.casefold()).strip("_"))
         if i not in used and name in RATING_KEYS and name not in ratings:
             ratings[name] = i
+    for key, aliases in MASS_ALIASES.items():
+        hit = next((i for i, h in enumerate(norm) if h in aliases and i not in used), None)
+        if hit is not None:
+            mapping[key] = hit
+            used.add(hit)
     if "id" not in mapping:
         raise PartsImportError(
             "No column holds the part ID (headings such as IPN, Part ID, Part or ID)."
@@ -297,16 +308,10 @@ def import_parts(source: Path, config_dir: Path) -> ImportResult:
             value = cell(mapping.get(key))
             if value:
                 new[key] = value  # approval too: copied as written, only when stated
-        ratings: dict[str, float] = {}
-        bad = ""
-        for name, col in rating_cols.items():
-            text = cell(col)
-            if not text:
-                continue
-            if _PLAIN.fullmatch(text):
-                ratings[name] = float(text)
-            else:
-                bad = bad or f"row {n}: {name} '{text}' is not a plain number"
+        ratings, bad = _plain_numbers({k: cell(c) for k, c in rating_cols.items()}, n)
+        masses, bad_mass = _plain_numbers({k: cell(mapping.get(k)) for k in MASS_ALIASES}, n)
+        new.update(masses)
+        bad = bad or bad_mass
         if bad:
             result.problems.append(bad)
             continue
@@ -331,6 +336,19 @@ def import_parts(source: Path, config_dir: Path) -> ImportResult:
         data["parts"] = {k: parts[k] for k in sorted(parts)}
         write_json(target, data)
     return result
+
+
+def _plain_numbers(cells: dict[str, str], row: int) -> tuple[dict[str, float], str]:
+    """The cells that are not empty as numbers, and the first that is not a plain number
+    (`row N: NAME 'TEXT' is not a plain number`, else "")."""
+    out: dict[str, float] = {}
+    bad = ""
+    for name, text in cells.items():
+        if text and _PLAIN.fullmatch(text):
+            out[name] = float(text)
+        elif text:
+            bad = bad or f"row {row}: {name} '{text}' is not a plain number"
+    return out, bad
 
 
 def _sha256(path: Path) -> str:

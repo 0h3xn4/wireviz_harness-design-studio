@@ -528,6 +528,20 @@ CHECKS: dict[tuple[str, str], ValueCheck] = {
     ),
 }
 PLACEHOLDER = ValueCheck(_flag, "true or false", {"type": "boolean"})
+# `parts.json`: the mass of one piece of a part, and of one metre of a wire part, in g (the mass
+# and length budget, `hds.budget`). Optional; a part without one has no mass in the budget.
+PART_MASS_KEYS = ("mass_g", "mass_g_per_m")
+
+
+def _mass(value: object) -> bool:
+    return (
+        isinstance(value, int | float)
+        and not isinstance(value, bool)
+        and math.isfinite(value)
+        and value >= 0
+    )
+
+
 # `parts.json` `_library`: typed by a person, never filled in by a tool.
 LIBRARY_CHECKS: dict[str, ValueCheck] = {
     "name": ValueCheck(_text, "a text that is not empty", TEXT),
@@ -698,7 +712,8 @@ def check_file(name: str, data: object) -> None:
 
 
 def _check_parts(fname: str, data: dict[str, Any]) -> None:
-    """The `crimp_tool` of each part is a text that is not empty (or `null`); `_library` and
+    """The `crimp_tool` of each part is a text that is not empty (or `null`); its `mass_g` and
+    `mass_g_per_m` (`PART_MASS_KEYS`) are numbers of 0 or more (or `null`); `_library` and
     `_imports` are as `LIBRARY_CHECKS` and `IMPORT_FIELDS` say."""
     parts = data.get("parts")
     if isinstance(parts, dict):
@@ -708,6 +723,10 @@ def _check_parts(fname: str, data: dict[str, Any]) -> None:
                 raise ConfigError(
                     f"{fname}: parts.{pid}.crimp_tool: give a text that is not empty."
                 )
+            for key in PART_MASS_KEYS if isinstance(rec, dict) else ():
+                value = rec.get(key)
+                if value is not None and not _mass(value):
+                    raise ConfigError(f"{fname}: parts.{pid}.{key}: give a number of 0 or more.")
     lib = data.get("_library")
     if lib is not None:
         if not isinstance(lib, dict):

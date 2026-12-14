@@ -106,6 +106,8 @@ def part_schema() -> dict[str, Any]:
     props: dict[str, Any] = {key: {"type": "string"} for key in FIELDS}
     props["crimp_tool"] = _or_null(config.TEXT)
     props["unverified"] = {"type": "boolean"}
+    for key in config.PART_MASS_KEYS:  # g per piece, g per metre (`hds.budget`)
+        props[key] = {"anyOf": [{"type": "number", "minimum": 0}, {"type": "null"}]}
     props["ratings"] = {
         "type": "object",
         "properties": {key: {"type": "number"} for key in RATING_KEYS},

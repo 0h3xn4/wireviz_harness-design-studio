@@ -334,7 +334,7 @@ def test_start_here_counts_the_open_values_of_the_new_sheets(link_plan: bytes) -
     assert making[1] + other[1] == to_fill_count(link_plan, skip=("Start here",))
     # the harness sheet holds no open value here, so it is not listed; the 5.3 sheets first
     assert str(other[2]).startswith(
-        "Cover 4, CON_OBC (EXAMPLE)-J3 3, CON_PCDU (EXAMPLE)-J1 2, Pinout "
+        "Cover 4, CON_OBC (EXAMPLE)-J3 3, CON_PCDU (EXAMPLE)-J1 2, Budget "
     )
 
 

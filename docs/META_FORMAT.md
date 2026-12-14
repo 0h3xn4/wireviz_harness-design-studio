@@ -452,10 +452,12 @@ Each part record can hold these keys:
 | `mates_with` | text | The part ID of the mating connector. `mate-mismatch` reads it. |
 | `link` | text | A link to the data sheet. The sheet *Review* of the harness plan lists it as a source. |
 | `crimp_tool` | text | The crimp tool of a contact part. It is not empty. The sheet *Pinout* of the harness plan shows it for the contact part of each pin. |
+| `mass_g` | number, 0 or more | The mass of one piece of the part, in grams. The sheet *Budget* of the harness plan and `drc --project` read it for a connector and a contact part. |
+| `mass_g_per_m` | number, 0 or more | The mass of one metre of a wire part (one wire, or the shield of a cable), in grams per metre. The sheet *Budget* reads it for the wires and shields of a cable, over the length of the cable. |
 | `unverified` | `true` or `false` | `true` marks example data that nobody has verified. `part-unapproved` reports such a part. |
 | `ratings` | mapping of name to number | The ratings of the part: `contact_current_a`, `rated_voltage_v`, `dielectric_withstand_v`, `max_temp_c`, `mating_cycles`, `shield_insulated` (1 for yes, 0 for no), `conductive_finish` (1 for yes, 0 for no), `resistance_ohm_per_km` (the resistance of a wire conductor in ohms per kilometre, for `voltage-drop`). |
 
-The keys of a part record are free, except `crimp_tool`: a `crimp_tool` that is not a text, or that is empty, is an error with the part ID, for example `parts.json: parts.C-EX-01.crimp_tool: give a text that is not empty.` The harness plan reads `parts.json` only when a person has reviewed it (`"placeholder": false`).
+The keys of a part record are free, except `crimp_tool`, `mass_g` and `mass_g_per_m`: a `crimp_tool` that is not a text, or that is empty, is an error with the part ID, for example `parts.json: parts.C-EX-01.crimp_tool: give a text that is not empty.` A `mass_g` or `mass_g_per_m` that is not a number of 0 or more is an error too (`parts.json: parts.W-EX-01.mass_g_per_m: give a number of 0 or more.`). No tool fills in a mass: a part without one has no mass in the budget, which then reads `to fill in` and is marked incomplete. The harness plan reads `parts.json` only when a person has reviewed it (`"placeholder": false`).
 
 To fill `parts.json` from a parts list, use `harness-design-studio import-parts`. See [Command line reference](CLI.md#harness-design-studio-import-parts). A new `parts.json` from an import has `"placeholder": false`, because each value comes from the named source.
 
