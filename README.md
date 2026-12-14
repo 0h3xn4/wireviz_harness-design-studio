@@ -7,22 +7,34 @@
 ![WireViz 0.4.1](https://img.shields.io/badge/WireViz-0.4.1-informational)
 ![Licence GPL-3.0-only](https://img.shields.io/badge/licence-GPL--3.0--only-green)
 
-Harness Design Studio is a desktop app to design and check a wiring harness. You draw the
-harness in the Workbench or write it as YAML, check it against the design rules of
-ECSS-Q-ST-30-11C, ECSS-E-ST-20-07C and ESCC 3901, and export the outputs for production.
-[WireViz](https://github.com/wireviz/WireViz) is the engine: Harness Design Studio calls
-`wireviz.parse()` for each harness, diagram, BOM and HTML page.
+Harness Design Studio is an offline desktop app to plan, design and check the wiring harnesses
+of a spacecraft and its test setup. It is made for three kinds of users:
 
-This repository is a fork of WireViz. The app is in [`src/hds/`](src/hds). WireViz is not
-changed: its README is [below](#original-wireviz-readme). Your harness stays a pure WireViz
-`.yml` file, and standard `wireviz` can read and render it.
+- **Systems engineers** draw the block diagram of the system: the units, the EGSE, GSE and
+  facility items, the subsystems and the interfaces between them ("OBC to payload, RS422 data").
+  They tie requirement IDs to harnesses, connectors and wires, and read the interfaces between
+  devices, their changes since a baseline and the mass budget.
+- **Harness designers** draw each harness in the Workbench or write it as YAML, check it against
+  the design rules of ECSS-Q-ST-30-11C, ECSS-E-ST-20-07C and ESCC 3901 and against its ICD wire
+  list, and export the drawing, the BOM and the harness plan for production.
+- **AIT engineers** use the block diagram as the map of the harnesses to build: they see which
+  interface has its harness for each model (FM, EM, QM, Flatsat), start a new harness from a
+  link, and check that a folder of harnesses is ready for release.
+
+[WireViz](https://github.com/wireviz/WireViz) is the engine: Harness Design Studio calls
+`wireviz.parse()` for each harness, diagram, BOM and HTML page. This repository is a fork of
+WireViz. The app is in [`src/hds/`](src/hds). WireViz is not changed: its README is
+[below](#original-wireviz-readme). Your harness stays a pure WireViz `.yml` file, and standard
+`wireviz` can read and render it. The data that WireViz does not hold goes into the sidecar file
+`<harness>.meta.yaml` and the `config/` folder; the block diagram of a project is the file
+`system.blocks.yaml`.
 
 > **Important.** Harness Design Studio never invents engineering values. It holds no derating
-> values, no ampacity tables, no strip lengths and no approved parts. When a value is missing,
-> the rule check shows *not checked* and the harness plan shows *to fill in*. Qualified
+> values, no ampacity tables, no strip lengths, no masses and no approved parts. When a value is
+> missing, the rule check shows *not checked* and the harness plan shows *to fill in*. Qualified
 > engineers must check each design before it is built.
 
-![The Workbench with the example signal_pair.yml open: the toolbar, the Harness, Wires and Preview tabs, two connectors with a twisted pair and the Inspector at the right](docs/images/workbench.png)
+![The Workbench with the example signal_pair.yml open: the toolbar, the Harness, Wires, Pin matrix and Preview tabs, two connectors with a twisted pair and the Inspector at the right](docs/images/workbench.png)
 
 ## Install
 
@@ -112,7 +124,8 @@ To work on the code, use Python 3.11 or later, as for the program itself. The st
 ## Your first harness
 
 1. Start the Workbench: `harness-design-studio-gui` (or `harness-design-studio gui`; the short
-   names are `hds-gui` and `hds`). It opens with an empty harness.
+   names are `hds-gui` and `hds`). It opens with an empty harness. To look at an example
+   first, select **File > Open example…**.
 2. Click **Add connector** (`Ctrl+K`). Add `J1` and `J2`, each with the pins `1-3`.
 3. Click **Wire** (`W`). Click pin 1 of `J1`, then pin 1 of `J2`.
 4. Select **File > Save as…** and save `demo.yml`. The extra data goes to `demo.meta.yaml`.
@@ -130,24 +143,92 @@ harness-design-studio export demo.yml -o out --config config    # all outputs in
 The next steps (signals, waivers, the config folder and the export) are in
 [Getting started](docs/GETTING_STARTED.md).
 
+## Your first block diagram
+
+A project is a folder of harnesses. Its block diagram is the file `system.blocks.yaml` in that
+folder: blocks, nested subsystems and typed interfaces (`data`, `power`, `discrete`, `analog`,
+`rf`, `other`), with no connectors, pins or wires.
+
+1. In the Workbench, select **File > Block diagram…** (`Ctrl+Shift+B`) and choose the project
+   folder. The editor opens in a window of its own.
+2. Add the units with **Unit** (`B`) and the test equipment with **EGSE**, **GSE** and
+   **Facility**. Tick the models of each unit (`FM`, `EM`, `QM`, `Flatsat`).
+3. Select blocks and click **Subsystem** to put a frame round them.
+4. Drag from the edge of one block to another to add an interface, and give it a name, for
+   example `RS422 data nominal`.
+5. Click **Save** (`Ctrl+S`), then **Check** (`Ctrl+R`).
+
+![The block diagram editor: a TVAC test setup and a spacecraft with the subsystem Avionics, the blocks Payload, OBC, PCDU and Bench power supply, two RS422 data interfaces and two power interfaces, and the Properties panel at the right](docs/images/block-diagram.png)
+
+For AIT, **Show** colours each interface by its state for one model or for all models: built
+(with the harness names), not built yet, or a problem. Select one or more interfaces and click
+**New harness…** (`Ctrl+Shift+H`): the Workbench opens a new harness with only its end
+connectors, its kind and the interfaces that it implements. On the command line,
+`harness-design-studio blocks verify` lists each planned interface as done, open or a problem.
+The steps are in [Part C of Getting started](docs/GETTING_STARTED.md#part-c-the-block-diagram-for-systems-engineers).
+
 ## What you can do
 
-| Area | What | How-to |
-|---|---|---|
-| Workbench | Draw connectors, splices and wires; edit the values in the Inspector; undo and redo | [Getting started](docs/GETTING_STARTED.md#part-a-the-workbench) |
-| Wire list | Paste or import a wire list (CSV, TSV, XLSX or ODS); export it as CSV | [`wires`](docs/CLI.md#harness-design-studio-wires) |
-| Diagram and BOM | SVG, PNG, HTML page and BOM, made by WireViz | [`render`](docs/CLI.md#harness-design-studio-render) |
-| Design rules | Rules of ECSS-Q-ST-30-11C, ECSS-E-ST-20-07C and ESCC 3901; waivers with a reason | [ECSS rules](docs/ECSS_RULES.md) |
-| Harness plan | An `.ods` file: open items, production, cut list, BOM, pinout, labels, test, review | [`plan`](docs/CLI.md#harness-design-studio-plan) |
-| Export | All outputs in one go, with a provenance file that shows if they are current | [`export`](docs/CLI.md#harness-design-studio-export) |
-| Extra data | Currents, levels, roles, shield ends, twisted groups and waivers in the sidecar | [The sidecar file](docs/META_FORMAT.md#the-sidecar-file) |
-| Team values | Derating, EMC, segregation, parts and plan settings in a config folder | [The config folder](docs/META_FORMAT.md#the-config-folder) |
-| Settings | Set one config key from the command line or the Config window; JSON Schemas for the editor | [`config`](docs/CLI.md#harness-design-studio-config), [`schema`](docs/CLI.md#harness-design-studio-schema) |
-| Parts | Import a parts list (CSV, TSV, JSON or XLSX) into `parts.json`, with its source | [`import-parts`](docs/CLI.md#harness-design-studio-import-parts) |
-| Connector library | Keep connectors with their pin data in a folder; add them to a harness | [`library`](docs/CLI.md#harness-design-studio-library) |
-| Changes | Compare two harnesses, or a harness with a Git revision | [`diff`](docs/CLI.md#harness-design-studio-diff) |
-| Examples | Four example harnesses with a shared config folder | [Examples](docs/EXAMPLES.md) |
-| Offline | Nothing goes over a network; an audit checks each release | [Security](.github/SECURITY.md#what-hds-does-about-security) |
+Most tasks work in the Workbench and on the command line. [Examples](docs/EXAMPLES.md#every-command-and-its-workbench-entry)
+lists each command with its Workbench entry, or the reason why it has none.
+
+### Design a harness
+
+| What | How-to |
+|---|---|
+| Draw connectors, splices, solder joints and wires; group wires into cables and bundles; edit the values in the Inspector; undo and redo | [Getting started](docs/GETTING_STARTED.md#part-a-the-workbench) |
+| Paste or import a wire list (CSV, TSV, XLSX or ODS); export it as CSV | [`wires`](docs/CLI.md#harness-design-studio-wires) |
+| Review the pins of each connector and where they go in the *Pin matrix* tab | [Review the Pin matrix](docs/GETTING_STARTED.md#review-the-pin-matrix) |
+| Keep connectors and the devices (units) with all their connectors in a library folder; make a device from a table or a KiCad netlist; warn when a connector drifts from its library entry | [`library`](docs/CLI.md#harness-design-studio-library) |
+| Import a harness and the part templates of the tool format | [`import-tool`](docs/CLI.md#harness-design-studio-import-tool) |
+| Import a parts list (CSV, TSV, JSON or XLSX) into `parts.json`, with its source | [`import-parts`](docs/CLI.md#harness-design-studio-import-parts) |
+
+### Check
+
+| What | How-to |
+|---|---|
+| Check the design rules of ECSS-Q-ST-30-11C, ECSS-E-ST-20-07C and ESCC 3901; waive a warning with a reason | [ECSS rules](docs/ECSS_RULES.md) |
+| Check what still blocks handing a harness over: open errors, parts that are not approved, loose wire ends, missing config files | [The release check](docs/CLI.md#the-release-check) |
+| Check a harness against its ICD wire list (`.csv`, `.tsv`, `.xlsx`, `.ods`) or a KiCad netlist: missing, crossed, extra and duplicated wires (**Design > Check against ICD…**) | [`verify`](docs/CLI.md#harness-design-studio-verify) |
+| Compare two harnesses, or a harness with a Git revision | [`diff`](docs/CLI.md#harness-design-studio-diff) |
+
+### Outputs
+
+| What | How-to |
+|---|---|
+| The diagram (SVG, PNG), the HTML page and the BOM, made by WireViz, with the revision on the drawing | [`render`](docs/CLI.md#harness-design-studio-render) |
+| The harness plan, an `.ods` file: open items, production, pin matrix, cut list, BOM, mass and length budget, pinout, labels, test, review and provenance | [`plan`](docs/CLI.md#harness-design-studio-plan) |
+| All outputs in one go, with a provenance file that shows if they are still current | [`export`](docs/CLI.md#harness-design-studio-export) |
+
+### A project: a folder of harnesses
+
+| What | How-to |
+|---|---|
+| A status table of all harnesses: kind, revision, open findings, release blockers, mass and whether the outputs are current (`drc --project`; in the Workbench, a sheet of the project report) | [The status table of a project](docs/CLI.md#the-status-table-of-a-project) |
+| The connection list of the box pins that the harnesses reach, with box pins that two harnesses claim | [The connection list of a project](docs/CLI.md#the-connection-list-of-a-project) |
+| The device interface tables: which device connects to which, by which interface and harness (*Interfaces*), and what each device exposes on each pin (*Devices*), as `.ods` or JSON | [The interfaces between devices](docs/CLI.md#the-interfaces-between-devices) |
+| The interfaces and box pins that changed since a Git tag, branch or commit, for change requests | [Interface changes since a Git revision](docs/CLI.md#interface-changes-since-a-git-revision) |
+| Requirement IDs on a harness, a connector or a wire, checked against `config/requirements.csv`, and the trace matrix | [Requirement trace matrix](docs/CLI.md#requirement-trace-matrix) |
+| The mass and length budget of each harness (sheet *Budget* of the plan) and the mass of the project, from the masses in `parts.json` | [`plan`](docs/CLI.md#harness-design-studio-plan), [The status table of a project](docs/CLI.md#the-status-table-of-a-project) |
+| One project report (`.ods`) with the status, the interfaces, the connections, the trace matrix and the planned interfaces, in one file (**File > Project report…** in the Workbench; on the command line, the commands above one by one) | [Write the project report](docs/GETTING_STARTED.md#write-the-project-report) |
+
+### The block diagram
+
+| What | How-to |
+|---|---|
+| Draw the system as blocks (flight units with their models, EGSE, GSE, facility), nested subsystems and typed interfaces; export it as SVG, PNG or a list (`.ods`, `.csv`, `.txt`, `.json`) | [Block diagram format](docs/BLOCKS_FORMAT.md), [`blocks`](docs/CLI.md#harness-design-studio-blocks) |
+| Compare the harnesses of the folder with the planned interfaces, per model | [Harnesses against the diagram](docs/BLOCKS_FORMAT.md#harnesses-against-the-diagram) |
+| See which interfaces have a harness, start a new harness from one or more interfaces, and tie a harness to its interfaces (`harness.implements`) | [Connect the dots](docs/BLOCKS_FORMAT.md#connect-the-dots-status-and-new-harnesses) |
+
+### Settings and data
+
+| What | How-to |
+|---|---|
+| Currents, levels, roles, shield ends, twisted groups, harness kind, requirement IDs and waivers in the sidecar | [The sidecar file](docs/META_FORMAT.md#the-sidecar-file) |
+| Derating, EMC, segregation, parts, masses, plan settings, naming and colours of the team in a config folder, also per harness kind | [The config folder](docs/META_FORMAT.md#the-config-folder) |
+| Set one config key from the command line or the Config window; JSON Schemas for the editor | [`config`](docs/CLI.md#harness-design-studio-config), [`schema`](docs/CLI.md#harness-design-studio-schema) |
+| Four example harnesses and a block diagram, with a shared config folder | [Examples](docs/EXAMPLES.md) |
+| Nothing goes over a network; an audit checks each release | [Security](.github/SECURITY.md#what-hds-does-about-security) |
 
 ## Where to go next
 
@@ -156,6 +237,7 @@ The next steps (signals, waivers, the config folder and the export) are in
 | Learn the app | [Getting started](docs/GETTING_STARTED.md) |
 | Use the command line | [Command line reference](docs/CLI.md) |
 | Write a sidecar or a config file | [Sidecar and config format](docs/META_FORMAT.md) |
+| Write or read a block diagram | [Block diagram format](docs/BLOCKS_FORMAT.md) |
 | Know what each rule checks | [ECSS rules](docs/ECSS_RULES.md) |
 | See all documents | [Documentation index](docs/INDEX.md) |
 | See what changed | [Changelog](CHANGELOG.md) |
