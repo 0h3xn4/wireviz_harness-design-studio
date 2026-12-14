@@ -28,6 +28,19 @@ while building a harness):
   of the project) and the harnesses of the folder against it (`hds.block_verify`), in a window
   that is not modal.
 
+**Connect the dots** (roadmap R26), for the AIT engineer: **Show** on the toolbar turns the plan
+into the status of each planned interface, for all models or for one (FM, EM, QM, Flatsat): a
+line with its harness is solid with the harness name, a line with no harness yet is grey and
+dashed ("not built yet"), a problem is red (`hds.block_verify`); the lines of the harness that is
+open in the Workbench have a yellow halo. The Properties of a block list its interfaces with
+their state, those of an interface the harnesses per model. **New harness…** (`Ctrl+Shift+H`)
+makes a harness for the selected interfaces with only its end connectors (`hds.block_harness`;
+the window asks for the kind and the library connectors of each end) and opens it in the
+Workbench, not saved; **Implement in open harness** adds the selected interfaces to
+`harness.implements` of the harness open in the Workbench. The harnesses are read from the folder
+when the status is shown, and again when the window becomes active after a harness changed on
+disk.
+
 File safety as for a harness: a lock file while the window is open (a second Workbench opens the
 diagram read-only), an autosave copy `system.blocks.yaml.autosave` of unsaved work once a minute
 (offered when the diagram is opened again), and a question before unsaved work is closed."""
@@ -42,7 +55,7 @@ from pathlib import Path
 from typing import Literal
 
 import yaml
-from PySide6.QtCore import QPointF, Qt, QTimer
+from PySide6.QtCore import QEvent, QPointF, Qt, QTimer, Signal
 from PySide6.QtGui import (
     QAction,
     QCloseEvent,
@@ -56,6 +69,8 @@ from PySide6.QtGui import (
 from PySide6.QtWidgets import (
     QCheckBox,
     QComboBox,
+    QDialog,
+    QDialogButtonBox,
     QFileDialog,
     QFormLayout,
     QFrame,
@@ -75,7 +90,26 @@ from PySide6.QtWidgets import (
 )
 
 from hds import block_edit
-from hds.block_outputs import item_key, list_rows, models_text, png, write_drawing, write_list
+from hds.adapter import HarnessView
+from hds.block_harness import EndChoice, NewHarnessError, default_ends, interfaces_of, new_harness
+from hds.block_outputs import (
+    LinkStatus,
+    item_key,
+    list_rows,
+    models_text,
+    png,
+    write_drawing,
+    write_list,
+)
+from hds.block_verify import (
+    ANY,
+    DONE,
+    OPEN,
+    Verification,
+    link_status,
+    short,
+    verify,
+)
 from hds.blocks import (
     BLOCK_TYPES,
     FILE_NAME,
@@ -97,6 +131,7 @@ from hds.gui.block_canvas import BlockCanvas, kind_of, name_of
 from hds.gui.dialogs import TextDialog, note_label
 from hds.gui.icons import icon
 from hds.gui.theme import current_theme
+from hds.library import Library
 
 AUTOSAVE_MS = 60_000
 STEM = FILE_NAME.removesuffix(".yaml")  # the outputs: system.blocks.svg, .png, .ods, ...
@@ -123,10 +158,21 @@ ICONS = {
     "zoom_out": "zoom-out",
     "fit": "fit",
     "check": "check",
+    "new_harness": "harness",
+    "implement": "connect",
+    "refresh": "recent",
 }
-ICON_ONLY_FIRST = ("save", "undo", "redo", "delete", "fit")  # well-known icons: text goes first
+ICON_ONLY_FIRST = (
+    "save",
+    "undo",
+    "redo",
+    "delete",
+    "fit",
+    "export",
+)  # well-known icons: text goes first
 Answer = Literal["save", "discard", "cancel"]
 RestoreAnswer = Literal["restore", "delete", "keep"]
+ALL = ""  # the Show choice "All models" (None is the plan)
 
 
 class _Step(QUndoCommand):
@@ -227,6 +273,14 @@ class Properties(QWidget):
         form.addRow(S.BLK_NOTES, self.if_notes)
         self.needs = note_label()
         form.addRow(S.BLK_HARNESSES, self.needs)
+        self.if_status = note_label()
+        form.addRow(S.BLK_STATUS, self.if_status)
+        self.new_button = QPushButton(S.BLK_ACTIONS["new_harness"][0])
+        self.new_button.setToolTip(S.BLK_ACTIONS["new_harness"][1])
+        form.addRow(self.new_button)
+        self.implement_button = QPushButton(S.BLK_ACTIONS["implement"][0])
+        self.implement_button.setToolTip(S.BLK_ACTIONS["implement"][1])
+        form.addRow(self.implement_button)
         self.if_page = page
         # several items
         page, form = self._page()
@@ -252,6 +306,8 @@ class Properties(QWidget):
         self.if_type.activated.connect(lambda _i: self._interface())
         self.if_notes.editingFinished.connect(self._interface)
         self.swap.clicked.connect(self._swap)
+        self.new_button.clicked.connect(lambda: self.editor.new_harness())
+        self.implement_button.clicked.connect(lambda: self.editor.implement())
 
     def _page(self) -> tuple[QWidget, QFormLayout]:
         page = QWidget()
@@ -311,7 +367,15 @@ class Properties(QWidget):
             self.library.setEditText(block.library or "")
             self.block_notes.setText(block.notes or "")
             links = [
-                f"{i.id} {i.other(block.name)}: {i.label} ({i.type})"
+                S.BLK_LINK_STATE.format(
+                    id=i.id,
+                    other=i.other(block.name),
+                    name=i.label,
+                    type=i.type,
+                    state=self.editor.state_text(i.id),
+                )
+                if self.editor.verification is not None
+                else f"{i.id} {i.other(block.name)}: {i.label} ({i.type})"
                 for i in d.interfaces_of(block.name)
             ]
             self.block_links.setText("\n".join(links) if links else S.BLK_NO_INTERFACE)
@@ -327,6 +391,7 @@ class Properties(QWidget):
             self.if_type.setCurrentIndex(INTERFACE_TYPES.index(iface.type))
             self.if_notes.setText(iface.notes or "")
             self.needs.setText(models_text(d, iface))
+            self.if_status.setText(self.editor.status_text(iface.id))
             self.pages.setCurrentWidget(self.if_page)
 
     def _parents(self, combo: QComboBox, now: str | None, exclude: tuple[str, ...]) -> None:
@@ -437,6 +502,11 @@ class Properties(QWidget):
 class BlockWindow(QMainWindow):
     """The block diagram editor of one project folder: see the module."""
 
+    #: a new harness for interfaces of the diagram (`HarnessDoc`) and the project folder
+    new_harness_requested = Signal(object, object)
+    #: interface ids to add to `harness.implements` of the harness open in the Workbench
+    implement_requested = Signal(list)
+
     def __init__(
         self,
         folder: Path,
@@ -457,6 +527,16 @@ class BlockWindow(QMainWindow):
         self.link_type = QComboBox()
         self.check_dialog: TextDialog | None = None
         self._library: list[str] | None = None
+        self._lib: Library | None | bool = False  # False: not read yet
+        # the status of the planned interfaces (R26): the Show choice, the harnesses of the
+        # folder (read when the status is shown) and the result of the comparison
+        self.show_model = QComboBox()
+        self.views: list[tuple[str, HarnessView]] | None = None
+        self.views_error: str | None = None
+        self._views_key: tuple[tuple[str, int, int], ...] | None = None
+        self.verification: Verification | None = None
+        self.status: dict[str, LinkStatus] | None = None
+        self.open_harness: str | None = None  # the file name of the harness open in the Workbench
         self.autosave_timer = QTimer(self)
         self.autosave_timer.setSingleShot(True)
         self.autosave_timer.setInterval(AUTOSAVE_MS)
@@ -486,6 +566,7 @@ class BlockWindow(QMainWindow):
         self.setWindowIcon(app_icon())
 
         self.canvas.selection_changed.connect(lambda _k: self._selection())
+        self.show_model.activated.connect(lambda _i: self.refresh_status())
         self.canvas.edit_requested.connect(self.apply)
         self.canvas.add_requested.connect(lambda x, y: self.add_block("flight", (x, y)))
         self.canvas.link_requested.connect(self.link)
@@ -565,6 +646,15 @@ class BlockWindow(QMainWindow):
         a("zoom_out", self.canvas.zoom_out, "Ctrl+-")
         a("fit", self.canvas.fit, "Ctrl+0")
         a("check", self.show_check, "Ctrl+R")
+        a("new_harness", lambda: self.new_harness(), "Ctrl+Shift+H")
+        a("implement", lambda: self.implement())
+        a("refresh", lambda: self.refresh_status(reread=True), "F5")
+        self.show_model.addItem(S.BLK_SHOW_PLAN, None)
+        self.show_model.addItem(S.BLK_SHOW_ALL, ALL)
+        for m in MODELS:
+            self.show_model.addItem(m, m)
+        self.show_model.setAccessibleName(S.BLK_SHOW)
+        self.show_model.setToolTip(S.BLK_SHOW_TIP)
         undo, redo = self.actions_["undo"], self.actions_["redo"]
         undo.setEnabled(False)
         redo.setEnabled(False)
@@ -602,7 +692,8 @@ class BlockWindow(QMainWindow):
                 "add_subsystem",
                 "link",
             ],
-            S.BLK_MENU_VIEW: ["zoom_in", "zoom_out", "fit", None, "check"],
+            S.BLK_MENU_VIEW: ["zoom_in", "zoom_out", "fit", None, "check", "refresh"],
+            S.BLK_MENU_HARNESS: ["new_harness", "implement"],
         }
         for title, keys in groups.items():
             menu = bar.addMenu(title)
@@ -631,6 +722,12 @@ class BlockWindow(QMainWindow):
         tools.addAction(self.actions_["fit"])
         tools.addAction(self.actions_["check"])
         tools.addAction(self.actions_["export"])
+        tools.addSeparator()
+        show = QLabel(S.BLK_SHOW)
+        show.setBuddy(self.show_model)
+        tools.addWidget(show)
+        tools.addWidget(self.show_model)
+        tools.addAction(self.actions_["new_harness"])
         self.actions_["fit"].setIconText(S.BLK_FIT_ICON_TEXT)
         self.actions_["export"].setIconText(S.BLK_EXPORT_ICON_TEXT)
         self.addToolBar(tools)
@@ -671,8 +768,11 @@ class BlockWindow(QMainWindow):
 
     def load(self) -> None:
         """Read the diagram of the folder (an empty one when there is none yet); offer the
-        autosave copy of unsaved work. Raises `BlocksError` and `OSError`."""
+        autosave copy of unsaved work. Raises `BlocksError` and `OSError`. With harnesses in the
+        folder, the lines show their status for all models (else the plan)."""
         diagram = load_blocks(self.path) if self.path.is_file() else Diagram()
+        has_harnesses = any(self.folder.glob("*.yml"))
+        self.show_model.setCurrentIndex(self.show_model.findData(ALL if has_harnesses else None))
         copy = autosave_path(self.path)
         if copy.is_file() and not self.read_only:
             when = datetime.fromtimestamp(copy.stat().st_mtime).strftime("%Y-%m-%d %H:%M")
@@ -773,14 +873,228 @@ class BlockWindow(QMainWindow):
     # ---- showing ---------------------------------------------------------------------------
     def _show(self, diagram: Diagram, selected: list[str] | None) -> None:
         self.diagram = diagram
-        self.canvas.show_diagram(diagram, selected)
-        self._selection()
         problems = diagram.check()
         errors = sum(p.severity == "error" for p in problems)
-        self.counts.setText(S.BLK_PROBLEMS.format(errors=errors, warnings=len(problems) - errors))
+        self._compare(errors)
+        self.canvas.show_diagram(diagram, selected, self.status)
+        self._selection()
+        counts = S.BLK_PROBLEMS.format(errors=errors, warnings=len(problems) - errors)
+        if self.verification is not None:
+            model = self.model()
+            done, opened = self.verification.counts(model or None)
+            counts += " · " + S.BLK_STATUS_COUNTS.format(
+                done=done, open=opened, problems=self.verification.problems(model or None)
+            )
+            if self.open_harness:
+                counts += " · " + S.BLK_OPEN_HARNESS.format(name=self.open_harness)
+        self.counts.setText(counts)
 
     def _selection(self) -> None:
+        links = bool(self.selected_interfaces())
+        self.actions_["new_harness"].setEnabled(links)
+        self.actions_["implement"].setEnabled(links)
         self.properties.fill()
+
+    # ---- the status of the planned interfaces (R26) ----------------------------------------
+    def model(self) -> str | None:
+        """The Show choice: None for the plan, `ALL` ("") for every model, or a model."""
+        data = self.show_model.currentData()
+        return None if data is None else str(data)
+
+    def _harness_key(self) -> tuple[tuple[str, int, int], ...]:
+        out = []
+        for path in sorted(self.folder.glob("*.yml")) + sorted(self.folder.glob("*.meta.yaml")):
+            with contextlib.suppress(OSError):
+                st = path.stat()
+                out.append((path.name, st.st_mtime_ns, st.st_size))
+        return tuple(out)
+
+    def read_harnesses(self, force: bool = False) -> None:
+        """Read the harnesses of the folder for the status (again only when a file changed, or
+        with `force`)."""
+        key = self._harness_key()
+        if not force and key == self._views_key and self.views is not None:
+            return
+        from hds.connection_list import load_views
+
+        self._views_key = key
+        self.views, self.views_error = [], None
+        if not any(name.endswith(".yml") for name, _, _ in key):
+            return
+        try:
+            self.views = load_views(self.folder)
+        except (OSError, ValueError) as exc:
+            self.views_error = str(exc)
+
+    def _compare(self, errors: int) -> None:
+        """Compare the harnesses with the diagram for the Show choice (nothing for the plan,
+        or while the diagram has errors)."""
+        self.verification, self.status = None, None
+        model = self.model()
+        if model is None or errors:
+            return
+        if self.views is None:
+            self.read_harnesses()
+        if self.views_error is not None:
+            return
+        self.verification = verify(self.diagram, self.views or [])
+        self.status = link_status(self.verification, model or None, self.open_harness)
+
+    def refresh_status(self, reread: bool = False) -> None:
+        """Show the status for the Show choice (read the harnesses again with `reread`)."""
+        if self.model() is not None:
+            self.read_harnesses(force=reread)
+            if self.views_error is not None:
+                self.show_message(S.BLK_STATUS_UNREADABLE.format(error=self.views_error))
+        self._show(self.diagram, None)
+
+    def set_open_harness(self, name: str | None) -> None:
+        """The file name of the harness open in the Workbench (its lines get a halo)."""
+        if name != self.open_harness:
+            self.open_harness = name
+            if self.model() is not None:
+                self._show(self.diagram, None)
+
+    def harnesses_changed(self) -> None:
+        """A harness of the folder was saved: read the harnesses again when the status shows."""
+        if self.model() is not None:
+            self.read_harnesses()
+            self._show(self.diagram, None)
+
+    def changeEvent(self, event: QEvent) -> None:
+        super().changeEvent(event)
+        if (
+            event.type() == QEvent.Type.ActivationChange
+            and self.isActiveWindow()
+            and self.model() is not None
+            and self._harness_key() != self._views_key
+        ):
+            self.refresh_status()
+
+    def state_text(self, iid: str) -> str:
+        """The state of an interface in one line, for the model shown ("" without status)."""
+        v = self.verification
+        p = None if v is None else v.planned_of(iid)
+        if p is None:
+            return ""
+        model = self.model() or None
+        parts = []
+        for st in p.shown(model):
+            what = {
+                DONE: ", ".join(short(h) for h in st.harnesses),
+                OPEN: S.BLK_STATUS_OPEN,
+            }.get(st.state, S.BLK_STATUS_PROBLEM)
+            name = S.BLK_STATUS_ANY if st.model == ANY else st.model
+            parts.append(S.BLK_STATUS_LINE.format(model=name, what=what))
+        return "; ".join(parts) or S.BLK_STATUS_NOT_NEEDED
+
+    def status_text(self, iid: str) -> str:
+        """The state of an interface per model and its problems, for the Properties."""
+        if self.model() is None:
+            return S.BLK_STATUS_OFF
+        if self.verification is None:
+            if self.views_error is not None:
+                return S.BLK_STATUS_UNREADABLE.format(error=self.views_error)
+            return S.BLK_STATUS_ERRORS
+        if not self.verification.harnesses:
+            return S.BLK_STATUS_NONE
+        p = self.verification.planned_of(iid)
+        if p is None:
+            return ""
+        lines = self.state_text(iid).split("; ")
+        lines += [f.message for f in self.verification.findings if f.target == iid]
+        return "\n".join(x for x in lines if x)
+
+    def selected_interfaces(self) -> list[str]:
+        return [name_of(k) for k in self.canvas.selected if kind_of(k) == "interface"]
+
+    def library(self) -> Library | None:
+        """The connector library of the project (None: none known)."""
+        if self._lib is False:
+            from hds.config import ConfigError, library_folder
+            from hds.library import LibraryError, load_library
+
+            self._lib = None
+            config = self.config_folder() or (self.folder / "config")
+            try:
+                lib = library_folder(config) if config.is_dir() else None
+                if lib is not None and lib.is_dir():
+                    self._lib = load_library(lib)
+            except (ConfigError, LibraryError, OSError):
+                self._lib = None
+        return self._lib if isinstance(self._lib, Library) else None
+
+    def kind_choices(self, ids: list[str]) -> list[str]:
+        """The harness kinds for a new harness of the interfaces `ids`: the models that all of
+        them need (for links between flight blocks), else every kind."""
+        from hds.meta import KINDS
+
+        common: list[str] | None = None
+        for i in interfaces_of(self.diagram, ids):
+            need = self.diagram.needed_models(i)
+            if need is None:
+                continue
+            common = [m for m in (need if common is None else common) if m in need]
+        return list(common) if common else list(KINDS)
+
+    def ask_new_harness(
+        self, ids: list[str], kinds: list[str], ends: list[EndChoice]
+    ) -> tuple[str | None, list[EndChoice]] | None:
+        """Ask for the kind and the end connectors of a new harness (None: cancelled)."""
+        dialog = LinkHarnessDialog(ids, kinds, self.model(), ends, self)
+        if dialog.exec() != QDialog.DialogCode.Accepted:
+            return None
+        return dialog.kind(), dialog.ends()
+
+    def new_harness(
+        self,
+        ids: list[str] | None = None,
+        kind: str | None = None,
+        ends: list[EndChoice] | None = None,
+        ask: bool = True,
+    ) -> object | None:
+        """A new harness for the interfaces `ids` (default: the selected ones), with only its end
+        connectors: sent to the Workbench (`new_harness_requested`). With `ask`, the person
+        chooses the kind and the connectors first. Returns the new `HarnessDoc` (None: none)."""
+        ids = ids if ids is not None else self.selected_interfaces()
+        if not ids:
+            self.show_message(S.BLK_SELECT_LINKS)
+            return None
+        library = self.library()
+        try:
+            ends = ends if ends is not None else default_ends(self.diagram, ids, library)
+            if ask:
+                answer = self.ask_new_harness(ids, self.kind_choices(ids), ends)
+                if answer is None:
+                    return None
+                kind, ends = answer
+            doc = new_harness(self.diagram, ids, kind, ends, library)
+        except NewHarnessError as exc:
+            self.show_message(S.BLK_NEW_FAILED.format(error=exc))
+            return None
+        self.new_harness_requested.emit(doc, self.folder)
+        return doc
+
+    def implement(self, ids: list[str] | None = None) -> list[str]:
+        """Ask the Workbench to add the interfaces `ids` (default: the selected ones) to
+        `harness.implements` of its open harness."""
+        ids = ids if ids is not None else self.selected_interfaces()
+        if not ids:
+            self.show_message(S.BLK_SELECT_LINKS)
+            return []
+        self.implement_requested.emit(list(ids))
+        return list(ids)
+
+    def select_interfaces(self, ids: list[str]) -> None:
+        """Select the interfaces `ids` (those that the diagram has) and show them."""
+        keys = [item_key("interface", i) for i in ids if self.diagram.interface(i) is not None]
+        self.canvas.select(keys)
+        items = [it for k in keys for it in self.canvas.items_of(k)]
+        if items:
+            rect = items[0].sceneBoundingRect()
+            for it in items[1:]:
+                rect = rect.united(it.sceneBoundingRect())
+            self.canvas.ensureVisible(rect)
 
     def _stack_changed(self, edited: bool) -> None:
         # the undo stack also sends its signals while Qt takes the window down (its children
@@ -996,7 +1310,7 @@ class BlockWindow(QMainWindow):
         if target.suffix.lower() not in (".svg", ".png"):
             target = target.with_suffix(".svg")
         try:
-            out = write_drawing(self.diagram, target)
+            out = write_drawing(self.diagram, target, self.status)
         except OSError as exc:
             self.show_message(S.BLK_SAVE_FAILED.format(error=disk_message(exc, target)))
             return None
@@ -1024,7 +1338,7 @@ class BlockWindow(QMainWindow):
         return out
 
     def copy_picture(self) -> bool:
-        image = QImage.fromData(png(self.diagram))
+        image = QImage.fromData(png(self.diagram, status=self.status))
         if image.isNull():
             return False
         QGuiApplication.clipboard().setImage(image)
@@ -1070,3 +1384,78 @@ class BlockWindow(QMainWindow):
     def point(self, x: float, y: float) -> QPointF:
         """The point of the view for the point (x, y) of the file (for tests)."""
         return QPointF(self.canvas.mapFromScene(QPointF(x, y)))
+
+
+class LinkHarnessDialog(QDialog):
+    """New harness… of the block diagram: the kind of the harness (the model it is for) and, per
+    block at its ends, the connectors of the library device (ticked: those whose interface name
+    is that of a selected interface)."""
+
+    def __init__(
+        self,
+        ids: list[str],
+        kinds: list[str],
+        shown: str | None,
+        ends: list[EndChoice],
+        parent: QWidget | None = None,
+    ) -> None:
+        super().__init__(parent)
+        self.setWindowTitle(S.BLK_NEW_TITLE)
+        self._ends = ends
+        self.ticks: dict[str, dict[str, QCheckBox]] = {}
+        box = QVBoxLayout(self)
+        box.addWidget(note_label(S.BLK_NEW_INTRO.format(ids=", ".join(ids))))
+        form = QFormLayout()
+        self.kind_box = QComboBox()
+        for k in kinds:
+            self.kind_box.addItem(k, k)
+        self.kind_box.addItem(S.NOT_SET, None)
+        index = self.kind_box.findData(shown) if shown else -1
+        self.kind_box.setCurrentIndex(max(0, index))
+        form.addRow(S.BLK_NEW_KIND, self.kind_box)
+        box.addLayout(form)
+        for end in ends:
+            heading = QLabel(S.BLK_NEW_END.format(block=end.block))
+            heading.setProperty("heading", True)
+            box.addWidget(heading)
+            if end.device is None:
+                box.addWidget(note_label(S.BLK_NEW_NO_DEVICE.format(block=end.block)))
+                continue
+            box.addWidget(note_label(S.BLK_NEW_DEVICE.format(device=end.device)))
+            ticks: dict[str, QCheckBox] = {}
+            for connector, iface in end.options:
+                tick = QCheckBox(
+                    S.BLK_NEW_CONNECTOR.format(
+                        connector=connector, interface=iface or S.BLK_NEW_NO_INTERFACE
+                    )
+                )
+                tick.setChecked(connector in end.connectors)
+                ticks[connector] = tick
+                box.addWidget(tick)
+            box.addWidget(note_label(S.BLK_NEW_NONE_CHOSEN.format(block=end.block)))
+            self.ticks[end.block] = ticks
+        buttons = QDialogButtonBox(
+            QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel
+        )
+        ok = buttons.button(QDialogButtonBox.StandardButton.Ok)
+        if ok is not None:
+            ok.setText(S.BLK_NEW_CREATE)
+        buttons.accepted.connect(self.accept)
+        buttons.rejected.connect(self.reject)
+        box.addWidget(buttons)
+        name_controls(self)
+
+    def kind(self) -> str | None:
+        data = self.kind_box.currentData()
+        return None if data is None else str(data)
+
+    def ends(self) -> list[EndChoice]:
+        out = []
+        for end in self._ends:
+            ticks = self.ticks.get(end.block)
+            if ticks is None:
+                out.append(end)
+                continue
+            chosen = tuple(c for c, tick in ticks.items() if tick.isChecked())
+            out.append(replace(end, connectors=chosen))
+        return out

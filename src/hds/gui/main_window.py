@@ -45,6 +45,7 @@ Edit > Zoom in, Zoom out and Fit to window zoom the canvas (or the diagram of th
 
 from __future__ import annotations
 
+import contextlib
 from collections.abc import Callable
 from datetime import datetime
 from pathlib import Path
@@ -90,7 +91,7 @@ from PySide6.QtWidgets import (
 )
 
 from hds.adapter import HarnessError, config_for
-from hds.blocks import BlocksError
+from hds.blocks import BlocksError, Diagram, blocks_path, load_blocks
 from hds.clipboard import CLIPBOARD_MARK, copy_items, paste_items
 from hds.config import ConfigError, reviewed_parts, role_map
 from hds.files import FileLock, LockInfo, disk_message
@@ -132,7 +133,7 @@ from hds.gui.harness_canvas import (
     shapes_rect,
 )
 from hds.gui.icons import icon
-from hds.gui.inspector import Inspector
+from hds.gui.inspector import Inspector, set_harness_meta
 from hds.gui.library_window import LibraryWindow
 from hds.gui.lookup import FilterOption, filter_options
 from hds.gui.pin_matrix_tab import PinMatrixTab
@@ -392,6 +393,8 @@ class MainWindow(QMainWindow):
         self._message_fresh = False  # a message of the action that runs now (see `_edited`)
         self.dialogs: dict[str, Dialog] = {}
         self.block_windows: dict[Path, BlockWindow] = {}  # by project folder
+        # the project folder of a new harness made from the block diagram (R26), until it is saved
+        self.new_folder: Path | None = None
         self.actions_: dict[str, QAction] = {}
         self.lock: FileLock | None = None
         self.parts: dict[str, dict[str, object]] = {}
@@ -413,7 +416,12 @@ class MainWindow(QMainWindow):
         self.wires = WiresTable(self.store, config_dir=lambda: self.config_dir)
         self.preview = PreviewPane(self.store)
         self.pin_matrix = PinMatrixTab(self.store)
-        self.inspector = Inspector(self.store, parts=lambda: self.parts, roles=lambda: self.roles)
+        self.inspector = Inspector(
+            self.store,
+            parts=lambda: self.parts,
+            roles=lambda: self.roles,
+            diagram=self.project_diagram,
+        )
         self.start_card = StartCard()
         self.harness_page = QStackedWidget()
         self.harness_page.addWidget(self.start_card)
@@ -465,6 +473,8 @@ class MainWindow(QMainWindow):
         self.store.changed.connect(self._edited)
         self.store.changed.connect(self._fill_filter)
         self.inspector.pin_table_requested.connect(self.show_pin_table)
+        self.inspector.diagram_requested.connect(self.show_in_block_diagram)
+        self.store.path_changed.connect(self._tell_block_windows)
         self.pin_matrix.show_items.connect(self.show_items)
         # the menu of the Wires tab and of a wire on the canvas (right click)
         self.wires.view.setContextMenuPolicy(Qt.ContextMenuPolicy.ActionsContextMenu)
@@ -1075,6 +1085,7 @@ class MainWindow(QMainWindow):
         if not self.confirm_discard():
             return False
         self.store.new(kind)
+        self.new_folder = None
         self.untitled.drop()  # the work before was saved or discarded
         self._hold(None)
         self.set_config_dir(None)  # a new harness has no folder yet: no config of another one
@@ -1273,6 +1284,8 @@ class MainWindow(QMainWindow):
             return False
         if path is None:
             start = str(self.store.path) if self.store.path else S.DEFAULT_FILE_NAME
+            if self.store.path is None and self.new_folder is not None:
+                start = str(self.new_folder / S.DEFAULT_FILE_NAME)  # the project of its links
             chosen, _ = QFileDialog.getSaveFileName(self, S.SAVE_TITLE, start, FILE_FILTER)
             if not chosen:
                 return False
@@ -1874,7 +1887,8 @@ class MainWindow(QMainWindow):
         open harness, else the person chooses one). One window per folder."""
         if folder is None:
             path = self.store.path
-            folder = path.parent if path is not None else self.ask_project_folder()
+            folder = path.parent if path is not None else self.new_folder
+            folder = folder if folder is not None else self.ask_project_folder()
             if folder is None:
                 return None
         key = Path(folder).resolve()
@@ -1894,11 +1908,97 @@ class MainWindow(QMainWindow):
             return None
         window.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose, True)
         window.destroyed.connect(lambda _o=None, k=key: self.block_windows.pop(k, None))
+        window.new_harness_requested.connect(self.new_harness_from_links)
+        window.implement_requested.connect(self.implement_interfaces)
+        window.set_open_harness(self._open_harness_in(key))
         self.block_windows[key] = window
         window.show()
         window.raise_()
         window.activateWindow()
         return window
+
+    # ---- the harness and the block diagram of its project (R26) -------------------------------
+    def project_folder(self) -> Path | None:
+        """The project folder of the open harness: its folder, or the folder of the block
+        diagram that a new harness was made from."""
+        path = self.store.path
+        return path.parent if path is not None else self.new_folder
+
+    def project_diagram(self) -> tuple[Diagram | None, str | None]:
+        """The block diagram of the project folder of the open harness, or why there is none."""
+        folder = self.project_folder()
+        if folder is None:
+            return None, None
+        path = blocks_path(folder)
+        if not path.is_file():
+            return None, S.IMPLEMENTS_NO_DIAGRAM
+        try:
+            return load_blocks(path), None
+        except (OSError, BlocksError) as exc:
+            return None, S.IMPLEMENTS_UNREADABLE.format(error=exc)
+
+    def _open_harness_in(self, folder: Path) -> str | None:
+        path = self.store.path
+        if path is None or path.parent.resolve() != folder:
+            return None
+        return path.name
+
+    def _tell_block_windows(self) -> None:
+        """The file name or the saved state changed: the block diagram windows highlight the
+        open harness and read the harnesses again for their status."""
+        if self.store.path is not None:
+            self.new_folder = None
+        for key, window in list(self.block_windows.items()):
+            with contextlib.suppress(RuntimeError):  # a window that Qt is taking down
+                window.set_open_harness(self._open_harness_in(key))
+                if self.store.is_saved:
+                    window.harnesses_changed()
+
+    def show_in_block_diagram(self, ids: list[str]) -> BlockWindow | None:
+        """Open the block diagram of the project with the interfaces `ids` selected."""
+        window = self.show_block_diagram(self.project_folder())
+        if window is not None:
+            window.select_interfaces(ids)
+        return window
+
+    def new_harness_from_links(self, doc: HarnessDoc, folder: Path) -> bool:
+        """A new harness made from interfaces of the block diagram of `folder`: open, not saved
+        (Save asks for its name in `folder`), after the question about unsaved work."""
+        if not self.confirm_discard():
+            return False
+        ids = ", ".join(doc.meta.harness.implements)
+        self.store.new_from(doc, S.NEW_FROM_LINKS.format(ids=ids))
+        self.untitled.drop()
+        self._hold(None)
+        self.new_folder = Path(folder)
+        self.set_config_dir(self.config_next_to(self.new_folder / S.DEFAULT_FILE_NAME))
+        self.tabs.setCurrentWidget(self.harness_page)
+        self.canvas.fit()
+        kind = doc.meta.harness.kind or S.NOT_SET
+        self.show_message(S.NEW_FROM_LINKS_DONE.format(kind=kind, ids=ids, folder=folder))
+        self.raise_()
+        self.activateWindow()
+        return True
+
+    def implement_interfaces(self, ids: list[str]) -> bool:
+        """Add the interfaces `ids` to `harness.implements` of the open harness (one undo step)."""
+        if self.store.path is None and self.store.is_empty:
+            self.show_message(S.IMPLEMENT_NO_HARNESS)
+            return False
+        have = list(self.store.doc.meta.harness.implements)
+        new = [i for i in ids if i not in have]
+        if not new:
+            self.show_message(S.IMPLEMENT_NOTHING_NEW.format(ids=", ".join(ids)))
+            return False
+
+        def edit(doc: HarnessDoc) -> bool:
+            set_harness_meta(doc, "implements", [*have, *new])
+            return True
+
+        if self.store.apply(S.UNDO_IMPLEMENT.format(ids=", ".join(new)), edit) is None:
+            return False
+        self.show_message(S.IMPLEMENTED.format(ids=", ".join([*have, *new])))
+        return True
 
     def show_devices(self) -> DeviceWindow:
         dialog = self._dialog(

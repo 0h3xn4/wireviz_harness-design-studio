@@ -22,7 +22,10 @@
   clear its type to remove it; paste a block from a spreadsheet. WireViz lists each one in its
   BOM (roadmap R6, REQ-ACC-01);
 - nothing (and the harness is not empty): the label of the harness (sidecar `harness.label`,
-  REQ-LABEL-01), its kind (sidecar `harness.kind`: FM, EM, QM, Flatsat, TVAC or not set), and
+  REQ-LABEL-01), its kind (sidecar `harness.kind`: FM, EM, QM, Flatsat, TVAC or not set), the
+  interfaces of the block diagram that it implements (sidecar `harness.implements`, ids
+  separated by commas, with what each one is: "IF-3: OBC ↔ Payload, RS422 data", and the button
+  "Show in block diagram", signal `diagram_requested`; roadmap R26), and
   the WireViz `metadata` of the `.yml` (`hds.gui.metadata`): title, part
   number, company, description, notes, the HTML template and its sheet size, and the tables
   Authors and Revisions. An empty field removes the key;
@@ -47,6 +50,7 @@ never fills in a default. Two read-only helps:
 
 from __future__ import annotations
 
+import re
 from collections.abc import Callable
 from dataclasses import dataclass, fields
 from typing import TYPE_CHECKING, Any
@@ -74,6 +78,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from hds.blocks import Diagram
 from hds.gui import metadata
 from hds.gui import strings as S
 from hds.gui.a11y import name_controls
@@ -196,7 +201,11 @@ CABLE_FIELDS = [Field("shield", YES_NO), *(Field(k) for k in SHIELD_FIELDS)]
 # The fields of a wire that belong to its whole cable (WireViz `gauge` and `length`).
 CABLE_KEYS = ("gauge", "length")
 # The fields of the harness itself: field key -> key of `HarnessMeta`.
-HARNESS_KEYS = {"harness_label": "label", "harness_kind": "kind"}
+HARNESS_KEYS = {
+    "harness_label": "label",
+    "harness_kind": "kind",
+    "harness_implements": "implements",
+}
 # The WireViz metadata of the harness: field key -> path in `metadata` (`hds.gui.metadata`).
 METADATA_KEYS: dict[str, tuple[str, ...]] = {
     **{k: (k,) for k in metadata.TEXT_KEYS},
@@ -206,6 +215,7 @@ METADATA_KEYS: dict[str, tuple[str, ...]] = {
 HARNESS_FIELDS = [
     Field("harness_label"),
     Field("harness_kind", KINDS, texts=KIND_TEXTS, empty=S.NOT_SET),
+    Field("harness_implements"),
     *(Field(k) for k in metadata.TEXT_KEYS),
     Field("template_name", metadata.templates()),
     Field("template_sheetsize", metadata.sheet_sizes()),
@@ -222,6 +232,7 @@ FIELD_TIPS = {
     "template_name": S.TEMPLATE_TIP,
     "template_sheetsize": S.SHEETSIZE_TIP,
     "harness_kind": S.KIND_TIP,
+    "harness_implements": S.IMPLEMENTS_TIP,
     "splice_termination": S.SPLICE_TERMINATION_TIP,
     "shared": S.SHARED_TIP,
     "connector_notes": S.CONNECTOR_NOTES_TIP,
@@ -251,8 +262,16 @@ def set_connector_meta(doc: HarnessDoc, cid: str, key: str, value: Any) -> None:
 
 
 def set_harness_meta(doc: HarnessDoc, key: str, value: Any) -> None:
-    """Set one sidecar field of the harness (`harness.<key>`); None removes it."""
+    """Set one sidecar field of the harness (`harness.<key>`); None removes it. `implements`
+    also takes a text of ids separated by commas or spaces."""
+    if key == "implements" and isinstance(value, str):
+        value = [v for v in re.split(r"[,;\s]+", value) if v] or None
     doc.meta.harness = _record(HarnessMeta, "harness", doc.meta.harness, key, value)
+
+
+def implements_text(ids: Any) -> str | None:
+    """The ids of `harness.implements` as the field shows them: `IF-1, IF-3`."""
+    return ", ".join(ids) if ids else None
 
 
 def set_pin_meta(doc: HarnessDoc, cid: str, pin: str, key: str, value: Any) -> None:
@@ -358,6 +377,7 @@ class Inspector(QWidget):
     """Edits the selection of the store. See the module text."""
 
     pin_table_requested = Signal(str)  # the connector whose pin table to open
+    diagram_requested = Signal(list)  # Show in block diagram: the interface ids to select
 
     def __init__(
         self,
@@ -365,11 +385,16 @@ class Inspector(QWidget):
         parent: QWidget | None = None,
         parts: Callable[[], dict[str, dict[str, Any]]] = dict,
         roles: Callable[[], dict[str, str]] = dict,
+        diagram: Callable[[], tuple[Diagram | None, str | None]] = lambda: (None, None),
     ) -> None:
         super().__init__(parent)
         self.store = store
         self.parts = parts
         self.roles = roles
+        # the block diagram of the folder of the harness, or why there is none (R26)
+        self.diagram = diagram
+        self.implements_note: QLabel | None = None
+        self.diagram_button: QPushButton | None = None
         self._part_list: dict[str, dict[str, Any]] = {}
         self.part_note: QLabel | None = None
         self.cable_button: QPushButton | None = None
@@ -438,6 +463,8 @@ class Inspector(QWidget):
         form.setVerticalSpacing(current_theme().space(8))
         specs: list[Field] = []
         self.part_note = None
+        self.implements_note = None
+        self.diagram_button = None
         self.cable_button = None
         self.pin_button = None
         self.pin_panel = None
@@ -504,6 +531,8 @@ class Inspector(QWidget):
                 self.part_note.setObjectName("inspector_part_note")
                 mark(self.part_note, "muted")
                 form.addRow("", self.part_note)
+            if spec.key == "harness_implements":  # what each interface is, and the diagram
+                self._add_implements(form)
             if spec.key == "connector_notes":  # then the pins and the accessories
                 self._add_pins(form, self._targets[0][1])
                 self._add_accessories(form, "connector", self._targets[0][1])
@@ -533,6 +562,47 @@ class Inspector(QWidget):
         name_controls(host)  # each field has the name of its label
         self.updateGeometry()  # the splitter gives the panel the width of its fields
         self.refresh()
+
+    def _add_implements(self, form: QFormLayout) -> None:
+        self.implements_note = QLabel()
+        self.implements_note.setWordWrap(True)
+        self.implements_note.setObjectName("inspector_implements_note")
+        mark(self.implements_note, "muted")
+        form.addRow("", self.implements_note)
+        self.diagram_button = QPushButton(S.SHOW_IN_DIAGRAM)
+        self.diagram_button.setObjectName("inspector_show_in_diagram")
+        self.diagram_button.setToolTip(S.SHOW_IN_DIAGRAM_TIP)
+        self.diagram_button.clicked.connect(
+            lambda: self.diagram_requested.emit(list(self.store.doc.meta.harness.implements))
+        )
+        form.addRow("", self.diagram_button)
+
+    def implements_lines(self) -> str:
+        """What each interface of `harness.implements` is, from the block diagram of the folder."""
+        ids = self.store.doc.meta.harness.implements
+        diagram, problem = self.diagram()
+        if diagram is None:
+            return problem or ""
+        if not ids:
+            return S.IMPLEMENTS_NONE
+        lines = []
+        for iid in ids:
+            i = diagram.interface(iid)
+            lines.append(
+                S.IMPLEMENTS_UNKNOWN.format(id=iid)
+                if i is None
+                else S.IMPLEMENTS_LINE.format(id=iid, a=i.from_block, b=i.to_block, name=i.label)
+            )
+        return "\n".join(lines)
+
+    def _show_implements(self) -> None:
+        if self.implements_note is None:
+            return
+        text = self.implements_lines()
+        self.implements_note.setText(text)
+        self.implements_note.setVisible(bool(text))
+        if self.diagram_button is not None:
+            self.diagram_button.setEnabled(self.diagram()[0] is not None)
 
     def _label(self, key: str) -> str:
         """The label of a field. A gauge or length of a wire is a value of its whole cable: the
@@ -817,6 +887,7 @@ class Inspector(QWidget):
                     )
                 elif t[0] == "harness":
                     values = doc.meta.harness.to_dict()
+                    values["implements"] = implements_text(values.get("implements"))
                     out.append(
                         {k: values.get(m) for k, m in HARNESS_KEYS.items()}
                         | {k: metadata.value(doc, path) for k, path in METADATA_KEYS.items()}
@@ -855,6 +926,7 @@ class Inspector(QWidget):
             editor.blockSignals(False)
         self._show_auto()
         self._show_part(values)
+        self._show_implements()
         self._show_tables()
         self._show_accessories()
 

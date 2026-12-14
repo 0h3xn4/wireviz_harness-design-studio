@@ -75,6 +75,7 @@ def test_the_fields_show_when_nothing_is_selected(store: DocStore) -> None:
     assert list(ins.editors) == [
         "harness_label",
         "harness_kind",
+        "harness_implements",
         "title",
         "pn",
         "company",

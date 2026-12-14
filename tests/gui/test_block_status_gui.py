@@ -1,0 +1,219 @@
+# SPDX-FileCopyrightText: 2026 0h3xn4
+# SPDX-License-Identifier: GPL-3.0-only
+"""Connect the dots in the Workbench (roadmap R26): the block diagram window shows the status of
+each planned interface (Show: Plan, All models or one model) with the open harness highlighted;
+New harness… makes a harness with only its end connectors and opens it, not saved, in the
+Workbench; Implement in open harness adds interfaces to `harness.implements` in one undo step;
+the Inspector shows and edits Implements and opens the diagram at those interfaces. The devices
+and values are EXAMPLE data."""
+
+from __future__ import annotations
+
+import shutil
+from pathlib import Path
+
+import pytest
+from PySide6.QtWidgets import QApplication, QFileDialog
+
+from hds.block_harness import EndChoice
+from hds.block_outputs import DONE, NOT_NEEDED, OPEN
+from hds.blocks import FILE_NAME
+from hds.gui.block_window import ALL, BlockWindow, LinkHarnessDialog
+from hds.gui.main_window import MainWindow
+
+ROOT = Path(__file__).resolve().parents[2]
+PROJECT = ROOT / "tests" / "fixtures" / "project"
+
+PLAN = """\
+format: 1
+title: Tie test (EXAMPLE)
+blocks:
+  OBC: {type: flight, models: [FM, EM]}
+  PCDU: {type: flight, models: [FM, EM]}
+  Payload: {type: flight, models: [FM]}
+  EGSE: {type: egse}
+interfaces:
+- {id: IF-1, from: OBC, to: PCDU, name: 28 V power, type: power}
+- {id: IF-2, from: OBC, to: PCDU, name: CAN bus, type: data}
+- {id: IF-3, from: OBC, to: Payload, name: RS422 data, type: data}
+- {id: IF-4, from: Payload, to: PCDU, name: 28V power, type: power}
+- {id: IF-5, from: EGSE, to: OBC, name: Test UART, type: data}
+- {id: IF-6, from: OBC, to: Payload, name: RS422 data redundant, type: data}
+"""
+
+
+@pytest.fixture
+def project(tmp_path: Path) -> Path:
+    folder = tmp_path / "project"
+    shutil.copytree(PROJECT, folder)
+    for name, head in (
+        ("W001", "harness: {kind: FM}"),
+        ("W003", "harness: {kind: FM, implements: [IF-3, IF-4]}"),
+        ("W004", "harness: {kind: EM}"),
+    ):
+        meta = folder / f"{name}.meta.yaml"
+        meta.write_text(head + "\n" + meta.read_text(encoding="utf-8"), "utf-8")
+    (folder / FILE_NAME).write_text(PLAN, encoding="utf-8")
+    return folder
+
+
+def _diagram(window: MainWindow) -> BlockWindow:
+    blocks = window.show_block_diagram()
+    assert blocks is not None
+    blocks.ask_unsaved = lambda: "discard"  # type: ignore[method-assign]
+    QApplication.processEvents()
+    return blocks
+
+
+def test_the_diagram_shows_the_status_with_the_open_harness_highlighted(
+    window: MainWindow, project: Path
+) -> None:
+    assert window.open_file(project / "W003.yml")
+    blocks = _diagram(window)
+    assert blocks.model() == ALL  # the folder has harnesses: the status of all models
+    assert blocks.open_harness == "W003.yml"
+    status = blocks.status
+    assert status is not None
+    assert status["IF-3"].state == DONE and status["IF-3"].highlight
+    assert status["IF-1"].state == OPEN and not status["IF-1"].highlight
+    assert "Open harness: W003.yml" in blocks.counts.text()
+    # the canvas draws what blocks export draws with the status
+    texts = [it.text for it in blocks.canvas.items_of("interface:IF-3") if hasattr(it, "text")]
+    assert texts == ["RS422 data: W003"]
+    # one model; the plan
+    blocks.show_model.setCurrentIndex(blocks.show_model.findData("EM"))
+    blocks.refresh_status()
+    assert blocks.status is not None and blocks.status["IF-3"].state == NOT_NEEDED
+    blocks.show_model.setCurrentIndex(blocks.show_model.findData(None))
+    blocks.refresh_status()
+    assert blocks.status is None and blocks.verification is None
+    # the Properties of a block and of an interface say the state
+    blocks.show_model.setCurrentIndex(blocks.show_model.findData(ALL))
+    blocks.refresh_status()
+    blocks.canvas.select(["interface:IF-1"])
+    assert blocks.properties.if_status.text() == "FM: W001\nEM: not built yet"
+    blocks.canvas.select(["block:Payload"])
+    assert "IF-3 OBC: RS422 data (data) · FM: W003" in blocks.properties.block_links.text()
+
+
+def test_new_harness_opens_a_harness_with_its_end_connectors(
+    window: MainWindow, project: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    assert window.open_file(project / "W001.yml")
+    blocks = _diagram(window)
+    blocks.canvas.select(["interface:IF-2"])
+    assert blocks.actions_["new_harness"].isEnabled()
+    asked: list[list[str]] = []
+
+    def answer(
+        ids: list[str], kinds: list[str], ends: list[EndChoice]
+    ) -> tuple[str | None, list[EndChoice]]:
+        asked.append(kinds)
+        return "EM", ends
+
+    monkeypatch.setattr(blocks, "ask_new_harness", answer)
+    assert blocks.actions_["new_harness"].shortcut().toString() == "Ctrl+Shift+H"
+    blocks.actions_["new_harness"].trigger()
+    assert asked == [["FM", "EM"]]  # the models that OBC and PCDU both have
+    doc = window.store.doc
+    assert window.store.path is None and not window.store.is_saved
+    assert list(doc.connectors) == ["OBC", "PCDU"] and doc.cables == {}
+    assert doc.meta.harness.kind == "EM" and doc.meta.harness.implements == ("IF-2",)
+    assert window.new_folder == project.resolve()
+    # Save asks for the name in the folder of the project
+    starts: list[str] = []
+
+    def save_name(_parent: object, _title: str, start: str, _filter: str) -> tuple[str, str]:
+        starts.append(start)
+        return str(project / "W010.yml"), ""
+
+    monkeypatch.setattr(QFileDialog, "getSaveFileName", save_name)
+    assert window.save_as()
+    assert Path(starts[0]).parent == project.resolve()
+    assert window.new_folder is None
+    # the diagram reads the harnesses again: IF-2 has its EM harness, highlighted
+    QApplication.processEvents()
+    assert blocks.open_harness == "W010.yml"
+    assert blocks.status is not None and blocks.status["IF-2"].highlight
+    assert blocks.status["IF-2"].text == "FM W001; EM W010"
+    # Undo of the new harness is the empty harness; nothing selected: a message
+    blocks.canvas.select([])
+    assert not blocks.actions_["new_harness"].isEnabled()
+    assert blocks.new_harness() is None
+
+
+def test_implement_in_open_harness_is_one_undo_step(window: MainWindow, project: Path) -> None:
+    blocks = BlockWindow(project, lock_files=False)
+    blocks.load()
+    blocks.implement_requested.connect(window.implement_interfaces)
+    blocks.canvas.select(["interface:IF-2"])
+    assert blocks.implement() == ["IF-2"]
+    assert "Open or start a harness" in window.statusBar().currentMessage()
+    assert window.open_file(project / "W001.yml")
+    assert window.implement_interfaces(["IF-1", "IF-2"])
+    assert window.store.doc.meta.harness.implements == ("IF-1", "IF-2")
+    assert not window.implement_interfaces(["IF-2"])  # nothing new
+    window.store.undo_stack.undo()
+    assert window.store.doc.meta.harness.implements == ()
+    blocks.close()
+
+
+def test_the_inspector_shows_and_edits_implements(window: MainWindow, project: Path) -> None:
+    assert window.open_file(project / "W003.yml")
+    window.store.select([])
+    QApplication.processEvents()
+    ins = window.inspector
+    editor = ins.editors["harness_implements"]
+    assert editor.text() == "IF-3, IF-4"  # type: ignore[union-attr]
+    assert ins.implements_lines() == (
+        "IF-3: OBC ↔ Payload, RS422 data\nIF-4: Payload ↔ PCDU, 28V power"
+    )
+    assert ins.set_value("harness_implements", "IF-3 IF-9")
+    assert window.store.doc.meta.harness.implements == ("IF-3", "IF-9")
+    assert "IF-9: not in the block diagram" in ins.implements_lines()
+    assert not ins.set_value("harness_implements", "IF-3, IF-3")  # refused: twice
+    assert window.store.doc.meta.harness.implements == ("IF-3", "IF-9")
+    assert ins.set_value("harness_implements", "")
+    assert window.store.doc.meta.harness.implements == ()
+    assert ins.implements_lines() == "The harness implements no interface of the block diagram."
+    window.store.undo_stack.undo()
+    # Show in block diagram: the diagram with those interfaces selected
+    assert ins.diagram_button is not None and ins.diagram_button.isEnabled()
+    ins.diagram_button.click()
+    QApplication.processEvents()
+    blocks = window.block_windows[project.resolve()]
+    blocks.ask_unsaved = lambda: "discard"  # type: ignore[method-assign]
+    assert blocks.canvas.selected == ["interface:IF-3"]  # IF-9 is not in the diagram
+
+
+def test_the_inspector_without_a_diagram(window: MainWindow, project: Path) -> None:
+    (project / FILE_NAME).unlink()
+    assert window.open_file(project / "W003.yml")
+    window.store.select([])
+    QApplication.processEvents()
+    assert "has no block diagram" in window.inspector.implements_lines()
+    assert window.inspector.diagram_button is not None
+    assert not window.inspector.diagram_button.isEnabled()
+
+
+def test_the_dialog_of_new_harness(qtbot: object) -> None:
+    ends = [
+        EndChoice("OBC", "OBC", ("J101",), (("J1", "Interdeck"), ("J101", "UART1"))),
+        EndChoice("Payload"),
+    ]
+    dialog = LinkHarnessDialog(["IF-1"], ["FM", "EM"], "EM", ends)
+    qtbot.addWidget(dialog)  # type: ignore[attr-defined]
+    assert dialog.kind() == "EM"
+    ticks = dialog.ticks["OBC"]
+    assert not ticks["J1"].isChecked() and ticks["J101"].isChecked()
+    ticks["J1"].setChecked(True)
+    ticks["J101"].setChecked(False)
+    assert dialog.ends() == [
+        EndChoice("OBC", "OBC", ("J1",), ends[0].options),
+        EndChoice("Payload"),
+    ]
+    dialog.kind_box.setCurrentIndex(dialog.kind_box.count() - 1)
+    assert dialog.kind() is None  # not set
+    from hds.gui.a11y import unnamed
+
+    assert not unnamed(dialog)
