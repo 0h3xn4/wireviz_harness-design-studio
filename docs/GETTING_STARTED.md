@@ -561,6 +561,31 @@ harness-design-studio library add my_connector other.yml --dir library
 
 All commands and options are in the [Command line reference](CLI.md).
 
+## Part C: the block diagram, for systems engineers
+
+A systems engineer does not work at connector level. They say: "the OBC connects to the payload via RS422 for data, and the payload connects to the PCDU via a 28 V power line". The block diagram of a project holds exactly that, and the AIT engineers build one harness for each interface. A project has one block diagram, the file `system.blocks.yaml` in the folder of its harnesses.
+
+### Draw the diagram
+
+1. Click **File > Block diagram…**. With a harness open, the editor opens the diagram of its folder; otherwise choose the project folder. The editor is a window of its own, beside the harness.
+2. Click **Unit** (or press `B`, or double-click the canvas) to add a flight unit. Type its name at the right, for example `OBC`: the name that harness connectors give in `mates_device`. Tick its models (`FM`, `EM`, `QM`, `Flatsat`).
+3. Add the payload and the PCDU the same way. Add test equipment with **EGSE**, **GSE** and **Facility** (a power supply, an RS422 tester, a chamber feedthrough). They serve every model, so they have no models.
+4. Select the OBC and the payload and click **Subsystem**: a frame round them. Name it `Avionics`. Drag blocks into or out of a frame; frames nest.
+5. Choose the type `data` next to **Link**, then drag from the edge of the OBC to the payload: a new interface. Name it `RS422 data nominal`. Choose `power` and drag from the PCDU to the payload: `28 V power`. A device can have any number of interfaces to any number of partners, and two blocks can have several interfaces.
+6. Click **Save** (`Ctrl+S`).
+
+Each change can be undone (`Ctrl+Z`). **File > Export picture…** writes the drawing as SVG or PNG, **Copy as picture** puts it on the clipboard for slides, and **Export list…** writes the interfaces as a table. All editor actions are in [The editor](BLOCKS_FORMAT.md#the-editor).
+
+### See what the harnesses implement
+
+Click **Check** in the editor, or type:
+
+```
+harness-design-studio blocks verify harnesses
+```
+
+For each planned interface, you see per model which harness implements it, or that it is still open: `IF-1  OBC - Payload: RS422 data nominal (data): FM: W101.yml; EM: open`. A harness implements an interface when its end connectors mate the two devices and name the interface (`interface` in the connector sidecar), and its kind (`harness.kind`) is the model. A harness link that the diagram does not plan, or a device that is not in the diagram, is a warning. See [Harnesses against the diagram](BLOCKS_FORMAT.md#harnesses-against-the-diagram).
+
 ## Next steps
 
 - Add more data to the sidecar: currents, levels, directions, roles, part IDs. Then more rules can run.

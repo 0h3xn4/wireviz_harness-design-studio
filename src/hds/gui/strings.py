@@ -562,6 +562,9 @@ that differ. It changes nothing.
 changes, the rule library-drift of "Check" warns and says what differs. Select the connector and \
 click "Update from library" in "Edit > Connector library…" to take the library version. Its \
 wires, mates and label stay.
+13. "File > Block diagram…" draws the one block diagram of the project: devices, subsystems and \
+the interfaces between devices (RS422 data, 28 V power), with no connectors or pins. Its "Check" \
+shows which harnesses of the folder implement each interface, per model.
 
 The Preview tab needs Graphviz (the "dot" program)."""
 ABOUT_TITLE: Final = "About hds"
@@ -1155,6 +1158,8 @@ BLK_ACTIONS: Final[dict[str, tuple[str, str]]] = {
     "fit": ("Fit to window", ""),
     "check": ("Check", "Check the diagram and compare the harnesses of the folder with it"),
 }
+BLK_FIT_ICON_TEXT: Final = "Fit"
+BLK_EXPORT_ICON_TEXT: Final = "Export"
 BLK_LINK_TYPE: Final = "Type of a new link"
 BLK_CANVAS: Final = "Block diagram canvas"
 BLK_PANEL: Final = "Properties"

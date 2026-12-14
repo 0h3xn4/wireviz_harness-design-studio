@@ -69,6 +69,7 @@ from PySide6.QtWidgets import (
     QSplitter,
     QStackedWidget,
     QToolBar,
+    QToolButton,
     QVBoxLayout,
     QWidget,
 )
@@ -123,6 +124,7 @@ ICONS = {
     "fit": "fit",
     "check": "check",
 }
+ICON_ONLY_FIRST = ("save", "undo", "redo", "delete", "fit")  # well-known icons: text goes first
 Answer = Literal["save", "discard", "cancel"]
 RestoreAnswer = Literal["restore", "delete", "keep"]
 
@@ -495,8 +497,8 @@ class BlockWindow(QMainWindow):
         self.canvas.ground_actions = [
             self.actions_[k] for k in ("add_flight", "add_egse", "add_gse", "add_facility", "paste")
         ]
-        self.undo_stack.cleanChanged.connect(lambda _c: self._update_title())
-        self.undo_stack.indexChanged.connect(lambda _i: self._changed())
+        self.undo_stack.cleanChanged.connect(lambda _c: self._stack_changed(False))
+        self.undo_stack.indexChanged.connect(lambda _i: self._stack_changed(True))
         if lock_files:
             self._take_lock()
         self._update_title()
@@ -629,6 +631,8 @@ class BlockWindow(QMainWindow):
         tools.addAction(self.actions_["fit"])
         tools.addAction(self.actions_["check"])
         tools.addAction(self.actions_["export"])
+        self.actions_["fit"].setIconText(S.BLK_FIT_ICON_TEXT)
+        self.actions_["export"].setIconText(S.BLK_EXPORT_ICON_TEXT)
         self.addToolBar(tools)
         self.toolbar = tools
 
@@ -637,10 +641,20 @@ class BlockWindow(QMainWindow):
         self.fit_toolbar()
 
     def fit_toolbar(self) -> None:
-        """Texts beside the icons when they fit the window, else icons only (the tooltips and
-        the menus keep the texts): no button goes into the extension menu at 200 %."""
+        """Texts beside the icons when they fit the window; else first the buttons with a
+        well-known icon (Save, Undo, Redo, Delete, Fit) show their icon only, then all of them
+        (the tooltips and the menus keep the texts): no button goes into the extension menu."""
         bar = self.toolbar
         bar.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
+        if bar.sizeHint().width() <= self.width():
+            return
+        for key in ICON_ONLY_FIRST:
+            button = bar.widgetForAction(self.actions_[key])
+            if isinstance(button, QToolButton):
+                button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonIconOnly)
+        layout = bar.layout()
+        if layout is not None:
+            layout.invalidate()
         if bar.sizeHint().width() > self.width():
             bar.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonIconOnly)
 
@@ -767,6 +781,15 @@ class BlockWindow(QMainWindow):
 
     def _selection(self) -> None:
         self.properties.fill()
+
+    def _stack_changed(self, edited: bool) -> None:
+        # the undo stack also sends its signals while Qt takes the window down (its children
+        # are gone by then): nothing to show any more
+        with contextlib.suppress(RuntimeError):
+            if edited:
+                self._changed()
+            else:
+                self._update_title()
 
     def _changed(self) -> None:
         self._update_title()

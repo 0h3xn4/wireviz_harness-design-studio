@@ -53,6 +53,10 @@ not hold it.
   `.meta.yaml`.
 - `src/hds/blocks.py`, `src/hds/block_outputs.py`: the block diagram of a project (the rule 1
   exception) and its drawing (SVG, PNG) and list. They read no harness.
+- `src/hds/block_edit.py`, `src/hds/gui/block_window.py`, `src/hds/gui/block_canvas.py`: the block
+  diagram editor (File > Block diagram…). `src/hds/block_verify.py` (`blocks verify`): the
+  harnesses of the folder against the planned interfaces, read through `adapter.py`; it writes
+  nothing.
 - `src/hds/drc/`, `src/hds/ods/`, `src/hds/cli.py`, `src/hds/gui/`: the rules, the harness plan,
   the command line and the Qt Workbench. All of them read through `adapter.py`.
 

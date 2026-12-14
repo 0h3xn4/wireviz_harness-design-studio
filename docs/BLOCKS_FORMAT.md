@@ -6,7 +6,7 @@ The block diagram works at interface level. It holds blocks, subsystems and inte
 
 There is one block diagram per project, to keep it clean, clear and simple. Test setups (TVAC, EMC, Flatsat) are parts of the same diagram: their EGSE and facility blocks sit in their own subsystems. The command line and the Workbench find the file by its name in the project folder; you never pick it.
 
-To check, list and draw it, see [harness-design-studio blocks](CLI.md#harness-design-studio-blocks). The example folder of the tool holds one: `src/hds/examples/system.blocks.yaml`, a small satellite and its TVAC setup.
+Draw and edit it in the Workbench: **File > Block diagram…** (see [The editor](#the-editor)). To check, list, draw and verify it on the command line, see [harness-design-studio blocks](CLI.md#harness-design-studio-blocks). The example folder of the tool holds one: `src/hds/examples/system.blocks.yaml`, a small satellite and its TVAC setup.
 
 ## Contents
 
@@ -17,6 +17,8 @@ To check, list and draw it, see [harness-design-studio blocks](CLI.md#harness-de
 - [Places on the canvas](#places-on-the-canvas)
 - [Harness per model](#harness-per-model)
 - [The check](#the-check)
+- [The editor](#the-editor)
+- [Harnesses against the diagram](#harnesses-against-the-diagram)
 - [The list as JSON](#the-list-as-json)
 - [JSON Schema](#json-schema)
 
@@ -127,6 +129,55 @@ The harness kinds of the sidecar (`harness.kind`) hold the four models too: `FM`
 | `no-interface` | warning | A block has no interface. |
 | `no-name` | warning | An interface has no name. |
 | `no-common-model` | warning | An interface joins two flight blocks that have no model in common, so no harness can implement it. |
+
+## The editor
+
+**File > Block diagram…** in the Workbench opens the block diagram of the project folder: the folder of the open harness, or a folder that you choose when no harness is open. A folder without `system.blocks.yaml` starts an empty diagram; the first **Save** writes the file. The editor is its own window, so the harness and its plan can stay open beside it. One window per project folder.
+
+The canvas shows exactly the drawing of `blocks export`: **Export picture…** and the command write the same SVG and PNG.
+
+| To do this | Do this |
+| --- | --- |
+| Add a block | **Unit**, **EGSE**, **GSE** or **Facility** on the toolbar (`B` adds a unit), or double-click empty ground. The block gets a free name ("Unit 2"); type its name in **Name** at the right. |
+| Add a subsystem | **Subsystem**: a frame round the selected blocks, or an empty frame. Subsystems nest. |
+| Put a block into a subsystem | Drag it into the frame: it goes into the innermost frame under its centre. Drag it out to take it out. The frame grows to hold what it holds; drag the frame to move it with all it holds. |
+| Add an interface | Drag from the edge of a block to another block (or press **Link** or `L`, then drag from anywhere on a block). The type of the new line is the one next to **Link**. Name it at the right. Several interfaces between two blocks are drawn side by side. |
+| Edit a block | Select it. At the right: **Name**, **Type**, **Models** (`FM`, `EM`, `QM`, `Flatsat`; flight units only), **Subsystem**, **Library device** (the device entry of the connector library, which gives the AIT engineer the box connectors) and **Notes**. Its interfaces are listed below. |
+| Edit an interface | Select its line or its label. At the right: **Name**, **Type**, **Notes**, **Swap ends**, and the harnesses it needs per model. |
+| Resize | Drag the square at the bottom right corner of the one selected block or frame. |
+| Select several | Ctrl+click, or drag a band round them on empty ground. |
+| Line them up | **Edit > Align left** or **Align top**. Places snap to a grid of 10. |
+| Copy | **Edit > Cut**, **Copy** and **Paste** (`Ctrl+X`, `Ctrl+C`, `Ctrl+V`). A pasted copy gets free names and new interface ids. |
+| Delete | **Delete** (`Del`). A deleted block takes its interfaces with it; what a deleted frame held moves to its parent. |
+| Zoom | `Ctrl` + wheel, **View > Zoom in**, **Zoom out**, **Fit to window**. The middle button pans. |
+| Check | **Check** (`Ctrl+R`): the problems of the diagram ([The check](#the-check)) and the harnesses of the folder against it ([Harnesses against the diagram](#harnesses-against-the-diagram)). |
+| Share | **File > Export picture…** (`.svg` or `.png`), **Export list…** (`.ods`, `.csv`, `.txt`, `.json`), **Copy as picture** (for slides). |
+
+Each change is one undo step (`Ctrl+Z`, `Ctrl+Y`). The editor keeps an autosave copy `system.blocks.yaml.autosave` of work that is not saved, once a minute, and offers it when the diagram is opened again. While the window is open, a lock file `.system.blocks.yaml.lock` is next to the file; a second Workbench opens the diagram read-only. A change that the model refuses (a name that is taken, a subsystem in itself) changes nothing, and the status bar tells why.
+
+The editor writes the places of every block and subsystem (`x`, `y`, `width`, `height`) into the file. A file without places opens with the automatic layout; the first save writes it.
+
+## Harnesses against the diagram
+
+`harness-design-studio blocks verify` (and **Check** in the editor) compares the harnesses of the project folder with the planned interfaces. It reads every `.yml` file of the folder with its sidecar, and writes nothing.
+
+- A harness **implements** a planned interface when its end connectors mate the two blocks (`mates_device`, the block name) and one of them names the interface (`interface` of the connector sidecar, see [META_FORMAT.md](META_FORMAT.md)). The names compare without case, spaces, `-` and `_`: `28V power` is `28 V power`.
+- A harness link between the two blocks without an interface name implements the planned interface of that pair when only one of them is still open (finding `not-named`).
+- **Per model:** an interface between two flight blocks needs one harness per model that both blocks have (see [Harness per model](#harness-per-model)); the harness kind (`harness.kind`) says which model a harness is for. An interface to an EGSE, GSE or facility block needs one harness of any kind (`any`).
+
+For each planned interface and model the state is *done* (with the harnesses) or *open* (no harness yet). An open interface is work to do, not a fault. The findings are warnings:
+
+| Code | What it finds |
+| --- | --- |
+| `not-planned` | A harness joins two blocks with an interface that the diagram does not plan between them. |
+| `not-in-diagram` | A harness connector mates a device that is no block of the diagram. |
+| `not-named` | A harness joins two blocks without an interface name. |
+| `kind-not-model` | The kind of a harness that implements an interface is not a model that both blocks have. |
+| `no-kind` | A harness that implements an interface has no kind, so it counts for no model. |
+
+While the diagram has an error ([The check](#the-check)), nothing is compared. A link that ends at an inline connector (not traced to a box) is left out.
+
+`--json` writes one object: `format` (`"hds-blocks-verify"`), `version` (`1`), `file`, `model` (the `--model`, or `null`), `harnesses` (the file names), `done` and `open` (the counts), `interfaces` (one object per planned interface: `id`, `from`, `to`, `name`, `type`, `harnesses` and `models`, a list of `model`, `state` and `harnesses`) and `findings` (`severity`, `code`, `target`, `message`).
 
 ## The list as JSON
 

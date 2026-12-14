@@ -64,6 +64,7 @@ def test_menus_and_toolbar(window: MainWindow) -> None:
             "Open example…",
             "Open recent",
             "Import",
+            "Block diagram…",
             "Save",
             "Save as…",
             "Export…",

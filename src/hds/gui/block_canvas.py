@@ -55,6 +55,7 @@ from hds import block_edit
 from hds.block_outputs import FRAME_HEAD, PAPER, Line, Rect, Text, drawing
 from hds.blocks import Box, Diagram
 from hds.gui import strings as S
+from hds.gui.theme import current_theme
 
 KEY = 0  # the data of an item: the key of the diagram item that it draws (`item_key`)
 EDGE = 9.0  # a press this near the border of a block starts a link
@@ -63,8 +64,16 @@ DRAG_START = 4  # pixels of the screen before a press becomes a drag
 ZOOM_STEP = 1.2
 MIN_ZOOM, MAX_ZOOM = 0.1, 6.0
 ROOM = 400.0  # free canvas round the drawing, to drop new blocks
-SELECT = QColor("#1a73e8")  # the selection: the same blue on the white page in both themes
-TARGET = QColor("#1e8e3e")  # the block that a link would end at
+
+
+def _select() -> QColor:
+    """The colour of the selection (the accent of the theme)."""
+    return current_theme().color("accent")
+
+
+def _target() -> QColor:
+    """The colour of the block that a link would end at."""
+    return current_theme().color("canvas.target")
 
 
 def kind_of(key: str) -> str:
@@ -221,7 +230,7 @@ class BlockCanvas(QGraphicsView):
         for item in self.overlay:
             self.scene().removeItem(item)
         self.overlay = []
-        pen = QPen(SELECT, 2.0, Qt.PenStyle.DashLine)
+        pen = QPen(_select(), 2.0, Qt.PenStyle.DashLine)
         pen.setCosmetic(True)
         for key in self.selected:
             box = self.box_of(key)
@@ -237,7 +246,8 @@ class BlockCanvas(QGraphicsView):
                 for item in self.items_of(key):
                     if isinstance(item, QGraphicsPathItem):
                         glow = QGraphicsPathItem(item.path())
-                        wide = QPen(QColor(SELECT.red(), SELECT.green(), SELECT.blue(), 90), 9.0)
+                        sel = _select()
+                        wide = QPen(QColor(sel.red(), sel.green(), sel.blue(), 90), 9.0)
                         wide.setCapStyle(Qt.PenCapStyle.RoundCap)
                         glow.setPen(wide)
                         glow.setZValue(item.zValue() - 0.5)
@@ -246,7 +256,7 @@ class BlockCanvas(QGraphicsView):
         handle = self.handle_rect()
         if handle is not None:
             square = QGraphicsRectItem(handle)
-            square.setBrush(QBrush(SELECT))
+            square.setBrush(QBrush(_select()))
             square.setPen(QPen(Qt.PenStyle.NoPen))
             square.setZValue(10_001)
             self.scene().addItem(square)
@@ -418,7 +428,7 @@ class BlockCanvas(QGraphicsView):
                 path = QPainterPath(QPointF(*start.centre))
                 path.lineTo(pos)
                 line = QGraphicsPathItem(path)
-                pen = QPen(SELECT, 2.0, Qt.PenStyle.DashLine)
+                pen = QPen(_select(), 2.0, Qt.PenStyle.DashLine)
                 pen.setCosmetic(True)
                 line.setPen(pen)
                 line.setZValue(10_002)
@@ -429,7 +439,7 @@ class BlockCanvas(QGraphicsView):
             if self._target is not None:
                 box = self.box_of(f"block:{self._target}")
                 if box is not None:
-                    self._ghost(QRectF(box.x, box.y, box.width, box.height), colour=TARGET)
+                    self._ghost(QRectF(box.x, box.y, box.width, box.height), colour=_target())
         event.accept()
 
     def _moving_all(self) -> list[str]:
@@ -439,8 +449,9 @@ class BlockCanvas(QGraphicsView):
                 names.update(self.diagram.inside(n))
         return sorted(names)
 
-    def _ghost(self, rect: QRectF, band: bool = False, colour: QColor = SELECT) -> None:
+    def _ghost(self, rect: QRectF, band: bool = False, colour: QColor | None = None) -> None:
         item = QGraphicsRectItem(rect)
+        colour = colour if colour is not None else _select()
         pen = QPen(colour, 1.5 if band else 2.0, Qt.PenStyle.DashLine)
         pen.setCosmetic(True)
         item.setPen(pen)
