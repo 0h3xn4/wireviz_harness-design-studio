@@ -10,13 +10,16 @@ For each interface that the harness implements (`tie_problems`):
 
 - the block diagram has the interface (error `unknown-interface`);
 - a connector of the harness mates each of its two blocks (sidecar `mates_device` = the block
-  name; error `not-joined`);
+  name; error `not-joined`). An interface split at inline connectors (roadmap R31) is met by the
+  harnesses of the chain together: the devices that the harnesses joined by matched inline pairs
+  (`hds.inline`, sidecar `mates_harness`) mate count for each of them;
 - a link between two flight blocks needs one harness per model that both blocks have: the
   harness kind (`harness.kind`) must be one of them (error `kind-not-model`; warning `no-kind`
   when the harness has no kind). A link to an EGSE, GSE or facility block takes one harness of
   any kind;
 - no other harness of the folder of the same kind implements it too (error `claimed-twice`;
-  the other harnesses are read through their sidecars only).
+  the other harnesses are read through their sidecars only). The harnesses of its own chain
+  implement it together, so they are no second claim.
 
 Without `implements` the rule is not checked (the harness ties to no planned interface; `blocks
 verify` still matches it by device pair and interface name). Without a folder (a harness that is
@@ -31,8 +34,9 @@ from collections.abc import Collection, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
-from hds.adapter import HarnessView
+from hds.adapter import HarnessView, load_harness
 from hds.blocks import FILE_NAME, BlocksError, Diagram, blocks_path, load_blocks
+from hds.inline import inline_pairs
 from hds.meta import MetaError, load_meta, meta_path_for
 
 from .context import Ctx, Out, Rule, and_list
@@ -67,10 +71,13 @@ def tie_problems(
     implements: Collection[str],
     mates: Collection[str],
     others: Mapping[str, tuple[str | None, Collection[str]]] | None = None,
+    chain: Collection[str] = (),
 ) -> list[TieProblem]:
     """The problems of the harness `harness` (its kind, the interface ids it implements and the
-    devices its connectors mate) against `diagram`. `others`: the other harnesses of the folder,
-    by name, with their kind and the ids they implement (for `claimed-twice`)."""
+    devices its connectors mate, also through its inline chain) against `diagram`. `others`: the
+    other harnesses of the folder, by name, with their kind and the ids they implement (for
+    `claimed-twice`). `chain`: the harnesses that matched inline pairs join to it (R31); they
+    implement an interface together with it, not twice."""
     out: list[TieProblem] = []
     for iid in implements:
         i = diagram.interface(iid)
@@ -124,7 +131,7 @@ def tie_problems(
         twins = [
             name
             for name, (their_kind, theirs) in sorted((others or {}).items())
-            if iid in theirs and their_kind == kind
+            if iid in theirs and their_kind == kind and name not in chain
         ]
         if twins:
             of = f"{kind} harness" if kind else "harness without a kind"
@@ -150,6 +157,48 @@ def mated_devices(view: HarnessView) -> set[str]:
         for cid, m in view.meta.connectors.items()
         if cid in in_yml and m.mates_device
     }
+
+
+def chain_mates(
+    views: Collection[tuple[str, HarnessView]], harness: str
+) -> tuple[set[str], tuple[str, ...]]:
+    """The devices that `harness` (a file name of `views`, the harnesses of one folder) mates,
+    with those of the harnesses that matched inline pairs join to it (R31), and the harnesses
+    of that chain (`harness` among them)."""
+    views = list(views)
+    by_name = dict(views)
+    chain = inline_pairs(views).chain(harness)
+    mates: set[str] = set()
+    for h in chain:
+        mates |= mated_devices(by_name[h])
+    return mates, chain
+
+
+def chain_views(view: HarnessView) -> list[tuple[str, HarnessView]]:
+    """`view` (a saved harness) and the harnesses of its folder that its inline connectors name
+    (sidecar `mates_harness`), and theirs in turn, read through the adapter. A harness that is
+    not there or cannot be read is left out: `drc --project` reports the pair."""
+    assert view.path is not None
+    folder = view.path.parent
+    out = [(view.path.name, view)]
+    known = {view.path.name}
+    todo = [view]
+    while todo:
+        for m in todo.pop().meta.connectors.values():
+            name = f"{m.mates_harness}.yml"
+            if m.mates_harness is None or name in known:
+                continue
+            known.add(name)
+            path = folder / name
+            if not path.is_file():
+                continue
+            try:
+                other = load_harness(path)
+            except (OSError, ValueError):
+                continue
+            out.append((name, other))
+            todo.append(other)
+    return out
 
 
 def sibling_ties(folder: Path, own: Path | None) -> dict[str, tuple[str | None, tuple[str, ...]]]:
@@ -200,10 +249,10 @@ def _interface_tie(ctx: Ctx, out: Out) -> None:
     except (OSError, BlocksError) as exc:
         out.hit(TARGET, f"The block diagram {FILE_NAME} cannot be read: {exc}")
         return
-    mates = mated_devices(view)
-    others = sibling_ties(folder, view.path)
     name = view.path.name
-    for p in tie_problems(diagram, name, view.meta.harness.kind, ids, mates, others):
+    mates, chain = chain_mates(chain_views(view), name)
+    others = sibling_ties(folder, view.path)
+    for p in tie_problems(diagram, name, view.meta.harness.kind, ids, mates, others, chain):
         out.hit(p.interface, p.message, p.severity)
 
 

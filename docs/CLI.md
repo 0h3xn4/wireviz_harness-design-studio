@@ -159,7 +159,7 @@ Before a review or a delivery, the table tells which harnesses are ready. The co
 | `Harness` | The file name. |
 | `Kind` | The kind of the sidecar (`harness.kind`: FM, EM or TVAC). |
 | `Revision` | The last entry of the WireViz `metadata.revisions`: the revision that the drawing shows. |
-| `Errors`, `Warnings` | The open errors and open warnings of the rule report. |
+| `Errors`, `Warnings` | The open errors and open warnings of the rule report. The warnings add the inline connectors of the harness whose pair does not match (`inline-pair`, see below). |
 | `Not checked` | The rules of the tool that did not run because a value is missing. The analyses outside the tool, which every report lists, are not counted. |
 | `Blockers` | The open release blockers. |
 | `Mass [g]` | The mass of the harness from its parts, as the sheet `Budget` of the harness plan works it out (the `mass_g` and `mass_g_per_m` of `config/parts.json`): the total, `at least <total> (<n> lines without a mass)` while a line has no mass, or `to fill in (<n> lines without a mass)` when no line has one. No mass is invented. |
@@ -169,6 +169,8 @@ Before a review or a delivery, the table tells which harnesses are ready. The co
 The config folder is the one of `--config`, else the folder `config` in `DIR` when it exists (as the Workbench finds it next to a harness), else none: then each harness has the `config-missing` blocker. The first line of the text names the config folder and the outputs folder. A value that is not given prints as `-` in the text, stays empty in `.csv` and `.tsv`, and reads `to fill in` in the `.ods` (one sheet `Status`, the same bytes each time). With `--release`, the text lists the open blockers of each harness under the table; with `--export`, they go to the standard error stream.
 
 A harness that cannot be read is a row with its problem in `Note`; the other harnesses are still listed. The command writes nothing next to the harnesses and stores nothing.
+
+**Inline pairs.** An inline, bulkhead or separation connector names the harness and the connector it plugs into (sidecar `mates_harness` and `mates_connector`, see [Inline connectors](META_FORMAT.md#inline-connectors)). The command checks each such pair across the folder. A pair that does not match is the warning `inline-pair`: the sidecar gives `mates_harness` without `mates_connector`, the other harness is not in the folder or cannot be read, it has no such connector, that connector does not name this one back, or the two connectors have different pin names (reported once, on the connector that sorts first). The text lists these warnings under `Inline pairs (warnings):`, one line each (`W010.yml P5: ... (inline-pair)`); the summary adds `<n> inline pairs do not match.`; the JSON adds the key `inline_pairs` (each with `code`, `harness`, `connector`, `message`), only when there is one. They are not release blockers: the other harness may not be drawn yet.
 
 The summary under the table ends with the mass of the project: `Mass: <total> g.` when every line of every harness has a mass, else `Mass: at least <total> g, incomplete (<n> lines without a mass, <k> harnesses not counted)` (a harness that cannot be read is not counted).
 
@@ -475,7 +477,7 @@ The connection list shows which harness reaches which pin of which box (unit), a
 | `Harness` | The `.yml` file. |
 | `Connector` | The connector of the harness. A part that WireViz makes from a template has the name that the Workbench gives it, for example `F1`. |
 | `Wire` | The wires on the pin, as `cable:wire`. |
-| `Far end` | The other pins of the same net in the harness, also through a splice or a joint. A pin of a box connector shows its box, for example `J2:3 (PCDU J1)`. |
+| `Far end` | The other pins of the same net in the harness, also through a splice or a joint. A pin of a box connector shows its box, for example `J2:3 (PCDU J1)`. A pin of an inline connector whose pair matches (see [Inline connectors](META_FORMAT.md#inline-connectors)) is followed into the next harness, through any number of breaks: the list gives the pins reached there with the harnesses passed, for example `J1:3 (Payload J1) via W011.yml`. |
 | `Signal` | The pin label of the pin. Without one, the sidecar `function` of the pin (which `library add-device` writes). Without one, the wire labels. |
 | `Also claimed by` | The other harness connectors that reach the same pin of the same box connector, for example `W002.yml P1`. |
 
@@ -507,10 +509,10 @@ A device can have many box connectors, in many harnesses, to many other devices:
 
 | Column | Meaning |
 | --- | --- |
-| `Device A`, `Device B` | The two devices that the wires of a harness join, box connector to box connector, also through a splice or a joint. The device whose name sorts first is `Device A`. When the wires end at a connector that mates no box (an inline or a bulkhead connector to the next harness), `Device B` is `inline, not traced`: the command does not follow a signal into the next harness. |
+| `Device A`, `Device B` | The two devices that the wires of a harness join, box connector to box connector, also through a splice or a joint. The device whose name sorts first is `Device A`. When the wires end at an inline or a bulkhead connector to the next harness whose pair matches (sidecar `mates_harness`, see [Inline connectors](META_FORMAT.md#inline-connectors)), the command follows them into that harness, through any number of breaks, to the far box. When they end at a connector that mates no box and has no matched pair, `Device B` is `inline, not traced`. |
 | `Connectors of A`, `Connectors of B` | The box connectors (sidecar `mates_connector`) of each device that carry the interface; `to fill in` when the sidecar does not give one. For an inline end, the connectors of the harness. |
 | `Interface` | The sidecar `interface` of the connectors at the two ends. When only one end gives it, that name; when the two ends give two names, both, as `CAN / CAN bus`; when neither gives one, `not given`. HDS does not guess it. |
-| `Harnesses` | The `.yml` files that carry this interface between the two devices. |
+| `Harnesses` | The `.yml` files that carry this interface between the two devices: for a link over inline connectors, all the harnesses of the chain, for example `W010.yml, W011.yml`. |
 | `Count` | The number of connector pairs that carry it: more than `1` when the same interface name runs over several connector pairs, for example `2` for `28V power` on J5 to J1 and on J15 to J11. Give two links two names (`RS422 data nominal`, `RS422 data redundant`) to list them as two rows. |
 
 Two interfaces between the same two devices (for example `28V power` and `CAN bus` between the OBC and the PCDU) are two rows. For example:
@@ -535,11 +537,11 @@ Two interfaces between the same two devices (for example `28V power` and `CAN bu
 | `Function` | The sidecar `function` of the pin. Empty when the sidecar does not give it. |
 | `Interface`, `ICD document`, `ICD version` | The sidecar `interface`, `icd_doc` and `icd_version` of the harness connector that mates the box connector. |
 | `Harness`, `Connector`, `Wire` | As in the connection list. |
-| `Far end` | The other pins of the same net in the harness, also through a splice or a joint. A pin of a box connector is traced to its box as `device : box connector : pin`, for example `PCDU : J1 : 3`. Any other pin shows as `X4:1 (inline, not traced)`. |
+| `Far end` | The other pins of the same net in the harness, also through a splice or a joint. A pin of a box connector is traced to its box as `device : box connector : pin`, for example `PCDU : J1 : 3`. A pin of a box connector beyond a matched inline pair names the harnesses passed: `Payload : J1 : 3 via W011.yml`. Any other pin shows as `X4:1 (inline, not traced)`. |
 
 The sheet *Devices* writes `to fill in` where the sidecar does not give the box connector, the direction, the level, the interface, the ICD document or the ICD version.
 
-`--format json` writes both levels as JSON, for the scripts of a model-based systems engineering tool. [`harness-design-studio schema`](#harness-design-studio-schema) writes its schema, `hds-interfaces.schema.json`. The document has these keys, each always present; a value that the sidecar does not give is `null`:
+`--format json` writes both levels as JSON, for the scripts of a model-based systems engineering tool. [`harness-design-studio schema`](#harness-design-studio-schema) writes its schema, `hds-interfaces.schema.json`. The document has these keys, each always present (except `via`, see below); a value that the sidecar does not give is `null`:
 
 | Key | Meaning |
 | --- | --- |
@@ -548,7 +550,7 @@ The sheet *Devices* writes `to fill in` where the sidecar does not give the box 
 | `devices` | The devices, in the order of the box pins. |
 | `interfaces` | One object for each row of *Interfaces*: `device_a`, `connectors_a` (a list; `null` for a box connector that is not given), `device_b` (`null` when the link ends inline), `connectors_b`, `interface` (`null` when not given), `harnesses` (a list), `count` and `traced` (`false` when the link ends inline). |
 | `pins` | One object for each row of *Devices*: `device`, `box_connector`, `pin`, `signal`, `direction`, `level`, `current_a` (a number), `function`, `interface`, `icd_doc`, `icd_version`, `harness`, `connector`, `wires` (a list) and `far_ends`. |
-| `far_ends` | One object for each far end: `device` and `box_connector` (`null` for an inline end), `pin`, `harness_connector` (the connector of the harness at that end), `interface` (its sidecar `interface`) and `traced` (`true` for a box end). |
+| `far_ends` | One object for each far end: `device` and `box_connector` (`null` for an inline end), `pin`, `harness_connector` (the connector of the harness at that end), `interface` (its sidecar `interface`) and `traced` (`true` for a box end). A far end beyond matched inline pairs adds `via`: the harnesses passed, ending with the one of `harness_connector`. A far end in the same harness has no `via`, so a folder without inline pairs gives the same JSON as before. |
 | `claims` | The box pins that two harness connectors reach: `device`, `box_connector`, `pin` and `claimants`. |
 | `unchecked` | The connectors that give `mates_device` without `mates_connector`, as in the `not checked` lines. |
 

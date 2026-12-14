@@ -451,6 +451,12 @@ IMPLEMENTS_TIP: Final = (
     "harness.implements), by id, such as IF-1, IF-3. The rule interface-tie checks that the "
     "harness mates both blocks of each. In the block diagram: Implement in open harness."
 )
+MATES_HARNESS_TIP: Final = (
+    "For an inline, bulkhead or separation connector: the harness of the same folder that it "
+    "plugs into, by its file name without .yml (sidecar mates_harness), with its connector in "
+    "Mates connector. Give the pair in both harnesses; the project views then follow the pins "
+    "into that harness. Leave Mates device empty."
+)
 IMPLEMENTS_NONE: Final = "The harness implements no interface of the block diagram."
 IMPLEMENTS_NO_DIAGRAM: Final = (
     "The folder of this harness has no block diagram (system.blocks.yaml)."

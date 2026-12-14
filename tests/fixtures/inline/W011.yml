@@ -1,0 +1,10 @@
+# EXAMPLE: the payload half of an interface split at a panel break (roadmap R31). Not a real design.
+connectors:
+  J5: {type: Panel connector, subtype: female, pins: [1, 2, 3]}
+  J1: {type: D-Sub, subtype: female, pins: [1, 2, 3], pinlabels: [RX+, RX-, GND]}
+cables:
+  W2: {wirecount: 3, colors: [WH, BU, BK], gauge: 0.25 mm2, length: 0.8}
+connections:
+  - - J5: [1, 2, 3]
+    - W2: [1, 2, 3]
+    - J1: [1, 2, 3]

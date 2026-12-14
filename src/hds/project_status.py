@@ -9,7 +9,9 @@ folder when it exists (as the Workbench finds it next to a harness, D7), else no
 
 - `Harness` (the file name), `Kind` (sidecar `harness.kind`) and `Revision` (the last entry of the
   WireViz `metadata.revisions`, the one that the drawing shows);
-- `Errors`, `Warnings`: the open findings of the rule report (`hds.drc.run_drc`), `Not checked`:
+- `Errors`, `Warnings`: the open findings of the rule report (`hds.drc.run_drc`); the warnings
+  add the inline connectors of the harness whose pair does not match (`inline-pair`,
+  `hds.inline`, roadmap R31: a project check, listed under the table, not a blocker); `Not checked`:
   the rules of the tool that did not run for missing values (the analyses outside the tool, which
   every harness lists, are not counted);
 - `Blockers`: the open blockers of the release check (`hds.drc.release_check`);
@@ -36,7 +38,7 @@ import csv
 import io
 import json
 from collections.abc import Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from decimal import Decimal
 from pathlib import Path
 from typing import Any
@@ -45,6 +47,7 @@ from hds.adapter import HarnessView, load_harness
 from hds.budget import harness_budget, mass_text, number_text
 from hds.drc import Blocker, release_check, run_drc
 from hds.files import atomic_write, atomic_write_bytes
+from hds.inline import PairFinding, inline_pairs
 from hds.ods import TO_FILL, Sheet, table_sheet, tables_ods
 from hds.provenance import OutputCheck, check_outputs, file_label, provenance_path, view_inputs
 
@@ -164,6 +167,8 @@ class ProjectStatus:
     config: Path | None  # the config folder that was used
     outputs: Path  # the folder of the provenance files
     rows: tuple[HarnessStatus, ...] = field(default_factory=tuple)
+    # the inline connectors whose pair does not match (warnings `inline-pair`, R31)
+    inline: tuple[PairFinding, ...] = ()
 
     @property
     def ready(self) -> bool:
@@ -220,6 +225,9 @@ class ProjectStatus:
         parts = [f"{counts[s]} {s}" for s in order if s in counts]
         if parts:
             line += f" Outputs: {', '.join(parts)}."
+        if self.inline:
+            n = len(self.inline)
+            line += f" {n} inline pair{' does' if n == 1 else 's do'} not match."
         return f"{line} {self.mass_line()}"
 
     def _where(self) -> str:
@@ -249,6 +257,8 @@ class ProjectStatus:
                   for row in table]  # fmt: skip
         if notes:
             lines += ["", "Notes:", *notes]
+        if self.inline:
+            lines += ["", "Inline pairs (warnings):", *(f"  {f.text()}" for f in self.inline)]
         if release:
             for r in self.rows:
                 if r.blockers:
@@ -271,6 +281,7 @@ class ProjectStatus:
             "summary": self.summary(),
             "mass": self._mass_json(),
             "harnesses": [r.to_dict() for r in self.rows],
+            **({"inline_pairs": [f.data() for f in self.inline]} if self.inline else {}),
         }
 
     def json(self) -> str:
@@ -316,11 +327,13 @@ def _outputs(view: HarnessView, folder: Path) -> tuple[str, tuple[str, ...]]:
     return state, tuple(notes)
 
 
-def _row(path: Path, config: Path | None, outputs: Path) -> HarnessStatus:
+def _row(
+    path: Path, config: Path | None, outputs: Path
+) -> tuple[HarnessStatus, HarnessView | None]:
     try:
         view = load_harness(path, None, config)
     except (OSError, ValueError) as exc:
-        return HarnessStatus(path.name, problem=" ".join(str(exc).split()))
+        return HarnessStatus(path.name, problem=" ".join(str(exc).split())), None
     report = run_drc(view)
     rc = release_check(view, report)
     state, notes = _outputs(view, outputs)
@@ -337,7 +350,7 @@ def _row(path: Path, config: Path | None, outputs: Path) -> HarnessStatus:
         mass_missing=budget.missing,
         outputs=state,
         notes=notes,
-    )
+    ), view
 
 
 def read_status(
@@ -362,7 +375,17 @@ def read_status(
     paths = sorted((p for p in root.glob("*.yml") if p.is_file()), key=lambda p: p.name)
     if not paths:
         raise ProjectError(f"There is no .yml file in {root}: give the folder of the harnesses.")
-    return ProjectStatus(root, conf, out, tuple(_row(p, conf, out) for p in paths))
+    read = [_row(p, conf, out) for p in paths]
+    views = [(p.name, view) for p, (_, view) in zip(paths, read, strict=True) if view is not None]
+    unread = [p.name for p, (_, view) in zip(paths, read, strict=True) if view is None]
+    pairs = inline_pairs(views, unread)
+    rows = []
+    for row, _ in read:
+        mine = len(pairs.findings_of(row.file))
+        if mine and row.warnings is not None:
+            row = replace(row, warnings=row.warnings + mine)
+        rows.append(row)
+    return ProjectStatus(root, conf, out, tuple(rows), pairs.findings)
 
 
 # ---- writing ------------------------------------------------------------------------------------

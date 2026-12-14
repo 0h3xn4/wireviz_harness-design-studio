@@ -18,8 +18,10 @@ What the check hash covers (`connector_hash`): the interface of the connector as
 it. That is, from the .yml: the type, the subtype and each pin with its pin label, in order; from
 the sidecar: the record of each pin (direction, level, current, role, termination, contact part,
 function) and the connector fields icd_doc, icd_version, part_id, mates_device, mates_connector
-and rows. The name of the connector, its wires, its place on the canvas, the build data (depth,
-length_to, manufacturer, mating cycles, ICD link) and the check record itself are not in it."""
+and rows, and mates_harness when it is given (so the hash of a connector without it is the same
+as before 6.18). The name of the connector, its wires, its place on the canvas, the build data
+(depth, length_to, manufacturer, mating cycles, ICD link) and the check record itself are not in
+it."""
 
 from __future__ import annotations
 
@@ -49,6 +51,7 @@ def connector_record(c: ConnectorView) -> dict[str, Any]:
         "pins": [[p, c.signals.get(p, "")] for p in c.pins],
         "pin_data": {p: d for p in c.pins if (d := c.pin(p).to_dict())},
         **{k: m.get(k) for k in HASHED_FIELDS},
+        **({"mates_harness": m["mates_harness"]} if m.get("mates_harness") else {}),
     }
 
 

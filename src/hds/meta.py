@@ -15,6 +15,7 @@ Every field is optional. A missing value is never replaced by a default; the rul
            checked_by: "EXAMPLE", checked_on: 2026-12-31, checked_sha256: "<64 hex>",
            library: "D38999_26", reqs: [REQ-PWR-010]}
       S1: {joint: true}
+      P5: {mates_harness: W011, mates_connector: J5}   # an inline connector to W011.yml
     pins:
       J1:
         "1": {direction: out, level: 28V, current_a: 1.5, role: power, termination: crimp,
@@ -215,6 +216,16 @@ def _reqs(path: str, v: object) -> tuple[str, ...] | None:
     return tuple(out) or None
 
 
+def _harness_name(path: str, v: object) -> str:
+    """The file name of a harness of the same folder without `.yml` (`W011` for `W011.yml`)."""
+    text = _text(path, v)
+    if any(c in text for c in "/\\") or text in (".", ".."):
+        raise MetaError(f"{path}: give the file name of a harness in the same folder, not a path.")
+    if text.casefold().endswith((".yml", ".yaml")):
+        raise MetaError(f"{path}: give the file name without .yml ({text.rsplit('.', 1)[0]}).")
+    return text
+
+
 def _int(path: str, v: object) -> int:
     if isinstance(v, bool) or not isinstance(v, int) or v < 0:
         raise MetaError(f"{path}: give a whole number of 0 or more.")
@@ -239,6 +250,13 @@ _SCHEMAS: dict[Any, dict[str, Any]] = {
     _date: {"type": "string", "pattern": r"^\s*[0-9]{4}-[0-9]{2}-[0-9]{2}\s*$"},
     _sha256: {"type": "string", "pattern": r"^\s*[0-9a-fA-F]{64}\s*$"},
     _name: {"anyOf": [{"type": "string", "pattern": r"^\S([\s\S]*\S)?$"}, {"type": "number"}]},
+    _harness_name: {
+        "anyOf": [
+            {"type": "string", "pattern": r"^[^/\\]*$", "not": {"pattern": r"(?i)\.ya?ml\s*$"}},
+            {"type": "number"},
+        ],
+        "description": "The file name of a harness of the same folder, without .yml.",
+    },
     _int: {"type": "integer", "minimum": 0},
     _bool: {"type": "boolean"},
     _ids: {
@@ -323,6 +341,11 @@ class HarnessMeta(_Record):
 @dataclass(frozen=True)
 class ConnectorMeta(_Record):
     mates_device: str | None = None
+    # An inline (or bulkhead, separation) connector: the harness of the same folder, by its file
+    # name without `.yml`, whose connector `mates_connector` this one plugs into (roadmap R31).
+    # The project views follow a pin through it to the next harness (`hds.inline`). A connector
+    # mates a device or a harness, not both.
+    mates_harness: str | None = None
     mates_connector: str | None = None
     interface: str | None = None  # the name of the interface of the connector (a device)
     icd_doc: str | None = None
@@ -351,6 +374,7 @@ class ConnectorMeta(_Record):
 
     CHECKS: ClassVar[dict[str, Any]] = {
         "mates_device": _text,
+        "mates_harness": _harness_name,
         "mates_connector": _text,
         "interface": _text,
         "icd_doc": _text,
@@ -370,6 +394,16 @@ class ConnectorMeta(_Record):
         "library": _name,
         "reqs": _reqs,
     }
+
+    @classmethod
+    def read(cls, path: str, raw: object) -> Any:
+        rec = super().read(path, raw)
+        if rec.mates_device is not None and rec.mates_harness is not None:
+            raise MetaError(
+                f"{path}: give mates_device (the connector plugs into a device) or mates_harness "
+                "(it plugs into a connector of another harness), not both."
+            )
+        return rec
 
 
 # The sidecar fields of a connector that describe the part, not its place in one harness: a save

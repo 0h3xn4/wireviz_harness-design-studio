@@ -122,7 +122,8 @@ def config_schema(name: str) -> dict[str, Any]:
 
 def interfaces_schema() -> dict[str, Any]:
     """The schema of the JSON that `wires --project DIR --format json` writes (`hds.interfaces`).
-    Every key is always written; a value that the sidecar does not give is null."""
+    Every key is always written, except `via` of a far end (only for a far end beyond an inline
+    pair, roadmap R31); a value that the sidecar does not give is null."""
     text = {"type": "string"}
     text_or_null = {"type": ["string", "null"]}
     texts = {"type": "array", "items": text}
@@ -145,6 +146,12 @@ def interfaces_schema() -> dict[str, Any]:
             "traced": {"type": "boolean"},
         }
     )
+    far_end["properties"]["via"] = {
+        **texts,
+        "minItems": 1,
+        "description": "The harnesses passed through matched inline pairs, ending with the one "
+        "of harness_connector; left out for a far end in the same harness",
+    }
     interface = record(
         {
             "device_a": text,

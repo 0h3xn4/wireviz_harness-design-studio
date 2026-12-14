@@ -87,6 +87,7 @@ def _mate_mismatch(ctx: Ctx, out: Out) -> None:
         out.skip(
             f"{cid} plugs into {c.meta.mates_connector}"
             + (f" of {c.meta.mates_device}" if c.meta.mates_device else "")
+            + (f" of {c.meta.mates_harness}.yml" if c.meta.mates_harness else "")
             + ", which is outside this harness: gender, pin count and mating part were not compared"
         )
     if not pairs:

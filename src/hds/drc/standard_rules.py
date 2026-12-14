@@ -218,7 +218,9 @@ def _manufacturer(ctx: Ctx, out: Out) -> None:
     for cid in ctx.external_mates():
         c = ctx.connectors[cid]
         out.skip(
-            f"{cid} plugs into {c.meta.mates_connector}, which is outside this harness: its "
+            f"{cid} plugs into {c.meta.mates_connector}"
+            + (f" of {c.meta.mates_harness}.yml" if c.meta.mates_harness else "")
+            + ", which is outside this harness: its "
             "manufacturer is not known here"
         )
     pairs = ctx.mated_connectors()
