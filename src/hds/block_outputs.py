@@ -23,7 +23,16 @@ harnesses of the project). The lines then show the state of each planned interfa
 the plain plan: a harness (solid, in the colour of its type, the harness names on the label), no
 harness yet (grey, dashed, "not built yet"), a problem (red), or not needed for the model shown
 (pale, dotted); `highlight` puts a halo under the lines of one harness. The legend then also
-explains the states. Without `status` the drawing is the plan, as before."""
+explains the states. Without `status` the drawing is the plan, as before.
+
+**One subsystem with its partners** (roadmap R29): `subsystem_view` makes a diagram of its own
+for one subsystem: the subsystem with all it holds, and outside its frame each block that has an
+interface with it (a *partner*), with the interfaces of the subsystem; an interface between two
+partners is left out. `drawing`, `svg`, `png` and `write_drawing` take `subsystem=NAME` and draw
+that view: always by `auto_layout` (the places of the file are for the whole diagram), the
+partners pale and each with the name of its own subsystem above its name, and a legend entry for
+them. Nothing is stored: the file has one diagram (`blocks export --subsystem`, the editor's
+*Export subsystem picture…*). Without `subsystem` the drawing is the whole diagram, as before."""
 
 from __future__ import annotations
 
@@ -33,7 +42,7 @@ import io
 import json
 import math
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from functools import lru_cache
 from pathlib import Path
 from typing import Any
@@ -46,6 +55,7 @@ from hds.blocks import (
     INTERFACE_TYPES,
     TYPE_NAMES,
     Block,
+    BlocksError,
     Box,
     Diagram,
     Interface,
@@ -97,6 +107,9 @@ FRAME_STROKE = "#8a94a6"
 INK = "#1d2330"
 MUTED = "#4a5263"
 PAPER = "#ffffff"
+PARTNER_INK = "#6b7385"  # the texts of a partner block (R29)
+PARTNER_PALE = 0.55  # how far the colours of a partner block go toward the paper (0 to 1)
+PARTNER_LEGEND = "a partner outside {subsystem}; the line above its name is its own subsystem"
 
 NAME_SIZE, SMALL_SIZE, TITLE_SIZE, FRAME_SIZE = 13.0, 10.0, 16.0, 12.0
 BLOCK_W, BLOCK_H, BLOCK_PAD = 150.0, 56.0, 14.0
@@ -193,9 +206,12 @@ def _models_line(block: Block) -> str:
     return " · ".join(block.models) if block.models else "models: to fill in"
 
 
-def block_size(block: Block) -> tuple[float, float]:
-    """The size of a block that `auto_layout` places: wide enough for its name."""
+def block_size(block: Block, note: str = "") -> tuple[float, float]:
+    """The size of a block that `auto_layout` places: wide enough for its name (and for `note`,
+    the line above the name of a partner block)."""
     wide = max(text_width(block.name, NAME_SIZE), text_width(_models_line(block), SMALL_SIZE))
+    if note:
+        wide = max(wide, text_width(note, SMALL_SIZE))
     return max(BLOCK_W, math.ceil(wide + 2 * BLOCK_PAD)), BLOCK_H
 
 
@@ -203,15 +219,20 @@ def block_size(block: Block) -> tuple[float, float]:
 MAX_TRIES = 1500  # the most layouts that `auto_layout` compares
 
 
-def _place(diagram: Diagram, order: dict[str | None, list[Block | Subsystem]]) -> dict[str, Box]:
-    """Place the children of each frame in rows, in the order `order` gives."""
+def _place(
+    diagram: Diagram,
+    order: dict[str | None, list[Block | Subsystem]],
+    notes: Mapping[str, str] | None = None,
+) -> dict[str, Box]:
+    """Place the children of each frame in rows, in the order `order` gives (`notes`: the line
+    above the name of a block, by block name)."""
     boxes: dict[str, Box] = {}
     sizes: dict[str, tuple[float, float]] = {}
 
     def size_of(item: Block | Subsystem) -> tuple[float, float]:
         if item.name not in sizes:
             if isinstance(item, Block):
-                sizes[item.name] = block_size(item)
+                sizes[item.name] = block_size(item, (notes or {}).get(item.name, ""))
             else:
                 inner = place(item.name, 0.0, 0.0, dry=True)
                 title = text_width(item.name, FRAME_SIZE) + 2 * FRAME_PAD
@@ -286,17 +307,18 @@ def _score(diagram: Diagram, boxes: dict[str, Box]) -> float:
     return hidden * 100000.0 + length
 
 
-def auto_layout(diagram: Diagram) -> dict[str, Box]:
+def auto_layout(diagram: Diagram, notes: Mapping[str, str] | None = None) -> dict[str, Box]:
     """A place for every block and subsystem: each subsystem is a frame around what it holds, in
     rows of about the square root of their number. The order in each frame starts as in the file;
     then two items of a frame change places while that leaves fewer lines behind blocks or makes
     the lines shorter (at most `MAX_TRIES` layouts, so a large diagram stays quick). The top of
-    the diagram starts at (0, 0). The same diagram always gives the same places."""
+    the diagram starts at (0, 0). The same diagram always gives the same places. `notes`: a line
+    above the name of a block (the subsystem of a partner, `subsystem_view`), by block name."""
     order: dict[str | None, list[Block | Subsystem]] = {
         None: list(diagram.children(None)),
         **{s.name: list(diagram.children(s.name)) for s in diagram.subsystems},
     }
-    best = _place(diagram, order)
+    best = _place(diagram, order, notes)
     best_score = _score(diagram, best)
     tries = 0
     for _ in range(3):
@@ -308,7 +330,7 @@ def auto_layout(diagram: Diagram) -> dict[str, Box]:
                         return best
                     tries += 1
                     items[i], items[j] = items[j], items[i]
-                    boxes = _place(diagram, order)
+                    boxes = _place(diagram, order, notes)
                     score = _score(diagram, boxes)
                     if score < best_score - 1e-6:
                         best, best_score, better = boxes, score, True
@@ -329,6 +351,68 @@ def layout(diagram: Diagram) -> dict[str, Box]:
                 out[item.name] = item.box
         return out
     return auto_layout(diagram)
+
+
+# ---- one subsystem with its partners (R29) ------------------------------------------------------
+def subsystem_stem(name: str) -> str:
+    """The file name stem of the picture of the subsystem `name`: `system.blocks.<name>`, each
+    character that is not a letter, a digit, `-` or `_` as `_` (a name may hold spaces or `/`)."""
+    safe = "".join(c if c.isascii() and (c.isalnum() or c in "-_") else "_" for c in name)
+    return f"{FILE_NAME.removesuffix('.yaml')}.{safe}"
+
+
+@dataclass(frozen=True)
+class SubsystemView:
+    """The view of one subsystem (`subsystem_view`): `diagram` holds the subsystem (at the top,
+    with all it holds) and its partner blocks (at the top, outside its frame), no places and no
+    routes; `partners` gives, for each partner block, the subsystem that holds it in the whole
+    diagram ("" for a block at the top of it)."""
+
+    subsystem: str
+    diagram: Diagram
+    partners: Mapping[str, str]
+
+
+def subsystem_view(diagram: Diagram, name: str) -> SubsystemView:
+    """The view of the subsystem `name`: what it holds at any depth, each block outside it that
+    has an interface with a block inside it (a partner, in the order of the file), and the
+    interfaces with at least one end inside it (an interface between two partners is left out).
+    The title says which subsystem it is. Raises `BlocksError` when the diagram has no subsystem
+    `name`."""
+    if diagram.subsystem(name) is None:
+        known = ", ".join(s.name for s in diagram.subsystems) or "none"
+        raise BlocksError(
+            f"{name}: the block diagram has no subsystem of that name (its subsystems: {known})."
+        )
+    part = diagram.part([name])
+    inside = {b.name for b in part.blocks}
+    linked = [
+        i
+        for i in diagram.interfaces
+        if (i.from_block in inside or i.to_block in inside)
+        and diagram.block(i.from_block) is not None
+        and diagram.block(i.to_block) is not None
+    ]
+    ends = {e for i in linked for e in i.ends}
+    partners = [b for b in diagram.blocks if b.name in ends and b.name not in inside]
+    notes = {b.name: (diagram.path(b.name) or ("",))[-1] for b in partners}
+    title = f"{name} and its partners"
+    view = Diagram(
+        f"{diagram.title}: {title}" if diagram.title else title,
+        tuple(replace(s, box=None) for s in part.subsystems),
+        (
+            *(replace(b, box=None) for b in part.blocks),
+            *(replace(b, subsystem=None, box=None) for b in partners),
+        ),
+        tuple(replace(i, route=()) for i in linked),
+    )
+    return SubsystemView(name, view, notes)
+
+
+def _pale(colour: str) -> str:
+    """`colour` (#rrggbb) moved `PARTNER_PALE` of the way toward the paper."""
+    rgb = [int(colour[k : k + 2], 16) for k in (1, 3, 5)]
+    return "#" + "".join(f"{round(c + (255 - c) * PARTNER_PALE):02x}" for c in rgb)
 
 
 # ---- the drawing --------------------------------------------------------------------------------
@@ -493,11 +577,22 @@ def _label_shapes(
     return out
 
 
-def drawing(diagram: Diagram, status: Mapping[str, LinkStatus] | None = None) -> Drawing:
+def drawing(
+    diagram: Diagram,
+    status: Mapping[str, LinkStatus] | None = None,
+    subsystem: str | None = None,
+) -> Drawing:
     """The shapes of the drawing of the diagram, in canvas units, in drawing order: the title, the
     frames (outer first), the lines, the blocks, the line labels, then the legend. `status`: the
-    state of each interface (see the module); None draws the plan."""
-    boxes = layout(diagram)
+    state of each interface (see the module); None draws the plan. `subsystem`: draw only that
+    subsystem with its partners (`subsystem_view`); None draws the whole diagram."""
+    partners: Mapping[str, str] = {}
+    if subsystem is not None:
+        view = subsystem_view(diagram, subsystem)
+        diagram, partners = view.diagram, view.partners
+        boxes = auto_layout(diagram, {k: v for k, v in partners.items() if v})
+    else:
+        boxes = layout(diagram)
     lines = _lines(diagram, boxes)
     xs = [b.x for b in boxes.values()] + [b.x + b.width for b in boxes.values()]
     ys = [b.y for b in boxes.values()] + [b.y + b.height for b in boxes.values()]
@@ -515,6 +610,7 @@ def drawing(diagram: Diagram, status: Mapping[str, LinkStatus] | None = None) ->
     shapes: list[Shape] = []
     if diagram.title:
         shapes.append(Text(MARGIN, MARGIN + TITLE_SIZE / 2, diagram.title, TITLE_SIZE, bold=True))
+    heads: list[Shape] = []  # the frame names of a subsystem view: over the lines that enter it
     for depth, item in diagram.walk():
         if isinstance(item, Subsystem) and item.name in boxes:
             b = at(boxes[item.name])
@@ -522,18 +618,25 @@ def drawing(diagram: Diagram, status: Mapping[str, LinkStatus] | None = None) ->
             fill = FRAME_FILLS[depth % 2]
             shapes.append(Rect(b.x, b.y, b.width, b.height, fill, FRAME_STROKE, 1.0, 8.0, key))
             x, y = b.x + FRAME_PAD / 1.5, b.y + FRAME_HEAD / 2
-            shapes.append(Text(x, y, item.name, FRAME_SIZE, MUTED, True, key=key))
+            if subsystem is None:
+                shapes.append(Text(x, y, item.name, FRAME_SIZE, MUTED, True, key=key))
+            else:
+                heads.append(Text(x, y, item.name, FRAME_SIZE, MUTED, True, back=fill, key=key))
     shapes += _line_shapes(lines, status or {}, dx, dy)
+    shapes += heads
     for block in diagram.blocks:
         if block.name not in boxes:
             continue
         b = at(boxes[block.name])
         fill, stroke = BLOCK_STYLE[block.type]
         key = item_key("block", block.name)
-        shapes.append(Rect(b.x, b.y, b.width, b.height, fill, stroke, 1.5, 6.0, key))
         cx, cy = b.centre
-        shapes.append(Text(cx, cy - 8.0, block.name, NAME_SIZE, INK, True, "middle", key=key))
         models = _models_line(block)
+        if block.name in partners:
+            shapes += _partner_shapes(block.name, b, fill, stroke, models, partners[block.name])
+            continue
+        shapes.append(Rect(b.x, b.y, b.width, b.height, fill, stroke, 1.5, 6.0, key))
+        shapes.append(Text(cx, cy - 8.0, block.name, NAME_SIZE, INK, True, "middle", key=key))
         shapes.append(Text(cx, cy + 11.0, models, SMALL_SIZE, MUTED, False, "middle", key=key))
     taken = [boxes[b.name] for b in diagram.blocks if b.name in boxes]
     shapes += _label_shapes(lines, status or {}, dx, dy, taken)
@@ -542,10 +645,30 @@ def drawing(diagram: Diagram, status: Mapping[str, LinkStatus] | None = None) ->
     states = None
     if status is not None:
         states = {st.state for i, _, _ in lines if (st := status.get(i.id)) is not None}
-    legend, height = _legend(diagram, {i.type for i, _, _ in lines}, height, states)
+    legend, height = _legend(diagram, {i.type for i, _, _ in lines}, height, states, subsystem)
     shapes += legend
     width = max(width, max((_right(s) for s in legend), default=0.0) + MARGIN)
     return Drawing(math.ceil(width), math.ceil(height), tuple(shapes), (dx, dy))
+
+
+def _partner_shapes(
+    name: str, b: Box, fill: str, stroke: str, models: str, note: str
+) -> list[Shape]:
+    """A partner block of a subsystem view: pale, with the name of its own subsystem (`note`)
+    above its name."""
+    key = item_key("block", name)
+    cx, cy = b.centre
+    out: list[Shape] = [
+        Rect(b.x, b.y, b.width, b.height, _pale(fill), _pale(stroke), 1.5, 6.0, key)
+    ]
+    if note:
+        out.append(Text(cx, cy - 15.0, note, SMALL_SIZE, PARTNER_INK, False, "middle", key=key))
+        out.append(Text(cx, cy + 1.0, name, NAME_SIZE, PARTNER_INK, True, "middle", key=key))
+        out.append(Text(cx, cy + 17.0, models, SMALL_SIZE, PARTNER_INK, False, "middle", key=key))
+    else:
+        out.append(Text(cx, cy - 8.0, name, NAME_SIZE, PARTNER_INK, True, "middle", key=key))
+        out.append(Text(cx, cy + 11.0, models, SMALL_SIZE, PARTNER_INK, False, "middle", key=key))
+    return out
 
 
 def _right(s: Shape) -> float:
@@ -557,10 +680,15 @@ def _right(s: Shape) -> float:
 
 
 def _legend(
-    diagram: Diagram, drawn: set[str], top: float, states: set[str] | None = None
+    diagram: Diagram,
+    drawn: set[str],
+    top: float,
+    states: set[str] | None = None,
+    subsystem: str | None = None,
 ) -> tuple[list[Shape], float]:
     """The legend of the block types and of the interface types `drawn` (the types of the lines
-    of the drawing), below it; then the link states `states` when the drawing shows them."""
+    of the drawing), below it; then the link states `states` when the drawing shows them; then,
+    in a subsystem view, what a pale block is."""
     kinds = [t for t in BLOCK_TYPES if any(b.type == t for b in diagram.blocks)]
     lines = [t for t in INTERFACE_TYPES if t in drawn]
     if not kinds and not lines:
@@ -592,6 +720,12 @@ def _legend(
         name = STATE_NAMES[s]
         shapes.append(Text(x + 42.0, y, name, SMALL_SIZE, INK))
         x += 42.0 + text_width(name, SMALL_SIZE) + 20.0
+    if subsystem is not None:
+        y += 22.0
+        fill, stroke = BLOCK_STYLE["flight"]
+        shapes.append(Rect(MARGIN, y - 7.0, 22.0, 14.0, _pale(fill), _pale(stroke), 1.5, 3.0))
+        text = PARTNER_LEGEND.format(subsystem=subsystem)
+        shapes.append(Text(MARGIN + 28.0, y, text, SMALL_SIZE, INK))
     return shapes, y + 7.0 + MARGIN
 
 
@@ -604,9 +738,15 @@ def _esc(text: str) -> str:
     return html.escape(text, quote=True)
 
 
-def svg(diagram: Diagram, status: Mapping[str, LinkStatus] | None = None) -> str:
-    """The drawing as an SVG document (`status`: see `drawing`)."""
-    d = drawing(diagram, status)
+def svg(
+    diagram: Diagram,
+    status: Mapping[str, LinkStatus] | None = None,
+    subsystem: str | None = None,
+) -> str:
+    """The drawing as an SVG document (`status`, `subsystem`: see `drawing`)."""
+    d = drawing(diagram, status, subsystem)
+    if subsystem is not None:
+        diagram = subsystem_view(diagram, subsystem).diagram
     out = [
         '<?xml version="1.0" encoding="UTF-8"?>',
         f'<svg xmlns="http://www.w3.org/2000/svg" width="{_n(d.width)}" height="{_n(d.height)}" '
@@ -676,10 +816,14 @@ def _dashed(
 
 
 def png(
-    diagram: Diagram, scale: int = PNG_SCALE, status: Mapping[str, LinkStatus] | None = None
+    diagram: Diagram,
+    scale: int = PNG_SCALE,
+    status: Mapping[str, LinkStatus] | None = None,
+    subsystem: str | None = None,
 ) -> bytes:
-    """The drawing as PNG bytes, `scale` pixels per canvas unit (`status`: see `drawing`)."""
-    d = drawing(diagram, status)
+    """The drawing as PNG bytes, `scale` pixels per canvas unit (`status`, `subsystem`: see
+    `drawing`)."""
+    d = drawing(diagram, status, subsystem)
     image = Image.new("RGB", (int(d.width * scale), int(d.height * scale)), PAPER)
     draw = ImageDraw.Draw(image)
 
@@ -725,16 +869,19 @@ def png(
 
 
 def write_drawing(
-    diagram: Diagram, path: str | Path, status: Mapping[str, LinkStatus] | None = None
+    diagram: Diagram,
+    path: str | Path,
+    status: Mapping[str, LinkStatus] | None = None,
+    subsystem: str | None = None,
 ) -> Path:
-    """Write the drawing to `path`; its suffix (`.svg` or `.png`) chooses the format (`status`:
-    see `drawing`)."""
+    """Write the drawing to `path`; its suffix (`.svg` or `.png`) chooses the format (`status`,
+    `subsystem`: see `drawing`)."""
     path = Path(path)
     suffix = path.suffix.lower()
     if suffix == ".svg":
-        atomic_write(path, svg(diagram, status), backup=False)
+        atomic_write(path, svg(diagram, status, subsystem), backup=False)
     elif suffix == ".png":
-        atomic_write_bytes(path, png(diagram, status=status), backup=False)
+        atomic_write_bytes(path, png(diagram, status=status, subsystem=subsystem), backup=False)
     else:
         raise ValueError(f"{path.name}: give a file .svg or .png for the drawing.")
     return path

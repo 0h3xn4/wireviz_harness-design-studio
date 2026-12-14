@@ -1042,7 +1042,7 @@ Limits: 5 MB for each harness or templates file, 20 MB for each picture. The com
 ```
 harness-design-studio blocks check [DIR] [--config DIR] [--json]
 harness-design-studio blocks list [DIR] [--export FILE] [--json]
-harness-design-studio blocks export [DIR] [--svg] [--png] [-o OUT]
+harness-design-studio blocks export [DIR] [--svg] [--png] [-o OUT] [--subsystem NAME]
 harness-design-studio blocks verify [DIR] [--model MODEL] [--json]
 harness-design-studio blocks diff [DIR] --since REV [--export FILE]
 ```
@@ -1063,6 +1063,7 @@ The `action` is `check`, `list`, `export`, `verify` or `diff`. The systems engin
 | `--svg` | `export` only: write `system.blocks.svg`. |
 | `--png` | `export` only: write `system.blocks.png`. Without `--svg` and `--png`, the command writes both. |
 | `-o OUT`, `--output OUT` | `export` only: the output folder. Default: the project folder. |
+| `--subsystem NAME` | `export` only: draw one subsystem with its partners instead of the whole diagram, as `system.blocks.NAME.svg` and `.png` (in `NAME`, each character that is not a letter, a digit, `-` or `_` becomes `_`). The picture holds the subsystem with all it holds and, outside its frame, each block that has an interface with it, pale and with the name of its own subsystem; an interface between two of those blocks is left out. See [One subsystem with its partners](BLOCKS_FORMAT.md#one-subsystem-with-its-partners). A name that is not a subsystem of the diagram gives code `2`. |
 
 `verify` gives code `1` while the diagram has an error, when a harness of the folder cannot be read, and when a harness that names the interfaces it implements (`harness.implements`) has a problem with one of them (an error finding: the interface is not in the diagram, the harness does not mate both blocks, its kind is not a model of both, or two harnesses of one kind implement it). An open interface (no harness yet) and the warnings give `0`. See [Harnesses against the diagram](BLOCKS_FORMAT.md#harnesses-against-the-diagram).
 
