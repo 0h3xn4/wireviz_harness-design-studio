@@ -192,7 +192,10 @@ jobs:
       - name: Graphviz and the X11 libraries of Qt (Linux)
         if: runner.os == 'Linux'
         run: |
-          sudo apt-get update
+          # The runner image's packages.microsoft.com source answers 403 at times and stops
+          # apt-get update (exit 100); nothing below comes from it, so drop it first.
+          sudo find /etc/apt/sources.list.d -type f -exec grep -q packages.microsoft.com {} \; -print -delete
+          sudo apt-get update -o Acquire::Retries=3
           sudo apt-get install -y graphviz libegl1 libgl1 libxkbcommon0 libxkbcommon-x11-0 \
             libfontconfig1 libdbus-1-3 libxcb-cursor0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 \
             libxcb-randr0 libxcb-render-util0 libxcb-shape0 libxcb-xinerama0 libxcb-xkb1
