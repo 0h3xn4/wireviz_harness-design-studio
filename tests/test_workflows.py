@@ -628,3 +628,23 @@ def test_ci_and_the_release_check_cover_every_supported_ubuntu() -> None:
     runs = "\n".join(str(s.get("run", "")) for s in check["steps"])
     assert '"$PWD/rel:/dist:ro" "${{ matrix.image }}"' in runs
     assert "ubuntu:24.04" not in runs
+
+
+DROP_MICROSOFT_SOURCE = (
+    r"sudo find /etc/apt/sources.list.d -type f -exec grep -q packages.microsoft.com {} \; "
+    "-print -delete"
+)
+
+
+@pytest.mark.parametrize("path", ALL, ids=[p.name for p in ALL])
+def test_apt_get_update_runs_without_the_microsoft_source(path: Path) -> None:
+    """The runner image ships a packages.microsoft.com apt source that answers 403 at times;
+    `apt-get update` then stops with exit 100 (CI and the 6.16.0 release gate). No package comes
+    from it, so each step drops it before `apt-get update`, and apt retries a flaky mirror."""
+    for step in _steps(_load(path)):
+        run = str(step.get("run", ""))
+        lines = [line.strip() for line in run.splitlines()]
+        updates = [i for i, line in enumerate(lines) if line.startswith("sudo apt-get update")]
+        for i in updates:
+            assert lines[i] == "sudo apt-get update -o Acquire::Retries=3", (path.name, step)
+            assert DROP_MICROSOFT_SOURCE in lines[:i], (path.name, step.get("name"))

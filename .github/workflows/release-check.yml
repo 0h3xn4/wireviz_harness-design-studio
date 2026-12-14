@@ -186,7 +186,10 @@ jobs:
             sh /src/packaging/clean-machine-test.sh "/dist/harness-design-studio_${VERSION}_amd64.deb"
       - name: The X server and the libraries of a desktop (for the Workbench checks)
         run: |
-          sudo apt-get update
+          # The runner image's packages.microsoft.com source answers 403 at times and stops
+          # apt-get update (exit 100); nothing below comes from it, so drop it first.
+          sudo find /etc/apt/sources.list.d -type f -exec grep -q packages.microsoft.com {} \; -print -delete
+          sudo apt-get update -o Acquire::Retries=3
           sudo apt-get install -y xvfb libgl1 libegl1 libxcb1
       - name: Install the .deb with dpkg -i (it needs nothing from apt)
         run: |
