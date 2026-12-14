@@ -67,11 +67,14 @@ LAYERS: tuple[tuple[str, tuple[str, ...]], ...] = (
             "hds.block_outputs",  # the drawing and the list of the block diagram (an .ods sheet)
         ),
     ),
+    ("edit", ("hds.block_edit",)),  # the canvas edits of the block diagram: its drawing geometry
     ("verify", ("hds.verify_icd",)),  # an ICD wire list against a harness: reads io
     # the box pins of a folder (the nets of verify); the status table of a folder (the rules)
     ("project", ("hds.connection_list", "hds.project_status")),
     ("interfaces", ("hds.interfaces",)),  # the interfaces between devices: reads the project
     ("changes", ("hds.interface_changes",)),  # the interfaces of now against a Git revision
+    # the harnesses of a project against its planned block diagram: reads the interfaces
+    ("diagram", ("hds.block_verify",)),
     ("import", ("hds.tool_import",)),  # the tool format: into a document and the library
     ("export", ("hds.export",)),  # every output of a harness: the CLI and the Workbench call it
     ("cli", ("hds.cli",)),
@@ -92,6 +95,14 @@ IO: dict[str, tuple[str, str]] = {
     "hds.block_outputs": (
         "The block diagram (`Diagram`)",
         "The drawing (SVG, PNG) and the list of blocks and interfaces (text, CSV, `.ods`, JSON)",
+    ),
+    "hds.block_edit": (
+        "The block diagram (`Diagram`); an edit of the canvas (drop, resize, align, new item)",
+        "The edited `Diagram` with a place for each block and frame",
+    ),
+    "hds.block_verify": (
+        "The block diagram, the harnesses of its project folder (`HarnessView`)",
+        "Per planned interface and model: done or open; findings (text, JSON)",
     ),
     "hds.blocks": (
         "The block diagram file `system.blocks.yaml` of a project; an edit; the library devices",
@@ -158,6 +169,14 @@ IO: dict[str, tuple[str, str]] = {
         "The document, the selection, the examples",
         "The New harness, Find, Open example, Connect by signal names and Connect pins windows; "
         "edits",
+    ),
+    "hds.gui.block_canvas": (
+        "The block diagram (`Diagram`), the mouse and the keys",
+        "The canvas of the block diagram (the drawing of `blocks export`); the edits it asks for",
+    ),
+    "hds.gui.block_window": (
+        "`system.blocks.yaml` of a project folder, the library of its config, its harnesses",
+        "The block diagram editor; the saved file, its autosave copy, SVG, PNG and the list",
     ),
     "hds.gui.device_window": (
         "A connector library folder, `config/library.json`, a device table (CSV, `.ods`), a KiCad "

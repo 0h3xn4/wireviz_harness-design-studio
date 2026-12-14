@@ -1,0 +1,207 @@
+# SPDX-FileCopyrightText: 2026 0h3xn4
+# SPDX-License-Identifier: GPL-3.0-only
+"""The edits of the block diagram editor of the Workbench (`hds.gui.block_window`) that need the
+geometry of the drawing: new blocks and frames, drag and drop into a frame, resize, align, snap
+to the grid.
+
+Each function takes a `hds.blocks.Diagram` and returns a new one (the model is immutable, so the
+editor keeps the old one for undo). The editor works in the units of the file (`Box`); every
+block and subsystem has its place (`placed`), so that the file holds the layout that the
+canvas shows and `blocks export` draws the same picture. Nothing here reads or writes a harness.
+
+- **Drop:** a block or a frame that is moved goes into the innermost frame under its centre
+  (or to the top of the diagram); a frame moves with all it holds.
+- **Frames grow:** after each edit, a frame grows until it holds what is in it, with room for
+  its name (`fit_frames`); it never shrinks by itself."""
+
+from __future__ import annotations
+
+from collections.abc import Collection, Sequence
+
+from hds.block_outputs import BLOCK_H, BLOCK_W, FRAME_HEAD, FRAME_PAD, block_size, layout
+from hds.blocks import Block, Box, Diagram, Subsystem
+
+GRID = 10.0  # the grid of the canvas: places and sizes snap to it
+MIN_W, MIN_H = 60.0, 30.0  # the smallest block (and frame) after a resize
+FRAME_W, FRAME_H = 260.0, 170.0  # a new empty frame
+PASTE_STEP = 3 * GRID  # a paste lands this far right and down of the copy
+NEW_NAMES = {"flight": "Unit", "egse": "EGSE", "gse": "GSE", "facility": "Facility"}
+NEW_SUBSYSTEM = "Subsystem"
+ALIGNS = ("left", "top")
+
+
+def snap(v: float) -> float:
+    """`v` on the grid."""
+    return round(v / GRID) * GRID
+
+
+def placed(diagram: Diagram) -> Diagram:
+    """The diagram with a place for every block and subsystem: as the file gives them when each
+    has one, else the automatic layout (`hds.block_outputs.layout`) for all."""
+    if diagram.has_layout() or not (diagram.blocks or diagram.subsystems):
+        return diagram
+    return fit_frames(diagram.with_boxes(layout(diagram)))
+
+
+def _depth(diagram: Diagram, name: str) -> int:
+    return len(diagram.path(name))
+
+
+def frame_at(
+    diagram: Diagram, point: tuple[float, float], exclude: Collection[str] = ()
+) -> str | None:
+    """The innermost subsystem whose frame holds `point` (None: none), not one of `exclude` and
+    not inside one of them."""
+    out = set(exclude)
+    for n in list(out):
+        if diagram.subsystem(n) is not None:
+            out.update(diagram.inside(n))
+    best: Subsystem | None = None
+    for s in diagram.subsystems:
+        b = s.box
+        if s.name in out or b is None or diagram.in_loop(s.name):
+            continue
+        if b.x <= point[0] <= b.x + b.width and b.y <= point[1] <= b.y + b.height:
+            if best is None or best.box is None:
+                best = s
+                continue
+            deeper = _depth(diagram, s.name) > _depth(diagram, best.name)
+            smaller = b.width * b.height < best.box.width * best.box.height
+            if deeper or (_depth(diagram, s.name) == _depth(diagram, best.name) and smaller):
+                best = s
+    return None if best is None else best.name
+
+
+def fit_frames(diagram: Diagram) -> Diagram:
+    """The diagram with each frame grown (deepest first) so that it holds the places of all it
+    holds directly, with `FRAME_PAD` around them and `FRAME_HEAD` above them for its name."""
+    out = diagram
+    subs = sorted(
+        (s for s in diagram.subsystems if not diagram.in_loop(s.name)),
+        key=lambda s: -_depth(diagram, s.name),
+    )
+    for s in subs:
+        sub = out.subsystem(s.name)
+        if sub is None or sub.box is None:
+            continue
+        kids = [k.box for k in out.children(s.name) if k.box is not None]
+        if not kids:
+            continue
+        b = sub.box
+        left = min(b.x, min(k.x for k in kids) - FRAME_PAD)
+        top = min(b.y, min(k.y for k in kids) - FRAME_HEAD)
+        right = max(b.x + b.width, max(k.x + k.width for k in kids) + FRAME_PAD)
+        bottom = max(b.y + b.height, max(k.y + k.height for k in kids) + FRAME_PAD)
+        grown = Box(left, top, right - left, bottom - top)
+        if grown != b:
+            out = out.with_boxes({s.name: grown})
+    return out
+
+
+def _tops(diagram: Diagram, names: Collection[str]) -> list[str]:
+    """The items of `names` that no other item of `names` holds."""
+    given = set(names) & diagram.names()
+    return [n for n in given if not any(p in given for p in diagram.path(n))]
+
+
+def drop(diagram: Diagram, names: Collection[str], dx: float, dy: float) -> Diagram:
+    """Move the blocks and subsystems `names` by (dx, dy) (snapped to the grid), put each into
+    the innermost frame under its centre, and grow the frames."""
+    dx, dy = snap(dx), snap(dy)
+    out = diagram.move(names, dx, dy)
+    tops = _tops(out, names)
+    for n in sorted(tops):
+        item = out.block(n) or out.subsystem(n)
+        if item is None or item.box is None:
+            continue
+        parent = frame_at(out, item.box.centre, exclude=tops)
+        if parent != out.parent_of(n):
+            out = out.set_parent(n, parent)
+    return fit_frames(out)
+
+
+def resize(diagram: Diagram, name: str, box: Box) -> Diagram:
+    """Give the block or subsystem `name` the place `box` (snapped, at least the smallest size),
+    and grow the frames."""
+    x, y = snap(box.x), snap(box.y)
+    w = max(MIN_W, snap(box.x + box.width) - x)
+    h = max(MIN_H, snap(box.y + box.height) - y)
+    return fit_frames(diagram.with_boxes({name: Box(x, y, w, h)}))
+
+
+def add_block(
+    diagram: Diagram, kind: str, at: tuple[float, float], models: Sequence[str] = ()
+) -> tuple[Diagram, str]:
+    """A new block of the type `kind` centred on `at` (snapped), in the frame under it, with a
+    free name ("Unit 2"). Returns the diagram and the name."""
+    name = diagram.free_name(NEW_NAMES[kind])
+    w, h = block_size(Block(name, kind, tuple(models)))
+    w, h = max(w, BLOCK_W), max(h, BLOCK_H)
+    box = Box(snap(at[0] - w / 2), snap(at[1] - h / 2), snap(w + GRID / 2), h)
+    parent = frame_at(diagram, at)
+    block = Block(name, kind, tuple(models), parent, box=box)
+    return fit_frames(diagram.add_block(block)), name
+
+
+def add_subsystem(
+    diagram: Diagram, at: tuple[float, float], around: Collection[str] = ()
+) -> tuple[Diagram, str]:
+    """A new subsystem (a frame) with a free name. With `around` (blocks and subsystems), the
+    frame goes round them and holds them, in the frame that held the first of them; else it is
+    an empty frame with its top left corner at `at`, in the frame under that point."""
+    name = diagram.free_name(NEW_SUBSYSTEM)
+    tops = sorted(_tops(diagram, around))
+    boxes = [b for b in ((diagram.block(n) or diagram.subsystem(n)) for n in tops) if b and b.box]
+    if boxes:
+        parent = diagram.parent_of(tops[0])  # no item of `tops` holds it: it holds tops[0]
+        left = min(b.box.x for b in boxes if b.box) - FRAME_PAD
+        top = min(b.box.y for b in boxes if b.box) - FRAME_HEAD
+        right = max(b.box.x + b.box.width for b in boxes if b.box) + FRAME_PAD
+        bottom = max(b.box.y + b.box.height for b in boxes if b.box) + FRAME_PAD
+        box = Box(left, top, right - left, bottom - top)
+        out = diagram.add_subsystem(Subsystem(name, parent, box=box))
+        for n in tops:
+            out = out.set_parent(n, name)
+        return fit_frames(out), name
+    box = Box(snap(at[0]), snap(at[1]), FRAME_W, FRAME_H)
+    parent = frame_at(diagram, at)
+    return fit_frames(diagram.add_subsystem(Subsystem(name, parent, box=box))), name
+
+
+def align(diagram: Diagram, names: Collection[str], how: str) -> Diagram:
+    """Line up the blocks and subsystems `names` (two or more): `left` gives them the left edge
+    of the leftmost, `top` the top edge of the highest. A frame moves with all it holds."""
+    if how not in ALIGNS:
+        raise ValueError(f"{how}: give one of {', '.join(ALIGNS)}.")
+    items = [
+        (n, b.box)
+        for n in sorted(_tops(diagram, names))
+        if (b := diagram.block(n) or diagram.subsystem(n)) is not None and b.box is not None
+    ]
+    if len(items) < 2:
+        return diagram
+    out = diagram
+    if how == "left":
+        edge = min(box.x for _, box in items)
+        for n, box in items:
+            out = out.move([n], edge - box.x, 0.0)
+    else:
+        edge = min(box.y for _, box in items)
+        for n, box in items:
+            out = out.move([n], 0.0, edge - box.y)
+    return fit_frames(out)
+
+
+def bounds(diagram: Diagram, names: Collection[str]) -> Box | None:
+    """The box round the places of `names` (None: none of them has a place)."""
+    boxes = [
+        b.box
+        for n in names
+        if (b := diagram.block(n) or diagram.subsystem(n)) is not None and b.box is not None
+    ]
+    if not boxes:
+        return None
+    left, top = min(b.x for b in boxes), min(b.y for b in boxes)
+    right = max(b.x + b.width for b in boxes)
+    bottom = max(b.y + b.height for b in boxes)
+    return Box(left, top, right - left, bottom - top)

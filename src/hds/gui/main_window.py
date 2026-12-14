@@ -90,6 +90,7 @@ from PySide6.QtWidgets import (
 )
 
 from hds.adapter import HarnessError, config_for
+from hds.blocks import BlocksError
 from hds.clipboard import CLIPBOARD_MARK, copy_items, paste_items
 from hds.config import ConfigError, reviewed_parts, role_map
 from hds.files import FileLock, LockInfo, disk_message
@@ -98,6 +99,7 @@ from hds.gui import strings as S
 from hds.gui import tool_import_gui, untitled
 from hds.gui.a11y import name_controls
 from hds.gui.appicon import app_icon, logo_pixmap
+from hds.gui.block_window import BlockWindow
 from hds.gui.commands import EDIT_ERRORS, DocStore, cable_id, conn_id, split_id, wire_id
 from hds.gui.device_window import DeviceWindow
 from hds.gui.dialogs import (
@@ -195,6 +197,7 @@ ACTION_ICONS = {
     "import": "open",
     "import_tool": "open",
     "import_templates": "library",
+    "block_diagram": "harness",
 }
 TAB_ICONS = ("harness", "wires", "pin_matrix", "preview")
 #: The toolbar buttons that show their icon only when the toolbar is too narrow for all texts, in
@@ -388,6 +391,7 @@ class MainWindow(QMainWindow):
         self.error_box: QMessageBox | None = None  # the last failed Open or Save (not modal)
         self._message_fresh = False  # a message of the action that runs now (see `_edited`)
         self.dialogs: dict[str, Dialog] = {}
+        self.block_windows: dict[Path, BlockWindow] = {}  # by project folder
         self.actions_: dict[str, QAction] = {}
         self.lock: FileLock | None = None
         self.parts: dict[str, dict[str, object]] = {}
@@ -506,6 +510,7 @@ class MainWindow(QMainWindow):
         a("new", self.ask_new, sk.New)
         a("open", lambda: self.open_file(), sk.Open)
         a("open_example", self.show_examples)
+        a("block_diagram", lambda: self.show_block_diagram(), "Ctrl+Shift+B")
         a("save", self.save, sk.Save)
         a("save_as", lambda: self.save_as(), sk.SaveAs)
         a("export", self.show_export, "Ctrl+E")
@@ -586,6 +591,7 @@ class MainWindow(QMainWindow):
                 "open_example",
                 "open_recent",
                 "import",
+                "block_diagram",
                 "save",
                 "save_as",
                 "export",
@@ -1857,6 +1863,42 @@ class MainWindow(QMainWindow):
             dialog.folder.edit.setText(folder)
         dialog.select_device(name)
         return dialog
+
+    def ask_project_folder(self) -> Path | None:
+        """The project folder of the block diagram when no harness is open (None: cancelled)."""
+        name = QFileDialog.getExistingDirectory(self, S.BLK_FOLDER_TITLE, str(Path.cwd()))
+        return Path(name) if name else None
+
+    def show_block_diagram(self, folder: str | Path | None = None) -> BlockWindow | None:
+        """The block diagram editor of the project folder `folder` (default: the folder of the
+        open harness, else the person chooses one). One window per folder."""
+        if folder is None:
+            path = self.store.path
+            folder = path.parent if path is not None else self.ask_project_folder()
+            if folder is None:
+                return None
+        key = Path(folder).resolve()
+        window = self.block_windows.get(key)
+        if window is not None and window.isVisible():
+            window.raise_()
+            window.activateWindow()
+            return window
+        window = BlockWindow(key, lambda: self.config_dir, LOCK_FILES, self)
+        try:
+            window.load()
+        except (OSError, BlocksError) as exc:
+            if window.lock is not None:
+                window.lock.release()
+            window.deleteLater()
+            self.show_error(S.BLK_UNREADABLE.format(error=exc))
+            return None
+        window.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose, True)
+        window.destroyed.connect(lambda _o=None, k=key: self.block_windows.pop(k, None))
+        self.block_windows[key] = window
+        window.show()
+        window.raise_()
+        window.activateWindow()
+        return window
 
     def show_devices(self) -> DeviceWindow:
         dialog = self._dialog(

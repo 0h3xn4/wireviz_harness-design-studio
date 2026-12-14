@@ -93,6 +93,7 @@ class Rect:
     stroke: str
     stroke_width: float = 1.0
     radius: float = 0.0
+    key: str | None = None  # what it draws (`item_key`); None for the title and the legend
 
 
 @dataclass(frozen=True)
@@ -101,6 +102,7 @@ class Line:
     colour: str
     width: float
     dashes: tuple[float, ...] = ()
+    key: str | None = None
 
 
 @dataclass(frozen=True)
@@ -116,6 +118,7 @@ class Text:
     bold: bool = False
     anchor: str = "start"
     back: str | None = None
+    key: str | None = None
 
 
 Shape = Rect | Line | Text
@@ -123,9 +126,20 @@ Shape = Rect | Line | Text
 
 @dataclass(frozen=True)
 class Drawing:
+    """The shapes of a drawing. `origin`: where the point (0, 0) of the canvas of the file is in
+    the drawing (the drawing starts at its margin, so the canvas of the Workbench, which works in
+    the units of the file, subtracts it)."""
+
     width: float
     height: float
     shapes: tuple[Shape, ...]
+    origin: tuple[float, float] = (0.0, 0.0)
+
+
+def item_key(kind: str, name: str) -> str:
+    """The key of the shapes of one item of the diagram: `block:OBC`, `subsystem:Avionics`,
+    `interface:IF-1`. The Workbench editor selects an item by the key of a shape."""
+    return f"{kind}:{name}"
 
 
 @lru_cache(maxsize=16)
@@ -414,37 +428,40 @@ def drawing(diagram: Diagram) -> Drawing:
     for depth, item in diagram.walk():
         if isinstance(item, Subsystem) and item.name in boxes:
             b = at(boxes[item.name])
-            shapes.append(
-                Rect(b.x, b.y, b.width, b.height, FRAME_FILLS[depth % 2], FRAME_STROKE, 1.0, 8.0)
-            )
-            shapes.append(
-                Text(
-                    b.x + FRAME_PAD / 1.5, b.y + FRAME_HEAD / 2, item.name, FRAME_SIZE, MUTED, True
-                )
-            )
+            key = item_key("subsystem", item.name)
+            fill = FRAME_FILLS[depth % 2]
+            shapes.append(Rect(b.x, b.y, b.width, b.height, fill, FRAME_STROKE, 1.0, 8.0, key))
+            x, y = b.x + FRAME_PAD / 1.5, b.y + FRAME_HEAD / 2
+            shapes.append(Text(x, y, item.name, FRAME_SIZE, MUTED, True, key=key))
     for i, pts, _ in lines:
         colour, width, dashes = LINE_STYLE[i.type]
-        shapes.append(Line(tuple((x + dx, y + dy) for x, y in pts), colour, width, dashes))
+        key = item_key("interface", i.id)
+        shapes.append(Line(tuple((x + dx, y + dy) for x, y in pts), colour, width, dashes, key))
     for block in diagram.blocks:
         if block.name not in boxes:
             continue
         b = at(boxes[block.name])
         fill, stroke = BLOCK_STYLE[block.type]
-        shapes.append(Rect(b.x, b.y, b.width, b.height, fill, stroke, 1.5, 6.0))
+        key = item_key("block", block.name)
+        shapes.append(Rect(b.x, b.y, b.width, b.height, fill, stroke, 1.5, 6.0, key))
         cx, cy = b.centre
-        shapes.append(Text(cx, cy - 8.0, block.name, NAME_SIZE, INK, True, "middle"))
-        shapes.append(Text(cx, cy + 11.0, _models_line(block), SMALL_SIZE, MUTED, False, "middle"))
+        shapes.append(Text(cx, cy - 8.0, block.name, NAME_SIZE, INK, True, "middle", key=key))
+        models = _models_line(block)
+        shapes.append(Text(cx, cy + 11.0, models, SMALL_SIZE, MUTED, False, "middle", key=key))
     taken = [boxes[b.name] for b in diagram.blocks if b.name in boxes]
     for i, pts, where in lines:
         mx, my = _label_place(pts, where, text_width(i.label, SMALL_SIZE), taken)
         colour = LINE_STYLE[i.type][0]
-        shapes.append(Text(mx + dx, my + dy, i.label, SMALL_SIZE, colour, False, "middle", PAPER))
+        key = item_key("interface", i.id)
+        shapes.append(
+            Text(mx + dx, my + dy, i.label, SMALL_SIZE, colour, False, "middle", PAPER, key)
+        )
     width = max(xs) + dx + MARGIN
     height = max(ys) + dy + MARGIN
     legend, height = _legend(diagram, {i.type for i, _, _ in lines}, height)
     shapes += legend
     width = max(width, max((_right(s) for s in legend), default=0.0) + MARGIN)
-    return Drawing(math.ceil(width), math.ceil(height), tuple(shapes))
+    return Drawing(math.ceil(width), math.ceil(height), tuple(shapes), (dx, dy))
 
 
 def _right(s: Shape) -> float:
