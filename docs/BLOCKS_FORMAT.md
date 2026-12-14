@@ -16,6 +16,7 @@ Draw and edit it in the Workbench: **File > Block diagram…** (see [The editor]
 - [interfaces](#interfaces)
 - [Places on the canvas](#places-on-the-canvas)
 - [Harness per model](#harness-per-model)
+- [Requirement IDs](#requirement-ids)
 - [The check](#the-check)
 - [The editor](#the-editor)
 - [Harnesses against the diagram](#harnesses-against-the-diagram)
@@ -33,12 +34,12 @@ subsystems:
   Avionics: {parent: Spacecraft}
   TVAC test setup: {}
 blocks:
-  OBC: {type: flight, models: [FM, EM], subsystem: Avionics}
+  OBC: {type: flight, models: [FM, EM], subsystem: Avionics, reqs: [REQ-OBC-001]}
   Payload: {type: flight, models: [FM, EM], subsystem: Spacecraft}
   PCDU: {type: flight, models: [FM, EM, QM], subsystem: Spacecraft}
   Bench power supply: {type: egse, subsystem: TVAC test setup}
 interfaces:
-- {id: IF-1, from: OBC, to: Payload, name: RS422 data nominal, type: data}
+- {id: IF-1, from: OBC, to: Payload, name: RS422 data nominal, type: data, reqs: [REQ-COM-012]}
 - {id: IF-2, from: OBC, to: Payload, name: RS422 data redundant, type: data}
 - {id: IF-3, from: PCDU, to: Payload, name: 28 V power, type: power}
 - {id: IF-4, from: Bench power supply, to: PCDU, name: Bench power, type: power}
@@ -66,6 +67,7 @@ A block is a device of the system: a flight box, an EGSE, a GSE or a facility it
 | `models` | list of `FM`, `EM`, `QM`, `Flatsat` | The models of a flight device in the project, for example `[FM, EM]`. Each model once. EGSE, GSE and facility blocks serve every model: leave `models` out. See [Harness per model](#harness-per-model). |
 | `subsystem` | name | The subsystem that holds the block. Without it, the block is at the top of the diagram. |
 | `library` | name | The device entry of the block in the connector library (`library devices`). It gives AIT the box connectors of the device. `blocks check` checks that the library has it. |
+| `reqs` | list of requirement IDs | The requirements allocated to the device, for example `[REQ-OBC-001]`. See [Requirement IDs](#requirement-ids). |
 | `notes` | text | Free text. |
 | `x`, `y`, `width`, `height` | numbers | The place of the block on the canvas. See [Places on the canvas](#places-on-the-canvas). |
 
@@ -91,6 +93,7 @@ An interface joins two blocks. One pair of blocks can have any number of interfa
 | `from`, `to` | block names | The two blocks. You must give them. They are two different blocks, not subsystems. The order does not matter for the harness. |
 | `name` | text | The name of the interface, for example `RS422 data nominal` or `28 V power`. |
 | `type` | `data`, `power`, `discrete`, `analog`, `rf`, `other` | The type of the interface. You must give it. The drawing gives each type its colour and line pattern. |
+| `reqs` | list of requirement IDs | The requirements allocated to the interface, for example `[REQ-COM-012]`. See [Requirement IDs](#requirement-ids). |
 | `notes` | text | Free text. |
 | `route` | list of points | The bend points of its line on the canvas, for example `[[300, 120], [300, 240]]`. Used only when every block and subsystem has its place. |
 
@@ -112,6 +115,23 @@ The harness kinds of the sidecar (`harness.kind`) hold the four models too: `FM`
 
 `blocks list` shows the harnesses that each interface needs in the column *Harness per model*.
 
+## Requirement IDs
+
+A systems engineer allocates requirements to the units and the interfaces ("REQ-COM-012: the OBC talks to the payload over RS422, nominal and redundant"), before any harness exists. The optional field `reqs` of a block and of an interface holds them: a list of requirement IDs, as the team's requirement tool writes them. It follows the rules of the sidecar field `reqs` of a harness (see [Requirement IDs](META_FORMAT.md#requirement-ids)):
+
+- each ID is a text that is not empty, with no spaces at its ends, no comma and no line break;
+- each ID once in the list;
+- `reqs: []` is the same as no `reqs`.
+
+The IDs are plain text: nothing is looked up or opened. A file without `reqs` is the same file as before; `format` stays `1`. (A Workbench older than 6.17 refuses a file that uses `reqs`, as it refuses any key it does not know.)
+
+- `blocks check` gives the warning `req-unknown` for an ID that the known list of the project, `config/requirements.csv`, does not have. Without that file the IDs are not checked, and the summary says so.
+- `wires --project DIR --trace FILE` and the sheet *Trace matrix* of the project report list each ID of the block diagram with `system.blocks.yaml` in the column *Harness* and the item `block OBC` or `interface IF-1 (OBC ↔ Payload, RS422 data nominal)`, before the rows of the harnesses. See [Requirement trace matrix](CLI.md#requirement-trace-matrix).
+- `blocks list` shows the IDs of each interface in the column *Requirements* (a block without an interface: its own IDs), the text list shows them after each block and interface, and the JSON list has the key `reqs`.
+- The editor edits them in **Requirements** of a block or an interface: the IDs with a comma between them.
+
+A harness that implements an interface does **not** take the IDs of the interface. The trace matrix lists both: the row of the interface, from the systems engineer, and the rows of the harness, its connectors and wires, from AIT. Copying the IDs would show a requirement as traced by a harness that no one tied to it on purpose.
+
 ## The check
 
 `harness-design-studio blocks check` reads the file and checks what the values mean together. An error gives code `1`; `blocks export` draws nothing while the diagram has an error.
@@ -130,6 +150,9 @@ The harness kinds of the sidecar (`harness.kind`) hold the four models too: `FM`
 | `no-interface` | warning | A block has no interface. |
 | `no-name` | warning | An interface has no name. |
 | `no-common-model` | warning | An interface joins two flight blocks that have no model in common, so no harness can implement it. |
+| `req-unknown` | warning | A block or an interface names a requirement ID that `config/requirements.csv` does not list: a typing error, or a requirement that was withdrawn or renamed. Checked only when the file exists; otherwise the summary says *requirement IDs not checked*. |
+
+`--config DIR` names the config folder of the library (`library.json`) and of `requirements.csv` (default: `config/` in the project folder). `--json` writes `file`, `errors`, `warnings`, `library` and `requirements` (`checked`, or `not checked` with the reason) and `problems`.
 
 ## The editor
 
@@ -143,8 +166,8 @@ The canvas shows exactly the drawing of `blocks export`: **Export picture…** a
 | Add a subsystem | **Subsystem**: a frame round the selected blocks, or an empty frame. Subsystems nest. |
 | Put a block into a subsystem | Drag it into the frame: it goes into the innermost frame under its centre. Drag it out to take it out. The frame grows to hold what it holds; drag the frame to move it with all it holds. |
 | Add an interface | Drag from the edge of a block to another block (or press **Link** or `L`, then drag from anywhere on a block). The type of the new line is the one next to **Link**. Name it at the right. Several interfaces between two blocks are drawn side by side. |
-| Edit a block | Select it. At the right: **Name**, **Type**, **Models** (`FM`, `EM`, `QM`, `Flatsat`; flight units only), **Subsystem**, **Library device** (the device entry of the connector library, which gives the AIT engineer the box connectors) and **Notes**. Its interfaces are listed below. |
-| Edit an interface | Select its line or its label. At the right: **Name**, **Type**, **Notes**, **Swap ends**, the harnesses it needs per model, its **Status**, **New harness…** and **Implement in open harness** (see [Connect the dots](#connect-the-dots-status-and-new-harnesses)). |
+| Edit a block | Select it. At the right: **Name**, **Type**, **Models** (`FM`, `EM`, `QM`, `Flatsat`; flight units only), **Subsystem**, **Library device** (the device entry of the connector library, which gives the AIT engineer the box connectors), **Requirements** (the IDs with a comma between them) and **Notes**. Its interfaces are listed below. |
+| Edit an interface | Select its line or its label. At the right: **Name**, **Type**, **Requirements**, **Notes**, **Swap ends**, the harnesses it needs per model, its **Status**, **New harness…** and **Implement in open harness** (see [Connect the dots](#connect-the-dots-status-and-new-harnesses)). |
 | Resize | Drag the square at the bottom right corner of the one selected block or frame. |
 | Select several | Ctrl+click, or drag a band round them on empty ground. |
 | Line them up | **Edit > Align left** or **Align top**. Places snap to a grid of 10. |
@@ -214,8 +237,8 @@ The diagram never writes wires, pins or cables into a harness (CLAUDE.md rule 1)
 | `file` | `"system.blocks.yaml"` |
 | `title` | The title, or `null`. |
 | `subsystems` | One object per subsystem: `name`, `parent`, `path` (the subsystems that hold it, outermost first), `notes`. |
-| `blocks` | One object per block: `name`, `type`, `models`, `subsystem`, `path`, `library`, `notes`, `interfaces` (the ids of its interfaces) and `partners` (the blocks it has an interface with). |
-| `interfaces` | One object per interface: `id`, `from`, `to`, `name`, `type`, `notes` and `models`: the models that need a harness, or `null` when one harness of any kind will do. |
+| `blocks` | One object per block: `name`, `type`, `models`, `subsystem`, `path`, `library`, `reqs` (a list, empty when none), `notes`, `interfaces` (the ids of its interfaces) and `partners` (the blocks it has an interface with). |
+| `interfaces` | One object per interface: `id`, `from`, `to`, `name`, `type`, `reqs`, `notes` and `models`: the models that need a harness, or `null` when one harness of any kind will do. |
 
 ## JSON Schema
 

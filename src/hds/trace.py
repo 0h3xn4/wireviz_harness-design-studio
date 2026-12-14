@@ -13,6 +13,12 @@ title. Without the list the title is empty and nothing is `not traced`. The rows
 order of the requirement, then of the harness file, then as the sidecar lists the items (the
 harness, the connectors, the wires).
 
+The block diagram of the folder (`system.blocks.yaml`, `hds.blocks`) adds the requirement IDs
+that the systems engineer allocated to a block or an interface (roadmap R27): their rows have the
+file name `system.blocks.yaml` in the column *Harness* and the item `block OBC` or
+`interface IF-3 (OBC ↔ Payload, RS422 data nominal)`, before the rows of the harnesses. A harness
+that implements an interface does not take its IDs: the matrix lists both, side by side.
+
 It reads the folder through `hds.connection_list.load_views` (the adapter) and writes nothing next
 to the harnesses. The IDs are plain text: nothing is looked up or opened (rule 6)."""
 
@@ -25,6 +31,8 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from hds.adapter import HarnessView
+from hds.blocks import FILE_NAME as BLOCKS_FILE
+from hds.blocks import BlocksError, Diagram, find_blocks
 from hds.connection_list import ProjectError, load_views
 from hds.drc import items_with_reqs
 from hds.files import atomic_write, atomic_write_bytes
@@ -57,8 +65,10 @@ def title_of(rid: str, known: KnownRequirements | None) -> str:
 class TraceRow:
     requirement: str
     title: str
-    harness: str  # the file name of the harness; "" for a requirement that is not traced
-    item: str  # `harness`, `connector J1`, `wire W1:1` or `not traced`
+    # the file name of the harness (or `system.blocks.yaml`); "" for a requirement that is not
+    # traced
+    harness: str
+    item: str  # `harness`, `connector J1`, `wire W1:1`, `block OBC`, ... or `not traced`
 
     def cells(self) -> tuple[str, str, str, str]:
         return (self.requirement, self.title, self.harness, self.item)
@@ -74,6 +84,17 @@ def harness_rows(
         for kind, target, reqs in items_with_reqs(view.meta)
         for rid in reqs
     ]
+
+
+def diagram_rows(diagram: Diagram, known: KnownRequirements | None) -> list[TraceRow]:
+    """The rows of the block diagram: each requirement ID of each block, then of each
+    interface, in the order of the file (roadmap R27)."""
+    rows: list[TraceRow] = []
+    for kind, target, reqs in diagram.items_with_reqs():
+        iface = diagram.interface(target) if kind == "interface" else None
+        item = f"interface {iface.title}" if iface is not None else f"{kind} {target}"
+        rows += [TraceRow(rid, title_of(rid, known), BLOCKS_FILE, item) for rid in reqs]
+    return rows
 
 
 @dataclass(frozen=True)
@@ -105,6 +126,8 @@ class Trace:
             f"requirements: {len(self.traced)} IDs traced to {items} items in {self.harnesses} "
             f"{files}"
         )
+        if any(r.harness == BLOCKS_FILE for r in self.rows):
+            text += f" and {BLOCKS_FILE}"
         if self.known is None:
             return f"{text}; no {LABEL}, so nothing is listed as not traced"
         return (
@@ -137,10 +160,13 @@ def trace_of(
     folder: Path,
     views: Sequence[tuple[str, HarnessView]],
     known: KnownRequirements | None,
+    diagram: Diagram | None = None,
 ) -> Trace:
-    """The trace matrix of `views` (file name, view), the harnesses of `folder`."""
+    """The trace matrix of `views` (file name, view), the harnesses of `folder`, and of the
+    block diagram `diagram` of the folder (None: none)."""
     order = {name: n for n, (name, _) in enumerate(views)}
-    rows: list[TraceRow] = []
+    order[BLOCKS_FILE] = -1  # the plan of the systems engineer before the harnesses
+    rows: list[TraceRow] = diagram_rows(diagram, known) if diagram is not None else []
     for name, view in views:
         rows += harness_rows(view, name, known)
     if known is not None:
@@ -160,17 +186,22 @@ def trace_of(
 
 
 def read_trace(folder: str | Path, config: str | Path | None = None) -> Trace:
-    """The trace matrix of the `.yml` files of `folder`, with the known list of the config folder
-    `config` (default: `config/` in `folder`). Reads only. Raises `ProjectError` as
-    `hds.connection_list.load_views`, and for a known list that cannot be read."""
+    """The trace matrix of the `.yml` files and the block diagram of `folder`, with the known
+    list of the config folder `config` (default: `config/` in `folder`). Reads only. Raises
+    `ProjectError` as `hds.connection_list.load_views`, and for a known list or a block diagram
+    that cannot be read."""
     root = Path(folder)
     views = load_views(root)
+    try:
+        diagram = find_blocks(root)
+    except (BlocksError, OSError) as exc:
+        raise ProjectError(f"{exc} No trace matrix was made.") from exc
     directory = Path(config) if config is not None else root / "config"
     try:
         known = load_requirements(directory)
     except RequirementsError as exc:
         raise ProjectError(f"{exc} No trace matrix was made.") from exc
-    return trace_of(root, views, known)
+    return trace_of(root, views, known, diagram)
 
 
 def write_trace(trace: Trace, path: str | Path) -> Path:
@@ -193,6 +224,7 @@ __all__ = [
     "UNKNOWN",
     "Trace",
     "TraceRow",
+    "diagram_rows",
     "harness_rows",
     "item_text",
     "read_trace",

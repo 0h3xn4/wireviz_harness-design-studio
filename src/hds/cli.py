@@ -955,6 +955,23 @@ def _library_devices(folder: Path, config_arg: str | None) -> tuple[list[str] | 
     return [d.name for d in devices(load_library(lib_dir))], ""
 
 
+def _known_requirements(folder: Path, config_arg: str | None) -> tuple[tuple[str, ...] | None, str]:
+    """The known requirement IDs of the project (`config/requirements.csv`), and why they are
+    missing (None: the requirement IDs of the block diagram are not checked)."""
+    from hds.reqs import LABEL, RequirementsError, load_requirements
+
+    config_dir = Path(config_arg) if config_arg is not None else folder / "config"
+    if config_arg is not None and not config_dir.is_dir():
+        raise FileNotFoundError(f"There is no config folder {config_dir}.")
+    try:
+        known = load_requirements(config_dir if config_dir.is_dir() else None)
+    except RequirementsError as exc:
+        return None, str(exc).rstrip(".")
+    if known is None:
+        return None, f"there is no {LABEL}"
+    return known.ids, ""
+
+
 def cmd_blocks(args: argparse.Namespace) -> int:
     """`blocks check|list|export|verify [DIR]`: the block diagram `system.blocks.yaml` of a
     project. Nothing is written into a harness."""
@@ -980,17 +997,23 @@ def cmd_blocks(args: argparse.Namespace) -> int:
     why = "no block names a library device"
     if diagram.library_links():
         library, why = _library_devices(folder, getattr(args, "config", None))
-    problems = diagram.check(library)
+    requirements: tuple[str, ...] | None = None
+    why_reqs = "no block or interface names a requirement ID"
+    if diagram.items_with_reqs():
+        requirements, why_reqs = _known_requirements(folder, getattr(args, "config", None))
+    problems = diagram.check(library, requirements)
     errors = [p for p in problems if p.severity == "error"]
     if args.action == "check":
         warnings = len(problems) - len(errors)
         library_state = "checked" if library is not None else f"not checked ({why})"
+        reqs_state = "checked" if requirements is not None else f"not checked ({why_reqs})"
         if args.json:
             data = {
                 "file": FILE_NAME,
                 "errors": len(errors),
                 "warnings": warnings,
                 "library": library_state,
+                "requirements": reqs_state,
                 "problems": [p.to_dict() for p in problems],
             }
             _out(json.dumps(data, indent=2, ensure_ascii=False))
@@ -1003,6 +1026,7 @@ def cmd_blocks(args: argparse.Namespace) -> int:
                 f"{_count_of(len(diagram.interfaces), 'interface')}; "
                 f"{_count_of(len(errors), 'error')}, {_count_of(warnings, 'warning')}; "
                 f"library links {library_state}"
+                + (f"; requirement IDs {reqs_state}" if diagram.items_with_reqs() else "")
             )
         return FAIL if errors else OK
     # export
@@ -1395,7 +1419,8 @@ def build_parser() -> argparse.ArgumentParser:
     q.add_argument(
         "--config",
         metavar="DIR",
-        help="the config folder whose library.json gives the library (default: DIR/config)",
+        help="the config folder whose library.json gives the library and whose requirements.csv "
+        "lists the known requirement IDs (default: DIR/config)",
     )
     q.add_argument("--json", action="store_true", help="the result as JSON")
     q = acts.add_parser("list", help="list the blocks and the interfaces")

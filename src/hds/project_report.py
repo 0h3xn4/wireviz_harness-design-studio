@@ -10,8 +10,8 @@ writes one by one, from the same modules, and adds nothing of its own:
 - *Interfaces*, *Devices* and *Connections*: the project file of `wires --project DIR`
   (`hds.interfaces`);
 - *Trace matrix*: the requirement trace matrix of `wires --project DIR --trace FILE`
-  (`hds.trace`), when an item names a requirement ID or the project has
-  `config/requirements.csv`;
+  (`hds.trace`), with the rows of the block diagram, when an item names a requirement ID or the
+  project has `config/requirements.csv`;
 - *Planned interfaces* and *Diagram findings*: `blocks verify DIR` (`hds.block_verify`), when the
   folder has its block diagram `system.blocks.yaml` without errors.
 
@@ -30,7 +30,7 @@ from pathlib import Path
 
 from hds.adapter import HarnessView
 from hds.block_verify import Verification, verify
-from hds.blocks import FILE_NAME, BlocksError, blocks_path, load_blocks
+from hds.blocks import FILE_NAME, BlocksError, Diagram, blocks_path, load_blocks
 from hds.connection_list import ProjectError, load_views
 from hds.files import atomic_write_bytes
 from hds.interfaces import Interfaces, interfaces_of, project_sheets
@@ -55,7 +55,7 @@ SHEETS = (
     ("Interfaces", "the interfaces between devices, for systems engineers (wires --project)"),
     ("Devices", "the box pins of each device and the wire that reaches them, for AIT"),
     ("Connections", "the connection list: each box pin and the harness connectors on it"),
-    ("Trace matrix", "the requirement IDs of the sidecars (wires --project --trace)"),
+    ("Trace matrix", f"the requirement IDs of the sidecars and {FILE_NAME} (--trace)"),
     ("Planned interfaces", f"the interfaces of {FILE_NAME}, done or open per model"),
     ("Diagram findings", f"what does not match between the harnesses and {FILE_NAME}"),
 )
@@ -161,28 +161,37 @@ def planned_rows(v: Verification) -> list[tuple[str, ...]]:
 
 
 def _trace(
-    folder: Path, views: Sequence[tuple[str, HarnessView]], config: Path | None
+    folder: Path,
+    views: Sequence[tuple[str, HarnessView]],
+    config: Path | None,
+    diagram: Diagram | None,
 ) -> tuple[Trace | None, str]:
     try:
         known = load_requirements(config) if config is not None else None
     except RequirementsError as exc:
         return None, str(exc)
-    trace = trace_of(folder, views, known)
+    trace = trace_of(folder, views, known, diagram)
     if not trace.rows and known is None:
         return None, f"no item names a requirement ID and there is no {LABEL}"
     return trace, ""
 
 
-def _verification(
-    folder: Path, views: Sequence[tuple[str, HarnessView]]
-) -> tuple[Verification | None, str]:
+def _diagram(folder: Path) -> tuple[Diagram | None, str]:
+    """The block diagram of the folder, or None and why not."""
     path = blocks_path(folder)
     if not path.is_file():
         return None, f"the folder has no block diagram {FILE_NAME}"
     try:
-        diagram = load_blocks(path)
+        return load_blocks(path), ""
     except (BlocksError, OSError) as exc:
         return None, f"{FILE_NAME} cannot be read: {exc}"
+
+
+def _verification(
+    diagram: Diagram | None, why: str, views: Sequence[tuple[str, HarnessView]]
+) -> tuple[Verification | None, str]:
+    if diagram is None:
+        return None, why
     errors = [p for p in diagram.check() if p.severity == "error"]
     if errors:
         return None, f"{FILE_NAME} has {len(errors)} errors (blocks check): {errors[0].text()}"
@@ -206,10 +215,11 @@ def read_report(folder: str | Path) -> ProjectReport:
             parts.append("Block diagram")
         return ProjectReport(root, status, missing=tuple((part, why) for part in parts))
     missing: list[tuple[str, str]] = []
-    trace, why = _trace(root, views, status.config)
+    diagram, diagram_why = _diagram(root)
+    trace, why = _trace(root, views, status.config, diagram)
     if trace is None:
         missing.append(("Requirements", why))
-    verification, why = _verification(root, views)
+    verification, why = _verification(diagram, diagram_why, views)
     if verification is None:
         missing.append(("Block diagram", why))
     return ProjectReport(

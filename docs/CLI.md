@@ -596,23 +596,23 @@ harness-design-studio wires --project harnesses --trace trace.ods
 harness-design-studio wires --project harnesses --trace trace.csv --config harnesses/config
 ```
 
-For the verification matrix of a project: which harness, connector or wire meets which requirement. `--trace FILE` reads every `.yml` file of the folder (not of its subfolders) with its sidecar and writes one row for each requirement ID that a harness, a connector or a wire names in its sidecar field `reqs` (see [Requirement IDs](META_FORMAT.md#requirement-ids)). It writes nothing next to the harnesses and looks nothing up.
+For the verification matrix of a project: which harness, connector or wire meets which requirement. `--trace FILE` reads every `.yml` file of the folder (not of its subfolders) with its sidecar and writes one row for each requirement ID that a harness, a connector or a wire names in its sidecar field `reqs` (see [Requirement IDs](META_FORMAT.md#requirement-ids)), and for each one that a block or an interface of the block diagram `system.blocks.yaml` of the folder names (see [Requirement IDs](BLOCKS_FORMAT.md#requirement-ids)). It writes nothing next to the harnesses and looks nothing up.
 
 | Column | Meaning |
 | --- | --- |
 | Requirement | The requirement ID. |
 | Title | Its title in `config/requirements.csv`; `not in config/requirements.csv` when the file does not list the ID; empty without the file. |
-| Harness | The harness file; empty for a requirement that is not traced. |
-| Item | `harness`, `connector J1` or `wire W1:1`; `not traced` for a requirement of `config/requirements.csv` that no item names. |
+| Harness | The harness file, or `system.blocks.yaml` for a block or an interface of the block diagram; empty for a requirement that is not traced. |
+| Item | `harness`, `connector J1` or `wire W1:1`; `block OBC` or `interface IF-3 (OBC ↔ Payload, RS422 data nominal)` in the block diagram; `not traced` for a requirement of `config/requirements.csv` that no item names. |
 
-The rows are in natural order of the requirement, then of the harness file, then in the order of the sidecar (the harness, the connectors, the wires). Without `config/requirements.csv`, nothing is listed as `not traced`. The last line on the standard output counts the IDs that are traced, the known requirements that are not traced and the IDs that the file does not list, for example `requirements: 12 IDs traced to 30 items in 4 harness files; 3 of 15 known not traced; 0 not in config/requirements.csv`.
+The rows are in natural order of the requirement, then of the file (`system.blocks.yaml` first, then the harness files), then in the order of the file (the harness, the connectors, the wires of a sidecar; the blocks, then the interfaces of the block diagram). A harness that implements an interface does not take the IDs of the interface: the matrix lists the interface row and the harness rows side by side. Without `config/requirements.csv`, nothing is listed as `not traced`. The last line on the standard output counts the IDs that are traced, the known requirements that are not traced and the IDs that the file does not list, for example `requirements: 12 IDs traced to 30 items in 4 harness files; 3 of 15 known not traced; 0 not in config/requirements.csv` (with `and system.blocks.yaml` after the harness files when the block diagram names IDs).
 
 | Option | Meaning |
 | --- | --- |
 | `--trace FILE` | With `--project` only (else the code is `2`). Write the matrix to `.ods` (one sheet *Trace matrix*, the same bytes each time), `.tsv` or `.csv`. Another suffix, or `--export`, `--since` or `--format`, gives code `2`. |
 | `--config CONFIG` | The config folder whose `requirements.csv` lists the known requirement IDs. Default: `config/` in the folder `DIR`, when it exists. |
 
-The code is `0` when the matrix is written, `1` for a folder or a harness that cannot be read, or a `requirements.csv` that cannot be read (the message names the line), and `2` for wrong use. Untraced requirements do not change the code: the rule `req-unknown` of `drc` warns about an unknown ID.
+The code is `0` when the matrix is written, `1` for a folder or a harness that cannot be read, a `system.blocks.yaml` that cannot be read, or a `requirements.csv` that cannot be read (the message names the line), and `2` for wrong use. Untraced requirements do not change the code: the rule `req-unknown` of `drc` warns about an unknown ID.
 
 ## harness-design-studio diff
 
@@ -1054,8 +1054,8 @@ The `action` is `check`, `list`, `export` or `verify`. The systems engineer draw
 | --- | --- |
 | `action` | `check`: check the block diagram. `list`: list the blocks and the interfaces. `export`: draw the block diagram as SVG and PNG. `verify`: compare the harnesses of the folder with the planned interfaces. |
 | `DIR` | The project folder that holds `system.blocks.yaml`. Default: the current folder. A folder without the file gives code `1`. |
-| `--config DIR` | `check` only: the config folder whose `library.json` gives the connector library. Default: the folder `config` in the project folder. The `library` of each block must name a device of that library. Without a library folder, the library links are *not checked* (the summary says so). |
-| `--json` | `check`: the result as JSON (`file`, `errors`, `warnings`, `library`, `problems`). `list`: the list as JSON on the standard output (see [The list as JSON](BLOCKS_FORMAT.md#the-list-as-json)). `verify`: the result as JSON (see [Harnesses against the diagram](BLOCKS_FORMAT.md#harnesses-against-the-diagram)). |
+| `--config DIR` | `check` only: the config folder whose `library.json` gives the connector library and whose `requirements.csv` lists the known requirement IDs. Default: the folder `config` in the project folder. The `library` of each block must name a device of that library. Without a library folder, the library links are *not checked* (the summary says so). An ID in `reqs` of a block or an interface that `requirements.csv` does not list is the warning `req-unknown`; without the file, the requirement IDs are *not checked*. |
+| `--json` | `check`: the result as JSON (`file`, `errors`, `warnings`, `library`, `requirements`, `problems`). `list`: the list as JSON on the standard output (see [The list as JSON](BLOCKS_FORMAT.md#the-list-as-json)). `verify`: the result as JSON (see [Harnesses against the diagram](BLOCKS_FORMAT.md#harnesses-against-the-diagram)). |
 | `--model MODEL` | `verify` only: show the state for one model (`FM`, `EM`, `QM` or `Flatsat`); an interface to an EGSE, GSE or facility block counts for every model. Default: every model. |
 | `--export FILE` | `list` only: write the list to a file. The suffix chooses the format: `.txt` (the text of the standard output), `.csv`, `.ods` (one sheet *Interfaces*) or `.json`. Not with `--json`. |
 | `--svg` | `export` only: write `system.blocks.svg`. |
@@ -1072,9 +1072,11 @@ WARNING no-models Star tracker: give the models of the device (FM, EM, QM, Flats
 system.blocks.yaml: 9 blocks, 4 subsystems, 10 interfaces; 1 error, 1 warning; library links checked
 ```
 
+When a block or an interface names requirement IDs (`reqs`), the summary ends with `; requirement IDs checked`, or `; requirement IDs not checked (there is no config/requirements.csv)`.
+
 The problems are in [The check](BLOCKS_FORMAT.md#the-check). `export` draws nothing while the diagram has an error: it lists the errors and gives code `1`. A file that cannot be read (bad YAML, an unknown key, a value of the wrong kind) gives code `1` and one message with the file, the line and the column.
 
-`list` writes one row for each interface: `ID`, `From`, `From type`, `From subsystem`, `To`, `To type`, `To subsystem`, `Interface`, `Interface type`, `Harness per model` and `Notes`. *Harness per model* says which harnesses the interface needs: one for each model that both flight blocks have (for example `FM, EM`), or `one, of any kind` when one end is an EGSE, GSE or facility block. A block with no interface has a row with only its `From` cells.
+`list` writes one row for each interface: `ID`, `From`, `From type`, `From subsystem`, `To`, `To type`, `To subsystem`, `Interface`, `Interface type`, `Harness per model`, `Requirements` (the requirement IDs of the interface) and `Notes`. *Harness per model* says which harnesses the interface needs: one for each model that both flight blocks have (for example `FM, EM`), or `one, of any kind` when one end is an EGSE, GSE or facility block. A block with no interface has a row with only its `From` cells and its own requirement IDs.
 
 `verify` reads every `.yml` file of the folder (as `wires --project`) and compares the harnesses with the planned interfaces: a harness implements a planned interface when its end connectors mate the two blocks (`mates_device`) and name the interface (`interface`, compared without case, spaces, `-` and `_`). For each planned interface it prints the state per model, then the findings and a summary:
 

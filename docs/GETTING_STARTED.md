@@ -572,7 +572,8 @@ A systems engineer does not work at connector level. They say: "the OBC connects
 3. Add the payload and the PCDU the same way. Add test equipment with **EGSE**, **GSE** and **Facility** (a power supply, an RS422 tester, a chamber feedthrough). They serve every model, so they have no models.
 4. Select the OBC and the payload and click **Subsystem**: a frame round them. Name it `Avionics`. Drag blocks into or out of a frame; frames nest.
 5. Choose the type `data` next to **Link**, then drag from the edge of the OBC to the payload: a new interface. Name it `RS422 data nominal`. Choose `power` and drag from the PCDU to the payload: `28 V power`. A device can have any number of interfaces to any number of partners, and two blocks can have several interfaces.
-6. Click **Save** (`Ctrl+S`).
+6. Allocate requirements: select a block or an interface and type its requirement IDs in **Requirements**, with a comma between them, for example `REQ-COM-012, REQ-COM-013` on `RS422 data nominal`. The trace matrix lists them before any harness exists (see [Requirement IDs](BLOCKS_FORMAT.md#requirement-ids)).
+7. Click **Save** (`Ctrl+S`).
 
 Each change can be undone (`Ctrl+Z`). **File > Export picture…** writes the drawing as SVG or PNG, **Copy as picture** puts it on the clipboard for slides, and **Export list…** writes the interfaces as a table. All editor actions are in [The editor](BLOCKS_FORMAT.md#the-editor).
 
@@ -604,7 +605,7 @@ Click **File > Project report…**, check the project folder (the folder of the 
 - *Report*: one line per part (how many harnesses have release blockers, how many interfaces, the requirement trace, the planned interfaces that are done or open) and what each sheet holds;
 - *Status*: the rules, release blockers, outputs and mass of each harness (`drc --project`);
 - *Interfaces*, *Devices* and *Connections*: the interfaces between devices, the box pins and the connection list (`wires --project`);
-- *Trace matrix*: the requirement IDs of the sidecars (`wires --project --trace`), when an item names one or the project has `config/requirements.csv`;
+- *Trace matrix*: the requirement IDs of the sidecars and of the blocks and interfaces of `system.blocks.yaml` (`wires --project --trace`), when an item names one or the project has `config/requirements.csv`;
 - *Planned interfaces* and *Diagram findings*: the harnesses against `system.blocks.yaml` (`blocks verify`), when the folder has a block diagram without errors.
 
 The report reads the saved files and the `config/` folder of the project folder. A harness that cannot be read is a row of *Status* with its problem; the sheets that need every harness are then left out, and *Report* says why. The report changes no harness.

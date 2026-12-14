@@ -1247,6 +1247,11 @@ BLK_LIBRARY_TIP: Final = (
     "The device entry of the connector library: it gives the AIT engineer the box connectors"
 )
 BLK_NOTES: Final = "Notes"
+BLK_REQS: Final = "Requirements"
+BLK_REQS_TIP: Final = (
+    "The requirement IDs allocated to this block or interface, with a comma between them, as "
+    "the requirement tool writes them. The trace matrix lists them."
+)
 BLK_DIAGRAM_TITLE: Final = "Title"
 BLK_FROM_TO: Final = "Between"
 BLK_FROM_TO_TEXT: Final = "{a} and {b}"
