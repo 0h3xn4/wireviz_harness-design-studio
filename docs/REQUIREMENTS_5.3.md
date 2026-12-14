@@ -145,12 +145,30 @@ Do not build these. The note in the CSV gives the reason for each.
 system block diagram. `hds` now has its own block diagram model (`src/hds/blocks.py`, one file
 `system.blocks.yaml` per project): blocks, subsystems and typed interfaces between blocks, with no
 connectors, pins or wires, and its own SVG and PNG drawing. A block diagram never writes wires or
-pins into a harness. The rows below stay as they are until the work that meets them is merged and
-tested: REQ-GUI-13, REQ-GUI-24, REQ-GUI-25 and REQ-GUI-28 move to `met` only with the block
-diagram editor (R25) and the harnesses from diagram links (R26). Device-to-device connections at
-pin level, a second harness model and a harness generator stay not on core.
+pins into a harness. Device-to-device connections at pin level, a second harness model and a
+harness generator stay not on core.
 
-### Rule 1: WireViz is the only model, generator and renderer (22)
+**Met with the block diagram (roadmap R33, 6.17.0):** with the block diagram editor (R25), the
+harnesses tied to its interfaces (R26) and the box connectors at both ends (R30) merged and
+tested, six rows left this list. Each one moved only where a test shows it; the CSV names the
+tests.
+
+| Requirement | Now | What meets it |
+| --- | --- | --- |
+| REQ-GUI-13 | `met` | The status drawing and the Properties of an interface name the box connector at each end of each built interface. Labels sit on their line and move with it; they are not dragged by hand. |
+| REQ-GUI-16 | `met` | File > Block diagram… on a blank folder: two blocks and a drag in Link mode give a saved interface, with no harness, connector or device list. |
+| REQ-GUI-24 | `met` | The type of a block (flight, EGSE, GSE, facility) is set by hand in the Properties. |
+| REQ-GUI-25 | `met` | `blocks export` and Export picture draw the same shapes as the window: type colours, line patterns, frames and a legend. |
+| REQ-OUT-09 | `met-wireviz-way` | `wires --project` (sheets Connections, Interfaces and Devices, JSON) and `blocks list`, read from the harnesses and their sidecars. |
+| REQ-VER-01 | `met` | `verify --against` (an ICD wire list or a KiCad netlist) and `blocks verify` with the rule `interface-tie` (the planned interfaces). |
+
+Two rows stay with a new note. REQ-GUI-20 is partly met: blocks have the colour and name of their
+type, but there is no picture of a device kind (that needs a list of kinds in
+`system.blocks.yaml`, a file format change that no one asked for yet). REQ-GUI-28 still breaks rule
+1: a block diagram never writes a harness, and an interface always has two blocks; a partner that
+is not known yet is a block such as *TBD (customer)* of type `gse` or `facility`.
+
+### Rule 1: WireViz is the only model, generator and renderer (17)
 
 | Requirement | What it asks | Why it breaks the rule |
 | --- | --- | --- |
@@ -158,21 +176,16 @@ pin level, a second harness model and a harness generator stay not on core.
 | REQ-GEN-01 | Regeneration of an unchanged project is byte-identical and gives an empty plan. | no second harness generator; the WireViz YAML is written by a person. |
 | REQ-GEN-02 | Generated harnesses keep stable IDs; released items and locked wires/pins never change. | needs the generator. |
 | REQ-GEN-04 | Generate makes the overall shield of every interface whose type shields overall. | needs interface types and the generator. |
-| REQ-VER-01 | An independent verifier detects missing, swapped, duplicated and outdated wiring against the design. | the WireViz YAML is the single design; there is no second design (interfaces) to verify the harness against. |
 | REQ-PERF-02 | Generating 2,000 interfaces and 20,000 wires takes under 10 s. | needs the generator. |
 | REQ-GUI-02 | Generate shows a preview, applies as one undo step, shows status, the check and Explain. | needs the generator. |
 | REQ-GUI-12 | Only the Create harness button makes a harness from a connection. | connections as a model and harness creation from them. |
 | REQ-HARN-05 | A connection may hold junctions and parallel pairs; the harness made from it gets splices. | connections and harness creation from them. |
-| REQ-GUI-13 | The block diagram shows the connector at both ends of each connection; labels slide along lines. | block diagram of devices and connections. |
-| REQ-GUI-20 | Devices on the block diagram show a picture of their kind and a family colour. | devices and the block diagram renderer. |
-| REQ-GUI-24 | Set the kind of a device by hand. | devices. |
-| REQ-GUI-25 | The written block diagram draws the device looks. | a second renderer for the block diagram. |
-| REQ-GUI-28 | A cable dropped on empty ground of the block diagram is a saved loose end. | block diagram of devices; harness origin. |
+| REQ-GUI-20 | Devices on the block diagram show a picture of their kind and a family colour. | partly met: the block diagram has type colours, not a picture per device kind (a file format change). |
+| REQ-GUI-28 | A cable dropped on empty ground of the block diagram is a saved loose end. | a block diagram never writes a harness, and an interface needs two blocks. |
 | REQ-GUI-32 | Settings for far-device signal names and the signal map in the editor. | far-device names steer the port allocation of the generator. The signal map is REQ-IMPORT-02. |
 | REQ-LIB-05 | A subsystem library of devices and connections in a shared folder. | devices and connections between devices. |
 | REQ-LIB-09 | The library comparison counts the ICD fields and the pin level. | depends on the device library of REQ-LIB-07. |
 | REQ-EDIT-03 | Redundancy as a number of devices (ID-R, ID-3 …). | devices and redundant chains. |
-| REQ-OUT-09 | A project with connections gets an ICD-style connection list. | device connections. Per harness, hds wires --export writes the wire list. |
 | REQ-PIN-04 | Ports on a fixed pinout: Generate gives each interface one complete port. | port allocation by the generator. |
 | REQ-PIN-08 | With far_device_names, an interface gets the port named after its far device. | port allocation by the generator. |
 | REQ-PIN-09 | Pairing reads the far device's name. | device links and their pairing. |
@@ -199,13 +212,12 @@ pin level, a second harness model and a harness generator stay not on core.
 | REQ-REACH-02 | Every area is in the Go menu and Ctrl+K of every role and Quick mode. | roles, Quick mode and areas. The Workbench has three tabs and one menu bar. |
 | REQ-OUT-16 | A Review sheet: release entry, checklist, findings, open values and sources. | the release entry and the checklist ticks are a release journal. The Review sheet of the plan has the findings, the open values and the sources. |
 
-### Rules 1 and 7 (4)
+### Rules 1 and 7 (3)
 
 | Requirement | What it asks | Why it breaks the rule |
 | --- | --- | --- |
 | REQ-CC-02 | Released harnesses, their interfaces and pins cannot be edited; a new revision unlocks. | needs the release record; interfaces also need rule 1. |
 | REQ-CC-09 | Box pins reached by a released harness are frozen. | rule 7 (small UI) (release) and rule 1 (WireViz is the only model and generator) (box pins of devices). |
-| REQ-GUI-16 | A Systems engineer goes from a blank project to a connection without the Devices tab. | rule 7 (small UI) (roles) and rule 1 (WireViz is the only model and generator) (devices, connections). |
 | REQ-LIB-07 | A project device follows its library device (state, diff, update). | device identity; release locks are rule 7. |
 
 ## Not applicable
