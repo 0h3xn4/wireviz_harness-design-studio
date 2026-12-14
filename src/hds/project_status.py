@@ -13,6 +13,9 @@ folder when it exists (as the Workbench finds it next to a harness, D7), else no
   the rules of the tool that did not run for missing values (the analyses outside the tool, which
   every harness lists, are not counted);
 - `Blockers`: the open blockers of the release check (`hds.drc.release_check`);
+- `Mass [g]`: the mass of the harness from its parts (`hds.budget`, roadmap R21): the total of
+  its mass lines, `at least ...` with the count of the lines without a mass, or `to fill in`
+  when no line has one (nothing is invented);
 - `Outputs`: the provenance check of `export --check` (`hds.provenance.check_outputs`) on the
   provenance file `<stem>.provenance.json` in the outputs folder (default: the folder of the
   harnesses): `current`, `stale` (an input or a version changed), `modified` (an output was
@@ -21,7 +24,10 @@ folder when it exists (as the Workbench finds it next to a harness, D7), else no
 - `Note`: why the outputs are not current, or why the harness cannot be read.
 
 A harness that cannot be read is a row with its problem, and the other harnesses are still
-listed. The table is a derived, read-only view: nothing is stored, and no file is written next to
+listed. The summary adds the mass of the project: the total of the harnesses, marked incomplete
+while a line has no mass or a harness cannot be read.
+
+The table is a derived, read-only view: nothing is stored, and no file is written next to
 the harnesses. It is printed as text or JSON, or written as `.ods`, `.csv` or `.tsv`."""
 
 from __future__ import annotations
@@ -31,10 +37,12 @@ import io
 import json
 from collections.abc import Sequence
 from dataclasses import dataclass, field
+from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
 from hds.adapter import HarnessView, load_harness
+from hds.budget import harness_budget, mass_text, number_text
 from hds.drc import Blocker, release_check, run_drc
 from hds.files import atomic_write, atomic_write_bytes
 from hds.ods import TO_FILL, table_ods
@@ -50,10 +58,11 @@ COLUMNS = (
     "Warnings",
     "Not checked",
     "Blockers",
+    "Mass [g]",
     "Outputs",
     "Note",
 )
-WIDTHS = (40.0, 14.0, 18.0, 16.0, 18.0, 20.0, 18.0, 24.0, 90.0)  # mm, in the .ods
+WIDTHS = (40.0, 14.0, 18.0, 16.0, 18.0, 20.0, 18.0, 44.0, 24.0, 90.0)  # mm, in the .ods
 SUFFIXES = (".ods", ".csv", ".tsv")
 CONFIG_FOLDER = "config"  # the config folder of a project: next to its harnesses
 
@@ -86,6 +95,8 @@ class HarnessStatus:
     warnings: int | None = None
     not_checked: int | None = None
     blockers: tuple[Blocker, ...] = ()
+    mass_g: Decimal = Decimal(0)  # the total of the mass lines that have a mass
+    mass_missing: int = 0  # the mass lines without a mass
     outputs: str = ""
     notes: tuple[str, ...] = ()
     problem: str | None = None
@@ -118,6 +129,7 @@ class HarnessStatus:
             n(self.warnings),
             n(self.not_checked),
             str(len(self.blockers)) if read else "",
+            mass_text(self.mass_g, self.mass_missing) if read else "",
             self.outputs,
             self.note(),
         )
@@ -136,8 +148,14 @@ class HarnessStatus:
                 "blockers": len(self.blockers),
             },
             "blockers": [b.to_dict() for b in self.blockers],
+            "mass": _mass_dict(self.mass_g, self.mass_missing),
             "outputs": {"status": self.outputs, "notes": list(self.notes)},
         }
+
+
+def _mass_dict(total: Decimal, missing: int) -> dict[str, Any]:
+    """The mass for JSON: `mass_g` as exact decimal text, `complete`, `lines_without_mass`."""
+    return {"mass_g": number_text(total), "complete": not missing, "lines_without_mass": missing}
 
 
 @dataclass(frozen=True)
@@ -156,6 +174,31 @@ class ProjectStatus:
     def ok(self) -> bool:
         """Every harness can be read and has no open error (code 0 without `--release`)."""
         return all(r.ok for r in self.rows)
+
+    def mass(self) -> tuple[Decimal, int, int]:
+        """The mass of the project: (the total of the harnesses that can be read, their lines
+        without a mass, the harnesses that cannot be read and are not counted)."""
+        read = [r for r in self.rows if r.problem is None]
+        total = sum((r.mass_g for r in read), Decimal(0))
+        return total, sum(r.mass_missing for r in read), len(self.rows) - len(read)
+
+    def mass_line(self) -> str:
+        """`Mass: 1234.5 g.`, or the total so far and why it is incomplete."""
+        total, missing, unread = self.mass()
+        if not missing and not unread:
+            return f"Mass: {number_text(total)} g."
+        why = []
+        if missing:
+            why.append(f"{missing} line{'' if missing == 1 else 's'} without a mass")
+        if unread:
+            why.append(f"{unread} harness{'' if unread == 1 else 'es'} not counted")
+        return f"Mass: at least {number_text(total)} g, incomplete ({', '.join(why)})."
+
+    def _mass_json(self) -> dict[str, Any]:
+        total, missing, unread = self.mass()
+        out = _mass_dict(total, missing)
+        out["complete"] = not missing and not unread
+        return {**out, "harnesses_not_counted": unread}
 
     def summary(self) -> str:
         k = len(self.rows)
@@ -177,7 +220,7 @@ class ProjectStatus:
         parts = [f"{counts[s]} {s}" for s in order if s in counts]
         if parts:
             line += f" Outputs: {', '.join(parts)}."
-        return line
+        return f"{line} {self.mass_line()}"
 
     def _where(self) -> str:
         config = (
@@ -226,6 +269,7 @@ class ProjectStatus:
             "ready": self.ready,
             "ok": self.ok,
             "summary": self.summary(),
+            "mass": self._mass_json(),
             "harnesses": [r.to_dict() for r in self.rows],
         }
 
@@ -280,6 +324,7 @@ def _row(path: Path, config: Path | None, outputs: Path) -> HarnessStatus:
     report = run_drc(view)
     rc = release_check(view, report)
     state, notes = _outputs(view, outputs)
+    budget = harness_budget(view)
     return HarnessStatus(
         file=path.name,
         kind=view.meta.harness.kind,
@@ -288,6 +333,8 @@ def _row(path: Path, config: Path | None, outputs: Path) -> HarnessStatus:
         warnings=len(report.warnings),
         not_checked=sum(r.status == "not_checked" for r in report.rules),
         blockers=tuple(rc.blockers),
+        mass_g=budget.total_g,
+        mass_missing=budget.missing,
         outputs=state,
         notes=notes,
     )

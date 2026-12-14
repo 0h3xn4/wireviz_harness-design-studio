@@ -28,8 +28,8 @@ from hds.adapter import ConnectorView, HarnessView, WireView
 TO_FILL = "to fill in"
 SEP = " · "
 WORK_SHEETS = (
-    "Start here", "Production", "Pin matrix", "Cut list", "BOM", "Pinout", "Labels", "Test",
-    "Review", "Provenance",
+    "Start here", "Production", "Pin matrix", "Cut list", "BOM", "Budget", "Pinout", "Labels",
+    "Test", "Review", "Provenance",
 )  # fmt: skip
 FIXED_SHEETS = ("Cover", "Change_Register", "Notes", *WORK_SHEETS)
 KIND_WORDS = {

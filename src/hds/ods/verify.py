@@ -71,7 +71,7 @@ import re
 import zipfile
 import zlib
 from collections import Counter, deque
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from fractions import Fraction
 from itertools import groupby
@@ -80,7 +80,7 @@ from typing import Any
 from xml.etree.ElementTree import Element
 
 from hds import __version__ as HDS_VERSION
-from hds.adapter import ConnectorView, HarnessView, WireView, snapshot
+from hds.adapter import CableView, ConnectorView, HarnessView, WireView, snapshot
 from hds.colours import COLOUR_HEX, COLOUR_NAMES
 from hds.config import ConfigError, library_entry_candidates, library_folder
 from hds.drc import DrcReport, run_drc
@@ -101,10 +101,10 @@ ENTRIES = ("mimetype", "META-INF/manifest.xml", "meta.xml", "styles.xml", "conte
 ZIP_DATE = (1980, 1, 1, 0, 0, 0)
 TO_FILL = "to fill in"
 SHEETS = (
-    "Start here", "Production", "Pin matrix", "Cut list", "BOM", "Pinout", "Labels", "Test",
-    "Review", "Provenance",
+    "Start here", "Production", "Pin matrix", "Cut list", "BOM", "Budget", "Pinout", "Labels",
+    "Test", "Review", "Provenance",
 )  # fmt: skip
-OPEN_SHEETS = ("Production", "Cut list", "BOM", "Pinout", "Labels", "Test")
+OPEN_SHEETS = ("Production", "Cut list", "BOM", "Budget", "Pinout", "Labels", "Test")
 BREAK_SHEETS = ("Production", "Pin matrix", "Pinout")
 COLOUR_SHEETS = ("Production", "Pin matrix", "Cut list")  # with the column Colour name
 SEP = " · "
@@ -167,6 +167,10 @@ HEADS = {
         "Contact part", "Crimp tool", "Function", "Wires",
     ),
     "Labels": ("Item", "Kind", "End", "At", "Label"),
+    "Budget": (
+        "Line", "Item", "Part", "Count", "Length [mm]", "Mass per piece [g]",
+        "Mass per metre [g/m]", "Mass [g]", "Note",
+    ),
     "Test": (
         "Test", "Net", "Wires", "From", "To", "Signal", "Expected", "Result", "Checked by",
     ),
@@ -180,6 +184,7 @@ SEARCHED = {
     "Pin matrix": ("Pin label", "Wire"),
     "Cut list": ("Cable", "From (A)", "To (B)", "Label"),
     "BOM": ("Description", "Designators"),
+    "Budget": ("Item", "Part"),
     "Pinout": ("Signal", "Function", "Wires"),
     "Labels": ("At", "Label"),
     "Test": ("Wires", "From", "To", "Signal"),
@@ -188,6 +193,12 @@ SEARCHED = {
     "Provenance": ("Value",),
 }
 BOM_PART_COLUMNS = ("P/N", "Manufacturer", "MPN", "Supplier", "SPN")
+BUDGET_NOTE = (
+    "Lengths are in mm, masses in g, from WireViz (lengths), the sidecar (part_id, contact_part) "
+    "and config/parts.json (mass_g, mass_g_per_m); each cable counts all its wires and its "
+    "shield over its length. Not counted: the jacket of a cable, sleeving, ties, labels, potting "
+    "and anything else that is not a part of the sidecar."
+)
 
 Value = str | int | float
 Rows = list[tuple[Value, ...]]
@@ -656,6 +667,142 @@ def _bom(view: HarnessView) -> tuple[tuple[str, ...], Rows]:
     return head, rows
 
 
+# ---- Budget (worked out again with fractions: wire by wire, piece by piece) ----------------------
+
+
+def _plural(n: int, word: str) -> str:
+    return f"{n} {word}{'' if n == 1 else 's'}"
+
+
+def _frac_value(f: Fraction | None) -> Value:
+    if f is None:
+        return TO_FILL
+    return int(f) if f.denominator == 1 else float(f)
+
+
+def _cable_length(c: CableView) -> Fraction | None:
+    unit = (c.length_unit or "").strip()
+    if not c.length > 0 or unit not in MM:
+        return None
+    return Fraction(repr(round(c.length, 9))) * MM[unit]
+
+
+def _budget_lengths(cables: list[CableView]) -> Rows:
+    """The length per gauge (natural order, a cable without a gauge last) and per cable."""
+    if not cables:
+        return []
+    gauges: dict[str, list[CableView]] = {}
+    for c in cables:
+        g = (f"{c.gauge} {c.gauge_unit}" if c.gauge_unit else c.gauge) if c.gauge else ""
+        gauges.setdefault(g, []).append(c)
+
+    def order(g: str) -> tuple[str, int, float, object]:  # by unit, then by number
+        c = gauges[g][0]
+        try:
+            n = float(c.gauge or "")
+        except ValueError:
+            n = float("nan")
+        plain = n == n and abs(n) != float("inf")
+        return ((c.gauge_unit or "").casefold(), 0 if plain else 1, n if plain else 0, _nat(g))
+
+    rows: Rows = [("Length per gauge",)]
+    for g in sorted((k for k in gauges if k), key=order) + ([""] if "" in gauges else []):
+        wires = sum(c.wirecount for c in gauges[g])
+        lost = sum(c.wirecount for c in gauges[g] if _cable_length(c) is None)
+        total = sum((_cable_length(c) or Fraction(0)) * c.wirecount for c in gauges[g])
+        note = f"{_plural(lost, 'wire')} without a length in mm" if lost else ""
+        rows.append(("gauge", g or TO_FILL, "", wires, TO_FILL if lost else
+                     _frac_value(Fraction(total)), "", "", "", note))  # fmt: skip
+    rows.append(("Length per cable",))
+    for c in cables:
+        rows.append(("cable", c.id, "", c.wirecount, _frac_value(_cable_length(c)),
+                     "", "", "", ""))  # fmt: skip
+    return rows
+
+
+def _mass_of(view: HarnessView) -> Callable[[str | None, str, str], tuple[Fraction | None, str]]:
+    """(part, key, what) -> (the mass `key` of the part in a reviewed parts.json, "") or (None,
+    why not)."""
+    f = view.config.file("parts")
+    parts = _parts(view)
+    problem = (
+        "config/parts.json does not exist"
+        if not f.present
+        else f"{f.label} is a placeholder (not reviewed by a person yet)"
+        if f.placeholder
+        else ""
+    )
+
+    def mass(part: str | None, key: str, what: str) -> tuple[Fraction | None, str]:
+        if not part:
+            return None, f"no part_id of the {what} in the sidecar"
+        if problem:
+            return None, problem
+        if part not in parts:
+            return None, f"{part} is not in config/parts.json"
+        v = parts[part].get(key)
+        if isinstance(v, bool) or not isinstance(v, int | float) or not v >= 0:
+            return None, f"config/parts.json gives no {key} for {part}"
+        return Fraction(repr(v)) if isinstance(v, float) else Fraction(v), ""
+
+    return mass
+
+
+def _budget(view: HarnessView) -> Rows:
+    """The rows of Budget: the length per gauge and per cable, then a mass line per connector
+    (not a solder joint), contact part, cable and wire part, and shield, and the total."""
+    cables = sorted(view.cables(), key=lambda c: _nat(c.id))
+    mass = _mass_of(view)
+    rows = [*_budget_lengths(cables), ("Mass",)]
+    got: list[Fraction | None] = []
+
+    def piece(kind: str, item: str, part: str | None, n: int) -> None:
+        each, note = mass(part, "mass_g", kind)
+        got.append(None if each is None else each * n)
+        rows.append((kind, item, part or TO_FILL, n, "", _frac_value(each), "",
+                     _frac_value(got[-1]), note))  # fmt: skip
+
+    def run(kind: str, item: str, part: str | None, n: int, c: CableView) -> None:
+        per_m, note = mass(part, "mass_g_per_m", kind)
+        one = _cable_length(c)
+        length = None if one is None else one * n
+        if per_m is not None and length is None:
+            note = (
+                f"the cable {c.id} has no length"
+                if not c.length > 0
+                else f"the length unit of {c.id} ({c.length_unit or 'none'}) is not mm, cm or m"
+            )
+        got.append(None if per_m is None or length is None else per_m * length / 1000)
+        rows.append((kind, item, part or TO_FILL, n, _frac_value(length), "",
+                     _frac_value(per_m), _frac_value(got[-1]), note))  # fmt: skip
+
+    plugs = sorted(view.connectors(), key=lambda c: _nat(c.id))
+    for plug in plugs:
+        if not plug.is_joint:
+            piece("connector", plug.id, plug.meta.part_id, 1)
+    contacts: dict[str, list[str]] = {}
+    for plug in plugs:
+        for p in plug.pins:
+            if plug.pin(p).contact_part:
+                contacts.setdefault(str(plug.pin(p).contact_part), []).append(plug.id)
+    for part in sorted(contacts, key=_nat):
+        piece("contact", ", ".join(dict.fromkeys(contacts[part])), part, len(contacts[part]))
+    for c in cables:
+        own: dict[str, int] = {}
+        for n in range(1, c.wirecount + 1):
+            pid = view.meta.wire(c.id, str(n)).part_id or ""
+            own[pid] = own.get(pid, 0) + 1
+        for pid in sorted((k for k in own if k), key=_nat) + ([""] if "" in own else []):
+            run("wire", c.id, pid or None, own[pid], c)
+        if c.shield:
+            run("shield", f"{c.id}:s", view.meta.wire(c.id, "s").part_id, 1, c)
+    lacking = got.count(None)
+    total = sum((g for g in got if g is not None), Fraction(0))
+    end = f"incomplete: {_plural(lacking, 'line')} without a mass" if lacking else "complete"
+    rows.append(("total", "", "", "", "", "", "", _frac_value(total), end))
+    return rows
+
+
 def _faced(view: HarnessView) -> bool:
     """Whether a connector that is not a splice has rows in the sidecar."""
     return any(not c.is_splice and c.meta.rows is not None for c in view.connectors())
@@ -1109,6 +1256,7 @@ def _expected(view: HarnessView, front: list[Expect] | None = None) -> dict[str,
         "Pin matrix": _Want(matrix_head, matrix_rows, NOTE),
         "Cut list": _Want(HEADS["Cut list"], _cut_list(view), CUT_NOTE),
         "BOM": _Want(bom_head, bom_rows),
+        "Budget": _Want(HEADS["Budget"], _budget(view), BUDGET_NOTE),
         "Pinout": _Want(HEADS["Pinout"] + pin_row, _pinout(view)),
         "Labels": _Want(HEADS["Labels"] + (("EMC class",) if _emc(view) else ()), _labels(view)),
         "Test": _Want(HEADS["Test"], _test(view)),

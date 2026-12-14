@@ -136,7 +136,7 @@ def test_renamed_or_reordered_sheets_are_found(plan: Path, bench: HarnessView) -
     rewrite(plan, "content.xml", sub(r'table:name="BOM"', 'table:name="Parts"'))
     want = (
         "not Cover, Change_Register, bench, Notes, CON_OBC (EXAMPLE)-J5, Start here, Production, "
-        "Pin matrix, Cut list, BOM, Pinout, Labels, Test, Review, Provenance"
+        "Pin matrix, Cut list, BOM, Budget, Pinout, Labels, Test, Review, Provenance"
     )
     assert any(want in p for p in verify_plan(plan, bench))
 

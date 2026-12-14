@@ -55,7 +55,11 @@ LAYERS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("adapter", ("hds.adapter",)),
     ("provenance", ("hds.provenance",)),
     # the block diagram model (rule 1 exception) needs only the strict YAML reader of the base
-    ("core", ("hds.yaml_writer", "hds.drc", "hds.diff", "hds.pin_matrix", "hds.blocks")),
+    # the mass and length budget (hds.budget) reads the view and the parts only
+    (
+        "core",
+        ("hds.yaml_writer", "hds.drc", "hds.diff", "hds.pin_matrix", "hds.blocks", "hds.budget"),
+    ),
     ("plan", ("hds.ods",)),  # the harness plan holds the rule report: above hds.drc
     (
         "io",
@@ -109,6 +113,10 @@ IO: dict[str, tuple[str, str]] = {
     "hds.blocks": (
         "The block diagram file `system.blocks.yaml` of a project; an edit; the library devices",
         "`Diagram` (blocks, subsystems, interfaces), its problems; the written file",
+    ),
+    "hds.budget": (
+        "`HarnessView` and the masses of `config/parts.json`",
+        "`Budget`: length per gauge and per cable, mass lines and the total (`to fill in` gaps)",
     ),
     "hds.cli": ("Command line arguments, the files they name", "Output files, text, exit code"),
     "hds.clipboard": (
