@@ -413,7 +413,8 @@ def test_the_harness_label_is_a_strict_sidecar_field() -> None:
     with pytest.raises(MetaError, match="harness: give a mapping"):
         Meta.from_dict({"harness": "W001"})
     node = schema.meta_schema()["properties"]["harness"]
-    assert list(node["properties"]) == ["label", "kind"] and node["additionalProperties"] is False
+    assert list(node["properties"]) == ["label", "kind", "implements"]
+    assert node["additionalProperties"] is False
 
 
 def test_the_labels_sheet_gives_the_harness_label(bench: Path, tmp_path: Path) -> None:

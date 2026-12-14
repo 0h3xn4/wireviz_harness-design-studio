@@ -6,7 +6,7 @@ The schema is strict: an unknown key or a value of the wrong kind is an error wi
 Every field is optional. A missing value is never replaced by a default; the rules list it as
 `not checked`, and the harness plan writes `to fill in`.
 
-    harness: {label: "W001 EXAMPLE", kind: FM}
+    harness: {label: "W001 EXAMPLE", kind: FM, implements: [IF-1, IF-3]}
     connectors:
       J1: {mates_device: OBC, mates_connector: J5, interface: UART1, icd_doc: ICD-001,
            icd_version: "2",
@@ -163,6 +163,30 @@ def _name(path: str, v: object) -> str:
     return t
 
 
+# An interface id of the block diagram (`hds.blocks.ID_PATTERN`: IF-1, IF-2, ...).
+INTERFACE_ID = r"^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
+
+
+def _ids(path: str, v: object) -> tuple[str, ...]:
+    """A list of interface ids of the block diagram, each once (`[IF-1, IF-3]`)."""
+    if not isinstance(v, list | tuple):
+        raise MetaError(f"{path}: give a list of interface ids, such as [IF-1, IF-3].")
+    out: list[str] = []
+    for n, item in enumerate(v):
+        if isinstance(item, bool) or not isinstance(item, str | int):
+            raise MetaError(f"{path}[{n}]: give an interface id, not {_kind(item)}.")
+        text = str(item)
+        if not re.fullmatch(INTERFACE_ID, text):
+            raise MetaError(
+                f"{path}[{n}]: give an interface id of letters, digits, '-', '_', '.' and ':', "
+                "such as IF-1."
+            )
+        if text in out:
+            raise MetaError(f"{path}[{n}]: the interface {text} is in the list twice.")
+        out.append(text)
+    return tuple(out)
+
+
 def _int(path: str, v: object) -> int:
     if isinstance(v, bool) or not isinstance(v, int) or v < 0:
         raise MetaError(f"{path}: give a whole number of 0 or more.")
@@ -189,6 +213,11 @@ _SCHEMAS: dict[Any, dict[str, Any]] = {
     _name: {"anyOf": [{"type": "string", "pattern": r"^\S([\s\S]*\S)?$"}, {"type": "number"}]},
     _int: {"type": "integer", "minimum": 0},
     _bool: {"type": "boolean"},
+    _ids: {
+        "type": "array",
+        "items": {"type": "string", "pattern": INTERFACE_ID},
+        "uniqueItems": True,
+    },
 }
 
 
@@ -217,9 +246,8 @@ class _Record:
                 f"{path}.{unknown[0]}: unknown field {unknown[0]!r}; the fields are "
                 f"{', '.join(cls.CHECKS)}."
             )
-        values = {
-            k: (None if v is None else cls.CHECKS[k](f"{path}.{k}", v)) for k, v in raw.items()
-        }
+        # a key with no value (null) is "not given": the field keeps its default
+        values = {k: cls.CHECKS[k](f"{path}.{k}", v) for k, v in raw.items() if v is not None}
         return cls(**values)
 
     def to_dict(self) -> dict[str, Any]:
@@ -228,6 +256,9 @@ class _Record:
             v = getattr(self, f.name)
             if isinstance(v, RowLayout):
                 out[f.name] = v.text
+            elif isinstance(v, tuple):
+                if v:
+                    out[f.name] = list(v)
             elif v is not None:
                 out[f.name] = int(v) if isinstance(v, float) and v.is_integer() else v
         return out
@@ -241,8 +272,15 @@ class HarnessMeta(_Record):
     # FM, EM, QM, Flatsat or TVAC (`KINDS`): shown in the plan; it selects the config files of
     # the kind
     kind: str | None = None
+    # the interfaces of the block diagram of the project (`system.blocks.yaml`, by id) that this
+    # harness implements: the explicit tie that `blocks verify` and the rule interface-tie check
+    implements: tuple[str, ...] = ()
 
-    CHECKS: ClassVar[dict[str, Any]] = {"label": _text, "kind": _choice(KINDS)}
+    CHECKS: ClassVar[dict[str, Any]] = {
+        "label": _text,
+        "kind": _choice(KINDS),
+        "implements": _ids,
+    }
 
 
 @dataclass(frozen=True)

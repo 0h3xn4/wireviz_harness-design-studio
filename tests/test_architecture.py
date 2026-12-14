@@ -10,21 +10,27 @@
                   hds.odf_read (the safe reader of .ods tables)
     2 adapter     hds.adapter (the only entry to a harness: it calls wireviz.parse())
     3 provenance  hds.provenance (the stamp of the plan, the rule report and the export)
-    4 core        hds.yaml_writer, hds.drc.*, hds.diff, hds.pin_matrix (the Pin matrix rows),
-                  hds.blocks (the block diagram model, the exception of rule 1)
-    5 plan        hds.ods.* (the harness plan holds the rule report of hds.drc)
-    6 io          hds.wires_io, hds.schema, hds.library (a connector library), hds.example_copy,
+    4 model       hds.blocks (the block diagram model, the exception of rule 1; it reads no
+                  harness)
+    5 core        hds.yaml_writer, hds.drc.*, hds.diff, hds.pin_matrix (the Pin matrix rows)
+    6 plan        hds.ods.* (the harness plan holds the rule report of hds.drc)
+    7 io          hds.wires_io, hds.schema, hds.library (a connector library), hds.example_copy,
                   hds.clipboard (the clipboard text of copy and paste), hds.block_outputs (the
                   drawing and the list of the block diagram)
-    7 verify      hds.verify_icd (a harness against an ICD wire list or a KiCad netlist)
-    8 project     hds.connection_list (the box pins that the harnesses of a folder reach),
+    8 edit        hds.block_edit (the canvas edits of the block diagram)
+    9 verify      hds.verify_icd (a harness against an ICD wire list or a KiCad netlist)
+   10 project     hds.connection_list (the box pins that the harnesses of a folder reach),
                   hds.project_status (the status table of the harnesses of a folder)
-    9 import      hds.tool_import (the harness files and templates of the tool format)
-   10 export      hds.export (every output of a harness, for the command line and the Workbench)
-   11 cli         hds.cli
-   12 gui         hds.gui.*
+   11 interfaces  hds.interfaces (the interfaces between the devices of a folder)
+   12 changes     hds.interface_changes (the interfaces of now against a Git revision)
+   13 diagram     hds.block_verify (the harnesses of a folder against the block diagram)
+   14 connect     hds.block_harness (a new harness from interfaces of the block diagram)
+   15 import      hds.tool_import (the harness files and templates of the tool format)
+   16 export      hds.export (every output of a harness, for the command line and the Workbench)
+   17 cli         hds.cli
+   18 gui         hds.gui.*
 
-The core (layers 0 to 10) imports no Qt, no command line parser and no hds.gui or hds.cli. Only the
+The core (layers 0 to 16) imports no Qt, no command line parser and no hds.gui or hds.cli. Only the
 modules in WIREVIZ_IMPORTS import WireViz, and only what is listed there for them. Only the
 modules in PARSE_CALLERS call `wireviz.parse()`. Outside `hds.drc` and `hds.ods`, only their
 public modules are imported. The network boundary is in tests/test_offline.py."""
