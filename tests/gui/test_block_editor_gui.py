@@ -214,6 +214,44 @@ def test_drag_from_the_edge_of_a_block_adds_a_typed_interface(folder: Path, qtbo
     _discard(window)
 
 
+def test_a_blank_folder_goes_to_a_saved_interface_with_the_mouse_alone(
+    tmp_path: Path, qtbot: object
+) -> None:
+    """REQ-GUI-16 of 5.3: a systems engineer goes from a blank project to a connection between
+    two units in the block diagram window alone: no harness, no connector and no device list."""
+    blank = tmp_path / "blank"
+    blank.mkdir()
+    main = MainWindow()
+    qtbot.addWidget(main)  # type: ignore[attr-defined]
+    window = main.show_block_diagram(blank)
+    assert window is not None and window.diagram == Diagram()
+    _discard(window)
+    window.resize(1300, 800)
+    window.show()
+    window.canvas.resetTransform()
+    window.canvas.centerOn(375, 200)
+    QApplication.processEvents()
+    vp = window.canvas.viewport()
+    for name, at in (("OBC", (150, 150)), ("Payload", (550, 150))):
+        qtbot.mouseDClick(vp, Qt.MouseButton.LeftButton, pos=_vp(window, *at))  # type: ignore[attr-defined]
+        window.properties.block_name.setText(name)
+        window.properties.block_name.editingFinished.emit()
+    assert [b.name for b in window.diagram.blocks] == ["OBC", "Payload"]
+    window.link_type.setCurrentIndex(window.link_type.findData("data"))
+    window.actions_["link"].setChecked(True)
+    _drag(qtbot, window, (150, 150), (550, 150))
+    window.actions_["link"].setChecked(False)
+    window.properties.if_name.setText("RS422 data")
+    window.properties.if_name.editingFinished.emit()
+    assert window.save()
+    saved = load_blocks(blank / FILE_NAME)
+    iface = saved.interface("IF-1")
+    assert iface is not None and iface.ends == ("OBC", "Payload")
+    assert (iface.name, iface.type) == ("RS422 data", "data")
+    assert sorted(p.name for p in blank.iterdir()) == [FILE_NAME]  # no harness was needed
+    window.close()
+
+
 def test_double_click_adds_a_block_and_the_name_field_takes_the_name(
     folder: Path, qtbot: object
 ) -> None:
