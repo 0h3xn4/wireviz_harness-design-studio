@@ -1,0 +1,18 @@
+# EXAMPLE data only. It is not a real design.
+# The problem on purpose: W003 is a QM harness and implements IF-4, but the OBC has no QM.
+# The rule interface-tie gives the error kind-not-model, and the block diagram draws IF-4 red.
+# To correct it, make W003 an EM harness (kind: EM), or give the OBC the model QM.
+harness:
+  kind: QM
+  implements: [IF-4]
+  reqs: [REQ-EX-002]
+connectors:
+  P1: {mates_device: PCDU, mates_connector: J4, interface: 28 V power}
+  P2: {mates_device: OBC, mates_connector: J1, interface: 28 V power}
+pins:
+  P1:
+    "1": {direction: out, level: 28V, role: power}
+    "3": {direction: in, level: 0V, role: return}
+  P2:
+    "1": {direction: in, level: 28V, role: power}
+    "3": {direction: out, level: 0V, role: return}

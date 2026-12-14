@@ -51,11 +51,12 @@ def table(*rows: str) -> str:
     return ",".join(kit().columns()) + "\n" + "".join(r + "\n" for r in rows)
 
 
-# Seven tasks: add_connectors, signals, wires, save, check, waive, export.
+# Nine tasks: add_connectors, signals, wires, save, check, waive, export, then the block diagram
+# tasks open_project and new_harness.
 EXAMPLE = table(
-    "P01,5,1,5,1,5,1,5,1,5,1,1,1,1,1,1,1,1",
-    "P02,3,3,3,3,3,3,3,3,3,3,1,1,0,1,1,0,",
-    "P03,4,2,4,2,4,2,4,2,4,2,1,0,1,1,0,,",
+    "P01,5,1,5,1,5,1,5,1,5,1,1,1,1,1,1,1,1,,",
+    "P02,3,3,3,3,3,3,3,3,3,3,1,1,0,1,1,0,,,",
+    "P03,4,2,4,2,4,2,4,2,4,2,1,0,1,1,0,,,,",
 )
 
 
@@ -76,7 +77,7 @@ def test_the_summary_of_example_answers() -> None:
 
 def test_a_task_that_nobody_tried_has_no_rate() -> None:
     k = kit()
-    s = k.summary(k.read_answers(table("P01,3,3,3,3,3,3,3,3,3,3,1,,,,,,")))
+    s = k.summary(k.read_answers(table("P01,3,3,3,3,3,3,3,3,3,3,1,,,,,,,,")))
     assert s["tasks"]["signals"] == {"tried": 0, "success": 0, "rate": None}
     assert s["success_rate"] == 1
     assert "signals: 0 of 0 (not tried)" in k.summary_text(s)
@@ -85,12 +86,16 @@ def test_a_task_that_nobody_tried_has_no_rate() -> None:
 @pytest.mark.parametrize(
     "text, message",
     [
-        (table("Jane Doe,3,3,3,3,3,3,3,3,3,3,1,1,1,1,1,1,1"), "a code such as P01, not a name"),
-        (table("P01,3,3,3,3,3,3,3,3,3,7,1,1,1,1,1,1,1"), "row 2, sus_10: give a whole number"),
-        (table("P01,3,3,3,3,3,3,3,3,3,3,2,1,1,1,1,1,1"), "row 2, task_add_connectors: give 1"),
-        (table("P01,3,3,3,3,3,3,3,3,3,3,1,1,1,1,1,1"), "row 2: give exactly 18 cells"),
+        (table("Jane Doe,3,3,3,3,3,3,3,3,3,3,1,1,1,1,1,1,1,1,1"), "a code such as P01, not a name"),
+        (table("P01,3,3,3,3,3,3,3,3,3,7,1,1,1,1,1,1,1,1,1"), "row 2, sus_10: give a whole number"),
+        (table("P01,3,3,3,3,3,3,3,3,3,3,2,1,1,1,1,1,1,1,1"), "row 2, task_add_connectors: give 1"),
+        (table("P01,3,3,3,3,3,3,3,3,3,3,1,1,1,1,1,1,1,1,2"), "row 2, task_new_harness: give 1"),
+        (table("P01,3,3,3,3,3,3,3,3,3,3,1,1,1,1,1,1,1,1"), "row 2: give exactly 20 cells"),
         (
-            table("P01,3,3,3,3,3,3,3,3,3,3,1,1,1,1,1,1,1", "P01,3,3,3,3,3,3,3,3,3,3,1,1,1,1,1,1,1"),
+            table(
+                "P01,3,3,3,3,3,3,3,3,3,3,1,1,1,1,1,1,1,1,1",
+                "P01,3,3,3,3,3,3,3,3,3,3,1,1,1,1,1,1,1,1,1",
+            ),
             "the participant P01 is in two rows",
         ),
         ("participant,email\nP01,x\n", "give exactly participant, sus_1"),
@@ -109,7 +114,7 @@ def test_the_command_scores_a_table(tmp_path: Path, capsys: pytest.CaptureFixtur
     answers.write_text(EXAMPLE, encoding="utf-8")
     assert k.main(["score", str(answers), "--json"]) == 0
     assert json.loads(capsys.readouterr().out)["sus_mean"] == 75
-    answers.write_text(table("Jane,3,3,3,3,3,3,3,3,3,3,1,1,1,1,1,1,1"), encoding="utf-8")
+    answers.write_text(table("Jane,3,3,3,3,3,3,3,3,3,3,1,1,1,1,1,1,1,1,1"), encoding="utf-8")
     assert k.main(["score", str(answers)]) == 2
     assert "not a name" in capsys.readouterr().err
 
@@ -121,14 +126,18 @@ def test_the_sheets_follow_the_workbench_tasks_of_the_guide(tmp_path: Path) -> N
     tasks = files[0].read_text(encoding="utf-8")
     moderator = files[1].read_text(encoding="utf-8")
     guide = (ROOT / "docs" / "GETTING_STARTED.md").read_text(encoding="utf-8")
-    part_a = guide.split("## Part B", 1)[0]
+    assert [t.part for t in k.TASKS] == ["A"] * 7 + ["C"] * 2
     for n, t in enumerate(k.TASKS, start=1):
-        assert f"\n### {t.heading}\n" in part_a, t.heading  # a task of the Workbench part
+        part = k.guide_part(guide, t.part)
+        assert part.startswith(f"## Part {t.part}:")
+        assert f"\n### {t.heading}\n" in part, t.heading  # a task of its part of the guide
         assert f"## Task {n}: {t.heading}\n\n{t.goal}\n" in tasks
         assert f"## Task {n}: {t.heading} (`task_{t.id}`)" in moderator
         assert t.success in moderator
     assert "Click **Wire** (W)." in moderator and "Click **Wire**" not in tasks  # no solutions
     assert "1. Click **Export** (Ctrl+E)." in moderator
+    assert "2. Select `project/`." in moderator  # the block diagram tasks of Part C
+    assert "Part C, *Build the harnesses from the diagram (AIT)*" in moderator
     for statement in k.SUS_STATEMENTS:
         assert statement in moderator
     assert files[2].read_text(encoding="utf-8") == ",".join(k.columns()) + "\n"

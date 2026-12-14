@@ -1,0 +1,19 @@
+# EXAMPLE: a small project whose block diagram has links built, open and with a problem.
+# It is not a real design. Format: docs/BLOCKS_FORMAT.md. Open it with File > Block diagram…,
+# or type harness-design-studio blocks verify <this folder>
+format: 1
+title: Small satellite project (EXAMPLE)
+subsystems:
+  Spacecraft: {x: 0, y: 0, width: 760, height: 330}
+  EM test setup: {notes: Test equipment of the EM (EXAMPLE), x: 230, y: 390, width: 300, height: 130}
+blocks:
+  OBC: {type: flight, models: [FM, EM], subsystem: Spacecraft, x: 30, y: 40, width: 150, height: 60}
+  Payload: {type: flight, models: [FM, EM], subsystem: Spacecraft, x: 580, y: 40, width: 150, height: 60}
+  PCDU: {type: flight, models: [FM, EM, QM], subsystem: Spacecraft, x: 305, y: 230, width: 150, height: 70}
+  Bench power supply: {type: egse, subsystem: EM test setup, x: 305, y: 430, width: 150, height: 70}
+interfaces:
+- {id: IF-1, from: OBC, to: Payload, name: RS422 data nominal, type: data}
+- {id: IF-2, from: OBC, to: Payload, name: RS422 data redundant, type: data}
+- {id: IF-3, from: PCDU, to: Payload, name: 28 V power, type: power}
+- {id: IF-4, from: PCDU, to: OBC, name: 28 V power, type: power}
+- {id: IF-5, from: Bench power supply, to: PCDU, name: Bench power, type: power}

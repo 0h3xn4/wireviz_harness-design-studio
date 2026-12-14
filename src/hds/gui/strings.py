@@ -207,6 +207,10 @@ NOT_SAVED_CHANGED: Final = "Not saved: {name} changed on disk."
 CANNOT_SAVE: Final = "Cannot save {name}: {error}"
 SAVED: Final = "Saved {name}."
 OPENED_EXAMPLE: Final = "Opened {name}. The rules use the config folder {config}."
+OPENED_EXAMPLE_PROJECT: Final = (
+    "Opened the block diagram of the example project in {folder}. Open its harnesses from that "
+    "folder; the rules use the config folder {config}."
+)
 # the config folder of the harness (AUD-08): after Open, and at the top of Check and Export
 CONFIG_IN_USE: Final = "Config: {folder} (kind {kind})"
 NO_CONFIG_FOLDER: Final = "no config folder next to the harness"
@@ -886,7 +890,8 @@ FILTER_OPTION: Final = "{kind}: {value}"
 EXAMPLE_TITLE: Final = "Open example"
 EXAMPLE_TEXT: Final = (
     "Choose an example and a folder. The example, its sidecar and its config folder are copied "
-    "into the folder, then the copy opens. All data of the examples is fictitious (EXAMPLE)."
+    "into the folder, then the copy opens. An example project (a name with /) is copied whole, "
+    "and its block diagram opens. All data of the examples is fictitious (EXAMPLE)."
 )
 EXAMPLES: Final = "Examples"
 EXAMPLE_ITEM: Final = "{name}: {about}"

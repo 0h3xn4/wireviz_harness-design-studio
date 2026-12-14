@@ -7,6 +7,7 @@ All the data of the examples is fictitious (EXAMPLE). The examples are not real 
 ## Contents
 
 - [The examples](#the-examples)
+- [The example project](#the-example-project)
 - [Use an example](#use-an-example)
 - [Every command and its Workbench entry](#every-command-and-its-workbench-entry)
 - [Every Workbench entry and its command](#every-workbench-entry-and-its-command)
@@ -35,7 +36,33 @@ The config folder holds these files:
 
 Some values are not in the folder, for example the ampacity tables and the highest ambient temperature. The tool does not invent them. The rules that need them are *not checked*, and the report says why.
 
-The folder also holds a block diagram, `system.blocks.yaml`: a small satellite (OBC, transceiver, antenna, PCDU, battery, solar array, payload) and its TVAC setup (a bench power supply, an RS422 tester and a chamber feedthrough), with 16 interfaces. It is not tied to the example harnesses. To check, list and draw it, type `harness-design-studio blocks check`, `blocks list` and `blocks export` in the example folder, or open it with **File > Block diagram…**. See [Block diagram format](BLOCKS_FORMAT.md).
+The folder also holds a block diagram, `system.blocks.yaml`: a small satellite (OBC, transceiver, antenna, PCDU, battery, solar array, payload) and its TVAC setup (a bench power supply, an RS422 tester and a chamber feedthrough), with 16 interfaces. It is not tied to the example harnesses. To check, list and draw it, type `harness-design-studio blocks check`, `blocks list` and `blocks export` in the example folder, or open it with **File > Block diagram…**. See [Block diagram format](BLOCKS_FORMAT.md). To see a block diagram with harnesses built, use [the example project](#the-example-project).
+
+## The example project
+
+The subfolder [`src/hds/examples/project`](../src/hds/examples/project) is a small project where some links of the block diagram are built. It shows what *done*, *open* and a *problem* look like, without building a harness first. It holds:
+
+| File | Contents |
+| --- | --- |
+| `system.blocks.yaml` | The block diagram: the OBC, the payload and the PCDU in the subsystem *Spacecraft*, and a bench power supply (EGSE) in the subsystem *EM test setup*. Five interfaces: IF-1 *RS422 data nominal* and IF-2 *RS422 data redundant* (OBC to payload), IF-3 *28 V power* (PCDU to payload), IF-4 *28 V power* (PCDU to OBC) and IF-5 *Bench power* (bench power supply to PCDU). The OBC and the payload have the models FM and EM, the PCDU FM, EM and QM. |
+| `W001.yml` | The FM data lead from the OBC (box connector `J3`) to the payload (`J1`). Its sidecar names the interface it implements: `harness.implements: [IF-1]`. |
+| `W002.yml` | The EM bench power lead from the bench power supply (`OUT`) to the PCDU (`J9`). Its sidecar has no `implements`: the `interface` of its connectors (*Bench power*) ties it to IF-5. |
+| `W003.yml` | A QM power lead from the PCDU (`J4`) to the OBC (`J1`) that implements IF-4. The problem on purpose: the OBC has no QM. |
+| `config/` | The config files of the examples (the same files as `src/hds/examples/config`) and `requirements.csv`, the three EXAMPLE requirements `REQ-EX-001` to `REQ-EX-003` that the harnesses name in `reqs`. |
+
+What the project shows:
+
+| Command | Result |
+| --- | --- |
+| `blocks check project` | No error, no warning. |
+| `blocks verify project` | IF-1: FM done by `W001.yml (OBC J3 - Payload J1)`, EM open. IF-2 and IF-3: FM and EM open. IF-4: the error `kind-not-model` (`W003.yml is a QM harness, but the models that PCDU and OBC both have are: FM, EM.`), so the code is `1`. IF-5: done by `W002.yml (Bench power supply OUT - PCDU J9)`. |
+| `drc --project project` | No error for `W001.yml` and `W002.yml`; one error `interface-tie` for `W003.yml`, which blocks its release. Each harness has the warnings `part-number-missing` for its two connectors and its cable, and the release blocker `config-placeholder` of `config/colours.json`. The mass is *to fill in*: the example parts give none. |
+| `wires --project project --trace trace.csv` | The three requirements, each traced to the harness that names it. |
+| **File > Block diagram…** | With **Show** *All models*: IF-5 solid, IF-1, IF-2 and IF-3 grey and dashed, IF-4 red. With `FM`: IF-1 solid, with `J3` and `J1` at its ends. |
+
+To correct the problem, make `W003` an EM harness (the **Harness kind** in the Inspector, or `harness.kind: EM` in its sidecar), or give the OBC the model QM in the block diagram. To build an open link, select it in the block diagram and click **New harness…**, as in [Build the harnesses from the diagram](GETTING_STARTED.md#build-the-harnesses-from-the-diagram-ait).
+
+The example project holds no engineering values: no currents, masses or limits. The rules that need them are *not checked*.
 
 ## Use an example
 
@@ -43,7 +70,7 @@ In the Workbench:
 
 1. Click **File > Open example…**.
 2. Select an example. Click **Choose…** and select an empty folder.
-3. Click **Copy and open**. The Workbench copies the `.yml` file, its sidecar and the folder `config` into the folder. Then it opens the copy, and the rules use the copied folder `config`.
+3. Click **Copy and open**. The Workbench copies the `.yml` file, its sidecar and the folder `config` into the folder. Then it opens the copy, and the rules use the copied folder `config`. For the example project (`project/`), it copies every file of the project and opens its block diagram.
 
 The Workbench never writes over a file. If the folder holds a file with the same name and other contents, the copy stops.
 
@@ -76,7 +103,7 @@ Each command of [the command line](CLI.md) has an entry in the Workbench, or a r
 | `verify` | Checks the harness against an ICD wire list or a KiCad netlist: missing, crossed, miswired, extra and duplicated wires, and other signal names. | **Design > Check against ICD…**: choose the ICD file; the window lists the same differences, and **Copy** gives the report of the command. To try it, export the wire list of an example with `wires --export`, change a row and verify against it. | `power_lead.yml` |
 | `library` | Lists the entries of a connector library, adds a library connector to a harness, or saves a connector of a harness to the library. | **Edit > Connector library…**: the search box (name or part number), the column Kind, **Add to harness** (a connector or a cable) and **Save selection**. **Edit > Devices…** for the devices. | `power_lead.yml` |
 | `import-tool` | Imports a harness file of the tool format (`pinlevel`, `pinfunction`, parts through anchors of a templates folder) as a pure WireViz `.yml` file with its sidecar. `library import-templates` writes the part templates of that tool to the library. | **File > Import > Harness from the tool format…** (the result opens as a new harness that is not saved) and **File > Import > Part templates into the library…**. | No example: the input is the file of another tool. See [the tool format](CLI.md#the-tool-format). |
-| `blocks` | Checks, lists, draws and verifies the block diagram of a project (`system.blocks.yaml`): blocks, subsystems and the interfaces between blocks; `verify` compares the harnesses of the folder with the planned interfaces. | **File > Block diagram…** opens the editor of the diagram: **Check** there shows `check` and `verify`, **Export picture…** writes what `export` writes and **Export list…** what `list --export` writes. **File > Project report…** writes the result of `verify` as the sheets *Planned interfaces* and *Diagram findings*. | `system.blocks.yaml` |
+| `blocks` | Checks, lists, draws and verifies the block diagram of a project (`system.blocks.yaml`): blocks, subsystems and the interfaces between blocks; `verify` compares the harnesses of the folder with the planned interfaces. | **File > Block diagram…** opens the editor of the diagram: **Check** there shows `check` and `verify`, **Export picture…** writes what `export` writes and **Export list…** what `list --export` writes. **File > Project report…** writes the result of `verify` as the sheets *Planned interfaces* and *Diagram findings*. | `system.blocks.yaml`, `project/` |
 | `gui` | Opens the Workbench. | This command starts the Workbench. | `power_lead.yml` |
 
 ## Every Workbench entry and its command

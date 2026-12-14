@@ -8,7 +8,8 @@
 `sheets` writes the task material into OUT_DIR:
 
 - `tasks.md`: the sheet for the participant: one goal per Workbench task of
-  docs/GETTING_STARTED.md (Part A), without the steps;
+  docs/GETTING_STARTED.md (Part A, then two block diagram tasks of Part C on the example project),
+  without the steps;
 - `moderator.md`: the sheet for the moderator: for each task the start state, the criterion of
   success and the reference steps (copied from the guide, so they stay the same), then the ten
   statements of the System Usability Scale (SUS);
@@ -58,14 +59,15 @@ class KitError(ValueError):
 @dataclass(frozen=True)
 class Task:
     id: str
-    heading: str  # the heading of the task in Part A of docs/GETTING_STARTED.md
+    heading: str  # the heading of the task in its part of docs/GETTING_STARTED.md
     goal: str  # what the participant reads
     start: str  # the start state that the moderator prepares
     success: str  # what the moderator checks
+    part: str = "A"  # the part of the guide: A (the Workbench) or C (the block diagram)
 
 
-# The Workbench tasks of docs/GETTING_STARTED.md, Part A. The goals use the EXAMPLE harness of
-# the guide.
+# The Workbench tasks of docs/GETTING_STARTED.md, Part A, then two block diagram tasks of Part C.
+# The goals use the EXAMPLE harness of the guide and the example project (src/hds/examples/project).
 TASKS = (
     Task(
         "add_connectors",
@@ -115,6 +117,25 @@ TASKS = (
         "Export all the outputs of the harness into the folder demo/out.",
         "demo.yml is open and saved.",
         "demo/out holds the diagram, the BOM, the harness plan and the rule report.",
+    ),
+    Task(
+        "open_project",
+        "Open the example project",
+        "Copy the example project into the folder project, open its block diagram and tell which "
+        "link has a problem.",
+        "The Workbench is open with an empty harness; the folder project is empty.",
+        "The block diagram of the copy is open and the participant names the 28 V power link "
+        "between the PCDU and the OBC (IF-4, drawn red).",
+        "C",
+    ),
+    Task(
+        "new_harness",
+        "Build the harnesses from the diagram (AIT)",
+        "Find a link that the FM still needs and start its harness from the block diagram.",
+        "The block diagram of the example project in the folder project is open.",
+        "A new FM harness is open that implements IF-2 or IF-3 (harness.implements), with an end "
+        "connector for each of its two blocks.",
+        "C",
     ),
 )
 
@@ -245,13 +266,19 @@ def summary_text(s: dict[str, Any]) -> str:
 # ---- the task sheets ----------------------------------------------------------------------------
 
 
-def guide_steps(text: str, heading: str) -> list[str]:
-    """The numbered steps under `### heading` of Part A of the guide, as written there, with the
-    line that leads into each list of steps (such as "To draw a wire:")."""
-    part = text.split("## Part B", 1)[0]
-    m = re.search(rf"^### {re.escape(heading)}\n(.*?)(?=^##)", part + "\n##", re.M | re.S)
+def guide_part(text: str, part: str = "A") -> str:
+    """The text of `## Part <part>` of the guide, up to the next `## ` heading."""
+    m = re.search(rf"^## Part {re.escape(part)}\b.*?(?=^## |\Z)", text, re.M | re.S)
+    return m.group(0) if m else ""
+
+
+def guide_steps(text: str, heading: str, part: str = "A") -> list[str]:
+    """The numbered steps under `### heading` of Part `part` of the guide, as written there, with
+    the line that leads into each list of steps (such as "To draw a wire:")."""
+    body = guide_part(text, part)
+    m = re.search(rf"^### {re.escape(heading)}\n(.*?)(?=^##)", body + "\n##", re.M | re.S)
     if m is None:
-        raise KitError(f"{GUIDE.name} has no task heading '### {heading}' in Part A")
+        raise KitError(f"{GUIDE.name} has no task heading '### {heading}' in Part {part}")
     lines = [x for x in m.group(1).splitlines() if re.match(r"\d+\. |[A-Z].*:$", x)]
     if not any(re.match(r"\d+\. ", x) for x in lines):
         raise KitError(f"{GUIDE.name}, '### {heading}': no numbered steps")
@@ -301,9 +328,9 @@ def moderator_sheet(guide: str, tasks: Sequence[Task] = TASKS) -> str:
             f"- Start: {t.start}",
             f"- Success: {t.success}",
             "",
-            f"Reference steps (docs/GETTING_STARTED.md, *{t.heading}*):",
+            f"Reference steps (docs/GETTING_STARTED.md, Part {t.part}, *{t.heading}*):",
             "",
-            *_steps(guide_steps(guide, t.heading)),
+            *_steps(guide_steps(guide, t.heading, t.part)),
             "",
         ]
     out += [
