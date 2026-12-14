@@ -22,8 +22,8 @@
   clear its type to remove it; paste a block from a spreadsheet. WireViz lists each one in its
   BOM (roadmap R6, REQ-ACC-01);
 - nothing (and the harness is not empty): the label of the harness (sidecar `harness.label`,
-  REQ-LABEL-01), its kind (sidecar `harness.kind`: FM, EM, TVAC or not set), and the WireViz
-  `metadata` of the `.yml` (`hds.gui.metadata`): title, part
+  REQ-LABEL-01), its kind (sidecar `harness.kind`: FM, EM, QM, Flatsat, TVAC or not set), and
+  the WireViz `metadata` of the `.yml` (`hds.gui.metadata`): title, part
   number, company, description, notes, the HTML template and its sheet size, and the tables
   Authors and Revisions. An empty field removes the key;
 - a connector also has the button "Pin table…": it opens the same pin table in a larger window

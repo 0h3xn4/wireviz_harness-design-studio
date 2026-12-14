@@ -58,7 +58,7 @@ LIBRARY_FIELDS = ("name", "version", "source", "date")
 IMPORT_FIELDS = ("file", "sha256")
 # The kinds of harness: the same tuple as `hds.meta.KINDS` (a test keeps them equal). The folder
 # `config/kinds/<KIND>/` holds the config files of a kind.
-KINDS = ("FM", "EM", "TVAC")
+KINDS = ("FM", "EM", "QM", "Flatsat", "TVAC")
 KINDS_DIR = "kinds"
 
 

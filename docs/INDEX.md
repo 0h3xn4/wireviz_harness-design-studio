@@ -10,6 +10,7 @@ This page lists the documents of this repository. The repository holds WireViz (
 | [Getting started](GETTING_STARTED.md) | The first steps in the Workbench and on the command line: a small harness, save, check, waive, export |
 | [Command line reference](CLI.md) | Each command and option of Harness Design Studio, the exit codes and the outputs |
 | [Sidecar and config format](META_FORMAT.md) | Each key of `<harness>.meta.yaml` and of the `config/` files |
+| [Block diagram format](BLOCKS_FORMAT.md) | Each key of `system.blocks.yaml`, the block diagram of a project (blocks, subsystems, interfaces), and its check |
 | [Examples](EXAMPLES.md) | The example harnesses of Harness Design Studio, and each command with its Workbench entry and its example |
 | [ECSS rules](ECSS_RULES.md) | Each design rule with its requirement IDs, the checks that are never done, and the opt-in profile |
 | [Family-group codes](FAMILY_GROUPS.md) | A worksheet that maps the family-group codes of ECSS-Q-ST-30-11C to the part classes of `parts.json` |

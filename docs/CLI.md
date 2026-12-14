@@ -21,6 +21,7 @@ This page describes each command and each option of the Harness Design Studio co
 - [harness-design-studio schema](#harness-design-studio-schema)
 - [harness-design-studio library](#harness-design-studio-library)
 - [harness-design-studio import-tool](#harness-design-studio-import-tool)
+- [harness-design-studio blocks](#harness-design-studio-blocks)
 - [harness-design-studio gui](#harness-design-studio-gui)
 
 ## Exit codes
@@ -603,7 +604,7 @@ The code is `0` when the harness matches the ICD and `1` when it does not. A har
 harness-design-studio schema [--out OUT]
 ```
 
-Writes the JSON Schemas (draft 2020-12) of the sidecar and of each config file, and a settings file for VS Code. Then an editor can check a file while you type it. The command works offline: it downloads nothing.
+Writes the JSON Schemas (draft 2020-12) of the sidecar, of each config file and of the block diagram `system.blocks.yaml`, and a settings file for VS Code. Then an editor can check a file while you type it. The command works offline: it downloads nothing.
 
 | Option | Meaning |
 | --- | --- |
@@ -615,7 +616,8 @@ The command writes these files and prints `wrote <path>` for each:
 | --- | --- |
 | `hds-meta.schema.json` | The sidecar `<harness>.meta.yaml`. |
 | `hds-config-<name>.schema.json` | The config file `<name>.json`, for each of `derating`, `emc`, `segregation`, `parts`, `plan`, `naming` and `colours`, and the optional `library.json` of the connector library. |
-| `vscode-settings.json` | A part of a VS Code `settings.json`: `yaml.schemas` gives the sidecar schema to each `*.meta.yaml` file, and `json.schemas` gives each config schema to `config/<name>.json` and to `config/kinds/*/<name>.json`. |
+| `hds-blocks.schema.json` | The block diagram `system.blocks.yaml` of a project. See [Block diagram format](BLOCKS_FORMAT.md). |
+| `vscode-settings.json` | A part of a VS Code `settings.json`: `yaml.schemas` gives the sidecar schema to each `*.meta.yaml` file and the block diagram schema to each `system.blocks.yaml` file, and `json.schemas` gives each config schema to `config/<name>.json` and to `config/kinds/*/<name>.json`. |
 
 The schemas come from the code that reads the files, so they agree with it. An unknown key is an error in each schema. The schema cannot check all rules of a value, for example that the factors of `bundle_factor_by_count` do not rise. The tools check these.
 
@@ -902,6 +904,43 @@ What the import does:
 | Cable `length` or `gauge` without a unit (`100.0`) | Kept. A note says that WireViz reads it in metres (`m`) or in `mm2`. Write the unit if that is not right, for example `400 mm`. |
 
 Limits: 5 MB for each harness or templates file, 20 MB for each picture. The command reads YAML with the safe loader only. A key that one mapping of one file holds twice gives code `1` with the file and the line.
+
+## harness-design-studio blocks
+
+```
+harness-design-studio blocks check [DIR] [--config DIR] [--json]
+harness-design-studio blocks list [DIR] [--export FILE] [--json]
+harness-design-studio blocks export [DIR] [--svg] [--png] [-o OUT]
+```
+
+Checks, lists and draws the block diagram of a project: the file `system.blocks.yaml` in the project folder `DIR` (the folder of the harnesses; default: the current folder). The block diagram holds the blocks of the system (flight units, EGSE, GSE and facility items), the subsystems and the interfaces between the blocks ("OBC to payload, RS422 data nominal"). It holds no connectors, pins or wires, and the command writes nothing into a harness. The format of the file is in [Block diagram format](BLOCKS_FORMAT.md).
+
+The `action` is `check`, `list` or `export`.
+
+| Option | Meaning |
+| --- | --- |
+| `action` | `check`: check the block diagram. `list`: list the blocks and the interfaces. `export`: draw the block diagram as SVG and PNG. |
+| `DIR` | The project folder that holds `system.blocks.yaml`. Default: the current folder. A folder without the file gives code `1`. |
+| `--config DIR` | `check` only: the config folder whose `library.json` gives the connector library. Default: the folder `config` in the project folder. The `library` of each block must name a device of that library. Without a library folder, the library links are *not checked* (the summary says so). |
+| `--json` | `check`: the result as JSON (`file`, `errors`, `warnings`, `library`, `problems`). `list`: the list as JSON on the standard output (see [The list as JSON](BLOCKS_FORMAT.md#the-list-as-json)). |
+| `--export FILE` | `list` only: write the list to a file. The suffix chooses the format: `.txt` (the text of the standard output), `.csv`, `.ods` (one sheet *Interfaces*) or `.json`. Not with `--json`. |
+| `--svg` | `export` only: write `system.blocks.svg`. |
+| `--png` | `export` only: write `system.blocks.png`. Without `--svg` and `--png`, the command writes both. |
+| `-o OUT`, `--output OUT` | `export` only: the output folder. Default: the project folder. |
+
+`check` gives code `1` while the diagram has an error, and `0` with warnings only. It prints one line for each problem, errors first, then a summary:
+
+```
+ERROR unknown-block IF-7: to: it names no block of the diagram.
+WARNING no-models Star tracker: give the models of the device (FM, EM, QM, Flatsat); until then, no harness need per model is known.
+system.blocks.yaml: 9 blocks, 4 subsystems, 10 interfaces; 1 error, 1 warning; library links checked
+```
+
+The problems are in [The check](BLOCKS_FORMAT.md#the-check). `export` draws nothing while the diagram has an error: it lists the errors and gives code `1`. A file that cannot be read (bad YAML, an unknown key, a value of the wrong kind) gives code `1` and one message with the file, the line and the column.
+
+`list` writes one row for each interface: `ID`, `From`, `From type`, `From subsystem`, `To`, `To type`, `To subsystem`, `Interface`, `Interface type`, `Harness per model` and `Notes`. *Harness per model* says which harnesses the interface needs: one for each model that both flight blocks have (for example `FM, EM`), or `one, of any kind` when one end is an EGSE, GSE or facility block. A block with no interface has a row with only its `From` cells.
+
+The drawing uses the places of the blocks and subsystems in the file when every block and subsystem has one. Otherwise the command places them: each subsystem is a frame around what it holds, in rows. Each block type has its colour, and each interface type its colour and line pattern; a legend below the drawing names them. Several interfaces between two blocks are drawn side by side, each with its name. The same file always gives the same SVG and PNG bytes. The command uses the font that ships with Pillow, so the drawing does not depend on the fonts of the computer.
 
 ## harness-design-studio gui
 

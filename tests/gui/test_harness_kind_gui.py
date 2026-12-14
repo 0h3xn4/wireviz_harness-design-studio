@@ -64,6 +64,8 @@ def test_file_new_asks_the_kind_in_one_dialog(window: MainWindow, tmp_path: Path
         S.NOT_SET,
         "FM: flight model harness",
         "EM: EM, test or standalone harness",
+        "QM: qualification model harness",
+        "Flatsat: flatsat harness",
         "TVAC: thermal vacuum test harness",
     ]
     assert dialog.chosen() is None
