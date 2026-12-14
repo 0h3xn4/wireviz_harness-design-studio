@@ -587,6 +587,16 @@ harness-design-studio blocks verify harnesses
 
 For each planned interface, you see per model which harness implements it, or that it is still open: `IF-1  OBC - Payload: RS422 data nominal (data): FM: W101.yml; EM: open`. A harness implements an interface when its end connectors mate the two devices and name the interface (`interface` in the connector sidecar), and its kind (`harness.kind`) is the model. A harness link that the diagram does not plan, or a device that is not in the diagram, is a warning. See [Harnesses against the diagram](BLOCKS_FORMAT.md#harnesses-against-the-diagram).
 
+### See what changed since a baseline
+
+When the diagram is in Git and the baseline has a tag (for example `v2`), list what changed in the plan since then, for a change request or a review board:
+
+```
+harness-design-studio blocks diff harnesses --since v2 --export changes.ods
+```
+
+You see the blocks, subsystems and interfaces added, removed or changed, field by field (`models: FM, EM -> FM, EM, QM`). Moving a box on the canvas is not a change. See [Changes since a revision](BLOCKS_FORMAT.md#changes-since-a-revision).
+
 ### Build the harnesses from the diagram (AIT)
 
 The AIT engineer gets the map and connects the dots:

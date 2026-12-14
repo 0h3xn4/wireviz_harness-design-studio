@@ -1,0 +1,287 @@
+# SPDX-FileCopyrightText: 2026 0h3xn4
+# SPDX-License-Identifier: GPL-3.0-only
+"""The changes of the block diagram of a project since a Git revision (`blocks diff DIR --since
+REV`, roadmap R28), for a change request or a review board: "what changed in the plan since
+baseline v2".
+
+The block diagram `system.blocks.yaml` is read twice: as it is in the folder now, and as it was
+at the revision (a tag such as `v2`, a branch or a commit), through the local `git show` of
+`hds.git_show` (the same path as `diff --rev` and `wires --project --since`). Then the title,
+the subsystems, the blocks and the interfaces are compared:
+
+- a **subsystem** or a **block** is the same item when it has the same name; an **interface**
+  when it has the same `id`;
+- an item that is new is *added*, one that went away is *removed*, and one whose values differ
+  is *changed*, field by field (`models: FM, EM -> FM, EM, QM`);
+- every field of the file is compared except the places on the canvas (`x`, `y`, `width`,
+  `height` and the `route` of an interface): moving a box is not a change of the plan. A field
+  that a later version adds to the file is compared too, as nothing here names the fields.
+
+A renamed block is one removed and one added block (and its interfaces change their `from` or
+`to`): the name is all that ties the two revisions together, and nothing is guessed (rule 5).
+Everything here reads; nothing is written next to the diagram, and Git is only asked for the one
+file of the revision. The module reads no harness."""
+
+from __future__ import annotations
+
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+import yaml
+
+from hds.blocks import BOX_KEYS, FILE_NAME, BlocksError, Diagram, blocks_path, load_blocks
+from hds.files import atomic_write, atomic_write_bytes
+from hds.git_show import git_show
+from hds.meta import load_yaml, located, yaml_error
+from hds.ods import table_sheet, tables_ods
+from hds.pin_rows import natural_key
+
+ADDED, REMOVED, CHANGED = "added", "removed", "changed"
+TITLE, SUBSYSTEM, BLOCK, INTERFACE = "title", "subsystem", "block", "interface"
+KINDS = (SUBSYSTEM, BLOCK, INTERFACE)  # in the order of the output
+PLACE_KEYS = (*BOX_KEYS, "route")  # the places on the canvas: never compared
+SUFFIXES = (".ods", ".txt")
+CHANGE_COLUMNS = ("Change", "Item", "Name or ID", "Interface", "What", "Before", "After")
+CHANGE_WIDTHS: tuple[float, ...] = (20.0, 22.0, 34.0, 60.0, 24.0, 55.0, 55.0)  # mm, in the .ods
+SHEET = "Block diagram changes"
+_PLURAL = {SUBSYSTEM: "Subsystems", BLOCK: "Blocks", INTERFACE: "Interfaces"}
+
+
+class BlockChangesError(ValueError):
+    """The changes cannot be listed: there is no block diagram now nor at the revision, or the
+    diagram of one side cannot be read. The message says which side and why."""
+
+
+@dataclass(frozen=True)
+class ItemChange:
+    """One title, subsystem, block or interface that was added, removed or changed.
+
+    `name` is the name of a subsystem or block, the id of an interface, "" for the title.
+    `fields` are (what, before, after): every given field of an added or removed item, the
+    fields that differ of a changed one. `about` says which blocks an interface joins and its
+    name ("OBC - Payload: RS422 data nominal"), as it is now (as it was, for a removed one)."""
+
+    change: str
+    kind: str
+    name: str
+    fields: tuple[tuple[str, str, str], ...]
+    about: str = ""
+
+    @property
+    def head(self) -> str:
+        if self.kind == TITLE:
+            return "title"
+        return f"{self.name} ({self.about})" if self.about else self.name
+
+    def rows(self) -> list[tuple[str, ...]]:
+        """The rows of the sheet: one for each field (one with no field for an item without
+        one, such as a subsystem at the top with no notes)."""
+        head = (self.change, self.kind, self.name, self.about)
+        return [(*head, w, b, a) for w, b, a in self.fields] or [(*head, "", "", "")]
+
+    def text(self) -> str:
+        if self.change == CHANGED:
+            lines = [f"{self.change}: {self.head}"]
+            lines += [f"      {w}: {b or '(none)'} -> {a or '(none)'}" for w, b, a in self.fields]
+            return "\n".join(lines)
+        given = "; ".join(f"{w} {a or b}" for w, b, a in self.fields)
+        return f"{self.change}: {self.head}" + (f": {given}" if given else "")
+
+
+@dataclass(frozen=True)
+class BlockChanges:
+    """The changes of the block diagram of a folder since a Git revision."""
+
+    folder: Path
+    rev: str
+    items: tuple[ItemChange, ...]
+    note: str | None = None  # why one side is empty, when it is
+
+    @property
+    def changed(self) -> bool:
+        return bool(self.items)
+
+    def of(self, kind: str) -> tuple[ItemChange, ...]:
+        return tuple(c for c in self.items if c.kind == kind)
+
+    @property
+    def title_line(self) -> str:
+        return f"Block diagram changes in {self.folder.resolve().name} since {self.rev}"
+
+    def text(self) -> str:
+        lines = [self.title_line, "(canvas places and line routes are not compared)"]
+        if self.note:
+            lines.append(self.note)
+        if not self.changed:
+            lines.append(f"No subsystem, block or interface changed since {self.rev}.")
+            return "\n".join(lines) + "\n"
+        for c in self.of(TITLE):
+            lines.append(f"Title: {c.fields[0][1] or '(none)'} -> {c.fields[0][2] or '(none)'}")
+        for kind in KINDS:
+            changes = self.of(kind)
+            counts = ", ".join(
+                f"{sum(1 for c in changes if c.change == k)} {k}" for k in (ADDED, REMOVED, CHANGED)
+            )
+            lines.append(f"{_PLURAL[kind]}: {counts}")
+            lines += [f"  {c.text()}" for c in changes]
+        return "\n".join(lines) + "\n"
+
+    def ods(self) -> bytes:
+        """The `.ods` bytes: one sheet *Block diagram changes*, one row for each changed field.
+        The same changes always give the same bytes."""
+        rows = [r for c in self.items for r in c.rows()]
+        sheet = table_sheet(self.title_line, SHEET, CHANGE_COLUMNS, rows, CHANGE_WIDTHS)
+        return tables_ods(self.title_line, (sheet,))
+
+
+# ---- comparing ----------------------------------------------------------------------------------
+def _value(v: Any) -> str:
+    if isinstance(v, (list, tuple)):
+        return ", ".join(_value(x) for x in v)
+    return "" if v is None else str(v)
+
+
+def _fields(raw: Mapping[str, Any], skip: Sequence[str] = ()) -> dict[str, str]:
+    """The fields of one item of the file (its `to_dict`), as text, without the places."""
+    return {k: _value(v) for k, v in raw.items() if k not in PLACE_KEYS and k not in skip}
+
+
+def _compare(
+    kind: str,
+    old: Mapping[str, dict[str, str]],
+    new: Mapping[str, dict[str, str]],
+    about: Mapping[str, str],
+) -> list[ItemChange]:
+    out: list[ItemChange] = []
+    for name in {**old, **new}:
+        if name not in old:
+            given = tuple((w, "", v) for w, v in new[name].items() if v)
+            out.append(ItemChange(ADDED, kind, name, given, about.get(name, "")))
+        elif name not in new:
+            given = tuple((w, v, "") for w, v in old[name].items() if v)
+            out.append(ItemChange(REMOVED, kind, name, given, about.get(name, "")))
+        else:
+            b, a = old[name], new[name]
+            keys = dict.fromkeys([*a, *b])  # the order of the file, now first
+            fields = tuple((w, b.get(w, ""), a.get(w, "")) for w in keys if b.get(w) != a.get(w))
+            if fields:
+                out.append(ItemChange(CHANGED, kind, name, fields, about.get(name, "")))
+    out.sort(key=lambda c: (natural_key(c.name), c.change))
+    return out
+
+
+def _about(d: Diagram) -> dict[str, str]:
+    return {
+        i.id: f"{i.from_block} - {i.to_block}" + (f": {i.name}" if i.name else "")
+        for i in d.interfaces
+    }
+
+
+def compare(
+    folder: str | Path, rev: str, old: Diagram, new: Diagram, note: str | None = None
+) -> BlockChanges:
+    """The changes from `old` (the diagram at `rev`) to `new` (the diagram now)."""
+    items: list[ItemChange] = []
+    if old.title != new.title:
+        change = ADDED if old.title is None else REMOVED if new.title is None else CHANGED
+        items.append(ItemChange(change, TITLE, "", (("title", old.title or "", new.title or ""),)))
+    for kind, before, after in (
+        (SUBSYSTEM, old.subsystems, new.subsystems),
+        (BLOCK, old.blocks, new.blocks),
+    ):
+        items += _compare(
+            kind,
+            {x.name: _fields(x.to_dict()) for x in before},
+            {x.name: _fields(x.to_dict()) for x in after},
+            {},
+        )
+    items += _compare(
+        INTERFACE,
+        {i.id: _fields(i.to_dict(), ("id",)) for i in old.interfaces},
+        {i.id: _fields(i.to_dict(), ("id",)) for i in new.interfaces},
+        {**_about(old), **_about(new)},
+    )
+    return BlockChanges(Path(folder), rev, tuple(items), note)
+
+
+# ---- reading both sides -------------------------------------------------------------------------
+def parse_blocks(text: str, name: str) -> Diagram:
+    """The block diagram in `text`, the file `name` (for the messages), with the checks and the
+    messages of `hds.blocks.load_blocks`. Raises `BlocksError`."""
+    try:
+        data = load_yaml(text)
+    except yaml.YAMLError as exc:
+        raise BlocksError(yaml_error(name, exc, text)) from exc
+    try:
+        return Diagram.from_dict(data)
+    except BlocksError as exc:
+        raise BlocksError(located(name, text, str(exc), key=": unknown " in str(exc))) from exc
+
+
+def revision_blocks(folder: str | Path, rev: str) -> Diagram | None:
+    """The block diagram of `folder` as it was at Git revision `rev`; None when the revision has
+    no such file. A file of the revision that cannot be read is a `BlocksError` (its messages
+    name `REV:system.blocks.yaml`); a folder outside a repository, a missing Git or a wrong
+    revision is a `GitError` (from `hds.git_show`)."""
+    root = Path(folder)
+    if not root.is_dir():
+        raise BlockChangesError(f"There is no folder {root}.")
+    text = git_show(rev, f"./{FILE_NAME}", root)
+    if text is None:
+        return None
+    return parse_blocks(text, f"{rev}:{FILE_NAME}")
+
+
+def read_changes(folder: str | Path, rev: str) -> BlockChanges:
+    """The changes of the block diagram of `folder` since Git revision `rev` (see the module).
+    Reads only. `BlockChangesError` or `BlocksError` when a side cannot be read or neither side
+    has the file, `GitError` when Git cannot give the revision."""
+    old = revision_blocks(folder, rev)
+    path = blocks_path(folder)
+    new = load_blocks(path) if path.is_file() else None
+    if old is None and new is None:
+        raise BlockChangesError(
+            f"There is no block diagram {FILE_NAME} in {Path(folder)}, neither now nor at {rev}."
+        )
+    note = None
+    if old is None:
+        note = f"{rev} has no {FILE_NAME} in this folder: every item is added."
+    elif new is None:
+        note = f"There is no {FILE_NAME} in this folder now: every item is removed."
+    return compare(folder, rev, old or Diagram(), new or Diagram(), note)
+
+
+def write_changes(result: BlockChanges, path: str | Path) -> Path:
+    """Write the changes to `path`: `.ods` (the sheet *Block diagram changes*) or `.txt` (the
+    text that the command prints)."""
+    p = Path(path)
+    if p.suffix.lower() not in SUFFIXES:
+        raise BlockChangesError(f"{p.name}: write the changes to a .ods or .txt file.")
+    p.parent.mkdir(parents=True, exist_ok=True)
+    if p.suffix.lower() == ".ods":
+        atomic_write_bytes(p, result.ods(), backup=False)
+    else:
+        atomic_write(p, result.text(), backup=False)
+    return p
+
+
+__all__ = [
+    "ADDED",
+    "BLOCK",
+    "CHANGED",
+    "CHANGE_COLUMNS",
+    "INTERFACE",
+    "REMOVED",
+    "SUBSYSTEM",
+    "TITLE",
+    "BlockChanges",
+    "BlockChangesError",
+    "ItemChange",
+    "compare",
+    "parse_blocks",
+    "read_changes",
+    "revision_blocks",
+    "write_changes",
+]

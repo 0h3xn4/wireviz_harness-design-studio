@@ -1044,20 +1044,22 @@ harness-design-studio blocks check [DIR] [--config DIR] [--json]
 harness-design-studio blocks list [DIR] [--export FILE] [--json]
 harness-design-studio blocks export [DIR] [--svg] [--png] [-o OUT]
 harness-design-studio blocks verify [DIR] [--model MODEL] [--json]
+harness-design-studio blocks diff [DIR] --since REV [--export FILE]
 ```
 
-Checks, lists, draws and verifies the block diagram of a project: the file `system.blocks.yaml` in the project folder `DIR` (the folder of the harnesses; default: the current folder). The block diagram holds the blocks of the system (flight units, EGSE, GSE and facility items), the subsystems and the interfaces between the blocks ("OBC to payload, RS422 data nominal"). It holds no connectors, pins or wires, and the command writes nothing into a harness. The format of the file is in [Block diagram format](BLOCKS_FORMAT.md).
+Checks, lists, draws, verifies and compares the block diagram of a project: the file `system.blocks.yaml` in the project folder `DIR` (the folder of the harnesses; default: the current folder). The block diagram holds the blocks of the system (flight units, EGSE, GSE and facility items), the subsystems and the interfaces between the blocks ("OBC to payload, RS422 data nominal"). It holds no connectors, pins or wires, and the command writes nothing into a harness. The format of the file is in [Block diagram format](BLOCKS_FORMAT.md).
 
-The `action` is `check`, `list`, `export` or `verify`. The systems engineer draws the diagram in the Workbench (**File > Block diagram…**, see [Getting started](GETTING_STARTED.md#part-c-the-block-diagram-for-systems-engineers)) or writes the file by hand.
+The `action` is `check`, `list`, `export`, `verify` or `diff`. The systems engineer draws the diagram in the Workbench (**File > Block diagram…**, see [Getting started](GETTING_STARTED.md#part-c-the-block-diagram-for-systems-engineers)) or writes the file by hand.
 
 | Option | Meaning |
 | --- | --- |
-| `action` | `check`: check the block diagram. `list`: list the blocks and the interfaces. `export`: draw the block diagram as SVG and PNG. `verify`: compare the harnesses of the folder with the planned interfaces. |
+| `action` | `check`: check the block diagram. `list`: list the blocks and the interfaces. `export`: draw the block diagram as SVG and PNG. `verify`: compare the harnesses of the folder with the planned interfaces. `diff`: list what changed in the diagram since a Git revision. |
 | `DIR` | The project folder that holds `system.blocks.yaml`. Default: the current folder. A folder without the file gives code `1`. |
 | `--config DIR` | `check` only: the config folder whose `library.json` gives the connector library and whose `requirements.csv` lists the known requirement IDs. Default: the folder `config` in the project folder. The `library` of each block must name a device of that library. Without a library folder, the library links are *not checked* (the summary says so). An ID in `reqs` of a block or an interface that `requirements.csv` does not list is the warning `req-unknown`; without the file, the requirement IDs are *not checked*. |
 | `--json` | `check`: the result as JSON (`file`, `errors`, `warnings`, `library`, `requirements`, `problems`). `list`: the list as JSON on the standard output (see [The list as JSON](BLOCKS_FORMAT.md#the-list-as-json)). `verify`: the result as JSON (see [Harnesses against the diagram](BLOCKS_FORMAT.md#harnesses-against-the-diagram)). |
 | `--model MODEL` | `verify` only: show the state for one model (`FM`, `EM`, `QM` or `Flatsat`); an interface to an EGSE, GSE or facility block counts for every model. Default: every model. |
-| `--export FILE` | `list` only: write the list to a file. The suffix chooses the format: `.txt` (the text of the standard output), `.csv`, `.ods` (one sheet *Interfaces*) or `.json`. Not with `--json`. |
+| `--export FILE` | `list`: write the list to a file. The suffix chooses the format: `.txt` (the text of the standard output), `.csv`, `.ods` (one sheet *Interfaces*) or `.json`. Not with `--json`. `diff`: also write the changes to `.ods` (one sheet *Block diagram changes*) or `.txt` (the text of the standard output); another suffix gives code `2`. |
+| `--since REV` | `diff` only, and needed there: the Git revision (a tag such as `v2`, a branch or a commit) to compare the diagram with. |
 | `--svg` | `export` only: write `system.blocks.svg`. |
 | `--png` | `export` only: write `system.blocks.png`. Without `--svg` and `--png`, the command writes both. |
 | `-o OUT`, `--output OUT` | `export` only: the output folder. Default: the project folder. |
@@ -1088,6 +1090,24 @@ system.blocks.yaml: 16 planned interfaces, 4 harnesses; 1 done and 26 open; 1 fi
 ```
 
 An open interface is work to do, not a fault: `verify` gives code `0` with open interfaces and findings, and `1` when the diagram has an error (it compares nothing then), when the folder has no `.yml` file or when a harness cannot be read. It writes nothing. The findings are in [Harnesses against the diagram](BLOCKS_FORMAT.md#harnesses-against-the-diagram).
+
+`diff` reads `system.blocks.yaml` of the folder now and as it was at the Git revision `REV` (with the local `git show`, as `diff --rev`), and lists the title, the subsystems, the blocks and the interfaces that were added, removed or changed, field by field. A block or a subsystem is the same item when it has the same name, an interface when it has the same `id`; a renamed block is one removed and one added block. The places on the canvas (`x`, `y`, `width`, `height`, `route`) are not compared: moving a box is not a change of the plan. A revision without the file has every item added, a folder without the file now every item removed; the output says so.
+
+```
+Block diagram changes in harnesses since v1
+(canvas places and line routes are not compared)
+Subsystems: 0 added, 0 removed, 0 changed
+Blocks: 1 added, 0 removed, 1 changed
+  added: Heater: type flight; models FM; subsystem Thermal
+  changed: OBC
+      models: FM, EM, Flatsat -> FM, EM, QM, Flatsat
+Interfaces: 1 added, 0 removed, 1 changed
+  changed: IF-2 (OBC - PCDU: RS422 data redundant)
+      to: Payload -> PCDU
+  added: IF-17 (PCDU - Heater: Heater power): from PCDU; to Heater; name Heater power; type power
+```
+
+`diff` gives code `0` when nothing changed, `1` for changes and `2` for wrong use, a revision that Git cannot give (or no Git, or a folder outside a repository), a diagram of either side that cannot be read, or no diagram now nor at the revision (as `harness-design-studio diff`). It writes nothing but the `--export` file. See [Changes since a revision](BLOCKS_FORMAT.md#changes-since-a-revision).
 
 The drawing uses the places of the blocks and subsystems in the file when every block and subsystem has one. Otherwise the command places them: each subsystem is a frame around what it holds, in rows. Each block type has its colour, and each interface type its colour and line pattern; a legend below the drawing names them. Several interfaces between two blocks are drawn side by side, each with its name. The same file always gives the same SVG and PNG bytes. The command uses the font that ships with Pillow, so the drawing does not depend on the fonts of the computer.
 
