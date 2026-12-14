@@ -204,6 +204,14 @@ def blocks_schema() -> dict[str, Any]:
     number = {"type": "number"}
     box = {k: number for k in blocks.BOX_KEYS}
     size_rule = {"dependentRequired": {k: list(blocks.BOX_KEYS) for k in blocks.BOX_KEYS}}
+    reqs = {  # the requirement IDs of a block or an interface (roadmap R27), as the sidecar's
+        "type": "array",
+        "items": {
+            "anyOf": [{"type": "string", "pattern": meta.REQ_ID_PATTERN}, {"type": "number"}]
+        },
+        "uniqueItems": True,
+        "description": "Requirement IDs, such as [REQ-COM-012].",
+    }
 
     def record(props: dict[str, Any], required: Sequence[str] = ()) -> dict[str, Any]:
         out: dict[str, Any] = {
@@ -228,6 +236,7 @@ def blocks_schema() -> dict[str, Any]:
                 },
                 "subsystem": name,
                 "library": name,
+                "reqs": reqs,
                 "notes": text,
                 **box,
             },
@@ -244,6 +253,7 @@ def blocks_schema() -> dict[str, Any]:
             "to": name,
             "name": text,
             "type": {"enum": list(blocks.INTERFACE_TYPES)},
+            "reqs": reqs,
             "notes": text,
             "route": {"type": "array", "items": point},
         },

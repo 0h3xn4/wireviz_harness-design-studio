@@ -57,7 +57,7 @@ What the project shows:
 | `blocks check project` | No error, no warning. |
 | `blocks verify project` | IF-1: FM done by `W001.yml (OBC J3 - Payload J1)`, EM open. IF-2 and IF-3: FM and EM open. IF-4: the error `kind-not-model` (`W003.yml is a QM harness, but the models that PCDU and OBC both have are: FM, EM.`), so the code is `1`. IF-5: done by `W002.yml (Bench power supply OUT - PCDU J9)`. |
 | `drc --project project` | No error for `W001.yml` and `W002.yml`; one error `interface-tie` for `W003.yml`, which blocks its release. Each harness has the warnings `part-number-missing` for its two connectors and its cable, and the release blocker `config-placeholder` of `config/colours.json`. The mass is *to fill in*: the example parts give none. |
-| `wires --project project --trace trace.csv` | The three requirements, each traced to the harness that names it. |
+| `wires --project project --trace trace.csv` | The three requirements, each traced to the interfaces of `system.blocks.yaml` that the systems engineer allocated it to (IF-1 and IF-2, IF-3 and IF-4, IF-5) and to the harness that names it. |
 | **File > Block diagram…** | With **Show** *All models*: IF-5 solid, IF-1, IF-2 and IF-3 grey and dashed, IF-4 red. With `FM`: IF-1 solid, with `J3` and `J1` at its ends. |
 
 To correct the problem, make `W003` an EM harness (the **Harness kind** in the Inspector, or `harness.kind: EM` in its sidecar), or give the OBC the model QM in the block diagram. To build an open link, select it in the block diagram and click **New harness…**, as in [Build the harnesses from the diagram](GETTING_STARTED.md#build-the-harnesses-from-the-diagram-ait).

@@ -17,18 +17,19 @@ while building a harness):
   Link (`L`) and the type of a new link; Delete; Zoom; Check.
 - **Canvas** (`hds.gui.block_canvas`): exactly the drawing that `blocks export` writes.
 - **Properties** at the right: of the selected block (name, type, models FM/EM/QM/Flatsat,
-  subsystem, library device, notes, its interfaces), frame (name, the frame it is inside,
-  notes), interface (its two blocks, name, type, notes, the harnesses it needs per model), or of
-  the diagram (title) when nothing is selected. A change is one undo step.
+  subsystem, library device, requirements, notes, its interfaces), frame (name, the frame it is
+  inside, notes), interface (its two blocks, name, type, requirements, notes, the harnesses it
+  needs per model), or of the diagram (title) when nothing is selected. A change is one undo
+  step. Requirements are the requirement IDs with a comma between them (roadmap R27).
 - **Edit:** undo and redo, cut, copy and paste (through the system clipboard, as diagram text),
   delete, select all, align left and top, snap to a grid of 10.
 - **File:** Save (`Ctrl+S`), Export picture… (SVG or PNG, the renderer of `blocks export`),
   Export subsystem picture… (one subsystem with its partners, as `blocks export --subsystem`;
   also in the menu of a frame and of the Export button; R29), Export list… (`.ods`, `.csv`,
   `.txt`, `.json`), Copy as picture (for slides).
-- **Check:** the problems of the diagram (`Diagram.check`, with the library of the config folder
-  of the project) and the harnesses of the folder against it (`hds.block_verify`), in a window
-  that is not modal.
+- **Check:** the problems of the diagram (`Diagram.check`, with the library and the known
+  requirement IDs of the config folder of the project) and the harnesses of the folder against
+  it (`hds.block_verify`), in a window that is not modal.
 
 **Connect the dots** (roadmap R26), for the AIT engineer: **Show** on the toolbar turns the plan
 into the status of each planned interface, for all models or for one (FM, EM, QM, Flatsat): a
@@ -102,6 +103,7 @@ from hds.block_outputs import (
     list_rows,
     models_text,
     png,
+    reqs_text,
     subsystem_stem,
     write_drawing,
     write_list,
@@ -126,6 +128,7 @@ from hds.blocks import (
     blocks_path,
     dump_blocks,
     load_blocks,
+    reqs_from_text,
     save_blocks,
 )
 from hds.files import AUTOSAVE_SUFFIX, FileLock, atomic_write, disk_message
@@ -249,6 +252,9 @@ class Properties(QWidget):
         self.library.setEditable(True)
         self.library.setToolTip(S.BLK_LIBRARY_TIP)
         form.addRow(S.BLK_LIBRARY, self.library)
+        self.block_reqs = QLineEdit()
+        self.block_reqs.setToolTip(S.BLK_REQS_TIP)
+        form.addRow(S.BLK_REQS, self.block_reqs)
         self.block_notes = QLineEdit()
         form.addRow(S.BLK_NOTES, self.block_notes)
         self.block_links = note_label()
@@ -275,6 +281,9 @@ class Properties(QWidget):
         for t in INTERFACE_TYPES:
             self.if_type.addItem(t, t)
         form.addRow(S.BLK_TYPE, self.if_type)
+        self.if_reqs = QLineEdit()
+        self.if_reqs.setToolTip(S.BLK_REQS_TIP)
+        form.addRow(S.BLK_REQS, self.if_reqs)
         self.if_notes = QLineEdit()
         form.addRow(S.BLK_NOTES, self.if_notes)
         self.needs = note_label()
@@ -305,11 +314,13 @@ class Properties(QWidget):
         if line is not None:
             line.editingFinished.connect(self._block)
         self.library.activated.connect(lambda _i: self._block())
+        self.block_reqs.editingFinished.connect(self._block)
         self.block_notes.editingFinished.connect(self._block)
         self.sub_parent.activated.connect(lambda _i: self._subsystem())
         self.sub_notes.editingFinished.connect(self._subsystem)
         self.if_name.editingFinished.connect(self._interface)
         self.if_type.activated.connect(lambda _i: self._interface())
+        self.if_reqs.editingFinished.connect(self._interface)
         self.if_notes.editingFinished.connect(self._interface)
         self.swap.clicked.connect(self._swap)
         self.new_button.clicked.connect(lambda: self.editor.new_harness())
@@ -371,6 +382,7 @@ class Properties(QWidget):
             for dev in self.editor.library_devices():
                 self.library.addItem(dev, dev)
             self.library.setEditText(block.library or "")
+            self.block_reqs.setText(reqs_text(block.reqs))
             self.block_notes.setText(block.notes or "")
             links = [
                 S.BLK_LINK_STATE.format(
@@ -395,6 +407,7 @@ class Properties(QWidget):
             self.ends.setText(S.BLK_FROM_TO_TEXT.format(a=iface.from_block, b=iface.to_block))
             self.if_name.setText(iface.name or "")
             self.if_type.setCurrentIndex(INTERFACE_TYPES.index(iface.type))
+            self.if_reqs.setText(reqs_text(iface.reqs))
             self.if_notes.setText(iface.notes or "")
             self.needs.setText(models_text(d, iface))
             self.if_status.setText(self.editor.status_text(iface.id))
@@ -452,6 +465,9 @@ class Properties(QWidget):
         kind = self.block_type.currentData()
         models = tuple(m for m in MODELS if self.models[m].isChecked()) if kind == "flight" else ()
         library = self.library.currentText().strip() or None
+        reqs = self._reqs(self.block_reqs, f"blocks.{block.name}.reqs")
+        if reqs is None:
+            return
         new = replace(
             block,
             type=kind,
@@ -459,6 +475,7 @@ class Properties(QWidget):
             subsystem=self.block_parent.currentData(),
             library=library,
             notes=self.block_notes.text().strip() or None,
+            reqs=reqs,
         )
         if new != block:
             self._apply(
@@ -483,16 +500,30 @@ class Properties(QWidget):
         iface = None if key is None else self.diagram.interface(name_of(key))
         if key is None or iface is None or self._filling:
             return
+        reqs = self._reqs(self.if_reqs, f"{iface.id}.reqs")
+        if reqs is None:
+            return
         new = replace(
             iface,
             name=self.if_name.text().strip() or None,
             type=self.if_type.currentData(),
             notes=self.if_notes.text().strip() or None,
+            reqs=reqs,
         )
         if new != iface:
             self._apply(
                 lambda d: d.update_interface(new), S.BLK_UNDO_EDIT.format(name=iface.id), [key]
             )
+
+    def _reqs(self, field: QLineEdit, path: str) -> tuple[str, ...] | None:
+        """The requirement IDs typed in `field`; None when they are refused (the status bar
+        tells why, and the field shows the IDs of the diagram again)."""
+        try:
+            return reqs_from_text(path, field.text())
+        except BlocksError as exc:
+            self.editor.show_message(S.BLK_REFUSED.format(error=exc))
+            self.fill()
+            return None
 
     def _swap(self) -> None:
         key = self.key()
@@ -1166,6 +1197,18 @@ class BlockWindow(QMainWindow):
                 self._library = []
         return self._library
 
+    def known_requirements(self) -> tuple[str, ...] | None:
+        """The known requirement IDs of the project (`config/requirements.csv`); None when there
+        is none or it cannot be read (the IDs of the diagram are then not checked)."""
+        from hds.reqs import RequirementsError, load_requirements
+
+        config = self.config_folder() or (self.folder / "config")
+        try:
+            known = load_requirements(config if config.is_dir() else None)
+        except RequirementsError:
+            return None
+        return None if known is None else known.ids
+
     # ---- edits -----------------------------------------------------------------------------
     def apply(
         self, edit: Callable[[Diagram], Diagram], text: str, select: list[str] | None = None
@@ -1424,7 +1467,8 @@ class BlockWindow(QMainWindow):
     def check_text(self) -> str:
         """The problems of the diagram, then the harnesses of the folder against it."""
         library = self.library_devices() if self.diagram.library_links() else None
-        problems = self.diagram.check(library or None)
+        known = self.known_requirements() if self.diagram.items_with_reqs() else None
+        problems = self.diagram.check(library or None, known)
         lines = [S.BLK_CHECK_DIAGRAM]
         lines += [p.text() for p in problems] or [S.BLK_CHECK_CLEAN]
         lines += ["", S.BLK_CHECK_HARNESSES]

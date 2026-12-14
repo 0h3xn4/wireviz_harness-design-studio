@@ -205,6 +205,16 @@ def test_the_trace_names_the_three_requirements(
         ("REQ-EX-002", "W003.yml"),
         ("REQ-EX-003", "W002.yml"),
     }
+    # the interfaces of the block diagram carry them too (R27); no harness takes them over
+    diagram_rows = [(r["Requirement"], r["Item"]) for r in rows if r["Harness"] == FILE_NAME]
+    assert diagram_rows == [
+        ("REQ-EX-001", "interface IF-1 (OBC ↔ Payload, RS422 data nominal)"),
+        ("REQ-EX-001", "interface IF-2 (OBC ↔ Payload, RS422 data redundant)"),
+        ("REQ-EX-002", "interface IF-3 (PCDU ↔ Payload, 28 V power)"),
+        ("REQ-EX-002", "interface IF-4 (PCDU ↔ OBC, 28 V power)"),
+        ("REQ-EX-003", "interface IF-5 (Bench power supply ↔ PCDU, Bench power)"),
+    ]
+    assert {r["Item"] for r in rows} - {i for _, i in diagram_rows} == {"harness"}
 
 
 def test_a_copy_of_the_project_copies_every_file_and_checks_the_same(tmp_path: Path) -> None:

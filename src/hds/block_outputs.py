@@ -1053,9 +1053,11 @@ LIST_COLUMNS = (
     "Interface",
     "Interface type",
     "Harness per model",
+    "Requirements",
     "Notes",
 )
-LIST_WIDTHS = (18.0, 40.0, 20.0, 40.0, 40.0, 20.0, 40.0, 50.0, 22.0, 30.0, 60.0)  # mm, in the .ods
+# mm, in the .ods
+LIST_WIDTHS = (18.0, 40.0, 20.0, 40.0, 40.0, 20.0, 40.0, 50.0, 22.0, 30.0, 40.0, 60.0)
 ANY_MODEL = "one, of any kind"  # a link to an EGSE, GSE or facility block
 
 
@@ -1076,9 +1078,16 @@ def models_text(diagram: Diagram, interface: Interface) -> str:
     return ", ".join(need) if need else "none: no model in common"
 
 
+def reqs_text(reqs: Sequence[str]) -> str:
+    """The requirement IDs of a block or an interface as one cell: `REQ-1, REQ-2`."""
+    return ", ".join(reqs)
+
+
 def list_rows(diagram: Diagram) -> list[tuple[str, ...]]:
     """One row per interface (in the order of the file), then one row per block that has no
-    interface (with only its From cells)."""
+    interface (with only its From cells and its requirement IDs). The column Requirements of an
+    interface row holds the IDs of the interface; those of a block are in the text and the JSON
+    list."""
     rows: list[tuple[str, ...]] = []
     for i in diagram.interfaces:
         rows.append(
@@ -1093,6 +1102,7 @@ def list_rows(diagram: Diagram) -> list[tuple[str, ...]]:
                 i.name or "",
                 i.type,
                 models_text(diagram, i),
+                reqs_text(i.reqs),
                 i.notes or "",
             )
         )
@@ -1110,6 +1120,7 @@ def list_rows(diagram: Diagram) -> list[tuple[str, ...]]:
                     "",
                     "",
                     "",
+                    reqs_text(b.reqs),
                     "",
                 )
             )
@@ -1136,15 +1147,18 @@ def list_text(diagram: Diagram) -> str:
             parts.append(", ".join(item.models) if item.models else "models: to fill in")
         if item.library:
             parts.append(f"library {item.library}")
+        if item.reqs:
+            parts.append(f"requirements {reqs_text(item.reqs)}")
         n_if, n_partners = len(diagram.interfaces_of(item.name)), len(diagram.partners(item.name))
         parts.append(f"{_count(n_if, 'interface')}, {_count(n_partners, 'partner')}")
         out.append(f"{pad}{item.name} ({'; '.join(parts)})")
     out += ["", f"Interfaces ({len(diagram.interfaces)}):"]
     for i in diagram.interfaces:
         name = i.name or "(no name)"
+        reqs = f"; requirements {reqs_text(i.reqs)}" if i.reqs else ""
         out.append(
             f"  {i.id}  {i.from_block} - {i.to_block}: {name} ({i.type}; harness per model: "
-            f"{models_text(diagram, i)})"
+            f"{models_text(diagram, i)}{reqs})"
         )
     return "\n".join(out) + "\n"
 
@@ -1188,6 +1202,7 @@ def list_data(diagram: Diagram) -> dict[str, Any]:
                 "subsystem": b.subsystem,
                 "path": list(diagram.path(b.name)),
                 "library": b.library,
+                "reqs": list(b.reqs),
                 "notes": b.notes,
                 "interfaces": [i.id for i in diagram.interfaces_of(b.name)],
                 "partners": list(diagram.partners(b.name)),
@@ -1201,6 +1216,7 @@ def list_data(diagram: Diagram) -> dict[str, Any]:
                 "to": i.to_block,
                 "name": i.name,
                 "type": i.type,
+                "reqs": list(i.reqs),
                 "notes": i.notes,
                 "models": None if (m := diagram.needed_models(i)) is None else list(m),
             }

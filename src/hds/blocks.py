@@ -23,17 +23,24 @@ gives the version of the file.
       Payload: {type: flight, models: [FM, EM]}
       Bench power supply: {type: egse}
     interfaces:
-      - {id: IF-1, from: OBC, to: Payload, name: RS422 data nominal, type: data}
+      - {id: IF-1, from: OBC, to: Payload, name: RS422 data nominal, type: data,
+         reqs: [REQ-COM-012]}
 
 - A **block** is a device: `type` is `flight`, `egse`, `gse` or `facility` (`BLOCK_TYPES`);
   `models` lists the models of a flight device in the project (`FM`, `EM`, `QM`, `Flatsat`;
   EGSE, GSE and facility blocks serve every model and list none); `subsystem` is the frame that
-  holds it; `library` names its device entry in the connector library; `notes` is free text.
-  The block name is the device name that harness connectors give in `mates_device`.
+  holds it; `library` names its device entry in the connector library; `reqs` lists the
+  requirement IDs allocated to the device; `notes` is free text. The block name is the device
+  name that harness connectors give in `mates_device`.
 - A **subsystem** is a named frame; `parent` nests it in another one, to any depth.
 - An **interface** joins two blocks: `id` (stable, made by `add_interface`), `from` and `to`
-  (block names), `name` ("RS422 data nominal"), `type` (`INTERFACE_TYPES`), `notes`. One pair
-  of blocks can have any number of interfaces.
+  (block names), `name` ("RS422 data nominal"), `type` (`INTERFACE_TYPES`), `reqs` (the
+  requirement IDs allocated to the interface), `notes`. One pair of blocks can have any number of
+  interfaces.
+- `reqs` (roadmap R27) is the list of the sidecar field of the same name (`hds.meta`): each ID a
+  text that is not empty, with no spaces at the ends, no comma and no line break, each once; `[]`
+  is the same as no key. The IDs are plain text: nothing is looked up or opened (rule 6).
+  `check` warns (`req-unknown`) about an ID that `config/requirements.csv` does not list.
 - Blocks and subsystems can carry their place on the canvas (`x`, `y`, `width`, `height`, all
   four or none) and an interface the bend points of its line (`route`). Nothing else.
 
@@ -54,7 +61,8 @@ from typing import Any
 import yaml
 
 from hds.files import atomic_write
-from hds.meta import INTERFACE_ID, load_yaml, located, read_utf8, yaml_error
+from hds.meta import INTERFACE_ID, REQ_ID_PATTERN, load_yaml, located, read_utf8, yaml_error
+from hds.reqs import LABEL as REQS_LABEL
 
 FILE_NAME = "system.blocks.yaml"  # the one block diagram of a project, in its harness folder
 FORMAT = 1  # the version of the file; a later change of the format raises it
@@ -66,9 +74,9 @@ TYPE_NAMES = {"flight": "flight unit", "egse": "EGSE", "gse": "GSE", "facility":
 MODELS = ("FM", "EM", "QM", "Flatsat")
 INTERFACE_TYPES = ("data", "power", "discrete", "analog", "rf", "other")
 BOX_KEYS = ("x", "y", "width", "height")
-BLOCK_KEYS = ("type", "models", "subsystem", "library", "notes", *BOX_KEYS)
+BLOCK_KEYS = ("type", "models", "subsystem", "library", "reqs", "notes", *BOX_KEYS)
 SUBSYSTEM_KEYS = ("parent", "notes", *BOX_KEYS)
-INTERFACE_KEYS = ("id", "from", "to", "name", "type", "notes", "route")
+INTERFACE_KEYS = ("id", "from", "to", "name", "type", "reqs", "notes", "route")
 ID_PREFIX = "IF-"  # `add_interface` gives IF-1, IF-2, ...
 ID_PATTERN = INTERFACE_ID  # also the ids of the sidecar `harness.implements`
 SEVERITIES = ("error", "warning")
@@ -130,6 +138,36 @@ def _mapping(path: str, v: object) -> Mapping[Any, Any]:
     if not isinstance(v, Mapping):
         raise BlocksError(f"{path}: give a mapping, not {_what(v)}.")
     return v
+
+
+def read_reqs(path: str, v: object) -> tuple[str, ...]:
+    """The requirement IDs `reqs` of a block or an interface (roadmap R27): a list of IDs, each
+    once, in the order given, with the rules of the sidecar field `reqs` (`hds.meta`). Nothing
+    (no key) and an empty list are no IDs."""
+    if v is None:
+        return ()
+    if not isinstance(v, list):
+        raise BlocksError(
+            f"{path}: give a list of requirement IDs, such as [REQ-PWR-010], not {_what(v)}."
+        )
+    out: list[str] = []
+    for i, item in enumerate(v):
+        rid = _text(f"{path}[{i}]", item)
+        if not re.fullmatch(REQ_ID_PATTERN, rid):
+            raise BlocksError(
+                f"{path}[{i}]: give a requirement ID that is not empty, with no spaces at the "
+                "ends, no comma and no line break."
+            )
+        if rid in out:
+            raise BlocksError(f"{path}[{i}]: this requirement ID is in the list twice.")
+        out.append(rid)
+    return tuple(out)
+
+
+def reqs_from_text(path: str, text: str) -> tuple[str, ...]:
+    """The requirement IDs of the text that a person types in the editor: the IDs with a comma
+    between them ("REQ-1, REQ-2"), checked as `read_reqs`. An empty text is no IDs."""
+    return read_reqs(path, [t.strip() for t in text.split(",") if t.strip()])
 
 
 def _keys(path: str, raw: Mapping[Any, Any], allowed: tuple[str, ...]) -> None:
@@ -224,6 +262,7 @@ class Block:
     library: str | None = None
     notes: str | None = None
     box: Box | None = None
+    reqs: tuple[str, ...] = ()  # the requirement IDs allocated to the device (roadmap R27)
 
     @classmethod
     def read(cls, name: object, raw: object) -> Block:
@@ -253,15 +292,20 @@ class Block:
             None if library is None else _name(f"{path}.library", library),
             None if notes is None else _text(f"{path}.notes", notes),
             Box.read(path, data),
+            read_reqs(f"{path}.reqs", data.get("reqs")),
         )
 
     def to_dict(self) -> dict[str, Any]:
         out: dict[str, Any] = {"type": self.type}
         if self.models:
             out["models"] = list(self.models)
-        for k in ("subsystem", "library", "notes"):
+        for k in ("subsystem", "library"):
             if getattr(self, k) is not None:
                 out[k] = getattr(self, k)
+        if self.reqs:
+            out["reqs"] = list(self.reqs)
+        if self.notes is not None:
+            out["notes"] = self.notes
         if self.box is not None:
             out.update(self.box.to_dict())
         return out
@@ -278,6 +322,7 @@ class Interface:
     type: str = "other"
     notes: str | None = None
     route: tuple[tuple[float, float], ...] = ()
+    reqs: tuple[str, ...] = ()  # the requirement IDs allocated to the interface (roadmap R27)
 
     @classmethod
     def read(cls, index: int, raw: object) -> Interface:
@@ -316,6 +361,7 @@ class Interface:
             _choice(f"{path}.type", raw["type"], INTERFACE_TYPES),
             None if notes is None else _text(f"{path}.notes", notes),
             tuple(route),
+            read_reqs(f"{path}.reqs", raw.get("reqs")),
         )
 
     def to_dict(self) -> dict[str, Any]:
@@ -323,6 +369,8 @@ class Interface:
         if self.name is not None:
             out["name"] = self.name
         out["type"] = self.type
+        if self.reqs:
+            out["reqs"] = list(self.reqs)
         if self.notes is not None:
             out["notes"] = self.notes
         if self.route:
@@ -344,6 +392,12 @@ class Interface:
     @property
     def label(self) -> str:
         return self.name or self.id
+
+    @property
+    def title(self) -> str:
+        """The interface as the trace matrix names it: `IF-3 (OBC ↔ Payload, RS422 data)`."""
+        name = f", {self.name}" if self.name else ""
+        return f"{self.id} ({self.from_block} ↔ {self.to_block}{name})"
 
 
 @dataclass(frozen=True)
@@ -805,17 +859,34 @@ class Diagram:
         return out, list(new.values())
 
     # ---- the check ------------------------------------------------------------------------------
-    def check(self, library: Collection[str] | None = None) -> list[Problem]:
+    def check(
+        self,
+        library: Collection[str] | None = None,
+        requirements: Collection[str] | None = None,
+    ) -> list[Problem]:
         """What the values of the diagram mean together, errors first. `library`: the device names
-        of the connector library, to check the `library` of each block (None: not checked)."""
+        of the connector library, to check the `library` of each block (None: not checked).
+        `requirements`: the known requirement IDs of `config/requirements.csv`, to check the
+        `reqs` of each block and interface (None: not checked)."""
         out = [
             *_subsystem_problems(self),
             *_block_problems(self),
             *_interface_problems(self),
             *_library_problems(self, library),
             *_open_points(self),
+            *_requirement_problems(self, requirements),
         ]
         out.sort(key=lambda p: SEVERITIES.index(p.severity))
+        return out
+
+    def items_with_reqs(self) -> list[tuple[str, str, tuple[str, ...]]]:
+        """Each block and interface that names requirement IDs, as (kind, target, IDs): the
+        blocks, then the interfaces, each in the order of the file. Kind is `block` or
+        `interface`; the target is the block name or the interface id."""
+        out: list[tuple[str, str, tuple[str, ...]]] = [
+            ("block", b.name, b.reqs) for b in self.blocks if b.reqs
+        ]
+        out += [("interface", i.id, i.reqs) for i in self.interfaces if i.reqs]
         return out
 
     def library_links(self) -> list[str]:
@@ -944,6 +1015,30 @@ def _open_points(d: Diagram) -> Iterator[Problem]:
                 "the two flight blocks have no model in common, so no harness can implement the "
                 "interface.",
             )
+
+
+def _requirement_problems(d: Diagram, known: Collection[str] | None) -> Iterator[Problem]:
+    """The warning req-unknown: a block or interface names a requirement ID that the known list
+    of the project does not have (the text of the harness rule of the same name)."""
+    if known is None:
+        return
+    ids = set(known)
+    for kind, target, reqs in d.items_with_reqs():
+        unknown = [r for r in reqs if r not in ids]
+        if not unknown:
+            continue
+        word = "ID" if len(unknown) == 1 else "IDs"
+        yield Problem(
+            "warning",
+            "req-unknown",
+            target,
+            f"the {kind} names the requirement {word} {_and(unknown)}, not in {REQS_LABEL}.",
+        )
+
+
+def _and(items: list[str]) -> str:
+    """`A`, `A and B`, `A, B and C`."""
+    return items[0] if len(items) == 1 else f"{', '.join(items[:-1])} and {items[-1]}"
 
 
 # ---- the file -----------------------------------------------------------------------------------
