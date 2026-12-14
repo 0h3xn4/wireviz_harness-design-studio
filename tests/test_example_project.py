@@ -275,3 +275,19 @@ def test_the_pages_point_to_the_example_project() -> None:
     part_c = guide.split("\n## Part C", 1)[1].split("\n## ", 1)[0]
     assert "\n### Open the example project\n" in part_c
     assert "EXAMPLES.md#the-example-project" in part_c
+
+
+def test_the_red_link_of_a_wrong_kind_counts_as_a_problem(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """IF-4 is red because W003 (QM) implements it and the OBC has no QM: no model state can
+    hold that problem, but the counts of blocks verify must still name it, as the drawing does."""
+    result = verify(load_blocks(FOLDER / FILE_NAME), load_views(FOLDER))
+    for model in (None, "FM", "EM"):
+        assert result.problems(model) == 1, model
+        assert link_status(result, model)["IF-4"].state == PROBLEM
+    assert result.problems("QM") == 0  # IF-4 is not needed for QM: not drawn red there
+    assert link_status(result, "QM")["IF-4"].state == NOT_NEEDED
+    assert "2 done and 7 open, 1 of them with a problem;" in result.text()
+    assert cli.main(["blocks", "verify", str(FOLDER), "--json"]) == 1
+    assert json.loads(capsys.readouterr().out)["problems"] == 1
