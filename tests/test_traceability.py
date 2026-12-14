@@ -122,7 +122,8 @@ def test_the_page_traces_each_requirement_to_its_components() -> None:
         line = next(x for x in page.splitlines() if x.startswith(f"| {r['id']} |"))
         for code in _split(r["code"]):
             assert f"`{c.components_of(code)}`" in line, (r["id"], code)
-    assert "| `hds.adapter` | 2 |" in page and "`wireviz.wireviz`" in page
+    # The layer number moves when a layer is added below the adapter (R20 added `reqs`).
+    assert f"| `hds.adapter` | {c.layer('hds.adapter')} |" in page and "`wireviz.wireviz`" in page
 
 
 def test_the_purpose_is_the_first_sentence_of_the_docstring() -> None:
