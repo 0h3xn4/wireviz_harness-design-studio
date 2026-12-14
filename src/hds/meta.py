@@ -57,10 +57,13 @@ LENGTH_TO = ("rear", "face")
 TERMINATIONS = ("crimp", "solder")
 # The kinds of harness (sidecar `harness.kind`). `hds.config.KINDS` is the same tuple: each kind
 # can have its own config files (`config/kinds/<KIND>/`).
-KINDS = ("FM", "EM", "TVAC")
+# QM and Flatsat match the models of a flight block of the block diagram (`hds.blocks.MODELS`).
+KINDS = ("FM", "EM", "QM", "Flatsat", "TVAC")
 KIND_NAMES = {
     "FM": "flight model harness",
     "EM": "EM, test or standalone harness",
+    "QM": "qualification model harness",
+    "Flatsat": "flatsat harness",
     "TVAC": "thermal vacuum test harness",
 }
 
@@ -235,7 +238,8 @@ class HarnessMeta(_Record):
     """The data of the harness itself."""
 
     label: str | None = None  # the label printed on the harness (sheet Labels of the plan)
-    # FM, EM or TVAC (`KINDS`): shown in the plan; it selects the config files of the kind
+    # FM, EM, QM, Flatsat or TVAC (`KINDS`): shown in the plan; it selects the config files of
+    # the kind
     kind: str | None = None
 
     CHECKS: ClassVar[dict[str, Any]] = {"label": _text, "kind": _choice(KINDS)}

@@ -37,6 +37,7 @@ HDS_DOCS = (
     DOCS / "GETTING_STARTED.md",
     DOCS / "CLI.md",
     DOCS / "META_FORMAT.md",
+    DOCS / "BLOCKS_FORMAT.md",
     DOCS / "ECSS_RULES.md",
     DOCS / "INDEX.md",
     DOCS / "WIREVIZ_IN_THIS_REPOSITORY.md",

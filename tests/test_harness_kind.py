@@ -1,9 +1,10 @@
 # SPDX-FileCopyrightText: 2026 0h3xn4
 # SPDX-License-Identifier: GPL-3.0-only
-"""The kind of a harness (sidecar `harness.kind`: FM, EM or TVAC) and the config files of each
-kind (`config/kinds/<KIND>/`): a file there replaces the base file of the same name as a whole.
-The adapter chooses the files by the kind; the rule report, the plan and the command line say
-which files were used. The new strict sidecar fields `interface`, `description` and `shared`.
+"""The kind of a harness (sidecar `harness.kind`: FM, EM, QM, Flatsat or TVAC) and the config
+files of each kind (`config/kinds/<KIND>/`): a file there replaces the base file of the same
+name as a whole. The adapter chooses the files by the kind; the rule report, the plan and the
+command line say which files were used. The new strict sidecar fields `interface`, `description`
+and `shared`.
 
 The config values here are EXAMPLE values for the tests; the tool ships no values for a kind."""
 
@@ -18,7 +19,7 @@ import yaml
 from test_ods_plan import sheets_of
 from test_ods_verify import rewrite, sub
 
-from hds import config, meta, schema
+from hds import blocks, config, meta, schema
 from hds.adapter import config_for, load_harness
 from hds.cli import main
 from hds.config import ConfigError, check_config, kind_folders, load_config
@@ -78,8 +79,8 @@ def test_the_new_sidecar_fields_are_strict() -> None:
     assert m.pin("J1", "1").shared is True and m.pin("J1", "1").description == "Transmit (EXAMPLE)"
     assert m.to_dict() == raw
     for bad, message in (
-        ({"harness": {"kind": "QM"}}, "harness.kind: give one of FM, EM, TVAC"),
-        ({"harness": {"kind": "fm"}}, "harness.kind: give one of FM, EM, TVAC"),
+        ({"harness": {"kind": "PFM"}}, "harness.kind: give one of FM, EM, QM, Flatsat, TVAC"),
+        ({"harness": {"kind": "fm"}}, "harness.kind: give one of FM, EM, QM, Flatsat, TVAC"),
         ({"pins": {"J1": {"1": {"shared": 1}}}}, "pins.J1.1.shared: give true or false"),
         ({"pins": {"J1": {"1": {"shared": "true"}}}}, "pins.J1.1.shared: give true or false"),
         ({"connectors": {"J1": {"interface": ["A"]}}}, "connectors.J1.interface: give a text"),
@@ -90,8 +91,11 @@ def test_the_new_sidecar_fields_are_strict() -> None:
 
 def test_the_schema_and_the_kinds_follow_the_code() -> None:
     assert meta.KINDS == config.KINDS == tuple(meta.KIND_NAMES)
+    assert set(blocks.MODELS) <= set(meta.KINDS)  # each model of a block is a harness kind
     props = schema.meta_schema()["properties"]
-    assert props["harness"]["properties"]["kind"]["anyOf"][0] == {"enum": ["FM", "EM", "TVAC"]}
+    assert props["harness"]["properties"]["kind"]["anyOf"][0] == {
+        "enum": ["FM", "EM", "QM", "Flatsat", "TVAC"]
+    }
     pin = props["pins"]["additionalProperties"]["additionalProperties"]["properties"]
     assert pin["shared"]["anyOf"][0] == {"type": "boolean"}
     assert "description" in pin
@@ -129,14 +133,16 @@ def test_a_kind_without_a_folder_uses_the_base_files(cfg: Path, tmp_path: Path) 
     shutil.rmtree(cfg / "kinds")
     assert load_config(cfg, "FM").file("derating").kind is None  # no folder kinds at all
     assert load_config(None, "FM").kind == "FM" and not load_config(None, "FM").files
-    with pytest.raises(ConfigError, match="QM: unknown harness kind"):
-        load_config(cfg, "QM")
+    assert load_config(cfg, "QM").kind == "QM"  # QM and Flatsat are kinds (R24)
+    assert load_config(cfg, "Flatsat").file("derating").kind is None
+    with pytest.raises(ConfigError, match="PFM: unknown harness kind"):
+        load_config(cfg, "PFM")
 
 
 @pytest.mark.parametrize(
     ("make", "message"),
     [
-        (lambda d: (d / "kinds" / "QM").mkdir(parents=True), "kinds/QM: not a kind folder"),
+        (lambda d: (d / "kinds" / "PFM").mkdir(parents=True), "kinds/PFM: not a kind folder"),
         # lower case: not a kind (the fixture has no TVAC folder, so this also holds on Windows,
         # where "fm" would be the folder "FM" of the fixture)
         (lambda d: write(d / "kinds" / "tvac" / "emc.json", {}), "kinds/tvac: not a kind folder"),

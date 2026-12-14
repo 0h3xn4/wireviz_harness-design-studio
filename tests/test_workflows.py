@@ -135,6 +135,19 @@ def test_ci_runs_lint_types_tests_and_upstream_examples() -> None:
     assert '"3.14"' in (WORKFLOWS / "ci.yml").read_text(encoding="utf-8")
 
 
+def test_ci_runs_the_offline_audit_tests_under_git_bash_on_windows() -> None:
+    """R14: the offline audit test crashed its pytest worker only under Git Bash (the canary scan
+    followed a junction loop of AppData\\Local). The CI test job runs it under Git Bash too."""
+    data = _load(WORKFLOWS / "ci.yml")
+    steps = [s for s in data["jobs"]["test"]["steps"] if s.get("shell") == "bash"]
+    assert len(steps) == 1 and steps[0]["if"] == "runner.os == 'Windows'"
+    source = (ROOT / "tests" / "test_offline_audit.py").read_text(encoding="utf-8")
+    for test in ("test_the_hds_workflow_on_the_fixture_is_clean",
+                 "test_the_canary_scan_does_not_follow_a_junction_or_a_link"):  # fmt: skip
+        assert f'"tests/test_offline_audit.py::{test}"' in steps[0]["run"]
+        assert f"def {test}(" in source
+
+
 @pytest.mark.parametrize("name", ("ci.yml", "offline-audit.yml"))
 def test_a_push_runs_only_on_master(name: str) -> None:
     """A branch is checked through its pull request; a push to it would test the commit twice."""

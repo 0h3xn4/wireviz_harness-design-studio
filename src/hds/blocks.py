@@ -1,0 +1,876 @@
+# SPDX-FileCopyrightText: 2026 0h3xn4
+# SPDX-License-Identifier: GPL-3.0-only
+"""The system block diagram of a project: blocks, subsystems and typed interfaces between blocks.
+
+This is the one model of `hds` that is not a harness (CLAUDE.md, rule 1, the exception for the
+block diagram). It holds no connectors, no pins and no wires, and it never writes into a harness.
+A systems engineer says "the OBC connects to the payload via RS422 data, the payload to the PCDU
+via 28 V power"; the diagram holds exactly that. The AIT engineer builds one harness per link,
+the usual way.
+
+A project has one block diagram: the file `system.blocks.yaml` (`FILE_NAME`) in the folder of
+its harnesses, found there by the commands and the Workbench. It is strict like the sidecar: an
+unknown key or a value of the wrong kind is an error with its path (`BlocksError`), and `format`
+gives the version of the file.
+
+    format: 1
+    title: Satellite with its TVAC setup (EXAMPLE)
+    subsystems:
+      Platform: {}
+      Avionics: {parent: Platform}
+    blocks:
+      OBC: {type: flight, models: [FM, EM], subsystem: Avionics, library: OBC}
+      Payload: {type: flight, models: [FM, EM]}
+      Bench power supply: {type: egse}
+    interfaces:
+      - {id: IF-1, from: OBC, to: Payload, name: RS422 data nominal, type: data}
+
+- A **block** is a device: `type` is `flight`, `egse`, `gse` or `facility` (`BLOCK_TYPES`);
+  `models` lists the models of a flight device in the project (`FM`, `EM`, `QM`, `Flatsat`;
+  EGSE, GSE and facility blocks serve every model and list none); `subsystem` is the frame that
+  holds it; `library` names its device entry in the connector library; `notes` is free text.
+  The block name is the device name that harness connectors give in `mates_device`.
+- A **subsystem** is a named frame; `parent` nests it in another one, to any depth.
+- An **interface** joins two blocks: `id` (stable, made by `add_interface`), `from` and `to`
+  (block names), `name` ("RS422 data nominal"), `type` (`INTERFACE_TYPES`), `notes`. One pair
+  of blocks can have any number of interfaces.
+- Blocks and subsystems can carry their place on the canvas (`x`, `y`, `width`, `height`, all
+  four or none) and an interface the bend points of its line (`route`). Nothing else.
+
+Reading (`Diagram.from_dict`, `load_blocks`) checks each value; `check` then finds what the
+values mean together (a link to a block that is not there, a subsystem in itself, a model on an
+EGSE block). The model is immutable: each edit (`add_block`, `rename`, `remove`, ...) returns a
+new `Diagram`, so an editor keeps the old one for undo."""
+
+from __future__ import annotations
+
+import math
+import re
+from collections.abc import Collection, Iterator, Mapping
+from dataclasses import dataclass, field, replace
+from pathlib import Path
+from typing import Any
+
+import yaml
+
+from hds.files import atomic_write
+from hds.meta import load_yaml, located, read_utf8, yaml_error
+
+FILE_NAME = "system.blocks.yaml"  # the one block diagram of a project, in its harness folder
+FORMAT = 1  # the version of the file; a later change of the format raises it
+TOP_KEYS = ("format", "title", "subsystems", "blocks", "interfaces")
+BLOCK_TYPES = ("flight", "egse", "gse", "facility")
+TYPE_NAMES = {"flight": "flight unit", "egse": "EGSE", "gse": "GSE", "facility": "facility"}
+# The models of a flight device. Each is also a harness kind (`hds.meta.KINDS`; a test keeps
+# them in it): a link between two flight blocks needs one harness per model that both have.
+MODELS = ("FM", "EM", "QM", "Flatsat")
+INTERFACE_TYPES = ("data", "power", "discrete", "analog", "rf", "other")
+BOX_KEYS = ("x", "y", "width", "height")
+BLOCK_KEYS = ("type", "models", "subsystem", "library", "notes", *BOX_KEYS)
+SUBSYSTEM_KEYS = ("parent", "notes", *BOX_KEYS)
+INTERFACE_KEYS = ("id", "from", "to", "name", "type", "notes", "route")
+ID_PREFIX = "IF-"  # `add_interface` gives IF-1, IF-2, ...
+ID_PATTERN = r"^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
+SEVERITIES = ("error", "warning")
+
+
+class BlocksError(ValueError):
+    """The block diagram file cannot be read, or an edit is not possible. The message names the
+    path of the bad value (and the file, the line and the column, when it comes from a file)."""
+
+
+# ---- the values ---------------------------------------------------------------------------------
+def _what(v: object) -> str:
+    """What kind of value `v` is, in words (a message never quotes a value of the file)."""
+    if v is None:
+        return "nothing"
+    if isinstance(v, bool):
+        return "true or false"
+    if isinstance(v, (int, float)):
+        return "a number"
+    if isinstance(v, str):
+        return "a text"
+    if isinstance(v, Mapping):
+        return "a mapping"
+    if isinstance(v, (list, tuple)):
+        return "a list"
+    return "a value of another kind"
+
+
+def _name(path: str, v: object) -> str:
+    """A name: a text that is not empty and has no spaces at its ends."""
+    if not isinstance(v, str):
+        raise BlocksError(f"{path}: give a name as a text, not {_what(v)}.")
+    if not v.strip() or v != v.strip():
+        raise BlocksError(f"{path}: give a name that is not empty and has no spaces at the ends.")
+    return v
+
+
+def _text(path: str, v: object) -> str:
+    if isinstance(v, bool) or not isinstance(v, (str, int, float)):
+        raise BlocksError(f"{path}: give a text, not {_what(v)}.")
+    return str(v)
+
+
+def _choice(path: str, v: object, choices: tuple[str, ...]) -> str:
+    if not isinstance(v, str) or v not in choices:
+        raise BlocksError(f"{path}: give one of {', '.join(choices)}.")
+    return v
+
+
+def _number(path: str, v: object) -> float:
+    if isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v):
+        raise BlocksError(f"{path}: give a finite number, not {_what(v)}.")
+    return float(v)
+
+
+def _mapping(path: str, v: object) -> Mapping[Any, Any]:
+    if v is None:
+        return {}
+    if not isinstance(v, Mapping):
+        raise BlocksError(f"{path}: give a mapping, not {_what(v)}.")
+    return v
+
+
+def _keys(path: str, raw: Mapping[Any, Any], allowed: tuple[str, ...]) -> None:
+    for k in raw:
+        if k not in allowed:
+            where = f"{path}.{k}" if path else str(k)
+            raise BlocksError(
+                f"{where}: unknown key {str(k)!r}; the keys are {', '.join(allowed)}."
+            )
+
+
+def _plain(v: float) -> float | int:
+    return int(v) if float(v).is_integer() else v
+
+
+@dataclass(frozen=True)
+class Box:
+    """A place on the canvas: the top left corner and the size, in canvas units (pixels at
+    100 %)."""
+
+    x: float
+    y: float
+    width: float
+    height: float
+
+    @classmethod
+    def read(cls, path: str, raw: Mapping[Any, Any]) -> Box | None:
+        given = [k for k in BOX_KEYS if raw.get(k) is not None]
+        if not given:
+            return None
+        if len(given) != len(BOX_KEYS):
+            missing = [k for k in BOX_KEYS if k not in given]
+            raise BlocksError(
+                f"{path}.{missing[0]}: give all of x, y, width and height, or none of them."
+            )
+        x, y, w, h = (_number(f"{path}.{k}", raw[k]) for k in BOX_KEYS)
+        if w <= 0 or h <= 0:
+            raise BlocksError(f"{path}.{'width' if w <= 0 else 'height'}: give a size above 0.")
+        return cls(x, y, w, h)
+
+    def to_dict(self) -> dict[str, float | int]:
+        return {k: _plain(getattr(self, k)) for k in BOX_KEYS}
+
+    @property
+    def centre(self) -> tuple[float, float]:
+        return self.x + self.width / 2, self.y + self.height / 2
+
+
+@dataclass(frozen=True)
+class Subsystem:
+    """A named frame. `parent` is the subsystem that holds it (None: at the top)."""
+
+    name: str
+    parent: str | None = None
+    notes: str | None = None
+    box: Box | None = None
+
+    @classmethod
+    def read(cls, name: object, raw: object) -> Subsystem:
+        path = f"subsystems.{name}"
+        n = _name(path, name)
+        data = _mapping(path, raw)
+        _keys(path, data, SUBSYSTEM_KEYS)
+        parent = data.get("parent")
+        notes = data.get("notes")
+        return cls(
+            n,
+            None if parent is None else _name(f"{path}.parent", parent),
+            None if notes is None else _text(f"{path}.notes", notes),
+            Box.read(path, data),
+        )
+
+    def to_dict(self) -> dict[str, Any]:
+        out: dict[str, Any] = {}
+        if self.parent is not None:
+            out["parent"] = self.parent
+        if self.notes is not None:
+            out["notes"] = self.notes
+        if self.box is not None:
+            out.update(self.box.to_dict())
+        return out
+
+
+@dataclass(frozen=True)
+class Block:
+    """A device of the system (a flight box, an EGSE, a GSE or a facility item)."""
+
+    name: str
+    type: str
+    models: tuple[str, ...] = ()
+    subsystem: str | None = None
+    library: str | None = None
+    notes: str | None = None
+    box: Box | None = None
+
+    @classmethod
+    def read(cls, name: object, raw: object) -> Block:
+        path = f"blocks.{name}"
+        n = _name(path, name)
+        data = _mapping(path, raw)
+        _keys(path, data, BLOCK_KEYS)
+        if data.get("type") is None:
+            raise BlocksError(f"{path}.type: give the type, one of {', '.join(BLOCK_TYPES)}.")
+        kind = _choice(f"{path}.type", data["type"], BLOCK_TYPES)
+        models: list[str] = []
+        raw_models = data.get("models")
+        if raw_models is not None:
+            if not isinstance(raw_models, list):
+                raise BlocksError(f"{path}.models: give a list, such as [FM, EM].")
+            for i, m in enumerate(raw_models):
+                model = _choice(f"{path}.models[{i}]", m, MODELS)
+                if model in models:
+                    raise BlocksError(f"{path}.models[{i}]: {model} is written twice.")
+                models.append(model)
+        subsystem, library, notes = (data.get(k) for k in ("subsystem", "library", "notes"))
+        return cls(
+            n,
+            kind,
+            tuple(models),
+            None if subsystem is None else _name(f"{path}.subsystem", subsystem),
+            None if library is None else _name(f"{path}.library", library),
+            None if notes is None else _text(f"{path}.notes", notes),
+            Box.read(path, data),
+        )
+
+    def to_dict(self) -> dict[str, Any]:
+        out: dict[str, Any] = {"type": self.type}
+        if self.models:
+            out["models"] = list(self.models)
+        for k in ("subsystem", "library", "notes"):
+            if getattr(self, k) is not None:
+                out[k] = getattr(self, k)
+        if self.box is not None:
+            out.update(self.box.to_dict())
+        return out
+
+
+@dataclass(frozen=True)
+class Interface:
+    """One interface between two blocks. `route` holds the bend points of its line."""
+
+    id: str
+    from_block: str
+    to_block: str
+    name: str | None = None
+    type: str = "other"
+    notes: str | None = None
+    route: tuple[tuple[float, float], ...] = ()
+
+    @classmethod
+    def read(cls, index: int, raw: object) -> Interface:
+        path = f"interfaces[{index}]"
+        if not isinstance(raw, Mapping):
+            raise BlocksError(f"{path}: give a mapping of id, from, to, name and type.")
+        _keys(path, raw, INTERFACE_KEYS)
+        for k in ("id", "from", "to", "type"):
+            if raw.get(k) is None:
+                more = f", one of {', '.join(INTERFACE_TYPES)}" if k == "type" else ""
+                raise BlocksError(f"{path}.{k}: give the {k}{more}.")
+        iid = _name(f"{path}.id", raw["id"])
+        if not re.fullmatch(ID_PATTERN, iid):
+            raise BlocksError(
+                f"{path}.id: give an id of letters, digits, '-', '_', '.' and ':', such as IF-1."
+            )
+        route: list[tuple[float, float]] = []
+        raw_route = raw.get("route")
+        if raw_route is not None:
+            if not isinstance(raw_route, list):
+                raise BlocksError(
+                    f"{path}.route: give a list of points, such as [[0, 0], [10, 0]]."
+                )
+            for i, p in enumerate(raw_route):
+                if not isinstance(p, list) or len(p) != 2:
+                    raise BlocksError(f"{path}.route[{i}]: give a point as [x, y].")
+                route.append(
+                    (_number(f"{path}.route[{i}]", p[0]), _number(f"{path}.route[{i}]", p[1]))
+                )
+        name, notes = raw.get("name"), raw.get("notes")
+        return cls(
+            iid,
+            _name(f"{path}.from", raw["from"]),
+            _name(f"{path}.to", raw["to"]),
+            None if name is None else _text(f"{path}.name", name),
+            _choice(f"{path}.type", raw["type"], INTERFACE_TYPES),
+            None if notes is None else _text(f"{path}.notes", notes),
+            tuple(route),
+        )
+
+    def to_dict(self) -> dict[str, Any]:
+        out: dict[str, Any] = {"id": self.id, "from": self.from_block, "to": self.to_block}
+        if self.name is not None:
+            out["name"] = self.name
+        out["type"] = self.type
+        if self.notes is not None:
+            out["notes"] = self.notes
+        if self.route:
+            out["route"] = [[_plain(x), _plain(y)] for x, y in self.route]
+        return out
+
+    @property
+    def ends(self) -> tuple[str, str]:
+        return self.from_block, self.to_block
+
+    def joins(self, a: str, b: str) -> bool:
+        """True when the interface joins the blocks `a` and `b` (in either direction)."""
+        return {self.from_block, self.to_block} == {a, b} and a != b
+
+    def other(self, block: str) -> str:
+        """The block at the other end from `block`."""
+        return self.to_block if block == self.from_block else self.from_block
+
+    @property
+    def label(self) -> str:
+        return self.name or self.id
+
+
+@dataclass(frozen=True)
+class Problem:
+    """A finding of `check`: its severity (`SEVERITIES`), a short code, what it is about (a
+    block, subsystem or interface id) and a message."""
+
+    severity: str
+    code: str
+    target: str
+    message: str
+
+    def text(self) -> str:
+        return f"{self.severity.upper()} {self.code} {self.target}: {self.message}"
+
+    def to_dict(self) -> dict[str, str]:
+        return {
+            "severity": self.severity,
+            "code": self.code,
+            "target": self.target,
+            "message": self.message,
+        }
+
+
+# ---- the diagram --------------------------------------------------------------------------------
+@dataclass(frozen=True)
+class Diagram:
+    """The block diagram of a project. Immutable: each edit returns a new diagram."""
+
+    title: str | None = None
+    subsystems: tuple[Subsystem, ...] = ()
+    blocks: tuple[Block, ...] = ()
+    interfaces: tuple[Interface, ...] = ()
+    _index: dict[str, Block | Subsystem] = field(
+        default_factory=dict, init=False, repr=False, compare=False
+    )
+
+    def __post_init__(self) -> None:
+        index: dict[str, Block | Subsystem] = {}
+        for s in self.subsystems:
+            index.setdefault(s.name, s)
+        for b in self.blocks:
+            index.setdefault(b.name, b)
+        object.__setattr__(self, "_index", index)
+
+    # ---- reading and writing --------------------------------------------------------------------
+    @classmethod
+    def from_dict(cls, raw: object) -> Diagram:
+        """The diagram of the parsed file `raw`. Raises `BlocksError` with the path of a value
+        that is not correct; what the values mean together is the work of `check`."""
+        if raw is None:
+            raise BlocksError(f"format: the file is empty; give at least format: {FORMAT}.")
+        if not isinstance(raw, Mapping):
+            raise BlocksError(f"format: give a mapping with the keys {', '.join(TOP_KEYS)}.")
+        _keys("", raw, TOP_KEYS)
+        if raw.get("format") != FORMAT or isinstance(raw.get("format"), bool):
+            raise BlocksError(
+                f"format: give format: {FORMAT} (this version of Harness Design Studio reads "
+                f"block diagrams of format {FORMAT})."
+            )
+        title = raw.get("title")
+        subsystems = tuple(
+            Subsystem.read(k, v) for k, v in _mapping("subsystems", raw.get("subsystems")).items()
+        )
+        blocks = tuple(Block.read(k, v) for k, v in _mapping("blocks", raw.get("blocks")).items())
+        raw_ifs = raw.get("interfaces")
+        if raw_ifs is not None and not isinstance(raw_ifs, list):
+            raise BlocksError(f"interfaces: give a list of interfaces, not {_what(raw_ifs)}.")
+        interfaces = tuple(Interface.read(i, v) for i, v in enumerate(raw_ifs or ()))
+        return cls(None if title is None else _text("title", title), subsystems, blocks, interfaces)
+
+    def to_dict(self) -> dict[str, Any]:
+        out: dict[str, Any] = {"format": FORMAT}
+        if self.title is not None:
+            out["title"] = self.title
+        if self.subsystems:
+            out["subsystems"] = {s.name: s.to_dict() for s in self.subsystems}
+        if self.blocks:
+            out["blocks"] = {b.name: b.to_dict() for b in self.blocks}
+        if self.interfaces:
+            out["interfaces"] = [i.to_dict() for i in self.interfaces]
+        return out
+
+    # ---- looking things up ----------------------------------------------------------------------
+    def block(self, name: str) -> Block | None:
+        item = self._index.get(name)
+        return item if isinstance(item, Block) else None
+
+    def subsystem(self, name: str) -> Subsystem | None:
+        item = self._index.get(name)
+        return item if isinstance(item, Subsystem) else None
+
+    def interface(self, iid: str) -> Interface | None:
+        return next((i for i in self.interfaces if i.id == iid), None)
+
+    def names(self) -> set[str]:
+        """The names of every block and subsystem (one name space)."""
+        return {s.name for s in self.subsystems} | {b.name for b in self.blocks}
+
+    def interfaces_of(self, block: str) -> tuple[Interface, ...]:
+        """The interfaces of the block, in the order of the file."""
+        return tuple(i for i in self.interfaces if block in i.ends and i.from_block != i.to_block)
+
+    def between(self, a: str, b: str) -> tuple[Interface, ...]:
+        """The interfaces between the blocks `a` and `b` (in either direction)."""
+        return tuple(i for i in self.interfaces if i.joins(a, b))
+
+    def partners(self, block: str) -> tuple[str, ...]:
+        """The blocks that the block has an interface with, each once, in the order of the file."""
+        return tuple(dict.fromkeys(i.other(block) for i in self.interfaces_of(block)))
+
+    def parent_of(self, name: str) -> str | None:
+        """The subsystem that holds the block or subsystem `name` (None: at the top, or unknown)."""
+        item = self._index.get(name)
+        if isinstance(item, Block):
+            return item.subsystem
+        if isinstance(item, Subsystem):
+            return item.parent
+        return None
+
+    def in_loop(self, subsystem: str) -> bool:
+        """True when the subsystem is inside itself (through its parents)."""
+        seen: set[str] = set()
+        here = self.parent_of(subsystem)
+        while here is not None and self.subsystem(here) is not None and here not in seen:
+            if here == subsystem:
+                return True
+            seen.add(here)
+            here = self.parent_of(here)
+        return False
+
+    def path(self, name: str) -> tuple[str, ...]:
+        """The subsystems that hold `name`, outermost first. An unknown subsystem ends the walk;
+        a subsystem in a loop (`check`: subsystem-loop) counts as at the top."""
+        if self.subsystem(name) is not None and self.in_loop(name):
+            return ()
+        out: list[str] = []
+        here = self.parent_of(name)
+        while here is not None and here not in out and self.subsystem(here) is not None:
+            out.append(here)
+            if self.in_loop(here):
+                break
+            here = self.parent_of(here)
+        return tuple(reversed(out))
+
+    def children(self, subsystem: str | None) -> tuple[Block | Subsystem, ...]:
+        """What the subsystem holds directly (None: the top of the diagram): its subsystems, then
+        its blocks, each in the order of the file. A subsystem in a loop, or a block or
+        subsystem in an unknown subsystem, is at the top."""
+
+        def holder(name: str) -> str | None:
+            p = self.path(name)
+            return p[-1] if p else None
+
+        subs = tuple(s for s in self.subsystems if holder(s.name) == subsystem)
+        blocks = tuple(b for b in self.blocks if holder(b.name) == subsystem)
+        return (*subs, *blocks)
+
+    def needed_models(self, interface: Interface) -> tuple[str, ...] | None:
+        """The models that need a harness for the interface: those that both blocks have, when
+        both are flight blocks (in the order of `MODELS`). None: any one harness will do (one
+        end is an EGSE, GSE or facility block)."""
+        a, b = self.block(interface.from_block), self.block(interface.to_block)
+        if a is None or b is None:
+            return ()
+        if a.type != "flight" or b.type != "flight":
+            return None
+        return tuple(m for m in MODELS if m in a.models and m in b.models)
+
+    def next_interface_id(self) -> str:
+        """The next free id IF-<n> (one above the highest IF-<n> of the diagram)."""
+        top = 0
+        for i in self.interfaces:
+            m = re.fullmatch(rf"{re.escape(ID_PREFIX)}(\d+)", i.id)
+            if m:
+                top = max(top, int(m.group(1)))
+        return f"{ID_PREFIX}{top + 1}"
+
+    def has_layout(self) -> bool:
+        """True when every block and every subsystem has its place on the canvas."""
+        items: list[Block | Subsystem] = [*self.subsystems, *self.blocks]
+        return bool(items) and all(x.box is not None for x in items)
+
+    # ---- edits (each returns a new diagram) -----------------------------------------------------
+    def _free(self, name: str) -> str:
+        n = _name("name", name)
+        if n in self.names():
+            raise BlocksError(f"{n}: the diagram already has a block or subsystem of that name.")
+        return n
+
+    def _known_subsystem(self, name: str | None) -> None:
+        if name is not None and self.subsystem(name) is None:
+            raise BlocksError(f"{name}: the diagram has no subsystem of that name.")
+
+    def add_block(self, block: Block) -> Diagram:
+        self._free(block.name)
+        self._known_subsystem(block.subsystem)
+        return replace(self, blocks=(*self.blocks, block))
+
+    def add_subsystem(self, subsystem: Subsystem) -> Diagram:
+        self._free(subsystem.name)
+        self._known_subsystem(subsystem.parent)
+        return replace(self, subsystems=(*self.subsystems, subsystem))
+
+    def add_interface(
+        self, from_block: str, to_block: str, name: str | None = None, type: str = "other"
+    ) -> tuple[Diagram, Interface]:
+        """The diagram with a new interface (with the next free id), and the interface."""
+        for end in (from_block, to_block):
+            if self.block(end) is None:
+                raise BlocksError(f"{end}: the diagram has no block of that name.")
+        if from_block == to_block:
+            raise BlocksError(f"{from_block}: an interface joins two different blocks.")
+        _choice("type", type, INTERFACE_TYPES)
+        new = Interface(self.next_interface_id(), from_block, to_block, name, type)
+        return replace(self, interfaces=(*self.interfaces, new)), new
+
+    def update_block(self, block: Block) -> Diagram:
+        """The diagram with the block of the same name replaced by `block` (rename: `rename`)."""
+        if self.block(block.name) is None:
+            raise BlocksError(f"{block.name}: the diagram has no block of that name.")
+        self._known_subsystem(block.subsystem)
+        return replace(
+            self, blocks=tuple(block if b.name == block.name else b for b in self.blocks)
+        )
+
+    def update_subsystem(self, subsystem: Subsystem) -> Diagram:
+        if self.subsystem(subsystem.name) is None:
+            raise BlocksError(f"{subsystem.name}: the diagram has no subsystem of that name.")
+        self._known_subsystem(subsystem.parent)
+        if subsystem.parent is not None and (
+            subsystem.parent == subsystem.name or subsystem.name in self.path(subsystem.parent)
+        ):
+            raise BlocksError(f"{subsystem.name}: a subsystem cannot be inside itself.")
+        subs = tuple(subsystem if s.name == subsystem.name else s for s in self.subsystems)
+        return replace(self, subsystems=subs)
+
+    def update_interface(self, interface: Interface) -> Diagram:
+        """The diagram with the interface of the same id replaced by `interface`."""
+        if self.interface(interface.id) is None:
+            raise BlocksError(f"{interface.id}: the diagram has no interface of that id.")
+        ifs = tuple(interface if i.id == interface.id else i for i in self.interfaces)
+        return replace(self, interfaces=ifs)
+
+    def rename(self, old: str, new: str) -> Diagram:
+        """Rename a block or a subsystem; its interfaces and what it holds follow."""
+        if old not in self.names():
+            raise BlocksError(f"{old}: the diagram has no block or subsystem of that name.")
+        if new == old:
+            return self
+        self._free(new)
+
+        def sub(name: str | None) -> str | None:
+            return new if name == old else name
+
+        return replace(
+            self,
+            subsystems=tuple(
+                replace(s, name=new if s.name == old else s.name, parent=sub(s.parent))
+                for s in self.subsystems
+            ),
+            blocks=tuple(
+                replace(b, name=new if b.name == old else b.name, subsystem=sub(b.subsystem))
+                for b in self.blocks
+            ),
+            interfaces=tuple(
+                replace(i, from_block=sub(i.from_block) or old, to_block=sub(i.to_block) or old)
+                for i in self.interfaces
+            ),
+        )
+
+    def remove(self, name: str) -> Diagram:
+        """Remove a block (with its interfaces), a subsystem (what it held moves to its parent)
+        or an interface (by its id)."""
+        if self.interface(name) is not None and name not in self.names():
+            return replace(self, interfaces=tuple(i for i in self.interfaces if i.id != name))
+        if self.block(name) is not None:
+            return replace(
+                self,
+                blocks=tuple(b for b in self.blocks if b.name != name),
+                interfaces=tuple(i for i in self.interfaces if name not in i.ends),
+            )
+        gone = self.subsystem(name)
+        if gone is None:
+            raise BlocksError(
+                f"{name}: the diagram has no block, subsystem or interface of that name."
+            )
+        return replace(
+            self,
+            subsystems=tuple(
+                replace(s, parent=gone.parent if s.parent == name else s.parent)
+                for s in self.subsystems
+                if s.name != name
+            ),
+            blocks=tuple(
+                replace(b, subsystem=gone.parent if b.subsystem == name else b.subsystem)
+                for b in self.blocks
+            ),
+        )
+
+    # ---- the check ------------------------------------------------------------------------------
+    def check(self, library: Collection[str] | None = None) -> list[Problem]:
+        """What the values of the diagram mean together, errors first. `library`: the device names
+        of the connector library, to check the `library` of each block (None: not checked)."""
+        out = [
+            *_subsystem_problems(self),
+            *_block_problems(self),
+            *_interface_problems(self),
+            *_library_problems(self, library),
+            *_open_points(self),
+        ]
+        out.sort(key=lambda p: SEVERITIES.index(p.severity))
+        return out
+
+    def library_links(self) -> list[str]:
+        """The `library` names of the blocks, each once, in the order of the file."""
+        return list(dict.fromkeys(b.library for b in self.blocks if b.library is not None))
+
+    def walk(self) -> Iterator[tuple[int, Block | Subsystem]]:
+        """Each subsystem and block with its depth, as an outline (subsystems before blocks)."""
+
+        def down(parent: str | None, depth: int) -> Iterator[tuple[int, Block | Subsystem]]:
+            for item in self.children(parent):
+                yield depth, item
+                if isinstance(item, Subsystem):
+                    yield from down(item.name, depth + 1)
+
+        yield from down(None, 0)
+
+
+# ---- the parts of the check ---------------------------------------------------------------------
+def _subsystem_problems(d: Diagram) -> Iterator[Problem]:
+    subs = {s.name for s in d.subsystems}
+    for b in d.blocks:
+        if b.name in subs:
+            yield Problem(
+                "error",
+                "name-twice",
+                b.name,
+                "a block and a subsystem have this name; give each its own name.",
+            )
+    for s in d.subsystems:
+        if s.parent is not None and s.parent not in subs:
+            yield Problem(
+                "error",
+                "unknown-subsystem",
+                s.name,
+                "its parent is not a subsystem of the diagram.",
+            )
+        seen = [s.name]
+        here = s.parent
+        while here is not None and here in subs and here not in seen:
+            seen.append(here)
+            here = d.parent_of(here)
+        if here == s.name:
+            loop = " > ".join([*seen, s.name])
+            yield Problem(
+                "error", "subsystem-loop", s.name, f"the subsystem is inside itself ({loop})."
+            )
+
+
+def _block_problems(d: Diagram) -> Iterator[Problem]:
+    subs = {s.name for s in d.subsystems}
+    for b in d.blocks:
+        if b.subsystem is not None and b.subsystem not in subs:
+            yield Problem(
+                "error",
+                "unknown-subsystem",
+                b.name,
+                "its subsystem is not a subsystem of the diagram.",
+            )
+        if b.type != "flight" and b.models:
+            yield Problem(
+                "error",
+                "models-not-flight",
+                b.name,
+                f"a {TYPE_NAMES[b.type]} block serves every model; leave its models out.",
+            )
+
+
+def _interface_problems(d: Diagram) -> Iterator[Problem]:
+    subs = {s.name for s in d.subsystems}
+    ids: set[str] = set()
+    for i in d.interfaces:
+        if i.id in ids:
+            yield Problem(
+                "error", "id-twice", i.id, "two interfaces have this id; give each its own id."
+            )
+        ids.add(i.id)
+        for end, key in ((i.from_block, "from"), (i.to_block, "to")):
+            if d.block(end) is None:
+                why = (
+                    "it names a subsystem; an interface joins two blocks, so link one of its blocks"
+                    if end in subs
+                    else "it names no block of the diagram"
+                )
+                yield Problem("error", "unknown-block", i.id, f"{key}: {why}.")
+        if i.from_block == i.to_block:
+            yield Problem("error", "self-link", i.id, "from and to are the same block.")
+
+
+def _library_problems(d: Diagram, library: Collection[str] | None) -> Iterator[Problem]:
+    if library is None:
+        return
+    known = set(library)
+    for b in d.blocks:
+        if b.library is not None and b.library not in known:
+            yield Problem(
+                "error",
+                "unknown-device",
+                b.name,
+                "its library names no device of the connector library.",
+            )
+
+
+def _open_points(d: Diagram) -> Iterator[Problem]:
+    """The warnings: what the systems engineer has still to fill in."""
+    for b in d.blocks:
+        if b.type == "flight" and not b.models:
+            yield Problem(
+                "warning",
+                "no-models",
+                b.name,
+                f"give the models of the device ({', '.join(MODELS)}); until then, no harness "
+                "need per model is known.",
+            )
+        if not d.interfaces_of(b.name):
+            yield Problem("warning", "no-interface", b.name, "the block has no interface.")
+    for i in d.interfaces:
+        if i.name is None or not i.name.strip():
+            yield Problem("warning", "no-name", i.id, "the interface has no name.")
+        joined = i.from_block != i.to_block and d.block(i.from_block) and d.block(i.to_block)
+        if joined and d.needed_models(i) == ():
+            yield Problem(
+                "warning",
+                "no-common-model",
+                i.id,
+                "the two flight blocks have no model in common, so no harness can implement the "
+                "interface.",
+            )
+
+
+# ---- the file -----------------------------------------------------------------------------------
+def blocks_path(folder: str | Path) -> Path:
+    """The block diagram file of the project folder `folder`."""
+    return Path(folder) / FILE_NAME
+
+
+def load_blocks(path: str | Path) -> Diagram:
+    """The block diagram in the file `path`. Every error names the file, the line and the column
+    and never quotes a value of the file. Raises `BlocksError` (and `OSError`)."""
+    path = Path(path)
+    text = read_utf8(path, BlocksError)
+    try:
+        data = load_yaml(text)
+    except yaml.YAMLError as exc:
+        raise BlocksError(yaml_error(path, exc, text)) from exc
+    try:
+        return Diagram.from_dict(data)
+    except BlocksError as exc:
+        unknown = ": unknown " in str(exc)
+        raise BlocksError(located(path.name, text, str(exc), key=unknown)) from exc
+
+
+def find_blocks(folder: str | Path) -> Diagram | None:
+    """The block diagram of the project folder, or None when the folder has none."""
+    path = blocks_path(folder)
+    return load_blocks(path) if path.is_file() else None
+
+
+class _Flow(list):  # type: ignore[type-arg]
+    """A list written in flow style: `[FM, EM]`, `[10, 20]`."""
+
+
+class _FlowMap(dict):  # type: ignore[type-arg]
+    """A mapping written in flow style: one block, subsystem or interface on one line."""
+
+
+class _Dumper(yaml.SafeDumper):
+    pass
+
+
+_Dumper.add_representer(
+    _Flow, lambda d, v: d.represent_sequence("tag:yaml.org,2002:seq", v, flow_style=True)
+)
+_Dumper.add_representer(
+    _FlowMap, lambda d, v: d.represent_mapping("tag:yaml.org,2002:map", v, flow_style=True)
+)
+
+
+def _flow(data: Any) -> Any:
+    """A value of the file with each list of plain values (the models, a point of a route) in
+    flow style, and each list inside it too."""
+    if isinstance(data, list):
+        return _Flow(_flow(v) for v in data)
+    return data
+
+
+def _entries(data: dict[str, Any]) -> dict[str, Any]:
+    """The file data with each block, subsystem and interface in flow style (one line each)."""
+    out = dict(data)
+    for key in ("subsystems", "blocks"):
+        if key in out:
+            out[key] = {
+                k: _FlowMap({f: _flow(v) for f, v in e.items()}) for k, e in out[key].items()
+            }
+    if "interfaces" in out:
+        out["interfaces"] = [
+            _FlowMap({f: _flow(v) for f, v in e.items()}) for e in out["interfaces"]
+        ]
+    return out
+
+
+def dump_blocks(diagram: Diagram) -> str:
+    """The text of the block diagram file: the same diagram always gives the same text."""
+    text: str = yaml.dump(
+        _entries(diagram.to_dict()),
+        Dumper=_Dumper,
+        sort_keys=False,
+        allow_unicode=True,
+        width=1000,
+        default_flow_style=False,
+    )
+    return text
+
+
+def save_blocks(path: str | Path, diagram: Diagram) -> bool:
+    """Write the diagram to `path` (the old file stays in `<file>.bak`). Returns True when the
+    file was written (False: it already held this diagram)."""
+    return atomic_write(Path(path), dump_blocks(diagram))

@@ -1,0 +1,147 @@
+# Block diagram format
+
+A project of Harness Design Studio can have one block diagram: the file `system.blocks.yaml` in the project folder, next to the harnesses. A systems engineer writes in it what the system is made of and how its parts connect: "the OBC connects to the payload via RS422 for data, the payload connects to the PCDU via a 28 V power line". AIT engineers get that map and build one harness per link, the usual way.
+
+The block diagram works at interface level. It holds blocks, subsystems and interfaces between blocks. It holds no connectors, no pins and no wires, and nothing in it is written into a harness. The connector and pin detail stays in the harnesses and their sidecars.
+
+There is one block diagram per project, to keep it clean, clear and simple. Test setups (TVAC, EMC, Flatsat) are parts of the same diagram: their EGSE and facility blocks sit in their own subsystems. The command line and the Workbench find the file by its name in the project folder; you never pick it.
+
+To check, list and draw it, see [harness-design-studio blocks](CLI.md#harness-design-studio-blocks). The example folder of the tool holds one: `src/hds/examples/system.blocks.yaml`, a small satellite and its TVAC setup.
+
+## Contents
+
+- [The file](#the-file)
+- [blocks](#blocks)
+- [subsystems](#subsystems)
+- [interfaces](#interfaces)
+- [Places on the canvas](#places-on-the-canvas)
+- [Harness per model](#harness-per-model)
+- [The check](#the-check)
+- [The list as JSON](#the-list-as-json)
+- [JSON Schema](#json-schema)
+
+## The file
+
+```yaml
+format: 1
+title: Small satellite (EXAMPLE)
+subsystems:
+  Spacecraft: {}
+  Avionics: {parent: Spacecraft}
+  TVAC test setup: {}
+blocks:
+  OBC: {type: flight, models: [FM, EM], subsystem: Avionics}
+  Payload: {type: flight, models: [FM, EM], subsystem: Spacecraft}
+  PCDU: {type: flight, models: [FM, EM, QM], subsystem: Spacecraft}
+  Bench power supply: {type: egse, subsystem: TVAC test setup}
+interfaces:
+- {id: IF-1, from: OBC, to: Payload, name: RS422 data nominal, type: data}
+- {id: IF-2, from: OBC, to: Payload, name: RS422 data redundant, type: data}
+- {id: IF-3, from: PCDU, to: Payload, name: 28 V power, type: power}
+- {id: IF-4, from: Bench power supply, to: PCDU, name: Bench power, type: power}
+```
+
+The file is strict, as the sidecar is: an unknown key, a value of the wrong kind or a key written twice is an error with the file, the line and the column. The file is not a WireViz file (it is not a `.yml` file), so WireViz never reads it.
+
+| Key | Value | Meaning |
+| --- | --- | --- |
+| `format` | `1` | The version of the format. You must give it. A later change of the format raises it. |
+| `title` | text | The title of the diagram. The drawing shows it at the top. |
+| `subsystems` | mapping | The subsystems, by name. See [subsystems](#subsystems). |
+| `blocks` | mapping | The blocks, by name. See [blocks](#blocks). |
+| `interfaces` | list | The interfaces between blocks. See [interfaces](#interfaces). |
+
+Blocks and subsystems share one set of names: a block and a subsystem cannot have the same name. A name is a text that is not empty and has no spaces at its ends.
+
+## blocks
+
+A block is a device of the system: a flight box, an EGSE, a GSE or a facility item. The block name is the device name. It is the name that the harness connectors give in the sidecar field `mates_device`.
+
+| Field | Value | Meaning |
+| --- | --- | --- |
+| `type` | `flight`, `egse`, `gse`, `facility` | The type of the device. You must give it. `flight`: a flight unit. `egse`: electrical ground support equipment (a power supply, a communication interface tester). `gse`: other ground support equipment. `facility`: an item of the test facility (a TVAC chamber, a chamber feedthrough). |
+| `models` | list of `FM`, `EM`, `QM`, `Flatsat` | The models of a flight device in the project, for example `[FM, EM]`. Each model once. EGSE, GSE and facility blocks serve every model: leave `models` out. See [Harness per model](#harness-per-model). |
+| `subsystem` | name | The subsystem that holds the block. Without it, the block is at the top of the diagram. |
+| `library` | name | The device entry of the block in the connector library (`library devices`). It gives AIT the box connectors of the device. `blocks check` checks that the library has it. |
+| `notes` | text | Free text. |
+| `x`, `y`, `width`, `height` | numbers | The place of the block on the canvas. See [Places on the canvas](#places-on-the-canvas). |
+
+## subsystems
+
+A subsystem is a named frame around blocks and other subsystems. Subsystems nest to any depth (system > subsystem > unit group). A block or a subsystem is in at most one subsystem.
+
+| Field | Value | Meaning |
+| --- | --- | --- |
+| `parent` | name | The subsystem that holds this subsystem. Without it, the subsystem is at the top of the diagram. A subsystem cannot be inside itself. |
+| `notes` | text | Free text. |
+| `x`, `y`, `width`, `height` | numbers | The place of the frame on the canvas. |
+
+A subsystem with no fields is `{}`.
+
+## interfaces
+
+An interface joins two blocks. One pair of blocks can have any number of interfaces, and a block can have interfaces with any number of other blocks. Two interfaces with the same name between one pair are two interfaces.
+
+| Field | Value | Meaning |
+| --- | --- | --- |
+| `id` | text | The stable identifier of the interface, for example `IF-1`. You must give it, and each interface has its own. Letters, digits, `-`, `_`, `.` and `:`. Harness Design Studio gives a new interface the next free `IF-<n>`; keep the id when you rename the interface, because a harness will refer to it. |
+| `from`, `to` | block names | The two blocks. You must give them. They are two different blocks, not subsystems. The order does not matter for the harness. |
+| `name` | text | The name of the interface, for example `RS422 data nominal` or `28 V power`. |
+| `type` | `data`, `power`, `discrete`, `analog`, `rf`, `other` | The type of the interface. You must give it. The drawing gives each type its colour and line pattern. |
+| `notes` | text | Free text. |
+| `route` | list of points | The bend points of its line on the canvas, for example `[[300, 120], [300, 240]]`. Used only when every block and subsystem has its place. |
+
+The block diagram holds no engineering values: no currents, voltages, lengths or parts. They stay in the harness, its sidecar and the config folder.
+
+## Places on the canvas
+
+A block or a subsystem can carry its place on the canvas: `x` and `y` (the top left corner) and `width` and `height`, in canvas units (pixels at 100 %). Give all four or none. The block diagram editor of the Workbench writes them.
+
+When every block and every subsystem has its place, the drawing uses the places as they are. Otherwise Harness Design Studio places all of them itself: each subsystem is a frame around what it holds, in rows. It tries a few orders of the items in each frame and keeps the one that leaves the fewest lines behind blocks and the shortest lines. The same file always gives the same drawing.
+
+## Harness per model
+
+A flight device can exist as several models in one project: `FM` (flight model), `EM` (engineering model), `QM` (qualification model) and `Flatsat`. An interface between two flight blocks needs one harness for each model that both blocks have. The OBC with `[FM, EM, Flatsat]` and the payload with `[FM, EM]` need an FM harness and an EM harness for each of their interfaces.
+
+An interface to an EGSE, GSE or facility block needs one harness of any kind (usually `EM`, `TVAC` or `Flatsat`).
+
+The harness kinds of the sidecar (`harness.kind`) hold the four models too: `FM`, `EM`, `QM`, `Flatsat` and `TVAC`. See [harness](META_FORMAT.md#harness).
+
+`blocks list` shows the harnesses that each interface needs in the column *Harness per model*.
+
+## The check
+
+`harness-design-studio blocks check` reads the file and checks what the values mean together. An error gives code `1`; `blocks export` draws nothing while the diagram has an error.
+
+| Code | Severity | What it finds |
+| --- | --- | --- |
+| `name-twice` | error | A block and a subsystem have the same name. |
+| `unknown-subsystem` | error | The `subsystem` of a block or the `parent` of a subsystem names no subsystem. |
+| `subsystem-loop` | error | A subsystem is inside itself (directly or through other subsystems). |
+| `models-not-flight` | error | An EGSE, GSE or facility block lists models. |
+| `id-twice` | error | Two interfaces have the same `id`. |
+| `unknown-block` | error | The `from` or `to` of an interface names no block (or names a subsystem). |
+| `self-link` | error | The `from` and `to` of an interface are the same block. |
+| `unknown-device` | error | The `library` of a block names no device of the connector library. Checked only when the config folder gives a library folder; otherwise the summary says *library links not checked*. |
+| `no-models` | warning | A flight block lists no models. |
+| `no-interface` | warning | A block has no interface. |
+| `no-name` | warning | An interface has no name. |
+| `no-common-model` | warning | An interface joins two flight blocks that have no model in common, so no harness can implement it. |
+
+## The list as JSON
+
+`harness-design-studio blocks list --json` (and `--export FILE.json`) writes the list as one JSON object. Every key is always there; a value that the file does not give is `null`.
+
+| Key | Value |
+| --- | --- |
+| `format` | `"hds-blocks-list"` |
+| `version` | `1` |
+| `file` | `"system.blocks.yaml"` |
+| `title` | The title, or `null`. |
+| `subsystems` | One object per subsystem: `name`, `parent`, `path` (the subsystems that hold it, outermost first), `notes`. |
+| `blocks` | One object per block: `name`, `type`, `models`, `subsystem`, `path`, `library`, `notes`, `interfaces` (the ids of its interfaces) and `partners` (the blocks it has an interface with). |
+| `interfaces` | One object per interface: `id`, `from`, `to`, `name`, `type`, `notes` and `models`: the models that need a harness, or `null` when one harness of any kind will do. |
+
+## JSON Schema
+
+`harness-design-studio schema` also writes `hds-blocks.schema.json`, the JSON Schema of `system.blocks.yaml`, and gives it to each `system.blocks.yaml` in the settings fragment for VS Code (`yaml.schemas`). See [harness-design-studio schema](CLI.md#harness-design-studio-schema).

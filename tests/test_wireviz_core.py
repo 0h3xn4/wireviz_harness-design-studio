@@ -45,8 +45,10 @@ GRAPHVIZ_USERS = {"preview_pane.py", "export.py", "provenance.py"}
 
 
 def test_no_hds_module_holds_a_parallel_renderer_or_model() -> None:
-    """Diagrams come from WireViz: no hds module writes Graphviz, SVG or BOM files itself, and
-    none defines its own Connector, Cable or Wire class."""
+    """Harness diagrams come from WireViz: no hds module writes Graphviz or BOM files itself, and
+    none defines its own Connector, Cable or Wire class. The one SVG and PNG that hds draws
+    itself is the system block diagram (`hds.block_outputs`, CLAUDE.md rule 1 exception): it
+    holds no connector, cable or wire."""
     for path in HDS.rglob("*.py"):
         tree = ast.parse(path.read_text(encoding="utf-8"))
         classes = {n.name for n in ast.walk(tree) if isinstance(n, ast.ClassDef)}

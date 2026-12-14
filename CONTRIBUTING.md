@@ -51,7 +51,7 @@ python tools/build_installer.py --selftest
 
 Do not install the PyPI package `wireviz` into the same venv: it replaces the WireViz copy of this repository (see the [README](README.md#install-from-the-source)).
 
-The GUI tests use `QT_QPA_PLATFORM=offscreen`. CI runs the same steps (`.github/workflows/ci.yml`). CI runs the tests on Ubuntu 24.04 and 26.04 and on Windows. The CI jobs `gui (ubuntu-24.04, xcb)`, `gui (ubuntu-26.04, xcb)` and `gui (windows-2022, windows)` also run `tests/gui` on the real Qt platforms: `xcb` on an X server on Ubuntu and `windows` on Windows. To do the same on Linux, type:
+The GUI tests use `QT_QPA_PLATFORM=offscreen`. CI runs the same steps (`.github/workflows/ci.yml`). CI runs the tests on Ubuntu 24.04 and 26.04 and on Windows (under PowerShell, and the offline audit tests under Git Bash too). The CI jobs `gui (ubuntu-24.04, xcb)`, `gui (ubuntu-26.04, xcb)` and `gui (windows-2022, windows)` also run `tests/gui` on the real Qt platforms: `xcb` on an X server on Ubuntu and `windows` on Windows. To do the same on Linux, type:
 
 ```
 QT_QPA_PLATFORM=xcb xvfb-run -a -s "-screen 0 1920x1200x24" pytest -n auto tests/gui
