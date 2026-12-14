@@ -1097,6 +1097,9 @@ def default_steps(
     # Git repository of the work folder, compared with its committed version
     if _git_repository(case, yml):
         steps.append(Step("diff", "cli", ["diff", "--rev", "HEAD", str(yml)], expected=(0, 1)))
+        # R19: `wires --project --since` lists the folder of the revision with the same call
+        since = ["wires", "--project", str(case), "--since", "HEAD"]
+        steps.append(Step("since", "cli", since, expected=(0, 1)))
     steps.append(Step("gui", "gui", [str(yml)], seconds=gui_seconds))
     return steps
 
