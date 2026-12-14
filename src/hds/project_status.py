@@ -45,7 +45,7 @@ from hds.adapter import HarnessView, load_harness
 from hds.budget import harness_budget, mass_text, number_text
 from hds.drc import Blocker, release_check, run_drc
 from hds.files import atomic_write, atomic_write_bytes
-from hds.ods import TO_FILL, table_ods
+from hds.ods import TO_FILL, Sheet, table_sheet, tables_ods
 from hds.provenance import OutputCheck, check_outputs, file_label, provenance_path, view_inputs
 
 FORMAT = "hds-project-status"
@@ -375,9 +375,9 @@ def _delimited(status: ProjectStatus, delimiter: str) -> str:
     return buf.getvalue()
 
 
-def status_ods(status: ProjectStatus) -> bytes:
-    """The `.ods` bytes: one sheet *Status*; a kind or revision that is not given reads
-    `to fill in` (rule 5). The same table always gives the same bytes."""
+def status_sheet(status: ProjectStatus, title: str | None = None) -> Sheet:
+    """The sheet *Status*; a kind or revision that is not given reads `to fill in` (rule 5).
+    `title` is the page header (default: the title of the table)."""
     rows: list[Sequence[str]] = []
     for r in status.rows:
         cells = list(r.cells())
@@ -385,8 +385,19 @@ def status_ods(status: ProjectStatus) -> bytes:
             cells[1] = cells[1] or TO_FILL
             cells[2] = cells[2] or TO_FILL
         rows.append(cells)
-    title = f"Status of the harnesses of {status.folder.resolve().name}"
-    return table_ods(title, "Status", COLUMNS, rows, WIDTHS)
+    if title is None:
+        title = status_title(status)
+    return table_sheet(title, "Status", COLUMNS, rows, WIDTHS)
+
+
+def status_title(status: ProjectStatus) -> str:
+    return f"Status of the harnesses of {status.folder.resolve().name}"
+
+
+def status_ods(status: ProjectStatus) -> bytes:
+    """The `.ods` bytes: one sheet *Status* (`status_sheet`). The same table always gives the
+    same bytes."""
+    return tables_ods(status_title(status), (status_sheet(status),))
 
 
 def write_status(status: ProjectStatus, path: str | Path) -> Path:
@@ -413,5 +424,6 @@ __all__ = [
     "read_status",
     "revision_of",
     "status_ods",
+    "status_sheet",
     "write_status",
 ]

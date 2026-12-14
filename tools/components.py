@@ -81,6 +81,8 @@ LAYERS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("changes", ("hds.interface_changes",)),  # the interfaces of now against a Git revision
     # the harnesses of a project against its planned block diagram: reads the interfaces
     ("diagram", ("hds.block_verify",)),
+    # the project report of the Workbench: the status, interfaces, trace and diagram check
+    ("report", ("hds.project_report",)),
     ("import", ("hds.tool_import",)),  # the tool format: into a document and the library
     ("export", ("hds.export",)),  # every output of a harness: the CLI and the Workbench call it
     ("cli", ("hds.cli",)),
@@ -304,6 +306,10 @@ IO: dict[str, tuple[str, str]] = {
     "hds.project_status": (
         "A folder of `.yml` files, their sidecars, the config folder, the provenance files",
         "Per harness: errors, warnings, not checked, blockers, outputs; text, JSON, `.ods`, CSV",
+    ),
+    "hds.project_report": (
+        "A folder of `.yml` files, their sidecars, the config folder, `system.blocks.yaml`",
+        "The project report: status, interfaces, devices, connections, trace, diagram; `.ods`",
     ),
     "hds.pin_matrix": (
         "`HarnessView`",

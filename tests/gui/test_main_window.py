@@ -68,6 +68,7 @@ def test_menus_and_toolbar(window: MainWindow) -> None:
             "Save",
             "Save as…",
             "Export…",
+            "Project report…",
             "Quit",
         ],
         "Edit": [

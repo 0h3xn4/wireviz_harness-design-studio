@@ -53,7 +53,7 @@ from hds.connection_list import (
     write_connection_list,
 )
 from hds.files import atomic_write, atomic_write_bytes
-from hds.ods import TO_FILL, table_sheet, tables_ods
+from hds.ods import TO_FILL, Sheet, table_sheet, tables_ods
 from hds.pin_rows import natural_key
 from hds.schema import INTERFACES_FORMAT, INTERFACES_VERSION
 from hds.verify_icd import harness_links, nets, normal_names
@@ -494,23 +494,31 @@ def read_interfaces(folder: str | Path) -> Interfaces:
 
 
 # ---- writing ------------------------------------------------------------------------------------
-def project_ods(result: Interfaces) -> bytes:
-    """The `.ods` bytes of the project: the sheet *Connections* (the connection list, as
-    `hds.connection_list.connection_list_ods` writes it), the sheet *Interfaces* (device to
-    device) and the sheet *Devices* (box pins). The same project always gives the same bytes."""
+def project_sheets(result: Interfaces, title: str | None = None) -> tuple[Sheet, Sheet, Sheet]:
+    """The sheets *Connections* (the connection list, as
+    `hds.connection_list.connection_list_ods` writes it), *Interfaces* (device to device) and
+    *Devices* (box pins). `title` is the page header (default: `project_title`)."""
     c = result.connections
-    title = f"Connection list of {c.folder.resolve().name}"
+    if title is None:
+        title = project_title(result)
     connections = [(r.device, r.box_connector or TO_FILL, *r.cells()[2:]) for r in c.rows]
     interfaces = [i.cells() for i in result.interfaces]
     devices = [p.cells() for p in result.pins]
-    return tables_ods(
-        title,
-        (
-            table_sheet(title, "Connections", CONNECTION_COLUMNS, connections, CONNECTION_WIDTHS),
-            table_sheet(title, "Interfaces", INTERFACE_COLUMNS, interfaces, INTERFACE_WIDTHS),
-            table_sheet(title, "Devices", DEVICE_COLUMNS, devices, DEVICE_WIDTHS),
-        ),
+    return (
+        table_sheet(title, "Connections", CONNECTION_COLUMNS, connections, CONNECTION_WIDTHS),
+        table_sheet(title, "Interfaces", INTERFACE_COLUMNS, interfaces, INTERFACE_WIDTHS),
+        table_sheet(title, "Devices", DEVICE_COLUMNS, devices, DEVICE_WIDTHS),
     )
+
+
+def project_title(result: Interfaces) -> str:
+    return f"Connection list of {result.folder.resolve().name}"
+
+
+def project_ods(result: Interfaces) -> bytes:
+    """The `.ods` bytes of the project: the sheets of `project_sheets`. The same project always
+    gives the same bytes."""
+    return tables_ods(project_title(result), project_sheets(result))
 
 
 def write_project(result: Interfaces, path: str | Path) -> Path:
@@ -547,6 +555,7 @@ __all__ = [
     "interface_rows",
     "interfaces_of",
     "project_ods",
+    "project_sheets",
     "read_interfaces",
     "write_project",
 ]

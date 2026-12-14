@@ -28,7 +28,7 @@ from hds.adapter import HarnessView
 from hds.connection_list import ProjectError, load_views
 from hds.drc import items_with_reqs
 from hds.files import atomic_write, atomic_write_bytes
-from hds.ods import table_ods
+from hds.ods import Sheet, table_sheet, tables_ods
 from hds.pin_rows import natural_key
 from hds.reqs import LABEL, KnownRequirements, RequirementsError, load_requirements
 
@@ -120,10 +120,17 @@ class Trace:
             w.writerow(r.cells())
         return buf.getvalue()
 
-    def ods(self) -> bytes:
-        title = f"Requirement trace matrix of {self.folder.resolve().name}"
+    @property
+    def title(self) -> str:
+        return f"Requirement trace matrix of {self.folder.resolve().name}"
+
+    def sheet(self, title: str | None = None) -> Sheet:
+        """The sheet *Trace matrix*; `title` is the page header (default: `title`)."""
         rows = [r.cells() for r in self.rows]
-        return table_ods(title, SHEET, TRACE_COLUMNS, rows, TRACE_WIDTHS)
+        return table_sheet(title or self.title, SHEET, TRACE_COLUMNS, rows, TRACE_WIDTHS)
+
+    def ods(self) -> bytes:
+        return tables_ods(self.title, (self.sheet(),))
 
 
 def trace_of(
