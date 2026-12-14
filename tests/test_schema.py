@@ -187,6 +187,7 @@ def test_the_command_writes_the_schemas_and_a_vscode_fragment(
     want = [schema.META_FILE, schema.SETTINGS_FILE]
     want += [schema.config_file(n) for n in (*config.CONFIG_FILES, schema.LIBRARY)]
     want.append(schema.BLOCKS_FILE)
+    want += [schema.INTERFACES_FILE]  # the JSON of wires --project (roadmap R16)
     assert names == sorted(want)
     assert capsys.readouterr().out.count("wrote ") == len(want)
     for name in want[:1] + want[2:]:

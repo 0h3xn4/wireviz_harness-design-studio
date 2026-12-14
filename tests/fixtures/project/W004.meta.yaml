@@ -1,0 +1,4 @@
+# Example project: the EGSE end names no interface, the OBC end does.
+connectors:
+  X11: {mates_device: EGSE, mates_connector: P1}
+  X12: {mates_device: OBC, mates_connector: J8, interface: Test UART}

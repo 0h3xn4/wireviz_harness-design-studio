@@ -1,0 +1,19 @@
+# Example project: OBC J6 to a bulkhead connector X4 of the next harness (not traced). Fictitious.
+connectors:
+  X3:
+    type: Micro-D
+    pins: [1, 2]
+    pinlabels: [HK_TX, HK_RX]
+  X4:
+    type: Micro-D
+    pins: [1, 2]
+    pinlabels: [HK_TX, HK_RX]
+cables:
+  W3:
+    wirecount: 2
+    gauge: 0.25 mm2
+    colors: [GN, YE]
+connections:
+  - - X3: [1, 2]
+    - W3: [1, 2]
+    - X4: [1, 2]

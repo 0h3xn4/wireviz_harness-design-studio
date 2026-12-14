@@ -1,0 +1,6 @@
+# Example project: fictitious devices and ICD names.
+connectors:
+  X7: {mates_device: OBC, mates_connector: J7, interface: RS422 data}
+  X8: {mates_device: Payload, mates_connector: J1, interface: RS422 data}
+  X9: {mates_device: PCDU, mates_connector: J2, interface: 28V power}
+  X10: {mates_device: Payload, mates_connector: J2, interface: 28V power}

@@ -402,18 +402,19 @@ The command prints `parts: <n> added, <n> updated, <n> unchanged; wrote <path>`.
 
 ```
 harness-design-studio wires (--import FILE | --export FILE) [--config CONFIG] file
-harness-design-studio wires --project DIR [--export FILE]
+harness-design-studio wires --project DIR [--export FILE] [--format {tsv,json}]
 ```
 
-Imports or exports the wire list of a harness. You must give one of `--import` and `--export`, else the code is `2`. With `--project`, it writes the connection list of a folder of harnesses instead: see [The connection list of a project](#the-connection-list-of-a-project).
+Imports or exports the wire list of a harness. You must give one of `--import` and `--export`, else the code is `2`. With `--project`, it writes the connection list and the interfaces between the devices of a folder of harnesses instead: see [The connection list of a project](#the-connection-list-of-a-project) and [The interfaces between devices](#the-interfaces-between-devices).
 
 | Option | Meaning |
 | --- | --- |
 | `file` | The WireViz `.yml` file. Not with `--project`. |
 | `--import FILE` | Read a wire list from `.csv`, `.tsv` (also `.txt`), `.xlsx` (also `.xlsm`) or `.ods`, and apply it to the harness. Of a workbook, the command reads only the first sheet. |
-| `--export FILE` | Write the wire list to `.csv` or `.tsv`. With `--project`, write the connection list to `.tsv`, `.csv` or `.ods`. |
+| `--export FILE` | Write the wire list to `.csv` or `.tsv`. With `--project`, write the connection list to `.tsv` or `.csv`, the connection list and the interfaces to `.ods` (sheets *Connections*, *Interfaces* and *Devices*), or the interfaces to `.json`. |
 | `--config CONFIG` | The config folder. Use with `--import` only (with `--export` or `--project` the code is `2`). When the folder has a reviewed `naming.json`, the import renames the signals of its `signal_map`. |
 | `--project DIR` | Write the connection list of the harnesses in the folder `DIR`: the box pins that they reach. Without `--export`, the list goes to the standard output as TSV. |
+| `--format {tsv,json}` | With `--project` only (else the code is `2`). Without `--export`: `tsv` (the default) writes the connection list to the standard output, `json` writes the interfaces (both levels) as JSON. With `--export`, the suffix of the file chooses the format; a `--format` that does not match it (`json` with a file that is not `.json`, `tsv` with a file that is not `.tsv`) gives code `2`. |
 
 ### Reading an .ods table
 
@@ -482,6 +483,69 @@ It also prints the number of connections to box pins and harnesses (on the stand
 Keep each kind of harness (for example the FM and the EM harnesses of one box) in its own folder: the harnesses of two kinds reach the same box pins, and the list would flag each of those pins.
 
 The code is `0` when no box pin is claimed two times and `1` when one is. A folder without a `.yml` file or a harness that the command cannot read gives code `1` and no list: a list without that harness could miss a claim. Fix the file or move it out of the folder.
+
+### The interfaces between devices
+
+```
+harness-design-studio wires --project harnesses --export project.ods
+harness-design-studio wires --project harnesses --format json
+harness-design-studio wires --project harnesses --export interfaces.json
+```
+
+The command gives the interfaces between the boxes (devices) of a folder at two levels. The `.ods` export holds them as the sheets *Interfaces* and *Devices*, after the sheet *Connections*; the sheet *Connections* is the same as before. The `.tsv` and `.csv` exports hold the connection list alone, as before. Like the connection list, both levels are read only: they store no device model and write nothing next to the harnesses.
+
+A device can have many box connectors, in many harnesses, to many other devices: each one counts. A ground support equipment (GSE) is a device like the others: give its connector `mates_device` (for example `EGSE`) in the sidecar of the test cable.
+
+**Interfaces** is the view of a systems engineer: which device connects to which, by which interface, through which harness. It has one row for each pair of devices and interface name:
+
+| Column | Meaning |
+| --- | --- |
+| `Device A`, `Device B` | The two devices that the wires of a harness join, box connector to box connector, also through a splice or a joint. The device whose name sorts first is `Device A`. When the wires end at a connector that mates no box (an inline or a bulkhead connector to the next harness), `Device B` is `inline, not traced`: the command does not follow a signal into the next harness. |
+| `Connectors of A`, `Connectors of B` | The box connectors (sidecar `mates_connector`) of each device that carry the interface; `to fill in` when the sidecar does not give one. For an inline end, the connectors of the harness. |
+| `Interface` | The sidecar `interface` of the connectors at the two ends. When only one end gives it, that name; when the two ends give two names, both, as `CAN / CAN bus`; when neither gives one, `not given`. HDS does not guess it. |
+| `Harnesses` | The `.yml` files that carry this interface between the two devices. |
+| `Count` | The number of connector pairs that carry it: more than `1` when the same interface name runs over several connector pairs, for example `2` for `28V power` on J5 to J1 and on J15 to J11. Give two links two names (`RS422 data nominal`, `RS422 data redundant`) to list them as two rows. |
+
+Two interfaces between the same two devices (for example `28V power` and `CAN bus` between the OBC and the PCDU) are two rows. For example:
+
+| Device A | Connectors of A | Device B | Connectors of B | Interface | Harnesses | Count |
+| --- | --- | --- | --- | --- | --- | --- |
+| EGSE | P1 | OBC | J8 | Test UART | W004.yml | 1 |
+| OBC | J7 | Payload | J1 | RS422 data | W003.yml | 1 |
+| OBC | J5 | PCDU | J1 | 28V power | W001.yml | 1 |
+| OBC | J4 | PCDU | J3 | CAN bus | W001.yml | 1 |
+| OBC | J6 | inline, not traced | X4 | HK_UART | W002.yml | 1 |
+| Payload | J2 | PCDU | J2 | 28V power | W003.yml | 1 |
+
+**Devices** is the view for AIT: what each device exposes on each pin, and where that pin goes. It has one row for each row of the connection list (each pin of a box connector that a wire reaches), in the same order:
+
+| Column | Meaning |
+| --- | --- |
+| `Device`, `Box connector`, `Pin` | As in the connection list. |
+| `Signal` | As in the connection list. |
+| `Direction`, `Level` | The sidecar `direction` and `level` of the pin of the harness connector. |
+| `Current (A)` | The sidecar `current_a` of the pin. Empty when the sidecar does not give it. |
+| `Function` | The sidecar `function` of the pin. Empty when the sidecar does not give it. |
+| `Interface`, `ICD document`, `ICD version` | The sidecar `interface`, `icd_doc` and `icd_version` of the harness connector that mates the box connector. |
+| `Harness`, `Connector`, `Wire` | As in the connection list. |
+| `Far end` | The other pins of the same net in the harness, also through a splice or a joint. A pin of a box connector is traced to its box as `device : box connector : pin`, for example `PCDU : J1 : 3`. Any other pin shows as `X4:1 (inline, not traced)`. |
+
+The sheet *Devices* writes `to fill in` where the sidecar does not give the box connector, the direction, the level, the interface, the ICD document or the ICD version.
+
+`--format json` writes both levels as JSON, for the scripts of a model-based systems engineering tool. [`harness-design-studio schema`](#harness-design-studio-schema) writes its schema, `hds-interfaces.schema.json`. The document has these keys, each always present; a value that the sidecar does not give is `null`:
+
+| Key | Meaning |
+| --- | --- |
+| `format`, `version` | `hds-interfaces` and `1`. |
+| `folder`, `harnesses` | The name of the folder and its `.yml` files. |
+| `devices` | The devices, in the order of the box pins. |
+| `interfaces` | One object for each row of *Interfaces*: `device_a`, `connectors_a` (a list; `null` for a box connector that is not given), `device_b` (`null` when the link ends inline), `connectors_b`, `interface` (`null` when not given), `harnesses` (a list), `count` and `traced` (`false` when the link ends inline). |
+| `pins` | One object for each row of *Devices*: `device`, `box_connector`, `pin`, `signal`, `direction`, `level`, `current_a` (a number), `function`, `interface`, `icd_doc`, `icd_version`, `harness`, `connector`, `wires` (a list) and `far_ends`. |
+| `far_ends` | One object for each far end: `device` and `box_connector` (`null` for an inline end), `pin`, `harness_connector` (the connector of the harness at that end), `interface` (its sidecar `interface`) and `traced` (`true` for a box end). |
+| `claims` | The box pins that two harness connectors reach: `device`, `box_connector`, `pin` and `claimants`. |
+| `unchecked` | The connectors that give `mates_device` without `mates_connector`, as in the `not checked` lines. |
+
+The codes and the lines on the standard error stream are those of the connection list.
 
 ## harness-design-studio diff
 
@@ -604,7 +668,7 @@ The code is `0` when the harness matches the ICD and `1` when it does not. A har
 harness-design-studio schema [--out OUT]
 ```
 
-Writes the JSON Schemas (draft 2020-12) of the sidecar, of each config file and of the block diagram `system.blocks.yaml`, and a settings file for VS Code. Then an editor can check a file while you type it. The command works offline: it downloads nothing.
+Writes the JSON Schemas (draft 2020-12) of the sidecar, of each config file, of the block diagram `system.blocks.yaml` and of the JSON of the interfaces between devices, and a settings file for VS Code. Then an editor can check a file while you type it. The command works offline: it downloads nothing.
 
 | Option | Meaning |
 | --- | --- |
@@ -617,6 +681,7 @@ The command writes these files and prints `wrote <path>` for each:
 | `hds-meta.schema.json` | The sidecar `<harness>.meta.yaml`. |
 | `hds-config-<name>.schema.json` | The config file `<name>.json`, for each of `derating`, `emc`, `segregation`, `parts`, `plan`, `naming` and `colours`, and the optional `library.json` of the connector library. |
 | `hds-blocks.schema.json` | The block diagram `system.blocks.yaml` of a project. See [Block diagram format](BLOCKS_FORMAT.md). |
+| `hds-interfaces.schema.json` | The JSON of the interfaces between devices (`wires --project DIR --format json`). It is not a file that you edit, so `vscode-settings.json` does not name it. |
 | `vscode-settings.json` | A part of a VS Code `settings.json`: `yaml.schemas` gives the sidecar schema to each `*.meta.yaml` file and the block diagram schema to each `system.blocks.yaml` file, and `json.schemas` gives each config schema to `config/<name>.json` and to `config/kinds/*/<name>.json`. |
 
 The schemas come from the code that reads the files, so they agree with it. An unknown key is an error in each schema. The schema cannot check all rules of a value, for example that the factors of `bundle_factor_by_count` do not rise. The tools check these.

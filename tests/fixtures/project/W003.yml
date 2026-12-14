@@ -1,0 +1,35 @@
+# Example project: the payload, with data from the OBC and power from the PCDU. Fictitious.
+connectors:
+  X7:
+    type: Micro-D
+    pins: [1, 2]
+    pinlabels: [TX+, TX-]
+  X8:
+    type: Micro-D
+    pins: [1, 2]
+    pinlabels: [RX+, RX-]
+  X9:
+    type: D-Sub
+    pins: [1, 2]
+    pinlabels: [+28V, RTN]
+  X10:
+    type: D-Sub
+    pins: [1, 2]
+    pinlabels: [+28V, RTN]
+cables:
+  W4:
+    wirecount: 2
+    gauge: 0.25 mm2
+    colors: [WH, BU]
+    wirelabels: [RS422_P, RS422_N]
+  W5:
+    wirecount: 2
+    gauge: 0.5 mm2
+    colors: [RD, BK]
+connections:
+  - - X7: [1, 2]
+    - W4: [1, 2]
+    - X8: [1, 2]
+  - - X9: [1, 2]
+    - W5: [1, 2]
+    - X10: [1, 2]

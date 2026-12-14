@@ -1,0 +1,7 @@
+# Example project: X4 is an inline connector, so its far ends are not traced to a box.
+connectors:
+  X3: {mates_device: OBC, mates_connector: J6, interface: HK_UART}
+pins:
+  X3:
+    "1": {direction: out, level: 3V3}
+    "2": {direction: in, level: 3V3}
