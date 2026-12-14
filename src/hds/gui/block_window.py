@@ -23,7 +23,9 @@ while building a harness):
 - **Edit:** undo and redo, cut, copy and paste (through the system clipboard, as diagram text),
   delete, select all, align left and top, snap to a grid of 10.
 - **File:** Save (`Ctrl+S`), Export picture… (SVG or PNG, the renderer of `blocks export`),
-  Export list… (`.ods`, `.csv`, `.txt`, `.json`), Copy as picture (for slides).
+  Export subsystem picture… (one subsystem with its partners, as `blocks export --subsystem`;
+  also in the menu of a frame and of the Export button; R29), Export list… (`.ods`, `.csv`,
+  `.txt`, `.json`), Copy as picture (for slides).
 - **Check:** the problems of the diagram (`Diagram.check`, with the library of the config folder
   of the project) and the harnesses of the folder against it (`hds.block_verify`), in a window
   that is not modal.
@@ -75,9 +77,11 @@ from PySide6.QtWidgets import (
     QFormLayout,
     QFrame,
     QHBoxLayout,
+    QInputDialog,
     QLabel,
     QLineEdit,
     QMainWindow,
+    QMenu,
     QMessageBox,
     QPushButton,
     QScrollArea,
@@ -98,6 +102,7 @@ from hds.block_outputs import (
     list_rows,
     models_text,
     png,
+    subsystem_stem,
     write_drawing,
     write_list,
 )
@@ -139,6 +144,7 @@ CLIP_MARK = "#hds-blocks-part\n"  # the first line of copied blocks on the clipb
 ICONS = {
     "save": "save",
     "export": "export",
+    "export_subsystem": "export",
     "export_list": "wires",
     "copy_picture": "copy",
     "undo": "undo",
@@ -578,6 +584,7 @@ class BlockWindow(QMainWindow):
         self.canvas.ground_actions = [
             self.actions_[k] for k in ("add_flight", "add_egse", "add_gse", "add_facility", "paste")
         ]
+        self.canvas.frame_actions = [self.actions_["export_subsystem"]]
         self.undo_stack.cleanChanged.connect(lambda _c: self._stack_changed(False))
         self.undo_stack.indexChanged.connect(lambda _i: self._stack_changed(True))
         if lock_files:
@@ -611,6 +618,7 @@ class BlockWindow(QMainWindow):
         a = self._action
         a("save", self.save, sk.Save)
         a("export", lambda: self.export_picture())
+        a("export_subsystem", lambda: self.export_subsystem_picture())
         a("export_list", lambda: self.export_list())
         a("copy_picture", self.copy_picture)
         a("close", self.close, sk.Close)
@@ -670,7 +678,16 @@ class BlockWindow(QMainWindow):
         bar = self.menuBar()
         bar.setAccessibleName(S.MENU_BAR)
         groups: dict[str, list[str | None]] = {
-            S.BLK_MENU_FILE: ["save", None, "export", "export_list", "copy_picture", None, "close"],
+            S.BLK_MENU_FILE: [
+                "save",
+                None,
+                "export",
+                "export_subsystem",
+                "export_list",
+                "copy_picture",
+                None,
+                "close",
+            ],
             S.BLK_MENU_EDIT: [
                 "undo",
                 "redo",
@@ -730,6 +747,13 @@ class BlockWindow(QMainWindow):
         tools.addAction(self.actions_["new_harness"])
         self.actions_["fit"].setIconText(S.BLK_FIT_ICON_TEXT)
         self.actions_["export"].setIconText(S.BLK_EXPORT_ICON_TEXT)
+        export_button = tools.widgetForAction(self.actions_["export"])
+        if isinstance(export_button, QToolButton):  # the whole picture, or one subsystem
+            export_menu = QMenu(export_button)
+            export_menu.addAction(self.actions_["export"])
+            export_menu.addAction(self.actions_["export_subsystem"])
+            export_button.setMenu(export_menu)
+            export_button.setPopupMode(QToolButton.ToolButtonPopupMode.MenuButtonPopup)
         self.addToolBar(tools)
         self.toolbar = tools
 
@@ -1315,6 +1339,53 @@ class BlockWindow(QMainWindow):
             target = target.with_suffix(".svg")
         try:
             out = write_drawing(self.diagram, target, self.status)
+        except OSError as exc:
+            self.show_message(S.BLK_SAVE_FAILED.format(error=disk_message(exc, target)))
+            return None
+        self.show_message(S.BLK_WROTE.format(path=out))
+        return out
+
+    def selected_subsystem(self) -> str | None:
+        """The one subsystem frame of the selection (None: none, or more than one)."""
+        frames = [name_of(k) for k in self.canvas.selected if kind_of(k) == "subsystem"]
+        return frames[0] if len(frames) == 1 else None
+
+    def export_subsystem_picture(
+        self, name: str | None = None, path: str | Path | None = None
+    ) -> Path | None:
+        """Write the picture of one subsystem with its partners (`blocks export --subsystem`):
+        the subsystem `name`, else the selected frame, else the one the user picks."""
+        if (n := self._errors()) > 0:
+            self.show_message(S.BLK_EXPORT_ERRORS.format(n=n))
+            return None
+        names = [s.name for s in self.diagram.subsystems]
+        if not names:
+            self.show_message(S.BLK_NO_SUBSYSTEM)
+            return None
+        if name is None:
+            name = self.selected_subsystem()
+        if name is None:
+            picked, ok = QInputDialog.getItem(
+                self, S.BLK_PICK_SUBSYSTEM_TITLE, S.BLK_PICK_SUBSYSTEM, names, 0, False
+            )
+            if not ok or not picked:
+                return None
+            name = picked
+        if self.diagram.subsystem(name) is None:
+            return None
+        if path is None:
+            start = str(self.folder / f"{subsystem_stem(name)}.svg")
+            chosen, _ = QFileDialog.getSaveFileName(
+                self, S.BLK_EXPORT_SUBSYSTEM_TITLE.format(name=name), start, S.BLK_EXPORT_FILTER
+            )
+            if not chosen:
+                return None
+            path = chosen
+        target = Path(path)
+        if target.suffix.lower() not in (".svg", ".png"):
+            target = target.with_suffix(".svg")
+        try:
+            out = write_drawing(self.diagram, target, self.status, subsystem=name)
         except OSError as exc:
             self.show_message(S.BLK_SAVE_FAILED.format(error=disk_message(exc, target)))
             return None
