@@ -39,7 +39,7 @@
                                        [--by-position]
     harness-design-studio blocks check [DIR] [--config DIR] [--json]
     harness-design-studio blocks list [DIR] [--export FILE] [--json]
-    harness-design-studio blocks export [DIR] [--svg] [--png] [-o OUT]
+    harness-design-studio blocks export [DIR] [--svg] [--png] [-o OUT] [--subsystem NAME]
     harness-design-studio blocks verify [DIR] [--model MODEL] [--json]
     harness-design-studio blocks diff [DIR] --since REV [--export FILE.ods|FILE.txt]
     harness-design-studio gui [file]
@@ -961,7 +961,13 @@ def _library_devices(folder: Path, config_arg: str | None) -> tuple[list[str] | 
 def cmd_blocks(args: argparse.Namespace) -> int:
     """`blocks check|list|export|verify|diff [DIR]`: the block diagram `system.blocks.yaml` of a
     project. Nothing is written into a harness."""
-    from hds.block_outputs import list_json, list_text, write_drawing, write_list
+    from hds.block_outputs import (
+        list_json,
+        list_text,
+        subsystem_stem,
+        write_drawing,
+        write_list,
+    )
     from hds.blocks import FILE_NAME
 
     if args.action == "diff":  # a missing folder is a read error (2), not a change (1)
@@ -1016,12 +1022,21 @@ def cmd_blocks(args: argparse.Namespace) -> int:
             _err(p.text())
         _err(f"{FILE_NAME} is not drawn: fix the errors above (blocks check).")
         return FAIL
+    stem = FILE_NAME.removesuffix(".yaml")
+    if args.subsystem is not None:
+        if diagram.subsystem(args.subsystem) is None:
+            known = ", ".join(s.name for s in diagram.subsystems) or "none"
+            raise UsageError(
+                f"--subsystem {args.subsystem}: {FILE_NAME} has no subsystem of that name "
+                f"(its subsystems: {known})."
+            )
+        stem = subsystem_stem(args.subsystem)
     out = Path(args.output) if args.output else folder
     out.mkdir(parents=True, exist_ok=True)
-    stem = FILE_NAME.removesuffix(".yaml")
     suffixes = [s for s, on in ((".svg", args.svg), (".png", args.png)) if on] or [".svg", ".png"]
     for suffix in suffixes:
-        _out(f"wrote {write_drawing(diagram, out / (stem + suffix))}")
+        path = out / (stem + suffix)
+        _out(f"wrote {write_drawing(diagram, path, subsystem=args.subsystem)}")
     return OK
 
 
@@ -1436,6 +1451,12 @@ def build_parser() -> argparse.ArgumentParser:
     q.add_argument("--svg", action="store_true", help="write system.blocks.svg")
     q.add_argument("--png", action="store_true", help="write system.blocks.png")
     q.add_argument("-o", "--output", metavar="OUT", help="the output folder (default: DIR)")
+    q.add_argument(
+        "--subsystem",
+        metavar="NAME",
+        help="draw only this subsystem, with the blocks outside it that it has interfaces with "
+        "(system.blocks.NAME.svg and .png)",
+    )
     q = acts.add_parser(
         "verify",
         help="compare the harnesses of the folder with the planned interfaces of the diagram",

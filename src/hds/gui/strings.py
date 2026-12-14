@@ -1199,6 +1199,10 @@ BLK_MENU_HARNESS: Final = "&Harness"
 BLK_ACTIONS: Final[dict[str, tuple[str, str]]] = {
     "save": ("Save", "Save the block diagram (system.blocks.yaml)"),
     "export": ("Export picture…", "Write the drawing as SVG or PNG"),
+    "export_subsystem": (
+        "Export subsystem picture…",
+        "Draw one subsystem with the blocks outside it that it has interfaces with",
+    ),
     "export_list": ("Export list…", "Write the blocks and interfaces as .ods, .csv, .txt or .json"),
     "copy_picture": ("Copy as picture", "Copy the drawing to the clipboard, for slides"),
     "close": ("Close", ""),
@@ -1273,6 +1277,10 @@ BLK_EXPORT_LIST_FILTER: Final = (
     "Spreadsheet (*.ods);;CSV table (*.csv);;Text (*.txt);;JSON (*.json)"
 )
 BLK_EXPORT_ERRORS: Final = "The drawing is not written: the diagram has {n} errors (Check)."
+BLK_EXPORT_SUBSYSTEM_TITLE: Final = "Export the picture of {name} and its partners"
+BLK_PICK_SUBSYSTEM_TITLE: Final = "Export subsystem picture"
+BLK_PICK_SUBSYSTEM: Final = "Subsystem"
+BLK_NO_SUBSYSTEM: Final = "The diagram has no subsystem: add a Subsystem frame first."
 BLK_COPIED_PICTURE: Final = "Copied the drawing to the clipboard."
 BLK_COPIED: Final = "Copied {n} items."
 BLK_PASTED: Final = "Pasted {n} items."

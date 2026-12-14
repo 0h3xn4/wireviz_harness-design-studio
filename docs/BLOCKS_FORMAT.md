@@ -20,6 +20,7 @@ Draw and edit it in the Workbench: **File > Block diagram…** (see [The editor]
 - [The editor](#the-editor)
 - [Harnesses against the diagram](#harnesses-against-the-diagram)
 - [Connect the dots: status and new harnesses](#connect-the-dots-status-and-new-harnesses)
+- [One subsystem with its partners](#one-subsystem-with-its-partners)
 - [Changes since a revision](#changes-since-a-revision)
 - [The list as JSON](#the-list-as-json)
 - [JSON Schema](#json-schema)
@@ -153,7 +154,7 @@ The canvas shows exactly the drawing of `blocks export`: **Export picture…** a
 | Delete | **Delete** (`Del`). A deleted block takes its interfaces with it; what a deleted frame held moves to its parent. |
 | Zoom | `Ctrl` + wheel, **View > Zoom in**, **Zoom out**, **Fit to window**. The middle button pans. |
 | Check | **Check** (`Ctrl+R`): the problems of the diagram ([The check](#the-check)) and the harnesses of the folder against it ([Harnesses against the diagram](#harnesses-against-the-diagram)). |
-| Share | **File > Export picture…** (`.svg` or `.png`), **Export list…** (`.ods`, `.csv`, `.txt`, `.json`), **Copy as picture** (for slides). |
+| Share | **File > Export picture…** (`.svg` or `.png`), **Export subsystem picture…** (one subsystem with its partners, see [One subsystem with its partners](#one-subsystem-with-its-partners)), **Export list…** (`.ods`, `.csv`, `.txt`, `.json`), **Copy as picture** (for slides). |
 
 Each change is one undo step (`Ctrl+Z`, `Ctrl+Y`). The editor keeps an autosave copy `system.blocks.yaml.autosave` of work that is not saved, once a minute, and offers it when the diagram is opened again. While the window is open, a lock file `.system.blocks.yaml.lock` is next to the file; a second Workbench opens the diagram read-only. A change that the model refuses (a name that is taken, a subsystem in itself) changes nothing, and the status bar tells why.
 
@@ -205,6 +206,18 @@ The AIT engineer uses the diagram as the map of the harnesses to build. In the e
 The editor reads the harnesses of the folder when the status is shown, and again after a harness is saved or changed on disk (**View > Read harnesses again**, `F5`, forces it). **Export picture…** and **Copy as picture** write what the canvas shows, with the status; `blocks export` always draws the plan.
 
 The diagram never writes wires, pins or cables into a harness (CLAUDE.md rule 1): **New harness…** writes only end connectors and sidecar fields, on your click.
+
+## One subsystem with its partners
+
+A document often needs a figure of one part of the system: "the power subsystem and everything it connects to". `harness-design-studio blocks export [DIR] --subsystem NAME` draws it as `system.blocks.NAME.svg` and `.png`; in the editor, **File > Export subsystem picture…**, the menu of a frame (right click) and the arrow of the **Export** button do the same.
+
+| The picture holds | How it is drawn |
+| --- | --- |
+| The subsystem `NAME` with all it holds, nested subsystems too | As in the whole drawing, in its frame. |
+| Each block outside the subsystem that has an interface with a block inside it (a *partner*) | Outside the frame, pale, with the name of its own subsystem above its name (nothing above it for a block at the top of the diagram). |
+| Each interface with at least one end inside the subsystem | As in the whole drawing. An interface between two partners is left out. |
+
+The title is the title of the diagram followed by "NAME and its partners"; the legend explains the pale blocks. The picture is always laid out automatically (the places of the file are for the whole diagram), so the same file always gives the same bytes. Nothing is stored: the file keeps one diagram, and the whole drawing of `blocks export` does not change. The command draws the plan; the editor draws what its canvas shows, with the status of the links when **Show** is set. A diagram with an error is not drawn.
 
 ## Changes since a revision
 
