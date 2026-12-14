@@ -1,0 +1,808 @@
+# SPDX-FileCopyrightText: 2026 0h3xn4
+# SPDX-License-Identifier: GPL-3.0-only
+"""The outputs of the block diagram of a project (`hds.blocks`): the drawing as SVG and PNG, and
+the list of blocks and interfaces as text, `.csv`, `.ods` or JSON.
+
+This is the block diagram renderer of the rule 1 exception (CLAUDE.md): it draws blocks,
+subsystem frames and interface lines, never a harness (harness drawings come from WireViz).
+
+The drawing uses the places on the canvas that the file gives (`Diagram.has_layout`: every block
+and subsystem has one); otherwise `auto_layout` places them: each subsystem is a frame around what
+it holds, in rows. `drawing` turns a diagram into a list of shapes (`Rect`, `Line`, `Text`) in
+canvas units; `svg` and `png` draw the same shapes, so the two files show the same picture. Text
+is measured with the font that Pillow ships, so nothing depends on the fonts of the computer.
+The same diagram always gives the same bytes.
+
+    diagram = load_blocks(blocks_path(folder))
+    write_drawing(diagram, folder / "system.blocks.svg")    # or .png
+    write_list(diagram, folder / "system.blocks.ods")       # or .csv, .json, .txt"""
+
+from __future__ import annotations
+
+import csv
+import html
+import io
+import json
+import math
+from collections.abc import Sequence
+from dataclasses import dataclass
+from functools import lru_cache
+from pathlib import Path
+from typing import Any
+
+from PIL import Image, ImageDraw, ImageFont
+
+from hds.blocks import (
+    BLOCK_TYPES,
+    FILE_NAME,
+    INTERFACE_TYPES,
+    TYPE_NAMES,
+    Block,
+    Box,
+    Diagram,
+    Interface,
+    Subsystem,
+)
+from hds.files import atomic_write, atomic_write_bytes
+from hds.ods import table_ods
+
+DRAWING_SUFFIXES = (".svg", ".png")
+LIST_SUFFIXES = (".txt", ".csv", ".ods", ".json")
+LIST_FORMAT = "hds-blocks-list"  # the `format` of the JSON list
+LIST_VERSION = 1
+PNG_SCALE = 2  # PNG pixels per canvas unit
+
+# ---- the look: colours and line styles by type (a line has a dash pattern as well as a colour,
+# so the types stay apart in greyscale and for colour-blind readers) ---------------------------
+BLOCK_STYLE: dict[str, tuple[str, str]] = {  # type -> (fill, stroke)
+    "flight": ("#dbe8f7", "#2f5d8a"),
+    "egse": ("#fde7c8", "#9a5600"),
+    "gse": ("#dcefd9", "#3b7a32"),
+    "facility": ("#e6e1ee", "#5b4a7a"),
+}
+LINE_STYLE: dict[str, tuple[str, float, tuple[float, ...]]] = {  # type -> (colour, width, dashes)
+    "data": ("#1f5fbf", 2.0, ()),
+    "power": ("#c0392b", 3.5, ()),
+    "discrete": ("#7d3c98", 2.0, (7.0, 4.0)),
+    "analog": ("#117a65", 2.0, (2.0, 3.0)),
+    "rf": ("#b34700", 2.0, (9.0, 3.0, 2.0, 3.0)),
+    "other": ("#555555", 2.0, (12.0, 5.0)),
+}
+FRAME_FILLS = ("#f6f7f9", "#eceff3")  # by depth, alternating
+FRAME_STROKE = "#8a94a6"
+INK = "#1d2330"
+MUTED = "#4a5263"
+PAPER = "#ffffff"
+
+NAME_SIZE, SMALL_SIZE, TITLE_SIZE, FRAME_SIZE = 13.0, 10.0, 16.0, 12.0
+BLOCK_W, BLOCK_H, BLOCK_PAD = 150.0, 56.0, 14.0
+GAP_X, GAP_Y = 110.0, 70.0  # between the items of a frame: room for the line labels
+FRAME_PAD, FRAME_HEAD = 18.0, 26.0
+MARGIN = 24.0
+SPREAD = 14.0  # between the lines of one pair of blocks
+
+
+# ---- shapes -------------------------------------------------------------------------------------
+@dataclass(frozen=True)
+class Rect:
+    x: float
+    y: float
+    width: float
+    height: float
+    fill: str
+    stroke: str
+    stroke_width: float = 1.0
+    radius: float = 0.0
+
+
+@dataclass(frozen=True)
+class Line:
+    points: tuple[tuple[float, float], ...]
+    colour: str
+    width: float
+    dashes: tuple[float, ...] = ()
+
+
+@dataclass(frozen=True)
+class Text:
+    """A line of text. `anchor`: `start` (x is the left end) or `middle`; y is the middle of the
+    text. `back`: a box of this colour behind the text (a label on a line)."""
+
+    x: float
+    y: float
+    text: str
+    size: float
+    colour: str = INK
+    bold: bool = False
+    anchor: str = "start"
+    back: str | None = None
+
+
+Shape = Rect | Line | Text
+
+
+@dataclass(frozen=True)
+class Drawing:
+    width: float
+    height: float
+    shapes: tuple[Shape, ...]
+
+
+@lru_cache(maxsize=16)
+def _font(size: float) -> ImageFont.FreeTypeFont | ImageFont.ImageFont:
+    return ImageFont.load_default(size)
+
+
+def text_width(text: str, size: float) -> float:
+    """The width of `text` at `size` (canvas units), with the font that Pillow ships."""
+    return float(_font(size).getlength(text))
+
+
+def _models_line(block: Block) -> str:
+    if block.type != "flight":
+        return TYPE_NAMES[block.type]
+    return " · ".join(block.models) if block.models else "models: to fill in"
+
+
+def block_size(block: Block) -> tuple[float, float]:
+    """The size of a block that `auto_layout` places: wide enough for its name."""
+    wide = max(text_width(block.name, NAME_SIZE), text_width(_models_line(block), SMALL_SIZE))
+    return max(BLOCK_W, math.ceil(wide + 2 * BLOCK_PAD)), BLOCK_H
+
+
+# ---- layout -------------------------------------------------------------------------------------
+MAX_TRIES = 1500  # the most layouts that `auto_layout` compares
+
+
+def _place(diagram: Diagram, order: dict[str | None, list[Block | Subsystem]]) -> dict[str, Box]:
+    """Place the children of each frame in rows, in the order `order` gives."""
+    boxes: dict[str, Box] = {}
+    sizes: dict[str, tuple[float, float]] = {}
+
+    def size_of(item: Block | Subsystem) -> tuple[float, float]:
+        if item.name not in sizes:
+            if isinstance(item, Block):
+                sizes[item.name] = block_size(item)
+            else:
+                inner = place(item.name, 0.0, 0.0, dry=True)
+                title = text_width(item.name, FRAME_SIZE) + 2 * FRAME_PAD
+                sizes[item.name] = (
+                    max(inner[0] + 2 * FRAME_PAD, title),
+                    inner[1] + FRAME_HEAD + FRAME_PAD,
+                )
+        return sizes[item.name]
+
+    def place(parent: str | None, x0: float, y0: float, dry: bool = False) -> tuple[float, float]:
+        """Place what `parent` holds from (x0, y0); returns the size it takes."""
+        items = order.get(parent, [])
+        if not items:
+            return BLOCK_W, BLOCK_H / 2
+        per_row = max(1, math.ceil(math.sqrt(len(items))))
+        y, width = y0, 0.0
+        for start in range(0, len(items), per_row):
+            row = items[start : start + per_row]
+            x, height = x0, max(size_of(i)[1] for i in row)
+            for item in row:
+                w, h = size_of(item)
+                if not dry:
+                    boxes[item.name] = Box(x, y, w, h)
+                    if isinstance(item, Subsystem):
+                        place(item.name, x + FRAME_PAD, y + FRAME_HEAD)
+                x += w + GAP_X
+            width = max(width, x - GAP_X - x0)
+            y += height + GAP_Y
+        return width, y - GAP_Y - y0
+
+    place(None, 0.0, 0.0)
+    return boxes
+
+
+def _crosses(box: Box, p: tuple[float, float], q: tuple[float, float]) -> bool:
+    """True when the segment from `p` to `q` passes through `box` (Liang-Barsky)."""
+    t0, t1 = 0.0, 1.0
+    dx, dy = q[0] - p[0], q[1] - p[1]
+    for edge_p, edge_q in (
+        (-dx, p[0] - box.x),
+        (dx, box.x + box.width - p[0]),
+        (-dy, p[1] - box.y),
+        (dy, box.y + box.height - p[1]),
+    ):
+        if edge_p == 0:
+            if edge_q < 0:
+                return False
+            continue
+        t = edge_q / edge_p
+        if edge_p < 0:
+            t0 = max(t0, t)
+        else:
+            t1 = min(t1, t)
+        if t0 > t1:
+            return False
+    return True
+
+
+def _score(diagram: Diagram, boxes: dict[str, Box]) -> float:
+    """How poor a layout is: each line that passes behind a block counts much more than the
+    length of all lines."""
+    blocks = [(b.name, boxes[b.name]) for b in diagram.blocks if b.name in boxes]
+    hidden, length = 0, 0.0
+    for i in diagram.interfaces:
+        a, b = boxes.get(i.from_block), boxes.get(i.to_block)
+        if a is None or b is None or i.from_block == i.to_block:
+            continue
+        length += math.dist(a.centre, b.centre)
+        hidden += sum(
+            1 for name, box in blocks if name not in i.ends and _crosses(box, a.centre, b.centre)
+        )
+    return hidden * 100000.0 + length
+
+
+def auto_layout(diagram: Diagram) -> dict[str, Box]:
+    """A place for every block and subsystem: each subsystem is a frame around what it holds, in
+    rows of about the square root of their number. The order in each frame starts as in the file;
+    then two items of a frame change places while that leaves fewer lines behind blocks or makes
+    the lines shorter (at most `MAX_TRIES` layouts, so a large diagram stays quick). The top of
+    the diagram starts at (0, 0). The same diagram always gives the same places."""
+    order: dict[str | None, list[Block | Subsystem]] = {
+        None: list(diagram.children(None)),
+        **{s.name: list(diagram.children(s.name)) for s in diagram.subsystems},
+    }
+    best = _place(diagram, order)
+    best_score = _score(diagram, best)
+    tries = 0
+    for _ in range(3):
+        better = False
+        for items in order.values():
+            for i in range(len(items)):
+                for j in range(i + 1, len(items)):
+                    if tries >= MAX_TRIES:
+                        return best
+                    tries += 1
+                    items[i], items[j] = items[j], items[i]
+                    boxes = _place(diagram, order)
+                    score = _score(diagram, boxes)
+                    if score < best_score - 1e-6:
+                        best, best_score, better = boxes, score, True
+                    else:
+                        items[i], items[j] = items[j], items[i]
+        if not better:
+            break
+    return best
+
+
+def layout(diagram: Diagram) -> dict[str, Box]:
+    """The places of the file when every block and subsystem has one, else `auto_layout`."""
+    if diagram.has_layout():
+        out: dict[str, Box] = {}
+        items: list[Block | Subsystem] = [*diagram.subsystems, *diagram.blocks]
+        for item in items:
+            if item.box is not None:
+                out[item.name] = item.box
+        return out
+    return auto_layout(diagram)
+
+
+# ---- the drawing --------------------------------------------------------------------------------
+def _edge_point(box: Box, toward: tuple[float, float]) -> tuple[float, float]:
+    """Where the line from the centre of `box` toward the point `toward` leaves the box."""
+    cx, cy = box.centre
+    dx, dy = toward[0] - cx, toward[1] - cy
+    if dx == 0 and dy == 0:
+        return cx, cy
+    scale = min(
+        (box.width / 2) / abs(dx) if dx else math.inf,
+        (box.height / 2) / abs(dy) if dy else math.inf,
+    )
+    return cx + dx * scale, cy + dy * scale
+
+
+def _offset(points: list[tuple[float, float]], d: float) -> list[tuple[float, float]]:
+    """The two ends of a straight line moved by `d` at right angles to it."""
+    (x1, y1), (x2, y2) = points[0], points[-1]
+    length = math.hypot(x2 - x1, y2 - y1) or 1.0
+    nx, ny = -(y2 - y1) / length * d, (x2 - x1) / length * d
+    return [(x + nx, y + ny) for x, y in points]
+
+
+Points = list[tuple[float, float]]
+
+
+def _lines(diagram: Diagram, boxes: dict[str, Box]) -> list[tuple[Interface, Points, float]]:
+    """The points of the line of each interface whose two blocks are placed, and where along it
+    its label goes (0 to 1). The lines of one pair of blocks are spread apart, and their labels
+    staggered; a route of the file is used as it is."""
+    out: list[tuple[Interface, Points, float]] = []
+    pairs: dict[frozenset[str], list[Interface]] = {}
+    for i in diagram.interfaces:
+        if i.from_block != i.to_block and diagram.block(i.from_block) and diagram.block(i.to_block):
+            pairs.setdefault(frozenset(i.ends), []).append(i)
+    for group in pairs.values():
+        for k, i in enumerate(group):
+            where = (k + 1) / (len(group) + 1)
+            a, b = boxes.get(i.from_block), boxes.get(i.to_block)
+            if a is None or b is None:
+                continue
+            if i.route and diagram.has_layout():
+                pts = [_edge_point(a, i.route[0]), *i.route, _edge_point(b, i.route[-1])]
+                out.append((i, pts, 0.5))
+                continue
+            # one side of the pair for every line, whatever its direction
+            first, second = sorted((i.from_block, i.to_block))
+            pa, pb = boxes[first], boxes[second]
+            d = (k - (len(group) - 1) / 2) * SPREAD
+            pts = _offset([pa.centre, pb.centre], d)
+            pts = [_clip(pa, pts[0], pts[1]), _clip(pb, pts[1], pts[0])]
+            out.append((i, pts, where))
+    return out
+
+
+def _clip(
+    box: Box, inside: tuple[float, float], outside: tuple[float, float]
+) -> tuple[float, float]:
+    """The point where the segment from `inside` (in the box) to `outside` crosses the border."""
+    x0, y0 = inside
+    dx, dy = outside[0] - x0, outside[1] - y0
+    t = 1.0
+    if dx:
+        edge = box.x + box.width if dx > 0 else box.x
+        t = min(t, max(0.0, (edge - x0) / dx))
+    if dy:
+        edge = box.y + box.height if dy > 0 else box.y
+        t = min(t, max(0.0, (edge - y0) / dy))
+    return x0 + dx * t, y0 + dy * t
+
+
+def _along(points: Sequence[tuple[float, float]], where: float) -> tuple[float, float]:
+    """The point at the part `where` (0 to 1) of the length of the polyline."""
+    lengths = [math.dist(p, q) for p, q in zip(points, points[1:], strict=False)]
+    half = sum(lengths) * where
+    for (p, q), length in zip(zip(points, points[1:], strict=False), lengths, strict=True):
+        if half <= length and length > 0:
+            t = half / length
+            return p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t
+        half -= length
+    return points[0]
+
+
+def _overlaps(a: Box, b: Box) -> bool:
+    return (
+        a.x < b.x + b.width
+        and b.x < a.x + a.width
+        and a.y < b.y + b.height
+        and b.y < a.y + a.height
+    )
+
+
+def _label_place(
+    points: Sequence[tuple[float, float]], where: float, width: float, taken: list[Box]
+) -> tuple[float, float]:
+    """Where along the line its label goes: the first place from `where` outward that covers no
+    block and no label placed before (else `where`). The place is added to `taken`."""
+    w, h = width + 6.0, SMALL_SIZE * 1.5
+    for t in (where, 0.5, 0.35, 0.65, 0.25, 0.75, 0.15, 0.85):
+        x, y = _along(points, t)
+        box = Box(x - w / 2, y - h / 2, w, h)
+        if not any(_overlaps(box, other) for other in taken):
+            taken.append(box)
+            return x, y
+    x, y = _along(points, where)
+    taken.append(Box(x - w / 2, y - h / 2, w, h))
+    return x, y
+
+
+def drawing(diagram: Diagram) -> Drawing:
+    """The shapes of the drawing of the diagram, in canvas units, in drawing order: the title, the
+    frames (outer first), the lines, the blocks, the line labels, then the legend."""
+    boxes = layout(diagram)
+    lines = _lines(diagram, boxes)
+    xs = [b.x for b in boxes.values()] + [b.x + b.width for b in boxes.values()]
+    ys = [b.y for b in boxes.values()] + [b.y + b.height for b in boxes.values()]
+    for _, pts, _ in lines:
+        xs += [p[0] for p in pts]
+        ys += [p[1] for p in pts]
+    if not xs:
+        xs, ys = [0.0, BLOCK_W], [0.0, BLOCK_H]
+    top = MARGIN + (TITLE_SIZE * 2 if diagram.title else 0.0)
+    dx, dy = MARGIN - min(xs), top - min(ys)
+
+    def at(b: Box) -> Box:
+        return Box(b.x + dx, b.y + dy, b.width, b.height)
+
+    shapes: list[Shape] = []
+    if diagram.title:
+        shapes.append(Text(MARGIN, MARGIN + TITLE_SIZE / 2, diagram.title, TITLE_SIZE, bold=True))
+    for depth, item in diagram.walk():
+        if isinstance(item, Subsystem) and item.name in boxes:
+            b = at(boxes[item.name])
+            shapes.append(
+                Rect(b.x, b.y, b.width, b.height, FRAME_FILLS[depth % 2], FRAME_STROKE, 1.0, 8.0)
+            )
+            shapes.append(
+                Text(
+                    b.x + FRAME_PAD / 1.5, b.y + FRAME_HEAD / 2, item.name, FRAME_SIZE, MUTED, True
+                )
+            )
+    for i, pts, _ in lines:
+        colour, width, dashes = LINE_STYLE[i.type]
+        shapes.append(Line(tuple((x + dx, y + dy) for x, y in pts), colour, width, dashes))
+    for block in diagram.blocks:
+        if block.name not in boxes:
+            continue
+        b = at(boxes[block.name])
+        fill, stroke = BLOCK_STYLE[block.type]
+        shapes.append(Rect(b.x, b.y, b.width, b.height, fill, stroke, 1.5, 6.0))
+        cx, cy = b.centre
+        shapes.append(Text(cx, cy - 8.0, block.name, NAME_SIZE, INK, True, "middle"))
+        shapes.append(Text(cx, cy + 11.0, _models_line(block), SMALL_SIZE, MUTED, False, "middle"))
+    taken = [boxes[b.name] for b in diagram.blocks if b.name in boxes]
+    for i, pts, where in lines:
+        mx, my = _label_place(pts, where, text_width(i.label, SMALL_SIZE), taken)
+        colour = LINE_STYLE[i.type][0]
+        shapes.append(Text(mx + dx, my + dy, i.label, SMALL_SIZE, colour, False, "middle", PAPER))
+    width = max(xs) + dx + MARGIN
+    height = max(ys) + dy + MARGIN
+    legend, height = _legend(diagram, {i.type for i, _, _ in lines}, height)
+    shapes += legend
+    width = max(width, max((_right(s) for s in legend), default=0.0) + MARGIN)
+    return Drawing(math.ceil(width), math.ceil(height), tuple(shapes))
+
+
+def _right(s: Shape) -> float:
+    if isinstance(s, Rect):
+        return s.x + s.width
+    if isinstance(s, Line):
+        return max(p[0] for p in s.points)
+    return s.x + text_width(s.text, s.size)
+
+
+def _legend(diagram: Diagram, drawn: set[str], top: float) -> tuple[list[Shape], float]:
+    """The legend of the block types and of the interface types `drawn` (the types of the lines
+    of the drawing), below it."""
+    kinds = [t for t in BLOCK_TYPES if any(b.type == t for b in diagram.blocks)]
+    lines = [t for t in INTERFACE_TYPES if t in drawn]
+    if not kinds and not lines:
+        return [], top
+    shapes: list[Shape] = []
+    y = top + SMALL_SIZE
+    x = MARGIN
+    for t in kinds:
+        fill, stroke = BLOCK_STYLE[t]
+        shapes.append(Rect(x, y - 7.0, 22.0, 14.0, fill, stroke, 1.5, 3.0))
+        name = TYPE_NAMES[t]
+        shapes.append(Text(x + 28.0, y, name, SMALL_SIZE, INK))
+        x += 28.0 + text_width(name, SMALL_SIZE) + 20.0
+    if kinds and lines:
+        y += 22.0
+        x = MARGIN
+    for t in lines:
+        colour, width, dashes = LINE_STYLE[t]
+        shapes.append(Line(((x, y), (x + 36.0, y)), colour, width, dashes))
+        shapes.append(Text(x + 42.0, y, t, SMALL_SIZE, INK))
+        x += 42.0 + text_width(t, SMALL_SIZE) + 20.0
+    return shapes, y + 7.0 + MARGIN
+
+
+# ---- SVG ----------------------------------------------------------------------------------------
+def _n(v: float) -> str:
+    return f"{v:.1f}".rstrip("0").rstrip(".")
+
+
+def _esc(text: str) -> str:
+    return html.escape(text, quote=True)
+
+
+def svg(diagram: Diagram) -> str:
+    """The drawing as an SVG document."""
+    d = drawing(diagram)
+    out = [
+        '<?xml version="1.0" encoding="UTF-8"?>',
+        f'<svg xmlns="http://www.w3.org/2000/svg" width="{_n(d.width)}" height="{_n(d.height)}" '
+        f'viewBox="0 0 {_n(d.width)} {_n(d.height)}" '
+        "font-family=\"Inter, 'DejaVu Sans', Arial, sans-serif\">",
+        f"<title>{_esc(diagram.title or 'Block diagram')}</title>",
+        f'<rect width="100%" height="100%" fill="{PAPER}"/>',
+    ]
+    for s in d.shapes:
+        if isinstance(s, Rect):
+            out.append(
+                f'<rect x="{_n(s.x)}" y="{_n(s.y)}" width="{_n(s.width)}" height="{_n(s.height)}" '
+                f'rx="{_n(s.radius)}" fill="{s.fill}" stroke="{s.stroke}" '
+                f'stroke-width="{_n(s.stroke_width)}"/>'
+            )
+        elif isinstance(s, Line):
+            pts = " ".join(f"{_n(x)},{_n(y)}" for x, y in s.points)
+            dash = f' stroke-dasharray="{" ".join(_n(v) for v in s.dashes)}"' if s.dashes else ""
+            out.append(
+                f'<polyline points="{pts}" fill="none" stroke="{s.colour}" '
+                f'stroke-width="{_n(s.width)}"{dash}/>'
+            )
+        else:
+            if s.back is not None:
+                w = text_width(s.text, s.size) + 6.0
+                x0 = s.x - w / 2 if s.anchor == "middle" else s.x - 3.0
+                out.append(
+                    f'<rect x="{_n(x0)}" y="{_n(s.y - s.size * 0.75)}" width="{_n(w)}" '
+                    f'height="{_n(s.size * 1.5)}" fill="{s.back}" fill-opacity="0.9"/>'
+                )
+            weight = ' font-weight="bold"' if s.bold else ""
+            out.append(
+                f'<text x="{_n(s.x)}" y="{_n(s.y)}" font-size="{_n(s.size)}" fill="{s.colour}" '
+                f'text-anchor="{s.anchor}" dominant-baseline="central"{weight}>'
+                f"{_esc(s.text)}</text>"
+            )
+    out.append("</svg>")
+    return "\n".join(out) + "\n"
+
+
+# ---- PNG ----------------------------------------------------------------------------------------
+def _dashed(
+    points: Sequence[tuple[float, float]], dashes: Sequence[float]
+) -> list[tuple[tuple[float, float], tuple[float, float]]]:
+    """The drawn pieces of a dashed polyline."""
+    pieces: list[tuple[tuple[float, float], tuple[float, float]]] = []
+    k, left, on = 0, dashes[0], True
+    for p, q in zip(points, points[1:], strict=False):
+        length = math.dist(p, q)
+        pos = 0.0
+        while pos < length:
+            step = min(left, length - pos)
+            if on:
+                a, b = pos / length, (pos + step) / length
+                pieces.append(
+                    (
+                        (p[0] + (q[0] - p[0]) * a, p[1] + (q[1] - p[1]) * a),
+                        (p[0] + (q[0] - p[0]) * b, p[1] + (q[1] - p[1]) * b),
+                    )
+                )
+            pos += step
+            left -= step
+            if left <= 1e-9:
+                k = (k + 1) % len(dashes)
+                left, on = dashes[k], not on
+    return pieces
+
+
+def png(diagram: Diagram, scale: int = PNG_SCALE) -> bytes:
+    """The drawing as PNG bytes, `scale` pixels per canvas unit."""
+    d = drawing(diagram)
+    image = Image.new("RGB", (int(d.width * scale), int(d.height * scale)), PAPER)
+    draw = ImageDraw.Draw(image)
+
+    def xy(p: tuple[float, float]) -> tuple[float, float]:
+        return p[0] * scale, p[1] * scale
+
+    for s in d.shapes:
+        if isinstance(s, Rect):
+            draw.rounded_rectangle(
+                (s.x * scale, s.y * scale, (s.x + s.width) * scale, (s.y + s.height) * scale),
+                radius=s.radius * scale,
+                fill=s.fill,
+                outline=s.stroke,
+                width=max(1, round(s.stroke_width * scale)),
+            )
+        elif isinstance(s, Line):
+            w = max(1, round(s.width * scale))
+            if s.dashes:
+                for a, b in _dashed(s.points, s.dashes):
+                    draw.line((xy(a), xy(b)), fill=s.colour, width=w)
+            else:
+                draw.line([xy(p) for p in s.points], fill=s.colour, width=w, joint="curve")
+        else:
+            font = _font(s.size * scale)
+            anchor = "mm" if s.anchor == "middle" else "lm"
+            if s.back is not None:
+                left, top, right, bottom = draw.textbbox(xy((s.x, s.y)), s.text, font, anchor)
+                pad = 3 * scale
+                draw.rectangle((left - pad, top - pad, right + pad, bottom + pad), fill=s.back)
+            stroke = 1 if s.bold else 0  # Pillow's font has no bold face: a thin outline
+            draw.text(
+                xy((s.x, s.y)),
+                s.text,
+                fill=s.colour,
+                font=font,
+                anchor=anchor,
+                stroke_width=stroke,
+                stroke_fill=s.colour,
+            )
+    buf = io.BytesIO()
+    image.save(buf, format="PNG")
+    return buf.getvalue()
+
+
+def write_drawing(diagram: Diagram, path: str | Path) -> Path:
+    """Write the drawing to `path`; its suffix (`.svg` or `.png`) chooses the format."""
+    path = Path(path)
+    suffix = path.suffix.lower()
+    if suffix == ".svg":
+        atomic_write(path, svg(diagram), backup=False)
+    elif suffix == ".png":
+        atomic_write_bytes(path, png(diagram), backup=False)
+    else:
+        raise ValueError(f"{path.name}: give a file .svg or .png for the drawing.")
+    return path
+
+
+# ---- the list -----------------------------------------------------------------------------------
+LIST_COLUMNS = (
+    "ID",
+    "From",
+    "From type",
+    "From subsystem",
+    "To",
+    "To type",
+    "To subsystem",
+    "Interface",
+    "Interface type",
+    "Harness per model",
+    "Notes",
+)
+LIST_WIDTHS = (18.0, 40.0, 20.0, 40.0, 40.0, 20.0, 40.0, 50.0, 22.0, 30.0, 60.0)  # mm, in the .ods
+ANY_MODEL = "one, of any kind"  # a link to an EGSE, GSE or facility block
+
+
+def _where(diagram: Diagram, name: str) -> str:
+    return " > ".join(diagram.path(name))
+
+
+def _type_of(diagram: Diagram, name: str) -> str:
+    b = diagram.block(name)
+    return TYPE_NAMES[b.type] if b is not None else ""
+
+
+def models_text(diagram: Diagram, interface: Interface) -> str:
+    """The harnesses that the interface needs: one per model, or one of any kind."""
+    need = diagram.needed_models(interface)
+    if need is None:
+        return ANY_MODEL
+    return ", ".join(need) if need else "none: no model in common"
+
+
+def list_rows(diagram: Diagram) -> list[tuple[str, ...]]:
+    """One row per interface (in the order of the file), then one row per block that has no
+    interface (with only its From cells)."""
+    rows: list[tuple[str, ...]] = []
+    for i in diagram.interfaces:
+        rows.append(
+            (
+                i.id,
+                i.from_block,
+                _type_of(diagram, i.from_block),
+                _where(diagram, i.from_block),
+                i.to_block,
+                _type_of(diagram, i.to_block),
+                _where(diagram, i.to_block),
+                i.name or "",
+                i.type,
+                models_text(diagram, i),
+                i.notes or "",
+            )
+        )
+    for b in diagram.blocks:
+        if not diagram.interfaces_of(b.name):
+            rows.append(
+                (
+                    "",
+                    b.name,
+                    TYPE_NAMES[b.type],
+                    _where(diagram, b.name),
+                    "",
+                    "",
+                    "",
+                    "",
+                    "",
+                    "",
+                    "",
+                )
+            )
+    return rows
+
+
+def _count(n: int, word: str) -> str:
+    return f"{n} {word}" if n == 1 else f"{n} {word}s"
+
+
+def list_text(diagram: Diagram) -> str:
+    """The blocks as an outline (with their type, models and interfaces), then the interfaces."""
+    out: list[str] = []
+    if diagram.title:
+        out += [diagram.title, ""]
+    out.append(f"Blocks ({len(diagram.blocks)}) and subsystems ({len(diagram.subsystems)}):")
+    for depth, item in diagram.walk():
+        pad = "  " * (depth + 1)
+        if isinstance(item, Subsystem):
+            out.append(f"{pad}[{item.name}]")
+            continue
+        parts = [TYPE_NAMES[item.type]]
+        if item.type == "flight":
+            parts.append(", ".join(item.models) if item.models else "models: to fill in")
+        if item.library:
+            parts.append(f"library {item.library}")
+        n_if, n_partners = len(diagram.interfaces_of(item.name)), len(diagram.partners(item.name))
+        parts.append(f"{_count(n_if, 'interface')}, {_count(n_partners, 'partner')}")
+        out.append(f"{pad}{item.name} ({'; '.join(parts)})")
+    out += ["", f"Interfaces ({len(diagram.interfaces)}):"]
+    for i in diagram.interfaces:
+        name = i.name or "(no name)"
+        out.append(
+            f"  {i.id}  {i.from_block} - {i.to_block}: {name} ({i.type}; harness per model: "
+            f"{models_text(diagram, i)})"
+        )
+    return "\n".join(out) + "\n"
+
+
+def list_csv(diagram: Diagram) -> str:
+    buf = io.StringIO()
+    w = csv.writer(buf, lineterminator="\n")
+    w.writerow(LIST_COLUMNS)
+    w.writerows(list_rows(diagram))
+    return buf.getvalue()
+
+
+def list_ods(diagram: Diagram) -> bytes:
+    title = diagram.title or "Block diagram"
+    return table_ods(
+        f"{title}: interfaces", "Interfaces", LIST_COLUMNS, list_rows(diagram), LIST_WIDTHS
+    )
+
+
+def list_data(diagram: Diagram) -> dict[str, Any]:
+    """The list as data for JSON (`LIST_FORMAT`; `docs/BLOCKS_FORMAT.md`)."""
+    return {
+        "format": LIST_FORMAT,
+        "version": LIST_VERSION,
+        "file": FILE_NAME,
+        "title": diagram.title,
+        "subsystems": [
+            {
+                "name": s.name,
+                "parent": s.parent,
+                "path": list(diagram.path(s.name)),
+                "notes": s.notes,
+            }
+            for s in diagram.subsystems
+        ],
+        "blocks": [
+            {
+                "name": b.name,
+                "type": b.type,
+                "models": list(b.models),
+                "subsystem": b.subsystem,
+                "path": list(diagram.path(b.name)),
+                "library": b.library,
+                "notes": b.notes,
+                "interfaces": [i.id for i in diagram.interfaces_of(b.name)],
+                "partners": list(diagram.partners(b.name)),
+            }
+            for b in diagram.blocks
+        ],
+        "interfaces": [
+            {
+                "id": i.id,
+                "from": i.from_block,
+                "to": i.to_block,
+                "name": i.name,
+                "type": i.type,
+                "notes": i.notes,
+                "models": None if (m := diagram.needed_models(i)) is None else list(m),
+            }
+            for i in diagram.interfaces
+        ],
+    }
+
+
+def list_json(diagram: Diagram) -> str:
+    return json.dumps(list_data(diagram), indent=2, ensure_ascii=False) + "\n"
+
+
+def write_list(diagram: Diagram, path: str | Path) -> Path:
+    """Write the list to `path`; its suffix (`.txt`, `.csv`, `.ods`, `.json`) chooses the format."""
+    path = Path(path)
+    suffix = path.suffix.lower()
+    if suffix == ".ods":
+        atomic_write_bytes(path, list_ods(diagram), backup=False)
+    elif suffix in (".txt", ".csv", ".json"):
+        text = {".txt": list_text, ".csv": list_csv, ".json": list_json}[suffix](diagram)
+        atomic_write(path, text, backup=False)
+    else:
+        raise ValueError(f"{path.name}: give a file {', '.join(LIST_SUFFIXES)} for the list.")
+    return path

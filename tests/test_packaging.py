@@ -814,7 +814,7 @@ def test_each_release_has_a_configuration_file(
     assert set(config["builds"]) == {"linux", "windows"}
     for build in config["builds"].values():
         assert build["python"] and build["graphviz"] and build["packages"]
-    assert config["pinned_packages"]["pyside6-essentials"] == "6.11.2"
+    assert config["pinned_packages"]["pyside6-essentials"] == "6.12.1"
     assert config["release_files"] == {
         deb.name: {"sha256": hashlib.sha256(b"deb").hexdigest(), "size": 3}
     }
@@ -1291,3 +1291,32 @@ def test_the_build_closes_each_dll_that_it_reads(
     dll.write_bytes(b"MZ")
     getattr(freeze, reader)(dll)
     assert opened and opened == closed
+
+
+QT_BINDING = "6.12.1"  # R15: the Qt binding of the Workbench and of every package
+
+
+def test_the_qt_binding_is_pinned_to_one_version_everywhere() -> None:
+    """R-BLD-24: the `gui` extra, the build constraints (PySide6-Essentials and Shiboken6), the
+    message of a missing Qt and the installed binding all name the same PySide6 version."""
+    import tomllib
+
+    from hds.gui import QT_MISSING
+
+    extra = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"][
+        "optional-dependencies"
+    ]["gui"]
+    assert extra == [f"PySide6-Essentials=={QT_BINDING}"]
+    pins = dict(
+        line.split("==", 1)
+        for line in (ROOT / "packaging" / "constraints.txt").read_text(encoding="utf-8").split()
+        if "==" in line
+    )
+    assert pins["pyside6-essentials"] == pins["shiboken6"] == QT_BINDING
+    assert f"PySide6-Essentials {QT_BINDING}." in QT_MISSING
+    assert f"PySide6-Essentials=={QT_BINDING})" in QT_MISSING
+    if importlib.util.find_spec("PySide6") is not None:
+        import PySide6
+        import shiboken6
+
+        assert PySide6.__version__ == shiboken6.__version__ == QT_BINDING

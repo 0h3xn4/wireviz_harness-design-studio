@@ -21,6 +21,7 @@ This page describes each command and each option of the Harness Design Studio co
 - [harness-design-studio schema](#harness-design-studio-schema)
 - [harness-design-studio library](#harness-design-studio-library)
 - [harness-design-studio import-tool](#harness-design-studio-import-tool)
+- [harness-design-studio blocks](#harness-design-studio-blocks)
 - [harness-design-studio gui](#harness-design-studio-gui)
 
 ## Exit codes
@@ -85,9 +86,10 @@ The command prints `wrote <path>` for each file. The messages of WireViz go to t
 
 ```
 harness-design-studio drc [--meta META] [--config CONFIG] [--json] [--connector-hash ID | --release [--since REV]] file
+harness-design-studio drc --project DIR [--config CONFIG] [--outputs DIR] [--release] [--json | --export FILE]
 ```
 
-Checks the design rules of a harness. The rules are in [ECSS rules](ECSS_RULES.md).
+Checks the design rules of a harness. The rules are in [ECSS rules](ECSS_RULES.md). With `--project`, it prints the status table of all harnesses of a folder instead: see [The status table of a project](#the-status-table-of-a-project).
 
 | Option | Meaning |
 | --- | --- |
@@ -95,6 +97,9 @@ Checks the design rules of a harness. The rules are in [ECSS rules](ECSS_RULES.m
 | `--json` | Print the report as JSON. Default: a text report. |
 | `--connector-hash ID` | Run no rule. Print the hash of what a check of connector `ID` against its ICD covers, as the line to copy into the sidecar (`connectors.ID.checked_sha256: ...`). See [The check of a connector](META_FORMAT.md#the-check-of-a-connector). Exit code `2` when the harness has no connector `ID`. |
 | `--release` | Also run the release check: print its result after the rule report and give code `1` while a release blocker is open. See [The release check](#the-release-check). It does not go with `--connector-hash` (code `2`). |
+| `--project DIR` | Print the status table of the harnesses in the folder `DIR`, not the report of one harness. Not with `file`, `--meta`, `--connector-hash` or `--since` (code `2`). |
+| `--outputs DIR` | Only with `--project`. The folder where the outputs of the harnesses were exported (the `-o` folder of `export`). Default: the folder of the harnesses. |
+| `--export FILE` | Only with `--project`. Write the status table to `.ods`, `.csv` or `.tsv` instead of printing it. Not with `--json` (code `2`). |
 | `--since REV` | Only with `--release`. Also print what changed in the harness and its sidecar since the file of the Git revision `REV` (a tag of the last release, for example), as `harness-design-studio diff --rev REV file` prints it. The changes do not change the exit code. Code `2` when Git cannot read `REV`. |
 
 The text report has these parts:
@@ -138,6 +143,35 @@ The other warnings and not-checked rules do not block; read them in the rule rep
 The text of `drc --release` is the rule report, then `Release check of <harness>: no blocker.` or `Release check of <harness>: <n> blocker(s). Not ready for release.`, each open blocker, the blockers that a waiver cleared with its reason, and the `config-placeholder` and `config-missing` waivers without effect. With `--since REV` it ends with `Changes since REV:` and the diff. The JSON report gets the key `release` (`harness`, `ready`, `blockers`, `cleared`, `ignored_waivers`; each blocker with `rule_id`, `severity` (`error`, `warning` or `config`), `target`, `message` and, when cleared, `reason`), and with `--since` the key `since` (the JSON of `diff`).
 
 The Workbench shows the same check as one line in **Check ECSS rules**.
+
+### The status table of a project
+
+```
+harness-design-studio drc --project harnesses
+harness-design-studio drc --project harnesses --release
+harness-design-studio drc --project harnesses --outputs out --export status.ods
+```
+
+Before a review or a delivery, the table tells which harnesses are ready. The command reads each `.yml` file of the folder (not of its subfolders) with its sidecar, runs the rules and the [release check](#the-release-check) on it, and checks its exported outputs as `export --check` does (see [Check the outputs](#check-the-outputs)). It prints one row for each harness:
+
+| Column | Value |
+| --- | --- |
+| `Harness` | The file name. |
+| `Kind` | The kind of the sidecar (`harness.kind`: FM, EM or TVAC). |
+| `Revision` | The last entry of the WireViz `metadata.revisions`: the revision that the drawing shows. |
+| `Errors`, `Warnings` | The open errors and open warnings of the rule report. |
+| `Not checked` | The rules of the tool that did not run because a value is missing. The analyses outside the tool, which every report lists, are not counted. |
+| `Blockers` | The open release blockers. |
+| `Outputs` | The outputs in the outputs folder, from the provenance file `<stem>.provenance.json`: `current`, `stale` (an input or a version changed since the export), `modified` (an output was changed after the export), `missing` (an output is gone), `check failed` (the plan check of the export failed), `not exported` (no provenance file) or `unreadable`. |
+| `Note` | Why the outputs are not current, or why the harness cannot be read. |
+
+The config folder is the one of `--config`, else the folder `config` in `DIR` when it exists (as the Workbench finds it next to a harness), else none: then each harness has the `config-missing` blocker. The first line of the text names the config folder and the outputs folder. A value that is not given prints as `-` in the text, stays empty in `.csv` and `.tsv`, and reads `to fill in` in the `.ods` (one sheet `Status`, the same bytes each time). With `--release`, the text lists the open blockers of each harness under the table; with `--export`, they go to the standard error stream.
+
+A harness that cannot be read is a row with its problem in `Note`; the other harnesses are still listed. The command writes nothing next to the harnesses and stores nothing.
+
+The JSON (`--json`) has the keys `format` (`hds-project-status`), `format_version` (`1`), `folder`, `config` and `outputs` (relative to the folder), `ready`, `ok`, `summary` and `harnesses`. Each harness has `file`, `kind`, `revision`, `ready` and either `problem` (it cannot be read) or `counts` (`errors`, `warnings`, `not_checked`, `blockers`), `blockers` (as in the release check) and `outputs` (`status` and `notes`).
+
+Exit code: `0` when every harness can be read and has no open error; with `--release`, when every harness can be read and has no release blocker. Else `1`. A folder that does not exist or holds no `.yml` file, and a config or outputs folder that does not exist, gives `1`. The Workbench has no entry: the table reads a folder of harnesses.
 
 ## harness-design-studio plan
 
@@ -634,7 +668,7 @@ The code is `0` when the harness matches the ICD and `1` when it does not. A har
 harness-design-studio schema [--out OUT]
 ```
 
-Writes the JSON Schemas (draft 2020-12) of the sidecar and of each config file, of the JSON of the interfaces between devices, and a settings file for VS Code. Then an editor can check a file while you type it. The command works offline: it downloads nothing.
+Writes the JSON Schemas (draft 2020-12) of the sidecar, of each config file, of the block diagram `system.blocks.yaml` and of the JSON of the interfaces between devices, and a settings file for VS Code. Then an editor can check a file while you type it. The command works offline: it downloads nothing.
 
 | Option | Meaning |
 | --- | --- |
@@ -646,8 +680,9 @@ The command writes these files and prints `wrote <path>` for each:
 | --- | --- |
 | `hds-meta.schema.json` | The sidecar `<harness>.meta.yaml`. |
 | `hds-config-<name>.schema.json` | The config file `<name>.json`, for each of `derating`, `emc`, `segregation`, `parts`, `plan`, `naming` and `colours`, and the optional `library.json` of the connector library. |
+| `hds-blocks.schema.json` | The block diagram `system.blocks.yaml` of a project. See [Block diagram format](BLOCKS_FORMAT.md). |
 | `hds-interfaces.schema.json` | The JSON of the interfaces between devices (`wires --project DIR --format json`). It is not a file that you edit, so `vscode-settings.json` does not name it. |
-| `vscode-settings.json` | A part of a VS Code `settings.json`: `yaml.schemas` gives the sidecar schema to each `*.meta.yaml` file, and `json.schemas` gives each config schema to `config/<name>.json` and to `config/kinds/*/<name>.json`. |
+| `vscode-settings.json` | A part of a VS Code `settings.json`: `yaml.schemas` gives the sidecar schema to each `*.meta.yaml` file and the block diagram schema to each `system.blocks.yaml` file, and `json.schemas` gives each config schema to `config/<name>.json` and to `config/kinds/*/<name>.json`. |
 
 The schemas come from the code that reads the files, so they agree with it. An unknown key is an error in each schema. The schema cannot check all rules of a value, for example that the factors of `bundle_factor_by_count` do not rise. The tools check these.
 
@@ -934,6 +969,43 @@ What the import does:
 | Cable `length` or `gauge` without a unit (`100.0`) | Kept. A note says that WireViz reads it in metres (`m`) or in `mm2`. Write the unit if that is not right, for example `400 mm`. |
 
 Limits: 5 MB for each harness or templates file, 20 MB for each picture. The command reads YAML with the safe loader only. A key that one mapping of one file holds twice gives code `1` with the file and the line.
+
+## harness-design-studio blocks
+
+```
+harness-design-studio blocks check [DIR] [--config DIR] [--json]
+harness-design-studio blocks list [DIR] [--export FILE] [--json]
+harness-design-studio blocks export [DIR] [--svg] [--png] [-o OUT]
+```
+
+Checks, lists and draws the block diagram of a project: the file `system.blocks.yaml` in the project folder `DIR` (the folder of the harnesses; default: the current folder). The block diagram holds the blocks of the system (flight units, EGSE, GSE and facility items), the subsystems and the interfaces between the blocks ("OBC to payload, RS422 data nominal"). It holds no connectors, pins or wires, and the command writes nothing into a harness. The format of the file is in [Block diagram format](BLOCKS_FORMAT.md).
+
+The `action` is `check`, `list` or `export`.
+
+| Option | Meaning |
+| --- | --- |
+| `action` | `check`: check the block diagram. `list`: list the blocks and the interfaces. `export`: draw the block diagram as SVG and PNG. |
+| `DIR` | The project folder that holds `system.blocks.yaml`. Default: the current folder. A folder without the file gives code `1`. |
+| `--config DIR` | `check` only: the config folder whose `library.json` gives the connector library. Default: the folder `config` in the project folder. The `library` of each block must name a device of that library. Without a library folder, the library links are *not checked* (the summary says so). |
+| `--json` | `check`: the result as JSON (`file`, `errors`, `warnings`, `library`, `problems`). `list`: the list as JSON on the standard output (see [The list as JSON](BLOCKS_FORMAT.md#the-list-as-json)). |
+| `--export FILE` | `list` only: write the list to a file. The suffix chooses the format: `.txt` (the text of the standard output), `.csv`, `.ods` (one sheet *Interfaces*) or `.json`. Not with `--json`. |
+| `--svg` | `export` only: write `system.blocks.svg`. |
+| `--png` | `export` only: write `system.blocks.png`. Without `--svg` and `--png`, the command writes both. |
+| `-o OUT`, `--output OUT` | `export` only: the output folder. Default: the project folder. |
+
+`check` gives code `1` while the diagram has an error, and `0` with warnings only. It prints one line for each problem, errors first, then a summary:
+
+```
+ERROR unknown-block IF-7: to: it names no block of the diagram.
+WARNING no-models Star tracker: give the models of the device (FM, EM, QM, Flatsat); until then, no harness need per model is known.
+system.blocks.yaml: 9 blocks, 4 subsystems, 10 interfaces; 1 error, 1 warning; library links checked
+```
+
+The problems are in [The check](BLOCKS_FORMAT.md#the-check). `export` draws nothing while the diagram has an error: it lists the errors and gives code `1`. A file that cannot be read (bad YAML, an unknown key, a value of the wrong kind) gives code `1` and one message with the file, the line and the column.
+
+`list` writes one row for each interface: `ID`, `From`, `From type`, `From subsystem`, `To`, `To type`, `To subsystem`, `Interface`, `Interface type`, `Harness per model` and `Notes`. *Harness per model* says which harnesses the interface needs: one for each model that both flight blocks have (for example `FM, EM`), or `one, of any kind` when one end is an EGSE, GSE or facility block. A block with no interface has a row with only its `From` cells.
+
+The drawing uses the places of the blocks and subsystems in the file when every block and subsystem has one. Otherwise the command places them: each subsystem is a frame around what it holds, in rows. Each block type has its colour, and each interface type its colour and line pattern; a legend below the drawing names them. Several interfaces between two blocks are drawn side by side, each with its name. The same file always gives the same SVG and PNG bytes. The command uses the font that ships with Pillow, so the drawing does not depend on the fonts of the computer.
 
 ## harness-design-studio gui
 

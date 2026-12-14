@@ -186,6 +186,7 @@ def test_the_command_writes_the_schemas_and_a_vscode_fragment(
     names = sorted(p.name for p in out.iterdir())
     want = [schema.META_FILE, schema.SETTINGS_FILE]
     want += [schema.config_file(n) for n in (*config.CONFIG_FILES, schema.LIBRARY)]
+    want.append(schema.BLOCKS_FILE)
     want += [schema.INTERFACES_FILE]  # the JSON of wires --project (roadmap R16)
     assert names == sorted(want)
     assert capsys.readouterr().out.count("wrote ") == len(want)
@@ -194,7 +195,10 @@ def test_the_command_writes_the_schemas_and_a_vscode_fragment(
         assert data["$schema"] == "https://json-schema.org/draft/2020-12/schema"
         assert data == schema.schemas()[name]
     settings = json.loads((out / schema.SETTINGS_FILE).read_text(encoding="utf-8"))
-    assert settings["yaml.schemas"] == {"./editor/schemas/hds-meta.schema.json": ["*.meta.yaml"]}
+    assert settings["yaml.schemas"] == {
+        "./editor/schemas/hds-meta.schema.json": ["*.meta.yaml"],
+        "./editor/schemas/hds-blocks.schema.json": ["**/system.blocks.yaml"],
+    }
     urls = {s["url"]: s["fileMatch"] for s in settings["json.schemas"]}
     assert urls["./editor/schemas/hds-config-naming.schema.json"] == [
         "**/config/naming.json",

@@ -62,8 +62,8 @@ top of every page:
   Without rows the column is not there. A page starts before a block that does not fit, as on
   *Production*.
 - *Labels*: the label of the harness itself (sidecar `harness.label`), the kind of the harness
-  (sidecar `harness.kind`: FM, EM or TVAC, with its meaning) in the row *harness kind*, the label
-  of each connector
+  (sidecar `harness.kind`: FM, EM, QM, Flatsat or TVAC, with its meaning) in the row *harness
+  kind*, the label of each connector
   that is not a splice, and the label at each end of each wire (an open end is named so). When a
   wire of the harness has an EMC class, the last column *EMC class* gives the class of each wire
   end (`to fill in` for a wire without one; empty on the harness and connector rows); else it is

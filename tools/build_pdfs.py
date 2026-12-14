@@ -145,10 +145,10 @@ def catalogue(version: str) -> tuple[Document, ...]:
         Document(
             "HDS-FMT",
             "Sidecar and Config Format Specification",
-            "Every field of the sidecar file <harness>.meta.yaml and every key of the files of "
-            "the config folder.",
-            "Electrical engineers, integrators, tool developers",
-            ("docs/META_FORMAT.md",),
+            "Every field of the sidecar file <harness>.meta.yaml, every key of the files of "
+            "the config folder, and the block diagram file system.blocks.yaml of a project.",
+            "Systems and electrical engineers, integrators, tool developers",
+            ("docs/META_FORMAT.md", "docs/BLOCKS_FORMAT.md"),
         ),
         Document(
             "HDS-RUL",

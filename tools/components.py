@@ -53,14 +53,23 @@ LAYERS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ),
     ("adapter", ("hds.adapter",)),
     ("provenance", ("hds.provenance",)),
-    ("core", ("hds.yaml_writer", "hds.drc", "hds.diff", "hds.pin_matrix")),
+    # the block diagram model (rule 1 exception) needs only the strict YAML reader of the base
+    ("core", ("hds.yaml_writer", "hds.drc", "hds.diff", "hds.pin_matrix", "hds.blocks")),
     ("plan", ("hds.ods",)),  # the harness plan holds the rule report: above hds.drc
     (
         "io",
-        ("hds.wires_io", "hds.schema", "hds.library", "hds.example_copy", "hds.clipboard"),
+        (
+            "hds.wires_io",
+            "hds.schema",
+            "hds.library",
+            "hds.example_copy",
+            "hds.clipboard",
+            "hds.block_outputs",  # the drawing and the list of the block diagram (an .ods sheet)
+        ),
     ),
     ("verify", ("hds.verify_icd",)),  # an ICD wire list against a harness: reads io
-    ("project", ("hds.connection_list",)),  # the box pins of a folder: the nets of verify
+    # the box pins of a folder (the nets of verify); the status table of a folder (the rules)
+    ("project", ("hds.connection_list", "hds.project_status")),
     ("interfaces", ("hds.interfaces",)),  # the interfaces between devices: reads the project
     ("import", ("hds.tool_import",)),  # the tool format: into a document and the library
     ("export", ("hds.export",)),  # every output of a harness: the CLI and the Workbench call it
@@ -78,6 +87,14 @@ IO: dict[str, tuple[str, str]] = {
     "hds.adapter": (
         "A WireViz `.yml` file or dict, the sidecar, the config folder",
         "`HarnessView`: the WireViz `Harness` with the sidecar and the config, read only",
+    ),
+    "hds.block_outputs": (
+        "The block diagram (`Diagram`)",
+        "The drawing (SVG, PNG) and the list of blocks and interfaces (text, CSV, `.ods`, JSON)",
+    ),
+    "hds.blocks": (
+        "The block diagram file `system.blocks.yaml` of a project; an edit; the library devices",
+        "`Diagram` (blocks, subsystems, interfaces), its problems; the written file",
     ),
     "hds.cli": ("Command line arguments, the files they name", "Output files, text, exit code"),
     "hds.clipboard": (
@@ -210,8 +227,10 @@ IO: dict[str, tuple[str, str]] = {
     ),
     "hds.pins": ("Pins as a person types them", "A list of pin names"),
     "hds.schema": (
-        "The field checks of the sidecar and the keys and checks of the config files",
-        "JSON Schemas of the sidecar and the config files; a VS Code settings fragment",
+        "The field checks of the sidecar, the keys and checks of the config files, the keys of "
+        "the block diagram",
+        "JSON Schemas of the sidecar, the config files and the block diagram; a VS Code settings "
+        "fragment",
     ),
     "hds.sexpr": ("S-expression text (a KiCad netlist)", "A tree of atoms and lists with lines"),
     "hds.odf_read": (
@@ -235,6 +254,10 @@ IO: dict[str, tuple[str, str]] = {
     "hds.interfaces": (
         "A folder of `.yml` files and their sidecars (`HarnessView`)",
         "Device-to-device interfaces and the box pins (pin data, ICD, far ends); `.ods`, JSON",
+    ),
+    "hds.project_status": (
+        "A folder of `.yml` files, their sidecars, the config folder, the provenance files",
+        "Per harness: errors, warnings, not checked, blockers, outputs; text, JSON, `.ods`, CSV",
     ),
     "hds.pin_matrix": (
         "`HarnessView`",

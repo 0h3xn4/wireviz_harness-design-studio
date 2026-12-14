@@ -129,6 +129,8 @@ NOT_CONNECTED = "not connected"
 KIND_WORDS = {
     "FM": "flight model harness",
     "EM": "EM, test or standalone harness",
+    "QM": "qualification model harness",
+    "Flatsat": "flatsat harness",
     "TVAC": "thermal vacuum test harness",
 }
 PLAN_INPUTS = ("derating", "emc", "segregation", "parts", "plan", "colours")  # of a plan
