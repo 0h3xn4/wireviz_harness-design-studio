@@ -1,0 +1,237 @@
+# SPDX-FileCopyrightText: 2026 0h3xn4
+# SPDX-License-Identifier: GPL-3.0-only
+"""The project report of a folder of harnesses: one `.ods` file for a systems engineer, written by
+*File > Project report…* of the Workbench (roadmap R22). It puts together what the command line
+writes one by one, from the same modules, and adds nothing of its own:
+
+- *Report*: what the folder is, one line per part (the summaries below) and what each sheet
+  holds;
+- *Status*: the status table of `drc --project DIR` (`hds.project_status`);
+- *Interfaces*, *Devices* and *Connections*: the project file of `wires --project DIR`
+  (`hds.interfaces`);
+- *Trace matrix*: the requirement trace matrix of `wires --project DIR --trace FILE`
+  (`hds.trace`), when an item names a requirement ID or the project has
+  `config/requirements.csv`;
+- *Planned interfaces* and *Diagram findings*: `blocks verify DIR` (`hds.block_verify`), when the
+  folder has its block diagram `system.blocks.yaml` without errors.
+
+The config folder is `config/` in the folder when it exists, as the commands find it. A harness
+that cannot be read is a row of *Status*; the parts that need every harness (the interfaces, the
+trace matrix, the block diagram check) are then left out and *Report* says why. A part that
+cannot be made for another reason (a block diagram with errors, a requirement list that cannot be
+read) is left out the same way. The report is read only: it writes only the file that the person
+names, and the same project always gives the same bytes."""
+
+from __future__ import annotations
+
+from collections.abc import Sequence
+from dataclasses import dataclass
+from pathlib import Path
+
+from hds.adapter import HarnessView
+from hds.block_verify import Verification, verify
+from hds.blocks import FILE_NAME, BlocksError, blocks_path, load_blocks
+from hds.connection_list import ProjectError, load_views
+from hds.files import atomic_write_bytes
+from hds.interfaces import Interfaces, interfaces_of, project_sheets
+from hds.ods import Sheet, table_sheet, tables_ods
+from hds.project_status import ProjectError as StatusError
+from hds.project_status import ProjectStatus, read_status, status_sheet
+from hds.reqs import LABEL, RequirementsError, load_requirements
+from hds.trace import Trace, trace_of
+
+SUFFIX = ".ods"
+REPORT_COLUMNS = ("Part", "Result")
+REPORT_WIDTHS = (45.0, 230.0)  # mm
+PLANNED_COLUMNS = ("ID", "From", "To", "Interface", "Type", "Model", "State", "Harnesses")
+PLANNED_WIDTHS = (20.0, 35.0, 35.0, 50.0, 18.0, 16.0, 16.0, 60.0)
+FINDING_COLUMNS = ("Severity", "Code", "Target", "Message")
+FINDING_WIDTHS = (18.0, 26.0, 50.0, 180.0)
+NO_MODEL = "no model in common"
+
+# What each sheet holds, in the order of the file (the rows of *Report* under the summary).
+SHEETS = (
+    ("Status", "the rules, release blockers and outputs of each harness (drc --project)"),
+    ("Interfaces", "the interfaces between devices, for systems engineers (wires --project)"),
+    ("Devices", "the box pins of each device and the wire that reaches them, for AIT"),
+    ("Connections", "the connection list: each box pin and the harness connectors on it"),
+    ("Trace matrix", "the requirement IDs of the sidecars (wires --project --trace)"),
+    ("Planned interfaces", f"the interfaces of {FILE_NAME}, done or open per model"),
+    ("Diagram findings", f"what does not match between the harnesses and {FILE_NAME}"),
+)
+
+
+def default_name(folder: str | Path) -> str:
+    """The file name that the Workbench offers: `<folder name>-project-report.ods`."""
+    return f"{Path(folder).resolve().name}-project-report{SUFFIX}"
+
+
+@dataclass(frozen=True)
+class ProjectReport:
+    """The parts of the report. A part is None when it was not made; `missing` says why (part
+    name, reason)."""
+
+    folder: Path
+    status: ProjectStatus
+    interfaces: Interfaces | None = None
+    trace: Trace | None = None
+    verification: Verification | None = None
+    missing: tuple[tuple[str, str], ...] = ()
+
+    @property
+    def title(self) -> str:
+        return f"Project report of {self.folder.resolve().name}"
+
+    def sheet_names(self) -> tuple[str, ...]:
+        return tuple(s.name for s in self.sheets())
+
+    def lines(self) -> list[tuple[str, str]]:
+        """The summary (part, result): what *Report* and the Workbench show."""
+        st = self.status
+        config = st.config.name + "/" if st.config is not None else "none (no config/ folder)"
+        out = [
+            ("Folder", self.folder.resolve().name),
+            ("Config folder", config),
+            ("Harnesses", st.summary()),
+        ]
+        if self.interfaces is not None:
+            i = self.interfaces
+            unnamed = sum(1 for r in i.interfaces if r.interface is None)
+            text = (
+                f"{len(i.interfaces)} interfaces between {len(i.devices)} devices; "
+                f"{unnamed} without an interface name"
+            )
+            out.append(("Interfaces", text))
+            out.append(("Connections", i.connections.summary().splitlines()[0]))
+        if self.trace is not None:
+            out.append(("Requirements", self.trace.summary()))
+        if self.verification is not None:
+            v = self.verification
+            done, opened = v.counts()
+            text = (
+                f"{len(v.planned)} planned interfaces; {done} done and {opened} open over all "
+                f"models; {len(v.findings)} findings"
+            )
+            out.append(("Block diagram", text))
+        out += [(part, f"not in this report: {why}") for part, why in self.missing]
+        return out
+
+    def sheets(self) -> tuple[Sheet, ...]:
+        title = self.title
+        out: list[Sheet] = [status_sheet(self.status, title)]
+        if self.interfaces is not None:
+            connections, interfaces, devices = project_sheets(self.interfaces, title)
+            out += [interfaces, devices, connections]
+        if self.trace is not None:
+            out.append(self.trace.sheet(title))
+        if self.verification is not None:
+            out.append(table_sheet(title, "Planned interfaces", PLANNED_COLUMNS,
+                                   planned_rows(self.verification), PLANNED_WIDTHS))  # fmt: skip
+            if self.verification.findings:
+                rows = [
+                    (f.severity, f.code, f.target, f.message) for f in self.verification.findings
+                ]
+                out.append(
+                    table_sheet(title, "Diagram findings", FINDING_COLUMNS, rows, FINDING_WIDTHS)
+                )
+        names = {s.name for s in out}
+        about = [(f"Sheet {name}", what) for name, what in SHEETS if name in names]
+        report = table_sheet(
+            title, "Report", REPORT_COLUMNS, [*self.lines(), *about], REPORT_WIDTHS
+        )
+        return (report, *out)
+
+    def ods(self) -> bytes:
+        """The `.ods` bytes. The same project always gives the same bytes."""
+        return tables_ods(self.title, self.sheets())
+
+
+def planned_rows(v: Verification) -> list[tuple[str, ...]]:
+    """One row per planned interface and model (`any` for a link to an EGSE, GSE or facility
+    block); a planned interface between blocks without a model in common is one row."""
+    rows: list[tuple[str, ...]] = []
+    for p in v.planned:
+        i = p.interface
+        head = (i.id, i.from_block, i.to_block, i.label, i.type)
+        if not p.states:
+            rows.append((*head, "", NO_MODEL, ""))
+        for s in p.states:
+            rows.append((*head, s.model, s.state, ", ".join(s.harnesses)))
+    return rows
+
+
+def _trace(
+    folder: Path, views: Sequence[tuple[str, HarnessView]], config: Path | None
+) -> tuple[Trace | None, str]:
+    try:
+        known = load_requirements(config) if config is not None else None
+    except RequirementsError as exc:
+        return None, str(exc)
+    trace = trace_of(folder, views, known)
+    if not trace.rows and known is None:
+        return None, f"no item names a requirement ID and there is no {LABEL}"
+    return trace, ""
+
+
+def _verification(
+    folder: Path, views: Sequence[tuple[str, HarnessView]]
+) -> tuple[Verification | None, str]:
+    path = blocks_path(folder)
+    if not path.is_file():
+        return None, f"the folder has no block diagram {FILE_NAME}"
+    try:
+        diagram = load_blocks(path)
+    except (BlocksError, OSError) as exc:
+        return None, f"{FILE_NAME} cannot be read: {exc}"
+    errors = [p for p in diagram.check() if p.severity == "error"]
+    if errors:
+        return None, f"{FILE_NAME} has {len(errors)} errors (blocks check): {errors[0].text()}"
+    return verify(diagram, views), ""
+
+
+def read_report(folder: str | Path) -> ProjectReport:
+    """The report of the `.yml` files of `folder` (see the module). Reads only. Raises
+    `ProjectError` for a folder that does not exist or holds no `.yml` file."""
+    root = Path(folder)
+    try:
+        status = read_status(root)
+    except StatusError as exc:
+        raise ProjectError(str(exc)) from exc
+    try:
+        views = load_views(root)
+    except ProjectError as exc:
+        why = f"a harness cannot be read ({exc})"
+        parts = ["Interfaces", "Requirements"]
+        if blocks_path(root).is_file():
+            parts.append("Block diagram")
+        return ProjectReport(root, status, missing=tuple((part, why) for part in parts))
+    missing: list[tuple[str, str]] = []
+    trace, why = _trace(root, views, status.config)
+    if trace is None:
+        missing.append(("Requirements", why))
+    verification, why = _verification(root, views)
+    if verification is None:
+        missing.append(("Block diagram", why))
+    return ProjectReport(
+        root, status, interfaces_of(root, views), trace, verification, tuple(missing)
+    )
+
+
+def write_report(report: ProjectReport, path: str | Path) -> Path:
+    """Write the report to `path` (`.ods`). Returns the path."""
+    p = Path(path)
+    if p.suffix.lower() != SUFFIX:
+        raise ProjectError(f"{p.name}: write the project report to a {SUFFIX} file.")
+    p.parent.mkdir(parents=True, exist_ok=True)
+    atomic_write_bytes(p, report.ods(), backup=False)
+    return p
+
+
+__all__ = [
+    "ProjectError",
+    "ProjectReport",
+    "default_name",
+    "planned_rows",
+    "read_report",
+    "write_report",
+]

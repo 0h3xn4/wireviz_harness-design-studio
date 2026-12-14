@@ -93,6 +93,10 @@ ACTIONS: Final[dict[str, tuple[str, str]]] = {
     "save": ("Save", ""),
     "save_as": ("Save as…", ""),
     "export": ("Export…", "Write the outputs into a folder"),
+    "project_report": (
+        "Project report…",
+        "Write one .ods file on all harnesses of a folder: status, interfaces, trace, diagram",
+    ),
     "quit": ("Quit", ""),
     "undo": ("Undo", ""),
     "redo": ("Redo", ""),
@@ -571,6 +575,9 @@ wires, mates and label stay.
 13. "File > Block diagram…" draws the one block diagram of the project: devices, subsystems and \
 the interfaces between devices (RS422 data, 28 V power), with no connectors or pins. Its "Check" \
 shows which harnesses of the folder implement each interface, per model.
+14. "File > Project report…" writes one .ods file on all harnesses of a folder: the status of \
+each harness (rules, release blockers, outputs), the interfaces between devices, the box pins, \
+the requirement trace and the check against the block diagram. It reads the saved files.
 
 The Preview tab needs Graphviz (the "dot" program)."""
 ABOUT_TITLE: Final = "About hds"
@@ -691,6 +698,32 @@ ICD_SELECT: Final = 'Select a difference and click "Show" to see its wires on th
 ICD_STORES_NOTHING: Final = (
     "The ICD is read for this check only. Nothing is stored, and the harness is not changed."
 )
+
+# File > Project report… (`hds.project_report`)
+REPORT_TITLE: Final = "Project report"
+REPORT_TEXT: Final = (
+    "Writes one .ods file on all harnesses of a folder: the status of each harness (rules, "
+    "release blockers, outputs), the interfaces between devices, the box pins, the connection "
+    "list, the requirement trace matrix and the check against the block diagram "
+    "(system.blocks.yaml). It reads the saved files and the config/ folder of the project "
+    "folder, as the command line does. It changes no harness."
+)
+REPORT_FOLDER: Final = "Project folder (the folder of the harnesses)"
+REPORT_WRITE: Final = "Write report…"
+REPORT_BUSY: Final = "Writing…"
+REPORT_RUNNING: Final = "Reading the harnesses of {folder}…"
+REPORT_SAVE_TITLE: Final = "Save the project report"
+REPORT_FILTER: Final = "OpenDocument spreadsheet (*.ods)"
+REPORT_NO_FOLDER: Final = "There is no folder {folder}."
+REPORT_UNSAVED: Final = (
+    "{name} has changes that are not saved. The report reads the saved file: save it first to "
+    "include them."
+)
+REPORT_WROTE: Final = "Wrote {path}."
+REPORT_LINE: Final = "{part}: {result}"
+REPORT_SUMMARY: Final = "Summary of the report"
+REPORT_STOPPED: Final = "No report was written: {error}"
+REPORT_CANCELLED: Final = "No report was written."
 
 # Export
 EXPORT_TITLE: Final = "Export"

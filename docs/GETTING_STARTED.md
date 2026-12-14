@@ -586,6 +586,18 @@ harness-design-studio blocks verify harnesses
 
 For each planned interface, you see per model which harness implements it, or that it is still open: `IF-1  OBC - Payload: RS422 data nominal (data): FM: W101.yml; EM: open`. A harness implements an interface when its end connectors mate the two devices and name the interface (`interface` in the connector sidecar), and its kind (`harness.kind`) is the model. A harness link that the diagram does not plan, or a device that is not in the diagram, is a warning. See [Harnesses against the diagram](BLOCKS_FORMAT.md#harnesses-against-the-diagram).
 
+### Write the project report
+
+Click **File > Project report…**, check the project folder (the folder of the open harness, or choose one), click **Write report…** and choose where to save. The Workbench writes one `.ods` file on all harnesses of the folder, the same tables that the command line writes one by one:
+
+- *Report*: one line per part (how many harnesses have release blockers, how many interfaces, the requirement trace, the planned interfaces that are done or open) and what each sheet holds;
+- *Status*: the rules, release blockers and outputs of each harness (`drc --project`);
+- *Interfaces*, *Devices* and *Connections*: the interfaces between devices, the box pins and the connection list (`wires --project`);
+- *Trace matrix*: the requirement IDs of the sidecars (`wires --project --trace`), when an item names one or the project has `config/requirements.csv`;
+- *Planned interfaces* and *Diagram findings*: the harnesses against `system.blocks.yaml` (`blocks verify`), when the folder has a block diagram without errors.
+
+The report reads the saved files and the `config/` folder of the project folder. A harness that cannot be read is a row of *Status* with its problem; the sheets that need every harness are then left out, and *Report* says why. The report changes no harness.
+
 ## Next steps
 
 - Add more data to the sidecar: currents, levels, directions, roles, part IDs. Then more rules can run.
