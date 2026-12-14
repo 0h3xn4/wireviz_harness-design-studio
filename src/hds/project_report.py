@@ -51,7 +51,7 @@ NO_MODEL = "no model in common"
 
 # What each sheet holds, in the order of the file (the rows of *Report* under the summary).
 SHEETS = (
-    ("Status", "the rules, release blockers and outputs of each harness (drc --project)"),
+    ("Status", "the rules, release blockers, outputs and mass of each harness (drc --project)"),
     ("Interfaces", "the interfaces between devices, for systems engineers (wires --project)"),
     ("Devices", "the box pins of each device and the wire that reaches them, for AIT"),
     ("Connections", "the connection list: each box pin and the harness connectors on it"),

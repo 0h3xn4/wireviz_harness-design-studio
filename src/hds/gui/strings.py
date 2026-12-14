@@ -576,8 +576,8 @@ wires, mates and label stay.
 the interfaces between devices (RS422 data, 28 V power), with no connectors or pins. Its "Check" \
 shows which harnesses of the folder implement each interface, per model.
 14. "File > Project report…" writes one .ods file on all harnesses of a folder: the status of \
-each harness (rules, release blockers, outputs), the interfaces between devices, the box pins, \
-the requirement trace and the check against the block diagram. It reads the saved files.
+each harness (rules, release blockers, outputs, mass), the interfaces between devices, the box \
+pins, the requirement trace and the check against the block diagram. It reads the saved files.
 
 The Preview tab needs Graphviz (the "dot" program)."""
 ABOUT_TITLE: Final = "About hds"
@@ -703,8 +703,8 @@ ICD_STORES_NOTHING: Final = (
 REPORT_TITLE: Final = "Project report"
 REPORT_TEXT: Final = (
     "Writes one .ods file on all harnesses of a folder: the status of each harness (rules, "
-    "release blockers, outputs), the interfaces between devices, the box pins, the connection "
-    "list, the requirement trace matrix and the check against the block diagram "
+    "release blockers, outputs, mass), the interfaces between devices, the box pins, the "
+    "connection list, the requirement trace matrix and the check against the block diagram "
     "(system.blocks.yaml). It reads the saved files and the config/ folder of the project "
     "folder, as the command line does. It changes no harness."
 )
