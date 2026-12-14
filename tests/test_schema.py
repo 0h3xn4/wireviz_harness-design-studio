@@ -24,12 +24,19 @@ from hds.cli import main
 
 ROOT = Path(__file__).resolve().parents[1]
 EXAMPLES = ROOT / "src" / "hds" / "examples"
-SIDECARS = sorted([*EXAMPLES.glob("*.meta.yaml"), ROOT / "tests" / "fixtures" / "bench.meta.yaml"])
+SIDECARS = sorted(
+    [
+        *EXAMPLES.glob("*.meta.yaml"),
+        *(EXAMPLES / "project").glob("*.meta.yaml"),  # the example project (R32)
+        ROOT / "tests" / "fixtures" / "bench.meta.yaml",
+    ]
+)
 CONFIGS = sorted((EXAMPLES / "config").glob("*.json"))
 KEYWORDS = {
     "$schema", "title", "description", "type", "enum", "const", "properties",
     "additionalProperties", "required", "items", "minItems", "maxItems", "minProperties",
     "propertyNames", "pattern", "minimum", "maximum", "exclusiveMinimum", "anyOf",
+    "uniqueItems",
 }  # fmt: skip
 TYPES = {
     "object": lambda v: isinstance(v, dict),
@@ -72,6 +79,9 @@ def validate(value: Any, s: dict[str, Any], path: str = "$") -> list[str]:
     if isinstance(value, list):
         if len(value) < s.get("minItems", 0) or len(value) > s.get("maxItems", len(value)):
             errors.append(f"{path}: wrong count of items")
+        distinct = {json.dumps(v, sort_keys=True) for v in value}
+        if s.get("uniqueItems") and len(distinct) < len(value):
+            errors.append(f"{path}: an item is there twice")
         for i, item in enumerate(value):
             if "items" in s:
                 errors += validate(item, s["items"], f"{path}[{i}]")

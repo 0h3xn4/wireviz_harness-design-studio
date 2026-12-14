@@ -338,6 +338,7 @@ wires:
 - In the Workbench, the Inspector has the field **Requirements** for a connector and for one or more wires, and **Harness requirements** when nothing is selected. Type the IDs with a comma between them: `REQ-PWR-010, REQ-EMC-020`.
 - The harness plan has the sheet *Requirements* (harness, requirement, title, item) when an item names a requirement ID. Without one, the sheet is not there.
 - `harness-design-studio wires --project DIR --trace FILE` writes the trace matrix of all the harnesses of a folder. See [Requirement trace matrix](CLI.md#requirement-trace-matrix).
+- The block diagram `system.blocks.yaml` takes the same field on a block and an interface, for the requirements that the systems engineer allocates to a unit or an interface. See [Requirement IDs](BLOCKS_FORMAT.md#requirement-ids).
 - With [requirements.csv](#requirementscsv) in the config folder, the rule `req-unknown` gives a warning for an ID that the file does not list, and the plan and the trace matrix show the title of each requirement. Without the file the rule is not checked.
 
 ### Example

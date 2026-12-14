@@ -16,8 +16,11 @@ import pytest
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QApplication, QComboBox, QLineEdit
 
+from hds.block_outputs import DONE, OPEN, PROBLEM
+from hds.blocks import FILE_NAME
 from hds.example_copy import EXAMPLES, list_examples
 from hds.gui import commands
+from hds.gui.block_window import ALL
 from hds.gui.commands import DocStore, cable_id, conn_id, pin_id, wire_id
 from hds.gui.dialogs import AddConnectorDialog, part_details
 from hds.gui.edit_dialogs import ConnectDialog, ExampleDialog, FindDialog
@@ -122,19 +125,23 @@ def test_the_examples_are_package_data() -> None:
         "signal_pair",
         "splice_ground",
         "waived_lead",
+        "project",  # the example project (R32): a folder, listed after the harnesses
     ]
-    assert all(e.about and e.meta.is_file() for e in examples)
+    assert all(e.about for e in examples)
+    assert all(e.meta.is_file() for e in examples if not e.project)
     assert EXAMPLES.parent.name == "hds" and (EXAMPLES / "config" / "parts.json").is_file()
     text = (ROOT / "pyproject.toml").read_text(encoding="utf-8")
-    assert 'hds = ["examples/*.yml", "examples/*.yaml", "examples/config/*.json"]' in text
+    for pattern in ("examples/*.yml", "examples/*.yaml", "examples/config/*.json"):
+        assert f'"{pattern}"' in text
     shipped = {p.relative_to(EXAMPLES).as_posix() for p in EXAMPLES.rglob("*") if p.is_file()}
-    assert all(p.endswith((".yml", ".yaml", ".json")) for p in shipped)
+    assert all(p.endswith((".yml", ".yaml", ".json", ".csv")) for p in shipped)
 
 
 def test_open_example_copies_and_opens_it(window: MainWindow, tmp_path: Path) -> None:
     dialog = window.show_examples()
     assert isinstance(dialog, ExampleDialog) and not dialog.isModal()
-    assert dialog.list.count() == 4
+    assert dialog.list.count() == 5
+    assert dialog.list.item(4).text().startswith("project/: ")
     dialog.list.setCurrentRow(1)  # signal_pair
     assert dialog.copy() is None and "folder" in dialog.outcome.text()
     target = tmp_path / "work"
@@ -160,6 +167,36 @@ def test_open_example_copies_and_opens_it(window: MainWindow, tmp_path: Path) ->
     assert "is there already" in dialog.outcome.text()
     assert (target / "splice_ground.yml").read_text(encoding="utf-8") == "# mine\n"
     assert not (target / "splice_ground.meta.yaml").exists()
+
+
+def test_open_example_copies_the_project_and_opens_its_block_diagram(
+    window: MainWindow, tmp_path: Path
+) -> None:
+    """R32: the example project is copied whole and its block diagram opens with the status of
+    all models: a built link, open links and the problem on purpose."""
+    dialog = window.show_examples()
+    dialog.list.setCurrentRow(4)  # project/
+    target = tmp_path / "project"
+    dialog.folder.edit.setText(str(target))
+    path = dialog.copy()
+    assert path == target / FILE_NAME
+    assert sorted(p.name for p in target.glob("*.yml")) == ["W001.yml", "W002.yml", "W003.yml"]
+    assert window.config_dir == target / "config"
+    assert window.store.is_empty  # no harness opens: the diagram is the map
+    blocks = window.block_windows[target.resolve()]
+    blocks.ask_unsaved = lambda: "discard"  # type: ignore[method-assign]
+    assert blocks.isVisible() and blocks.model() == ALL
+    status = blocks.status
+    assert status is not None
+    assert {k: v.state for k, v in status.items()} == {
+        "IF-1": OPEN,
+        "IF-2": OPEN,
+        "IF-3": OPEN,
+        "IF-4": PROBLEM,
+        "IF-5": DONE,
+    }
+    assert "example project" in window.statusBar().currentMessage()
+    blocks.close()
 
 
 # ---- REQ-GUI-29: recent files --------------------------------------------------------------------

@@ -1,0 +1,4 @@
+id,title
+REQ-EX-001,The OBC commands the payload over RS422 nominal and redundant (EXAMPLE)
+REQ-EX-002,The PCDU supplies 28 V to the OBC and the payload (EXAMPLE)
+REQ-EX-003,A bench power supply powers the EM in its tests (EXAMPLE)
