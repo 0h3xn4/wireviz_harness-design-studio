@@ -419,6 +419,7 @@ FIELD_LABELS: Final[dict[str, str]] = {
     "template_name": "Template",
     "template_sheetsize": "Sheet size",
     "harness_kind": "Harness kind",
+    "harness_implements": "Implements",
     "splice_termination": "Termination",
     "shield_end_a": "Shield end A",
     "shield_end_b": "Shield end B",
@@ -440,6 +441,29 @@ KIND_ITEM: Final = "{kind}: {name}"
 KIND_TIP: Final = (
     "The kind of the harness (sidecar harness.kind). It chooses the config files of the kind. "
     "Not set: no kind."
+)
+IMPLEMENTS_TIP: Final = (
+    "The interfaces of the block diagram of the project that this harness implements (sidecar "
+    "harness.implements), by id, such as IF-1, IF-3. The rule interface-tie checks that the "
+    "harness mates both blocks of each. In the block diagram: Implement in open harness."
+)
+IMPLEMENTS_NONE: Final = "The harness implements no interface of the block diagram."
+IMPLEMENTS_NO_DIAGRAM: Final = (
+    "The folder of this harness has no block diagram (system.blocks.yaml)."
+)
+IMPLEMENTS_UNREADABLE: Final = "The block diagram cannot be read: {error}"
+IMPLEMENTS_LINE: Final = "{id}: {a} ↔ {b}, {name}"
+IMPLEMENTS_UNKNOWN: Final = "{id}: not in the block diagram"
+SHOW_IN_DIAGRAM: Final = "Show in block diagram"
+SHOW_IN_DIAGRAM_TIP: Final = "Open the block diagram with the interfaces of this harness selected"
+UNDO_IMPLEMENT: Final = "Implement {ids}"
+IMPLEMENTED: Final = "The harness now implements {ids}. Save it to keep the tie."
+IMPLEMENT_NOTHING_NEW: Final = "The harness already implements {ids}."
+IMPLEMENT_NO_HARNESS: Final = "Open or start a harness in the Workbench first."
+NEW_FROM_LINKS: Final = "New harness for {ids}"
+NEW_FROM_LINKS_DONE: Final = (
+    "New {kind} harness for {ids}: only its end connectors. Add the cable and the wires, then save "
+    "it in {folder}."
 )
 #: The texts of the splice terminations (sidecar `termination` of pin 1 of a splice).
 SPLICE_TERMINATIONS: Final[dict[str, str]] = {"crimp": "crimp splice", "solder": "solder joint"}
@@ -1171,6 +1195,7 @@ BLK_MENU_FILE: Final = "&File"
 BLK_MENU_EDIT: Final = "&Edit"
 BLK_MENU_ADD: Final = "&Add"
 BLK_MENU_VIEW: Final = "&View"
+BLK_MENU_HARNESS: Final = "&Harness"
 BLK_ACTIONS: Final[dict[str, tuple[str, str]]] = {
     "save": ("Save", "Save the block diagram (system.blocks.yaml)"),
     "export": ("Export picture…", "Write the drawing as SVG or PNG"),
@@ -1196,6 +1221,15 @@ BLK_ACTIONS: Final[dict[str, tuple[str, str]]] = {
     "zoom_out": ("Zoom out", ""),
     "fit": ("Fit to window", ""),
     "check": ("Check", "Check the diagram and compare the harnesses of the folder with it"),
+    "new_harness": (
+        "New harness…",
+        "A new harness for the selected interfaces: only its end connectors (Ctrl+Shift+H)",
+    ),
+    "implement": (
+        "Implement in open harness",
+        "Add the selected interfaces to harness.implements of the harness open in the Workbench",
+    ),
+    "refresh": ("Read harnesses again", "Read the harnesses of the folder again for the status"),
 }
 BLK_FIT_ICON_TEXT: Final = "Fit"
 BLK_EXPORT_ICON_TEXT: Final = "Export"
@@ -1272,3 +1306,41 @@ BLK_RESTORE_TEXT: Final = (
 BLK_RESTORE: Final = "Restore"
 BLK_DELETE_COPY: Final = "Delete copy"
 BLK_UNSAVED_TEXT: Final = "The block diagram has changes that are not saved."
+BLK_SHOW: Final = "Show"
+BLK_SHOW_TIP: Final = (
+    "What the lines show: the plan, or for each interface the harness that implements it (all "
+    "models, or one model): solid with the harness name, grey and dashed when it is not built "
+    "yet, red for a problem"
+)
+BLK_SHOW_PLAN: Final = "Plan"
+BLK_SHOW_ALL: Final = "All models"
+BLK_STATUS: Final = "Status"
+BLK_STATUS_LINE: Final = "{model}: {what}"
+BLK_STATUS_OPEN: Final = "not built yet"
+BLK_STATUS_PROBLEM: Final = "problem"
+BLK_STATUS_ANY: Final = "any kind"
+BLK_STATUS_NOT_NEEDED: Final = "not needed for this model"
+BLK_STATUS_OFF: Final = "Choose All models or a model under Show to see the harnesses."
+BLK_STATUS_ERRORS: Final = "The status is shown when the diagram has no error (Check)."
+BLK_STATUS_NONE: Final = "The folder has no harness yet."
+BLK_STATUS_UNREADABLE: Final = "The harnesses of the folder cannot be read: {error}"
+BLK_STATUS_COUNTS: Final = "{done} done, {open} open, {problems} with a problem"
+BLK_LINK_STATE: Final = "{id} {other}: {name} ({type}) · {state}"
+BLK_OPEN_HARNESS: Final = "Open harness: {name}"
+BLK_SELECT_LINKS: Final = "Select one or more interfaces first."
+BLK_NEW_TITLE: Final = "New harness from the block diagram"
+BLK_NEW_INTRO: Final = (
+    "A new harness for {ids}: only its end connectors. Wires, cable and pins stay for you to "
+    "build, as for any harness."
+)
+BLK_NEW_KIND: Final = "Harness kind (model)"
+BLK_NEW_END: Final = "End at {block}"
+BLK_NEW_DEVICE: Final = "Connectors of the library device {device}:"
+BLK_NEW_NO_DEVICE: Final = (
+    "{block} has no library device: the harness gets one connector {block} to fill in (one pin)."
+)
+BLK_NEW_NONE_CHOSEN: Final = "No connector ticked: one connector {block} to fill in (one pin)."
+BLK_NEW_CONNECTOR: Final = "{connector} ({interface})"
+BLK_NEW_NO_INTERFACE: Final = "no interface"
+BLK_NEW_CREATE: Final = "Create"
+BLK_NEW_FAILED: Final = "No new harness: {error}"

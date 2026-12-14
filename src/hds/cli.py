@@ -55,7 +55,8 @@ gives 0 when the harness matches the ICD, 1 for differences and 2 in the same ca
 0 when no interface or box pin changed, 1 for changes and 2 as `diff`. `drc --project` gives 1
 when a harness has an open error (with `--release`: a release blocker) or cannot be read.
 `blocks check` and `blocks verify` give 1 when the block diagram has an error; `blocks verify`
-also when a harness of the folder cannot be read (an open interface is work to do, not a fault)."""
+also when a harness of the folder cannot be read or a harness that implements an interface
+(`harness.implements`) has a problem with it (an open interface is work to do, not a fault)."""
 
 from __future__ import annotations
 
@@ -1021,8 +1022,9 @@ def cmd_blocks(args: argparse.Namespace) -> int:
 
 def _blocks_verify(folder: Path, diagram: Any, args: argparse.Namespace) -> int:
     """`blocks verify [DIR]`: the harnesses of the folder against the planned block diagram.
-    Exit code 1 when the diagram has an error (`blocks check`) or a harness cannot be read; the
-    findings are warnings and an open interface is work to do, not a fault."""
+    Exit code 1 when the diagram has an error (`blocks check`), a harness cannot be read, or a
+    harness that implements an interface explicitly has a problem with it (an error finding);
+    the other findings are warnings and an open interface is work to do, not a fault."""
     from hds.block_verify import verify
     from hds.blocks import FILE_NAME
     from hds.connection_list import load_views
@@ -1035,7 +1037,7 @@ def _blocks_verify(folder: Path, diagram: Any, args: argparse.Namespace) -> int:
         return FAIL
     result = verify(diagram, load_views(folder))
     sys.stdout.write(result.json(args.model) if args.json else result.text(args.model))
-    return OK
+    return FAIL if result.errors else OK
 
 
 def cmd_gui(args: argparse.Namespace) -> int:

@@ -54,7 +54,7 @@ from typing import Any
 import yaml
 
 from hds.files import atomic_write
-from hds.meta import load_yaml, located, read_utf8, yaml_error
+from hds.meta import INTERFACE_ID, load_yaml, located, read_utf8, yaml_error
 
 FILE_NAME = "system.blocks.yaml"  # the one block diagram of a project, in its harness folder
 FORMAT = 1  # the version of the file; a later change of the format raises it
@@ -70,7 +70,7 @@ BLOCK_KEYS = ("type", "models", "subsystem", "library", "notes", *BOX_KEYS)
 SUBSYSTEM_KEYS = ("parent", "notes", *BOX_KEYS)
 INTERFACE_KEYS = ("id", "from", "to", "name", "type", "notes", "route")
 ID_PREFIX = "IF-"  # `add_interface` gives IF-1, IF-2, ...
-ID_PATTERN = r"^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
+ID_PATTERN = INTERFACE_ID  # also the ids of the sidecar `harness.implements`
 SEVERITIES = ("error", "warning")
 
 

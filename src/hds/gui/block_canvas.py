@@ -23,7 +23,7 @@ The canvas holds no diagram of its own: it shows the diagram that the window giv
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 
 from PySide6.QtCore import QPoint, QPointF, QRectF, Qt, Signal
 from PySide6.QtGui import (
@@ -52,7 +52,7 @@ from PySide6.QtWidgets import (
 )
 
 from hds import block_edit
-from hds.block_outputs import FRAME_HEAD, PAPER, Line, Rect, Text, drawing
+from hds.block_outputs import FRAME_HEAD, PAPER, Line, LinkStatus, Rect, Text, drawing
 from hds.blocks import Box, Diagram
 from hds.gui import strings as S
 from hds.gui.theme import current_theme
@@ -150,6 +150,7 @@ class BlockCanvas(QGraphicsView):
         self.setDragMode(QGraphicsView.DragMode.NoDrag)
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         self.diagram = Diagram()
+        self.status: Mapping[str, LinkStatus] | None = None
         self.selected: list[str] = []
         self.link_mode = False
         self.item_actions: list[QAction] = []  # the menu of an item (right click)
@@ -165,16 +166,24 @@ class BlockCanvas(QGraphicsView):
         self._pan_from: QPoint | None = None
 
     # ---- showing the diagram -----------------------------------------------------------------
-    def show_diagram(self, diagram: Diagram, selected: list[str] | None = None) -> None:
+    def show_diagram(
+        self,
+        diagram: Diagram,
+        selected: list[str] | None = None,
+        status: Mapping[str, LinkStatus] | None = None,
+    ) -> None:
         """Draw `diagram` (the whole scene again: a block diagram is small), then select
-        `selected` (None: what is still there of the selection)."""
+        `selected` (None: what is still there of the selection). `status`: the state of each
+        interface (`hds.block_verify.link_status`), drawn as `blocks export` would; None: the
+        plan."""
         self.diagram = diagram
+        self.status = status
         scene = self.scene()
         self._clear_drag()
         scene.clear()
         self.overlay = []
         self._items = {}
-        d = drawing(diagram)
+        d = drawing(diagram, status)
         dx, dy = d.origin
         for z, s in enumerate(d.shapes):
             item: QGraphicsItem

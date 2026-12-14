@@ -17,6 +17,14 @@ from hds.provenance import stamp
 
 from .build_rules import BUILD_RULES, connector_hash
 from .context import Ctx, E, Q, Rule, name_direction, signal_relation
+from .diagram_rules import (
+    DIAGRAM_RULES,
+    TieProblem,
+    ends_text,
+    mated_devices,
+    sibling_ties,
+    tie_problems,
+)
 from .electrical import ELECTRICAL_RULES, LINK_RULES
 from .library_rules import LIBRARY_RULES, PART_ATTRS, PartSide, differences, part_of
 from .release import WAIVER_RULES, Blocker, ReleaseCheck, release_check
@@ -27,7 +35,8 @@ from .rules import RULES as _CONNECTOR_RULES
 from .standard_rules import STANDARD_RULES
 
 _ALL = {r.id: r for r in (*_CONNECTOR_RULES, *ELECTRICAL_RULES, *BUILD_RULES, *STANDARD_RULES,
-                          *LINK_RULES, *REVIEW_RULES, *LIBRARY_RULES, *REQ_RULES)}  # fmt: skip
+                          *LINK_RULES, *REVIEW_RULES, *LIBRARY_RULES, *DIAGRAM_RULES,
+                          *REQ_RULES)}  # fmt: skip
 
 # Report order: the archive's (connectors and parts, electrical, ratings, standards, links), with
 # the rules on the build data of the sidecar next to the rules on the same things; the requirement
@@ -37,7 +46,8 @@ ORDER = (
     "current-over-contact", "current-over-wire", "voltage-drop", "current-unbalanced",
     "shield-wrong-end", "shield-place-not-stated", "shield-pin-missing", "shield-pin-wired",
     "category-mixed", "emc-mixed", "connector-lookalike", "part-unapproved",
-    "depth-missing", "connector-check-stale", "library-drift", *(r.id for r in REVIEW_RULES),
+    "depth-missing", "connector-check-stale", "library-drift", "interface-tie",
+    *(r.id for r in REVIEW_RULES),
     *(r.id for r in STANDARD_RULES), *(r.id for r in LINK_RULES), *(r.id for r in REQ_RULES),
 )  # fmt: skip
 RULES: tuple[Rule, ...] = tuple(_ALL[i] for i in ORDER)
@@ -114,13 +124,18 @@ __all__ = [
     "ReleaseCheck",
     "Rule",
     "RuleStatus",
+    "TieProblem",
     "connector_hash",
     "differences",
+    "ends_text",
+    "mated_devices",
     "items_with_reqs",
     "name_direction",
     "part_of",
     "release_check",
     "rule",
     "run_drc",
+    "sibling_ties",
     "signal_relation",
+    "tie_problems",
 ]

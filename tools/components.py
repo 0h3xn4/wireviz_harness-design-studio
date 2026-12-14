@@ -54,12 +54,11 @@ LAYERS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("reqs", ("hds.reqs",)),  # the known requirement IDs of config/requirements.csv
     ("adapter", ("hds.adapter",)),
     ("provenance", ("hds.provenance",)),
-    # the block diagram model (rule 1 exception) needs only the strict YAML reader of the base
+    # the block diagram model (rule 1 exception) needs only the strict YAML reader of the base;
+    # the rules read it (interface-tie) and the new harness of a link writes from it
+    ("model", ("hds.blocks",)),
     # the mass and length budget (hds.budget) reads the view and the parts only
-    (
-        "core",
-        ("hds.yaml_writer", "hds.drc", "hds.diff", "hds.pin_matrix", "hds.blocks", "hds.budget"),
-    ),
+    ("core", ("hds.yaml_writer", "hds.drc", "hds.diff", "hds.pin_matrix", "hds.budget")),
     ("plan", ("hds.ods",)),  # the harness plan holds the rule report: above hds.drc
     (
         "io",
@@ -81,6 +80,8 @@ LAYERS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("changes", ("hds.interface_changes",)),  # the interfaces of now against a Git revision
     # the harnesses of a project against its planned block diagram: reads the interfaces
     ("diagram", ("hds.block_verify",)),
+    # a new harness from interfaces of the block diagram: its end connectors from the library
+    ("connect", ("hds.block_harness",)),
     # the project report of the Workbench: the status, interfaces, trace and diagram check
     ("report", ("hds.project_report",)),
     ("import", ("hds.tool_import",)),  # the tool format: into a document and the library
@@ -110,7 +111,11 @@ IO: dict[str, tuple[str, str]] = {
     ),
     "hds.block_verify": (
         "The block diagram, the harnesses of its project folder (`HarnessView`)",
-        "Per planned interface and model: done or open; findings (text, JSON)",
+        "Per planned interface and model: done, open or problem; findings (text, JSON)",
+    ),
+    "hds.block_harness": (
+        "Interfaces of the block diagram, the connector library, the model",
+        "A new harness document with only the end connectors and harness.implements",
     ),
     "hds.blocks": (
         "The block diagram file `system.blocks.yaml` of a project; an edit; the library devices",
@@ -146,6 +151,10 @@ IO: dict[str, tuple[str, str]] = {
     "hds.drc.build_rules": ("The rule context", "Findings and not-checked items; the check hash"),
     "hds.drc.context": ("`HarnessView`", "The rule record and the context the rules share"),
     "hds.drc.electrical": ("The rule context", "Findings and not-checked items of the rules"),
+    "hds.drc.diagram_rules": (
+        "The sidecar harness.implements, the mates, the block diagram of the folder",
+        "The findings of interface-tie; the tie problems that blocks verify shares",
+    ),
     "hds.drc.library_rules": (
         "The rule context; the connector library folder of `config/library.json`",
         "Findings and not-checked items; what differs from a library entry",

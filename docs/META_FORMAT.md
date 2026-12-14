@@ -79,10 +79,20 @@ The file has these top keys:
 | Field | Type | Allowed values | Meaning |
 | --- | --- | --- | --- |
 | `label` | text | any | The label printed on the harness. The sheet *Labels* of the harness plan shows it in its first row. When the sidecar has no label, the plan shows *to fill in*. The label format of [plan.json](#planjson) applies to connector labels only. |
+| `implements` | list of texts | interface ids of the block diagram, each once | The planned interfaces that this harness implements: ids of the block diagram `system.blocks.yaml` of its folder, for example `[IF-1, IF-3]`. See [Implements](#implements). |
 | `kind` | text | `FM`, `EM`, `QM`, `Flatsat`, `TVAC` | The kind of the harness. `FM`: a flight model harness. `EM`: an EM, test or standalone harness. `QM`: a qualification model harness. `Flatsat`: a flatsat harness. `TVAC`: a thermal vacuum test harness. `FM`, `EM`, `QM` and `Flatsat` are also the models of a flight block of the [block diagram](BLOCKS_FORMAT.md#harness-per-model). The sheet *Labels* of the harness plan shows it in its second row (*harness kind*); without a kind, the plan shows *to fill in*. The kind chooses the config files of the kind. See [Config files of a harness kind](#config-files-of-a-harness-kind). |
 | `reqs` | list of texts | requirement IDs: not empty, no spaces at the ends, no comma, no line break, each once | The requirements that the harness as a whole serves. See [Requirement IDs](#requirement-ids). |
 
 To set the label and the kind, write them in the sidecar, for example `harness: {label: "W001 EXAMPLE", kind: FM}`. In the Workbench, **File > New…** asks for the kind of a new harness. To change them later, click an empty place of the canvas and use **Harness label** and **Harness kind** in the Inspector.
+
+#### Implements
+
+`harness.implements` ties a harness explicitly to the interfaces of the [block diagram](BLOCKS_FORMAT.md) of its project that it implements: `harness: {kind: FM, implements: [IF-1, IF-3]}`. The ids are those of the one `system.blocks.yaml` in the folder of the harness. One harness may implement several interfaces (data and power to the payload); one pair of blocks can have several interfaces, so the tie is by id, not by name.
+
+- The rule `interface-tie` checks each id: the block diagram has it, a connector of the harness mates each of its two blocks (`mates_device` is the block name), the harness kind is a model of both blocks (for a link between two flight blocks; a link to an EGSE, GSE or facility block takes any kind), and no other harness of the folder of the same kind implements it too. A problem is an error, so it blocks `drc --release` and `drc --project --release`. A harness without a kind is a warning.
+- `blocks verify` counts a harness with `implements` for exactly those interfaces, whatever the interface names of its connectors say. A harness without `implements` is still matched by device pair and interface name.
+- In the Workbench, **New harness…** of the block diagram writes it, with the kind; **Implement in open harness** adds the selected interfaces; the Inspector shows it as **Implements** (ids separated by commas) with what each interface is, and **Show in block diagram**.
+- Without `implements`, the rule is not checked. An empty list is no list: the key is left out.
 
 ### connectors
 

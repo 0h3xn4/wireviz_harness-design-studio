@@ -5,7 +5,7 @@
     "errors": 0,
     "warnings": 5,
     "waived": 0,
-    "not_checked": 27
+    "not_checked": 28
   },
   "findings": [
     {
@@ -121,6 +121,11 @@
       "rule_id": "library-drift",
       "requirement": "",
       "reason": "No connector names a library entry (sidecar connectors.<c>.library)"
+    },
+    {
+      "rule_id": "interface-tie",
+      "requirement": "",
+      "reason": "The harness implements no interface of the block diagram (sidecar harness.implements)"
     },
     {
       "rule_id": "wire-colour",
@@ -306,6 +311,11 @@
     },
     {
       "rule_id": "library-drift",
+      "requirement": "",
+      "status": "not_checked"
+    },
+    {
+      "rule_id": "interface-tie",
       "requirement": "",
       "status": "not_checked"
     },

@@ -15,7 +15,15 @@ The same diagram always gives the same bytes.
 
     diagram = load_blocks(blocks_path(folder))
     write_drawing(diagram, folder / "system.blocks.svg")    # or .png
-    write_list(diagram, folder / "system.blocks.ods")       # or .csv, .json, .txt"""
+    write_list(diagram, folder / "system.blocks.ods")       # or .csv, .json, .txt
+
+**Status of the links** (roadmap R26): `drawing`, `svg`, `png` and `write_drawing` take an
+optional `status` (interface id -> `LinkStatus`, made by `hds.block_verify.link_status` from the
+harnesses of the project). The lines then show the state of each planned interface instead of
+the plain plan: a harness (solid, in the colour of its type, the harness names on the label), no
+harness yet (grey, dashed, "not built yet"), a problem (red), or not needed for the model shown
+(pale, dotted); `highlight` puts a halo under the lines of one harness. The legend then also
+explains the states. Without `status` the drawing is the plan, as before."""
 
 from __future__ import annotations
 
@@ -24,7 +32,7 @@ import html
 import io
 import json
 import math
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
@@ -68,6 +76,22 @@ LINE_STYLE: dict[str, tuple[str, float, tuple[float, ...]]] = {  # type -> (colo
     "rf": ("#b34700", 2.0, (9.0, 3.0, 2.0, 3.0)),
     "other": ("#555555", 2.0, (12.0, 5.0)),
 }
+# the state of a planned interface (`LinkStatus.state`) -> (colour or None for the colour of
+# its type, width or None for that of its type, dashes, the word on its label)
+DONE, OPEN, PROBLEM, NOT_NEEDED = "done", "open", "problem", "not needed"
+STATE_STYLE: dict[str, tuple[str | None, float | None, tuple[float, ...], str]] = {
+    DONE: (None, None, (), ""),
+    OPEN: ("#8a8f99", 2.0, (6.0, 4.0), "not built yet"),
+    PROBLEM: ("#d0021b", 4.0, (), "problem"),
+    NOT_NEEDED: ("#c9ced6", 1.5, (2.0, 4.0), "not needed"),
+}
+STATE_NAMES = {
+    DONE: "harness built",
+    OPEN: "not built yet",
+    PROBLEM: "problem",
+    NOT_NEEDED: "not needed for this model",
+}
+HALO = ("#ffc845", 9.0)  # the colour and the extra width of the lines of the highlighted harness
 FRAME_FILLS = ("#f6f7f9", "#eceff3")  # by depth, alternating
 FRAME_STROKE = "#8a94a6"
 INK = "#1d2330"
@@ -134,6 +158,17 @@ class Drawing:
     height: float
     shapes: tuple[Shape, ...]
     origin: tuple[float, float] = (0.0, 0.0)
+
+
+@dataclass(frozen=True)
+class LinkStatus:
+    """The state of a planned interface for the model shown: `state` (`DONE`, `OPEN`, `PROBLEM`
+    or `NOT_NEEDED`), `text` after the name on its label (the harness names, or what is open),
+    and `highlight` for a line of the harness that is open in the Workbench."""
+
+    state: str
+    text: str = ""
+    highlight: bool = False
 
 
 def item_key(kind: str, name: str) -> str:
@@ -404,9 +439,64 @@ def _label_place(
     return x, y
 
 
-def drawing(diagram: Diagram) -> Drawing:
+def _label(i: Interface, st: LinkStatus | None) -> str:
+    if st is None:
+        return i.label
+    text = st.text or STATE_STYLE[st.state][3]
+    return f"{i.label}: {text}" if text else i.label
+
+
+def _line_style(i: Interface, st: LinkStatus | None) -> tuple[str, float, tuple[float, ...]]:
+    colour, width, dashes = LINE_STYLE[i.type]
+    if st is None:
+        return colour, width, dashes
+    c, w, d, _ = STATE_STYLE[st.state]
+    if st.state == DONE:
+        return colour, width, ()  # a built link is solid, whatever its type
+    return c or colour, w or width, d
+
+
+Lines = list[tuple[Interface, "Points", float]]
+
+
+def _line_shapes(
+    lines: Lines, status: Mapping[str, LinkStatus], dx: float, dy: float
+) -> list[Shape]:
+    """The interface lines (with the halo of a highlighted one under it)."""
+    out: list[Shape] = []
+    for i, pts, _ in lines:
+        st = status.get(i.id)
+        key = item_key("interface", i.id)
+        points = tuple((x + dx, y + dy) for x, y in pts)
+        colour, width, dashes = _line_style(i, st)
+        if st is not None and st.highlight:
+            out.append(Line(points, HALO[0], width + HALO[1], (), key))
+        out.append(Line(points, colour, width, dashes, key))
+    return out
+
+
+def _label_shapes(
+    lines: Lines, status: Mapping[str, LinkStatus], dx: float, dy: float, taken: list[Box]
+) -> list[Shape]:
+    """The labels of the interface lines, placed where they cover no block and no label."""
+    out: list[Shape] = []
+    for i, pts, where in lines:
+        st = status.get(i.id)
+        label = _label(i, st)
+        mx, my = _label_place(pts, where, text_width(label, SMALL_SIZE), taken)
+        colour = LINE_STYLE[i.type][0]
+        if st is not None and st.state in (PROBLEM, OPEN):
+            colour = str(STATE_STYLE[st.state][0])
+        key = item_key("interface", i.id)
+        bold = st is not None and st.highlight
+        out.append(Text(mx + dx, my + dy, label, SMALL_SIZE, colour, bold, "middle", PAPER, key))
+    return out
+
+
+def drawing(diagram: Diagram, status: Mapping[str, LinkStatus] | None = None) -> Drawing:
     """The shapes of the drawing of the diagram, in canvas units, in drawing order: the title, the
-    frames (outer first), the lines, the blocks, the line labels, then the legend."""
+    frames (outer first), the lines, the blocks, the line labels, then the legend. `status`: the
+    state of each interface (see the module); None draws the plan."""
     boxes = layout(diagram)
     lines = _lines(diagram, boxes)
     xs = [b.x for b in boxes.values()] + [b.x + b.width for b in boxes.values()]
@@ -433,10 +523,7 @@ def drawing(diagram: Diagram) -> Drawing:
             shapes.append(Rect(b.x, b.y, b.width, b.height, fill, FRAME_STROKE, 1.0, 8.0, key))
             x, y = b.x + FRAME_PAD / 1.5, b.y + FRAME_HEAD / 2
             shapes.append(Text(x, y, item.name, FRAME_SIZE, MUTED, True, key=key))
-    for i, pts, _ in lines:
-        colour, width, dashes = LINE_STYLE[i.type]
-        key = item_key("interface", i.id)
-        shapes.append(Line(tuple((x + dx, y + dy) for x, y in pts), colour, width, dashes, key))
+    shapes += _line_shapes(lines, status or {}, dx, dy)
     for block in diagram.blocks:
         if block.name not in boxes:
             continue
@@ -449,16 +536,13 @@ def drawing(diagram: Diagram) -> Drawing:
         models = _models_line(block)
         shapes.append(Text(cx, cy + 11.0, models, SMALL_SIZE, MUTED, False, "middle", key=key))
     taken = [boxes[b.name] for b in diagram.blocks if b.name in boxes]
-    for i, pts, where in lines:
-        mx, my = _label_place(pts, where, text_width(i.label, SMALL_SIZE), taken)
-        colour = LINE_STYLE[i.type][0]
-        key = item_key("interface", i.id)
-        shapes.append(
-            Text(mx + dx, my + dy, i.label, SMALL_SIZE, colour, False, "middle", PAPER, key)
-        )
+    shapes += _label_shapes(lines, status or {}, dx, dy, taken)
     width = max(xs) + dx + MARGIN
     height = max(ys) + dy + MARGIN
-    legend, height = _legend(diagram, {i.type for i, _, _ in lines}, height)
+    states = None
+    if status is not None:
+        states = {st.state for i, _, _ in lines if (st := status.get(i.id)) is not None}
+    legend, height = _legend(diagram, {i.type for i, _, _ in lines}, height, states)
     shapes += legend
     width = max(width, max((_right(s) for s in legend), default=0.0) + MARGIN)
     return Drawing(math.ceil(width), math.ceil(height), tuple(shapes), (dx, dy))
@@ -472,9 +556,11 @@ def _right(s: Shape) -> float:
     return s.x + text_width(s.text, s.size)
 
 
-def _legend(diagram: Diagram, drawn: set[str], top: float) -> tuple[list[Shape], float]:
+def _legend(
+    diagram: Diagram, drawn: set[str], top: float, states: set[str] | None = None
+) -> tuple[list[Shape], float]:
     """The legend of the block types and of the interface types `drawn` (the types of the lines
-    of the drawing), below it."""
+    of the drawing), below it; then the link states `states` when the drawing shows them."""
     kinds = [t for t in BLOCK_TYPES if any(b.type == t for b in diagram.blocks)]
     lines = [t for t in INTERFACE_TYPES if t in drawn]
     if not kinds and not lines:
@@ -496,6 +582,16 @@ def _legend(diagram: Diagram, drawn: set[str], top: float) -> tuple[list[Shape],
         shapes.append(Line(((x, y), (x + 36.0, y)), colour, width, dashes))
         shapes.append(Text(x + 42.0, y, t, SMALL_SIZE, INK))
         x += 42.0 + text_width(t, SMALL_SIZE) + 20.0
+    shown = [s for s in STATE_STYLE if states and s in states]
+    if shown:
+        y += 22.0
+        x = MARGIN
+    for s in shown:
+        tint, thick, pattern, _ = STATE_STYLE[s]
+        shapes.append(Line(((x, y), (x + 36.0, y)), tint or INK, thick or 2.0, pattern))
+        name = STATE_NAMES[s]
+        shapes.append(Text(x + 42.0, y, name, SMALL_SIZE, INK))
+        x += 42.0 + text_width(name, SMALL_SIZE) + 20.0
     return shapes, y + 7.0 + MARGIN
 
 
@@ -508,9 +604,9 @@ def _esc(text: str) -> str:
     return html.escape(text, quote=True)
 
 
-def svg(diagram: Diagram) -> str:
-    """The drawing as an SVG document."""
-    d = drawing(diagram)
+def svg(diagram: Diagram, status: Mapping[str, LinkStatus] | None = None) -> str:
+    """The drawing as an SVG document (`status`: see `drawing`)."""
+    d = drawing(diagram, status)
     out = [
         '<?xml version="1.0" encoding="UTF-8"?>',
         f'<svg xmlns="http://www.w3.org/2000/svg" width="{_n(d.width)}" height="{_n(d.height)}" '
@@ -579,9 +675,11 @@ def _dashed(
     return pieces
 
 
-def png(diagram: Diagram, scale: int = PNG_SCALE) -> bytes:
-    """The drawing as PNG bytes, `scale` pixels per canvas unit."""
-    d = drawing(diagram)
+def png(
+    diagram: Diagram, scale: int = PNG_SCALE, status: Mapping[str, LinkStatus] | None = None
+) -> bytes:
+    """The drawing as PNG bytes, `scale` pixels per canvas unit (`status`: see `drawing`)."""
+    d = drawing(diagram, status)
     image = Image.new("RGB", (int(d.width * scale), int(d.height * scale)), PAPER)
     draw = ImageDraw.Draw(image)
 
@@ -626,14 +724,17 @@ def png(diagram: Diagram, scale: int = PNG_SCALE) -> bytes:
     return buf.getvalue()
 
 
-def write_drawing(diagram: Diagram, path: str | Path) -> Path:
-    """Write the drawing to `path`; its suffix (`.svg` or `.png`) chooses the format."""
+def write_drawing(
+    diagram: Diagram, path: str | Path, status: Mapping[str, LinkStatus] | None = None
+) -> Path:
+    """Write the drawing to `path`; its suffix (`.svg` or `.png`) chooses the format (`status`:
+    see `drawing`)."""
     path = Path(path)
     suffix = path.suffix.lower()
     if suffix == ".svg":
-        atomic_write(path, svg(diagram), backup=False)
+        atomic_write(path, svg(diagram, status), backup=False)
     elif suffix == ".png":
-        atomic_write_bytes(path, png(diagram), backup=False)
+        atomic_write_bytes(path, png(diagram, status=status), backup=False)
     else:
         raise ValueError(f"{path.name}: give a file .svg or .png for the drawing.")
     return path

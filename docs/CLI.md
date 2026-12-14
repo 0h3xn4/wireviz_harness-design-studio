@@ -1062,6 +1062,8 @@ The `action` is `check`, `list`, `export` or `verify`. The systems engineer draw
 | `--png` | `export` only: write `system.blocks.png`. Without `--svg` and `--png`, the command writes both. |
 | `-o OUT`, `--output OUT` | `export` only: the output folder. Default: the project folder. |
 
+`verify` gives code `1` while the diagram has an error, when a harness of the folder cannot be read, and when a harness that names the interfaces it implements (`harness.implements`) has a problem with one of them (an error finding: the interface is not in the diagram, the harness does not mate both blocks, its kind is not a model of both, or two harnesses of one kind implement it). An open interface (no harness yet) and the warnings give `0`. See [Harnesses against the diagram](BLOCKS_FORMAT.md#harnesses-against-the-diagram).
+
 `check` gives code `1` while the diagram has an error, and `0` with warnings only. It prints one line for each problem, errors first, then a summary:
 
 ```
