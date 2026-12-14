@@ -19,6 +19,7 @@ Draw and edit it in the Workbench: **File > Block diagram…** (see [The editor]
 - [The check](#the-check)
 - [The editor](#the-editor)
 - [Harnesses against the diagram](#harnesses-against-the-diagram)
+- [Connect the dots: status and new harnesses](#connect-the-dots-status-and-new-harnesses)
 - [The list as JSON](#the-list-as-json)
 - [JSON Schema](#json-schema)
 
@@ -143,7 +144,7 @@ The canvas shows exactly the drawing of `blocks export`: **Export picture…** a
 | Put a block into a subsystem | Drag it into the frame: it goes into the innermost frame under its centre. Drag it out to take it out. The frame grows to hold what it holds; drag the frame to move it with all it holds. |
 | Add an interface | Drag from the edge of a block to another block (or press **Link** or `L`, then drag from anywhere on a block). The type of the new line is the one next to **Link**. Name it at the right. Several interfaces between two blocks are drawn side by side. |
 | Edit a block | Select it. At the right: **Name**, **Type**, **Models** (`FM`, `EM`, `QM`, `Flatsat`; flight units only), **Subsystem**, **Library device** (the device entry of the connector library, which gives the AIT engineer the box connectors) and **Notes**. Its interfaces are listed below. |
-| Edit an interface | Select its line or its label. At the right: **Name**, **Type**, **Notes**, **Swap ends**, and the harnesses it needs per model. |
+| Edit an interface | Select its line or its label. At the right: **Name**, **Type**, **Notes**, **Swap ends**, the harnesses it needs per model, its **Status**, **New harness…** and **Implement in open harness** (see [Connect the dots](#connect-the-dots-status-and-new-harnesses)). |
 | Resize | Drag the square at the bottom right corner of the one selected block or frame. |
 | Select several | Ctrl+click, or drag a band round them on empty ground. |
 | Line them up | **Edit > Align left** or **Align top**. Places snap to a grid of 10. |
@@ -161,23 +162,46 @@ The editor writes the places of every block and subsystem (`x`, `y`, `width`, `h
 
 `harness-design-studio blocks verify` (and **Check** in the editor) compares the harnesses of the project folder with the planned interfaces. It reads every `.yml` file of the folder with its sidecar, and writes nothing.
 
-- A harness **implements** a planned interface when its end connectors mate the two blocks (`mates_device`, the block name) and one of them names the interface (`interface` of the connector sidecar, see [META_FORMAT.md](META_FORMAT.md)). The names compare without case, spaces, `-` and `_`: `28V power` is `28 V power`.
+- A harness that names the interfaces it implements (sidecar `harness.implements: [IF-1, IF-3]`, see [Implements](META_FORMAT.md#implements)) implements **exactly those**, whatever the interface names of its connectors say. Each one must be a real tie: the interface is in the diagram, a connector of the harness mates each of its two blocks (`mates_device`), the harness kind is a model of both blocks, and no other harness of the same kind implements it too. Otherwise the interface has a **problem** (an error, the same as the rule `interface-tie` of the harness). A link of such a harness between two blocks that its list leaves out is the warning `not-listed`.
+- A harness without `implements` **implements** a planned interface when its end connectors mate the two blocks (`mates_device`, the block name) and one of them names the interface (`interface` of the connector sidecar, see [META_FORMAT.md](META_FORMAT.md)). The names compare without case, spaces, `-` and `_`: `28V power` is `28 V power`.
 - A harness link between the two blocks without an interface name implements the planned interface of that pair when only one of them is still open (finding `not-named`).
 - **Per model:** an interface between two flight blocks needs one harness per model that both blocks have (see [Harness per model](#harness-per-model)); the harness kind (`harness.kind`) says which model a harness is for. An interface to an EGSE, GSE or facility block needs one harness of any kind (`any`).
 
-For each planned interface and model the state is *done* (with the harnesses) or *open* (no harness yet). An open interface is work to do, not a fault. The findings are warnings:
+For each planned interface and model the state is *done* (with the harnesses), *open* (no harness yet) or *problem*. An open interface is work to do, not a fault. A problem is an error: `blocks verify` then gives code `1`.
 
-| Code | What it finds |
-| --- | --- |
-| `not-planned` | A harness joins two blocks with an interface that the diagram does not plan between them. |
-| `not-in-diagram` | A harness connector mates a device that is no block of the diagram. |
-| `not-named` | A harness joins two blocks without an interface name. |
-| `kind-not-model` | The kind of a harness that implements an interface is not a model that both blocks have. |
-| `no-kind` | A harness that implements an interface has no kind, so it counts for no model. |
+| Code | Severity | What it finds |
+| --- | --- | --- |
+| `unknown-interface` | error | A harness implements an interface id that the diagram does not have. |
+| `not-joined` | error | A harness implements an interface, but no connector of it mates one of the two blocks. |
+| `kind-not-model` | error (warning for a harness tied by name) | The kind of a harness that implements an interface is not a model that both blocks have. |
+| `claimed-twice` | error | Two harnesses of the same kind implement the same interface. |
+| `not-wired` | warning | A harness implements an interface and mates both blocks, but no wire joins them yet. |
+| `not-listed` | warning | A harness with `implements` joins two blocks, but its list names no interface of that pair. |
+| `not-planned` | warning | A harness joins two blocks with an interface that the diagram does not plan between them. |
+| `not-in-diagram` | warning | A harness connector mates a device that is no block of the diagram. |
+| `not-named` | warning | A harness joins two blocks without an interface name. |
+| `no-kind` | warning | A harness that implements an interface has no kind, so it counts for no model. |
 
 While the diagram has an error ([The check](#the-check)), nothing is compared. A link that ends at an inline connector (not traced to a box) is left out.
 
-`--json` writes one object: `format` (`"hds-blocks-verify"`), `version` (`1`), `file`, `model` (the `--model`, or `null`), `harnesses` (the file names), `done` and `open` (the counts), `interfaces` (one object per planned interface: `id`, `from`, `to`, `name`, `type`, `harnesses` and `models`, a list of `model`, `state` and `harnesses`) and `findings` (`severity`, `code`, `target`, `message`).
+`--json` writes one object: `format` (`"hds-blocks-verify"`), `version` (`1`), `file`, `model` (the `--model`, or `null`), `harnesses` (the file names), `done`, `open` and `problems` (the counts), `interfaces` (one object per planned interface: `id`, `from`, `to`, `name`, `type`, `harnesses`, `problem` (true or false) and `models`, a list of `model`, `state` (`done`, `open` or `problem`) and `harnesses`) and `findings` (`severity`, `code`, `target`, `message`).
+
+## Connect the dots: status and new harnesses
+
+The AIT engineer uses the diagram as the map of the harnesses to build. In the editor window:
+
+| To do this | Do this |
+| --- | --- |
+| See which interfaces have a harness | **Show** on the toolbar: *All models*, or one model (`FM`, `EM`, `QM`, `Flatsat`). Each line then shows its state: **solid**, in the colour of its type, with the harness names on its label (`RS422 data: W101`); **grey and dashed**, *not built yet*; **red**, a problem; pale and dotted, not needed for the model shown. With *All models* a line is solid only when every model it needs has its harness (`28 V power: FM W001; EM not built yet`). *Plan* shows the plan without harnesses. The status bar counts the interfaces done, open and with a problem. When the folder has harnesses, the editor opens with *All models*. |
+| See the harness that is open in the Workbench | Its lines have a yellow halo, and the status bar names it. |
+| See the state of one block or interface | Select it: the Properties list the interfaces of a block with their state, and the state per model and the findings of an interface. |
+| Build a harness for one or more interfaces | Select the interfaces (Ctrl+click for several, for example data and power to the payload) and click **New harness…** (`Ctrl+Shift+H`). Choose the kind (the model the harness is for) and, for each block with a library device, its connectors (those whose `interface` is the name of the interface are ticked). The Workbench opens a new harness, not saved, with **only its end connectors**: the connectors of the library device (with `mates_device`, `mates_connector` and the library data), or one connector named after the block, with one pin, to fill in. The sidecar gets `harness.kind` and `harness.implements`. Add the cable and the wires as for any harness, then **Save**: it suggests the project folder. |
+| Tie the open harness to interfaces | Select them and click **Harness > Implement in open harness**: their ids go into `harness.implements` of the harness in the Workbench (one undo step there). |
+| Go from a harness to the diagram | In the Inspector of the harness (click an empty place of the canvas), **Implements** shows what each interface is ("IF-3: OBC ↔ Payload, RS422 data"); **Show in block diagram** opens the diagram with them selected. |
+
+The editor reads the harnesses of the folder when the status is shown, and again after a harness is saved or changed on disk (**View > Read harnesses again**, `F5`, forces it). **Export picture…** and **Copy as picture** write what the canvas shows, with the status; `blocks export` always draws the plan.
+
+The diagram never writes wires, pins or cables into a harness (CLAUDE.md rule 1): **New harness…** writes only end connectors and sidecar fields, on your click.
 
 ## The list as JSON
 
