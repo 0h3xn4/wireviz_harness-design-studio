@@ -142,7 +142,7 @@
     ["Open warnings", 6.0, "see the sheet Review"],
     ["Waived warnings", 0.0],
     ["Waivers without effect", 1.0, "see the sheet Review"],
-    ["Not checked", 37.0, "config/colours.json: 1; config/derating.json: 8; config/emc.json: 4; config/parts.json: 6; config/segregation.json: 3; sidecar data: 4; other: 11; see the sheet Review"]
+    ["Not checked", 38.0, "config/colours.json: 1; config/derating.json: 8; config/emc.json: 4; config/parts.json: 6; config/segregation.json: 3; sidecar data: 5; other: 11; see the sheet Review"]
   ],
   "Production": [
     ["bench · Production"],
@@ -322,6 +322,7 @@
     ["not checked", "", "emc-class-split", "ECSS-E-ST-20-07_0080035", "One bundle per EMC class was not checked: it compares all harnesses between two units, and hds checks one harness at a time"],
     ["not checked", "", "power-return-adjacent", "ECSS-Q-ST-30-11_0140052", "config/segregation.json does not exist"],
     ["not checked", "", "bundle-current", "ECSS-Q-ST-30-11_0140217, ECSS-Q-ST-30-11_0140218", "config/derating.json does not exist"],
+    ["not checked", "", "req-unknown", "", "No harness, connector or wire names a requirement ID (sidecar reqs)"],
     ["not checked", "", "bundle-separation", "ECSS-E-ST-20-07_0080036", "Separation of bundles of different categories (5 cm or a metallic screen), the DC resistance of shield and housing bonds, and individual shields on external cables were not checked: the harness holds no routing geometry or measurements (ECSS-E-ST-20-07C 4.2.13.1 c, 4.2.13.2 a, d, e)"],
     ["not checked", "", "multipactor", "ECSS-Q-ST-30-11_0140060", "RF power and the 6 dB margin before multipactor were not checked: they need an RF analysis outside the tool (ECSS-Q-ST-30-11C 6.12.3 b)"],
     ["not checked", "", "thermal-analysis", "ECSS-Q-ST-30-11_0140215, ECSS-Q-ST-30-11_0140221", "Wire surface temperature under load was not checked: it needs a thermal analysis outside the tool (ECSS-Q-ST-30-11C 6.32.4 b, c)"],

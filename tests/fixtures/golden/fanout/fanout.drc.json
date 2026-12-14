@@ -5,7 +5,7 @@
     "errors": 0,
     "warnings": 7,
     "waived": 0,
-    "not_checked": 33
+    "not_checked": 34
   },
   "findings": [
     {
@@ -217,6 +217,11 @@
       "rule_id": "link-power-return",
       "requirement": "",
       "reason": "Power and return across the mate of J2 and J3 were not checked: a whole-connector mate (==>) pairs no pins; use a pin mate (-->)"
+    },
+    {
+      "rule_id": "req-unknown",
+      "requirement": "",
+      "reason": "No harness, connector or wire names a requirement ID (sidecar reqs)"
     },
     {
       "rule_id": "bundle-separation",
@@ -462,6 +467,11 @@
     },
     {
       "rule_id": "link-power-return",
+      "requirement": "",
+      "status": "not_checked"
+    },
+    {
+      "rule_id": "req-unknown",
       "requirement": "",
       "status": "not_checked"
     }

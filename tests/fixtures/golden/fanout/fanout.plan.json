@@ -118,7 +118,7 @@
     ["Open warnings", 7.0, "see the sheet Review"],
     ["Waived warnings", 0.0],
     ["Waivers without effect", 0.0],
-    ["Not checked", 33.0, "config/colours.json: 1; config/derating.json: 1; config/emc.json: 1; config/segregation.json: 3; sidecar data: 9; other: 18; see the sheet Review"]
+    ["Not checked", 34.0, "config/colours.json: 1; config/derating.json: 1; config/emc.json: 1; config/segregation.json: 3; sidecar data: 10; other: 18; see the sheet Review"]
   ],
   "Production": [
     ["fanout · Production"],
@@ -258,6 +258,7 @@
     ["not checked", "", "link-direction", "", "Directions across the mate of J2 and J3 were not checked: a whole-connector mate (==>) pairs no pins; use a pin mate (-->)"],
     ["not checked", "", "link-signal-mismatch", "", "Signal names across the mate of J2 and J3 were not checked: a whole-connector mate (==>) pairs no pins; use a pin mate (-->)"],
     ["not checked", "", "link-power-return", "", "Power and return across the mate of J2 and J3 were not checked: a whole-connector mate (==>) pairs no pins; use a pin mate (-->)"],
+    ["not checked", "", "req-unknown", "", "No harness, connector or wire names a requirement ID (sidecar reqs)"],
     ["not checked", "", "bundle-separation", "ECSS-E-ST-20-07_0080036", "Separation of bundles of different categories (5 cm or a metallic screen), the DC resistance of shield and housing bonds, and individual shields on external cables were not checked: the harness holds no routing geometry or measurements (ECSS-E-ST-20-07C 4.2.13.1 c, 4.2.13.2 a, d, e)"],
     ["not checked", "", "multipactor", "ECSS-Q-ST-30-11_0140060", "RF power and the 6 dB margin before multipactor were not checked: they need an RF analysis outside the tool (ECSS-Q-ST-30-11C 6.12.3 b)"],
     ["not checked", "", "thermal-analysis", "ECSS-Q-ST-30-11_0140215, ECSS-Q-ST-30-11_0140221", "Wire surface temperature under load was not checked: it needs a thermal analysis outside the tool (ECSS-Q-ST-30-11C 6.32.4 b, c)"],
