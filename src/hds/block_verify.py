@@ -146,6 +146,16 @@ class Planned:
     def problem(self) -> bool:
         return bool(self.problems)
 
+    def problem_count(self, model: str | None = None) -> int:
+        """The states with a problem among those shown for `model`; 1 when the interface has an
+        error that no state holds (`kind-not-model`: the kind is no needed model) and `model`
+        shows it at all."""
+        shown = self.shown(model)
+        held = sum(s.state == PROBLEM for s in shown)
+        if self.problem and shown and not any(s.state == PROBLEM for s in self.states):
+            return 1
+        return held
+
     def shown(self, model: str | None) -> tuple[ModelState, ...]:
         """The states for `model` (all for None; a link to a non-flight block counts for every
         model)."""
@@ -193,8 +203,10 @@ class Verification:
         return done, opened
 
     def problems(self, model: str | None = None) -> int:
-        """The number of states with a problem (of `model` only, when given)."""
-        return sum(s.state == PROBLEM for p in self.planned for s in p.shown(model))
+        """The number of states with a problem (of `model` only, when given). An interface with
+        an error that no state holds (a harness whose kind is no model of both blocks) counts
+        once for each view that shows it, as `link_status` draws it red there."""
+        return sum(p.problem_count(model) for p in self.planned)
 
     @property
     def errors(self) -> tuple[Finding, ...]:
