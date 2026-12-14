@@ -36,6 +36,13 @@ the diagram does not plan), `not-in-diagram` (a harness end names a device that 
 the diagram), `kind-not-model` of a harness tied by name, and `no-kind` (the harness has no kind,
 so it counts for no model).
 
+**Box connectors** (roadmap R30): for each model that a harness builds, the box connectors at
+both ends of the link (`ModelState.connectors`, from and to as the interface): the box connectors
+(`mates_connector`) of the harness links between the two blocks that carry the interface (the
+links of its name, else those that carry no other planned interface of the pair), or, for a
+harness that has no wire between the two blocks yet, its connectors that mate each block. None is
+a connector that the sidecar does not name (`not given`).
+
 Nothing is written into a harness or into the diagram."""
 
 from __future__ import annotations
@@ -50,7 +57,7 @@ from hds.adapter import HarnessView
 from hds.block_outputs import NOT_NEEDED, LinkStatus
 from hds.blocks import FILE_NAME, MODELS, Diagram, Interface
 from hds.drc import TieProblem, mated_devices, tie_problems
-from hds.interfaces import InterfaceRow, device_pins, interface_rows
+from hds.interfaces import NOT_GIVEN, DevicePin, InterfaceRow, device_pins, interface_rows
 
 VERIFY_FORMAT = "hds-blocks-verify"  # the `format` of the JSON result
 VERIFY_VERSION = 1
@@ -71,22 +78,55 @@ def _names(row: InterfaceRow) -> list[str]:
     return [] if row.interface is None else row.interface.split(" / ")
 
 
+Ends = tuple[tuple[str | None, ...], tuple[str | None, ...]]  # box connectors (from, to)
+
+
+def connector_names(names: Sequence[str | None]) -> str:
+    """The box connectors of one end in a cell: `J2, J3`; `not given` for a connector that the
+    sidecar does not name."""
+    return ", ".join(n or NOT_GIVEN for n in names)
+
+
 @dataclass(frozen=True)
 class ModelState:
     """The state of a planned interface for one model (`ANY` for a link to a non-flight
-    block): `done` with the harnesses that implement it, or `open`."""
+    block): `done` with the harnesses that implement it, or `open`. `connectors`: the box
+    connectors of the harnesses at the from end and at the to end of the interface (empty while
+    no harness builds it)."""
 
     model: str
     state: str
     harnesses: tuple[str, ...] = ()
+    connectors: Ends = ((), ())
 
-    def text(self) -> str:
+    def ends_text(self, i: Interface) -> str:
+        """The box connectors at both ends, `OBC J2 - Payload J1` ("" when there are none)."""
+        a, b = self.connectors
+        if not a and not b:
+            return ""
+        return f"{i.from_block} {connector_names(a)} - {i.to_block} {connector_names(b)}"
+
+    def text(self, i: Interface | None = None) -> str:
+        """The state in one line; with the interface `i`, the box connectors after the
+        harnesses."""
         if self.state == OPEN:
             return f"{self.model}: open"
         names = ", ".join(self.harnesses)
+        ends = self.ends_text(i) if i is not None else ""
+        if ends:
+            names = f"{names} ({ends})" if names else ends
         if self.state == PROBLEM:
             return f"{self.model}: problem" + (f" ({names})" if names else "")
         return f"{self.model}: {names}"
+
+    def data(self) -> dict[str, Any]:
+        a, b = self.connectors
+        return {
+            "model": self.model,
+            "state": self.state,
+            "harnesses": list(self.harnesses),
+            "connectors": {"from": list(a), "to": list(b)},
+        }
 
 
 @dataclass(frozen=True)
@@ -171,7 +211,7 @@ class Verification:
             states = [s for s in p.states if model is None or s.model in (model, ANY)]
             if model is not None and not states:
                 continue
-            what = "; ".join(s.text() for s in states) if states else "no model in common"
+            what = "; ".join(s.text(i) for s in states) if states else "no model in common"
             out.append(f"{i.id}  {i.from_block} - {i.to_block}: {i.label} ({i.type}): {what}")
         out += [f.text() for f in self.findings]
         done, opened = self.counts(model)
@@ -206,9 +246,7 @@ class Verification:
                     "harnesses": list(p.harnesses),
                     "problem": p.problem,
                     "models": [
-                        {"model": s.model, "state": s.state, "harnesses": list(s.harnesses)}
-                        for s in p.states
-                        if model is None or s.model in (model, ANY)
+                        s.data() for s in p.states if model is None or s.model in (model, ANY)
                     ],
                 }
                 for p in self.planned
@@ -436,15 +474,87 @@ def _explicit(
     return problems, findings
 
 
+def _add(out: list[str | None], names: Sequence[str]) -> None:
+    for n in names:
+        if (n or None) not in out:
+            out.append(n or None)
+
+
+def _carries(names: Sequence[str | None], others: Sequence[Interface]) -> bool:
+    """True when one of `names` is the name of one of the interfaces `others`."""
+    return any(same_name(o.name, n) for o in others for n in names)
+
+
+def _mated_ends(view: HarnessView, i: Interface, others: Sequence[Interface]) -> Ends:
+    """The connectors of a harness that mate each block of `i` (for a harness without a wire
+    between them): those with the interface name of `i`, else those that carry no other planned
+    interface of the block."""
+    in_yml = view.yaml_data.get("connectors") or {}
+    ends: list[tuple[str | None, ...]] = []
+    for block in i.ends:
+        mates = [m for cid, m in view.meta.connectors.items() if cid in in_yml]
+        mates = [m for m in mates if m.mates_device == block]
+        named = [m for m in mates if same_name(m.interface, i.name)]
+        if not named:
+            mine = [o for o in others if block in o.ends]
+            named = [m for m in mates if not _carries([m.interface], mine)]
+        out: list[str | None] = []
+        _add(out, [m.mates_connector or "" for m in named])
+        ends.append(tuple(out))
+    return ends[0], ends[1]
+
+
+def _ends(
+    diagram: Diagram,
+    i: Interface,
+    harnesses: Sequence[str],
+    rows_of: dict[str, list[InterfaceRow]],
+    views_of: dict[str, HarnessView],
+) -> Ends:
+    """The box connectors of `harnesses` at the from end and the to end of `i`: those of the
+    links of the harnesses between the two blocks with the name of `i` (else the links that carry
+    no other planned interface of the pair); for a harness without such a link, its connectors
+    that mate each block."""
+    pair = _pair(*i.ends)
+    others = [o for o in diagram.interfaces if o.id != i.id]
+    same_pair = [o for o in others if _pair(*o.ends) == pair]
+    a: list[str | None] = []
+    b: list[str | None] = []
+    for h in harnesses:
+        rows = [r for r in rows_of.get(h, []) if _pair(r.device_a, r.device_b or "") == pair]
+        mine = [r for r in rows if any(same_name(i.name, n) for n in _names(r))]
+        if not mine:
+            mine = [r for r in rows if not _carries(_names(r), same_pair)]
+        if not mine:
+            if h in views_of:
+                here, there = _mated_ends(views_of[h], i, others)
+                _add(a, [n or "" for n in here])
+                _add(b, [n or "" for n in there])
+            continue
+        for r in mine:
+            forward = r.device_a == i.from_block
+            _add(a, r.connectors_a if forward else r.connectors_b)
+            _add(b, r.connectors_b if forward else r.connectors_a)
+    return tuple(a), tuple(b)
+
+
+def _per_harness(pins: Sequence[DevicePin]) -> dict[str, list[InterfaceRow]]:
+    """The links between two devices of each harness alone, by harness."""
+    by: dict[str, list[DevicePin]] = {}
+    for p in pins:
+        by.setdefault(p.harness, []).append(p)
+    return {
+        h: [r for r in interface_rows(mine) if r.device_b is not None and r.device_a != r.device_b]
+        for h, mine in by.items()
+    }
+
+
 def verify(diagram: Diagram, views: Sequence[tuple[str, HarnessView]]) -> Verification:
     """The harnesses `views` (file name, view) of a project against its block diagram."""
     kinds = {name: view.meta.harness.kind for name, view in views}
     explicit = {name for name, view in views if view.meta.harness.implements}
-    rows = [
-        r
-        for r in interface_rows(device_pins(views))
-        if r.device_b is not None and r.device_a != r.device_b
-    ]
+    pins = device_pins(views)
+    rows = [r for r in interface_rows(pins) if r.device_b is not None and r.device_a != r.device_b]
     blocks = {b.name for b in diagram.blocks}
     found: Found = {i.id: [] for i in diagram.interfaces}
     problems, findings = _explicit(diagram, views, rows, blocks, found)
@@ -465,10 +575,19 @@ def verify(diagram: Diagram, views: Sequence[tuple[str, HarnessView]]) -> Verifi
             findings.append(_match_unnamed(pair, unnamed, plans, found))
     planned: list[Planned] = []
     no_kind: dict[str, None] = {}
+    rows_of = _per_harness(pins)
+    views_of = dict(views)
     for i in diagram.interfaces:
         p, more, kindless = _planned(
             diagram, i, tuple(found[i.id]), kinds, explicit, problems.get(i.id, [])
         )
+        states = tuple(
+            replace(s, connectors=_ends(diagram, i, s.harnesses, rows_of, views_of))
+            if s.harnesses
+            else s
+            for s in p.states
+        )
+        p = replace(p, states=states)
         planned.append(p)
         findings += [*more, *p.problems]
         no_kind.update(dict.fromkeys(kindless))
@@ -511,7 +630,7 @@ def link_status(
     """The state of each planned interface for the drawing (`hds.block_outputs.drawing`), for
     `model` (None: every model; a line is then solid only when every needed model has its
     harness). `harness`: the file name of the harness to highlight (the one open in the
-    Workbench)."""
+    Workbench). A built line gets the box connectors at its two ends (`LinkStatus.ends`)."""
     mine = set(result.covers.get(harness, ())) if harness else set()
     out: dict[str, LinkStatus] = {}
     for p in result.planned:
@@ -531,5 +650,16 @@ def link_status(
             state = DONE
         else:
             state = OPEN
-        out[iid] = LinkStatus(state, _state_text(states, several), light)
+        out[iid] = LinkStatus(state, _state_text(states, several), light, _shown_ends(states))
     return out
+
+
+def _shown_ends(states: Sequence[ModelState]) -> tuple[str, str]:
+    """The box connectors written at the two ends of a line: those of the shown states when
+    every one is built with the same connectors (with All models and models that use other
+    connectors, or one not built yet, none)."""
+    ends = {s.connectors for s in states}
+    if len(ends) != 1 or any(s.state != DONE for s in states):
+        return "", ""
+    a, b = ends.pop()
+    return connector_names(a), connector_names(b)

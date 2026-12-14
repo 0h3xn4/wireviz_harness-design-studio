@@ -126,7 +126,7 @@ def test_the_report_adds_the_trace_matrix_and_the_diagram_check(full: Path, tmp_
     assert planned[1:] == [list(r) for r in planned_rows(result)]
     # one row per planned interface and model: IF-1 OBC - PCDU has FM and EM
     if1 = [r[5:] for r in planned[1:] if r[0] == "IF-1"]
-    assert if1 == [["FM", "done", "W001.yml"], ["EM", "open", ""]]
+    assert if1 == [["FM", "done", "W001.yml", "OBC J5 - PCDU J1"], ["EM", "open", "", ""]]
     lines = _report(got["Report"])
     assert lines["Config folder"] == "config/"
     assert lines["Requirements"] == read_trace(full).summary()
@@ -155,7 +155,7 @@ def test_a_planned_interface_without_a_model_in_common_is_one_row() -> None:
 
     i = Interface("IF-9", "A", "B", name="Data", type="data")
     rows = planned_rows(Verification((), (Planned(i, (), ()),), ()))
-    assert rows == [("IF-9", "A", "B", i.label, "data", "", NO_MODEL, "")]
+    assert rows == [("IF-9", "A", "B", i.label, "data", "", NO_MODEL, "", "")]
 
 
 def test_the_same_project_gives_the_same_bytes(full: Path) -> None:

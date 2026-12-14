@@ -615,7 +615,7 @@ Click **File > Project report…**, check the project folder (the folder of the 
 - *Status*: the rules, release blockers, outputs and mass of each harness (`drc --project`);
 - *Interfaces*, *Devices* and *Connections*: the interfaces between devices, the box pins and the connection list (`wires --project`);
 - *Trace matrix*: the requirement IDs of the sidecars (`wires --project --trace`), when an item names one or the project has `config/requirements.csv`;
-- *Planned interfaces* and *Diagram findings*: the harnesses against `system.blocks.yaml` (`blocks verify`), when the folder has a block diagram without errors.
+- *Planned interfaces* and *Diagram findings*: the harnesses against `system.blocks.yaml` (`blocks verify`), with the box connectors at both ends of each built link, when the folder has a block diagram without errors.
 
 The report reads the saved files and the `config/` folder of the project folder. A harness that cannot be read is a row of *Status* with its problem; the sheets that need every harness are then left out, and *Report* says why. The report changes no harness.
 

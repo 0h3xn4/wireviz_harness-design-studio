@@ -995,8 +995,9 @@ class BlockWindow(QMainWindow):
         ):
             self.refresh_status()
 
-    def state_text(self, iid: str) -> str:
-        """The state of an interface in one line, for the model shown ("" without status)."""
+    def state_text(self, iid: str, ends: bool = False) -> str:
+        """The state of an interface in one line, for the model shown ("" without status);
+        with `ends`, the box connectors at both ends of each built model (roadmap R30)."""
         v = self.verification
         p = None if v is None else v.planned_of(iid)
         if p is None:
@@ -1008,6 +1009,9 @@ class BlockWindow(QMainWindow):
                 DONE: ", ".join(short(h) for h in st.harnesses),
                 OPEN: S.BLK_STATUS_OPEN,
             }.get(st.state, S.BLK_STATUS_PROBLEM)
+            where = st.ends_text(p.interface) if ends and st.state == DONE else ""
+            if where:
+                what = S.BLK_STATUS_ENDS.format(what=what, ends=where)
             name = S.BLK_STATUS_ANY if st.model == ANY else st.model
             parts.append(S.BLK_STATUS_LINE.format(model=name, what=what))
         return "; ".join(parts) or S.BLK_STATUS_NOT_NEEDED
@@ -1025,7 +1029,7 @@ class BlockWindow(QMainWindow):
         p = self.verification.planned_of(iid)
         if p is None:
             return ""
-        lines = self.state_text(iid).split("; ")
+        lines = self.state_text(iid, ends=True).split("; ")
         lines += [f.message for f in self.verification.findings if f.target == iid]
         return "\n".join(x for x in lines if x)
 

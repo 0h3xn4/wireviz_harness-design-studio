@@ -1317,13 +1317,14 @@ BLK_UNSAVED_TEXT: Final = "The block diagram has changes that are not saved."
 BLK_SHOW: Final = "Show"
 BLK_SHOW_TIP: Final = (
     "What the lines show: the plan, or for each interface the harness that implements it (all "
-    "models, or one model): solid with the harness name, grey and dashed when it is not built "
-    "yet, red for a problem"
+    "models, or one model): solid with the harness name and the box connectors at its ends, grey "
+    "and dashed when it is not built yet, red for a problem"
 )
 BLK_SHOW_PLAN: Final = "Plan"
 BLK_SHOW_ALL: Final = "All models"
 BLK_STATUS: Final = "Status"
 BLK_STATUS_LINE: Final = "{model}: {what}"
+BLK_STATUS_ENDS: Final = "{what} ({ends})"  # the harnesses, then the box connectors (R30)
 BLK_STATUS_OPEN: Final = "not built yet"
 BLK_STATUS_PROBLEM: Final = "problem"
 BLK_STATUS_ANY: Final = "any kind"
