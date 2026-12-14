@@ -565,6 +565,18 @@ All commands and options are in the [Command line reference](CLI.md).
 
 A systems engineer does not work at connector level. They say: "the OBC connects to the payload via RS422 for data, and the payload connects to the PCDU via a 28 V power line". The block diagram of a project holds exactly that, and the AIT engineers build one harness for each interface. A project has one block diagram, the file `system.blocks.yaml` in the folder of its harnesses.
 
+### Open the example project
+
+The example project shows what a project looks like when some harnesses are built: a block diagram with five interfaces and three harnesses, all EXAMPLE data.
+
+1. Click **File > Open example…**.
+2. Select `project/`. Click **Choose…** and select an empty folder.
+3. Click **Copy and open**. The Workbench copies the block diagram, the harnesses `W001.yml`, `W002.yml` and `W003.yml` and the folder `config`, and opens the block diagram. **Show** is *All models*.
+4. Read the lines. *Bench power* is solid and names `W002`: a link to EGSE needs one harness of any kind. *RS422 data nominal* is grey and dashed: the FM harness `W001` is built, the EM harness is not. The two other lines to the payload are grey and dashed: nothing is built yet. *28 V power* between the PCDU and the OBC is red: `W003` is a QM harness, and the OBC has no QM.
+5. Choose `FM` under **Show**. *RS422 data nominal* is now solid, with the box connectors `J3` and `J1` at its ends. Select the red line: **Properties** tell why it is red.
+
+The same on the command line: copy the folder `src/hds/examples/project` and type `harness-design-studio blocks verify project` and `harness-design-studio drc --project project`. See [The example project](EXAMPLES.md#the-example-project).
+
 ### Draw the diagram
 
 1. Click **File > Block diagram…**. With a harness open, the editor opens the diagram of its folder; otherwise choose the project folder. The editor is a window of its own, beside the harness.

@@ -1,0 +1,25 @@
+# EXAMPLE: the FM data lead from the OBC to the payload (RS422 nominal). It is not a real design.
+metadata:
+  title: W001 OBC to payload data lead (EXAMPLE)
+connectors:
+  P1:
+    type: D-sub
+    subtype: male
+    pins: [1, 2, 3, 4, 5]
+    pinlabels: [TX+, TX-, RX+, RX-, GND]
+  P2:
+    type: D-sub
+    subtype: male
+    pins: [1, 2, 3, 4, 5]
+    pinlabels: [RX+, RX-, TX+, TX-, GND]
+cables:
+  W1:
+    wirecount: 5
+    colors: [WH, BU, WH, OG, BK]
+    gauge: 24 AWG
+    length: 1.2
+    length_unit: m
+connections:
+  - - P1: [1, 2, 3, 4, 5]
+    - W1: [1, 2, 3, 4, 5]
+    - P2: [1, 2, 3, 4, 5]

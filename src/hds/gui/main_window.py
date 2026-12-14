@@ -91,6 +91,7 @@ from PySide6.QtWidgets import (
 )
 
 from hds.adapter import HarnessError, config_for
+from hds.blocks import FILE_NAME as BLOCKS_FILE
 from hds.blocks import BlocksError, Diagram, blocks_path, load_blocks
 from hds.clipboard import CLIPBOARD_MARK, copy_items, paste_items
 from hds.config import ConfigError, reviewed_parts, role_map
@@ -1786,7 +1787,17 @@ class MainWindow(QMainWindow):
         return dialog
 
     def open_example_copy(self, path: Path, config: Path | None) -> bool:
-        """Open the copy of an example and use its config folder."""
+        """Open the copy of an example and use its config folder. The copy of an example project
+        (`path` is its `system.blocks.yaml`) opens its block diagram."""
+        if path.name == BLOCKS_FILE:
+            if config is not None:
+                self.set_config_dir(config)
+            if self.show_block_diagram(path.parent) is None:
+                return False
+            self.show_message(
+                S.OPENED_EXAMPLE_PROJECT.format(folder=path.parent, config=config or "-")
+            )
+            return True
         if not self.open_file(path):
             return False
         if config is not None:
