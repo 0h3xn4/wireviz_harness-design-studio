@@ -1,0 +1,25 @@
+{
+  "placeholder": false,
+  "parts": {
+    "EX-CONN-F": {
+      "category": "connector",
+      "description": "Fictitious 3-way female connector (EXAMPLE)",
+      "manufacturer": "EXAMPLE",
+      "ratings": {
+        "contact_current_a": 5,
+        "dielectric_withstand_v": 1000,
+        "rated_voltage_v": 100
+      },
+      "unverified": true
+    },
+    "EX-WIRE-20": {
+      "category": "wire",
+      "description": "Fictitious 20 AWG wire (EXAMPLE)",
+      "manufacturer": "EXAMPLE",
+      "ratings": {
+        "rated_voltage_v": 600
+      },
+      "unverified": true
+    }
+  }
+}

@@ -187,7 +187,7 @@ class ExampleDialog(Dialog):
         self.list = QListWidget()
         self.list.setAccessibleName(S.EXAMPLES)
         for ex in self.examples:
-            name = ex.path.name
+            name = ex.label
             item = QListWidgetItem(
                 S.EXAMPLE_ITEM.format(name=name, about=ex.about) if ex.about else name
             )
@@ -237,7 +237,7 @@ class ExampleDialog(Dialog):
         if not self.open_copy(yml, config):
             self.outcome.setText(S.COPIED_NOT_OPEN.format(folder=folder))
             return yml
-        self.outcome.setText(S.COPIED.format(name=example.path.name, folder=folder))
+        self.outcome.setText(S.COPIED.format(name=example.label, folder=folder))
         self.close()
         return yml
 

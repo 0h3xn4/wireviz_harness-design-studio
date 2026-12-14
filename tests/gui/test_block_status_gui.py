@@ -79,7 +79,7 @@ def test_the_diagram_shows_the_status_with_the_open_harness_highlighted(
     assert "Open harness: W003.yml" in blocks.counts.text()
     # the canvas draws what blocks export draws with the status
     texts = [it.text for it in blocks.canvas.items_of("interface:IF-3") if hasattr(it, "text")]
-    assert texts == ["RS422 data: W003"]
+    assert texts == ["RS422 data: W003", "J7", "J1"]  # the box connectors at the ends (R30)
     # one model; the plan
     blocks.show_model.setCurrentIndex(blocks.show_model.findData("EM"))
     blocks.refresh_status()
@@ -91,7 +91,7 @@ def test_the_diagram_shows_the_status_with_the_open_harness_highlighted(
     blocks.show_model.setCurrentIndex(blocks.show_model.findData(ALL))
     blocks.refresh_status()
     blocks.canvas.select(["interface:IF-1"])
-    assert blocks.properties.if_status.text() == "FM: W001\nEM: not built yet"
+    assert blocks.properties.if_status.text() == "FM: W001 (OBC J5 - PCDU J1)\nEM: not built yet"
     blocks.canvas.select(["block:Payload"])
     assert "IF-3 OBC: RS422 data (data) · FM: W003" in blocks.properties.block_links.text()
 

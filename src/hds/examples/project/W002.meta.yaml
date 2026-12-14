@@ -1,0 +1,16 @@
+# EXAMPLE data only. It is not a real design.
+# W002 has no harness.implements: its connectors name the interface (Bench power), and that
+# ties it to IF-5. A link to EGSE needs one harness of any kind.
+harness:
+  kind: EM
+  reqs: [REQ-EX-003]
+connectors:
+  P1: {mates_device: Bench power supply, mates_connector: OUT, interface: Bench power}
+  P2: {mates_device: PCDU, mates_connector: J9, interface: Bench power}
+pins:
+  P1:
+    "1": {direction: out, level: 28V, role: power}
+    "3": {direction: in, level: 0V, role: return}
+  P2:
+    "1": {direction: in, level: 28V, role: power}
+    "3": {direction: out, level: 0V, role: return}

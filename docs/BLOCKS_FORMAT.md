@@ -21,6 +21,7 @@ Draw and edit it in the Workbench: **File > Block diagram…** (see [The editor]
 - [The editor](#the-editor)
 - [Harnesses against the diagram](#harnesses-against-the-diagram)
 - [Connect the dots: status and new harnesses](#connect-the-dots-status-and-new-harnesses)
+- [One subsystem with its partners](#one-subsystem-with-its-partners)
 - [Changes since a revision](#changes-since-a-revision)
 - [The list as JSON](#the-list-as-json)
 - [JSON Schema](#json-schema)
@@ -176,7 +177,7 @@ The canvas shows exactly the drawing of `blocks export`: **Export picture…** a
 | Delete | **Delete** (`Del`). A deleted block takes its interfaces with it; what a deleted frame held moves to its parent. |
 | Zoom | `Ctrl` + wheel, **View > Zoom in**, **Zoom out**, **Fit to window**. The middle button pans. |
 | Check | **Check** (`Ctrl+R`): the problems of the diagram ([The check](#the-check)) and the harnesses of the folder against it ([Harnesses against the diagram](#harnesses-against-the-diagram)). |
-| Share | **File > Export picture…** (`.svg` or `.png`), **Export list…** (`.ods`, `.csv`, `.txt`, `.json`), **Copy as picture** (for slides). |
+| Share | **File > Export picture…** (`.svg` or `.png`), **Export subsystem picture…** (one subsystem with its partners, see [One subsystem with its partners](#one-subsystem-with-its-partners)), **Export list…** (`.ods`, `.csv`, `.txt`, `.json`), **Copy as picture** (for slides). |
 
 Each change is one undo step (`Ctrl+Z`, `Ctrl+Y`). The editor keeps an autosave copy `system.blocks.yaml.autosave` of work that is not saved, once a minute, and offers it when the diagram is opened again. While the window is open, a lock file `.system.blocks.yaml.lock` is next to the file; a second Workbench opens the diagram read-only. A change that the model refuses (a name that is taken, a subsystem in itself) changes nothing, and the status bar tells why.
 
@@ -193,6 +194,8 @@ The editor writes the places of every block and subsystem (`x`, `y`, `width`, `h
 
 For each planned interface and model the state is *done* (with the harnesses), *open* (no harness yet) or *problem*. An open interface is work to do, not a fault. A problem is an error: `blocks verify` then gives code `1`.
 
+**Box connectors.** For each model that a harness builds, `blocks verify` also names the box connectors at both ends of the link, in the direction of the interface: `OBC J5 - PCDU J1`. They are the `mates_connector` of the harness connectors that carry the link: those of its links between the two blocks with the name of the interface, else those that carry no other planned interface of the pair. A harness that has no wire between the two blocks yet gives its connectors that mate each block. A connector without `mates_connector` reads `not given`; several connectors at one end read `J2, J3`. The text gives them after the harnesses (`FM: W001.yml (OBC J5 - PCDU J1)`), the project report in the column *Box connectors* of *Planned interfaces*, and the JSON in `connectors`.
+
 | Code | Severity | What it finds |
 | --- | --- | --- |
 | `unknown-interface` | error | A harness implements an interface id that the diagram does not have. |
@@ -208,7 +211,7 @@ For each planned interface and model the state is *done* (with the harnesses), *
 
 While the diagram has an error ([The check](#the-check)), nothing is compared. A link that ends at an inline connector (not traced to a box) is left out.
 
-`--json` writes one object: `format` (`"hds-blocks-verify"`), `version` (`1`), `file`, `model` (the `--model`, or `null`), `harnesses` (the file names), `done`, `open` and `problems` (the counts), `interfaces` (one object per planned interface: `id`, `from`, `to`, `name`, `type`, `harnesses`, `problem` (true or false) and `models`, a list of `model`, `state` (`done`, `open` or `problem`) and `harnesses`) and `findings` (`severity`, `code`, `target`, `message`).
+`--json` writes one object: `format` (`"hds-blocks-verify"`), `version` (`1`), `file`, `model` (the `--model`, or `null`), `harnesses` (the file names), `done`, `open` and `problems` (the counts), `interfaces` (one object per planned interface: `id`, `from`, `to`, `name`, `type`, `harnesses`, `problem` (true or false) and `models`, a list of `model`, `state` (`done`, `open` or `problem`), `harnesses` and `connectors`, the box connectors `{"from": ["J5"], "to": ["J1"]}`, with `null` for a connector that is not given and empty lists while no harness builds it) and `findings` (`severity`, `code`, `target`, `message`).
 
 ## Connect the dots: status and new harnesses
 
@@ -216,9 +219,9 @@ The AIT engineer uses the diagram as the map of the harnesses to build. In the e
 
 | To do this | Do this |
 | --- | --- |
-| See which interfaces have a harness | **Show** on the toolbar: *All models*, or one model (`FM`, `EM`, `QM`, `Flatsat`). Each line then shows its state: **solid**, in the colour of its type, with the harness names on its label (`RS422 data: W101`); **grey and dashed**, *not built yet*; **red**, a problem; pale and dotted, not needed for the model shown. With *All models* a line is solid only when every model it needs has its harness (`28 V power: FM W001; EM not built yet`). *Plan* shows the plan without harnesses. The status bar counts the interfaces done, open and with a problem. When the folder has harnesses, the editor opens with *All models*. |
+| See which interfaces have a harness | **Show** on the toolbar: *All models*, or one model (`FM`, `EM`, `QM`, `Flatsat`). Each line then shows its state: **solid**, in the colour of its type, with the harness names on its label (`RS422 data: W101`); **grey and dashed**, *not built yet*; **red**, a problem; pale and dotted, not needed for the model shown. With *All models* a line is solid only when every model it needs has its harness (`28 V power: FM W001; EM not built yet`). A built line has the **box connector** at each end, inside the block where the line meets it, like a port (`J5`), or on the line next to the block when the block has no room for the name. With *All models* the names are shown only when every model uses the same connectors; choose a model to see its own. *Plan* shows the plan without harnesses or connectors. The status bar counts the interfaces done, open and with a problem. When the folder has harnesses, the editor opens with *All models*. |
 | See the harness that is open in the Workbench | Its lines have a yellow halo, and the status bar names it. |
-| See the state of one block or interface | Select it: the Properties list the interfaces of a block with their state, and the state per model and the findings of an interface. |
+| See the state of one block or interface | Select it: the Properties list the interfaces of a block with their state, and the state per model with the box connectors at both ends (`FM: W001 (OBC J5 - PCDU J1)`) and the findings of an interface. |
 | Build a harness for one or more interfaces | Select the interfaces (Ctrl+click for several, for example data and power to the payload) and click **New harness…** (`Ctrl+Shift+H`). Choose the kind (the model the harness is for) and, for each block with a library device, its connectors (those whose `interface` is the name of the interface are ticked). The Workbench opens a new harness, not saved, with **only its end connectors**: the connectors of the library device (with `mates_device`, `mates_connector` and the library data), or one connector named after the block, with one pin, to fill in. The sidecar gets `harness.kind` and `harness.implements`. Add the cable and the wires as for any harness, then **Save**: it suggests the project folder. |
 | Tie the open harness to interfaces | Select them and click **Harness > Implement in open harness**: their ids go into `harness.implements` of the harness in the Workbench (one undo step there). |
 | Go from a harness to the diagram | In the Inspector of the harness (click an empty place of the canvas), **Implements** shows what each interface is ("IF-3: OBC ↔ Payload, RS422 data"); **Show in block diagram** opens the diagram with them selected. |
@@ -226,6 +229,18 @@ The AIT engineer uses the diagram as the map of the harnesses to build. In the e
 The editor reads the harnesses of the folder when the status is shown, and again after a harness is saved or changed on disk (**View > Read harnesses again**, `F5`, forces it). **Export picture…** and **Copy as picture** write what the canvas shows, with the status; `blocks export` always draws the plan.
 
 The diagram never writes wires, pins or cables into a harness (CLAUDE.md rule 1): **New harness…** writes only end connectors and sidecar fields, on your click.
+
+## One subsystem with its partners
+
+A document often needs a figure of one part of the system: "the power subsystem and everything it connects to". `harness-design-studio blocks export [DIR] --subsystem NAME` draws it as `system.blocks.NAME.svg` and `.png`; in the editor, **File > Export subsystem picture…**, the menu of a frame (right click) and the arrow of the **Export** button do the same.
+
+| The picture holds | How it is drawn |
+| --- | --- |
+| The subsystem `NAME` with all it holds, nested subsystems too | As in the whole drawing, in its frame. |
+| Each block outside the subsystem that has an interface with a block inside it (a *partner*) | Outside the frame, pale, with the name of its own subsystem above its name (nothing above it for a block at the top of the diagram). |
+| Each interface with at least one end inside the subsystem | As in the whole drawing. An interface between two partners is left out. |
+
+The title is the title of the diagram followed by "NAME and its partners"; the legend explains the pale blocks. The picture is always laid out automatically (the places of the file are for the whole diagram), so the same file always gives the same bytes. Nothing is stored: the file keeps one diagram, and the whole drawing of `blocks export` does not change. The command draws the plan; the editor draws what its canvas shows, with the status of the links when **Show** is set. A diagram with an error is not drawn.
 
 ## Changes since a revision
 

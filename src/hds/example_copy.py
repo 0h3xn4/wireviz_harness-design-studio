@@ -4,9 +4,11 @@
 them into a folder that a person chooses (File > Open example… of the Workbench).
 
 An example is a pure WireViz `.yml` file, its sidecar `<name>.meta.yaml` and the config folder
-`config/` that the examples share. A copy never writes over a file: when the folder already
-holds one of the files with other content, nothing is copied (a file with the same content is
-left as it is, so that two examples can go into one folder)."""
+`config/` that the examples share. An example project (roadmap R32) is a subfolder with a block
+diagram `system.blocks.yaml`, its harnesses and its own `config/`; a copy copies every file of the
+subfolder into the chosen folder, which then is the project folder. A copy never writes over a
+file: when the folder already holds one of the files with other content, nothing is copied (a
+file with the same content is left as it is, so that two examples can go into one folder)."""
 
 from __future__ import annotations
 
@@ -14,11 +16,14 @@ import shutil
 from dataclasses import dataclass
 from pathlib import Path
 
+from hds.blocks import FILE_NAME
 from hds.meta import meta_path_for
 
 #: The folder of the examples in the installed package (and in the source tree).
 EXAMPLES = Path(__file__).resolve().parent / "examples"
 CONFIG = "config"
+#: The kinds of file that an example project holds (the package data of pyproject.toml).
+SUFFIXES = (".yml", ".yaml", ".json", ".csv")
 
 
 class ExampleError(OSError):
@@ -27,13 +32,19 @@ class ExampleError(OSError):
 
 @dataclass(frozen=True)
 class Example:
-    name: str  # the file name without `.yml`
-    path: Path  # the `.yml` file
+    name: str  # the file name without `.yml`, or the name of the project subfolder
+    path: Path  # the `.yml` file, or the block diagram `system.blocks.yaml` of a project
     about: str  # the first comment line of the file, without `#` and `EXAMPLE:`
+    project: bool = False  # a subfolder with a block diagram, its harnesses and its config
 
     @property
     def meta(self) -> Path:
         return meta_path_for(self.path)
+
+    @property
+    def label(self) -> str:
+        """The name that a list shows: the file name, or the folder name with a slash."""
+        return f"{self.name}/" if self.project else self.path.name
 
 
 def _about(path: Path) -> str:
@@ -48,15 +59,28 @@ def _about(path: Path) -> str:
     return ""
 
 
+def _shipped(path: Path) -> bool:
+    """A file of an example project, not a lock file or autosave copy that an editor left."""
+    return path.suffix in SUFFIXES and not path.name.startswith(".")
+
+
 def list_examples(folder: Path = EXAMPLES) -> list[Example]:
-    """The examples in `folder`, by name."""
+    """The examples in `folder`, by name, then the example projects (the subfolders with a block
+    diagram), by name."""
     if not folder.is_dir():
         return []
-    return [Example(p.stem, p, _about(p)) for p in sorted(folder.glob("*.yml"))]
+    harnesses = [Example(p.stem, p, _about(p)) for p in sorted(folder.glob("*.yml"))]
+    diagrams = sorted(p / FILE_NAME for p in folder.iterdir() if (p / FILE_NAME).is_file())
+    projects = [Example(p.parent.name, p, _about(p), project=True) for p in diagrams]
+    return harnesses + projects
 
 
 def copy_plan(example: Example, target: Path) -> list[tuple[Path, Path]]:
     """The files that a copy of `example` into `target` writes: (source, destination)."""
+    if example.project:
+        source = example.path.parent
+        files = sorted(p for p in source.rglob("*") if p.is_file() and _shipped(p))
+        return [(p, target / p.relative_to(source)) for p in files]
     pairs = [(example.path, target / example.path.name)]
     if example.meta.is_file():
         pairs.append((example.meta, target / example.meta.name))
@@ -68,7 +92,8 @@ def copy_plan(example: Example, target: Path) -> list[tuple[Path, Path]]:
 
 def copy_example(example: Example, target: Path) -> tuple[Path, Path | None]:
     """Copy the `.yml`, its sidecar and the config folder of `example` into the folder `target`
-    (made when it is missing). Returns the new `.yml` and the new config folder (None when the
+    (made when it is missing); for a project, every file of its folder. Returns the new `.yml`
+    (for a project, the new `system.blocks.yaml`) and the new config folder (None when the
     example has none). Raises `ExampleError` when a file is there already or the disk refuses."""
     pairs = copy_plan(example, target)
     try:

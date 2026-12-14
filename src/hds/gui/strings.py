@@ -207,6 +207,10 @@ NOT_SAVED_CHANGED: Final = "Not saved: {name} changed on disk."
 CANNOT_SAVE: Final = "Cannot save {name}: {error}"
 SAVED: Final = "Saved {name}."
 OPENED_EXAMPLE: Final = "Opened {name}. The rules use the config folder {config}."
+OPENED_EXAMPLE_PROJECT: Final = (
+    "Opened the block diagram of the example project in {folder}. Open its harnesses from that "
+    "folder; the rules use the config folder {config}."
+)
 # the config folder of the harness (AUD-08): after Open, and at the top of Check and Export
 CONFIG_IN_USE: Final = "Config: {folder} (kind {kind})"
 NO_CONFIG_FOLDER: Final = "no config folder next to the harness"
@@ -886,7 +890,8 @@ FILTER_OPTION: Final = "{kind}: {value}"
 EXAMPLE_TITLE: Final = "Open example"
 EXAMPLE_TEXT: Final = (
     "Choose an example and a folder. The example, its sidecar and its config folder are copied "
-    "into the folder, then the copy opens. All data of the examples is fictitious (EXAMPLE)."
+    "into the folder, then the copy opens. An example project (a name with /) is copied whole, "
+    "and its block diagram opens. All data of the examples is fictitious (EXAMPLE)."
 )
 EXAMPLES: Final = "Examples"
 EXAMPLE_ITEM: Final = "{name}: {about}"
@@ -1199,6 +1204,10 @@ BLK_MENU_HARNESS: Final = "&Harness"
 BLK_ACTIONS: Final[dict[str, tuple[str, str]]] = {
     "save": ("Save", "Save the block diagram (system.blocks.yaml)"),
     "export": ("Export picture…", "Write the drawing as SVG or PNG"),
+    "export_subsystem": (
+        "Export subsystem picture…",
+        "Draw one subsystem with the blocks outside it that it has interfaces with",
+    ),
     "export_list": ("Export list…", "Write the blocks and interfaces as .ods, .csv, .txt or .json"),
     "copy_picture": ("Copy as picture", "Copy the drawing to the clipboard, for slides"),
     "close": ("Close", ""),
@@ -1278,6 +1287,10 @@ BLK_EXPORT_LIST_FILTER: Final = (
     "Spreadsheet (*.ods);;CSV table (*.csv);;Text (*.txt);;JSON (*.json)"
 )
 BLK_EXPORT_ERRORS: Final = "The drawing is not written: the diagram has {n} errors (Check)."
+BLK_EXPORT_SUBSYSTEM_TITLE: Final = "Export the picture of {name} and its partners"
+BLK_PICK_SUBSYSTEM_TITLE: Final = "Export subsystem picture"
+BLK_PICK_SUBSYSTEM: Final = "Subsystem"
+BLK_NO_SUBSYSTEM: Final = "The diagram has no subsystem: add a Subsystem frame first."
 BLK_COPIED_PICTURE: Final = "Copied the drawing to the clipboard."
 BLK_COPIED: Final = "Copied {n} items."
 BLK_PASTED: Final = "Pasted {n} items."
@@ -1314,13 +1327,14 @@ BLK_UNSAVED_TEXT: Final = "The block diagram has changes that are not saved."
 BLK_SHOW: Final = "Show"
 BLK_SHOW_TIP: Final = (
     "What the lines show: the plan, or for each interface the harness that implements it (all "
-    "models, or one model): solid with the harness name, grey and dashed when it is not built "
-    "yet, red for a problem"
+    "models, or one model): solid with the harness name and the box connectors at its ends, grey "
+    "and dashed when it is not built yet, red for a problem"
 )
 BLK_SHOW_PLAN: Final = "Plan"
 BLK_SHOW_ALL: Final = "All models"
 BLK_STATUS: Final = "Status"
 BLK_STATUS_LINE: Final = "{model}: {what}"
+BLK_STATUS_ENDS: Final = "{what} ({ends})"  # the harnesses, then the box connectors (R30)
 BLK_STATUS_OPEN: Final = "not built yet"
 BLK_STATUS_PROBLEM: Final = "problem"
 BLK_STATUS_ANY: Final = "any kind"

@@ -1,0 +1,7 @@
+{
+  "placeholder": false,
+  "_sources": {
+    "power_return_gap_pins": "ECSS-Q-ST-30-11_0140052: 6.11.3 a: power and return separated by at least one unassigned contact"
+  },
+  "power_return_gap_pins": 1
+}

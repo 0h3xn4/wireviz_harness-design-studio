@@ -155,6 +155,7 @@ class BlockCanvas(QGraphicsView):
         self.link_mode = False
         self.item_actions: list[QAction] = []  # the menu of an item (right click)
         self.ground_actions: list[QAction] = []  # the menu of empty ground
+        self.frame_actions: list[QAction] = []  # added to the menu of a subsystem frame
         self.overlay: list[QGraphicsItem] = []
         self._items: dict[str, list[QGraphicsItem]] = {}
         self._press: QPoint | None = None  # where the left button went down (view)
@@ -571,6 +572,8 @@ class BlockCanvas(QGraphicsView):
         if key is not None and key not in self.selected:
             self.select([key])
         actions = self.item_actions if key is not None else self.ground_actions
+        if key is not None and kind_of(key) == "subsystem":
+            actions = [*actions, *self.frame_actions]
         if not actions:
             return
         menu = QMenu(self)
