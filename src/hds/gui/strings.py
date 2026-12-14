@@ -421,7 +421,13 @@ FIELD_LABELS: Final[dict[str, str]] = {
     "shield_pin_a": "Shield pin A",
     "shield_pin_b": "Shield pin B",
     "length_to": "Length measured to",
+    "reqs": "Requirements",
+    "harness_reqs": "Harness requirements",
 }
+REQS_TIP: Final = (
+    "The requirement IDs that this item serves, with a comma between them, as the requirement "
+    "tool writes them (sidecar reqs). The harness plan lists them on the sheet Requirements."
+)
 NOT_SET: Final = "not set"  # the empty choice of the harness kind and of a splice termination
 #: the label of the WireViz `wirelabels` entry of a wire, as in the wire list (AUD-22)
 WIRE_LABEL: Final = "Wire label"

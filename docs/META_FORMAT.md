@@ -16,6 +16,7 @@ Both are optional. A missing value is never replaced by a default. A rule that n
 - [wires](#wires)
 - [waivers](#waivers)
 - [layout](#layout)
+- [Requirement IDs](#requirement-ids)
 - [The config folder](#the-config-folder)
 - [Config files of a harness kind](#config-files-of-a-harness-kind)
 - [derating.json](#deratingjson)
@@ -26,6 +27,7 @@ Both are optional. A missing value is never replaced by a default. A rule that n
 - [naming.json](#namingjson)
 - [colours.json](#coloursjson)
 - [library.json](#libraryjson)
+- [requirements.csv](#requirementscsv)
 - [JSON Schemas](#json-schemas)
 
 ## The sidecar file
@@ -78,6 +80,7 @@ The file has these top keys:
 | --- | --- | --- | --- |
 | `label` | text | any | The label printed on the harness. The sheet *Labels* of the harness plan shows it in its first row. When the sidecar has no label, the plan shows *to fill in*. The label format of [plan.json](#planjson) applies to connector labels only. |
 | `kind` | text | `FM`, `EM`, `QM`, `Flatsat`, `TVAC` | The kind of the harness. `FM`: a flight model harness. `EM`: an EM, test or standalone harness. `QM`: a qualification model harness. `Flatsat`: a flatsat harness. `TVAC`: a thermal vacuum test harness. `FM`, `EM`, `QM` and `Flatsat` are also the models of a flight block of the [block diagram](BLOCKS_FORMAT.md#harness-per-model). The sheet *Labels* of the harness plan shows it in its second row (*harness kind*); without a kind, the plan shows *to fill in*. The kind chooses the config files of the kind. See [Config files of a harness kind](#config-files-of-a-harness-kind). |
+| `reqs` | list of texts | requirement IDs: not empty, no spaces at the ends, no comma, no line break, each once | The requirements that the harness as a whole serves. See [Requirement IDs](#requirement-ids). |
 
 To set the label and the kind, write them in the sidecar, for example `harness: {label: "W001 EXAMPLE", kind: FM}`. In the Workbench, **File > New…** asks for the kind of a new harness. To change them later, click an empty place of the canvas and use **Harness label** and **Harness kind** in the Inspector.
 
@@ -105,6 +108,7 @@ To set the label and the kind, write them in the sidecar, for example `harness: 
 | `checked_sha256` | text | 64 hexadecimal characters, in quotes | The hash of what the person checked. |
 | `joint` | true or false | `true`, `false` | `true`: the connector is a joint. All its pins are one electrical node, as the one pin of a splice. See [Joints](#joints). Write `true` or `false` without quotes. |
 | `library` | text | an entry name, not empty, no spaces at the ends | The connector library entry that the connector came from: `NAME`, or `NAME:ITEM` for a file with more items (`OBC:J101`). *Add to harness*, `library add` and `library add-device` write it; the rule `library-drift` compares the connector with the entry. See [Library drift](#library-drift). |
+| `reqs` | list of texts | requirement IDs: not empty, no spaces at the ends, no comma, no line break, each once | The requirements that the connector serves, for example `[REQ-PWR-010]`. See [Requirement IDs](#requirement-ids). |
 
 #### Joints
 
@@ -256,6 +260,7 @@ The pin of a splice (a WireViz connector with `style: simple`) has the name `1`.
 | `label` | text | any | The label printed on the wire. The sheet *Labels* of the harness plan shows it at each end. |
 | `note` | text | any | A note. |
 | `emc_class` | text | a name, not empty, no spaces at the ends | The EMC class of the wire, for example `EXAMPLE-A`. The project names the classes. The rule `emc-mixed` compares the classes of the wires with `conflicting_class_pairs` in `config/emc.json`. When a wire has a class, the wire list has the column `EMC class`, and the sheets *Production* and *Labels* of the plan have the last column *EMC class*. When no wire has a class, these columns are not there. |
+| `reqs` | list of texts | requirement IDs: not empty, no spaces at the ends, no comma, no line break, each once | The requirements that the wire serves, for example `[REQ-EMC-020]`. See [Requirement IDs](#requirement-ids). |
 
 #### Groups of wires and the clipboard
 
@@ -304,6 +309,27 @@ waivers:
 
 Both fields are necessary.
 
+### Requirement IDs
+
+The verification matrix of a project traces each requirement to the design items that meet it. The field `reqs` of the harness, of a connector and of a wire lists the requirement IDs that the item serves, copied from the requirement tool of the team. Harness Design Studio does not look the IDs up and opens no link to a requirement tool. The IDs are text: a number is read as its text. An empty list is the same as no list.
+
+```yaml
+harness:
+  reqs: [REQ-HAR-001]
+connectors:
+  J1:
+    reqs: [REQ-PWR-010]
+wires:
+  C1:
+    "1": {reqs: [REQ-EMC-020]}
+    "2": {reqs: [REQ-EMC-020]}
+```
+
+- In the Workbench, the Inspector has the field **Requirements** for a connector and for one or more wires, and **Harness requirements** when nothing is selected. Type the IDs with a comma between them: `REQ-PWR-010, REQ-EMC-020`.
+- The harness plan has the sheet *Requirements* (harness, requirement, title, item) when an item names a requirement ID. Without one, the sheet is not there.
+- `harness-design-studio wires --project DIR --trace FILE` writes the trace matrix of all the harnesses of a folder. See [Requirement trace matrix](CLI.md#requirement-trace-matrix).
+- With [requirements.csv](#requirementscsv) in the config folder, the rule `req-unknown` gives a warning for an ID that the file does not list, and the plan and the trace matrix show the title of each requirement. Without the file the rule is not checked.
+
 ### Example
 
 This example is fictitious (EXAMPLE). It is `bench.meta.yaml` for the harness `bench.yml`.
@@ -350,7 +376,7 @@ The folder has these seven files. Each file holds one JSON object.
 | `naming.json` | The signal map of the project: team signal names and the project names that replace them at a wire import. |
 | `colours.json` | The colour code of the project: the WireViz colours that a wire of a signal may have (rule `wire-colour`). |
 
-The folder can also hold `library.json`: the folder of the connector library. It is optional. `harness-design-studio config` does not write it, but checks it when it is there. See [library.json](#libraryjson).
+The folder can also hold `library.json`: the folder of the connector library. It is optional. `harness-design-studio config` does not write it, but checks it when it is there. See [library.json](#libraryjson). The same holds for `requirements.csv`, the requirement IDs of the project. See [requirements.csv](#requirementscsv).
 
 Rules for all files:
 
@@ -590,6 +616,27 @@ This example is fictitious (EXAMPLE):
     "pn_field": "PN"
   }
 }
+```
+
+### requirements.csv
+
+`requirements.csv` lists the requirement IDs that the project knows, copied from the requirement tool of the team. It is optional. `harness-design-studio config DIR` does not write it, but checks it when it is there. The rule `req-unknown` reads it, the harness plan and the trace matrix take the title of each requirement from it, and the provenance lists it as an input. See [Requirement IDs](#requirement-ids).
+
+- UTF-8 text. A byte order mark, as a spreadsheet writes it, is allowed.
+- The first row is the heading: `id`, or `id` and `title` (any case). Another column is an error.
+- The separator is the one of the heading row: a comma, a semicolon or a tab.
+- One requirement for each row: its ID and, when the heading has `title`, its title (it may be empty). The ID follows the rules of `reqs`: not empty, no spaces at the ends, no comma, no line break. Each ID once.
+- An empty row is left out.
+
+An error names the file and the line, for example `config/requirements.csv, line 4: the requirement ID is in the file twice.`
+
+This example is fictitious (EXAMPLE):
+
+```text
+id;title
+REQ-HAR-001;Each harness has a label (EXAMPLE)
+REQ-PWR-010;Redundant power lines on separate connectors (EXAMPLE)
+REQ-EMC-020;HK bus twisted and shielded (EXAMPLE)
 ```
 
 ## JSON Schemas

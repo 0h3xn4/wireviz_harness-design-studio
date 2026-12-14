@@ -6,10 +6,10 @@
 
 The plan starts with the sheets in the layout of HDS 5.3.0 (`hds.ods.layout53`: *Cover*,
 *Change_Register*, the harness sheet, *Notes* and the `CON_...` sheets), then the ten work sheets
-below (`SHEETS`), each printed on A4 landscape at a fixed scale (the largest whole percent, at
-most 100, at which the columns fit one page wide) with the heading rows (the title, the length
-note on the sheets that show lengths, the search boxes and the column headings) repeated at the
-top of every page:
+below (`SHEETS`, with *Requirements* when it is used), each printed on A4 landscape at a fixed
+scale (the largest whole percent, at most 100, at which the columns fit one page wide) with the
+heading rows (the title, the length note on the sheets that show lengths, the search boxes and
+the column headings) repeated at the top of every page:
 
 - *Start here*: the open items: the ends that are not decided (a wire end on no connector), the
   connectors and cables of the `.yml` that no connection set uses (WireViz leaves them out), the
@@ -77,6 +77,11 @@ top of every page:
   and a net with one pin or none say why they have no test; then, with two nets or more, an
   isolation test of each net against every other net. The pins and nets are in natural order;
   Result and Checked by stay empty for the person who tests.
+- *Requirements* (only when an item of the harness names a requirement ID: sidecar `reqs` of the
+  harness, a connector or a wire; else the sheet is not there, roadmap R20): one row per ID of
+  each item, in the order of the sidecar: the harness file, the requirement ID, its title in
+  `config/requirements.csv` (`not in config/requirements.csv` when the list does not have it;
+  empty without a list) and the item (`harness`, `connector J1`, `wire W1:1`).
 - *Review*: the rule report (`hds.drc.run_drc`): the open findings, the waived findings with the
   reason, the waivers without effect and what was not checked; then each cell that reads
   `to fill in`, by sheet and cell; then the sources: the ICD of each connector and the link of
@@ -121,7 +126,7 @@ from typing import Any
 from hds.adapter import ConnectorView, HarnessView, WireView, snapshot
 from hds.colours import COLOUR_HEX
 from hds.config import KINDS_DIR, LABEL_FORMATS, OUTPUT_FILES, label_format
-from hds.drc import DrcReport, run_drc
+from hds.drc import DrcReport, items_with_reqs, run_drc
 from hds.files import atomic_write_bytes
 from hds.meta import KIND_NAMES
 from hds.ods.odf import (
@@ -138,12 +143,15 @@ from hds.pin_matrix import NOT_CONNECTED, colour_name
 from hds.pin_matrix import blocks as matrix_blocks
 from hds.pin_rows import natural_key
 from hds.provenance import ROLES, TOOL_NAME, stamp
+from hds.reqs import LABEL as REQS_LABEL
+from hds.reqs import KnownRequirements, RequirementsError, load_requirements
 from wireviz.wv_bom import bom_list
 
 TO_FILL = "to fill in"
 START, PRODUCTION, CUT_LIST, BOM, PINOUT = "Start here", "Production", "Cut list", "BOM", "Pinout"
 LABELS, TEST, REVIEW, PROVENANCE = "Labels", "Test", "Review", "Provenance"
 PIN_MATRIX = "Pin matrix"
+REQUIREMENTS = "Requirements"  # only when an item of the harness names a requirement ID
 SHEETS = (START, PRODUCTION, PIN_MATRIX, CUT_LIST, BOM, PINOUT, LABELS, TEST, REVIEW, PROVENANCE)
 # The sheets whose `to fill in` cells are counted on Start here and listed on Review.
 OPEN_VALUE_SHEETS = (PRODUCTION, CUT_LIST, BOM, PINOUT, LABELS, TEST)
@@ -193,7 +201,7 @@ MANUFACTURE = frozenset({
     "Strip (here) [mm]", "Strip A [mm]", "Strip B [mm]", "Label", "Shield end (here)",
     "Shield end (far end)", "Qty", "P/N", "Termination", "Contact part", "Crimp tool",
 })  # fmt: skip
-NOT_CHECKED_BY = re.compile(r"config/[\w./-]+?\.json")
+NOT_CHECKED_BY = re.compile(r"config/[\w./-]+?\.(?:json|csv)")
 SIDECAR_DATA = "sidecar data"
 OTHER_REASONS = "other"
 RULE_COUNTS = (
@@ -240,6 +248,10 @@ TEST_SEARCH = (2, 3, 4, 5)  # Wires, From, To, Signal
 REVIEW_HEAD = ("Kind", "Item", "Rule", "Requirement", "Text")
 REVIEW_WIDTHS = (30, 36, 40, 50, 170)
 REVIEW_SEARCH = (1, 2, 4)  # Item, Rule, Text
+REQUIREMENTS_HEAD = ("Harness", "Requirement", "Title", "Item")
+REQUIREMENTS_WIDTHS = (50, 40, 110, 40)
+REQUIREMENTS_SEARCH = (1, 2, 3)  # Requirement, Title, Item
+NOT_IN_LIST = f"not in {REQS_LABEL}"  # the title of an ID that the known list does not have
 PROVENANCE_HEAD = ("Item", "Value", "SHA-256")
 PROVENANCE_WIDTHS = (34, 80, 150)
 PROVENANCE_SEARCH = (1,)  # Value
@@ -1159,6 +1171,34 @@ def continuity_body(view: HarnessView) -> Body:
     return [(*_cells((n, *row)), Cell("", CELL), Cell("", CELL)) for n, row in enumerate(rows, 1)]
 
 
+# ---- Requirements -------------------------------------------------------------------------------
+
+
+def known_requirements(view: HarnessView) -> KnownRequirements | None:
+    """The known requirement IDs of the config folder (`config/requirements.csv`); None when there
+    is none or it cannot be read (the rule req-unknown then says why on *Review*)."""
+    try:
+        return load_requirements(view.config.directory)
+    except RequirementsError:
+        return None
+
+
+def requirements_body(view: HarnessView) -> Body:
+    """One row per requirement ID of each item that names one (sidecar `reqs`), in the order of
+    the sidecar: the harness file, the ID, its title in the known list (`not in
+    config/requirements.csv` when the list does not have it; empty without a list) and the item
+    (`harness`, `connector J1`, `wire W1:1`)."""
+    known = known_requirements(view)
+    harness = view.path.name if view.path is not None else view.name
+    rows: Body = []
+    for kind, target, reqs in items_with_reqs(view.meta):
+        item = kind if kind == "harness" else f"{kind} {target}"
+        for rid in reqs:
+            title = "" if known is None else known.title(rid) if rid in known else NOT_IN_LIST
+            rows.append(tuple(Cell(v, CELL) for v in (harness, rid, title, item)))
+    return rows
+
+
 # ---- Review, Start here, Provenance -------------------------------------------------------------
 
 
@@ -1301,7 +1341,7 @@ def plan_workbook(view: HarnessView) -> Workbook:
     production_head = (*PRODUCTION_HEAD, *emc)
     labels_head = (*LABELS_HEAD, *emc)
     matrix, matrix_widths = matrix_head(view)
-    middle = (
+    middle: tuple[tuple[Sheet, Sequence[str]], ...] = (
         (_sheet(
             view, PRODUCTION, production_head, (*PRODUCTION_WIDTHS, *emc_width),
             PRODUCTION_SEARCH, production_body(view), LENGTH_NOTE, breaks=True,
@@ -1328,6 +1368,12 @@ def plan_workbook(view: HarnessView) -> Workbook:
         (_sheet(view, TEST, TEST_HEAD, TEST_WIDTHS, TEST_SEARCH, continuity_body(view)),
          TEST_HEAD),
     )  # fmt: skip
+    reqs = requirements_body(view)
+    if reqs:  # only then: the plan of a harness without requirement IDs keeps its sheets
+        sheet = _sheet(
+            view, REQUIREMENTS, REQUIREMENTS_HEAD, REQUIREMENTS_WIDTHS, REQUIREMENTS_SEARCH, reqs
+        )
+        middle = (*middle, (sheet, REQUIREMENTS_HEAD))
     report = run_drc(view)
     values = [v for _, opened in front for v in opened]
     values += open_values([m for m in middle if m[0].name in OPEN_VALUE_SHEETS])

@@ -22,7 +22,8 @@
   clear its type to remove it; paste a block from a spreadsheet. WireViz lists each one in its
   BOM (roadmap R6, REQ-ACC-01);
 - nothing (and the harness is not empty): the label of the harness (sidecar `harness.label`,
-  REQ-LABEL-01), its kind (sidecar `harness.kind`: FM, EM, QM, Flatsat, TVAC or not set), and
+  REQ-LABEL-01), its kind (sidecar `harness.kind`: FM, EM, QM, Flatsat, TVAC or not set), the
+  requirement IDs of the harness (sidecar `harness.reqs`), and
   the WireViz `metadata` of the `.yml` (`hds.gui.metadata`): title, part
   number, company, description, notes, the HTML template and its sheet size, and the tables
   Authors and Revisions. An empty field removes the key;
@@ -31,6 +32,10 @@
 
 When the panel is narrower than a label and its field (a large text size), the field goes
 below its label (`QFormLayout.WrapLongRows`), so the panel never needs more width than that.
+
+The requirement IDs (`reqs`, roadmap R20) of the harness, a connector and a wire are one text
+field each: the IDs with a comma between them (`REQ-PWR-010, REQ-EMC-020`), copied from the
+requirement tool; nothing is looked up.
 
 Every edit is one `store.apply` (one undo step). An empty field means "not given": the panel
 never fills in a default. Two read-only helps:
@@ -140,12 +145,15 @@ class Field:
     texts: dict[str, str] | None = None  # the text shown for a choice (default: the choice)
     empty: str = S.NOT_GIVEN  # the text of the empty choice (AUD-61: never an empty box)
     boolean: bool = False  # true or false: a check box (the text "true" or "false" in a table)
+    listed: bool = False  # a list of texts (the requirement IDs `reqs`), typed as "A, B"
 
     def value(self, text: str) -> Any:
         """The value of the text typed; None for an empty field."""
         text = text.strip()
         if not text:
             return None
+        if self.listed:  # "REQ-1, REQ-2" -> ["REQ-1", "REQ-2"]
+            return [t.strip() for t in text.split(",") if t.strip()] or None
         if self.boolean:
             word = text.casefold()
             if word in TRUE_WORDS or word in FALSE_WORDS:
@@ -169,7 +177,15 @@ def _meta_fields(cls: type) -> list[Field]:
         number: type | None = (
             int if kind.startswith("int") else (float if kind.startswith("float") else None)
         )
-        out.append(Field(f.name, CHOICES.get(f.name), number, boolean=kind.startswith("bool")))
+        out.append(
+            Field(
+                f.name,
+                CHOICES.get(f.name),
+                number,
+                boolean=kind.startswith("bool"),
+                listed=kind.startswith("tuple"),
+            )
+        )
     return out
 
 
@@ -196,7 +212,7 @@ CABLE_FIELDS = [Field("shield", YES_NO), *(Field(k) for k in SHIELD_FIELDS)]
 # The fields of a wire that belong to its whole cable (WireViz `gauge` and `length`).
 CABLE_KEYS = ("gauge", "length")
 # The fields of the harness itself: field key -> key of `HarnessMeta`.
-HARNESS_KEYS = {"harness_label": "label", "harness_kind": "kind"}
+HARNESS_KEYS = {"harness_label": "label", "harness_kind": "kind", "harness_reqs": "reqs"}
 # The WireViz metadata of the harness: field key -> path in `metadata` (`hds.gui.metadata`).
 METADATA_KEYS: dict[str, tuple[str, ...]] = {
     **{k: (k,) for k in metadata.TEXT_KEYS},
@@ -206,6 +222,7 @@ METADATA_KEYS: dict[str, tuple[str, ...]] = {
 HARNESS_FIELDS = [
     Field("harness_label"),
     Field("harness_kind", KINDS, texts=KIND_TEXTS, empty=S.NOT_SET),
+    Field("harness_reqs", listed=True),
     *(Field(k) for k in metadata.TEXT_KEYS),
     Field("template_name", metadata.templates()),
     Field("template_sheetsize", metadata.sheet_sizes()),
@@ -225,6 +242,8 @@ FIELD_TIPS = {
     "splice_termination": S.SPLICE_TERMINATION_TIP,
     "shared": S.SHARED_TIP,
     "connector_notes": S.CONNECTOR_NOTES_TIP,
+    "reqs": S.REQS_TIP,
+    "harness_reqs": S.REQS_TIP,
 }
 
 
@@ -271,6 +290,8 @@ def set_pin_meta(doc: HarnessDoc, cid: str, pin: str, key: str, value: Any) -> N
 def _text(value: Any) -> str:
     if value is None:
         return ""
+    if isinstance(value, list | tuple):  # the requirement IDs: "REQ-1, REQ-2"
+        return ", ".join(str(v) for v in value)
     if isinstance(value, float) and value.is_integer():
         return str(int(value))
     return str(value)
