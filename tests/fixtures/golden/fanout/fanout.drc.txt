@@ -1,4 +1,4 @@
-Design rule check of fanout: 0 error(s), 7 warning(s), 0 waived, 33 not checked. No open error.
+Design rule check of fanout: 0 error(s), 7 warning(s), 0 waived, 34 not checked. No open error.
 
 Findings:
   WARNING part-number-missing J1: J1 has no part number: no WireViz pn or mpn, and no part_id in the sidecar
@@ -44,6 +44,7 @@ Not checked (silence here is not a pass):
   link-direction: Directions across the mate of J2 and J3 were not checked: a whole-connector mate (==>) pairs no pins; use a pin mate (-->)
   link-signal-mismatch: Signal names across the mate of J2 and J3 were not checked: a whole-connector mate (==>) pairs no pins; use a pin mate (-->)
   link-power-return: Power and return across the mate of J2 and J3 were not checked: a whole-connector mate (==>) pairs no pins; use a pin mate (-->)
+  req-unknown: No harness, connector or wire names a requirement ID (sidecar reqs)
   bundle-separation [ECSS-E-ST-20-07_0080036]: Separation of bundles of different categories (5 cm or a metallic screen), the DC resistance of shield and housing bonds, and individual shields on external cables were not checked: the harness holds no routing geometry or measurements (ECSS-E-ST-20-07C 4.2.13.1 c, 4.2.13.2 a, d, e)
   multipactor [ECSS-Q-ST-30-11_0140060]: RF power and the 6 dB margin before multipactor were not checked: they need an RF analysis outside the tool (ECSS-Q-ST-30-11C 6.12.3 b)
   thermal-analysis [ECSS-Q-ST-30-11_0140215, ECSS-Q-ST-30-11_0140221]: Wire surface temperature under load was not checked: it needs a thermal analysis outside the tool (ECSS-Q-ST-30-11C 6.32.4 b, c)

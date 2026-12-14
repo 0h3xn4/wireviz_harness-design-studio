@@ -404,16 +404,17 @@ The command prints `parts: <n> added, <n> updated, <n> unchanged; wrote <path>`.
 harness-design-studio wires (--import FILE | --export FILE) [--config CONFIG] file
 harness-design-studio wires --project DIR [--export FILE] [--format {tsv,json}]
 harness-design-studio wires --project DIR --since REV [--export FILE]
+harness-design-studio wires --project DIR --trace FILE [--config CONFIG]
 ```
 
-Imports or exports the wire list of a harness. You must give one of `--import` and `--export`, else the code is `2`. With `--project`, it writes the connection list and the interfaces between the devices of a folder of harnesses instead: see [The connection list of a project](#the-connection-list-of-a-project) and [The interfaces between devices](#the-interfaces-between-devices). With `--since REV`, it lists the interfaces and box pins that changed since a Git revision: see [Interface changes since a Git revision](#interface-changes-since-a-git-revision).
+Imports or exports the wire list of a harness. You must give one of `--import` and `--export`, else the code is `2`. With `--project`, it writes the connection list and the interfaces between the devices of a folder of harnesses instead: see [The connection list of a project](#the-connection-list-of-a-project) and [The interfaces between devices](#the-interfaces-between-devices). With `--since REV`, it lists the interfaces and box pins that changed since a Git revision: see [Interface changes since a Git revision](#interface-changes-since-a-git-revision). With `--trace FILE`, it writes the requirement trace matrix of the folder: see [Requirement trace matrix](#requirement-trace-matrix).
 
 | Option | Meaning |
 | --- | --- |
 | `file` | The WireViz `.yml` file. Not with `--project`. |
 | `--import FILE` | Read a wire list from `.csv`, `.tsv` (also `.txt`), `.xlsx` (also `.xlsm`) or `.ods`, and apply it to the harness. Of a workbook, the command reads only the first sheet. |
 | `--export FILE` | Write the wire list to `.csv` or `.tsv`. With `--project`, write the connection list to `.tsv` or `.csv`, the connection list and the interfaces to `.ods` (sheets *Connections*, *Interfaces* and *Devices*), or the interfaces to `.json`. |
-| `--config CONFIG` | The config folder. Use with `--import` only (with `--export` or `--project` the code is `2`). When the folder has a reviewed `naming.json`, the import renames the signals of its `signal_map`. |
+| `--config CONFIG` | The config folder. Use with `--import`, or with `--project` and `--trace` (with `--export`, or with `--project` without `--trace`, the code is `2`). When the folder has a reviewed `naming.json`, the import renames the signals of its `signal_map`. With `--trace`, its `requirements.csv` gives the known requirement IDs (default: `config/` in `DIR`). |
 | `--project DIR` | Write the connection list of the harnesses in the folder `DIR`: the box pins that they reach. Without `--export`, the list goes to the standard output as TSV. |
 | `--format {tsv,json}` | With `--project` only (else the code is `2`). Without `--export`: `tsv` (the default) writes the connection list to the standard output, `json` writes the interfaces (both levels) as JSON. With `--export`, the suffix of the file chooses the format; a `--format` that does not match it (`json` with a file that is not `.json`, `tsv` with a file that is not `.tsv`) gives code `2`. |
 
@@ -582,6 +583,31 @@ Box pins: 4 added, 2 removed, 1 changed
 | `--export FILE` | Also write the changes to `.ods` (the sheets *Interface changes* and *Pin changes*, one row for each changed column of a box pin, the same bytes each time) or `.txt` (the text). Another suffix, or `--format`, gives code `2`. |
 
 The code is `0` when no interface, box pin or harness file changed, `1` when one did, and `2` for wrong use, a folder or a harness (of now or of `REV`) that cannot be read, a folder outside a Git repository, a missing Git or a revision that Git does not know. Claims are not listed with `--since`: run `wires --project` for them.
+
+### Requirement trace matrix
+
+```
+harness-design-studio wires --project harnesses --trace trace.ods
+harness-design-studio wires --project harnesses --trace trace.csv --config harnesses/config
+```
+
+For the verification matrix of a project: which harness, connector or wire meets which requirement. `--trace FILE` reads every `.yml` file of the folder (not of its subfolders) with its sidecar and writes one row for each requirement ID that a harness, a connector or a wire names in its sidecar field `reqs` (see [Requirement IDs](META_FORMAT.md#requirement-ids)). It writes nothing next to the harnesses and looks nothing up.
+
+| Column | Meaning |
+| --- | --- |
+| Requirement | The requirement ID. |
+| Title | Its title in `config/requirements.csv`; `not in config/requirements.csv` when the file does not list the ID; empty without the file. |
+| Harness | The harness file; empty for a requirement that is not traced. |
+| Item | `harness`, `connector J1` or `wire W1:1`; `not traced` for a requirement of `config/requirements.csv` that no item names. |
+
+The rows are in natural order of the requirement, then of the harness file, then in the order of the sidecar (the harness, the connectors, the wires). Without `config/requirements.csv`, nothing is listed as `not traced`. The last line on the standard output counts the IDs that are traced, the known requirements that are not traced and the IDs that the file does not list, for example `requirements: 12 IDs traced to 30 items in 4 harness files; 3 of 15 known not traced; 0 not in config/requirements.csv`.
+
+| Option | Meaning |
+| --- | --- |
+| `--trace FILE` | With `--project` only (else the code is `2`). Write the matrix to `.ods` (one sheet *Trace matrix*, the same bytes each time), `.tsv` or `.csv`. Another suffix, or `--export`, `--since` or `--format`, gives code `2`. |
+| `--config CONFIG` | The config folder whose `requirements.csv` lists the known requirement IDs. Default: `config/` in the folder `DIR`, when it exists. |
+
+The code is `0` when the matrix is written, `1` for a folder or a harness that cannot be read, or a `requirements.csv` that cannot be read (the message names the line), and `2` for wrong use. Untraced requirements do not change the code: the rule `req-unknown` of `drc` warns about an unknown ID.
 
 ## harness-design-studio diff
 

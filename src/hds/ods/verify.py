@@ -14,7 +14,9 @@ the bytes of the file and checks:
 2. the XML, parsed with `defusedxml` (a DOCTYPE or entity declaration is refused);
 3. `table:calculation-settings` with regular expressions and wildcards off;
 4. the sheets *Start here*, *Production*, *Pin matrix*, *Cut list*, *BOM*, *Pinout*, *Labels*,
-   *Test*, *Review* and *Provenance* in that order, and every cell of each: the value, its kind
+   *Test*, *Requirements* (only when an item of the sidecar names a requirement ID, `reqs`: the
+   harness, the ID, its title in `config/requirements.csv` and the item), *Review* and
+   *Provenance* in that order, and every cell of each: the value, its kind
    (text or number) and `to fill in` wherever the view holds no value; nothing more and nothing
    less. The length note on
    *Production* and *Cut list*; every length in mm (a unit without mm as written, with its unit);
@@ -35,7 +37,8 @@ the bytes of the file and checks:
    an EMC class in the sidecar, *Production* has the last column *EMC class* (after *Done*), and
    *Labels* too (the class at each wire end). On *Provenance*, the versions of Harness Design
    Studio and WireViz, and the name and SHA-256 of each input file, hashed here again from the
-   files (a config file of the folder of the harness kind in place of the base file), and the
+   files (a config file of the folder of the harness kind in place of the base file, and
+   `config/requirements.csv` when it exists), and the
    row *Config set* when there is a config folder. Then, read from the sheets themselves: each
    connector has its block, each pin its row, each wire a row at each connected end on
    *Production*, one row on *Cut list*, one row on *Pin matrix* (at its A end), a row at each end
@@ -82,6 +85,7 @@ from hds.colours import COLOUR_HEX, COLOUR_NAMES
 from hds.config import ConfigError, library_entry_candidates, library_folder
 from hds.drc import DrcReport, run_drc
 from hds.ods.verify53 import Expect, front_expected
+from hds.reqs import RequirementsError, load_requirements
 from wireviz import __version__ as WIREVIZ_VERSION
 from wireviz.wv_bom import bom_list, generate_bom
 
@@ -166,6 +170,7 @@ HEADS = {
     "Test": (
         "Test", "Net", "Wires", "From", "To", "Signal", "Expected", "Result", "Checked by",
     ),
+    "Requirements": ("Harness", "Requirement", "Title", "Item"),
     "Review": ("Kind", "Item", "Rule", "Requirement", "Text"),
     "Provenance": ("Item", "Value", "SHA-256"),
 }  # fmt: skip
@@ -178,6 +183,7 @@ SEARCHED = {
     "Pinout": ("Signal", "Function", "Wires"),
     "Labels": ("At", "Label"),
     "Test": ("Wires", "From", "To", "Signal"),
+    "Requirements": ("Requirement", "Title", "Item"),
     "Review": ("Item", "Rule", "Text"),
     "Provenance": ("Value",),
 }
@@ -922,7 +928,7 @@ def _start(
     if report.not_checked:
         by: Counter[str] = Counter()
         for x in report.not_checked:
-            file = re.search(r"config/[\w./-]+?\.json", x.reason)
+            file = re.search(r"config/[\w./-]+?\.(?:json|csv)", x.reason)
             by[file.group(0) if file else "sidecar data" if "sidecar" in x.reason else "other"] += 1
         keys = sorted((k for k in by if k.startswith("config/")), key=_nat)
         keys += [k for k in ("sidecar data", "other") if k in by]
@@ -967,6 +973,45 @@ def _library_rows(view: HarnessView, folder: Path | None) -> Rows:
     return [("Library file", _name(p, folder), _sha256(p)) for p in ordered]
 
 
+def _requirements(view: HarnessView) -> Rows:
+    """The sheet *Requirements*: each requirement ID of the sidecar (`reqs`) of the harness, of
+    each connector, then of each wire, as the sidecar orders them (natural order of the keys),
+    with its title in `config/requirements.csv`. Empty when no item names one: then the sheet is
+    not there."""
+    m = view.meta
+    items: list[tuple[str, tuple[str, ...] | None]] = [("harness", m.harness.reqs)]
+    items += [(f"connector {c}", m.connectors[c].reqs) for c in sorted(m.connectors, key=_nat)]
+    for cable in sorted(m.wires, key=_nat):
+        items += [
+            (f"wire {cable}:{w}", m.wires[cable][w].reqs) for w in sorted(m.wires[cable], key=_nat)
+        ]
+    try:
+        known = load_requirements(view.config.directory)
+    except RequirementsError:
+        known = None
+    harness = view.path.name if view.path is not None else view.name
+    rows: Rows = []
+    for item, reqs in items:
+        for rid in reqs or ():
+            if known is None:
+                title = ""
+            elif rid in known:
+                title = known.title(rid)
+            else:
+                title = "not in config/requirements.csv"
+            rows.append((harness, rid, title, item))
+    return rows
+
+
+def _sheets(view: HarnessView) -> tuple[str, ...]:
+    """The work sheets of the plan of `view` in order: *Requirements* before *Review* only when
+    an item names a requirement ID."""
+    if not _requirements(view):
+        return SHEETS
+    at = SHEETS.index("Review")
+    return (*SHEETS[:at], "Requirements", *SHEETS[at:])
+
+
 def _provenance(view: HarnessView) -> Rows:
     rows: Rows = [
         ("Made by", f"Harness Design Studio {HDS_VERSION}", ""),
@@ -992,6 +1037,9 @@ def _provenance(view: HarnessView) -> Rows:
             continue
         flag = " (placeholder)" if f.placeholder else ""
         rows.append(("Config file", _name(path, folder) + flag, _sha256(path)))
+    known = directory / "requirements.csv" if directory is not None else None
+    if known is not None and known.is_file():  # the known requirement IDs (rule req-unknown)
+        rows.append(("Config file", _name(known, folder), _sha256(known)))
     rows += _library_rows(view, folder)
     if directory is not None:
         if not kind:
@@ -1073,6 +1121,9 @@ def _expected(view: HarnessView, front: list[Expect] | None = None) -> dict[str,
     out["Start here"] = _Want(HEADS["Start here"], _start(view, report, open_cells, names))
     out["Review"] = _Want(HEADS["Review"], _review(view, report, open_cells))
     out["Provenance"] = _Want(HEADS["Provenance"], _provenance(view))
+    reqs = _requirements(view)
+    if reqs:
+        out["Requirements"] = _Want(HEADS["Requirements"], reqs)
     for name, want in out.items():
         want.searched = SEARCHED[name]
     return out
@@ -1620,7 +1671,8 @@ def _check(path: Path, view: HarnessView) -> list[str]:
         if calc is None or calc.get(_q("table", a)) != "false":
             problems.append(f"content.xml: table:calculation-settings does not set table:{a}=false")
     front = front_expected(view, f"Harness Design Studio {HDS_VERSION}, WireViz {WIREVIZ_VERSION}")
-    order = (*(f.name for f in front), *SHEETS)
+    sheets = _sheets(view)
+    order = (*(f.name for f in front), *sheets)
     names = tuple(t.name for t in tables)
     if names != order:
         problems.append(f"the sheets are {', '.join(names) or 'none'}, not {', '.join(order)}")
@@ -1631,7 +1683,7 @@ def _check(path: Path, view: HarnessView) -> list[str]:
         t = by_name.get(want_front.name)
         if t is not None:
             problems += _check_front(t, want_front, widths, pages)
-    for sheet in SHEETS:
+    for sheet in sheets:
         t = by_name.get(sheet)
         if t is None:
             continue

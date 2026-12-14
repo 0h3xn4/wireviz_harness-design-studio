@@ -6,14 +6,14 @@ The schema is strict: an unknown key or a value of the wrong kind is an error wi
 Every field is optional. A missing value is never replaced by a default; the rules list it as
 `not checked`, and the harness plan writes `to fill in`.
 
-    harness: {label: "W001 EXAMPLE", kind: FM}
+    harness: {label: "W001 EXAMPLE", kind: FM, reqs: [REQ-HAR-001]}
     connectors:
       J1: {mates_device: OBC, mates_connector: J5, interface: UART1, icd_doc: ICD-001,
            icd_version: "2",
            icd_link: "ICD-001.pdf", depth_mm: 12.5, length_to: rear, part_id: CONN-001,
            max_mating_cycles: 50, manufacturer: "EXAMPLE", label: "J1 OBC", rows: "1:11 / 12:21",
            checked_by: "EXAMPLE", checked_on: 2026-12-31, checked_sha256: "<64 hex>",
-           library: "D38999_26"}
+           library: "D38999_26", reqs: [REQ-PWR-010]}
       S1: {joint: true}
     pins:
       J1:
@@ -24,7 +24,8 @@ Every field is optional. A missing value is never replaced by a default; the rul
       W1:
         "1": {part_id: WIRE-001, strip_a_mm: 5, strip_b_mm: 5, shield_end_a: grounded,
               shield_end_b: floating, shield_pin_a: "4", shield_pin_b: null,
-              twisted_group: TP1, label: "W1-1", note: "", emc_class: EXAMPLE-A}
+              twisted_group: TP1, label: "W1-1", note: "", emc_class: EXAMPLE-A,
+              reqs: [REQ-EMC-020, REQ-PWR-010]}
     waivers:
       - {rule_id: wire-direction, target: "W1:1", reason: "Bench test only"}
     layout:
@@ -163,6 +164,33 @@ def _name(path: str, v: object) -> str:
     return t
 
 
+# A requirement ID: not empty, no spaces at the ends, no comma and no line break (the Workbench
+# and the plan join the IDs of an item with ", ").
+REQ_ID_PATTERN = r"^[^,\s]([^,\n\r]*[^,\s])?$"
+
+
+def _reqs(path: str, v: object) -> tuple[str, ...] | None:
+    """The requirement IDs that an item serves (sidecar `reqs`): a list of IDs as the team's
+    requirement tool writes them, each once, in the order given. An empty list is no value.
+    The IDs are plain text: nothing is looked up or opened (rule 6)."""
+    if not isinstance(v, list):
+        raise MetaError(
+            f"{path}: give a list of requirement IDs, such as [REQ-PWR-010], not {_kind(v)}."
+        )
+    out: list[str] = []
+    for i, item in enumerate(v):
+        t = _text(f"{path}[{i}]", item)
+        if not re.fullmatch(REQ_ID_PATTERN, t):
+            raise MetaError(
+                f"{path}[{i}]: give a requirement ID that is not empty, with no spaces at the "
+                "ends, no comma and no line break."
+            )
+        if t in out:
+            raise MetaError(f"{path}[{i}]: this requirement ID is in the list twice.")
+        out.append(t)
+    return tuple(out) or None
+
+
 def _int(path: str, v: object) -> int:
     if isinstance(v, bool) or not isinstance(v, int) or v < 0:
         raise MetaError(f"{path}: give a whole number of 0 or more.")
@@ -189,6 +217,12 @@ _SCHEMAS: dict[Any, dict[str, Any]] = {
     _name: {"anyOf": [{"type": "string", "pattern": r"^\S([\s\S]*\S)?$"}, {"type": "number"}]},
     _int: {"type": "integer", "minimum": 0},
     _bool: {"type": "boolean"},
+    _reqs: {
+        "type": "array",
+        "items": {"anyOf": [{"type": "string", "pattern": REQ_ID_PATTERN}, {"type": "number"}]},
+        "uniqueItems": True,
+        "description": "Requirement IDs, such as [REQ-PWR-010].",
+    },
 }
 
 
@@ -228,6 +262,8 @@ class _Record:
             v = getattr(self, f.name)
             if isinstance(v, RowLayout):
                 out[f.name] = v.text
+            elif isinstance(v, tuple):  # the requirement IDs (`reqs`)
+                out[f.name] = list(v)
             elif v is not None:
                 out[f.name] = int(v) if isinstance(v, float) and v.is_integer() else v
         return out
@@ -241,8 +277,10 @@ class HarnessMeta(_Record):
     # FM, EM, QM, Flatsat or TVAC (`KINDS`): shown in the plan; it selects the config files of
     # the kind
     kind: str | None = None
+    # the requirement IDs that the harness as a whole serves (the trace matrix, roadmap R20)
+    reqs: tuple[str, ...] | None = None
 
-    CHECKS: ClassVar[dict[str, Any]] = {"label": _text, "kind": _choice(KINDS)}
+    CHECKS: ClassVar[dict[str, Any]] = {"label": _text, "kind": _choice(KINDS), "reqs": _reqs}
 
 
 @dataclass(frozen=True)
@@ -271,6 +309,8 @@ class ConnectorMeta(_Record):
     # The connector library entry that the connector came from (`NAME` or `NAME:ITEM`): an add
     # from the library writes it, and the rule library-drift compares the two.
     library: str | None = None
+    # the requirement IDs that the connector serves (the trace matrix, roadmap R20)
+    reqs: tuple[str, ...] | None = None
 
     CHECKS: ClassVar[dict[str, Any]] = {
         "mates_device": _text,
@@ -291,6 +331,7 @@ class ConnectorMeta(_Record):
         "checked_sha256": _sha256,
         "joint": _bool,
         "library": _name,
+        "reqs": _reqs,
     }
 
 
@@ -343,6 +384,8 @@ class WireMeta(_Record):
     label: str | None = None
     note: str | None = None
     emc_class: str | None = None  # the EMC class of the wire (rule emc-mixed); optional
+    # the requirement IDs that the wire serves (the trace matrix, roadmap R20)
+    reqs: tuple[str, ...] | None = None
 
     CHECKS: ClassVar[dict[str, Any]] = {
         "part_id": _text,
@@ -356,6 +399,7 @@ class WireMeta(_Record):
         "label": _text,
         "note": _text,
         "emc_class": _name,
+        "reqs": _reqs,
     }
 
 
