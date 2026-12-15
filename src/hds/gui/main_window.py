@@ -964,7 +964,8 @@ class MainWindow(QMainWindow):
                 self.actions_[key].setEnabled(False)
         # the Properties of the diagram take the place of the Inspector of the harness
         self.inspector.setVisible(self.tabs.currentWidget() is not self.system)
-        self.diagram_menu.setEnabled(self.system.editor is not None)
+        # the Diagram menu only while there is a diagram (an empty window stays small: rule 7)
+        self.diagram_menu.menuAction().setVisible(self.system.editor is not None)
         self._update_undo()
         self.tabs.fit_corner()
 
@@ -976,6 +977,10 @@ class MainWindow(QMainWindow):
 
     def _update_undo(self) -> None:
         """Undo and Redo of the harness, or of the diagram while the System tab shows it."""
+        with contextlib.suppress(RuntimeError):  # a stack that Qt is taking down at exit
+            self._set_undo()
+
+    def _set_undo(self) -> None:
         editor = self.diagram_editor()
         stack = editor.undo_stack if editor is not None else self.store.undo_stack
         undo, redo = self.actions_["undo"], self.actions_["redo"]

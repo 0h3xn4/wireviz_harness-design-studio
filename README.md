@@ -157,29 +157,35 @@ A project is a folder of harnesses. Its block diagram is the file `system.blocks
 folder: blocks, nested subsystems and typed interfaces, with no connectors, pins or wires. The
 shipped block types (`flight`, `egse`, `gse`, `facility`), models (`FM`, `EM`, `QM`, `Flatsat`)
 and interface types (`data`, `power`, `discrete`, `analog`, `rf`, `other`) are only a start: add
-your own in **Edit > Types…** of the editor (see [Your own types](docs/BLOCKS_FORMAT.md#your-own-types)).
+your own in **Diagram > Types…** (see [Your own types](docs/BLOCKS_FORMAT.md#your-own-types)).
+You draw, change and use the diagram on the **System** tab of the Workbench: there is no second
+window and no Save.
 
 1. In the Workbench, click **Block diagram** on the toolbar (also **File > Block diagram…**,
-   `Ctrl+Shift+B`). With a harness open, it opens the diagram of its folder; otherwise choose
-   the project folder. The editor opens in a window of its own.
+   `Ctrl+Shift+B`). With a harness open, the **System** tab shows the diagram of its folder;
+   otherwise choose the project folder. A folder without a diagram shows **Create diagram**:
+   click it to start one.
 2. Add the units with **Unit** (`B`) and the test equipment with **EGSE**, **GSE** and
    **Facility** (a block type of your own gets its own entry in the **Add** menu). Tick the
-   models of each unit (`FM`, `EM`, `QM`, `Flatsat`, or the models of your project).
+   models of each unit (`FM`, `EM`, `QM`, `Flatsat`, or the models of your project). A block
+   stays a plain named box until you choose its library device.
 3. Select blocks and click **Subsystem** to put a frame round them.
 4. Drag from the edge of one block to another to add an interface, and give it a name, for
    example `RS422 data nominal`.
 5. Type the requirement IDs of a block or an interface in **Requirements**, if you trace them.
-6. Click **Save** (`Ctrl+S`), then **Check** (`Ctrl+R`).
+6. Click **Check** (`Ctrl+R`). There is nothing to save: each change is written at once, and
+   the first change keeps the file as it was in `system.blocks.yaml.bak`. `Ctrl+Z` takes any
+   change back.
 
-![The block diagram editor: a TVAC test setup and a spacecraft with the subsystem Avionics, the blocks Payload, OBC, PCDU and Bench power supply, two RS422 data interfaces and two power interfaces, and the Properties panel at the right](docs/images/block-diagram.png)
+![The Workbench on the System tab: the head says Saved, 0 errors, 0 warnings; the diagram has a TVAC test setup and a spacecraft with the subsystem Avionics, the blocks Payload, OBC, PCDU and Bench power supply, two RS422 data interfaces and two power interfaces; the interface RS422 data nominal is selected and the Properties at the right show it](docs/images/block-diagram.png)
 
-For AIT, the block diagram is the canvas: click **Open project…** on the start card (or open a
-harness of the project, or a `system.blocks.yaml` with **File > Open…**) and the **System** tab
-shows the diagram with each interface coloured by its state for one model or for all models:
-built (with the harness names), not built yet, or a problem. Double-click a built interface to
-open its harness, or one not built yet to start it: the Workbench opens a new harness with only
-its end connectors, its kind and the interfaces that it implements. The editor has the same
-status view (**Show**) and **New harness…** (`Ctrl+Shift+H`). On the command line,
+For AIT, the same block diagram is the canvas: click **Open project…** on the start card (or
+open a harness of the project, or a `system.blocks.yaml` with **File > Open…**) and the
+**System** tab shows the diagram with each interface coloured by its state for one model or for
+all models: built (with the harness names), not built yet, or a problem. Double-click a built
+interface to open its harness, or one not built yet to start it: the Workbench opens a new
+harness with only its end connectors, its kind and the interfaces that it implements. **New harness…**
+(`Ctrl+Shift+H`) starts one harness for several selected interfaces. On the command line,
 `harness-design-studio blocks verify` lists each planned interface as done, open or a problem,
 and `blocks diff --since v2` lists what changed in the plan since the tag `v2`. To see it all
 on an example, select **File > Open example…** and choose `project/`. The steps are in [Part C of Getting started](docs/GETTING_STARTED.md#part-c-the-block-diagram-for-systems-engineers).
@@ -235,7 +241,7 @@ lists each command with its Workbench entry, or the reason why it has none.
 | What | How-to |
 |---|---|
 | Draw the system as blocks (flight units with their models, EGSE, GSE, facility, or block types of your own), nested subsystems and typed interfaces; export it as SVG, PNG or a list (`.ods`, `.csv`, `.txt`, `.json`) | [Block diagram format](docs/BLOCKS_FORMAT.md), [`blocks`](docs/CLI.md#harness-design-studio-blocks) |
-| Draw one subsystem with its partners, for a slide or a review (**File > Export subsystem picture…** in the editor) | [One subsystem with its partners](docs/BLOCKS_FORMAT.md#one-subsystem-with-its-partners) |
+| Draw one subsystem with its partners, for a slide or a review (**Diagram > Export subsystem picture…** on the System tab) | [One subsystem with its partners](docs/BLOCKS_FORMAT.md#one-subsystem-with-its-partners) |
 | Allocate requirement IDs to blocks and interfaces before any harness exists | [Requirement IDs](docs/BLOCKS_FORMAT.md#requirement-ids) |
 | List what changed in the diagram since a Git tag, branch or commit, field by field | [Changes since a revision](docs/BLOCKS_FORMAT.md#changes-since-a-revision) |
 | Compare the harnesses of the folder with the planned interfaces, per model | [Harnesses against the diagram](docs/BLOCKS_FORMAT.md#harnesses-against-the-diagram) |

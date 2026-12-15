@@ -6,7 +6,7 @@ The block diagram works at interface level. It holds blocks, subsystems and inte
 
 There is one block diagram per project, to keep it clean, clear and simple. Test setups (TVAC, EMC, Flatsat) are parts of the same diagram: their EGSE and facility blocks sit in their own subsystems. The command line and the Workbench find the file by its name in the project folder; you never pick it.
 
-Draw and edit it in the Workbench: **Block diagram** on the toolbar or on the start card (see [The editor](#the-editor)). To check, list, draw, verify and compare it on the command line, see [harness-design-studio blocks](CLI.md#harness-design-studio-blocks). The example folder of the tool holds one: `src/hds/examples/system.blocks.yaml`, a small satellite and its TVAC setup.
+Draw, edit and use it on the **System** tab of the Workbench: **Block diagram** on the toolbar, or **Open project…** on the start card (see [Draw and edit on the System tab](#draw-and-edit-on-the-system-tab)). To check, list, draw, verify and compare it on the command line, see [harness-design-studio blocks](CLI.md#harness-design-studio-blocks). The example folder of the tool holds one: `src/hds/examples/system.blocks.yaml`, a small satellite and its TVAC setup.
 
 ## Contents
 
@@ -19,10 +19,10 @@ Draw and edit it in the Workbench: **Block diagram** on the toolbar or on the st
 - [Harness per model](#harness-per-model)
 - [Requirement IDs](#requirement-ids)
 - [The check](#the-check)
-- [The editor](#the-editor)
+- [Draw and edit on the System tab](#draw-and-edit-on-the-system-tab)
 - [Harnesses against the diagram](#harnesses-against-the-diagram)
 - [Connect the dots: status and new harnesses](#connect-the-dots-status-and-new-harnesses)
-- [The System tab of the Workbench](#the-system-tab-of-the-workbench)
+- [From a link to its harness](#from-a-link-to-its-harness)
 - [Ports: the connectors of a block](#ports-the-connectors-of-a-block)
 - [One subsystem with its partners](#one-subsystem-with-its-partners)
 - [Changes since a revision](#changes-since-a-revision)
@@ -106,13 +106,13 @@ The block diagram holds no engineering values: no currents, voltages, lengths or
 
 ## Places on the canvas
 
-A block or a subsystem can carry its place on the canvas: `x` and `y` (the top left corner) and `width` and `height`, in canvas units (pixels at 100 %). Give all four or none. The block diagram editor of the Workbench writes them.
+A block or a subsystem can carry its place on the canvas: `x` and `y` (the top left corner) and `width` and `height`, in canvas units (pixels at 100 %). Give all four or none. The System tab of the Workbench writes them.
 
 When every block and every subsystem has its place, the drawing uses the places as they are. Otherwise Harness Design Studio places all of them itself: each subsystem is a frame around what it holds, in rows. It tries a few orders of the items in each frame and keeps the one that leaves the fewest lines behind blocks and the shortest lines. The same file always gives the same drawing.
 
 ## Your own types
 
-The shipped block types, models, interface types, harness kinds and pin terminations are defaults, not a closed list. A project adds its own, changes them and removes them in the optional file `config/types.json` of its config folder, or in the Workbench with **Edit > Types…** of the block diagram editor (and **Design > Types of the project…** of the Workbench), or with the command [`types`](CLI.md#harness-design-studio-types).
+The shipped block types, models, interface types, harness kinds and pin terminations are defaults, not a closed list. A project adds its own, changes them and removes them in the optional file `config/types.json` of its config folder, or in the Workbench with **Diagram > Types…** on the System tab (and **Design > Types of the project…**), or with the command [`types`](CLI.md#harness-design-studio-types).
 
 ```json
 {
@@ -164,7 +164,7 @@ The IDs are plain text: nothing is looked up or opened. A file without `reqs` is
 - `blocks check` gives the warning `req-unknown` for an ID that the known list of the project, `config/requirements.csv`, does not have. Without that file the IDs are not checked, and the summary says so.
 - `wires --project DIR --trace FILE` and the sheet *Trace matrix* of the project report list each ID of the block diagram with `system.blocks.yaml` in the column *Harness* and the item `block OBC` or `interface IF-1 (OBC ↔ Payload, RS422 data nominal)`, before the rows of the harnesses. See [Requirement trace matrix](CLI.md#requirement-trace-matrix).
 - `blocks list` shows the IDs of each interface in the column *Requirements* (a block without an interface: its own IDs), the text list shows them after each block and interface, and the JSON list has the key `reqs`.
-- The editor edits them in **Requirements** of a block or an interface: the IDs with a comma between them.
+- The System tab edits them in **Requirements** of a block or an interface: the IDs with a comma between them.
 
 A harness that implements an interface does **not** take the IDs of the interface. The trace matrix lists both: the row of the interface, from the systems engineer, and the rows of the harness, its connectors and wires, from AIT. Copying the IDs would show a requirement as traced by a harness that no one tied to it on purpose.
 
@@ -193,38 +193,44 @@ A harness that implements an interface does **not** take the IDs of the interfac
 
 `--config DIR` names the config folder of the library (`library.json`) and of `requirements.csv` (default: `config/` in the project folder). `--json` writes `file`, `errors`, `warnings`, `library` and `requirements` (`checked`, or `not checked` with the reason) and `problems`.
 
-## The editor
+## Draw and edit on the System tab
 
-**Block diagram** in the Workbench opens the block diagram of the project folder: the folder of the open harness, or a folder that you choose when no harness is open. It is on the toolbar and on the start card of an empty Workbench, and in the File menu (**File > Block diagram…**, `Ctrl+Shift+B`). Its tooltip says what a click opens: the diagram of the folder, a new one, or the diagram with the interfaces that the open harness implements selected. A folder without `system.blocks.yaml` starts an empty diagram; the first **Save** writes the file. **File > Open…**, **File > Open recent** (the recent list keeps the block diagrams you opened, by their folder) and `harness-design-studio-gui system.blocks.yaml` open a diagram in the editor too, and the harness that is open stays. When you open a harness whose folder has a block diagram, the status bar says so. The editor is its own window, so the harness and its plan can stay open beside it. One window per project folder.
+The block diagram is drawn, changed and used on the **System** tab of the Workbench, the first tab. There is no second window and no **Save**. **Block diagram** on the toolbar (also **File > Block diagram…**, `Ctrl+Shift+B`) shows the System tab of the project folder: the folder of the open harness, or a folder that you choose when no harness is open. Its tooltip says what a click shows: the diagram of the folder, the diagram with the interfaces that the open harness implements selected, or a folder that has no diagram yet. **Open project…** on the start card, **File > Open…**, **File > Open recent** (the recent list keeps the block diagrams you opened, by their folder) and `harness-design-studio-gui system.blocks.yaml` show a project on the System tab too, and the harness that is open stays. When you open a harness whose folder has a block diagram, the status bar says so. The Workbench still starts empty, on the Harness tab.
+
+A folder without `system.blocks.yaml` shows **Create diagram**. Only this click makes a diagram: it writes an empty `system.blocks.yaml`. With no project open, the tab offers **Open project…** and **Create diagram…** (you choose the folder first). A diagram that cannot be read says why; fix the file and click **Read again**.
+
+The tab has a head (the title, the folder and the state: *Saved*, the problems of the diagram and the status counts), a toolbar, the canvas and the **Properties** at the right. While the System tab shows, the Properties take the place of the Inspector, and **Undo**, **Redo**, **Cut**, **Copy**, **Paste**, **Delete**, **Select all**, the zoom and **Check** of the Workbench (and their keys) act on the diagram. The **Diagram** menu of the Workbench holds the actions of the diagram: the **Add** submenu, **Undo**, **Redo**, **Cut**, **Copy**, **Paste**, **Delete**, **Select all**, **Align left**, **Align top**, **Check**, **Read harnesses again**, **Open harness**, **New harness…**, **Implement in open harness**, **Export picture…**, **Export subsystem picture…**, **Export list…**, **Copy as picture** and **Types…**.
 
 The canvas shows exactly the drawing of `blocks export`: **Export picture…** and the command write the same SVG and PNG. The canvas adds the ports of the blocks on top (see [Ports](#ports-the-connectors-of-a-block)); the pictures do not show them.
 
 | To do this | Do this |
 | --- | --- |
-| Add a block | **Unit**, **EGSE**, **GSE** or **Facility** on the toolbar (`B` adds a unit), a type of the project in the **Add** menu, or double-click empty ground. The block gets a free name ("Unit 2"); type its name in **Name** at the right. |
+| Add a block | **Unit**, **EGSE**, **GSE** or **Facility** on the toolbar (`B` adds a unit), a type of the project in the **Add** menu, or double-click empty ground. The block gets a free name ("Unit 2"); type its name in **Name** at the right. A new block is a plain named box until you choose its **Library device**. |
 | Add a subsystem | **Subsystem**: a frame round the selected blocks, or an empty frame. Subsystems nest. |
 | Put a block into a subsystem | Drag it into the frame: it goes into the innermost frame under its centre. Drag it out to take it out. The frame grows to hold what it holds; drag the frame to move it with all it holds. |
 | Add an interface | Drag from the edge of a block to another block (or press **Link** or `L`, then drag from anywhere on a block). The type of the new line is the one next to **Link**. Name it at the right. Several interfaces between two blocks are drawn side by side. |
 | Link two connectors | Drag from a port of a block to another block: the ports of that block that fit light up, and the link snaps to the port under the mouse, else to the one with the same interface name. The new interface takes the interface name of the port, so both ports serve it. Any port can go to any block. |
-| Edit a block | Select it. At the right: **Name**, **Type**, **Models** (`FM`, `EM`, `QM`, `Flatsat` and the models of the project; for a type that has models), **Subsystem**, **Library device** (the device entry of the connector library, which gives the AIT engineer the box connectors), **Requirements** (the IDs with a comma between them) and **Notes**. Its interfaces are listed below. |
+| Edit a block | Select it (a double-click puts the cursor in **Name**). At the right: **Name**, **Type**, **Models** (`FM`, `EM`, `QM`, `Flatsat` and the models of the project; for a type that has models), **Subsystem**, **Library device** (the device entry of the connector library, which gives the AIT engineer the box connectors), **Requirements** (the IDs with a comma between them) and **Notes**. Its interfaces are listed below. |
 | Edit an interface | Select its line or its label. At the right: **Name**, **Type**, **Requirements**, **Notes**, **Swap ends**, the harnesses it needs per model, its **Status**, **New harness…** and **Implement in open harness** (see [Connect the dots](#connect-the-dots-status-and-new-harnesses)). |
-| Add or change a type | **Edit > Types…**: the block types, models, interface types, harness kinds and pin terminations of the project. **Add…**, **Edit…** (text, colour, has models, hidden), **Rename…** and **Remove…** (both change every file of the project that uses the name, after you saw the list). See [Your own types](#your-own-types). |
+| Add or change a type | **Diagram > Types…**: the block types, models, interface types, harness kinds and pin terminations of the project. **Add…**, **Edit…** (text, colour, has models, hidden), **Rename…** and **Remove…** (both change every file of the project that uses the name, after you saw the list). See [Your own types](#your-own-types). |
 | Resize | Drag the square at the bottom right corner of the one selected block or frame. |
 | Select several | Ctrl+click, or drag a band round them on empty ground. |
-| Line them up | **Edit > Align left** or **Align top**. Places snap to a grid of 10. |
-| Copy | **Edit > Cut**, **Copy** and **Paste** (`Ctrl+X`, `Ctrl+C`, `Ctrl+V`). A pasted copy gets free names and new interface ids. |
-| Delete | **Delete** (`Del`). A deleted block takes its interfaces with it; what a deleted frame held moves to its parent. |
-| Zoom | `Ctrl` + wheel, **View > Zoom in**, **Zoom out**, **Fit to window**. The middle button pans. |
+| Line them up | **Diagram > Align left** or **Align top**. Places snap to a grid of 10. |
+| Copy | **Diagram > Cut**, **Copy** and **Paste** (`Ctrl+X`, `Ctrl+C`, `Ctrl+V`). A pasted copy gets free names and new interface ids. |
+| Delete | **Delete** (`Del`). A deleted block takes its interfaces with it; what a deleted frame held moves to its parent. Deleting a link that a harness builds (also through its block or frame) asks first: the harness stays, but it no longer matches the plan. |
+| Zoom | `Ctrl` + wheel, **Edit > Zoom in**, **Zoom out**, **Fit to window** (**Fit** on the toolbar). The middle button pans. |
 | Check | **Check** (`Ctrl+R`): the problems of the diagram ([The check](#the-check)) and the harnesses of the folder against it ([Harnesses against the diagram](#harnesses-against-the-diagram)). |
-| Share | **File > Export picture…** (`.svg` or `.png`), **Export subsystem picture…** (one subsystem with its partners, see [One subsystem with its partners](#one-subsystem-with-its-partners)), **Export list…** (`.ods`, `.csv`, `.txt`, `.json`), **Copy as picture** (for slides). |
+| Share | **Diagram > Export picture…** (`.svg` or `.png`, also the arrow of **Export** on the toolbar), **Export subsystem picture…** (one subsystem with its partners, see [One subsystem with its partners](#one-subsystem-with-its-partners)), **Export list…** (`.ods`, `.csv`, `.txt`, `.json`), **Copy as picture** (for slides). |
 
-Each change is one undo step (`Ctrl+Z`, `Ctrl+Y`). The editor keeps an autosave copy `system.blocks.yaml.autosave` of work that is not saved, once a minute, and offers it when the diagram is opened again. While the window is open, a lock file `.system.blocks.yaml.lock` is next to the file; a second Workbench opens the diagram read-only. A change that the model refuses (a name that is taken, a subsystem in itself) changes nothing, and the status bar tells why.
+Every change is written to `system.blocks.yaml` at once, undo and redo too; the head says *Saved*. A write that fails says *NOT SAVED* in the head and in the status bar. The first write of a session keeps the file as it was opened in `system.blocks.yaml.bak`, a way back after the session. Each change is one undo step (`Ctrl+Z`, `Ctrl+Y` while the System tab shows, or **Diagram > Undo**); the tooltip of the head names what Undo takes back. A change that the model refuses (a name that is taken, a subsystem in itself) changes nothing, and the status bar tells why.
 
-The editor writes the places of every block and subsystem (`x`, `y`, `width`, `height`) into the file. A file without places opens with the automatic layout; the first save writes it.
+Everyone may edit: there is no edit mode. While a Workbench shows the diagram, a lock file `.system.blocks.yaml.lock` is next to the file. A second Workbench shows the diagram read-only, with a line that says who has it, and **Edit anyway** (the last change saved wins). A file changed by another program (Git, a text editor) is read again when the Workbench comes back to the front.
+
+The System tab writes the places of every block and subsystem (`x`, `y`, `width`, `height`) into the file. A file without places opens with the automatic layout; the first change writes it.
 
 ## Harnesses against the diagram
 
-`harness-design-studio blocks verify` (and **Check** in the editor) compares the harnesses of the project folder with the planned interfaces. It reads every `.yml` file of the folder with its sidecar, and writes nothing.
+`harness-design-studio blocks verify` (and **Check** on the System tab) compares the harnesses of the project folder with the planned interfaces. It reads every `.yml` file of the folder with its sidecar, and writes nothing.
 
 - A harness that names the interfaces it implements (sidecar `harness.implements: [IF-1, IF-3]`, see [Implements](META_FORMAT.md#implements)) implements **exactly those**, whatever the interface names of its connectors say. Each one must be a real tie: the interface is in the diagram, a connector of the harness mates each of its two blocks (`mates_device`), the harness kind is a model of both blocks, and no other harness of the same kind implements it too. Otherwise the interface has a **problem** (an error, the same as the rule `interface-tie` of the harness). A link of such a harness between two blocks that its list leaves out is the warning `not-listed`.
 - A harness without `implements` **implements** a planned interface when its end connectors mate the two blocks (`mates_device`, the block name) and one of them names the interface (`interface` of the connector sidecar, see [META_FORMAT.md](META_FORMAT.md)). The names compare without case, spaces, `-` and `_`: `28V power` is `28 V power`.
@@ -255,37 +261,36 @@ While the diagram has an error ([The check](#the-check)), nothing is compared. A
 
 ## Connect the dots: status and new harnesses
 
-The AIT engineer uses the diagram as the map of the harnesses to build. In the editor window:
+The AIT engineer uses the diagram as the map of the harnesses to build, on the same System tab:
 
 | To do this | Do this |
 | --- | --- |
-| See which interfaces have a harness | **Show** on the toolbar: *All models*, or one model (`FM`, `EM`, `QM`, `Flatsat`). Each line then shows its state: **solid**, in the colour of its type, with the harness names on its label (`RS422 data: W101`); **grey and dashed**, *not built yet*; **red**, a problem; pale and dotted, not needed for the model shown. With *All models* a line is solid only when every model it needs has its harness (`28 V power: FM W001; EM not built yet`). A built line has the **box connector** at each end, inside the block where the line meets it, like a port (`J5`), or on the line next to the block when the block has no room for the name. With *All models* the names are shown only when every model uses the same connectors; choose a model to see its own. *Plan* shows the plan without harnesses or connectors. The status bar counts the interfaces done, open and with a problem. When the folder has harnesses, the editor opens with *All models*. |
+| See which interfaces have a harness | **Show** on the toolbar: *All models*, or one model (`FM`, `EM`, `QM`, `Flatsat`). Each line then shows its state: **solid**, in the colour of its type, with the harness names on its label (`RS422 data: W101`); **grey and dashed**, *not built yet*; **red**, a problem; pale and dotted, not needed for the model shown. With *All models* a line is solid only when every model it needs has its harness (`28 V power: FM W001; EM not built yet`). A built line has the **box connector** at each end, inside the block where the line meets it, like a port (`J5`), or on the line next to the block when the block has no room for the name. With *All models* the names are shown only when every model uses the same connectors; choose a model to see its own. *Plan* shows the plan without harnesses or connectors. The head of the tab counts the interfaces done, open and with a problem. When the folder has harnesses, the tab opens with *All models*, else with *Plan*. |
 | See the harness that is open in the Workbench | Its lines have a yellow halo, and the status bar names it. |
 | See the state of one block or interface | Select it: the Properties list the interfaces of a block with their state, and the state per model with the box connectors at both ends (`FM: W001 (OBC J5 - PCDU J1)`) and the findings of an interface. |
 | Build a harness for one or more interfaces | Select the interfaces (Ctrl+click for several, for example data and power to the payload) and click **New harness…** (`Ctrl+Shift+H`). Choose the kind (the model the harness is for) and, for each block with a library device, its connectors (those whose `interface` is the name of the interface are ticked). The Workbench opens a new harness, not saved, with **only its end connectors**: the connectors of the library device (with `mates_device`, `mates_connector` and the library data), or one connector named after the block, with one pin, to fill in. The sidecar gets `harness.kind` and `harness.implements`. Add the cable and the wires as for any harness, then **Save**: it suggests the project folder. |
-| Tie the open harness to interfaces | Select them and click **Harness > Implement in open harness**: their ids go into `harness.implements` of the harness in the Workbench (one undo step there). |
-| Go from a harness to the diagram | In the Inspector of the harness (click an empty place of the canvas), **Implements** shows what each interface is ("IF-3: OBC ↔ Payload, RS422 data"); **Show in block diagram** opens the diagram with them selected. |
+| Tie the open harness to interfaces | Select them and click **Diagram > Implement in open harness** (also in the Properties of an interface): their ids go into `harness.implements` of the harness in the Workbench (one undo step there). |
+| Go from a harness to the diagram | In the Inspector of the harness (click an empty place of the canvas), **Implements** shows what each interface is ("IF-3: OBC ↔ Payload, RS422 data"); **Show in block diagram** shows the System tab with them selected. |
 
-The editor reads the harnesses of the folder when the status is shown, and again after a harness is saved or changed on disk (**View > Read harnesses again**, `F5`, forces it). **Export picture…** and **Copy as picture** write what the canvas shows, with the status; `blocks export` always draws the plan.
+The System tab reads the harnesses of the folder when the status is shown, and again after a harness is saved or changed on disk (**Diagram > Read harnesses again**, `F5`, forces it). **Export picture…** and **Copy as picture** write what the canvas shows, with the status; `blocks export` always draws the plan.
 
 The diagram never writes wires, pins or cables into a harness (CLAUDE.md rule 1): **New harness…** writes only end connectors and sidecar fields, on your click.
 
-## The System tab of the Workbench
+## From a link to its harness
 
-The block diagram is also the canvas of the harness work in the Workbench itself: the **System** tab, the first tab, shows the block diagram of the project with the status of each link, as the editor does with **Show** (*All models* or one model). The project is the folder of the open harness; with no harness open, the last project that you opened. Open a project with **Open project…** on the start card, **File > Open…** or **File > Open recent** (a `system.blocks.yaml`), or `harness-design-studio-gui system.blocks.yaml`: the Workbench shows its System tab, and the next new harness belongs to that folder. The Workbench still starts empty, on the Harness tab.
+The System tab is also the canvas of the harness work. The project is the folder of the open harness; with no harness open, the last project that you opened, and the next new harness belongs to that folder.
 
 | To do this | Do this |
 | --- | --- |
-| Open the harness of a link | Double-click the link, or select it and click **Open harness**. A link with several harnesses for the model shown asks which one. The harness opens on the Harness tab. |
-| Start the harness of a link | Double-click a link that has no harness for the model shown, or select links and click **New harness…**: the dialog of the editor (kind and end connectors), then a new harness with only its end connectors, not saved, in the project folder. |
-| Take the link between two devices | Drag from one block to the other: their planned link, as a double-click on it. With several links between them, they are selected; with none, the status bar says so. A drag from a port takes the link that the port serves, and a new harness starts with the two ports as its end connectors. |
-| Change the plan | **Edit diagram…** opens the editor. The System tab writes no file and adds, moves or resizes nothing: the plan is the systems engineer's. |
+| Open the harness of a link | Double-click the link, or select it and click **Open harness** (toolbar or **Diagram** menu). A link with several harnesses for the model shown asks which one. The harness opens on the Harness tab. |
+| Start the harness of a link | Double-click a link that has no harness for the model shown, or select links and click **New harness…**: the dialog (kind and end connectors), then a new harness with only its end connectors, not saved, in the project folder. |
+| Start it from two ports | Drag from a port to the other block of a planned link that the port serves: that link, as a double-click on it, and a new harness starts with the dragged ports as its end connectors. With several planned links between the two blocks, they are selected: double-click the one to build. A drag from a port to any other block adds a link (see [Draw and edit on the System tab](#draw-and-edit-on-the-system-tab)). |
 
-A folder without a diagram shows **Start block diagram…**, and an unreadable diagram says why. The tab reads the diagram and the harnesses of the folder again after a save and when the Workbench comes back to the front.
+The tab reads the diagram and the harnesses of the folder again after a harness is saved and when the Workbench comes back to the front.
 
 ## Ports: the connectors of a block
 
-On the canvas of the editor and of the System tab, a block shows its box connectors as **ports**: small tabs on its edge, like the pieces of a puzzle, with the connector name beside them. The ports are not stored in `system.blocks.yaml` (the diagram holds no connectors, CLAUDE.md rule 1); the Workbench finds them each time:
+On the canvas of the System tab, a block shows its box connectors as **ports**: small tabs on its edge, like the pieces of a puzzle, with the connector name beside them. The ports are not stored in `system.blocks.yaml` (the diagram holds no connectors, CLAUDE.md rule 1); the Workbench finds them each time:
 
 - the connectors of the **library device** of the block (**Library device**, else a device of the block's name), each with the interface name of its library entry (`interface` of the connector sidecar);
 - the box connectors that **built harnesses** mate at the ends of a link (`mates_connector`), for the model shown, also when the library does not have them.
@@ -302,7 +307,7 @@ The tooltip of a port says its interface, the links it serves and the harnesses 
 
 ## One subsystem with its partners
 
-A document often needs a figure of one part of the system: "the power subsystem and everything it connects to". `harness-design-studio blocks export [DIR] --subsystem NAME` draws it as `system.blocks.NAME.svg` and `.png`; in the editor, **File > Export subsystem picture…**, the menu of a frame (right click) and the arrow of the **Export** button do the same.
+A document often needs a figure of one part of the system: "the power subsystem and everything it connects to". `harness-design-studio blocks export [DIR] --subsystem NAME` draws it as `system.blocks.NAME.svg` and `.png`; on the System tab, **Diagram > Export subsystem picture…**, the menu of a frame (right click) and the arrow of the **Export** button do the same.
 
 | The picture holds | How it is drawn |
 | --- | --- |
@@ -310,7 +315,7 @@ A document often needs a figure of one part of the system: "the power subsystem 
 | Each block outside the subsystem that has an interface with a block inside it (a *partner*) | Outside the frame, pale, with the name of its own subsystem above its name (nothing above it for a block at the top of the diagram). |
 | Each interface with at least one end inside the subsystem | As in the whole drawing. An interface between two partners is left out. |
 
-The title is the title of the diagram followed by "NAME and its partners"; the legend explains the pale blocks. The picture is always laid out automatically (the places of the file are for the whole diagram), so the same file always gives the same bytes. Nothing is stored: the file keeps one diagram, and the whole drawing of `blocks export` does not change. The command draws the plan; the editor draws what its canvas shows, with the status of the links when **Show** is set. A diagram with an error is not drawn.
+The title is the title of the diagram followed by "NAME and its partners"; the legend explains the pale blocks. The picture is always laid out automatically (the places of the file are for the whole diagram), so the same file always gives the same bytes. Nothing is stored: the file keeps one diagram, and the whole drawing of `blocks export` does not change. The command draws the plan; the System tab draws what its canvas shows, with the status of the links when **Show** is set. A diagram with an error is not drawn.
 
 ## Changes since a revision
 

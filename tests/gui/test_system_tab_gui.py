@@ -302,6 +302,28 @@ def test_the_inspector_hides_on_the_system_tab(window: MainWindow, project: Path
     assert window.inspector.isVisibleTo(window)
 
 
+def test_the_diagram_has_no_window_of_its_own_and_a_diagram_menu(
+    window: MainWindow, project: Path
+) -> None:
+    from hds.gui.block_editor import BlockEditor
+
+    assert not window.diagram_menu.menuAction().isVisible()  # no diagram yet: no menu
+    editor = window.show_block_diagram(project)
+    assert editor is not None and editor.window() is window  # inside the Workbench
+    assert not editor.isWindow()
+    assert not [w for w in QApplication.topLevelWidgets() if isinstance(w, BlockEditor)]
+    assert window.diagram_menu.menuAction().isVisible()
+    window.diagram_menu.aboutToShow.emit()
+    texts = [a.text() for a in window.diagram_menu.actions() if not a.isSeparator()]
+    assert "Undo" in texts and "New harness…" in texts and "Export picture…" in texts
+    # the keys of the Workbench act on the diagram while the System tab shows
+    assert window.diagram_editor() is editor
+    window.actions_["select_all"].trigger()
+    assert len(editor.canvas.selected) == len(editor.diagram.blocks)
+    window.tabs.setCurrentWidget(window.harness_page)
+    assert window.diagram_editor() is None
+
+
 def test_create_diagram_writes_the_file_only_on_the_click(
     window: MainWindow, project: Path
 ) -> None:
