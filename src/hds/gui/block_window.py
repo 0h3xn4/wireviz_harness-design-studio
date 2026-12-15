@@ -13,10 +13,13 @@ One window per project folder, beside the harness window (so the AIT engineer se
 while building a harness):
 
 - **Toolbar:** Save, Undo, Redo; Unit, EGSE, GSE, Facility (a new block in the middle of the
-  view; `B` adds a unit); Subsystem (a frame, round the selected blocks when some are selected);
+  view; `B` adds a unit; the Add menu has the block types of the project, `config/types.json`,
+  and Edit > Types… adds, renames and removes them through every file of the project);
+  Subsystem (a frame, round the selected blocks when some are selected);
   Link (`L`) and the type of a new link; Delete; Zoom; Check.
 - **Canvas** (`hds.gui.block_canvas`): exactly the drawing that `blocks export` writes.
-- **Properties** at the right: of the selected block (name, type, models FM/EM/QM/Flatsat,
+- **Properties** at the right: of the selected block (name, type, models FM/EM/QM/Flatsat and
+  those of the project,
   subsystem, library device, requirements, notes, its interfaces), frame (name, the frame it is
   inside, notes), interface (its two blocks, name, type, requirements, notes, the harnesses it
   needs per model), or of the diagram (title) when nothing is selected. A change is one undo
@@ -120,14 +123,13 @@ from hds.block_verify import (
 from hds.blocks import (
     BLOCK_TYPES,
     FILE_NAME,
-    INTERFACE_TYPES,
     MODELS,
-    TYPE_NAMES,
     BlocksError,
     Diagram,
     blocks_path,
     dump_blocks,
     load_blocks,
+    project_types,
     reqs_from_text,
     save_blocks,
 )
@@ -140,6 +142,7 @@ from hds.gui.dialogs import TextDialog, note_label
 from hds.gui.icons import icon
 from hds.gui.theme import current_theme
 from hds.library import Library
+from hds.vocabulary import SHIPPED, BlockType, InterfaceType
 
 AUTOSAVE_MS = 60_000
 STEM = FILE_NAME.removesuffix(".yaml")  # the outputs: system.blocks.svg, .png, .ods, ...
@@ -199,6 +202,12 @@ class _Step(QUndoCommand):
         self.editor._show(self.before, None)
 
 
+def type_text(t: BlockType | InterfaceType) -> str:
+    """The text of a block or interface type in a choice box; a type that no list of the
+    project has says so."""
+    return t.name if t.known else S.BLK_TYPE_UNKNOWN.format(type=t.key)
+
+
 def autosave_path(path: Path) -> Path:
     return path.with_name(path.name + AUTOSAVE_SUFFIX)
 
@@ -232,19 +241,13 @@ class Properties(QWidget):
         self.block_name = QLineEdit()
         form.addRow(S.BLK_NAME, self.block_name)
         self.block_type = QComboBox()
-        for t in BLOCK_TYPES:
-            self.block_type.addItem(TYPE_NAMES[t], t)
+        self.block_type.setToolTip(S.BLK_TYPE_TIP)
         form.addRow(S.BLK_TYPE, self.block_type)
         models = QWidget()
-        row = QHBoxLayout(models)
-        row.setContentsMargins(0, 0, 0, 0)
+        self.models_row = QHBoxLayout(models)
+        self.models_row.setContentsMargins(0, 0, 0, 0)
         self.models: dict[str, QCheckBox] = {}
-        for m in MODELS:
-            tick = QCheckBox(m)
-            tick.setAccessibleName(f"{S.BLK_MODELS} {m}")
-            self.models[m] = tick
-            row.addWidget(tick)
-        row.addStretch(1)
+        self._set_models(MODELS)
         form.addRow(S.BLK_MODELS, models)
         self.block_parent = QComboBox()
         form.addRow(S.BLK_SUBSYSTEM, self.block_parent)
@@ -278,8 +281,7 @@ class Properties(QWidget):
         self.if_name = QLineEdit()
         form.addRow(S.BLK_NAME, self.if_name)
         self.if_type = QComboBox()
-        for t in INTERFACE_TYPES:
-            self.if_type.addItem(t, t)
+        self.if_type.setToolTip(S.BLK_TYPE_TIP)
         form.addRow(S.BLK_TYPE, self.if_type)
         self.if_reqs = QLineEdit()
         self.if_reqs.setToolTip(S.BLK_REQS_TIP)
@@ -307,8 +309,6 @@ class Properties(QWidget):
         self.block_name.editingFinished.connect(lambda: self._rename(self.block_name))
         self.sub_name.editingFinished.connect(lambda: self._rename(self.sub_name))
         self.block_type.activated.connect(lambda _i: self._block())
-        for tick in self.models.values():
-            tick.clicked.connect(lambda _on: self._block())
         self.block_parent.activated.connect(lambda _i: self._block())
         line = self.library.lineEdit()
         if line is not None:
@@ -325,6 +325,33 @@ class Properties(QWidget):
         self.swap.clicked.connect(self._swap)
         self.new_button.clicked.connect(lambda: self.editor.new_harness())
         self.implement_button.clicked.connect(lambda: self.editor.implement())
+
+    def _set_models(self, models: tuple[str, ...]) -> None:
+        """One tick per model to choose from (the models of the project and those the block
+        lists); the ticks are made again only when the models change."""
+        if tuple(self.models) == models:
+            return
+        while self.models_row.count():
+            item = self.models_row.takeAt(0)
+            widget = item.widget() if item is not None else None
+            if widget is not None:
+                widget.deleteLater()
+        self.models = {}
+        for m in models:
+            tick = QCheckBox(m)
+            tick.setAccessibleName(f"{S.BLK_MODELS} {m}")
+            tick.clicked.connect(lambda _on: self._block())
+            self.models[m] = tick
+            self.models_row.addWidget(tick)
+        self.models_row.addStretch(1)
+
+    @staticmethod
+    def _set_choices(combo: QComboBox, choices: list[tuple[str, str]], now: str) -> None:
+        """Fill `combo` with (text, value) and choose `now`."""
+        combo.clear()
+        for text, value in choices:
+            combo.addItem(text, value)
+        combo.setCurrentIndex(max(0, combo.findData(now)))
 
     def _page(self) -> tuple[QWidget, QFormLayout]:
         page = QWidget()
@@ -372,10 +399,17 @@ class Properties(QWidget):
         block, sub, iface = d.block(name), d.subsystem(name), d.interface(name)
         if kind == "block" and block is not None:
             self.block_name.setText(block.name)
-            self.block_type.setCurrentIndex(BLOCK_TYPES.index(block.type))
+            types = d.types
+            self._set_choices(
+                self.block_type,
+                [(type_text(t), t.key) for t in types.offered_block_types([block.type])],
+                block.type,
+            )
+            self._set_models(types.offered_models(block.models))
+            has = d.has_models(block) or not types.is_block_type(block.type)
             for m, tick in self.models.items():
                 tick.setChecked(m in block.models)
-                tick.setEnabled(block.type == "flight" or m in block.models)
+                tick.setEnabled(has or m in block.models)
             self._parents(self.block_parent, block.subsystem, ())
             self.library.clear()
             self.library.addItem("", None)
@@ -406,7 +440,11 @@ class Properties(QWidget):
         elif kind == "interface" and iface is not None:
             self.ends.setText(S.BLK_FROM_TO_TEXT.format(a=iface.from_block, b=iface.to_block))
             self.if_name.setText(iface.name or "")
-            self.if_type.setCurrentIndex(INTERFACE_TYPES.index(iface.type))
+            self._set_choices(
+                self.if_type,
+                [(type_text(t), t.key) for t in d.types.offered_interface_types([iface.type])],
+                iface.type,
+            )
             self.if_reqs.setText(reqs_text(iface.reqs))
             self.if_notes.setText(iface.notes or "")
             self.needs.setText(models_text(d, iface))
@@ -463,7 +501,10 @@ class Properties(QWidget):
         if key is None or block is None or self._filling:
             return
         kind = self.block_type.currentData()
-        models = tuple(m for m in MODELS if self.models[m].isChecked()) if kind == "flight" else ()
+        types = self.diagram.types
+        ticked = tuple(m for m, tick in self.models.items() if tick.isChecked())
+        has = types.has_models(kind, ticked) if types.is_block_type(kind) else True
+        models = ticked if has else ()
         library = self.library.currentText().strip() or None
         reqs = self._reqs(self.block_reqs, f"blocks.{block.name}.reqs")
         if reqs is None:
@@ -543,6 +584,8 @@ class BlockWindow(QMainWindow):
     new_harness_requested = Signal(object, object)
     #: interface ids to add to `harness.implements` of the harness open in the Workbench
     implement_requested = Signal(list)
+    #: the types of the project were changed (config/types.json, maybe sidecars)
+    types_written = Signal()
 
     def __init__(
         self,
@@ -558,6 +601,10 @@ class BlockWindow(QMainWindow):
         self.config_folder = config_folder
         self.read_only = False
         self.lock: FileLock | None = None
+        # the block types, models and interface types of the project (config/types.json)
+        self.types = SHIPPED
+        self.type_actions: list[QAction] = []  # Add > a block of each type of the project
+        self.types_dialog: QDialog | None = None
         self.diagram = Diagram()
         self.undo_stack = QUndoStack(self)
         self.actions_: dict[str, QAction] = {}
@@ -605,7 +652,7 @@ class BlockWindow(QMainWindow):
         self.canvas.selection_changed.connect(lambda _k: self._selection())
         self.show_model.activated.connect(lambda _i: self.refresh_status())
         self.canvas.edit_requested.connect(self.apply)
-        self.canvas.add_requested.connect(lambda x, y: self.add_block("flight", (x, y)))
+        self.canvas.add_requested.connect(lambda x, y: self.add_block(self.first_type(), (x, y)))
         self.canvas.link_requested.connect(self.link)
         self.canvas.name_requested.connect(lambda _k: self.properties.focus_name())
         self.canvas.message.connect(self.show_message)
@@ -688,10 +735,8 @@ class BlockWindow(QMainWindow):
         a("new_harness", lambda: self.new_harness(), "Ctrl+Shift+H")
         a("implement", lambda: self.implement())
         a("refresh", lambda: self.refresh_status(reread=True), "F5")
-        self.show_model.addItem(S.BLK_SHOW_PLAN, None)
-        self.show_model.addItem(S.BLK_SHOW_ALL, ALL)
-        for m in MODELS:
-            self.show_model.addItem(m, m)
+        a("types", lambda: self.show_types())
+        self.fill_show_model()
         self.show_model.setAccessibleName(S.BLK_SHOW)
         self.show_model.setToolTip(S.BLK_SHOW_TIP)
         undo, redo = self.actions_["undo"], self.actions_["redo"]
@@ -699,9 +744,7 @@ class BlockWindow(QMainWindow):
         redo.setEnabled(False)
         self.undo_stack.canUndoChanged.connect(undo.setEnabled)
         self.undo_stack.canRedoChanged.connect(redo.setEnabled)
-        for t in INTERFACE_TYPES:
-            self.link_type.addItem(t, t)
-        self.link_type.setCurrentIndex(INTERFACE_TYPES.index("data"))
+        self.fill_link_types()
         self.link_type.setAccessibleName(S.BLK_LINK_TYPE)
         self.link_type.setToolTip(S.BLK_LINK_TYPE)
 
@@ -731,6 +774,8 @@ class BlockWindow(QMainWindow):
                 None,
                 "align_left",
                 "align_top",
+                None,
+                "types",
             ],
             S.BLK_MENU_ADD: [
                 "add_flight",
@@ -743,8 +788,10 @@ class BlockWindow(QMainWindow):
             S.BLK_MENU_VIEW: ["zoom_in", "zoom_out", "fit", None, "check", "refresh"],
             S.BLK_MENU_HARNESS: ["new_harness", "implement"],
         }
+        self.menus: dict[str, QMenu] = {}
         for title, keys in groups.items():
             menu = bar.addMenu(title)
+            self.menus[title] = menu
             for key in keys:
                 if key is None:
                     menu.addSeparator()
@@ -810,6 +857,108 @@ class BlockWindow(QMainWindow):
         if bar.sizeHint().width() > self.width():
             bar.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonIconOnly)
 
+    # ---- the types of the project ----------------------------------------------------------
+    def first_type(self) -> str:
+        """The block type that a double-click adds: a flight unit, or the first type offered."""
+        offered = [t.key for t in self.types.offered_block_types()]
+        return "flight" if "flight" in offered or not offered else offered[0]
+
+    def fill_show_model(self) -> None:
+        """Show: the plan, all models, then each model of the project and of the diagram."""
+        now = self.show_model.currentData() if self.show_model.count() else None
+        self.show_model.clear()
+        self.show_model.addItem(S.BLK_SHOW_PLAN, None)
+        self.show_model.addItem(S.BLK_SHOW_ALL, ALL)
+        used = [m for b in self.diagram.blocks for m in b.models]
+        for m in self.types.offered_models(used):
+            self.show_model.addItem(m, m)
+        self.show_model.setCurrentIndex(max(0, self.show_model.findData(now)))
+
+    def fill_link_types(self) -> None:
+        """The type of a new link: the interface types of the project (the one chosen stays
+        when it is still there)."""
+        now = self.link_type.currentData() if self.link_type.count() else "data"
+        self.link_type.clear()
+        for t in self.types.offered_interface_types():
+            self.link_type.addItem(type_text(t), t.key)
+        index = self.link_type.findData(now)
+        self.link_type.setCurrentIndex(index if index >= 0 else 0)
+
+    def refresh_types(self) -> None:
+        """The choices that follow the types of the project: an Add entry for each type that is
+        not shipped, the shipped ones that are hidden go, the type of a new link, Show."""
+        shipped = [t.key for t in self.types.block_types if t.shipped]
+        for t in self.types.block_types:
+            act = self.actions_.get(f"add_{t.key}")
+            if t.shipped and act is not None:
+                act.setVisible(not t.hidden)
+        add_menu = self.menus.get(S.BLK_MENU_ADD)
+        for act in self.type_actions:
+            if add_menu is not None:
+                add_menu.removeAction(act)
+            act.deleteLater()
+        self.type_actions = []
+        for t in self.types.offered_block_types():
+            if t.key in shipped:
+                continue
+            act = QAction(S.BLK_ADD_TYPE.format(type=t.name), self)
+            act.setObjectName(f"block_action_add_type_{t.key}")
+            act.setIcon(icon("connector"))
+            act.triggered.connect(lambda _c=False, k=t.key: self.add_block(k))
+            self.type_actions.append(act)
+        if add_menu is not None and self.type_actions:
+            add_menu.insertActions(self.actions_["add_subsystem"], self.type_actions)
+        visible = [self.actions_[f"add_{k}"] for k in shipped if f"add_{k}" in self.actions_]
+        self.canvas.ground_actions = [
+            *(a for a in visible if a.isVisible()),
+            *self.type_actions,
+            self.actions_["paste"],
+        ]
+        self.fill_link_types()
+        self.fill_show_model()
+
+    def types_dir(self) -> Path:
+        """The config folder of the project, where config/types.json is."""
+        return self.config_folder() or (self.folder / "config")
+
+    def show_types(self) -> QDialog | None:
+        """Edit > Types…: the types of the project (`hds.gui.types_dialog.TypesDialog`). Unsaved
+        work is saved first: a rename changes the diagram file too."""
+        from hds.gui.types_dialog import TypesDialog
+
+        if self.read_only:
+            self.show_message(S.TYPES_READ_ONLY)
+            return None
+        if self.is_modified() and (self.ask_unsaved() != "save" or not self.save()):
+            self.show_message(S.TYPES_SAVE_FIRST)
+            return None
+        dialog = TypesDialog(self.folder, self.types_dir(), self)
+        dialog.changed.connect(self.types_changed)
+        dialog.changed.connect(self.types_written.emit)
+        dialog.show()
+        self.types_dialog = dialog
+        return dialog
+
+    def types_changed(self) -> None:
+        """The types of the project changed (and maybe the diagram file): read both again. The
+        undo steps go: they hold the names of before."""
+        try:
+            self.types = project_types(self.types_dir())
+            diagram = (
+                load_blocks(self.path, self.types)
+                if self.path.is_file()
+                else replace(self.diagram, types=self.types)
+            )
+        except (OSError, BlocksError) as exc:
+            self.show_message(S.BLK_UNREADABLE.format(error=exc))
+            return
+        self.refresh_types()
+        if self.model() is not None:
+            self.read_harnesses(force=True)
+        self._show(block_edit.placed(diagram), [])
+        self.undo_stack.clear()
+        self.undo_stack.setClean()
+
     # ---- the file --------------------------------------------------------------------------
     def _take_lock(self) -> None:
         lock = FileLock(self.path)
@@ -825,7 +974,11 @@ class BlockWindow(QMainWindow):
         """Read the diagram of the folder (an empty one when there is none yet); offer the
         autosave copy of unsaved work. Raises `BlocksError` and `OSError`. With harnesses in the
         folder, the lines show their status for all models (else the plan)."""
-        diagram = load_blocks(self.path) if self.path.is_file() else Diagram()
+        self.types = project_types(self.types_dir())
+        self.refresh_types()
+        diagram = (
+            load_blocks(self.path, self.types) if self.path.is_file() else Diagram(types=self.types)
+        )
         has_harnesses = any(self.folder.glob("*.yml"))
         self.show_model.setCurrentIndex(self.show_model.findData(ALL if has_harnesses else None))
         copy = autosave_path(self.path)
@@ -834,7 +987,7 @@ class BlockWindow(QMainWindow):
             answer = self.ask_restore(when)
             if answer == "restore":
                 try:
-                    kept = load_blocks(copy)
+                    kept = load_blocks(copy, self.types)
                 except (OSError, BlocksError) as exc:
                     self.show_message(S.BLK_UNREADABLE.format(error=exc))
                 else:
@@ -927,6 +1080,8 @@ class BlockWindow(QMainWindow):
 
     # ---- showing ---------------------------------------------------------------------------
     def _show(self, diagram: Diagram, selected: list[str] | None) -> None:
+        if diagram.types is not self.types:  # an undo step keeps the types of now
+            diagram = replace(diagram, types=self.types)
         self.diagram = diagram
         problems = diagram.check()
         errors = sum(p.severity == "error" for p in problems)
@@ -1086,15 +1241,13 @@ class BlockWindow(QMainWindow):
     def kind_choices(self, ids: list[str]) -> list[str]:
         """The harness kinds for a new harness of the interfaces `ids`: the models that all of
         them need (for links between flight blocks), else every kind."""
-        from hds.meta import KINDS
-
         common: list[str] | None = None
         for i in interfaces_of(self.diagram, ids):
             need = self.diagram.needed_models(i)
             if need is None:
                 continue
             common = [m for m in (need if common is None else common) if m in need]
-        return list(common) if common else list(KINDS)
+        return list(common) if common else list(self.types.offered_kinds())
 
     def ask_new_harness(
         self, ids: list[str], kinds: list[str], ends: list[EndChoice]
@@ -1250,7 +1403,7 @@ class BlockWindow(QMainWindow):
             made.append(name)
             return out
 
-        name = self.diagram.free_name(block_edit.NEW_NAMES[kind])
+        name = self.diagram.free_name(self.types.block_type(kind).new_name)
         if self.apply(edit, S.BLK_UNDO_ADD.format(name=name), [item_key("block", name)]):
             self.properties.focus_name()
             return made[0]

@@ -32,11 +32,6 @@ WORK_SHEETS = (
     "Test", "Review", "Provenance",
 )  # fmt: skip
 FIXED_SHEETS = ("Cover", "Change_Register", "Notes", *WORK_SHEETS)
-KIND_WORDS = {
-    "FM": "flight model harness",
-    "EM": "EM, test or standalone harness",
-    "TVAC": "thermal vacuum test harness",
-}
 ROLE = {"power": "PWR", "return": "PWR-RET", "ground": "GND", "signal_ground": "SGND",
         "shield": "SHIELD", "spare": ""}  # fmt: skip
 DIRECTION = {"in": "IN", "out": "OUT", "bidir": "IN/OUT"}
@@ -1071,7 +1066,11 @@ def _cover(view: HarnessView, tool_line: str) -> Expect:
     for r, label, value in (
         (4, "Part No.", _meta_text(view, "pn")),
         (5, "Harness label", view.meta.harness.label or ""),
-        (6, "Harness kind", f"{kind} ({KIND_WORDS[kind]})" if kind else ""),
+        (
+            6,
+            "Harness kind",
+            f"{kind} ({view.config.types.kind_name(kind) or kind})" if kind else "",
+        ),
     ):
         if value:
             e.set(r, 4, label)

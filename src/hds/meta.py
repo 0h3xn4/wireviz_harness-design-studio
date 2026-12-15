@@ -48,6 +48,7 @@ from yaml.composer import ComposerError
 from yaml.nodes import MappingNode, Node, ScalarNode, SequenceNode
 
 from hds.pin_rows import RowLayout, RowsError, natural_key, parse_rows
+from hds.vocabulary import KIND_PATTERN, SHIPPED_KINDS, TypesError, check_name
 
 
 class MetaError(ValueError):
@@ -57,17 +58,13 @@ class MetaError(ValueError):
 DIRECTIONS = ("in", "out", "bidir")
 LENGTH_TO = ("rear", "face")
 TERMINATIONS = ("crimp", "solder")
-# The kinds of harness (sidecar `harness.kind`). `hds.config.KINDS` is the same tuple: each kind
-# can have its own config files (`config/kinds/<KIND>/`).
-# QM and Flatsat match the models of a flight block of the block diagram (`hds.blocks.MODELS`).
-KINDS = ("FM", "EM", "QM", "Flatsat", "TVAC")
-KIND_NAMES = {
-    "FM": "flight model harness",
-    "EM": "EM, test or standalone harness",
-    "QM": "qualification model harness",
-    "Flatsat": "flatsat harness",
-    "TVAC": "thermal vacuum test harness",
-}
+# The shipped kinds of harness (sidecar `harness.kind`): defaults, not a closed list. A project
+# adds its own in `config/types.json` (`hds.vocabulary`: each model is a kind, and
+# `harness_kinds`); each kind can have its own config files (`config/kinds/<KIND>/`). The sidecar
+# takes any kind name; reading the config of the harness refuses a kind that the project does
+# not know (`hds.config.load_config`), so a typing mistake still shows.
+KINDS = tuple(k.key for k in SHIPPED_KINDS)
+KIND_NAMES = {k.key: k.name for k in SHIPPED_KINDS}
 
 
 def _kind(v: object) -> str:
@@ -124,6 +121,14 @@ class _Choice:
 
 def _choice(choices: tuple[str, ...]) -> Any:
     return _Choice(choices)
+
+
+def _kind_name(path: str, v: object) -> str:
+    """A harness kind: a shipped one (`KINDS`) or one of the project (`config/types.json`)."""
+    try:
+        return check_name(path, v, kind=True)
+    except TypesError as exc:
+        raise MetaError(str(exc)) from None
 
 
 def _rows(path: str, v: object) -> RowLayout:
@@ -259,6 +264,12 @@ _SCHEMAS: dict[Any, dict[str, Any]] = {
     },
     _int: {"type": "integer", "minimum": 0},
     _bool: {"type": "boolean"},
+    _kind_name: {
+        "type": "string",
+        "pattern": KIND_PATTERN,
+        "description": "The harness kind: FM, EM, QM, Flatsat, TVAC or a kind of the project "
+        "(config/types.json).",
+    },
     _ids: {
         "type": "array",
         "items": {"type": "string", "pattern": INTERFACE_ID},
@@ -321,8 +332,8 @@ class HarnessMeta(_Record):
     """The data of the harness itself."""
 
     label: str | None = None  # the label printed on the harness (sheet Labels of the plan)
-    # FM, EM, QM, Flatsat or TVAC (`KINDS`): shown in the plan; it selects the config files of
-    # the kind
+    # FM, EM, QM, Flatsat, TVAC (`KINDS`) or a kind of the project (`config/types.json`): shown
+    # in the plan; it selects the config files of the kind
     kind: str | None = None
     # the interfaces of the block diagram of the project (`system.blocks.yaml`, by id) that this
     # harness implements: the explicit tie that `blocks verify` and the rule interface-tie check
@@ -332,7 +343,7 @@ class HarnessMeta(_Record):
 
     CHECKS: ClassVar[dict[str, Any]] = {
         "label": _text,
-        "kind": _choice(KINDS),
+        "kind": _kind_name,
         "implements": _ids,
         "reqs": _reqs,
     }

@@ -51,10 +51,7 @@ from typing import Any
 from PIL import Image, ImageDraw, ImageFont
 
 from hds.blocks import (
-    BLOCK_TYPES,
     FILE_NAME,
-    INTERFACE_TYPES,
-    TYPE_NAMES,
     Block,
     BlocksError,
     Box,
@@ -64,6 +61,7 @@ from hds.blocks import (
 )
 from hds.files import atomic_write, atomic_write_bytes
 from hds.ods import table_ods
+from hds.vocabulary import SHIPPED, SHIPPED_BLOCK_TYPES, SHIPPED_INTERFACE_TYPES, Types
 
 DRAWING_SUFFIXES = (".svg", ".png")
 LIST_SUFFIXES = (".txt", ".csv", ".ods", ".json")
@@ -73,19 +71,13 @@ PNG_SCALE = 2  # PNG pixels per canvas unit
 
 # ---- the look: colours and line styles by type (a line has a dash pattern as well as a colour,
 # so the types stay apart in greyscale and for colour-blind readers) ---------------------------
+# The shipped looks (`hds.vocabulary`); a type of `config/types.json` brings its own, and a type
+# that no list has gets one of `hds.vocabulary.fallback_block` / `fallback_interface`.
 BLOCK_STYLE: dict[str, tuple[str, str]] = {  # type -> (fill, stroke)
-    "flight": ("#dbe8f7", "#2f5d8a"),
-    "egse": ("#fde7c8", "#9a5600"),
-    "gse": ("#dcefd9", "#3b7a32"),
-    "facility": ("#e6e1ee", "#5b4a7a"),
+    t.key: (t.fill, t.stroke) for t in SHIPPED_BLOCK_TYPES
 }
 LINE_STYLE: dict[str, tuple[str, float, tuple[float, ...]]] = {  # type -> (colour, width, dashes)
-    "data": ("#1f5fbf", 2.0, ()),
-    "power": ("#c0392b", 3.5, ()),
-    "discrete": ("#7d3c98", 2.0, (7.0, 4.0)),
-    "analog": ("#117a65", 2.0, (2.0, 3.0)),
-    "rf": ("#b34700", 2.0, (9.0, 3.0, 2.0, 3.0)),
-    "other": ("#555555", 2.0, (12.0, 5.0)),
+    t.key: (t.colour, t.width, t.dashes) for t in SHIPPED_INTERFACE_TYPES
 }
 # the state of a planned interface (`LinkStatus.state`) -> (colour or None for the colour of
 # its type, width or None for that of its type, dashes, the word on its label)
@@ -203,16 +195,23 @@ def text_width(text: str, size: float) -> float:
     return float(_font(size).getlength(text))
 
 
-def _models_line(block: Block) -> str:
-    if block.type != "flight":
-        return TYPE_NAMES[block.type]
+def _models_line(block: Block, types: Types = SHIPPED) -> str:
+    if not types.has_models(block.type, block.models):
+        return types.block_type(block.type).name
     return " · ".join(block.models) if block.models else "models: to fill in"
 
 
-def block_size(block: Block, note: str = "") -> tuple[float, float]:
+def _line_look(types: Types, key: str) -> tuple[str, float, tuple[float, ...]]:
+    t = types.interface_type(key)
+    return t.colour, t.width, t.dashes
+
+
+def block_size(block: Block, note: str = "", types: Types = SHIPPED) -> tuple[float, float]:
     """The size of a block that `auto_layout` places: wide enough for its name (and for `note`,
     the line above the name of a partner block)."""
-    wide = max(text_width(block.name, NAME_SIZE), text_width(_models_line(block), SMALL_SIZE))
+    wide = max(
+        text_width(block.name, NAME_SIZE), text_width(_models_line(block, types), SMALL_SIZE)
+    )
     if note:
         wide = max(wide, text_width(note, SMALL_SIZE))
     return max(BLOCK_W, math.ceil(wide + 2 * BLOCK_PAD)), BLOCK_H
@@ -235,7 +234,7 @@ def _place(
     def size_of(item: Block | Subsystem) -> tuple[float, float]:
         if item.name not in sizes:
             if isinstance(item, Block):
-                sizes[item.name] = block_size(item, (notes or {}).get(item.name, ""))
+                sizes[item.name] = block_size(item, (notes or {}).get(item.name, ""), diagram.types)
             else:
                 inner = place(item.name, 0.0, 0.0, dry=True)
                 title = text_width(item.name, FRAME_SIZE) + 2 * FRAME_PAD
@@ -408,6 +407,7 @@ def subsystem_view(diagram: Diagram, name: str) -> SubsystemView:
             *(replace(b, subsystem=None, box=None) for b in partners),
         ),
         tuple(replace(i, route=()) for i in linked),
+        diagram.types,
     )
     return SubsystemView(name, view, notes)
 
@@ -554,8 +554,10 @@ def _label(i: Interface, st: LinkStatus | None) -> str:
     return f"{i.label}: {text}" if text else i.label
 
 
-def _line_style(i: Interface, st: LinkStatus | None) -> tuple[str, float, tuple[float, ...]]:
-    colour, width, dashes = LINE_STYLE[i.type]
+def _line_style(
+    i: Interface, st: LinkStatus | None, types: Types = SHIPPED
+) -> tuple[str, float, tuple[float, ...]]:
+    colour, width, dashes = _line_look(types, i.type)
     if st is None:
         return colour, width, dashes
     c, w, d, _ = STATE_STYLE[st.state]
@@ -568,7 +570,11 @@ Lines = list[tuple[Interface, "Points", float]]
 
 
 def _line_shapes(
-    lines: Lines, status: Mapping[str, LinkStatus], dx: float, dy: float
+    lines: Lines,
+    status: Mapping[str, LinkStatus],
+    dx: float,
+    dy: float,
+    types: Types = SHIPPED,
 ) -> list[Shape]:
     """The interface lines (with the halo of a highlighted one under it)."""
     out: list[Shape] = []
@@ -576,7 +582,7 @@ def _line_shapes(
         st = status.get(i.id)
         key = item_key("interface", i.id)
         points = tuple((x + dx, y + dy) for x, y in pts)
-        colour, width, dashes = _line_style(i, st)
+        colour, width, dashes = _line_style(i, st, types)
         if st is not None and st.highlight:
             out.append(Line(points, HALO[0], width + HALO[1], (), key))
         out.append(Line(points, colour, width, dashes, key))
@@ -590,6 +596,7 @@ def _label_shapes(
     dy: float,
     taken: list[Box],
     least: bool = False,
+    types: Types = SHIPPED,
 ) -> list[Shape]:
     """The labels of the interface lines, placed where they cover no block and no label (where
     no place is free: with `least`, where they cover the least)."""
@@ -598,7 +605,7 @@ def _label_shapes(
         st = status.get(i.id)
         label = _label(i, st)
         mx, my = _label_place(pts, where, text_width(label, SMALL_SIZE), taken, least)
-        colour = LINE_STYLE[i.type][0]
+        colour = _line_look(types, i.type)[0]
         if st is not None and st.state in (PROBLEM, OPEN):
             colour = str(STATE_STYLE[st.state][0])
         key = item_key("interface", i.id)
@@ -684,14 +691,16 @@ def _end_shapes(
             inside.append(_text_box(cx, cy - 15.0, text_width(note, SMALL_SIZE), high=1.0))
         inside.append(_text_box(cx, name_y, wide, NAME_SIZE, 1.0))
         inside.append(
-            _text_box(cx, models_y, text_width(_models_line(block), SMALL_SIZE), high=1.0)
+            _text_box(
+                cx, models_y, text_width(_models_line(block, diagram.types), SMALL_SIZE), high=1.0
+            )
         )
     for i, pts, _ in lines:
         st = status.get(i.id)
         if st is None or len(pts) < 2:
             continue
         key = item_key("interface", i.id)
-        colour = LINE_STYLE[i.type][0]
+        colour = _line_look(diagram.types, i.type)[0]
         for text, name in ((st.ends[0], i.from_block), (st.ends[1], i.to_block)):
             b = boxes.get(name)
             if not text or b is None:
@@ -749,16 +758,17 @@ def drawing(
         shapes.append(Text(MARGIN, MARGIN + TITLE_SIZE / 2, diagram.title, TITLE_SIZE, bold=True))
     frames, heads = _frame_shapes(diagram, boxes, dx, dy, over_lines=subsystem is not None)
     shapes += frames
-    shapes += _line_shapes(lines, status or {}, dx, dy)
+    shapes += _line_shapes(lines, status or {}, dx, dy, diagram.types)
     shapes += heads
     for block in diagram.blocks:
         if block.name not in boxes:
             continue
         b = at(boxes[block.name])
-        fill, stroke = BLOCK_STYLE[block.type]
+        look = diagram.types.block_type(block.type)
+        fill, stroke = look.fill, look.stroke
         key = item_key("block", block.name)
         cx, cy = b.centre
-        models = _models_line(block)
+        models = _models_line(block, diagram.types)
         if block.name in partners:
             shapes += _partner_shapes(block.name, b, fill, stroke, models, partners[block.name])
             continue
@@ -769,7 +779,7 @@ def drawing(
     placed = len(taken)
     ends = _end_shapes(diagram, lines, status or {}, boxes, dx, dy, taken, partners)
     off = len(taken) > placed  # a connector name on a line: the labels keep off it
-    shapes += _label_shapes(lines, status or {}, dx, dy, taken, least=off)
+    shapes += _label_shapes(lines, status or {}, dx, dy, taken, least=off, types=diagram.types)
     shapes += ends
     width = max(xs) + dx + MARGIN
     height = max(ys) + dy + MARGIN
@@ -843,27 +853,31 @@ def _legend(
     """The legend of the block types and of the interface types `drawn` (the types of the lines
     of the drawing), below it; then the link states `states` when the drawing shows them; then,
     in a subsystem view, what a pale block is."""
-    kinds = [t for t in BLOCK_TYPES if any(b.type == t for b in diagram.blocks)]
-    lines = [t for t in INTERFACE_TYPES if t in drawn]
+    types = diagram.types
+    used = list(dict.fromkeys(b.type for b in diagram.blocks))
+    kinds = [t.key for t in types.offered_block_types(used) if t.key in used]
+    lines = [t.key for t in types.offered_interface_types(sorted(drawn)) if t.key in drawn]
     if not kinds and not lines:
         return [], top
     shapes: list[Shape] = []
     y = top + SMALL_SIZE
     x = MARGIN
     for t in kinds:
-        fill, stroke = BLOCK_STYLE[t]
+        look = types.block_type(t)
+        fill, stroke = look.fill, look.stroke
         shapes.append(Rect(x, y - 7.0, 22.0, 14.0, fill, stroke, 1.5, 3.0))
-        name = TYPE_NAMES[t]
+        name = look.name
         shapes.append(Text(x + 28.0, y, name, SMALL_SIZE, INK))
         x += 28.0 + text_width(name, SMALL_SIZE) + 20.0
     if kinds and lines:
         y += 22.0
         x = MARGIN
     for t in lines:
-        colour, width, dashes = LINE_STYLE[t]
+        colour, width, dashes = _line_look(types, t)
         shapes.append(Line(((x, y), (x + 36.0, y)), colour, width, dashes))
-        shapes.append(Text(x + 42.0, y, t, SMALL_SIZE, INK))
-        x += 42.0 + text_width(t, SMALL_SIZE) + 20.0
+        name = types.interface_type(t).name
+        shapes.append(Text(x + 42.0, y, name, SMALL_SIZE, INK))
+        x += 42.0 + text_width(name, SMALL_SIZE) + 20.0
     shown = [s for s in STATE_STYLE if states and s in states]
     if shown:
         y += 22.0
@@ -1067,7 +1081,7 @@ def _where(diagram: Diagram, name: str) -> str:
 
 def _type_of(diagram: Diagram, name: str) -> str:
     b = diagram.block(name)
-    return TYPE_NAMES[b.type] if b is not None else ""
+    return diagram.types.block_type(b.type).name if b is not None else ""
 
 
 def models_text(diagram: Diagram, interface: Interface) -> str:
@@ -1112,7 +1126,7 @@ def list_rows(diagram: Diagram) -> list[tuple[str, ...]]:
                 (
                     "",
                     b.name,
-                    TYPE_NAMES[b.type],
+                    diagram.types.block_type(b.type).name,
                     _where(diagram, b.name),
                     "",
                     "",
@@ -1142,8 +1156,8 @@ def list_text(diagram: Diagram) -> str:
         if isinstance(item, Subsystem):
             out.append(f"{pad}[{item.name}]")
             continue
-        parts = [TYPE_NAMES[item.type]]
-        if item.type == "flight":
+        parts = [diagram.types.block_type(item.type).name]
+        if diagram.has_models(item):
             parts.append(", ".join(item.models) if item.models else "models: to fill in")
         if item.library:
             parts.append(f"library {item.library}")

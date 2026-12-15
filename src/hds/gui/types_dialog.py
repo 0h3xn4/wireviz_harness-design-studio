@@ -1,0 +1,371 @@
+# SPDX-FileCopyrightText: 2026 0h3xn4
+# SPDX-License-Identifier: GPL-3.0-only
+"""Types of the project (Edit > Types… of the block diagram window, Tools > Types… of the
+Workbench): the block types, models, interface types and harness kinds of a project.
+
+The shipped names are defaults, not a closed list: a person adds new ones, changes the text, the
+colour, whether the blocks of a type have models, and hides a shipped one that the project does
+not use. **Rename** changes the name everywhere in the project (`hds.types_edit`):
+`config/types.json`, the block diagram, the `harness.kind` of each sidecar and the kind folder
+`config/kinds/<KIND>/`; onto a name that is already there, the two become one. **Remove** takes a
+name out (a shipped one is hidden); a name that a file still uses needs the name that takes its
+place. Each change shows what it will write and asks first: the files are shared by the whole
+project."""
+
+from __future__ import annotations
+
+import re
+from dataclasses import replace
+from pathlib import Path
+
+from PySide6.QtCore import Signal
+from PySide6.QtWidgets import (
+    QCheckBox,
+    QComboBox,
+    QDialog,
+    QDialogButtonBox,
+    QFormLayout,
+    QInputDialog,
+    QLineEdit,
+    QMessageBox,
+    QPushButton,
+    QTableWidget,
+    QTableWidgetItem,
+    QWidget,
+)
+
+from hds import types_edit
+from hds.gui import strings as S
+from hds.gui.a11y import name_controls
+from hds.gui.dialogs import Dialog, _button_row, note_label
+from hds.vocabulary import (
+    COLOUR_PATTERN,
+    SECTIONS,
+    BlockType,
+    InterfaceType,
+    Item,
+    Named,
+    Types,
+    TypesError,
+    check_name,
+    fallback_block,
+    fallback_interface,
+    item,
+    load_types,
+    put,
+)
+
+COLUMNS = S.TYPES_COLUMNS
+
+
+def items_of(types: Types, section: str) -> tuple[Item, ...]:
+    """The entries of a section as the dialog lists them (harness kinds: every kind)."""
+    if section == "block_types":
+        return types.block_types
+    if section == "interface_types":
+        return types.interface_types
+    if section == "models":
+        return types.models
+    return types.harness_kinds
+
+
+def colour_of(x: Item) -> str:
+    if isinstance(x, BlockType):
+        return x.fill
+    if isinstance(x, InterfaceType):
+        return x.colour
+    return ""
+
+
+class EntryDialog(QDialog):
+    """Add or edit one entry: its name (only when it is new), text, colour, models, hidden."""
+
+    def __init__(self, section: str, entry: Item | None, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self.setWindowTitle(S.TYPES_ADD_TITLE if entry is None else S.TYPES_EDIT_TITLE)
+        self.section = section
+        form = QFormLayout(self)
+        self.key = QLineEdit(entry.key if entry is not None else "")
+        self.key.setEnabled(entry is None)  # a new name goes through Rename
+        form.addRow(S.TYPES_KEY, self.key)
+        self.text = QLineEdit(entry.name if entry is not None else "")
+        self.text.setPlaceholderText(S.TYPES_TEXT_PLACEHOLDER)
+        form.addRow(S.TYPES_TEXT, self.text)
+        self.models = QCheckBox(S.TYPES_HAS_MODELS)
+        self.models.setChecked(isinstance(entry, BlockType) and entry.models)
+        if section == "block_types":
+            form.addRow("", self.models)
+        self.colour = QLineEdit(colour_of(entry) if entry is not None else "")
+        self.colour.setPlaceholderText(S.TYPES_COLOUR_PLACEHOLDER)
+        if section in ("block_types", "interface_types"):
+            form.addRow(S.TYPES_COLOUR, self.colour)
+        self.hidden = QCheckBox(S.TYPES_HIDDEN)
+        self.hidden.setChecked(bool(entry is not None and entry.hidden))
+        form.addRow("", self.hidden)
+        buttons = QDialogButtonBox(
+            QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel
+        )
+        buttons.accepted.connect(self.accept)
+        buttons.rejected.connect(self.reject)
+        form.addRow(buttons)
+        name_controls(self)
+
+    def entry(self, old: Item | None) -> Item:
+        """The entry the fields give (`old`: the entry that is edited). Raises `TypesError`."""
+        kind = self.section in ("models", "harness_kinds")
+        key = check_name(S.TYPES_KEY, self.key.text().strip(), kind=kind)
+        text = self.text.text().strip() or key
+        colour = self.colour.text().strip().lower()
+        if colour and not re.fullmatch(COLOUR_PATTERN, colour):
+            raise TypesError(S.TYPES_BAD_COLOUR)
+        hidden = self.hidden.isChecked()
+        if self.section == "block_types":
+            base = old if isinstance(old, BlockType) else fallback_block(key, known=True)
+            new_name = base.new_name if base.shipped else text[:1].upper() + text[1:]
+            return replace(
+                base,
+                key=key,
+                name=text,
+                models=self.models.isChecked(),
+                fill=colour or base.fill,
+                new_name=new_name,
+                hidden=hidden,
+                known=True,
+            )
+        if self.section == "interface_types":
+            line = old if isinstance(old, InterfaceType) else fallback_interface(key, known=True)
+            return replace(
+                line, key=key, name=text, colour=colour or line.colour, hidden=hidden, known=True
+            )
+        named = old if isinstance(old, Named) else Named(key, key)
+        return replace(named, key=key, name=text, hidden=hidden)
+
+
+class TypesDialog(Dialog):
+    """The types of the project folder `folder` with its config folder `config_dir` (see the
+    module). `changed` is emitted after each change that was written."""
+
+    changed = Signal()
+
+    def __init__(self, folder: Path, config_dir: Path, parent: QWidget | None = None) -> None:
+        super().__init__(S.TYPES_TITLE, parent)
+        self.folder = Path(folder)
+        self.config_dir = Path(config_dir)
+        self.box.addWidget(note_label(S.TYPES_NOTE.format(config=self.config_dir)))
+        self.section = QComboBox()
+        for key in SECTIONS:
+            self.section.addItem(S.TYPES_SECTIONS[key], key)
+        self.section.setAccessibleName(S.TYPES_SECTION)
+        self.box.addWidget(self.section)
+        self.table = QTableWidget(0, len(COLUMNS))
+        self.table.setHorizontalHeaderLabels(list(COLUMNS))
+        self.table.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
+        self.table.setSelectionMode(QTableWidget.SelectionMode.SingleSelection)
+        self.table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
+        self.table.setAccessibleName(S.TYPES_TABLE)
+        self.table.verticalHeader().setVisible(False)
+        self.box.addWidget(self.table, 1)
+        self.outcome = note_label()
+        self.box.addWidget(self.outcome)
+        self.add_button = QPushButton(S.TYPES_ADD)
+        self.edit_button = QPushButton(S.TYPES_EDIT)
+        self.rename_button = QPushButton(S.TYPES_RENAME)
+        self.remove_button = QPushButton(S.TYPES_REMOVE)
+        close = QPushButton(S.CLOSE)
+        self.add_button.clicked.connect(lambda: self.add())
+        self.edit_button.clicked.connect(lambda: self.edit())
+        self.rename_button.clicked.connect(lambda: self.rename())
+        self.remove_button.clicked.connect(lambda: self.remove())
+        close.clicked.connect(self.close)
+        self.box.addLayout(
+            _button_row(
+                self.add_button, self.edit_button, self.rename_button, self.remove_button, close
+            )
+        )
+        self.section.currentIndexChanged.connect(lambda _i: self.fill())
+        self.table.doubleClicked.connect(lambda _i: self.edit())
+        self.types = Types()
+        self.reload()
+        self.resize(720, 460)
+        name_controls(self)
+
+    # ---- showing -----------------------------------------------------------------------------
+    def current_section(self) -> str:
+        return str(self.section.currentData())
+
+    def reload(self) -> None:
+        try:
+            self.types = load_types(self.config_dir if self.config_dir.is_dir() else None)
+        except TypesError as exc:
+            self.outcome.setText(S.TYPES_UNREADABLE.format(error=exc))
+        self.fill()
+
+    def fill(self) -> None:
+        entries = items_of(self.types, self.current_section())
+        self.table.setRowCount(len(entries))
+        for r, x in enumerate(entries):
+            models = (S.YES if x.models else S.NO) if isinstance(x, BlockType) else ""
+            cells = (
+                x.key,
+                x.name,
+                models,
+                colour_of(x),
+                S.YES if x.shipped else "",
+                S.YES if x.hidden else "",
+            )
+            for c, text in enumerate(cells):
+                self.table.setItem(r, c, QTableWidgetItem(text))
+        self.table.resizeColumnsToContents()
+
+    def selected(self) -> Item | None:
+        row = self.table.currentRow()
+        entries = items_of(self.types, self.current_section())
+        return entries[row] if 0 <= row < len(entries) else None
+
+    def select(self, key: str) -> None:
+        for r, x in enumerate(items_of(self.types, self.current_section())):
+            if x.key == key:
+                self.table.selectRow(r)
+                return
+
+    # ---- asking (tests replace these) ----------------------------------------------------------
+    def ask_entry(self, entry: Item | None) -> Item | None:
+        """The entry of the form (None: cancelled). Raises `TypesError`."""
+        form = EntryDialog(self.current_section(), entry, self)
+        if form.exec() != QDialog.DialogCode.Accepted:
+            return None
+        return form.entry(entry)
+
+    def ask_text(self, title: str, label: str, now: str = "") -> str | None:
+        text, ok = QInputDialog.getText(self, title, label, QLineEdit.EchoMode.Normal, now)
+        return text.strip() if ok and text.strip() else None
+
+    def ask_replacement(self, key: str, choices: list[str], used: list[str]) -> str | None:
+        text, ok = QInputDialog.getItem(
+            self,
+            S.TYPES_REMOVE_TITLE,
+            S.TYPES_REPLACE_WITH.format(key=key, uses="\n".join(used)),
+            choices,
+            0,
+            False,
+        )
+        return text if ok and text else None
+
+    def confirm(self, lines: list[str]) -> bool:
+        box = QMessageBox(self)
+        box.setIcon(QMessageBox.Icon.Question)
+        box.setWindowTitle(S.TYPES_CONFIRM_TITLE)
+        box.setText(S.TYPES_CONFIRM_TEXT)
+        box.setInformativeText("\n".join(lines))
+        go = box.addButton(S.TYPES_CONFIRM, QMessageBox.ButtonRole.AcceptRole)
+        box.addButton(QMessageBox.StandardButton.Cancel)
+        box.setDefaultButton(QMessageBox.StandardButton.Cancel)
+        name_controls(box)
+        box.exec()
+        return box.clickedButton() is go
+
+    # ---- the changes -------------------------------------------------------------------------
+    def _run(self, make: object, select: str | None = None) -> bool:
+        """Make the plan (`make()`), show it, write it when the person says so."""
+        try:
+            plan = make()  # type: ignore[operator]
+        except (types_edit.TypesEditError, TypesError, OSError, ValueError) as exc:
+            self.outcome.setText(S.TYPES_REFUSED.format(error=exc))
+            return False
+        if plan.empty:
+            self.outcome.setText(S.TYPES_NOTHING)
+            return False
+        lines = list(types_edit.lines_of(plan))
+        if not self.confirm(lines):
+            self.outcome.setText(S.TYPES_CANCELLED)
+            return False
+        try:
+            types_edit.apply(plan)
+        except OSError as exc:
+            self.outcome.setText(S.TYPES_REFUSED.format(error=exc))
+            return False
+        self.outcome.setText(S.TYPES_DONE.format(lines="; ".join(lines)))
+        self.reload()
+        if select is not None:
+            self.select(select)
+        self.changed.emit()
+        return True
+
+    def add(self) -> bool:
+        section = self.current_section()
+        try:
+            new = self.ask_entry(None)
+        except TypesError as exc:
+            self.outcome.setText(S.TYPES_REFUSED.format(error=exc))
+            return False
+        if new is None:
+            return False
+        if item(self.types, section, new.key) is not None or (
+            section == "harness_kinds" and self.types.kind(new.key) is not None
+        ):
+            self.outcome.setText(S.TYPES_THERE.format(key=new.key))
+            return False
+        types = put(self.types, section, new)
+        return self._run(lambda: types_edit.plan_change(self.config_dir, types), new.key)
+
+    def _own_section(self, x: Item) -> str:
+        """The section that holds the entry `x` (a kind that is a model: the models)."""
+        section = self.current_section()
+        if section == "harness_kinds" and item(self.types, "harness_kinds", x.key) is None:
+            return "models"
+        return section
+
+    def edit(self) -> bool:
+        x = self.selected()
+        if x is None:
+            self.outcome.setText(S.TYPES_CHOOSE)
+            return False
+        section = self._own_section(x)
+        try:
+            new = self.ask_entry(x)
+        except TypesError as exc:
+            self.outcome.setText(S.TYPES_REFUSED.format(error=exc))
+            return False
+        if new is None:
+            return False
+        if section == "models" and isinstance(new, Named) and self.current_section() != "models":
+            base = item(self.types, "models", x.key)  # a kind that is a model: its hidden
+            assert isinstance(base, Named)
+            new = replace(base, hidden=new.hidden)
+        types = put(self.types, section, new)
+        return self._run(lambda: types_edit.plan_change(self.config_dir, types), new.key)
+
+    def rename(self) -> bool:
+        x = self.selected()
+        if x is None:
+            self.outcome.setText(S.TYPES_CHOOSE)
+            return False
+        new = self.ask_text(S.TYPES_RENAME_TITLE, S.TYPES_RENAME_TEXT.format(key=x.key), x.key)
+        if new is None or new == x.key:
+            return False
+        section = self._own_section(x)
+        return self._run(
+            lambda: types_edit.plan_rename(self.folder, self.config_dir, section, x.key, new), new
+        )
+
+    def remove(self) -> bool:
+        x = self.selected()
+        if x is None:
+            self.outcome.setText(S.TYPES_CHOOSE)
+            return False
+        section = self._own_section(x)
+        used = types_edit.uses(self.folder, self.config_dir, section, x.key)
+        replacement: str | None = None
+        if used:
+            choices = [
+                y.key for y in items_of(self.types, self.current_section()) if y.key != x.key
+            ]
+            replacement = self.ask_replacement(x.key, choices, used)
+            if replacement is None:
+                self.outcome.setText(S.TYPES_CANCELLED)
+                return False
+        return self._run(
+            lambda: types_edit.plan_remove(
+                self.folder, self.config_dir, section, x.key, replacement
+            )
+        )

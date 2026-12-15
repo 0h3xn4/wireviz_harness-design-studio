@@ -63,16 +63,28 @@ import yaml
 from hds.files import atomic_write
 from hds.meta import INTERFACE_ID, REQ_ID_PATTERN, load_yaml, located, read_utf8, yaml_error
 from hds.reqs import LABEL as REQS_LABEL
+from hds.vocabulary import (
+    SHIPPED,
+    SHIPPED_BLOCK_TYPES,
+    SHIPPED_INTERFACE_TYPES,
+    SHIPPED_MODELS,
+    TYPES_LABEL,
+    Types,
+    TypesError,
+    check_name,
+    load_types,
+)
 
 FILE_NAME = "system.blocks.yaml"  # the one block diagram of a project, in its harness folder
 FORMAT = 1  # the version of the file; a later change of the format raises it
 TOP_KEYS = ("format", "title", "subsystems", "blocks", "interfaces")
-BLOCK_TYPES = ("flight", "egse", "gse", "facility")
-TYPE_NAMES = {"flight": "flight unit", "egse": "EGSE", "gse": "GSE", "facility": "facility"}
-# The models of a flight device. Each is also a harness kind (`hds.meta.KINDS`; a test keeps
-# them in it): a link between two flight blocks needs one harness per model that both have.
-MODELS = ("FM", "EM", "QM", "Flatsat")
-INTERFACE_TYPES = ("data", "power", "discrete", "analog", "rf", "other")
+# The shipped block types, models and interface types: defaults, not a closed list. A project
+# adds its own in `config/types.json` (`hds.vocabulary`), and a file may use any name; the check
+# warns about a name that no list has. Each model is also a harness kind.
+BLOCK_TYPES = tuple(t.key for t in SHIPPED_BLOCK_TYPES)
+TYPE_NAMES = {t.key: t.name for t in SHIPPED_BLOCK_TYPES}
+MODELS = tuple(m.key for m in SHIPPED_MODELS)
+INTERFACE_TYPES = tuple(t.key for t in SHIPPED_INTERFACE_TYPES)
 BOX_KEYS = ("x", "y", "width", "height")
 BLOCK_KEYS = ("type", "models", "subsystem", "library", "reqs", "notes", *BOX_KEYS)
 SUBSYSTEM_KEYS = ("parent", "notes", *BOX_KEYS)
@@ -120,10 +132,13 @@ def _text(path: str, v: object) -> str:
     return str(v)
 
 
-def _choice(path: str, v: object, choices: tuple[str, ...]) -> str:
-    if not isinstance(v, str) or v not in choices:
-        raise BlocksError(f"{path}: give one of {', '.join(choices)}.")
-    return v
+def _type_name(path: str, v: object, kind: bool = False) -> str:
+    """A block type, an interface type or (`kind`) a model: any name (`hds.vocabulary`); the
+    check warns about one that no list of the project has."""
+    try:
+        return check_name(path, v, kind)
+    except TypesError as exc:
+        raise BlocksError(str(exc)) from None
 
 
 def _number(path: str, v: object) -> float:
@@ -271,15 +286,18 @@ class Block:
         data = _mapping(path, raw)
         _keys(path, data, BLOCK_KEYS)
         if data.get("type") is None:
-            raise BlocksError(f"{path}.type: give the type, one of {', '.join(BLOCK_TYPES)}.")
-        kind = _choice(f"{path}.type", data["type"], BLOCK_TYPES)
+            raise BlocksError(
+                f"{path}.type: give the type, such as {', '.join(BLOCK_TYPES)} or a type of "
+                f"{TYPES_LABEL}."
+            )
+        kind = _type_name(f"{path}.type", data["type"])
         models: list[str] = []
         raw_models = data.get("models")
         if raw_models is not None:
             if not isinstance(raw_models, list):
                 raise BlocksError(f"{path}.models: give a list, such as [FM, EM].")
             for i, m in enumerate(raw_models):
-                model = _choice(f"{path}.models[{i}]", m, MODELS)
+                model = _type_name(f"{path}.models[{i}]", m, kind=True)
                 if model in models:
                     raise BlocksError(f"{path}.models[{i}]: {model} is written twice.")
                 models.append(model)
@@ -332,7 +350,7 @@ class Interface:
         _keys(path, raw, INTERFACE_KEYS)
         for k in ("id", "from", "to", "type"):
             if raw.get(k) is None:
-                more = f", one of {', '.join(INTERFACE_TYPES)}" if k == "type" else ""
+                more = f", such as {', '.join(INTERFACE_TYPES)}" if k == "type" else ""
                 raise BlocksError(f"{path}.{k}: give the {k}{more}.")
         iid = _name(f"{path}.id", raw["id"])
         if not re.fullmatch(ID_PATTERN, iid):
@@ -358,7 +376,7 @@ class Interface:
             _name(f"{path}.from", raw["from"]),
             _name(f"{path}.to", raw["to"]),
             None if name is None else _text(f"{path}.name", name),
-            _choice(f"{path}.type", raw["type"], INTERFACE_TYPES),
+            _type_name(f"{path}.type", raw["type"]),
             None if notes is None else _text(f"{path}.notes", notes),
             tuple(route),
             read_reqs(f"{path}.reqs", raw.get("reqs")),
@@ -431,6 +449,9 @@ class Diagram:
     subsystems: tuple[Subsystem, ...] = ()
     blocks: tuple[Block, ...] = ()
     interfaces: tuple[Interface, ...] = ()
+    # the block types, models and interface types of the project (`config/types.json`): what a
+    # type means (models or not), its name and its look. Not part of the file; edits keep it.
+    types: Types = field(default=SHIPPED, compare=False, repr=False)
     _index: dict[str, Block | Subsystem] = field(
         default_factory=dict, init=False, repr=False, compare=False
     )
@@ -556,16 +577,21 @@ class Diagram:
         blocks = tuple(b for b in self.blocks if holder(b.name) == subsystem)
         return (*subs, *blocks)
 
+    def has_models(self, block: Block) -> bool:
+        """Whether the block has models (a flight unit; a type of `config/types.json` with
+        `models: true`; a type that no list has when the block lists models)."""
+        return self.types.has_models(block.type, block.models)
+
     def needed_models(self, interface: Interface) -> tuple[str, ...] | None:
         """The models that need a harness for the interface: those that both blocks have, when
-        both are flight blocks (in the order of `MODELS`). None: any one harness will do (one
-        end is an EGSE, GSE or facility block)."""
+        both blocks have models (flight units), in the order of the models of the project. None:
+        any one harness will do (one end serves every model: an EGSE, GSE or facility block)."""
         a, b = self.block(interface.from_block), self.block(interface.to_block)
         if a is None or b is None:
             return ()
-        if a.type != "flight" or b.type != "flight":
+        if not self.has_models(a) or not self.has_models(b):
             return None
-        return tuple(m for m in MODELS if m in a.models and m in b.models)
+        return self.types.sort_models(m for m in a.models if m in b.models)
 
     def next_interface_id(self) -> str:
         """The next free id IF-<n> (one above the highest IF-<n> of the diagram)."""
@@ -611,7 +637,7 @@ class Diagram:
                 raise BlocksError(f"{end}: the diagram has no block of that name.")
         if from_block == to_block:
             raise BlocksError(f"{from_block}: an interface joins two different blocks.")
-        _choice("type", type, INTERFACE_TYPES)
+        _type_name("type", type)
         new = Interface(self.next_interface_id(), from_block, to_block, name, type)
         return replace(self, interfaces=(*self.interfaces, new)), new
 
@@ -788,6 +814,7 @@ class Diagram:
                 if b.name in keep
             ),
             tuple(i for i in self.interfaces if i.from_block in keep and i.to_block in keep),
+            self.types,
         )
 
     def paste(
@@ -874,6 +901,7 @@ class Diagram:
             *_interface_problems(self),
             *_library_problems(self, library),
             *_open_points(self),
+            *_unknown_names(self),
             *_requirement_problems(self, requirements),
         ]
         out.sort(key=lambda p: SEVERITIES.index(p.severity))
@@ -946,12 +974,13 @@ def _block_problems(d: Diagram) -> Iterator[Problem]:
                 b.name,
                 "its subsystem is not a subsystem of the diagram.",
             )
-        if b.type != "flight" and b.models:
+        if b.models and d.types.is_block_type(b.type) and not d.has_models(b):
             yield Problem(
                 "error",
                 "models-not-flight",
                 b.name,
-                f"a {TYPE_NAMES[b.type]} block serves every model; leave its models out.",
+                f"a {d.types.block_type(b.type).name} block serves every model; leave its models "
+                "out.",
             )
 
 
@@ -993,13 +1022,13 @@ def _library_problems(d: Diagram, library: Collection[str] | None) -> Iterator[P
 def _open_points(d: Diagram) -> Iterator[Problem]:
     """The warnings: what the systems engineer has still to fill in."""
     for b in d.blocks:
-        if b.type == "flight" and not b.models:
+        if not b.models and d.has_models(b):
             yield Problem(
                 "warning",
                 "no-models",
                 b.name,
-                f"give the models of the device ({', '.join(MODELS)}); until then, no harness "
-                "need per model is known.",
+                f"give the models of the device ({', '.join(d.types.offered_models())}); until "
+                "then, no harness need per model is known.",
             )
         if not d.interfaces_of(b.name):
             yield Problem("warning", "no-interface", b.name, "the block has no interface.")
@@ -1014,6 +1043,42 @@ def _open_points(d: Diagram) -> Iterator[Problem]:
                 i.id,
                 "the two flight blocks have no model in common, so no harness can implement the "
                 "interface.",
+            )
+
+
+def _unknown_names(d: Diagram) -> Iterator[Problem]:
+    """The warnings about a block type, model or interface type that no list of the project has
+    (shipped or `config/types.json`): a new name works, and a typing mistake shows."""
+    t = d.types
+    for b in d.blocks:
+        if not t.is_block_type(b.type):
+            yield Problem(
+                "warning",
+                "unknown-type",
+                b.name,
+                f"the block type {b.type} is not a block type of the project; add it to "
+                f"{TYPES_LABEL} to give it a name, a colour and whether its blocks have models "
+                "(until then its blocks have models when they list some).",
+            )
+        unknown = [m for m in b.models if t.model(m) is None]
+        if unknown:
+            word = "model" if len(unknown) == 1 else "models"
+            yield Problem(
+                "warning",
+                "unknown-model",
+                b.name,
+                f"the {word} {_and(unknown)} {'is' if len(unknown) == 1 else 'are'} not a model "
+                f"of the project; add {'it' if len(unknown) == 1 else 'them'} to {TYPES_LABEL} "
+                "(models), so that a harness can have that kind.",
+            )
+    for i in d.interfaces:
+        if not t.is_interface_type(i.type):
+            yield Problem(
+                "warning",
+                "unknown-interface-type",
+                i.id,
+                f"the interface type {i.type} is not an interface type of the project; add it to "
+                f"{TYPES_LABEL} to give it a name and the look of its line.",
             )
 
 
@@ -1047,26 +1112,39 @@ def blocks_path(folder: str | Path) -> Path:
     return Path(folder) / FILE_NAME
 
 
-def load_blocks(path: str | Path) -> Diagram:
+def project_types(config_dir: str | Path | None) -> Types:
+    """The types of the config folder (`config/types.json`, `hds.vocabulary`); a file that
+    cannot be read is a `BlocksError` that names it."""
+    try:
+        return load_types(config_dir)
+    except TypesError as exc:
+        raise BlocksError(f"config/{exc}") from None
+
+
+def load_blocks(path: str | Path, types: Types | None = None) -> Diagram:
     """The block diagram in the file `path`. Every error names the file, the line and the column
-    and never quotes a value of the file. Raises `BlocksError` (and `OSError`)."""
+    and never quotes a value of the file. `types`: the block types, models and interface types
+    of the project (None: those of the folder `config` next to the file, `project_types`).
+    Raises `BlocksError` (and `OSError`)."""
     path = Path(path)
+    if types is None:
+        types = project_types(path.parent / "config")
     text = read_utf8(path, BlocksError)
     try:
         data = load_yaml(text)
     except yaml.YAMLError as exc:
         raise BlocksError(yaml_error(path, exc, text)) from exc
     try:
-        return Diagram.from_dict(data)
+        return replace(Diagram.from_dict(data), types=types)
     except BlocksError as exc:
         unknown = ": unknown " in str(exc)
         raise BlocksError(located(path.name, text, str(exc), key=unknown)) from exc
 
 
-def find_blocks(folder: str | Path) -> Diagram | None:
+def find_blocks(folder: str | Path, types: Types | None = None) -> Diagram | None:
     """The block diagram of the project folder, or None when the folder has none."""
     path = blocks_path(folder)
-    return load_blocks(path) if path.is_file() else None
+    return load_blocks(path, types) if path.is_file() else None
 
 
 class _Flow(list):  # type: ignore[type-arg]

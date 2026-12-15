@@ -52,7 +52,7 @@ from hds.gui.commands import DocStore, wire_id
 from hds.gui.dialogs import Dialog, _button_row, _FolderRow, note_label
 from hds.gui.lookup import Match, find_items, signal_matches
 from hds.gui.theme import mark
-from hds.meta import KIND_NAMES, KINDS
+from hds.vocabulary import SHIPPED, Types
 from hds.wires_io import PinLink, add_links, plan_links
 from hds.yaml_writer import DocError, HarnessDoc
 
@@ -65,9 +65,15 @@ class NewHarnessDialog(Dialog):
     dialog closes when it returns True (the person did not cancel the question about unsaved
     work)."""
 
-    def __init__(self, create: Callable[[str | None], bool], parent: QWidget | None = None) -> None:
+    def __init__(
+        self,
+        create: Callable[[str | None], bool],
+        parent: QWidget | None = None,
+        kinds: Callable[[], Types] = lambda: SHIPPED,
+    ) -> None:
         super().__init__(S.NEW_TITLE, parent)
         self.make = create
+        self.types = kinds  # the harness kinds of the config folder (config/types.json)
         text = note_label(S.NEW_TEXT)
         # a line of about 60 characters; a width in characters follows the font and the scale
         text.setMinimumWidth(text.fontMetrics().averageCharWidth() * 60)
@@ -75,9 +81,7 @@ class NewHarnessDialog(Dialog):
         form = QFormLayout()
         form.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.AllNonFixedFieldsGrow)
         self.kind = QComboBox()
-        self.kind.addItem(S.NOT_SET, "")
-        for k in KINDS:
-            self.kind.addItem(S.KIND_ITEM.format(kind=k, name=KIND_NAMES[k]), k)
+        self.fill_kinds()
         self.kind.setToolTip(S.KIND_TIP)
         form.addRow(S.FIELD_LABELS["harness_kind"], self.kind)
         self.box.addLayout(form)
@@ -89,7 +93,16 @@ class NewHarnessDialog(Dialog):
         cancel.clicked.connect(self.close)
         self.box.addLayout(_button_row(self.create_button, cancel))
 
+    def fill_kinds(self) -> None:
+        """The kinds of the project: the shipped ones and those of `config/types.json`."""
+        types = self.types()
+        self.kind.clear()
+        self.kind.addItem(S.NOT_SET, "")
+        for k in types.offered_kinds():
+            self.kind.addItem(S.KIND_ITEM.format(kind=k, name=types.kind_name(k) or k), k)
+
     def present(self) -> None:
+        self.fill_kinds()  # the config folder may have changed
         self.kind.setCurrentIndex(0)  # each new harness starts with "not set"
         super().present()
         self.kind.setFocus()

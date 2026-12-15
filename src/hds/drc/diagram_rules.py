@@ -245,7 +245,8 @@ def _interface_tie(ctx: Ctx, out: Out) -> None:
         )
         return
     try:
-        diagram = load_blocks(path)
+        types = view.config.types if view.config.directory is not None else None
+        diagram = load_blocks(path, types)
     except (OSError, BlocksError) as exc:
         out.hit(TARGET, f"The block diagram {FILE_NAME} cannot be read: {exc}")
         return

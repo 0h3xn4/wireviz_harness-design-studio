@@ -61,7 +61,6 @@ from typing import Any
 
 from hds import __version__
 from hds.adapter import ConnectorView, HarnessView, WireView
-from hds.meta import KIND_NAMES
 from hds.ods.odf import Cell, Condition, Page, Sheet, Style, column, sheet_ref
 from hds.ods.plan import (
     DOT,
@@ -1221,7 +1220,11 @@ def cover(view: HarnessView) -> tuple[Sheet, list[Open]]:
     held = (
         (4, "Part No.", _meta_text(view, "pn")),
         (5, "Harness label", view.meta.harness.label or ""),
-        (6, "Harness kind", f"{kind} ({KIND_NAMES[kind]})" if kind else ""),
+        (
+            6,
+            "Harness kind",
+            f"{kind} ({view.config.types.kind_name(kind) or kind})" if kind else "",
+        ),
     )
     for r, label, value in held:
         if value:

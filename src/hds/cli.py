@@ -72,7 +72,6 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 import hds
-from hds.blocks import MODELS as MODEL_CHOICES
 from hds.export import DEFAULT_FORMATS, RENDER_FORMATS, render_files, use_local_dot, wireviz_problem
 from hds.gui import QT_MISSING
 
@@ -927,8 +926,10 @@ def _blocks_folder(args: argparse.Namespace) -> Path:
     return folder
 
 
-def _diagram(folder: Path) -> Any:
-    from hds.blocks import FILE_NAME, blocks_path, load_blocks
+def _diagram(folder: Path, config_arg: str | None = None) -> Any:
+    """The block diagram of the folder, with the types of its config folder (`--config`, else
+    `DIR/config`; `config/types.json`)."""
+    from hds.blocks import FILE_NAME, blocks_path, load_blocks, project_types
 
     path = blocks_path(folder)
     if not path.is_file():
@@ -936,7 +937,8 @@ def _diagram(folder: Path) -> Any:
             f"There is no block diagram {FILE_NAME} in {folder}; a project has one, next to its "
             "harnesses (docs/BLOCKS_FORMAT.md)."
         )
-    return load_blocks(path)
+    config_dir = Path(config_arg) if config_arg is not None else folder / "config"
+    return load_blocks(path, project_types(config_dir if config_dir.is_dir() else None))
 
 
 def _library_devices(folder: Path, config_arg: str | None) -> tuple[list[str] | None, str]:
@@ -990,7 +992,7 @@ def cmd_blocks(args: argparse.Namespace) -> int:
     if args.action == "diff":  # a missing folder is a read error (2), not a change (1)
         return _blocks_diff(Path(args.folder), args)
     folder = _blocks_folder(args)
-    diagram = _diagram(folder)
+    diagram = _diagram(folder, getattr(args, "config", None))
     if args.action == "verify":
         return _blocks_verify(folder, diagram, args)
     if args.action == "list":
@@ -1100,9 +1102,118 @@ def _blocks_verify(folder: Path, diagram: Any, args: argparse.Namespace) -> int:
             _err(p.text())
         _err(f"{FILE_NAME} is not verified: fix the errors above (blocks check).")
         return FAIL
+    model = getattr(args, "model", None)
+    known = diagram.types.offered_models(m for b in diagram.blocks for m in b.models)
+    if model is not None and model not in known:
+        raise UsageError(f"--model: give one of {', '.join(known)}.")
     result = verify(diagram, load_views(folder))
     sys.stdout.write(result.json(args.model) if args.json else result.text(args.model))
     return FAIL if result.errors else OK
+
+
+def _types_folders(args: argparse.Namespace) -> tuple[Path, Path]:
+    folder = Path(args.folder)
+    if not folder.is_dir():
+        raise FileNotFoundError(f"There is no folder {folder}.")
+    config_dir = Path(args.config) if args.config is not None else folder / "config"
+    return folder, config_dir
+
+
+def _types_list(config_dir: Path, as_json: bool) -> int:
+    from hds.vocabulary import load_types, own_entries
+
+    t = load_types(config_dir if config_dir.is_dir() else None)
+    if as_json:
+        data = {
+            "block_types": [
+                {"key": b.key, "name": b.name, "models": b.models, "shipped": b.shipped,
+                 "hidden": b.hidden}
+                for b in t.block_types
+            ],
+            "models": [
+                {"key": m.key, "name": m.name, "shipped": m.shipped, "hidden": m.hidden}
+                for m in t.models
+            ],
+            "interface_types": [
+                {"key": i.key, "name": i.name, "shipped": i.shipped, "hidden": i.hidden}
+                for i in t.interface_types
+            ],
+            "harness_kinds": [
+                {"key": k.key, "name": k.name, "shipped": k.shipped, "hidden": k.hidden}
+                for k in t.harness_kinds
+            ],
+            "own": own_entries(t),
+        }  # fmt: skip
+        _out(json.dumps(data, indent=2, ensure_ascii=False))
+        return OK
+
+    def mark(shipped: bool, hidden: bool) -> str:
+        return " (shipped)" * shipped + " (hidden)" * hidden
+
+    lines = [f"Types of {config_dir} (shipped, then config/types.json):", "Block types:"]
+    lines += [
+        f"  {b.key}: {b.name}; {'has models' if b.models else 'serves every model'}"
+        f"{mark(b.shipped, b.hidden)}"
+        for b in t.block_types
+    ]
+    lines.append("Models:")
+    lines += [f"  {m.key}: {m.name}{mark(m.shipped, m.hidden)}" for m in t.models]
+    lines.append("Interface types:")
+    lines += [f"  {i.key}: {i.name}{mark(i.shipped, i.hidden)}" for i in t.interface_types]
+    lines.append("Harness kinds:")
+    lines += [f"  {k.key}: {k.name}{mark(k.shipped, k.hidden)}" for k in t.harness_kinds]
+    _out("\n".join(lines))
+    return OK
+
+
+def cmd_types(args: argparse.Namespace) -> int:
+    """`types list|add|rename|remove`: the block types, models, interface types and harness
+    kinds of a project (`config/types.json`). A rename or a removal goes through the block
+    diagram, the sidecars and the kind folders of the project folder."""
+    from dataclasses import replace
+
+    from hds import types_edit
+    from hds.vocabulary import (
+        BlockType,
+        InterfaceType,
+        Named,
+        fallback_block,
+        fallback_interface,
+        item,
+        load_types,
+        put,
+    )
+
+    folder, config_dir = _types_folders(args)
+    if args.action == "list":
+        return _types_list(config_dir, args.json)
+    if args.action == "add":
+        types = load_types(config_dir if config_dir.is_dir() else None)
+        if item(types, args.section, args.key) is not None:
+            raise UsageError(f"{args.key}: {args.section} already has it; use rename or edit.")
+        new: BlockType | InterfaceType | Named
+        if args.section == "block_types":
+            new = replace(fallback_block(args.key, known=True), models=bool(args.models))
+        elif args.section == "interface_types":
+            new = fallback_interface(args.key, known=True)
+        else:
+            new = Named(args.key, args.key)
+        if args.name:
+            new = replace(new, name=args.name)
+            if isinstance(new, BlockType):
+                new = replace(new, new_name=args.name[:1].upper() + args.name[1:])
+        plan = types_edit.plan_change(config_dir, put(types, args.section, new))
+    elif args.action == "rename":
+        plan = types_edit.plan_rename(folder, config_dir, args.section, args.old, args.new)
+    else:
+        plan = types_edit.plan_remove(folder, config_dir, args.section, args.key, args.replace_with)
+    for line in types_edit.lines_of(plan):
+        _out(line)
+    if args.dry_run:
+        _out("dry run: nothing written")
+        return OK
+    types_edit.apply(plan)
+    return OK
 
 
 def cmd_gui(args: argparse.Namespace) -> int:
@@ -1489,8 +1600,9 @@ def build_parser() -> argparse.ArgumentParser:
     q.add_argument("folder", nargs="?", default=".", metavar="DIR", help=folder_help)
     q.add_argument(
         "--model",
-        choices=MODEL_CHOICES,
-        help="show the state for this model only (default: every model)",
+        metavar="MODEL",
+        help="show the state for this model only (default: every model): FM, EM, QM, Flatsat or "
+        "a model of config/types.json",
     )
     q.add_argument("--json", action="store_true", help="the result as JSON")
     q = acts.add_parser(
@@ -1507,6 +1619,60 @@ def build_parser() -> argparse.ArgumentParser:
     )
     q.add_argument("--export", metavar="FILE", help="also write the changes to a .ods or .txt file")
     p.set_defaults(fn=cmd_blocks)
+
+    p = sub.add_parser(
+        "types",
+        help="list, add, rename or remove the block types, models, interface types and harness "
+        "kinds of a project (config/types.json); a rename goes through every file that uses it",
+    )
+    acts = p.add_subparsers(dest="action", metavar="action", required=True)
+    sections = ("block_types", "models", "interface_types", "harness_kinds")
+
+    def common(q: argparse.ArgumentParser) -> None:
+        q.add_argument(
+            "folder",
+            nargs="?",
+            default=".",
+            metavar="DIR",
+            help="the project folder (the harnesses and system.blocks.yaml; default: this folder)",
+        )
+        q.add_argument("--config", metavar="DIR", help="the config folder (default: DIR/config)")
+
+    def writing(q: argparse.ArgumentParser) -> None:
+        common(q)
+        q.add_argument("--dry-run", action="store_true", help="show what would change only")
+
+    q = acts.add_parser("list", help="the shipped types and those of config/types.json")
+    common(q)
+    q.add_argument("--json", action="store_true", help="the list as JSON")
+    q = acts.add_parser("add", help="add a new block type, model, interface type or kind")
+    q.add_argument("section", choices=sections)
+    q.add_argument("key", help="the name the files write (type: lab, models: [PFM])")
+    q.add_argument("--name", help="the text a person reads (default: the key)")
+    q.add_argument(
+        "--models",
+        action="store_true",
+        help="a block type whose blocks have models (one harness per common model)",
+    )
+    writing(q)
+    q = acts.add_parser(
+        "rename",
+        help="rename a name everywhere: config/types.json, system.blocks.yaml, the sidecars "
+        "(harness.kind) and config/kinds/<KIND>/; onto an existing name, the two become one",
+    )
+    q.add_argument("section", choices=sections)
+    q.add_argument("old")
+    q.add_argument("new")
+    writing(q)
+    q = acts.add_parser(
+        "remove",
+        help="remove a name (a shipped one is hidden); a name in use needs --replace-with",
+    )
+    q.add_argument("section", choices=sections)
+    q.add_argument("key")
+    q.add_argument("--replace-with", metavar="NAME", help="the name that takes its place")
+    writing(q)
+    p.set_defaults(fn=cmd_types)
 
     p = sub.add_parser("gui", help="open the Workbench (empty unless a file is given)")
     p.add_argument("file", nargs="?", help="a WireViz .yml file to open")

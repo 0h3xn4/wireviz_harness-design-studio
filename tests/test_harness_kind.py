@@ -19,7 +19,7 @@ import yaml
 from test_ods_plan import sheets_of
 from test_ods_verify import rewrite, sub
 
-from hds import blocks, config, meta, schema
+from hds import blocks, config, meta, schema, vocabulary
 from hds.adapter import config_for, load_harness
 from hds.cli import main
 from hds.config import ConfigError, check_config, kind_folders, load_config
@@ -79,8 +79,9 @@ def test_the_new_sidecar_fields_are_strict() -> None:
     assert m.pin("J1", "1").shared is True and m.pin("J1", "1").description == "Transmit (EXAMPLE)"
     assert m.to_dict() == raw
     for bad, message in (
-        ({"harness": {"kind": "PFM"}}, "harness.kind: give one of FM, EM, QM, Flatsat, TVAC"),
-        ({"harness": {"kind": "fm"}}, "harness.kind: give one of FM, EM, QM, Flatsat, TVAC"),
+        ({"harness": {"kind": "P/FM"}}, r"harness.kind: give a name .*folder name"),
+        ({"harness": {"kind": " FM"}}, "harness.kind: give a name that is not empty"),
+        ({"harness": {"kind": 3}}, "harness.kind: give a name as a text"),
         ({"pins": {"J1": {"1": {"shared": 1}}}}, "pins.J1.1.shared: give true or false"),
         ({"pins": {"J1": {"1": {"shared": "true"}}}}, "pins.J1.1.shared: give true or false"),
         ({"connectors": {"J1": {"interface": ["A"]}}}, "connectors.J1.interface: give a text"),
@@ -93,9 +94,8 @@ def test_the_schema_and_the_kinds_follow_the_code() -> None:
     assert meta.KINDS == config.KINDS == tuple(meta.KIND_NAMES)
     assert set(blocks.MODELS) <= set(meta.KINDS)  # each model of a block is a harness kind
     props = schema.meta_schema()["properties"]
-    assert props["harness"]["properties"]["kind"]["anyOf"][0] == {
-        "enum": ["FM", "EM", "QM", "Flatsat", "TVAC"]
-    }
+    kind = props["harness"]["properties"]["kind"]["anyOf"][0]
+    assert kind["type"] == "string" and kind["pattern"] == vocabulary.KIND_PATTERN
     pin = props["pins"]["additionalProperties"]["additionalProperties"]["properties"]
     assert pin["shared"]["anyOf"][0] == {"type": "boolean"}
     assert "description" in pin

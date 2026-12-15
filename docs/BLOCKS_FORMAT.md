@@ -65,8 +65,8 @@ A block is a device of the system: a flight box, an EGSE, a GSE or a facility it
 
 | Field | Value | Meaning |
 | --- | --- | --- |
-| `type` | `flight`, `egse`, `gse`, `facility` | The type of the device. You must give it. `flight`: a flight unit. `egse`: electrical ground support equipment (a power supply, a communication interface tester). `gse`: other ground support equipment. `facility`: an item of the test facility (a TVAC chamber, a chamber feedthrough). |
-| `models` | list of `FM`, `EM`, `QM`, `Flatsat` | The models of a flight device in the project, for example `[FM, EM]`. Each model once. EGSE, GSE and facility blocks serve every model: leave `models` out. See [Harness per model](#harness-per-model). |
+| `type` | name | The type of the device. You must give it. Shipped: `flight` (a flight unit), `egse` (electrical ground support equipment: a power supply, a communication interface tester), `gse` (other ground support equipment) and `facility` (an item of the test facility: a TVAC chamber, a chamber feedthrough). Any other name works too: give it a text, a colour and whether its blocks have models in [Your own types](#your-own-types). |
+| `models` | list of names | The models of a device in the project, for example `[FM, EM]`. Each model once. Shipped: `FM`, `EM`, `QM`, `Flatsat`; add your own (`PFM`, `STM`) in [Your own types](#your-own-types). A block whose type serves every model (EGSE, GSE, facility) leaves `models` out. See [Harness per model](#harness-per-model). |
 | `subsystem` | name | The subsystem that holds the block. Without it, the block is at the top of the diagram. |
 | `library` | name | The device entry of the block in the connector library (`library devices`). It gives AIT the box connectors of the device. `blocks check` checks that the library has it. |
 | `reqs` | list of requirement IDs | The requirements allocated to the device, for example `[REQ-OBC-001]`. See [Requirement IDs](#requirement-ids). |
@@ -94,7 +94,7 @@ An interface joins two blocks. One pair of blocks can have any number of interfa
 | `id` | text | The stable identifier of the interface, for example `IF-1`. You must give it, and each interface has its own. Letters, digits, `-`, `_`, `.` and `:`. Harness Design Studio gives a new interface the next free `IF-<n>`; keep the id when you rename the interface, because a harness will refer to it. |
 | `from`, `to` | block names | The two blocks. You must give them. They are two different blocks, not subsystems. The order does not matter for the harness. |
 | `name` | text | The name of the interface, for example `RS422 data nominal` or `28 V power`. |
-| `type` | `data`, `power`, `discrete`, `analog`, `rf`, `other` | The type of the interface. You must give it. The drawing gives each type its colour and line pattern. |
+| `type` | name | The type of the interface. You must give it. Shipped: `data`, `power`, `discrete`, `analog`, `rf`, `other`; add your own (`optical`, `spacewire`, `pyro`) in [Your own types](#your-own-types). The drawing gives each type its colour and line pattern. |
 | `reqs` | list of requirement IDs | The requirements allocated to the interface, for example `[REQ-COM-012]`. See [Requirement IDs](#requirement-ids). |
 | `notes` | text | Free text. |
 | `route` | list of points | The bend points of its line on the canvas, for example `[[300, 120], [300, 240]]`. Used only when every block and subsystem has its place. |
@@ -107,13 +107,42 @@ A block or a subsystem can carry its place on the canvas: `x` and `y` (the top l
 
 When every block and every subsystem has its place, the drawing uses the places as they are. Otherwise Harness Design Studio places all of them itself: each subsystem is a frame around what it holds, in rows. It tries a few orders of the items in each frame and keeps the one that leaves the fewest lines behind blocks and the shortest lines. The same file always gives the same drawing.
 
+## Your own types
+
+The shipped block types, models, interface types and harness kinds are defaults, not a closed list. A project adds its own, changes them and removes them in the optional file `config/types.json` of its config folder, or in the Workbench with **Edit > Types…** of the block diagram editor (and **Design > Types of the project…** of the Workbench), or with the command [`types`](CLI.md#harness-design-studio-types).
+
+```json
+{
+  "block_types": {
+    "lab": {"name": "lab instrument", "models": false, "fill": "#f6e3ef", "stroke": "#8a2f5d"},
+    "flight": {"name": "spacecraft unit"}
+  },
+  "models": {"PFM": {"name": "protoflight model"}},
+  "interface_types": {"optical": {"name": "optical fibre", "colour": "#0b7285", "width": 2, "dashes": [4, 2]}},
+  "harness_kinds": {"Vibration": {"name": "vibration test harness"}}
+}
+```
+
+| Section | Fields of an entry (each optional) |
+| --- | --- |
+| `block_types` | `name` (the text a person reads; default: the key), `models` (`true`: its blocks have models, as a flight unit; `false`, the default: it serves every model, as an EGSE), `fill` and `stroke` (`#rrggbb`), `hidden` |
+| `models` | `name`, `hidden`. Each model is also a harness kind. |
+| `interface_types` | `name`, `colour` (`#rrggbb`), `width` (above 0, at most 12), `dashes` (a list of lengths; `[]` is a solid line), `hidden` |
+| `harness_kinds` | `name`, `hidden`: a kind that is no model (a test harness). |
+
+The key of an entry is the name that the files write (`type: lab`, `models: [PFM]`, `harness.kind: Vibration`): a text that is not empty, with no spaces at the ends, no comma and no line break; a model or a kind is a folder name too (`config/kinds/<KIND>/`), so it has none of `/ \ : * ? " < > |`. An entry with the key of a shipped name changes its text or colour; `hidden: true` keeps it out of the choices of the Workbench (a file that uses it still works). An unknown key or a wrong value is an error that names the file and the value. The file holds names and colours only, no engineering values.
+
+A name that a file uses and no list has still reads and draws, with a colour of its own: `blocks check` warns about it (`unknown-type`, `unknown-model`, `unknown-interface-type`), so a typing mistake shows. A block of an unknown type has models when it lists some.
+
+**Rename and remove carry through.** `types rename` (or **Rename…** in the Workbench) changes a name everywhere in the project folder: `config/types.json`, `system.blocks.yaml`, the `harness.kind` of each sidecar (only that value changes; comments and layout stay) and the kind folder `config/kinds/<KIND>/`. A shipped name stays hidden and its copy takes the new name. Onto a name that is already there, the two become one. `types remove` takes a name out (a shipped one is hidden); a name that a file still uses needs `--replace-with`, which takes its place everywhere. The harness `.yml` files never change: WireViz holds none of these names. Another project folder that shares the config folder keeps the old name; the command says so.
+
 ## Harness per model
 
-A flight device can exist as several models in one project: `FM` (flight model), `EM` (engineering model), `QM` (qualification model) and `Flatsat`. An interface between two flight blocks needs one harness for each model that both blocks have. The OBC with `[FM, EM, Flatsat]` and the payload with `[FM, EM]` need an FM harness and an EM harness for each of their interfaces.
+A flight device can exist as several models in one project: `FM` (flight model), `EM` (engineering model), `QM` (qualification model), `Flatsat` and the models of [Your own types](#your-own-types). An interface between two blocks that have models (flight units) needs one harness for each model that both blocks have. The OBC with `[FM, EM, Flatsat]` and the payload with `[FM, EM]` need an FM harness and an EM harness for each of their interfaces.
 
 An interface to an EGSE, GSE or facility block needs one harness of any kind (usually `EM`, `TVAC` or `Flatsat`).
 
-The harness kinds of the sidecar (`harness.kind`) hold the four models too: `FM`, `EM`, `QM`, `Flatsat` and `TVAC`. See [harness](META_FORMAT.md#harness).
+The harness kinds of the sidecar (`harness.kind`) hold the models too: `FM`, `EM`, `QM`, `Flatsat`, `TVAC` and the models and kinds of `config/types.json`. See [harness](META_FORMAT.md#harness).
 
 `blocks list` shows the harnesses that each interface needs in the column *Harness per model*.
 
@@ -143,15 +172,18 @@ A harness that implements an interface does **not** take the IDs of the interfac
 | `name-twice` | error | A block and a subsystem have the same name. |
 | `unknown-subsystem` | error | The `subsystem` of a block or the `parent` of a subsystem names no subsystem. |
 | `subsystem-loop` | error | A subsystem is inside itself (directly or through other subsystems). |
-| `models-not-flight` | error | An EGSE, GSE or facility block lists models. |
+| `models-not-flight` | error | A block whose type serves every model (EGSE, GSE, facility, or a type of `config/types.json` without `models: true`) lists models. |
 | `id-twice` | error | Two interfaces have the same `id`. |
 | `unknown-block` | error | The `from` or `to` of an interface names no block (or names a subsystem). |
 | `self-link` | error | The `from` and `to` of an interface are the same block. |
 | `unknown-device` | error | The `library` of a block names no device of the connector library. Checked only when the config folder gives a library folder; otherwise the summary says *library links not checked*. |
-| `no-models` | warning | A flight block lists no models. |
+| `no-models` | warning | A block whose type has models (a flight unit) lists no models. |
 | `no-interface` | warning | A block has no interface. |
 | `no-name` | warning | An interface has no name. |
 | `no-common-model` | warning | An interface joins two flight blocks that have no model in common, so no harness can implement it. |
+| `unknown-type` | warning | The `type` of a block is not a block type of the project (shipped or `config/types.json`). |
+| `unknown-model` | warning | A block lists a model that is not a model of the project. A harness of that kind cannot be read until the model is in `config/types.json`. |
+| `unknown-interface-type` | warning | The `type` of an interface is not an interface type of the project. |
 | `req-unknown` | warning | A block or an interface names a requirement ID that `config/requirements.csv` does not list: a typing error, or a requirement that was withdrawn or renamed. Checked only when the file exists; otherwise the summary says *requirement IDs not checked*. |
 
 `--config DIR` names the config folder of the library (`library.json`) and of `requirements.csv` (default: `config/` in the project folder). `--json` writes `file`, `errors`, `warnings`, `library` and `requirements` (`checked`, or `not checked` with the reason) and `problems`.
@@ -164,12 +196,13 @@ The canvas shows exactly the drawing of `blocks export`: **Export picture…** a
 
 | To do this | Do this |
 | --- | --- |
-| Add a block | **Unit**, **EGSE**, **GSE** or **Facility** on the toolbar (`B` adds a unit), or double-click empty ground. The block gets a free name ("Unit 2"); type its name in **Name** at the right. |
+| Add a block | **Unit**, **EGSE**, **GSE** or **Facility** on the toolbar (`B` adds a unit), a type of the project in the **Add** menu, or double-click empty ground. The block gets a free name ("Unit 2"); type its name in **Name** at the right. |
 | Add a subsystem | **Subsystem**: a frame round the selected blocks, or an empty frame. Subsystems nest. |
 | Put a block into a subsystem | Drag it into the frame: it goes into the innermost frame under its centre. Drag it out to take it out. The frame grows to hold what it holds; drag the frame to move it with all it holds. |
 | Add an interface | Drag from the edge of a block to another block (or press **Link** or `L`, then drag from anywhere on a block). The type of the new line is the one next to **Link**. Name it at the right. Several interfaces between two blocks are drawn side by side. |
-| Edit a block | Select it. At the right: **Name**, **Type**, **Models** (`FM`, `EM`, `QM`, `Flatsat`; flight units only), **Subsystem**, **Library device** (the device entry of the connector library, which gives the AIT engineer the box connectors), **Requirements** (the IDs with a comma between them) and **Notes**. Its interfaces are listed below. |
+| Edit a block | Select it. At the right: **Name**, **Type**, **Models** (`FM`, `EM`, `QM`, `Flatsat` and the models of the project; for a type that has models), **Subsystem**, **Library device** (the device entry of the connector library, which gives the AIT engineer the box connectors), **Requirements** (the IDs with a comma between them) and **Notes**. Its interfaces are listed below. |
 | Edit an interface | Select its line or its label. At the right: **Name**, **Type**, **Requirements**, **Notes**, **Swap ends**, the harnesses it needs per model, its **Status**, **New harness…** and **Implement in open harness** (see [Connect the dots](#connect-the-dots-status-and-new-harnesses)). |
+| Add or change a type | **Edit > Types…**: the block types, models, interface types and harness kinds of the project. **Add…**, **Edit…** (text, colour, has models, hidden), **Rename…** and **Remove…** (both change every file of the project that uses the name, after you saw the list). See [Your own types](#your-own-types). |
 | Resize | Drag the square at the bottom right corner of the one selected block or frame. |
 | Select several | Ctrl+click, or drag a band round them on empty ground. |
 | Line them up | **Edit > Align left** or **Align top**. Places snap to a grid of 10. |

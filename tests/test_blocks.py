@@ -142,10 +142,14 @@ def test_places_and_routes_survive_a_round_trip() -> None:
         (lambda r: r.update(colour="red"), "colour: unknown key 'colour'"),
         (lambda r: r["blocks"]["OBC"].update(pins=3), "blocks.OBC.pins: unknown key 'pins'"),
         (lambda r: r["blocks"]["OBC"].pop("type"), "blocks.OBC.type: give the type"),
-        (lambda r: r["blocks"]["OBC"].update(type="box"), "blocks.OBC.type: give one of flight"),
         (
-            lambda r: r["blocks"]["OBC"].update(models=["FM", "PFM"]),
-            r"blocks.OBC.models\[1\]: give one of FM, EM, QM, Flatsat",
+            lambda r: r["blocks"]["OBC"].update(type=" box"),
+            "blocks.OBC.type: give a name that is not empty",
+        ),
+        (lambda r: r["blocks"]["OBC"].update(type=3), "blocks.OBC.type: give a name as a text"),
+        (
+            lambda r: r["blocks"]["OBC"].update(models=["FM", "P/FM"]),
+            r"blocks.OBC.models\[1\]: give a name .* \(it is also a folder name\)",
         ),
         (
             lambda r: r["blocks"]["OBC"].update(models=["FM", "FM"]),
@@ -162,8 +166,8 @@ def test_places_and_routes_survive_a_round_trip() -> None:
         (lambda r: r["interfaces"][0].pop("id"), r"interfaces\[0\].id: give the id"),
         (lambda r: r["interfaces"][0].update(id="IF 1"), r"interfaces\[0\].id: give an id of"),
         (
-            lambda r: r["interfaces"][0].update(type="can"),
-            r"interfaces\[0\].type: give one of data",
+            lambda r: r["interfaces"][0].update(type=["can"]),
+            r"interfaces\[0\].type: give a name as a text",
         ),
         (lambda r: r["interfaces"][0].update(wires=2), r"interfaces\[0\].wires: unknown key"),
         (lambda r: r["interfaces"][0].update(route=[[1]]), r"route\[0\]: give a point as \[x, y\]"),
@@ -180,7 +184,7 @@ def test_the_file_is_strict(change: object, message: str) -> None:
 def test_an_error_of_the_file_names_the_line_and_never_quotes_a_value(tmp_path: Path) -> None:
     path = tmp_path / FILE_NAME
     path.write_text(
-        "format: 1\nblocks:\n  OBC: {type: flight, models: [SECRET]}\n", encoding="utf-8"
+        "format: 1\nblocks:\n  OBC: {type: flight, models: [SE/CRET]}\n", encoding="utf-8"
     )
     with pytest.raises(BlocksError) as err:
         load_blocks(path)
@@ -381,8 +385,9 @@ def test_the_schema_accepts_the_example_and_refuses_what_the_reader_refuses() ->
     assert list(validator.iter_errors(copy.deepcopy(SMALL))) == []
     for change in (
         lambda r: r.update(colour="red"),
-        lambda r: r["blocks"]["OBC"].update(type="box"),
+        lambda r: r["blocks"]["OBC"].update(type=" box"),
         lambda r: r["blocks"]["OBC"].update(models=["FM", "FM"]),
+        lambda r: r["blocks"]["OBC"].update(models=["P/FM"]),
         lambda r: r["blocks"]["OBC"].update(x=3),
         lambda r: r["interfaces"][0].pop("type"),
         lambda r: r.pop("format"),

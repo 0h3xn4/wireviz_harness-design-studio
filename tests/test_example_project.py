@@ -255,10 +255,12 @@ def test_two_exports_of_a_project_harness_are_byte_identical(
 ) -> None:
     before = sorted(FOLDER.rglob("*"))
     outputs = []
-    code = 1 if path.stem == "W003" else 0  # the open interface-tie error of W003
     for name in ("a", "b"):
         out = tmp_path / name
-        assert cli.main(["export", str(path), "--config", str(CONFIG), "-o", str(out)]) == code
+        # the open interface-tie error of W003 is shown, and the export goes on (no --strict);
+        # the plan of the QM harness W003 is made too (6.18 failed on the kind QM)
+        assert cli.main(["export", str(path), "--config", str(CONFIG), "-o", str(out)]) == 0
+        assert (out / f"{path.stem}.ods").is_file()
         outputs.append({p.name: p.read_bytes() for p in sorted(out.iterdir())})
     capsys.readouterr()
     assert outputs[0] == outputs[1]

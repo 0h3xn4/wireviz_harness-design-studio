@@ -142,6 +142,7 @@ ACTIONS: Final[dict[str, tuple[str, str]]] = {
         "Compare the harness with an ICD wire list or a KiCad netlist; changes nothing",
     ),
     "config": ("Config and parts…", ""),
+    "types": ("Types of the project…", ""),
     "help": ("Getting started", ""),
     "about": ("About", ""),
     "import_tool": (
@@ -444,7 +445,7 @@ WIRE_LABEL: Final = "Wire label"
 KIND_ITEM: Final = "{kind}: {name}"
 KIND_TIP: Final = (
     "The kind of the harness (sidecar harness.kind). It chooses the config files of the kind. "
-    "Not set: no kind."
+    "Not set: no kind. Your own kinds: Design > Types of the project…"
 )
 IMPLEMENTS_TIP: Final = (
     "The interfaces of the block diagram of the project that this harness implements (sidecar "
@@ -1245,7 +1246,13 @@ BLK_ACTIONS: Final[dict[str, tuple[str, str]]] = {
         "Add the selected interfaces to harness.implements of the harness open in the Workbench",
     ),
     "refresh": ("Read harnesses again", "Read the harnesses of the folder again for the status"),
+    "types": (
+        "Types…",
+        "Add, change, rename or remove the block types, models, interface types and harness "
+        "kinds of the project (config/types.json)",
+    ),
 }
+BLK_ADD_TYPE: Final = "Add {type}"
 BLK_FIT_ICON_TEXT: Final = "Fit"
 BLK_EXPORT_ICON_TEXT: Final = "Export"
 BLK_LINK_TYPE: Final = "Type of a new link"
@@ -1253,6 +1260,11 @@ BLK_CANVAS: Final = "Block diagram canvas"
 BLK_PANEL: Final = "Properties"
 BLK_NAME: Final = "Name"
 BLK_TYPE: Final = "Type"
+BLK_TYPE_TIP: Final = (
+    "The shipped types and those of the project (config/types.json). Add, rename or remove a "
+    "type with Edit > Types…"
+)
+BLK_TYPE_UNKNOWN: Final = "{type} (not in config/types.json)"
 BLK_MODELS: Final = "Models"
 BLK_SUBSYSTEM: Final = "Subsystem"
 BLK_PARENT: Final = "Inside"
@@ -1276,7 +1288,8 @@ BLK_INTERFACES: Final = "Interfaces"
 BLK_NO_INTERFACE: Final = "No interface yet: drag from this block to another one."
 BLK_SEVERAL: Final = "{n} items are selected."
 BLK_EMPTY_HINT: Final = (
-    "Double-click the canvas or use Unit, EGSE, GSE or Facility to add a block. Drag from the "
+    "Double-click the canvas or use Unit, EGSE, GSE, Facility or a type of the project (Add "
+    "menu; Edit > Types… for your own) to add a block. Drag from the "
     "edge of a block (or use Link) to another block to add an interface. Put blocks into a "
     "Subsystem frame. The diagram holds no connectors and no pins: the AIT engineer builds the "
     "harness of each interface."
@@ -1369,3 +1382,56 @@ BLK_NEW_CONNECTOR: Final = "{connector} ({interface})"
 BLK_NEW_NO_INTERFACE: Final = "no interface"
 BLK_NEW_CREATE: Final = "Create"
 BLK_NEW_FAILED: Final = "No new harness: {error}"
+
+
+# ---- Types of the project (hds.gui.types_dialog) ---------------------------------------------
+TYPES_TITLE: Final = "Types of the project"
+TYPES_NOTE: Final = (
+    "The shipped names are defaults: add your own, change their text and colour, hide the ones "
+    "you do not use. Rename and Remove change every file of the project that uses the name (the "
+    "block diagram, the harness sidecars, the kind folders). The names are kept in "
+    "{config}/types.json."
+)
+TYPES_SECTION: Final = "Section"
+TYPES_SECTIONS: Final[dict[str, str]] = {
+    "block_types": "Block types",
+    "models": "Models",
+    "interface_types": "Interface types",
+    "harness_kinds": "Harness kinds",
+}
+TYPES_TABLE: Final = "Types"
+TYPES_ADD: Final = "Add…"
+TYPES_EDIT: Final = "Edit…"
+TYPES_RENAME: Final = "Rename…"
+TYPES_REMOVE: Final = "Remove…"
+TYPES_ADD_TITLE: Final = "New type"
+TYPES_EDIT_TITLE: Final = "Edit type"
+TYPES_KEY: Final = "Name in the files"
+TYPES_TEXT: Final = "Text"
+TYPES_TEXT_PLACEHOLDER: Final = "what a person reads (default: the name)"
+TYPES_HAS_MODELS: Final = "Its blocks have models (one harness per common model)"
+TYPES_COLOUR: Final = "Colour"
+TYPES_COLOUR_PLACEHOLDER: Final = "#rrggbb (empty: a colour of its own)"
+TYPES_HIDDEN: Final = "Hidden (not offered; files that use it still work)"
+TYPES_RENAME_TITLE: Final = "Rename"
+TYPES_RENAME_TEXT: Final = (
+    "New name for {key}. Every file of the project that uses it changes too; onto a name that "
+    "is already there, the two become one."
+)
+TYPES_REMOVE_TITLE: Final = "Remove"
+TYPES_REPLACE_WITH: Final = "{key} is still used:\n{uses}\n\nWhich name takes its place?"
+TYPES_CONFIRM_TITLE: Final = "Change the project"
+TYPES_CONFIRM_TEXT: Final = "These files of the project will change:"
+TYPES_CONFIRM: Final = "Change"
+TYPES_DONE: Final = "Done: {lines}"
+TYPES_REFUSED: Final = "Not changed: {error}"
+TYPES_NOTHING: Final = "Nothing to change."
+TYPES_CANCELLED: Final = "Nothing changed."
+TYPES_CHOOSE: Final = "Choose a row first."
+TYPES_THERE: Final = "{key} is already there; use Edit or Rename."
+TYPES_UNREADABLE: Final = "config/types.json cannot be read: {error}"
+TYPES_SAVE_FIRST: Final = "Save the block diagram first: a rename changes its file too."
+TYPES_READ_ONLY: Final = "The block diagram is open read-only here, so its types cannot change."
+TYPES_SAVE_HARNESS: Final = "Save the harness first: a rename can change its sidecar too."
+TYPES_COLUMNS: Final = ("Name", "Text", "Has models", "Colour", "Shipped", "Hidden")
+TYPES_BAD_COLOUR: Final = "Colour: give a colour as #rrggbb (six hex digits)."

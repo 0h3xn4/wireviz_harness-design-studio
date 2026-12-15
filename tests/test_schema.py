@@ -195,7 +195,7 @@ def test_the_command_writes_the_schemas_and_a_vscode_fragment(
     out = tmp_path / "editor" / "schemas"
     names = sorted(p.name for p in out.iterdir())
     want = [schema.META_FILE, schema.SETTINGS_FILE]
-    want += [schema.config_file(n) for n in (*config.CONFIG_FILES, schema.LIBRARY)]
+    want += [schema.config_file(n) for n in (*config.CONFIG_FILES, schema.LIBRARY, schema.TYPES)]
     want.append(schema.BLOCKS_FILE)
     want += [schema.INTERFACES_FILE]  # the JSON of wires --project (roadmap R16)
     assert names == sorted(want)
@@ -215,6 +215,7 @@ def test_the_command_writes_the_schemas_and_a_vscode_fragment(
         "**/config/kinds/*/naming.json",
     ]
     assert urls["./editor/schemas/hds-config-library.schema.json"] == ["**/config/library.json"]
+    assert urls["./editor/schemas/hds-config-types.schema.json"] == ["**/config/types.json"]
     for url in [*urls, *settings["yaml.schemas"]]:
         assert (tmp_path / url).is_file() and not url.startswith(("/", "http"))
     before = {p.name: p.read_bytes() for p in out.iterdir()}

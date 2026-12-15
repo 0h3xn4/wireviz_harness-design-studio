@@ -1057,9 +1057,9 @@ The `action` is `check`, `list`, `export`, `verify` or `diff`. The systems engin
 | --- | --- |
 | `action` | `check`: check the block diagram. `list`: list the blocks and the interfaces. `export`: draw the block diagram as SVG and PNG. `verify`: compare the harnesses of the folder with the planned interfaces. `diff`: list what changed in the diagram since a Git revision. |
 | `DIR` | The project folder that holds `system.blocks.yaml`. Default: the current folder. A folder without the file gives code `1`. |
-| `--config DIR` | `check` only: the config folder whose `library.json` gives the connector library and whose `requirements.csv` lists the known requirement IDs. Default: the folder `config` in the project folder. The `library` of each block must name a device of that library. Without a library folder, the library links are *not checked* (the summary says so). An ID in `reqs` of a block or an interface that `requirements.csv` does not list is the warning `req-unknown`; without the file, the requirement IDs are *not checked*. |
+| `--config DIR` | The config folder whose `types.json` gives the block types, models and interface types of the project ([Your own types](BLOCKS_FORMAT.md#your-own-types)); for `check` also the folder whose `library.json` gives the connector library and whose `requirements.csv` lists the known requirement IDs. Default: the folder `config` in the project folder. The `library` of each block must name a device of that library. Without a library folder, the library links are *not checked* (the summary says so). An ID in `reqs` of a block or an interface that `requirements.csv` does not list is the warning `req-unknown`; without the file, the requirement IDs are *not checked*. |
 | `--json` | `check`: the result as JSON (`file`, `errors`, `warnings`, `library`, `requirements`, `problems`). `list`: the list as JSON on the standard output (see [The list as JSON](BLOCKS_FORMAT.md#the-list-as-json)). `verify`: the result as JSON (see [Harnesses against the diagram](BLOCKS_FORMAT.md#harnesses-against-the-diagram)). |
-| `--model MODEL` | `verify` only: show the state for one model (`FM`, `EM`, `QM` or `Flatsat`); an interface to an EGSE, GSE or facility block counts for every model. Default: every model. |
+| `--model MODEL` | `verify` only: show the state for one model (`FM`, `EM`, `QM`, `Flatsat` or a model of `config/types.json`); an interface to an EGSE, GSE or facility block counts for every model. Default: every model. |
 | `--export FILE` | `list`: write the list to a file. The suffix chooses the format: `.txt` (the text of the standard output), `.csv`, `.ods` (one sheet *Interfaces*) or `.json`. Not with `--json`. `diff`: also write the changes to `.ods` (one sheet *Block diagram changes*) or `.txt` (the text of the standard output); another suffix gives code `2`. |
 | `--since REV` | `diff` only, and needed there: the Git revision (a tag such as `v2`, a branch or a commit) to compare the diagram with. |
 | `--svg` | `export` only: write `system.blocks.svg`. |
@@ -1113,6 +1113,40 @@ Interfaces: 1 added, 0 removed, 1 changed
 `diff` gives code `0` when nothing changed, `1` for changes and `2` for wrong use, a revision that Git cannot give (or no Git, or a folder outside a repository), a diagram of either side that cannot be read, or no diagram now nor at the revision (as `harness-design-studio diff`). It writes nothing but the `--export` file. See [Changes since a revision](BLOCKS_FORMAT.md#changes-since-a-revision).
 
 The drawing uses the places of the blocks and subsystems in the file when every block and subsystem has one. Otherwise the command places them: each subsystem is a frame around what it holds, in rows. Each block type has its colour, and each interface type its colour and line pattern; a legend below the drawing names them. Several interfaces between two blocks are drawn side by side, each with its name. The same file always gives the same SVG and PNG bytes. The command uses the font that ships with Pillow, so the drawing does not depend on the fonts of the computer.
+
+## harness-design-studio types
+
+```
+harness-design-studio types list [DIR] [--config DIR] [--json]
+harness-design-studio types add SECTION KEY [DIR] [--name TEXT] [--models] [--config DIR] [--dry-run]
+harness-design-studio types rename SECTION OLD NEW [DIR] [--config DIR] [--dry-run]
+harness-design-studio types remove SECTION KEY [DIR] [--replace-with NAME] [--config DIR] [--dry-run]
+```
+
+Lists, adds, renames and removes the block types, models, interface types and harness kinds of a project. The shipped names (`flight`, `egse`, `gse`, `facility`; `FM`, `EM`, `QM`, `Flatsat`; `data`, `power`, `discrete`, `analog`, `rf`, `other`; `TVAC`) are defaults: the project adds its own in `config/types.json` (see [Your own types](BLOCKS_FORMAT.md#your-own-types)). A rename or a removal goes through every file of the project folder that uses the name: `config/types.json`, `system.blocks.yaml`, the `harness.kind` of each sidecar and the kind folder `config/kinds/<KIND>/`. The command prints what it changes, one line each.
+
+| Option | Meaning |
+| --- | --- |
+| `action` | `list`: the shipped names and those of `config/types.json`. `add`: a new name. `rename`: a new name for an old one, everywhere (onto a name that is already there, the two become one). `remove`: take a name out (a shipped one is hidden). |
+| `SECTION` | `block_types`, `models`, `interface_types` or `harness_kinds`. |
+| `KEY`, `OLD`, `NEW` | The name as the files write it (`type: lab`, `models: [PFM]`, `harness.kind: Vibration`). |
+| `DIR` | The project folder: the harnesses and `system.blocks.yaml`. Default: the current folder. |
+| `--config DIR` | The config folder with `types.json` and `kinds/`. Default: the folder `config` in the project folder. |
+| `--json` | `list`: the names as JSON (each with `key`, `name`, `shipped`, `hidden`; block types with `models`) and `own`, the content of `config/types.json`. |
+| `--name TEXT` | `add`: the text a person reads (default: the key). |
+| `--models` | `add` of a block type: its blocks have models (one harness per common model, as a flight unit). Without it, the type serves every model. |
+| `--replace-with NAME` | `remove`: the name that takes the place of the removed one in every file. A name that a file still uses is not removed without it (code `1`, with the files that use it). |
+| `--dry-run` | Print what would change and write nothing. |
+
+```
+harness-design-studio types rename models FM PFM
+config/types.json: written
+system.blocks.yaml: 3 items changed
+W001.meta.yaml: harness.kind FM -> PFM
+config/kinds/FM/ -> config/kinds/PFM/
+```
+
+The harness `.yml` files never change: WireViz holds none of these names. Each file is written with its `.bak` copy. Another project folder that uses the same config folder keeps the old name; the command says so. In the Workbench: **Edit > Types…** of the block diagram editor and **Design > Types of the project…**.
 
 ## harness-design-studio gui
 

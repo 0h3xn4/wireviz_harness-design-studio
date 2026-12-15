@@ -94,7 +94,7 @@ from hds.adapter import HarnessError, config_for
 from hds.blocks import FILE_NAME as BLOCKS_FILE
 from hds.blocks import BlocksError, Diagram, blocks_path, load_blocks
 from hds.clipboard import CLIPBOARD_MARK, copy_items, paste_items
-from hds.config import ConfigError, reviewed_parts, role_map
+from hds.config import ConfigError, project_types, reviewed_parts, role_map
 from hds.files import FileLock, LockInfo, disk_message
 from hds.git_author import last_author
 from hds.gui import strings as S
@@ -146,6 +146,7 @@ from hds.gui.theme import current_theme, mark
 from hds.gui.theme.tokens import LOGO_SIZE
 from hds.gui.wires_table import WiresTable
 from hds.meta import MetaError, Point
+from hds.vocabulary import SHIPPED, Types
 from hds.yaml_writer import DocError, HarnessDoc
 
 FILE_FILTER = S.FILE_FILTER
@@ -178,6 +179,7 @@ ACTION_ICONS = {
     "check": "check",
     "check_icd": "wires",  # a check against a wire list
     "config": "config",
+    "types": "config",
     "help": "help",
     "about": "info",
     "open_example": "example",
@@ -401,6 +403,8 @@ class MainWindow(QMainWindow):
         self.actions_: dict[str, QAction] = {}
         self.lock: FileLock | None = None
         self.parts: dict[str, dict[str, object]] = {}
+        # the block types, models, interface types and harness kinds of the config folder
+        self.types: Types = SHIPPED
         self.roles: dict[str, str] = {}  # the reviewed role_map of naming.json (REQ-GUI-19)
         self.recent = RecentFiles(self)
         self._git_path: Path | None = None
@@ -424,6 +428,7 @@ class MainWindow(QMainWindow):
             parts=lambda: self.parts,
             roles=lambda: self.roles,
             diagram=self.project_diagram,
+            types=lambda: self.types,
         )
         self.start_card = StartCard()
         self.harness_page = QStackedWidget()
@@ -569,6 +574,7 @@ class MainWindow(QMainWindow):
         a("check", self.show_check, "Ctrl+R")
         a("check_icd", lambda: self.check_icd())
         a("config", self.show_config)
+        a("types", lambda: self.show_types())
         a("help", self.show_getting_started, sk.HelpContents)
         a("about", self.show_about)
         a("import_tool", lambda: tool_import_gui.import_harness(self))
@@ -643,7 +649,7 @@ class MainWindow(QMainWindow):
                 "zoom_out",
                 "fit",
             ],
-            S.MENU_DESIGN: ["check", "check_icd", "config"],
+            S.MENU_DESIGN: ["check", "check_icd", "config", "types"],
             S.MENU_HELP: ["help", "about"],
         }
         for title, keys in groups.items():
@@ -1080,7 +1086,9 @@ class MainWindow(QMainWindow):
 
     def ask_new(self) -> NewHarnessDialog:
         """The dialog of File > New: the kind of the new harness, then "Create"."""
-        dialog = self._dialog("new", lambda: NewHarnessDialog(self.new_file, self))
+        dialog = self._dialog(
+            "new", lambda: NewHarnessDialog(self.new_file, self, kinds=lambda: self.types)
+        )
         assert isinstance(dialog, NewHarnessDialog)
         return dialog
 
@@ -1871,6 +1879,53 @@ class MainWindow(QMainWindow):
         assert isinstance(dialog, ConfigDialog)
         return dialog
 
+    def show_types(self) -> Dialog | None:
+        """Design > Types of the project…: the block types, models, interface types and harness
+        kinds of the project folder of the open harness (`hds.gui.types_dialog`). A rename can
+        change the sidecar of the open harness, so unsaved work is saved first."""
+        from hds.gui.types_dialog import TypesDialog
+
+        folder = self.project_folder()
+        if folder is None:
+            folder = self.ask_project_folder()
+            if folder is None:
+                return None
+        if not self.store.is_saved and self.store.path is not None:
+            if not self.save():
+                self.show_message(S.TYPES_SAVE_HARNESS)
+                return None
+        config = self.config_dir or Path(folder) / "config"
+        old = self.dialogs.get("types")
+        if isinstance(old, TypesDialog) and (old.folder, old.config_dir) != (Path(folder), config):
+            old.close()
+            del self.dialogs["types"]
+
+        def make() -> Dialog:
+            d = TypesDialog(Path(folder), config, self)
+            d.changed.connect(self.types_written)
+            return d
+
+        dialog = self._dialog("types", make)
+        if isinstance(dialog, TypesDialog):
+            dialog.reload()
+        return dialog
+
+    def types_written(self) -> None:
+        """The types of the project changed (`config/types.json`, maybe sidecars, the diagram):
+        read the types, the open harness and the block diagram windows again."""
+        self.load_parts()
+        self.inspector.rebuild()
+        path = self.store.path
+        if path is not None and self.store.disk_changed():
+            try:
+                self.store.reload()
+            except OPEN_ERRORS as exc:
+                self.store.accept_disk()
+                self.show_message(S.CANNOT_RELOAD.format(name=path.name, error=exc))
+        for window in list(self.block_windows.values()):
+            if window.isVisible() and not window.is_modified():
+                window.types_changed()
+
     def _config_written(self, folder: object) -> None:
         """The Config window wrote files of `folder`: read them again when the rules use it."""
         if self.config_dir is not None and Path(str(folder)).resolve() == self.config_dir.resolve():
@@ -1932,6 +1987,7 @@ class MainWindow(QMainWindow):
         window.destroyed.connect(lambda _o=None, k=key: self.block_windows.pop(k, None))
         window.new_harness_requested.connect(self.new_harness_from_links)
         window.implement_requested.connect(self.implement_interfaces)
+        window.types_written.connect(self.types_written)
         window.set_open_harness(self._open_harness_in(key))
         self.block_windows[key] = window
         window.show()
@@ -1955,7 +2011,7 @@ class MainWindow(QMainWindow):
         if not path.is_file():
             return None, S.IMPLEMENTS_NO_DIAGRAM
         try:
-            return load_blocks(path), None
+            return load_blocks(path, self.types if self.config_dir else None), None
         except (OSError, BlocksError) as exc:
             return None, S.IMPLEMENTS_UNREADABLE.format(error=exc)
 
@@ -2037,7 +2093,11 @@ class MainWindow(QMainWindow):
         """The parts of the reviewed parts.json of the config folder, for the part pickers, and
         the reviewed role_map of naming.json, for the (auto) roles."""
         self._parts_kind = self.store.doc.meta.harness.kind
-        old = (self.parts, self.roles)
+        old = (self.parts, self.roles, self.types)
+        try:
+            self.types = project_types(self.config_dir)
+        except ConfigError:
+            self.types = SHIPPED  # the message comes from config_for below
         try:
             config = config_for(self.config_dir, self.store.doc.meta)  # the files of its kind
             self.parts = dict(reviewed_parts(config))
@@ -2046,7 +2106,7 @@ class MainWindow(QMainWindow):
             self.parts = {}
             self.roles = {}
             self.show_message(S.PARTS_UNREADABLE.format(error=exc))
-        if (self.parts, self.roles) != old:  # the part pickers and role hints change
+        if (self.parts, self.roles, self.types) != old:  # the pickers and role hints change
             self.inspector.rebuild()
         self.add_connector_parts()
         return len(self.parts)

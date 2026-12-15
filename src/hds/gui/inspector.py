@@ -112,6 +112,7 @@ from hds.meta import (
     PinMeta,
     WireMeta,
 )
+from hds.vocabulary import SHIPPED, Types
 from hds.yaml_writer import (
     ACCESSORY_KEYS,
     QTY_MULTIPLIERS,
@@ -409,9 +410,12 @@ class Inspector(QWidget):
         parts: Callable[[], dict[str, dict[str, Any]]] = dict,
         roles: Callable[[], dict[str, str]] = dict,
         diagram: Callable[[], tuple[Diagram | None, str | None]] = lambda: (None, None),
+        types: Callable[[], Types] = lambda: SHIPPED,
     ) -> None:
         super().__init__(parent)
         self.store = store
+        # the harness kinds of the config folder (shipped and config/types.json)
+        self.types = types
         self.parts = parts
         self.roles = roles
         # the block diagram of the folder of the harness, or why there is none (R26)
@@ -804,6 +808,14 @@ class Inspector(QWidget):
             return False
         return True
 
+    def _kinds(self) -> tuple[tuple[str, ...], dict[str, str]]:
+        """The harness kinds to choose from: those of the project (`config/types.json`) and the
+        kind the harness has, each with its text."""
+        types = self.types()
+        now = self.store.doc.meta.harness.kind
+        kinds = types.offered_kinds([now] if now else [])
+        return kinds, {k: S.KIND_ITEM.format(kind=k, name=types.kind_name(k) or k) for k in kinds}
+
     def _editor(self, spec: Field) -> QLineEdit | QComboBox | QCheckBox:
         if spec.boolean:
             check = QCheckBox(S.SHARED_BY_DESIGN if spec.key == "shared" else label_of(spec.key))
@@ -811,11 +823,14 @@ class Inspector(QWidget):
             check.clicked.connect(lambda _c=False, k=spec.key: self._commit_check(k))
             return check
         if spec.choices is not None:
+            choices, texts = spec.choices, spec.texts
+            if spec.key == "harness_kind":  # the kinds of the project, and the one it has
+                choices, texts = self._kinds()
             box = QComboBox()
             box.addItem(spec.empty, "")  # the item data is the value; "" is "not given"
-            for choice in spec.choices:
-                box.addItem((spec.texts or {}).get(choice, choice), choice)
-            if spec.texts:  # a long text must not make the panel wider
+            for choice in choices:
+                box.addItem((texts or {}).get(choice, choice), choice)
+            if texts:  # a long text must not make the panel wider
                 box.setSizeAdjustPolicy(
                     QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon
                 )
