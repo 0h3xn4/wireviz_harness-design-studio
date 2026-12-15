@@ -18,8 +18,12 @@ of a spacecraft and its test setup. It is made for three kinds of users:
   the design rules of ECSS-Q-ST-30-11C, ECSS-E-ST-20-07C and ESCC 3901 and against its ICD wire
   list, and export the drawing, the BOM and the harness plan for production.
 - **AIT engineers** use the block diagram as the map of the harnesses to build: they see which
-  interface has its harness for each model (FM, EM, QM, Flatsat), start a new harness from a
-  link, and check that a folder of harnesses is ready for release.
+  interface has its harness for each model (FM, EM, QM, Flatsat, or the models of the project),
+  start a new harness from a link, and check that a folder of harnesses is ready for release.
+- **Every list is yours to extend.** The shipped block types, models, interface types and
+  harness kinds are defaults: add your own, rename, recolour, hide or remove them in
+  `config/types.json` or in **Design > Types of the project…**; a rename goes through the block
+  diagram, the sidecars and the kind folders.
 
 [WireViz](https://github.com/wireviz/WireViz) is the engine: Harness Design Studio calls
 `wireviz.parse()` for each harness, diagram, BOM and HTML page. This repository is a fork of

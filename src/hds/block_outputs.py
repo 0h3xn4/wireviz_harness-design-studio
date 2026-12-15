@@ -234,9 +234,7 @@ def _place(
     def size_of(item: Block | Subsystem) -> tuple[float, float]:
         if item.name not in sizes:
             if isinstance(item, Block):
-                sizes[item.name] = block_size(
-                    item, (notes or {}).get(item.name, ""), diagram.types
-                )
+                sizes[item.name] = block_size(item, (notes or {}).get(item.name, ""), diagram.types)
             else:
                 inner = place(item.name, 0.0, 0.0, dry=True)
                 title = text_width(item.name, FRAME_SIZE) + 2 * FRAME_PAD

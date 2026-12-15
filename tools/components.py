@@ -73,6 +73,7 @@ LAYERS: tuple[tuple[str, tuple[str, ...]], ...] = (
             "hds.clipboard",
             "hds.block_outputs",  # the drawing and the list of the block diagram (an .ods sheet)
             "hds.block_changes",  # the block diagram of now against a Git revision (an .ods sheet)
+            "hds.types_edit",  # rename or remove a type of config/types.json through the files
         ),
     ),
     ("edit", ("hds.block_edit",)),  # the canvas edits of the block diagram: its drawing geometry
@@ -129,6 +130,10 @@ IO: dict[str, tuple[str, str]] = {
     "hds.blocks": (
         "The block diagram file `system.blocks.yaml` of a project; an edit; the library devices",
         "`Diagram` (blocks, subsystems, interfaces), its problems; the written file",
+    ),
+    "hds.types_edit": (
+        "`config/types.json`, the block diagram, the sidecars and the kind folders of a project",
+        "The same files with a type, model or kind renamed or removed everywhere",
     ),
     "hds.vocabulary": (
         "`config/types.json` of a project",
@@ -215,6 +220,10 @@ IO: dict[str, tuple[str, str]] = {
     "hds.gui.block_window": (
         "`system.blocks.yaml` of a project folder, the library of its config, its harnesses",
         "The block diagram editor; the saved file, its autosave copy, SVG, PNG and the list",
+    ),
+    "hds.gui.types_dialog": (
+        "`config/types.json` and the files of a project that use its names",
+        "The Types window: added, changed, renamed and removed types, carried through the files",
     ),
     "hds.gui.device_window": (
         "A connector library folder, `config/library.json`, a device table (CSV, `.ods`), a KiCad "

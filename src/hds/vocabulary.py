@@ -611,3 +611,97 @@ def types_json_schema() -> dict[str, Any]:
             },
         },
     }
+
+
+# ---- edits (each returns new types; `hds.types_edit` carries them through the files) ---------
+Item = BlockType | InterfaceType | Named
+
+
+def _items(types: Types, section: str) -> tuple[Item, ...]:
+    if section == "block_types":
+        return types.block_types
+    if section == "interface_types":
+        return types.interface_types
+    if section == "models":
+        return types.models
+    if section == "harness_kinds":
+        return types.own_kinds
+    raise TypesError(f"{section}: not a section; the sections are {', '.join(SECTIONS)}.")
+
+
+def _with(types: Types, section: str, items: Iterable[Item]) -> Types:
+    got = tuple(items)
+    if section == "block_types":
+        return replace(types, block_types=tuple(x for x in got if isinstance(x, BlockType)))
+    if section == "interface_types":
+        return replace(types, interface_types=tuple(x for x in got if isinstance(x, InterfaceType)))
+    named = tuple(x for x in got if isinstance(x, Named))
+    if section == "models":
+        return replace(types, models=named)
+    return replace(types, own_kinds=named)
+
+
+def section_of_kind(types: Types, key: str) -> str:
+    """The section that holds the harness kind `key`: `models` for a model (each model is a
+    kind), else `harness_kinds`."""
+    return "models" if types.model(key) is not None else "harness_kinds"
+
+
+def item(types: Types, section: str, key: str) -> Item | None:
+    return next((x for x in _items(types, section) if x.key == key), None)
+
+
+def put(types: Types, section: str, new: Item) -> Types:
+    """The types with the entry `new` of `section`: in place of the entry of the same key, else
+    added at the end. The key is checked as a name of the section."""
+    check_name(f"{section}.{new.key}", new.key, kind=section in ("models", "harness_kinds"))
+    items = list(_items(types, section))
+    keys = [x.key for x in items]
+    if new.key in keys:
+        items[keys.index(new.key)] = new
+    else:
+        items.append(new)
+    return _with(types, section, items)
+
+
+def remove(types: Types, section: str, key: str) -> Types:
+    """The types without the entry `key`: a shipped entry is hidden (the tool keeps it), an own
+    entry goes."""
+    x = item(types, section, key)
+    if x is None:
+        raise TypesError(f"{key}: {section} has no entry of that name.")
+    if x.shipped:
+        return put(types, section, replace(x, hidden=True))
+    return _with(types, section, (y for y in _items(types, section) if y.key != key))
+
+
+def rename(types: Types, section: str, old: str, new: str) -> Types:
+    """The types with the entry `old` named `new`, in its place. A shipped entry stays hidden
+    and its copy takes the new key (with its text, unless the text was the key). When `new` is
+    already an entry, the two become one: `old` goes (hidden when shipped). A model takes its
+    harness kind entry of the same key along."""
+    x = item(types, section, old)
+    if x is None:
+        raise TypesError(f"{old}: {section} has no entry of that name.")
+    check_name(f"{section}.{new}", new, kind=section in ("models", "harness_kinds"))
+    if new == old:
+        return types
+    if item(types, section, new) is not None:
+        out = remove(types, section, old)
+    else:
+        moved = replace(x, key=new, shipped=False, hidden=False)
+        if x.name == old:
+            moved = replace(moved, name=new)
+        if isinstance(moved, BlockType) and not x.shipped:
+            moved = replace(moved, new_name=_new_name(moved.name))
+        items = list(_items(types, section))
+        at = [y.key for y in items].index(old)
+        if x.shipped:
+            items[at] = replace(x, hidden=True)
+            items.append(moved)
+        else:
+            items[at] = moved
+        out = _with(types, section, items)
+    if section == "models" and item(out, "harness_kinds", old) is not None:
+        out = rename(out, "harness_kinds", old, new)
+    return out

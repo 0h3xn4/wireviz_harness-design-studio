@@ -1,0 +1,318 @@
+# SPDX-FileCopyrightText: 2026 0h3xn4
+# SPDX-License-Identifier: GPL-3.0-only
+"""Rename, change or remove a block type, model, interface type or harness kind of a project, and
+carry the change through every file that uses it.
+
+The names live in `config/types.json` (`hds.vocabulary`); the files use them: the block diagram
+`system.blocks.yaml` (block `type`, `models`, interface `type`), the sidecars of the harnesses
+(`harness.kind`) and the kind folders of the config (`config/kinds/<KIND>/`). A rename changes
+all of them in one go, so that nothing is left behind with the old name:
+
+- `plan_rename(folder, config_dir, section, old, new)`: `old` becomes `new` everywhere. When
+  `new` is already a name of the section, the two become one (a merge).
+- `plan_remove(folder, config_dir, section, key, replacement)`: the entry goes (a shipped one is
+  hidden: the tool keeps it). A name that a file still uses is not removed without a
+  `replacement`, which then takes its place everywhere (as a rename onto it).
+- `plan_change(config_dir, types)`: the texts, colours, `models` and `hidden` of the entries:
+  only `config/types.json` changes.
+
+A plan lists what it will do (`Plan.lines`) before `apply` writes it, so that the command line
+and the Workbench can show it first. Each file is written atomically with its `.bak` copy; a
+sidecar changes only in the value of its `harness.kind` (its comments and its layout stay). The
+harness `.yml` files never change (rule 3): WireViz holds none of these names. Only the project
+folder and its config folder are changed: another folder that shares the config folder keeps the
+old name (`Plan.lines` says so)."""
+
+from __future__ import annotations
+
+import json
+import re
+from collections.abc import Iterator
+from dataclasses import dataclass, field, replace
+from pathlib import Path
+
+import yaml
+
+from hds.blocks import FILE_NAME, Block, Diagram, Interface, blocks_path, dump_blocks, load_blocks
+from hds.config import KINDS_DIR
+from hds.files import atomic_write
+from hds.vocabulary import (
+    SECTIONS,
+    TYPES_FILE,
+    TYPES_LABEL,
+    Types,
+    TypesError,
+    dump_types,
+    load_types,
+    section_of_kind,
+)
+from hds.vocabulary import remove as remove_entry
+from hds.vocabulary import rename as rename_entry
+
+SIDECAR_SUFFIX = ".meta.yaml"
+KIND_SECTIONS = ("models", "harness_kinds")  # their names are harness kinds too
+
+
+class TypesEditError(ValueError):
+    """The change cannot be made (an unknown name, a name in use, two kind folders)."""
+
+
+@dataclass
+class Plan:
+    """What a change writes: the new types, the texts of the files (path -> text), the kind
+    folders to rename (old, new), and the lines that tell a person what happens."""
+
+    types: Types
+    writes: dict[Path, str] = field(default_factory=dict)
+    moves: list[tuple[Path, Path]] = field(default_factory=list)
+    lines: list[str] = field(default_factory=list)
+
+    @property
+    def empty(self) -> bool:
+        return not self.writes and not self.moves
+
+
+# ---- where a name is used ---------------------------------------------------------------------
+def sidecars(folder: Path) -> list[Path]:
+    """The sidecars of the harnesses of the folder, by name."""
+    return sorted(p for p in Path(folder).glob(f"*{SIDECAR_SUFFIX}") if p.is_file())
+
+
+def _kind_node(text: str) -> yaml.ScalarNode | None:
+    """The YAML node of the value of `harness.kind` in the sidecar text (None: no such value)."""
+    try:
+        root = yaml.compose(text, Loader=yaml.SafeLoader)
+    except yaml.YAMLError:
+        return None
+    if not isinstance(root, yaml.MappingNode):
+        return None
+    for key, value in root.value:
+        if getattr(key, "value", None) == "harness" and isinstance(value, yaml.MappingNode):
+            for k, v in value.value:
+                if getattr(k, "value", None) == "kind" and isinstance(v, yaml.ScalarNode):
+                    return v
+    return None
+
+
+def sidecar_kind(path: Path) -> str | None:
+    """The `harness.kind` of the sidecar at `path` (None: none)."""
+    text = path.read_text(encoding="utf-8")
+    node = _kind_node(text)
+    return None if node is None else str(yaml.safe_load(_value(text, node)))
+
+
+def _value(text: str, node: yaml.ScalarNode) -> str:
+    return text[node.start_mark.index : node.end_mark.index]
+
+
+def _diagram(folder: Path, types: Types) -> Diagram | None:
+    path = blocks_path(folder)
+    return load_blocks(path, types) if path.is_file() else None
+
+
+def uses(folder: Path, config_dir: Path | None, section: str, key: str) -> list[str]:
+    """Where the project folder uses the name `key` of `section`, one line each (block, model,
+    interface, harness, kind folder). Empty when nothing uses it."""
+    types = load_types(config_dir)
+    out: list[str] = []
+    d = _diagram(Path(folder), types)
+    if d is not None:
+        if section == "block_types":
+            out += [f"{FILE_NAME}: block {b.name}" for b in d.blocks if b.type == key]
+        if section == "interface_types":
+            out += [f"{FILE_NAME}: interface {i.id}" for i in d.interfaces if i.type == key]
+        if section in KIND_SECTIONS:
+            out += [f"{FILE_NAME}: models of block {b.name}" for b in d.blocks if key in b.models]
+    if section in KIND_SECTIONS:
+        for p in sidecars(Path(folder)):
+            if _kind_of(p) == key:
+                out.append(f"{p.name}: harness.kind")
+        if config_dir is not None and (Path(config_dir) / KINDS_DIR / key).is_dir():
+            out.append(f"config/{KINDS_DIR}/{key}/")
+    return out
+
+
+def _kind_of(path: Path) -> str | None:
+    try:
+        return sidecar_kind(path)
+    except (OSError, UnicodeDecodeError, yaml.YAMLError):
+        return None
+
+
+# ---- the changes ------------------------------------------------------------------------------
+def _scalar(value: str) -> str:
+    """`value` as a YAML scalar that reads back as the same text, in a block or a flow."""
+    try:
+        plain_ok = yaml.safe_load(f"k: {value}") == {"k": value} and yaml.safe_load(
+            f"[{value}]"
+        ) == [value]
+    except yaml.YAMLError:
+        plain_ok = False
+    return (
+        value
+        if plain_ok and not re.search(r"[#{}\[\],&*!|>'\"%@`]", value)
+        else (json.dumps(value, ensure_ascii=False))
+    )
+
+
+def rekind_text(text: str, old: str, new: str) -> str | None:
+    """The sidecar text with `harness.kind` `old` written as `new` (only that value changes);
+    None when its kind is not `old`."""
+    node = _kind_node(text)
+    if node is None or yaml.safe_load(_value(text, node)) != old:
+        return None
+    return text[: node.start_mark.index] + _scalar(new) + text[node.end_mark.index :]
+
+
+def _renamed_diagram(d: Diagram, section: str, old: str, new: str) -> Diagram:
+    def block(b: Block) -> Block:
+        if section == "block_types" and b.type == old:
+            return replace(b, type=new)
+        if section in KIND_SECTIONS and old in b.models:
+            return replace(b, models=tuple(dict.fromkeys(new if m == old else m for m in b.models)))
+        return b
+
+    def iface(i: Interface) -> Interface:
+        return replace(i, type=new) if section == "interface_types" and i.type == old else i
+
+    return replace(
+        d,
+        blocks=tuple(block(b) for b in d.blocks),
+        interfaces=tuple(iface(i) for i in d.interfaces),
+    )
+
+
+def _check_section(section: str) -> None:
+    if section not in SECTIONS:
+        raise TypesEditError(f"{section}: not a section; the sections are {', '.join(SECTIONS)}.")
+
+
+def _types_write(plan: Plan, config_dir: Path | None, before: Types) -> None:
+    if config_dir is None:
+        raise TypesEditError(
+            f"There is no config folder, so there is no {TYPES_LABEL} to write. Choose or make "
+            "the config folder of the project first."
+        )
+    if plan.types != before:
+        path = Path(config_dir) / TYPES_FILE
+        plan.writes[path] = dump_types(plan.types)
+        plan.lines.append(f"{TYPES_LABEL}: written")
+
+
+def _carry(
+    plan: Plan, folder: Path, config_dir: Path | None, section: str, old: str, new: str
+) -> None:
+    """Add to `plan` the files that use `old` of `section`, with `new` in its place."""
+    d = _diagram(folder, plan.types)
+    if d is not None:
+        after = _renamed_diagram(d, section, old, new)
+        if after != d:
+            plan.writes[blocks_path(folder)] = dump_blocks(after)
+            n = sum(a != b for a, b in zip(d.blocks, after.blocks, strict=True)) + sum(
+                a != b for a, b in zip(d.interfaces, after.interfaces, strict=True)
+            )
+            plan.lines.append(f"{FILE_NAME}: {n} {'item' if n == 1 else 'items'} changed")
+    if section not in KIND_SECTIONS:
+        return
+    for p in sidecars(folder):
+        text = p.read_text(encoding="utf-8")
+        changed = rekind_text(text, old, new)
+        if changed is not None:
+            plan.writes[p] = changed
+            plan.lines.append(f"{p.name}: harness.kind {old} -> {new}")
+    if config_dir is not None:
+        src = Path(config_dir) / KINDS_DIR / old
+        dst = Path(config_dir) / KINDS_DIR / new
+        if src.is_dir():
+            if dst.exists():
+                raise TypesEditError(
+                    f"config/{KINDS_DIR}/{old}/ and config/{KINDS_DIR}/{new}/ both exist; merge "
+                    "their files by hand first, then try again."
+                )
+            plan.moves.append((src, dst))
+            plan.lines.append(f"config/{KINDS_DIR}/{old}/ -> config/{KINDS_DIR}/{new}/")
+
+
+def _shared_note(plan: Plan, folder: Path, config_dir: Path | None) -> None:
+    if config_dir is not None and Path(config_dir).resolve() != (folder / "config").resolve():
+        plan.lines.append(
+            "Note: only this project folder was changed; another folder that uses the same "
+            "config folder keeps the old name."
+        )
+
+
+def plan_rename(folder: Path, config_dir: Path | None, section: str, old: str, new: str) -> Plan:
+    """The plan of the rename of `old` (of `section`) to `new`, through the project folder and
+    its config folder (see the module)."""
+    _check_section(section)
+    folder = Path(folder)
+    before = load_types(config_dir)
+    if section == "harness_kinds":
+        section = section_of_kind(before, old)
+    try:
+        types = rename_entry(before, section, old, new)
+    except TypesError as exc:
+        raise TypesEditError(str(exc)) from None
+    plan = Plan(types)
+    _types_write(plan, config_dir, before)
+    if new != old:
+        _carry(plan, folder, config_dir, section, old, new)
+        _shared_note(plan, folder, config_dir)
+    return plan
+
+
+def plan_remove(
+    folder: Path,
+    config_dir: Path | None,
+    section: str,
+    key: str,
+    replacement: str | None = None,
+) -> Plan:
+    """The plan of the removal of `key` (of `section`). A name in use needs a `replacement`,
+    which takes its place in the files."""
+    _check_section(section)
+    folder = Path(folder)
+    before = load_types(config_dir)
+    if section == "harness_kinds":
+        section = section_of_kind(before, key)
+    used = uses(folder, config_dir, section, key)
+    if replacement is not None and replacement != key:
+        return plan_rename(folder, config_dir, section, key, replacement)
+    if used:
+        raise TypesEditError(
+            f"{key} is still used ({'; '.join(used)}); give the name that takes its place."
+        )
+    try:
+        types = remove_entry(before, section, key)
+    except TypesError as exc:
+        raise TypesEditError(str(exc)) from None
+    plan = Plan(types)
+    _types_write(plan, config_dir, before)
+    return plan
+
+
+def plan_change(config_dir: Path | None, types: Types) -> Plan:
+    """The plan of a change of texts, colours, `models` or `hidden` (no name changes): only
+    `config/types.json` is written."""
+    before = load_types(config_dir)
+    plan = Plan(types)
+    _types_write(plan, config_dir, before)
+    return plan
+
+
+def apply(plan: Plan) -> list[Path]:
+    """Write the plan: the files (atomically, each with its `.bak`), then the kind folders.
+    Returns the files written and the new kind folders."""
+    done: list[Path] = []
+    for path, text in plan.writes.items():
+        path.parent.mkdir(parents=True, exist_ok=True)
+        atomic_write(path, text)
+        done.append(path)
+    for src, dst in plan.moves:
+        src.rename(dst)
+        done.append(dst)
+    return done
+
+
+def lines_of(plan: Plan) -> Iterator[str]:
+    yield from plan.lines or ["nothing to change"]

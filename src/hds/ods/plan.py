@@ -138,7 +138,7 @@ from hds.colours import COLOUR_HEX
 from hds.config import KINDS_DIR, LABEL_FORMATS, OUTPUT_FILES, label_format
 from hds.drc import DrcReport, items_with_reqs, run_drc
 from hds.files import atomic_write_bytes
-from hds.meta import KIND_NAMES, ConnectorMeta
+from hds.meta import ConnectorMeta
 from hds.ods.odf import (
     Cell,
     Condition,
@@ -631,7 +631,7 @@ def splice_termination(c: ConnectorView) -> str | None:
 def harness_kind(view: HarnessView) -> Value:
     """The kind of the harness in words (`FM (flight model harness)`), or `to fill in`."""
     kind = view.meta.harness.kind
-    return f"{kind} ({KIND_NAMES[kind]})" if kind else TO_FILL
+    return f"{kind} ({view.config.types.kind_name(kind) or kind})" if kind else TO_FILL
 
 
 def config_set(view: HarnessView) -> str | None:

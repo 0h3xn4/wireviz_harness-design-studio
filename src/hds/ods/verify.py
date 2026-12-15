@@ -130,13 +130,6 @@ CUT_NOTE = f"{NOTE} {CUT}: the length less the depth (depth_mm) of each end meas
 MM = {"mm": 1, "cm": 10, "m": 1000}
 LABEL_FORMATS = ("sidecar", "harness_device_connector", "type_harness_device_connector")
 NOT_CONNECTED = "not connected"
-KIND_WORDS = {
-    "FM": "flight model harness",
-    "EM": "EM, test or standalone harness",
-    "QM": "qualification model harness",
-    "Flatsat": "flatsat harness",
-    "TVAC": "thermal vacuum test harness",
-}
 PLAN_INPUTS = ("derating", "emc", "segregation", "parts", "plan", "colours")  # of a plan
 # The headings of the `to fill in` cells that manufacture needs (counted first on Start here).
 FOR_MAKING = {
@@ -867,7 +860,13 @@ def _labels(view: HarnessView) -> Rows:
     kind = view.meta.harness.kind
     rows: Rows = [
         (view.name, "harness", "", "", _given(view.meta.harness.label)),
-        (view.name, "harness kind", "", "", f"{kind} ({KIND_WORDS[kind]})" if kind else TO_FILL),
+        (
+            view.name,
+            "harness kind",
+            "",
+            "",
+            f"{kind} ({view.config.types.kind_name(kind) or kind})" if kind else TO_FILL,
+        ),
     ]
     rows += [(c.id, "connector", "", "", _given(_label(view, c))) for c in _plugs(view)]
     for w in sorted(view.wires(), key=_wire_order):
