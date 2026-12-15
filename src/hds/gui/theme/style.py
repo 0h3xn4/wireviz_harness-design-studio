@@ -6,13 +6,17 @@ The platform styles draw these with the window colour darkened, which leaves an 
 invisible on the dark theme. Here each state is painted with `QPainter` in the palette's colours
 (a visible border, a tick, a dash or a dot inside, never colour alone), so a palette change is
 enough to follow the theme. One style on Ubuntu and Windows: the look comes from the tokens.
+
+The colours come from the application palette, not from the palette of the widget: the style
+sheet gives item views a light selection colour as their Highlight, which made a ticked box in a
+list almost invisible next to an unticked one (VIS-13).
 """
 
 from __future__ import annotations
 
 from PySide6.QtCore import QPointF, QRectF, Qt
 from PySide6.QtGui import QPainter, QPalette, QPen
-from PySide6.QtWidgets import QProxyStyle, QStyle, QStyleOption, QWidget
+from PySide6.QtWidgets import QApplication, QProxyStyle, QStyle, QStyleOption, QWidget
 
 from hds.gui.theme.tokens import ICON_SIZE, RADIUS_CONTROL
 
@@ -66,7 +70,7 @@ class ThemeStyle(QProxyStyle):
 
     def _draw(self, p: QPainter, option: QStyleOption, *, round_: bool) -> None:
         state = option.state
-        pal = option.palette
+        pal = QApplication.palette()  # not the item view's: its Highlight is the selection
         enabled = bool(state & QStyle.StateFlag.State_Enabled)
         on = bool(state & QStyle.StateFlag.State_On)
         part = bool(state & QStyle.StateFlag.State_NoChange)

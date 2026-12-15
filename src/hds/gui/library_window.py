@@ -207,7 +207,8 @@ class LibraryWindow(Dialog):
                 self.fill()
                 return None
             problems = self.library.problems
-            text = S.N_ENTRIES.format(n=len(self.library.entries) + len(self.library.cables))
+            n = len(self.library.entries) + len(self.library.cables)
+            text = S.ONE_ENTRY if n == 1 else S.N_ENTRIES.format(n=n)
             if problems:
                 path, why = problems[0]
                 text += S.UNREADABLE_FILES.format(n=len(problems), name=path.name, why=why)

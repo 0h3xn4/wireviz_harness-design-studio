@@ -213,6 +213,16 @@ class WiresModel(QAbstractTableModel):
         return None
 
     # ---- Qt model -----------------------------------------------------------------------------
+    def _first_pin(self) -> str:
+        """The first pin of the harness for the hint of the new row (J1:1 when it has none): the
+        hint named J1:1 also when the harness has no J1 (VIS-24)."""
+        doc = self.store.doc
+        for cid in doc.connectors:
+            pins = doc.pins(cid)
+            if pins:
+                return f"{cid}:{pins[0]}"
+        return "J1:1"
+
     def rowCount(self, parent: _Index = QModelIndex()) -> int:  # noqa: B008
         return 0 if parent.isValid() else len(self.rows) + len(self.waiting) + 1
 
@@ -245,7 +255,7 @@ class WiresModel(QAbstractTableModel):
         problem = self.problem(row)
         if role == Qt.ItemDataRole.DisplayRole:
             if kind == "new" and not text and col == "From" and not self._draft_has_text():
-                return S.NEW_WIRE_HINT
+                return S.NEW_WIRE_HINT.format(pin=self._first_pin())
             return _shown_length(text) if col == "Length" else text
         if role == Qt.ItemDataRole.EditRole:
             return text
@@ -354,6 +364,7 @@ class WiresTable(QWidget):
         mark(self.problem_text, "muted")
         self.problem_text.hide()
         layout.addWidget(self.problem_text)
+        self._fitted_for = store.path  # the file the columns were fitted to
         store.changed.connect(self._reload)
         store.selection_changed.connect(self._show_selection)
         self._selection_model().selectionChanged.connect(self._table_selection)
@@ -573,11 +584,18 @@ class WiresTable(QWidget):
             header.resizeSection(col, max(70, min(220, header.sectionSize(col))))
 
     def _reload(self) -> None:
+        before = self.model.rowCount()
         self._syncing = True
         try:
             self.model.reload()
         finally:
             self._syncing = False
+        # fit the columns to a harness that was opened or got its first wires; later edits keep
+        # the widths the person chose (only the construction fitted them, to the empty table, so
+        # From, To and Cable stayed cut off: VIS-15)
+        if self.store.path != self._fitted_for or before <= 1 < self.model.rowCount():
+            self._fitted_for = self.store.path
+            self._fit_columns()
         self._show_selection(self.store.selection)
 
     def _table_selection(self) -> None:

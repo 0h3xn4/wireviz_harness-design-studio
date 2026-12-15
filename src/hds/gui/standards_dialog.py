@@ -35,7 +35,7 @@ from hds import standards as st
 from hds.gui import recent
 from hds.gui import strings as S
 from hds.gui.a11y import name_controls
-from hds.gui.dialogs import Dialog, _button_row, note_label
+from hds.gui.dialogs import Dialog, _button_row, fit_placeholders, note_label
 
 SETTINGS_KEY = "standards_folder"
 COLUMNS = S.STD_COLUMNS
@@ -71,6 +71,7 @@ class SaveForm(QDialog):
         buttons.accepted.connect(self.accept)
         buttons.rejected.connect(self.reject)
         form.addRow(buttons)
+        fit_placeholders(self)
         name_controls(self)
 
 
@@ -94,6 +95,8 @@ class StandardsDialog(Dialog):
         self.table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
         self.table.setAccessibleName(S.STD_TABLE)
         self.table.verticalHeader().setVisible(False)
+        # the Description column takes the width of the window (VIS-14)
+        self.table.horizontalHeader().setStretchLastSection(True)
         self.box.addWidget(self.table, 1)
         self.outcome = note_label()
         self.box.addWidget(self.outcome)

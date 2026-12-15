@@ -19,13 +19,15 @@ import re
 from dataclasses import replace
 from pathlib import Path
 
-from PySide6.QtCore import Signal
+from PySide6.QtCore import Qt, Signal
+from PySide6.QtGui import QColor
 from PySide6.QtWidgets import (
     QCheckBox,
     QComboBox,
     QDialog,
     QDialogButtonBox,
     QFormLayout,
+    QHeaderView,
     QInputDialog,
     QLineEdit,
     QMessageBox,
@@ -38,7 +40,7 @@ from PySide6.QtWidgets import (
 from hds import types_edit
 from hds.gui import strings as S
 from hds.gui.a11y import name_controls
-from hds.gui.dialogs import Dialog, _button_row, note_label
+from hds.gui.dialogs import Dialog, _button_row, fit_placeholders, note_label
 from hds.vocabulary import (
     COLOUR_PATTERN,
     SECTIONS,
@@ -117,6 +119,7 @@ class EntryDialog(QDialog):
         buttons.accepted.connect(self.accept)
         buttons.rejected.connect(self.reject)
         form.addRow(buttons)
+        fit_placeholders(self)
         name_controls(self)
 
     def entry(self, old: Item | None) -> Item:
@@ -176,6 +179,8 @@ class TypesDialog(Dialog):
         self.table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
         self.table.setAccessibleName(S.TYPES_TABLE)
         self.table.verticalHeader().setVisible(False)
+        # the Text column takes the width of the window (it stopped short of it: VIS-14)
+        self.table.horizontalHeader().setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
         self.box.addWidget(self.table, 1)
         self.outcome = note_label()
         self.box.addWidget(self.outcome)
@@ -233,7 +238,10 @@ class TypesDialog(Dialog):
                 S.YES if x.hidden else "",
             )
             for c, text in enumerate(cells):
-                self.table.setItem(r, c, QTableWidgetItem(text))
+                item = QTableWidgetItem(text)
+                if c == 3 and QColor.isValidColorName(text):  # the colour, also as a swatch
+                    item.setData(Qt.ItemDataRole.DecorationRole, QColor(text))
+                self.table.setItem(r, c, item)
         self.table.resizeColumnsToContents()
 
     def selected(self) -> Item | None:

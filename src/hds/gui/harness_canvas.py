@@ -376,6 +376,9 @@ class BlockItem(QGraphicsRectItem):
 WireLook = tuple[End | None, End | None, Any, Any]  # ends, colour code, signal
 
 
+SELECTED_HALO_ALPHA = 70  # of 255: the band under a selected wire
+
+
 class WireItem(QGraphicsPathItem):
     """One wire, drawn in its WireViz colour (grey when it has none)."""
 
@@ -439,8 +442,14 @@ class WireItem(QGraphicsPathItem):
             stroker = QPainterPathStroker()
             stroker.setWidth(10)
             stroker.setCapStyle(Qt.PenCapStyle.RoundCap)
+            outline = stroker.createStroke(path).simplified()
+            # a pale accent band under the dashes: the dashes alone were hard to see on a white
+            # (WH) wire (VIS-23); a pale wide band does not look like a blue wire (AUD-63)
+            halo = QColor(_c("accent"))  # a copy: the colour of `_c` is shared
+            halo.setAlpha(SELECTED_HALO_ALPHA)
+            painter.fillPath(outline, halo)
             painter.setPen(pens[0])
-            painter.drawPath(stroker.createStroke(path).simplified())
+            painter.drawPath(outline)
         for pen in pens[1:]:
             painter.setPen(pen)
             painter.drawPath(path)
@@ -530,6 +539,10 @@ class HarnessCanvas(QGraphicsView):
         self._scene = QGraphicsScene(self)
         self._scene.setSceneRect(QRectF(-100000, -100000, 200000, 200000))
         self.setScene(self._scene)
+        # the canvas has no edge: scroll bars over 200 000 px showed a tiny thumb also when the
+        # whole harness fits (VIS-22); the wheel, the keys and Fit still move the view
+        self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.setRenderHint(QPainter.RenderHint.Antialiasing)
         self.setDragMode(QGraphicsView.DragMode.RubberBandDrag)
         self.setTransformationAnchor(QGraphicsView.ViewportAnchor.AnchorUnderMouse)
@@ -1002,14 +1015,34 @@ class HarnessCanvas(QGraphicsView):
                 label.setToolTip(S.FOUND_CABLE.format(cable=cable, n=len(items), shield=""))
                 self._scene.addItem(label)
                 self.cable_labels[cable] = label
-            # a tag on the cable: between the middles of its top and bottom wires
-            points = [i.path().pointAtPercent(0.5) for i in items]
+            label.setPos(self._tag_place(items, label.boundingRect()))
+
+    def _tag_place(self, items: list[WireItem], box: QRectF) -> QPointF:
+        """Where the tag of a cable goes: between its top and bottom wires at the middle of the
+        wires, or further along them when a block is there (the tag hid pin labels: VIS-09).
+        When the wires run inside blocks only, the tag goes above the cable."""
+        blocks = [b.sceneBoundingRect() for b in self.blocks.values()]
+
+        def at(t: float) -> QPointF:
+            points = [i.path().pointAtPercent(t) for i in items]
             middle = QPointF(
                 sum(p.x() for p in points) / len(points),
                 (min(p.y() for p in points) + max(p.y() for p in points)) / 2,
             )
-            box = label.boundingRect()
-            label.setPos(middle - QPointF(box.width() / 2, box.height() / 2))
+            return middle - QPointF(box.width() / 2, box.height() / 2)
+
+        for step in (0, 1, -1, 2, -2, 3, -3, 4, -4, 5, -5, 6, -6, 7, -7, 8, -8):
+            place = at(0.5 + step * 0.05)
+            if not any(r.intersects(box.translated(place)) for r in blocks):
+                return place
+        top = min(i.path().pointAtPercent(0.5).y() for i in items)
+        place = QPointF(at(0.5).x(), top - box.height() - 2)
+        for _ in blocks:  # above the blocks in the way (the gap is narrower than the tag)
+            hit = [r for r in blocks if r.intersects(box.translated(place))]
+            if not hit:
+                break
+            place.setY(min(r.top() for r in hit) - box.height() - 2)
+        return place
 
     # ---- detail -------------------------------------------------------------------------------
     def _update_detail(self) -> None:

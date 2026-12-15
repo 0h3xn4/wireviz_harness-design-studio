@@ -395,7 +395,11 @@ class StartCard(QWidget):
         self.recent_list = QListWidget()
         self.recent_list.setObjectName("recent_files")
         self.recent_list.setAccessibleName(S.RECENT_FILES)
-        self.recent_list.setMaximumWidth(theme.space(12) * 40)
+        self.recent_max = theme.space(12) * 40  # the widest the list gets
+        # a long path is shortened in the middle (whole in the tooltip): no sideways scroll bar
+        # over the last row (VIS-10)
+        self.recent_list.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.recent_list.setTextElideMode(Qt.TextElideMode.ElideMiddle)
         self.clear_button = QPushButton(S.CLEAR_LIST)
         box.addWidget(self.recent_label)
         box.addWidget(self.recent_list, 0, Qt.AlignmentFlag.AlignHCenter)
@@ -434,7 +438,8 @@ class StartCard(QWidget):
             except OPEN_ERRORS:
                 what = first.copies[0].name
             if len(copies) > 1:
-                what += S.KEPT_MORE.format(n=len(copies) - 1)
+                more = len(copies) - 1
+                what += S.KEPT_ONE_MORE if more == 1 else S.KEPT_MORE.format(n=more)
             when = first.when.strftime("%Y-%m-%d %H:%M")
             self.kept_label.setText(S.KEPT_TEXT.format(when=when, what=what))
             label = self.kept_label  # a wrapped text: the height its lines need
@@ -450,9 +455,12 @@ class StartCard(QWidget):
             item.setToolTip(str(f))
             self.recent_list.addItem(item)
         rows = max(1, min(len(files), 5))
-        self.recent_list.setFixedHeight(
-            self.recent_list.sizeHintForRow(0) * rows + 2 * self.recent_list.frameWidth()
-        )
+        frame = 2 * self.recent_list.frameWidth()
+        self.recent_list.setFixedHeight(self.recent_list.sizeHintForRow(0) * rows + frame)
+        # as wide as the longest entry, up to the maximum width (it was 256 px: VIS-10)
+        bar = self.recent_list.verticalScrollBar().sizeHint().width() if len(files) > 5 else 0
+        need = self.recent_list.sizeHintForColumn(0) + frame + bar + current_theme().space(8)
+        self.recent_list.setFixedWidth(min(need, self.recent_max))
         for w in (self.recent_label, self.recent_list, self.clear_button):
             w.setVisible(bool(files))
 
@@ -526,7 +534,7 @@ class MainWindow(QMainWindow):
         self.splitter.addWidget(self.inspector)
         self.splitter.setStretchFactor(0, 1)
         self.splitter.setStretchFactor(1, 0)
-        self.splitter.setSizes([1000, 300])
+        self.splitter.setSizes([960, 340])  # room for the values of the Inspector (VIS-11)
         self.setCentralWidget(self.splitter)
 
         self._make_actions()

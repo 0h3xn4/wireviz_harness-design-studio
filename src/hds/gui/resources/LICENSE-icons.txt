@@ -1,4 +1,5 @@
-The icon geometry in hds/gui/icons.py is taken from the Lucide icon set (ISC licence). Some of
+The icon geometry in hds/gui/icons.py and hds/gui/resources/chevron-*.svg is taken from the
+Lucide icon set (ISC licence). Some of
 those icons come from Feather (MIT licence). The licence texts follow.
 
 -----------------------------------------------------------------------------------------------

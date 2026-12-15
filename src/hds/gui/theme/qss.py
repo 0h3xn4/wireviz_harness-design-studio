@@ -9,12 +9,24 @@ font size either: the application font (Inter at the base size, theme/manager.py
 display and text scale of the system, and headings ask the theme for a larger font. Widgets pick
 up rules with dynamic properties (`primary`, `ghost`, `mono`, `muted`, `heading`) instead of
 calling `setStyleSheet` themselves.
+
+The arrows of combo boxes and spin boxes are the two chevron SVGs of the package (one mid grey
+that reads on both themes): a style sheet that styles these boxes leaves Fusion a 5 px wide rect
+for the spin box arrows (VIS-08) and draws a square drop-down edge into the round combo box frame
+(VIS-12).
 """
 
 from __future__ import annotations
 
+from importlib import resources
+
 from hds.gui.theme.palette import role
 from hds.gui.theme.tokens import CONTROL_HEIGHT, FOCUS_RING, RADIUS_CONTROL
+
+
+def _resource(name: str) -> str:
+    """The path of a file of `hds/gui/resources` for `url()` (forward slashes on Windows too)."""
+    return str(resources.files("hds.gui").joinpath("resources").joinpath(name)).replace("\\", "/")
 
 
 def stylesheet(mono: str = "monospace") -> str:
@@ -29,6 +41,7 @@ def stylesheet(mono: str = "monospace") -> str:
     ring = px(FOCUS_RING)
     inner = px(CONTROL_HEIGHT - 2)  # the box is min-height plus its 1 px borders
     bar = px(10)
+    down, up = _resource("chevron-down.svg"), _resource("chevron-up.svg")
     return f"""
 QWidget {{ color: {c("text.primary")}; }}
 QWidget[mono="true"] {{ font-family: "{mono}"; }}
@@ -65,6 +78,13 @@ QToolButton:checked, QPushButton:checked {{ background: {c("bg.selected")}; bord
 QPushButton:focus, QToolButton:focus, QLineEdit:focus, QComboBox:focus, QTextEdit:focus, QPlainTextEdit:focus, QSpinBox:focus, QDoubleSpinBox:focus {{ border: {ring} solid {c("focus")}; }}
 QPushButton[primary="true"]:focus {{ border: {ring} solid {c("text.primary")}; }}
 QLineEdit, QComboBox, QSpinBox, QDoubleSpinBox {{ background: {c("bg.surface")}; border: 1px solid {c("border.control")}; border-radius: {r_ctl}; padding: 0 {s8}; min-height: {inner}; selection-background-color: {c("accent")}; selection-color: {c("accent.text")}; }}
+QComboBox::drop-down {{ subcontrol-origin: padding; subcontrol-position: center right; width: {px(20)}; border: none; }}
+QComboBox::down-arrow {{ image: url("{down}"); width: {px(12)}; height: {px(12)}; }}
+QSpinBox::up-button, QDoubleSpinBox::up-button {{ subcontrol-origin: border; subcontrol-position: top right; width: {px(20)}; border: none; border-top-right-radius: {r_ctl}; }}
+QSpinBox::down-button, QDoubleSpinBox::down-button {{ subcontrol-origin: border; subcontrol-position: bottom right; width: {px(20)}; border: none; border-bottom-right-radius: {r_ctl}; }}
+QSpinBox::up-button:hover:enabled, QDoubleSpinBox::up-button:hover:enabled, QSpinBox::down-button:hover:enabled, QDoubleSpinBox::down-button:hover:enabled {{ background: {c("bg.hover")}; }}
+QSpinBox::up-arrow, QDoubleSpinBox::up-arrow {{ image: url("{up}"); width: {px(10)}; height: {px(10)}; }}
+QSpinBox::down-arrow, QDoubleSpinBox::down-arrow {{ image: url("{down}"); width: {px(10)}; height: {px(10)}; }}
 QLineEdit:disabled, QComboBox:disabled, QSpinBox:disabled, QDoubleSpinBox:disabled {{ background: {c("bg.canvas")}; color: {c("text.muted")}; border-color: {c("border.subtle")}; }}
 QTextEdit, QPlainTextEdit {{ background: {c("bg.surface")}; border: 1px solid {c("border.control")}; border-radius: {r_ctl}; padding: {s4} {s8}; selection-background-color: {c("accent")}; selection-color: {c("accent.text")}; }}
 QComboBox QAbstractItemView {{ background: {c("bg.raised")}; border: 1px solid {c("border.strong")}; selection-background-color: {c("bg.selected")}; selection-color: {c("text.primary")}; }}

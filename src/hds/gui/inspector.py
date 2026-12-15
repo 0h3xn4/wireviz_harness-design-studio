@@ -397,6 +397,31 @@ class ChoiceDelegate(QStyledItemDelegate):
             model.setData(index, editor.currentText(), Qt.ItemDataRole.EditRole)
 
 
+LABEL_CHARS = 16  # a field label wraps at about this many characters
+
+
+def _wrap_labels(form: QFormLayout) -> None:
+    """Wrap the field labels at `LABEL_CHARS` characters: the longest label ("Checked on
+    (YYYY-MM-DD)") set the width of the label column and left the fields 84 px (VIS-11)."""
+    for row in range(form.rowCount()):
+        item = form.itemAt(row, QFormLayout.ItemRole.LabelRole)
+        label = item.widget() if item is not None else None
+        if not isinstance(label, QLabel) or not label.text():
+            continue
+        metrics = label.fontMetrics()
+        cap = metrics.averageCharWidth() * LABEL_CHARS
+        if metrics.horizontalAdvance(label.text()) > cap:  # a short label stays on one line
+            label.setWordWrap(True)
+            label.setFixedWidth(cap)
+
+
+def _button_row(form: QFormLayout, button: QPushButton) -> None:
+    """A button on a row of its own, from the left edge: in the field column it needed the
+    label column beside it, and at a large text size the panel had no room left (VIS-11)."""
+    button.setSizePolicy(QSizePolicy.Policy.Maximum, button.sizePolicy().verticalPolicy())
+    form.addRow(button)
+
+
 class Inspector(QWidget):
     """Edits the selection of the store. See the module text."""
 
@@ -543,8 +568,8 @@ class Inspector(QWidget):
                 editor.setToolTip(FIELD_TIPS[spec.key])
             self.editors[spec.key] = editor
             self._fields[spec.key] = spec
-            if isinstance(editor, QCheckBox):  # its own text is its label
-                form.addRow("", editor)
+            if isinstance(editor, QCheckBox):  # its own text is its label: the whole row, so
+                form.addRow(editor)  # that it needs no room beside the label column (VIS-11)
             elif self._kind == "wire" and spec.key in CABLE_KEYS:  # it names the cable
                 label = QLabel(breakable(self._label(spec.key)))
                 label.setWordWrap(True)  # a long cable name must not widen the panel
@@ -582,6 +607,7 @@ class Inspector(QWidget):
             hint.setWordWrap(True)
             mark(hint, "muted")
             form.addRow(hint)
+        _wrap_labels(form)
         old = self.scroll_area.takeWidget()
         if old is not None:
             old.deleteLater()
@@ -602,7 +628,7 @@ class Inspector(QWidget):
         self.diagram_button.clicked.connect(
             lambda: self.diagram_requested.emit(list(self.store.doc.meta.harness.implements))
         )
-        form.addRow("", self.diagram_button)
+        _button_row(form, self.diagram_button)
 
     def implements_lines(self) -> str:
         """What each interface of `harness.implements` is, from the block diagram of the folder."""
@@ -676,7 +702,7 @@ class Inspector(QWidget):
         self.pin_button.setObjectName("inspector_pin_table")
         self.pin_button.setToolTip(S.PIN_TABLE_TIP)
         self.pin_button.clicked.connect(lambda: self.pin_table_requested.emit(cid))
-        form.addRow("", self.pin_button)
+        _button_row(form, self.pin_button)
 
     def _add_accessories(self, form: QFormLayout, part: str, name: str) -> None:
         """The accessories table of connector or cable `name` (`part`), as wide as the panel (it
@@ -977,6 +1003,7 @@ class Inspector(QWidget):
                 editor.setToolTip(MIXED if mixed else FIELD_TIPS.get(key, ""))
             elif not editor.isModified():
                 editor.setText(text)
+                editor.setCursorPosition(0)  # the start of a long value, not its end (VIS-11)
                 editor.setPlaceholderText(MIXED if mixed else S.NOT_GIVEN)
             editor.blockSignals(False)
         self._show_auto()

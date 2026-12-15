@@ -74,7 +74,7 @@ def test_the_window_lists_the_devices_and_ticks_all_but_the_excluded(
 ) -> None:
     assert devices.isVisible() and not devices.isModal() and window.isEnabled()
     assert _rows(devices.device_list) == [["OBC", "3"]]
-    assert devices.outcome.text() == S.N_DEVICES.format(n=1)
+    assert devices.outcome.text() == S.ONE_DEVICE
     assert _rows(devices.connectors) == [
         ["J1", "Interdeck (EXAMPLE)", "Board-to-board (EXAMPLE)", S.EXCLUDED_NOTE],
         ["J101", "UART1 (EXAMPLE)", "D-sub 9 female (EXAMPLE)", ""],
