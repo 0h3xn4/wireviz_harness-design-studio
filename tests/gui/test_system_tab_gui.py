@@ -219,10 +219,10 @@ def test_the_canvas_of_the_tab_is_editable_and_writes_at_once(
     # Undo of the Workbench (Ctrl+Z) with the System tab current takes it back in the file too
     assert window.tabs.currentWidget() is window.system
     assert window.actions_["undo"].isEnabled()
-    window.undo("undo")
+    window.undo()
     assert added[0] not in path.read_text(encoding="utf-8")
     assert added[0] not in editor.diagram.names()
-    window.undo("redo")
+    window.redo()
     assert added[0] in path.read_text(encoding="utf-8")
     assert backup_path(path).read_bytes() == opened  # the .bak is written once a session
     # a link between two blocks is added too
@@ -243,15 +243,15 @@ def test_undo_acts_on_the_harness_on_the_harness_tab_and_on_the_diagram_on_the_s
     splice = window.add_splice()
     assert splice is not None and splice in window.store.doc.connectors
     # the Harness tab: Ctrl+Z takes back the harness change, the diagram stays
-    window.undo("undo")
+    window.undo()
     assert splice not in window.store.doc.connectors
     assert name in editor.diagram.names()
     # the System tab: Ctrl+Z takes back the diagram change, the harness stays
-    window.undo("redo")
+    window.redo()
     assert splice in window.store.doc.connectors
     window.tabs.setCurrentWidget(window.system)
     assert window.diagram_editor() is editor
-    window.undo("undo")
+    window.undo()
     assert name not in editor.diagram.names()
     assert name not in (project / FILE_NAME).read_text(encoding="utf-8")
     assert splice in window.store.doc.connectors
