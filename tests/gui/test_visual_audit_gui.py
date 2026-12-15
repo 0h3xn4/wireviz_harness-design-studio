@@ -363,7 +363,7 @@ def test_inspector_buttons_and_check_boxes_take_rows_of_their_own(
     """VIS-11 follow-up: with short labels the field column got so narrow at the panel's
     minimum that "Pin table…" (Windows, 150 %) and "Shared by design" (200 %) were cut. Beside
     an empty label they needed the label column too; on a row of their own they do not."""
-    from tests.gui.test_dialogs_layout import NAME, _clipped, _window
+    from test_dialogs_layout import NAME, _clipped, _window
 
     for selection in (f"conn:{NAME}", f"pin:{NAME}:1", "conn:S1"):
         folder = tmp_path / selection.replace(":", "_")
