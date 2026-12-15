@@ -637,14 +637,20 @@ click "Update from library" in "Edit > Connector library…" to take the library
 wires, mates and label stay.
 13. "Block diagram" on the toolbar (also on the start card, in the File menu and Ctrl+Shift+B) \
 opens the one block diagram of the project in its own window: devices, subsystems and the \
-interfaces between devices (for example a data link or a power line), with no connectors or pins. \
+interfaces between devices (for example RS422 data, 28 V power), with no connectors or pins. \
 With a harness open, it opens the diagram of the folder of the harness, with the interfaces that \
 the harness implements selected; with none, it asks for the project folder. "File > Open…" and \
 "Open recent" open a system.blocks.yaml file too. Its "Check" shows which harnesses of the \
-folder implement each interface, per model.
+folder implement each interface, per model. Select interfaces there and click "New harness…" to \
+start the harness of a link.
 14. "File > Project report…" writes one .ods file on all harnesses of a folder: the status of \
 each harness (rules, release blockers, outputs, mass), the interfaces between devices, the box \
 pins, the requirement trace and the check against the block diagram. It reads the saved files.
+15. The shipped block types, models, interface types, harness kinds and pin terminations are \
+only defaults. "Design > Types of the project…" adds your own, and changes, hides, renames or \
+removes them; a rename or removal changes every file of the project that uses the name.
+16. "Design > Team standards…" saves the config folder as a standard of your team and applies \
+a standard to the config folder of a new project.
 
 The Preview tab needs Graphviz (the "dot" program)."""
 ABOUT_TITLE: Final = "About hds"

@@ -11,7 +11,9 @@ Both are optional. A missing value is never replaced by a default. A rule that n
 
 - [The sidecar file](#the-sidecar-file)
 - [harness](#harness)
+- [Implements](#implements)
 - [connectors](#connectors)
+- [Inline connectors](#inline-connectors)
 - [pins](#pins)
 - [wires](#wires)
 - [waivers](#waivers)

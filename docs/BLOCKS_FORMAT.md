@@ -15,6 +15,7 @@ Draw and edit it in the Workbench: **Block diagram** on the toolbar or on the st
 - [subsystems](#subsystems)
 - [interfaces](#interfaces)
 - [Places on the canvas](#places-on-the-canvas)
+- [Your own types](#your-own-types)
 - [Harness per model](#harness-per-model)
 - [Requirement IDs](#requirement-ids)
 - [The check](#the-check)
@@ -204,7 +205,7 @@ The canvas shows exactly the drawing of `blocks export`: **Export picture…** a
 | Add an interface | Drag from the edge of a block to another block (or press **Link** or `L`, then drag from anywhere on a block). The type of the new line is the one next to **Link**. Name it at the right. Several interfaces between two blocks are drawn side by side. |
 | Edit a block | Select it. At the right: **Name**, **Type**, **Models** (`FM`, `EM`, `QM`, `Flatsat` and the models of the project; for a type that has models), **Subsystem**, **Library device** (the device entry of the connector library, which gives the AIT engineer the box connectors), **Requirements** (the IDs with a comma between them) and **Notes**. Its interfaces are listed below. |
 | Edit an interface | Select its line or its label. At the right: **Name**, **Type**, **Requirements**, **Notes**, **Swap ends**, the harnesses it needs per model, its **Status**, **New harness…** and **Implement in open harness** (see [Connect the dots](#connect-the-dots-status-and-new-harnesses)). |
-| Add or change a type | **Edit > Types…**: the block types, models, interface types and harness kinds of the project. **Add…**, **Edit…** (text, colour, has models, hidden), **Rename…** and **Remove…** (both change every file of the project that uses the name, after you saw the list). See [Your own types](#your-own-types). |
+| Add or change a type | **Edit > Types…**: the block types, models, interface types, harness kinds and pin terminations of the project. **Add…**, **Edit…** (text, colour, has models, hidden), **Rename…** and **Remove…** (both change every file of the project that uses the name, after you saw the list). See [Your own types](#your-own-types). |
 | Resize | Drag the square at the bottom right corner of the one selected block or frame. |
 | Select several | Ctrl+click, or drag a band round them on empty ground. |
 | Line them up | **Edit > Align left** or **Align top**. Places snap to a grid of 10. |
