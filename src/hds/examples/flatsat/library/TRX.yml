@@ -1,0 +1,30 @@
+# EXAMPLE: the box connectors of the device TRX: S-band transceiver, engineering model on the flatsat. It is not a real design.
+connectors:
+  J1:
+    type: D-sub 9
+    subtype: female
+    pn: FS-DS09-F
+    manufacturer: EXAMPLE
+    mpn: EX-DS09S-BS
+    pins: [1, 2, 3, 4, 5, 6, 7, 8, 9]
+    pinlabels: [+28V_TRX, '', RTN_TRX, '', '', '', '', '', '']
+  J2:
+    type: D-sub 9
+    subtype: male
+    pn: FS-DS09-M
+    manufacturer: EXAMPLE
+    mpn: EX-DS09P-BS
+    pins: [1, 2, 3, 4, 5, 6, 7, 8, 9]
+    pinlabels: [TM_TX+, TM_TX-, TC_RX+, TC_RX-, GND, '', '', '', '']
+  J3:
+    type: SMA
+    subtype: male
+    pn: FS-SMA-M
+    manufacturer: EXAMPLE
+    mpn: EX-SMA-316
+    pins: [1]
+    pinlabels: [RF]
+connections:
+- [J1]
+- [J2]
+- [J3]

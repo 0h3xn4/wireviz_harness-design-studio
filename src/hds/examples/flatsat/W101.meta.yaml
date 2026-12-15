@@ -1,0 +1,77 @@
+# EXAMPLE data only. It is not a real design.
+harness:
+  label: W101 (EXAMPLE)
+  kind: Flatsat
+  implements: [IF-1, IF-2]
+  reqs: [REQ-FS-010, REQ-FS-011]
+connectors:
+  PCDU_J2:
+    mates_device: PCDU
+    mates_connector: J2
+    library: PCDU:J2
+    interface: 28 V power out A
+    icd_doc: ICD-FS-PCDU (EXAMPLE)
+    icd_version: '3'
+    icd_link: icd/ICD-FS-PCDU-3.pdf (EXAMPLE)
+    part_id: FS-DS15-F
+    manufacturer: EXAMPLE
+    depth_mm: 9.5
+    length_to: rear
+    max_mating_cycles: 500
+    rows: '1:8 / 9:15'
+    checked_by: EXAMPLE
+    checked_on: '2026-12-14'
+    checked_sha256: f4735f694b60fb5bb17a439e15671b366c37e7600288df1981b652f5a7d7cb61
+  OBC_J1:
+    mates_device: OBC
+    mates_connector: J1
+    library: OBC:J1
+    interface: 28 V power OBC
+    icd_doc: ICD-FS-OBC (EXAMPLE)
+    icd_version: '3'
+    icd_link: icd/ICD-FS-OBC-3.pdf (EXAMPLE)
+    part_id: FS-DS09-F
+    manufacturer: EXAMPLE
+    depth_mm: 9.5
+    length_to: rear
+    max_mating_cycles: 500
+    rows: '1:5 / 6:9'
+    checked_by: EXAMPLE
+    checked_on: '2026-12-14'
+    checked_sha256: 2efe895e016ce09280264331e6fc824032b1b87d5b5d45be28c6b3a9912b76b4
+  TRX_J1:
+    mates_device: TRX
+    mates_connector: J1
+    library: TRX:J1
+    interface: 28 V power TRX
+    icd_doc: ICD-FS-TRX (EXAMPLE)
+    icd_version: '3'
+    icd_link: icd/ICD-FS-TRX-3.pdf (EXAMPLE)
+    part_id: FS-DS09-F
+    manufacturer: EXAMPLE
+    depth_mm: 9.5
+    length_to: rear
+    max_mating_cycles: 500
+    rows: '1:5 / 6:9'
+    checked_by: EXAMPLE
+    checked_on: '2026-12-14'
+    checked_sha256: 1a8a01b858c97a23178e1e48515507dc2abe869610d5184a1b6b5685b8983bda
+pins:
+  PCDU_J2:
+    '1': {direction: out, level: 28V, current_a: 0.8, role: power, termination: crimp, contact_part: FS-CT20, function: Switched 28 V to the OBC}
+    '3': {direction: in, level: 0V, current_a: 0.8, role: return, termination: crimp, contact_part: FS-CT20, function: Return of the OBC}
+    '5': {direction: out, level: 28V, current_a: 1.6, role: power, termination: crimp, contact_part: FS-CT20, function: Switched 28 V to the transceiver}
+    '7': {direction: in, level: 0V, current_a: 1.6, role: return, termination: crimp, contact_part: FS-CT20, function: Return of the transceiver}
+  OBC_J1:
+    '1': {direction: in, level: 28V, current_a: 0.8, role: power, termination: crimp, contact_part: FS-CT20, function: 28 V supply input}
+    '3': {direction: out, level: 0V, current_a: 0.8, role: return, termination: crimp, contact_part: FS-CT20, function: 28 V return}
+  TRX_J1:
+    '1': {direction: in, level: 28V, current_a: 1.6, role: power, termination: crimp, contact_part: FS-CT20, function: 28 V supply input}
+    '3': {direction: out, level: 0V, current_a: 1.6, role: return, termination: crimp, contact_part: FS-CT20, function: 28 V return}
+wires:
+  W1:
+    '1': {part_id: FS-W22, label: W101-W1-1, emc_class: PWR, strip_a_mm: 4.0, strip_b_mm: 4.0, twisted_group: TP1}
+    '2': {part_id: FS-W22, label: W101-W1-2, emc_class: PWR, strip_a_mm: 4.0, strip_b_mm: 4.0, twisted_group: TP1}
+  W2:
+    '1': {part_id: FS-W22, label: W101-W2-1, emc_class: PWR, strip_a_mm: 4.0, strip_b_mm: 4.0, twisted_group: TP2}
+    '2': {part_id: FS-W22, label: W101-W2-2, emc_class: PWR, strip_a_mm: 4.0, strip_b_mm: 4.0, twisted_group: TP2}

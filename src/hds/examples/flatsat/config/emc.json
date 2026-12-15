@@ -1,0 +1,40 @@
+{
+  "placeholder": false,
+  "_sources": {
+    "conflicting_class_pairs": "EXAMPLE: the EMC classes of the flatsat (power, data, RF) stay in separate harnesses",
+    "shield_bonding": "EXAMPLE: the grounding concept of the flatsat",
+    "shield_end_a": "EXAMPLE: the grounding concept of the flatsat",
+    "shield_end_b": "EXAMPLE: the grounding concept of the flatsat",
+    "shielded_signals": "EXAMPLE: the signals that the flatsat shields (REQ-FS-021)"
+  },
+  "conflicting_class_pairs": [
+    [
+      "PWR",
+      "DATA"
+    ],
+    [
+      "PWR",
+      "RF"
+    ],
+    [
+      "DATA",
+      "RF"
+    ]
+  ],
+  "shield_bonding": "both_ends_backshell",
+  "shield_end_a": "backshell_360",
+  "shield_end_b": "backshell_360",
+  "shielded_signals": [
+    "CAN_H",
+    "CAN_L",
+    "DATA_RX+",
+    "DATA_RX-",
+    "DATA_TX+",
+    "DATA_TX-",
+    "RF",
+    "STROBE_RX+",
+    "STROBE_RX-",
+    "STROBE_TX+",
+    "STROBE_TX-"
+  ]
+}

@@ -1,0 +1,47 @@
+# EXAMPLE data only. It is not a real design.
+connectors:
+  J1:
+    interface: 28 V power TRX
+    icd_doc: ICD-FS-TRX (EXAMPLE)
+    icd_version: '3'
+    icd_link: icd/ICD-FS-TRX-3.pdf (EXAMPLE)
+    part_id: FS-DS09-F
+    manufacturer: EXAMPLE
+    depth_mm: 9.5
+    length_to: rear
+    max_mating_cycles: 500
+    rows: '1:5 / 6:9'
+  J2:
+    interface: RS422 TM/TC
+    icd_doc: ICD-FS-TRX (EXAMPLE)
+    icd_version: '3'
+    icd_link: icd/ICD-FS-TRX-3.pdf (EXAMPLE)
+    part_id: FS-DS09-M
+    manufacturer: EXAMPLE
+    depth_mm: 9.5
+    length_to: rear
+    max_mating_cycles: 500
+    rows: '1:5 / 6:9'
+  J3:
+    interface: S-band RF
+    icd_doc: ICD-FS-TRX (EXAMPLE)
+    icd_version: '3'
+    icd_link: icd/ICD-FS-TRX-3.pdf (EXAMPLE)
+    part_id: FS-SMA-M
+    manufacturer: EXAMPLE
+    depth_mm: 8.0
+    length_to: rear
+    max_mating_cycles: 500
+    rows: '1'
+pins:
+  J1:
+    '1': {direction: in, level: 28V, role: power, function: 28 V supply input}
+    '3': {direction: out, level: 0V, role: return, function: 28 V return}
+  J2:
+    '1': {direction: out, level: RS422, role: signal, function: TM/TC transmit +}
+    '2': {direction: out, level: RS422, role: signal, function: TM/TC transmit -}
+    '3': {direction: in, level: RS422, role: signal, function: TM/TC receive +}
+    '4': {direction: in, level: RS422, role: signal, function: TM/TC receive -}
+    '5': {direction: bidir, level: 0V, role: ground, function: Signal ground}
+  J3:
+    '1': {direction: bidir, level: RF, role: signal, function: S-band antenna port}

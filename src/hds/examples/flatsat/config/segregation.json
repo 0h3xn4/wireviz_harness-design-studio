@@ -1,0 +1,29 @@
+{
+  "placeholder": false,
+  "_sources": {
+    "category_pairs_to_separate": "EXAMPLE: the flatsat keeps power and data in separate harnesses (REQ-FS-011)",
+    "level_pairs_to_separate": "EXAMPLE: no net may join a power level of the flatsat (28 V bus, solar array, battery) and a signal level",
+    "power_return_gap_pins": "ECSS-Q-ST-30-11_0140052: 6.11.3 a: power and return separated by at least one unassigned contact"
+  },
+  "category_pairs_to_separate": [
+    ["power", "signal"]
+  ],
+  "level_pairs_to_separate": [
+    ["28V", "3V3"],
+    ["28V", "CAN"],
+    ["28V", "LVDS"],
+    ["28V", "RF"],
+    ["28V", "RS422"],
+    ["32V", "3V3"],
+    ["32V", "CAN"],
+    ["32V", "LVDS"],
+    ["32V", "RF"],
+    ["32V", "RS422"],
+    ["33V", "3V3"],
+    ["33V", "CAN"],
+    ["33V", "LVDS"],
+    ["33V", "RF"],
+    ["33V", "RS422"]
+  ],
+  "power_return_gap_pins": 1
+}

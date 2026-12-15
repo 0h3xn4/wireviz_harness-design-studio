@@ -645,7 +645,8 @@ which harnesses of the folder implement each interface, per model.
 14. The "System" tab shows the block diagram of the project as your canvas: "Open project…" on \
 the start card, "File > Open…" of a system.blocks.yaml or a harness of the project open it. \
 Double-click a link to open its harness, or to start it when it has none (or drag from one \
-device to the other).
+device to the other). A block with a library device shows its connectors as ports on its edge: \
+drag from a port to another block and the link snaps to the port that fits.
 15. "File > Project report…" writes one .ods file on all harnesses of a folder: the status of \
 each harness (rules, release blockers, outputs, mass), the interfaces between devices, the box \
 pins, the requirement trace and the check against the block diagram. It reads the saved files.
@@ -1560,3 +1561,17 @@ SYS_NO_LINK: Final = (
 )
 SYS_SEVERAL_LINKS: Final = "{a} and {b} have several links ({ids}): double-click the one to build."
 SYS_OPENED: Final = "The System tab shows the block diagram of {folder}."
+
+# ---- the ports of the blocks (`hds.gui.block_canvas`, `hds.block_ports`) ------------------------
+PORT_TIP_NAME: Final = "Port {connector}"
+PORT_TIP_INTERFACE: Final = "{what} ({interface})"
+PORT_TIP_BUILT: Final = "\nBuilt: {ids} by {harnesses}"
+PORT_TIP_PLANNED: Final = "\nPlanned: {ids}, not built yet"
+PORT_TIP_FREE: Final = "\nFree: drag from it to another block to link it"
+PORT_TIP_NOT_IN_LIBRARY: Final = "\nNot a connector of the library device of the block"
+BLK_PORT_ENDS: Final = "{a} {pa} to {b} {pb}"
+BLK_NO_PORT: Final = "(no port)"
+BLK_PORT_LINKED: Final = "Added {id}, {ends}: {name}. Both ports with this interface name fit it."
+BLK_PORT_LINKED_UNNAMED: Final = (
+    "Added {id}, {ends}: the port has no interface name in the library, so give the link a name."
+)

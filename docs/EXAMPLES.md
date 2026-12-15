@@ -8,6 +8,7 @@ All the data of the examples is fictitious (EXAMPLE). The examples are not real 
 
 - [The examples](#the-examples)
 - [The example project](#the-example-project)
+- [The flatsat project](#the-flatsat-project)
 - [Use an example](#use-an-example)
 - [Every command and its Workbench entry](#every-command-and-its-workbench-entry)
 - [Every Workbench entry and its command](#every-workbench-entry-and-its-command)
@@ -64,13 +65,52 @@ To correct the problem, make `W003` an EM harness (the **Harness kind** in the I
 
 The example project holds no engineering values: no currents, masses or limits. The rules that need them are *not checked*.
 
+## The flatsat project
+
+The subfolder [`src/hds/examples/flatsat`](../src/hds/examples/flatsat) is a complete, finished project: a flatsat (the engineering models of the spacecraft units on one table) with its EGSE bench. The example project above shows work in progress; this one shows the end state. Every planned link is built as a harness, and the whole project checks clean: no error, no warning and no release blocker in any harness, every interface done, every requirement traced and the mass complete. All data is EXAMPLE: the units, parts, ratings, masses, ICDs and requirements are fictitious. Use it to see what each output looks like when a project is done, and as a pattern for your own project.
+
+The names in it (OBC, CAN bus, SpaceWire, `Bench`, `ferrule`) are only examples. Each block type, interface type, harness kind and pin termination that the flatsat adds is an entry of its own `config/types.json`; your project adds its own in the same way (see [Your own types](BLOCKS_FORMAT.md#your-own-types)).
+
+| File | Contents |
+| --- | --- |
+| `system.blocks.yaml` | The block diagram: the subsystem *Flatsat table* with the subsystems *Power* (PCDU), *AOCS* (ADCS, RW1), *Avionics* (TRX, OBC) and *Payload* (CAMERA), all flight blocks with the model `Flatsat`; the subsystem *EGSE bench* with a solar array simulator (SAS) and a battery simulator (BATSIM) of the own type `simulator`, a breakout box (BOB, type `breakout`), the check-out EGSE (SCOE) and an RF test set (RF-TESTER, type `egse`) and a JTAG probe (JTAG-PROBE, type `lab`). 16 interfaces, IF-1 to IF-16, each with its requirements, of the types `power`, `data`, `rf` and the own types `can`, `spacewire`, `umbilical` and `debug`. Every block and interface has its place and route on the canvas. Each block names its device of the library (`library`). |
+| `W101.yml` to `W107.yml` | The flatsat harnesses (kind `Flatsat`): W101 power out A (PCDU `J2` to OBC `J1` and TRX `J1`, IF-1 and IF-2), W102 power out B (PCDU `J3` to ADCS `J1` and RW1 `J1`, IF-3 and IF-4), W103 power to the camera (IF-5), W104 the CAN bus daisy-chained from the OBC through the PCDU (`J5` in, `J6` out) to the ADCS (IF-6 and IF-7), W105 RS422 TM/TC from the OBC to the transceiver (IF-8), W106 RS422 wheel data (IF-9) and W107 SpaceWire from the OBC to the camera (IF-10). |
+| `W201.yml` to `W207.yml` | The bench cables (the own kind `Bench`): W201 solar array simulator to PCDU `J7` (IF-12), W202 battery simulator to breakout box (IF-13), W203 breakout box to PCDU `J8` (IF-14), W204 and W205 the umbilical from the check-out EGSE to OBC `J5`, split at the bracket on the table edge by the inline pair W204 `P2` to W205 `J1` (both implement IF-15), W206 JTAG probe to OBC `J6` (IF-16, a ribbon cable with the own termination `IDC`) and W207 the coax from TRX `J3` to the RF test set (IF-11). |
+| `library/` | The connector library: one device for each block (`OBC.yml`, `PCDU.yml`, ...) with its box connectors, their interface names, ICD fields and pin data. Each harness connector at a box came from it (sidecar `library`), so the rule `library-drift` compares them. |
+| `config/` | The config of the project. `derating.json` and `segregation.json` hold the values of the profile `ecss-q-st-30-11c` of the other examples, plus values that the flatsat adds and marks as fictitious in `_sources` (an ampacity table, the temperature derating, the highest ambient temperature, the largest voltage drop) and the pairs of roles and levels that it keeps apart. `emc.json` names the shielded signals and the EMC classes `PWR`, `DATA` and `RF` that stay apart. `parts.json` holds 33 approved parts with ratings and masses, `colours.json` the colour code, `naming.json` a signal map and a role map, `plan.json` the label pattern `{harness}/{device}/{connector}`, `library.json` the library folder and `requirements.csv` the requirements `REQ-FS-001` to `REQ-FS-090`. |
+| `config/types.json` | The own types of the project: the block types `simulator`, `lab` and `breakout` (with their colours), the interface types `can`, `spacewire`, `umbilical` and `debug` (with their line styles), the harness kind `Bench` (a bench cable, not a model) and the pin terminations `IDC` (not crimped) and `ferrule` (crimped: the plan shows the crimp tool of the ferrule). |
+| `config/kinds/Bench/plan.json` | The kind folder of `Bench`: a bench cable gets the label pattern `EGSE {harness}/{device}/{connector}` in place of the base `plan.json`. |
+
+What the project shows:
+
+| Command | Result |
+| --- | --- |
+| `blocks check flatsat` | No error, no warning; library links checked; requirement IDs checked. |
+| `blocks verify flatsat` | 16 planned interfaces, 14 harnesses; 16 done and 0 open; 0 findings. The code is `0`. IF-15 is done by `W204.yml, W205.yml (SCOE J1 - OBC J5)`, the two halves of the umbilical. |
+| `drc --project flatsat --release` | Each of the 14 harnesses: 0 errors, 0 warnings, 0 release blockers, nothing waived. The mass of the project is 738.06 g, complete. The code is `0`. |
+| `wires --project flatsat --trace trace.csv` | The 14 requirements, each traced to blocks and interfaces of `system.blocks.yaml` and to the harnesses, connectors and wires that name it; none unknown, none untraced. |
+| `export W104.yml --config config -o out --release` | The diagram, the BOM, the harness plan (with the sheets *Budget* and *Requirements*), the rule report and the provenance file. The plan verifies. |
+| **File > Project report…** | One `.ods` file with every sheet; the status shows 14 harnesses without a blocker. |
+| **File > Block diagram…** | Every line solid with **Show** *All models* or `Flatsat`; the ends show the box connectors. |
+
+Some rules stay *not checked* in a clean harness, and the rule report says why. They need data that no single harness holds, or a value that a connector does not have:
+
+- `mate-mismatch` and `connector-manufacturer`: the mating connector is on the box, outside the harness.
+- `emc-class-split`, `bundle-separation`, `multipactor` and `thermal-analysis`: they compare all harnesses between two units, or need routing, RF or thermal analyses outside the tool.
+- `voltage-drop` and `bundle-current`: notes on the method. Each wire is judged alone, and the factor L of a partially loaded bundle is not applied (the conservative check).
+- `power-return-adjacent` (W107, W207), `connector-voltage` and `wire-voltage` (W207): the SpaceWire and RF connectors have no power, return or ground pin, and an RF level is no voltage.
+
+Every pin states its current (the signal currents are fictitious too), every wire end its strip length and every part its mass, so the harness plans have no value to fill in for manufacture. The plan still shows *to fill in* in the cells of the 5.3 layout that no file holds: the document number, release, company and contact on the sheet *Cover*, and the connector type and gender of the box side on each sheet `CON_`.
+
+To try a change, copy the project (**File > Open example…**, `flatsat/`) and change the copy: for example raise a current in `W201.meta.yaml` above the derating of its contact, rename a type with `types rename`, or delete `W106.yml` and see IF-9 open in the block diagram.
+
 ## Use an example
 
 In the Workbench:
 
 1. Click **File > Open example…**.
 2. Select an example. Click **Choose…** and select an empty folder.
-3. Click **Copy and open**. The Workbench copies the `.yml` file, its sidecar and the folder `config` into the folder. Then it opens the copy, and the rules use the copied folder `config`. For the example project (`project/`), it copies every file of the project and opens its block diagram.
+3. Click **Copy and open**. The Workbench copies the `.yml` file, its sidecar and the folder `config` into the folder. Then it opens the copy, and the rules use the copied folder `config`. For an example project (`flatsat/` or `project/`), it copies every file of the project (with its subfolders `config/` and `library/`) and opens its block diagram.
 
 The Workbench never writes over a file. If the folder holds a file with the same name and other contents, the copy stops.
 

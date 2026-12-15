@@ -1,0 +1,41 @@
+# EXAMPLE: W107 SpaceWire: OBC to camera. It is not a real design.
+metadata:
+  title: 'W107 SpaceWire: OBC to camera (EXAMPLE)'
+  pn: W107
+  revisions:
+    A: {date: '2026-12-15', name: EXAMPLE, changelog: First issue for the flatsat (EXAMPLE)}
+connectors:
+  OBC_J4:
+    type: SpaceWire Micro-D 9
+    subtype: male
+    pn: FS-SPW-M
+    manufacturer: EXAMPLE
+    mpn: EX-SPW9P
+    pins: [1, 2, 3, 4, 5, 6, 7, 8, 9]
+    pinlabels: [DATA_RX+, STROBE_RX+, INNER_SHIELD, STROBE_TX-, DATA_TX-, DATA_RX-, STROBE_RX-, STROBE_TX+,
+      DATA_TX+]
+  CAMERA_J2:
+    type: SpaceWire Micro-D 9
+    subtype: male
+    pn: FS-SPW-M
+    manufacturer: EXAMPLE
+    mpn: EX-SPW9P
+    pins: [1, 2, 3, 4, 5, 6, 7, 8, 9]
+    pinlabels: [DATA_RX+, STROBE_RX+, INNER_SHIELD, STROBE_TX-, DATA_TX-, DATA_RX-, STROBE_RX-, STROBE_TX+,
+      DATA_TX+]
+cables:
+  C1:
+    type: SpaceWire cable
+    pn: EX-CBL-SPW
+    manufacturer: EXAMPLE
+    mpn: EX-M-CBL-SPW
+    wirecount: 9
+    colors: [WH, BU, WH, BU, WH, BU, WH, BU, GY]
+    gauge: 26 AWG
+    length: 1.2
+    length_unit: m
+    shield: true
+connections:
+- - OBC_J4: [9, 5, 8, 4, 1, 6, 2, 7, 3]
+  - C1: [1, 2, 3, 4, 5, 6, 7, 8, 9]
+  - CAMERA_J2: [1, 6, 2, 7, 9, 5, 8, 4, 3]

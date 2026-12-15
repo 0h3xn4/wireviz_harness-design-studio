@@ -1,0 +1,131 @@
+# EXAMPLE data only. It is not a real design.
+harness:
+  label: W104 (EXAMPLE)
+  kind: Flatsat
+  implements: [IF-6, IF-7]
+  reqs: [REQ-FS-020]
+connectors:
+  OBC_J2:
+    mates_device: OBC
+    mates_connector: J2
+    library: OBC:J2
+    interface: CAN bus
+    icd_doc: ICD-FS-OBC (EXAMPLE)
+    icd_version: '3'
+    icd_link: icd/ICD-FS-OBC-3.pdf (EXAMPLE)
+    part_id: FS-MD09-F
+    manufacturer: EXAMPLE
+    depth_mm: 6.0
+    length_to: rear
+    max_mating_cycles: 500
+    rows: '1:5 / 6:9'
+    checked_by: EXAMPLE
+    checked_on: '2026-12-14'
+    checked_sha256: b3b12f3eeeb1a1111f74ba2bb04280542473c5e967e221167a47f74d91bc0ded
+  PCDU_J5:
+    mates_device: PCDU
+    mates_connector: J5
+    library: PCDU:J5
+    interface: CAN bus
+    icd_doc: ICD-FS-PCDU (EXAMPLE)
+    icd_version: '3'
+    icd_link: icd/ICD-FS-PCDU-3.pdf (EXAMPLE)
+    part_id: FS-MD09-M
+    manufacturer: EXAMPLE
+    depth_mm: 6.0
+    length_to: rear
+    max_mating_cycles: 500
+    rows: '1:5 / 6:9'
+    checked_by: EXAMPLE
+    checked_on: '2026-12-14'
+    checked_sha256: aebb1bad4797fd7dd4a4972eb558a3f1aa909e25a39a9a5fb1f4b8ea5199a898
+  PCDU_J6:
+    mates_device: PCDU
+    mates_connector: J6
+    library: PCDU:J6
+    interface: CAN bus
+    icd_doc: ICD-FS-PCDU (EXAMPLE)
+    icd_version: '3'
+    icd_link: icd/ICD-FS-PCDU-3.pdf (EXAMPLE)
+    part_id: FS-MD09-F
+    manufacturer: EXAMPLE
+    depth_mm: 6.0
+    length_to: rear
+    max_mating_cycles: 500
+    rows: '1:5 / 6:9'
+    checked_by: EXAMPLE
+    checked_on: '2026-12-14'
+    checked_sha256: 21e18fa581e0b5d9fae42b9e401cec6acf1af60bc6aeb84b36f0b56b2e663def
+  ADCS_J2:
+    mates_device: ADCS
+    mates_connector: J2
+    library: ADCS:J2
+    interface: CAN bus
+    icd_doc: ICD-FS-ADCS (EXAMPLE)
+    icd_version: '3'
+    icd_link: icd/ICD-FS-ADCS-3.pdf (EXAMPLE)
+    part_id: FS-MD09-F
+    manufacturer: EXAMPLE
+    depth_mm: 6.0
+    length_to: rear
+    max_mating_cycles: 500
+    rows: '1:5 / 6:9'
+    checked_by: EXAMPLE
+    checked_on: '2026-12-14'
+    checked_sha256: 3e165b5a5474c52b9057cbc89848795cb71100316faf638320af2bda37700cdc
+pins:
+  OBC_J2:
+    '2': {direction: bidir, level: CAN, current_a: 0.06, role: signal, termination: crimp, contact_part: FS-CTMD, function: CAN bus low (OBC)}
+    '3': {direction: bidir, level: 0V, current_a: 0.06, role: ground, termination: crimp, contact_part: FS-CTMD, function: Signal ground}
+    '7': {direction: bidir, level: CAN, current_a: 0.06, role: signal, termination: crimp, contact_part: FS-CTMD, function: CAN bus high (OBC)}
+  PCDU_J5:
+    '2': {direction: bidir, level: CAN, current_a: 0.06, role: signal, termination: crimp, contact_part: FS-CTMD, function: CAN bus low (PCDU in)}
+    '3': {direction: bidir, level: 0V, current_a: 0.06, role: ground, termination: crimp, contact_part: FS-CTMD, function: Signal ground}
+    '7': {direction: bidir, level: CAN, current_a: 0.06, role: signal, termination: crimp, contact_part: FS-CTMD, function: CAN bus high (PCDU in)}
+  PCDU_J6:
+    '2': {direction: bidir, level: CAN, current_a: 0.06, role: signal, termination: crimp, contact_part: FS-CTMD, function: CAN bus low (PCDU out)}
+    '3': {direction: bidir, level: 0V, current_a: 0.06, role: ground, termination: crimp, contact_part: FS-CTMD, function: Signal ground}
+    '7': {direction: bidir, level: CAN, current_a: 0.06, role: signal, termination: crimp, contact_part: FS-CTMD, function: CAN bus high (PCDU out)}
+  ADCS_J2:
+    '2': {direction: bidir, level: CAN, current_a: 0.06, role: signal, termination: crimp, contact_part: FS-CTMD, function: CAN bus low (ADCS)}
+    '3': {direction: bidir, level: 0V, current_a: 0.06, role: ground, termination: crimp, contact_part: FS-CTMD, function: Signal ground}
+    '7': {direction: bidir, level: CAN, current_a: 0.06, role: signal, termination: crimp, contact_part: FS-CTMD, function: CAN bus high (ADCS)}
+wires:
+  C1:
+    '1':
+      part_id: FS-STP24
+      label: W104-C1-1
+      emc_class: DATA
+      strip_a_mm: 3.0
+      strip_b_mm: 3.0
+      twisted_group: TP1
+      reqs: [REQ-FS-021]
+    '2':
+      part_id: FS-STP24
+      label: W104-C1-2
+      emc_class: DATA
+      strip_a_mm: 3.0
+      strip_b_mm: 3.0
+      twisted_group: TP1
+      reqs: [REQ-FS-021]
+    '3': {part_id: FS-STP24, label: W104-C1-3, emc_class: DATA, strip_a_mm: 3.0, strip_b_mm: 3.0}
+    s: {part_id: FS-STP24-S, shield_end_a: backshell_360, shield_end_b: backshell_360}
+  C2:
+    '1':
+      part_id: FS-STP24
+      label: W104-C2-1
+      emc_class: DATA
+      strip_a_mm: 3.0
+      strip_b_mm: 3.0
+      twisted_group: TP1
+      reqs: [REQ-FS-021]
+    '2':
+      part_id: FS-STP24
+      label: W104-C2-2
+      emc_class: DATA
+      strip_a_mm: 3.0
+      strip_b_mm: 3.0
+      twisted_group: TP1
+      reqs: [REQ-FS-021]
+    '3': {part_id: FS-STP24, label: W104-C2-3, emc_class: DATA, strip_a_mm: 3.0, strip_b_mm: 3.0}
+    s: {part_id: FS-STP24-S, shield_end_a: backshell_360, shield_end_b: backshell_360}

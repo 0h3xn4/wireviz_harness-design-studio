@@ -1,0 +1,21 @@
+# EXAMPLE data only. It is not a real design.
+connectors:
+  J1:
+    interface: Umbilical
+    icd_doc: ICD-FS-EGSE (EXAMPLE)
+    icd_version: '3'
+    icd_link: icd/ICD-FS-EGSE-3.pdf (EXAMPLE)
+    part_id: FS-DS25-M
+    manufacturer: EXAMPLE
+    depth_mm: 9.5
+    length_to: rear
+    max_mating_cycles: 500
+    rows: '1:13 / 14:25'
+pins:
+  J1:
+    '1': {direction: in, level: RS422, role: signal, function: Umbilical TM receive +}
+    '3': {direction: out, level: RS422, role: signal, function: Umbilical TC transmit +}
+    '5': {direction: out, level: 3V3, role: signal, function: Hardware reset of the OBC}
+    '7': {direction: bidir, level: 0V, role: ground, function: Signal ground}
+    '14': {direction: in, level: RS422, role: signal, function: Umbilical TM receive -}
+    '16': {direction: out, level: RS422, role: signal, function: Umbilical TC transmit -}

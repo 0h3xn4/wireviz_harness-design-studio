@@ -1,0 +1,20 @@
+{
+  "block_types": {
+    "simulator": {"name": "power simulator", "models": false, "fill": "#fff4d6", "stroke": "#a86b00"},
+    "lab": {"name": "lab instrument", "models": false, "fill": "#f6e3ef", "stroke": "#8a2f5d"},
+    "breakout": {"name": "breakout box", "models": false, "fill": "#e8f0e0", "stroke": "#4f7a28"}
+  },
+  "interface_types": {
+    "can": {"name": "CAN bus", "colour": "#1c7ed6", "width": 2},
+    "spacewire": {"name": "SpaceWire", "colour": "#7048e8", "width": 2},
+    "umbilical": {"name": "umbilical", "colour": "#495057", "width": 3, "dashes": [8, 3]},
+    "debug": {"name": "debug / JTAG", "colour": "#868e96", "width": 1, "dashes": [3, 3]}
+  },
+  "harness_kinds": {
+    "Bench": {"name": "EGSE bench cable"}
+  },
+  "terminations": {
+    "IDC": {"name": "insulation displacement", "crimped": false},
+    "ferrule": {"name": "crimped ferrule in a screw terminal", "crimped": true}
+  }
+}

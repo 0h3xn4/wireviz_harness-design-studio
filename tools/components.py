@@ -88,6 +88,8 @@ LAYERS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("diagram", ("hds.block_verify",)),
     # a new harness from interfaces of the block diagram: its end connectors from the library
     ("connect", ("hds.block_harness",)),
+    # the ports of the blocks: the box connectors of the library devices and of built harnesses
+    ("ports", ("hds.block_ports",)),
     # the project report of the Workbench: the status, interfaces, trace and diagram check
     ("report", ("hds.project_report",)),
     ("import", ("hds.tool_import",)),  # the tool format: into a document and the library
@@ -127,6 +129,10 @@ IO: dict[str, tuple[str, str]] = {
     "hds.block_harness": (
         "Interfaces of the block diagram, the connector library, the model",
         "A new harness document with only the end connectors and harness.implements",
+    ),
+    "hds.block_ports": (
+        "The block diagram, the connector library, the harnesses against the diagram",
+        "The ports of each block and the port pairs that fit a link",
     ),
     "hds.blocks": (
         "The block diagram file `system.blocks.yaml` of a project; an edit; the library devices",

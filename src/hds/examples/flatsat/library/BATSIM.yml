@@ -1,0 +1,11 @@
+# EXAMPLE: the box connectors of the device BATSIM: Battery simulator (EGSE). It is not a real design.
+connectors:
+  OUT:
+    type: Screw terminal 3-way
+    pn: FS-TB-LUGS
+    manufacturer: EXAMPLE
+    mpn: EX-TB3-FER
+    pins: [1, 2, 3]
+    pinlabels: [+BAT, '', RTN_BAT]
+connections:
+- [OUT]

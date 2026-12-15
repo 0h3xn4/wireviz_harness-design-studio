@@ -1,0 +1,20 @@
+{
+  "placeholder": false,
+  "_sources": {
+    "signal_colours": "EXAMPLE: the colour code of the flatsat harnesses"
+  },
+  "signal_colours": {
+    "+*": ["RD"],
+    "RTN_*": ["BK"],
+    "GND": ["BK"],
+    "CAN_H": ["WH"],
+    "CAN_L": ["BU"],
+    "*_TX+": ["WH"],
+    "*_TX-": ["BU"],
+    "*_RX+": ["WH"],
+    "*_RX-": ["BU"],
+    "INNER_SHIELD": ["GY"],
+    "JTAG_*": ["GY"],
+    "OBC_RESET": ["YE"]
+  }
+}

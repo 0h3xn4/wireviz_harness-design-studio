@@ -1,0 +1,12 @@
+# EXAMPLE: the box connectors of the device RF-TESTER: RF test set (comms tester) with an S-band port. It is not a real design.
+connectors:
+  RF1:
+    type: N
+    subtype: male
+    pn: FS-N-M
+    manufacturer: EXAMPLE
+    mpn: EX-N-316
+    pins: [1]
+    pinlabels: [RF]
+connections:
+- [RF1]

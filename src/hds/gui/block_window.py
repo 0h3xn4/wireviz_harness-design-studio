@@ -111,6 +111,7 @@ from hds.block_outputs import (
     write_drawing,
     write_list,
 )
+from hds.block_ports import Port, block_ports, port_of
 from hds.block_verify import (
     ANY,
     DONE,
@@ -654,6 +655,7 @@ class BlockWindow(QMainWindow):
         self.canvas.edit_requested.connect(self.apply)
         self.canvas.add_requested.connect(lambda x, y: self.add_block(self.first_type(), (x, y)))
         self.canvas.link_requested.connect(self.link)
+        self.canvas.port_link_requested.connect(self.port_link)
         self.canvas.name_requested.connect(lambda _k: self.properties.focus_name())
         self.canvas.message.connect(self.show_message)
         self.canvas.item_actions = [
@@ -1086,7 +1088,7 @@ class BlockWindow(QMainWindow):
         problems = diagram.check()
         errors = sum(p.severity == "error" for p in problems)
         self._compare(errors)
-        self.canvas.show_diagram(diagram, selected, self.status)
+        self.canvas.show_diagram(diagram, selected, self.status, self.ports())
         self._selection()
         counts = S.BLK_PROBLEMS.format(errors=errors, warnings=len(problems) - errors)
         if self.verification is not None:
@@ -1417,6 +1419,40 @@ class BlockWindow(QMainWindow):
             return None
         self.show_message(S.BLK_LINKED.format(id=iid, a=a, b=b))
         self.properties.focus_name()
+        return iid
+
+    def ports(self) -> dict[str, tuple[Port, ...]]:
+        """The ports of the blocks: the connectors of their library devices and of the built
+        harnesses (for the Show choice), `hds.block_ports`."""
+        model = self.model()
+        return block_ports(self.diagram, self.library(), self.verification, model or None)
+
+    def port_link(
+        self, a: str, b: str, from_port: str | None, to_port: str | None, kind: str | None = None
+    ) -> str | None:
+        """A link dragged from a port of block `a` to block `b` (snapped to its port `to_port`):
+        a new interface named after the interface of the ports, so that both fit it. The type is
+        that of the toolbar; the name and the type stay editable."""
+        ports = self.canvas.ports
+        pa = port_of(ports, a, from_port) if from_port else None
+        pb = port_of(ports, b, to_port) if to_port else None
+        name = (pa.interface if pa else None) or (pb.interface if pb else None)
+        kind = kind or str(self.link_type.currentData())
+        iid = self.diagram.next_interface_id()
+        if not self.apply(
+            lambda d: d.add_interface(a, b, name, kind)[0],
+            S.BLK_UNDO_LINK.format(id=iid),
+            [item_key("interface", iid)],
+        ):
+            return None
+        ends = S.BLK_PORT_ENDS.format(
+            a=a, pa=from_port or S.BLK_NO_PORT, b=b, pb=to_port or S.BLK_NO_PORT
+        )
+        if name:
+            self.show_message(S.BLK_PORT_LINKED.format(id=iid, ends=ends, name=name))
+        else:
+            self.show_message(S.BLK_PORT_LINKED_UNNAMED.format(id=iid, ends=ends))
+            self.properties.focus_name()
         return iid
 
     def delete_selection(self) -> int:

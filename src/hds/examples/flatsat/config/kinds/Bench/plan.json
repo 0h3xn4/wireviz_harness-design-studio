@@ -1,0 +1,7 @@
+{
+  "placeholder": false,
+  "_sources": {
+    "label_format": "EXAMPLE: bench cables carry the word EGSE on each connector label (REQ-FS-090)"
+  },
+  "label_format": "EGSE {harness}/{device}/{connector}"
+}
