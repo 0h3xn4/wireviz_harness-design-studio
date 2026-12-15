@@ -2,9 +2,9 @@
 # SPDX-License-Identifier: GPL-3.0-only
 """The block diagram is easy to find: Block diagram on the toolbar, on the start card, in the
 File menu and Ctrl+Shift+B; File > Open, Open recent and the command line open a
-`system.blocks.yaml` in the editor; the tooltip says what a click opens; opening a harness whose
-folder has a diagram says so; the button opens the diagram with the interfaces of the harness
-selected. The devices and values are EXAMPLE data."""
+`system.blocks.yaml` on the System tab, where it is edited; the tooltip says what a click opens;
+opening a harness whose folder has a diagram says so; the button shows the diagram with the
+interfaces of the harness selected. The devices and values are EXAMPLE data."""
 
 from __future__ import annotations
 
@@ -18,7 +18,6 @@ from PySide6.QtWidgets import QApplication, QFileDialog, QToolButton
 from hds.blocks import FILE_NAME
 from hds.gui import strings as S
 from hds.gui.app import create_window
-from hds.gui.block_window import BlockWindow
 from hds.gui.main_window import COMPACT_TOOLS, MainWindow
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -47,13 +46,6 @@ def project(tmp_path: Path) -> Path:
     return folder
 
 
-def _quiet(blocks: BlockWindow | None) -> BlockWindow:
-    assert blocks is not None
-    blocks.ask_unsaved = lambda: "discard"  # type: ignore[method-assign]
-    QApplication.processEvents()
-    return blocks
-
-
 def test_block_diagram_is_on_the_toolbar_with_its_own_icon(window: MainWindow) -> None:
     act = window.actions_["block_diagram"]
     button = window.toolbar.widgetForAction(act)
@@ -80,18 +72,20 @@ def test_the_start_card_opens_a_project_on_the_system_tab(
     button.click()
     assert window.tabs.currentWidget() is window.system
     assert window.system.folder == project.resolve() and window.system.has_diagram
-    assert window.block_windows == {}  # the canvas, not the editor
+    assert window.system.editor is not None  # edited right on the tab, no second window
     assert window.store.is_empty  # the Workbench has no harness yet
     # the diagram is on the recent list now, named by its folder
     assert window.recent.files()[0] == (project / FILE_NAME).resolve()
     item = window.start_card.recent_list.item(0)
     assert item.text() == f"Block diagram  ({project.resolve()})"
-    # the toolbar button still opens the editor of the project
+    # the toolbar button shows the diagram of the project again
     assert window.actions_["block_diagram"].toolTip() == S.BLOCKS_TIP_OPEN.format(
         folder=project.resolve()
     )
+    editor = window.system.editor
+    window.tabs.setCurrentWidget(window.harness_page)
     window.actions_["block_diagram"].trigger()
-    _quiet(window.block_windows.get(project.resolve())).close()
+    assert window.tabs.currentWidget() is window.system and window.system.editor is editor
 
 
 def test_the_start_card_cancel_opens_nothing(
@@ -99,7 +93,7 @@ def test_the_start_card_cancel_opens_nothing(
 ) -> None:
     monkeypatch.setattr(QFileDialog, "getExistingDirectory", lambda *a, **k: "")
     window.start_card.blocks_button.click()
-    assert window.block_windows == {} and window.system.folder is None
+    assert window.system.editor is None and window.system.folder is None
     assert window.tabs.currentWidget() is window.harness_page
 
 
@@ -169,9 +163,9 @@ def test_the_button_selects_the_interfaces_of_the_open_harness(
     act = window.actions_["block_diagram"]
     assert act.toolTip() == S.BLOCKS_TIP_SELECT.format(folder=project, ids="IF-2")
     act.trigger()
-    blocks = _quiet(window.block_windows.get(project.resolve()))
-    assert blocks.selected_interfaces() == ["IF-2"]
-    blocks.close()
+    assert window.tabs.currentWidget() is window.system
+    editor = window.system.editor
+    assert editor is not None and editor.selected_interfaces() == ["IF-2"]
 
 
 def test_a_first_save_turns_start_into_open(
@@ -183,12 +177,13 @@ def test_a_first_save_turns_start_into_open(
     assert window.open_file(lone / "W001.yml")
     act = window.actions_["block_diagram"]
     assert act.toolTip() == S.BLOCKS_TIP_START.format(folder=lone)
-    act.trigger()
-    blocks = _quiet(window.block_windows.get(lone.resolve()))
+    act.trigger()  # the System tab offers Create diagram; nothing is written yet
+    tab = window.system
+    assert window.tabs.currentWidget() is tab and not tab.has_diagram
+    assert tab.note_button.text() == S.SYS_CREATE and not (lone / FILE_NAME).exists()
     assert window.recent.files()[0] == (lone / "W001.yml").resolve()  # no file yet: not listed
-    assert blocks.save()
-    blocks.close()
-    QApplication.processEvents()
+    tab.note_button.click()  # Create diagram writes the file
+    assert (lone / FILE_NAME).is_file() and tab.has_diagram
     assert act.toolTip() == S.BLOCKS_TIP_OPEN.format(folder=lone)
     assert window.recent.files()[0] == (lone / FILE_NAME).resolve()
 

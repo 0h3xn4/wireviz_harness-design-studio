@@ -1,10 +1,11 @@
 # SPDX-FileCopyrightText: 2026 0h3xn4
 # SPDX-License-Identifier: GPL-3.0-only
-"""The block diagram editor of the Workbench (roadmap R25, `hds.gui.block_window` and
-`hds.gui.block_canvas`): File > Block diagram… opens the one diagram of the project folder; the
-canvas shows the drawing of `blocks export`; blocks, frames and links are made with the mouse and
-the toolbar; the Properties edit names, types, models and subsystems; undo, copy and paste, save,
-autosave, lock, export and the check of the harnesses against the diagram."""
+"""The block diagram editor of the Workbench (roadmap R25, `hds.gui.block_editor` and
+`hds.gui.block_canvas`), edited in place on the System tab: Block diagram… shows the one diagram
+of the project folder; the canvas shows the drawing of `blocks export`; blocks, frames and links
+are made with the mouse and the toolbar; the Properties edit names, types, models and subsystems;
+every change (undo and redo too) is written at once, the first write keeps a `.bak`; lock with
+Edit anyway, export and the check of the harnesses against the diagram."""
 
 from __future__ import annotations
 
@@ -21,8 +22,9 @@ from hds.block_edit import placed
 from hds.block_outputs import drawing, svg
 from hds.blocks import FILE_NAME, Block, Diagram, load_blocks
 from hds.files import lock_path
+from hds.gui import strings as S
 from hds.gui.block_canvas import BlockCanvas
-from hds.gui.block_window import BlockWindow, autosave_path
+from hds.gui.block_editor import BlockEditor
 from hds.gui.main_window import MainWindow
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -51,11 +53,7 @@ def folder(tmp_path: Path) -> Path:
     return out
 
 
-def _open(folder: Path, qtbot: object, lock: bool = False) -> BlockWindow:
-    window = BlockWindow(folder, lock_files=lock)
-    qtbot.addWidget(window)  # type: ignore[attr-defined]
-    _discard(window)  # a test that asks on close sets its own answer
-    window.load()
+def _place(window: BlockEditor) -> BlockEditor:
     window.resize(1300, 800)
     window.show()
     window.canvas.resetTransform()
@@ -64,12 +62,19 @@ def _open(folder: Path, qtbot: object, lock: bool = False) -> BlockWindow:
     return window
 
 
-def _vp(window: BlockWindow, x: float, y: float) -> QPoint:
+def _open(folder: Path, qtbot: object, lock: bool = False) -> BlockEditor:
+    window = BlockEditor(folder, lock_files=lock)
+    qtbot.addWidget(window)  # type: ignore[attr-defined]
+    window.load()
+    return _place(window)
+
+
+def _vp(window: BlockEditor, x: float, y: float) -> QPoint:
     return window.canvas.mapFromScene(QPointF(x, y))
 
 
 def _drag(
-    qtbot: object, window: BlockWindow, a: tuple[float, float], b: tuple[float, float]
+    qtbot: object, window: BlockEditor, a: tuple[float, float], b: tuple[float, float]
 ) -> None:
     vp = window.canvas.viewport()
     start, end = _vp(window, *a), _vp(window, *b)
@@ -79,8 +84,8 @@ def _drag(
     qtbot.mouseRelease(vp, Qt.MouseButton.LeftButton, pos=end)  # type: ignore[attr-defined]
 
 
-def _discard(window: BlockWindow) -> None:
-    window.ask_unsaved = lambda: "discard"  # type: ignore[method-assign]
+def _on_disk(folder: Path) -> Diagram:
+    return placed(load_blocks(folder / FILE_NAME))
 
 
 # ---- opening -----------------------------------------------------------------------------------
@@ -96,15 +101,17 @@ def test_file_block_diagram_opens_the_diagram_of_the_folder_of_the_harness(
     # no harness open: the person chooses the folder (Cancel: nothing opens)
     monkeypatch.setattr(main, "ask_project_folder", lambda: None)
     main.actions_["block_diagram"].trigger()
-    assert main.block_windows == {}
+    assert main.system.folder is None and main.system.editor is None
     assert main.open_file(project / "W001.yml")
     window = main.show_block_diagram()
-    assert window is not None and window.folder == project.resolve()
+    assert window is not None and window is main.system.editor
+    assert window.folder == project.resolve() and main.tabs.currentWidget() is main.system
     assert window.diagram == placed(load_blocks(project / FILE_NAME))
-    assert not window.is_modified() and "Block diagram - project" in window.windowTitle()
-    assert main.show_block_diagram(project) is window  # one window per folder
-    window.close()
-    QApplication.processEvents()
+    assert not window.is_modified() and window.title.text().endswith(f"({project.resolve()})")
+    assert window.counts.text().startswith(S.SYS_STATE_SAVED)
+    # the diagram is edited in the tab itself: no second window, the same editor again
+    assert main.show_block_diagram(project) is window
+    assert main.diagram_editor() is window
 
 
 def test_an_unreadable_diagram_opens_no_window(
@@ -116,14 +123,27 @@ def test_an_unreadable_diagram_opens_no_window(
     errors: list[str] = []
     monkeypatch.setattr(main, "show_error", errors.append)
     assert main.show_block_diagram(folder) is None
-    assert errors and "blocks.OBC.type" in errors[0] and main.block_windows == {}
-    # a folder without the file: an empty diagram, written by the first Save
-    (folder / FILE_NAME).unlink()
-    window = main.show_block_diagram(folder)
+    # no error box: the System tab says why and offers to read the file again
+    system = main.system
+    assert errors == [] and system.editor is None
+    assert system.pages.currentWidget() is system.note
+    assert "blocks.OBC.type" in system.note_label.text()
+    assert system.note_button.text() == S.SYS_READ_AGAIN
+    (folder / FILE_NAME).write_text(SMALL, "utf-8")
+    system.note_button.click()
+    assert system.editor is not None and system.diagram == _on_disk(folder)
+    # a folder without the file: nothing is made until the person clicks Create diagram
+    blank = folder.parent / "blank"
+    blank.mkdir()
+    assert main.show_block_diagram(blank) is None
+    assert not (blank / FILE_NAME).exists()
+    assert system.note_button.text() == S.SYS_CREATE and not system.second_button.isVisible()
+    system.note_button.click()
+    window = system.editor
     assert window is not None and window.diagram == Diagram()
+    assert load_blocks(blank / FILE_NAME) == Diagram()  # written at the click
     window.add_block("flight")
-    assert window.save() and load_blocks(folder / FILE_NAME).block("Unit") is not None
-    window.close()
+    assert load_blocks(blank / FILE_NAME).block("Unit") is not None  # no Save needed
 
 
 def test_the_canvas_shows_the_drawing_of_blocks_export(folder: Path, qtbot: object) -> None:
@@ -172,6 +192,7 @@ def test_click_selects_and_the_properties_follow(folder: Path, qtbot: object) ->
 
 def test_drag_moves_a_block_into_a_frame_in_one_undo_step(folder: Path, qtbot: object) -> None:
     window = _open(folder, qtbot)
+    first = _on_disk(folder)
     _drag(qtbot, window, (675, 330), (255, 120))  # Payload into Avionics
     payload = window.diagram.block("Payload")
     assert payload is not None and payload.subsystem == "Avionics"
@@ -179,15 +200,16 @@ def test_drag_moves_a_block_into_a_frame_in_one_undo_step(folder: Path, qtbot: o
     frame = window.diagram.subsystem("Avionics")
     assert frame is not None and frame.box is not None
     assert frame.box.y + frame.box.height >= payload.box.y + payload.box.height
-    assert window.is_modified() and "*" in window.windowTitle()
+    # written at once, undo too
+    assert _on_disk(folder) == window.diagram and not window.is_modified()
     window.undo_stack.undo()
     assert window.diagram.block("Payload").subsystem is None  # type: ignore[union-attr]
-    assert not window.is_modified()
+    assert _on_disk(folder) == first
     # a frame moves with what it holds
     window.undo_stack.redo()
     _drag(qtbot, window, (200, 15), (200, 515))
     assert window.diagram.block("OBC").box.y == 560  # type: ignore[union-attr]
-    _discard(window)
+    assert _on_disk(folder).block("OBC").box.y == 560  # type: ignore[union-attr]
 
 
 def test_drag_from_the_edge_of_a_block_adds_a_typed_interface(folder: Path, qtbot: object) -> None:
@@ -211,23 +233,24 @@ def test_drag_from_the_edge_of_a_block_adds_a_typed_interface(folder: Path, qtbo
     _drag(qtbot, window, (675, 117), (1100, 600))
     _drag(qtbot, window, (675, 117), (680, 95))
     assert len(window.diagram.interfaces) == 3
-    _discard(window)
+    assert len(_on_disk(folder).interfaces) == 3
 
 
 def test_a_blank_folder_goes_to_a_saved_interface_with_the_mouse_alone(
     tmp_path: Path, qtbot: object
 ) -> None:
     """REQ-GUI-16 of 5.3: a systems engineer goes from a blank project to a connection between
-    two units in the block diagram window alone: no harness, no connector and no device list."""
+    two units on the System tab alone: no harness, no connector and no device list."""
     blank = tmp_path / "blank"
     blank.mkdir()
     main = MainWindow()
     qtbot.addWidget(main)  # type: ignore[attr-defined]
-    window = main.show_block_diagram(blank)
+    assert main.show_block_diagram(blank) is None  # nothing is made by itself
+    main.system.note_button.click()  # Create diagram
+    window = main.system.editor
     assert window is not None and window.diagram == Diagram()
-    _discard(window)
-    window.resize(1300, 800)
-    window.show()
+    main.resize(1300, 800)
+    main.show()
     window.canvas.resetTransform()
     window.canvas.centerOn(375, 200)
     QApplication.processEvents()
@@ -243,13 +266,12 @@ def test_a_blank_folder_goes_to_a_saved_interface_with_the_mouse_alone(
     window.actions_["link"].setChecked(False)
     window.properties.if_name.setText("RS422 data")
     window.properties.if_name.editingFinished.emit()
-    assert window.save()
-    saved = load_blocks(blank / FILE_NAME)
+    saved = load_blocks(blank / FILE_NAME)  # no Save: every change is written at once
     iface = saved.interface("IF-1")
     assert iface is not None and iface.ends == ("OBC", "Payload")
     assert (iface.name, iface.type) == ("RS422 data", "data")
-    assert sorted(p.name for p in blank.iterdir()) == [FILE_NAME]  # no harness was needed
-    window.close()
+    # no harness was needed (the first write keeps the file as it was opened in the .bak)
+    assert sorted(p.name for p in blank.iterdir() if p.suffix != ".bak") == [FILE_NAME]
 
 
 def test_double_click_adds_a_block_and_the_name_field_takes_the_name(
@@ -261,6 +283,7 @@ def test_double_click_adds_a_block_and_the_name_field_takes_the_name(
     unit = window.diagram.block("Unit")
     assert unit is not None and unit.type == "flight" and unit.subsystem is None
     assert unit.box is not None and unit.box.centre == pytest.approx((300, 450), abs=10)
+    assert unit.library is None  # a plain named box until a device is chosen
     props = window.properties
     assert window.canvas.selected == ["block:Unit"]
     props.block_name.setText("Star tracker")
@@ -271,12 +294,11 @@ def test_double_click_adds_a_block_and_the_name_field_takes_the_name(
     props.block_name.setText("OBC")
     props.block_name.editingFinished.emit()
     assert window.diagram.block("Star tracker") is not None
-    assert "already has" in window.statusBar().currentMessage()
+    assert "already has" in window.last_message
     assert props.block_name.text() == "Star tracker"
     # double-click inside a frame: the new block is in it
     qtbot.mouseDClick(vp, Qt.MouseButton.LeftButton, pos=_vp(window, 300, 150))  # type: ignore[attr-defined]
     assert window.diagram.block("Unit").subsystem == "Avionics"  # type: ignore[union-attr]
-    _discard(window)
 
 
 def test_the_resize_square_resizes_the_selected_block(folder: Path, qtbot: object) -> None:
@@ -288,12 +310,12 @@ def test_the_resize_square_resizes_the_selected_block(folder: Path, qtbot: objec
     _drag(qtbot, window, (corner.x(), corner.y()), (corner.x() + 50, corner.y() + 40))
     box = window.diagram.block("PCDU").box  # type: ignore[union-attr]
     assert box is not None and (box.width, box.height) == (200, 100)
-    _discard(window)
 
 
 # ---- the toolbar and the Properties -------------------------------------------------------------
 def test_toolbar_adds_blocks_frames_and_deletes(folder: Path, qtbot: object) -> None:
     window = _open(folder, qtbot)
+    first = _on_disk(folder)
     window.actions_["add_egse"].trigger()
     window.actions_["add_egse"].trigger()
     assert window.diagram.block("EGSE") is not None and window.diagram.block("EGSE 2") is not None
@@ -320,8 +342,7 @@ def test_toolbar_adds_blocks_frames_and_deletes(folder: Path, qtbot: object) -> 
     assert window.undo_stack.count() == 7
     while window.undo_stack.canUndo():
         window.undo_stack.undo()
-    assert window.diagram == placed(load_blocks(folder / FILE_NAME))
-    _discard(window)
+    assert window.diagram == first and _on_disk(folder) == first
 
 
 def test_the_properties_edit_type_models_library_and_notes(folder: Path, qtbot: object) -> None:
@@ -348,7 +369,7 @@ def test_the_properties_edit_type_models_library_and_notes(folder: Path, qtbot: 
     window.canvas.select([])
     props.title.setText("New title")
     props.title.editingFinished.emit()
-    assert window.diagram.title == "New title"
+    assert window.diagram.title == "New title" and window.title.text().startswith("New title")
     # the interface: type, notes and swapped ends
     window.canvas.select(["interface:IF-1"])
     props.if_type.setCurrentIndex(props.if_type.findData("discrete"))
@@ -356,7 +377,7 @@ def test_the_properties_edit_type_models_library_and_notes(folder: Path, qtbot: 
     props.swap.click()
     iface = window.diagram.interface("IF-1")
     assert iface is not None and iface.type == "discrete" and iface.ends == ("PCDU", "OBC")
-    _discard(window)
+    assert _on_disk(folder) == window.diagram
 
 
 def test_copy_paste_cut_and_align(folder: Path, qtbot: object) -> None:
@@ -373,10 +394,9 @@ def test_copy_paste_cut_and_align(folder: Path, qtbot: object) -> None:
     assert window.cut() == 1 and window.diagram.block("Payload 2") is None
     QGuiApplication.clipboard().setText("not a diagram")
     assert window.paste() == []
-    assert window.statusBar().currentMessage() == "The clipboard holds no blocks."
+    assert window.last_message == "The clipboard holds no blocks."
     window.select_all()
     assert len(window.canvas.selected) == 5
-    _discard(window)
 
 
 # ---- the file ----------------------------------------------------------------------------------
@@ -388,9 +408,9 @@ def test_save_writes_the_file_and_export_matches_the_command(
     window = _open(folder, qtbot)
     window.add_block("gse", (300, 600))
     window.link("GSE", "Payload", "power")
-    assert window.save() and not window.is_modified()
-    back = load_blocks(folder / FILE_NAME)
+    back = load_blocks(folder / FILE_NAME)  # written at once, without Save
     assert back == window.diagram and back.interface("IF-2").ends == ("GSE", "Payload")  # type: ignore[union-attr]
+    assert window.save() and not window.is_modified()
     shown = window.export_picture(folder / "shown.svg")
     assert main(["blocks", "export", str(folder), "--svg"]) == 0
     capsys.readouterr()
@@ -399,53 +419,50 @@ def test_save_writes_the_file_and_export_matches_the_command(
     # a diagram with an error is not drawn
     window.apply(lambda d: replace(d, blocks=(*d.blocks, Block("Avionics", "flight"))), "x")
     assert window.export_picture(folder / "bad.svg") is None and not (folder / "bad.svg").exists()
-    assert "errors" in window.statusBar().currentMessage()
-    _discard(window)
+    assert "errors" in window.last_message
 
 
-def test_autosave_restore_and_the_question_on_close(
-    folder: Path, qtbot: object, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_every_change_is_written_at_once_with_a_backup(folder: Path, qtbot: object) -> None:
+    """No Save, no autosave copy and no question on close: each change (undo and redo too) is
+    in system.blocks.yaml at once; the first write keeps the file as it was opened in .bak."""
     window = _open(folder, qtbot)
-    assert not window.autosave_now()  # nothing to keep
+    bak = folder / (FILE_NAME + ".bak")
+    assert not bak.exists()  # opening writes nothing
     window.add_block("facility", (300, 600))
-    assert window.autosave_now() and autosave_path(window.path).is_file()
-    asked: list[str] = []
-
-    def keep() -> str:
-        asked.append("asked")
-        return "cancel"
-
-    window.ask_unsaved = keep  # type: ignore[method-assign]
-    window.close()
-    assert asked and window.isVisible()  # Cancel keeps the window open
-    window.undo_stack.setClean()
-    window.close()
-    QApplication.processEvents()
-    # the copy is offered when the diagram opens again
-    window = BlockWindow(folder, lock_files=False)
-    qtbot.addWidget(window)  # type: ignore[attr-defined]
-    atomic = autosave_path(window.path)
-    atomic.write_text(SMALL.replace("title: Small", "title: Kept"), "utf-8")
-    monkeypatch.setattr(window, "ask_restore", lambda when: "restore")
-    window.load()
-    assert window.diagram.title == "Kept (EXAMPLE)" and window.is_modified()
+    assert _on_disk(folder).block("Facility") is not None
+    assert bak.read_text("utf-8") == SMALL
+    assert window.counts.text().startswith(S.SYS_STATE_SAVED)
+    window.add_block("facility", (500, 600))
+    assert bak.read_text("utf-8") == SMALL  # still the file as opened
     window.undo_stack.undo()
-    assert window.diagram.title == "Small (EXAMPLE)"
-    _discard(window)
-    window.close()
-    assert not atomic.exists()  # closing without saving removes the copy
+    window.undo_stack.undo()
+    assert _on_disk(folder).block("Facility") is None
+    window.undo_stack.redo()
+    assert _on_disk(folder).block("Facility") is not None
+    # another program changed the file: it is read again (no undo steps of the other file)
+    (folder / FILE_NAME).write_text(SMALL.replace("title: Small", "title: Kept"), "utf-8")
+    assert window.changed_on_disk() and window.reload()
+    assert window.diagram.title == "Kept (EXAMPLE)" and not window.undo_stack.canUndo()
+    assert window.last_message == S.SYS_RELOADED
 
 
 def test_a_second_workbench_opens_the_diagram_read_only(folder: Path, qtbot: object) -> None:
     first = _open(folder, qtbot, lock=True)
     assert first.lock is not None and lock_path(first.path).is_file()
+    assert not first.read_only and first.lock_row.isHidden()
     second = _open(folder, qtbot, lock=True)
-    # this process holds the lock: the second window of the same process is a second holder
-    assert second.read_only and "(read-only)" in second.windowTitle()
-    assert not second.actions_["save"].isEnabled() and not second.save()
-    second.close()
-    first.close()
+    # this process holds the lock: the second editor of the same process is a second holder
+    assert second.read_only and second.lock_row.isVisible()
+    assert second.counts.text().startswith(S.SYS_STATE_READ_ONLY)
+    assert not second.save() and second.add_block("flight") is None
+    assert second.diagram.block("Unit") is None and _on_disk(folder).block("Unit") is None
+    assert not second.actions_["add_flight"].isEnabled() and not second.canvas.editable
+    # Edit anyway: the changes here are written (the last one written wins)
+    second.edit_anyway_button.click()
+    assert not second.read_only and second.lock_row.isHidden()
+    assert second.add_block("flight") == "Unit" and _on_disk(folder).block("Unit") is not None
+    second.close_editor()
+    first.close_editor()
     assert not lock_path(first.path).exists()
 
 
@@ -466,7 +483,7 @@ def test_the_check_shows_the_diagram_and_the_harnesses_of_the_folder(
     window.apply(lambda d: replace(d, blocks=(*d.blocks, Block("Avionics", "flight"))), "x")
     text = window.show_check().text.text()
     assert "name-twice" in text and "not compared until the errors are fixed" in text
-    _discard(window)
+    dialog.close()
 
 
 def test_the_window_fits_a_small_screen_at_200_percent(
@@ -477,8 +494,12 @@ def test_the_window_fits_a_small_screen_at_200_percent(
     font.setPointSizeF(old.pointSizeF() * 2)
     qapp.setFont(font)
     try:
-        window = _open(folder, qtbot)
-        window.resize(1440, 900)
+        main = MainWindow()
+        qtbot.addWidget(main)  # type: ignore[attr-defined]
+        main.resize(1440, 900)
+        main.show()
+        window = main.show_block_diagram(folder)
+        assert window is not None
         window.canvas.select(["block:OBC"])
         QApplication.processEvents()
         bar = window.toolbar
@@ -487,8 +508,7 @@ def test_the_window_fits_a_small_screen_at_200_percent(
             assert widget is not None and widget.isVisible(), action.text()
         extension = bar.findChild(QToolButton, "qt_toolbar_ext_button")
         assert extension is None or not extension.isVisible()
-        assert window.minimumSizeHint().width() <= 1440
-        _discard(window)
+        assert main.minimumSizeHint().width() <= 1440
     finally:
         qapp.setFont(old)
 

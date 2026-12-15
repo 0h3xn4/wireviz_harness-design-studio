@@ -27,9 +27,9 @@ All the data on this page is fictitious (EXAMPLE).
 The window has these parts:
 
 - The toolbar: the file name, **Undo**, **Redo**, **Add connector**, **Add splice**, **Solder joint**, **Wire**, **Connect pins**, **Check**, **Export** and **Block diagram**. Hold the pointer on the file name to see its full path. The window title names the file and its last two folders, for example *bench.yml (projB/rev_B)*, so that two files of the same name do not look the same. In a narrow window, the toolbar drops the texts of the less used buttons first and keeps their icons.
-- Five tabs: **System** (the block diagram of the project with the state of each link, see [Part C](#build-the-harnesses-from-the-diagram-ait)), **Harness** (the canvas), **Wires** (one row for each wire), **Pin matrix** (the review table of the pins) and **Preview** (the WireViz diagram).
-- The **Inspector** on the right. It shows the values of the selected item. When nothing is selected, it shows the fields **Harness label**, **Harness kind**, **Implements** (the interfaces of the block diagram that the harness builds, with **Show in block diagram**) and **Harness requirements**, and the WireViz metadata of the harness.
-- The menus **File**, **Edit**, **Design** and **Help**. **File** also opens the block diagram of the project (**Block diagram…**) and writes the project report (**Project report…**). **Design** holds the rule check, the check against an ICD, the config folder, the types of the project and the team standards. **Help > Getting started** (F1) shows a short version of this page.
+- Five tabs: **System** (the block diagram of the project, see [Part C](#part-c-the-block-diagram-for-systems-engineers)), **Harness** (the canvas), **Wires** (one row for each wire), **Pin matrix** (the review table of the pins) and **Preview** (the WireViz diagram). The Workbench starts on the Harness tab.
+- The **Inspector** on the right. It shows the values of the selected item. When nothing is selected, it shows the fields **Harness label**, **Harness kind**, **Implements** (the interfaces of the block diagram that the harness builds, with **Show in block diagram**) and **Harness requirements**, and the WireViz metadata of the harness. On the System tab, the **Properties** of the block diagram take its place.
+- The menus **File**, **Edit**, **Design**, **Diagram** and **Help**. **File** also shows the block diagram of the project (**Block diagram…**) and writes the project report (**Project report…**). **Design** holds the rule check, the check against an ICD, the config folder, the types of the project and the team standards. **Diagram** holds the actions of the block diagram on the System tab (see [Part C](#draw-the-diagram)). **Help > Getting started** (F1) shows a short version of this page.
 - The status bar. It shows messages. When the folder of the file is in a Git repository, it also shows the author of the last commit, for example *Last commit: EXAMPLE Author*. The Workbench reads the files of `.git` for this. It does not start Git, and it does not use the network. It shows the name only, not the e-mail address.
 
 To start a new harness, select **File > New…** (or click **New harness…** on the start card). The dialog has one field, **Harness kind**: `not set`, the shipped kinds `FM`, `EM`, `QM`, `Flatsat` and `TVAC`, and the models and harness kinds of your project (`config/types.json`, see [Part D](#add-your-own-types)). Click **Create**. The kind goes into the sidecar (`harness.kind`) and chooses the config files of the kind. The Workbench never shows this dialog by itself: at start, the harness is empty and has no kind.
@@ -587,11 +587,11 @@ The example project shows what a project looks like when some harnesses are buil
 
 1. Click **File > Open example…**.
 2. Select `project/`. Click **Choose…** and select an empty folder.
-3. Click **Copy and open**. The Workbench copies the block diagram, the harnesses `W001.yml`, `W002.yml` and `W003.yml` and the folder `config`, and opens the block diagram. **Show** is *All models*.
+3. Click **Copy and open**. The Workbench copies the block diagram, the harnesses `W001.yml`, `W002.yml` and `W003.yml` and the folder `config`, and shows the block diagram on the **System** tab. **Show** is *All models*.
 4. Read the lines. *Bench power* is solid and names `W002`: a link to EGSE needs one harness of any kind. *RS422 data nominal* is grey and dashed: the FM harness `W001` is built, the EM harness is not. The two other lines to the payload are grey and dashed: nothing is built yet. *28 V power* between the PCDU and the OBC is magenta, the colour of a problem: `W003` is a QM harness, and the OBC has no QM.
 5. Choose `FM` under **Show**. *RS422 data nominal* is now solid, with the box connectors `J3` and `J1` at its ends. Select the magenta line: **Properties** tell why it is a problem.
 
-![The example project in the block diagram editor with Show set to All models: the dashed grey RS422 data lines between OBC and Payload, the selected magenta 28 V power line between PCDU and OBC, the solid Bench power line named W002, and the Properties panel that says W003.yml is a QM harness but OBC has no QM](images/block-diagram-status.png)
+![The Workbench on the System tab with the example project and Show set to All models: the head says Saved, 0 errors, 0 warnings, 2 done, 7 open, 1 with a problem; the dashed grey RS422 data lines between OBC and Payload, the selected 28 V power line between PCDU and OBC drawn as a problem, the solid Bench power line named W002, and the Properties at the right that say W003.yml is a QM harness but PCDU and OBC both have only FM and EM](images/block-diagram-status.png)
 
 The same on the command line: copy the folder `src/hds/examples/project` and type `harness-design-studio blocks verify project` and `harness-design-studio drc --project project`. See [The example project](EXAMPLES.md#the-example-project).
 
@@ -599,19 +599,21 @@ To see a finished project, open the example `flatsat/` the same way: 12 blocks i
 
 ### Draw the diagram
 
-1. Click **Block diagram** on the toolbar (or **File > Block diagram…**, `Ctrl+Shift+B`; **Edit diagram…** on the **System** tab). With a harness open, the editor opens the diagram of its folder; otherwise choose the project folder. The editor is a window of its own, beside the harness. Next time, open it from **File > Open recent** or the start card.
-2. Click **Unit** (or press `B`, or double-click the canvas) to add a flight unit. Type its name at the right, for example `OBC`: the name that harness connectors give in `mates_device`. Tick its models (`FM`, `EM`, `QM`, `Flatsat`, and the models of your project).
+1. Click **Block diagram** on the toolbar (or **Open project…** on the start card, or **File > Block diagram…**, `Ctrl+Shift+B`). With a harness open, the **System** tab shows the diagram of its folder; otherwise choose the project folder. You draw on the System tab itself: there is no second window. A folder without a diagram shows **Create diagram**: click it to start `system.blocks.yaml`. The Workbench never makes a diagram by itself. Next time, open the project from **File > Open recent** or the start card.
+2. Click **Unit** (or press `B`, or double-click the canvas) to add a flight unit. Type its name at the right, for example `OBC`: the name that harness connectors give in `mates_device`. Tick its models (`FM`, `EM`, `QM`, `Flatsat`, and the models of your project). The block stays a plain named box until you choose its **Library device**. A double-click on a block puts the cursor in its **Name**.
 3. Add the payload and the PCDU the same way. Add test equipment with **EGSE**, **GSE** and **Facility** (a power supply, an RS422 tester, a chamber feedthrough). They serve every model, so they have no models. A block type of your own (for example `lab instrument`) has its own entry in the **Add** menu; see [Add your own types](#add-your-own-types).
 4. Select the OBC and the payload and click **Subsystem**: a frame round them. Name it `Avionics`. Drag blocks into or out of a frame; frames nest.
-5. Choose the type `data` next to **Link**, then drag from the edge of the OBC to the payload: a new interface. Name it `RS422 data nominal`. Choose `power` and drag from the PCDU to the payload: `28 V power`. A device can have any number of interfaces to any number of partners, and two blocks can have several interfaces. A block with a library device shows its connectors as ports on its edge: drag from a port, and the ports that fit (the same interface name first) light up; a drop near one snaps to it and names the link after its interface. A drop that fits no port still makes a link. See [Ports](BLOCKS_FORMAT.md#ports-the-connectors-of-a-block). The interface types (`data`, `power`, `discrete`, `analog`, `rf`, `other`) are the shipped ones: add your own, such as `optical` or `SpaceWire`, with **Edit > Types…**.
+5. Choose the type `data` next to **Link**, then drag from the edge of the OBC to the payload: a new interface. Name it `RS422 data nominal`. Choose `power` and drag from the PCDU to the payload: `28 V power`. A device can have any number of interfaces to any number of partners, and two blocks can have several interfaces. A block with a library device shows its connectors as ports on its edge: drag from a port, and the ports that fit (the same interface name first) light up; a drop near one snaps to it and names the link after its interface. A drop that fits no port still makes a link. See [Ports](BLOCKS_FORMAT.md#ports-the-connectors-of-a-block). The interface types (`data`, `power`, `discrete`, `analog`, `rf`, `other`) are the shipped ones: add your own, such as `optical` or `SpaceWire`, with **Diagram > Types…**.
 6. Allocate requirements: select a block or an interface and type its requirement IDs in **Requirements**, with a comma between them, for example `REQ-COM-012, REQ-COM-013` on `RS422 data nominal`. The trace matrix lists them before any harness exists (see [Requirement IDs](BLOCKS_FORMAT.md#requirement-ids)).
-7. Click **Save** (`Ctrl+S`).
+7. There is nothing to save: each change is written to `system.blocks.yaml` at once, and the head of the tab says *Saved*. The first change of a session keeps the file as it was opened in `system.blocks.yaml.bak`.
 
-Each change can be undone (`Ctrl+Z`). **File > Export picture…** writes the drawing as SVG or PNG, **Copy as picture** puts it on the clipboard for slides, and **Export list…** writes the interfaces as a table. **File > Export subsystem picture…** draws one subsystem with all it holds and the blocks outside it that it has an interface with (`blocks export --subsystem Avionics` on the command line). All editor actions are in [The editor](BLOCKS_FORMAT.md#the-editor).
+Each change can be undone (`Ctrl+Z` while the System tab shows, or **Diagram > Undo**). On the System tab, the keys of the Workbench (`Ctrl+Z`, `Ctrl+C`, `Ctrl+V`, Delete, `Ctrl+A`, `Ctrl+R`) act on the diagram. Deleting a link that a harness builds asks first. When another Workbench has the diagram open, it shows read-only, with **Edit anyway**.
+
+The **Diagram** menu holds the actions of the diagram. **Diagram > Export picture…** writes the drawing as SVG or PNG, **Copy as picture** puts it on the clipboard for slides, and **Export list…** writes the interfaces as a table. **Diagram > Export subsystem picture…** draws one subsystem with all it holds and the blocks outside it that it has an interface with (`blocks export --subsystem Avionics` on the command line). All actions are in [Draw and edit on the System tab](BLOCKS_FORMAT.md#draw-and-edit-on-the-system-tab).
 
 ### See what the harnesses implement
 
-Click **Check** in the editor, or type:
+Click **Check** (`Ctrl+R`) on the System tab, or type:
 
 ```
 harness-design-studio blocks verify harnesses
@@ -633,12 +635,12 @@ You see the blocks, subsystems and interfaces added, removed or changed, field b
 
 The AIT engineer gets the map and connects the dots:
 
-![The System tab with the flatsat example: every link solid with its harness name, the box connectors as ports on the block edges, Show, Open harness, New harness and Edit diagram above the canvas](images/system-tab.png)
+![The System tab with the flatsat example: every link solid with its harness name, the box connectors as ports on the block edges, the head with the state, the diagram toolbar and the Properties](images/system-tab.png)
 
 1. Click **Open project…** on the start card and choose the project folder (or open one of its harnesses). The **System** tab shows the block diagram: a line with its harness is solid and names it, a line without one is grey and dashed (*not built yet*), a problem is magenta. Choose one model under **Show** (`FM`, `EM`, ...) to see what is left for it.
-2. Double-click a grey line (or drag from one device to the other): choose the kind and the library connectors of each end. The Workbench opens a new harness with only its end connectors, the kind and `harness.implements`. For several interfaces in one harness, Ctrl+click them and click **New harness…**. A double-click on a solid line opens its harness.
+2. Double-click a grey line (or drag from a port of one device to the other device): choose the kind and the library connectors of each end. The Workbench opens a new harness with only its end connectors, the kind and `harness.implements`. For several interfaces in one harness, Ctrl+click them and click **New harness…**. A double-click on a solid line opens its harness.
 3. Add the cable and the wires, as in Part A, and save it in the project folder. The diagram shows the new harness on its lines, with a yellow halo while it is open.
-4. A harness that you built before: open it, select its interfaces in the diagram and click **Harness > Implement in open harness**. In the Inspector of the harness, **Implements** lists them and **Show in block diagram** goes back to the diagram.
+4. A harness that you built before: open it, select its interfaces in the diagram and click **Diagram > Implement in open harness**. In the Inspector of the harness, **Implements** lists them and **Show in block diagram** goes back to the diagram.
 
 The rule `interface-tie` of the rule report checks each tie: the harness mates both blocks, its kind is a model of both, and no other harness of the same kind implements the interface. An error blocks the release (`drc --release`). See [Implements](META_FORMAT.md#implements).
 
@@ -668,14 +670,14 @@ Harness Design Studio ships names as defaults, not as closed lists: the block ty
 
 ### Add your own types
 
-1. Select **Design > Types of the project…** (in the block diagram editor: **Edit > Types…**). The window names the file that holds the types: `config/types.json` of the config folder.
+1. Select **Design > Types of the project…** (on the System tab also **Diagram > Types…**). The window names the file that holds the types: `config/types.json` of the config folder.
 2. Choose the **Section**: *Block types*, *Models*, *Interface types*, *Harness kinds* or *Pin terminations*. The table shows the shipped names and your own, with their text, colour and whether they are hidden.
 3. Click **Add…**. Type the **Name in the files**, for example `PFM` (a model), `lab` (a block type), `optical` (an interface type), `Vibration` (a harness kind) or `IDC` (a pin termination), and the **Text** that a person reads. A block type can have models (one harness per common model, as a flight unit); a termination is crimped or not (the harness plan then shows the crimp tool of the contact, or none). Give a colour as `#rrggbb`, or leave it empty for a colour of its own.
 4. Click **Edit…** to change the text, the colour or **Hidden** of a name, also of a shipped one. A hidden name is no longer offered; files that use it still work.
 
 ![The window Types of the project with the section Block types: the shipped types flight, egse, gse and facility with their text, whether they have models, colour, shipped and hidden, and the buttons Add, Edit, Rename, Remove and Close](images/types.png)
 
-The new names are offered at once: in the **Add** menu and the **Link** box of the block diagram editor, in **File > New…** and the **Harness kind** of the Inspector, and in the **Termination** of a pin or a splice. On the command line:
+The new names are offered at once: in the **Add** menu and the **Link** box of the System tab, in **File > New…** and the **Harness kind** of the Inspector, and in the **Termination** of a pin or a splice. On the command line:
 
 ```
 harness-design-studio types add models PFM --name "protoflight model"

@@ -9,7 +9,7 @@ from pathlib import Path
 
 from hds.block_outputs import DONE
 from hds.blocks import FILE_NAME
-from hds.gui.block_window import ALL
+from hds.gui.block_editor import ALL
 from hds.gui.main_window import MainWindow
 
 
@@ -27,10 +27,10 @@ def test_open_example_copies_the_flatsat_and_shows_every_link_done(
     assert (target / "library" / "PCDU.yml").is_file()
     assert (target / "config" / "kinds" / "Bench" / "plan.json").is_file()
     assert window.config_dir == target / "config"
-    blocks = window.block_windows[target.resolve()]
-    blocks.ask_unsaved = lambda: "discard"  # type: ignore[method-assign]
-    assert blocks.isVisible() and blocks.model() == ALL
-    status = blocks.status
+    assert window.tabs.currentWidget() is window.system
+    assert window.system.folder == target.resolve()
+    editor = window.system.editor
+    assert editor is not None and editor.isVisible() and editor.model() == ALL
+    status = editor.status
     assert status is not None
     assert {k: v.state for k, v in status.items()} == {f"IF-{n}": DONE for n in range(1, 17)}
-    blocks.close()
