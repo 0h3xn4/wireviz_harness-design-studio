@@ -140,12 +140,14 @@ from hds.gui.a11y import name_controls
 from hds.gui.appicon import app_icon
 from hds.gui.block_canvas import BlockCanvas, kind_of, name_of
 from hds.gui.dialogs import TextDialog, note_label
-from hds.gui.icons import icon
+from hds.gui.icons import icon, swatch_icon
 from hds.gui.theme import current_theme
 from hds.library import Library
 from hds.vocabulary import SHIPPED, BlockType, InterfaceType, Types
 
 AUTOSAVE_MS = 60_000
+COMBO_CHARS = 6  # the toolbar choices when the window is narrow
+QWIDGETSIZE_MAX = (1 << 24) - 1  # no maximum width (Qt's QWIDGETSIZE_MAX)
 STEM = FILE_NAME.removesuffix(".yaml")  # the outputs: system.blocks.svg, .png, .ods, ...
 CLIP_MARK = "#hds-blocks-part\n"  # the first line of copied blocks on the clipboard
 ICONS = {
@@ -165,7 +167,7 @@ ICONS = {
     "add_egse": "connector",
     "add_gse": "connector",
     "add_facility": "connector",
-    "add_subsystem": "harness",
+    "add_subsystem": "blocks",
     "link": "wire",
     "zoom_in": "zoom-in",
     "zoom_out": "zoom-out",
@@ -375,6 +377,9 @@ class Properties(QWidget):
         self._filling = True
         try:
             self._fill()
+            for edit in self.findChildren(QLineEdit):  # the start of a long text (VIS-26)
+                if not edit.hasFocus():
+                    edit.setCursorPosition(0)
         finally:
             self._filling = False
 
@@ -647,6 +652,8 @@ class BlockWindow(QMainWindow):
         self._make_menus_and_toolbar()
         self.statusBar().setSizeGripEnabled(False)
         self.counts = QLabel()
+        # not at the very edge of the window (VIS-27)
+        self.counts.setContentsMargins(0, 0, current_theme().space(12), 0)
         self.statusBar().addPermanentWidget(self.counts)
         self.setWindowIcon(app_icon())
 
@@ -670,7 +677,9 @@ class BlockWindow(QMainWindow):
         if lock_files:
             self._take_lock()
         self._update_title()
-        self.resize(1280, 800)
+        from hds.gui.app import start_size  # noqa: PLC0415 (app imports the windows)
+
+        self.resize(start_size(self, 1280, 800))
         name_controls(self)
 
     # ---- actions ---------------------------------------------------------------------------
@@ -847,6 +856,9 @@ class BlockWindow(QMainWindow):
         (the tooltips and the menus keep the texts): no button goes into the extension menu."""
         bar = self.toolbar
         bar.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
+        for box in (self.link_type, self.show_model):
+            box.setMinimumWidth(0)
+            box.setMaximumWidth(QWIDGETSIZE_MAX)
         if bar.sizeHint().width() <= self.width():
             return
         for key in ICON_ONLY_FIRST:
@@ -858,6 +870,12 @@ class BlockWindow(QMainWindow):
             layout.invalidate()
         if bar.sizeHint().width() > self.width():
             bar.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonIconOnly)
+        if layout is not None:
+            layout.invalidate()
+        if bar.sizeHint().width() > self.width():  # then the two choices get shorter (New
+            for box in (self.link_type, self.show_model):  # harness went into the extension
+                narrow = box.fontMetrics().averageCharWidth() * COMBO_CHARS  # menu: VIS-05)
+                box.setFixedWidth(narrow + current_theme().space(32))
 
     # ---- the types of the project ----------------------------------------------------------
     def first_type(self) -> str:
@@ -894,6 +912,7 @@ class BlockWindow(QMainWindow):
             act = self.actions_.get(f"add_{t.key}")
             if t.shipped and act is not None:
                 act.setVisible(not t.hidden)
+                act.setIcon(swatch_icon(t.fill, t.stroke))
         add_menu = self.menus.get(S.BLK_MENU_ADD)
         for act in self.type_actions:
             if add_menu is not None:
@@ -905,7 +924,7 @@ class BlockWindow(QMainWindow):
                 continue
             act = QAction(S.BLK_ADD_TYPE.format(type=t.name), self)
             act.setObjectName(f"block_action_add_type_{t.key}")
-            act.setIcon(icon("connector"))
+            act.setIcon(swatch_icon(t.fill, t.stroke))
             act.triggered.connect(lambda _c=False, k=t.key: self.add_block(k))
             self.type_actions.append(act)
         if add_menu is not None and self.type_actions:

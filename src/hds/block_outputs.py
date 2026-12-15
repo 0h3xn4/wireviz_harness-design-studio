@@ -85,7 +85,9 @@ DONE, OPEN, PROBLEM, NOT_NEEDED = "done", "open", "problem", "not needed"
 STATE_STYLE: dict[str, tuple[str | None, float | None, tuple[float, ...], str]] = {
     DONE: (None, None, (), ""),
     OPEN: ("#8a8f99", 2.0, (6.0, 4.0), "not built yet"),
-    PROBLEM: ("#d0021b", 4.0, (), "problem"),
+    # magenta, not red: the shipped power type is red, and a built power link looked like a
+    # problem (VIS-03)
+    PROBLEM: ("#c2187a", 4.0, (), "problem"),
     NOT_NEEDED: ("#c9ced6", 1.5, (2.0, 4.0), "not needed"),
 }
 STATE_NAMES = {
@@ -522,29 +524,42 @@ def _label_place(
     width: float,
     taken: list[Box],
     least: bool = False,
+    blocks: int = 0,
 ) -> tuple[float, float]:
     """Where along the line its label goes: the first place from `where` outward that covers no
-    block and no label placed before (else `where`; with `least`, the place that covers the
-    least). The place is added to `taken`."""
+    block and no label placed before; where no place is free, the place that covers the least,
+    and a block (the first `blocks` boxes of `taken`) counts far more than a label, so that a
+    label covers no block name when the line has room beside the blocks (labels hid "Payload",
+    "PCDU" and "Battery": VIS-02). `least` is kept for the callers; the place is added to
+    `taken`."""
     w, h = width + 6.0, SMALL_SIZE * 1.5
-    tries = (where, 0.5, 0.35, 0.65, 0.25, 0.75, 0.15, 0.85)
-    for t in tries:
-        x, y = _along(points, t)
-        box = Box(x - w / 2, y - h / 2, w, h)
+    steps = [0.5 + k * 0.05 * sign for k in range(1, 10) for sign in (-1, 1)]
+    tries = (where, 0.5, *steps)
+    # on the line first; then just above or below it (a short line between crowded blocks)
+    places = [(t, 0.0) for t in tries] + [(t, k * h) for k in (-1, 1, -2, 2) for t in tries]
+
+    def box_at(place: tuple[float, float]) -> Box:
+        x, y = _along(points, place[0])
+        return Box(x - w / 2, y + place[1] - h / 2, w, h)
+
+    for place in places:
+        box = box_at(place)
         if not any(_overlaps(box, other) for other in taken):
             taken.append(box)
-            return x, y
-    if least:
+            return box.x + w / 2, box.y + h / 2
 
-        def cover(t: float) -> float:
-            x, y = _along(points, t)
-            box = Box(x - w / 2, y - h / 2, w, h)
-            return sum(_covered(box, other) for other in taken)
+    def cover(place: tuple[float, float]) -> float:
+        box = box_at(place)
+        on_blocks = sum(_covered(box, other) for other in taken[:blocks])
+        on_labels = sum(_covered(box, other) for other in taken[blocks:])
+        return BLOCK_COVER * on_blocks + on_labels + (1.0 if place[1] else 0.0)
 
-        where = min(tries, key=cover)
-    x, y = _along(points, where)
-    taken.append(Box(x - w / 2, y - h / 2, w, h))
-    return x, y
+    box = box_at(min(places, key=cover))
+    taken.append(box)
+    return box.x + w / 2, box.y + h / 2
+
+
+BLOCK_COVER = 20.0  # how much worse a label on a block is than a label on a label
 
 
 def _label(i: Interface, st: LinkStatus | None) -> str:
@@ -597,14 +612,16 @@ def _label_shapes(
     taken: list[Box],
     least: bool = False,
     types: Types = SHIPPED,
+    blocks: int = 0,
 ) -> list[Shape]:
     """The labels of the interface lines, placed where they cover no block and no label (where
-    no place is free: with `least`, where they cover the least)."""
+    no place is free: where they cover the least, blocks counting most; `blocks`: the number of
+    block boxes at the start of `taken`)."""
     out: list[Shape] = []
     for i, pts, where in lines:
         st = status.get(i.id)
         label = _label(i, st)
-        mx, my = _label_place(pts, where, text_width(label, SMALL_SIZE), taken, least)
+        mx, my = _label_place(pts, where, text_width(label, SMALL_SIZE), taken, least, blocks)
         colour = _line_look(types, i.type)[0]
         if st is not None and st.state in (PROBLEM, OPEN):
             colour = str(STATE_STYLE[st.state][0])
@@ -777,9 +794,16 @@ def drawing(
         shapes.append(Text(cx, cy + 11.0, models, SMALL_SIZE, MUTED, False, "middle", key=key))
     taken = [boxes[b.name] for b in diagram.blocks if b.name in boxes]
     placed = len(taken)
+    for t in (*frames, *heads):  # the names of the subsystems: the labels keep off them too
+        if isinstance(t, Text):
+            wide = text_width(t.text, t.size)
+            taken.append(Box(t.x - dx, t.y - dy - t.size * 0.75, wide, t.size * 1.5))
+    named = len(taken)
     ends = _end_shapes(diagram, lines, status or {}, boxes, dx, dy, taken, partners)
-    off = len(taken) > placed  # a connector name on a line: the labels keep off it
-    shapes += _label_shapes(lines, status or {}, dx, dy, taken, least=off, types=diagram.types)
+    off = len(taken) > named  # a connector name on a line: the labels keep off it
+    shapes += _label_shapes(
+        lines, status or {}, dx, dy, taken, least=off, types=diagram.types, blocks=placed
+    )
     shapes += ends
     width = max(xs) + dx + MARGIN
     height = max(ys) + dy + MARGIN

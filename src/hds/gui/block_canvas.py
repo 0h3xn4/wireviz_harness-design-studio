@@ -64,10 +64,13 @@ from PySide6.QtWidgets import (
 
 from hds import block_edit
 from hds.block_outputs import (
+    FRAME_FILLS,
     FRAME_HEAD,
     FRAME_STROKE,
+    INK,
     MUTED,
     PAPER,
+    PARTNER_INK,
     Line,
     LinkStatus,
     Rect,
@@ -103,6 +106,51 @@ def _target() -> QColor:
     return current_theme().color("canvas.target")
 
 
+DARK_LIFT = 0.3  # how far a line colour goes toward white on the dark paper
+
+
+def _dark() -> bool:
+    return current_theme().name == "dark"
+
+
+def screen(colour: str, key: str | None = None) -> QColor:
+    """`colour` of the drawing as the canvas shows it. In the dark theme the paper, the frames,
+    the texts on the paper and the lines take the colours of the theme (the canvas was a white
+    pane in a dark window: VIS-01); a block keeps its fill and the dark ink of its texts. The
+    exported SVG and PNG stay as they are."""
+    if not _dark():
+        return QColor(colour)
+    tokens = current_theme().tokens
+    on_paper = key is None or kind_of(key) != "block"
+    paper = {
+        PAPER: "bg.surface",
+        FRAME_FILLS[0]: "bg.raised",
+        FRAME_FILLS[1]: "bg.hover",
+        FRAME_STROKE: "border.strong",
+    }
+    ink = {INK: "text.primary", MUTED: "text.muted", PARTNER_INK: "text.muted"}
+    low = colour.lower()
+    if low in paper:
+        return QColor(tokens[paper[low]])
+    if on_paper and low in ink:
+        return QColor(tokens[ink[low]])
+    return QColor(colour)
+
+
+def line_colour(colour: str) -> QColor:
+    """A line (or the label of a line) on the paper: lighter in the dark theme, so that dark
+    type colours (data blue, other grey) stay visible."""
+    c = QColor(colour)
+    if not _dark():
+        return c
+    k = DARK_LIFT
+    return QColor(
+        round(c.red() + (255 - c.red()) * k),
+        round(c.green() + (255 - c.green()) * k),
+        round(c.blue() + (255 - c.blue()) * k),
+    )
+
+
 def kind_of(key: str) -> str:
     return key.partition(":")[0]
 
@@ -127,8 +175,9 @@ class TextItem(QGraphicsItem):
         self.ascent = metrics.ascent()
         left = shape.x - dx - (self.width / 2 if shape.anchor == "middle" else 0.0)
         self.setPos(left, shape.y - dy - self.height / 2)
-        self.colour = QColor(shape.colour)
-        self.back = None if shape.back is None else QColor(shape.back)
+        on_line = shape.key is not None and kind_of(shape.key) == "interface"
+        self.colour = line_colour(shape.colour) if on_line else screen(shape.colour, shape.key)
+        self.back = None if shape.back is None else screen(shape.back, shape.key)
 
     def boundingRect(self) -> QRectF:
         return QRectF(-3.0, 0.0, self.width + 6.0, self.height)
@@ -146,7 +195,7 @@ class TextItem(QGraphicsItem):
         painter.drawText(QPointF(0.0, self.ascent), self.text)
 
 
-def _pen(colour: str, width: float, dashes: tuple[float, ...] = ()) -> QPen:
+def _pen(colour: str | QColor, width: float, dashes: tuple[float, ...] = ()) -> QPen:
     pen = QPen(QColor(colour), width)
     pen.setCapStyle(Qt.PenCapStyle.FlatCap)
     pen.setJoinStyle(Qt.PenJoinStyle.RoundJoin)
@@ -174,7 +223,7 @@ class BlockCanvas(QGraphicsView):
         self.setScene(QGraphicsScene(self))
         self.setRenderHint(QPainter.RenderHint.Antialiasing)
         self.setRenderHint(QPainter.RenderHint.TextAntialiasing)
-        self.setBackgroundBrush(QBrush(QColor(PAPER)))
+        self.setBackgroundBrush(QBrush(screen(PAPER)))
         self.setTransformationAnchor(QGraphicsView.ViewportAnchor.AnchorUnderMouse)
         self.setDragMode(QGraphicsView.DragMode.NoDrag)
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
@@ -200,6 +249,12 @@ class BlockCanvas(QGraphicsView):
         self.port_items: dict[tuple[str, str], tuple[QGraphicsPathItem, QPointF]] = {}
         self._ghosts: list[QGraphicsItem] = []
         self._pan_from: QPoint | None = None
+        current_theme().changed.connect(self._retheme)
+
+    def _retheme(self) -> None:
+        """Draw again in the colours of the theme (light or dark)."""
+        self.setBackgroundBrush(QBrush(screen(PAPER)))
+        self.show_diagram(self.diagram, None, self.status, self.ports)
 
     # ---- showing the diagram -----------------------------------------------------------------
     def show_diagram(
@@ -231,15 +286,15 @@ class BlockCanvas(QGraphicsView):
                     QRectF(s.x - dx, s.y - dy, s.width, s.height), s.radius, s.radius
                 )
                 shape = QGraphicsPathItem(path)
-                shape.setBrush(QBrush(QColor(s.fill)))
-                shape.setPen(_pen(s.stroke, s.stroke_width))
+                shape.setBrush(QBrush(screen(s.fill, s.key)))
+                shape.setPen(_pen(screen(s.stroke, s.key), s.stroke_width))
                 item = shape
             elif isinstance(s, Line):
                 path = QPainterPath(QPointF(s.points[0][0] - dx, s.points[0][1] - dy))
                 for x, y in s.points[1:]:
                     path.lineTo(x - dx, y - dy)
                 line = QGraphicsPathItem(path)
-                line.setPen(_pen(s.colour, s.width, s.dashes))
+                line.setPen(_pen(line_colour(s.colour), s.width, s.dashes))
                 item = line
             else:
                 item = TextItem(s, dx, dy)
@@ -258,20 +313,30 @@ class BlockCanvas(QGraphicsView):
     def _entry(self, iid: str, block: str) -> QPointF | None:
         """Where the line of the interface `iid` meets the block `block` (None: not drawn)."""
         i = self.diagram.interface(iid)
-        if i is None:
+        b = self.diagram.block(block)
+        if i is None or b is None or b.box is None:
             return None
+        r = QRectF(b.box.x, b.box.y, b.box.width, b.box.height)
+
+        def away(pt: QPointF) -> float:  # how far the point is from the block (0: on it)
+            dx = max(r.left() - pt.x(), 0.0, pt.x() - r.right())
+            dy = max(r.top() - pt.y(), 0.0, pt.y() - r.bottom())
+            return dx + dy
+
         for item in self.items_of(f"interface:{iid}"):
             if isinstance(item, QGraphicsPathItem) and item.path().elementCount() >= 2:
                 path = item.path()
-                at = path.elementAt(0 if i.from_block == block else path.elementCount() - 1)
-                return QPointF(at.x, at.y)
+                ends = [path.elementAt(0), path.elementAt(path.elementCount() - 1)]
+                # the end at the block: a line may run from its "to" block (the port of OBC
+                # was drawn at the CAMERA end of the line, off the OBC box)
+                return min((QPointF(e.x, e.y) for e in ends), key=away)
         return None
 
     def _link_colour(self, iid: str) -> QColor:
         i = self.diagram.interface(iid)
         if i is None:
-            return QColor(PORT_FREE)
-        return QColor(self.diagram.types.interface_type(i.type).colour)
+            return screen(PORT_FREE)
+        return line_colour(self.diagram.types.interface_type(i.type).colour)
 
     def port_places(self, block: str) -> dict[str, tuple[QPointF, str]]:
         """The anchor of each port of `block` on its edge and the edge (`top`, `bottom`,
@@ -299,13 +364,22 @@ class BlockCanvas(QGraphicsView):
             return QPointF(r.left() if side == "left" else r.right(), y), side
 
         def free_spot(pt: QPointF, side: str) -> QPointF:
-            step = 0
             along = side in ("top", "bottom")
-            while any((q - pt).manhattanLength() < PORT_GAP for q in taken) and step < 40:
-                step += 1
+            low, high = (r.left(), r.right()) if along else (r.top(), r.bottom())
+            low, high = low + PORT_W, high - PORT_W
+
+            def on_edge(d: float) -> QPointF:
+                return QPointF(pt.x() + d, pt.y()) if along else QPointF(pt.x(), pt.y() + d)
+
+            for step in range(41):
                 d = PORT_GAP * ((step + 1) // 2) * (1 if step % 2 else -1)
-                pt = QPointF(pt.x() + d, pt.y()) if along else QPointF(pt.x(), pt.y() + d)
-            return pt
+                q = on_edge(d)
+                at = q.x() if along else q.y()
+                if not low <= at <= high:  # never past the corner: off the block (VIS-29)
+                    continue
+                if not any((t - q).manhattanLength() < PORT_GAP for t in taken):
+                    return q
+            return pt  # a full edge: on top of another port rather than off the block
 
         loose = []
         for port in self.ports.get(block, ()):
@@ -316,9 +390,8 @@ class BlockCanvas(QGraphicsView):
             if entry is None:
                 loose.append(port)
                 continue
-            pt, side = edge_of(entry)
-            pt = free_spot(pt, side)
-            taken.append(pt)
+            pt, side = edge_of(entry)  # where its line meets the block, not moved away from
+            taken.append(pt)  # the line (the tab floated beside the line end: VIS-29)
             out[port.connector] = (pt, side)
         n = len(loose)
         for k, port in enumerate(loose):
@@ -351,12 +424,12 @@ class BlockCanvas(QGraphicsView):
                 path = QPainterPath()
                 path.addRoundedRect(QRectF(cx - w / 2, cy - h / 2, w, h), 2.5, 2.5)
                 item = QGraphicsPathItem(path)
-                colour = self._link_colour(port.links[0]) if port.links else QColor(PORT_FREE)
+                colour = self._link_colour(port.links[0]) if port.links else screen(PORT_FREE)
                 pen = QPen(colour, 1.6)
                 if port.free:
                     pen.setStyle(Qt.PenStyle.DashLine)
                 item.setPen(pen)
-                item.setBrush(QBrush(colour if port.built else QColor(PAPER)))
+                item.setBrush(QBrush(colour if port.built else screen(PAPER)))
                 item.setZValue(z + 1)
                 item.setData(PORT, (block, port.connector))
                 item.setToolTip(self.port_tip(port))
@@ -549,11 +622,9 @@ class BlockCanvas(QGraphicsView):
         self._zoom_by(1 / ZOOM_STEP)
 
     def fit(self) -> None:
-        """Show the whole drawing (not more than 100 %)."""
-        rect = QRectF()
-        for items in self._items.values():
-            for item in items:
-                rect = rect.united(item.sceneBoundingRect())
+        """Show the whole drawing (not more than 100 %): with its title and legend, which
+        belong to no item (the title was cut at the top: VIS-04)."""
+        rect = self.scene().itemsBoundingRect() if self._items else QRectF()
         if rect.isEmpty():
             self.resetTransform()
             self.centerOn(0.0, 0.0)

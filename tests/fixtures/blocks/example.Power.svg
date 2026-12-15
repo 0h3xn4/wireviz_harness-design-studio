@@ -53,8 +53,8 @@
 <text x="503" y="160" font-size="10" fill="#c0392b" text-anchor="middle" dominant-baseline="central">28 V power</text>
 <rect x="490.8" y="235.5" width="69" height="15" fill="#ffffff" fill-opacity="0.9"/>
 <text x="525.3" y="243" font-size="10" fill="#c0392b" text-anchor="middle" dominant-baseline="central">Battery power</text>
-<rect x="439.2" y="221.5" width="99" height="15" fill="#ffffff" fill-opacity="0.9"/>
-<text x="488.7" y="229" font-size="10" fill="#117a65" text-anchor="middle" dominant-baseline="central">Battery temperature</text>
+<rect x="457.5" y="206.5" width="99" height="15" fill="#ffffff" fill-opacity="0.9"/>
+<text x="507" y="214" font-size="10" fill="#117a65" text-anchor="middle" dominant-baseline="central">Battery temperature</text>
 <rect x="334.5" y="291.5" width="85" height="15" fill="#ffffff" fill-opacity="0.9"/>
 <text x="377" y="299" font-size="10" fill="#c0392b" text-anchor="middle" dominant-baseline="central">Solar array power</text>
 <rect x="206.5" y="152.5" width="68" height="15" fill="#ffffff" fill-opacity="0.9"/>

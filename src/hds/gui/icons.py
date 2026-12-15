@@ -603,3 +603,61 @@ def icon(name: str, token: str = "text.primary", theme: ThemeManager | None = No
     """A `QIcon` for the named icon in a token colour (default: the text colour). Without
     `theme` it follows the theme that was applied last (`current_theme()`)."""
     return QIcon(ThemedIconEngine(name, token, theme))
+
+
+class SwatchIconEngine(QIconEngine):
+    """A block of a type as an icon: a rounded box in the fill and outline colours of the type,
+    so that the Add buttons of the block types differ (four plugs were alike: VIS-05)."""
+
+    def __init__(self, fill: str, stroke: str) -> None:
+        super().__init__()
+        self.fill, self.stroke = fill, stroke
+
+    def paint(self, painter: QPainter, rect: QRect, mode: QIcon.Mode, state: QIcon.State) -> None:
+        side = min(rect.width(), rect.height())
+        r = QRectF(rect).adjusted(0, 0, 0, 0)
+        box = QRectF(
+            r.center().x() - side * 0.42, r.center().y() - side * 0.3, side * 0.84, side * 0.6
+        )
+        fill, stroke = QColor(self.fill), QColor(self.stroke)
+        if mode == QIcon.Mode.Disabled:
+            fill.setAlphaF(0.4)
+            stroke.setAlphaF(0.4)
+        painter.save()
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        painter.setPen(QPen(stroke, max(1.5, side / 12)))
+        painter.setBrush(fill)
+        painter.drawRoundedRect(box, side * 0.12, side * 0.12)
+        painter.restore()
+
+    def pixmap(self, size: QSize, mode: QIcon.Mode, state: QIcon.State) -> QPixmap:
+        pm = QPixmap(size)
+        pm.fill(Qt.GlobalColor.transparent)
+        p = QPainter(pm)
+        self.paint(p, QRect(0, 0, size.width(), size.height()), mode, state)
+        p.end()
+        return pm
+
+    def scaledPixmap(  # noqa: N802
+        self, size: QSize, mode: QIcon.Mode, state: QIcon.State, scale: float
+    ) -> QPixmap:
+        side = round(min(size.width(), size.height()) * scale)
+        pm = QPixmap(side, side)
+        pm.fill(Qt.GlobalColor.transparent)
+        p = QPainter(pm)
+        self.paint(p, QRect(0, 0, side, side), mode, state)
+        p.end()
+        pm.setDevicePixelRatio(scale)
+        return pm
+
+    def actualSize(self, size: QSize, mode: QIcon.Mode, state: QIcon.State) -> QSize:  # noqa: N802
+        side = min(size.width(), size.height())
+        return QSize(side, side)
+
+    def clone(self) -> SwatchIconEngine:
+        return SwatchIconEngine(self.fill, self.stroke)
+
+
+def swatch_icon(fill: str, stroke: str) -> QIcon:
+    """The icon of a block type: a box in its colours (`SwatchIconEngine`)."""
+    return QIcon(SwatchIconEngine(fill, stroke))
