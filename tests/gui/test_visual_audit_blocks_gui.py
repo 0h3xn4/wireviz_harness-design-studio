@@ -17,9 +17,8 @@ from PySide6.QtWidgets import QApplication, QLineEdit, QToolButton
 from hds.block_outputs import STATE_STYLE, Rect, Text, drawing, text_width
 from hds.block_verify import link_status, verify
 from hds.blocks import blocks_path, load_blocks
-from hds.gui.block_window import BlockWindow
+from hds.gui.block_editor import BlockEditor, ElidedLabel
 from hds.gui.main_window import MainWindow
-from hds.gui.system_tab import ElidedLabel
 from hds.gui.theme import apply_theme
 from hds.vocabulary import SHIPPED
 
@@ -44,14 +43,15 @@ def _flatsat(tmp_path: Path) -> Path:
     return folder
 
 
-def _editor(qtbot: object, folder: Path) -> BlockWindow:
+def _editor(qtbot: object, folder: Path, size: tuple[int, int] = (1280, 736)) -> BlockEditor:
+    """The editor of `folder` on the System tab of a Workbench of `size` (Create diagram on a
+    folder without one)."""
     window = MainWindow()
     qtbot.addWidget(window)  # type: ignore[attr-defined]
-    editor = window.show_block_diagram(folder)
-    assert editor is not None
-    qtbot.addWidget(editor)  # type: ignore[attr-defined]
-    editor.resize(1280, 736)
-    editor.show()
+    window.resize(*size)
+    window.show()
+    editor = window.create_project_diagram(folder)
+    assert editor is not None and window.tabs.currentWidget() is window.system
     _pump()
     return editor
 
@@ -126,28 +126,33 @@ def test_the_add_buttons_of_the_block_types_differ(tmp_path: Path, qtbot: object
 def test_a_narrow_editor_keeps_every_button(tmp_path: Path, qtbot: object) -> None:
     """VIS-05: at 900 px "New harness" went into the hidden extension menu."""
     editor = _editor(qtbot, _flatsat(tmp_path))
-    editor.resize(900, 700)
+    editor.window().resize(900, 700)
     _pump()
     editor.fit_toolbar()
     _pump()
     extension = editor.toolbar.findChild(QToolButton, "qt_toolbar_ext_button")
     assert extension is None or not extension.isVisible()
     assert editor.toolbar.widgetForAction(editor.actions_["new_harness"]).isVisible()
-    editor.resize(1600, 800)
+    editor.window().resize(1600, 800)
     _pump()
     editor.fit_toolbar()
     assert editor.show_model.maximumWidth() > 10_000  # wide again: the choices are whole
 
 
 def test_the_editor_opens_within_the_screen(tmp_path: Path, qtbot: object) -> None:
-    """VIS-19: the editor opened at 1280 x 800, taller than a 1366 x 768 laptop screen."""
+    """VIS-19: the editor opened at 1280 x 800, taller than a 1366 x 768 laptop screen. It is
+    on the System tab now, with no window of its own: the Workbench with it fits the screen."""
     window = MainWindow()
     qtbot.addWidget(window)  # type: ignore[attr-defined]
-    editor = window.show_block_diagram(tmp_path)
-    assert editor is not None
-    qtbot.addWidget(editor)  # type: ignore[attr-defined]
+    window.show()
+    editor = window.create_project_diagram(tmp_path)
+    assert editor is not None and editor.window() is window
+    _pump()
     screen = QGuiApplication.primaryScreen().availableGeometry()
-    assert editor.height() <= screen.height() and editor.width() <= screen.width()
+    for w in (window, editor):
+        assert w.height() <= screen.height() and w.width() <= screen.width()
+    need = window.minimumSizeHint()
+    assert need.height() <= 768 and need.width() <= 1366
 
 
 def test_a_long_title_shows_its_start(tmp_path: Path, qtbot: object) -> None:
@@ -162,7 +167,9 @@ def test_a_long_title_shows_its_start(tmp_path: Path, qtbot: object) -> None:
 def test_the_status_text_keeps_off_the_edge(tmp_path: Path, qtbot: object) -> None:
     """VIS-27: the counts ran to the right edge of the window."""
     editor = _editor(qtbot, tmp_path)
-    assert editor.counts.contentsMargins().right() > 0
+    assert editor.counts.text()
+    right = editor.counts.mapTo(editor, editor.counts.rect().topRight()).x()
+    assert editor.width() - 1 - right >= 8, (right, editor.width())
 
 
 def test_ports_sit_on_their_block_where_their_line_ends(tmp_path: Path, qtbot: object) -> None:
@@ -214,7 +221,7 @@ def test_no_two_actions_share_an_icon() -> None:
     icon, and Align left, Align top and Types… had none."""
     from collections import Counter
 
-    from hds.gui.block_window import ICONS
+    from hds.gui.block_editor import ICONS
     from hds.gui.icons import ICONS as SHAPES
     from hds.gui.main_window import ACTION_ICONS
 
