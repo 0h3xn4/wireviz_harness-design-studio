@@ -2232,7 +2232,7 @@ class MainWindow(QMainWindow):
 
     def types_written(self) -> None:
         """The types of the project changed (`config/types.json`, maybe sidecars, the diagram):
-        read the types, the open harness and the block diagram windows again."""
+        read the types, the open harness and the block diagram of the System tab again."""
         self.load_parts()
         self.inspector.rebuild()
         path = self.store.path
