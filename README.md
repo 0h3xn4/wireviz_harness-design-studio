@@ -42,7 +42,7 @@ WireViz. The app is in [`src/hds/`](src/hds). WireViz is not changed: its README
 > missing, the rule check shows *not checked* and the harness plan shows *to fill in*. Qualified
 > engineers must check each design before it is built.
 
-![The Workbench with the example signal_pair.yml open: the toolbar with Block diagram at its right, the Harness, Wires, Pin matrix and Preview tabs, two connectors with a twisted pair, and the Inspector at the right with the harness label, kind, the interfaces it implements and the WireViz metadata](docs/images/workbench.png)
+![The Workbench with the example signal_pair.yml open: the toolbar with Block diagram at its right, the System, Harness, Wires, Pin matrix and Preview tabs, two connectors with a twisted pair, and the Inspector at the right with the harness label, kind, the interfaces it implements and the WireViz metadata](docs/images/workbench.png)
 
 ## Install
 
@@ -182,7 +182,9 @@ its end connectors, its kind and the interfaces that it implements. The editor h
 status view (**Show**) and **New harness…** (`Ctrl+Shift+H`). On the command line,
 `harness-design-studio blocks verify` lists each planned interface as done, open or a problem,
 and `blocks diff --since v2` lists what changed in the plan since the tag `v2`. To see it all
-on an example, select **File > Open example…** and choose `project/`. The steps are in [Part C of Getting started](docs/GETTING_STARTED.md#part-c-the-block-diagram-for-systems-engineers).
+on an example, select **File > Open example…** and choose `project/` (work in progress) or `flatsat/` (a finished project). The steps are in [Part C of Getting started](docs/GETTING_STARTED.md#part-c-the-block-diagram-for-systems-engineers).
+
+![The System tab with the flatsat example: subsystems Power, AOCS, Avionics, Payload and EGSE bench, every link solid with its harness name, the box connectors as ports on the block edges, and the legend of block and interface types](docs/images/system-tab.png)
 
 ## What you can do
 
@@ -240,6 +242,8 @@ lists each command with its Workbench entry, or the reason why it has none.
 | List what changed in the diagram since a Git tag, branch or commit, field by field | [Changes since a revision](docs/BLOCKS_FORMAT.md#changes-since-a-revision) |
 | Compare the harnesses of the folder with the planned interfaces, per model | [Harnesses against the diagram](docs/BLOCKS_FORMAT.md#harnesses-against-the-diagram) |
 | See which interfaces have a harness, start a new harness from one or more interfaces, and tie a harness to its interfaces (`harness.implements`) | [Connect the dots](docs/BLOCKS_FORMAT.md#connect-the-dots-status-and-new-harnesses) |
+| Work from the diagram on the **System** tab of the Workbench: the state of each link, a double-click opens or starts its harness | [The System tab of the Workbench](docs/BLOCKS_FORMAT.md#the-system-tab-of-the-workbench) |
+| See the connectors of each block as ports on its edge, and drag a link from port to port: it snaps to the port that fits | [Ports: the connectors of a block](docs/BLOCKS_FORMAT.md#ports-the-connectors-of-a-block) |
 
 ### Settings and data
 
@@ -249,9 +253,9 @@ lists each command with its Workbench entry, or the reason why it has none.
 | Derating, EMC, segregation, parts, masses, plan settings, naming and colours of the team in a config folder, also per harness kind | [The config folder](docs/META_FORMAT.md#the-config-folder) |
 | Set one config key from the command line or the Config window; JSON Schemas for the editor | [`config`](docs/CLI.md#harness-design-studio-config), [`schema`](docs/CLI.md#harness-design-studio-schema) |
 | Your own block types, models, interface types, harness kinds and pin terminations; rename, recolour, hide or remove them later, and the change goes through every file of the project (**Design > Types of the project…**) | [Your own types](docs/BLOCKS_FORMAT.md#your-own-types), [`types`](docs/CLI.md#harness-design-studio-types) |
-| The connector label of your team on the harness plan, as a pattern such as `{harness}-{device}/{connector}` | [plan.json](docs/META_FORMAT.md#planjson) |
+| The connector label of your team on the harness plan, as a pattern such as `{harness}-{device}/{connector}`, and the cover of the plan (document number, release, company, contact) | [plan.json](docs/META_FORMAT.md#planjson) |
 | Save the config folder as a team standard and start each new project from it (**Design > Team standards…**) | [`standard`](docs/CLI.md#harness-design-studio-standard) |
-| Four example harnesses and a block diagram, with a shared config folder, and an example project whose harnesses are tied to its block diagram | [Examples](docs/EXAMPLES.md) |
+| Four example harnesses and a block diagram, with a shared config folder; an example project with work in progress (built, open and problem links); and `flatsat/`, a finished project with 14 harnesses that checks clean | [Examples](docs/EXAMPLES.md) |
 | Nothing goes over a network; an audit checks each release | [Security](.github/SECURITY.md#what-hds-does-about-security) |
 
 ## Where to go next

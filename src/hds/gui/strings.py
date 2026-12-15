@@ -632,8 +632,9 @@ example J1:3. Write the units: 0.25 mm2, 450 mm.
 "not checked".
 7. Click "Export" to write the diagram, the BOM, the harness plan (.ods) and the rule report.
 8. "Save" writes a pure WireViz .yml file. Extra data goes to a .meta.yaml file next to it.
-9. "File > Open example…" copies an example into a folder and opens it. "Edit > Find…" \
-(Ctrl+F) finds an item by name or signal. "Edit > Devices…" adds a device.
+9. "File > Open example…" copies an example into a folder and opens it; "flatsat/" is a \
+complete project with its block diagram and 14 harnesses. "Edit > Find…" (Ctrl+F) finds an \
+item by name or signal. "Edit > Devices…" adds a device.
 10. "Edit > Connect pins…" adds wires between lists and ranges of pins, for example 1-4 to \
 24-21. "Pin table…" in the panel on the right edits the pins of the selected \
 connector in a table. With nothing selected, the panel also edits the WireViz metadata: title, \
@@ -660,10 +661,10 @@ drag from a port to another block and the link snaps to the port that fits.
 15. "File > Project report…" writes one .ods file on all harnesses of a folder: the status of \
 each harness (rules, release blockers, outputs, mass), the interfaces between devices, the box \
 pins, the requirement trace and the check against the block diagram. It reads the saved files.
-15. The shipped block types, models, interface types, harness kinds and pin terminations are \
+16. The shipped block types, models, interface types, harness kinds and pin terminations are \
 only defaults. "Design > Types of the project…" adds your own, and changes, hides, renames or \
 removes them; a rename or removal changes every file of the project that uses the name.
-16. "Design > Team standards…" saves the config folder as a standard of your team and applies \
+17. "Design > Team standards…" saves the config folder as a standard of your team and applies \
 a standard to the config folder of a new project.
 
 The Preview tab needs Graphviz (the "dot" program)."""
@@ -1406,7 +1407,7 @@ BLK_SHOW: Final = "Show"
 BLK_SHOW_TIP: Final = (
     "What the lines show: the plan, or for each interface the harness that implements it (all "
     "models, or one model): solid with the harness name and the box connectors at its ends, grey "
-    "and dashed when it is not built yet, red for a problem"
+    "and dashed when it is not built yet, magenta for a problem"
 )
 BLK_SHOW_PLAN: Final = "Plan"
 BLK_SHOW_ALL: Final = "All models"
