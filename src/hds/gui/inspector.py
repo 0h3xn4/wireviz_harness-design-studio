@@ -415,28 +415,6 @@ def _wrap_labels(form: QFormLayout) -> None:
             label.setFixedWidth(cap)
 
 
-def _check_need(host: QWidget) -> int:
-    """The width that a check box field takes with the label column: a form may wrap a long
-    field below its label, but a check box only shrinks (and cuts its text)."""
-    form = host.layout()
-    if not isinstance(form, QFormLayout):
-        return 0
-    column, checks = 0, 0
-    for row in range(form.rowCount()):
-        item = form.itemAt(row, QFormLayout.ItemRole.LabelRole)
-        label = item.widget() if item is not None else None
-        if label is not None:
-            column = max(column, label.sizeHint().width())
-        item = form.itemAt(row, QFormLayout.ItemRole.FieldRole)
-        field = item.widget() if item is not None else None
-        if isinstance(field, QCheckBox):
-            checks = max(checks, field.sizeHint().width())
-    if not checks:
-        return 0
-    m = form.contentsMargins()
-    return m.left() + column + max(form.horizontalSpacing(), 0) + checks + m.right()
-
-
 class Inspector(QWidget):
     """Edits the selection of the store. See the module text."""
 
@@ -502,7 +480,7 @@ class Inspector(QWidget):
             return hint
         m = layout.contentsMargins()
         bar = self.scroll_area.verticalScrollBar().sizeHint().width()
-        need = max(host.minimumSizeHint().width(), _check_need(host)) + m.left() + m.right() + bar
+        need = host.minimumSizeHint().width() + m.left() + m.right() + bar
         return QSize(max(hint.width(), need + 2 * self.scroll_area.frameWidth()), hint.height())
 
     # ---- what is selected -------------------------------------------------------------------
@@ -583,8 +561,8 @@ class Inspector(QWidget):
                 editor.setToolTip(FIELD_TIPS[spec.key])
             self.editors[spec.key] = editor
             self._fields[spec.key] = spec
-            if isinstance(editor, QCheckBox):  # its own text is its label
-                form.addRow("", editor)
+            if isinstance(editor, QCheckBox):  # its own text is its label: the whole row, so
+                form.addRow(editor)  # that it needs no room beside the label column (VIS-11)
             elif self._kind == "wire" and spec.key in CABLE_KEYS:  # it names the cable
                 label = QLabel(breakable(self._label(spec.key)))
                 label.setWordWrap(True)  # a long cable name must not widen the panel
