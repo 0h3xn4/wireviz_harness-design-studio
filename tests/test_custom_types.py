@@ -231,6 +231,30 @@ def test_a_kind_that_the_project_does_not_know_is_refused(project: Path) -> None
         load_config(project / "config", "fm")
 
 
+def test_the_project_views_read_a_harness_of_a_project_kind(
+    project: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Fails on 6.19.0: the readers that take no config folder (the project views of `blocks
+    verify`, `wires --project` and the project report, `diff`, and the harnesses of an inline
+    chain) checked the kind against the shipped kinds only, so a harness of a kind of
+    config/types.json ("PFM") stopped them with "PFM: unknown harness kind". Without a config
+    folder there is no project to know the kinds from: the kind is read as it is, and a config
+    folder still refuses a kind it does not know."""
+    from hds.connection_list import load_views
+
+    view = load_harness(project / "W001.yml")  # no config folder
+    assert view.meta.harness.kind == "PFM" and view.config.kind == "PFM"
+    assert [name for name, _ in load_views(project)] == ["W001.yml"]
+    assert main(["blocks", "verify", str(project)]) in (0, 1)
+    assert "unknown harness kind" not in capsys.readouterr().err
+    assert main(["wires", "--project", str(project)]) == 0
+    assert main(["diff", str(project / "W001.yml"), str(project / "W001.yml")]) == 0
+    assert "unknown harness kind" not in capsys.readouterr().err
+    (project / "config" / "types.json").unlink()
+    with pytest.raises(ConfigError, match="PFM: unknown harness kind"):
+        load_harness(project / "W001.yml", config_dir=project / "config")
+
+
 # ---- rename and remove ------------------------------------------------------------------------
 
 

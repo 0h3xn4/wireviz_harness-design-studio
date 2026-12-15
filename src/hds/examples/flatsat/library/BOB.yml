@@ -1,0 +1,21 @@
+# EXAMPLE: the box connectors of the device BOB: Breakout box on the battery line, with 4 mm test sockets. It is not a real design.
+connectors:
+  J1:
+    type: D-sub 3W3
+    subtype: female
+    pn: FS-3W3-F
+    manufacturer: EXAMPLE
+    mpn: EX-3W3S-BS
+    pins: [1, 2, 3]
+    pinlabels: [+BAT, '', RTN_BAT]
+  J2:
+    type: D-sub 3W3
+    subtype: male
+    pn: FS-3W3-M
+    manufacturer: EXAMPLE
+    mpn: EX-3W3P-BS
+    pins: [1, 2, 3]
+    pinlabels: [+BAT, '', RTN_BAT]
+connections:
+- [J1]
+- [J2]

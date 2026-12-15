@@ -1,0 +1,30 @@
+# EXAMPLE: the box connectors of the device ADCS: Attitude determination and control unit, engineering model. It is not a real design.
+connectors:
+  J1:
+    type: D-sub 9
+    subtype: female
+    pn: FS-DS09-F
+    manufacturer: EXAMPLE
+    mpn: EX-DS09S-BS
+    pins: [1, 2, 3, 4, 5, 6, 7, 8, 9]
+    pinlabels: [+28V_ADCS, '', RTN_ADCS, '', '', '', '', '', '']
+  J2:
+    type: Micro-D 9
+    subtype: female
+    pn: FS-MD09-F
+    manufacturer: EXAMPLE
+    mpn: EX-MD09S
+    pins: [1, 2, 3, 4, 5, 6, 7, 8, 9]
+    pinlabels: ['', CAN_L, GND, '', '', '', CAN_H, '', '']
+  J3:
+    type: D-sub 9
+    subtype: male
+    pn: FS-DS09-M
+    manufacturer: EXAMPLE
+    mpn: EX-DS09P-BS
+    pins: [1, 2, 3, 4, 5, 6, 7, 8, 9]
+    pinlabels: [WCMD_TX+, WCMD_TX-, WTLM_RX+, WTLM_RX-, GND, '', '', '', '']
+connections:
+- [J1]
+- [J2]
+- [J3]

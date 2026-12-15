@@ -1,0 +1,66 @@
+# EXAMPLE: the box connectors of the device PCDU: Power conditioning and distribution unit, engineering model on the flatsat. It is not a real design.
+connectors:
+  J2:
+    type: D-sub 15
+    subtype: female
+    pn: FS-DS15-F
+    manufacturer: EXAMPLE
+    mpn: EX-DS15S-BS
+    pins: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]
+    pinlabels: [+28V_OBC, '', RTN_OBC, '', +28V_TRX, '', RTN_TRX, '', '', '', '', '', '', '', '']
+  J3:
+    type: D-sub 15
+    subtype: male
+    pn: FS-DS15-M
+    manufacturer: EXAMPLE
+    mpn: EX-DS15P-BS
+    pins: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]
+    pinlabels: [+28V_ADCS, '', RTN_ADCS, '', +28V_RW1, '', RTN_RW1, '', '', '', '', '', '', '', '']
+  J4:
+    type: D-sub 9
+    subtype: female
+    pn: FS-DS09-F
+    manufacturer: EXAMPLE
+    mpn: EX-DS09S-BS
+    pins: [1, 2, 3, 4, 5, 6, 7, 8, 9]
+    pinlabels: [+28V_CAM, '', RTN_CAM, '', '', '', '', '', '']
+  J5:
+    type: Micro-D 9
+    subtype: male
+    pn: FS-MD09-M
+    manufacturer: EXAMPLE
+    mpn: EX-MD09P
+    pins: [1, 2, 3, 4, 5, 6, 7, 8, 9]
+    pinlabels: ['', CAN_L, GND, '', '', '', CAN_H, '', '']
+  J6:
+    type: Micro-D 9
+    subtype: female
+    pn: FS-MD09-F
+    manufacturer: EXAMPLE
+    mpn: EX-MD09S
+    pins: [1, 2, 3, 4, 5, 6, 7, 8, 9]
+    pinlabels: ['', CAN_L, GND, '', '', '', CAN_H, '', '']
+  J7:
+    type: D-sub 9
+    subtype: male
+    pn: FS-DS09-M
+    manufacturer: EXAMPLE
+    mpn: EX-DS09P-BS
+    pins: [1, 2, 3, 4, 5, 6, 7, 8, 9]
+    pinlabels: [+SA, '', RTN_SA, '', '', '', '', '', '']
+  J8:
+    type: D-sub 3W3
+    subtype: male
+    pn: FS-3W3-M
+    manufacturer: EXAMPLE
+    mpn: EX-3W3P-BS
+    pins: [1, 2, 3]
+    pinlabels: [+BAT, '', RTN_BAT]
+connections:
+- [J2]
+- [J3]
+- [J4]
+- [J5]
+- [J6]
+- [J7]
+- [J8]

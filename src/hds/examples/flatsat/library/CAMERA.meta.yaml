@@ -1,0 +1,38 @@
+# EXAMPLE data only. It is not a real design.
+connectors:
+  J1:
+    interface: 28 V power camera
+    icd_doc: ICD-FS-CAM (EXAMPLE)
+    icd_version: '3'
+    icd_link: icd/ICD-FS-CAM-3.pdf (EXAMPLE)
+    part_id: FS-DS09-F
+    manufacturer: EXAMPLE
+    depth_mm: 9.5
+    length_to: rear
+    max_mating_cycles: 500
+    rows: '1:5 / 6:9'
+  J2:
+    interface: SpaceWire
+    icd_doc: ICD-FS-CAM (EXAMPLE)
+    icd_version: '3'
+    icd_link: icd/ICD-FS-CAM-3.pdf (EXAMPLE)
+    part_id: FS-SPW-M
+    manufacturer: EXAMPLE
+    depth_mm: 6.0
+    length_to: rear
+    max_mating_cycles: 500
+    rows: '1:5 / 6:9'
+pins:
+  J1:
+    '1': {direction: in, level: 28V, role: power, function: 28 V supply input}
+    '3': {direction: out, level: 0V, role: return, function: 28 V return}
+  J2:
+    '1': {direction: in, level: LVDS, role: signal, function: SpaceWire data in +}
+    '2': {direction: in, level: LVDS, role: signal, function: SpaceWire strobe in +}
+    '3': {direction: bidir, level: 0V, role: shield, function: Inner shields of the pairs}
+    '4': {direction: out, level: LVDS, role: signal, function: SpaceWire strobe out -}
+    '5': {direction: out, level: LVDS, role: signal, function: SpaceWire data out -}
+    '6': {direction: in, level: LVDS, role: signal, function: SpaceWire data in -}
+    '7': {direction: in, level: LVDS, role: signal, function: SpaceWire strobe in -}
+    '8': {direction: out, level: LVDS, role: signal, function: SpaceWire strobe out +}
+    '9': {direction: out, level: LVDS, role: signal, function: SpaceWire data out +}

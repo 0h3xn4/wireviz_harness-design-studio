@@ -1,0 +1,21 @@
+{
+  "placeholder": false,
+  "role_map": {
+    "+*": "power",
+    "GND": "ground",
+    "INNER_SHIELD": "shield",
+    "RTN_*": "return"
+  },
+  "signal_map": {
+    "CANH": "CAN_H",
+    "CANL": "CAN_L",
+    "SPW_DOUT_P": "DATA_TX+",
+    "SPW_DOUT_N": "DATA_TX-",
+    "SPW_DIN_P": "DATA_RX+",
+    "SPW_DIN_N": "DATA_RX-",
+    "SPW_SOUT_P": "STROBE_TX+",
+    "SPW_SOUT_N": "STROBE_TX-",
+    "SPW_SIN_P": "STROBE_RX+",
+    "SPW_SIN_N": "STROBE_RX-"
+  }
+}

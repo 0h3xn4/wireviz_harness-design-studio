@@ -1,0 +1,69 @@
+# EXAMPLE: W104 CAN bus: OBC to PCDU to ADCS (daisy chain). It is not a real design.
+metadata:
+  title: 'W104 CAN bus: OBC to PCDU to ADCS (daisy chain) (EXAMPLE)'
+  pn: W104
+  revisions:
+    A: {date: '2026-12-15', name: EXAMPLE, changelog: First issue for the flatsat (EXAMPLE)}
+connectors:
+  OBC_J2:
+    type: Micro-D 9
+    subtype: female
+    pn: FS-MD09-F
+    manufacturer: EXAMPLE
+    mpn: EX-MD09S
+    pins: [1, 2, 3, 4, 5, 6, 7, 8, 9]
+    pinlabels: ['', CAN_L, GND, '', '', '', CAN_H, '', '']
+  PCDU_J5:
+    type: Micro-D 9
+    subtype: male
+    pn: FS-MD09-M
+    manufacturer: EXAMPLE
+    mpn: EX-MD09P
+    pins: [1, 2, 3, 4, 5, 6, 7, 8, 9]
+    pinlabels: ['', CAN_L, GND, '', '', '', CAN_H, '', '']
+  PCDU_J6:
+    type: Micro-D 9
+    subtype: female
+    pn: FS-MD09-F
+    manufacturer: EXAMPLE
+    mpn: EX-MD09S
+    pins: [1, 2, 3, 4, 5, 6, 7, 8, 9]
+    pinlabels: ['', CAN_L, GND, '', '', '', CAN_H, '', '']
+  ADCS_J2:
+    type: Micro-D 9
+    subtype: female
+    pn: FS-MD09-F
+    manufacturer: EXAMPLE
+    mpn: EX-MD09S
+    pins: [1, 2, 3, 4, 5, 6, 7, 8, 9]
+    pinlabels: ['', CAN_L, GND, '', '', '', CAN_H, '', '']
+cables:
+  C1:
+    type: Shielded twisted pair + ground
+    pn: EX-CBL-STP24-3
+    manufacturer: EXAMPLE
+    mpn: EX-M-CBL-STP24-3
+    wirecount: 3
+    colors: [WH, BU, BK]
+    gauge: 24 AWG
+    length: 0.7
+    length_unit: m
+    shield: true
+  C2:
+    type: Shielded twisted pair + ground
+    pn: EX-CBL-STP24-3
+    manufacturer: EXAMPLE
+    mpn: EX-M-CBL-STP24-3
+    wirecount: 3
+    colors: [WH, BU, BK]
+    gauge: 24 AWG
+    length: 0.9
+    length_unit: m
+    shield: true
+connections:
+- - OBC_J2: [7, 2, 3]
+  - C1: [1, 2, 3]
+  - PCDU_J5: [7, 2, 3]
+- - PCDU_J6: [7, 2, 3]
+  - C2: [1, 2, 3]
+  - ADCS_J2: [7, 2, 3]

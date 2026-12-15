@@ -1,0 +1,22 @@
+# EXAMPLE: the box connectors of the device CAMERA: Payload camera, engineering model. It is not a real design.
+connectors:
+  J1:
+    type: D-sub 9
+    subtype: female
+    pn: FS-DS09-F
+    manufacturer: EXAMPLE
+    mpn: EX-DS09S-BS
+    pins: [1, 2, 3, 4, 5, 6, 7, 8, 9]
+    pinlabels: [+28V_CAM, '', RTN_CAM, '', '', '', '', '', '']
+  J2:
+    type: SpaceWire Micro-D 9
+    subtype: male
+    pn: FS-SPW-M
+    manufacturer: EXAMPLE
+    mpn: EX-SPW9P
+    pins: [1, 2, 3, 4, 5, 6, 7, 8, 9]
+    pinlabels: [DATA_RX+, STROBE_RX+, INNER_SHIELD, STROBE_TX-, DATA_TX-, DATA_RX-, STROBE_RX-, STROBE_TX+,
+      DATA_TX+]
+connections:
+- [J1]
+- [J2]

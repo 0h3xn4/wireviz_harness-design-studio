@@ -1,0 +1,22 @@
+# EXAMPLE data only. It is not a real design.
+connectors:
+  J1:
+    interface: JTAG debug
+    icd_doc: ICD-FS-EGSE (EXAMPLE)
+    icd_version: '3'
+    icd_link: icd/ICD-FS-EGSE-3.pdf (EXAMPLE)
+    part_id: FS-IDC10-F
+    manufacturer: EXAMPLE
+    depth_mm: 4.5
+    length_to: rear
+    max_mating_cycles: 500
+    rows: '1 3 5 7 9 / 2 4 6 8 10'
+pins:
+  J1:
+    '1': {direction: in, level: 3V3, role: signal, function: Target reference sense}
+    '2': {direction: out, level: 3V3, role: signal, function: JTAG mode select}
+    '3': {direction: bidir, level: 0V, role: ground, function: Signal ground}
+    '4': {direction: out, level: 3V3, role: signal, function: JTAG clock}
+    '6': {direction: in, level: 3V3, role: signal, function: JTAG data out of the target}
+    '8': {direction: out, level: 3V3, role: signal, function: JTAG data into the target}
+    '10': {direction: out, level: 3V3, role: signal, function: Debug reset}

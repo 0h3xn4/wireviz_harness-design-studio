@@ -63,7 +63,7 @@ def _id(p: Path) -> str:
 
 
 def test_the_project_is_an_example_and_ships_as_package_data() -> None:
-    project = [e for e in list_examples() if e.project]
+    project = [e for e in list_examples() if e.project and e.name == "project"]
     assert [(e.name, e.label, e.path) for e in project] == [
         ("project", "project/", FOLDER / FILE_NAME)
     ]
@@ -218,7 +218,7 @@ def test_the_trace_names_the_three_requirements(
 
 
 def test_a_copy_of_the_project_copies_every_file_and_checks_the_same(tmp_path: Path) -> None:
-    project = next(e for e in list_examples() if e.project)
+    project = next(e for e in list_examples() if e.project and e.name == "project")
     target = tmp_path / "work"
     plan = copy_plan(project, target)
     assert sorted(d.relative_to(target).as_posix() for _, d in plan) == sorted(
@@ -242,7 +242,7 @@ def test_a_lock_or_autosave_file_is_not_copied(tmp_path: Path) -> None:
     shutil.copytree(FOLDER, source)
     (source / ".system.blocks.yaml.lock").write_text("x", encoding="utf-8")
     (source / "system.blocks.yaml.autosave").write_text("x", encoding="utf-8")
-    project = next(e for e in list_examples(source.parent) if e.project)
+    project = next(e for e in list_examples(source.parent) if e.project)  # the only one there
     names = {d.name for _, d in copy_plan(project, tmp_path / "work")}
     assert FILE_NAME in names
     assert not names & {".system.blocks.yaml.lock", "system.blocks.yaml.autosave"}

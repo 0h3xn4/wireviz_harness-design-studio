@@ -648,12 +648,14 @@ def load_config(directory: Path | None, kind: str | None = None) -> Config:
     """The config files of `directory`; an empty `Config` when there is no folder. With `kind`
     (a kind of the project: `project_kinds`), a file of `directory/kinds/<kind>/` replaces the
     base file of the same name. The folder `kinds` is checked (`kind_folders`) whenever it
-    exists."""
+    exists. Without a folder there is no project to know the kinds from (its own kinds are in
+    `config/types.json`), so the kind is taken as it is; a folder refuses a kind that it does not
+    know, so that a typing mistake shows."""
     types = project_types(directory)
-    if kind is not None and kind not in types.kind_keys():
-        raise _unknown_kind(kind, types.kind_keys())
     if directory is None or not directory.is_dir():
         return Config(directory, kind=kind, types=types)
+    if kind is not None and kind not in types.kind_keys():
+        raise _unknown_kind(kind, types.kind_keys())
     folders = kind_folders(directory)
     files: dict[str, ConfigFile] = {}
     for name in CONFIG_FILES:
