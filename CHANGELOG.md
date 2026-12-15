@@ -4,6 +4,17 @@ This page lists the changes of Harness Design Studio (`hds`). The changes of Wir
 
 `harness-design-studio --version` (short: `hds --version`) shows the version of the tool and of WireViz, for example `harness-design-studio 6.7.0 (WireViz 0.4.1)`.
 
+## 6.20.1
+
+For AIT engineers and harness designers: the fixes of the UX audit of the canvas and the Inspector, so the keys, the focus and undo work as expected.
+
+- **Keys reach the canvas.** W works after New, Open or a dialog, because the canvas takes the focus back. Tab after a rename in the Inspector keeps the focus in the same field. Esc on the canvas clears the selection.
+- **Wire mode stays on.** Wire mode stays until Esc, the *Wire* button or leaving the Harness tab, and the status bar says which wire was added. W or the *Wire* button while the mode is on now turns it off.
+- **Undo from the Inspector.** Ctrl+Z and Ctrl+Y in an Inspector field with nothing of its own to undo undo and redo the last edit, and the status bar says what was undone or redone.
+- **Delete in a field.** Delete in an Inspector choice field or in the *Show* box clears that field and no longer deletes the selected connector or pin.
+- **Several parts at once.** With several connectors or several pins selected, the Inspector shows their common fields and changes them together in one undo step.
+- **Messages.** Counts of one are in the singular ("Deleted 1 connector.").
+
 ## 6.20.0
 
 For AIT engineers and harness designers: the block diagram is now the canvas of the harness work. The new System tab shows the project's block diagram with the state of each link, blocks show their connectors as ports that snap together, and the block diagram is one click away. Also a complete flatsat example project, the plan cover and the box connector from the team files, the fixes of the visual GUI audit in light and dark theme and at 4K scaling, and the documentation brought up to date.
