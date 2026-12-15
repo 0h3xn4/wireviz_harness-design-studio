@@ -42,14 +42,18 @@ without a file name goes into a copy in the settings folder (`hds.gui.untitled`)
 offers a copy that a Workbench left behind (Restore or Delete copy), and the window stays empty
 until the person chooses.
 
-The block diagram of the project is one click away: Block diagram on the toolbar (also on the
-start card, in the File menu and Ctrl+Shift+B) opens the editor of the folder of the open harness
-(`hds.gui.block_window`, its own window), with the interfaces that the harness implements
-selected; with no harness open, the person chooses the project folder. Its tooltip says what a
-click opens ("Open", "Start" or "with IF-1 selected"). Open project… of the start card, File >
-Open, Open recent and a file name on the command line open the project of a `system.blocks.yaml`
-on the System tab (`open_project`); the recent list keeps the block diagrams that were opened,
-and opening a harness whose folder has a diagram says so.
+The block diagram of the project is drawn, changed and used on the System tab
+(`hds.gui.system_tab`, `hds.gui.block_editor`), in this window: there is no second window and no
+Save for it (every change is written at once). Block diagram on the toolbar (also on the start
+card, in the File menu and Ctrl+Shift+B) shows the System tab of the folder of the open harness,
+with the interfaces that the harness implements selected; with no harness open, the person
+chooses the project folder. Its tooltip says what a click shows. While the System tab shows,
+Undo, Redo, Cut, Copy, Paste, Delete, Select all, Zoom and Check of the Workbench (and their
+keys) act on the diagram, the Inspector of the harness steps aside for the Properties of the
+diagram, and the Diagram menu has the actions of the diagram. Open project… of the start card,
+File > Open, Open recent and a file name on the command line open the project of a
+`system.blocks.yaml` on the System tab (`open_project`); the recent list keeps the block diagrams
+that were opened, and opening a harness whose folder has a diagram says so.
 
 The window title names the folder of the file too (two copies of one file look different), and
 Edit > Zoom in, Zoom out and Fit to window zoom the canvas (or the diagram of the Preview tab)."""
@@ -113,7 +117,7 @@ from hds.gui import strings as S
 from hds.gui import tool_import_gui, untitled
 from hds.gui.a11y import name_controls
 from hds.gui.appicon import app_icon, logo_pixmap
-from hds.gui.block_window import BlockWindow
+from hds.gui.block_editor import BlockEditor
 from hds.gui.commands import EDIT_ERRORS, DocStore, cable_id, conn_id, split_id, wire_id
 from hds.gui.device_window import DeviceWindow
 from hds.gui.dialogs import (
@@ -474,7 +478,6 @@ class MainWindow(QMainWindow):
         self.error_box: QMessageBox | None = None  # the last failed Open or Save (not modal)
         self._message_fresh = False  # a message of the action that runs now (see `_edited`)
         self.dialogs: dict[str, Dialog] = {}
-        self.block_windows: dict[Path, BlockWindow] = {}  # by project folder
         # the project folder of a new harness made from the block diagram (R26), until it is saved
         self.new_folder: Path | None = None
         self.actions_: dict[str, QAction] = {}
@@ -522,7 +525,9 @@ class MainWindow(QMainWindow):
         ):
             self.tabs.addTab(page, icon(name), label)
         # the System tab first: the block diagram of the project, the canvas of the harness work
-        self.system = SystemTab(config_folder=lambda: self.config_dir, types=lambda: self.types)
+        self.system = SystemTab(
+            config_folder=lambda: self.config_dir, types=lambda: self.types, lock_files=LOCK_FILES
+        )
         self.tabs.insertTab(0, self.system, icon("blocks"), S.SYS_TAB)
         self.tabs.setTabToolTip(0, S.SYS_TAB_TIP)
         self.tabs.setCurrentWidget(self.harness_page)  # the window starts empty (rule 7)
@@ -553,8 +558,11 @@ class MainWindow(QMainWindow):
         self.start_card.blocks_button.clicked.connect(lambda: self.open_project())
         self.system.open_harness_requested.connect(self.open_file)
         self.system.new_harness_requested.connect(self.new_harness_from_links)
-        self.system.edit_requested.connect(self.show_block_diagram)
+        self.system.implement_requested.connect(self.implement_interfaces)
+        self.system.types_written.connect(self.types_written)
         self.system.choose_requested.connect(lambda: self.open_project())
+        self.system.create_requested.connect(lambda: self.create_project_diagram())
+        self.system.editor_changed.connect(self._update_state)
         self.system.message.connect(self.show_message)
         self.store.path_changed.connect(self._update_system)
         self.start_card.recent_list.itemActivated.connect(self._open_recent_item)
@@ -571,7 +579,7 @@ class MainWindow(QMainWindow):
         self.store.changed.connect(self._fill_filter)
         self.inspector.pin_table_requested.connect(self.show_pin_table)
         self.inspector.diagram_requested.connect(self.show_in_block_diagram)
-        self.store.path_changed.connect(self._tell_block_windows)
+        self.store.path_changed.connect(self._tell_system)
         self.store.changed.connect(self._update_block_action)
         self.store.path_changed.connect(self._update_block_action)
         self.pin_matrix.show_items.connect(self.show_items)
@@ -626,8 +634,8 @@ class MainWindow(QMainWindow):
         a("export", self.show_export, "Ctrl+E")
         a("project_report", self.show_project_report)
         a("quit", self.close, sk.Quit)
-        a("undo", self.store.undo_stack.undo, sk.Undo)
-        a("redo", self.store.undo_stack.redo, sk.Redo)
+        a("undo", lambda: self.undo("undo"), sk.Undo)
+        a("redo", lambda: self.undo("redo"), sk.Redo)
         a("add_connector", self.add_connector, "Ctrl+K")
         a("add_splice", self.add_splice, "Ctrl+J")
         a("add_solder_joint", self.ask_solder_joint)
@@ -654,6 +662,7 @@ class MainWindow(QMainWindow):
             act = a(key, slot, keys)
             act.setShortcutContext(Qt.ShortcutContext.WidgetWithChildrenShortcut)
             self.canvas.addAction(act)
+            self.system.addAction(act)  # the block diagram of the System tab
         a("find", self.show_find, sk.Find)
         a("delete", self.delete_selection, sk.Delete)
         a("select_all", self.select_all, sk.SelectAll)
@@ -687,13 +696,16 @@ class MainWindow(QMainWindow):
         recent.setIcon(icon(ACTION_ICONS["open_recent"]))
         self.actions_["open_recent"] = recent
         stack = self.store.undo_stack
-        undo, redo = self.actions_["undo"], self.actions_["redo"]
-        undo.setEnabled(stack.canUndo())
-        redo.setEnabled(stack.canRedo())
-        stack.canUndoChanged.connect(undo.setEnabled)
-        stack.canRedoChanged.connect(redo.setEnabled)
-        stack.undoTextChanged.connect(lambda t: undo.setToolTip(S.UNDO_TIP.format(what=t).strip()))
-        stack.redoTextChanged.connect(lambda t: redo.setToolTip(S.REDO_TIP.format(what=t).strip()))
+        for signal in (
+            stack.canUndoChanged,
+            stack.canRedoChanged,
+            stack.undoTextChanged,
+            stack.redoTextChanged,
+        ):
+            signal.connect(lambda *_a: self._update_undo())
+        self.diagram_menu = QMenu(S.MENU_DIAGRAM, self)
+        self.diagram_menu.setObjectName("menu_diagram")
+        self.diagram_menu.aboutToShow.connect(self._fill_diagram_menu)
 
     def _make_menus(self) -> None:
         bar = self.menuBar()
@@ -746,6 +758,8 @@ class MainWindow(QMainWindow):
             S.MENU_HELP: ["help", "about"],
         }
         for title, keys in groups.items():
+            if title == S.MENU_HELP:  # the block diagram of the System tab before Help
+                bar.addMenu(self.diagram_menu)
             menu = bar.addMenu(title)
             for key in keys:
                 if key is None:
@@ -939,7 +953,46 @@ class MainWindow(QMainWindow):
         # Connect pins needs a connector to choose (AUD-58)
         self.actions_["connect_pins"].setEnabled(bool(self.store.doc.connectors))
         self.filter_box.setVisible(not empty and self.tabs.currentWidget() is self.harness_page)
+        editor = self.diagram_editor()
+        if editor is not None:  # the keys of the Workbench act on the diagram
+            for key in ("delete", "select_all", "copy", "cut", "zoom_in", "zoom_out", "fit"):
+                self.actions_[key].setEnabled(True)
+            self.actions_["check"].setEnabled(True)
+        elif self.tabs.currentWidget() is self.system:
+            for key in ("delete", "select_all", "copy", "cut", "zoom_in", "zoom_out", "fit"):
+                self.actions_[key].setEnabled(False)
+        # the Properties of the diagram take the place of the Inspector of the harness
+        self.inspector.setVisible(self.tabs.currentWidget() is not self.system)
+        self.diagram_menu.setEnabled(self.system.editor is not None)
+        self._update_undo()
         self.tabs.fit_corner()
+
+    def diagram_editor(self) -> BlockEditor | None:
+        """The block diagram editor when the System tab shows one (the keys act on it)."""
+        if self.tabs.currentWidget() is not self.system:
+            return None
+        return self.system.editor
+
+    def _update_undo(self) -> None:
+        """Undo and Redo of the harness, or of the diagram while the System tab shows it."""
+        editor = self.diagram_editor()
+        stack = editor.undo_stack if editor is not None else self.store.undo_stack
+        undo, redo = self.actions_["undo"], self.actions_["redo"]
+        undo.setEnabled(stack.canUndo())
+        redo.setEnabled(stack.canRedo())
+        undo.setToolTip(S.UNDO_TIP.format(what=stack.undoText()).strip())
+        redo.setToolTip(S.REDO_TIP.format(what=stack.redoText()).strip())
+
+    def undo(self, how: Literal["undo", "redo"]) -> None:
+        editor = self.diagram_editor()
+        stack = editor.undo_stack if editor is not None else self.store.undo_stack
+        stack.undo() if how == "undo" else stack.redo()
+
+    def _fill_diagram_menu(self) -> None:
+        menu = self.diagram_menu
+        menu.clear()
+        if self.system.editor is not None:
+            self.system.editor.fill_menu(menu)
 
     def _update_title(self) -> None:
         title = self.store.title()
@@ -1134,6 +1187,8 @@ class MainWindow(QMainWindow):
     def _tab_changed(self, index: int) -> None:
         if self.tabs.widget(index) is self.preview:
             self.preview.refresh()
+        if self.tabs.widget(index) is self.system:
+            self.system.refresh()  # a harness saved since: the status of its links
         self._update_state()
 
     # ---- files ------------------------------------------------------------------------------
@@ -1459,6 +1514,7 @@ class MainWindow(QMainWindow):
         for dialog in self.dialogs.values():
             dialog.close()
         self.autosave_timer.stop()
+        self.system.close_project()  # the diagram is saved at each change: its lock goes
         self.store.drop_autosave()  # the work is saved, or the person discarded it
         self.untitled.drop()
         self._hold(None)
@@ -1545,6 +1601,9 @@ class MainWindow(QMainWindow):
         if field is not None:
             field.copy()
             return None
+        if (editor := self.diagram_editor()) is not None:
+            editor.copy()
+            return None
         if self._in_wires_table():
             self.wires.copy_selection()
             return None
@@ -1589,6 +1648,9 @@ class MainWindow(QMainWindow):
         if field is not None:
             field.cut()
             return False
+        if (editor := self.diagram_editor()) is not None:
+            editor.cut()
+            return False
         if self._in_wires_table():
             return False  # the rows of the table are not cut; Delete removes wires
         conns, cables = self._copy_ids()
@@ -1624,6 +1686,9 @@ class MainWindow(QMainWindow):
         field = self._text_field()
         if field is not None:
             field.paste()
+            return None
+        if (editor := self.diagram_editor()) is not None:
+            editor.paste()
             return None
         text = QGuiApplication.clipboard().text()
         if self._in_wires_table() and not text.startswith(CLIPBOARD_MARK):
@@ -1737,6 +1802,10 @@ class MainWindow(QMainWindow):
 
     def zoom(self, how: Literal["in", "out", "fit"]) -> None:
         """Zoom in, out or fit: the diagram on the Preview tab, else the canvas."""
+        if (editor := self.diagram_editor()) is not None:
+            blocks = editor.canvas
+            {"in": blocks.zoom_in, "out": blocks.zoom_out, "fit": blocks.fit}[how]()
+            return
         if self.tabs.currentWidget() is self.preview:
             view = self.preview.svg_widget
             {"in": view.zoom_in, "out": view.zoom_out, "fit": view.fit}[how]()
@@ -1765,6 +1834,8 @@ class MainWindow(QMainWindow):
     def delete_selection(self) -> bool:
         """Remove the selected connectors, pins, wires and cables (with their wires) in one
         undo step. A pin with wires goes only when the person says so; its wires go with it."""
+        if (editor := self.diagram_editor()) is not None:
+            return editor.delete_selection() > 0
         conns: list[str] = []
         pins: list[tuple[str, str]] = []
         wires: list[tuple[str, int]] = []
@@ -1843,6 +1914,9 @@ class MainWindow(QMainWindow):
         return True
 
     def select_all(self) -> None:
+        if (editor := self.diagram_editor()) is not None:
+            editor.select_all()
+            return
         doc = self.store.doc
         self.store.select(
             [conn_id(c) for c in doc.connectors] + [wire_id(w.cable, w.wire) for w in doc.wires()]
@@ -1856,7 +1930,11 @@ class MainWindow(QMainWindow):
         dialog.present()
         return dialog
 
-    def show_check(self) -> CheckDialog:
+    def show_check(self) -> CheckDialog | TextDialog:
+        """Check (Ctrl+R): the rules of the harness, or the check of the block diagram while the
+        System tab shows it."""
+        if (editor := self.diagram_editor()) is not None:
+            return editor.show_check()
         self.commit_edits()  # check what the person sees (a refused value is in the message)
 
         def make() -> CheckDialog:
@@ -2052,9 +2130,8 @@ class MainWindow(QMainWindow):
             except OPEN_ERRORS as exc:
                 self.store.accept_disk()
                 self.show_message(S.CANNOT_RELOAD.format(name=path.name, error=exc))
-        for window in list(self.block_windows.values()):
-            if window.isVisible() and not window.is_modified():
-                window.types_changed()
+        if self.system.editor is not None:
+            self.system.editor.types_changed()
 
     def _config_written(self, folder: object) -> None:
         """The Config window wrote files of `folder`: read them again when the rules use it."""
@@ -2089,43 +2166,26 @@ class MainWindow(QMainWindow):
         name = QFileDialog.getExistingDirectory(self, S.BLK_FOLDER_TITLE, str(Path.cwd()))
         return Path(name) if name else None
 
-    def show_block_diagram(self, folder: str | Path | None = None) -> BlockWindow | None:
-        """The block diagram editor of the project folder `folder` (default: the folder of the
-        open harness, else the person chooses one). One window per folder."""
+    def show_block_diagram(self, folder: str | Path | None = None) -> BlockEditor | None:
+        """The block diagram of the project folder `folder` (default: the folder of the open
+        harness, else the person chooses one) on the System tab, where it is edited. Returns its
+        editor (None: no diagram yet, or it cannot be read: the tab says why and offers to
+        create it or to read it again)."""
         if folder is None:
-            path = self.store.path
-            folder = path.parent if path is not None else self.new_folder
-            folder = folder if folder is not None else self.ask_project_folder()
-            if folder is None:
-                return None
-        key = Path(folder).resolve()
-        window = self.block_windows.get(key)
-        if window is not None and window.isVisible():
-            window.raise_()
-            window.activateWindow()
-            return window
-        window = BlockWindow(key, lambda: self.config_dir, LOCK_FILES, self)
-        try:
-            window.load()
-        except (OSError, BlocksError) as exc:
-            if window.lock is not None:
-                window.lock.release()
-            window.deleteLater()
-            self.show_error(S.BLK_UNREADABLE.format(error=exc))
+            folder = self.project_folder()
+        if not self.open_project(folder):
             return None
-        window.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose, True)
-        window.destroyed.connect(lambda _o=None, k=key: self.block_windows.pop(k, None))
-        window.new_harness_requested.connect(self.new_harness_from_links)
-        window.implement_requested.connect(self.implement_interfaces)
-        window.types_written.connect(self.types_written)
-        window.set_open_harness(self._open_harness_in(key))
-        window.destroyed.connect(lambda _o=None, k=key: self._remember_diagram(k))
-        self._remember_diagram(key)
-        self.block_windows[key] = window
-        window.show()
-        window.raise_()
-        window.activateWindow()
-        return window
+        return self.system.editor
+
+    def create_project_diagram(self, folder: str | Path | None = None) -> BlockEditor | None:
+        """Create diagram… with no project: the person chooses the folder, then its block
+        diagram starts on the System tab (an existing one opens)."""
+        if not self.open_project(folder):
+            return None
+        if self.system.editor is None:
+            self.system.create_diagram()
+        self._remember_diagram(self.system.folder or Path(str(folder)))
+        return self.system.editor
 
     def open_project(self, folder: str | Path | None = None) -> bool:
         """Show the block diagram of the project folder `folder` (None: the person chooses one)
@@ -2143,9 +2203,12 @@ class MainWindow(QMainWindow):
         self.system.set_folder(key, self._open_harness_in(key))
         self._remember_diagram(key)
         self.tabs.setCurrentWidget(self.system)
-        self.system.canvas.fit()
-        QTimer.singleShot(0, self.system.canvas.fit)  # again once the tab has its size
-        self.show_message(S.SYS_OPENED.format(folder=key))
+        editor = self.system.editor
+        if editor is not None:
+            editor.canvas.fit()
+            QTimer.singleShot(0, editor.canvas.fit)  # again once the tab has its size
+        if not self.statusBar().currentMessage().startswith(S.SYS_ERRORS.split("{")[0]):
+            self.show_message(S.SYS_OPENED.format(folder=key))
         return True
 
     def _update_system(self) -> None:
@@ -2167,11 +2230,12 @@ class MainWindow(QMainWindow):
                 self.recent.add(path)
             self._update_block_action()
 
-    def open_project_diagram(self) -> BlockWindow | None:
-        """Block diagram (toolbar, File menu, start card, Ctrl+Shift+B): the block diagram of the
-        project of the open harness, with the interfaces that it implements selected; with no
-        harness open, the person chooses the project folder."""
-        folder = self.project_folder()
+    def open_project_diagram(self) -> BlockEditor | None:
+        """Block diagram (toolbar, File menu, start card, Ctrl+Shift+B): the System tab with the
+        block diagram of the project of the open harness, with the interfaces that it implements
+        selected; with no harness open, the System tab of the last project, else the person
+        chooses the project folder."""
+        folder = self.project_folder() or self.system.folder
         ids = list(self.store.doc.meta.harness.implements)
         if folder is not None and ids and blocks_path(folder).is_file():
             return self.show_in_block_diagram(ids)
@@ -2220,23 +2284,26 @@ class MainWindow(QMainWindow):
             return None
         return path.name
 
-    def _tell_block_windows(self) -> None:
-        """The file name or the saved state changed: the block diagram windows highlight the
-        open harness and read the harnesses again for their status."""
+    def _tell_system(self) -> None:
+        """The file name or the saved state changed: the System tab highlights the open harness
+        and reads the harnesses again for the status."""
         if self.store.path is not None:
             self.new_folder = None
-        for key, window in list(self.block_windows.items()):
-            with contextlib.suppress(RuntimeError):  # a window that Qt is taking down
-                window.set_open_harness(self._open_harness_in(key))
-                if self.store.is_saved:
-                    window.harnesses_changed()
+        editor = self.system.editor
+        if editor is None or self.system.folder is None:
+            return
+        with contextlib.suppress(RuntimeError):  # the tab that Qt is taking down
+            editor.set_open_harness(self._open_harness_in(self.system.folder))
+            if self.store.is_saved:
+                editor.harnesses_changed()
 
-    def show_in_block_diagram(self, ids: list[str]) -> BlockWindow | None:
-        """Open the block diagram of the project with the interfaces `ids` selected."""
-        window = self.show_block_diagram(self.project_folder())
-        if window is not None:
-            window.select_interfaces(ids)
-        return window
+    def show_in_block_diagram(self, ids: list[str]) -> BlockEditor | None:
+        """The System tab with the block diagram of the project and the interfaces `ids`
+        selected."""
+        editor = self.show_block_diagram(self.project_folder())
+        if editor is not None:
+            editor.select_interfaces(ids)
+        return editor
 
     def new_harness_from_links(self, doc: HarnessDoc, folder: Path) -> bool:
         """A new harness made from interfaces of the block diagram of `folder`: open, not saved

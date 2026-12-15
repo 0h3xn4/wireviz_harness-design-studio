@@ -95,7 +95,8 @@ ACTIONS: Final[dict[str, tuple[str, str]]] = {
     "open_example": ("Open example…", "Copy an example into a folder and open the copy"),
     "block_diagram": (
         "Block diagram…",
-        "Draw the block diagram of the project: devices, subsystems and their interfaces",
+        "Show the System tab: draw and use the block diagram of the project (devices, "
+        "subsystems and their interfaces) right there",
     ),
     "save": ("Save", ""),
     "save_as": ("Save as…", ""),
@@ -170,16 +171,19 @@ JOINT_ICON_TEXT: Final = "Solder joint"
 BLOCKS_ICON_TEXT: Final = "Block diagram"
 # the tooltip of Block diagram (toolbar and File menu): what a click opens now
 BLOCKS_TIP_CHOOSE: Final = (
-    "Open or start the block diagram of a project folder: devices, subsystems and the "
-    "interfaces between them (Ctrl+Shift+B)"
+    "Choose a project folder and show its block diagram on the System tab: devices, subsystems "
+    "and the interfaces between them (Ctrl+Shift+B)"
 )
-BLOCKS_TIP_OPEN: Final = "Open the block diagram of this project in {folder} (Ctrl+Shift+B)"
+BLOCKS_TIP_OPEN: Final = (
+    "Show the block diagram of this project in {folder} on the System tab (Ctrl+Shift+B)"
+)
 BLOCKS_TIP_SELECT: Final = (
-    "Open the block diagram of this project in {folder} with {ids} selected (Ctrl+Shift+B)"
+    "Show the block diagram of this project in {folder} on the System tab with {ids} selected "
+    "(Ctrl+Shift+B)"
 )
 BLOCKS_TIP_START: Final = (
-    "Start the block diagram of this project in {folder}: devices, subsystems and the "
-    "interfaces between them (Ctrl+Shift+B)"
+    "Show the System tab of this project in {folder}: Create diagram starts its block diagram "
+    "(Ctrl+Shift+B)"
 )
 CONNECT_PINS_ICON_TEXT: Final = "Connect pins"
 OPEN_RECENT: Final = "Open recent"
@@ -191,6 +195,7 @@ REDO_TIP: Final = "Redo {what}"
 MENU_FILE: Final = "&File"
 MENU_EDIT: Final = "&Edit"
 MENU_DESIGN: Final = "&Design"
+MENU_DIAGRAM: Final = "&Diagram"
 MENU_HELP: Final = "&Help"
 
 SHOW_LABEL: Final = "Show"
@@ -236,8 +241,8 @@ CANNOT_SAVE: Final = "Cannot save {name}: {error}"
 SAVED: Final = "Saved {name}."
 OPENED_EXAMPLE: Final = "Opened {name}. The rules use the config folder {config}."
 OPENED_EXAMPLE_PROJECT: Final = (
-    "Opened the block diagram of the example project in {folder}. Open its harnesses from that "
-    "folder; the rules use the config folder {config}."
+    "Opened the block diagram of the example project in {folder} on the System tab. "
+    "Double-click a link to open its harness; the rules use the config folder {config}."
 )
 # the config folder of the harness (AUD-08): after Open, and at the top of Check and Export
 CONFIG_IN_USE: Final = "Config: {folder} (kind {kind})"
@@ -1241,19 +1246,10 @@ IMPORT_TEMPLATES_REPLACE: Final = (
 IMPORTED_TEMPLATES: Final = "Imported the part templates: {n} files written into {folder}."
 
 # ---- the block diagram editor (`hds.gui.block_window`, R25) -------------------------------------
-BLK_TITLE: Final = "Block diagram - {folder}"
 BLK_FOLDER_TITLE: Final = "Choose the project folder (the folder of its harnesses)"
 BLK_UNREADABLE: Final = "Cannot open the block diagram: {error}"
-BLK_LOCKED: Final = (
-    "The block diagram is open in another Workbench ({holder}): it opens read-only here."
-)
-BLK_READ_ONLY_SUFFIX: Final = " (read-only)"
 BLK_TOOLBAR: Final = "Block diagram tools"
-BLK_MENU_FILE: Final = "&File"
-BLK_MENU_EDIT: Final = "&Edit"
 BLK_MENU_ADD: Final = "&Add"
-BLK_MENU_VIEW: Final = "&View"
-BLK_MENU_HARNESS: Final = "&Harness"
 BLK_ACTIONS: Final[dict[str, tuple[str, str]]] = {
     "save": ("Save", "Save the block diagram (system.blocks.yaml)"),
     "export": ("Export picture…", "Write the drawing as SVG or PNG"),
@@ -1263,7 +1259,6 @@ BLK_ACTIONS: Final[dict[str, tuple[str, str]]] = {
     ),
     "export_list": ("Export list…", "Write the blocks and interfaces as .ods, .csv, .txt or .json"),
     "copy_picture": ("Copy as picture", "Copy the drawing to the clipboard, for slides"),
-    "close": ("Close", ""),
     "undo": ("Undo", ""),
     "redo": ("Redo", ""),
     "cut": ("Cut", ""),
@@ -1285,13 +1280,18 @@ BLK_ACTIONS: Final[dict[str, tuple[str, str]]] = {
     "check": ("Check", "Check the diagram and compare the harnesses of the folder with it"),
     "new_harness": (
         "New harness…",
-        "A new harness for the selected interfaces: only its end connectors (Ctrl+Shift+H)",
+        "A new harness for the selected interfaces: only its end connectors (Ctrl+Shift+H; "
+        "also a double-click on a link that has no harness yet)",
     ),
     "implement": (
         "Implement in open harness",
         "Add the selected interfaces to harness.implements of the harness open in the Workbench",
     ),
     "refresh": ("Read harnesses again", "Read the harnesses of the folder again for the status"),
+    "open_harness": (
+        "Open harness",
+        "Open the harness of the selected link (also a double-click on the link)",
+    ),
     "types": (
         "Types…",
         "Add, change, rename or remove the block types, models, interface types and harness "
@@ -1308,7 +1308,7 @@ BLK_NAME: Final = "Name"
 BLK_TYPE: Final = "Type"
 BLK_TYPE_TIP: Final = (
     "The shipped types and those of the project (config/types.json). Add, rename or remove a "
-    "type with Edit > Types…"
+    "type with Diagram > Types…"
 )
 BLK_TYPE_UNKNOWN: Final = "{type} (not in config/types.json)"
 BLK_MODELS: Final = "Models"
@@ -1335,14 +1335,13 @@ BLK_NO_INTERFACE: Final = "No interface yet: drag from this block to another one
 BLK_SEVERAL: Final = "{n} items are selected."
 BLK_EMPTY_HINT: Final = (
     "Double-click the canvas or use Unit, EGSE, GSE, Facility or a type of the project (Add "
-    "menu; Edit > Types… for your own) to add a block. Drag from the "
+    "menu; Diagram > Types… for your own) to add a block. Drag from the "
     "edge of a block (or use Link) to another block to add an interface. Put blocks into a "
     "Subsystem frame. The diagram holds no connectors and no pins: the AIT engineer builds the "
     "harness of each interface."
 )
 BLK_COUNTS: Final = "{blocks} blocks, {subsystems} subsystems, {interfaces} interfaces"
 BLK_PROBLEMS: Final = "{errors} errors, {warnings} warnings"
-BLK_SAVED: Final = "Saved {path}."
 BLK_SAVE_FAILED: Final = "Cannot save the block diagram: {error}"
 BLK_WROTE: Final = "Wrote {path}."
 BLK_EXPORT_TITLE: Final = "Export the drawing"
@@ -1381,14 +1380,6 @@ BLK_CHECK_HARNESSES: Final = "The harnesses of the folder against the diagram:"
 BLK_CHECK_NO_HARNESS: Final = "The folder has no harness yet: nothing to compare."
 BLK_CHECK_NOT_VERIFIED: Final = "The harnesses are not compared until the errors are fixed."
 BLK_CHECK_UNREADABLE: Final = "The harnesses are not compared: {error}"
-BLK_RESTORE_TITLE: Final = "Restore unsaved work?"
-BLK_RESTORE_TEXT: Final = (
-    "An autosave copy of the block diagram from {when} holds work that was not saved. Restore "
-    "it? (Delete removes the copy.)"
-)
-BLK_RESTORE: Final = "Restore"
-BLK_DELETE_COPY: Final = "Delete copy"
-BLK_UNSAVED_TEXT: Final = "The block diagram has changes that are not saved."
 BLK_SHOW: Final = "Show"
 BLK_SHOW_TIP: Final = (
     "What the lines show: the plan, or for each interface the harness that implements it (all "
@@ -1480,7 +1471,10 @@ TYPES_CANCELLED: Final = "Nothing changed."
 TYPES_CHOOSE: Final = "Choose a row first."
 TYPES_THERE: Final = "{key} is already there; use Edit or Rename."
 TYPES_UNREADABLE: Final = "config/types.json cannot be read: {error}"
-TYPES_SAVE_FIRST: Final = "Save the block diagram first: a rename changes its file too."
+TYPES_SAVE_FIRST: Final = (
+    "The block diagram could not be saved, so its types cannot change now (a rename changes "
+    "its file too)."
+)
 TYPES_READ_ONLY: Final = "The block diagram is open read-only here, so its types cannot change."
 TYPES_SAVE_HARNESS: Final = "Save the harness first: a rename can change its sidecar too."
 TYPES_COLUMNS: Final = ("Name", "Text", "Has models", "Colour", "Shipped", "Hidden")
@@ -1525,44 +1519,80 @@ STD_REFUSED: Final = "Not written: {error}"
 # ---- the System tab of the Workbench (`hds.gui.system_tab`) -------------------------------------
 SYS_TAB: Final = "System"
 SYS_TAB_TIP: Final = (
-    "The block diagram of the project: open the harness of a link, or start it, with a double-click"
+    "The block diagram of the project: draw and change it here (every change is saved at "
+    "once); a double-click on a link opens or starts its harness"
 )
 SYS_CANVAS: Final = "Block diagram of the project"
 SYS_SHOW: Final = "Show"
 SYS_SHOW_TIP: Final = "The status of each link for all models or for one model"
 SYS_ALL_MODELS: Final = "All models"
-SYS_OPEN: Final = "Open harness"
-SYS_OPEN_TIP: Final = "Open the harness of the selected link (also a double-click on the link)"
-SYS_NEW: Final = "New harness…"
-SYS_NEW_TIP: Final = (
-    "Start the harness of the selected links with their end connectors (also a double-click on "
-    "a link that has no harness yet)"
-)
-SYS_EDIT: Final = "Edit diagram…"
-SYS_START: Final = "Start block diagram…"
-SYS_EDIT_TIP: Final = "Open the block diagram editor of this project"
-SYS_CHOOSE: Final = "Choose project folder…"
+SYS_CHOOSE: Final = "Open project…"
+SYS_CREATE: Final = "Create diagram"
+SYS_CREATE_IN: Final = "Create diagram…"
+SYS_CREATE_IN_TIP: Final = "Choose the project folder, then start its block diagram there"
+SYS_READ_AGAIN: Final = "Read again"
 SYS_TITLE: Final = "{title}  ({folder})"
 SYS_TITLE_NONE: Final = "No project"
 SYS_NO_PROJECT: Final = (
-    "No project is open. Open a harness of a project, or choose a project folder: its block "
-    "diagram shows here, and a double-click on a link opens or starts its harness."
+    "No project is open. Open a harness of a project, open a project folder, or create the "
+    "block diagram of a new project: it shows here, you draw and change it here, and a "
+    "double-click on a link opens or starts its harness."
 )
 SYS_NO_DIAGRAM: Final = (
-    "The project folder {folder} has no block diagram (system.blocks.yaml) yet. Start one: its "
-    "devices and links show here."
+    "The project folder {folder} has no block diagram (system.blocks.yaml) yet. Create it: you "
+    "draw its devices and links right here."
 )
-SYS_UNREADABLE: Final = "The block diagram cannot be read: {error}"
+SYS_CREATED: Final = (
+    "Created {path}. Add a block with Unit (or B, or a double-click on the canvas); every "
+    "change is saved at once."
+)
+SYS_UNREADABLE: Final = (
+    "The block diagram cannot be read: {error}\nFix the file (or undo its last change in Git), "
+    "then read it again."
+)
 SYS_ERRORS: Final = (
     "The block diagram has {n} errors: the status of the links shows after they are fixed "
-    "(Edit diagram…, Check)."
+    "(Check lists them)."
 )
 SYS_NO_LINK: Final = (
-    "No planned link between {a} and {b}. The plan is in the block diagram: add the link with "
-    "Edit diagram…."
+    "No planned link between {a} and {b}. Drag from the edge of a block (or use Link, L) to "
+    "add one."
 )
 SYS_SEVERAL_LINKS: Final = "{a} and {b} have several links ({ids}): double-click the one to build."
 SYS_OPENED: Final = "The System tab shows the block diagram of {folder}."
+SYS_STATE_SAVED: Final = "Saved"
+SYS_STATE_NOT_SAVED: Final = "NOT SAVED"
+SYS_STATE_READ_ONLY: Final = "Read-only"
+SYS_STATE_TIP: Final = (
+    "Every change is written to {path} at once. The file as it was opened stays in "
+    "system.blocks.yaml.bak; Undo (Ctrl+Z on this tab) takes any change back."
+)
+SYS_UNDO_TIP: Final = "Undo takes back: {what}"
+SYS_LOCKED: Final = (
+    "This block diagram is open in another Workbench ({holder}): it shows read-only here, so "
+    "that two people do not overwrite each other. Edit anyway if the other one is gone."
+)
+SYS_EDIT_ANYWAY: Final = "Edit anyway"
+SYS_EDIT_ANYWAY_TIP: Final = (
+    "Edit and save the diagram here although another Workbench has it open (the last change "
+    "saved wins)"
+)
+SYS_EDITING_ANYWAY: Final = "Editing the block diagram although another Workbench has it open."
+SYS_READ_ONLY: Final = (
+    "The block diagram is read-only here: another Workbench has it open ({holder}). Click "
+    "Edit anyway to change it."
+)
+SYS_RELOADED: Final = "The block diagram changed on disk and was read again."
+SYS_DELETED: Final = "Deleted {n} items. Ctrl+Z (Undo) brings them back."
+SYS_DELETE_KEPT: Final = "Nothing deleted."
+SYS_DELETE_BUILT_TITLE: Final = "Delete links that harnesses build?"
+SYS_DELETE_BUILT_TEXT: Final = (
+    "These links of the plan are built by harnesses:\n{lines}\n\nThe harnesses stay, but "
+    "they no longer match the plan (blocks verify and the release check report it). Undo "
+    "brings the links back."
+)
+SYS_DELETE_BUILT_LINE: Final = "{id}: {harnesses}"
+SYS_DELETE_BUILT_GO: Final = "Delete"
 
 # ---- the ports of the blocks (`hds.gui.block_canvas`, `hds.block_ports`) ------------------------
 PORT_TIP_NAME: Final = "Port {connector}"

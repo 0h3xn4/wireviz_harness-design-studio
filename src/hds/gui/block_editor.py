@@ -1,73 +1,75 @@
 # SPDX-FileCopyrightText: 2026 0h3xn4
 # SPDX-License-Identifier: GPL-3.0-only
-"""The block diagram editor of the Workbench (File > Block diagram…, R25).
+"""The block diagram of a project, edited in place on the System tab of the Workbench (R25,
+R26; since 6.21 no window of its own).
 
-A systems engineer draws the one block diagram of a project here, as quickly as in draw.io:
-devices (flight units, EGSE, GSE, facility), subsystem frames that nest, and typed interfaces
-between devices ("OBC to payload, RS422 data"; "PCDU to payload, 28 V power"). No connectors, no
-pins and no wires: the AIT engineer builds the harness of each interface the usual way. The
-diagram is the file `system.blocks.yaml` of the project folder (`hds.blocks`); the window finds
-it there, or starts an empty one that the first Save writes.
+A systems engineer draws the one block diagram of a project here, as quickly as in draw.io, and
+the AIT engineer uses it at once, in the same view, with no Save and no loading step: devices
+(flight units, EGSE, GSE, facility), subsystem frames that nest, and typed interfaces between
+devices ("OBC to payload, RS422 data"; "PCDU to payload, 28 V power"). No connectors, no pins and
+no wires: the AIT engineer builds the harness of each interface the usual way. The diagram is the
+file `system.blocks.yaml` of the project folder (`hds.blocks`).
 
-One window per project folder, beside the harness window (so the AIT engineer sees the plan
-while building a harness):
+Everyone edits: there is no edit mode and no lock for a role. Human factors instead of a lock:
 
-- **Toolbar:** Save, Undo, Redo; Unit, EGSE, GSE, Facility (a new block in the middle of the
-  view; `B` adds a unit; the Add menu has the block types of the project, `config/types.json`,
-  and Edit > Types… adds, renames and removes them through every file of the project);
-  Subsystem (a frame, round the selected blocks when some are selected);
-  Link (`L`) and the type of a new link; Delete; Zoom; Check.
-- **Canvas** (`hds.gui.block_canvas`): exactly the drawing that `blocks export` writes.
-- **Properties** at the right: of the selected block (name, type, models FM/EM/QM/Flatsat and
-  those of the project,
-  subsystem, library device, requirements, notes, its interfaces), frame (name, the frame it is
-  inside, notes), interface (its two blocks, name, type, requirements, notes, the harnesses it
-  needs per model), or of the diagram (title) when nothing is selected. A change is one undo
-  step. Requirements are the requirement IDs with a comma between them (roadmap R27).
-- **Edit:** undo and redo, cut, copy and paste (through the system clipboard, as diagram text),
-  delete, select all, align left and top, snap to a grid of 10.
-- **File:** Save (`Ctrl+S`), Export picture… (SVG or PNG, the renderer of `blocks export`),
-  Export subsystem picture… (one subsystem with its partners, as `blocks export --subsystem`;
-  also in the menu of a frame and of the Export button; R29), Export list… (`.ods`, `.csv`,
-  `.txt`, `.json`), Copy as picture (for slides).
-- **Check:** the problems of the diagram (`Diagram.check`, with the library and the known
-  requirement IDs of the config folder of the project) and the harnesses of the folder against
-  it (`hds.block_verify`), in a window that is not modal.
+- **Every change is written at once** (the head says "Saved"); a write that fails says so in the
+  head and in the status bar. The first write of a session keeps the file as it was opened in
+  `system.blocks.yaml.bak`, a way back after the session.
+- **Undo takes any change back** (Ctrl+Z on the System tab, also in the Diagram menu; the
+  tooltip of the head names what Undo takes back), also a move by a slip of the mouse.
+- **Deleting a link that a harness builds asks first** (a block or a frame takes its links with
+  it): the harness stays, its tie to the plan would break.
+- A diagram that another Workbench has open shows read-only with a line that says who has it
+  and **Edit anyway** (the last write wins).
+- A file changed by another program (Git, an editor) is read again when the Workbench comes back
+  to the front.
 
-**Connect the dots** (roadmap R26), for the AIT engineer: **Show** on the toolbar turns the plan
-into the status of each planned interface, for all models or for one (FM, EM, QM, Flatsat): a
-line with its harness is solid with the harness name, a line with no harness yet is grey and
-dashed ("not built yet"), a problem is red (`hds.block_verify`); the lines of the harness that is
-open in the Workbench have a yellow halo. The Properties of a block list its interfaces with
-their state, those of an interface the harnesses per model. **New harness…** (`Ctrl+Shift+H`)
-makes a harness for the selected interfaces with only its end connectors (`hds.block_harness`;
-the window asks for the kind and the library connectors of each end) and opens it in the
-Workbench, not saved; **Implement in open harness** adds the selected interfaces to
-`harness.implements` of the harness open in the Workbench. The harnesses are read from the folder
-when the status is shown, and again when the window becomes active after a harness changed on
-disk.
+The parts:
 
-File safety as for a harness: a lock file while the window is open (a second Workbench opens the
-diagram read-only), an autosave copy `system.blocks.yaml.autosave` of unsaved work once a minute
-(offered when the diagram is opened again), and a question before unsaved work is closed."""
+- **Head:** the title and the folder; the state (saved, problems, the status counts).
+- **Toolbar:** Undo, Redo; Unit, EGSE, GSE, Facility (a new block in the middle of the view; `B`
+  adds a unit; the Add menu has the block types of the project, `config/types.json`, and Types…
+  adds, renames and removes them through every file of the project); Subsystem (a frame, round
+  the selected blocks when some are selected); Link (`L`) and the type of a new link; Delete;
+  Fit; Check; Export (picture, subsystem picture, list, copy as picture); Show; Open harness;
+  New harness….
+- **Canvas** (`hds.gui.block_canvas`): exactly the drawing that `blocks export` writes. A
+  double-click on empty ground adds a unit; on a block or a frame it puts the cursor in its
+  Name; on a link it opens its harness (a menu when there are several), or starts it when it has
+  none (**New harness…**).
+- **Properties** at the right: of the selected block (name, type, models, subsystem, library
+  device, requirements, notes, its interfaces), frame (name, the frame it is inside, notes),
+  interface (its two blocks, name, type, requirements, notes, the harnesses it needs per model,
+  its status), or of the diagram (title) when nothing is selected. A change is one undo step. A
+  new block is a plain named box until the person chooses its library device.
+- **Diagram menu** of the Workbench (`fill_menu`): the same actions, with Align, Export list…,
+  Copy as picture, Read harnesses again and Implement in open harness.
+
+**Connect the dots** (roadmap R26): **Show** turns the plan into the status of each planned
+interface, for all models or for one: a line with its harness is solid with the harness name, a
+line with no harness yet is grey and dashed, a problem is red (`hds.block_verify`); the lines of
+the harness that is open in the Workbench have a yellow halo. A drag from a port to a block whose
+planned link that port serves builds that link (its harness opens or starts with the dragged
+ports as end connectors); any other drag from a port, from the edge of a block or in Link mode
+adds a link. **Implement in open harness** adds the selected interfaces to `harness.implements`
+of the harness open in the Workbench."""
 
 from __future__ import annotations
 
 import contextlib
 from collections.abc import Callable
 from dataclasses import replace
-from datetime import datetime
 from pathlib import Path
-from typing import Literal
 
 import yaml
-from PySide6.QtCore import QEvent, QPointF, Qt, QTimer, Signal
+from PySide6.QtCore import QPoint, QPointF, Qt, Signal
 from PySide6.QtGui import (
     QAction,
-    QCloseEvent,
     QGuiApplication,
     QImage,
     QKeySequence,
+    QPainter,
+    QPaintEvent,
     QResizeEvent,
     QUndoCommand,
     QUndoStack,
@@ -84,11 +86,11 @@ from PySide6.QtWidgets import (
     QInputDialog,
     QLabel,
     QLineEdit,
-    QMainWindow,
     QMenu,
     QMessageBox,
     QPushButton,
     QScrollArea,
+    QSizePolicy,
     QSplitter,
     QStackedWidget,
     QToolBar,
@@ -132,20 +134,17 @@ from hds.blocks import (
     load_blocks,
     project_types,
     reqs_from_text,
-    save_blocks,
 )
-from hds.files import AUTOSAVE_SUFFIX, FileLock, atomic_write, disk_message
+from hds.files import FileLock, atomic_write, disk_message
 from hds.gui import strings as S
 from hds.gui.a11y import name_controls
-from hds.gui.appicon import app_icon
 from hds.gui.block_canvas import BlockCanvas, kind_of, name_of
 from hds.gui.dialogs import TextDialog, note_label
 from hds.gui.icons import icon, swatch_icon
-from hds.gui.theme import current_theme
+from hds.gui.theme import current_theme, mark
 from hds.library import Library
 from hds.vocabulary import SHIPPED, BlockType, InterfaceType, Types
 
-AUTOSAVE_MS = 60_000
 COMBO_CHARS = 6  # the toolbar choices when the window is narrow
 QWIDGETSIZE_MAX = (1 << 24) - 1  # no maximum width (Qt's QWIDGETSIZE_MAX)
 STEM = FILE_NAME.removesuffix(".yaml")  # the outputs: system.blocks.svg, .png, .ods, ...
@@ -179,24 +178,22 @@ ICONS = {
     "new_harness": "harness",
     "implement": "connect",
     "refresh": "recent",
+    "open_harness": "open",
 }
 ICON_ONLY_FIRST = (
-    "save",
     "undo",
     "redo",
     "delete",
     "fit",
     "export",
 )  # well-known icons: text goes first
-Answer = Literal["save", "discard", "cancel"]
-RestoreAnswer = Literal["restore", "delete", "keep"]
 ALL = ""  # the Show choice "All models" (None is the plan)
 
 
 class _Step(QUndoCommand):
     """One change of the diagram: the window shows `before` on undo and `after` on redo."""
 
-    def __init__(self, window: BlockWindow, before: Diagram, after: Diagram, text: str) -> None:
+    def __init__(self, window: BlockEditor, before: Diagram, after: Diagram, text: str) -> None:
         super().__init__(text)
         self.editor, self.before, self.after = window, before, after
         self.selected: list[str] | None = None
@@ -214,14 +211,10 @@ def type_text(t: BlockType | InterfaceType) -> str:
     return t.name if t.known else S.BLK_TYPE_UNKNOWN.format(type=t.key)
 
 
-def autosave_path(path: Path) -> Path:
-    return path.with_name(path.name + AUTOSAVE_SUFFIX)
-
-
 class Properties(QWidget):
     """The properties of the selection: one page per kind of item (see the module)."""
 
-    def __init__(self, window: BlockWindow) -> None:
+    def __init__(self, window: BlockEditor) -> None:
         super().__init__()
         self.editor = window
         self._filling = False
@@ -586,15 +579,52 @@ class Properties(QWidget):
         self._apply(lambda d: d.update_interface(new), S.BLK_UNDO_EDIT.format(name=iface.id), [key])
 
 
-class BlockWindow(QMainWindow):
-    """The block diagram editor of one project folder: see the module."""
+class ElidedLabel(QLabel):
+    """A one-line label that ends in "…" when it is cut (the folder of the title stopped in the
+    middle of a letter: VIS-28); the tooltip has the folder whole."""
+
+    def shown_text(self) -> str:
+        width = self.contentsRect().width()
+        return self.fontMetrics().elidedText(self.text(), Qt.TextElideMode.ElideRight, width)
+
+    def paintEvent(self, event: QPaintEvent) -> None:
+        painter = QPainter(self)
+        self.style().drawItemText(
+            painter,
+            self.contentsRect(),
+            int(self.alignment()),
+            self.palette(),
+            self.isEnabled(),
+            self.shown_text(),
+            self.foregroundRole(),
+        )
+
+
+def file_stamp(path: Path) -> tuple[int, int] | None:
+    """When and how large the file `path` was written (None: no file)."""
+    try:
+        st = path.stat()
+    except OSError:
+        return None
+    return st.st_mtime_ns, st.st_size
+
+
+class BlockEditor(QWidget):
+    """The block diagram of one project folder, edited in place on the System tab: see the
+    module."""
 
     #: a new harness for interfaces of the diagram (`HarnessDoc`) and the project folder
     new_harness_requested = Signal(object, object)
     #: interface ids to add to `harness.implements` of the harness open in the Workbench
     implement_requested = Signal(list)
+    #: the path of a harness of the folder to open in the Workbench
+    open_harness_requested = Signal(object)
     #: the types of the project were changed (config/types.json, maybe sidecars)
     types_written = Signal()
+    #: a message for the status bar of the Workbench
+    message = Signal(str)
+    #: the undo steps, the saved state or the read-only state changed (the Workbench actions)
+    state_changed = Signal()
 
     def __init__(
         self,
@@ -604,12 +634,13 @@ class BlockWindow(QMainWindow):
         parent: QWidget | None = None,
     ) -> None:
         super().__init__(parent)
-        self.setWindowFlag(Qt.WindowType.Window, True)
+        self.setObjectName("block_editor")
         self.folder = Path(folder)
         self.path = blocks_path(self.folder)
         self.config_folder = config_folder
         self.read_only = False
         self.lock: FileLock | None = None
+        self.holder: str | None = None  # who holds the lock of another Workbench
         # the block types, models and interface types of the project (config/types.json)
         self.types = SHIPPED
         self.type_actions: list[QAction] = []  # Add > a block of each type of the project
@@ -630,13 +661,18 @@ class BlockWindow(QMainWindow):
         self.verification: Verification | None = None
         self.status: dict[str, LinkStatus] | None = None
         self.open_harness: str | None = None  # the file name of the harness open in the Workbench
-        self.autosave_timer = QTimer(self)
-        self.autosave_timer.setSingleShot(True)
-        self.autosave_timer.setInterval(AUTOSAVE_MS)
-        self.autosave_timer.timeout.connect(self.autosave_now)
+        self._pinned: dict[str, str] = {}  # block -> the port that a drag chose, for its harness
+        # every change is written at once; the first write of a session keeps the file as it
+        # was opened in system.blocks.yaml.bak (a way back after the session)
+        self._backed_up = False
+        self.save_error: str | None = None  # why the last write failed (None: saved)
+        self.stamp: tuple[int, int] | None = None  # the file as read or written last
+        self.last_message = ""
+        theme = current_theme()
 
         self.canvas = BlockCanvas()
-        self.canvas.setAccessibleName(S.BLK_CANVAS)
+        self.canvas.setObjectName("system_canvas")
+        self.canvas.setAccessibleName(S.SYS_CANVAS)
         self.properties = Properties(self)
         split = QSplitter(Qt.Orientation.Horizontal)
         split.setChildrenCollapsible(False)
@@ -650,15 +686,49 @@ class BlockWindow(QMainWindow):
         split.setStretchFactor(0, 1)
         split.setStretchFactor(1, 0)
         split.setSizes([900, 320])
-        self.setCentralWidget(split)
-        self._make_actions()
-        self._make_menus_and_toolbar()
-        self.statusBar().setSizeGripEnabled(False)
+        self.splitter = split
+
+        # the head: the title of the diagram and its folder, then the state (saved, problems,
+        # status counts, what Undo takes back)
+        head = QWidget()
+        head.setObjectName("system_bar")
+        row = QHBoxLayout(head)
+        row.setContentsMargins(theme.space(8), theme.space(4), theme.space(12), theme.space(4))
+        self.title = ElidedLabel()
+        self.title.setObjectName("system_title")
+        mark(self.title, "heading")
+        # a long folder name is cut, not a reason for a wider window (the tooltip has it whole)
+        self.title.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+        row.addWidget(self.title, 1)
         self.counts = QLabel()
-        # not at the very edge of the window (VIS-27)
-        self.counts.setContentsMargins(0, 0, current_theme().space(12), 0)
-        self.statusBar().addPermanentWidget(self.counts)
-        self.setWindowIcon(app_icon())
+        self.counts.setObjectName("system_state")
+        mark(self.counts, "muted")
+        row.addWidget(self.counts)
+        # the diagram is open in another Workbench: read-only here, until the person edits anyway
+        self.lock_row = QWidget()
+        self.lock_row.setObjectName("system_lock")
+        lock_box = QHBoxLayout(self.lock_row)
+        lock_box.setContentsMargins(theme.space(8), 0, theme.space(8), theme.space(4))
+        self.lock_label = QLabel()
+        self.lock_label.setWordWrap(True)
+        mark(self.lock_label, "warning")
+        lock_box.addWidget(self.lock_label, 1)
+        self.edit_anyway_button = QPushButton(S.SYS_EDIT_ANYWAY)
+        self.edit_anyway_button.setObjectName("system_edit_anyway")
+        self.edit_anyway_button.setToolTip(S.SYS_EDIT_ANYWAY_TIP)
+        self.edit_anyway_button.clicked.connect(self.edit_anyway)
+        lock_box.addWidget(self.edit_anyway_button)
+        self.lock_row.setVisible(False)
+
+        self._make_actions()
+        self._make_toolbar()
+        box = QVBoxLayout(self)
+        box.setContentsMargins(0, 0, 0, 0)
+        box.setSpacing(0)
+        box.addWidget(head)
+        box.addWidget(self.lock_row)
+        box.addWidget(self.toolbar)
+        box.addWidget(split, 1)
 
         self.canvas.selection_changed.connect(lambda _k: self._selection())
         self.show_model.activated.connect(lambda _i: self.refresh_status())
@@ -666,7 +736,7 @@ class BlockWindow(QMainWindow):
         self.canvas.add_requested.connect(lambda x, y: self.add_block(self.first_type(), (x, y)))
         self.canvas.link_requested.connect(self.link)
         self.canvas.port_link_requested.connect(self.port_link)
-        self.canvas.name_requested.connect(lambda _k: self.properties.focus_name())
+        self.canvas.name_requested.connect(self.activate)
         self.canvas.message.connect(self.show_message)
         self.canvas.item_actions = [
             self.actions_[k] for k in ("cut", "copy", "delete", "align_left", "align_top")
@@ -675,14 +745,10 @@ class BlockWindow(QMainWindow):
             self.actions_[k] for k in ("add_flight", "add_egse", "add_gse", "add_facility", "paste")
         ]
         self.canvas.frame_actions = [self.actions_["export_subsystem"]]
-        self.undo_stack.cleanChanged.connect(lambda _c: self._stack_changed(False))
-        self.undo_stack.indexChanged.connect(lambda _i: self._stack_changed(True))
+        self.undo_stack.indexChanged.connect(lambda _i: self._stack_changed())
         if lock_files:
             self._take_lock()
-        self._update_title()
-        from hds.gui.app import start_size  # noqa: PLC0415 (app imports the windows)
-
-        self.resize(start_size(self, 1280, 800))
+        self._update_head()
         name_controls(self)
 
     # ---- actions ---------------------------------------------------------------------------
@@ -706,31 +772,28 @@ class BlockWindow(QMainWindow):
         return act
 
     def _make_actions(self) -> None:
-        sk = QKeySequence.StandardKey
+        """The actions of the diagram. Undo, Redo, Cut, Copy, Paste, Delete, Select all, Zoom
+        and Check have no keys of their own: the keys of the Workbench act on the diagram while
+        the System tab shows (`MainWindow`), so one key never means two things."""
         a = self._action
-        a("save", self.save, sk.Save)
+        a("save", self.save)
         a("export", lambda: self.export_picture())
         a("export_subsystem", lambda: self.export_subsystem_picture())
         a("export_list", lambda: self.export_list())
         a("copy_picture", self.copy_picture)
-        a("close", self.close, sk.Close)
-        a("undo", self.undo_stack.undo, sk.Undo)
-        a("redo", self.undo_stack.redo, sk.Redo)
-        for key, slot, keys in (
-            ("cut", self.cut, sk.Cut),
-            ("copy", self.copy, sk.Copy),
-            ("paste", self.paste, sk.Paste),
-            ("delete", self.delete_selection, sk.Delete),
-            ("select_all", self.select_all, sk.SelectAll),
-        ):
-            act = a(key, slot, keys)
-            # in a field of the Properties the keys keep their normal meaning
-            act.setShortcutContext(Qt.ShortcutContext.WidgetWithChildrenShortcut)
-            self.canvas.addAction(act)
+        a("undo", self.undo_stack.undo)
+        a("redo", self.undo_stack.redo)
+        a("cut", self.cut)
+        a("copy", self.copy)
+        a("paste", self.paste)
+        a("delete", self.delete_selection)
+        a("select_all", self.select_all)
         a("align_left", lambda: self.align("left"))
         a("align_top", lambda: self.align("top"))
         for kind in BLOCK_TYPES:
             a(f"add_{kind}", lambda k=kind: self.add_block(k))  # type: ignore[misc]
+        # one key without a modifier: it acts on the canvas only, so that B and L can be typed
+        # in a field of the Properties
         unit = self.actions_["add_flight"]
         unit.setShortcut(QKeySequence("B"))
         unit.setShortcutContext(Qt.ShortcutContext.WidgetWithChildrenShortcut)
@@ -741,14 +804,17 @@ class BlockWindow(QMainWindow):
         link.setShortcutContext(Qt.ShortcutContext.WidgetWithChildrenShortcut)
         link.toggled.connect(self.canvas.set_link_mode)
         self.canvas.addAction(link)
-        zoom_in = a("zoom_in", self.canvas.zoom_in, "Ctrl++")
-        zoom_in.setShortcuts([QKeySequence("Ctrl++"), QKeySequence("Ctrl+=")])
-        a("zoom_out", self.canvas.zoom_out, "Ctrl+-")
-        a("fit", self.canvas.fit, "Ctrl+0")
-        a("check", self.show_check, "Ctrl+R")
-        a("new_harness", lambda: self.new_harness(), "Ctrl+Shift+H")
+        a("zoom_in", self.canvas.zoom_in)
+        a("zoom_out", self.canvas.zoom_out)
+        a("fit", self.canvas.fit)
+        a("check", self.show_check)
+        a("open_harness", lambda: self.open_selected())
+        new = a("new_harness", lambda: self.new_harness(), "Ctrl+Shift+H")
         a("implement", lambda: self.implement())
-        a("refresh", lambda: self.refresh_status(reread=True), "F5")
+        refresh = a("refresh", lambda: self.refresh_status(reread=True), "F5")
+        for act in (new, refresh):
+            act.setShortcutContext(Qt.ShortcutContext.WidgetWithChildrenShortcut)
+            self.addAction(act)
         a("types", lambda: self.show_types())
         self.fill_show_model()
         self.show_model.setAccessibleName(S.BLK_SHOW)
@@ -761,62 +827,55 @@ class BlockWindow(QMainWindow):
         self.fill_link_types()
         self.link_type.setAccessibleName(S.BLK_LINK_TYPE)
         self.link_type.setToolTip(S.BLK_LINK_TYPE)
+        self.add_menu = QMenu(S.BLK_MENU_ADD, self)
+        self.add_menu.setObjectName("block_menu_add")
+        for key in ("add_flight", "add_egse", "add_gse", "add_facility", "add_subsystem", "link"):
+            self.add_menu.addAction(self.actions_[key])
 
-    def _make_menus_and_toolbar(self) -> None:
-        bar = self.menuBar()
-        bar.setAccessibleName(S.MENU_BAR)
-        groups: dict[str, list[str | None]] = {
-            S.BLK_MENU_FILE: [
-                "save",
-                None,
-                "export",
-                "export_subsystem",
-                "export_list",
-                "copy_picture",
-                None,
-                "close",
-            ],
-            S.BLK_MENU_EDIT: [
-                "undo",
-                "redo",
-                None,
-                "cut",
-                "copy",
-                "paste",
-                "delete",
-                "select_all",
-                None,
-                "align_left",
-                "align_top",
-                None,
-                "types",
-            ],
-            S.BLK_MENU_ADD: [
-                "add_flight",
-                "add_egse",
-                "add_gse",
-                "add_facility",
-                "add_subsystem",
-                "link",
-            ],
-            S.BLK_MENU_VIEW: ["zoom_in", "zoom_out", "fit", None, "check", "refresh"],
-            S.BLK_MENU_HARNESS: ["new_harness", "implement"],
-        }
-        self.menus: dict[str, QMenu] = {}
-        for title, keys in groups.items():
-            menu = bar.addMenu(title)
-            self.menus[title] = menu
-            for key in keys:
-                if key is None:
-                    menu.addSeparator()
-                else:
-                    menu.addAction(self.actions_[key])
+    #: the Diagram menu of the Workbench (None: a line between groups)
+    MENU: tuple[str | None, ...] = (
+        "undo",
+        "redo",
+        None,
+        "cut",
+        "copy",
+        "paste",
+        "delete",
+        "select_all",
+        "align_left",
+        "align_top",
+        None,
+        "check",
+        "refresh",
+        None,
+        "open_harness",
+        "new_harness",
+        "implement",
+        None,
+        "export",
+        "export_subsystem",
+        "export_list",
+        "copy_picture",
+        None,
+        "types",
+    )
+
+    def fill_menu(self, menu: QMenu) -> None:
+        """Put the actions of the diagram into `menu` (the Diagram menu of the Workbench)."""
+        menu.addMenu(self.add_menu)
+        for key in self.MENU:
+            if key is None:
+                menu.addSeparator()
+            else:
+                menu.addAction(self.actions_[key])
+
+    def _make_toolbar(self) -> None:
         tools = QToolBar(S.BLK_TOOLBAR)
         tools.setObjectName("block_toolbar")
         tools.setMovable(False)
         tools.setFloatable(False)
         tools.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
-        for key in ("save", "undo", "redo", None, "add_flight", "add_egse", "add_gse"):
+        for key in ("undo", "redo", None, "add_flight", "add_egse", "add_gse"):
             if key is None:
                 tools.addSeparator()
             else:
@@ -836,6 +895,7 @@ class BlockWindow(QMainWindow):
         show.setBuddy(self.show_model)
         tools.addWidget(show)
         tools.addWidget(self.show_model)
+        tools.addAction(self.actions_["open_harness"])
         tools.addAction(self.actions_["new_harness"])
         self.actions_["fit"].setIconText(S.BLK_FIT_ICON_TEXT)
         self.actions_["export"].setIconText(S.BLK_EXPORT_ICON_TEXT)
@@ -844,9 +904,10 @@ class BlockWindow(QMainWindow):
             export_menu = QMenu(export_button)
             export_menu.addAction(self.actions_["export"])
             export_menu.addAction(self.actions_["export_subsystem"])
+            export_menu.addAction(self.actions_["export_list"])
+            export_menu.addAction(self.actions_["copy_picture"])
             export_button.setMenu(export_menu)
             export_button.setPopupMode(QToolButton.ToolButtonPopupMode.MenuButtonPopup)
-        self.addToolBar(tools)
         self.toolbar = tools
 
     def resizeEvent(self, event: QResizeEvent) -> None:
@@ -854,11 +915,15 @@ class BlockWindow(QMainWindow):
         self.fit_toolbar()
 
     def fit_toolbar(self) -> None:
-        """Texts beside the icons when they fit the window; else first the buttons with a
-        well-known icon (Save, Undo, Redo, Delete, Fit) show their icon only, then all of them
+        """Texts beside the icons when they fit the tab; else first the buttons with a
+        well-known icon (Undo, Redo, Delete, Fit, Export) show their icon only, then all of them
         (the tooltips and the menus keep the texts): no button goes into the extension menu."""
         bar = self.toolbar
         bar.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
+        for act in bar.actions():  # wider again: the texts come back
+            button = bar.widgetForAction(act)
+            if isinstance(button, QToolButton):
+                button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
         for box in (self.link_type, self.show_model):
             box.setMinimumWidth(0)
             box.setMaximumWidth(QWIDGETSIZE_MAX)
@@ -916,10 +981,8 @@ class BlockWindow(QMainWindow):
             if t.shipped and act is not None:
                 act.setVisible(not t.hidden)
                 act.setIcon(swatch_icon(t.fill, t.stroke))
-        add_menu = self.menus.get(S.BLK_MENU_ADD)
         for act in self.type_actions:
-            if add_menu is not None:
-                add_menu.removeAction(act)
+            self.add_menu.removeAction(act)
             act.deleteLater()
         self.type_actions = []
         for t in self.types.offered_block_types():
@@ -930,8 +993,8 @@ class BlockWindow(QMainWindow):
             act.setIcon(swatch_icon(t.fill, t.stroke))
             act.triggered.connect(lambda _c=False, k=t.key: self.add_block(k))
             self.type_actions.append(act)
-        if add_menu is not None and self.type_actions:
-            add_menu.insertActions(self.actions_["add_subsystem"], self.type_actions)
+        if self.type_actions:
+            self.add_menu.insertActions(self.actions_["add_subsystem"], self.type_actions)
         visible = [self.actions_[f"add_{k}"] for k in shipped if f"add_{k}" in self.actions_]
         self.canvas.ground_actions = [
             *(a for a in visible if a.isVisible()),
@@ -946,14 +1009,14 @@ class BlockWindow(QMainWindow):
         return self.config_folder() or (self.folder / "config")
 
     def show_types(self) -> QDialog | None:
-        """Edit > Types…: the types of the project (`hds.gui.types_dialog.TypesDialog`). Unsaved
-        work is saved first: a rename changes the diagram file too."""
+        """Types…: the types of the project (`hds.gui.types_dialog.TypesDialog`). The diagram
+        is always saved, so a rename can change its file at once."""
         from hds.gui.types_dialog import TypesDialog
 
         if self.read_only:
             self.show_message(S.TYPES_READ_ONLY)
             return None
-        if self.is_modified() and (self.ask_unsaved() != "save" or not self.save()):
+        if self.save_error is not None and not self.save():
             self.show_message(S.TYPES_SAVE_FIRST)
             return None
         dialog = TypesDialog(self.folder, self.types_dir(), self)
@@ -979,9 +1042,7 @@ class BlockWindow(QMainWindow):
         self.refresh_types()
         if self.model() is not None:
             self.read_harnesses(force=True)
-        self._show(block_edit.placed(diagram), [])
-        self.undo_stack.clear()
-        self.undo_stack.setClean()
+        self._reset(block_edit.placed(diagram))
 
     # ---- the file --------------------------------------------------------------------------
     def _take_lock(self) -> None:
@@ -989,15 +1050,27 @@ class BlockWindow(QMainWindow):
         holder = lock.holder()
         if holder is not None:
             self.read_only = True
-            self.show_message(S.BLK_LOCKED.format(holder=holder.describe()))
+            self.holder = holder.describe()
+            self.lock_label.setText(S.SYS_LOCKED.format(holder=self.holder))
+            self.lock_row.setVisible(True)
             return
         if lock.acquire():
             self.lock = lock
 
+    def edit_anyway(self) -> None:
+        """Edit a diagram that another Workbench holds: the changes here are written (the last
+        one written wins)."""
+        if not self.read_only:
+            return
+        self.read_only = False
+        self.lock_row.setVisible(False)
+        self.show_message(S.SYS_EDITING_ANYWAY)
+        self._update_head()
+
     def load(self) -> None:
-        """Read the diagram of the folder (an empty one when there is none yet); offer the
-        autosave copy of unsaved work. Raises `BlocksError` and `OSError`. With harnesses in the
-        folder, the lines show their status for all models (else the plan)."""
+        """Read the diagram of the folder (an empty one when there is none yet). Raises
+        `BlocksError` and `OSError`. With harnesses in the folder, the lines show their status
+        for all models (else the plan)."""
         self.types = project_types(self.types_dir())
         self.refresh_types()
         diagram = (
@@ -1005,128 +1078,145 @@ class BlockWindow(QMainWindow):
         )
         has_harnesses = any(self.folder.glob("*.yml"))
         self.show_model.setCurrentIndex(self.show_model.findData(ALL if has_harnesses else None))
-        copy = autosave_path(self.path)
-        if copy.is_file() and not self.read_only:
-            when = datetime.fromtimestamp(copy.stat().st_mtime).strftime("%Y-%m-%d %H:%M")
-            answer = self.ask_restore(when)
-            if answer == "restore":
-                try:
-                    kept = load_blocks(copy, self.types)
-                except (OSError, BlocksError) as exc:
-                    self.show_message(S.BLK_UNREADABLE.format(error=exc))
-                else:
-                    self._show(block_edit.placed(diagram), [])
-                    self.apply(lambda _d: kept, S.BLK_UNDO_RESTORE, [])
-                    return
-            elif answer == "delete":
-                with contextlib.suppress(OSError):
-                    copy.unlink()
-        self._show(block_edit.placed(diagram), [])
-        self.undo_stack.clear()
-        self.undo_stack.setClean()
+        self._reset(block_edit.placed(diagram))
         self.canvas.fit()
 
-    def ask_restore(self, when: str) -> RestoreAnswer:
-        box = QMessageBox(self)
-        box.setIcon(QMessageBox.Icon.Question)
-        box.setWindowTitle(S.BLK_RESTORE_TITLE)
-        box.setText(S.BLK_RESTORE_TEXT.format(when=when))
-        restore = box.addButton(S.BLK_RESTORE, QMessageBox.ButtonRole.AcceptRole)
-        delete = box.addButton(S.BLK_DELETE_COPY, QMessageBox.ButtonRole.DestructiveRole)
-        box.addButton(QMessageBox.StandardButton.Cancel)
-        name_controls(box)
-        box.exec()
-        if box.clickedButton() is restore:
-            return "restore"
-        if box.clickedButton() is delete:
-            return "delete"
-        return "keep"
+    def _reset(self, diagram: Diagram) -> None:
+        """Show `diagram` as read from the file: no undo steps (they hold another file)."""
+        self._show(diagram, [])
+        self.undo_stack.blockSignals(True)
+        self.undo_stack.clear()
+        self.undo_stack.blockSignals(False)
+        self.actions_["undo"].setEnabled(False)
+        self.actions_["redo"].setEnabled(False)
+        self.stamp = file_stamp(self.path)
+        self._update_head()
+
+    def changed_on_disk(self) -> bool:
+        """True when the file is not the one that the editor read or wrote last."""
+        return file_stamp(self.path) != self.stamp
+
+    def reload(self) -> bool:
+        """Read the file again after another program (or Git) changed it. False: it cannot be
+        read; the editor keeps what it shows and says why."""
+        try:
+            self.types = project_types(self.types_dir())
+            diagram = load_blocks(self.path, self.types)
+        except (OSError, BlocksError) as exc:
+            self.stamp = file_stamp(self.path)  # ask once, not at each activation
+            self.show_message(S.BLK_UNREADABLE.format(error=exc))
+            return False
+        self.refresh_types()
+        self.read_harnesses(force=True)
+        self._reset(block_edit.placed(diagram))
+        self.show_message(S.SYS_RELOADED)
+        return True
 
     def is_modified(self) -> bool:
-        return not self.undo_stack.isClean()
+        """True when the last change could not be written."""
+        return self.save_error is not None
 
     def save(self) -> bool:
+        """Write the diagram now (every change is written at once anyway)."""
         if self.read_only:
             return False
         try:
-            save_blocks(self.path, self.diagram)
+            written = atomic_write(self.path, dump_blocks(self.diagram), backup=not self._backed_up)
         except OSError as exc:
-            self.show_message(S.BLK_SAVE_FAILED.format(error=disk_message(exc, self.path)))
+            self.save_error = disk_message(exc, self.path)
+            self.show_message(S.BLK_SAVE_FAILED.format(error=self.save_error))
+            self._update_head()
             return False
-        self.undo_stack.setClean()
-        with contextlib.suppress(OSError):
-            autosave_path(self.path).unlink()
-        self.show_message(S.BLK_SAVED.format(path=self.path))
+        self._backed_up = self._backed_up or written
+        self.save_error = None
+        self.stamp = file_stamp(self.path)
+        self._update_head()
         return True
 
-    def autosave_now(self) -> bool:
-        if not self.is_modified() or self.read_only:
-            return False
-        try:
-            atomic_write(autosave_path(self.path), dump_blocks(self.diagram), backup=False)
-        except OSError:
-            return False
-        return True
-
-    def ask_unsaved(self) -> Answer:
-        box = QMessageBox(self)
-        box.setIcon(QMessageBox.Icon.Question)
-        box.setWindowTitle(S.UNSAVED_TITLE)
-        box.setText(S.BLK_UNSAVED_TEXT)
-        box.setStandardButtons(
-            QMessageBox.StandardButton.Save
-            | QMessageBox.StandardButton.Discard
-            | QMessageBox.StandardButton.Cancel
-        )
-        box.setDefaultButton(QMessageBox.StandardButton.Save)
-        name_controls(box)
-        answer = box.exec()
-        if answer == QMessageBox.StandardButton.Save:
-            return "save"
-        if answer == QMessageBox.StandardButton.Discard:
-            return "discard"
-        return "cancel"
-
-    def closeEvent(self, event: QCloseEvent) -> None:
-        if self.is_modified() and not self.read_only:
-            answer = self.ask_unsaved()
-            if answer == "cancel" or (answer == "save" and not self.save()):
-                event.ignore()
-                return
-        self.autosave_timer.stop()
-        self.undo_stack.blockSignals(True)  # no title update while the window is taken down
-        with contextlib.suppress(OSError):
-            autosave_path(self.path).unlink()
+    def close_editor(self) -> None:
+        """The System tab shows another folder or the Workbench closes: the lock goes."""
+        if self.check_dialog is not None:
+            self.check_dialog.close()
+        if self.types_dialog is not None:
+            self.types_dialog.close()
+        self.undo_stack.blockSignals(True)
         if self.lock is not None:
             self.lock.release()
             self.lock = None
-        super().closeEvent(event)
 
     # ---- showing ---------------------------------------------------------------------------
     def _show(self, diagram: Diagram, selected: list[str] | None) -> None:
         if diagram.types is not self.types:  # an undo step keeps the types of now
             diagram = replace(diagram, types=self.types)
         self.diagram = diagram
-        problems = diagram.check()
-        errors = sum(p.severity == "error" for p in problems)
+        errors = self._errors()
         self._compare(errors)
         self.canvas.show_diagram(diagram, selected, self.status, self.ports())
         self._selection()
-        counts = S.BLK_PROBLEMS.format(errors=errors, warnings=len(problems) - errors)
+        self._update_head()
+
+    def head_text(self) -> str:
+        """The state at the right of the head: saved, the problems, the status counts, the open
+        harness and what Undo takes back."""
+        problems = self.diagram.check()
+        errors = sum(p.severity == "error" for p in problems)
+        parts = []
+        if self.read_only:
+            parts.append(S.SYS_STATE_READ_ONLY)
+        elif self.save_error is not None:
+            parts.append(S.SYS_STATE_NOT_SAVED)
+        else:
+            parts.append(S.SYS_STATE_SAVED)
+        parts.append(S.BLK_PROBLEMS.format(errors=errors, warnings=len(problems) - errors))
         if self.verification is not None:
             model = self.model()
             done, opened = self.verification.counts(model or None)
-            counts += " · " + S.BLK_STATUS_COUNTS.format(
-                done=done, open=opened, problems=self.verification.problems(model or None)
+            parts.append(
+                S.BLK_STATUS_COUNTS.format(
+                    done=done, open=opened, problems=self.verification.problems(model or None)
+                )
             )
             if self.open_harness:
-                counts += " · " + S.BLK_OPEN_HARNESS.format(name=self.open_harness)
-        self.counts.setText(counts)
+                parts.append(S.BLK_OPEN_HARNESS.format(name=self.open_harness))
+        return " · ".join(parts)
+
+    def _update_head(self) -> None:
+        with contextlib.suppress(RuntimeError):  # the head that Qt is taking down
+            title = self.diagram.title or self.folder.resolve().name or str(self.folder)
+            self.title.setText(S.SYS_TITLE.format(title=title, folder=self.folder))
+            self.title.setToolTip(str(self.folder))
+            self.counts.setText(self.head_text())
+            tip = S.SYS_STATE_TIP.format(path=self.path)
+            if self.undo_stack.canUndo():
+                tip += "\n" + S.SYS_UNDO_TIP.format(what=self.undo_stack.undoText())
+            self.counts.setToolTip(tip)
+            undo, redo = self.actions_["undo"], self.actions_["redo"]
+            undo.setToolTip(S.UNDO_TIP.format(what=self.undo_stack.undoText()).strip())
+            redo.setToolTip(S.REDO_TIP.format(what=self.undo_stack.redoText()).strip())
+            editing = not self.read_only
+            for key in (
+                "cut",
+                "paste",
+                "delete",
+                "align_left",
+                "align_top",
+                "add_subsystem",
+                "link",
+                "types",
+                *(f"add_{k}" for k in BLOCK_TYPES),
+            ):
+                self.actions_[key].setEnabled(editing)
+            for act in self.type_actions:
+                act.setEnabled(editing)
+            self.canvas.editable = editing
+            self.properties.setEnabled(editing)
+            self.state_changed.emit()
 
     def _selection(self) -> None:
-        links = bool(self.selected_interfaces())
-        self.actions_["new_harness"].setEnabled(links)
-        self.actions_["implement"].setEnabled(links)
+        ids = self.selected_interfaces()
+        self.actions_["new_harness"].setEnabled(bool(ids))
+        self.actions_["implement"].setEnabled(bool(ids))
+        self.actions_["open_harness"].setEnabled(len(ids) == 1 and bool(self.harnesses_of(ids[0])))
         self.properties.fill()
 
     # ---- the status of the planned interfaces (R26) ----------------------------------------
@@ -1160,6 +1250,9 @@ class BlockWindow(QMainWindow):
         except (OSError, ValueError) as exc:
             self.views_error = str(exc)
 
+    def harnesses_on_disk_changed(self) -> bool:
+        return self._harness_key() != self._views_key
+
     def _compare(self, errors: int) -> None:
         """Compare the harnesses with the diagram for the Show choice (nothing for the plan,
         or while the diagram has errors)."""
@@ -1174,9 +1267,22 @@ class BlockWindow(QMainWindow):
         self.verification = verify(self.diagram, self.views or [])
         self.status = link_status(self.verification, model or None, self.open_harness)
 
+    def harness_verification(self) -> Verification | None:
+        """The harnesses of the folder against the diagram, also while Show is the plan (to
+        open the harness of a link); None while the diagram has errors."""
+        if self.verification is not None:
+            return self.verification
+        if self._errors():
+            return None
+        if self.views is None:
+            self.read_harnesses()
+        if self.views_error is not None:
+            return None
+        return verify(self.diagram, self.views or [])
+
     def refresh_status(self, reread: bool = False) -> None:
         """Show the status for the Show choice (read the harnesses again with `reread`)."""
-        if self.model() is not None:
+        if self.model() is not None or reread:
             self.read_harnesses(force=reread)
             if self.views_error is not None:
                 self.show_message(S.BLK_STATUS_UNREADABLE.format(error=self.views_error))
@@ -1190,20 +1296,9 @@ class BlockWindow(QMainWindow):
                 self._show(self.diagram, None)
 
     def harnesses_changed(self) -> None:
-        """A harness of the folder was saved: read the harnesses again when the status shows."""
-        if self.model() is not None:
-            self.read_harnesses()
-            self._show(self.diagram, None)
-
-    def changeEvent(self, event: QEvent) -> None:
-        super().changeEvent(event)
-        if (
-            event.type() == QEvent.Type.ActivationChange
-            and self.isActiveWindow()
-            and self.model() is not None
-            and self._harness_key() != self._views_key
-        ):
-            self.refresh_status()
+        """A harness of the folder was saved: read the harnesses again."""
+        self.read_harnesses()
+        self._show(self.diagram, None)
 
     def state_text(self, iid: str, ends: bool = False) -> str:
         """The state of an interface in one line, for the model shown ("" without status);
@@ -1252,6 +1347,104 @@ class BlockWindow(QMainWindow):
             self._lib = project_library(self.folder, self.config_folder())
         return self._lib if isinstance(self._lib, Library) else None
 
+    # ---- the harnesses of the links ----------------------------------------------------------
+    def harnesses_of(self, iid: str) -> list[str]:
+        """The harness files of the folder that build the interface `iid` for the model shown
+        (every model while Show is the plan)."""
+        v = self.harness_verification()
+        planned = None if v is None else v.planned_of(iid)
+        if planned is None:
+            return []
+        names: list[str] = []
+        for st in planned.shown(self.model() or None):
+            if st.state != OPEN:
+                names += [h for h in st.harnesses if h not in names]
+        return names
+
+    def is_open(self, iid: str) -> bool:
+        """True when the interface `iid` has no harness yet for the model shown."""
+        v = self.harness_verification()
+        planned = None if v is None else v.planned_of(iid)
+        if planned is None:
+            return True
+        shown = planned.shown(self.model() or None)
+        return not any(st.state == DONE for st in shown) and not self.harnesses_of(iid)
+
+    def activate(self, key: str) -> None:
+        """A double-click on `key`: a link opens its harness, or starts it when it has none; a
+        block or a frame puts the cursor in its Name."""
+        if kind_of(key) != "interface":
+            self.properties.focus_name()
+            return
+        iid = name_of(key)
+        names = self.harnesses_of(iid)
+        if names:
+            self.open_harness_of(iid, names)
+        else:
+            self.new_harness([iid])
+
+    def link_between(
+        self, a: str, b: str, from_port: str | None = None, to_port: str | None = None
+    ) -> list[str]:
+        """The planned links of the blocks `a` and `b` (selected; those that the ports serve
+        first), and their harness as a double-click when there is one link: it opens, or it
+        starts with the dragged ports as its end connectors. Adds no link."""
+        ids = [
+            i.id for i in self.diagram.interfaces if {i.from_block, i.to_block} == {a, b} and a != b
+        ]
+        if not ids:
+            self.show_message(S.SYS_NO_LINK.format(a=a, b=b))
+            return []
+        served = self._served(a, b, from_port, to_port)
+        if served & set(ids):
+            ids = [i for i in ids if i in served]
+        self.canvas.select([item_key("interface", i) for i in ids])
+        if len(ids) == 1:
+            self._pinned = {block: c for block, c in ((a, from_port), (b, to_port)) if c}
+            try:
+                self.activate(item_key("interface", ids[0]))
+            finally:
+                self._pinned = {}
+        else:
+            self.show_message(S.SYS_SEVERAL_LINKS.format(a=a, b=b, ids=", ".join(ids)))
+        return ids
+
+    def _served(self, a: str, b: str, from_port: str | None, to_port: str | None) -> set[str]:
+        """The planned links between `a` and `b` that the ports `from_port` and `to_port`
+        serve."""
+        served: set[str] = set()
+        for block, connector in ((a, from_port), (b, to_port)):
+            port = port_of(self.canvas.ports, block, connector) if connector else None
+            if port is not None:
+                served |= set(port.links)
+        between = {
+            i.id for i in self.diagram.interfaces if {i.from_block, i.to_block} == {a, b} and a != b
+        }
+        return served & between
+
+    def open_selected(self) -> bool:
+        ids = self.selected_interfaces()
+        if len(ids) != 1:
+            return False
+        names = self.harnesses_of(ids[0])
+        return bool(names) and self.open_harness_of(ids[0], names)
+
+    def choose_harness(self, iid: str, names: list[str]) -> str | None:
+        """Which of the harnesses `names` of the interface `iid` to open (a menu)."""
+        menu = QMenu(self)
+        menu.setObjectName("system_choose_harness")
+        for n in names:
+            menu.addAction(short(n)).setData(n)
+        chosen = menu.exec(self.canvas.mapToGlobal(QPoint(self.canvas.width() // 2, 40)))
+        return None if chosen is None else str(chosen.data())
+
+    def open_harness_of(self, iid: str, names: list[str]) -> bool:
+        name = names[0] if len(names) == 1 else self.choose_harness(iid, names)
+        if name is None:
+            return False
+        self.open_harness_requested.emit(self.folder / name)
+        return True
+
     def kind_choices(self, ids: list[str]) -> list[str]:
         """The harness kinds for a new harness of the interfaces `ids` (`harness_kinds`)."""
         return harness_kinds(self.diagram, self.types, ids)
@@ -1260,7 +1453,7 @@ class BlockWindow(QMainWindow):
         self, ids: list[str], kinds: list[str], ends: list[EndChoice]
     ) -> tuple[str | None, list[EndChoice]] | None:
         """Ask for the kind and the end connectors of a new harness (None: cancelled)."""
-        dialog = LinkHarnessDialog(ids, kinds, self.model(), ends, self)
+        dialog = LinkHarnessDialog(ids, kinds, self.model() or None, ends, self)
         if dialog.exec() != QDialog.DialogCode.Accepted:
             return None
         return dialog.kind(), dialog.ends()
@@ -1273,15 +1466,23 @@ class BlockWindow(QMainWindow):
         ask: bool = True,
     ) -> object | None:
         """A new harness for the interfaces `ids` (default: the selected ones), with only its end
-        connectors: sent to the Workbench (`new_harness_requested`). With `ask`, the person
-        chooses the kind and the connectors first. Returns the new `HarnessDoc` (None: none)."""
+        connectors (the ports that a drag chose, else those of `default_ends`): sent to the
+        Workbench (`new_harness_requested`). With `ask`, the person chooses the kind and the
+        connectors first. Returns the new `HarnessDoc` (None: none)."""
         ids = ids if ids is not None else self.selected_interfaces()
         if not ids:
             self.show_message(S.BLK_SELECT_LINKS)
             return None
         library = self.library()
         try:
-            ends = ends if ends is not None else default_ends(self.diagram, ids, library)
+            if ends is None:
+                ends = [
+                    replace(e, connectors=(self._pinned[e.block],))
+                    if e.block in self._pinned
+                    and any(c == self._pinned[e.block] for c, _i in e.options)
+                    else e
+                    for e in default_ends(self.diagram, ids, library)
+                ]
             if ask:
                 answer = self.ask_new_harness(ids, self.kind_choices(ids), ends)
                 if answer is None:
@@ -1315,31 +1516,18 @@ class BlockWindow(QMainWindow):
                 rect = rect.united(it.sceneBoundingRect())
             self.canvas.ensureVisible(rect)
 
-    def _stack_changed(self, edited: bool) -> None:
-        # the undo stack also sends its signals while Qt takes the window down (its children
-        # are gone by then): nothing to show any more
+    def _stack_changed(self) -> None:
+        """An edit, an undo or a redo: written at once (no Save, nothing to lose)."""
+        # the undo stack also sends its signals while Qt takes the tab down (its children are
+        # gone by then): nothing to write any more
         with contextlib.suppress(RuntimeError):
-            if edited:
-                self._changed()
-            else:
-                self._update_title()
-
-    def _changed(self) -> None:
-        self._update_title()
-        if self.is_modified() and not self.read_only:
-            self.autosave_timer.start()
-
-    def _update_title(self) -> None:
-        title = S.BLK_TITLE.format(folder=self.folder.resolve().name or str(self.folder))
-        if self.read_only:
-            title += S.BLK_READ_ONLY_SUFFIX
-        elif self.is_modified():
-            title = S.UNSAVED_SUFFIX.format(name=title)
-        self.setWindowTitle(title)
-        self.actions_["save"].setEnabled(not self.read_only)
+            if not self.read_only:
+                self.save()
+            self._update_head()
 
     def show_message(self, text: str) -> None:
-        self.statusBar().showMessage(text, 15_000)
+        self.last_message = text
+        self.message.emit(text)
 
     def library_devices(self) -> list[str]:
         """The device names of the connector library of the project (empty: none known)."""
@@ -1373,8 +1561,12 @@ class BlockWindow(QMainWindow):
     def apply(
         self, edit: Callable[[Diagram], Diagram], text: str, select: list[str] | None = None
     ) -> bool:
-        """Make the change `edit` one undo step. A change that the model refuses changes
-        nothing; the status bar tells why."""
+        """Make the change `edit` one undo step (written at once). A change that the model
+        refuses changes nothing; the status bar tells why. Read-only: nothing changes."""
+        if self.read_only:
+            self.show_message(S.SYS_READ_ONLY.format(holder=self.holder or "-"))
+            self.properties.fill()
+            return False
         try:
             after = edit(self.diagram)
         except (BlocksError, ValueError) as exc:
@@ -1452,9 +1644,14 @@ class BlockWindow(QMainWindow):
     def port_link(
         self, a: str, b: str, from_port: str | None, to_port: str | None, kind: str | None = None
     ) -> str | None:
-        """A link dragged from a port of block `a` to block `b` (snapped to its port `to_port`):
-        a new interface named after the interface of the ports, so that both fit it. The type is
-        that of the toolbar; the name and the type stay editable."""
+        """A link dragged from a port of block `a` to block `b` (snapped to its port `to_port`).
+        When the ports serve a planned link between the two blocks, the drag builds it (as a
+        double-click on that link: its harness opens or starts with these ports). Else it is a
+        new interface named after the interface of the ports, so that both fit it, of the type
+        of the toolbar; the name and the type stay editable."""
+        if self._served(a, b, from_port, to_port):
+            ids = self.link_between(a, b, from_port, to_port)
+            return ids[0] if len(ids) == 1 else None
         ports = self.canvas.ports
         pa = port_of(ports, a, from_port) if from_port else None
         pb = port_of(ports, b, to_port) if to_port else None
@@ -1477,9 +1674,58 @@ class BlockWindow(QMainWindow):
             self.properties.focus_name()
         return iid
 
+    def built_links(self, keys: list[str]) -> dict[str, list[str]]:
+        """The links that the items `keys` delete (a block takes its links with it) and that a
+        harness of the folder builds, with those harnesses: a delete would cut them off."""
+        v = self.harness_verification()
+        if v is None:
+            return {}
+        names = {name_of(k) for k in keys if kind_of(k) != "interface"}
+        inside = set(names)
+        for n in names:
+            if self.diagram.subsystem(n) is not None:
+                inside |= set(self.diagram.inside(n))
+        ids = [name_of(k) for k in keys if kind_of(k) == "interface"]
+        ids += [
+            i.id
+            for i in self.diagram.interfaces
+            if (i.from_block in inside or i.to_block in inside) and i.id not in ids
+        ]
+        out: dict[str, list[str]] = {}
+        for iid in ids:
+            planned = v.planned_of(iid)
+            if planned is None:
+                continue
+            files = [h for st in planned.shown(None) if st.state != OPEN for h in st.harnesses]
+            if files:
+                out[iid] = list(dict.fromkeys(files))
+        return out
+
+    def ask_delete_built(self, built: dict[str, list[str]]) -> bool:
+        """True when the person deletes links that harnesses build (the harnesses stay; their
+        tie to the plan breaks)."""
+        lines = "\n".join(
+            S.SYS_DELETE_BUILT_LINE.format(id=i, harnesses=", ".join(short(h) for h in hs))
+            for i, hs in built.items()
+        )
+        box = QMessageBox(self)
+        box.setIcon(QMessageBox.Icon.Warning)
+        box.setWindowTitle(S.SYS_DELETE_BUILT_TITLE)
+        box.setText(S.SYS_DELETE_BUILT_TEXT.format(lines=lines))
+        go = box.addButton(S.SYS_DELETE_BUILT_GO, QMessageBox.ButtonRole.DestructiveRole)
+        cancel = box.addButton(QMessageBox.StandardButton.Cancel)
+        box.setDefaultButton(cancel)
+        name_controls(box)
+        box.exec()
+        return box.clickedButton() is go
+
     def delete_selection(self) -> int:
         keys = list(self.canvas.selected)
         if not keys:
+            return 0
+        built = self.built_links(keys) if not self.read_only else {}
+        if built and not self.ask_delete_built(built):
+            self.show_message(S.SYS_DELETE_KEPT)
             return 0
 
         def edit(d: Diagram) -> Diagram:
@@ -1493,7 +1739,8 @@ class BlockWindow(QMainWindow):
                     d = d.remove(n)
             return d
 
-        self.apply(edit, S.BLK_UNDO_DELETE.format(n=len(keys)), [])
+        if self.apply(edit, S.BLK_UNDO_DELETE.format(n=len(keys)), []):
+            self.show_message(S.SYS_DELETED.format(n=len(keys)))
         return len(keys)
 
     def select_all(self) -> None:
@@ -1517,6 +1764,9 @@ class BlockWindow(QMainWindow):
         return n
 
     def cut(self) -> int:
+        if self.read_only:
+            self.show_message(S.SYS_READ_ONLY.format(holder=self.holder or "-"))
+            return 0
         n = self.copy()
         if n:
             keys = [k for k in self.canvas.selected if kind_of(k) != "interface"]
