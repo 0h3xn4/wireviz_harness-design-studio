@@ -346,6 +346,11 @@ class Tabs(QTabWidget):
                 corner.label.setVisible(fits)
 
 
+def _count(n: int, one: str, many: str) -> str:
+    """`one` for 1, else `many` with `n` ("1 connector", "2 connectors"; UX-CANVAS-08)."""
+    return one if n == 1 else many.format(n=n)
+
+
 def recent_text(path: Path, n: int | None = None) -> str:
     """A file of the recent list as the start card (`n` None) or File > Open recent shows it:
     a block diagram by its project folder, a harness by its name and folder."""
@@ -626,8 +631,8 @@ class MainWindow(QMainWindow):
         a("export", self.show_export, "Ctrl+E")
         a("project_report", self.show_project_report)
         a("quit", self.close, sk.Quit)
-        a("undo", self.store.undo_stack.undo, sk.Undo)
-        a("redo", self.store.undo_stack.redo, sk.Redo)
+        a("undo", self.undo, sk.Undo)
+        a("redo", self.redo, sk.Redo)
         a("add_connector", self.add_connector, "Ctrl+K")
         a("add_splice", self.add_splice, "Ctrl+J")
         a("add_solder_joint", self.ask_solder_joint)
@@ -639,6 +644,9 @@ class MainWindow(QMainWindow):
         # table cell or a field
         wire.setShortcutContext(Qt.ShortcutContext.WidgetWithChildrenShortcut)
         self.canvas.addAction(wire)
+        # the button is pressed while wire mode is on: the mode is always visible (UX-CANVAS-03)
+        wire.setCheckable(True)
+        self.canvas.wire_mode_changed.connect(wire.setChecked)
         a("connect_signals", self.connect_by_signals)
         a("connect_pins", lambda: self.connect_pins())
         a("group_cable", lambda: self.group_wires(bundle=False))
@@ -940,6 +948,7 @@ class MainWindow(QMainWindow):
         self.actions_["connect_pins"].setEnabled(bool(self.store.doc.connectors))
         self.filter_box.setVisible(not empty and self.tabs.currentWidget() is self.harness_page)
         self.tabs.fit_corner()
+        self._focus_canvas()
 
     def _update_title(self) -> None:
         title = self.store.title()
@@ -1134,7 +1143,26 @@ class MainWindow(QMainWindow):
     def _tab_changed(self, index: int) -> None:
         if self.tabs.widget(index) is self.preview:
             self.preview.refresh()
+        if self.tabs.widget(index) is not self.harness_page and self.canvas.wire_mode:
+            self.canvas.stop_wire()  # no wire mode that waits out of sight (UX-CANVAS-03)
         self._update_state()
+
+    def _focus_canvas(self) -> None:
+        """The canvas takes the keyboard focus when it shows and nothing else holds the focus
+        (the tab bar, the start card, a hidden widget): W, Delete and Ctrl+C then act on the
+        canvas, also after a dialog closes (UX-CANVAS-01). A text field keeps its focus."""
+        if self.tabs.currentWidget() is not self.harness_page:
+            return
+        if self.harness_page.currentWidget() is not self.canvas:
+            return
+        held = self.focusWidget()
+        if (
+            held is None
+            or not held.isVisible()
+            or held is self.tabs.tabBar()
+            or self.start_card.isAncestorOf(held)
+        ):
+            self.canvas.setFocus(Qt.FocusReason.OtherFocusReason)
 
     # ---- files ------------------------------------------------------------------------------
     def ask_unsaved(self) -> Answer:
@@ -1578,8 +1606,8 @@ class MainWindow(QMainWindow):
 
     @staticmethod
     def _what(conns: list[str], cables: list[str]) -> str:
-        parts = [S.N_CONNECTORS.format(n=len(conns))] if conns else []
-        parts += [S.N_CABLES.format(n=len(cables))] if cables else []
+        parts = [_count(len(conns), S.N_CONNECTOR, S.N_CONNECTORS)] if conns else []
+        parts += [_count(len(cables), S.N_CABLE, S.N_CABLES)] if cables else []
         return S.AND.join(parts)
 
     def cut(self) -> bool:
@@ -1745,9 +1773,34 @@ class MainWindow(QMainWindow):
         {"in": canvas.zoom_in, "out": canvas.zoom_out, "fit": canvas.fit}[how]()
 
     def start_wire(self) -> None:
-        """Wire mode on the canvas: click (or drag from) a pin, then a second pin."""
+        """Wire mode on the canvas: click (or drag from) a pin, then a second pin. The pressed
+        Wire button (or W) again ends it (UX-CANVAS-03)."""
+        if self.canvas.wire_mode and not self.actions_["wire"].isChecked():
+            self.canvas.stop_wire()
+            return
         self.tabs.setCurrentWidget(self.harness_page)
         self.canvas.start_wire()
+        self.actions_["wire"].setChecked(self.canvas.wire_mode)
+
+    def undo(self) -> None:
+        """Edit > Undo, with what was undone in the status bar (UX-CANVAS-07)."""
+        stack = self.store.undo_stack
+        if not stack.canUndo():
+            self.show_message(S.NOTHING_TO_UNDO)
+            return
+        what = stack.undoText()
+        stack.undo()
+        self.show_message(S.UNDONE.format(what=what))
+
+    def redo(self) -> None:
+        """Edit > Redo, with what was done again in the status bar (UX-CANVAS-07)."""
+        stack = self.store.undo_stack
+        if not stack.canRedo():
+            self.show_message(S.NOTHING_TO_REDO)
+            return
+        what = stack.redoText()
+        stack.redo()
+        self.show_message(S.REDONE.format(what=what))
 
     def ask_delete_pin_wires(self, pins: list[tuple[str, str]], wires: int) -> bool:
         """True when the person deletes pins together with the wires on them."""
@@ -1755,7 +1808,9 @@ class MainWindow(QMainWindow):
         box = QMessageBox(self)
         box.setIcon(QMessageBox.Icon.Question)
         box.setWindowTitle(S.DELETE_PINS_TITLE)
-        box.setText(S.DELETE_PINS_TEXT.format(names=names, wires=wires))
+        box.setText(
+            S.DELETE_PINS_TEXT.format(names=names, wires=_count(wires, S.N_WIRE, S.N_WIRES))
+        )
         go = box.addButton(S.DELETE_PINS_AND_WIRES, QMessageBox.ButtonRole.DestructiveRole)
         box.addButton(QMessageBox.StandardButton.Cancel)
         name_controls(box)
@@ -1765,6 +1820,9 @@ class MainWindow(QMainWindow):
     def delete_selection(self) -> bool:
         """Remove the selected connectors, pins, wires and cables (with their wires) in one
         undo step. A pin with wires goes only when the person says so; its wires go with it."""
+        held = self.focusWidget()
+        if held is not None and self.filter_box.isAncestorOf(held):
+            return False  # Delete in the Show box is no delete of the harness (UX-CANVAS-10)
         conns: list[str] = []
         pins: list[tuple[str, str]] = []
         wires: list[tuple[str, int]] = []
@@ -1813,10 +1871,11 @@ class MainWindow(QMainWindow):
                     doc.meta.wires.pop(cable, None)
             return True
 
-        parts = [S.N_CONNECTORS.format(n=len(conns))] if conns else []
-        parts += [S.N_CABLES.format(n=len(cables))] if cables else []
-        parts += [S.N_PINS.format(n=len(pins))] if pins else []
-        parts += [S.N_WIRES.format(n=len(wires) + len(on_pins))] if wires or on_pins else []
+        parts = [_count(len(conns), S.N_CONNECTOR, S.N_CONNECTORS)] if conns else []
+        parts += [_count(len(cables), S.N_CABLE, S.N_CABLES)] if cables else []
+        parts += [_count(len(pins), S.N_PIN, S.N_PINS)] if pins else []
+        n_wires = len(wires) + len(on_pins)
+        parts += [_count(n_wires, S.N_WIRE, S.N_WIRES)] if n_wires else []
         what = S.AND.join(parts)
         if self.store.apply(S.UNDO_DELETE.format(what=what), edit) is None:
             return False
