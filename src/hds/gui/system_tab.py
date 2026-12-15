@@ -27,6 +27,7 @@ from __future__ import annotations
 
 import contextlib
 from collections.abc import Callable
+from dataclasses import replace
 from pathlib import Path
 
 from PySide6.QtCore import QPoint, Qt, Signal
@@ -42,9 +43,11 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from hds import block_edit
 from hds.adapter import HarnessView
 from hds.block_harness import EndChoice, NewHarnessError, default_ends, new_harness
 from hds.block_outputs import LinkStatus
+from hds.block_ports import block_ports, port_of
 from hds.block_verify import DONE, OPEN, Planned, Verification, link_status, short, verify
 from hds.blocks import BlocksError, Diagram, blocks_path, load_blocks
 from hds.gui import strings as S
@@ -52,6 +55,7 @@ from hds.gui.block_canvas import BlockCanvas, kind_of, name_of
 from hds.gui.block_window import LinkHarnessDialog, harness_kinds, project_library
 from hds.gui.icons import icon
 from hds.gui.theme import current_theme, mark
+from hds.library import Library
 from hds.vocabulary import SHIPPED, Types
 
 ALL = ""  # the Show choice for every model
@@ -93,6 +97,8 @@ class SystemTab(QWidget):
         self.verification: Verification | None = None
         self.status: dict[str, LinkStatus] | None = None
         self._stamps: object = None  # the files read last (diagram and harnesses)
+        self.library: Library | None = None  # the connector library of the project (the ports)
+        self._pinned: dict[str, str] = {}  # block -> the port that a drag chose, for its harness
         theme = current_theme()
 
         box = QVBoxLayout(self)
@@ -140,6 +146,7 @@ class SystemTab(QWidget):
         self.canvas.selection_changed.connect(lambda _k: self._update_buttons())
         self.canvas.name_requested.connect(self.activate)
         self.canvas.link_requested.connect(self.link_between)
+        self.canvas.port_link_requested.connect(self.link_between)
         self.canvas.message.connect(self.message.emit)
         self.note = QWidget()  # no project, no diagram or an unreadable one
         notes = QVBoxLayout(self.note)
@@ -203,17 +210,22 @@ class SystemTab(QWidget):
         self._redraw()
 
     def _read(self, path: Path) -> None:
-        self.diagram, self.problem = None, None
+        self.diagram, self.problem, self.library = None, None, None
         self.views, self.views_error = [], None
         if not path.is_file():
             return
         config = self.config_folder()
         try:
-            self.diagram = load_blocks(path, self.types() if config else None)
+            # a place for every block (the automatic layout when the file has none): the canvas
+            # finds the blocks under the mouse by their places
+            self.diagram = block_edit.placed(load_blocks(path, self.types() if config else None))
         except (OSError, BlocksError) as exc:
             self.problem = str(exc)
             return
         from hds.connection_list import load_views
+
+        if self.folder is not None:
+            self.library = project_library(self.folder, config)
 
         if self.folder is not None and any(self.folder.glob("*.yml")):
             try:
@@ -251,7 +263,8 @@ class SystemTab(QWidget):
         if not errors and self.views_error is None:
             self.verification = verify(diagram, self.views)
             self.status = link_status(self.verification, self.model(), self.open_harness)
-        self.canvas.show_diagram(diagram, status=self.status)
+        ports = block_ports(diagram, self.library, self.verification, self.model())
+        self.canvas.show_diagram(diagram, status=self.status, ports=ports)
         self.title.setText(S.SYS_TITLE.format(title=diagram.title or folder.name, folder=folder))
         self.title.setToolTip(str(folder))
         self.pages.setCurrentWidget(self.canvas)
@@ -330,9 +343,13 @@ class SystemTab(QWidget):
         else:
             self.new_harness([iid])
 
-    def link_between(self, a: str, b: str) -> list[str]:
-        """A drag from block `a` to block `b`: their planned links (selected), as a double-click
-        when there is one; the tab adds no link."""
+    def link_between(
+        self, a: str, b: str, from_port: str | None = None, to_port: str | None = None
+    ) -> list[str]:
+        """A drag from block `a` (its port `from_port`) to block `b` (snapped to its port
+        `to_port`): their planned links (selected), as a double-click when there is one; links
+        that the ports serve come first. The tab adds no link. A new harness then starts with
+        the dragged ports as its end connectors."""
         diagram = self.diagram
         if diagram is None:
             return []
@@ -340,9 +357,20 @@ class SystemTab(QWidget):
         if not ids:
             self.message.emit(S.SYS_NO_LINK.format(a=a, b=b))
             return []
+        served: set[str] = set()
+        for block, connector in ((a, from_port), (b, to_port)):
+            port = port_of(self.canvas.ports, block, connector) if connector else None
+            if port is not None:
+                served |= set(port.links)
+        if served & set(ids):
+            ids = [i for i in ids if i in served]
         self.canvas.select([f"interface:{i}" for i in ids])
         if len(ids) == 1:
-            self.activate(f"interface:{ids[0]}")
+            self._pinned = {block: c for block, c in ((a, from_port), (b, to_port)) if c}
+            try:
+                self.activate(f"interface:{ids[0]}")
+            finally:
+                self._pinned = {}
         else:
             self.message.emit(S.SYS_SEVERAL_LINKS.format(a=a, b=b, ids=", ".join(ids)))
         return ids
@@ -388,9 +416,15 @@ class SystemTab(QWidget):
         if diagram is None or folder is None or not ids:
             self.message.emit(S.BLK_SELECT_LINKS)
             return None
-        library = project_library(folder, self.config_folder())
+        library = self.library
         try:
-            ends = default_ends(diagram, ids, library)
+            ends = [
+                replace(e, connectors=(self._pinned[e.block],))
+                if e.block in self._pinned
+                and any(c == self._pinned[e.block] for c, _i in e.options)
+                else e
+                for e in default_ends(diagram, ids, library)
+            ]
             answer = self.ask_new_harness(ids, harness_kinds(diagram, self.types(), ids), ends)
             if answer is None:
                 return None

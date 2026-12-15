@@ -17,6 +17,13 @@ the diagram are what the person sees.
 - Double-click empty ground: a new flight unit there. Double-click an item: its name (the
   window puts the cursor in the Name field).
 - Ctrl+wheel zooms, the middle button pans.
+- **Ports** (`hds.block_ports`, given with `show_diagram`): the box connectors of a block, drawn
+  as tabs across its edge like puzzle pieces: where its link meets the block, else along the
+  bottom edge. A port that a harness builds a link through is filled in the colour of the link
+  type, a port that serves a planned link is outlined in that colour, a free one grey. A drag
+  from a port starts a link from it: the ports of the other block that fit (the same interface
+  name) light up, and the link snaps to the port under the mouse, else to the best fitting one
+  (`port_link_requested`). Any port can still go to any block.
 
 With `editable` False (the System tab of the Workbench, `hds.gui.system_tab`) nothing moves,
 resizes or is added: click selects, a double-click asks for the item (`name_requested`) and a drag
@@ -56,12 +63,28 @@ from PySide6.QtWidgets import (
 )
 
 from hds import block_edit
-from hds.block_outputs import FRAME_HEAD, PAPER, Line, LinkStatus, Rect, Text, drawing
+from hds.block_outputs import (
+    FRAME_HEAD,
+    FRAME_STROKE,
+    MUTED,
+    PAPER,
+    Line,
+    LinkStatus,
+    Rect,
+    Text,
+    drawing,
+)
+from hds.block_ports import Port, fitting
 from hds.blocks import Box, Diagram
 from hds.gui import strings as S
 from hds.gui.theme import current_theme
 
 KEY = 0  # the data of an item: the key of the diagram item that it draws (`item_key`)
+PORT = 1  # the data of a port item: (block, connector)
+PORT_W, PORT_H = 14.0, 8.0  # a port: a tab across the edge of its block (file units)
+PORT_GAP = 34.0  # between the ports on one edge (room for the name beside a tab)
+PORT_FREE = FRAME_STROKE  # the outline of a port that serves no link (the drawing's grey)
+PORT_TEXT = 8.0  # the size of the name of a port
 EDGE = 9.0  # a press this near the border of a block starts a link
 HANDLE = 9.0  # the size of the resize square
 DRAG_START = 4  # pixels of the screen before a press becomes a drag
@@ -141,6 +164,8 @@ class BlockCanvas(QGraphicsView):
     edit_requested = Signal(object, str, object)
     add_requested = Signal(float, float)  # a double-click on empty ground, in file units
     link_requested = Signal(str, str)  # from block, to block
+    # from block, to block, and their ports (connector names, None: no port)
+    port_link_requested = Signal(str, str, object, object)
     name_requested = Signal(str)  # a double-click on an item: its key
     message = Signal(str)
 
@@ -169,7 +194,10 @@ class BlockCanvas(QGraphicsView):
         self._press_scene = QPointF()
         self._mode: str | None = None  # "move", "resize", "link", "band", "pan" while dragging
         self._link_from: str | None = None
+        self._link_port: str | None = None  # the port that a link drag started at
         self._target: str | None = None
+        self.ports: Mapping[str, tuple[Port, ...]] = {}
+        self.port_items: dict[tuple[str, str], tuple[QGraphicsPathItem, QPointF]] = {}
         self._ghosts: list[QGraphicsItem] = []
         self._pan_from: QPoint | None = None
 
@@ -179,13 +207,15 @@ class BlockCanvas(QGraphicsView):
         diagram: Diagram,
         selected: list[str] | None = None,
         status: Mapping[str, LinkStatus] | None = None,
+        ports: Mapping[str, tuple[Port, ...]] | None = None,
     ) -> None:
         """Draw `diagram` (the whole scene again: a block diagram is small), then select
         `selected` (None: what is still there of the selection). `status`: the state of each
         interface (`hds.block_verify.link_status`), drawn as `blocks export` would; None: the
-        plan."""
+        plan. `ports`: the ports of the blocks (`hds.block_ports.block_ports`; None: none)."""
         self.diagram = diagram
         self.status = status
+        self.ports = ports or {}
         scene = self.scene()
         self._clear_drag()
         scene.clear()
@@ -218,10 +248,191 @@ class BlockCanvas(QGraphicsView):
                 item.setData(KEY, s.key)
                 self._items.setdefault(s.key, []).append(item)
             scene.addItem(item)
+        self._draw_ports(len(d.shapes))
         rect = scene.itemsBoundingRect().adjusted(-ROOM, -ROOM, ROOM, ROOM)
         scene.setSceneRect(rect.united(QRectF(-ROOM, -ROOM, 2 * ROOM, 2 * ROOM)))
         keep = self.selected if selected is None else selected
         self.select([k for k in keep if self.has(k)], emit=True)
+
+    # ---- the ports ---------------------------------------------------------------------------
+    def _entry(self, iid: str, block: str) -> QPointF | None:
+        """Where the line of the interface `iid` meets the block `block` (None: not drawn)."""
+        i = self.diagram.interface(iid)
+        if i is None:
+            return None
+        for item in self.items_of(f"interface:{iid}"):
+            if isinstance(item, QGraphicsPathItem) and item.path().elementCount() >= 2:
+                path = item.path()
+                at = path.elementAt(0 if i.from_block == block else path.elementCount() - 1)
+                return QPointF(at.x, at.y)
+        return None
+
+    def _link_colour(self, iid: str) -> QColor:
+        i = self.diagram.interface(iid)
+        if i is None:
+            return QColor(PORT_FREE)
+        return QColor(self.diagram.types.interface_type(i.type).colour)
+
+    def port_places(self, block: str) -> dict[str, tuple[QPointF, str]]:
+        """The anchor of each port of `block` on its edge and the edge (`top`, `bottom`,
+        `left`, `right`): where its first link meets the block, else along the bottom edge."""
+        b = self.diagram.block(block)
+        if b is None or b.box is None:
+            return {}
+        box = b.box
+        r = QRectF(box.x, box.y, box.width, box.height)
+        out: dict[str, tuple[QPointF, str]] = {}
+        taken: list[QPointF] = []
+
+        def edge_of(pt: QPointF) -> tuple[QPointF, str]:
+            sides = {
+                "top": abs(pt.y() - r.top()),
+                "bottom": abs(pt.y() - r.bottom()),
+                "left": abs(pt.x() - r.left()),
+                "right": abs(pt.x() - r.right()),
+            }
+            side = min(sides, key=lambda k: sides[k])
+            x = min(max(pt.x(), r.left() + PORT_W), r.right() - PORT_W)
+            y = min(max(pt.y(), r.top() + PORT_W), r.bottom() - PORT_W)
+            if side in ("top", "bottom"):
+                return QPointF(x, r.top() if side == "top" else r.bottom()), side
+            return QPointF(r.left() if side == "left" else r.right(), y), side
+
+        def free_spot(pt: QPointF, side: str) -> QPointF:
+            step = 0
+            along = side in ("top", "bottom")
+            while any((q - pt).manhattanLength() < PORT_GAP for q in taken) and step < 40:
+                step += 1
+                d = PORT_GAP * ((step + 1) // 2) * (1 if step % 2 else -1)
+                pt = QPointF(pt.x() + d, pt.y()) if along else QPointF(pt.x(), pt.y() + d)
+            return pt
+
+        loose = []
+        for port in self.ports.get(block, ()):
+            entry = next(
+                (e for iid in (*port.built, *port.links) if (e := self._entry(iid, block))),
+                None,
+            )
+            if entry is None:
+                loose.append(port)
+                continue
+            pt, side = edge_of(entry)
+            pt = free_spot(pt, side)
+            taken.append(pt)
+            out[port.connector] = (pt, side)
+        n = len(loose)
+        for k, port in enumerate(loose):
+            x = r.left() + r.width() * (k + 1) / (n + 1)
+            pt = free_spot(QPointF(x, r.bottom()), "bottom")
+            taken.append(pt)
+            out[port.connector] = (pt, "bottom")
+        return out
+
+    def _draw_ports(self, z: int) -> None:
+        self.port_items = {}
+        scene = self.scene()
+        for block, ports in self.ports.items():
+            places = self.port_places(block)
+            b = self.diagram.block(block)
+            if b is None or b.box is None:
+                continue
+            for port in ports:
+                if port.connector not in places:
+                    continue
+                pt, side = places[port.connector]
+                across = side in ("top", "bottom")
+                w, h = (PORT_W, PORT_H) if across else (PORT_H, PORT_W)
+                # the tab sits outside the edge, so it covers no text of the block
+                out = PORT_H / 2 - 1.5
+                nx, ny = {"top": (0, -out), "bottom": (0, out), "left": (-out, 0)}.get(
+                    side, (out, 0)
+                )
+                cx, cy = pt.x() + nx, pt.y() + ny
+                path = QPainterPath()
+                path.addRoundedRect(QRectF(cx - w / 2, cy - h / 2, w, h), 2.5, 2.5)
+                item = QGraphicsPathItem(path)
+                colour = self._link_colour(port.links[0]) if port.links else QColor(PORT_FREE)
+                pen = QPen(colour, 1.6)
+                if port.free:
+                    pen.setStyle(Qt.PenStyle.DashLine)
+                item.setPen(pen)
+                item.setBrush(QBrush(colour if port.built else QColor(PAPER)))
+                item.setZValue(z + 1)
+                item.setData(PORT, (block, port.connector))
+                item.setToolTip(self.port_tip(port))
+                item.setCursor(Qt.CursorShape.CrossCursor)
+                scene.addItem(item)
+                self.port_items[(block, port.connector)] = (item, pt)
+                if not self._end_named(port):
+                    self._port_label(port, pt, side, z + 2)
+
+    def _end_named(self, port: Port) -> bool:
+        """True when the status drawing already writes the name of the port at a line end."""
+        status = self.status or {}
+        for iid in port.built:
+            st = status.get(iid)
+            i = self.diagram.interface(iid)
+            if st is None or i is None:
+                continue
+            end = 0 if i.from_block == port.block else 1
+            if st.ends[end]:
+                return True
+        return False
+
+    def _port_label(self, port: Port, pt: QPointF, side: str, z: int) -> None:
+        """The name of a port, outside its block beside the tab (so it covers no text of the
+        block and runs across its line, not along it)."""
+        text = Text(0.0, 0.0, port.connector, size=PORT_TEXT, colour=MUTED, back=PAPER)
+        label = TextItem(text, 0.0, 0.0)
+        gap = PORT_W / 2 + 3.0
+        x, y = pt.x(), pt.y()
+        if side in ("top", "bottom"):
+            out = -PORT_H / 2 if side == "top" else PORT_H / 2
+            x, y = x + gap, y + out - label.height / 2
+        else:
+            x = x - label.width - 2.0 if side == "left" else x + 2.0
+            y = y - gap - label.height
+        label.setPos(x, y)
+        label.setZValue(z)
+        label.setData(PORT, (port.block, port.connector))
+        self.scene().addItem(label)
+
+    @staticmethod
+    def port_tip(port: Port) -> str:
+        what = S.PORT_TIP_NAME.format(connector=port.connector)
+        if port.interface:
+            what = S.PORT_TIP_INTERFACE.format(what=what, interface=port.interface)
+        if port.built:
+            harnesses = ", ".join(h.removesuffix(".yml") for h in port.harnesses)
+            what += S.PORT_TIP_BUILT.format(ids=", ".join(port.built), harnesses=harnesses)
+        elif port.links:
+            what += S.PORT_TIP_PLANNED.format(ids=", ".join(port.links))
+        else:
+            what += S.PORT_TIP_FREE
+        if not port.device:
+            what += S.PORT_TIP_NOT_IN_LIBRARY
+        return what
+
+    def port_at(self, pos: QPointF) -> tuple[str, str] | None:
+        """The (block, connector) of the port at the scene point `pos` (with a little room)."""
+        room = 3.0
+        area = QRectF(pos.x() - room, pos.y() - room, 2 * room, 2 * room)
+        for item in self.scene().items(area, Qt.ItemSelectionMode.IntersectsItemShape):
+            data = item.data(PORT)
+            if isinstance(data, (tuple, list)) and len(data) == 2:
+                return str(data[0]), str(data[1])
+        return None
+
+    def snapped_port(self, source: str, port: str | None, target: str, pos: QPointF) -> str | None:
+        """The port of `target` that a link from `source` (its port `port`) ends at when it is
+        dropped at `pos`: the port under the mouse, else the best fitting one, else none."""
+        hit = self.port_at(pos)
+        if hit is not None and hit[0] == target:
+            return hit[1]
+        if port is None:
+            return None
+        best = fitting(self.ports, source, target, port)[0][1]
+        return None if best is None else best.connector
 
     def has(self, key: str) -> bool:
         kind, name = kind_of(key), name_of(key)
@@ -385,6 +596,11 @@ class BlockCanvas(QGraphicsView):
             return
         key = self.key_at(pos)
         add = bool(event.modifiers() & Qt.KeyboardModifier.ControlModifier)
+        hit = self.port_at(pos)
+        if hit is not None and not add:  # a drag from a port: a link from that connector
+            self._mode, self._link_from, self._link_port = "link", hit[0], hit[1]
+            event.accept()
+            return
         block = self.block_at(pos)
         if block is not None and (self.link_mode or self.on_edge(block, pos)) and not add:
             self._mode, self._link_from = "link", block
@@ -442,8 +658,9 @@ class BlockCanvas(QGraphicsView):
             self._ghost(QRectF(self._press_scene, pos).normalized(), band=True)
         elif self._mode == "link" and self._link_from is not None:
             start = self.box_of(f"block:{self._link_from}")
+            anchor = self.port_items.get((self._link_from, self._link_port or ""))
             if start is not None:
-                path = QPainterPath(QPointF(*start.centre))
+                path = QPainterPath(anchor[1] if anchor else QPointF(*start.centre))
                 path.lineTo(pos)
                 line = QGraphicsPathItem(path)
                 pen = QPen(_select(), 2.0, Qt.PenStyle.DashLine)
@@ -458,7 +675,32 @@ class BlockCanvas(QGraphicsView):
                 box = self.box_of(f"block:{self._target}")
                 if box is not None:
                     self._ghost(QRectF(box.x, box.y, box.width, box.height), colour=_target())
+                self._light_fitting(self._target, pos)
         event.accept()
+
+    def _light_fitting(self, target: str, pos: QPointF) -> None:
+        """While a link from a port is dragged over `target`: its ports that fit glow, and the
+        one that the link would snap to glows the most."""
+        if self._link_from is None or self._link_port is None:
+            return
+        fits = [
+            q.connector
+            for _p, q in fitting(self.ports, self._link_from, target, self._link_port)
+            if q is not None
+        ]
+        snap = self.snapped_port(self._link_from, self._link_port, target, pos)
+        for connector in dict.fromkeys([*fits, *([snap] if snap else [])]):
+            entry = self.port_items.get((target, connector))
+            if entry is None:
+                continue
+            glow = QGraphicsPathItem(entry[0].path())
+            colour = _target()
+            wide = QPen(colour, 6.0 if connector == snap else 3.5)
+            wide.setCosmetic(True)
+            glow.setPen(wide)
+            glow.setZValue(10_003)
+            self.scene().addItem(glow)
+            self._ghosts.append(glow)
 
     def _moving_all(self) -> list[str]:
         names = set(self._moving())
@@ -487,6 +729,7 @@ class BlockCanvas(QGraphicsView):
     def _clear_drag(self) -> None:
         self._clear_ghosts()
         self._press, self._mode, self._link_from, self._target = None, None, None, None
+        self._link_port = None
         self._pan_from = None
 
     def mouseReleaseEvent(self, event: QMouseEvent) -> None:
@@ -501,6 +744,7 @@ class BlockCanvas(QGraphicsView):
         pos = self.mapToScene(event.position().toPoint())
         dragged = (event.position().toPoint() - press).manhattanLength() >= DRAG_START
         start, source, target = self._press_scene, self._link_from, self._target
+        port = self._link_port
         self._clear_drag()
         if mode == "move" and dragged:
             self.move_selection(pos.x() - start.x(), pos.y() - start.y())
@@ -519,7 +763,11 @@ class BlockCanvas(QGraphicsView):
             self.select([*self.selected, *keys] if add else keys)
         elif mode == "link":
             if source is not None and target is not None:
-                self.link_requested.emit(source, target)
+                end = self.snapped_port(source, port, target, pos)
+                if port is not None or end is not None:
+                    self.port_link_requested.emit(source, target, port, end)
+                else:
+                    self.link_requested.emit(source, target)
             elif not dragged and source is not None:
                 self.select([f"block:{source}"])
         event.accept()
