@@ -22,6 +22,7 @@ from typing import Any
 from hds import blocks, config, meta
 from hds.drc.parts import FIELDS, RATING_KEYS
 from hds.files import atomic_write
+from hds.vocabulary import KIND_PATTERN, NAME_PATTERN, TYPES_FILE, types_json_schema
 
 META_FILE = "hds-meta.schema.json"
 BLOCKS_FILE = "hds-blocks.schema.json"  # the block diagram `system.blocks.yaml` (`hds.blocks`)
@@ -37,6 +38,7 @@ NULL: dict[str, Any] = {"type": "null"}
 
 # The optional config/library.json (the connector library folder): not one of CONFIG_FILES.
 LIBRARY = config.LIBRARY_FILE.removesuffix(".json")
+TYPES = TYPES_FILE.removesuffix(".json")  # config/types.json (`hds.vocabulary`)
 
 
 def config_file(name: str) -> str:
@@ -230,15 +232,23 @@ def blocks_schema() -> dict[str, Any]:
             out["required"] = list(required)
         return out
 
+    block_type = {
+        "type": "string",
+        "pattern": NAME_PATTERN,
+        "description": "A block type: a shipped one or one of config/types.json.",
+    }
     subsystem = record({"parent": name, "notes": text, **box}) | size_rule
     subsystem["type"] = ["object", "null"]
     block = (
         record(
             {
-                "type": {"enum": list(blocks.BLOCK_TYPES)},
+                "type": block_type,
                 "models": {
                     "type": "array",
-                    "items": {"enum": list(blocks.MODELS)},
+                    "items": {
+                        "type": "string",
+                        "pattern": KIND_PATTERN,
+                    },
                     "uniqueItems": True,
                 },
                 "subsystem": name,
@@ -251,7 +261,7 @@ def blocks_schema() -> dict[str, Any]:
         )
         | size_rule
     )
-    block["properties"]["type"] = {"enum": list(blocks.BLOCK_TYPES)}
+    block["properties"]["type"] = block_type
     point = {"type": "array", "items": number, "minItems": 2, "maxItems": 2}
     interface = record(
         {
@@ -259,7 +269,11 @@ def blocks_schema() -> dict[str, Any]:
             "from": name,
             "to": name,
             "name": text,
-            "type": {"enum": list(blocks.INTERFACE_TYPES)},
+            "type": {
+                "type": "string",
+                "pattern": NAME_PATTERN,
+                "description": "An interface type: a shipped one or one of config/types.json.",
+            },
             "reqs": reqs,
             "notes": text,
             "route": {"type": "array", "items": point},
@@ -293,6 +307,7 @@ def schemas() -> dict[str, dict[str, Any]]:
     out = {META_FILE: meta_schema()}
     out.update({config_file(n): config_schema(n) for n in config.CONFIG_FILES})
     out[config_file(LIBRARY)] = config.library_json_schema()
+    out[config_file(TYPES)] = types_json_schema()
     out[BLOCKS_FILE] = blocks_schema()
     out[INTERFACES_FILE] = interfaces_schema()
     return out
@@ -315,7 +330,7 @@ def vscode_settings(out: Path, base: Path) -> dict[str, Any]:
     rel = _relative(out, base)
 
     def match(n: str) -> list[str]:
-        if n == LIBRARY:  # library.json is not a file of a kind
+        if n in (LIBRARY, TYPES):  # library.json and types.json are not files of a kind
             return [f"**/config/{n}.json"]
         return [f"**/config/{n}.json", f"**/config/{config.KINDS_DIR}/*/{n}.json"]
 
@@ -326,7 +341,7 @@ def vscode_settings(out: Path, base: Path) -> dict[str, Any]:
         },
         "json.schemas": [
             {"fileMatch": match(n), "url": f"{rel}/{config_file(n)}"}
-            for n in (*config.CONFIG_FILES, LIBRARY)
+            for n in (*config.CONFIG_FILES, LIBRARY, TYPES)
         ],
     }
 

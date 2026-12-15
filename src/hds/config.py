@@ -35,6 +35,7 @@ from typing import Any, NamedTuple
 
 from hds.colours import COLOUR_HEX
 from hds.files import atomic_write, disk_message
+from hds.vocabulary import SHIPPED, SHIPPED_KINDS, TYPES_LABEL, Types, TypesError, load_types
 
 # The colour codes of WireViz (two capital letters each), for `colours.json`.
 WIREVIZ_COLOURS = frozenset(COLOUR_HEX)
@@ -56,9 +57,10 @@ SOURCES_KEY = "_sources"  # in a file the profile wrote: key -> "requirement ID:
 PARTS_KEYS = ("parts", "_library", "_imports")
 LIBRARY_FIELDS = ("name", "version", "source", "date")
 IMPORT_FIELDS = ("file", "sha256")
-# The kinds of harness: the same tuple as `hds.meta.KINDS` (a test keeps them equal). The folder
-# `config/kinds/<KIND>/` holds the config files of a kind.
-KINDS = ("FM", "EM", "QM", "Flatsat", "TVAC")
+# The shipped kinds of harness: the same tuple as `hds.meta.KINDS` (a test keeps them equal). A
+# project adds its own in `config/types.json` (`project_kinds`). The folder `config/kinds/<KIND>/`
+# holds the config files of a kind.
+KINDS = tuple(k.key for k in SHIPPED_KINDS)
 KINDS_DIR = "kinds"
 
 
@@ -119,6 +121,9 @@ class Config:
     directory: Path | None = None
     files: dict[str, ConfigFile] = field(default_factory=dict)
     kind: str | None = None
+    # the block types, models, interface types and harness kinds of the project
+    # (`config/types.json`; the shipped ones without it)
+    types: Types = field(default=SHIPPED, compare=False)
 
     def file(self, name: str) -> ConfigFile:
         return self.files.get(name, ConfigFile(name))
@@ -575,21 +580,47 @@ def settable(name: str) -> dict[str, ValueCheck]:
 # ---- reading -------------------------------------------------------------------------------------
 
 
+def project_types(directory: Path | None) -> Types:
+    """The types of the config folder (`config/types.json`); the shipped ones without a folder
+    or a file. A file that cannot be read is a `ConfigError`."""
+    if directory is None or not Path(directory).is_dir():
+        return SHIPPED
+    try:
+        return load_types(directory)
+    except TypesError as exc:
+        raise ConfigError(str(exc)) from None
+
+
+def project_kinds(directory: Path | None) -> tuple[str, ...]:
+    """The harness kinds of the project: the shipped ones and those of `config/types.json`
+    (its models and `harness_kinds`)."""
+    return project_types(directory).kind_keys()
+
+
+def _unknown_kind(kind: str, kinds: Sequence[str]) -> ConfigError:
+    return ConfigError(
+        f"{kind}: unknown harness kind; the kinds are {', '.join(kinds)}. A new kind goes into "
+        f"{TYPES_LABEL} (models or harness_kinds)."
+    )
+
+
 def load_config(directory: Path | None, kind: str | None = None) -> Config:
     """The config files of `directory`; an empty `Config` when there is no folder. With `kind`
-    (one of `KINDS`), a file of `directory/kinds/<kind>/` replaces the base file of the same name.
-    The folder `kinds` is checked (`kind_folders`) whenever it exists."""
-    if kind is not None and kind not in KINDS:
-        raise ConfigError(f"{kind}: unknown harness kind; the kinds are {', '.join(KINDS)}.")
+    (a kind of the project: `project_kinds`), a file of `directory/kinds/<kind>/` replaces the
+    base file of the same name. The folder `kinds` is checked (`kind_folders`) whenever it
+    exists."""
+    types = project_types(directory)
+    if kind is not None and kind not in types.kind_keys():
+        raise _unknown_kind(kind, types.kind_keys())
     if directory is None or not directory.is_dir():
-        return Config(directory, kind=kind)
+        return Config(directory, kind=kind, types=types)
     folders = kind_folders(directory)
     files: dict[str, ConfigFile] = {}
     for name in CONFIG_FILES:
         files[name] = _load_file(directory, name, None)
         if kind is not None and kind in folders and (folders[kind] / f"{name}.json").is_file():
             files[name] = _load_file(directory, name, kind)
-    return Config(directory, files, kind)
+    return Config(directory, files, kind, types)
 
 
 def _load_file(directory: Path, name: str, kind: str | None) -> ConfigFile:
@@ -610,23 +641,24 @@ def _load_file(directory: Path, name: str, kind: str | None) -> ConfigFile:
 
 def kind_folders(directory: Path) -> dict[str, Path]:
     """The kind folders of `directory/kinds` (kind -> folder); empty when there is no such
-    folder. Strict: `kinds` holds only folders named as `KINDS`, and each holds only files named
-    as `CONFIG_FILES` (`<name>.json`). A name that starts with a dot is left out. Another entry
-    is a `ConfigError`."""
+    folder. Strict: `kinds` holds only folders named as the kinds of the project
+    (`project_kinds`), and each holds only files named as `CONFIG_FILES` (`<name>.json`). A name
+    that starts with a dot is left out. Another entry is a `ConfigError`."""
     top = Path(directory) / KINDS_DIR
     if not top.exists():
         return {}
+    kinds = project_kinds(Path(directory))
     if not top.is_dir():
-        raise ConfigError(f"{KINDS_DIR}: give a folder of kind folders ({', '.join(KINDS)}).")
+        raise ConfigError(f"{KINDS_DIR}: give a folder of kind folders ({', '.join(kinds)}).")
     out: dict[str, Path] = {}
     wanted = {f"{n}.json" for n in CONFIG_FILES}
     for entry in sorted(top.iterdir(), key=lambda p: p.name):
         if entry.name.startswith("."):
             continue
-        if entry.name not in KINDS or not entry.is_dir():
+        if entry.name not in kinds or not entry.is_dir():
             raise ConfigError(
                 f"{KINDS_DIR}/{entry.name}: not a kind folder; the kind folders are "
-                f"{', '.join(KINDS)}."
+                f"{', '.join(kinds)} (a new kind goes into {TYPES_LABEL})."
             )
         for f in sorted(entry.iterdir(), key=lambda p: p.name):
             if f.name.startswith("."):

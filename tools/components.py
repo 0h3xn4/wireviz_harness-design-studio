@@ -37,7 +37,8 @@ PAGE = ROOT / "docs" / "COMPONENTS.md"
 
 # The layers, lowest first. A module imports only from its own entry and from lower layers.
 LAYERS: tuple[tuple[str, tuple[str, ...]], ...] = (
-    ("files", ("hds.files", "hds.pin_rows", "hds.colours")),
+    # the block types, models, interface types and harness kinds a project can extend
+    ("files", ("hds.files", "hds.pin_rows", "hds.colours", "hds.vocabulary")),
     (
         "base",
         (
@@ -128,6 +129,10 @@ IO: dict[str, tuple[str, str]] = {
     "hds.blocks": (
         "The block diagram file `system.blocks.yaml` of a project; an edit; the library devices",
         "`Diagram` (blocks, subsystems, interfaces), its problems; the written file",
+    ),
+    "hds.vocabulary": (
+        "`config/types.json` of a project",
+        "`Types`: the shipped and own block types, models, interface types and harness kinds",
     ),
     "hds.budget": (
         "`HarnessView` and the masses of `config/parts.json`",

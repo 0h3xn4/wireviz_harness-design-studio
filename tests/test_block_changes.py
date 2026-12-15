@@ -267,7 +267,7 @@ def test_a_diagram_that_cannot_be_read_names_its_side(
     project: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     repo = project.parent
-    (project / FILE_NAME).write_text("format: 1\nblocks:\n  OBC: {type: rocket}\n")
+    (project / FILE_NAME).write_text("format: 1\nblocks:\n  OBC: {type: [rocket]}\n")
     git(repo, "commit", "-q", "-a", "-m", "broken")
     git(repo, "tag", "broken")
     with pytest.raises(BlocksError, match=rf"^broken:{FILE_NAME}, line 3, column \d+: "):

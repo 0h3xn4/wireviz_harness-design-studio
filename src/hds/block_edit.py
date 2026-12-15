@@ -20,12 +20,15 @@ from collections.abc import Collection, Sequence
 
 from hds.block_outputs import BLOCK_H, BLOCK_W, FRAME_HEAD, FRAME_PAD, block_size, layout
 from hds.blocks import Block, Box, Diagram, Subsystem
+from hds.vocabulary import SHIPPED_BLOCK_TYPES
 
 GRID = 10.0  # the grid of the canvas: places and sizes snap to it
 MIN_W, MIN_H = 60.0, 30.0  # the smallest block (and frame) after a resize
 FRAME_W, FRAME_H = 260.0, 170.0  # a new empty frame
 PASTE_STEP = 3 * GRID  # a paste lands this far right and down of the copy
-NEW_NAMES = {"flight": "Unit", "egse": "EGSE", "gse": "GSE", "facility": "Facility"}
+# The name of a new block of a shipped type; a type of `config/types.json` gives its own
+# (`hds.vocabulary.BlockType.new_name`).
+NEW_NAMES = {t.key: t.new_name for t in SHIPPED_BLOCK_TYPES}
 NEW_SUBSYSTEM = "Subsystem"
 ALIGNS = ("left", "top")
 
@@ -134,8 +137,8 @@ def add_block(
 ) -> tuple[Diagram, str]:
     """A new block of the type `kind` centred on `at` (snapped), in the frame under it, with a
     free name ("Unit 2"). Returns the diagram and the name."""
-    name = diagram.free_name(NEW_NAMES[kind])
-    w, h = block_size(Block(name, kind, tuple(models)))
+    name = diagram.free_name(diagram.types.block_type(kind).new_name)
+    w, h = block_size(Block(name, kind, tuple(models)), types=diagram.types)
     w, h = max(w, BLOCK_W), max(h, BLOCK_H)
     box = Box(snap(at[0] - w / 2), snap(at[1] - h / 2), snap(w + GRID / 2), h)
     parent = frame_at(diagram, at)

@@ -110,7 +110,7 @@ def test_file_block_diagram_opens_the_diagram_of_the_folder_of_the_harness(
 def test_an_unreadable_diagram_opens_no_window(
     folder: Path, qtbot: object, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    (folder / FILE_NAME).write_text("format: 1\nblocks:\n  OBC: {type: rocket}\n", "utf-8")
+    (folder / FILE_NAME).write_text("format: 1\nblocks:\n  OBC: {type: [rocket]}\n", "utf-8")
     main = MainWindow()
     qtbot.addWidget(main)  # type: ignore[attr-defined]
     errors: list[str] = []

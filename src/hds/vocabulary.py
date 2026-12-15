@@ -1,0 +1,613 @@
+# SPDX-FileCopyrightText: 2026 0h3xn4
+# SPDX-License-Identifier: GPL-3.0-only
+"""The names a project can extend: block types, models, interface types and harness kinds.
+
+The tool ships a few of each (`SHIPPED`): the block types `flight`, `egse`, `gse` and `facility`,
+the models `FM`, `EM`, `QM` and `Flatsat`, the interface types `data`, `power`, `discrete`,
+`analog`, `rf` and `other`, and the harness kinds of the models plus `TVAC`. They are defaults,
+not a closed list. The optional file `config/types.json` (`TYPES_FILE`) of a project adds its own
+names and can rename, recolour or hide the shipped ones:
+
+    {
+      "block_types": {
+        "lab": {"name": "lab instrument", "models": false, "fill": "#f6e3ef", "stroke": "#8a2f5d"},
+        "flight": {"name": "spacecraft unit"}
+      },
+      "models": {"PFM": {"name": "protoflight model"}},
+      "interface_types": {"optical": {"name": "optical fibre", "colour": "#0b7285",
+                                      "width": 2, "dashes": [4, 2]}},
+      "harness_kinds": {"Vibration": {"name": "vibration test harness"}}
+    }
+
+- Each key of a section is the value that the files write (`type: lab`, `models: [PFM]`,
+  `harness.kind: Vibration`); each field of an entry is optional. `name` is the text a person
+  reads (default: the key). `hidden: true` keeps the entry out of the choices of the Workbench (a
+  file that uses it still reads and draws as before).
+- A block type with `models: true` has models (a link between two such blocks needs one harness
+  per model that both have, as between two flight units); `false` (the default for a new type)
+  serves every model, as an EGSE. `fill` and `stroke` colour its blocks (`#rrggbb`).
+- An interface type has the `colour`, `width` and `dashes` of its line.
+- Every model is a harness kind too; `harness_kinds` adds kinds that are no model (a test
+  harness). A kind is also a folder name (`config/kinds/<KIND>/`), so it has none of
+  `/ \\ : * ? " < > |` and does not start with a dot.
+
+A name that a file uses and no list has (the block diagram types `lab`, a model `PFM` with no
+`config/types.json`) still reads: the block diagram check warns about it (a typing mistake shows),
+and it is drawn with a colour of its own (`fallback_style`). The file is strict like the other
+config files: an unknown key or a value of the wrong kind is a `TypesError` that names it. No
+engineering value is here (rule 5): only names and colours."""
+
+from __future__ import annotations
+
+import json
+import re
+import zlib
+from collections.abc import Iterable, Mapping
+from dataclasses import dataclass, field, replace
+from pathlib import Path
+from typing import Any
+
+TYPES_FILE = "types.json"  # in the config folder of a project
+TYPES_LABEL = f"config/{TYPES_FILE}"
+SECTIONS = ("block_types", "models", "interface_types", "harness_kinds")
+BLOCK_TYPE_KEYS = ("name", "models", "fill", "stroke", "hidden")
+INTERFACE_TYPE_KEYS = ("name", "colour", "width", "dashes", "hidden")
+NAMED_KEYS = ("name", "hidden")
+# A name of the files: not empty, no spaces at the ends, no comma and no line break.
+NAME_PATTERN = r"^[^,\s]([^,\n\r]*[^,\s])?$"
+# A model or harness kind is a folder name too (config/kinds/<KIND>/).
+KIND_PATTERN = r'^[^,\s./\\:*?"<>|]([^,\n\r/\\:*?"<>|]*[^,\s/\\:*?"<>|])?$'
+COLOUR_PATTERN = r"^#[0-9a-fA-F]{6}$"
+MAX_WIDTH = 12.0  # the widest line of an interface type, in canvas units
+
+
+class TypesError(ValueError):
+    """`config/types.json` cannot be read. The message names the file and the bad value."""
+
+
+@dataclass(frozen=True)
+class BlockType:
+    """A block type: `key` is the value of the file, `name` the text a person reads, `models`
+    whether its blocks have models, `fill` and `stroke` the colours of its blocks, `new_name`
+    the name of a new block of the type in the editor."""
+
+    key: str
+    name: str
+    models: bool
+    fill: str
+    stroke: str
+    new_name: str
+    hidden: bool = False
+    shipped: bool = False
+    known: bool = True  # False: a type that a file uses and no list has
+
+
+@dataclass(frozen=True)
+class InterfaceType:
+    """An interface type and the look of its line (colour, width, dash pattern)."""
+
+    key: str
+    name: str
+    colour: str
+    width: float
+    dashes: tuple[float, ...]
+    hidden: bool = False
+    shipped: bool = False
+    known: bool = True
+
+
+@dataclass(frozen=True)
+class Named:
+    """A model or a harness kind: the value of the file and the text a person reads."""
+
+    key: str
+    name: str
+    hidden: bool = False
+    shipped: bool = False
+
+
+# Colours for a type with none of its own: (fill, stroke) of a block, the colour of a line.
+FALLBACK_BLOCKS = (
+    ("#f6e3ef", "#8a2f5d"),
+    ("#e0f2f1", "#00695c"),
+    ("#fff3c4", "#8a6d00"),
+    ("#e8eaf6", "#3949ab"),
+    ("#fbe9e7", "#a03c1d"),
+    ("#eceff1", "#455a64"),
+)
+FALLBACK_LINES = (
+    ("#0b7285", (5.0, 3.0)),
+    ("#8a2f5d", (1.0, 3.0)),
+    ("#5c6bc0", (10.0, 3.0, 1.0, 3.0)),
+    ("#6d8a00", (3.0, 2.0)),
+    ("#a03c1d", (14.0, 4.0)),
+    ("#455a64", (4.0, 2.0, 4.0, 6.0)),
+)
+
+
+def _pick(key: str, n: int) -> int:
+    """A stable index from 0 to n-1 for `key` (the same on every computer and run)."""
+    return zlib.crc32(key.encode("utf-8")) % n
+
+
+def fallback_block(key: str, known: bool = False) -> BlockType:
+    """The block type `key` that no list has: its key as its name, a colour of its own, and
+    models when its blocks list some (`Types.has_models`)."""
+    fill, stroke = FALLBACK_BLOCKS[_pick(key, len(FALLBACK_BLOCKS))]
+    return BlockType(key, key, False, fill, stroke, _new_name(key), known=known)
+
+
+def fallback_interface(key: str, known: bool = False) -> InterfaceType:
+    colour, dashes = FALLBACK_LINES[_pick(key, len(FALLBACK_LINES))]
+    return InterfaceType(key, key, colour, 2.0, dashes, known=known)
+
+
+def _new_name(name: str) -> str:
+    """The name of a new block of a type: its name with a capital first letter."""
+    return name[:1].upper() + name[1:]
+
+
+SHIPPED_BLOCK_TYPES = (
+    BlockType("flight", "flight unit", True, "#dbe8f7", "#2f5d8a", "Unit", shipped=True),
+    BlockType("egse", "EGSE", False, "#fde7c8", "#9a5600", "EGSE", shipped=True),
+    BlockType("gse", "GSE", False, "#dcefd9", "#3b7a32", "GSE", shipped=True),
+    BlockType("facility", "facility", False, "#e6e1ee", "#5b4a7a", "Facility", shipped=True),
+)
+SHIPPED_MODELS = (
+    Named("FM", "flight model", shipped=True),
+    Named("EM", "engineering model", shipped=True),
+    Named("QM", "qualification model", shipped=True),
+    Named("Flatsat", "flatsat", shipped=True),
+)
+SHIPPED_INTERFACE_TYPES = (
+    InterfaceType("data", "data", "#1f5fbf", 2.0, (), shipped=True),
+    InterfaceType("power", "power", "#c0392b", 3.5, (), shipped=True),
+    InterfaceType("discrete", "discrete", "#7d3c98", 2.0, (7.0, 4.0), shipped=True),
+    InterfaceType("analog", "analog", "#117a65", 2.0, (2.0, 3.0), shipped=True),
+    InterfaceType("rf", "rf", "#b34700", 2.0, (9.0, 3.0, 2.0, 3.0), shipped=True),
+    InterfaceType("other", "other", "#555555", 2.0, (12.0, 5.0), shipped=True),
+)
+# The harness kinds: the texts of the models as harness kinds, then the kinds that are no model.
+SHIPPED_KINDS = (
+    Named("FM", "flight model harness", shipped=True),
+    Named("EM", "EM, test or standalone harness", shipped=True),
+    Named("QM", "qualification model harness", shipped=True),
+    Named("Flatsat", "flatsat harness", shipped=True),
+    Named("TVAC", "thermal vacuum test harness", shipped=True),
+)
+
+
+@dataclass(frozen=True)
+class Types:
+    """The block types, models, interface types and harness kinds of a project: the shipped
+    ones, then those of `config/types.json`, each in the order of the file. `source` is the file
+    that was read (None: the shipped names only)."""
+
+    block_types: tuple[BlockType, ...] = SHIPPED_BLOCK_TYPES
+    models: tuple[Named, ...] = SHIPPED_MODELS
+    interface_types: tuple[InterfaceType, ...] = SHIPPED_INTERFACE_TYPES
+    own_kinds: tuple[Named, ...] = SHIPPED_KINDS
+    source: Path | None = field(default=None, compare=False)
+
+    # ---- looking up -------------------------------------------------------------------------
+    def block_type(self, key: str) -> BlockType:
+        """The block type `key`; a type that no list has gets `fallback_block`."""
+        return next((t for t in self.block_types if t.key == key), None) or fallback_block(key)
+
+    def interface_type(self, key: str) -> InterfaceType:
+        return next((t for t in self.interface_types if t.key == key), None) or (
+            fallback_interface(key)
+        )
+
+    def model(self, key: str) -> Named | None:
+        return next((m for m in self.models if m.key == key), None)
+
+    @property
+    def harness_kinds(self) -> tuple[Named, ...]:
+        """Every harness kind: the kinds with their own text (shipped and `harness_kinds`), then
+        each model that has none (`PFM`: "PFM harness")."""
+        out = list(self.own_kinds)
+        keys = {k.key for k in out}
+        for m in self.models:
+            if m.key not in keys:
+                out.append(Named(m.key, f"{m.name} harness", m.hidden, m.shipped))
+                keys.add(m.key)
+        return tuple(out)
+
+    def kind(self, key: str) -> Named | None:
+        return next((k for k in self.harness_kinds if k.key == key), None)
+
+    def kind_keys(self) -> tuple[str, ...]:
+        return tuple(k.key for k in self.harness_kinds)
+
+    def kind_name(self, key: str) -> str | None:
+        """The text of a harness kind (`flight model harness`), None for an unknown kind."""
+        k = self.kind(key)
+        return k.name if k is not None else None
+
+    def model_keys(self) -> tuple[str, ...]:
+        return tuple(m.key for m in self.models)
+
+    def has_models(self, type_key: str, models: Iterable[str] = ()) -> bool:
+        """Whether a block of the type has models: as its type says, and for a type that no
+        list has, when the block lists some."""
+        t = next((t for t in self.block_types if t.key == type_key), None)
+        return t.models if t is not None else bool(tuple(models))
+
+    def is_block_type(self, key: str) -> bool:
+        return any(t.key == key for t in self.block_types)
+
+    def is_interface_type(self, key: str) -> bool:
+        return any(t.key == key for t in self.interface_types)
+
+    def sort_models(self, models: Iterable[str]) -> tuple[str, ...]:
+        """`models` in the order of the list, then those that no list has, in their order."""
+        given = list(dict.fromkeys(models))
+        order = {k: n for n, k in enumerate(self.model_keys())}
+        return tuple(sorted(given, key=lambda m: (order.get(m, len(order)), given.index(m))))
+
+    # ---- the choices of the Workbench ---------------------------------------------------------
+    def offered_block_types(self, used: Iterable[str] = ()) -> tuple[BlockType, ...]:
+        """The block types to choose from: those not hidden, and each of `used` (the types a
+        file already uses, so a choice box can show them)."""
+        wanted = list(dict.fromkeys(used))
+        out = [t for t in self.block_types if not t.hidden or t.key in wanted]
+        out += [fallback_block(k) for k in wanted if not self.is_block_type(k)]
+        return tuple(out)
+
+    def offered_interface_types(self, used: Iterable[str] = ()) -> tuple[InterfaceType, ...]:
+        wanted = list(dict.fromkeys(used))
+        out = [t for t in self.interface_types if not t.hidden or t.key in wanted]
+        out += [fallback_interface(k) for k in wanted if not self.is_interface_type(k)]
+        return tuple(out)
+
+    def offered_models(self, used: Iterable[str] = ()) -> tuple[str, ...]:
+        wanted = list(dict.fromkeys(used))
+        out = [m.key for m in self.models if not m.hidden or m.key in wanted]
+        return tuple(out + [k for k in wanted if k not in out])
+
+    def offered_kinds(self, used: Iterable[str] = ()) -> tuple[str, ...]:
+        wanted = [k for k in dict.fromkeys(used) if k]
+        out = [k.key for k in self.harness_kinds if not k.hidden or k.key in wanted]
+        return tuple(out + [k for k in wanted if k not in out])
+
+    # ---- the file -----------------------------------------------------------------------------
+    def own(self) -> dict[str, Any]:
+        """The content of `config/types.json` that gives these types (the entries that are not
+        shipped, and the shipped ones that differ from the shipped values)."""
+        return own_entries(self)
+
+
+SHIPPED = Types()
+
+
+def _what(v: object) -> str:
+    if v is None:
+        return "nothing"
+    if isinstance(v, bool):
+        return "true or false"
+    if isinstance(v, (int, float)):
+        return "a number"
+    if isinstance(v, str):
+        return "a text"
+    if isinstance(v, Mapping):
+        return "an object"
+    if isinstance(v, list):
+        return "a list"
+    return "a value of another kind"
+
+
+def check_name(path: str, v: object, kind: bool = False) -> str:
+    """A name of the files (`NAME_PATTERN`; a model or harness kind: `KIND_PATTERN`). Raises
+    `TypesError` with `path`."""
+    if not isinstance(v, str):
+        raise TypesError(f"{path}: give a name as a text, not {_what(v)}.")
+    if kind:
+        if not re.fullmatch(KIND_PATTERN, v):
+            raise TypesError(
+                f"{path}: give a name that is not empty, with no spaces at the ends, no comma, "
+                'no line break and none of / \\ : * ? " < > | (it is also a folder name), and '
+                "that does not start with a dot."
+            )
+    elif not re.fullmatch(NAME_PATTERN, v):
+        raise TypesError(
+            f"{path}: give a name that is not empty, with no spaces at the ends, no comma and no "
+            "line break."
+        )
+    return v
+
+
+def _object(path: str, v: object, keys: tuple[str, ...]) -> Mapping[str, Any]:
+    if not isinstance(v, Mapping):
+        raise TypesError(f"{path}: give an object, not {_what(v)}.")
+    for k in v:
+        if k not in keys:
+            raise TypesError(f"{path}.{k}: unknown key; the keys are {', '.join(keys)}.")
+    return v
+
+
+def _bool(path: str, v: object) -> bool:
+    if not isinstance(v, bool):
+        raise TypesError(f"{path}: give true or false.")
+    return v
+
+
+def _colour(path: str, v: object) -> str:
+    if not isinstance(v, str) or not re.fullmatch(COLOUR_PATTERN, v):
+        raise TypesError(f"{path}: give a colour as #rrggbb, for example #2f5d8a.")
+    return v.lower()
+
+
+def _number(path: str, v: object, top: float) -> float:
+    if isinstance(v, bool) or not isinstance(v, (int, float)) or not 0 < v <= top:
+        raise TypesError(f"{path}: give a number above 0 and at most {top:g}.")
+    return float(v)
+
+
+def _label(path: str, v: object) -> str:
+    if not isinstance(v, str) or not v.strip() or v != v.strip() or "\n" in v:
+        raise TypesError(
+            f"{path}: give a text that is not empty, with no spaces at the ends and no line break."
+        )
+    return v
+
+
+def _section(data: Mapping[str, Any], name: str) -> Mapping[str, Any]:
+    v = data.get(name)
+    if v is None:
+        return {}
+    if not isinstance(v, Mapping):
+        raise TypesError(f"{TYPES_FILE}: {name}: give an object of names, not {_what(v)}.")
+    return v
+
+
+def _block_type(key: object, entry: object, shipped: Mapping[str, BlockType]) -> BlockType:
+    path = f"{TYPES_FILE}: block_types.{key}"
+    k = check_name(path, key)
+    e = _object(path, entry, BLOCK_TYPE_KEYS)
+    base = shipped.get(k) or fallback_block(k, known=True)
+    name = _label(f"{path}.name", e["name"]) if "name" in e else base.name
+    return replace(
+        base,
+        name=name,
+        models=_bool(f"{path}.models", e["models"]) if "models" in e else base.models,
+        fill=_colour(f"{path}.fill", e["fill"]) if "fill" in e else base.fill,
+        stroke=_colour(f"{path}.stroke", e["stroke"]) if "stroke" in e else base.stroke,
+        new_name=base.new_name if base.shipped else _new_name(name),
+        hidden=_bool(f"{path}.hidden", e["hidden"]) if "hidden" in e else base.hidden,
+        known=True,
+    )
+
+
+def _dashes(path: str, v: object) -> tuple[float, ...]:
+    if not isinstance(v, list):
+        raise TypesError(f"{path}: give a list of lengths, such as [6, 3] ([] is a solid line).")
+    return tuple(_number(f"{path}[{i}]", d, 50.0) for i, d in enumerate(v))
+
+
+def _interface_type(
+    key: object, entry: object, shipped: Mapping[str, InterfaceType]
+) -> InterfaceType:
+    path = f"{TYPES_FILE}: interface_types.{key}"
+    k = check_name(path, key)
+    e = _object(path, entry, INTERFACE_TYPE_KEYS)
+    base = shipped.get(k) or fallback_interface(k, known=True)
+    return replace(
+        base,
+        name=_label(f"{path}.name", e["name"]) if "name" in e else base.name,
+        colour=_colour(f"{path}.colour", e["colour"]) if "colour" in e else base.colour,
+        width=_number(f"{path}.width", e["width"], MAX_WIDTH) if "width" in e else base.width,
+        dashes=_dashes(f"{path}.dashes", e["dashes"]) if "dashes" in e else base.dashes,
+        hidden=_bool(f"{path}.hidden", e["hidden"]) if "hidden" in e else base.hidden,
+        known=True,
+    )
+
+
+def _named(data: Mapping[str, Any], name: str, shipped: tuple[Named, ...]) -> tuple[Named, ...]:
+    out = {n.key: n for n in shipped}
+    for key, entry in _section(data, name).items():
+        path = f"{TYPES_FILE}: {name}.{key}"
+        k = check_name(path, key, kind=True)
+        e = _object(path, entry, NAMED_KEYS)
+        base = out.get(k) or Named(k, k)
+        out[k] = replace(
+            base,
+            name=_label(f"{path}.name", e["name"]) if "name" in e else base.name,
+            hidden=_bool(f"{path}.hidden", e["hidden"]) if "hidden" in e else base.hidden,
+        )
+    return tuple(out.values())
+
+
+def from_dict(raw: object, source: Path | None = None) -> Types:
+    """The types of the parsed content of `config/types.json`: the shipped ones with the entries
+    of `raw` added or applied. Raises `TypesError` with the path of a value that is not correct."""
+    data = _object(TYPES_FILE, raw, SECTIONS)
+    blocks = {t.key: t for t in SHIPPED_BLOCK_TYPES}
+    for key, entry in _section(data, "block_types").items():
+        t = _block_type(key, entry, blocks)
+        blocks[t.key] = t
+    lines = {t.key: t for t in SHIPPED_INTERFACE_TYPES}
+    for key, entry in _section(data, "interface_types").items():
+        it = _interface_type(key, entry, lines)
+        lines[it.key] = it
+    return Types(
+        tuple(blocks.values()),
+        _named(data, "models", SHIPPED_MODELS),
+        tuple(lines.values()),
+        _named(data, "harness_kinds", SHIPPED_KINDS),
+        source,
+    )
+
+
+def types_path(config_dir: Path | None) -> Path | None:
+    return None if config_dir is None else Path(config_dir) / TYPES_FILE
+
+
+def load_types(config_dir: str | Path | None) -> Types:
+    """The types of the config folder `config_dir`: the shipped ones when there is no folder or
+    no `types.json` in it. Raises `TypesError` for a file that cannot be read."""
+    if config_dir is None:
+        return SHIPPED
+    path = Path(config_dir) / TYPES_FILE
+    if not path.is_file():
+        return SHIPPED
+    try:
+        raw = json.loads(path.read_text(encoding="utf-8"))
+    except json.JSONDecodeError as exc:
+        raise TypesError(
+            f"{TYPES_FILE}, line {exc.lineno}, column {exc.colno}: not valid JSON: {exc.msg}."
+        ) from exc
+    except UnicodeDecodeError as exc:
+        raise TypesError(f"{TYPES_FILE}: the file is not UTF-8 text. Save it as UTF-8.") from exc
+    except OSError as exc:
+        raise TypesError(f"{TYPES_FILE}: cannot be read ({exc.strerror or exc}).") from exc
+    return from_dict(raw, path)
+
+
+def _own_block(t: BlockType, base: BlockType | None) -> dict[str, Any] | None:
+    """The entry of `config/types.json` for the block type `t` (None: as shipped)."""
+    ref = base or fallback_block(t.key, known=True)
+    e: dict[str, Any] = {}
+    if t.name != ref.name:
+        e["name"] = t.name
+    if t.models != ref.models or (base is None and t.models):
+        e["models"] = t.models
+    if t.fill != ref.fill:
+        e["fill"] = t.fill
+    if t.stroke != ref.stroke:
+        e["stroke"] = t.stroke
+    if t.hidden:
+        e["hidden"] = True
+    return e if e or base is None else None
+
+
+def _plain(v: float) -> float | int:
+    return int(v) if float(v).is_integer() else v
+
+
+def _own_line(t: InterfaceType, base: InterfaceType | None) -> dict[str, Any] | None:
+    ref = base or fallback_interface(t.key, known=True)
+    e: dict[str, Any] = {}
+    if t.name != ref.name:
+        e["name"] = t.name
+    if t.colour != ref.colour:
+        e["colour"] = t.colour
+    if t.width != ref.width:
+        e["width"] = _plain(t.width)
+    if t.dashes != ref.dashes:
+        e["dashes"] = [_plain(d) for d in t.dashes]
+    if t.hidden:
+        e["hidden"] = True
+    return e if e or base is None else None
+
+
+def _own_named(n: Named, base: Named | None) -> dict[str, Any] | None:
+    e: dict[str, Any] = {}
+    if n.name != (base.name if base else n.key):
+        e["name"] = n.name
+    if n.hidden:
+        e["hidden"] = True
+    return e if e or base is None else None
+
+
+def own_entries(types: Types) -> dict[str, Any]:
+    """The content of `config/types.json` that gives `types`: each entry that is not shipped,
+    and each shipped one with the fields that differ from the shipped values. Sections with no
+    entry are left out."""
+    sections: dict[str, dict[str, Any]] = {
+        "block_types": {},
+        "models": {},
+        "interface_types": {},
+        "harness_kinds": {},
+    }
+    ship_b = {t.key: t for t in SHIPPED_BLOCK_TYPES}
+    for t in types.block_types:
+        if (e := _own_block(t, ship_b.get(t.key))) is not None:
+            sections["block_types"][t.key] = e
+    ship_m = {n.key: n for n in SHIPPED_MODELS}
+    for n in types.models:
+        if (e := _own_named(n, ship_m.get(n.key))) is not None:
+            sections["models"][n.key] = e
+    ship_l = {t.key: t for t in SHIPPED_INTERFACE_TYPES}
+    for it in types.interface_types:
+        if (e := _own_line(it, ship_l.get(it.key))) is not None:
+            sections["interface_types"][it.key] = e
+    ship_k = {n.key: n for n in SHIPPED_KINDS}
+    for n in types.own_kinds:
+        if (e := _own_named(n, ship_k.get(n.key))) is not None:
+            sections["harness_kinds"][n.key] = e
+    return {k: v for k, v in sections.items() if v}
+
+
+def dump_types(types: Types) -> str:
+    """The text of `config/types.json` for `types` (the same types always give the same text)."""
+    return json.dumps(own_entries(types), indent=2, ensure_ascii=False) + "\n"
+
+
+def types_json_schema() -> dict[str, Any]:
+    """The JSON Schema (draft 2020-12) of the optional `config/types.json`."""
+    hidden = {"type": "boolean", "description": "true: not offered in the Workbench choices."}
+    label = {"type": "string", "description": "The text a person reads (default: the key)."}
+    colour = {"type": "string", "pattern": COLOUR_PATTERN}
+    named = {
+        "type": "object",
+        "additionalProperties": False,
+        "properties": {"name": label, "hidden": hidden},
+    }
+    return {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "title": "Harness Design Studio config/types.json",
+        "description": "The block types, models, interface types and harness kinds of a project "
+        "(added to the shipped ones, which an entry of the same key renames, recolours or hides).",
+        "type": "object",
+        "additionalProperties": False,
+        "properties": {
+            "block_types": {
+                "type": "object",
+                "propertyNames": {"pattern": NAME_PATTERN},
+                "additionalProperties": {
+                    "type": "object",
+                    "additionalProperties": False,
+                    "properties": {
+                        "name": label,
+                        "models": {
+                            "type": "boolean",
+                            "description": "true: its blocks have models (one harness per "
+                            "common model); false: it serves every model.",
+                        },
+                        "fill": colour,
+                        "stroke": colour,
+                        "hidden": hidden,
+                    },
+                },
+            },
+            "models": {
+                "type": "object",
+                "propertyNames": {"pattern": KIND_PATTERN},
+                "additionalProperties": named,
+            },
+            "interface_types": {
+                "type": "object",
+                "propertyNames": {"pattern": NAME_PATTERN},
+                "additionalProperties": {
+                    "type": "object",
+                    "additionalProperties": False,
+                    "properties": {
+                        "name": label,
+                        "colour": colour,
+                        "width": {"type": "number", "exclusiveMinimum": 0, "maximum": MAX_WIDTH},
+                        "dashes": {
+                            "type": "array",
+                            "items": {"type": "number", "exclusiveMinimum": 0, "maximum": 50},
+                        },
+                        "hidden": hidden,
+                    },
+                },
+            },
+            "harness_kinds": {
+                "type": "object",
+                "propertyNames": {"pattern": KIND_PATTERN},
+                "additionalProperties": named,
+            },
+        },
+    }
