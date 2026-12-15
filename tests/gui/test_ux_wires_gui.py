@@ -8,6 +8,8 @@ from typing import Any
 
 import pytest
 from PySide6.QtCore import Qt
+from PySide6.QtGui import QKeySequence
+from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QLineEdit
 
 from hds.gui.commands import DocStore, cable_id, conn_id, pin_id, wire_id
@@ -217,9 +219,12 @@ def test_ctrl_z_in_the_pin_table_window_undoes_the_document(qtbot: Any, store: D
     QApplication.processEvents()
     assert d.edit_cell(0, 1, "VBAT")
     assert store.doc.signals("J1").get("1") == "VBAT"
-    qtbot.keyClick(d.table, Qt.Key.Key_Z, Qt.KeyboardModifier.ControlModifier)
+    # the keys of the platform (Ctrl+Y redoes on Windows, Ctrl+Shift+Z under X11)
+    undo = QKeySequence.keyBindings(QKeySequence.StandardKey.Undo)[0]
+    redo = QKeySequence.keyBindings(QKeySequence.StandardKey.Redo)[0]
+    QTest.keySequence(d.table, undo)
     assert store.doc.signals("J1").get("1") is None
-    qtbot.keyClick(d.table, Qt.Key.Key_Y, Qt.KeyboardModifier.ControlModifier)
+    QTest.keySequence(d.table, redo)
     assert store.doc.signals("J1").get("1") == "VBAT"
 
 
