@@ -282,7 +282,7 @@ RESTORE: Final = "Restore"
 DELETE_COPY: Final = "Delete the copy"
 NOT_NOW: Final = "Not now"
 DELETE_PINS_TITLE: Final = "Delete pins"
-DELETE_PINS_TEXT: Final = "Pins {names} have {wires} wires. Delete the pins and their wires?"
+DELETE_PINS_TEXT: Final = "Pins {names} have {wires}. Delete the pins and their wires?"
 DELETE_PINS_AND_WIRES: Final = "Delete pins and wires"
 
 # edits of the main window
@@ -295,10 +295,20 @@ SPLIT_WIRE_DONE: Final = (
     "the splice in the panel on the right. Check the length of both parts."
 )
 SELECT_TO_DELETE: Final = "Select connectors, pins, wires or cables to delete."
+# Edit > Undo and Redo: what was undone or done again (UX-CANVAS-07)
+UNDONE: Final = "Undone: {what}."
+REDONE: Final = "Redone: {what}."
+NOTHING_TO_UNDO: Final = "Nothing to undo."
+NOTHING_TO_REDO: Final = "Nothing to redo."
 NOTHING_DELETED: Final = "Nothing deleted."
 N_CONNECTORS: Final = "{n} connectors"
 N_PINS: Final = "{n} pins"
 N_WIRES: Final = "{n} wires"
+# one of a kind: "1 connector", not "1 connectors" (UX-CANVAS-08)
+N_CONNECTOR: Final = "1 connector"
+N_PIN: Final = "1 pin"
+N_WIRE: Final = "1 wire"
+N_CABLE: Final = "1 cable"
 UNDO_DELETE: Final = "Delete {what}"
 DELETED: Final = "Deleted {what}."
 NOT_IN_HARNESS: Final = "The item is not in the harness."
@@ -364,8 +374,14 @@ NO_COLOUR_CODE: Final = "not given"
 WIRE_PARALLEL: Final = "Parallel wire: {a} - {b} already has {wires}; {new} is added next to it."
 UNDO_ADD_PIN: Final = "Add pin to {cid}"
 UNDO_MOVE: Final = "Move {names}"
-WIRE_MODE: Final = "Wire: click a pin, then click a second pin. Esc stops."
-WIRE_STOPPED: Final = "Wire stopped."
+WIRE_MODE: Final = (
+    "Wire mode: click a pin, then a second pin; the mode stays for the next wire. Esc stops."
+)
+WIRE_STOPPED: Final = "Wire mode stopped."
+# after each wire of wire mode: the result and the next step (UX-CANVAS-03)
+WIRE_ADDED_NEXT: Final = "Added wire {new} ({a} - {b}). Click the next pin; Esc stops wire mode."
+WIRE_ADDED: Final = "Added wire {new} ({a} - {b})."
+WIRE_NEXT: Final = "Click the next pin; Esc stops wire mode."
 
 # ---- the Wires tab -------------------------------------------------------------------------------
 NEW_WIRE_HINT: Final = "new wire: {pin}"  # {pin}: the first pin of the harness, else J1:1
@@ -533,9 +549,14 @@ PIN_ROWS_NO_PIN: Final = "Pin rows: {cid} has no pin {pin}."
 NO_PIN: Final = "There is no pin {cid}:{pin}."
 NAME_THE_CONNECTOR: Final = "Give the connector a name."
 INSPECTOR_EMPTY: Final = "Select a connector, a pin or wires to change their values."
-INSPECTOR_MIXED: Final = "{n} items are selected. Select only wires to change them together."
+INSPECTOR_MIXED: Final = (
+    "{n} items of different kinds are selected. Select only connectors, only pins or only "
+    "wires to change them together."
+)
 INSPECTOR_CONNECTOR: Final = "Connector {cid}"
 INSPECTOR_PIN: Final = "Pin {cid}:{pin}"
+INSPECTOR_CONNECTORS: Final = "{n} connectors"  # several, changed together (UX-CANVAS-04)
+INSPECTOR_PINS: Final = "{n} pins"
 INSPECTOR_CABLE: Final = "Cable {cable}"
 INSPECTOR_WIRE: Final = "Wire {cable}:{wire}"
 INSPECTOR_WIRES: Final = "{n} wires"
@@ -625,8 +646,9 @@ example J1:3. Write the units: 0.25 mm2, 450 mm.
 "not checked".
 7. Click "Export" to write the diagram, the BOM, the harness plan (.ods) and the rule report.
 8. "Save" writes a pure WireViz .yml file. Extra data goes to a .meta.yaml file next to it.
-9. "File > Open example…" copies an example into a folder and opens it. "Edit > Find…" \
-(Ctrl+F) finds an item by name or signal. "Edit > Devices…" adds a device.
+9. "File > Open example…" copies an example into a folder and opens it; "flatsat/" is a \
+complete project with its block diagram and 14 harnesses. "Edit > Find…" (Ctrl+F) finds an \
+item by name or signal. "Edit > Devices…" adds a device.
 10. "Edit > Connect pins…" adds wires between lists and ranges of pins, for example 1-4 to \
 24-21. "Pin table…" in the panel on the right edits the pins of the selected \
 connector in a table. With nothing selected, the panel also edits the WireViz metadata: title, \
@@ -653,10 +675,10 @@ drag from a port to another block and the link snaps to the port that fits.
 15. "File > Project report…" writes one .ods file on all harnesses of a folder: the status of \
 each harness (rules, release blockers, outputs, mass), the interfaces between devices, the box \
 pins, the requirement trace and the check against the block diagram. It reads the saved files.
-15. The shipped block types, models, interface types, harness kinds and pin terminations are \
+16. The shipped block types, models, interface types, harness kinds and pin terminations are \
 only defaults. "Design > Types of the project…" adds your own, and changes, hides, renames or \
 removes them; a rename or removal changes every file of the project that uses the name.
-16. "Design > Team standards…" saves the config folder as a standard of your team and applies \
+17. "Design > Team standards…" saves the config folder as a standard of your team and applies \
 a standard to the config folder of a new project.
 
 The Preview tab needs Graphviz (the "dot" program)."""
@@ -1419,7 +1441,7 @@ BLK_SHOW: Final = "Show"
 BLK_SHOW_TIP: Final = (
     "What the lines show: the plan, or for each interface the harness that implements it (all "
     "models, or one model): solid with the harness name and the box connectors at its ends, grey "
-    "and dashed when it is not built yet, red for a problem"
+    "and dashed when it is not built yet, magenta for a problem"
 )
 BLK_SHOW_PLAN: Final = "Plan"
 BLK_SHOW_ALL: Final = "All models"

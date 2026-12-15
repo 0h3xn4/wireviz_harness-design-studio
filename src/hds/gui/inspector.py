@@ -60,11 +60,21 @@ from collections.abc import Callable
 from dataclasses import dataclass, fields
 from typing import TYPE_CHECKING, Any
 
-from PySide6.QtCore import QAbstractItemModel, QModelIndex, QPersistentModelIndex, QSize, Qt, Signal
-from PySide6.QtGui import QPaintEvent
+from PySide6.QtCore import (
+    QAbstractItemModel,
+    QEvent,
+    QModelIndex,
+    QObject,
+    QPersistentModelIndex,
+    QSize,
+    Qt,
+    Signal,
+)
+from PySide6.QtGui import QKeyEvent, QKeySequence, QPaintEvent
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QAbstractScrollArea,
+    QApplication,
     QCheckBox,
     QComboBox,
     QFormLayout,
@@ -422,6 +432,50 @@ def _button_row(form: QFormLayout, button: QPushButton) -> None:
     form.addRow(button)
 
 
+_CLEAR_KEYS = (Qt.Key.Key_Delete, Qt.Key.Key_Backspace)
+
+
+class _FieldKeys(QObject):
+    """The keys of the fields of the Inspector that the window must not take:
+
+    - Ctrl+Z (Ctrl+Y) in a text field undoes the typing of the field first; when the field has
+      nothing of its own to undo (the value is taken), it is Edit > Undo (Redo) of the harness,
+      not a key that does nothing (UX-CANVAS-05).
+    - Delete or Backspace in a choice field clears the field ("not given"); in a check box it does
+      nothing. It never deletes the selected connector, pin or wire (UX-CANVAS-06)."""
+
+    def __init__(self, inspector: Inspector) -> None:
+        super().__init__(inspector)
+        self.inspector = inspector
+
+    def eventFilter(self, watched: QObject, event: QEvent) -> bool:
+        if not isinstance(event, QKeyEvent):
+            return False
+        choice = isinstance(watched, QCheckBox) or (
+            isinstance(watched, QComboBox) and not watched.isEditable()
+        )
+        clear = event.key() in _CLEAR_KEYS and not event.modifiers()
+        if event.type() == QEvent.Type.ShortcutOverride:
+            if choice and clear:
+                event.accept()  # a key of the field, not Edit > Delete
+                return True
+            if isinstance(watched, QLineEdit):
+                undo = event.matches(QKeySequence.StandardKey.Undo)
+                redo = event.matches(QKeySequence.StandardKey.Redo)
+                if (undo and not watched.isUndoAvailable()) or (
+                    redo and not watched.isRedoAvailable()
+                ):
+                    event.ignore()  # the shortcut of the window: undo of the harness
+                    return True
+            return False
+        if event.type() == QEvent.Type.KeyPress and choice and clear:
+            if isinstance(watched, QComboBox) and watched.currentIndex() > 0:
+                watched.setCurrentIndex(0)
+                self.inspector.clear_choice(watched)
+            return True
+        return False
+
+
 class Inspector(QWidget):
     """Edits the selection of the store. See the module text."""
 
@@ -459,6 +513,7 @@ class Inspector(QWidget):
         self._fields: dict[str, Field] = {}
         self._kind = ""
         self._targets: list[tuple[str, ...]] = []
+        self._keys = _FieldKeys(self)
         self.setObjectName("inspector")
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
         theme = current_theme()
@@ -500,9 +555,44 @@ class Inspector(QWidget):
             return "wire", parts
         if len(parts) == 1 and kinds <= {"conn", "pin", "cable"}:
             return parts[0][0], parts
+        # several pins, or several connectors of one form (all splices or joints, or none),
+        # change together like wires (UX-CANVAS-04)
+        if kinds == {"pin"}:
+            return "pin", parts
+        if kinds == {"conn"} and len({self._is_splice(p[1]) for p in parts}) == 1:
+            return "conn", parts
         return "mixed", parts
 
+    def _is_splice(self, cid: str) -> bool:
+        doc = self.store.doc
+        if cid not in doc.connectors:
+            return False
+        return doc.connectors[cid].get("style") == "simple" or doc.is_joint(cid)
+
+    def _focused_key(self) -> str | None:
+        """The key of the field that has the focus; "" for another place in the panel; None:
+        the focus is not in the panel."""
+        held = QApplication.focusWidget()
+        host = self.scroll_area.widget()
+        if held is None or host is None or not host.isAncestorOf(held):
+            return None
+        for key, editor in self.editors.items():
+            if editor is held or editor.isAncestorOf(held):
+                return key
+        return ""
+
+    def _restore_focus(self, key: str | None) -> None:
+        """After a rebuild: the focus in the field of `key` (else the first field), when it was
+        in the panel before; it must not fall to the tab bar, where the next keys are lost or
+        act on the canvas (UX-CANVAS-02)."""
+        if key is None:
+            return
+        editor = self.editors.get(key) or next(iter(self.editors.values()), None)
+        if editor is not None:
+            editor.setFocus(Qt.FocusReason.TabFocusReason)  # a text field: its text selected
+
     def rebuild(self, *_: object) -> None:
+        focus_key = self._focused_key()
         self._kind, self._targets = self._read_selection()
         self.editors = {}
         self.tables = {}
@@ -530,11 +620,18 @@ class Inspector(QWidget):
             self.title.setText(S.INSPECTOR_MIXED.format(n=len(self._targets)))
         elif self._kind == "conn":
             cid = self._targets[0][1]
-            self.title.setText(S.INSPECTOR_CONNECTOR.format(cid=cid))
             specs = SPLICE_FIELDS if self._splice_like() else CONNECTOR_FIELDS
+            if len(self._targets) == 1:
+                self.title.setText(S.INSPECTOR_CONNECTOR.format(cid=cid))
+            else:  # one name cannot go to several connectors
+                self.title.setText(S.INSPECTOR_CONNECTORS.format(n=len(self._targets)))
+                specs = [f for f in specs if f.key != "id"]
         elif self._kind == "pin":
             cid, pin = self._targets[0][1], self._targets[0][2]
-            self.title.setText(S.INSPECTOR_PIN.format(cid=cid, pin=pin))
+            if len(self._targets) == 1:
+                self.title.setText(S.INSPECTOR_PIN.format(cid=cid, pin=pin))
+            else:
+                self.title.setText(S.INSPECTOR_PINS.format(n=len(self._targets)))
             specs = PIN_FIELDS
         elif self._kind == "cable":
             self.title.setText(S.INSPECTOR_CABLE.format(cable=self._targets[0][1]))
@@ -585,7 +682,7 @@ class Inspector(QWidget):
                 form.addRow("", self.part_note)
             if spec.key == "harness_implements":  # what each interface is, and the diagram
                 self._add_implements(form)
-            if spec.key == "connector_notes":  # then the pins and the accessories
+            if spec.key == "connector_notes" and len(self._targets) == 1:  # pins, accessories
                 self._add_pins(form, self._targets[0][1])
                 self._add_accessories(form, "connector", self._targets[0][1])
         if self._kind == "cable":
@@ -615,6 +712,9 @@ class Inspector(QWidget):
         name_controls(host)  # each field has the name of its label
         self.updateGeometry()  # the splitter gives the panel the width of its fields
         self.refresh()
+        for editor in self.editors.values():
+            editor.installEventFilter(self._keys)
+        self._restore_focus(focus_key)
 
     def _add_implements(self, form: QFormLayout) -> None:
         self.implements_note = QLabel()
@@ -1015,7 +1115,7 @@ class Inspector(QWidget):
     def auto_direction(self) -> str:
         """The direction read from the signal name of the selected pin ("" when the sidecar
         states one, or the name says none)."""
-        if self._kind != "pin" or not self._targets:
+        if self._kind != "pin" or len(self._targets) != 1:
             return ""
         _, cid, pin = self._targets[0]
         try:
@@ -1026,7 +1126,7 @@ class Inspector(QWidget):
     def auto_role(self) -> str:
         """The role that the reviewed `role_map` gives the signal name of the selected pin (""
         when the sidecar states one, or no pattern gives one)."""
-        if self._kind != "pin" or not self._targets:
+        if self._kind != "pin" or len(self._targets) != 1:
             return ""
         _, cid, pin = self._targets[0]
         try:
@@ -1083,6 +1183,13 @@ class Inspector(QWidget):
             value = editor.currentData()
             self.set_value(key, "" if editor.currentIndex() <= 0 else str(value or ""))
 
+    def clear_choice(self, box: QComboBox) -> None:
+        """Delete in the choice field `box`: its value is "not given" (UX-CANVAS-06)."""
+        for key, editor in self.editors.items():
+            if editor is box:
+                self._commit_choice(key)
+                return
+
     def _commit_check(self, key: str) -> None:
         editor = self.editors.get(key)
         if isinstance(editor, QCheckBox):  # not ticked: the key goes
@@ -1107,6 +1214,7 @@ class Inspector(QWidget):
         spec = self._fields.get(key)
         if spec is None or not self._targets:
             return False
+        focus_key = self._focused_key()  # a rename rebuilds the panel more than once
         targets = list(self._targets)
         kind = self._kind
 
@@ -1141,6 +1249,8 @@ class Inspector(QWidget):
             notes = [cable_field_message(self.store.doc, c, key) for c in cables]
             if any(notes):
                 self.store.message.emit(" ".join(n for n in notes if n))
+        if ok and self._focused_key() != focus_key:
+            self._restore_focus(focus_key)
         return ok
 
 

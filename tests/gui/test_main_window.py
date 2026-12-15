@@ -394,7 +394,7 @@ def test_inspector_mixed_selection_edits_nothing(store: DocStore) -> None:
     _two_connectors(store)
     store.select([conn_id("J1"), wire_id("W1", 1)])
     assert ins.editors == {}
-    assert "Select only wires" in ins.title.text()
+    assert "Select only connectors, only pins or only wires" in ins.title.text()
 
 
 # ---- dialogs --------------------------------------------------------------------------------

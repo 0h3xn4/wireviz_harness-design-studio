@@ -36,7 +36,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from PySide6.QtCore import QPoint, QPointF, QRectF, Qt
+from PySide6.QtCore import QPoint, QPointF, QRectF, Qt, Signal
 from PySide6.QtGui import (
     QAction,
     QBrush,
@@ -533,6 +533,9 @@ class _InlineEditor(QLineEdit):
 
 # ---- the view ------------------------------------------------------------------------------------
 class HarnessCanvas(QGraphicsView):
+    # True: wire mode began; False: it ended (the Wire button of the toolbar shows it, UX-CANVAS-03)
+    wire_mode_changed = Signal(bool)
+
     def __init__(self, store: DocStore, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self.store = store
@@ -604,12 +607,24 @@ class HarnessCanvas(QGraphicsView):
         return self._src is not None
 
     def start_wire(self) -> None:
-        """Wire mode: the next click (or drag) on a pin and a click on a second pin make a wire."""
+        """Wire mode: a click (or drag) on a pin and a click on a second pin make a wire. The mode
+        stays for the next wire until Esc or `stop_wire` (UX-CANVAS-03)."""
         self._cancel_wire()
+        was = self._wire_mode
         self._wire_mode = True
         self.viewport().setCursor(Qt.CursorShape.CrossCursor)
         self.store.message.emit(S.WIRE_MODE)
         self.setFocus()
+        if not was:
+            self.wire_mode_changed.emit(True)
+
+    def stop_wire(self, message: bool = True) -> None:
+        """End wire mode (and a wire in progress); `message`: say so in the status bar."""
+        was = self._wire_mode or self._src is not None
+        self._cancel_wire()
+        self._stop_wire_mode()
+        if was and message:
+            self.store.message.emit(S.WIRE_STOPPED)
 
     def content_rect(self) -> QRectF:
         """The scene rectangle of all the blocks (with their pin rows) and wires: the same as
@@ -1200,14 +1215,16 @@ class HarnessCanvas(QGraphicsView):
         self._armed = False
 
     def _stop_wire_mode(self) -> None:
+        was = self._wire_mode
         self._wire_mode = False
         self.viewport().unsetCursor()
+        if was:
+            self.wire_mode_changed.emit(False)
 
     def _finish_wire(self, target: PinDot) -> None:
         assert self._src is not None
         a, b = self._src.end, target.end
-        self._cancel_wire()
-        self._stop_wire_mode()
+        self._cancel_wire()  # wire mode stays for the next wire (UX-CANVAS-03)
         what = S.UNDO_ADD_WIRE_PINS.format(a=f"{a[0]}:{a[1]}", b=f"{b[0]}:{b[1]}")
         same = [
             f"{w.cable}:{w.wire}"
@@ -1217,15 +1234,14 @@ class HarnessCanvas(QGraphicsView):
         made = self.store.apply(what, lambda d: d.add_wire(a, b))
         if made is not None:
             self.store.select([wire_id(*made)])
+            ends = {"a": f"{a[0]}:{a[1]}", "b": f"{b[0]}:{b[1]}", "new": f"{made[0]}:{made[1]}"}
+            # the result and what comes next, so that the mode is never a surprise (UX-CANVAS-03)
+            added = S.WIRE_ADDED_NEXT if self._wire_mode else S.WIRE_ADDED
+            self.store.message.emit(added.format(**ends))
             if same:  # parallel wires can be intended; say so, so that a slip is seen (AUD-55)
-                self.store.message.emit(
-                    S.WIRE_PARALLEL.format(
-                        a=f"{a[0]}:{a[1]}",
-                        b=f"{b[0]}:{b[1]}",
-                        wires=", ".join(same),
-                        new=f"{made[0]}:{made[1]}",
-                    )
-                )
+                parallel = S.WIRE_PARALLEL.format(wires=", ".join(same), **ends)
+                more = S.WIRE_NEXT if self._wire_mode else ""
+                self.store.message.emit(f"{parallel} {more}".strip())
 
     # ---- events -------------------------------------------------------------------------------
     def _item_at(self, pos: QPoint) -> QGraphicsItem | None:
@@ -1361,9 +1377,11 @@ class HarnessCanvas(QGraphicsView):
 
     def keyPressEvent(self, event: QKeyEvent) -> None:
         if event.key() == Qt.Key.Key_Escape and (self._src is not None or self._wire_mode):
-            self._cancel_wire()
-            self._stop_wire_mode()
-            self.store.message.emit(S.WIRE_STOPPED)
+            self.stop_wire()
+            event.accept()
+            return
+        if event.key() == Qt.Key.Key_Escape and self.store.selection:  # (UX-CANVAS-09)
+            self.store.select([])
             event.accept()
             return
         super().keyPressEvent(event)
