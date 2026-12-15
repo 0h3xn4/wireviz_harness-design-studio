@@ -98,6 +98,9 @@ def test_ctrl_z_in_a_field_undoes_the_harness_when_the_value_is_taken(
     """UX-CANVAS-05 and -07: Ctrl+Z in a field whose value was taken undoes it, with a message;
     typing that is not taken is undone in the field first."""
     _two(window)
+    # Ctrl+Z is the shortcut of a window action: on a real display (xcb) the activation of the
+    # window comes later than activateWindow()
+    qtbot.waitUntil(window.isActiveWindow, timeout=5000)
     window.store.select(["conn:J2"])
     field = window.inspector.editors["type"]
     field.setFocus()

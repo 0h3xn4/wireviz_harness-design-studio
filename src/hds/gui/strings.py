@@ -57,6 +57,12 @@ DELETE_KEPT: Final = "Delete copy"
 UNDO_RESTORE_KEPT: Final = "Restore work that was not saved"
 RESTORED_KEPT: Final = "Restored the work that was not saved. Save it to give it a file name."
 DELETED_KEPT: Final = "Deleted the kept copy of the work that was not saved."
+# a question before the only copy of unsaved work goes (UX-FILES-05): no undo
+DELETE_KEPT_TITLE: Final = "Delete the kept copy?"
+DELETE_KEPT_TEXT: Final = (
+    "Delete the work that was not saved, from {when} ({what})? This cannot be undone. "
+    "Restore keeps it."
+)
 KEPT_UNREADABLE: Final = "Cannot read the kept copy {name}: {error}"
 NO_KEPT_COPY: Final = "No copy of unsaved work is kept."
 # an error that the Workbench did not expect (AUD-83)
@@ -247,6 +253,7 @@ OPENED_EXAMPLE_PROJECT: Final = (
 # the config folder of the harness (AUD-08): after Open, and at the top of Check and Export
 CONFIG_IN_USE: Final = "Config: {folder} (kind {kind})"
 NO_CONFIG_FOLDER: Final = "no config folder next to the harness"
+NO_CONFIG_UNTITLED: Final = "no config folder (save the harness next to a config folder)"
 KIND_NOT_SET: Final = "not set"
 NOT_SAVED_EDIT: Final = "Not saved: the value you typed was not taken. {error}"
 SAVED_ROWS_WAIT: Final = (
@@ -748,6 +755,18 @@ WAIVED_BY: Final = "Waived by"
 WAIVED_BY_PLACEHOLDER: Final = "Who accepts it (required)"
 BY_MISSING: Final = "Write who accepts the warning."
 UNDO_WAIVE: Final = "Waive {rule} on {target}"
+WAIVED_DONE: Final = "Waived {rule} on {target}. Edit > Undo takes the waiver back."
+WAIVED_REPLACED: Final = (
+    "Waived {rule} on {target}; the new waiver replaces the one that no longer applied. "
+    "Edit > Undo takes it back."
+)
+REMOVE_WAIVER: Final = "Remove waiver"
+REMOVE_WAIVER_TIP: Final = (
+    "Remove the waiver of the selected item from the sidecar: the finding is open again "
+    "(Edit > Undo brings the waiver back)"
+)
+UNDO_REMOVE_WAIVER: Final = "Remove waiver of {rule} on {target}"
+REMOVED_WAIVER: Final = "Removed the waiver of {rule} on {target}. Edit > Undo brings it back."
 
 # Check
 CHECK_TITLE: Final = "Check ECSS rules"
@@ -757,6 +776,11 @@ CHECK_AGAIN: Final = "Check again"
 SHOW_FINDING_TIP: Final = "Select the target of the finding on the canvas"
 WAIVE_MORE: Final = "Waive…"
 CHECK_STALE: Final = 'The harness changed. Click "Check again".'
+CHECK_STALE_SLOW: Final = (
+    "The harness changed. The last check took {seconds:.1f} s, so it does not run by itself: "
+    'click "Check again".'
+)
+CHECK_RUNNING: Final = "The harness changed. Checking again…"
 CHECK_CANNOT_RUN: Final = "The check cannot run: {error}"
 CHECK_SUMMARY: Final = (
     "{errors} errors, {warnings} warnings, {waived} waived, {not_checked} rules not checked."
@@ -783,11 +807,19 @@ GROUP_FINDINGS: Final = "Findings ({n})"
 GROUP_WAIVED: Final = "Waived ({n})"
 GROUP_NOT_CHECKED: Final = "Not checked ({n})"
 GROUP_NO_LONGER: Final = "Waivers that no longer apply ({n})"
+GROUP_CONFIG_BLOCKERS: Final = "Config files that block a release ({n})"
+CONFIG_BLOCKER_TIP: Final = (
+    'Review the values of the file and set "placeholder": false, or waive it with a written '
+    "reason (Waive…)."
+)
 FINDING_RULE: Final = "{severity}: {rule}"
 WAIVED_REASON: Final = "Reason: {reason}"
 WAIVED_RECORD: Final = "Reason: {reason} (waived by {by} on {on})"
 HOW_TO_FIX: Final = "How to fix: {fix}"
-SELECT_A_FINDING: Final = "Select a finding to see how to fix it."
+SELECT_A_FINDING: Final = (
+    "Select a finding to see how to fix it. Double-click it or press Enter to show it on the "
+    "canvas."
+)
 TARGET_NOT_ON_CANVAS: Final = "The target of this finding is not on the canvas."
 
 # Check against ICD (Design menu, `hds.verify_icd`: the logic of `verify --against`)
@@ -840,6 +872,10 @@ REPORT_UNSAVED: Final = (
     "include them."
 )
 REPORT_WROTE: Final = "Wrote {path}."
+# the path of a result on the clipboard: no folder or file is opened (rule 6, UX-FILES-04)
+COPY_PATH: Final = "Copy path"
+COPY_FOLDER_PATH: Final = "Copy folder path"
+PATH_COPIED: Final = "Copied {path} to the clipboard."
 REPORT_LINE: Final = "{part}: {result}"
 REPORT_SUMMARY: Final = "Summary of the report"
 REPORT_STOPPED: Final = "No report was written: {error}"
@@ -988,6 +1024,8 @@ EXAMPLE_TEXT: Final = (
 EXAMPLES: Final = "Examples"
 EXAMPLE_ITEM: Final = "{name}: {about}"
 COPY_FOLDER: Final = "Folder for the copy"
+# the folder that Open example proposes, in the Documents folder (UX-FILES-02)
+EXAMPLES_FOLDER: Final = "Harness Design Studio examples"
 COPY_INTO: Final = "Copy into"
 COPY_AND_OPEN: Final = "Copy and open"
 NO_EXAMPLES: Final = "The examples are not installed."

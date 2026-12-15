@@ -17,6 +17,7 @@ from PySide6.QtWidgets import QApplication, QFileDialog, QLineEdit, QPushButton,
 import hds
 import wireviz
 from hds.gui import app as gui_app
+from hds.gui import strings as S
 from hds.gui.commands import DocStore, conn_id, pin_id, wire_id
 from hds.gui.dialogs import AddConnectorDialog, CheckDialog, Dialog, WaiveDialog
 from hds.gui.inspector import Inspector
@@ -421,7 +422,8 @@ def test_check_dialog_runs_the_rules(window: MainWindow, bench_yml: Path) -> Non
     assert "not checked" in dialog.summary.text()
     groups = [dialog.tree.topLevelItem(i).text(0) for i in range(dialog.tree.topLevelItemCount())]
     shown = [g.split(" (")[0] for g in groups if not g.startswith("Waivers that no longer")]
-    assert shown == ["Findings", "Waived", "Not checked"]
+    # without a config folder, the folder blocks a release: it is listed, and can be waived
+    assert shown == ["Findings", "Waived", "Config files that block a release", "Not checked"]
     assert not dialog.waive_button.isEnabled()
     window.add_splice()
     assert "changed" in dialog.summary.text()
@@ -518,7 +520,7 @@ def test_the_check_window_shows_how_to_fix_the_selected_finding(
     monkeypatch.setattr(dialogs, "run_drc", _FakeDrc().run_drc)
     _two_connectors(window.store)
     dialog = window.show_check()
-    assert dialog.fix.text() == "Select a finding to see how to fix it."
+    assert dialog.fix.text() == S.SELECT_A_FINDING
     _select_finding(dialog, "warning")
     assert dialog.fix.text() == "How to fix: Move the wire to a pin that fits (EXAMPLE)."
     item = dialog.tree.currentItem()

@@ -601,11 +601,22 @@ def config_for(config_dir: str | Path | None, meta: Meta) -> Config:
 
 
 def view_of(
-    data: dict[str, Any], meta: Meta | None = None, config: Config | None = None
+    data: dict[str, Any],
+    meta: Meta | None = None,
+    config: Config | None = None,
+    path: str | Path | None = None,
 ) -> HarnessView:
-    """The same view for a harness held in memory (the editor, the tests)."""
+    """The same view for a harness held in memory (the editor, the tests). `path` is the file
+    of the harness in the editor, when it has one: the rules that read its folder (the block
+    diagram, the harnesses that it mates with) then check it as `drc` checks the saved file. The
+    view reads `data` and `meta`, not that file."""
     harness, warnings = parse_harness_warnings(data)
     check_wire_ends(harness)
     return HarnessView(
-        harness, copy.deepcopy(data), meta or Meta(), config or Config(), wireviz_warnings=warnings
+        harness,
+        copy.deepcopy(data),
+        meta or Meta(),
+        config or Config(),
+        Path(path) if path is not None else None,
+        wireviz_warnings=warnings,
     )
