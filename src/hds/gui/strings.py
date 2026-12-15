@@ -378,6 +378,14 @@ UNDO_SET_CELL: Final = "Set {column} of {cable}:{wire}"
 UNDO_CHANGE_CELL: Final = "Change {column} of {cable}:{wire}"
 NEW_WIRE_PROBLEM: Final = "New wire: {problem}"
 UNDO_ADD_WIRE: Final = "Add wire"
+ADDED_WIRE: Final = "Added wire {wire}: {a} - {b}."  # a wire typed in the new line
+# a typed row whose ends have a wire already: it is that wire (as in a paste), not a new one
+WIRE_THERE: Final = (
+    "{a} - {b} has the wire {wire} already: {what}. For a second wire between these pins, type "
+    "a new cable name in Cable."
+)
+WIRE_UPDATED: Final = "its values were changed"
+WIRE_UNCHANGED: Final = "nothing changed"
 END_NO_CONNECTOR: Final = "{end}: there is no connector {cid}."
 END_NO_PIN: Final = "{end}: {cid} has no pin {pin}."
 END_FROM: Final = "From"
@@ -969,6 +977,7 @@ ADD_WIRES: Final = "Add wires"
 CONNECTOR_GONE: Final = "A connector is no longer in the harness."
 MATCH_WORDS: Final[dict[str, str]] = {"equal": "same name", "counterpart": "two ends of a line"}
 N_WIRES_TO_ADD: Final = "{n} wires to add."
+ONE_WIRE_TO_ADD: Final = "1 wire to add."
 NO_MATCHES: Final = (
     "No pins of the two connectors have matching signal names (or they have wires between "
     "them already)."
@@ -977,6 +986,10 @@ CHECK_A_ROW: Final = "Check at least one row."
 UNDO_CONNECT: Final = "Connect {a} and {b} by signal names"
 ADDED_WIRES_BETWEEN: Final = "Added {n} wires between {a} and {b}."
 ADDED_WIRES: Final = "Added {n} wires. "
+ADDED_WIRE_BETWEEN: Final = "Added 1 wire between {a} and {b}."
+ADDED_ONE_WIRE: Final = "Added 1 wire. "
+# the wires added from Connect pins that run next to a wire between the same pins (UX-WIRES-06)
+PARALLEL_ADDED: Final = " Parallel to a wire that was there: {pairs}."
 
 # Pin table
 PIN_TABLE_TITLE: Final = "Pin table of {cid}"

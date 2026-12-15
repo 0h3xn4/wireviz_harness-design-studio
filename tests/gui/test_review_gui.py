@@ -150,8 +150,8 @@ def test_a_double_click_on_a_wire_selects_it_on_the_canvas(filled: MainWindow) -
     assert window.store.selection == [wire_id("W2", 1)]
     assert window.tabs.currentWidget() is window.harness_page
     window.tabs.setCurrentWidget(tab)
-    assert not tab.activate(0)  # a heading row has no wire
-    assert window.store.selection == [wire_id("W2", 1)]
+    assert tab.activate(0)  # a heading row selects its connector (UX-WIRES-11)
+    assert window.store.selection == [conn_id(rows[0].connector)]
 
 
 def test_the_pin_matrix_of_2000_wires_is_fast(window: MainWindow, tmp_path: Path) -> None:

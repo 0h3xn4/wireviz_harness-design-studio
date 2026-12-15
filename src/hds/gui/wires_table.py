@@ -19,6 +19,11 @@
   added or removed in one place; only a larger change resets the model (REQ-PERF-01).
 - A paste applies the signal map of the config folder (`naming.json`, as `wires --import`); the
   message lists each rename.
+- Keyboard (UX-WIRES-01..03): after a wire went in from the new line (Enter or Tab), the cursor
+  is on the new line again, in From, ready for the next wire. Correcting a red row keeps the
+  cursor. A refused edit (Enter or Tab) opens the cell again with the refused text; Esc gives the
+  old value back. A selected cable selects all its rows (UX-WIRES-04). A wire between two pins
+  that have a wire already is added, and the message says so (UX-WIRES-06, as on the canvas).
 
 Reading and applying the rows is `hds.wires_io`; this file has no parser of its own."""
 
@@ -40,9 +45,11 @@ from PySide6.QtCore import (
 )
 from PySide6.QtGui import QBrush, QGuiApplication, QKeyEvent, QKeySequence
 from PySide6.QtWidgets import (
+    QAbstractItemDelegate,
     QAbstractItemView,
     QHeaderView,
     QLabel,
+    QLineEdit,
     QTableView,
     QVBoxLayout,
     QWidget,
@@ -62,7 +69,7 @@ from hds.gui.commands import (
 )
 from hds.gui.theme import current_theme, mark
 from hds.wires_io import COLUMNS, WireRow, WiresError, header
-from hds.yaml_writer import DocError, HarnessDoc, yaml_pin
+from hds.yaml_writer import DocError, HarnessDoc, Wire, yaml_pin
 
 _ATTR = {  # column -> WireRow attribute
     "From": "from_end",
@@ -120,6 +127,34 @@ _BARE_NUMBER = re.compile(r"\d+(?:\.\d+)?")
 def _shown_length(text: str) -> str:
     """A length cell as it is shown: a bare number is in metres (WireViz), so it shows "m"."""
     return f"{text} m" if _BARE_NUMBER.fullmatch(text.strip()) else text
+
+
+def parallel(wires: list[Wire], a: tuple[str, str], b: tuple[str, str]) -> list[str]:
+    """The wires (`W1:2`) of `wires` between the pins `a` and `b` (either way round)."""
+    ends = {a, b}
+    return [
+        f"{w.cable}:{w.wire}"
+        for w in wires
+        if {(str(w.from_connector), str(w.from_pin)), (str(w.to_connector), str(w.to_pin))} == ends
+    ]
+
+
+def added_text(before: list[Wire], wire: Wire) -> str:
+    """The message for `wire`, added to a harness with the wires `before`: its name and ends,
+    or the note that it runs parallel to wires between the same pins (AUD-55, UX-WIRES-06)."""
+    new = f"{wire.cable}:{wire.wire}"
+    a = f"{wire.from_connector}:{wire.from_pin}" if wire.from_connector is not None else "-"
+    b = f"{wire.to_connector}:{wire.to_pin}" if wire.to_connector is not None else "-"
+    same: list[str] = []
+    if wire.from_connector is not None and wire.to_connector is not None:
+        same = parallel(
+            before,
+            (wire.from_connector, str(wire.from_pin)),
+            (wire.to_connector, str(wire.to_pin)),
+        )
+    if same:
+        return S.WIRE_PARALLEL.format(a=a, b=b, wires=", ".join(same), new=new)
+    return S.ADDED_WIRE.format(wire=new, a=a, b=b)
 
 
 class WiresModel(QAbstractTableModel):
@@ -286,17 +321,23 @@ class WiresModel(QAbstractTableModel):
         if text == old and kind != "waiting":
             return False
         if kind == "wire":
-            self.table.edit_wire(self.ids[row], col, text)
+            if not self.table.edit_wire(self.ids[row], col, text):
+                self.table.retry = (row, index.column(), text)  # the cell opens again with it
             return True
         if kind == "waiting":
             i = row - len(self.rows)
             self.waiting[i] = _with(self.waiting[i], col, text)
-            self.table.try_waiting()
+            if self.table.try_waiting():
+                self.table.after_edit = (self.rowCount() - 1, 0)  # all went in: the new line
             return True
         self.draft = _with(self.draft, col, text)
         self.dataChanged.emit(self.index(row, 0), self.index(row, len(COLUMNS) - 1))
-        if (self.draft.from_end or "").strip() and (self.draft.to_end or "").strip():
-            self.table.add_draft()
+        if (
+            (self.draft.from_end or "").strip()
+            and (self.draft.to_end or "").strip()
+            and self.table.add_draft()
+        ):
+            self.table.after_edit = (self.rowCount() - 1, 0)  # the next wire, From
         return True
 
 
@@ -323,6 +364,34 @@ class _View(QTableView):
             return
         super().keyPressEvent(event)
 
+    def closeEditor(self, editor: QWidget, hint: QAbstractItemDelegate.EndEditHint) -> None:
+        """After an edit: a refused text opens the cell again (Enter, Tab); a wire that went in
+        from the new line puts the cursor on the new line, in From (UX-WIRES-01..03)."""
+        table = self.table
+        retry, table.retry = table.retry, None
+        target, table.after_edit = table.after_edit, None
+        no_hint = QAbstractItemDelegate.EndEditHint.NoHint
+        if retry is not None and hint != no_hint:  # not on a click elsewhere (focus out)
+            super().closeEditor(editor, no_hint)
+            row, column, text = retry
+            index = self.model().index(row, column)
+            self.setCurrentIndex(index)
+            self.edit(index)
+            again = self.indexWidget(index)
+            if isinstance(again, QLineEdit):
+                again.setText(text)
+            return
+        if target is None:
+            super().closeEditor(editor, hint)
+            return
+        super().closeEditor(editor, no_hint)
+        index = self.model().index(*target)
+        sm = self.selectionModel()
+        if index.isValid() and sm is not None:
+            sm.setCurrentIndex(index, QItemSelectionModel.SelectionFlag.NoUpdate)
+        if hint != no_hint:  # Enter or Tab: the keys stay in the table (a removed row took
+            self.setFocus()  # its editor, and the focus, with it)
+
 
 class WiresTable(QWidget):
     def __init__(
@@ -338,6 +407,9 @@ class WiresTable(QWidget):
         # Paste of the clipboard text of `hds.clipboard.copy_items` (the main window sets it)
         self.paste_items: Callable[[str], object] | None = None
         self._syncing = False
+        # set during an edit, read when its editor closes (`_View.closeEditor`)
+        self.after_edit: tuple[int, int] | None = None  # (row, column) of the cursor
+        self.retry: tuple[int, int, str] | None = None  # a refused text: (row, column, text)
         self.model = WiresModel(self)
         self.view = _View(self)
         self.view.setModel(self.model)
@@ -444,8 +516,9 @@ class WiresTable(QWidget):
         lines += ["\t".join(self.model.row_of(r).cells()) for r in rows]
         QGuiApplication.clipboard().setText("\n".join(lines) + "\n")
 
-    def edit_wire(self, key: tuple[str, int], column: str, text: str) -> None:
-        """Change one cell of a wire (one undo step)."""
+    def edit_wire(self, key: tuple[str, int], column: str, text: str) -> bool:
+        """Change one cell of a wire (one undo step). False when it was refused (the message
+        says why)."""
         cable, wire = key
         if column in _FIELD:
             field = _FIELD[column]
@@ -461,30 +534,56 @@ class WiresTable(QWidget):
                 if whole
                 else S.UNDO_SET_CELL.format(column=column.lower(), cable=cable, wire=wire)
             )
-            if self.store.apply(what, edit) and whole:
+            done = self.store.apply(what, edit) is not None
+            if done and whole:
                 note = cable_field_message(self.store.doc, cable, field)
                 if note:
                     self.store.message.emit(note)
-            return
-        self.store.apply(
+            return done
+        moved = self.store.apply(
             S.UNDO_CHANGE_CELL.format(column=column.lower(), cable=cable, wire=wire),
             lambda d: self._move_wire(d, cable, wire, column, text),
         )
+        return moved is not None
 
-    def add_draft(self) -> None:
-        """Add the wire typed on the new line."""
+    def add_draft(self) -> bool:
+        """Add the wire typed on the new line. True when it went in; the message names it and
+        says when it runs parallel to a wire that was there (UX-WIRES-06, -10)."""
         draft = self.model.draft
         problems = wires_io.apply_rows(self.store.doc.copy(), [draft]).problems
         if problems:
             self.model.problems[0] = "\n".join(p.removeprefix("Row: ") for p in problems)
             self.store.message.emit(S.NEW_WIRE_PROBLEM.format(problem=self.model.problems[0]))
             self._refresh_row(self.model.rowCount() - 1)
-            return
+            return False
+        before = self.store.wires()
         result = self.store.apply(S.UNDO_ADD_WIRE, lambda d: self._apply(d, [draft]))
-        if result is not None:
-            self.model.draft = WireRow(line=0)
-            self.model.problems.pop(0, None)
-            self._set_waiting(self.model.waiting, self.model.problems)
+        if result is None:
+            return False
+        self.model.draft = WireRow(line=0)
+        self.model.problems.pop(0, None)
+        self._set_waiting(self.model.waiting, self.model.problems)
+        old = {(w.cable, w.wire) for w in before}
+        new = [w for w in self.store.wires() if (w.cable, w.wire) not in old]
+        if new:
+            self.store.message.emit(added_text(before, new[0]))
+            return True
+        # the row matched a wire between the same pins (as a pasted row does): say so, and show
+        # that wire, instead of nothing (UX-WIRES-06)
+        a, b = _end(draft.from_end or ""), _end(draft.to_end or "")
+        same = parallel(self.store.wires(), a, b) if a is not None and b is not None else []
+        if same:
+            cable, number = same[0].rsplit(":", 1)
+            self.store.select([wire_id(cable, int(number))])
+            self.store.message.emit(
+                S.WIRE_THERE.format(
+                    a=f"{a[0]}:{a[1]}" if a else "-",
+                    b=f"{b[0]}:{b[1]}" if b else "-",
+                    wire=same[0],
+                    what=S.WIRE_UPDATED if result.updated else S.WIRE_UNCHANGED,
+                )
+            )
+        return True
 
     # ---- edits --------------------------------------------------------------------------------
     @staticmethod
@@ -545,12 +644,28 @@ class WiresTable(QWidget):
 
     # ---- view ---------------------------------------------------------------------------------
     def _set_waiting(self, rows: list[WireRow], problems: dict[int, str]) -> None:
+        """Show the rows that wait. While their number stays, or when all of them went, the
+        rows change in place: the cursor stays (a reset lost it, UX-WIRES-01, -02)."""
+        model = self.model
+        start, old = len(model.rows), len(model.waiting)
+        last_column = len(COLUMNS) - 1
         self._syncing = True
         try:
-            self.model.beginResetModel()
-            self.model.waiting = rows
-            self.model.problems = problems
-            self.model.endResetModel()
+            if len(rows) == old:
+                model.waiting, model.problems = rows, problems
+                last = model.rowCount() - 1
+                model.dataChanged.emit(model.index(start, 0), model.index(last, last_column))
+                model.headerDataChanged.emit(Qt.Orientation.Vertical, start, last)
+            elif not rows:
+                model.beginRemoveRows(QModelIndex(), start, start + old - 1)
+                model.waiting, model.problems = rows, problems
+                model.endRemoveRows()
+                last = model.rowCount() - 1  # the new line (its problem went too)
+                model.dataChanged.emit(model.index(last, 0), model.index(last, last_column))
+            else:
+                model.beginResetModel()
+                model.waiting, model.problems = rows, problems
+                model.endResetModel()
         finally:
             self._syncing = False
         self._show_problem()
@@ -614,6 +729,8 @@ class WiresTable(QWidget):
             parts = split_id(item)
             if parts[0] == "wire" and parts[2].isdigit() and str(int(parts[2])) == parts[2]:
                 rows.update(self.model.rows_of((parts[1], int(parts[2]))))
+            elif parts[0] == "cable":  # all its wires: grouped wires stay shown (UX-WIRES-04)
+                rows.update(r for r, (cable, _) in enumerate(self.model.ids) if cable == parts[1])
         selection = QItemSelection()
         last = len(COLUMNS) - 1
         for first, final in _runs(sorted(rows)):  # one range for each run of rows

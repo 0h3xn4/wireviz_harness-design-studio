@@ -17,7 +17,9 @@ shared and notes; the column Shared shows and takes `true` or `false`).
 - An empty cell means "not given": it removes the value. The table fills in nothing.
 - An empty Role cell shows, muted, the role that the reviewed `role_map` of `config/naming.json`
   gives the signal name, as `return (auto)` (REQ-GUI-19). It is a hint, not a value: it is not
-  written, copied or read by the rules. Type the role to state it."""
+  written, copied or read by the rules. Type the role to state it.
+- In the window, Ctrl+Z and Ctrl+Shift+Z (Ctrl+Y) undo and redo the document, as in the main
+  window; in a cell that is being edited they undo the typing (UX-WIRES-08)."""
 
 from __future__ import annotations
 
@@ -25,6 +27,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
+from PySide6.QtGui import QKeySequence, QShortcut
 from PySide6.QtWidgets import QHeaderView, QLabel, QPushButton, QVBoxLayout, QWidget
 
 from hds.gui import strings as S
@@ -278,6 +281,14 @@ class PinTableDialog(Dialog):
         close = QPushButton(S.CLOSE)
         close.clicked.connect(self.close)
         self.box.addLayout(_button_row(close))
+        # the undo keys of the main window do not reach this window (UX-WIRES-08)
+        stack = store.undo_stack
+        for key, slot in (
+            (QKeySequence.StandardKey.Undo, stack.undo),
+            (QKeySequence.StandardKey.Redo, stack.redo),
+        ):
+            for sequence in QKeySequence.keyBindings(key):
+                QShortcut(sequence, self, slot)
 
     # the panel, as the window had them before
     @property
