@@ -261,6 +261,14 @@ ICONS: Final[dict[str, tuple[str, ...]]] = {
         "M7 11v4a2 2 0 0 0 2 2h4",
         "M15 13h4a2 2 0 0 1 2 2v4a2 2 0 0 1 -2 2h-4a2 2 0 0 1 -2 -2v-4a2 2 0 0 1 2 -2z",
     ),
+    # network: the block diagram of the project (three blocks and their links)
+    "blocks": (
+        "M10 2h4a1 1 0 0 1 1 1v4a1 1 0 0 1-1 1h-4a1 1 0 0 1-1-1v-4a1 1 0 0 1 1-1z",
+        "M3 16h4a1 1 0 0 1 1 1v4a1 1 0 0 1-1 1h-4a1 1 0 0 1-1-1v-4a1 1 0 0 1 1-1z",
+        "M17 16h4a1 1 0 0 1 1 1v4a1 1 0 0 1-1 1h-4a1 1 0 0 1-1-1v-4a1 1 0 0 1 1-1z",
+        "M5 16v-3a1 1 0 0 1 1-1h12a1 1 0 0 1 1 1v3",
+        "M12 12V8",
+    ),
     # table
     "wires": (
         "M12 3v18",

@@ -42,7 +42,7 @@ WireViz. The app is in [`src/hds/`](src/hds). WireViz is not changed: its README
 > missing, the rule check shows *not checked* and the harness plan shows *to fill in*. Qualified
 > engineers must check each design before it is built.
 
-![The Workbench with the example signal_pair.yml open: the toolbar, the Harness, Wires, Pin matrix and Preview tabs, two connectors with a twisted pair, and the Inspector at the right with the harness label, kind, the interfaces it implements and the WireViz metadata](docs/images/workbench.png)
+![The Workbench with the example signal_pair.yml open: the toolbar with Block diagram at its right, the Harness, Wires, Pin matrix and Preview tabs, two connectors with a twisted pair, and the Inspector at the right with the harness label, kind, the interfaces it implements and the WireViz metadata](docs/images/workbench.png)
 
 ## Install
 
@@ -159,8 +159,10 @@ shipped block types (`flight`, `egse`, `gse`, `facility`), models (`FM`, `EM`, `
 and interface types (`data`, `power`, `discrete`, `analog`, `rf`, `other`) are only a start: add
 your own in **Edit > Types…** of the editor (see [Your own types](docs/BLOCKS_FORMAT.md#your-own-types)).
 
-1. In the Workbench, select **File > Block diagram…** (`Ctrl+Shift+B`) and choose the project
-   folder. The editor opens in a window of its own.
+1. In the Workbench, click **Block diagram** on the toolbar or on the start card (also **File >
+   Block diagram…**, `Ctrl+Shift+B`). With a harness open, it opens the diagram of its folder;
+   otherwise choose the project folder. The editor opens in a window of its own. **File >
+   Open…** and **Open recent** open a `system.blocks.yaml` there too.
 2. Add the units with **Unit** (`B`) and the test equipment with **EGSE**, **GSE** and
    **Facility** (a block type of your own gets its own entry in the **Add** menu). Tick the
    models of each unit (`FM`, `EM`, `QM`, `Flatsat`, or the models of your project).
