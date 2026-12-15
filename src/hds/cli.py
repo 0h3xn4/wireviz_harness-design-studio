@@ -1234,6 +1234,57 @@ def cmd_types(args: argparse.Namespace) -> int:
     return OK
 
 
+def cmd_standard(args: argparse.Namespace) -> int:
+    """`standard list|save|apply`: the team standards (a config folder saved under a name) in the
+    standards folder (`--standards`, `HDS_STANDARDS`, else the user's settings folder)."""
+    from hds import standards as st
+
+    top = Path(args.standards) if args.standards else st.default_folder()
+    if args.action == "list":
+        found = st.standards(top)
+        if args.json:
+            data = {
+                "folder": str(top),
+                "standards": [
+                    {"name": s.name, "version": s.version, "description": s.description,
+                     "saved_on": s.saved_on, "saved_with": s.saved_with}
+                    for s in found
+                ],
+            }  # fmt: skip
+            _out(json.dumps(data, indent=2, ensure_ascii=False))
+            return OK
+        lines = [f"Team standards in {top}:"]
+        lines += [
+            f"  {s.name}"
+            + (f" (version {s.version})" if s.version else "")
+            + (f", saved {s.saved_on}" if s.saved_on else "")
+            + (f": {s.description}" if s.description else "")
+            for s in found
+        ] or ["  none yet; save one with: harness-design-studio standard save NAME"]
+        _out("\n".join(lines))
+        return OK
+    config_dir = Path(args.config) if args.config else Path("config")
+    if args.action == "save":
+        plan = st.save_plan(
+            config_dir,
+            top,
+            args.name,
+            version=args.version or "",
+            description=args.description or "",
+            replace=args.replace,
+        )
+    else:
+        plan = st.apply_plan(top, args.name, config_dir, replace=args.replace)
+    for line in st.lines_of(plan):
+        _out(line)
+    if args.dry_run:
+        _out("dry run: nothing written")
+        return OK
+    if not plan.empty:
+        st.apply(plan, check=config_dir if args.action == "apply" else None)
+    return OK
+
+
 def cmd_gui(args: argparse.Namespace) -> int:
     argv: list[str] = []
     if args.file:
@@ -1700,6 +1751,45 @@ def build_parser() -> argparse.ArgumentParser:
     q.add_argument("--replace-with", metavar="NAME", help="the name that takes its place")
     writing(q)
     p.set_defaults(fn=cmd_types)
+
+    p = sub.add_parser(
+        "standard",
+        help="save the config folder of a project as a team standard, list the standards, or "
+        "apply one to a config folder (a new project starts from it)",
+    )
+    acts = p.add_subparsers(dest="action", metavar="action", required=True)
+
+    def where(q: argparse.ArgumentParser) -> None:
+        q.add_argument(
+            "--standards",
+            metavar="DIR",
+            help="the standards folder (default: HDS_STANDARDS, else the user's settings folder)",
+        )
+
+    q = acts.add_parser("list", help="the standards of the standards folder")
+    where(q)
+    q.add_argument("--json", action="store_true", help="the list as JSON")
+    q = acts.add_parser("save", help="save a config folder as the standard NAME")
+    q.add_argument("name", metavar="NAME")
+    q.add_argument("--config", metavar="DIR", help="the config folder (default: ./config)")
+    q.add_argument("--version", help="a version text of the standard, such as 2 or 2026-12")
+    q.add_argument("--description", metavar="TEXT", help="what the standard is for")
+    q.add_argument("--replace", action="store_true", help="replace a standard of that name")
+    q.add_argument("--dry-run", action="store_true", help="show what would be written only")
+    where(q)
+    q = acts.add_parser(
+        "apply",
+        help="copy the standard NAME into a config folder: new files are added, a file that "
+        "differs stays unless --replace",
+    )
+    q.add_argument("name", metavar="NAME")
+    q.add_argument("--config", metavar="DIR", help="the config folder (default: ./config)")
+    q.add_argument(
+        "--replace", action="store_true", help="also replace the files that differ (with .bak)"
+    )
+    q.add_argument("--dry-run", action="store_true", help="show what would change only")
+    where(q)
+    p.set_defaults(fn=cmd_standard)
 
     p = sub.add_parser("gui", help="open the Workbench (empty unless a file is given)")
     p.add_argument("file", nargs="?", help="a WireViz .yml file to open")

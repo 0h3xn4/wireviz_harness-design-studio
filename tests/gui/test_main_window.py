@@ -101,6 +101,7 @@ def test_menus_and_toolbar(window: MainWindow) -> None:
             "Check against ICD…",
             "Config and parts…",
             "Types of the project…",
+            "Team standards…",
         ],
         "Help": ["Getting started", "About"],
     }

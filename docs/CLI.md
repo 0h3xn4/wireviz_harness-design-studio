@@ -1149,6 +1149,43 @@ config/kinds/FM/ -> config/kinds/PFM/
 
 The harness `.yml` files never change: WireViz holds none of these names. Each file is written with its `.bak` copy. Another project folder that uses the same config folder keeps the old name; the command says so. In the Workbench: **Edit > Types…** of the block diagram editor and **Design > Types of the project…**.
 
+## harness-design-studio standard
+
+```
+harness-design-studio standard list [--standards DIR] [--json]
+harness-design-studio standard save NAME [--config DIR] [--version TEXT] [--description TEXT] [--replace] [--standards DIR] [--dry-run]
+harness-design-studio standard apply NAME [--config DIR] [--replace] [--standards DIR] [--dry-run]
+```
+
+Saves the config folder of a project as a team standard, lists the standards, and applies one to a config folder, so that a team or a company starts each project from its own settings. A standard is a folder `<standards folder>/<NAME>/` with the team-wide files of a config folder, as they are: the config files (`derating.json` to `colours.json`), `types.json` (the own block types, models, interface types, harness kinds and pin terminations), `library.json`, the kind folders `kinds/<KIND>/` and the connector library when `library.json` names a folder inside the config folder. `requirements.csv` is left out: the requirements belong to one project. A file `standard.json` names the standard (`format`, `name`, `version`, `description`, `saved_on`, `saved_with`).
+
+| Option | Meaning |
+| --- | --- |
+| `action` | `list`: the standards of the standards folder. `save`: save the config folder as the standard `NAME`. `apply`: copy the standard `NAME` into the config folder. |
+| `NAME` | The name of the standard: also its folder name, so it has none of `/ \ : * ? " < > |`. |
+| `--standards DIR` | The standards folder: a folder on a shared drive or a Git working copy of the team. Default: the environment variable `HDS_STANDARDS`, else the folder `standards` of the user's settings folder (`~/.config/harness-design-studio` on Linux, `%APPDATA%\harness-design-studio` on Windows). |
+| `--config DIR` | The config folder of the project. Default: `config` in the current folder. `apply` makes it when it does not exist (a new project). |
+| `--version TEXT` | `save`: a version text of the standard, such as `2` or `2026-12`. |
+| `--description TEXT` | `save`: what the standard is for. |
+| `--replace` | `save`: replace a standard of the same name (without it, code `1`). `apply`: also replace the files of the config folder that differ from the standard; each keeps its `.bak`. |
+| `--json` | `list`: the standards as JSON (`folder`, and `standards` with `name`, `version`, `description`, `saved_on`, `saved_with`). |
+| `--dry-run` | Print what would be written and write nothing. |
+
+`save` checks the config folder first and saves nothing when a file does not read (code `1`). `apply` adds each file of the standard that the config folder lacks. A file that the folder has and that differs stays as it is, because the project may have changed it on purpose: the command prints `kept` for it (or `changed here since the standard was applied`), and `--replace` takes the standard's file. The config folder then gets its own `standard.json`, with the name and version of the standard and the hash of each file it took; the next `apply` uses it to tell which files the project changed since. The command checks the config folder after it wrote it.
+
+```
+harness-design-studio standard save "ACME flight" --config config --version 2
+ACME flight/derating.json
+ACME flight/types.json
+ACME flight/standard.json
+harness-design-studio standard apply "ACME flight" --config ../new-project/config
+derating.json: new
+types.json: new
+standard.json: records the standard ACME flight
+```
+
+In the Workbench: **Design > Team standards…**. Nothing is fetched from a network: a shared standards folder is a folder that the computer already reaches.
+
 ## harness-design-studio gui
 
 ```

@@ -77,7 +77,13 @@ def test_the_design_menu_has_the_entry_after_check(window: MainWindow, bench: Pa
     design = next(m for m in window.menuBar().actions() if m.text() == S.MENU_DESIGN)
     menu = design.menu()
     keys = [a.objectName() for a in menu.actions() if not a.isSeparator()]  # type: ignore[union-attr]
-    assert keys == ["action_check", "action_check_icd", "action_config", "action_types"]
+    assert keys == [
+        "action_check",
+        "action_check_icd",
+        "action_config",
+        "action_types",
+        "action_standards",
+    ]
     act = window.actions_["check_icd"]
     assert act.text() == "Check against ICD…"
     assert act.isEnabled()

@@ -410,7 +410,9 @@ The folder has these seven files. Each file holds one JSON object.
 | `naming.json` | The signal map of the project: team signal names and the project names that replace them at a wire import. |
 | `colours.json` | The colour code of the project: the WireViz colours that a wire of a signal may have (rule `wire-colour`). |
 
-The folder can also hold `library.json`: the folder of the connector library. It is optional. `harness-design-studio config` does not write it, but checks it when it is there. See [library.json](#libraryjson). The same holds for `requirements.csv`, the requirement IDs of the project. See [requirements.csv](#requirementscsv).
+The folder can also hold `library.json`: the folder of the connector library. It is optional. `harness-design-studio config` does not write it, but checks it when it is there. See [library.json](#libraryjson). The same holds for `requirements.csv`, the requirement IDs of the project. See [requirements.csv](#requirementscsv). `types.json` holds the own block types, models, interface types, harness kinds and pin terminations of the project (see [Your own types](BLOCKS_FORMAT.md#your-own-types)).
+
+**Team standards.** A team keeps its config folder as a standard and starts each project from it: `harness-design-studio standard save NAME` (or **Design > Team standards…**) saves the config files, `types.json`, `library.json`, the kind folders and an inner connector library, but not `requirements.csv`; `standard apply NAME` copies them into the config folder of a project. A config folder that took a standard holds `standard.json`: the name and version of the standard and the hash of each file it took. The rules do not read it. See [harness-design-studio standard](CLI.md#harness-design-studio-standard).
 
 Rules for all files:
 
