@@ -37,8 +37,8 @@ while building a harness):
 **Connect the dots** (roadmap R26), for the AIT engineer: **Show** on the toolbar turns the plan
 into the status of each planned interface, for all models or for one (FM, EM, QM, Flatsat): a
 line with its harness is solid with the harness name, a line with no harness yet is grey and
-dashed ("not built yet"), a problem is red (`hds.block_verify`); the lines of the harness that is
-open in the Workbench have a yellow halo. The Properties of a block list its interfaces with
+dashed ("not built yet"), a problem is magenta (`hds.block_verify`); the lines of the harness
+that is open in the Workbench have a yellow halo. The Properties of a block list its interfaces with
 their state, those of an interface the harnesses per model. **New harness…** (`Ctrl+Shift+H`)
 makes a harness for the selected interfaces with only its end connectors (`hds.block_harness`;
 the window asks for the kind and the library connectors of each end) and opens it in the
