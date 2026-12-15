@@ -82,10 +82,17 @@ from xml.etree.ElementTree import Element
 from hds import __version__ as HDS_VERSION
 from hds.adapter import CableView, ConnectorView, HarnessView, WireView, snapshot
 from hds.colours import COLOUR_HEX, COLOUR_NAMES
-from hds.config import ConfigError, library_entry_candidates, library_folder
+from hds.config import (
+    ConfigError,
+    format_label,
+    label_pattern_fields,
+    library_entry_candidates,
+    library_folder,
+)
 from hds.drc import DrcReport, run_drc
 from hds.ods.verify53 import Expect, front_expected
 from hds.reqs import RequirementsError, load_requirements
+from hds.vocabulary import Types
 from wireviz import __version__ as WIREVIZ_VERSION
 from wireviz.wv_bom import bom_list, generate_bom
 
@@ -271,9 +278,19 @@ def _label(view: HarnessView, c: ConnectorView) -> str:
     """The label of a connector, "" when the sidecar format has none."""
     f = view.config.file("plan")
     fmt = f.data.get("label_format") if f.present and not f.placeholder else None
+    device, plug = c.meta.mates_device or c.meta.mates_harness, c.meta.mates_connector
+    if isinstance(fmt, str) and label_pattern_fields(fmt) is not None:  # the team's pattern
+        values = {
+            "harness": view.name,
+            "device": device or TO_FILL,
+            "connector": plug or TO_FILL,
+            "id": c.id,
+            "type": c.type or TO_FILL,
+            "label": c.meta.label or TO_FILL,
+        }
+        return format_label(fmt, values)
     if fmt not in LABEL_FORMATS[1:]:
         return c.meta.label or ""
-    device, plug = c.meta.mates_device or c.meta.mates_harness, c.meta.mates_connector
     if not device and not plug:
         where = f"{view.name}:{c.id}"
     else:
@@ -813,8 +830,10 @@ def _face_row(rows: tuple[tuple[str, ...], ...], pin: str) -> Value:
     return next((n for n, row in enumerate(rows, start=1) if pin in row), "")
 
 
-def _crimp(parts: dict[str, dict[str, Any]], termination: str | None, part: str | None) -> Value:
-    if termination == "solder":
+def _crimp(
+    parts: dict[str, dict[str, Any]], termination: str | None, part: str | None, types: Types
+) -> Value:
+    if types.crimped(termination) is False:  # solder, or crimped: false in config/types.json
         return ""
     tool = (parts.get(part) or {}).get("crimp_tool") if part else None
     return tool if isinstance(tool, str) and tool else TO_FILL
@@ -839,7 +858,7 @@ def _pinout(view: HarnessView) -> Rows:
                 _given(m.role),
                 _given(m.termination),
                 _given(m.contact_part),
-                _crimp(parts, m.termination, m.contact_part),
+                _crimp(parts, m.termination, m.contact_part, view.config.types),
                 _given(m.function),
             )
             if not ids:  # a pin without a wire asks for nothing

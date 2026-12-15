@@ -5,6 +5,9 @@ end lands, and the record of a person's check of a connector against its ICD.
 
   depth-missing            a connector whose lengths are measured to its face (`length_to: face`)
                            but whose sidecar gives no `depth_mm` (a depth is never guessed)
+  termination-unknown      a pin termination that the project does not know (the shipped
+                           `crimp` and `solder`, and those of `config/types.json`): a typing
+                           mistake, or a termination that was renamed
   shield-place-not-stated  a shield end of kind `pigtail` with no `shield_pin_a` / `shield_pin_b`
   shield-pin-missing       a shield pin that the connector at that end does not have
   shield-pin-wired         a shield pin on which a wire ends as well
@@ -66,6 +69,28 @@ def connector_hash(view: HarnessView, cid: str) -> str:
         connector_record(c), sort_keys=True, ensure_ascii=False, separators=(",", ":")
     )
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
+# ---- termination-unknown ------------------------------------------------------------------------
+
+
+def _termination_unknown(ctx: Ctx, out: Out) -> None:
+    types = ctx.view.config.types
+    known = types.termination_keys()
+    for c in sorted(ctx.connectors.values(), key=lambda x: natural_key(x.id)):
+        unknown: dict[str, list[str]] = {}
+        for p in c.pins:
+            t = c.pin(p).termination
+            if t and t not in known:
+                unknown.setdefault(t, []).append(str(p))
+        for t, pins in unknown.items():
+            target = pin_ref(c.id, pins[0]) if len(pins) == 1 else c.id
+            out.hit(
+                target,
+                f"{'Pin' if len(pins) == 1 else 'Pins'} {and_list(pins)} of {c.id} "
+                f"{'has' if len(pins) == 1 else 'have'} the termination {t}, which the project "
+                f"does not know (its terminations are {and_list(list(known))})",
+            )
 
 
 # ---- depth-missing -------------------------------------------------------------------------------
@@ -258,6 +283,12 @@ BUILD_RULES: tuple[Rule, ...] = (
          "Enter depth_mm of the connector in the sidecar (from its data sheet), or set "
          "length_to to rear if the lengths are measured to the rear.", _depth_missing,
          basis=BUILD_BASIS),
+    Rule("termination-unknown", "warning", "Termination the project does not know", (),
+         "A termination that the project does not know is a typing mistake or an old name: the "
+         "harness plan cannot tell whether the pin is crimped.",
+         "Correct the termination of the pin in the sidecar, or add it to the project "
+         "(Design > Types of the project…, or config/types.json terminations).",
+         _termination_unknown, basis=BUILD_BASIS),
     Rule("connector-check-stale", "warning", "Check of a connector against its ICD", (),
          "A check record that no longer matches the connector says that something was checked "
          "that is not there now.",

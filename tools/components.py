@@ -74,6 +74,7 @@ LAYERS: tuple[tuple[str, tuple[str, ...]], ...] = (
             "hds.block_outputs",  # the drawing and the list of the block diagram (an .ods sheet)
             "hds.block_changes",  # the block diagram of now against a Git revision (an .ods sheet)
             "hds.types_edit",  # rename or remove a type of config/types.json through the files
+            "hds.standards",  # a config folder saved as a team standard, and applied again
         ),
     ),
     ("edit", ("hds.block_edit",)),  # the canvas edits of the block diagram: its drawing geometry
@@ -131,9 +132,13 @@ IO: dict[str, tuple[str, str]] = {
         "The block diagram file `system.blocks.yaml` of a project; an edit; the library devices",
         "`Diagram` (blocks, subsystems, interfaces), its problems; the written file",
     ),
+    "hds.standards": (
+        "A config folder, the standards folder of the team",
+        "A team standard (the config files and `standard.json`); a config folder from one",
+    ),
     "hds.types_edit": (
         "`config/types.json`, the block diagram, the sidecars and the kind folders of a project",
-        "The same files with a type, model or kind renamed or removed everywhere",
+        "The same files with a type, model, kind or pin termination renamed or removed everywhere",
     ),
     "hds.vocabulary": (
         "`config/types.json` of a project",
@@ -220,6 +225,10 @@ IO: dict[str, tuple[str, str]] = {
     "hds.gui.block_window": (
         "`system.blocks.yaml` of a project folder, the library of its config, its harnesses",
         "The block diagram editor; the saved file, its autosave copy, SVG, PNG and the list",
+    ),
+    "hds.gui.standards_dialog": (
+        "The standards folder, the config folder of the project",
+        "Team standards saved or applied (Design > Team standards…)",
     ),
     "hds.gui.types_dialog": (
         "`config/types.json` and the files of a project that use its names",

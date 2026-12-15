@@ -1,11 +1,12 @@
 # SPDX-FileCopyrightText: 2026 0h3xn4
 # SPDX-License-Identifier: GPL-3.0-only
-"""Rename, change or remove a block type, model, interface type or harness kind of a project, and
-carry the change through every file that uses it.
+"""Rename, change or remove a block type, model, interface type, harness kind or pin termination
+of a project, and carry the change through every file that uses it.
 
 The names live in `config/types.json` (`hds.vocabulary`); the files use them: the block diagram
 `system.blocks.yaml` (block `type`, `models`, interface `type`), the sidecars of the harnesses
-(`harness.kind`) and the kind folders of the config (`config/kinds/<KIND>/`). A rename changes
+(`harness.kind`, the `termination` of each pin) and the kind folders of the config
+(`config/kinds/<KIND>/`). A rename changes
 all of them in one go, so that nothing is left behind with the old name:
 
 - `plan_rename(folder, config_dir, section, old, new)`: `old` becomes `new` everywhere. When
@@ -18,7 +19,8 @@ all of them in one go, so that nothing is left behind with the old name:
 
 A plan lists what it will do (`Plan.lines`) before `apply` writes it, so that the command line
 and the Workbench can show it first. Each file is written atomically with its `.bak` copy; a
-sidecar changes only in the value of its `harness.kind` (its comments and its layout stay). The
+sidecar changes only in the values of its `harness.kind` or of its pin `termination` (its
+comments and its layout stay). The
 harness `.yml` files never change (rule 3): WireViz holds none of these names. Only the project
 folder and its config folder are changed: another folder that shares the config folder keeps the
 old name (`Plan.lines` says so)."""
@@ -94,6 +96,46 @@ def _kind_node(text: str) -> yaml.ScalarNode | None:
     return None
 
 
+def _termination_nodes(text: str) -> list[tuple[str, str, yaml.ScalarNode]]:
+    """(connector, pin, node of the value) of each pin `termination` in the sidecar text."""
+    try:
+        root = yaml.compose(text, Loader=yaml.SafeLoader)
+    except yaml.YAMLError:
+        return []
+    if not isinstance(root, yaml.MappingNode):
+        return []
+    out: list[tuple[str, str, yaml.ScalarNode]] = []
+    for key, value in root.value:
+        if getattr(key, "value", None) != "pins" or not isinstance(value, yaml.MappingNode):
+            continue
+        for ck, cv in value.value:
+            if not isinstance(cv, yaml.MappingNode):
+                continue
+            for pk, pv in cv.value:
+                if not isinstance(pv, yaml.MappingNode):
+                    continue
+                for fk, fv in pv.value:
+                    if getattr(fk, "value", None) == "termination" and isinstance(
+                        fv, yaml.ScalarNode
+                    ):
+                        out.append((str(ck.value), str(pk.value), fv))
+    return out
+
+
+def sidecar_terminations(text: str) -> list[tuple[str, str, str]]:
+    """(connector, pin, termination) of each pin of the sidecar text that states one."""
+    return [(c, p, str(yaml.safe_load(_value(text, n)))) for c, p, n in _termination_nodes(text)]
+
+
+def retermination_text(text: str, old: str, new: str) -> tuple[str, int]:
+    """The sidecar text with each pin `termination` `old` written as `new` (only those values
+    change), and the number of pins changed."""
+    nodes = [n for _c, _p, n in _termination_nodes(text) if yaml.safe_load(_value(text, n)) == old]
+    for n in sorted(nodes, key=lambda x: x.start_mark.index, reverse=True):
+        text = text[: n.start_mark.index] + _scalar(new) + text[n.end_mark.index :]
+    return text, len(nodes)
+
+
 def sidecar_kind(path: Path) -> str | None:
     """The `harness.kind` of the sidecar at `path` (None: none)."""
     text = path.read_text(encoding="utf-8")
@@ -123,6 +165,15 @@ def uses(folder: Path, config_dir: Path | None, section: str, key: str) -> list[
             out += [f"{FILE_NAME}: interface {i.id}" for i in d.interfaces if i.type == key]
         if section in KIND_SECTIONS:
             out += [f"{FILE_NAME}: models of block {b.name}" for b in d.blocks if key in b.models]
+    if section == "terminations":
+        for p in sidecars(Path(folder)):
+            try:
+                found = sidecar_terminations(p.read_text(encoding="utf-8"))
+            except (OSError, UnicodeDecodeError, yaml.YAMLError):
+                continue
+            pins = [f"{c}:{pin}" for c, pin, t in found if t == key]
+            if pins:
+                out.append(f"{p.name}: termination of {', '.join(pins)}")
     if section in KIND_SECTIONS:
         for p in sidecars(Path(folder)):
             if _kind_of(p) == key:
@@ -212,6 +263,14 @@ def _carry(
                 a != b for a, b in zip(d.interfaces, after.interfaces, strict=True)
             )
             plan.lines.append(f"{FILE_NAME}: {n} {'item' if n == 1 else 'items'} changed")
+    if section == "terminations":
+        for p in sidecars(folder):
+            retext, n = retermination_text(p.read_text(encoding="utf-8"), old, new)
+            if n:
+                plan.writes[p] = retext
+                pins = "pin" if n == 1 else "pins"
+                plan.lines.append(f"{p.name}: termination {old} -> {new} ({n} {pins})")
+        return
     if section not in KIND_SECTIONS:
         return
     for p in sidecars(folder):

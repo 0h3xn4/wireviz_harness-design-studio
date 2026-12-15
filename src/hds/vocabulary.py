@@ -1,10 +1,12 @@
 # SPDX-FileCopyrightText: 2026 0h3xn4
 # SPDX-License-Identifier: GPL-3.0-only
-"""The names a project can extend: block types, models, interface types and harness kinds.
+"""The names a project can extend: block types, models, interface types, harness kinds and pin
+terminations.
 
 The tool ships a few of each (`SHIPPED`): the block types `flight`, `egse`, `gse` and `facility`,
 the models `FM`, `EM`, `QM` and `Flatsat`, the interface types `data`, `power`, `discrete`,
-`analog`, `rf` and `other`, and the harness kinds of the models plus `TVAC`. They are defaults,
+`analog`, `rf` and `other`, the harness kinds of the models plus `TVAC`, and the pin
+terminations `crimp` and `solder`. They are defaults,
 not a closed list. The optional file `config/types.json` (`TYPES_FILE`) of a project adds its own
 names and can rename, recolour or hide the shipped ones:
 
@@ -16,7 +18,8 @@ names and can rename, recolour or hide the shipped ones:
       "models": {"PFM": {"name": "protoflight model"}},
       "interface_types": {"optical": {"name": "optical fibre", "colour": "#0b7285",
                                       "width": 2, "dashes": [4, 2]}},
-      "harness_kinds": {"Vibration": {"name": "vibration test harness"}}
+      "harness_kinds": {"Vibration": {"name": "vibration test harness"}},
+      "terminations": {"IDC": {"name": "insulation displacement", "crimped": false}}
     }
 
 - Each key of a section is the value that the files write (`type: lab`, `models: [PFM]`,
@@ -30,6 +33,9 @@ names and can rename, recolour or hide the shipped ones:
 - Every model is a harness kind too; `harness_kinds` adds kinds that are no model (a test
   harness). A kind is also a folder name (`config/kinds/<KIND>/`), so it has none of
   `/ \\ : * ? " < > |` and does not start with a dot.
+- A pin termination (sidecar `pins.<connector>.<pin>.termination`) with `crimped: true` (the
+  default for a new one) is crimped: the harness plan shows the crimp tool of the contact part
+  (`parts.json`); `false` (as `solder`) needs no crimp tool.
 
 A name that a file uses and no list has (the block diagram types `lab`, a model `PFM` with no
 `config/types.json`) still reads: the block diagram check warns about it (a typing mistake shows),
@@ -49,10 +55,11 @@ from typing import Any
 
 TYPES_FILE = "types.json"  # in the config folder of a project
 TYPES_LABEL = f"config/{TYPES_FILE}"
-SECTIONS = ("block_types", "models", "interface_types", "harness_kinds")
+SECTIONS = ("block_types", "models", "interface_types", "harness_kinds", "terminations")
 BLOCK_TYPE_KEYS = ("name", "models", "fill", "stroke", "hidden")
 INTERFACE_TYPE_KEYS = ("name", "colour", "width", "dashes", "hidden")
 NAMED_KEYS = ("name", "hidden")
+TERMINATION_KEYS = ("name", "crimped", "hidden")
 # A name of the files: not empty, no spaces at the ends, no comma and no line break.
 NAME_PATTERN = r"^[^,\s]([^,\n\r]*[^,\s])?$"
 # A model or harness kind is a folder name too (config/kinds/<KIND>/).
@@ -102,6 +109,18 @@ class Named:
 
     key: str
     name: str
+    hidden: bool = False
+    shipped: bool = False
+
+
+@dataclass(frozen=True)
+class Termination:
+    """A pin termination: the value of the sidecar, the text a person reads, and whether it is
+    crimped (the plan then shows the crimp tool of the contact part)."""
+
+    key: str
+    name: str
+    crimped: bool = True
     hidden: bool = False
     shipped: bool = False
 
@@ -175,18 +194,23 @@ SHIPPED_KINDS = (
     Named("Flatsat", "flatsat harness", shipped=True),
     Named("TVAC", "thermal vacuum test harness", shipped=True),
 )
+SHIPPED_TERMINATIONS = (
+    Termination("crimp", "crimp", True, shipped=True),
+    Termination("solder", "solder", False, shipped=True),
+)
 
 
 @dataclass(frozen=True)
 class Types:
-    """The block types, models, interface types and harness kinds of a project: the shipped
-    ones, then those of `config/types.json`, each in the order of the file. `source` is the file
-    that was read (None: the shipped names only)."""
+    """The block types, models, interface types, harness kinds and pin terminations of a
+    project: the shipped ones, then those of `config/types.json`, each in the order of the file.
+    `source` is the file that was read (None: the shipped names only)."""
 
     block_types: tuple[BlockType, ...] = SHIPPED_BLOCK_TYPES
     models: tuple[Named, ...] = SHIPPED_MODELS
     interface_types: tuple[InterfaceType, ...] = SHIPPED_INTERFACE_TYPES
     own_kinds: tuple[Named, ...] = SHIPPED_KINDS
+    terminations: tuple[Termination, ...] = SHIPPED_TERMINATIONS
     source: Path | None = field(default=None, compare=False)
 
     # ---- looking up -------------------------------------------------------------------------
@@ -224,6 +248,18 @@ class Types:
         """The text of a harness kind (`flight model harness`), None for an unknown kind."""
         k = self.kind(key)
         return k.name if k is not None else None
+
+    def termination(self, key: str) -> Termination | None:
+        return next((t for t in self.terminations if t.key == key), None)
+
+    def termination_keys(self) -> tuple[str, ...]:
+        return tuple(t.key for t in self.terminations)
+
+    def crimped(self, key: str | None) -> bool | None:
+        """Whether the pin termination `key` is crimped; None for no termination or one that
+        no list has (the plan then cannot tell)."""
+        t = self.termination(key) if key else None
+        return t.crimped if t is not None else None
 
     def model_keys(self) -> tuple[str, ...]:
         return tuple(m.key for m in self.models)
@@ -269,6 +305,11 @@ class Types:
     def offered_kinds(self, used: Iterable[str] = ()) -> tuple[str, ...]:
         wanted = [k for k in dict.fromkeys(used) if k]
         out = [k.key for k in self.harness_kinds if not k.hidden or k.key in wanted]
+        return tuple(out + [k for k in wanted if k not in out])
+
+    def offered_terminations(self, used: Iterable[str] = ()) -> tuple[str, ...]:
+        wanted = [k for k in dict.fromkeys(used) if k]
+        out = [t.key for t in self.terminations if not t.hidden or t.key in wanted]
         return tuple(out + [k for k in wanted if k not in out])
 
     # ---- the file -----------------------------------------------------------------------------
@@ -418,6 +459,22 @@ def _named(data: Mapping[str, Any], name: str, shipped: tuple[Named, ...]) -> tu
     return tuple(out.values())
 
 
+def _terminations(data: Mapping[str, Any]) -> tuple[Termination, ...]:
+    out = {t.key: t for t in SHIPPED_TERMINATIONS}
+    for key, entry in _section(data, "terminations").items():
+        path = f"{TYPES_FILE}: terminations.{key}"
+        k = check_name(path, key)
+        e = _object(path, entry, TERMINATION_KEYS)
+        base = out.get(k) or Termination(k, k)
+        out[k] = replace(
+            base,
+            name=_label(f"{path}.name", e["name"]) if "name" in e else base.name,
+            crimped=_bool(f"{path}.crimped", e["crimped"]) if "crimped" in e else base.crimped,
+            hidden=_bool(f"{path}.hidden", e["hidden"]) if "hidden" in e else base.hidden,
+        )
+    return tuple(out.values())
+
+
 def from_dict(raw: object, source: Path | None = None) -> Types:
     """The types of the parsed content of `config/types.json`: the shipped ones with the entries
     of `raw` added or applied. Raises `TypesError` with the path of a value that is not correct."""
@@ -435,6 +492,7 @@ def from_dict(raw: object, source: Path | None = None) -> Types:
         _named(data, "models", SHIPPED_MODELS),
         tuple(lines.values()),
         _named(data, "harness_kinds", SHIPPED_KINDS),
+        _terminations(data),
         source,
     )
 
@@ -510,6 +568,17 @@ def _own_named(n: Named, base: Named | None) -> dict[str, Any] | None:
     return e if e or base is None else None
 
 
+def _own_termination(t: Termination, base: Termination | None) -> dict[str, Any] | None:
+    e: dict[str, Any] = {}
+    if t.name != (base.name if base else t.key):
+        e["name"] = t.name
+    if t.crimped != (base.crimped if base else True):
+        e["crimped"] = t.crimped
+    if t.hidden:
+        e["hidden"] = True
+    return e if e or base is None else None
+
+
 def own_entries(types: Types) -> dict[str, Any]:
     """The content of `config/types.json` that gives `types`: each entry that is not shipped,
     and each shipped one with the fields that differ from the shipped values. Sections with no
@@ -519,6 +588,7 @@ def own_entries(types: Types) -> dict[str, Any]:
         "models": {},
         "interface_types": {},
         "harness_kinds": {},
+        "terminations": {},
     }
     ship_b = {t.key: t for t in SHIPPED_BLOCK_TYPES}
     for t in types.block_types:
@@ -536,6 +606,10 @@ def own_entries(types: Types) -> dict[str, Any]:
     for n in types.own_kinds:
         if (e := _own_named(n, ship_k.get(n.key))) is not None:
             sections["harness_kinds"][n.key] = e
+    ship_t = {t.key: t for t in SHIPPED_TERMINATIONS}
+    for term in types.terminations:
+        if (e := _own_termination(term, ship_t.get(term.key))) is not None:
+            sections["terminations"][term.key] = e
     return {k: v for k, v in sections.items() if v}
 
 
@@ -557,7 +631,8 @@ def types_json_schema() -> dict[str, Any]:
     return {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "title": "Harness Design Studio config/types.json",
-        "description": "The block types, models, interface types and harness kinds of a project "
+        "description": "The block types, models, interface types, harness kinds and pin "
+        "terminations of a project "
         "(added to the shipped ones, which an entry of the same key renames, recolours or hides).",
         "type": "object",
         "additionalProperties": False,
@@ -609,12 +684,29 @@ def types_json_schema() -> dict[str, Any]:
                 "propertyNames": {"pattern": KIND_PATTERN},
                 "additionalProperties": named,
             },
+            "terminations": {
+                "type": "object",
+                "propertyNames": {"pattern": NAME_PATTERN},
+                "additionalProperties": {
+                    "type": "object",
+                    "additionalProperties": False,
+                    "properties": {
+                        "name": label,
+                        "crimped": {
+                            "type": "boolean",
+                            "description": "true (the default): crimped, the plan shows the "
+                            "crimp tool of the contact part; false: no crimp tool (as solder).",
+                        },
+                        "hidden": hidden,
+                    },
+                },
+            },
         },
     }
 
 
 # ---- edits (each returns new types; `hds.types_edit` carries them through the files) ---------
-Item = BlockType | InterfaceType | Named
+Item = BlockType | InterfaceType | Named | Termination
 
 
 def _items(types: Types, section: str) -> tuple[Item, ...]:
@@ -626,6 +718,8 @@ def _items(types: Types, section: str) -> tuple[Item, ...]:
         return types.models
     if section == "harness_kinds":
         return types.own_kinds
+    if section == "terminations":
+        return types.terminations
     raise TypesError(f"{section}: not a section; the sections are {', '.join(SECTIONS)}.")
 
 
@@ -635,6 +729,8 @@ def _with(types: Types, section: str, items: Iterable[Item]) -> Types:
         return replace(types, block_types=tuple(x for x in got if isinstance(x, BlockType)))
     if section == "interface_types":
         return replace(types, interface_types=tuple(x for x in got if isinstance(x, InterfaceType)))
+    if section == "terminations":
+        return replace(types, terminations=tuple(x for x in got if isinstance(x, Termination)))
     named = tuple(x for x in got if isinstance(x, Named))
     if section == "models":
         return replace(types, models=named)

@@ -1118,23 +1118,24 @@ The drawing uses the places of the blocks and subsystems in the file when every 
 
 ```
 harness-design-studio types list [DIR] [--config DIR] [--json]
-harness-design-studio types add SECTION KEY [DIR] [--name TEXT] [--models] [--config DIR] [--dry-run]
+harness-design-studio types add SECTION KEY [DIR] [--name TEXT] [--models] [--not-crimped] [--config DIR] [--dry-run]
 harness-design-studio types rename SECTION OLD NEW [DIR] [--config DIR] [--dry-run]
 harness-design-studio types remove SECTION KEY [DIR] [--replace-with NAME] [--config DIR] [--dry-run]
 ```
 
-Lists, adds, renames and removes the block types, models, interface types and harness kinds of a project. The shipped names (`flight`, `egse`, `gse`, `facility`; `FM`, `EM`, `QM`, `Flatsat`; `data`, `power`, `discrete`, `analog`, `rf`, `other`; `TVAC`) are defaults: the project adds its own in `config/types.json` (see [Your own types](BLOCKS_FORMAT.md#your-own-types)). A rename or a removal goes through every file of the project folder that uses the name: `config/types.json`, `system.blocks.yaml`, the `harness.kind` of each sidecar and the kind folder `config/kinds/<KIND>/`. The command prints what it changes, one line each.
+Lists, adds, renames and removes the block types, models, interface types, harness kinds and pin terminations of a project. The shipped names (`flight`, `egse`, `gse`, `facility`; `FM`, `EM`, `QM`, `Flatsat`; `data`, `power`, `discrete`, `analog`, `rf`, `other`; `TVAC`; `crimp`, `solder`) are defaults: the project adds its own in `config/types.json` (see [Your own types](BLOCKS_FORMAT.md#your-own-types)). A rename or a removal goes through every file of the project folder that uses the name: `config/types.json`, `system.blocks.yaml`, the `harness.kind` and the pin `termination` values of each sidecar and the kind folder `config/kinds/<KIND>/`. The command prints what it changes, one line each.
 
 | Option | Meaning |
 | --- | --- |
 | `action` | `list`: the shipped names and those of `config/types.json`. `add`: a new name. `rename`: a new name for an old one, everywhere (onto a name that is already there, the two become one). `remove`: take a name out (a shipped one is hidden). |
-| `SECTION` | `block_types`, `models`, `interface_types` or `harness_kinds`. |
-| `KEY`, `OLD`, `NEW` | The name as the files write it (`type: lab`, `models: [PFM]`, `harness.kind: Vibration`). |
+| `SECTION` | `block_types`, `models`, `interface_types`, `harness_kinds` or `terminations`. |
+| `KEY`, `OLD`, `NEW` | The name as the files write it (`type: lab`, `models: [PFM]`, `harness.kind: Vibration`, `termination: IDC`). |
 | `DIR` | The project folder: the harnesses and `system.blocks.yaml`. Default: the current folder. |
 | `--config DIR` | The config folder with `types.json` and `kinds/`. Default: the folder `config` in the project folder. |
-| `--json` | `list`: the names as JSON (each with `key`, `name`, `shipped`, `hidden`; block types with `models`) and `own`, the content of `config/types.json`. |
+| `--json` | `list`: the names as JSON (each with `key`, `name`, `shipped`, `hidden`; block types with `models`, terminations with `crimped`) and `own`, the content of `config/types.json`. |
 | `--name TEXT` | `add`: the text a person reads (default: the key). |
 | `--models` | `add` of a block type: its blocks have models (one harness per common model, as a flight unit). Without it, the type serves every model. |
+| `--not-crimped` | `add` of a pin termination: it needs no crimp tool (as `solder`); the harness plan leaves its crimp tool empty. Without it, a termination is crimped. |
 | `--replace-with NAME` | `remove`: the name that takes the place of the removed one in every file. A name that a file still uses is not removed without it (code `1`, with the files that use it). |
 | `--dry-run` | Print what would change and write nothing. |
 
@@ -1147,6 +1148,43 @@ config/kinds/FM/ -> config/kinds/PFM/
 ```
 
 The harness `.yml` files never change: WireViz holds none of these names. Each file is written with its `.bak` copy. Another project folder that uses the same config folder keeps the old name; the command says so. In the Workbench: **Edit > Types…** of the block diagram editor and **Design > Types of the project…**.
+
+## harness-design-studio standard
+
+```
+harness-design-studio standard list [--standards DIR] [--json]
+harness-design-studio standard save NAME [--config DIR] [--version TEXT] [--description TEXT] [--replace] [--standards DIR] [--dry-run]
+harness-design-studio standard apply NAME [--config DIR] [--replace] [--standards DIR] [--dry-run]
+```
+
+Saves the config folder of a project as a team standard, lists the standards, and applies one to a config folder, so that a team or a company starts each project from its own settings. A standard is a folder `<standards folder>/<NAME>/` with the team-wide files of a config folder, as they are: the config files (`derating.json` to `colours.json`), `types.json` (the own block types, models, interface types, harness kinds and pin terminations), `library.json`, the kind folders `kinds/<KIND>/` and the connector library when `library.json` names a folder inside the config folder. `requirements.csv` is left out: the requirements belong to one project. A file `standard.json` names the standard (`format`, `name`, `version`, `description`, `saved_on`, `saved_with`).
+
+| Option | Meaning |
+| --- | --- |
+| `action` | `list`: the standards of the standards folder. `save`: save the config folder as the standard `NAME`. `apply`: copy the standard `NAME` into the config folder. |
+| `NAME` | The name of the standard: also its folder name, so it has none of `/ \ : * ? " < > |`. |
+| `--standards DIR` | The standards folder: a folder on a shared drive or a Git working copy of the team. Default: the environment variable `HDS_STANDARDS`, else the folder `standards` of the user's settings folder (`~/.config/harness-design-studio` on Linux, `%APPDATA%\harness-design-studio` on Windows). |
+| `--config DIR` | The config folder of the project. Default: `config` in the current folder. `apply` makes it when it does not exist (a new project). |
+| `--version TEXT` | `save`: a version text of the standard, such as `2` or `2026-12`. |
+| `--description TEXT` | `save`: what the standard is for. |
+| `--replace` | `save`: replace a standard of the same name (without it, code `1`). `apply`: also replace the files of the config folder that differ from the standard; each keeps its `.bak`. |
+| `--json` | `list`: the standards as JSON (`folder`, and `standards` with `name`, `version`, `description`, `saved_on`, `saved_with`). |
+| `--dry-run` | Print what would be written and write nothing. |
+
+`save` checks the config folder first and saves nothing when a file does not read (code `1`). `apply` adds each file of the standard that the config folder lacks. A file that the folder has and that differs stays as it is, because the project may have changed it on purpose: the command prints `kept` for it (or `changed here since the standard was applied`), and `--replace` takes the standard's file. The config folder then gets its own `standard.json`, with the name and version of the standard and the hash of each file it took; the next `apply` uses it to tell which files the project changed since. The command checks the config folder after it wrote it.
+
+```
+harness-design-studio standard save "ACME flight" --config config --version 2
+ACME flight/derating.json
+ACME flight/types.json
+ACME flight/standard.json
+harness-design-studio standard apply "ACME flight" --config ../new-project/config
+derating.json: new
+types.json: new
+standard.json: records the standard ACME flight
+```
+
+In the Workbench: **Design > Team standards…**. Nothing is fetched from a network: a shared standards folder is a folder that the computer already reaches.
 
 ## harness-design-studio gui
 

@@ -143,6 +143,7 @@ ACTIONS: Final[dict[str, tuple[str, str]]] = {
     ),
     "config": ("Config and parts…", ""),
     "types": ("Types of the project…", ""),
+    "standards": ("Team standards…", ""),
     "help": ("Getting started", ""),
     "about": ("About", ""),
     "import_tool": (
@@ -478,6 +479,8 @@ NEW_FROM_LINKS_DONE: Final = (
 )
 #: The texts of the splice terminations (sidecar `termination` of pin 1 of a splice).
 SPLICE_TERMINATIONS: Final[dict[str, str]] = {"crimp": "crimp splice", "solder": "solder joint"}
+#: A pin termination of the project whose text differs from its name.
+TERMINATION_ITEM: Final = "{key} ({name})"
 SPLICE_TERMINATION_TIP: Final = (
     "How the wires are joined in the splice or joint. It goes into the sidecar (termination of "
     "pin 1, or of each pin of a joint)."
@@ -1389,7 +1392,8 @@ TYPES_TITLE: Final = "Types of the project"
 TYPES_NOTE: Final = (
     "The shipped names are defaults: add your own, change their text and colour, hide the ones "
     "you do not use. Rename and Remove change every file of the project that uses the name (the "
-    "block diagram, the harness sidecars, the kind folders). The names are kept in "
+    "block diagram, the harness sidecars with their kinds and pin terminations, the kind "
+    "folders). The names are kept in "
     "{config}/types.json."
 )
 TYPES_SECTION: Final = "Section"
@@ -1398,6 +1402,7 @@ TYPES_SECTIONS: Final[dict[str, str]] = {
     "models": "Models",
     "interface_types": "Interface types",
     "harness_kinds": "Harness kinds",
+    "terminations": "Pin terminations",
 }
 TYPES_TABLE: Final = "Types"
 TYPES_ADD: Final = "Add…"
@@ -1410,6 +1415,8 @@ TYPES_KEY: Final = "Name in the files"
 TYPES_TEXT: Final = "Text"
 TYPES_TEXT_PLACEHOLDER: Final = "what a person reads (default: the name)"
 TYPES_HAS_MODELS: Final = "Its blocks have models (one harness per common model)"
+TYPES_CRIMPED: Final = "Crimped (the harness plan shows the crimp tool of the contact)"
+TYPES_CRIMPED_COLUMN: Final = "Crimped"
 TYPES_COLOUR: Final = "Colour"
 TYPES_COLOUR_PLACEHOLDER: Final = "#rrggbb (empty: a colour of its own)"
 TYPES_HIDDEN: Final = "Hidden (not offered; files that use it still work)"
@@ -1435,3 +1442,39 @@ TYPES_READ_ONLY: Final = "The block diagram is open read-only here, so its types
 TYPES_SAVE_HARNESS: Final = "Save the harness first: a rename can change its sidecar too."
 TYPES_COLUMNS: Final = ("Name", "Text", "Has models", "Colour", "Shipped", "Hidden")
 TYPES_BAD_COLOUR: Final = "Colour: give a colour as #rrggbb (six hex digits)."
+
+# ---- Team standards (Design > Team standards…, hds.gui.standards_dialog) ----
+STD_TITLE: Final = "Team standards"
+STD_NOTE: Final = (
+    "A team standard is the config folder of a project saved under a name: the config files, "
+    "the types of the project, the kind folders and the library settings. Start each project "
+    "from it, so that the whole team works alike. Keep the standards folder on a shared drive "
+    "or in a Git working copy of the team."
+)
+STD_FOLDER: Final = "Standards folder: {folder}"
+STD_FOLDER_TITLE: Final = "Choose the standards folder of the team"
+STD_CONFIG_TITLE: Final = "Choose the config folder of the project"
+STD_COLUMNS: Final = ("Name", "Version", "Saved on", "Description")
+STD_TABLE: Final = "Team standards"
+STD_CHANGE_FOLDER: Final = "Change folder…"
+STD_SAVE: Final = "Save this config as standard…"
+STD_APPLY: Final = "Apply to this config…"
+STD_SAVE_TITLE: Final = "Save as team standard"
+STD_APPLY_TITLE: Final = "Apply a team standard"
+STD_NAME: Final = "Name"
+STD_VERSION: Final = "Version"
+STD_VERSION_PLACEHOLDER: Final = "such as 2 or 2026-12 (optional)"
+STD_DESCRIPTION: Final = "Description"
+STD_CONFIRM_TEXT: Final = "These files will be written:"
+STD_CONFIRM: Final = "Write"
+STD_REPLACE_TOO: Final = "Replace the files that differ too"
+STD_REPLACE_Q: Final = "There is a standard {name} already. Replace it?"
+STD_SAVED: Final = "Saved the standard {name} in {folder}."
+STD_APPLIED: Final = "Applied {name}: {lines}"
+STD_NOTHING: Final = "The config folder has the files of {name} already."
+STD_KEPT: Final = "Nothing written: these files differ from the standard and stay: {files}."
+STD_NONE: Final = "No standard in this folder yet: save the config of a project as one."
+STD_NO_CONFIG: Final = "Choose the config folder of the project first (Design > Config and parts…)."
+STD_CHOOSE: Final = "Choose a standard first."
+STD_CANCELLED: Final = "Nothing written."
+STD_REFUSED: Final = "Not written: {error}"

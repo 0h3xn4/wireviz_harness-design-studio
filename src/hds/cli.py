@@ -1142,6 +1142,11 @@ def _types_list(config_dir: Path, as_json: bool) -> int:
                 {"key": k.key, "name": k.name, "shipped": k.shipped, "hidden": k.hidden}
                 for k in t.harness_kinds
             ],
+            "terminations": [
+                {"key": x.key, "name": x.name, "crimped": x.crimped, "shipped": x.shipped,
+                 "hidden": x.hidden}
+                for x in t.terminations
+            ],
             "own": own_entries(t),
         }  # fmt: skip
         _out(json.dumps(data, indent=2, ensure_ascii=False))
@@ -1162,14 +1167,20 @@ def _types_list(config_dir: Path, as_json: bool) -> int:
     lines += [f"  {i.key}: {i.name}{mark(i.shipped, i.hidden)}" for i in t.interface_types]
     lines.append("Harness kinds:")
     lines += [f"  {k.key}: {k.name}{mark(k.shipped, k.hidden)}" for k in t.harness_kinds]
+    lines.append("Pin terminations:")
+    lines += [
+        f"  {x.key}: {x.name}; {'crimped' if x.crimped else 'not crimped'}"
+        f"{mark(x.shipped, x.hidden)}"
+        for x in t.terminations
+    ]
     _out("\n".join(lines))
     return OK
 
 
 def cmd_types(args: argparse.Namespace) -> int:
-    """`types list|add|rename|remove`: the block types, models, interface types and harness
-    kinds of a project (`config/types.json`). A rename or a removal goes through the block
-    diagram, the sidecars and the kind folders of the project folder."""
+    """`types list|add|rename|remove`: the block types, models, interface types, harness kinds
+    and pin terminations of a project (`config/types.json`). A rename or a removal goes through
+    the block diagram, the sidecars and the kind folders of the project folder."""
     from dataclasses import replace
 
     from hds import types_edit
@@ -1177,6 +1188,7 @@ def cmd_types(args: argparse.Namespace) -> int:
         BlockType,
         InterfaceType,
         Named,
+        Termination,
         fallback_block,
         fallback_interface,
         item,
@@ -1191,11 +1203,17 @@ def cmd_types(args: argparse.Namespace) -> int:
         types = load_types(config_dir if config_dir.is_dir() else None)
         if item(types, args.section, args.key) is not None:
             raise UsageError(f"{args.key}: {args.section} already has it; use rename or edit.")
-        new: BlockType | InterfaceType | Named
+        if args.models and args.section != "block_types":
+            raise UsageError("--models: only for a block type (block_types).")
+        if args.not_crimped and args.section != "terminations":
+            raise UsageError("--not-crimped: only for a pin termination (terminations).")
+        new: BlockType | InterfaceType | Named | Termination
         if args.section == "block_types":
             new = replace(fallback_block(args.key, known=True), models=bool(args.models))
         elif args.section == "interface_types":
             new = fallback_interface(args.key, known=True)
+        elif args.section == "terminations":
+            new = Termination(args.key, args.key, crimped=not args.not_crimped)
         else:
             new = Named(args.key, args.key)
         if args.name:
@@ -1213,6 +1231,57 @@ def cmd_types(args: argparse.Namespace) -> int:
         _out("dry run: nothing written")
         return OK
     types_edit.apply(plan)
+    return OK
+
+
+def cmd_standard(args: argparse.Namespace) -> int:
+    """`standard list|save|apply`: the team standards (a config folder saved under a name) in the
+    standards folder (`--standards`, `HDS_STANDARDS`, else the user's settings folder)."""
+    from hds import standards as st
+
+    top = Path(args.standards) if args.standards else st.default_folder()
+    if args.action == "list":
+        found = st.standards(top)
+        if args.json:
+            data = {
+                "folder": str(top),
+                "standards": [
+                    {"name": s.name, "version": s.version, "description": s.description,
+                     "saved_on": s.saved_on, "saved_with": s.saved_with}
+                    for s in found
+                ],
+            }  # fmt: skip
+            _out(json.dumps(data, indent=2, ensure_ascii=False))
+            return OK
+        lines = [f"Team standards in {top}:"]
+        lines += [
+            f"  {s.name}"
+            + (f" (version {s.version})" if s.version else "")
+            + (f", saved {s.saved_on}" if s.saved_on else "")
+            + (f": {s.description}" if s.description else "")
+            for s in found
+        ] or ["  none yet; save one with: harness-design-studio standard save NAME"]
+        _out("\n".join(lines))
+        return OK
+    config_dir = Path(args.config) if args.config else Path("config")
+    if args.action == "save":
+        plan = st.save_plan(
+            config_dir,
+            top,
+            args.name,
+            version=args.version or "",
+            description=args.description or "",
+            replace=args.replace,
+        )
+    else:
+        plan = st.apply_plan(top, args.name, config_dir, replace=args.replace)
+    for line in st.lines_of(plan):
+        _out(line)
+    if args.dry_run:
+        _out("dry run: nothing written")
+        return OK
+    if not plan.empty:
+        st.apply(plan, check=config_dir if args.action == "apply" else None)
     return OK
 
 
@@ -1622,11 +1691,12 @@ def build_parser() -> argparse.ArgumentParser:
 
     p = sub.add_parser(
         "types",
-        help="list, add, rename or remove the block types, models, interface types and harness "
-        "kinds of a project (config/types.json); a rename goes through every file that uses it",
+        help="list, add, rename or remove the block types, models, interface types, harness "
+        "kinds and pin terminations of a project (config/types.json); a rename goes through "
+        "every file that uses it",
     )
     acts = p.add_subparsers(dest="action", metavar="action", required=True)
-    sections = ("block_types", "models", "interface_types", "harness_kinds")
+    sections = ("block_types", "models", "interface_types", "harness_kinds", "terminations")
 
     def common(q: argparse.ArgumentParser) -> None:
         q.add_argument(
@@ -1645,7 +1715,9 @@ def build_parser() -> argparse.ArgumentParser:
     q = acts.add_parser("list", help="the shipped types and those of config/types.json")
     common(q)
     q.add_argument("--json", action="store_true", help="the list as JSON")
-    q = acts.add_parser("add", help="add a new block type, model, interface type or kind")
+    q = acts.add_parser(
+        "add", help="add a new block type, model, interface type, kind or pin termination"
+    )
     q.add_argument("section", choices=sections)
     q.add_argument("key", help="the name the files write (type: lab, models: [PFM])")
     q.add_argument("--name", help="the text a person reads (default: the key)")
@@ -1654,11 +1726,17 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="a block type whose blocks have models (one harness per common model)",
     )
+    q.add_argument(
+        "--not-crimped",
+        action="store_true",
+        help="a pin termination that needs no crimp tool (as solder)",
+    )
     writing(q)
     q = acts.add_parser(
         "rename",
         help="rename a name everywhere: config/types.json, system.blocks.yaml, the sidecars "
-        "(harness.kind) and config/kinds/<KIND>/; onto an existing name, the two become one",
+        "(harness.kind, pin termination) and config/kinds/<KIND>/; onto an existing name, the "
+        "two become one",
     )
     q.add_argument("section", choices=sections)
     q.add_argument("old")
@@ -1673,6 +1751,45 @@ def build_parser() -> argparse.ArgumentParser:
     q.add_argument("--replace-with", metavar="NAME", help="the name that takes its place")
     writing(q)
     p.set_defaults(fn=cmd_types)
+
+    p = sub.add_parser(
+        "standard",
+        help="save the config folder of a project as a team standard, list the standards, or "
+        "apply one to a config folder (a new project starts from it)",
+    )
+    acts = p.add_subparsers(dest="action", metavar="action", required=True)
+
+    def where(q: argparse.ArgumentParser) -> None:
+        q.add_argument(
+            "--standards",
+            metavar="DIR",
+            help="the standards folder (default: HDS_STANDARDS, else the user's settings folder)",
+        )
+
+    q = acts.add_parser("list", help="the standards of the standards folder")
+    where(q)
+    q.add_argument("--json", action="store_true", help="the list as JSON")
+    q = acts.add_parser("save", help="save a config folder as the standard NAME")
+    q.add_argument("name", metavar="NAME")
+    q.add_argument("--config", metavar="DIR", help="the config folder (default: ./config)")
+    q.add_argument("--version", help="a version text of the standard, such as 2 or 2026-12")
+    q.add_argument("--description", metavar="TEXT", help="what the standard is for")
+    q.add_argument("--replace", action="store_true", help="replace a standard of that name")
+    q.add_argument("--dry-run", action="store_true", help="show what would be written only")
+    where(q)
+    q = acts.add_parser(
+        "apply",
+        help="copy the standard NAME into a config folder: new files are added, a file that "
+        "differs stays unless --replace",
+    )
+    q.add_argument("name", metavar="NAME")
+    q.add_argument("--config", metavar="DIR", help="the config folder (default: ./config)")
+    q.add_argument(
+        "--replace", action="store_true", help="also replace the files that differ (with .bak)"
+    )
+    q.add_argument("--dry-run", action="store_true", help="show what would change only")
+    where(q)
+    p.set_defaults(fn=cmd_standard)
 
     p = sub.add_parser("gui", help="open the Workbench (empty unless a file is given)")
     p.add_argument("file", nargs="?", help="a WireViz .yml file to open")

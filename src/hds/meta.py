@@ -48,7 +48,14 @@ from yaml.composer import ComposerError
 from yaml.nodes import MappingNode, Node, ScalarNode, SequenceNode
 
 from hds.pin_rows import RowLayout, RowsError, natural_key, parse_rows
-from hds.vocabulary import KIND_PATTERN, SHIPPED_KINDS, TypesError, check_name
+from hds.vocabulary import (
+    KIND_PATTERN,
+    NAME_PATTERN,
+    SHIPPED_KINDS,
+    SHIPPED_TERMINATIONS,
+    TypesError,
+    check_name,
+)
 
 
 class MetaError(ValueError):
@@ -57,7 +64,10 @@ class MetaError(ValueError):
 
 DIRECTIONS = ("in", "out", "bidir")
 LENGTH_TO = ("rear", "face")
-TERMINATIONS = ("crimp", "solder")
+# The shipped pin terminations: defaults, not a closed list. A project adds its own in
+# `config/types.json` (`terminations`); the sidecar takes any name, and the rule
+# termination-unknown warns about one that the project does not know.
+TERMINATIONS = tuple(t.key for t in SHIPPED_TERMINATIONS)
 # The shipped kinds of harness (sidecar `harness.kind`): defaults, not a closed list. A project
 # adds its own in `config/types.json` (`hds.vocabulary`: each model is a kind, and
 # `harness_kinds`); each kind can have its own config files (`config/kinds/<KIND>/`). The sidecar
@@ -127,6 +137,14 @@ def _kind_name(path: str, v: object) -> str:
     """A harness kind: a shipped one (`KINDS`) or one of the project (`config/types.json`)."""
     try:
         return check_name(path, v, kind=True)
+    except TypesError as exc:
+        raise MetaError(str(exc)) from None
+
+
+def _termination(path: str, v: object) -> str:
+    """A pin termination: a shipped one (`TERMINATIONS`) or one of the project."""
+    try:
+        return check_name(path, v)
     except TypesError as exc:
         raise MetaError(str(exc)) from None
 
@@ -269,6 +287,12 @@ _SCHEMAS: dict[Any, dict[str, Any]] = {
         "pattern": KIND_PATTERN,
         "description": "The harness kind: FM, EM, QM, Flatsat, TVAC or a kind of the project "
         "(config/types.json).",
+    },
+    _termination: {
+        "type": "string",
+        "pattern": NAME_PATTERN,
+        "description": "The termination of the pin: crimp, solder or a termination of the "
+        "project (config/types.json).",
     },
     _ids: {
         "type": "array",
@@ -444,7 +468,7 @@ class PinMeta(_Record):
         "level": _text,
         "current_a": _num,
         "role": _text,
-        "termination": _choice(TERMINATIONS),
+        "termination": _termination,
         "contact_part": _text,
         "function": _text,
         "description": _text,

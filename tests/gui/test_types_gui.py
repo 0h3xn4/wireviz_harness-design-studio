@@ -16,11 +16,12 @@ from PySide6.QtWidgets import QApplication, QComboBox
 from hds.blocks import FILE_NAME, load_blocks
 from hds.gui import strings as S
 from hds.gui.block_window import BlockWindow
+from hds.gui.commands import pin_id
 from hds.gui.edit_dialogs import NewHarnessDialog
 from hds.gui.main_window import MainWindow
 from hds.gui.types_dialog import TypesDialog
 from hds.meta import load_meta
-from hds.vocabulary import BlockType, Named, fallback_block, load_types
+from hds.vocabulary import BlockType, Named, Termination, fallback_block, load_types
 
 FIX = Path(__file__).resolve().parents[1] / "fixtures"
 
@@ -36,6 +37,7 @@ TYPES = {
     "block_types": {"lab": {"name": "lab instrument"}, "gse": {"hidden": True}},
     "models": {"PFM": {"name": "protoflight model"}},
     "interface_types": {"optical": {"name": "optical fibre"}},
+    "terminations": {"IDC": {"name": "insulation displacement", "crimped": False}},
 }
 
 
@@ -171,6 +173,50 @@ def test_the_workbench_offers_the_kinds_of_the_project(folder: Path, qtbot: obje
     assert main.store.doc.meta.harness.kind == "PFM"
     window = main.show_types()
     assert isinstance(window, TypesDialog) and window.config_dir == folder / "config"
+
+
+def test_the_inspector_offers_the_terminations_of_the_project(folder: Path, qtbot: object) -> None:
+    """Fails on 6.18: the termination of a pin was crimp or solder only."""
+    main = MainWindow()
+    qtbot.addWidget(main)  # type: ignore[attr-defined]
+    main.ask_unsaved = lambda: "discard"  # type: ignore[method-assign]
+    main.set_config_dir(folder / "config")
+    assert main.open_file(folder / "W001.yml")
+    main.store.select([pin_id("J1", "1")])
+    QApplication.processEvents()
+    box = main.inspector.editors["termination"]
+    assert isinstance(box, QComboBox)
+    assert _items(box)[1:] == [
+        ("crimp", "crimp"),
+        ("solder", "solder"),
+        (S.TERMINATION_ITEM.format(key="IDC", name="insulation displacement"), "IDC"),
+    ]
+    box.setCurrentIndex(box.findData("IDC"))
+    box.activated.emit(box.currentIndex())
+    assert main.store.doc.meta.pin("J1", "1").termination == "IDC"
+    keys, texts = main.inspector._terminations("splice_termination")
+    assert texts["crimp"] == "crimp splice" and texts["IDC"].startswith("IDC")
+
+
+def test_the_types_window_has_the_pin_terminations(folder: Path, qtbot: object) -> None:
+    dialog = TypesDialog(folder, folder / "config")
+    qtbot.addWidget(dialog)  # type: ignore[attr-defined]
+    dialog.section.setCurrentIndex(dialog.section.findData("terminations"))
+    header = dialog.table.horizontalHeaderItem(2)
+    assert header is not None and header.text() == S.TYPES_CRIMPED_COLUMN
+    rows = [
+        [dialog.table.item(r, c).text() for c in range(3)]  # type: ignore[union-attr]
+        for r in range(dialog.table.rowCount())
+    ]
+    assert rows == [
+        ["crimp", "crimp", S.YES],
+        ["solder", "solder", S.NO],
+        ["IDC", "insulation displacement", S.NO],
+    ]
+    dialog.confirm = lambda _lines: True  # type: ignore[method-assign]
+    dialog.ask_entry = lambda _e: Termination("weld", "resistance weld", False)  # type: ignore[method-assign]
+    assert dialog.add()
+    assert load_types(folder / "config").crimped("weld") is False
 
 
 def test_a_fallback_type_reads_as_not_in_the_file() -> None:

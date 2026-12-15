@@ -180,6 +180,7 @@ ACTION_ICONS = {
     "check_icd": "wires",  # a check against a wire list
     "config": "config",
     "types": "config",
+    "standards": "config",
     "help": "help",
     "about": "info",
     "open_example": "example",
@@ -575,6 +576,7 @@ class MainWindow(QMainWindow):
         a("check_icd", lambda: self.check_icd())
         a("config", self.show_config)
         a("types", lambda: self.show_types())
+        a("standards", lambda: self.show_standards())
         a("help", self.show_getting_started, sk.HelpContents)
         a("about", self.show_about)
         a("import_tool", lambda: tool_import_gui.import_harness(self))
@@ -649,7 +651,7 @@ class MainWindow(QMainWindow):
                 "zoom_out",
                 "fit",
             ],
-            S.MENU_DESIGN: ["check", "check_icd", "config", "types"],
+            S.MENU_DESIGN: ["check", "check_icd", "config", "types", "standards"],
             S.MENU_HELP: ["help", "about"],
         }
         for title, keys in groups.items():
@@ -1909,6 +1911,26 @@ class MainWindow(QMainWindow):
         if isinstance(dialog, TypesDialog):
             dialog.reload()
         return dialog
+
+    def show_standards(self) -> Dialog:
+        """Design > Team standards…: save the config folder as a team standard, or apply one to
+        it (`hds.gui.standards_dialog`); after an apply the config is read again."""
+        from hds.gui.standards_dialog import StandardsDialog
+
+        def make() -> Dialog:
+            d = StandardsDialog(lambda: self.config_dir, self)
+            d.applied.connect(self.standard_applied)
+            return d
+
+        dialog = self._dialog("standards", make)
+        if isinstance(dialog, StandardsDialog):
+            dialog.reload()
+        return dialog
+
+    def standard_applied(self, config: object) -> None:
+        """A standard was written into the config folder `config`: use it and read it again."""
+        self.set_config_dir(config)
+        self.types_written()
 
     def types_written(self) -> None:
         """The types of the project changed (`config/types.json`, maybe sidecars, the diagram):

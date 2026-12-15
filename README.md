@@ -23,7 +23,11 @@ of a spacecraft and its test setup. It is made for three kinds of users:
 - **Every list is yours to extend.** The shipped block types, models, interface types and
   harness kinds are defaults: add your own, rename, recolour, hide or remove them in
   `config/types.json` or in **Design > Types of the project…**; a rename goes through the block
-  diagram, the sidecars and the kind folders.
+  diagram, the sidecars and the kind folders. The pin terminations and the connector label
+  pattern are yours too.
+- **Your team's standard.** Save the config folder of a project as a team standard
+  (**Design > Team standards…** or `standard save`) and start each new project from it, so the
+  tool fits your team or company.
 
 [WireViz](https://github.com/wireviz/WireViz) is the engine: Harness Design Studio calls
 `wireviz.parse()` for each harness, diagram, BOM and HTML page. This repository is a fork of

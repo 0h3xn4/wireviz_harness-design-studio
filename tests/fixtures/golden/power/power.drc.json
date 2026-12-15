@@ -305,6 +305,11 @@
       "status": "not_checked"
     },
     {
+      "rule_id": "termination-unknown",
+      "requirement": "",
+      "status": "pass"
+    },
+    {
       "rule_id": "connector-check-stale",
       "requirement": "",
       "status": "not_checked"

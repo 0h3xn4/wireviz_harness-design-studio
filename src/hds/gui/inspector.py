@@ -6,8 +6,8 @@
   pin table at once (`hds.gui.pin_table.PinTablePanel`: pin, pin label, the sidecar pin fields
   and the pin notes; edit a cell or paste a block from a spreadsheet, one undo step each), then
   the sidecar fields (`ConnectorMeta`, with the interface name of a device connector); a splice
-  also has its termination (crimp splice, solder joint or not set: the sidecar `termination` of
-  its pin 1), and a joint the termination of all its pins;
+  also has its termination (crimp splice, solder joint, a termination of the project or not
+  set: the sidecar `termination` of its pin 1), and a joint the termination of all its pins;
 - one pin: signal and the sidecar fields (`PinMeta`, with the description); the field `shared`
   is the check box "Shared by design" (ticked: `shared: true`; not ticked: no key);
 - one or more wires: cable, signal, colour, gauge, length and the sidecar fields (`WireMeta`).
@@ -816,6 +816,21 @@ class Inspector(QWidget):
         kinds = types.offered_kinds([now] if now else [])
         return kinds, {k: S.KIND_ITEM.format(kind=k, name=types.kind_name(k) or k) for k in kinds}
 
+    def _terminations(self, key: str) -> tuple[tuple[str, ...], dict[str, str]]:
+        """The pin terminations to choose from (those of the project, `config/types.json`), each
+        with its text: a splice reads `crimp splice` and `solder joint` for the shipped two."""
+        types = self.types()
+        keys = types.offered_terminations()
+        texts: dict[str, str] = {}
+        for k in keys:
+            t = types.termination(k)
+            name = t.name if t is not None else k
+            if key == "splice_termination" and t is not None and t.shipped and t.name == k:
+                texts[k] = S.SPLICE_TERMINATIONS.get(k, name)
+            else:
+                texts[k] = name if name == k else S.TERMINATION_ITEM.format(key=k, name=name)
+        return keys, texts
+
     def _editor(self, spec: Field) -> QLineEdit | QComboBox | QCheckBox:
         if spec.boolean:
             check = QCheckBox(S.SHARED_BY_DESIGN if spec.key == "shared" else label_of(spec.key))
@@ -826,6 +841,8 @@ class Inspector(QWidget):
             choices, texts = spec.choices, spec.texts
             if spec.key == "harness_kind":  # the kinds of the project, and the one it has
                 choices, texts = self._kinds()
+            elif spec.key in ("termination", "splice_termination"):  # those of the project
+                choices, texts = self._terminations(spec.key)
             box = QComboBox()
             box.addItem(spec.empty, "")  # the item data is the value; "" is "not given"
             for choice in choices:

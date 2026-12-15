@@ -1,16 +1,17 @@
 # SPDX-FileCopyrightText: 2026 0h3xn4
 # SPDX-License-Identifier: GPL-3.0-only
 """Types of the project (Edit > Types… of the block diagram window, Tools > Types… of the
-Workbench): the block types, models, interface types and harness kinds of a project.
+Workbench): the block types, models, interface types, harness kinds and pin terminations of a
+project.
 
 The shipped names are defaults, not a closed list: a person adds new ones, changes the text, the
-colour, whether the blocks of a type have models, and hides a shipped one that the project does
-not use. **Rename** changes the name everywhere in the project (`hds.types_edit`):
-`config/types.json`, the block diagram, the `harness.kind` of each sidecar and the kind folder
-`config/kinds/<KIND>/`; onto a name that is already there, the two become one. **Remove** takes a
-name out (a shipped one is hidden); a name that a file still uses needs the name that takes its
-place. Each change shows what it will write and asks first: the files are shared by the whole
-project."""
+colour, whether the blocks of a type have models, whether a termination is crimped, and hides a
+shipped one that the project does not use. **Rename** changes the name everywhere in the project
+(`hds.types_edit`): `config/types.json`, the block diagram, the `harness.kind` and the pin
+`termination` values of each sidecar and the kind folder `config/kinds/<KIND>/`; onto a name
+that is already there, the two become one. **Remove** takes a name out (a shipped one is
+hidden); a name that a file still uses needs the name that takes its place. Each change shows
+what it will write and asks first: the files are shared by the whole project."""
 
 from __future__ import annotations
 
@@ -45,6 +46,7 @@ from hds.vocabulary import (
     InterfaceType,
     Item,
     Named,
+    Termination,
     Types,
     TypesError,
     check_name,
@@ -66,6 +68,8 @@ def items_of(types: Types, section: str) -> tuple[Item, ...]:
         return types.interface_types
     if section == "models":
         return types.models
+    if section == "terminations":
+        return types.terminations
     return types.harness_kinds
 
 
@@ -78,7 +82,8 @@ def colour_of(x: Item) -> str:
 
 
 class EntryDialog(QDialog):
-    """Add or edit one entry: its name (only when it is new), text, colour, models, hidden."""
+    """Add or edit one entry: its name (only when it is new), text, colour, models (a block
+    type), crimped (a pin termination), hidden."""
 
     def __init__(self, section: str, entry: Item | None, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -95,6 +100,10 @@ class EntryDialog(QDialog):
         self.models.setChecked(isinstance(entry, BlockType) and entry.models)
         if section == "block_types":
             form.addRow("", self.models)
+        self.crimped = QCheckBox(S.TYPES_CRIMPED)
+        self.crimped.setChecked(not isinstance(entry, Termination) or entry.crimped)
+        if section == "terminations":
+            form.addRow("", self.crimped)
         self.colour = QLineEdit(colour_of(entry) if entry is not None else "")
         self.colour.setPlaceholderText(S.TYPES_COLOUR_PLACEHOLDER)
         if section in ("block_types", "interface_types"):
@@ -137,6 +146,9 @@ class EntryDialog(QDialog):
             return replace(
                 line, key=key, name=text, colour=colour or line.colour, hidden=hidden, known=True
             )
+        if self.section == "terminations":
+            t = old if isinstance(old, Termination) else Termination(key, key)
+            return replace(t, key=key, name=text, crimped=self.crimped.isChecked(), hidden=hidden)
         named = old if isinstance(old, Named) else Named(key, key)
         return replace(named, key=key, name=text, hidden=hidden)
 
@@ -201,10 +213,17 @@ class TypesDialog(Dialog):
         self.fill()
 
     def fill(self) -> None:
-        entries = items_of(self.types, self.current_section())
+        section = self.current_section()
+        heads = list(COLUMNS)
+        if section == "terminations":
+            heads[2] = S.TYPES_CRIMPED_COLUMN
+        self.table.setHorizontalHeaderLabels(heads)
+        entries = items_of(self.types, section)
         self.table.setRowCount(len(entries))
         for r, x in enumerate(entries):
             models = (S.YES if x.models else S.NO) if isinstance(x, BlockType) else ""
+            if isinstance(x, Termination):
+                models = S.YES if x.crimped else S.NO
             cells = (
                 x.key,
                 x.name,
