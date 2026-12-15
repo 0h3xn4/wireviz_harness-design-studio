@@ -52,6 +52,7 @@ class SystemTab(QWidget):
     choose_requested = Signal()  # no project yet: the person chooses a folder
     create_requested = Signal()  # no project yet: choose a folder, then create its diagram
     editor_changed = Signal()  # another editor (or none), or the state of the editor changed
+    diagram_created = Signal(object)  # the folder whose diagram Create diagram wrote
     message = Signal(str)
 
     def __init__(
@@ -190,6 +191,7 @@ class SystemTab(QWidget):
         if not self._open(create=True):
             return False
         self.message.emit(S.SYS_CREATED.format(path=blocks_path(self.folder)))
+        self.diagram_created.emit(self.folder)
         return True
 
     def refresh(self, force: bool = False) -> None:

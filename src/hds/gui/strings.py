@@ -1245,7 +1245,7 @@ IMPORT_TEMPLATES_REPLACE: Final = (
 )
 IMPORTED_TEMPLATES: Final = "Imported the part templates: {n} files written into {folder}."
 
-# ---- the block diagram editor (`hds.gui.block_window`, R25) -------------------------------------
+# ---- the block diagram editor (`hds.gui.block_editor`, R25) -------------------------------------
 BLK_FOLDER_TITLE: Final = "Choose the project folder (the folder of its harnesses)"
 BLK_UNREADABLE: Final = "Cannot open the block diagram: {error}"
 BLK_TOOLBAR: Final = "Block diagram tools"
@@ -1302,7 +1302,6 @@ BLK_ADD_TYPE: Final = "Add {type}"
 BLK_FIT_ICON_TEXT: Final = "Fit"
 BLK_EXPORT_ICON_TEXT: Final = "Export"
 BLK_LINK_TYPE: Final = "Type of a new link"
-BLK_CANVAS: Final = "Block diagram canvas"
 BLK_PANEL: Final = "Properties"
 BLK_NAME: Final = "Name"
 BLK_TYPE: Final = "Type"
@@ -1372,7 +1371,6 @@ BLK_UNDO_CUT: Final = "Cut {n} items"
 BLK_UNDO_ALIGN: Final = "Align"
 BLK_UNDO_EDIT: Final = "Change {name}"
 BLK_UNDO_TITLE: Final = "Change the title"
-BLK_UNDO_RESTORE: Final = "Restore the autosave copy"
 BLK_CHECK_TITLE: Final = "Check of the block diagram"
 BLK_CHECK_CLEAN: Final = "The block diagram has no problem."
 BLK_CHECK_DIAGRAM: Final = "The block diagram:"
@@ -1523,16 +1521,12 @@ SYS_TAB_TIP: Final = (
     "once); a double-click on a link opens or starts its harness"
 )
 SYS_CANVAS: Final = "Block diagram of the project"
-SYS_SHOW: Final = "Show"
-SYS_SHOW_TIP: Final = "The status of each link for all models or for one model"
-SYS_ALL_MODELS: Final = "All models"
 SYS_CHOOSE: Final = "Open project…"
 SYS_CREATE: Final = "Create diagram"
 SYS_CREATE_IN: Final = "Create diagram…"
 SYS_CREATE_IN_TIP: Final = "Choose the project folder, then start its block diagram there"
 SYS_READ_AGAIN: Final = "Read again"
 SYS_TITLE: Final = "{title}  ({folder})"
-SYS_TITLE_NONE: Final = "No project"
 SYS_NO_PROJECT: Final = (
     "No project is open. Open a harness of a project, open a project folder, or create the "
     "block diagram of a new project: it shows here, you draw and change it here, and a "

@@ -20,7 +20,7 @@ from hds.block_outputs import DONE, OPEN, PROBLEM
 from hds.blocks import FILE_NAME
 from hds.example_copy import EXAMPLES, list_examples
 from hds.gui import commands
-from hds.gui.block_window import ALL
+from hds.gui.block_editor import ALL
 from hds.gui.commands import DocStore, cable_id, conn_id, pin_id, wire_id
 from hds.gui.dialogs import AddConnectorDialog, part_details
 from hds.gui.edit_dialogs import ConnectDialog, ExampleDialog, FindDialog
@@ -185,9 +185,9 @@ def test_open_example_copies_the_project_and_opens_its_block_diagram(
     assert sorted(p.name for p in target.glob("*.yml")) == ["W001.yml", "W002.yml", "W003.yml"]
     assert window.config_dir == target / "config"
     assert window.store.is_empty  # no harness opens: the diagram is the map
-    blocks = window.block_windows[target.resolve()]
-    blocks.ask_unsaved = lambda: "discard"  # type: ignore[method-assign]
-    assert blocks.isVisible() and blocks.model() == ALL
+    assert window.tabs.currentWidget() is window.system
+    blocks = window.system.editor
+    assert blocks is not None and blocks.isVisible() and blocks.model() == ALL
     status = blocks.status
     assert status is not None
     assert {k: v.state for k, v in status.items()} == {
@@ -198,7 +198,6 @@ def test_open_example_copies_the_project_and_opens_its_block_diagram(
         "IF-5": DONE,
     }
     assert "example project" in window.statusBar().currentMessage()
-    blocks.close()
 
 
 # ---- REQ-GUI-29: recent files --------------------------------------------------------------------

@@ -563,6 +563,7 @@ class MainWindow(QMainWindow):
         self.system.choose_requested.connect(lambda: self.open_project())
         self.system.create_requested.connect(lambda: self.create_project_diagram())
         self.system.editor_changed.connect(self._update_state)
+        self.system.diagram_created.connect(self._remember_diagram)
         self.system.message.connect(self.show_message)
         self.store.path_changed.connect(self._update_system)
         self.start_card.recent_list.itemActivated.connect(self._open_recent_item)

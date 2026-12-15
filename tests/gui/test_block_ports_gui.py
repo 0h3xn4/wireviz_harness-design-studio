@@ -19,7 +19,7 @@ from PySide6.QtWidgets import QApplication
 from hds.block_harness import EndChoice
 from hds.blocks import FILE_NAME, load_blocks
 from hds.gui.block_canvas import BlockCanvas
-from hds.gui.block_window import BlockWindow
+from hds.gui.block_editor import BlockEditor
 from hds.gui.main_window import MainWindow
 from hds.library import import_device
 
@@ -49,10 +49,9 @@ def project(tmp_path: Path) -> Path:
     return folder
 
 
-def _editor(window: MainWindow, project: Path) -> BlockWindow:
+def _editor(window: MainWindow, project: Path) -> BlockEditor:
     blocks = window.show_block_diagram(project)
-    assert blocks is not None
-    blocks.ask_unsaved = lambda: "discard"  # type: ignore[method-assign]
+    assert blocks is not None and blocks is window.system.editor
     QApplication.processEvents()
     return blocks
 
@@ -116,11 +115,12 @@ def test_a_port_link_in_the_editor_is_named_after_the_port(
     assert iid == "IF-2"
     new = blocks.diagram.interface("IF-2")
     assert new is not None and new.name == "CAN (EXAMPLE)" and new.type == "data"
-    assert "Both ports" in blocks.statusBar().currentMessage()
+    assert "Both ports" in blocks.last_message
     # both ports serve it now: no connector is written into the diagram
     ports = blocks.canvas.ports
     assert [p.links for p in ports["OBC"] if p.connector == "J102"] == [("IF-2",)]
-    assert blocks.save()
+    # written at once (no Save)
+    assert not blocks.is_modified()
     assert "J102" not in (project / FILE_NAME).read_text(encoding="utf-8")
     assert load_blocks(project / FILE_NAME).interface("IF-2") is not None
     # any port to any block: a port without a fitting partner still links, unnamed if needed
@@ -143,8 +143,13 @@ def test_a_drag_on_the_system_tab_starts_the_harness_with_those_ports(
         asked.append(ends)
         return "FM", ends
 
-    tab.ask_new_harness = answer  # type: ignore[method-assign]
-    assert tab.link_between("OBC", "Payload", "J101", "J101") == ["IF-1"]
+    editor = tab.editor
+    assert editor is not None
+    editor.ask_new_harness = answer  # type: ignore[method-assign]
+    # the dragged ports serve the planned link IF-1: the drag builds it, it adds no link
+    assert editor.port_link("OBC", "Payload", "J101", "J101") == "IF-1"
+    assert [i.id for i in editor.diagram.interfaces] == ["IF-1"]
+    assert editor.canvas.selected == ["interface:IF-1"]
     ends = {e.block: e.connectors for e in asked[0]}
     assert ends == {"OBC": ("J101",), "Payload": ("J101",)}
     doc = window.store.doc
