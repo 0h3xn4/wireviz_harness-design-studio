@@ -17,7 +17,9 @@ pin code) is not shown, or the table is empty with the 5.3 text (`No backshells.
   the harness holds them, the part number (`metadata.pn`), the harness label and the harness
   kind (sidecar `harness`); the title (`metadata.title`, else the harness name), the line
   `<harness> Harness Plan`, the description (`metadata.description`), the company and the
-  contact information (`to fill in`).
+  contact information. The document number, the release, the company and the contact
+  information come from `plan.json` (`cover_document_number`, `cover_release`, `cover_company`,
+  `cover_contact`; the harness's own `metadata.company` first), else they read `to fill in`.
 - *Change_Register*: one row per entry of `metadata.revisions` in the order of the file (the key,
   the date, the name, the sheet, the change log); `No entry ...` when there is none.
 - The harness sheet: the search boxes (I3, M3), the header (title, harness, version), the title
@@ -31,8 +33,9 @@ pin code) is not shown, or the table is empty with the 5.3 text (`No backshells.
   its connector); *Further wires* (each wire that ends on no near row); the sums per cable type;
   the reference pinout of each far box connector with *Used in Row*.
 - *Notes*: the legend.
-- `CON_...`: the device side of one box connector: device, connector, interface, ICD, and one row
-  per pin (function, direction, level, description of the sidecar pin data).
+- `CON_...`: the device side of one box connector: device, connector, interface, the type and
+  the gender of the box connector (sidecar `box_type`, `box_gender`), ICD, and one row per pin
+  (function, direction, level, description of the sidecar pin data).
 
 The near and far ends: a connector that is not a splice is a node, and two nodes are joined when
 a group of wires joined through splices reaches both (all the pins of a splice, or of a solder
@@ -61,6 +64,7 @@ from typing import Any
 
 from hds import __version__
 from hds.adapter import ConnectorView, HarnessView, WireView
+from hds.config import cover_texts
 from hds.ods.odf import Cell, Condition, Page, Sheet, Style, column, sheet_ref
 from hds.ods.plan import (
     DOT,
@@ -516,10 +520,10 @@ def con_sheet(view: HarnessView, box: Box) -> ConSheet:
     g.put(0, COL_B, box.device, Style())
     g.put(1, COL_B, box.connector, Style())
     g.given(2, COL_B, m.interface, "Interface Name", Style())
-    g.given(5, COL_B, None, "Connector Type", Style())  # the device side part: not held
+    g.given(5, COL_B, m.box_type, "Connector Type", Style())  # the device's own connector
     g.put(6, COL_B, len(c.pins), Style())
-    g.given(7, COL_B, None, "Gender", Style())
-    part = f"{TO_FILL} {len(c.pins)} {TO_FILL}"
+    g.given(7, COL_B, m.box_gender, "Gender", Style())
+    part = f"{m.box_type or TO_FILL} {len(c.pins)} {m.box_gender or TO_FILL}"
     g.put(8, COL_B, part, Style(), '[.B6]&" "&[.B7]&" "&[.B8]')
     interface = m.interface or TO_FILL
     desc = f"{box.device} [{box.connector}]: {interface}; {part}"
@@ -1206,13 +1210,30 @@ def _part_link(view: HarnessView, c: ConnectorView) -> str:
 # ---- Cover, Change_Register, Notes ---------------------------------------------------------------
 
 
+def cover_texts_of(view: HarnessView) -> dict[str, str | None]:
+    """The document number, release, company and contact of the cover (`plan.json`, the keys of
+    `hds.config.COVER_KEYS`); the harness's own WireViz `metadata.company` comes first."""
+    title = _meta_text(view, "title") or view.name
+    values = {
+        "harness": view.name,
+        "kind": view.meta.harness.kind or "",
+        "pn": _meta_text(view, "pn"),
+        "revision": latest_revision(view) or "",
+        "title": title,
+    }
+    texts = cover_texts(view.config, values)
+    texts["cover_company"] = _meta_text(view, "company") or texts["cover_company"]
+    return texts
+
+
 def cover(view: HarnessView) -> tuple[Sheet, list[Open]]:
     g = _Grid(COVER)
     latest = latest_revision(view)
+    texts = cover_texts_of(view)
     for r, label, value in (
-        (1, "Doc.-No.", None),
+        (1, "Doc.-No.", texts["cover_document_number"]),
         (2, "Version", latest),
-        (3, "Release", None),
+        (3, "Release", texts["cover_release"]),
     ):
         g.put(r, 4, label, BOLD)
         g.given(r, 5, value, label)
@@ -1236,14 +1257,18 @@ def cover(view: HarnessView) -> tuple[Sheet, list[Open]]:
     description = _meta_text(view, "description")
     if description:
         g.cells[19, 0] = Cell(description, CENTRE, span=6)
-    g.cells[20, 0] = Cell(TO_FILL, BIG_FILL, span=6)
-    g.open[20, 0] = "Company"
+    company = texts["cover_company"]
+    if company:
+        g.cells[20, 0] = Cell(company, BIG, span=6)
+    else:
+        g.cells[20, 0] = Cell(TO_FILL, BIG_FILL, span=6)
+        g.open[20, 0] = "Company"
     stamp_line = f"{TOOL_NAME} {__version__}, WireViz {wireviz_version()}"
     g.cells[22, 0] = Cell(stamp_line, CENTRE, span=6)
     g.cells[23, 0] = Cell(OVERWRITE_TEXT, CENTRE, span=6)
     g.cells[24, 0] = Cell(NOTICE, CENTRE, span=6)
     g.put(35, 2, "Contact Information", BOLD)
-    g.given(36, 3, None, "Contact Information")
+    g.given(36, 3, texts["cover_contact"], "Contact Information")
     sheet = Sheet(
         COVER,
         g.rows(),

@@ -13,6 +13,8 @@ connectors:
     icd_doc: ICD-FS-PCDU (EXAMPLE)
     icd_version: '3'
     icd_link: icd/ICD-FS-PCDU-3.pdf (EXAMPLE)
+    box_type: D-sub 9
+    box_gender: male
     part_id: FS-DS09-F
     manufacturer: EXAMPLE
     depth_mm: 9.5
@@ -30,6 +32,8 @@ connectors:
     icd_doc: ICD-FS-CAM (EXAMPLE)
     icd_version: '3'
     icd_link: icd/ICD-FS-CAM-3.pdf (EXAMPLE)
+    box_type: D-sub 9
+    box_gender: male
     part_id: FS-DS09-F
     manufacturer: EXAMPLE
     depth_mm: 9.5

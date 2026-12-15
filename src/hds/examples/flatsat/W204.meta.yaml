@@ -13,6 +13,8 @@ connectors:
     icd_doc: ICD-FS-EGSE (EXAMPLE)
     icd_version: '3'
     icd_link: icd/ICD-FS-EGSE-3.pdf (EXAMPLE)
+    box_type: D-sub 25
+    box_gender: female
     part_id: FS-DS25-M
     manufacturer: EXAMPLE
     depth_mm: 9.5
@@ -25,6 +27,9 @@ connectors:
   P2:
     mates_harness: W205
     mates_connector: J1
+    icd_doc: ICD-FS-UMB (EXAMPLE)
+    icd_version: '3'
+    icd_link: icd/ICD-FS-UMB-3.pdf (EXAMPLE)
     part_id: FS-DS15-M
     manufacturer: EXAMPLE
     depth_mm: 9.5

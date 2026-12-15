@@ -100,7 +100,7 @@ Some rules stay *not checked* in a clean harness, and the rule report says why. 
 - `voltage-drop` and `bundle-current`: notes on the method. Each wire is judged alone, and the factor L of a partially loaded bundle is not applied (the conservative check).
 - `power-return-adjacent` (W107, W207), `connector-voltage` and `wire-voltage` (W207): the SpaceWire and RF connectors have no power, return or ground pin, and an RF level is no voltage.
 
-Every pin states its current (the signal currents are fictitious too), every wire end its strip length and every part its mass, so the harness plans have no value to fill in for manufacture. The plan still shows *to fill in* in the cells of the 5.3 layout that no file holds: the document number, release, company and contact on the sheet *Cover*, and the connector type and gender of the box side on each sheet `CON_`.
+Every pin states its current (the signal currents are fictitious too), every wire end its strip length and every part its mass, so the harness plans have no value to fill in for manufacture. The sheet *Cover* takes the document number, release, company and contact from `config/plan.json` (the Bench harnesses from `config/kinds/Bench/plan.json`, with their own document numbers `FS-EGSE-<harness>-<revision>`), and each sheet `CON_` takes the type and gender of the box connector from the library device (`box_type`, `box_gender`). No cell of a plan reads *to fill in*.
 
 To try a change, copy the project (**File > Open example…**, `flatsat/`) and change the copy: for example raise a current in `W201.meta.yaml` above the derating of its contact, rename a type with `types rename`, or delete `W106.yml` and see IF-9 open in the block diagram.
 

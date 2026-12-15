@@ -1,7 +1,15 @@
 {
   "placeholder": false,
   "_sources": {
-    "label_format": "EXAMPLE: bench cables carry the word EGSE on each connector label (REQ-FS-090)"
+    "label_format": "EXAMPLE: bench cables carry the word EGSE on each connector label (REQ-FS-090)",
+    "cover_document_number": "EXAMPLE: bench harness plans have their own document number pattern",
+    "cover_release": "EXAMPLE: a fictitious release status of the bench harness plans",
+    "cover_company": "EXAMPLE: a fictitious company",
+    "cover_contact": "EXAMPLE: a fictitious contact"
   },
-  "label_format": "EGSE {harness}/{device}/{connector}"
+  "label_format": "EGSE {harness}/{device}/{connector}",
+  "cover_document_number": "FS-EGSE-{harness}-{revision}",
+  "cover_release": "Released for the EGSE bench (EXAMPLE)",
+  "cover_company": "EXAMPLE Flatsat Team",
+  "cover_contact": "EXAMPLE EGSE engineer, flatsat-egse@example.org"
 }

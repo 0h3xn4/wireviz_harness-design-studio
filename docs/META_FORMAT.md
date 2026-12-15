@@ -109,6 +109,8 @@ To set the label and the kind, write them in the sidecar, for example `harness: 
 | `icd_doc` | text | any | The interface control document (ICD). |
 | `icd_version` | text | any | The version of the ICD. |
 | `icd_link` | text | any | A link to the ICD, as text. Harness Design Studio does not open it. |
+| `box_type` | text | any | The type of the connector of the device itself (the box side that this connector plugs into), in the words of your team, for example `D-sub 9` (EXAMPLE). A device of the connector library gives it. The `CON_...` sheet of the harness plan shows it as *Connector Type*; without it the cell shows *to fill in*. |
+| `box_gender` | text | any | The gender of the connector of the device itself, in the words of your team, for example `male`, `female`, `plug`, `socket` or `hermaphroditic` (there is no fixed list). A device of the connector library gives it. The `CON_...` sheet of the harness plan shows it as *Gender*; without it the cell shows *to fill in*. |
 | `depth_mm` | number | 0 or more | The depth of the connector, in millimetres: the length of a wire inside the connector, from its rear to its mating face. |
 | `length_to` | text | `rear`, `face` | The point of the connector that the wire length is measured to. With `face` and no `depth_mm`, the rule `depth-missing` gives a warning. With `face` and `depth_mm`, the sheet *Cut list* of the harness plan takes the depth off the length. See [The cut length](#the-cut-length). |
 | `part_id` | text | any | The part ID of the connector in `config/parts.json`. |
@@ -221,7 +223,7 @@ The hash `checked_sha256` covers the interface of the connector as an ICD states
 - From the `.yml`: the `type`, the `subtype`, and each pin with its pin label, in order.
 - From the sidecar: the record of each pin of the connector (`pins.<connector ID>.<pin>`), and the connector fields `icd_doc`, `icd_version`, `part_id`, `mates_device`, `mates_connector` and `rows`.
 
-The hash does not cover the name of the connector, its wires, its place on the canvas, the build data (`depth_mm`, `length_to`, `manufacturer`, `max_mating_cycles`, `icd_link`) or the check record itself. The hash is the SHA-256 of these values as compact JSON with sorted keys.
+The hash does not cover the name of the connector, its wires, its place on the canvas, the build data (`depth_mm`, `length_to`, `manufacturer`, `max_mating_cycles`, `icd_link`), the box side (`box_type`, `box_gender`: a record made before they were given stays valid) or the check record itself. The hash is the SHA-256 of these values as compact JSON with sorted keys.
 
 To print the hash of a connector now, type:
 
@@ -246,7 +248,7 @@ connectors:
 A connector that comes from the connector library remembers its entry in the sidecar field `library`. When the entry changes later (an ICD update, for example), or the connector is edited in the harness, the rule `library-drift` gives a warning that lists what differs. The rule reads the library folder of [library.json](#libraryjson). It compares:
 
 - both ways: the WireViz `type`, `subtype`, `pn`, `mpn` and `manufacturer`, the pins (the same names in the same order), and the sidecar part fields `part_id`, `manufacturer`, `depth_mm`, `length_to`, `max_mating_cycles` and `rows`;
-- only where the entry gives a value: each pin label, the interface fields `interface`, `icd_doc`, `icd_version` and `icd_link`, and each field of the pin data (`level`, `direction`, `function`, ...). A pin label or a level that the harness adds where the entry gives none is the harness's own data, not drift.
+- only where the entry gives a value: each pin label, the interface fields `interface`, `icd_doc`, `icd_version` and `icd_link`, the box side fields `box_type` and `box_gender`, and each field of the pin data (`level`, `direction`, `function`, ...). A pin label or a level that the harness adds where the entry gives none is the harness's own data, not drift.
 
 The fields of one place in one harness (`mates_device`, `mates_connector`, `label`, the check record) and the look of the connector in the drawing (notes, colours, picture) are not compared. Without a connector that names an entry, or without a library folder, the rule is not checked. An entry that the library no longer has is a warning; an entry file that cannot be read is listed as not checked. The provenance file, the rule report and the plan list the entry files that the rule reads, so `export --check` finds the outputs out of date when an entry changes (see [Library files](CLI.md#library-files)).
 
@@ -551,6 +553,10 @@ This example is fictitious (EXAMPLE). The values are not real ratings.
 | Key | Type | Allowed values | Meaning |
 | --- | --- | --- | --- |
 | `label_format` | text | `sidecar`, `harness_device_connector`, `type_harness_device_connector`, or a pattern of your own | The text of a connector label on the harness plan. |
+| `cover_document_number` | text of one line, may hold fields | any | The document number on the sheet *Cover* of the harness plan (`Doc.-No.`). |
+| `cover_release` | text of one line, may hold fields | any | The release on the sheet *Cover* (`Release`). |
+| `cover_company` | text of one line, may hold fields | any | The company on the sheet *Cover*. The WireViz `metadata.company` of a harness comes first. |
+| `cover_contact` | text of one line, may hold fields | any | The contact information on the sheet *Cover*. |
 
 The label formats:
 
@@ -560,6 +566,8 @@ The label formats:
 - `type_harness_device_connector`: the WireViz `type` of the connector, then the label of `harness_device_connector` in square brackets, for example `CONN-EX-25 [H1:CDH:J3]` for the harness `H1.yml` and a connector with `type: CONN-EX-25`, `mates_device: CDH` and `mates_connector: J3` (EXAMPLE). A connector without a `type` shows *to fill in* in its place: `to fill in [H1:CDH:J3]`. The rest is as in `harness_device_connector`.
 
 - A pattern of your own: any text with at least one of the fields `{harness}`, `{device}`, `{connector}`, `{id}`, `{type}` and `{label}` in braces, for example `"{harness}-{device}/{connector}"` gives `W001-MTQ1/J01`. `{harness}` is the harness name, `{device}` the device (or the `mates_harness` of an inline connector), `{connector}` the device connector, `{id}` the name of the connector in the harness, `{type}` its WireViz type and `{label}` its sidecar `label`. A field without a value shows *to fill in*. Write `{{` and `}}` for a brace. A word in braces that is not a field, or a text with no field, is an error that names the fields.
+
+The cover keys: each one is optional. Without it, or while the file is a placeholder, the cell reads *to fill in* as before. A text may hold the fields `{harness}` (the harness name), `{kind}` (the harness kind), `{pn}` (WireViz `metadata.pn`), `{revision}` (the latest key of `metadata.revisions`) and `{title}` (`metadata.title`, else the harness name), for example `"DOC-{harness}-{revision}"` gives `DOC-W001-B` (EXAMPLE). When a field of the text has no value, the cell reads *to fill in*. Write `{{` and `}}` for a brace. A word in braces that is not a field, or a text of more than one line, is an error that names the fields. A kind folder (`config/kinds/<KIND>/plan.json`) gives a kind its own cover, for example its own document numbers; a team standard carries them like every config file.
 
 The wire labels are the same in all formats: the `label` of the wire in the sidecar, else the WireViz wire label.
 

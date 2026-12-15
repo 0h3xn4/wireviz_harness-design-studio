@@ -5,6 +5,8 @@ connectors:
     icd_doc: ICD-FS-EGSE (EXAMPLE)
     icd_version: '3'
     icd_link: icd/ICD-FS-EGSE-3.pdf (EXAMPLE)
+    box_type: D-sub 25
+    box_gender: female
     part_id: FS-DS25-M
     manufacturer: EXAMPLE
     depth_mm: 9.5

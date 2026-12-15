@@ -5,6 +5,8 @@ connectors:
     icd_doc: ICD-FS-EGSE (EXAMPLE)
     icd_version: '3'
     icd_link: icd/ICD-FS-EGSE-3.pdf (EXAMPLE)
+    box_type: N
+    box_gender: female
     part_id: FS-N-M
     manufacturer: EXAMPLE
     depth_mm: 15.0

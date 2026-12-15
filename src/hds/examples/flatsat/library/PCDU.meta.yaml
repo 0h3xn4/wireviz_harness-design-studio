@@ -5,6 +5,8 @@ connectors:
     icd_doc: ICD-FS-PCDU (EXAMPLE)
     icd_version: '3'
     icd_link: icd/ICD-FS-PCDU-3.pdf (EXAMPLE)
+    box_type: D-sub 15
+    box_gender: male
     part_id: FS-DS15-F
     manufacturer: EXAMPLE
     depth_mm: 9.5
@@ -16,6 +18,8 @@ connectors:
     icd_doc: ICD-FS-PCDU (EXAMPLE)
     icd_version: '3'
     icd_link: icd/ICD-FS-PCDU-3.pdf (EXAMPLE)
+    box_type: D-sub 15
+    box_gender: female
     part_id: FS-DS15-M
     manufacturer: EXAMPLE
     depth_mm: 9.5
@@ -27,6 +31,8 @@ connectors:
     icd_doc: ICD-FS-PCDU (EXAMPLE)
     icd_version: '3'
     icd_link: icd/ICD-FS-PCDU-3.pdf (EXAMPLE)
+    box_type: D-sub 9
+    box_gender: male
     part_id: FS-DS09-F
     manufacturer: EXAMPLE
     depth_mm: 9.5
@@ -38,6 +44,8 @@ connectors:
     icd_doc: ICD-FS-PCDU (EXAMPLE)
     icd_version: '3'
     icd_link: icd/ICD-FS-PCDU-3.pdf (EXAMPLE)
+    box_type: Micro-D 9
+    box_gender: female
     part_id: FS-MD09-M
     manufacturer: EXAMPLE
     depth_mm: 6.0
@@ -49,6 +57,8 @@ connectors:
     icd_doc: ICD-FS-PCDU (EXAMPLE)
     icd_version: '3'
     icd_link: icd/ICD-FS-PCDU-3.pdf (EXAMPLE)
+    box_type: Micro-D 9
+    box_gender: male
     part_id: FS-MD09-F
     manufacturer: EXAMPLE
     depth_mm: 6.0
@@ -60,6 +70,8 @@ connectors:
     icd_doc: ICD-FS-PCDU (EXAMPLE)
     icd_version: '3'
     icd_link: icd/ICD-FS-PCDU-3.pdf (EXAMPLE)
+    box_type: D-sub 9
+    box_gender: female
     part_id: FS-DS09-M
     manufacturer: EXAMPLE
     depth_mm: 9.5
@@ -71,6 +83,8 @@ connectors:
     icd_doc: ICD-FS-PCDU (EXAMPLE)
     icd_version: '3'
     icd_link: icd/ICD-FS-PCDU-3.pdf (EXAMPLE)
+    box_type: D-sub 3W3
+    box_gender: female
     part_id: FS-3W3-M
     manufacturer: EXAMPLE
     depth_mm: 12.0

@@ -5,6 +5,8 @@ connectors:
     icd_doc: ICD-FS-EGSE (EXAMPLE)
     icd_version: '3'
     icd_link: icd/ICD-FS-EGSE-3.pdf (EXAMPLE)
+    box_type: Screw terminal block 3-way
+    box_gender: not gendered
     part_id: FS-TB-LUGS
     manufacturer: EXAMPLE
     depth_mm: 10.0

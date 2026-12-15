@@ -429,6 +429,8 @@ FIELD_LABELS: Final[dict[str, str]] = {
     "icd_doc": "ICD document",
     "icd_version": "ICD version",
     "icd_link": "ICD link",
+    "box_type": "Box connector type",
+    "box_gender": "Box connector gender",
     "depth_mm": "Depth (mm)",
     "part_id": "Part",
     "max_mating_cycles": "Max mating cycles",
