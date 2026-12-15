@@ -57,6 +57,12 @@ DELETE_KEPT: Final = "Delete copy"
 UNDO_RESTORE_KEPT: Final = "Restore work that was not saved"
 RESTORED_KEPT: Final = "Restored the work that was not saved. Save it to give it a file name."
 DELETED_KEPT: Final = "Deleted the kept copy of the work that was not saved."
+# a question before the only copy of unsaved work goes (UX-FILES-05): no undo
+DELETE_KEPT_TITLE: Final = "Delete the kept copy?"
+DELETE_KEPT_TEXT: Final = (
+    "Delete the work that was not saved, from {when} ({what})? This cannot be undone. "
+    "Restore keeps it."
+)
 KEPT_UNREADABLE: Final = "Cannot read the kept copy {name}: {error}"
 NO_KEPT_COPY: Final = "No copy of unsaved work is kept."
 # an error that the Workbench did not expect (AUD-83)
@@ -832,6 +838,10 @@ REPORT_UNSAVED: Final = (
     "include them."
 )
 REPORT_WROTE: Final = "Wrote {path}."
+# the path of a result on the clipboard: no folder or file is opened (rule 6, UX-FILES-04)
+COPY_PATH: Final = "Copy path"
+COPY_FOLDER_PATH: Final = "Copy folder path"
+PATH_COPIED: Final = "Copied {path} to the clipboard."
 REPORT_LINE: Final = "{part}: {result}"
 REPORT_SUMMARY: Final = "Summary of the report"
 REPORT_STOPPED: Final = "No report was written: {error}"
@@ -980,6 +990,8 @@ EXAMPLE_TEXT: Final = (
 EXAMPLES: Final = "Examples"
 EXAMPLE_ITEM: Final = "{name}: {about}"
 COPY_FOLDER: Final = "Folder for the copy"
+# the folder that Open example proposes, in the Documents folder (UX-FILES-02)
+EXAMPLES_FOLDER: Final = "Harness Design Studio examples"
 COPY_INTO: Final = "Copy into"
 COPY_AND_OPEN: Final = "Copy and open"
 NO_EXAMPLES: Final = "The examples are not installed."

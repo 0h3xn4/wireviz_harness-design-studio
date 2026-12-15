@@ -192,9 +192,14 @@ class ExampleDialog(Dialog):
         open_copy: Callable[[Path, Path | None], bool],
         parent: QWidget | None = None,
         examples: list[Example] | None = None,
+        base: Path | None = None,
     ) -> None:
         super().__init__(S.EXAMPLE_TITLE, parent)
         self.open_copy = open_copy
+        # the proposed folder: `base/<example>`, until the person types or chooses another one
+        # (UX-FILES-02); None: the person chooses
+        self.base = base
+        self._proposed = ""
         self.examples = examples if examples is not None else list_examples()
         self.box.addWidget(note_label(S.EXAMPLE_TEXT))
         self.list = QListWidget()
@@ -210,10 +215,14 @@ class ExampleDialog(Dialog):
             )
             item.setData(ITEM, ex.name)
             self.list.addItem(item)
-        if self.examples:
-            self.list.setCurrentRow(0)
         self.box.addWidget(self.list, 1)
         self.folder = _FolderRow(S.COPY_FOLDER)
+        self.list.currentItemChanged.connect(lambda *_: self.propose_folder())
+        # double-click or Enter on an example copies it (UX-FILES-03), Enter in the folder too
+        self.list.itemActivated.connect(lambda _item: self.copy())
+        self.folder.edit.returnPressed.connect(lambda: self.copy())
+        if self.examples:
+            self.list.setCurrentRow(0)
         form = QFormLayout()
         form.addRow(S.COPY_INTO, self.folder)
         self.box.addLayout(form)
@@ -228,6 +237,17 @@ class ExampleDialog(Dialog):
         if not self.examples:
             self.outcome.setText(S.NO_EXAMPLES)
             self.copy_button.setEnabled(False)
+
+    def propose_folder(self) -> None:
+        """Fill in `base/<chosen example>` while the field is empty or still shows the folder
+        proposed before."""
+        example = self.chosen()
+        if self.base is None or example is None:
+            return
+        if self.folder.edit.text() not in ("", self._proposed):
+            return  # the person's own folder stays
+        self._proposed = str(self.base / example.name)
+        self.folder.edit.setText(self._proposed)
 
     def chosen(self) -> Example | None:
         item = self.list.currentItem()
