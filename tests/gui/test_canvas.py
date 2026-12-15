@@ -140,7 +140,7 @@ def test_wire_mode_click_then_click(qtbot: Any, canvas: HarnessCanvas, store: Do
     assert [(x.from_connector, x.from_pin, x.to_connector, x.to_pin) for x in w] == [
         ("J1", "2", "S1", "1")
     ]
-    assert not canvas.wire_mode and store.undo_stack.count() == 1
+    assert canvas.wire_mode and store.undo_stack.count() == 1  # it stays (UX-CANVAS-03)
 
 
 def test_wire_mode_esc_stops(qtbot: Any, canvas: HarnessCanvas, store: DocStore) -> None:
