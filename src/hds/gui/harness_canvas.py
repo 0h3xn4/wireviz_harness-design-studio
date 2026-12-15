@@ -1031,12 +1031,17 @@ class HarnessCanvas(QGraphicsView):
             )
             return middle - QPointF(box.width() / 2, box.height() / 2)
 
-        for t in (0.5, 0.4, 0.6, 0.3, 0.7, 0.2, 0.8):
-            place = at(t)
+        for step in (0, 1, -1, 2, -2, 3, -3, 4, -4, 5, -5, 6, -6, 7, -7, 8, -8):
+            place = at(0.5 + step * 0.05)
             if not any(r.intersects(box.translated(place)) for r in blocks):
                 return place
         top = min(i.path().pointAtPercent(0.5).y() for i in items)
         place = QPointF(at(0.5).x(), top - box.height() - 2)
+        for _ in blocks:  # above the blocks in the way (the gap is narrower than the tag)
+            hit = [r for r in blocks if r.intersects(box.translated(place))]
+            if not hit:
+                break
+            place.setY(min(r.top() for r in hit) - box.height() - 2)
         return place
 
     # ---- detail -------------------------------------------------------------------------------

@@ -13,8 +13,10 @@ import pytest
 from PySide6.QtCore import QPoint, QSize, Qt
 from PySide6.QtGui import QColor, QImage
 from PySide6.QtWidgets import (
+    QAbstractButton,
     QApplication,
     QComboBox,
+    QFormLayout,
     QHeaderView,
     QSpinBox,
     QTreeWidget,
@@ -28,6 +30,7 @@ from hds.gui.commands import DocStore, wire_id
 from hds.gui.dialogs import ExportDialog
 from hds.gui.edit_dialogs import ConnectDialog, ExampleDialog, FindDialog
 from hds.gui.harness_canvas import WireItem
+from hds.gui.inspector import ElidedButton
 from hds.gui.main_window import MainWindow, StartCard
 from hds.gui.standards_dialog import SaveForm, StandardsDialog
 from hds.gui.theme import current_theme
@@ -273,10 +276,21 @@ def test_the_cable_tag_stays_off_the_connectors(tmp_path: Path, qtbot: object) -
     _pump()
     canvas = window.canvas
     assert canvas.cable_labels
-    for tag in canvas.cable_labels.values():
-        box = tag.sceneBoundingRect()
-        for cid, block in canvas.blocks.items():
-            assert not box.intersects(block.sceneBoundingRect()), cid
+
+    def check() -> None:
+        for tag in canvas.cable_labels.values():
+            box = tag.sceneBoundingRect()
+            for cid, block in canvas.blocks.items():
+                assert not box.intersects(block.sceneBoundingRect()), cid
+
+    check()
+    # the gap between the blocks narrower than the tag (other fonts, Windows): above them
+    blocks = sorted(canvas.blocks.values(), key=lambda b: b.sceneBoundingRect().left())
+    for left, right in zip(blocks, blocks[1:], strict=False):
+        gap = right.sceneBoundingRect().left() - left.sceneBoundingRect().right()
+        right.moveBy(-gap + 4, 0)
+    canvas._place_cable_labels()
+    check()
 
 
 def test_the_canvas_shows_no_scroll_bars(qtbot: object) -> None:
@@ -341,3 +355,28 @@ def test_the_recent_list_is_as_wide_as_its_paths(tmp_path: Path, qtbot: object) 
     assert lst.horizontalScrollBarPolicy() == Qt.ScrollBarPolicy.ScrollBarAlwaysOff
     assert lst.visualItemRect(lst.item(1)).bottom() <= lst.viewport().height()
     assert lst.indexAt(QPoint(5, lst.visualItemRect(lst.item(1)).center().y())).row() == 1
+
+
+def test_inspector_buttons_and_check_boxes_take_rows_of_their_own(
+    tmp_path: Path, qtbot: object
+) -> None:
+    """VIS-11 follow-up: with short labels the field column got so narrow at the panel's
+    minimum that "Pin table…" (Windows, 150 %) and "Shared by design" (200 %) were cut. Beside
+    an empty label they needed the label column too; on a row of their own they do not."""
+    from tests.gui.test_dialogs_layout import NAME, _clipped, _window
+
+    for selection in (f"conn:{NAME}", f"pin:{NAME}:1", "conn:S1"):
+        folder = tmp_path / selection.replace(":", "_")
+        folder.mkdir()
+        window = _window(folder, selection)
+        qtbot.addWidget(window)  # type: ignore[attr-defined]
+        form = window.inspector.scroll_area.widget().layout()
+        assert isinstance(form, QFormLayout)
+        beside = []
+        for button in window.inspector.scroll_area.widget().findChildren(QAbstractButton):
+            _row, role = form.getWidgetPosition(button)
+            if role == QFormLayout.ItemRole.FieldRole and not isinstance(button, ElidedButton):
+                beside.append(button.text())
+        assert not beside, (selection, beside)
+        assert not _clipped(window.inspector), (selection, _clipped(window.inspector))
+        window.close()

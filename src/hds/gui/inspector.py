@@ -415,6 +415,13 @@ def _wrap_labels(form: QFormLayout) -> None:
             label.setFixedWidth(cap)
 
 
+def _button_row(form: QFormLayout, button: QPushButton) -> None:
+    """A button on a row of its own, from the left edge: in the field column it needed the
+    label column beside it, and at a large text size the panel had no room left (VIS-11)."""
+    button.setSizePolicy(QSizePolicy.Policy.Maximum, button.sizePolicy().verticalPolicy())
+    form.addRow(button)
+
+
 class Inspector(QWidget):
     """Edits the selection of the store. See the module text."""
 
@@ -621,7 +628,7 @@ class Inspector(QWidget):
         self.diagram_button.clicked.connect(
             lambda: self.diagram_requested.emit(list(self.store.doc.meta.harness.implements))
         )
-        form.addRow("", self.diagram_button)
+        _button_row(form, self.diagram_button)
 
     def implements_lines(self) -> str:
         """What each interface of `harness.implements` is, from the block diagram of the folder."""
@@ -695,7 +702,7 @@ class Inspector(QWidget):
         self.pin_button.setObjectName("inspector_pin_table")
         self.pin_button.setToolTip(S.PIN_TABLE_TIP)
         self.pin_button.clicked.connect(lambda: self.pin_table_requested.emit(cid))
-        form.addRow("", self.pin_button)
+        _button_row(form, self.pin_button)
 
     def _add_accessories(self, form: QFormLayout, part: str, name: str) -> None:
         """The accessories table of connector or cable `name` (`part`), as wide as the panel (it
