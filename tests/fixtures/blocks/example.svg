@@ -64,8 +64,8 @@
 <text x="99" y="95" font-size="10" fill="#4a5263" text-anchor="middle" dominant-baseline="central">GSE</text>
 <rect x="234" y="431.5" width="98" height="15" fill="#ffffff" fill-opacity="0.9"/>
 <text x="283" y="439" font-size="10" fill="#1f5fbf" text-anchor="middle" dominant-baseline="central">RS422 data nominal</text>
-<rect x="203.7" y="417.5" width="110" height="15" fill="#ffffff" fill-opacity="0.9"/>
-<text x="258.7" y="425" font-size="10" fill="#1f5fbf" text-anchor="middle" dominant-baseline="central">RS422 data redundant</text>
+<rect x="228" y="402.5" width="110" height="15" fill="#ffffff" fill-opacity="0.9"/>
+<text x="283" y="410" font-size="10" fill="#1f5fbf" text-anchor="middle" dominant-baseline="central">RS422 data redundant</text>
 <rect x="106.5" y="572.5" width="57" height="15" fill="#ffffff" fill-opacity="0.9"/>
 <text x="135" y="580" font-size="10" fill="#c0392b" text-anchor="middle" dominant-baseline="central">28 V power</text>
 <rect x="264.4" y="572.5" width="57" height="15" fill="#ffffff" fill-opacity="0.9"/>
@@ -80,8 +80,8 @@
 <text x="561" y="495" font-size="10" fill="#b34700" text-anchor="middle" dominant-baseline="central">S-band</text>
 <rect x="248.8" y="727.5" width="69" height="15" fill="#ffffff" fill-opacity="0.9"/>
 <text x="283.3" y="735" font-size="10" fill="#c0392b" text-anchor="middle" dominant-baseline="central">Battery power</text>
-<rect x="197.2" y="713.5" width="99" height="15" fill="#ffffff" fill-opacity="0.9"/>
-<text x="246.7" y="721" font-size="10" fill="#117a65" text-anchor="middle" dominant-baseline="central">Battery temperature</text>
+<rect x="215.5" y="698.5" width="99" height="15" fill="#ffffff" fill-opacity="0.9"/>
+<text x="265" y="706" font-size="10" fill="#117a65" text-anchor="middle" dominant-baseline="central">Battery temperature</text>
 <rect x="92.5" y="783.5" width="85" height="15" fill="#ffffff" fill-opacity="0.9"/>
 <text x="135" y="791" font-size="10" fill="#c0392b" text-anchor="middle" dominant-baseline="central">Solar array power</text>
 <rect x="475.8" y="165.5" width="68" height="15" fill="#ffffff" fill-opacity="0.9"/>
@@ -92,8 +92,8 @@
 <text x="379.5" y="173" font-size="10" fill="#1f5fbf" text-anchor="middle" dominant-baseline="central">RS422 test link</text>
 <rect x="369" y="326.5" width="75" height="15" fill="#ffffff" fill-opacity="0.9"/>
 <text x="406.5" y="334" font-size="10" fill="#1f5fbf" text-anchor="middle" dominant-baseline="central">RS422 test link</text>
-<rect x="216" y="398.5" width="62" height="15" fill="#ffffff" fill-opacity="0.9"/>
-<text x="247" y="406" font-size="10" fill="#c0392b" text-anchor="middle" dominant-baseline="central">Charge line</text>
+<rect x="202.5" y="369.1" width="62" height="15" fill="#ffffff" fill-opacity="0.9"/>
+<text x="233.5" y="376.6" font-size="10" fill="#c0392b" text-anchor="middle" dominant-baseline="central">Charge line</text>
 <rect x="24" y="945" width="22" height="14" rx="3" fill="#dbe8f7" stroke="#2f5d8a" stroke-width="1.5"/>
 <text x="52" y="952" font-size="10" fill="#1d2330" text-anchor="start" dominant-baseline="central">flight unit</text>
 <rect x="119" y="945" width="22" height="14" rx="3" fill="#fde7c8" stroke="#9a5600" stroke-width="1.5"/>

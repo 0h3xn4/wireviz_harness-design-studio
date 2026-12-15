@@ -231,9 +231,9 @@ class Verification:
         bad = self.problems(model)
         trouble = f", {bad} of them with a problem" if bad else ""
         out.append(
-            f"{FILE_NAME}: {len(self.planned)} planned interfaces, {len(self.harnesses)} "
-            f"harnesses; {done} done and {opened} open{scope}{trouble}; "
-            f"{len(self.findings)} findings"
+            f"{FILE_NAME}: {_count(len(self.planned), 'planned interface')}, "
+            f"{_count(len(self.harnesses), 'harness', 'harnesses')}; {done} done and {opened} "
+            f"open{scope}{trouble}; {_count(len(self.findings), 'finding')}"
         )
         return "\n".join(out) + "\n"
 
@@ -676,3 +676,8 @@ def _shown_ends(states: Sequence[ModelState]) -> tuple[str, str]:
         return "", ""
     a, b = ends.pop()
     return connector_names(a), connector_names(b)
+
+
+def _count(n: int, one: str, many: str | None = None) -> str:
+    """`n` with the word in the singular or the plural ("1 findings": VIS-24)."""
+    return f"{n} {one if n == 1 else (many or one + 's')}"

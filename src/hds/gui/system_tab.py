@@ -31,6 +31,7 @@ from dataclasses import replace
 from pathlib import Path
 
 from PySide6.QtCore import QPoint, Qt, Signal
+from PySide6.QtGui import QPainter, QPaintEvent
 from PySide6.QtWidgets import (
     QComboBox,
     QHBoxLayout,
@@ -67,6 +68,27 @@ def _stamp(path: Path) -> tuple[int, int] | None:
     except OSError:
         return None
     return st.st_mtime_ns, st.st_size
+
+
+class ElidedLabel(QLabel):
+    """A one-line label that ends in "…" when it is cut (the folder of the title stopped in the
+    middle of a letter: VIS-28); the tooltip has the folder whole."""
+
+    def shown_text(self) -> str:
+        width = self.contentsRect().width()
+        return self.fontMetrics().elidedText(self.text(), Qt.TextElideMode.ElideRight, width)
+
+    def paintEvent(self, event: QPaintEvent) -> None:
+        painter = QPainter(self)
+        self.style().drawItemText(
+            painter,
+            self.contentsRect(),
+            int(self.alignment()),
+            self.palette(),
+            self.isEnabled(),
+            self.shown_text(),
+            self.foregroundRole(),
+        )
 
 
 class SystemTab(QWidget):
@@ -108,7 +130,7 @@ class SystemTab(QWidget):
         bar.setObjectName("system_bar")
         row = QHBoxLayout(bar)
         row.setContentsMargins(theme.space(8), theme.space(4), theme.space(8), theme.space(4))
-        self.title = QLabel()
+        self.title = ElidedLabel()
         self.title.setObjectName("system_title")
         mark(self.title, "heading")
         # a long folder name is cut, not a reason for a wider window (the tooltip has it whole)
@@ -278,7 +300,7 @@ class SystemTab(QWidget):
 
     def _show_note(self, text: str, button: str) -> None:
         self.title.setText(S.SYS_TITLE_NONE if self.folder is None else str(self.folder))
-        self.title.setToolTip("")
+        self.title.setToolTip("" if self.folder is None else str(self.folder))
         self.note_label.setText(text)
         self.note_button.setText(button)
         self.pages.setCurrentWidget(self.note)
