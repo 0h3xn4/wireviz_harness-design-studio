@@ -281,7 +281,7 @@ RESTORE: Final = "Restore"
 DELETE_COPY: Final = "Delete the copy"
 NOT_NOW: Final = "Not now"
 DELETE_PINS_TITLE: Final = "Delete pins"
-DELETE_PINS_TEXT: Final = "Pins {names} have {wires} wires. Delete the pins and their wires?"
+DELETE_PINS_TEXT: Final = "Pins {names} have {wires}. Delete the pins and their wires?"
 DELETE_PINS_AND_WIRES: Final = "Delete pins and wires"
 
 # edits of the main window
@@ -294,10 +294,20 @@ SPLIT_WIRE_DONE: Final = (
     "the splice in the panel on the right. Check the length of both parts."
 )
 SELECT_TO_DELETE: Final = "Select connectors, pins, wires or cables to delete."
+# Edit > Undo and Redo: what was undone or done again (UX-CANVAS-07)
+UNDONE: Final = "Undone: {what}."
+REDONE: Final = "Redone: {what}."
+NOTHING_TO_UNDO: Final = "Nothing to undo."
+NOTHING_TO_REDO: Final = "Nothing to redo."
 NOTHING_DELETED: Final = "Nothing deleted."
 N_CONNECTORS: Final = "{n} connectors"
 N_PINS: Final = "{n} pins"
 N_WIRES: Final = "{n} wires"
+# one of a kind: "1 connector", not "1 connectors" (UX-CANVAS-08)
+N_CONNECTOR: Final = "1 connector"
+N_PIN: Final = "1 pin"
+N_WIRE: Final = "1 wire"
+N_CABLE: Final = "1 cable"
 UNDO_DELETE: Final = "Delete {what}"
 DELETED: Final = "Deleted {what}."
 NOT_IN_HARNESS: Final = "The item is not in the harness."
@@ -363,8 +373,14 @@ NO_COLOUR_CODE: Final = "not given"
 WIRE_PARALLEL: Final = "Parallel wire: {a} - {b} already has {wires}; {new} is added next to it."
 UNDO_ADD_PIN: Final = "Add pin to {cid}"
 UNDO_MOVE: Final = "Move {names}"
-WIRE_MODE: Final = "Wire: click a pin, then click a second pin. Esc stops."
-WIRE_STOPPED: Final = "Wire stopped."
+WIRE_MODE: Final = (
+    "Wire mode: click a pin, then a second pin; the mode stays for the next wire. Esc stops."
+)
+WIRE_STOPPED: Final = "Wire mode stopped."
+# after each wire of wire mode: the result and the next step (UX-CANVAS-03)
+WIRE_ADDED_NEXT: Final = "Added wire {new} ({a} - {b}). Click the next pin; Esc stops wire mode."
+WIRE_ADDED: Final = "Added wire {new} ({a} - {b})."
+WIRE_NEXT: Final = "Click the next pin; Esc stops wire mode."
 
 # ---- the Wires tab -------------------------------------------------------------------------------
 NEW_WIRE_HINT: Final = "new wire: {pin}"  # {pin}: the first pin of the harness, else J1:1
@@ -540,9 +556,14 @@ PIN_ROWS_NO_PIN: Final = "Pin rows: {cid} has no pin {pin}."
 NO_PIN: Final = "There is no pin {cid}:{pin}."
 NAME_THE_CONNECTOR: Final = "Give the connector a name."
 INSPECTOR_EMPTY: Final = "Select a connector, a pin or wires to change their values."
-INSPECTOR_MIXED: Final = "{n} items are selected. Select only wires to change them together."
+INSPECTOR_MIXED: Final = (
+    "{n} items of different kinds are selected. Select only connectors, only pins or only "
+    "wires to change them together."
+)
 INSPECTOR_CONNECTOR: Final = "Connector {cid}"
 INSPECTOR_PIN: Final = "Pin {cid}:{pin}"
+INSPECTOR_CONNECTORS: Final = "{n} connectors"  # several, changed together (UX-CANVAS-04)
+INSPECTOR_PINS: Final = "{n} pins"
 INSPECTOR_CABLE: Final = "Cable {cable}"
 INSPECTOR_WIRE: Final = "Wire {cable}:{wire}"
 INSPECTOR_WIRES: Final = "{n} wires"
