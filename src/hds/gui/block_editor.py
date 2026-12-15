@@ -47,7 +47,7 @@ The parts:
 
 **Connect the dots** (roadmap R26): **Show** turns the plan into the status of each planned
 interface, for all models or for one: a line with its harness is solid with the harness name, a
-line with no harness yet is grey and dashed, a problem is red (`hds.block_verify`); the lines of
+line with no harness yet is grey and dashed, a problem is magenta (`hds.block_verify`); the lines of
 the harness that is open in the Workbench have a yellow halo. A drag from a port to a block whose
 planned link that port serves builds that link (its harness opens or starts with the dragged
 ports as end connectors); any other drag from a port, from the edge of a block or in Link mode
