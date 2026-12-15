@@ -700,6 +700,12 @@ The harness plan writes a label for each connector. Besides the three named form
 harness-design-studio config config --set plan.label_format "{harness}-{device}/{connector}"
 ```
 
+The cover of the harness plan takes your team's document number, release, company and contact from the same file: the keys `plan.cover_document_number`, `plan.cover_release`, `plan.cover_company` and `plan.cover_contact`. They may hold the fields `{harness}`, `{kind}`, `{pn}`, `{revision}` and `{title}`, for example:
+
+```
+harness-design-studio config config --set plan.cover_document_number "DOC-{harness}-{revision}"
+```
+
 See [plan.json](META_FORMAT.md#planjson).
 
 ### Save and apply a team standard

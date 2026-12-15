@@ -13,6 +13,8 @@ connectors:
     icd_doc: ICD-FS-EGSE (EXAMPLE)
     icd_version: '3'
     icd_link: icd/ICD-FS-EGSE-3.pdf (EXAMPLE)
+    box_type: D-sub 3W3
+    box_gender: female
     part_id: FS-3W3-M
     manufacturer: EXAMPLE
     depth_mm: 12.0
@@ -30,6 +32,8 @@ connectors:
     icd_doc: ICD-FS-PCDU (EXAMPLE)
     icd_version: '3'
     icd_link: icd/ICD-FS-PCDU-3.pdf (EXAMPLE)
+    box_type: D-sub 3W3
+    box_gender: female
     part_id: FS-3W3-M
     manufacturer: EXAMPLE
     depth_mm: 12.0

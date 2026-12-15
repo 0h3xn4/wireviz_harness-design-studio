@@ -58,6 +58,14 @@ LABEL_FORMATS = ("sidecar", "harness_device_connector", "type_harness_device_con
 # its sidecar label. A field without a value shows `to fill in`.
 LABEL_FIELDS = ("harness", "device", "connector", "id", "type", "label")
 LABEL_EXAMPLE = "{harness}-{device}/{connector}"
+# The cover of the harness plan (the 5.3 sheet *Cover*): the team's document number, release,
+# company and contact information (`plan.json`). Each is a text, and it may hold these fields in
+# braces: `harness` the harness name, `kind` the harness kind, `pn` the WireViz `metadata.pn`,
+# `revision` the latest key of `metadata.revisions`, `title` the WireViz `metadata.title` (else
+# the harness name). The harness's own WireViz `metadata.company` comes before `cover_company`.
+COVER_FIELDS = ("harness", "kind", "pn", "revision", "title")
+COVER_KEYS = ("cover_document_number", "cover_release", "cover_company", "cover_contact")
+COVER_EXAMPLE = "DOC-{harness}-{revision}"
 STRICT_FILES = ("plan", "naming", "colours")  # every value is checked when the file is read
 SOURCES_KEY = "_sources"  # in a file the profile wrote: key -> "requirement ID: note"
 # `parts.json`: the table of parts, the library record that a person types, and the record of
@@ -339,6 +347,44 @@ def label_pattern_fields(v: object) -> tuple[str, ...] | None:
     return tuple(found) or None
 
 
+def cover_pattern_fields(v: object) -> tuple[str, ...] | None:
+    """The fields of a cover text (`COVER_FIELDS` in braces, none or more, nothing else in braces,
+    `{{` and `}}` for a brace), in order; None when `v` is no such text (empty, more than one
+    line, or a word in braces that is not a field)."""
+    if not isinstance(v, str) or not v.strip() or "\n" in v or v != v.strip():
+        return None
+    try:
+        parts = list(string.Formatter().parse(v))
+    except ValueError:
+        return None
+    found: list[str] = []
+    for _text, name, spec, conv in parts:
+        if name is None:
+            continue
+        if name not in COVER_FIELDS or spec or conv:
+            return None
+        found.append(name)
+    return tuple(found)
+
+
+def cover_texts(config: Config, values: Mapping[str, str]) -> dict[str, str | None]:
+    """The cover of the harness plan: each key of `COVER_KEYS` -> its text with `values` for its
+    fields, or None (the plan shows `to fill in`) when the key is not given, `plan.json` is a
+    placeholder, or a field of the text has no value."""
+    f = config.file("plan")
+    given = f.values() if f.usable else {}
+    out: dict[str, str | None] = {}
+    for key in COVER_KEYS:
+        text = given.get(key)
+        names = cover_pattern_fields(text)
+        if names is None or any(not values.get(n) for n in names):
+            out[key] = None
+            continue
+        assert isinstance(text, str)
+        out[key] = text.format_map({k: values.get(k, "") for k in COVER_FIELDS})
+    return out
+
+
 def format_label(pattern: str, values: Mapping[str, str]) -> str:
     """The label of a pattern (`label_pattern_fields`) with `values` for its fields."""
     return pattern.format_map({k: values.get(k, "") for k in LABEL_FIELDS})
@@ -535,6 +581,20 @@ CHECKS: dict[tuple[str, str], ValueCheck] = {
             ]
         },
     ),
+    **{
+        ("plan", key): ValueCheck(
+            lambda v: cover_pattern_fields(v) is not None,
+            f"a text of one line for the {what} on the cover of the harness plan, which may hold "
+            f"the fields {', '.join('{' + f + '}' for f in COVER_FIELDS)}, such as {example}",
+            {"type": "string", "pattern": r"^\S(.*\S)?$"},
+        )
+        for key, what, example in (
+            ("cover_document_number", "document number", COVER_EXAMPLE),
+            ("cover_release", "release", "Released (EXAMPLE)"),
+            ("cover_company", "company", "EXAMPLE Space GmbH"),
+            ("cover_contact", "contact information", "EXAMPLE, ait@example.org"),
+        )
+    },
     ("colours", "signal_colours"): ValueCheck(
         _signal_colours,
         "a mapping of signal-name pattern (fnmatch, for example *_P) to a list of the allowed "

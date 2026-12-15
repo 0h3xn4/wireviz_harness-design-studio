@@ -32,6 +32,9 @@ from hds.drc import run_drc
 from hds.example_copy import EXAMPLES, copy_example, copy_plan, list_examples
 from hds.library import devices as devices_of
 from hds.library import load_library
+from hds.ods import TO_FILL
+from hds.ods.layout53 import front_sheets
+from hds.ods.plan import plan_workbook
 from hds.project_report import read_report, write_report
 from hds.yaml_writer import HarnessDoc
 from wireviz import wireviz
@@ -225,6 +228,31 @@ def test_a_harness_has_no_finding_and_is_ready_for_release(path: Path) -> None:
             assert c["library"] and c["checked_sha256"] and c["icd_doc"], cid
         else:
             assert c["mates_harness"] and c["mates_connector"], cid
+
+
+@pytest.mark.parametrize("path", HARNESSES, ids=_id)
+def test_a_plan_has_no_value_to_fill_in(path: Path) -> None:
+    """Every cell of the plan holds a value: the cover from config/plan.json (and the Bench kind
+    folder), the box side of each CON sheet from the library device; only the notes and the
+    headings of Start here name `to fill in`."""
+    view = load_harness(path, None, CONFIG)
+    assert [o for _, opened in front_sheets(view) for o in opened] == []
+    words = {"Notes", "Start here", path.stem}  # the legend, the headings, the length note
+    left = [
+        (sheet.name, cell.value)
+        for sheet in plan_workbook(view).sheets
+        if sheet.name not in words
+        for row in sheet.rows
+        for cell in row
+        if cell is not None and isinstance(cell.value, str) and TO_FILL in cell.value
+    ]
+    assert left == []
+    cover = front_sheets(view)[0][0]
+    prefix = "FS-HP" if path.stem in FLATSAT else "FS-EGSE"
+    assert cover.rows[1][5].value == f"{prefix}-{path.stem}-A"
+    for c in _meta(path)["connectors"].values():
+        if "mates_device" in c:
+            assert c["box_type"] and c["box_gender"]
 
 
 def test_the_project_status_is_ready_and_the_mass_is_complete(

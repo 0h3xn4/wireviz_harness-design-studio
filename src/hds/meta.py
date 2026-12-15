@@ -386,6 +386,11 @@ class ConnectorMeta(_Record):
     icd_doc: str | None = None
     icd_version: str | None = None
     icd_link: str | None = None
+    # The connector of the device itself (the box side, which the harness connector plugs into):
+    # its type and its gender, in the words of the team (no fixed list). A library device entry
+    # gives them; the CON sheets of the harness plan show them.
+    box_type: str | None = None
+    box_gender: str | None = None
     depth_mm: float | None = None
     length_to: str | None = None
     part_id: str | None = None
@@ -415,6 +420,8 @@ class ConnectorMeta(_Record):
         "icd_doc": _text,
         "icd_version": _text,
         "icd_link": _text,
+        "box_type": _text,
+        "box_gender": _text,
         "depth_mm": _size,
         "length_to": _choice(LENGTH_TO),
         "part_id": _text,
@@ -444,9 +451,9 @@ class ConnectorMeta(_Record):
 # The sidecar fields of a connector that describe the part, not its place in one harness: a save
 # to the library keeps them, and library-drift compares them with the library entry.
 PART_FIELDS = ("part_id", "manufacturer", "depth_mm", "length_to", "max_mating_cycles", "rows")
-# The fields of the interface that a library entry (a device) may give: library-drift compares
-# each one that the entry gives.
-ICD_FIELDS = ("interface", "icd_doc", "icd_version", "icd_link")
+# The fields of the interface and of the box side that a library entry (a device) may give: an
+# add copies them, and library-drift compares each one that the entry gives.
+ICD_FIELDS = ("interface", "icd_doc", "icd_version", "icd_link", "box_type", "box_gender")
 
 
 @dataclass(frozen=True)

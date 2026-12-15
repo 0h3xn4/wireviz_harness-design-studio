@@ -8,6 +8,9 @@ connectors:
   J1:
     mates_harness: W204
     mates_connector: P2
+    icd_doc: ICD-FS-UMB (EXAMPLE)
+    icd_version: '3'
+    icd_link: icd/ICD-FS-UMB-3.pdf (EXAMPLE)
     part_id: FS-DS15-F
     manufacturer: EXAMPLE
     depth_mm: 9.5
@@ -22,6 +25,8 @@ connectors:
     icd_doc: ICD-FS-OBC (EXAMPLE)
     icd_version: '3'
     icd_link: icd/ICD-FS-OBC-3.pdf (EXAMPLE)
+    box_type: D-sub 15
+    box_gender: female
     part_id: FS-DS15-M
     manufacturer: EXAMPLE
     depth_mm: 9.5

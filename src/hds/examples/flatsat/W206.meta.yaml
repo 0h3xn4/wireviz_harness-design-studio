@@ -13,6 +13,8 @@ connectors:
     icd_doc: ICD-FS-EGSE (EXAMPLE)
     icd_version: '3'
     icd_link: icd/ICD-FS-EGSE-3.pdf (EXAMPLE)
+    box_type: Box header 2x5
+    box_gender: male
     part_id: FS-IDC10-F
     manufacturer: EXAMPLE
     depth_mm: 4.5
@@ -30,6 +32,8 @@ connectors:
     icd_doc: ICD-FS-OBC (EXAMPLE)
     icd_version: '3'
     icd_link: icd/ICD-FS-OBC-3.pdf (EXAMPLE)
+    box_type: Micro-D 15
+    box_gender: male
     part_id: FS-MD15-F
     manufacturer: EXAMPLE
     depth_mm: 6.0

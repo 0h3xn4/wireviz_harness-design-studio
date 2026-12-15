@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import math
 import re
+import string
 from collections import defaultdict, deque
 from dataclasses import dataclass, field
 from fractions import Fraction
@@ -327,10 +328,10 @@ def _con(view: HarnessView, mate: _Mate) -> _Con:
     e.set(0, 1, mate.device)
     e.set(1, 1, mate.plug)
     e.given(2, 1, m.interface, "Interface Name")
-    e.given(5, 1, None, "Connector Type")
+    e.given(5, 1, m.box_type, "Connector Type")
     e.set(6, 1, len(c.pins))
-    e.given(7, 1, None, "Gender")
-    b9 = f"{TO_FILL} {len(c.pins)} {TO_FILL}"
+    e.given(7, 1, m.box_gender, "Gender")
+    b9 = f"{m.box_type or TO_FILL} {len(c.pins)} {m.box_gender or TO_FILL}"
     e.set(8, 1, b9, '[.B6]&" "&[.B7]&" "&[.B8]')
     desc = f"{mate.device} [{mate.plug}]: {m.interface or TO_FILL}; {b9}"
     e.set(10, 1, desc, '[.B1]&" ["&[.B2]&"]: "&[.B3]&"; "&[.B9]')
@@ -1055,11 +1056,49 @@ def _harness(
 # ---- Cover, Change_Register, Notes ---------------------------------------------------------------
 
 
+COVER_FIELDS = ("harness", "kind", "pn", "revision", "title")
+
+
+def _cover_text(view: HarnessView, key: str) -> str | None:
+    """A text of the cover from `plan.json` (a reviewed file), with the values of its fields in
+    braces; None when it is not given, is no such text, or a field has no value."""
+    f = view.config.file("plan")
+    text = f.values().get(key) if f.usable else None
+    if not isinstance(text, str) or not text.strip() or "\n" in text or text != text.strip():
+        return None
+    revs = _revisions(view)
+    values = {
+        "harness": view.name,
+        "kind": view.meta.harness.kind or "",
+        "pn": _meta_text(view, "pn"),
+        "revision": revs[-1][0] if revs else "",
+        "title": _meta_text(view, "title") or view.name,
+    }
+    out: list[str] = []
+    for literal, name, spec, conv in _formatter_parts(text):
+        out.append(literal)
+        if name is None:
+            continue
+        if name not in COVER_FIELDS or spec or conv or not values[name]:
+            return None
+        out.append(values[name])
+    return "".join(out)
+
+
+def _formatter_parts(text: str) -> list[tuple[str, str | None, str | None, str | None]]:
+    try:
+        return list(string.Formatter().parse(text))
+    except ValueError:
+        return [("", "\x00", None, None)]  # not a field: no text
+
+
 def _cover(view: HarnessView, tool_line: str) -> Expect:
     e = Expect("Cover", landscape=False, print_range="A2:F40")
     revs = _revisions(view)
-    for r, label, value in ((1, "Doc.-No.", None), (2, "Version", revs[-1][0] if revs else None),
-                            (3, "Release", None)):  # fmt: skip
+    doc_no = _cover_text(view, "cover_document_number")
+    release = _cover_text(view, "cover_release")
+    for r, label, value in ((1, "Doc.-No.", doc_no), (2, "Version", revs[-1][0] if revs else None),
+                            (3, "Release", release)):  # fmt: skip
         e.set(r, 4, label)
         e.given(r, 5, value, label)
     kind = view.meta.harness.kind
@@ -1079,7 +1118,7 @@ def _cover(view: HarnessView, tool_line: str) -> Expect:
     e.set(18, 0, f"{view.name} Harness Plan")
     if _meta_text(view, "description"):
         e.set(19, 0, _meta_text(view, "description"))
-    e.given(20, 0, None, "Company")
+    e.given(20, 0, _meta_text(view, "company") or _cover_text(view, "cover_company"), "Company")
     e.set(22, 0, tool_line)
     e.set(
         23,
@@ -1088,7 +1127,7 @@ def _cover(view: HarnessView, tool_line: str) -> Expect:
     )
     e.set(24, 0, "Provided as is, without warranty (GPL-3.0). Verify before use.")
     e.set(35, 2, "Contact Information")
-    e.given(36, 3, None, "Contact Information")
+    e.given(36, 3, _cover_text(view, "cover_contact"), "Contact Information")
     return e
 
 
