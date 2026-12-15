@@ -921,7 +921,7 @@ class MainWindow(QMainWindow):
         )
 
     # ---- state ------------------------------------------------------------------------------
-    def _update_state(self) -> None:
+    def _update_state(self, keep_tab_bar: bool = False) -> None:
         empty = self.store.is_empty
         self.harness_page.setCurrentWidget(self.start_card if empty else self.canvas)
         for key in (
@@ -948,7 +948,7 @@ class MainWindow(QMainWindow):
         self.actions_["connect_pins"].setEnabled(bool(self.store.doc.connectors))
         self.filter_box.setVisible(not empty and self.tabs.currentWidget() is self.harness_page)
         self.tabs.fit_corner()
-        self._focus_canvas()
+        self._focus_canvas(keep_tab_bar)
 
     def _update_title(self) -> None:
         title = self.store.title()
@@ -1145,9 +1145,10 @@ class MainWindow(QMainWindow):
             self.preview.refresh()
         if self.tabs.widget(index) is not self.harness_page and self.canvas.wire_mode:
             self.canvas.stop_wire()  # no wire mode that waits out of sight (UX-CANVAS-03)
-        self._update_state()
+        # a person who goes through the tabs with the arrow keys keeps the tab bar
+        self._update_state(keep_tab_bar=True)
 
-    def _focus_canvas(self) -> None:
+    def _focus_canvas(self, keep_tab_bar: bool = False) -> None:
         """The canvas takes the keyboard focus when it shows and nothing else holds the focus
         (the tab bar, the start card, a hidden widget): W, Delete and Ctrl+C then act on the
         canvas, also after a dialog closes (UX-CANVAS-01). A text field keeps its focus."""
@@ -1159,7 +1160,7 @@ class MainWindow(QMainWindow):
         if (
             held is None
             or not held.isVisible()
-            or held is self.tabs.tabBar()
+            or (held is self.tabs.tabBar() and not keep_tab_bar)
             or self.start_card.isAncestorOf(held)
         ):
             self.canvas.setFocus(Qt.FocusReason.OtherFocusReason)
