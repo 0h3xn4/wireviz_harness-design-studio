@@ -1,6 +1,8 @@
 # Getting started
 
-This page shows the first steps with Harness Design Studio. You make a small harness, save it, check the rules, accept a warning with a reason, and export the outputs. Part A uses the Workbench (the GUI). Part B does the same on the command line.
+This page shows the first steps with Harness Design Studio. You make a small harness, save it, check the rules, accept a warning with a reason, and export the outputs. Part A uses the Workbench (the GUI). Part B does the same on the command line. Part C is the block diagram of a project, for systems engineers and AIT. Part D makes the tool fit your team: your own types, labels and a team standard.
+
+The names on this page (`OBC`, `RS422 data nominal`, `FM`, `TVAC` and so on) are examples. Every list of names in the tool is yours to extend: see [Part D](#part-d-make-the-tool-fit-your-team).
 
 All the data on this page is fictitious (EXAMPLE).
 
@@ -25,12 +27,12 @@ All the data on this page is fictitious (EXAMPLE).
 The window has these parts:
 
 - The toolbar: the file name, **Undo**, **Redo**, **Add connector**, **Add splice**, **Wire**, **Check** and **Export**. Hold the pointer on the file name to see its full path. The window title names the file and its last two folders, for example *bench.yml (projB/rev_B)*, so that two files of the same name do not look the same. In a narrow window, the toolbar drops the texts of the less used buttons first and keeps their icons.
-- Three tabs: **Harness** (the canvas), **Wires** (one row for each wire) and **Preview** (the WireViz diagram).
+- Four tabs: **Harness** (the canvas), **Wires** (one row for each wire), **Pin matrix** (the review table of the pins) and **Preview** (the WireViz diagram).
 - The **Inspector** on the right. It shows the values of the selected item. When nothing is selected, it shows the fields **Harness label** and **Harness kind** and the WireViz metadata of the harness.
-- The menus **File**, **Edit**, **Design** and **Help**. **Help > Getting started** shows a short version of this page.
+- The menus **File**, **Edit**, **Design** and **Help**. **File** also opens the block diagram of the project (**Block diagram…**) and writes the project report (**Project report…**). **Design** holds the rule check, the check against an ICD, the config folder, the types of the project and the team standards. **Help > Getting started** (F1) shows a short version of this page.
 - The status bar. It shows messages. When the folder of the file is in a Git repository, it also shows the author of the last commit, for example *Last commit: EXAMPLE Author*. The Workbench reads the files of `.git` for this. It does not start Git, and it does not use the network. It shows the name only, not the e-mail address.
 
-To start a new harness, select **File > New…** (or click **New harness…** on the start card). The dialog has one field, **Harness kind**: `FM: flight model harness`, `EM: EM, test or standalone harness`, `TVAC: thermal vacuum test harness` or `not set`. Click **Create**. The kind goes into the sidecar (`harness.kind`) and chooses the config files of the kind. The Workbench never shows this dialog by itself: at start, the harness is empty and has no kind.
+To start a new harness, select **File > New…** (or click **New harness…** on the start card). The dialog has one field, **Harness kind**: `not set`, the shipped kinds `FM`, `EM`, `QM`, `Flatsat` and `TVAC`, and the models and harness kinds of your project (`config/types.json`, see [Part D](#add-your-own-types)). Click **Create**. The kind goes into the sidecar (`harness.kind`) and chooses the config files of the kind. The Workbench never shows this dialog by itself: at start, the harness is empty and has no kind.
 
 To start from an example, select **File > Open example…**. Select an example, click **Choose…** and select an empty folder. Click **Copy and open**. The Workbench copies the example, its sidecar and its config folder into the folder, and opens the copy. The rules then use the copied config folder. The Workbench never writes over a file.
 
@@ -109,7 +111,7 @@ To ungroup a cable, select it or one of its wires, then select **Ungroup cable**
 1. Click **Solder joint** in the toolbar, or select **Edit > Add solder joint…**.
 2. In **Inputs**, type the number of input wires (2 to 16; the default is 2). Click **Add**.
 3. The joint comes in selected, for example `S1`. Its pins are `IN1`, `IN2`, … and `OUT`, and the canvas shows them, so you can draw a wire to each pin. The rules and the harness plan take all the pins of the joint as one electrical node.
-4. In the Inspector, **Termination** of the joint is `solder joint`. Select `crimp splice` for a crimped joint.
+4. In the Inspector, **Termination** of the joint is `solder joint`. Select `crimp splice` for a crimped joint, or a termination of your project.
 
 A part that joins wires but came in as a connector (for example an imported lap splice) can be a joint too: right-click its block and select **Treat as solder joint**. All its pins are then one electrical node, and the block keeps its pins. Select the item again to make it a connector again. Each change is one step of **Undo**.
 
@@ -194,7 +196,7 @@ To see one part of the harness, use the box **Show** at the right of the tabs. S
 - To give the harness its label, click an empty place of the canvas, so that nothing is selected. In the Inspector, type the label in **Harness label**, for example `W001 (EXAMPLE)`. The label goes into the sidecar (`harness.label`) and into the first row of the sheet *Labels* of the plan. To remove the label, clear the field.
 - To change the kind of the harness, click an empty place of the canvas. In the Inspector, select the **Harness kind**. Select `not set` to remove it from the sidecar.
 - A connector has the field **Interface**, for example `UART1 (EXAMPLE)`. A pin has the field **Description** and the check box **Shared by design**. Tick it when several wires go to the pin by design: the sidecar gets `shared: true`, and the rule `pin-shared` leaves the pin out.
-- A splice has the field **Termination**: `crimp splice`, `solder joint` or `not set`. After **Add splice**, the new splice is selected, so you can set it at once.
+- A splice has the field **Termination**: `crimp splice`, `solder joint`, a termination of your project (see [Part D](#add-your-own-types)) or `not set`. A pin has the same field **Termination** (`crimp`, `solder` or one of the project). After **Add splice**, the new splice is selected, so you can set it at once.
 - To split a wire at a splice, right-click the wire on the canvas or on the **Wires** tab, and select **Split wire at a splice** (also in the **Edit** menu). The wire then goes to a new splice, and a new wire goes from the splice to the other end. The new wire has no length: check the length of both parts. The Workbench selects the new splice, so you can set its **Termination**.
 - To edit the pins of a connector, select the connector. Below **Notes**, the Inspector shows its pin table at once: one row for each pin, with **Pin label** (the WireViz `pinlabels`) and the sidecar fields **Function**, **Direction**, **Level**, **Role**, **Description**, **Shared** (`true` or `false`) and **Notes** (the pin notes). Double-click a cell to change it. Delete empties the selected cell. To paste from a spreadsheet, copy a block of cells, click the first cell in the table and push Ctrl+V. The paste is one step of **Undo**. If the block does not fit the table or a value is not permitted (for example a direction that is not `in`, `out` or `bidir`), nothing changes and the line below the table gives the reason. To rename a pin, use the canvas. For a larger view of the same table, click **Pin table…**.
 - To list the accessories of a connector or a cable (backshell, sleeving, heat shrink, labels), select it. The Inspector shows the table **Accessories** below the pin table of a connector and below the shield fields of a cable. Type the type of an accessory in the empty last row, for example `Backshell (EXAMPLE)`, then fill in **Subtype**, **Qty**, **Unit**, **Multiplier** and the part fields **Manufacturer**, **MPN**, **Supplier**, **SPN** and **Part number**. **Multiplier** is empty or one of the words of WireViz: `pincount`, `populated` or `unpopulated` for a connector, `wirecount`, `terminations`, `length` or `total_length` for a cable; the BOM quantity is **Qty** times that value. To remove an accessory, clear its type. You can paste a block of cells from a spreadsheet. Each change is one step of **Undo**. The accessories go into the `.yml` file as the WireViz `additional_components`, so standard WireViz reads them and lists each one in the BOM.
@@ -439,7 +441,7 @@ harness-design-studio drc demo.yml
 The first lines of the report:
 
 ```
-Design rule check of demo: 0 error(s), 6 warning(s), 0 waived, 25 not checked. No open error.
+Design rule check of demo: 0 error(s), 6 warning(s), 0 waived, 28 not checked. No open error.
 
 Findings:
   WARNING pair-untwisted W1:1+W1:2: Wires W1:1 (TX+) and W1:2 (TX-) are a pair by their names but are not twisted together (no common twisted_group in the sidecar)
@@ -479,7 +481,7 @@ The warning is now in the part `Waived`, with its reason, the name and the date.
 harness-design-studio config config
 ```
 
-The command writes `derating.json`, `emc.json`, `segregation.json`, `parts.json` and `plan.json`, each with `{"placeholder": true}`. Fill in the values of your project. The keys are in [Sidecar and config format](META_FORMAT.md#the-config-folder).
+The command writes the seven files `derating.json`, `emc.json`, `segregation.json`, `parts.json`, `plan.json`, `naming.json` and `colours.json`, each with `{"placeholder": true}`. Fill in the values of your project. The keys are in [Sidecar and config format](META_FORMAT.md#the-config-folder).
 
 To start from the opt-in ECSS profile:
 
@@ -548,6 +550,20 @@ harness-design-studio wires --project harnesses --export connections.ods
 
 A box connector is a connector whose sidecar gives `mates_device` and `mates_connector` (`library add-device` writes both). The list has one row for each box pin with a wire: the box, the pin, the harness, the wire, the far end and the signal. A box pin that two harness connectors reach is flagged, and the code is then `1`. See [The connection list of a project](CLI.md#the-connection-list-of-a-project).
 
+The `.ods` export also has the sheets *Interfaces* (which device connects to which, by which interface and harness) and *Devices* (what each device exposes on each pin). See [The interfaces between devices](CLI.md#the-interfaces-between-devices).
+
+### Follow a link through an inline connector
+
+When a panel break, a bulkhead or a separation connector splits a link into two harnesses, tell each harness which harness its inline connector plugs into. In `W010.meta.yaml`, give the connector `J5` the fields `mates_harness: W011` and `mates_connector: P5`, and in `W011.meta.yaml` the connector `P5` the fields `mates_harness: W010` and `mates_connector: J5`. Both connectors need the same pin names. `wires --project` then traces each box pin through the pair to the far box: one interface row with both harnesses. A pair that does not match is the warning `inline-pair` of `drc --project`. See [Inline connectors](META_FORMAT.md#inline-connectors).
+
+### Check a whole project before release
+
+```
+harness-design-studio drc --project harnesses --release
+```
+
+The command prints one row for each harness of the folder: its kind, revision, open errors and warnings, rules not checked, release blockers, mass and whether its outputs are current. With `--release` it gives code `1` while any harness has a blocker. See [The status table of a project](CLI.md#the-status-table-of-a-project).
+
 ### Reuse a connector
 
 Keep connectors that you use again in a library folder. Each entry is a pure WireViz `.yml` file, with its pin data in the sidecar next to it:
@@ -575,19 +591,21 @@ The example project shows what a project looks like when some harnesses are buil
 4. Read the lines. *Bench power* is solid and names `W002`: a link to EGSE needs one harness of any kind. *RS422 data nominal* is grey and dashed: the FM harness `W001` is built, the EM harness is not. The two other lines to the payload are grey and dashed: nothing is built yet. *28 V power* between the PCDU and the OBC is red: `W003` is a QM harness, and the OBC has no QM.
 5. Choose `FM` under **Show**. *RS422 data nominal* is now solid, with the box connectors `J3` and `J1` at its ends. Select the red line: **Properties** tell why it is red.
 
+![The example project in the block diagram editor with Show set to All models: the dashed grey RS422 data lines between OBC and Payload, the selected red 28 V power line between PCDU and OBC, the solid Bench power line named W002, and the Properties panel that says W003.yml is a QM harness but OBC has no QM](images/block-diagram-status.png)
+
 The same on the command line: copy the folder `src/hds/examples/project` and type `harness-design-studio blocks verify project` and `harness-design-studio drc --project project`. See [The example project](EXAMPLES.md#the-example-project).
 
 ### Draw the diagram
 
 1. Click **File > Block diagram…**. With a harness open, the editor opens the diagram of its folder; otherwise choose the project folder. The editor is a window of its own, beside the harness.
-2. Click **Unit** (or press `B`, or double-click the canvas) to add a flight unit. Type its name at the right, for example `OBC`: the name that harness connectors give in `mates_device`. Tick its models (`FM`, `EM`, `QM`, `Flatsat`).
-3. Add the payload and the PCDU the same way. Add test equipment with **EGSE**, **GSE** and **Facility** (a power supply, an RS422 tester, a chamber feedthrough). They serve every model, so they have no models.
+2. Click **Unit** (or press `B`, or double-click the canvas) to add a flight unit. Type its name at the right, for example `OBC`: the name that harness connectors give in `mates_device`. Tick its models (`FM`, `EM`, `QM`, `Flatsat`, and the models of your project).
+3. Add the payload and the PCDU the same way. Add test equipment with **EGSE**, **GSE** and **Facility** (a power supply, an RS422 tester, a chamber feedthrough). They serve every model, so they have no models. A block type of your own (for example `lab instrument`) has its own entry in the **Add** menu; see [Add your own types](#add-your-own-types).
 4. Select the OBC and the payload and click **Subsystem**: a frame round them. Name it `Avionics`. Drag blocks into or out of a frame; frames nest.
-5. Choose the type `data` next to **Link**, then drag from the edge of the OBC to the payload: a new interface. Name it `RS422 data nominal`. Choose `power` and drag from the PCDU to the payload: `28 V power`. A device can have any number of interfaces to any number of partners, and two blocks can have several interfaces.
+5. Choose the type `data` next to **Link**, then drag from the edge of the OBC to the payload: a new interface. Name it `RS422 data nominal`. Choose `power` and drag from the PCDU to the payload: `28 V power`. A device can have any number of interfaces to any number of partners, and two blocks can have several interfaces. The interface types (`data`, `power`, `discrete`, `analog`, `rf`, `other`) are the shipped ones: add your own, such as `optical` or `SpaceWire`, with **Edit > Types…**.
 6. Allocate requirements: select a block or an interface and type its requirement IDs in **Requirements**, with a comma between them, for example `REQ-COM-012, REQ-COM-013` on `RS422 data nominal`. The trace matrix lists them before any harness exists (see [Requirement IDs](BLOCKS_FORMAT.md#requirement-ids)).
 7. Click **Save** (`Ctrl+S`).
 
-Each change can be undone (`Ctrl+Z`). **File > Export picture…** writes the drawing as SVG or PNG, **Copy as picture** puts it on the clipboard for slides, and **Export list…** writes the interfaces as a table. All editor actions are in [The editor](BLOCKS_FORMAT.md#the-editor).
+Each change can be undone (`Ctrl+Z`). **File > Export picture…** writes the drawing as SVG or PNG, **Copy as picture** puts it on the clipboard for slides, and **Export list…** writes the interfaces as a table. **File > Export subsystem picture…** draws one subsystem with all it holds and the blocks outside it that it has an interface with (`blocks export --subsystem Avionics` on the command line). All editor actions are in [The editor](BLOCKS_FORMAT.md#the-editor).
 
 ### See what the harnesses implement
 
@@ -597,7 +615,7 @@ Click **Check** in the editor, or type:
 harness-design-studio blocks verify harnesses
 ```
 
-For each planned interface, you see per model which harness implements it, or that it is still open: `IF-1  OBC - Payload: RS422 data nominal (data): FM: W101.yml; EM: open`. A harness implements an interface when its end connectors mate the two devices and name the interface (`interface` in the connector sidecar), and its kind (`harness.kind`) is the model. A harness link that the diagram does not plan, or a device that is not in the diagram, is a warning. See [Harnesses against the diagram](BLOCKS_FORMAT.md#harnesses-against-the-diagram).
+For each planned interface, you see per model which harness implements it, with the box connectors at both ends, or that it is still open: `IF-1  OBC - Payload: RS422 data nominal (data): FM: W101.yml (OBC J2 - Payload J1); EM: open`. A harness implements an interface when it names the interface id in its sidecar (`harness.implements`, see below), or else when its end connectors mate the two devices and name the interface (`interface` in the connector sidecar); its kind (`harness.kind`) is the model. A harness link that the diagram does not plan, or a device that is not in the diagram, is a warning. See [Harnesses against the diagram](BLOCKS_FORMAT.md#harnesses-against-the-diagram).
 
 ### See what changed since a baseline
 
@@ -639,3 +657,66 @@ The report reads the saved files and the `config/` folder of the project folder.
 - Open the harness plan (`demo.ods`). Each cell that shows `to fill in` needs a value from you.
 - For the mass budget, add `mass_g` (per piece) and `mass_g_per_m` (per metre of wire) to the parts in `parts.json`. The sheet *Budget* of the harness plan adds up the mass of the harness and the length of its wires per gauge and per cable; `harness-design-studio drc --project harnesses` gives the mass of each harness and of the project. A part without a mass shows `to fill in`, and the total says it is incomplete.
 - Open the [examples](EXAMPLES.md). They show the sidecar, the config folder, a splice and a waiver.
+
+## Part D: make the tool fit your team
+
+Harness Design Studio ships names as defaults, not as closed lists: the block types, the models, the interface types, the harness kinds and the pin terminations. Your project adds its own, renames them and removes them later, and a team saves its whole config folder as a standard for the next project. The tool never adds engineering values for you: the types hold names and colours only.
+
+### Add your own types
+
+1. Select **Design > Types of the project…** (in the block diagram editor: **Edit > Types…**). The window names the file that holds the types: `config/types.json` of the config folder.
+2. Choose the **Section**: *Block types*, *Models*, *Interface types*, *Harness kinds* or *Pin terminations*. The table shows the shipped names and your own, with their text, colour and whether they are hidden.
+3. Click **Add…**. Type the **Name in the files**, for example `PFM` (a model), `lab` (a block type), `optical` (an interface type), `Vibration` (a harness kind) or `IDC` (a pin termination), and the **Text** that a person reads. A block type can have models (one harness per common model, as a flight unit); a termination is crimped or not (the harness plan then shows the crimp tool of the contact, or none). Give a colour as `#rrggbb`, or leave it empty for a colour of its own.
+4. Click **Edit…** to change the text, the colour or **Hidden** of a name, also of a shipped one. A hidden name is no longer offered; files that use it still work.
+
+![The window Types of the project with the section Block types: the shipped types flight, egse, gse and facility with their text, whether they have models, colour, shipped and hidden, and the buttons Add, Edit, Rename, Remove and Close](images/types.png)
+
+The new names are offered at once: in the **Add** menu and the **Link** box of the block diagram editor, in **File > New…** and the **Harness kind** of the Inspector, and in the **Termination** of a pin or a splice. On the command line:
+
+```
+harness-design-studio types add models PFM --name "protoflight model"
+harness-design-studio types add terminations IDC --not-crimped
+harness-design-studio types list
+```
+
+A name that a file uses and no list has still works: `blocks check` warns about it (`unknown-type`, `unknown-model`, `unknown-interface-type`), and the design rule `termination-unknown` warns about an unknown pin termination, so a typing mistake shows. See [Your own types](BLOCKS_FORMAT.md#your-own-types).
+
+### Rename or remove a type later
+
+Select the name in **Design > Types of the project…** and click **Rename…** or **Remove…**. The window first lists every file that will change, and asks. A rename goes through the whole project folder: `config/types.json`, `system.blocks.yaml`, the `harness.kind` and pin `termination` values of each sidecar, and the kind folder `config/kinds/<KIND>/`. The harness `.yml` files never change. A name that a file still uses is removed only with a name that takes its place. Save the open harness and the block diagram first.
+
+```
+harness-design-studio types rename models FM PFM --dry-run
+harness-design-studio types remove interface_types rf --replace-with data
+```
+
+`--dry-run` prints what would change and writes nothing. See [harness-design-studio types](CLI.md#harness-design-studio-types).
+
+### Give the connector labels your team's form
+
+The harness plan writes a label for each connector. Besides the three named formats, `label_format` in `config/plan.json` takes a pattern of your own with the fields `{harness}`, `{device}`, `{connector}`, `{id}`, `{type}` and `{label}`. In **Design > Config and parts…**, choose the key `plan.label_format`, type for example `{harness}-{device}/{connector}` and click **Set**: a connector of `W001.yml` that mates `MTQ1` `J01` gets the label `W001-MTQ1/J01`. Or type:
+
+```
+harness-design-studio config config --set plan.label_format "{harness}-{device}/{connector}"
+```
+
+See [plan.json](META_FORMAT.md#planjson).
+
+### Save and apply a team standard
+
+When a config folder fits your team (its rule values, parts, types, kind folders and library settings), save it as a standard and start each new project from it:
+
+1. Select **Design > Team standards…**. The window shows the standards folder. Click **Change folder…** to choose the folder of your team, for example on a shared drive or in a Git working copy.
+2. Click **Save this config as standard…**. Type a **Name**, a **Version** (for example `2026-12`) and a **Description**. The window lists the files it will write and asks.
+3. In a new project, choose its config folder in **Design > Config and parts…**, then open **Design > Team standards…**, select the standard and click **Apply to this config…**. New files are added. A file that the project has and that differs stays, unless you tick **Replace the files that differ too** (each replaced file keeps its `.bak`).
+
+![The window Team standards: the standards folder, one standard Flight harness (EXAMPLE) with its version, date and description, and the buttons Change folder, Save this config as standard, Apply to this config and Close](images/team-standards.png)
+
+On the command line:
+
+```
+harness-design-studio standard save "ACME flight" --config config --version 2026-12
+harness-design-studio standard apply "ACME flight" --config ../new-project/config
+```
+
+A standard holds the config files, `types.json`, `library.json`, the kind folders and an inner connector library, but not `requirements.csv`: the requirements belong to one project. The config folder records which standard it took in `standard.json`. Nothing goes over a network: a shared standards folder is a folder that your computer already reaches. See [harness-design-studio standard](CLI.md#harness-design-studio-standard).

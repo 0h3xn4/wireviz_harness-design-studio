@@ -1,8 +1,8 @@
 # SPDX-FileCopyrightText: 2026 0h3xn4
 # SPDX-License-Identifier: GPL-3.0-only
-"""Types of the project (Edit > Types… of the block diagram window, Tools > Types… of the
-Workbench): the block types, models, interface types, harness kinds and pin terminations of a
-project.
+"""Types of the project (Edit > Types… of the block diagram window, Design > Types of the
+project… of the Workbench): the block types, models, interface types, harness kinds and pin
+terminations of a project.
 
 The shipped names are defaults, not a closed list: a person adds new ones, changes the text, the
 colour, whether the blocks of a type have models, whether a termination is crimped, and hides a
