@@ -22,6 +22,7 @@ Draw and edit it in the Workbench: **Block diagram** on the toolbar or on the st
 - [The editor](#the-editor)
 - [Harnesses against the diagram](#harnesses-against-the-diagram)
 - [Connect the dots: status and new harnesses](#connect-the-dots-status-and-new-harnesses)
+- [The System tab of the Workbench](#the-system-tab-of-the-workbench)
 - [One subsystem with its partners](#one-subsystem-with-its-partners)
 - [Changes since a revision](#changes-since-a-revision)
 - [The list as JSON](#the-list-as-json)
@@ -266,6 +267,19 @@ The AIT engineer uses the diagram as the map of the harnesses to build. In the e
 The editor reads the harnesses of the folder when the status is shown, and again after a harness is saved or changed on disk (**View > Read harnesses again**, `F5`, forces it). **Export picture…** and **Copy as picture** write what the canvas shows, with the status; `blocks export` always draws the plan.
 
 The diagram never writes wires, pins or cables into a harness (CLAUDE.md rule 1): **New harness…** writes only end connectors and sidecar fields, on your click.
+
+## The System tab of the Workbench
+
+The block diagram is also the canvas of the harness work in the Workbench itself: the **System** tab, the first tab, shows the block diagram of the project with the status of each link, as the editor does with **Show** (*All models* or one model). The project is the folder of the open harness; with no harness open, the last project that you opened. Open a project with **Open project…** on the start card, **File > Open…** or **File > Open recent** (a `system.blocks.yaml`), or `harness-design-studio-gui system.blocks.yaml`: the Workbench shows its System tab, and the next new harness belongs to that folder. The Workbench still starts empty, on the Harness tab.
+
+| To do this | Do this |
+| --- | --- |
+| Open the harness of a link | Double-click the link, or select it and click **Open harness**. A link with several harnesses for the model shown asks which one. The harness opens on the Harness tab. |
+| Start the harness of a link | Double-click a link that has no harness for the model shown, or select links and click **New harness…**: the dialog of the editor (kind and end connectors), then a new harness with only its end connectors, not saved, in the project folder. |
+| Take the link between two devices | Drag from one block to the other: their planned link, as a double-click on it. With several links between them, they are selected; with none, the status bar says so. |
+| Change the plan | **Edit diagram…** opens the editor. The System tab writes no file and adds, moves or resizes nothing: the plan is the systems engineer's. |
+
+A folder without a diagram shows **Start block diagram…**, and an unreadable diagram says why. The tab reads the diagram and the harnesses of the folder again after a save and when the Workbench comes back to the front.
 
 ## One subsystem with its partners
 

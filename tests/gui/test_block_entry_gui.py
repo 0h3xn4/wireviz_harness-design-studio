@@ -70,22 +70,28 @@ def test_block_diagram_is_on_the_toolbar_with_its_own_icon(window: MainWindow) -
     assert COMPACT_TOOLS[-1] == "block_diagram"
 
 
-def test_the_start_card_opens_the_block_diagram_of_a_folder(
+def test_the_start_card_opens_a_project_on_the_system_tab(
     window: MainWindow, project: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     button = window.start_card.blocks_button
-    assert button.isVisibleTo(window) and button.text() == "Block diagram…"
+    assert button.isVisibleTo(window) and button.text() == "Open project…"
     assert window.actions_["block_diagram"].toolTip() == S.BLOCKS_TIP_CHOOSE
     monkeypatch.setattr(QFileDialog, "getExistingDirectory", lambda *a, **k: str(project))
     button.click()
-    blocks = _quiet(window.block_windows.get(project.resolve()))
-    assert blocks.isVisible()
-    assert window.store.is_empty  # the Workbench stays as it was
+    assert window.tabs.currentWidget() is window.system
+    assert window.system.folder == project.resolve() and window.system.has_diagram
+    assert window.block_windows == {}  # the canvas, not the editor
+    assert window.store.is_empty  # the Workbench has no harness yet
     # the diagram is on the recent list now, named by its folder
     assert window.recent.files()[0] == (project / FILE_NAME).resolve()
     item = window.start_card.recent_list.item(0)
     assert item.text() == f"Block diagram  ({project.resolve()})"
-    blocks.close()
+    # the toolbar button still opens the editor of the project
+    assert window.actions_["block_diagram"].toolTip() == S.BLOCKS_TIP_OPEN.format(
+        folder=project.resolve()
+    )
+    window.actions_["block_diagram"].trigger()
+    _quiet(window.block_windows.get(project.resolve())).close()
 
 
 def test_the_start_card_cancel_opens_nothing(
@@ -93,10 +99,11 @@ def test_the_start_card_cancel_opens_nothing(
 ) -> None:
     monkeypatch.setattr(QFileDialog, "getExistingDirectory", lambda *a, **k: "")
     window.start_card.blocks_button.click()
-    assert window.block_windows == {}
+    assert window.block_windows == {} and window.system.folder is None
+    assert window.tabs.currentWidget() is window.harness_page
 
 
-def test_file_open_and_open_recent_open_a_block_diagram(
+def test_file_open_and_open_recent_open_a_project(
     window: MainWindow, project: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     path = project / FILE_NAME
@@ -109,24 +116,22 @@ def test_file_open_and_open_recent_open_a_block_diagram(
     monkeypatch.setattr(QFileDialog, "getOpenFileName", chosen)
     assert window.open_file()
     assert "system.blocks.yaml" in filters[0]
-    blocks = _quiet(window.block_windows.get(project.resolve()))
+    assert window.tabs.currentWidget() is window.system
+    assert window.system.folder == project.resolve()
     assert window.store.path is None  # not opened as a harness
-    blocks.close()
-    QApplication.processEvents()
-    assert project.resolve() not in window.block_windows
-    # Open recent: the File menu names it as a block diagram and opens the editor again
+    # Open recent: the File menu names it as a block diagram and shows it again
+    window.tabs.setCurrentWidget(window.harness_page)
     menu_texts = [a.text() for a in window.recent_menu.actions()]
     assert menu_texts[0] == f"&1 Block diagram  ({project.resolve()})"
     window.recent_menu.actions()[0].trigger()
-    _quiet(window.block_windows.get(project.resolve())).close()
+    assert window.tabs.currentWidget() is window.system
 
 
-def test_the_command_line_opens_a_block_diagram(project: Path, qtbot: object) -> None:
+def test_the_command_line_opens_a_project(project: Path, qtbot: object) -> None:
     win = create_window(project / FILE_NAME)
     try:
-        blocks = _quiet(win.block_windows.get(project.resolve()))
-        assert blocks.isVisible() and win.store.path is None
-        blocks.close()
+        assert win.tabs.currentWidget() is win.system and win.system.has_diagram
+        assert win.store.path is None
     finally:
         win.ask_unsaved = lambda: "discard"  # type: ignore[method-assign]
         win.close()
@@ -134,15 +139,13 @@ def test_the_command_line_opens_a_block_diagram(project: Path, qtbot: object) ->
         QApplication.processEvents()
 
 
-def test_an_unsaved_harness_stays_when_a_block_diagram_opens(
-    window: MainWindow, project: Path
-) -> None:
+def test_an_unsaved_harness_stays_when_a_project_opens(window: MainWindow, project: Path) -> None:
     window.add_splice()
     asked: list[bool] = []
     window.confirm_discard = lambda: asked.append(True) or False  # type: ignore[method-assign]
     assert window.open_file(project / FILE_NAME)
     assert asked == [] and not window.store.is_empty
-    _quiet(window.block_windows.get(project.resolve())).close()
+    assert window.system.folder == project.resolve()
 
 
 def test_opening_a_harness_says_that_its_project_has_a_diagram(

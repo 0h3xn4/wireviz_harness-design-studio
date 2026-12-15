@@ -142,7 +142,7 @@ from hds.gui.dialogs import TextDialog, note_label
 from hds.gui.icons import icon
 from hds.gui.theme import current_theme
 from hds.library import Library
-from hds.vocabulary import SHIPPED, BlockType, InterfaceType
+from hds.vocabulary import SHIPPED, BlockType, InterfaceType, Types
 
 AUTOSAVE_MS = 60_000
 STEM = FILE_NAME.removesuffix(".yaml")  # the outputs: system.blocks.svg, .png, .ods, ...
@@ -1225,29 +1225,12 @@ class BlockWindow(QMainWindow):
     def library(self) -> Library | None:
         """The connector library of the project (None: none known)."""
         if self._lib is False:
-            from hds.config import ConfigError, library_folder
-            from hds.library import LibraryError, load_library
-
-            self._lib = None
-            config = self.config_folder() or (self.folder / "config")
-            try:
-                lib = library_folder(config) if config.is_dir() else None
-                if lib is not None and lib.is_dir():
-                    self._lib = load_library(lib)
-            except (ConfigError, LibraryError, OSError):
-                self._lib = None
+            self._lib = project_library(self.folder, self.config_folder())
         return self._lib if isinstance(self._lib, Library) else None
 
     def kind_choices(self, ids: list[str]) -> list[str]:
-        """The harness kinds for a new harness of the interfaces `ids`: the models that all of
-        them need (for links between flight blocks), else every kind."""
-        common: list[str] | None = None
-        for i in interfaces_of(self.diagram, ids):
-            need = self.diagram.needed_models(i)
-            if need is None:
-                continue
-            common = [m for m in (need if common is None else common) if m in need]
-        return list(common) if common else list(self.types.offered_kinds())
+        """The harness kinds for a new harness of the interfaces `ids` (`harness_kinds`)."""
+        return harness_kinds(self.diagram, self.types, ids)
 
     def ask_new_harness(
         self, ids: list[str], kinds: list[str], ends: list[EndChoice]
@@ -1656,6 +1639,34 @@ class BlockWindow(QMainWindow):
     def point(self, x: float, y: float) -> QPointF:
         """The point of the view for the point (x, y) of the file (for tests)."""
         return QPointF(self.canvas.mapFromScene(QPointF(x, y)))
+
+
+def project_library(folder: Path, config: Path | None) -> Library | None:
+    """The connector library of the project folder `folder` (its config folder `config`, else
+    `config/` in the folder); None: none known or unreadable."""
+    from hds.config import ConfigError, library_folder
+    from hds.library import LibraryError, load_library
+
+    config = config or (folder / "config")
+    try:
+        lib = library_folder(config) if config.is_dir() else None
+        if lib is not None and lib.is_dir():
+            return load_library(lib)
+    except (ConfigError, LibraryError, OSError):
+        return None
+    return None
+
+
+def harness_kinds(diagram: Diagram, types: Types, ids: list[str]) -> list[str]:
+    """The harness kinds for a new harness of the interfaces `ids`: the models that all of them
+    need (for links between flight blocks), else every kind."""
+    common: list[str] | None = None
+    for i in interfaces_of(diagram, ids):
+        need = diagram.needed_models(i)
+        if need is None:
+            continue
+        common = [m for m in (need if common is None else common) if m in need]
+    return list(common) if common else list(types.offered_kinds())
 
 
 class LinkHarnessDialog(QDialog):

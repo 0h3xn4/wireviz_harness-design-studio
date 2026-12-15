@@ -631,8 +631,8 @@ You see the blocks, subsystems and interfaces added, removed or changed, field b
 
 The AIT engineer gets the map and connects the dots:
 
-1. Open the block diagram (**File > Block diagram…**). With harnesses in the folder, **Show** is *All models*: a line with its harness is solid and names it, a line without one is grey and dashed (*not built yet*), a problem is red. Choose one model under **Show** (`FM`, `EM`, ...) to see what is left for it.
-2. Select one or more interfaces (Ctrl+click: data and power to the payload) and click **New harness…** (`Ctrl+Shift+H`). Choose the kind and the library connectors of each end. The Workbench opens a new harness with only its end connectors, the kind and `harness.implements`.
+1. Click **Open project…** on the start card and choose the project folder (or open one of its harnesses). The **System** tab shows the block diagram: a line with its harness is solid and names it, a line without one is grey and dashed (*not built yet*), a problem is red. Choose one model under **Show** (`FM`, `EM`, ...) to see what is left for it.
+2. Double-click a grey line (or drag from one device to the other): choose the kind and the library connectors of each end. The Workbench opens a new harness with only its end connectors, the kind and `harness.implements`. For several interfaces in one harness, Ctrl+click them and click **New harness…**. A double-click on a solid line opens its harness.
 3. Add the cable and the wires, as in Part A, and save it in the project folder. The diagram shows the new harness on its lines, with a yellow halo while it is open.
 4. A harness that you built before: open it, select its interfaces in the diagram and click **Harness > Implement in open harness**. In the Inspector of the harness, **Implements** lists them and **Show in block diagram** goes back to the diagram.
 

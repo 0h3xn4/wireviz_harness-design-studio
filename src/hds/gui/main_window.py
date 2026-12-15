@@ -3,8 +3,10 @@
 """The main window of the Workbench.
 
 One toolbar (file name and saved state, Undo, Redo, Add connector, Add splice, Solder joint,
-Wire, Connect pins, Check, Export, Block diagram), three tabs (Harness, Wires, Preview), the
-Inspector on the right and a one-line status bar. Edit > Connector library opens the library window
+Wire, Connect pins, Check, Export, Block diagram), the tabs (System, Harness, Wires, Pin matrix,
+Preview), the Inspector on the right and a one-line status bar. The System tab
+(`hds.gui.system_tab`) shows the block diagram of the project as the canvas of the harness work.
+Edit > Connector library opens the library window
 (`hds.gui.library_window`), Edit > Devices the devices of the library (`hds.gui.device_window`).
 File > New (and "New harness…" of the start card) asks for the kind of the new harness in one
 small dialog. Edit > Split wire at a splice (also in the menu of a wire on the canvas and of the
@@ -44,9 +46,10 @@ The block diagram of the project is one click away: Block diagram on the toolbar
 start card, in the File menu and Ctrl+Shift+B) opens the editor of the folder of the open harness
 (`hds.gui.block_window`, its own window), with the interfaces that the harness implements
 selected; with no harness open, the person chooses the project folder. Its tooltip says what a
-click opens ("Open", "Start" or "with IF-1 selected"). File > Open, Open recent and a file name on
-the command line open a `system.blocks.yaml` in the editor too; the recent list keeps the block
-diagrams that were opened, and opening a harness whose folder has a diagram says so.
+click opens ("Open", "Start" or "with IF-1 selected"). Open project… of the start card, File >
+Open, Open recent and a file name on the command line open the project of a `system.blocks.yaml`
+on the System tab (`open_project`); the recent list keeps the block diagrams that were opened,
+and opening a harness whose folder has a diagram says so.
 
 The window title names the folder of the file too (two copies of one file look different), and
 Edit > Zoom in, Zoom out and Fit to window zoom the canvas (or the diagram of the Preview tab)."""
@@ -68,6 +71,7 @@ from PySide6.QtGui import (
     QKeySequence,
     QPainter,
     QPaintEvent,
+    QResizeEvent,
 )
 from PySide6.QtWidgets import (
     QAbstractItemDelegate,
@@ -150,6 +154,7 @@ from hds.gui.pin_matrix_tab import PinMatrixTab
 from hds.gui.pin_table import PinTableDialog
 from hds.gui.preview_pane import PreviewPane
 from hds.gui.recent import RecentFiles
+from hds.gui.system_tab import SystemTab
 from hds.gui.theme import current_theme, mark
 from hds.gui.theme.tokens import LOGO_SIZE
 from hds.gui.wires_table import WiresTable
@@ -290,17 +295,55 @@ class FileLabel(QLabel):
         )
 
 
+class FilterBox(QWidget):
+    """The Show box at the right of the tab bar: its label and its choice. Its label gives way
+    when the tabs have no room for it (a large text size); the choice keeps its accessible name
+    and tooltip."""
+
+    def __init__(self, label: QLabel, choice: QComboBox, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self.label, self.choice = label, choice
+        row = QHBoxLayout(self)
+        row.setContentsMargins(0, 0, current_theme().space(4), 0)
+        row.addWidget(label)
+        row.addWidget(choice)
+
+    def width_for(self, with_label: bool) -> int:
+        layout = self.layout()
+        assert layout is not None
+        m = layout.contentsMargins()
+        width = self.choice.sizeHint().width() + m.left() + m.right()
+        if with_label:
+            width += self.label.sizeHint().width() + layout.spacing()
+        return width
+
+
 class Tabs(QTabWidget):
-    """The tabs. They are at least as wide as the tab bar and the Show box at its right, so the
-    box never covers a tab (a large text size gives the Inspector more room)."""
+    """The tabs. They are at least as wide as the tab bar and the Show box at its right (its
+    choice at least), so the box never covers a tab (a large text size gives the Inspector more
+    room)."""
 
     def minimumSizeHint(self) -> QSize:
         hint = super().minimumSizeHint()
         corner = self.cornerWidget(Qt.Corner.TopRightCorner)
         if corner is None or corner.isHidden():
             return hint
-        need = self.tabBar().sizeHint().width() + corner.sizeHint().width()
+        width = corner.width_for(False) if isinstance(corner, FilterBox) else 0
+        need = self.tabBar().sizeHint().width() + (width or corner.sizeHint().width())
         return QSize(max(hint.width(), need), hint.height())
+
+    def resizeEvent(self, event: QResizeEvent) -> None:
+        super().resizeEvent(event)
+        self.fit_corner()
+
+    def fit_corner(self) -> None:
+        """Show the label of the Show box when the tabs have room for it."""
+        corner = self.cornerWidget(Qt.Corner.TopRightCorner)
+        if isinstance(corner, FilterBox):
+            room = self.width() - self.tabBar().sizeHint().width()
+            fits = room >= corner.width_for(True)
+            if corner.label.isVisibleTo(corner) != fits:
+                corner.label.setVisible(fits)
 
 
 def recent_text(path: Path, n: int | None = None) -> str:
@@ -478,6 +521,11 @@ class MainWindow(QMainWindow):
             strict=True,
         ):
             self.tabs.addTab(page, icon(name), label)
+        # the System tab first: the block diagram of the project, the canvas of the harness work
+        self.system = SystemTab(config_folder=lambda: self.config_dir, types=lambda: self.types)
+        self.tabs.insertTab(0, self.system, icon("blocks"), S.SYS_TAB)
+        self.tabs.setTabToolTip(0, S.SYS_TAB_TIP)
+        self.tabs.setCurrentWidget(self.harness_page)  # the window starts empty (rule 7)
         self.tabs.currentChanged.connect(self._tab_changed)
         self._make_filter()
         self.splitter = QSplitter(Qt.Orientation.Horizontal)
@@ -502,7 +550,13 @@ class MainWindow(QMainWindow):
         self.start_card.add_button.clicked.connect(self.add_connector)
         self.start_card.open_button.clicked.connect(lambda: self.open_file())
         self.start_card.new_button.clicked.connect(self.ask_new)
-        self.start_card.blocks_button.clicked.connect(lambda: self.show_block_diagram())
+        self.start_card.blocks_button.clicked.connect(lambda: self.open_project())
+        self.system.open_harness_requested.connect(self.open_file)
+        self.system.new_harness_requested.connect(self.new_harness_from_links)
+        self.system.edit_requested.connect(self.show_block_diagram)
+        self.system.choose_requested.connect(lambda: self.open_project())
+        self.system.message.connect(self.show_message)
+        self.store.path_changed.connect(self._update_system)
         self.start_card.recent_list.itemActivated.connect(self._open_recent_item)
         self.start_card.recent_list.itemClicked.connect(self._open_recent_item)
         self.start_card.clear_button.clicked.connect(self.recent.clear)
@@ -813,9 +867,6 @@ class MainWindow(QMainWindow):
 
     def _make_filter(self) -> None:
         """The Show box at the right of the tab bar: all, a pin role, a connector or a cable."""
-        self.filter_box = QWidget()
-        row = QHBoxLayout(self.filter_box)
-        row.setContentsMargins(0, 0, current_theme().space(4), 0)
         label = QLabel(S.SHOW_LABEL)
         self.show_filter = QComboBox()
         self.show_filter.setObjectName("show_filter")
@@ -826,8 +877,7 @@ class MainWindow(QMainWindow):
         )
         self.show_filter.setMinimumContentsLength(10)
         label.setBuddy(self.show_filter)
-        row.addWidget(label)
-        row.addWidget(self.show_filter)
+        self.filter_box = FilterBox(label, self.show_filter)
         self.tabs.setCornerWidget(self.filter_box, Qt.Corner.TopRightCorner)
         self._options: list[FilterOption] = []
         self.show_filter.activated.connect(lambda i: self.set_filter(self._option(i)))
@@ -889,6 +939,7 @@ class MainWindow(QMainWindow):
         # Connect pins needs a connector to choose (AUD-58)
         self.actions_["connect_pins"].setEnabled(bool(self.store.doc.connectors))
         self.filter_box.setVisible(not empty and self.tabs.currentWidget() is self.harness_page)
+        self.tabs.fit_corner()
 
     def _update_title(self) -> None:
         title = self.store.title()
@@ -1176,7 +1227,7 @@ class MainWindow(QMainWindow):
             path = chosen
         p = Path(path)
         if p.name == BLOCKS_FILE:
-            return self.show_block_diagram(p.parent) is not None
+            return self.open_project(p.parent)
         if not self.confirm_discard():
             return False
         lock = self._free_lock(p)
@@ -1201,7 +1252,7 @@ class MainWindow(QMainWindow):
             opened = S.OPENED_READ_ONLY.format(name=p.name)
         else:
             opened = S.OPENED.format(name=p.name)
-        has_blocks = S.HAS_BLOCKS if blocks_path(p.parent).is_file() else ""
+        has_blocks = S.HAS_BLOCKS if self.system.has_diagram else ""
         self.show_message(f"{opened} {self.config_text()}. {has_blocks}")
         self.offer_autosave()
         return True
@@ -1338,6 +1389,7 @@ class MainWindow(QMainWindow):
             if self.store.path is not None:
                 self.show_git_author(again=True)  # a commit made while the window was away
             self._update_block_action()  # a block diagram saved while the window was away
+            self.system.refresh()  # a diagram or a harness changed while the window was away
 
     def save(self) -> bool:
         error = self.commit_edits()  # the value still being typed goes into the file
@@ -2074,6 +2126,37 @@ class MainWindow(QMainWindow):
         window.raise_()
         window.activateWindow()
         return window
+
+    def open_project(self, folder: str | Path | None = None) -> bool:
+        """Show the block diagram of the project folder `folder` (None: the person chooses one)
+        on the System tab, the canvas of the harness work; the harness that is open stays. With
+        no harness open, the folder is the project of the next new harness (its Save folder and
+        config)."""
+        if folder is None:
+            folder = self.ask_project_folder()
+            if folder is None:
+                return False
+        key = Path(folder).resolve()
+        if self.store.path is None and self.store.is_empty:
+            self.new_folder = key
+            self.set_config_dir(self.config_next_to(key / S.DEFAULT_FILE_NAME))
+        self.system.set_folder(key, self._open_harness_in(key))
+        self._remember_diagram(key)
+        self.tabs.setCurrentWidget(self.system)
+        self.system.canvas.fit()
+        QTimer.singleShot(0, self.system.canvas.fit)  # again once the tab has its size
+        self.show_message(S.SYS_OPENED.format(folder=key))
+        return True
+
+    def _update_system(self) -> None:
+        """The System tab follows the project of the open harness (it keeps the last project
+        while no harness is open) and reads the saved harnesses again for the status."""
+        folder = self.project_folder()
+        with contextlib.suppress(RuntimeError):  # the tab that Qt is taking down at exit
+            if folder is not None:
+                self.system.set_folder(folder, self._open_harness_in(folder.resolve()))
+            elif self.system.folder is not None:
+                self.system.refresh()
 
     def _remember_diagram(self, folder: Path) -> None:
         """Put the block diagram of `folder` on the recent list once it is a file, and tell the
