@@ -1,6 +1,7 @@
 # SPDX-FileCopyrightText: 2026 0h3xn4
 # SPDX-License-Identifier: GPL-3.0-only
-"""The canvas of the block diagram editor (`hds.gui.block_window`), draw.io-like.
+"""The canvas of the block diagram editor on the System tab (`hds.gui.block_editor`),
+draw.io-like.
 
 It shows exactly the drawing that `blocks export` writes: the shapes of
 `hds.block_outputs.drawing` (frames, interface lines, blocks, labels, the title and the legend),
@@ -25,9 +26,10 @@ the diagram are what the person sees.
   name) light up, and the link snaps to the port under the mouse, else to the best fitting one
   (`port_link_requested`). Any port can still go to any block.
 
-With `editable` False (the System tab of the Workbench, `hds.gui.system_tab`) nothing moves,
-resizes or is added: click selects, a double-click asks for the item (`name_requested`) and a drag
-from a block to another one asks for their link (`link_requested`).
+The canvas of the System tab is edited in place. `editable` False is only for a diagram open
+read-only (another Workbench holds it): nothing moves, resizes or is added; click selects, a
+double-click asks for the item (`name_requested`) and a drag from a block to another one asks for
+their link (`link_requested`).
 
 The canvas holds no diagram of its own: it shows the diagram that the window gives
 (`show_diagram`) and asks the window for each change (`edit_requested`)."""

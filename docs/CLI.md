@@ -1053,7 +1053,7 @@ harness-design-studio blocks diff [DIR] --since REV [--export FILE]
 
 Checks, lists, draws, verifies and compares the block diagram of a project: the file `system.blocks.yaml` in the project folder `DIR` (the folder of the harnesses; default: the current folder). The block diagram holds the blocks of the system (flight units, EGSE, GSE and facility items), the subsystems and the interfaces between the blocks ("OBC to payload, RS422 data nominal"). It holds no connectors, pins or wires, and the command writes nothing into a harness. The format of the file is in [Block diagram format](BLOCKS_FORMAT.md).
 
-The `action` is `check`, `list`, `export`, `verify` or `diff`. The systems engineer draws the diagram in the Workbench (**File > Block diagram…**, see [Getting started](GETTING_STARTED.md#part-c-the-block-diagram-for-systems-engineers)) or writes the file by hand.
+The `action` is `check`, `list`, `export`, `verify` or `diff`. The systems engineer draws the diagram on the System tab of the Workbench (**File > Block diagram…**, see [Getting started](GETTING_STARTED.md#part-c-the-block-diagram-for-systems-engineers)) or writes the file by hand.
 
 | Option | Meaning |
 | --- | --- |
@@ -1149,7 +1149,7 @@ W001.meta.yaml: harness.kind FM -> PFM
 config/kinds/FM/ -> config/kinds/PFM/
 ```
 
-The harness `.yml` files never change: WireViz holds none of these names. Each file is written with its `.bak` copy. Another project folder that uses the same config folder keeps the old name; the command says so. In the Workbench: **Edit > Types…** of the block diagram editor and **Design > Types of the project…**.
+The harness `.yml` files never change: WireViz holds none of these names. Each file is written with its `.bak` copy. Another project folder that uses the same config folder keeps the old name; the command says so. In the Workbench: **Design > Types of the project…**, also **Types…** in the **Diagram** menu while the System tab shows.
 
 ## harness-design-studio standard
 

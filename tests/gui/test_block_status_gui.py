@@ -1,6 +1,6 @@
 # SPDX-FileCopyrightText: 2026 0h3xn4
 # SPDX-License-Identifier: GPL-3.0-only
-"""Connect the dots in the Workbench (roadmap R26): the block diagram window shows the status of
+"""Connect the dots in the Workbench (roadmap R26): the System tab diagram shows the status of
 each planned interface (Show: Plan, All models or one model) with the open harness highlighted;
 New harness… makes a harness with only its end connectors and opens it, not saved, in the
 Workbench; Implement in open harness adds interfaces to `harness.implements` in one undo step;
@@ -18,7 +18,7 @@ from PySide6.QtWidgets import QApplication, QFileDialog
 from hds.block_harness import EndChoice
 from hds.block_outputs import DONE, NOT_NEEDED, OPEN
 from hds.blocks import FILE_NAME
-from hds.gui.block_window import ALL, BlockWindow, LinkHarnessDialog
+from hds.gui.block_editor import ALL, BlockEditor, LinkHarnessDialog
 from hds.gui.main_window import MainWindow
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -57,10 +57,9 @@ def project(tmp_path: Path) -> Path:
     return folder
 
 
-def _diagram(window: MainWindow) -> BlockWindow:
+def _diagram(window: MainWindow) -> BlockEditor:
     blocks = window.show_block_diagram()
-    assert blocks is not None
-    blocks.ask_unsaved = lambda: "discard"  # type: ignore[method-assign]
+    assert blocks is not None and blocks is window.system.editor
     QApplication.processEvents()
     return blocks
 
@@ -143,7 +142,7 @@ def test_new_harness_opens_a_harness_with_its_end_connectors(
 
 
 def test_implement_in_open_harness_is_one_undo_step(window: MainWindow, project: Path) -> None:
-    blocks = BlockWindow(project, lock_files=False)
+    blocks = BlockEditor(project, lock_files=False)
     blocks.load()
     blocks.implement_requested.connect(window.implement_interfaces)
     blocks.canvas.select(["interface:IF-2"])
@@ -181,8 +180,8 @@ def test_the_inspector_shows_and_edits_implements(window: MainWindow, project: P
     assert ins.diagram_button is not None and ins.diagram_button.isEnabled()
     ins.diagram_button.click()
     QApplication.processEvents()
-    blocks = window.block_windows[project.resolve()]
-    blocks.ask_unsaved = lambda: "discard"  # type: ignore[method-assign]
+    blocks = window.system.editor  # on the System tab of the main window, no second window
+    assert blocks is not None and window.diagram_editor() is blocks
     assert blocks.canvas.selected == ["interface:IF-3"]  # IF-9 is not in the diagram
 
 
