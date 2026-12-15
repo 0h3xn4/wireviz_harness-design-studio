@@ -207,3 +207,20 @@ def test_the_block_check_counts_in_the_singular(tmp_path: Path) -> None:
     )
     text = verify(load_blocks(blocks_path(folder)), []).text()
     assert "1 planned interface," in text and "1 findings" not in text
+
+
+def test_no_two_actions_share_an_icon() -> None:
+    """VIS-25: Import used the Open icon, Devices the Library icon, three Design entries one
+    icon, and Align left, Align top and Types… had none."""
+    from collections import Counter
+
+    from hds.gui.block_window import ICONS
+    from hds.gui.icons import ICONS as SHAPES
+    from hds.gui.main_window import ACTION_ICONS
+
+    block = {k: v for k, v in ICONS.items() if not k.startswith("add_") or k == "add_subsystem"}
+    for icons in (ACTION_ICONS, block):
+        twice = [name for name, n in Counter(icons.values()).items() if n > 1]
+        assert not twice, twice
+        assert set(icons.values()) <= set(SHAPES)
+    assert {"align_left", "align_top", "types"} <= set(ICONS)

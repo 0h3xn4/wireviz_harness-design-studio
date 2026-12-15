@@ -573,6 +573,10 @@ class HarnessCanvas(QGraphicsView):
         self._filter: FilterOption | None = None
         # the name of each cable of two or more wires, as a tag on the cable (AUD-60)
         self.cable_labels: dict[str, CableTag] = {}
+        # where each tag went, for which wire ends and blocks: an edit of 20 000 wires places
+        # only the tags whose cable or blocks changed
+        self._tag_keys: dict[str, tuple[object, ...]] = {}
+        self._blocks_version = 0
         self.editor: _InlineEditor | None = None
         self.wire_actions: list[QAction] = []  # the menu of a wire (right click)
         self.block_actions: list[QAction] = []  # the menu of a block (right click)
@@ -741,6 +745,7 @@ class HarnessCanvas(QGraphicsView):
             self._syncing = False
         self.blocks, self.wires, self._items, self._ends, self._at_block = {}, {}, {}, {}, {}
         self.cable_labels = {}
+        self._tag_keys = {}
         self._wired, self._dot_selection = set(), set()
         self._font = None
         self.sync()
@@ -764,6 +769,8 @@ class HarnessCanvas(QGraphicsView):
             looks = self._wire_looks(doc, pins)
             wired = {e for look in looks.values() for e in look[:2] if e is not None}
             made, moved = self._sync_blocks(doc, pins, font, wired)
+            if made or moved:
+                self._blocks_version += 1
             if not self._sync_wires(looks, wired, made, moved):
                 self._syncing = False
                 self.rebuild()  # the wires changed their order: draw them again
@@ -1001,6 +1008,7 @@ class HarnessCanvas(QGraphicsView):
         if only is None:
             for cable in [c for c in self.cable_labels if len(by_cable.get(c, ())) < 2]:
                 self._scene.removeItem(self.cable_labels.pop(cable))
+                self._tag_keys.pop(cable, None)
         for cable, items in by_cable.items():
             if len(items) < 2:
                 continue
@@ -1015,13 +1023,25 @@ class HarnessCanvas(QGraphicsView):
                 label.setToolTip(S.FOUND_CABLE.format(cable=cable, n=len(items), shield=""))
                 self._scene.addItem(label)
                 self.cable_labels[cable] = label
-            label.setPos(self._tag_place(items, label.boundingRect()))
+            ends = []
+            for item in items:
+                path = item.path()
+                first, last = path.elementAt(0), path.elementAt(path.elementCount() - 1)
+                ends.append((first.x, first.y, last.x, last.y))
+            key = (self._blocks_version, label.boundingRect().size().toTuple(), *ends)
+            if self._tag_keys.get(cable) != key:
+                label.setPos(self._tag_place(items, label.boundingRect()))
+                self._tag_keys[cable] = key
 
     def _tag_place(self, items: list[WireItem], box: QRectF) -> QPointF:
         """Where the tag of a cable goes: between its top and bottom wires at the middle of the
         wires, or further along them when a block is there (the tag hid pin labels: VIS-09).
         When the wires run inside blocks only, the tag goes above the cable."""
-        blocks = [b.sceneBoundingRect() for b in self.blocks.values()]
+        scene = self._scene
+
+        def blocks_at(rect: QRectF) -> list[QRectF]:  # the scene's index: 20 000 wires stay fast
+            found = (i.topLevelItem() for i in scene.items(rect))
+            return [b.sceneBoundingRect() for b in found if isinstance(b, BlockItem)]
 
         def at(t: float) -> QPointF:
             points = [i.path().pointAtPercent(t) for i in items]
@@ -1033,12 +1053,12 @@ class HarnessCanvas(QGraphicsView):
 
         for step in (0, 1, -1, 2, -2, 3, -3, 4, -4, 5, -5, 6, -6, 7, -7, 8, -8):
             place = at(0.5 + step * 0.05)
-            if not any(r.intersects(box.translated(place)) for r in blocks):
+            if not blocks_at(box.translated(place)):
                 return place
         top = min(i.path().pointAtPercent(0.5).y() for i in items)
         place = QPointF(at(0.5).x(), top - box.height() - 2)
-        for _ in blocks:  # above the blocks in the way (the gap is narrower than the tag)
-            hit = [r for r in blocks if r.intersects(box.translated(place))]
+        for _ in self.blocks:  # above the blocks in the way (the gap is narrower than the tag)
+            hit = blocks_at(box.translated(place))
             if not hit:
                 break
             place.setY(min(r.top() for r in hit) - box.height() - 2)

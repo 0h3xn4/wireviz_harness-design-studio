@@ -12,7 +12,7 @@ the colour of a theme token at paint time, so it follows the light and the dark 
     pixmap("info", 16, colour)        -> QPixmap
 
 The geometry is from the Lucide icon set (ISC licence), which includes icons from Feather (MIT
-licence). Both licence texts, with their copyright notices, ship as package data in
+licence), except the icons at the end of `ICONS` (own geometry, drawn for HDS). Both licence texts, with their copyright notices, ship as package data in
 `hds/gui/resources/LICENSE-icons.txt`.
 """
 
@@ -317,6 +317,98 @@ ICONS: Final[dict[str, tuple[str, ...]]] = {
         "M21.818 10.1a10 10 0 0 1 0 3.8",
         "M3.721 6.391a10 10 0 0 1 2.7-2.69",
         "M6.391 20.279a10 10 0 0 1-2.69-2.7",
+    ),
+    # ---- drawn for HDS (own geometry, GPL-3.0 like the code; not from Lucide): one icon per
+    # meaning, so that no two menu entries share an icon (visual audit VIS-25) ----
+    # a tray with an arrow going in
+    "import": (
+        "M3 14v4.5A1.5 1.5 0 0 0 4.5 20h15a1.5 1.5 0 0 0 1.5-1.5V14",
+        "M12 3.5V14",
+        "m7.5 9.5 4.5 4.5 4.5-4.5",
+    ),
+    # a sheet with an arrow coming in from the left
+    "import-tool": (
+        "M9 3.5h6.5L20 8v11.5a1 1 0 0 1-1 1H9a1 1 0 0 1-1-1V15",
+        "M15 3.5V8h5",
+        "M3 11.5h9",
+        "m9 8.5 3 3-3 3",
+    ),
+    # four tiles: a set of ready parts
+    "templates": (
+        "M4 4h6.5v6.5H4z",
+        "M13.5 4H20v6.5h-6.5z",
+        "M4 13.5h6.5V20H4z",
+        "M13.5 13.5H20V20h-6.5z",
+    ),
+    # a box with its connector pins below
+    "devices": (
+        "M4.5 5h15a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1h-15a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z",
+        "M8 17v3.5",
+        "M12 17v3.5",
+        "M16 17v3.5",
+        "M8 11h8",
+    ),
+    # a tag
+    "types": (
+        "M3.5 4.5v6.2a1 1 0 0 0 .3.7l9 9a1 1 0 0 0 1.4 0l6.3-6.3a1 1 0 0 0 0-1.4l-9-9a1 1 0 0 0-.7-.3H4.5a1 1 0 0 0-1 1z",
+        "M8 8h.01",
+    ),
+    # a stack of three sheets: a shared standard
+    "standards": (
+        "m12 3.5 8.5 4.5-8.5 4.5L3.5 8z",
+        "m3.5 12 8.5 4.5 8.5-4.5",
+        "m3.5 16 8.5 4.5 8.5-4.5",
+    ),
+    # a wire cut in two by a slash (not two plates: that reads as a capacitor)
+    "split": (
+        "M2.5 12h6.5",
+        "M15 12h6.5",
+        "m10 16.5 4-9",
+    ),
+    # three wires in a sleeve: a cable
+    "cable": (
+        "M2.5 8h19",
+        "M2.5 12h19",
+        "M2.5 16h19",
+        "M8.5 5.5h7a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1h-7a1 1 0 0 1-1-1v-11a1 1 0 0 1 1-1z",
+    ),
+    # three wires tied together at one point: a bundle
+    "bundle": (
+        "M2.5 6c5 0 6 6 9.5 6",
+        "M2.5 12H12",
+        "M2.5 18c5 0 6-6 9.5-6",
+        "M12 12h9.5",
+    ),
+    # a sheet with a small bar chart
+    "report": (
+        "M6 3h12a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z",
+        "M9 17v-3",
+        "M12 17v-7",
+        "M15 17v-5",
+    ),
+    # blocks lined up at a line on the left
+    "align-left": (
+        "M4 3v18",
+        "M8 6h11v4H8z",
+        "M8 14h7v4H8z",
+    ),
+    # blocks lined up at a line on the top
+    "align-top": (
+        "M3 4h18",
+        "M6 8h4v11H6z",
+        "M14 8h4v7h-4z",
+    ),
+    # one framed part with an arrow out of it
+    "export-part": (
+        "M4 4h9v9H4z",
+        "M13 13l7 7",
+        "M20 14.5V20h-5.5",
+    ),
+    # a picture: a frame, a hill and a sun
+    "picture": (
+        "M4 5h16a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z",
+        "m3.5 17 5.5-5.5 4 4 2.5-2.5 5 5",
+        "M15.5 9h.01",
     ),
 }
 
