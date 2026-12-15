@@ -40,10 +40,10 @@ START_EMPTY: Final = "The harness is empty. Add a connector or open a WireViz .y
 START_ADD: Final = "Add connector"
 START_OPEN: Final = "Open .yml"
 START_NEW: Final = "New harness…"
-START_BLOCKS: Final = "Block diagram…"
+START_BLOCKS: Final = "Open project…"
 START_BLOCKS_TIP: Final = (
-    "Open or start the block diagram of a project folder: devices, subsystems and the "
-    "interfaces between them"
+    "Choose a project folder: its block diagram (devices, subsystems and their links) shows on "
+    "the System tab, and a double-click on a link opens or starts its harness"
 )
 # the work of an untitled harness that a Workbench kept and did not save (AUD-34, D16)
 KEPT_TEXT: Final = (
@@ -221,7 +221,7 @@ OPENED_READ_ONLY: Final = (
     "Opened {name} read-only: the file cannot be written. Save as writes a copy."
 )
 OPENED: Final = "Opened {name}."
-HAS_BLOCKS: Final = "This project has a block diagram: Block diagram on the toolbar."
+HAS_BLOCKS: Final = "This project has a block diagram: see the System tab."
 OPEN_ELSEWHERE: Final = "{name} is open in another Workbench; not opened here."
 AUTOSAVE_UNREADABLE: Final = "The autosave copy {name} cannot be read: {error}"
 RESTORED: Final = "Restored the autosave copy of {name}. Save to keep it."
@@ -641,11 +641,13 @@ wires, mates and label stay.
 opens the one block diagram of the project in its own window: devices, subsystems and the \
 interfaces between devices (for example RS422 data, 28 V power), with no connectors or pins. \
 With a harness open, it opens the diagram of the folder of the harness, with the interfaces that \
-the harness implements selected; with none, it asks for the project folder. "File > Open…" and \
-"Open recent" open a system.blocks.yaml file too. Its "Check" shows which harnesses of the \
-folder implement each interface, per model. Select interfaces there and click "New harness…" to \
-start the harness of a link.
-14. "File > Project report…" writes one .ods file on all harnesses of a folder: the status of \
+the harness implements selected; with none, it asks for the project folder. Its "Check" shows \
+which harnesses of the folder implement each interface, per model.
+14. The "System" tab shows the block diagram of the project as your canvas: "Open project…" on \
+the start card, "File > Open…" of a system.blocks.yaml or a harness of the project open it. \
+Double-click a link to open its harness, or to start it when it has none (or drag from one \
+device to the other).
+15. "File > Project report…" writes one .ods file on all harnesses of a folder: the status of \
 each harness (rules, release blockers, outputs, mass), the interfaces between devices, the box \
 pins, the requirement trace and the check against the block diagram. It reads the saved files.
 15. The shipped block types, models, interface types, harness kinds and pin terminations are \
@@ -1515,3 +1517,45 @@ STD_NO_CONFIG: Final = "Choose the config folder of the project first (Design > 
 STD_CHOOSE: Final = "Choose a standard first."
 STD_CANCELLED: Final = "Nothing written."
 STD_REFUSED: Final = "Not written: {error}"
+
+# ---- the System tab of the Workbench (`hds.gui.system_tab`) -------------------------------------
+SYS_TAB: Final = "System"
+SYS_TAB_TIP: Final = (
+    "The block diagram of the project: open the harness of a link, or start it, with a double-click"
+)
+SYS_CANVAS: Final = "Block diagram of the project"
+SYS_SHOW: Final = "Show"
+SYS_SHOW_TIP: Final = "The status of each link for all models or for one model"
+SYS_ALL_MODELS: Final = "All models"
+SYS_OPEN: Final = "Open harness"
+SYS_OPEN_TIP: Final = "Open the harness of the selected link (also a double-click on the link)"
+SYS_NEW: Final = "New harness…"
+SYS_NEW_TIP: Final = (
+    "Start the harness of the selected links with their end connectors (also a double-click on "
+    "a link that has no harness yet)"
+)
+SYS_EDIT: Final = "Edit diagram…"
+SYS_START: Final = "Start block diagram…"
+SYS_EDIT_TIP: Final = "Open the block diagram editor of this project"
+SYS_CHOOSE: Final = "Choose project folder…"
+SYS_TITLE: Final = "{title}  ({folder})"
+SYS_TITLE_NONE: Final = "No project"
+SYS_NO_PROJECT: Final = (
+    "No project is open. Open a harness of a project, or choose a project folder: its block "
+    "diagram shows here, and a double-click on a link opens or starts its harness."
+)
+SYS_NO_DIAGRAM: Final = (
+    "The project folder {folder} has no block diagram (system.blocks.yaml) yet. Start one: its "
+    "devices and links show here."
+)
+SYS_UNREADABLE: Final = "The block diagram cannot be read: {error}"
+SYS_ERRORS: Final = (
+    "The block diagram has {n} errors: the status of the links shows after they are fixed "
+    "(Edit diagram…, Check)."
+)
+SYS_NO_LINK: Final = (
+    "No planned link between {a} and {b}. The plan is in the block diagram: add the link with "
+    "Edit diagram…."
+)
+SYS_SEVERAL_LINKS: Final = "{a} and {b} have several links ({ids}): double-click the one to build."
+SYS_OPENED: Final = "The System tab shows the block diagram of {folder}."

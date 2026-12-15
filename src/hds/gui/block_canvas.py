@@ -18,6 +18,10 @@ the diagram are what the person sees.
   window puts the cursor in the Name field).
 - Ctrl+wheel zooms, the middle button pans.
 
+With `editable` False (the System tab of the Workbench, `hds.gui.system_tab`) nothing moves,
+resizes or is added: click selects, a double-click asks for the item (`name_requested`) and a drag
+from a block to another one asks for their link (`link_requested`).
+
 The canvas holds no diagram of its own: it shows the diagram that the window gives
 (`show_diagram`) and asks the window for each change (`edit_requested`)."""
 
@@ -153,6 +157,9 @@ class BlockCanvas(QGraphicsView):
         self.status: Mapping[str, LinkStatus] | None = None
         self.selected: list[str] = []
         self.link_mode = False
+        # False: the System tab of the Workbench: no move, resize or new block; a drag from a
+        # block to another one still asks for a link (`link_requested`)
+        self.editable = True
         self.item_actions: list[QAction] = []  # the menu of an item (right click)
         self.ground_actions: list[QAction] = []  # the menu of empty ground
         self.frame_actions: list[QAction] = []  # added to the menu of a subsystem frame
@@ -276,7 +283,7 @@ class BlockCanvas(QGraphicsView):
 
     def handle_rect(self) -> QRectF | None:
         """The resize square of the one selected block or frame (None: none)."""
-        if len(self.selected) != 1:
+        if len(self.selected) != 1 or not self.editable:
             return None
         box = self.box_of(self.selected[0])
         if box is None:
@@ -395,7 +402,8 @@ class BlockCanvas(QGraphicsView):
                 self.select(keys)
             elif key not in self.selected:
                 self.select([key])
-            self._mode = "move" if kind_of(key) != "interface" else None
+            moves = self.editable and kind_of(key) != "interface"
+            self._mode = "move" if moves else None
         event.accept()
 
     def _moving(self) -> list[str]:
@@ -543,7 +551,8 @@ class BlockCanvas(QGraphicsView):
         pos = self.mapToScene(event.position().toPoint())
         key = self.key_at(pos)
         if key is None or kind_of(key) == "subsystem" and self._in_frame_ground(key, pos):
-            self.add_requested.emit(pos.x(), pos.y())
+            if self.editable:
+                self.add_requested.emit(pos.x(), pos.y())
         else:
             self.select([key])
             self.name_requested.emit(key)
