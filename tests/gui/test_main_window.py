@@ -118,6 +118,7 @@ def test_menus_and_toolbar(window: MainWindow) -> None:
         "Connect pins",
         "Check",
         "Export",
+        "Block diagram",
     ]
 
 

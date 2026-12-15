@@ -3,7 +3,7 @@
 This page describes each command and each option of the Harness Design Studio command line. The command line works offline.
 
 - To see the help, type `harness-design-studio --help` or `harness-design-studio <command> --help`.
-- To see the version, type `harness-design-studio --version`. It shows the Harness Design Studio version and the WireViz version, for example `harness-design-studio 6.1.0 (WireViz 0.4.1)`.
+- To see the version, type `harness-design-studio --version`. It shows the Harness Design Studio version and the WireViz version, for example `harness-design-studio 6.19.0 (WireViz 0.4.1)`.
 - `hds` is a short name of the same command: `hds render` is the same as `harness-design-studio render`. `python -m hds.cli` is the same too.
 
 ## Contents
@@ -22,6 +22,8 @@ This page describes each command and each option of the Harness Design Studio co
 - [harness-design-studio library](#harness-design-studio-library)
 - [harness-design-studio import-tool](#harness-design-studio-import-tool)
 - [harness-design-studio blocks](#harness-design-studio-blocks)
+- [harness-design-studio types](#harness-design-studio-types)
+- [harness-design-studio standard](#harness-design-studio-standard)
 - [harness-design-studio gui](#harness-design-studio-gui)
 
 ## Exit codes

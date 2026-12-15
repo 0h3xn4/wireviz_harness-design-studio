@@ -40,6 +40,11 @@ START_EMPTY: Final = "The harness is empty. Add a connector or open a WireViz .y
 START_ADD: Final = "Add connector"
 START_OPEN: Final = "Open .yml"
 START_NEW: Final = "New harness…"
+START_BLOCKS: Final = "Block diagram…"
+START_BLOCKS_TIP: Final = (
+    "Open or start the block diagram of a project folder: devices, subsystems and the "
+    "interfaces between them"
+)
 # the work of an untitled harness that a Workbench kept and did not save (AUD-34, D16)
 KEPT_TEXT: Final = (
     "Work that was not saved, from {when}, was kept ({what}). Restore it to go on with it."
@@ -62,6 +67,7 @@ UNEXPECTED_TEXT: Final = (
 UNEXPECTED_DETAILS: Final = "The details are written to {log}."
 RECENT_FILES: Final = "Recent files"
 RECENT_ITEM: Final = "{name}  ({folder})"
+RECENT_BLOCKS_ITEM: Final = "Block diagram  ({folder})"
 CLEAR_LIST: Final = "Clear list"
 
 # ---- the main window ----------------------------------------------------------------------------
@@ -160,9 +166,24 @@ CHECK_MENU: Final = "Check ECSS rules"  # the Check action in the Design menu
 CHECK_ICON_TEXT: Final = "Check"
 EXPORT_ICON_TEXT: Final = "Export"
 JOINT_ICON_TEXT: Final = "Solder joint"
+BLOCKS_ICON_TEXT: Final = "Block diagram"
+# the tooltip of Block diagram (toolbar and File menu): what a click opens now
+BLOCKS_TIP_CHOOSE: Final = (
+    "Open or start the block diagram of a project folder: devices, subsystems and the "
+    "interfaces between them (Ctrl+Shift+B)"
+)
+BLOCKS_TIP_OPEN: Final = "Open the block diagram of this project in {folder} (Ctrl+Shift+B)"
+BLOCKS_TIP_SELECT: Final = (
+    "Open the block diagram of this project in {folder} with {ids} selected (Ctrl+Shift+B)"
+)
+BLOCKS_TIP_START: Final = (
+    "Start the block diagram of this project in {folder}: devices, subsystems and the "
+    "interfaces between them (Ctrl+Shift+B)"
+)
 CONNECT_PINS_ICON_TEXT: Final = "Connect pins"
 OPEN_RECENT: Final = "Open recent"
 RECENT_MENU_ITEM: Final = "&{n} {name}  ({folder})"
+RECENT_BLOCKS_MENU_ITEM: Final = "&{n} Block diagram  ({folder})"
 NO_RECENT: Final = "No recent files"
 UNDO_TIP: Final = "Undo {what}"
 REDO_TIP: Final = "Redo {what}"
@@ -186,7 +207,10 @@ LAST_COMMIT_TIP: Final = "The author of the last Git commit of this folder (read
 
 FILE_FILTER: Final = "WireViz harness (*.yml *.yaml);;All files (*)"
 DEFAULT_FILE_NAME: Final = "harness.yml"
-OPEN_TITLE: Final = "Open harness"
+OPEN_TITLE: Final = "Open a harness or a block diagram"
+OPEN_FILTER: Final = (
+    "Harness or block diagram (*.yml *.yaml);;Block diagram (system.blocks.yaml);;All files (*)"
+)
 SAVE_TITLE: Final = "Save harness"
 
 # status bar messages of the files
@@ -197,6 +221,7 @@ OPENED_READ_ONLY: Final = (
     "Opened {name} read-only: the file cannot be written. Save as writes a copy."
 )
 OPENED: Final = "Opened {name}."
+HAS_BLOCKS: Final = "This project has a block diagram: Block diagram on the toolbar."
 OPEN_ELSEWHERE: Final = "{name} is open in another Workbench; not opened here."
 AUTOSAVE_UNREADABLE: Final = "The autosave copy {name} cannot be read: {error}"
 RESTORED: Final = "Restored the autosave copy of {name}. Save to keep it."
@@ -610,12 +635,22 @@ that differ. It changes nothing.
 changes, the rule library-drift of "Check" warns and says what differs. Select the connector and \
 click "Update from library" in "Edit > Connector library…" to take the library version. Its \
 wires, mates and label stay.
-13. "File > Block diagram…" draws the one block diagram of the project: devices, subsystems and \
-the interfaces between devices (RS422 data, 28 V power), with no connectors or pins. Its "Check" \
-shows which harnesses of the folder implement each interface, per model.
+13. "Block diagram" on the toolbar (also on the start card, in the File menu and Ctrl+Shift+B) \
+opens the one block diagram of the project in its own window: devices, subsystems and the \
+interfaces between devices (for example RS422 data, 28 V power), with no connectors or pins. \
+With a harness open, it opens the diagram of the folder of the harness, with the interfaces that \
+the harness implements selected; with none, it asks for the project folder. "File > Open…" and \
+"Open recent" open a system.blocks.yaml file too. Its "Check" shows which harnesses of the \
+folder implement each interface, per model. Select interfaces there and click "New harness…" to \
+start the harness of a link.
 14. "File > Project report…" writes one .ods file on all harnesses of a folder: the status of \
 each harness (rules, release blockers, outputs, mass), the interfaces between devices, the box \
 pins, the requirement trace and the check against the block diagram. It reads the saved files.
+15. The shipped block types, models, interface types, harness kinds and pin terminations are \
+only defaults. "Design > Types of the project…" adds your own, and changes, hides, renames or \
+removes them; a rename or removal changes every file of the project that uses the name.
+16. "Design > Team standards…" saves the config folder as a standard of your team and applies \
+a standard to the config folder of a new project.
 
 The Preview tab needs Graphviz (the "dot" program)."""
 ABOUT_TITLE: Final = "About hds"

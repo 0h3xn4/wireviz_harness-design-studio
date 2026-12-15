@@ -29,7 +29,7 @@ if TYPE_CHECKING:
 
     from hds.gui.main_window import MainWindow
 
-USAGE = "usage: harness-design-studio-gui [file.yml]"
+USAGE = "usage: harness-design-studio-gui [file.yml | system.blocks.yaml]"
 LOG_NAME = "workbench-errors.log"
 LOG_LIMIT = 1_000_000  # bytes: a longer log starts again (the newest error is what helps)
 

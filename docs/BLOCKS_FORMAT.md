@@ -6,7 +6,7 @@ The block diagram works at interface level. It holds blocks, subsystems and inte
 
 There is one block diagram per project, to keep it clean, clear and simple. Test setups (TVAC, EMC, Flatsat) are parts of the same diagram: their EGSE and facility blocks sit in their own subsystems. The command line and the Workbench find the file by its name in the project folder; you never pick it.
 
-Draw and edit it in the Workbench: **File > Block diagram…** (see [The editor](#the-editor)). To check, list, draw, verify and compare it on the command line, see [harness-design-studio blocks](CLI.md#harness-design-studio-blocks). The example folder of the tool holds one: `src/hds/examples/system.blocks.yaml`, a small satellite and its TVAC setup.
+Draw and edit it in the Workbench: **Block diagram** on the toolbar or on the start card (see [The editor](#the-editor)). To check, list, draw, verify and compare it on the command line, see [harness-design-studio blocks](CLI.md#harness-design-studio-blocks). The example folder of the tool holds one: `src/hds/examples/system.blocks.yaml`, a small satellite and its TVAC setup.
 
 ## Contents
 
@@ -15,6 +15,7 @@ Draw and edit it in the Workbench: **File > Block diagram…** (see [The editor]
 - [subsystems](#subsystems)
 - [interfaces](#interfaces)
 - [Places on the canvas](#places-on-the-canvas)
+- [Your own types](#your-own-types)
 - [Harness per model](#harness-per-model)
 - [Requirement IDs](#requirement-ids)
 - [The check](#the-check)
@@ -192,7 +193,7 @@ A harness that implements an interface does **not** take the IDs of the interfac
 
 ## The editor
 
-**File > Block diagram…** in the Workbench opens the block diagram of the project folder: the folder of the open harness, or a folder that you choose when no harness is open. A folder without `system.blocks.yaml` starts an empty diagram; the first **Save** writes the file. The editor is its own window, so the harness and its plan can stay open beside it. One window per project folder.
+**Block diagram** in the Workbench opens the block diagram of the project folder: the folder of the open harness, or a folder that you choose when no harness is open. It is on the toolbar and on the start card of an empty Workbench, and in the File menu (**File > Block diagram…**, `Ctrl+Shift+B`). Its tooltip says what a click opens: the diagram of the folder, a new one, or the diagram with the interfaces that the open harness implements selected. A folder without `system.blocks.yaml` starts an empty diagram; the first **Save** writes the file. **File > Open…**, **File > Open recent** (the recent list keeps the block diagrams you opened, by their folder) and `harness-design-studio-gui system.blocks.yaml` open a diagram in the editor too, and the harness that is open stays. When you open a harness whose folder has a block diagram, the status bar says so. The editor is its own window, so the harness and its plan can stay open beside it. One window per project folder.
 
 The canvas shows exactly the drawing of `blocks export`: **Export picture…** and the command write the same SVG and PNG.
 
@@ -204,7 +205,7 @@ The canvas shows exactly the drawing of `blocks export`: **Export picture…** a
 | Add an interface | Drag from the edge of a block to another block (or press **Link** or `L`, then drag from anywhere on a block). The type of the new line is the one next to **Link**. Name it at the right. Several interfaces between two blocks are drawn side by side. |
 | Edit a block | Select it. At the right: **Name**, **Type**, **Models** (`FM`, `EM`, `QM`, `Flatsat` and the models of the project; for a type that has models), **Subsystem**, **Library device** (the device entry of the connector library, which gives the AIT engineer the box connectors), **Requirements** (the IDs with a comma between them) and **Notes**. Its interfaces are listed below. |
 | Edit an interface | Select its line or its label. At the right: **Name**, **Type**, **Requirements**, **Notes**, **Swap ends**, the harnesses it needs per model, its **Status**, **New harness…** and **Implement in open harness** (see [Connect the dots](#connect-the-dots-status-and-new-harnesses)). |
-| Add or change a type | **Edit > Types…**: the block types, models, interface types and harness kinds of the project. **Add…**, **Edit…** (text, colour, has models, hidden), **Rename…** and **Remove…** (both change every file of the project that uses the name, after you saw the list). See [Your own types](#your-own-types). |
+| Add or change a type | **Edit > Types…**: the block types, models, interface types, harness kinds and pin terminations of the project. **Add…**, **Edit…** (text, colour, has models, hidden), **Rename…** and **Remove…** (both change every file of the project that uses the name, after you saw the list). See [Your own types](#your-own-types). |
 | Resize | Drag the square at the bottom right corner of the one selected block or frame. |
 | Select several | Ctrl+click, or drag a band round them on empty ground. |
 | Line them up | **Edit > Align left** or **Align top**. Places snap to a grid of 10. |
