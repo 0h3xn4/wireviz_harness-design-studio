@@ -1103,14 +1103,20 @@ class ExportDialog(Dialog):
         self.state = note_label()
         self.box.addWidget(self.state)
         self.folder.edit.textChanged.connect(self.check_folder)
+        # Enter in the folder field exports, as the button (UX-FILES-01)
+        self.folder.edit.returnPressed.connect(lambda: self.export())
         self.outcome = note_label()
         self.box.addWidget(self.outcome)
         self.export_button = QPushButton(S.EXPORT)
         mark(self.export_button, "primary")
+        # the folder of the outputs on the clipboard, after an export (UX-FILES-04, rule 6)
+        self.copy_button = QPushButton(S.COPY_FOLDER_PATH)
+        self.copy_button.setVisible(False)
+        self.copy_button.clicked.connect(self.copy_folder)
         close = QPushButton(S.CLOSE)
-        self.export_button.clicked.connect(self.export)
+        self.export_button.clicked.connect(lambda _checked=False: self.export())
         close.clicked.connect(self.close)
-        self.box.addLayout(_button_row(self.export_button, close))
+        self.box.addLayout(_button_row(self.copy_button, self.export_button, close))
 
     def _save(self) -> bool:
         self.store.save()
@@ -1126,9 +1132,19 @@ class ExportDialog(Dialog):
         if path != self._filled_for and not self.busy:
             self.folder.edit.setText(str(path.parent) if path is not None else "")
             self.outcome.setText("")
+            self.copy_button.setVisible(False)
             self._filled_for = path
         self.check_folder()
         super().present()
+
+    def copy_folder(self) -> str | None:
+        """Put the folder of the last export on the clipboard. Returns it."""
+        if self.exported is None:
+            return None
+        text = str(self.exported.folder)
+        QGuiApplication.clipboard().setText(text)
+        self.store.message.emit(S.PATH_COPIED.format(path=text))
+        return text
 
     def check_folder(self) -> str:
         """Show whether the outputs in the folder are current (from its provenance file)."""
@@ -1241,6 +1257,7 @@ class ExportDialog(Dialog):
         self.export_button.setText(S.EXPORT_BUSY if on else S.EXPORT)
         self.folder.setEnabled(not on)
         if on:
+            self.copy_button.setVisible(False)  # the folder of the export before
             self.setCursor(Qt.CursorShape.BusyCursor)
             self._show([*self._lines, S.EXPORT_RUNNING.format(step=STEPS[0])])
         else:
@@ -1258,6 +1275,7 @@ class ExportDialog(Dialog):
             self.finished.emit(None)
             return
         self.exported = result
+        self.copy_button.setVisible(True)
         folder = result.folder
         n = len(result.files)
         lines = [
@@ -1337,6 +1355,7 @@ class ProjectReportDialog(Dialog):
         self.unsaved = note_label()
         self.box.addWidget(self.unsaved)
         self.folder.edit.textChanged.connect(self.check_folder)
+        self.folder.edit.returnPressed.connect(lambda: self.write())  # Enter writes (UX-FILES-01)
         self.outcome = note_label()
         self.box.addWidget(self.outcome)
         # the summary of the written report, one line per part: it scrolls at a large text size
@@ -1350,10 +1369,14 @@ class ProjectReportDialog(Dialog):
         self.box.addWidget(self.summary)
         self.write_button = QPushButton(S.REPORT_WRITE)
         mark(self.write_button, "primary")
+        # the path of the written report on the clipboard (UX-FILES-04, rule 6)
+        self.copy_button = QPushButton(S.COPY_PATH)
+        self.copy_button.setVisible(False)
+        self.copy_button.clicked.connect(self.copy_path)
         close = QPushButton(S.CLOSE)
         self.write_button.clicked.connect(lambda _checked=False: self.write())
         close.clicked.connect(self.close)
-        self.box.addLayout(_button_row(self.write_button, close))
+        self.box.addLayout(_button_row(self.copy_button, self.write_button, close))
 
     @property
     def busy(self) -> bool:
@@ -1364,6 +1387,7 @@ class ProjectReportDialog(Dialog):
         path = self.store.path
         if path != self._filled_for and not self.busy:
             self.folder.edit.setText(str(path.parent) if path is not None else "")
+            self.written = None
             self._show("")
             self._filled_for = path
         self.check_folder()
@@ -1385,7 +1409,17 @@ class ProjectReportDialog(Dialog):
         self.unsaved.setVisible(bool(text))
         return text
 
+    def copy_path(self) -> str | None:
+        """Put the path of the last written report on the clipboard. Returns it."""
+        if self.written is None:
+            return None
+        text = str(self.written)
+        QGuiApplication.clipboard().setText(text)
+        self.store.message.emit(S.PATH_COPIED.format(path=text))
+        return text
+
     def _show(self, line: str, summary: list[str] | None = None) -> None:
+        self.copy_button.setVisible(self.written is not None)
         self.outcome.setText(line)
         self.summary.setPlainText("\n".join(summary or []))
         self.summary.setVisible(bool(summary))
@@ -1562,6 +1596,9 @@ class ConfigDialog(Dialog):
         self.set_button.clicked.connect(self.set_value)
         self.unset_button.clicked.connect(self.unset_value)
         self.key.currentTextChanged.connect(self.show_value)
+        # the values of the folder in the field, not of the folder before (UX-FILES-07)
+        self.folder.edit.textChanged.connect(lambda _t: self.show_value())
+        self.value.returnPressed.connect(lambda: self.set_value())  # Enter sets (UX-FILES-01)
         self.box.addLayout(_button_row(self.set_button, self.unset_button))
         self.library = note_label()
         self.box.addWidget(self.library)

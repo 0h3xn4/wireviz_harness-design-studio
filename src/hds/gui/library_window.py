@@ -172,6 +172,8 @@ class LibraryWindow(Dialog):
         self.folder.edit.textChanged.connect(self.refresh)
         self.search.textChanged.connect(self.fill)
         self.entries.currentItemChanged.connect(self._show_preview)
+        # double-click or Enter on an entry adds it, as "Add to harness" (UX-FILES-08)
+        self.entries.itemActivated.connect(lambda *_: self.add_selected())
         store.selection_changed.connect(self._update_buttons)
         self._update_buttons()
 

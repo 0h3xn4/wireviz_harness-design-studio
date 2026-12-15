@@ -145,6 +145,7 @@ def test_open_example_copies_and_opens_it(window: MainWindow, tmp_path: Path) ->
     assert dialog.list.item(4).text().startswith("flatsat/: ")
     assert dialog.list.item(5).text().startswith("project/: ")
     dialog.list.setCurrentRow(1)  # signal_pair
+    dialog.folder.edit.clear()
     assert dialog.copy() is None and "folder" in dialog.outcome.text()
     target = tmp_path / "work"
     dialog.folder.edit.setText(str(target))

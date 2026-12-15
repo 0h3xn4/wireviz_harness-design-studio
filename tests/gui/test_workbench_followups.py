@@ -262,6 +262,7 @@ def test_a_kept_copy_can_be_deleted(qtbot: Any, window: MainWindow) -> None:
     assert untitled.kept_copies()
     second = MainWindow()
     qtbot.addWidget(second)
+    second.ask_delete_kept = lambda _kept: True  # type: ignore[method-assign]
     assert second.delete_untitled()
     assert untitled.kept_copies() == []
     assert not second.start_card.kept_box.isVisibleTo(second)

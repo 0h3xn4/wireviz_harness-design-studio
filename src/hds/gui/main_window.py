@@ -63,7 +63,7 @@ from pathlib import Path
 from typing import Literal
 
 import yaml
-from PySide6.QtCore import QEvent, QObject, QPointF, QRectF, QSize, Qt, QTimer
+from PySide6.QtCore import QEvent, QObject, QPointF, QRectF, QSize, QStandardPaths, Qt, QTimer
 from PySide6.QtGui import (
     QAction,
     QCloseEvent,
@@ -344,6 +344,12 @@ class Tabs(QTabWidget):
             fits = room >= corner.width_for(True)
             if corner.label.isVisibleTo(corner) != fits:
                 corner.label.setVisible(fits)
+
+
+def documents_folder() -> Path:
+    """The Documents folder of the person (their home folder when the system names none)."""
+    where = QStandardPaths.writableLocation(QStandardPaths.StandardLocation.DocumentsLocation)
+    return Path(where) if where else Path.home()
 
 
 def recent_text(path: Path, n: int | None = None) -> str:
@@ -1122,9 +1128,31 @@ class MainWindow(QMainWindow):
         self.show_message(S.RESTORED_KEPT)
         return True
 
+    def ask_delete_kept(self, kept: untitled.Kept) -> bool:
+        """True when the person deletes the kept copy `kept` (Cancel is the default): it is
+        the only copy of that work, and a delete has no undo (UX-FILES-05)."""
+        try:
+            what = S.KEPT_WHAT.format(n=len(kept.load().connectors))
+        except OPEN_ERRORS:
+            what = kept.copies[0].name
+        box = QMessageBox(self)
+        box.setIcon(QMessageBox.Icon.Warning)
+        box.setWindowTitle(S.DELETE_KEPT_TITLE)
+        when = kept.when.strftime("%Y-%m-%d %H:%M")
+        box.setText(S.DELETE_KEPT_TEXT.format(when=when, what=what))
+        go = box.addButton(S.DELETE_KEPT, QMessageBox.ButtonRole.DestructiveRole)
+        box.addButton(QMessageBox.StandardButton.Cancel)
+        box.setDefaultButton(QMessageBox.StandardButton.Cancel)
+        name_controls(box)
+        box.exec()
+        return box.clickedButton() is go
+
     def delete_untitled(self) -> bool:
-        """Delete the newest kept copy of unsaved work. True when one was deleted."""
+        """Delete the newest kept copy of unsaved work, after a question. True when one was
+        deleted."""
         copies = untitled.kept_copies()
+        if copies and not self.ask_delete_kept(copies[0]):
+            return False
         if copies:
             copies[0].remove()
             self.show_message(S.DELETED_KEPT)
@@ -1216,11 +1244,24 @@ class MainWindow(QMainWindow):
         self.tabs.setCurrentWidget(self.harness_page)
         self.canvas.fit()
 
+    def start_folder(self) -> Path:
+        """Where the Open and Save dialogs start: the folder of the open harness, of the links
+        of a new one, of the newest recent file that is still there, else Documents. Never the
+        working folder of the process (UX-FILES-06)."""
+        if self.store.path is not None:
+            return self.store.path.parent
+        if self.new_folder is not None:
+            return self.new_folder
+        for f in self.recent.files():
+            if f.parent.is_dir():
+                return f.parent
+        return documents_folder()
+
     def open_file(self, path: str | Path | None = None) -> bool:
         """Open the harness `path` (None: the person chooses a file). A `system.blocks.yaml`
         opens the block diagram editor of its folder instead; the open harness stays."""
         if path is None:
-            start = str(self.store.path.parent) if self.store.path else ""
+            start = str(self.start_folder())
             chosen, _ = QFileDialog.getOpenFileName(self, S.OPEN_TITLE, start, OPEN_FILTER)
             if not chosen:
                 return False
@@ -1406,9 +1447,7 @@ class MainWindow(QMainWindow):
             self.show_error(S.NOT_SAVED_EDIT.format(error=error))
             return False
         if path is None:
-            start = str(self.store.path) if self.store.path else S.DEFAULT_FILE_NAME
-            if self.store.path is None and self.new_folder is not None:
-                start = str(self.new_folder / S.DEFAULT_FILE_NAME)  # the project of its links
+            start = str(self.store.path or self.start_folder() / S.DEFAULT_FILE_NAME)
             chosen, _ = QFileDialog.getSaveFileName(self, S.SAVE_TITLE, start, FILE_FILTER)
             if not chosen:
                 return False
@@ -1900,7 +1939,12 @@ class MainWindow(QMainWindow):
         return dialog
 
     def show_examples(self) -> ExampleDialog:
-        dialog = self._dialog("examples", lambda: ExampleDialog(self.open_example_copy, self))
+        dialog = self._dialog(
+            "examples",
+            lambda: ExampleDialog(
+                self.open_example_copy, self, base=documents_folder() / S.EXAMPLES_FOLDER
+            ),
+        )
         assert isinstance(dialog, ExampleDialog)
         return dialog
 
