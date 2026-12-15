@@ -8,7 +8,7 @@ from typing import Any
 
 import pytest
 from PySide6.QtCore import Qt
-from PySide6.QtGui import QKeySequence
+from PySide6.QtGui import QKeySequence, QShortcut
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QLineEdit
 
@@ -233,9 +233,17 @@ def test_ctrl_z_in_the_pin_table_window_undoes_the_document(qtbot: Any, store: D
     # the keys of the platform (Ctrl+Y redoes on Windows, Ctrl+Shift+Z under X11)
     undo = QKeySequence.keyBindings(QKeySequence.StandardKey.Undo)[0]
     redo = QKeySequence.keyBindings(QKeySequence.StandardKey.Redo)[0]
-    QTest.keySequence(d.table, undo)
+    keys = {sc.key().toString(): sc for sc in d.findChildren(QShortcut)}
+    assert undo.toString() in keys and redo.toString() in keys
+    if d.isActiveWindow():  # the keys reach a window shortcut of the active window only
+        QTest.keySequence(d.table, undo)
+    else:  # an X server without a window manager may give the window no focus
+        keys[undo.toString()].activated.emit()
     assert store.doc.signals("J1").get("1") is None
-    QTest.keySequence(d.table, redo)
+    if d.isActiveWindow():
+        QTest.keySequence(d.table, redo)
+    else:
+        keys[redo.toString()].activated.emit()
     assert store.doc.signals("J1").get("1") == "VBAT"
     # a key without a modifier: under X11 the modifiers of the last key stay for the next test
     QTest.keyClick(d.table, Qt.Key.Key_Escape)
