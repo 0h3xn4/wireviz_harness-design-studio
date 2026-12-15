@@ -263,6 +263,10 @@ IO: dict[str, tuple[str, str]] = {
     ),
     "hds.gui.main_window": ("The document", "The window, its menus, toolbar and tabs"),
     "hds.gui.pin_matrix_tab": ("The document", "The Pin matrix tab: the quick review table"),
+    "hds.gui.system_tab": (
+        "The block diagram and the harnesses of the project folder",
+        "The System tab: the block diagram as the canvas of the harness work",
+    ),
     "hds.gui.pin_table": (
         "The document, pasted cells",
         "The pin table of a connector (Inspector and window); edits",

@@ -159,10 +159,9 @@ shipped block types (`flight`, `egse`, `gse`, `facility`), models (`FM`, `EM`, `
 and interface types (`data`, `power`, `discrete`, `analog`, `rf`, `other`) are only a start: add
 your own in **Edit > Types…** of the editor (see [Your own types](docs/BLOCKS_FORMAT.md#your-own-types)).
 
-1. In the Workbench, click **Block diagram** on the toolbar or on the start card (also **File >
-   Block diagram…**, `Ctrl+Shift+B`). With a harness open, it opens the diagram of its folder;
-   otherwise choose the project folder. The editor opens in a window of its own. **File >
-   Open…** and **Open recent** open a `system.blocks.yaml` there too.
+1. In the Workbench, click **Block diagram** on the toolbar (also **File > Block diagram…**,
+   `Ctrl+Shift+B`). With a harness open, it opens the diagram of its folder; otherwise choose
+   the project folder. The editor opens in a window of its own.
 2. Add the units with **Unit** (`B`) and the test equipment with **EGSE**, **GSE** and
    **Facility** (a block type of your own gets its own entry in the **Add** menu). Tick the
    models of each unit (`FM`, `EM`, `QM`, `Flatsat`, or the models of your project).
@@ -174,10 +173,13 @@ your own in **Edit > Types…** of the editor (see [Your own types](docs/BLOCKS_
 
 ![The block diagram editor: a TVAC test setup and a spacecraft with the subsystem Avionics, the blocks Payload, OBC, PCDU and Bench power supply, two RS422 data interfaces and two power interfaces, and the Properties panel at the right](docs/images/block-diagram.png)
 
-For AIT, **Show** colours each interface by its state for one model or for all models: built
-(with the harness names), not built yet, or a problem. Select one or more interfaces and click
-**New harness…** (`Ctrl+Shift+H`): the Workbench opens a new harness with only its end
-connectors, its kind and the interfaces that it implements. On the command line,
+For AIT, the block diagram is the canvas: click **Open project…** on the start card (or open a
+harness of the project, or a `system.blocks.yaml` with **File > Open…**) and the **System** tab
+shows the diagram with each interface coloured by its state for one model or for all models:
+built (with the harness names), not built yet, or a problem. Double-click a built interface to
+open its harness, or one not built yet to start it: the Workbench opens a new harness with only
+its end connectors, its kind and the interfaces that it implements. The editor has the same
+status view (**Show**) and **New harness…** (`Ctrl+Shift+H`). On the command line,
 `harness-design-studio blocks verify` lists each planned interface as done, open or a problem,
 and `blocks diff --since v2` lists what changed in the plan since the tag `v2`. To see it all
 on an example, select **File > Open example…** and choose `project/`. The steps are in [Part C of Getting started](docs/GETTING_STARTED.md#part-c-the-block-diagram-for-systems-engineers).

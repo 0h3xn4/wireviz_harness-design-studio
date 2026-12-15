@@ -75,6 +75,6 @@ def test_empty_window_control_budget(window: MainWindow) -> None:
     assert total <= BUDGET, counts
     # the parts the spec asks for are there
     assert counts["menu titles"] == 4
-    assert counts["tabs"] == 4
+    assert counts["tabs"] == 5
     assert window.start_card.add_button.isVisibleTo(window)
     assert window.start_card.open_button.isVisibleTo(window)

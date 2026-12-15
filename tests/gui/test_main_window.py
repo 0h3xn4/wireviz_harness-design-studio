@@ -42,8 +42,10 @@ def test_starts_empty_with_the_start_card(window: MainWindow) -> None:
     assert window.start_card.add_button.isVisible()
     assert window.start_card.open_button.isVisible()
     assert window.file_label.text() == "Untitled"
-    assert window.tabs.count() == 4
-    assert [window.tabs.tabText(i) for i in range(4)] == [
+    assert window.tabs.count() == 5
+    assert window.tabs.currentWidget() is window.harness_page  # not the System tab
+    assert [window.tabs.tabText(i) for i in range(5)] == [
+        "System",
         "Harness",
         "Wires",
         "Pin matrix",
@@ -212,10 +214,10 @@ def test_wire_action_calls_the_canvas(window: MainWindow, monkeypatch: pytest.Mo
     calls: list[int] = []
     monkeypatch.setattr(window.canvas, "start_wire", lambda: calls.append(1), raising=False)
     _two_connectors(window.store)
-    window.tabs.setCurrentIndex(1)
+    window.tabs.setCurrentWidget(window.wires)
     window.actions_["wire"].trigger()
     assert calls == [1]
-    assert window.tabs.currentIndex() == 0
+    assert window.tabs.currentWidget() is window.harness_page
 
 
 def test_status_bar_shows_store_messages(window: MainWindow) -> None:
