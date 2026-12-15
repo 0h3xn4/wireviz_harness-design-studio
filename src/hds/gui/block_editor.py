@@ -186,6 +186,8 @@ ICON_ONLY_FIRST = (
     "delete",
     "fit",
     "export",
+    "check",
+    "open_harness",
 )  # well-known icons: text goes first
 ALL = ""  # the Show choice "All models" (None is the plan)
 
@@ -927,6 +929,8 @@ class BlockEditor(QWidget):
         for box in (self.link_type, self.show_model):
             box.setMinimumWidth(0)
             box.setMaximumWidth(QWIDGETSIZE_MAX)
+        if (layout := bar.layout()) is not None:
+            layout.invalidate()
         if bar.sizeHint().width() <= self.width():
             return
         for key in ICON_ONLY_FIRST:
