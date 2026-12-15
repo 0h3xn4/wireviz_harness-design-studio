@@ -48,8 +48,8 @@ ORDER = (
     "current-over-contact", "current-over-wire", "voltage-drop", "current-unbalanced",
     "shield-wrong-end", "shield-place-not-stated", "shield-pin-missing", "shield-pin-wired",
     "category-mixed", "emc-mixed", "connector-lookalike", "part-unapproved",
-    "depth-missing", "connector-check-stale", "library-drift", "interface-tie",
-    *(r.id for r in REVIEW_RULES),
+    "depth-missing", "termination-unknown", "connector-check-stale", "library-drift",
+    "interface-tie", *(r.id for r in REVIEW_RULES),
     *(r.id for r in STANDARD_RULES), *(r.id for r in LINK_RULES), *(r.id for r in REQ_RULES),
 )  # fmt: skip
 RULES: tuple[Rule, ...] = tuple(_ALL[i] for i in ORDER)

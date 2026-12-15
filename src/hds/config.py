@@ -28,7 +28,8 @@ import datetime
 import json
 import math
 import re
-from collections.abc import Callable, Sequence
+import string
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, NamedTuple
@@ -50,6 +51,13 @@ OUTPUT_FILES = ("derating", "emc", "segregation", "parts", "plan", "colours")
 # the WireViz connector type before it, CONNECTOR TYPE [HARNESS:DEVICE:DEVICE CONNECTOR], for
 # example CONN-EX-25 [H1:CDH:J3].
 LABEL_FORMATS = ("sidecar", "harness_device_connector", "type_harness_device_connector")
+# A label format may also be a pattern of the team's own, with these fields in braces, such as
+# "{harness}-{device}/{connector}" or "{type} ({harness}.{id})": `harness` the harness name,
+# `device` the device (or the harness of an inline connector) it plugs into, `connector` the
+# device connector, `id` the connector name in the harness, `type` its WireViz type, `label`
+# its sidecar label. A field without a value shows `to fill in`.
+LABEL_FIELDS = ("harness", "device", "connector", "id", "type", "label")
+LABEL_EXAMPLE = "{harness}-{device}/{connector}"
 STRICT_FILES = ("plan", "naming", "colours")  # every value is checked when the file is read
 SOURCES_KEY = "_sources"  # in a file the profile wrote: key -> "requirement ID: note"
 # `parts.json`: the table of parts, the library record that a person types, and the record of
@@ -312,8 +320,32 @@ def _flag(v: object) -> bool:
     return isinstance(v, bool)
 
 
+def label_pattern_fields(v: object) -> tuple[str, ...] | None:
+    """The fields of a label pattern (`LABEL_FIELDS` in braces, at least one, nothing else in
+    braces, `{{` and `}}` for a brace), in order; None when `v` is no such pattern."""
+    if not isinstance(v, str) or not v.strip() or "\n" in v or v in LABEL_FORMATS:
+        return None
+    try:
+        parts = list(string.Formatter().parse(v))
+    except ValueError:
+        return None
+    found: list[str] = []
+    for _text, name, spec, conv in parts:
+        if name is None:
+            continue
+        if name not in LABEL_FIELDS or spec or conv:
+            return None
+        found.append(name)
+    return tuple(found) or None
+
+
+def format_label(pattern: str, values: Mapping[str, str]) -> str:
+    """The label of a pattern (`label_pattern_fields`) with `values` for its fields."""
+    return pattern.format_map({k: values.get(k, "") for k in LABEL_FIELDS})
+
+
 def _label_format(v: object) -> bool:
-    return v in LABEL_FORMATS
+    return v in LABEL_FORMATS or label_pattern_fields(v) is not None
 
 
 def _signal_map(v: object) -> bool:
@@ -493,7 +525,15 @@ CHECKS: dict[tuple[str, str], ValueCheck] = {
         _PAIRS,
     ),
     ("plan", "label_format"): ValueCheck(
-        _label_format, f"one of {', '.join(LABEL_FORMATS)}", {"enum": list(LABEL_FORMATS)}
+        _label_format,
+        f"one of {', '.join(LABEL_FORMATS)}, or a pattern of your own with the fields "
+        f"{', '.join('{' + f + '}' for f in LABEL_FIELDS)}, such as {LABEL_EXAMPLE}",
+        {
+            "anyOf": [
+                {"enum": list(LABEL_FORMATS)},
+                {"type": "string", "pattern": r"\{(" + "|".join(LABEL_FIELDS) + r")\}"},
+            ]
+        },
     ),
     ("colours", "signal_colours"): ValueCheck(
         _signal_colours,
@@ -790,10 +830,11 @@ def _check_parts(fname: str, data: dict[str, Any]) -> None:
 
 def label_format(config: Config) -> str:
     """The label format of the harness plan: `plan.json` `label_format` when a person has reviewed
-    the file, else the default (the first of `LABEL_FORMATS`)."""
+    the file (a name of `LABEL_FORMATS` or a pattern of the team), else the default (the first
+    of `LABEL_FORMATS`)."""
     f = config.file("plan")
     fmt = f.values().get("label_format") if f.usable else None
-    return fmt if isinstance(fmt, str) and fmt in LABEL_FORMATS else LABEL_FORMATS[0]
+    return fmt if isinstance(fmt, str) and _label_format(fmt) else LABEL_FORMATS[0]
 
 
 def signal_colours(config: Config) -> dict[str, list[str]] | None:

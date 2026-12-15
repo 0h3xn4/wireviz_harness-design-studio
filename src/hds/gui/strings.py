@@ -478,6 +478,8 @@ NEW_FROM_LINKS_DONE: Final = (
 )
 #: The texts of the splice terminations (sidecar `termination` of pin 1 of a splice).
 SPLICE_TERMINATIONS: Final[dict[str, str]] = {"crimp": "crimp splice", "solder": "solder joint"}
+#: A pin termination of the project whose text differs from its name.
+TERMINATION_ITEM: Final = "{key} ({name})"
 SPLICE_TERMINATION_TIP: Final = (
     "How the wires are joined in the splice or joint. It goes into the sidecar (termination of "
     "pin 1, or of each pin of a joint)."
@@ -1389,7 +1391,8 @@ TYPES_TITLE: Final = "Types of the project"
 TYPES_NOTE: Final = (
     "The shipped names are defaults: add your own, change their text and colour, hide the ones "
     "you do not use. Rename and Remove change every file of the project that uses the name (the "
-    "block diagram, the harness sidecars, the kind folders). The names are kept in "
+    "block diagram, the harness sidecars with their kinds and pin terminations, the kind "
+    "folders). The names are kept in "
     "{config}/types.json."
 )
 TYPES_SECTION: Final = "Section"
@@ -1398,6 +1401,7 @@ TYPES_SECTIONS: Final[dict[str, str]] = {
     "models": "Models",
     "interface_types": "Interface types",
     "harness_kinds": "Harness kinds",
+    "terminations": "Pin terminations",
 }
 TYPES_TABLE: Final = "Types"
 TYPES_ADD: Final = "Add…"
@@ -1410,6 +1414,8 @@ TYPES_KEY: Final = "Name in the files"
 TYPES_TEXT: Final = "Text"
 TYPES_TEXT_PLACEHOLDER: Final = "what a person reads (default: the name)"
 TYPES_HAS_MODELS: Final = "Its blocks have models (one harness per common model)"
+TYPES_CRIMPED: Final = "Crimped (the harness plan shows the crimp tool of the contact)"
+TYPES_CRIMPED_COLUMN: Final = "Crimped"
 TYPES_COLOUR: Final = "Colour"
 TYPES_COLOUR_PLACEHOLDER: Final = "#rrggbb (empty: a colour of its own)"
 TYPES_HIDDEN: Final = "Hidden (not offered; files that use it still work)"

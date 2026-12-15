@@ -237,8 +237,8 @@ def test_set_joint_refuses_a_splice_and_a_bad_kind() -> None:
     before = doc.to_yaml(), doc.to_meta()
     with pytest.raises(DocError, match="a splice already"):
         doc.set_joint("S9", "solder")
-    with pytest.raises(DocError, match="solder or crimp|crimp or solder"):
-        doc.set_joint("J1", "glue")
+    with pytest.raises(DocError, match="termination: give a name"):
+        doc.set_joint("J1", " glue")  # any name of the project is a kind, but not a bad name
     with pytest.raises(DocError, match="no connector X9"):
         doc.set_joint("X9", "solder")
     assert (doc.to_yaml(), doc.to_meta()) == before

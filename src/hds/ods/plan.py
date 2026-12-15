@@ -135,7 +135,7 @@ from typing import Any
 from hds.adapter import ConnectorView, HarnessView, WireView, snapshot
 from hds.budget import NOT_COUNTED, MassLine, harness_budget
 from hds.colours import COLOUR_HEX
-from hds.config import KINDS_DIR, LABEL_FORMATS, OUTPUT_FILES, label_format
+from hds.config import KINDS_DIR, LABEL_FORMATS, OUTPUT_FILES, format_label, label_format
 from hds.drc import DrcReport, items_with_reqs, run_drc
 from hds.files import atomic_write_bytes
 from hds.meta import ConnectorMeta
@@ -155,6 +155,7 @@ from hds.pin_rows import natural_key
 from hds.provenance import ROLES, TOOL_NAME, stamp
 from hds.reqs import LABEL as REQS_LABEL
 from hds.reqs import KnownRequirements, RequirementsError, load_requirements
+from hds.vocabulary import SHIPPED, Types
 from wireviz.wv_bom import bom_list
 
 TO_FILL = "to fill in"
@@ -567,12 +568,23 @@ def connector_label(view: HarnessView, c: ConnectorView) -> str | None:
     that is missing (an inline connector names the harness it plugs into in place of the device,
     sidecar `mates_harness`), and HARNESS:ID for a connector that plugs into nothing; or, with
     `type_harness_device_connector`, the WireViz type before that in brackets
-    (`CONN-EX-25 [H1:CDH:J3]`, `to fill in` for a connector without a type)."""
+    (`CONN-EX-25 [H1:CDH:J3]`, `to fill in` for a connector without a type); or the pattern of
+    the team (`{harness}-{device}/{connector}`), `to fill in` for each field without a value."""
     m = c.meta
     fmt = label_format(view.config)
     if fmt == LABEL_FORMATS[0]:
         return m.label or None
     device = m.mates_device or m.mates_harness
+    if fmt not in LABEL_FORMATS:
+        values = {
+            "harness": view.name,
+            "device": device or TO_FILL,
+            "connector": m.mates_connector or TO_FILL,
+            "id": c.id,
+            "type": c.type or TO_FILL,
+            "label": m.label or TO_FILL,
+        }
+        return format_label(fmt, values)
     if not device and not m.mates_connector:
         place = f"{view.name}:{c.id}"
     else:
@@ -1060,9 +1072,13 @@ def has_rows(view: HarnessView) -> bool:
     return any(c.meta.rows is not None for c in view.connectors() if not c.is_splice)
 
 
-def crimp_tool(parts: dict[str, Part], termination: str | None, contact: str | None) -> Value:
-    """The crimp tool of the contact part of a pin (`parts.json`); empty for a soldered pin."""
-    if termination == "solder":
+def crimp_tool(
+    parts: dict[str, Part], termination: str | None, contact: str | None, types: Types = SHIPPED
+) -> Value:
+    """The crimp tool of the contact part of a pin (`parts.json`); empty for a pin whose
+    termination is not crimped (`solder`, or one of the project with `crimped: false` in
+    `config/types.json`)."""
+    if types.crimped(termination) is False:
         return ""
     tool = parts.get(contact or "", {}).get("crimp_tool")
     return _or_fill(tool if isinstance(tool, str) else None)
@@ -1088,7 +1104,11 @@ def pinout_body(view: HarnessView) -> Body:
                 ask(m.role),
                 ask(m.termination),
                 ask(m.contact_part),
-                crimp_tool(parts, m.termination, m.contact_part) if here else ask(None),
+                (
+                    crimp_tool(parts, m.termination, m.contact_part, view.config.types)
+                    if here
+                    else ask(None)
+                ),
                 ask(m.function),
                 ", ".join(w.id for w in here) or NOT_CONNECTED,
             )

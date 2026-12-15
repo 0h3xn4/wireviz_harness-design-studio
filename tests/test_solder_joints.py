@@ -113,7 +113,7 @@ def test_split_wire_is_all_or_nothing(bench: Path) -> None:
     for args, kwargs, message in (
         (("W1", 1, "J2"), {}, "The name J2 is taken"),
         (("W1", 1, "S 9"), {}, "cannot be a name"),
-        (("W1", 1), {"termination": "glue"}, r"pins.S2.1.termination: give one of crimp, solder"),
+        (("W1", 1), {"termination": "glue, hot"}, r"pins.S2.1.termination: give a name"),
         (("W1", 7), {}, "There is no wire W1:7"),
         (("W9", 1), {}, "There is no wire W9:1"),
     ):
@@ -131,8 +131,11 @@ def test_a_splice_is_a_crimp_splice_or_a_solder_joint(bench: Path, tmp_path: Pat
     assert "S2" not in doc.meta.pins and doc.meta.pin("S1", "1").termination == "solder"
     with pytest.raises(DocError, match="J1 is not a splice"):
         doc.set_splice_termination("J1", "solder")
-    with pytest.raises(DocError, match="give one of crimp, solder"):
-        doc.set_splice_termination("S1", "weld")
+    with pytest.raises(DocError, match="termination: give a name"):
+        doc.set_splice_termination("S1", "weld\nline")
+    doc.set_splice_termination("S1", "weld")  # a termination of the project
+    assert doc.meta.pin("S1", "1").termination == "weld"
+    doc.set_splice_termination("S1", "solder")
     doc.save(bench)
     view = load_harness(bench)
     heads = [str(r[0]) for r in sheets_of(plan_bytes(view))["Production"] if r]

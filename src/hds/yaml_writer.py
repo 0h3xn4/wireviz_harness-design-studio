@@ -48,7 +48,6 @@ from hds.adapter import (
 from hds.colours import COLOUR_HEX
 from hds.files import PairError, atomic_write_bytes, disk_message, write_pair
 from hds.meta import (
-    TERMINATIONS,
     ConnectorMeta,
     Meta,
     PinMeta,
@@ -61,6 +60,7 @@ from hds.meta import (
     yaml_error,
 )
 from hds.pins import parse_pins
+from hds.vocabulary import TypesError, check_name
 from wireviz.DataClasses import MatePin
 from wireviz.wv_helper import expand, is_arrow
 
@@ -1090,9 +1090,9 @@ class HarnessDoc:
 
     # ---- solder joints, device connectors (added in one block, see the module) -------------
     def set_splice_termination(self, cid: str, termination: str | None) -> None:
-        """A splice is a crimp splice or a solder joint: the sidecar `termination` (`crimp` or
-        `solder`) of its pin 1. For a joint (`add_solder_joint`) it is the termination of each
-        of its pins. None removes it."""
+        """A splice is a crimp splice, a solder joint or another termination of the project: the
+        sidecar `termination` (`crimp`, `solder`, ...) of its pin 1. For a joint
+        (`add_solder_joint`) it is the termination of each of its pins. None removes it."""
         if self._connector(cid).get("style") == "simple":
             pins = ["1"]
         elif self.is_joint(cid):
@@ -1106,7 +1106,7 @@ class HarnessDoc:
                 rec = PinMeta.read(
                     f"pins.{cid}.{pin}", {**old.to_dict(), "termination": termination}
                 )
-            except ValueError as exc:  # MetaError: a value that is not crimp or solder
+            except ValueError as exc:  # MetaError: a value that is not a name
                 raise DocError(str(exc)) from None
             if termination is None:
                 rec = replace(rec, termination=None)
@@ -1258,7 +1258,8 @@ class HarnessDoc:
         return cid
 
     def set_joint(self, cid: str, kind: str | None) -> None:
-        """Treat the connector `cid` as a joint, or not: `kind` (`solder` or `crimp`) marks it
+        """Treat the connector `cid` as a joint, or not: `kind` (a pin termination such as
+        `solder` or `crimp`, or one of the project) marks it
         `joint: true` in the sidecar and gives each of its pins that termination; all its pins
         are then one electrical node for the rules, the nets and the plan (for a connector that
         is drawn as a part, such as an imported lap splice of 1 or 2 pins). None removes the
@@ -1275,8 +1276,10 @@ class HarnessDoc:
                 else:
                     self.meta.connectors.pop(cid, None)
             return
-        if kind not in TERMINATIONS:
-            raise DocError(f"A joint is {' or '.join(TERMINATIONS)}, not {kind}.")
+        try:
+            check_name("termination", kind)
+        except TypesError as exc:
+            raise DocError(str(exc)) from None
         self.meta.connectors[cid] = replace(self.meta.connector(cid), joint=True)
         self.set_splice_termination(cid, kind)
 

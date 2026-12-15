@@ -267,14 +267,14 @@ connectors:
 | `level` | text | any | The signal level, for example `28V` or `3V3`. The rules read a voltage only from a plain voltage such as `28V`, `+28 V` or `5VDC`. |
 | `current_a` | number | a finite number | The current at this pin, in amperes. |
 | `role` | text | any | The interface category, for example `power`, `return`, `ground` or `signal`. |
-| `termination` | text | `crimp`, `solder` | How the wire is attached to the contact. |
+| `termination` | text | `crimp`, `solder` or a termination of the project | How the wire is attached to the contact. A project adds its own (such as `IDC` or `weld`) in `config/types.json` `terminations`, with whether it is crimped; see [Your own types](BLOCKS_FORMAT.md#your-own-types). The rule `termination-unknown` warns about one that the project does not know. |
 | `contact_part` | text | any | The part ID of the contact in `config/parts.json`. The sheet *BOM* of the harness plan counts each contact part. |
 | `function` | text | any | The function of the pin, in words. |
 | `description` | text | any | A description of the pin, for example from the pinout table of a device. |
 | `shared` | true or false | `true`, `false` | `true`: several wires on this pin by design (for example one pin wired to two pins of another device). The rule `pin-shared` leaves the pin out. When fewer than two wire ends land on a pin with `shared: true`, the rule `pin-shared-mark` gives a warning: the mark is stale. Write `true` or `false` without quotes. |
 | `notes` | text | any | Notes on the pin, in words. |
 
-The pin of a splice (a WireViz connector with `style: simple`) has the name `1`. Its `termination` tells the kind of the splice: `crimp` for a crimp splice, `solder` for a solder joint. The sheet *Production* of the harness plan shows it in the heading of the splice (*to fill in* when it is not given). A joint (`joint: true`) has the termination on each of its pins; the heading shows the termination of its first pin.
+The pin of a splice (a WireViz connector with `style: simple`) has the name `1`. Its `termination` tells the kind of the splice: `crimp` for a crimp splice, `solder` for a solder joint, or a termination of the project. The sheet *Production* of the harness plan shows it in the heading of the splice (*to fill in* when it is not given). A joint (`joint: true`) has the termination on each of its pins; the heading shows the termination of its first pin.
 
 ### wires
 
@@ -546,7 +546,7 @@ This example is fictitious (EXAMPLE). The values are not real ratings.
 
 | Key | Type | Allowed values | Meaning |
 | --- | --- | --- | --- |
-| `label_format` | text | `sidecar`, `harness_device_connector`, `type_harness_device_connector` | The text of a connector label on the harness plan. |
+| `label_format` | text | `sidecar`, `harness_device_connector`, `type_harness_device_connector`, or a pattern of your own | The text of a connector label on the harness plan. |
 
 The label formats:
 
@@ -554,6 +554,8 @@ The label formats:
 - `harness_device_connector`: the harness name, the device and the device connector, with `:` between them, for example `W001:MTQ1:J01` for the harness `W001.yml` and a connector with `mates_device: MTQ1` and `mates_connector: J01`. A connector without `mates_device` and `mates_connector` plugs into nothing: its label is the harness name and the connector ID, for example `W001:P3`. When only one of the two is given, the other shows *to fill in*. An inline connector gives its `mates_harness` in place of the device: `W010:W011:J5` (see [Inline connectors](#inline-connectors)). The `label` of the sidecar is not used in this format: the form is fixed, so that the bench can rely on it.
 
 - `type_harness_device_connector`: the WireViz `type` of the connector, then the label of `harness_device_connector` in square brackets, for example `CONN-EX-25 [H1:CDH:J3]` for the harness `H1.yml` and a connector with `type: CONN-EX-25`, `mates_device: CDH` and `mates_connector: J3` (EXAMPLE). A connector without a `type` shows *to fill in* in its place: `to fill in [H1:CDH:J3]`. The rest is as in `harness_device_connector`.
+
+- A pattern of your own: any text with at least one of the fields `{harness}`, `{device}`, `{connector}`, `{id}`, `{type}` and `{label}` in braces, for example `"{harness}-{device}/{connector}"` gives `W001-MTQ1/J01`. `{harness}` is the harness name, `{device}` the device (or the `mates_harness` of an inline connector), `{connector}` the device connector, `{id}` the name of the connector in the harness, `{type}` its WireViz type and `{label}` its sidecar `label`. A field without a value shows *to fill in*. Write `{{` and `}}` for a brace. A word in braces that is not a field, or a text with no field, is an error that names the fields.
 
 The wire labels are the same in all formats: the `label` of the wire in the sidecar, else the WireViz wire label.
 

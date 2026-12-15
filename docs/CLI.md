@@ -1118,23 +1118,24 @@ The drawing uses the places of the blocks and subsystems in the file when every 
 
 ```
 harness-design-studio types list [DIR] [--config DIR] [--json]
-harness-design-studio types add SECTION KEY [DIR] [--name TEXT] [--models] [--config DIR] [--dry-run]
+harness-design-studio types add SECTION KEY [DIR] [--name TEXT] [--models] [--not-crimped] [--config DIR] [--dry-run]
 harness-design-studio types rename SECTION OLD NEW [DIR] [--config DIR] [--dry-run]
 harness-design-studio types remove SECTION KEY [DIR] [--replace-with NAME] [--config DIR] [--dry-run]
 ```
 
-Lists, adds, renames and removes the block types, models, interface types and harness kinds of a project. The shipped names (`flight`, `egse`, `gse`, `facility`; `FM`, `EM`, `QM`, `Flatsat`; `data`, `power`, `discrete`, `analog`, `rf`, `other`; `TVAC`) are defaults: the project adds its own in `config/types.json` (see [Your own types](BLOCKS_FORMAT.md#your-own-types)). A rename or a removal goes through every file of the project folder that uses the name: `config/types.json`, `system.blocks.yaml`, the `harness.kind` of each sidecar and the kind folder `config/kinds/<KIND>/`. The command prints what it changes, one line each.
+Lists, adds, renames and removes the block types, models, interface types, harness kinds and pin terminations of a project. The shipped names (`flight`, `egse`, `gse`, `facility`; `FM`, `EM`, `QM`, `Flatsat`; `data`, `power`, `discrete`, `analog`, `rf`, `other`; `TVAC`; `crimp`, `solder`) are defaults: the project adds its own in `config/types.json` (see [Your own types](BLOCKS_FORMAT.md#your-own-types)). A rename or a removal goes through every file of the project folder that uses the name: `config/types.json`, `system.blocks.yaml`, the `harness.kind` and the pin `termination` values of each sidecar and the kind folder `config/kinds/<KIND>/`. The command prints what it changes, one line each.
 
 | Option | Meaning |
 | --- | --- |
 | `action` | `list`: the shipped names and those of `config/types.json`. `add`: a new name. `rename`: a new name for an old one, everywhere (onto a name that is already there, the two become one). `remove`: take a name out (a shipped one is hidden). |
-| `SECTION` | `block_types`, `models`, `interface_types` or `harness_kinds`. |
-| `KEY`, `OLD`, `NEW` | The name as the files write it (`type: lab`, `models: [PFM]`, `harness.kind: Vibration`). |
+| `SECTION` | `block_types`, `models`, `interface_types`, `harness_kinds` or `terminations`. |
+| `KEY`, `OLD`, `NEW` | The name as the files write it (`type: lab`, `models: [PFM]`, `harness.kind: Vibration`, `termination: IDC`). |
 | `DIR` | The project folder: the harnesses and `system.blocks.yaml`. Default: the current folder. |
 | `--config DIR` | The config folder with `types.json` and `kinds/`. Default: the folder `config` in the project folder. |
-| `--json` | `list`: the names as JSON (each with `key`, `name`, `shipped`, `hidden`; block types with `models`) and `own`, the content of `config/types.json`. |
+| `--json` | `list`: the names as JSON (each with `key`, `name`, `shipped`, `hidden`; block types with `models`, terminations with `crimped`) and `own`, the content of `config/types.json`. |
 | `--name TEXT` | `add`: the text a person reads (default: the key). |
 | `--models` | `add` of a block type: its blocks have models (one harness per common model, as a flight unit). Without it, the type serves every model. |
+| `--not-crimped` | `add` of a pin termination: it needs no crimp tool (as `solder`); the harness plan leaves its crimp tool empty. Without it, a termination is crimped. |
 | `--replace-with NAME` | `remove`: the name that takes the place of the removed one in every file. A name that a file still uses is not removed without it (code `1`, with the files that use it). |
 | `--dry-run` | Print what would change and write nothing. |
 
