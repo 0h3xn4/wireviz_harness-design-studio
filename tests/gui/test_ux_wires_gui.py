@@ -50,18 +50,29 @@ def _type(qtbot: Any, t: WiresTable, row: int, column: str, text: str, key: Qt.K
     """Type `text` over the cell (the first key opens the editor), then press `key`."""
     index = t.model.index(row, COLUMNS.index(column))
     if t.view.state() == t.view.State.EditingState and t.view.currentIndex() == index:
-        editor = QApplication.focusWidget()  # Tab opened this cell already
-        assert isinstance(editor, QLineEdit)
+        editor = _editor(t)  # Tab opened this cell already
         editor.selectAll()
         qtbot.keyClicks(editor, text)
     else:
         t.view.setCurrentIndex(index)
         qtbot.keyClick(t.view, text[0])
-        editor = QApplication.focusWidget()
-        assert isinstance(editor, QLineEdit)
+        editor = _editor(t)
         qtbot.keyClicks(editor, text[1:])
     qtbot.keyClick(editor, key)
     QApplication.processEvents()
+
+
+def _editor(t: WiresTable) -> QLineEdit:
+    """The open editor of the current cell (found without the focus of the window, which a
+    window manager may give late)."""
+    editor = t.view.indexWidget(t.view.currentIndex())
+    assert isinstance(editor, QLineEdit)
+    return editor
+
+
+def _focus(t: WiresTable) -> object:
+    """The widget with the focus in the window of `t` (also while the window is not active)."""
+    return t.window().focusWidget()
 
 
 def _cursor(t: WiresTable) -> tuple[int, int]:
@@ -81,7 +92,7 @@ def test_after_a_typed_wire_the_cursor_is_on_the_new_line_in_from(
     _type(qtbot, table, new, "To", "J2:1", key)
     assert len(store.wires()) == 1
     assert _cursor(table) == (table.model.rowCount() - 1, 0)  # the new line, From
-    assert QApplication.focusWidget() is table.view
+    assert _focus(table) is table.view
     assert messages[-1] == "Added wire W1:1: J1:1 - J2:1."
     # the next wire is typed at once, with no click
     _type(qtbot, table, _cursor(table)[0], "From", "J1:2", TAB)
@@ -114,11 +125,11 @@ def test_correcting_one_of_two_red_rows_keeps_the_cursor(
     _type(qtbot, table, 1, "From", "J1:2", ENTER)
     assert table.waiting_rows() == 3  # one red row is left
     assert _cursor(table) == (1, 0)
-    assert QApplication.focusWidget() is table.view
+    assert _focus(table) is table.view
     _type(qtbot, table, 2, "From", "J1:3", ENTER)
     assert table.waiting_rows() == 0 and len(store.wires()) == 3
     assert _cursor(table) == (table.model.rowCount() - 1, 0)  # all went in: the new line
-    assert QApplication.focusWidget() is table.view
+    assert _focus(table) is table.view
 
 
 # ---- UX-WIRES-03: a refused text is offered again ----------------------------------------------
@@ -128,8 +139,8 @@ def test_a_refused_edit_opens_the_cell_again_with_the_typed_text(
     table.paste_text("From\tTo\nJ1:1\tJ2:1\n")
     _type(qtbot, table, 0, "From", "J1:99", ENTER)
     assert store.wires()[0].from_pin == "1"  # refused
-    editor = QApplication.focusWidget()
-    assert isinstance(editor, QLineEdit) and editor.text() == "J1:99"
+    editor = _editor(table)
+    assert editor.text() == "J1:99"
     assert _cursor(table) == (0, 0)
     editor.setText("J1:9")
     qtbot.keyClick(editor, ENTER)
@@ -156,12 +167,12 @@ def test_enter_in_connect_pins_adds_and_the_focus_goes_back_to_from_pins(
     qtbot.addWidget(d)
     d.present()
     QApplication.processEvents()
-    assert QApplication.focusWidget() is d.from_pins
+    assert d.focusWidget() is d.from_pins
     d.from_pins.setText("1-4")
     d.to_pins.setText("10-7")
     qtbot.keyClick(d.to_pins, ENTER)
     assert len(store.wires()) == 4
-    assert QApplication.focusWidget() is d.from_pins
+    assert d.focusWidget() is d.from_pins
     messages: list[str] = []
     store.message.connect(messages.append)
     d.from_pins.setText("1")
@@ -226,6 +237,8 @@ def test_ctrl_z_in_the_pin_table_window_undoes_the_document(qtbot: Any, store: D
     assert store.doc.signals("J1").get("1") is None
     QTest.keySequence(d.table, redo)
     assert store.doc.signals("J1").get("1") == "VBAT"
+    # a key without a modifier: under X11 the modifiers of the last key stay for the next test
+    QTest.keyClick(d.table, Qt.Key.Key_Escape)
 
 
 # ---- UX-WIRES-11: Pin matrix rows without a wire -------------------------------------------------
