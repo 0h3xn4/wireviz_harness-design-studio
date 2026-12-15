@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import getpass
 import json
+import time
 from collections.abc import Callable
 from dataclasses import replace
 from datetime import date
@@ -24,9 +25,10 @@ from PySide6.QtCore import (
     QSize,
     Qt,
     QThreadPool,
+    QTimer,
     Signal,
 )
-from PySide6.QtGui import QGuiApplication, QShowEvent
+from PySide6.QtGui import QGuiApplication, QKeySequence, QShortcut, QShowEvent
 from PySide6.QtWidgets import (
     QComboBox,
     QDialog,
@@ -487,6 +489,10 @@ class WaiveDialog(Dialog):
         self.by.returnPressed.connect(self.submit)
         self.box.addLayout(_button_row(self.ok_button, cancel))
 
+    def present(self) -> None:
+        super().present()
+        self.reason.setFocus()  # type the reason at once; Enter waives
+
     def submit(self) -> bool:
         reason = self.reason.text().strip()
         by = self.by.text().strip()
@@ -499,17 +505,33 @@ class WaiveDialog(Dialog):
         # the record of `hds.drc.report.waiver_for` (that module is internal to hds.drc)
         f = self.finding
         waiver = Waiver(f.rule_id, f.target, reason, f.message, by, date.today().isoformat())
+        # A waiver of the same rule and target that no longer applies (its finding changed) is
+        # replaced: else it stays in "Waivers that no longer apply" for ever (UX-CHECK-07).
+        old = [w for w in self.store.doc.meta.waivers if self.replaces(w)]
 
         def edit(doc: HarnessDoc) -> bool:
+            doc.meta.waivers[:] = [w for w in doc.meta.waivers if w not in old]
             doc.meta.waivers.append(waiver)
             return True
 
         what = S.UNDO_WAIVE.format(rule=self.rule_id, target=self.target)
         if self.store.apply(what, edit) is None:
             return False
+        done = S.WAIVED_REPLACED if old else S.WAIVED_DONE
+        self.store.message.emit(done.format(rule=self.rule_id, target=self.target))
         self.waived.emit()
         self.close()
         return True
+
+    def replaces(self, w: Waiver) -> bool:
+        """`w` is an older waiver of this finding whose text is not the one waived now."""
+        target = self.target.removeprefix("config/")
+        return (
+            w.rule_id == self.rule_id
+            and w.target.removeprefix("config/") == target
+            and w.finding is not None
+            and w.finding != self.finding.message
+        )
 
 
 def _login() -> str:
@@ -520,11 +542,12 @@ def _login() -> str:
         return ""
 
 
-def config_line(folder: Path | None, kind: str | None) -> str:
-    """One line on what the rules use: the config folder and the kind of the harness."""
+def config_line(folder: Path | None, kind: str | None, saved: bool = True) -> str:
+    """One line on what the rules use: the config folder and the kind of the harness. An
+    unsaved harness has no folder yet, so it has no config folder "next to" it (UX-CHECK-09)."""
+    none = S.NO_CONFIG_FOLDER if saved else S.NO_CONFIG_UNTITLED
     return S.CONFIG_IN_USE.format(
-        folder=folder if folder is not None else S.NO_CONFIG_FOLDER,
-        kind=kind or S.KIND_NOT_SET,
+        folder=folder if folder is not None else none, kind=kind or S.KIND_NOT_SET
     )
 
 
@@ -532,10 +555,114 @@ def _fix_text(fix: str) -> str:
     return S.HOW_TO_FIX.format(fix=fix) if fix else ""
 
 
+# How long the Check and ICD windows wait after an edit before they check again, and the run
+# time above which they do not check again by themselves (a very large harness): then the list
+# greys and waits for "Check again", as before (UX-CHECK-01).
+RECHECK_DELAY_MS = 400
+RECHECK_SLOW_S = 1.0
+
+_KEY = Qt.ItemDataRole.UserRole + 1  # (group, rule, target): the selection kept over a check
+_TARGET = Qt.ItemDataRole.UserRole + 2  # the target that Show selects on the canvas
+_WAIVERS = Qt.ItemDataRole.UserRole + 3  # index of the waivers that "Remove waiver" removes
+# the keys of the groups of the Check window (not shown)
+_G_FINDINGS, _G_WAIVED, _G_IGNORED, _G_CONFIG, _G_NOT_CHECKED = (
+    "findings",
+    "waived",
+    "ignored",
+    "config",
+    "not_checked",
+)
+
+
+def document_view(store: DocStore, config_dir: Path | None) -> Any:
+    """The view of the harness in the editor, as the rules read it: the unsaved document, the
+    config of its kind and the path of its file (None while untitled). With the path the rules
+    that read the folder (the block diagram, the harnesses it mates with) run as in `drc` on the
+    saved file (UX-CHECK-04). Raises `HarnessError`, `ConfigError` or `OSError`."""
+    from hds.adapter import config_for, view_of
+
+    doc = store.doc
+    config = config_for(config_dir, doc.meta)  # the files of its kind too
+    return view_of(doc.wireviz_data(), doc.meta, config, store.path)
+
+
+class _Recheck(QObject):
+    """Runs the check of a window again shortly after the harness changed, while the window is
+    open; the person keeps their place in the list (UX-CHECK-01). When the last check was slow,
+    it does not: the window shows the list as old until "Check again"."""
+
+    def __init__(self, dialog: QDialog, run: Callable[[], object]) -> None:
+        super().__init__(dialog)
+        self.dialog = dialog
+        self.seconds = 0.0  # the time of the last check
+        self.timer = QTimer(self)
+        self.timer.setSingleShot(True)
+        self.timer.setInterval(RECHECK_DELAY_MS)
+        self.timer.timeout.connect(run)
+
+    def start(self) -> bool:
+        """Check again soon; False when the window is closed or the last check was slow."""
+        if not self.dialog.isVisible() or self.seconds > RECHECK_SLOW_S:
+            return False
+        self.timer.start()
+        return True
+
+    def stale_text(self) -> str:
+        if self.seconds > RECHECK_SLOW_S and self.dialog.isVisible():
+            return S.CHECK_STALE_SLOW.format(seconds=self.seconds)
+        return S.CHECK_STALE
+
+    def timed(self, run: Callable[[], Any]) -> Any:
+        self.timer.stop()
+        start = time.perf_counter()
+        try:
+            return run()
+        finally:
+            self.seconds = time.perf_counter() - start
+
+
+def _keep_place(tree: QTreeWidget) -> Callable[[], None]:
+    """Remember the selected row of `tree` (by its key) and the scroll position; the function
+    that is returned selects it again after the list was made again. When the row is gone (the
+    finding is fixed or waived), the row that took its place in its group is selected: the next
+    finding."""
+    bar = tree.verticalScrollBar()
+    scroll = bar.value()
+    item = tree.currentItem() if tree.selectedItems() else None
+    key = item.data(0, _KEY) if item is not None else None
+    parent = (item.parent() or tree.invisibleRootItem()) if item is not None else None
+    group = parent.data(0, _KEY) if parent is not None else None
+    row = parent.indexOfChild(item) if parent is not None and item is not None else -1
+
+    def rows(of: QTreeWidgetItem) -> list[QTreeWidgetItem]:
+        return [c for c in (of.child(i) for i in range(of.childCount())) if c is not None]
+
+    def restore() -> None:
+        bar.setValue(scroll)
+        if key is None:
+            return
+        root = tree.invisibleRootItem()
+        groups = [root, *rows(root)]
+        found = next((c for g in groups for c in rows(g) if c.data(0, _KEY) == key), None)
+        if found is None and row >= 0:
+            home = next((g for g in groups if g.data(0, _KEY) == group), None)
+            if home is not None and home.childCount():
+                found = home.child(min(row, home.childCount() - 1))
+        if found is not None:
+            tree.setCurrentItem(found)
+            bar.setValue(scroll)
+            tree.scrollToItem(found)
+
+    return restore
+
+
 class CheckDialog(Dialog):
     """Runs the ECSS rules (`hds.drc.run_drc`) on the document and lists the findings, the
-    waived findings with their reason and the rules that are not checked. "Show" selects the
-    target of the selected finding on the canvas (`show_items`)."""
+    waived findings with their reason, the config files that block a release and the rules that
+    are not checked. "Show" (or a double-click, or Enter) selects the target of the selected item
+    on the canvas (`show_items`). After an edit the window checks again by itself and keeps the
+    selected item (UX-CHECK-01). "Remove waiver" takes the waiver of a waived item away in one
+    undo step (UX-CHECK-03)."""
 
     show_items = Signal(list)  # list[str] of selection ids
 
@@ -550,6 +677,8 @@ class CheckDialog(Dialog):
         self.config_dir = config_dir
         self.report: Any = None
         self.stale = False  # the harness changed after the check: the list is old
+        self.checked = False  # the window has checked once (an edit then checks again)
+        self.recheck = _Recheck(self, self.run)
         self.config_line = note_label()
         self.box.addWidget(self.config_line)
         self.summary = note_label()
@@ -562,6 +691,7 @@ class CheckDialog(Dialog):
         self.tree.setRootIsDecorated(True)
         self.tree.setWordWrap(True)
         self.tree.itemSelectionChanged.connect(self._update_buttons)
+        self.tree.itemActivated.connect(lambda *_: self.show_selected())  # double-click, Enter
         self._fade = _fade(self.tree)
         self.box.addWidget(self.tree, 1)
         self.resize(*_check_size(self))
@@ -571,57 +701,82 @@ class CheckDialog(Dialog):
         self.show_button = QPushButton(S.SHOW)
         self.show_button.setToolTip(S.SHOW_FINDING_TIP)
         self.waive_button = QPushButton(S.WAIVE_MORE)
+        self.unwaive_button = QPushButton(S.REMOVE_WAIVER)
+        self.unwaive_button.setToolTip(S.REMOVE_WAIVER_TIP)
         close = QPushButton(S.CLOSE)
-        self.run_button.clicked.connect(self.run)
+        self.run_button.clicked.connect(lambda _checked=False: self.run())
         self.show_button.clicked.connect(self.show_selected)
         self.waive_button.clicked.connect(self.waive_selected)
+        self.unwaive_button.clicked.connect(self.remove_waiver)
         close.clicked.connect(self.close)
-        self.box.addLayout(_button_row(self.run_button, self.show_button, self.waive_button, close))
+        buttons = (self.run_button, self.show_button, self.waive_button, self.unwaive_button)
+        for b in (*buttons, close):
+            b.setAutoDefault(False)  # Enter in the list shows the item; it presses no button
+        self.box.addLayout(_button_row(*buttons, close))
+        # Undo and Redo of the harness work here too: a waiver taken back, an edit of the canvas
+        for keys, slot in (
+            (QKeySequence.StandardKey.Undo, store.undo_stack.undo),
+            (QKeySequence.StandardKey.Redo, store.undo_stack.redo),
+        ):
+            QShortcut(QKeySequence(keys), self, slot)
         self.waive_dialog: WaiveDialog | None = None
-        self._findings: list[Any] = []
+        self._findings: list[Any] = []  # the items that can be waived: findings, config blockers
+        self._waivers: list[list[Waiver]] = []
         store.changed.connect(self._stale)
         self._update_buttons()
 
     def present(self) -> None:
         self.run()
         super().present()
+        self.tree.setFocus()  # the arrow keys move in the list, Enter shows the item
 
     def _stale(self) -> None:
         """The harness changed: the findings are old. Grey them; Show and Waive are off until
-        the next check."""
-        if self.report is not None:
-            self.summary.setText(S.CHECK_STALE)
+        the next check, which runs by itself soon unless the last one was slow."""
+        if self.checked:
             self._release(None)
             self.stale = True
             self.tree.setEnabled(False)
             self._fade.setEnabled(True)  # grey: the theme sets the text colour of the items
             self._update_buttons()
+            soon = self.recheck.start()
+            self.summary.setText(S.CHECK_RUNNING if soon else self.recheck.stale_text())
 
     def run(self) -> Any:
-        """Run the rules. Returns the report, or None when the check cannot run."""
-        from hds.adapter import HarnessError, config_for, view_of
+        """Run the rules. Returns the report, or None when the check cannot run. The selected
+        item and the scroll position stay."""
+        restore = _keep_place(self.tree)
+        report = self.recheck.timed(self._run)
+        restore()
+        return report
+
+    def _run(self) -> Any:
+        from hds.adapter import HarnessError
         from hds.config import ConfigError
 
+        self.checked = True
         self.tree.clear()
         self.tree.setEnabled(True)
         self._fade.setEnabled(False)
         self.stale = False
         self._findings = []
+        self._waivers = []
         self.report = None
         self._release(None)
         self._update_buttons()
         doc = self.store.doc
-        self.config_line.setText(config_line(self.config_dir(), doc.meta.harness.kind))
+        saved = self.store.path is not None
+        self.config_line.setText(config_line(self.config_dir(), doc.meta.harness.kind, saved))
         try:
-            config = config_for(self.config_dir(), doc.meta)  # the files of its kind too
-            view = view_of(doc.wireviz_data(), doc.meta, config)
+            view = document_view(self.store, self.config_dir())
             report = run_drc(view)
         except (HarnessError, ConfigError, OSError) as exc:
             self.summary.setText(S.CHECK_CANNOT_RUN.format(error=exc))
             return None
         self.report = report
-        self._fill(report)
-        self._release(release_check(view, report))
+        rc = release_check(view, report)
+        self._fill(report, rc)
+        self._release(rc)
         return report
 
     def _release(self, rc: Any) -> None:
@@ -645,14 +800,26 @@ class CheckDialog(Dialog):
         self.release_line.setText(S.RELEASE_NOT_READY.format(kinds=kinds))
         self.release_line.setToolTip("\n".join([S.RELEASE_TIP, *(b.line() for b in rc.blockers)]))
 
-    def _group(self, text: str) -> QTreeWidgetItem:
+    def _group(self, text: str, key: str) -> QTreeWidgetItem:
         item = QTreeWidgetItem(self.tree, [text])
         item.setFirstColumnSpanned(True)
         item.setExpanded(True)
         item.setFont(0, current_theme().font(weight=600))
+        item.setData(0, _KEY, key)
         return item
 
-    def _fill(self, report: Any) -> None:
+    def _item(
+        self, group: QTreeWidgetItem, texts: list[str], target: str, waivers: list[Waiver]
+    ) -> QTreeWidgetItem:
+        item = QTreeWidgetItem(group, texts)
+        item.setData(0, _KEY, (group.data(0, _KEY), texts[0], texts[1]))
+        item.setData(0, _TARGET, target)
+        if waivers:
+            item.setData(0, _WAIVERS, len(self._waivers))
+            self._waivers.append(waivers)
+        return item
+
+    def _fill(self, report: Any, rc: Any = None) -> None:
         findings = list(report.findings)
         waived = list(report.waived)
         not_checked = list(report.not_checked)
@@ -665,41 +832,72 @@ class CheckDialog(Dialog):
                 not_checked=len(not_checked),
             )
         )
-        group = self._group(S.GROUP_FINDINGS.format(n=len(findings)))
+        group = self._group(S.GROUP_FINDINGS.format(n=len(findings)), _G_FINDINGS)
         for f in findings:
             rule = S.FINDING_RULE.format(severity=f.severity, rule=f.rule_id)
-            item = QTreeWidgetItem(group, [rule, f.target, f.message])
+            item = self._item(group, [rule, f.target, f.message], f.target, [])
             item.setIcon(0, icon(*SEVERITY_ICONS.get(f.severity, SEVERITY_ICONS["info"])))
             tip = (f.message, f.requirement, _fix_text(getattr(f, "fix", "")))
             item.setToolTip(2, "\n".join(x for x in tip if x))
             item.setData(0, Qt.ItemDataRole.UserRole, len(self._findings))
             self._findings.append(f)
-        records = {(w.rule_id, w.target): w for w in self.store.doc.meta.waivers}
-        group = self._group(S.GROUP_WAIVED.format(n=len(waived)))
+        waivers = list(self.store.doc.meta.waivers)
+        cleared = list(rc.cleared) if rc is not None else []
+        config_cleared = [b for b in cleared if b.severity == "config"]
+        group = self._group(S.GROUP_WAIVED.format(n=len(waived) + len(config_cleared)), _G_WAIVED)
         for f in waived:
-            w = records.get((f.rule_id, f.target))
-            reason = getattr(f, "waiver_reason", None) or (w.reason if w else "")
-            by = getattr(f, "waived_by", None) or (w.waived_by if w else None)
-            on = getattr(f, "waived_on", None) or (w.waived_on if w else None)
+            mine = [
+                w
+                for w in waivers
+                if (w.rule_id, w.target) == (f.rule_id, f.target)
+                and (w.finding is None or w.finding == f.message)
+            ]
+            w0 = mine[0] if mine else None
+            reason = getattr(f, "waiver_reason", None) or (w0.reason if w0 else "")
+            by = getattr(f, "waived_by", None) or (w0.waived_by if w0 else None)
+            on = getattr(f, "waived_on", None) or (w0.waived_on if w0 else None)
             text = (
                 S.WAIVED_RECORD.format(reason=reason, by=by or "?", on=on or "?")
                 if by or on
                 else S.WAIVED_REASON.format(reason=reason)
             )
-            item = QTreeWidgetItem(group, [f.rule_id, f.target, text])
+            item = self._item(group, [f.rule_id, f.target, text], f.target, mine)
             item.setIcon(0, icon("pass", "status.normal"))
             item.setToolTip(2, "\n".join(x for x in (f.message, text) if x))
+        for b in config_cleared:
+            short = b.target.removeprefix("config/")
+            mine = [
+                w
+                for w in waivers
+                if w.rule_id == b.rule_id
+                and w.target in (b.target, short)
+                and (w.finding is None or w.finding == b.message)
+            ]
+            text = S.WAIVED_REASON.format(reason=b.reason or "")
+            item = self._item(group, [b.rule_id, b.target, text], "", mine)
+            item.setIcon(0, icon("pass", "status.normal"))
+            item.setToolTip(2, f"{b.message}\n{text}")
         ignored = list(getattr(report, "ignored_waivers", []))
+        ignored += list(rc.ignored_waivers) if rc is not None else []
         if ignored:  # a waiver that matches nothing, is on an error, or whose finding changed
-            group = self._group(S.GROUP_NO_LONGER.format(n=len(ignored)))
+            group = self._group(S.GROUP_NO_LONGER.format(n=len(ignored)), _G_IGNORED)
             for iw in ignored:
                 w = iw.waiver
-                item = QTreeWidgetItem(group, [w.rule_id, w.target, iw.why])
+                item = self._item(group, [w.rule_id, w.target, iw.why], w.target, [w])
                 item.setIcon(0, icon("warning", "status.caution"))
                 item.setToolTip(2, f"{iw.why}\n{S.WAIVED_REASON.format(reason=w.reason)}")
-        group = self._group(S.GROUP_NOT_CHECKED.format(n=len(not_checked)))
+        config = [b for b in rc.blockers if b.severity == "config"] if rc is not None else []
+        if config:  # a placeholder or missing config file: waived here, as `drc --release` reads
+            group = self._group(S.GROUP_CONFIG_BLOCKERS.format(n=len(config)), _G_CONFIG)
+            for b in config:
+                item = self._item(group, [b.rule_id, b.target, b.message], "", [])
+                item.setIcon(0, icon("warning", "status.caution"))
+                item.setToolTip(2, f"{b.message}\n{S.CONFIG_BLOCKER_TIP}")
+                item.setData(0, Qt.ItemDataRole.UserRole, len(self._findings))
+                self._findings.append(b)
+        group = self._group(S.GROUP_NOT_CHECKED.format(n=len(not_checked)), _G_NOT_CHECKED)
         for n in not_checked:
-            item = QTreeWidgetItem(group, [n.rule_id, "", n.reason])
+            item = self._item(group, [n.rule_id, "", n.reason], "", [])
             item.setIcon(0, icon("not-checked", "state.notchecked"))
             item.setToolTip(2, f"{n.reason}\n{n.requirement}")
         self._fit_columns()
@@ -715,46 +913,89 @@ class CheckDialog(Dialog):
             if self.tree.columnWidth(column) > most:
                 self.tree.setColumnWidth(column, most)
 
+    def _selected_item(self) -> QTreeWidgetItem | None:
+        items = [] if self.stale else self.tree.selectedItems()
+        return items[0] if len(items) == 1 else None
+
     def selected_finding(self) -> Any:
-        items = self.tree.selectedItems()
-        if len(items) != 1:
-            return None
-        index = items[0].data(0, Qt.ItemDataRole.UserRole)
+        """The selected open finding or config blocker (the items that can be waived)."""
+        item = self._selected_item()
+        index = item.data(0, Qt.ItemDataRole.UserRole) if item is not None else None
         return self._findings[index] if isinstance(index, int) else None
 
+    def selected_waivers(self) -> list[Waiver]:
+        """The waivers of the selected waived item (or of a waiver that no longer applies)."""
+        item = self._selected_item()
+        index = item.data(0, _WAIVERS) if item is not None else None
+        return list(self._waivers[index]) if isinstance(index, int) else []
+
+    def _selected_target(self) -> str:
+        item = self._selected_item()
+        target = item.data(0, _TARGET) if item is not None else None
+        return str(target) if target else ""
+
     def _update_buttons(self) -> None:
-        f = None if self.stale else self.selected_finding()
-        self.waive_button.setEnabled(f is not None and f.severity == "warning")
-        self.show_button.setEnabled(f is not None and bool(self.targets_of(f)))
+        f = self.selected_finding()
+        self.waive_button.setEnabled(f is not None and f.severity in ("warning", "config"))
+        self.show_button.setEnabled(bool(self._target_ids(self._selected_target())))
+        self.unwaive_button.setEnabled(bool(self.selected_waivers()))
         fix = getattr(f, "fix", "") if f is not None else ""
         self.fix.setText(_fix_text(fix) if fix else S.SELECT_A_FINDING)
 
-    def targets_of(self, finding: Any) -> list[str]:
+    def _target_ids(self, target: str) -> list[str]:
         from hds.gui.lookup import target_items
 
-        return target_items(self.store.doc, str(getattr(finding, "target", "")))
+        return target_items(self.store.doc, target) if target else []
+
+    def targets_of(self, finding: Any) -> list[str]:
+        return self._target_ids(str(getattr(finding, "target", "")))
 
     def show_selected(self) -> list[str]:
-        """Select the target of the selected finding on the canvas. Returns the selection ids."""
-        f = None if self.stale else self.selected_finding()
-        ids = self.targets_of(f) if f is not None else []
+        """Select the target of the selected item on the canvas. Returns the selection ids."""
+        ids = self._target_ids(self._selected_target())
         if not ids:
-            self.fix.setText(S.TARGET_NOT_ON_CANVAS)
+            if self._selected_item() is not None:
+                self.fix.setText(S.TARGET_NOT_ON_CANVAS)
             return []
         self.show_items.emit(ids)
         return ids
 
     def waive_selected(self) -> WaiveDialog | None:
-        f = None if self.stale else self.selected_finding()
-        if f is None or f.severity != "warning":
+        """Waive the selected warning (or config blocker). One at a time on purpose: each waiver
+        records the text of the one finding that a person read and accepted (UX-CHECK-05)."""
+        f = self.selected_finding()
+        if f is None or f.severity not in ("warning", "config"):
             return None
         if self.waive_dialog is not None:
             self.waive_dialog.close()
             self.waive_dialog.deleteLater()
         self.waive_dialog = WaiveDialog(self.store, f, self)
         self.waive_dialog.waived.connect(self.run)
+        self.waive_dialog.finished.connect(self._back)  # Waive or Cancel: back to the list
         self.waive_dialog.present()
         return self.waive_dialog
+
+    def _back(self, *_: object) -> None:
+        self.activateWindow()
+        self.tree.setFocus()
+
+    def remove_waiver(self) -> bool:
+        """Remove the waiver(s) of the selected item from the sidecar in one undo step; the
+        finding is open again. Edit > Undo (or Ctrl+Z here) brings the waiver back."""
+        gone = self.selected_waivers()
+        if not gone:
+            return False
+        rule, target = gone[0].rule_id, gone[0].target
+
+        def edit(doc: HarnessDoc) -> bool:
+            doc.meta.waivers[:] = [w for w in doc.meta.waivers if w not in gone]
+            return True
+
+        if self.store.apply(S.UNDO_REMOVE_WAIVER.format(rule=rule, target=target), edit) is None:
+            return False
+        self.store.message.emit(S.REMOVED_WAIVER.format(rule=rule, target=target))
+        self.run()
+        return True
 
 
 def _check_size(dialog: QWidget) -> tuple[int, int]:
@@ -826,9 +1067,11 @@ class IcdDialog(Dialog):
         self.tree.setRootIsDecorated(False)
         self.tree.setWordWrap(True)
         self.tree.itemSelectionChanged.connect(self._update_buttons)
+        self.tree.itemActivated.connect(lambda *_: self.show_selected())  # double-click, Enter
         self._fade = _fade(self.tree)
         self.box.addWidget(self.tree, 1)
         self.resize(*_check_size(self))
+        self.recheck = _Recheck(self, lambda: self.run())
         self.note = note_label(S.ICD_SELECT)
         self.box.addWidget(self.note)
         self.run_button = QPushButton(icon("check"), S.CHECK_AGAIN)
@@ -842,7 +1085,8 @@ class IcdDialog(Dialog):
         self.show_button.clicked.connect(self.show_selected)
         self.copy_button.clicked.connect(self.copy)
         close.clicked.connect(self.close)
-        self.choose_button.setAutoDefault(False)
+        for b in (self.choose_button, self.run_button, self.show_button, self.copy_button, close):
+            b.setAutoDefault(False)  # Enter in the list shows the difference; it presses no button
         self.box.addLayout(_button_row(self.run_button, self.show_button, self.copy_button, close))
         self._findings: list[Any] = []
         store.changed.connect(self._stale)
@@ -855,18 +1099,28 @@ class IcdDialog(Dialog):
         return self.run(chosen) if chosen is not None else None
 
     def _stale(self) -> None:
-        """The harness changed: the differences are old. Grey them until the next check."""
-        if self.result is not None:
-            self.summary.setText(S.CHECK_STALE)
+        """The harness changed: the differences are old. Grey them until the next check, which
+        runs by itself soon unless the last one was slow (UX-CHECK-01)."""
+        if self.icd is not None and (self.result is not None or self.stale):
             self.stale = True
             self.tree.setEnabled(False)
             self._fade.setEnabled(True)
             self._update_buttons()
+            soon = self.recheck.start()
+            self.summary.setText(S.CHECK_RUNNING if soon else self.recheck.stale_text())
 
     def run(self, icd: Path | None = None) -> Any:
         """Check the harness against `icd` (default: the ICD of the last check). Returns the
-        `Verification`, or None when the check cannot run (the window says why)."""
-        from hds.adapter import config_for, view_of
+        `Verification`, or None when the check cannot run (the window says why). With the same
+        ICD, the selected difference and the scroll position stay."""
+        same = icd is None or (self.icd is not None and Path(icd) == self.icd)
+        restore = _keep_place(self.tree) if same else None
+        result = self.recheck.timed(lambda: self._run(icd))
+        if restore is not None:
+            restore()
+        return result
+
+    def _run(self, icd: Path | None) -> Any:
         from hds.config import library_kicad
         from hds.verify_icd import verify
 
@@ -881,13 +1135,13 @@ class IcdDialog(Dialog):
         self.result = None
         self.renamed.setVisible(False)
         doc = self.store.doc
-        self.config_line.setText(breakable(config_line(self.config_dir(), doc.meta.harness.kind)))
+        line = config_line(self.config_dir(), doc.meta.harness.kind, self.store.path is not None)
+        self.config_line.setText(breakable(line))
         self._update_buttons()
         if self.icd is None:
             return None
         try:
-            config = config_for(self.config_dir(), doc.meta)  # the files of its kind too
-            view = view_of(doc.wireviz_data(), doc.meta, config)
+            view = document_view(self.store, self.config_dir())
             result = verify(view, self.icd, library_kicad(self.config_dir()))
         except (OSError, ValueError) as exc:  # IcdError, WiresError, HarnessError, ConfigError
             self.summary.setText(breakable(S.ICD_CANNOT_RUN.format(error=exc)))
@@ -918,6 +1172,7 @@ class IcdDialog(Dialog):
         for f in result.findings:
             icd_text, wires = ", ".join(f.icd), ", ".join(f.harness)
             item = QTreeWidgetItem(self.tree, [f.kind, icd_text, wires, f.message])
+            item.setData(0, _KEY, (f.kind, icd_text, wires, f.message))
             item.setToolTip(3, f.message)
             item.setData(0, Qt.ItemDataRole.UserRole, len(self._findings))
             self._findings.append(f)
@@ -1157,13 +1412,11 @@ class ExportDialog(Dialog):
 
     def _open_errors(self) -> int:
         """The open errors of the harness in the editor (the same check as Check)."""
-        from hds.adapter import HarnessError, config_for, view_of
+        from hds.adapter import HarnessError
         from hds.config import ConfigError
 
-        doc = self.store.doc
         try:
-            config = config_for(self.config_dir(), doc.meta)
-            return len(run_drc(view_of(doc.wireviz_data(), doc.meta, config)).errors)
+            return len(run_drc(document_view(self.store, self.config_dir())).errors)
         except (HarnessError, ConfigError, OSError):
             return 0  # the export itself reports why the harness cannot be read
 
