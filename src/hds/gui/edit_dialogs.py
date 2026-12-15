@@ -9,7 +9,8 @@ Connect pins and Add solder joint.
   empty harness.
 - `FindDialog` (Edit > Find, Ctrl+F): type a part of a name or a signal; the list shows the
   connectors, pins, cables and wires that hold it. Click a row (or press Enter) to select the
-  item and show it on the canvas.
+  item and show it on the canvas. Enter again shows the next one (Shift+Enter the one before);
+  Down and Up in the field move in the list (UX-WIRES-07).
 - `ExampleDialog` (File > Open example…): choose an example and a folder; "Copy and open" copies
   the `.yml`, its sidecar and the config folder into that folder (`hds.example_copy`) and opens
   the copy. One dialog, no steps.
@@ -20,8 +21,10 @@ Connect pins and Add solder joint.
   and pins, a cable (one that exists, a new name, or empty for a cable for each wire) and its
   wires, To connector and pins. Pins and wires are lists and ranges (`1,2,5`, `1-4`, `24-19`,
   `1-3,7`; `hds.wires_io.parse_list`). The list below shows the wires before they are added;
-  "Add wires" adds them all in one undo step. The menu of a connector on the canvas (and its
-  toolbar button) opens it too; `set_from` makes a connector its From connector.
+  "Add wires" (or Enter in a field, as in Add connector) adds them all in one undo step; then
+  the From pins field has the focus for the next ones. A wire next to a wire between the same
+  pins is added, and the message says so (UX-WIRES-05, -06). The menu of a connector on the
+  canvas (and its toolbar button) opens it too; `set_from` makes a connector its From connector.
 - `JointDialog` (Edit > Add solder joint…): the number of inputs (2 to 16), then "Add". One
   field, no steps.
 
@@ -32,7 +35,8 @@ from __future__ import annotations
 from collections.abc import Callable
 from pathlib import Path
 
-from PySide6.QtCore import Qt, Signal
+from PySide6.QtCore import QEvent, QObject, Qt, Signal
+from PySide6.QtGui import QKeyEvent
 from PySide6.QtWidgets import (
     QComboBox,
     QFormLayout,
@@ -52,12 +56,27 @@ from hds.gui.commands import DocStore, wire_id
 from hds.gui.dialogs import Dialog, _button_row, _FolderRow, note_label
 from hds.gui.lookup import Match, find_items, signal_matches
 from hds.gui.theme import mark
+from hds.gui.wires_table import parallel
 from hds.vocabulary import SHIPPED, Types
 from hds.wires_io import PinLink, add_links, plan_links
 from hds.yaml_writer import DocError, HarnessDoc
 
 ITEM = Qt.ItemDataRole.UserRole
 MIN_INPUTS, MAX_INPUTS = 2, 16  # the inputs of a solder joint (`HarnessDoc.add_solder_joint`)
+
+
+def _to_add(n: int) -> str:
+    return S.ONE_WIRE_TO_ADD if n == 1 else S.N_WIRES_TO_ADD.format(n=n)
+
+
+def _added(n: int) -> str:
+    return S.ADDED_ONE_WIRE if n == 1 else S.ADDED_WIRES.format(n=n)
+
+
+def _added_between(n: int, a: str, b: str) -> str:
+    if n == 1:
+        return S.ADDED_WIRE_BETWEEN.format(a=a, b=b)
+    return S.ADDED_WIRES_BETWEEN.format(n=n, a=a, b=b)
 
 
 class NewHarnessDialog(Dialog):
@@ -143,7 +162,7 @@ class FindDialog(Dialog):
         close.clicked.connect(self.close)
         self.box.addLayout(_button_row(self.show_button, close))
         self.text.textChanged.connect(self.search)
-        self.text.returnPressed.connect(self._first)
+        self.text.installEventFilter(self)  # Enter, Shift+Enter, Down and Up step in the list
         self.results.itemActivated.connect(lambda _item: self.show_current())
         self.results.itemClicked.connect(lambda _item: self.show_current())
         store.changed.connect(self.search)
@@ -169,10 +188,36 @@ class FindDialog(Dialog):
         self.show_button.setEnabled(bool(found))
         return len(found)
 
-    def _first(self) -> None:
-        if self.results.count() and self.results.currentRow() < 0:
-            self.results.setCurrentRow(0)
-        self.show_current()
+    def eventFilter(self, watched: QObject, event: QEvent) -> bool:
+        if watched is self.text and isinstance(event, QKeyEvent):
+            if event.type() == QEvent.Type.KeyPress:
+                key = event.key()
+                back = bool(event.modifiers() & Qt.KeyboardModifier.ShiftModifier)
+                if key in (Qt.Key.Key_Return, Qt.Key.Key_Enter):
+                    self.step(-1 if back else 1)
+                    return True
+                if key in (Qt.Key.Key_Down, Qt.Key.Key_Up):
+                    self.move_in_list(1 if key == Qt.Key.Key_Down else -1)
+                    return True
+        return super().eventFilter(watched, event)
+
+    def move_in_list(self, by: int) -> int:
+        """Make the next (`by` 1) or the one before (-1) the current row; it wraps. Returns the
+        row (-1: the list is empty)."""
+        n = self.results.count()
+        if not n:
+            return -1
+        row = self.results.currentRow()
+        row = (0 if by > 0 else n - 1) if row < 0 else (row + by) % n
+        self.results.setCurrentRow(row)
+        return row
+
+    def step(self, by: int = 1) -> str | None:
+        """Enter in the field: the first match, then the next one (Shift+Enter: the one before),
+        selected and shown (UX-WIRES-07)."""
+        if self.move_in_list(by) < 0:
+            return None
+        return self.show_current()
 
     def show_current(self) -> str | None:
         """Select the current item of the list and show it on the canvas."""
@@ -328,9 +373,7 @@ class ConnectDialog(Dialog):
                 row = [m.pin_a, m.signal_a, m.pin_b, m.signal_b, S.MATCH_WORDS[m.relation]]
                 item = QTreeWidgetItem(self.tree, row)
                 item.setCheckState(0, Qt.CheckState.Checked)
-            self.outcome.setText(
-                S.N_WIRES_TO_ADD.format(n=len(self.matches)) if self.matches else S.NO_MATCHES
-            )
+            self.outcome.setText(_to_add(len(self.matches)) if self.matches else S.NO_MATCHES)
         for col in range(self.tree.columnCount()):
             self.tree.resizeColumnToContents(col)
         self.add_button.setEnabled(bool(self.matches))
@@ -359,9 +402,9 @@ class ConnectDialog(Dialog):
         if made is None:
             return []
         self.store.select([wire_id(*w) for w in made])
-        self.store.message.emit(S.ADDED_WIRES_BETWEEN.format(n=len(made), a=a, b=b))
+        self.store.message.emit(_added_between(len(made), a, b))
         self.fill()
-        self.outcome.setText(S.ADDED_WIRES.format(n=len(made)) + self.outcome.text())
+        self.outcome.setText(_added(len(made)) + self.outcome.text())
         return made
 
 
@@ -424,8 +467,17 @@ class ConnectPinsDialog(Dialog):
         for box in (self.from_cid, self.to_cid):
             box.currentIndexChanged.connect(self.update_preview)
         self.cable.currentTextChanged.connect(self.update_preview)
+        # Enter in a field adds, as in Add connector (UX-WIRES-05)
+        for field in (self.from_pins, self.wires, self.to_pins, self.cable.lineEdit()):
+            if field is not None:
+                field.returnPressed.connect(self.add)
         store.changed.connect(self._doc_changed)
         self.update_preview()
+
+    def present(self) -> None:
+        super().present()
+        # the connectors are chosen (from the selection): the pins are next (UX-WIRES-05)
+        (self.from_pins if self.from_cid.count() else self.from_cid).setFocus()
 
     def set_from(self, cid: str) -> bool:
         """Make `cid` the From connector. When it was the To connector too, the To connector is
@@ -485,7 +537,7 @@ class ConnectPinsDialog(Dialog):
             except DocError as exc:
                 self.outcome.setText(str(exc))
             else:
-                self.outcome.setText(S.N_WIRES_TO_ADD.format(n=len(self.links)))
+                self.outcome.setText(_to_add(len(self.links)))
         for k in self.links:
             cable = S.NEW_CABLE.format(cable=k.cable) if k.new_cable else k.cable
             row = [":".join(k.from_end), cable, str(k.wire), ":".join(k.to_end)]
@@ -501,19 +553,28 @@ class ConnectPinsDialog(Dialog):
             return []
         a, b = self.from_cid.currentText(), self.to_cid.currentText()
         n = len(self.links)
+        before = self.store.wires()
+        pairs = [
+            f"{':'.join(k.from_end)} - {':'.join(k.to_end)}"
+            for k in self.links
+            if parallel(before, k.from_end, k.to_end)
+        ]
         made = self.store.apply(
             S.UNDO_CONNECT_PINS.format(n=n, a=a, b=b), lambda d: add_links(d, self._plan(d))
         )
         if made is None:
             return []
         self.store.select([wire_id(*w) for w in made])
-        self.store.message.emit(S.ADDED_WIRES_BETWEEN.format(n=len(made), a=a, b=b))
+        note = S.PARALLEL_ADDED.format(pairs=", ".join(pairs)) if pairs else ""
+        self.store.message.emit(_added_between(len(made), a, b) + note)
         for edit in (self.from_pins, self.wires, self.to_pins):
             edit.blockSignals(True)
             edit.clear()
             edit.blockSignals(False)
         self.update_preview()
-        self.outcome.setText(S.ADDED_WIRES.format(n=len(made)) + self.outcome.text())
+        extra = note.strip() + " " if note else ""
+        self.outcome.setText(_added(len(made)) + extra + self.outcome.text())
+        self.from_pins.setFocus()  # the next pins (the Add button is off now)
         return made
 
 

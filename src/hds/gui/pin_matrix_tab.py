@@ -12,7 +12,8 @@ in the column pair of the far connector; `not connected` for a pin without a wir
   shows (about 0.1 s for 2,000 wires).
 - A double click (or Enter) on the row of a wire selects that wire on the canvas (the signal
   `show_items`, which the main window connects to its Find and show); the row of a shield
-  selects its cable."""
+  selects its cable; the row of a pin without a wire selects the pin, and a heading row its
+  connector (UX-WIRES-11: such a row did nothing)."""
 
 from __future__ import annotations
 
@@ -31,7 +32,7 @@ from PySide6.QtWidgets import QAbstractItemView, QHeaderView, QTableView, QVBoxL
 
 from hds.adapter import HarnessError, view_of
 from hds.gui import strings as S
-from hds.gui.commands import DocStore, cable_id, wire_id
+from hds.gui.commands import DocStore, cable_id, conn_id, pin_id, wire_id
 from hds.gui.dialogs import note_label
 from hds.gui.theme import current_theme
 from hds.meta import MetaError
@@ -191,11 +192,18 @@ class PinMatrixTab(QWidget):
             self.view.resizeColumnsToContents()
 
     def activate(self, row: int) -> bool:
-        """Select the wire of table row `row` on the canvas. False for a row without a wire."""
+        """Select the wire of table row `row` on the canvas; a row without a wire selects its
+        pin, a heading row its connector. False when the row is not in the table."""
         rows = self.model.matrix.rows
-        if not 0 <= row < len(rows) or rows[row].wire is None:
+        if not 0 <= row < len(rows):
             return False
-        cable, wire = rows[row].wire  # type: ignore[misc]
+        line = rows[row]
+        if line.wire is None:
+            pin = line.cells[0] if line.kind == "pin" and line.cells else ""
+            item = pin_id(line.connector, pin) if pin else conn_id(line.connector)
+            self.show_items.emit([item])
+            return True
+        cable, wire = line.wire
         item = cable_id(cable) if wire == "s" else wire_id(cable, int(wire))
         self.show_items.emit([item])
         return True
