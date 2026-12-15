@@ -5,7 +5,8 @@ This page tells how this repository relates to [WireViz](https://github.com/wire
 ## How Harness Design Studio uses WireViz
 
 - This repository is a fork of WireViz. The WireViz package is in `src/wireviz`. It is WireViz 0.4.1 (commit `e4fe099`), unchanged. `tests/test_wireviz_core.py` compares the hash of each upstream file with `tests/wireviz_upstream.sha256`.
-- WireViz is the core engine of Harness Design Studio. Harness Design Studio calls `wireviz.parse()` for each harness, diagram, BOM and HTML page. It has no second data model and no second renderer.
+- WireViz is the core engine of Harness Design Studio. Harness Design Studio calls `wireviz.parse()` for each harness, diagram, BOM and HTML page. It has no second data model and no second renderer of a harness.
+- One part is not a harness: the system block diagram of a project (`system.blocks.yaml`, see [Block diagram format](BLOCKS_FORMAT.md)). It holds blocks, subsystems and typed interfaces, no connectors, pins or wires, so WireViz cannot hold it. Harness Design Studio has its own small model and drawing for it (`src/hds/blocks.py`, `src/hds/block_outputs.py`). A block diagram never writes wires or pins into a harness; a harness refers to it only through its sidecar (`harness.implements`).
 - A harness is a pure WireViz `.yml` file. Standard `wireviz` can read and render each file that Harness Design Studio writes.
 - The data that WireViz does not hold goes into the sidecar `<harness>.meta.yaml` and the `config/` folder. See [Sidecar and config format](META_FORMAT.md).
 - One install gives two commands: `wireviz` (upstream) and Harness Design Studio. `wireviz --version` shows the WireViz version. `harness-design-studio --version` shows both versions.
@@ -13,8 +14,8 @@ This page tells how this repository relates to [WireViz](https://github.com/wire
 | | WireViz (upstream) | Harness Design Studio |
 | --- | --- | --- |
 | Code | `src/wireviz` | `src/hds` |
-| Documents | `docs/README.md`, `docs/syntax.md`, `docs/advanced_image_usage.md`, `docs/buildscript.md`, `docs/CONTRIBUTING.md`, `docs/CHANGELOG.md`, `tutorial/`, `examples/` | The root `README.md`, `docs/GETTING_STARTED.md`, `docs/CLI.md`, `docs/META_FORMAT.md`, `docs/ECSS_RULES.md` |
-| Continuous integration | `.github/workflows/main.yml` (builds the examples) | `.github/workflows/ci.yml`, `offline-audit.yml`, `real-platform.yml`, `release.yml` |
+| Documents | `docs/README.md`, `docs/syntax.md`, `docs/advanced_image_usage.md`, `docs/buildscript.md`, `docs/CONTRIBUTING.md`, `docs/CHANGELOG.md`, `tutorial/`, `examples/` | The root `README.md` and the files that [the documentation index](INDEX.md#harness-design-studio) lists, for example `docs/GETTING_STARTED.md`, `docs/CLI.md`, `docs/META_FORMAT.md`, `docs/BLOCKS_FORMAT.md` and `docs/ECSS_RULES.md` |
+| Continuous integration | `.github/workflows/main.yml` (builds the examples) | `.github/workflows/ci.yml`, `offline-audit.yml`, `real-platform.yml`, `release.yml`, `release-check.yml` |
 
 The older standalone program (HDS 5.3) did not use WireViz code. It is on the branch `archive/standalone-hds-5.3`.
 

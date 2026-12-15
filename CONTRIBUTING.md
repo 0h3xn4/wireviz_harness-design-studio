@@ -15,7 +15,7 @@ This page tells you how to propose a change to this repository.
 
 The full rules are in [`CLAUDE.md`](CLAUDE.md). In short:
 
-1. WireViz is the core engine. Harness Design Studio calls `wireviz.parse()`. Do not make a second harness model, generator or renderer.
+1. WireViz is the core engine. Harness Design Studio calls `wireviz.parse()`. Do not make a second harness model, generator or renderer. The one exception is the system block diagram (`src/hds/blocks.py`, `system.blocks.yaml`): blocks, subsystems and interfaces, with no connectors, pins or wires. It never writes wires or pins into a harness.
 2. Do not change `src/wireviz`. `tests/test_wireviz_core.py` compares the hash of each upstream file.
 3. Keep the WireViz `.yml` files pure. Put extra data into the sidecar `<harness>.meta.yaml` or the `config/` folder.
 4. Do not invent engineering values. A missing value gives *not checked* or *to fill in*.
@@ -23,6 +23,8 @@ The full rules are in [`CLAUDE.md`](CLAUDE.md). In short:
 6. Keep the Workbench small and direct.
 7. Support Ubuntu 24.04 or later and Windows 10/11 (64-bit) only.
 8. Put no personal data and no person or company names into code, tests or fixtures. Mark fictitious example data with `EXAMPLE`.
+
+One more rule of design: a list of names that a user sees (block types, models, interface types, harness kinds, pin terminations, label formats) is a set of defaults, not a closed list. A project must be able to add its own, rename and remove them later (see `src/hds/vocabulary.py` and `config/types.json`), and a team must be able to keep them in its standard (`src/hds/standards.py`). Names in examples and documents (`OBC`, `RS422`, `FM`) are examples only.
 
 ## Set up and test
 
