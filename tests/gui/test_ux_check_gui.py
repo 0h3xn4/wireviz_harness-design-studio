@@ -11,6 +11,7 @@ import shutil
 from pathlib import Path
 
 from PySide6.QtCore import QPoint, Qt
+from PySide6.QtGui import QKeySequence, QShortcut
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QTreeWidgetItem
 
@@ -129,7 +130,9 @@ def test_a_waiver_can_be_removed_and_undone(window: MainWindow, tmp_path: Path) 
     assert _group(dialog, S.GROUP_WAIVED).childCount() == 0
     assert any(r.text(0).endswith("pair-untwisted") for r in _rows(_group(dialog, "Findings")))
     # Ctrl+Z in the Check window brings it back (one step)
-    QTest.keyClick(dialog, Qt.Key.Key_Z, Qt.KeyboardModifier.ControlModifier)
+    undo = QKeySequence(QKeySequence.StandardKey.Undo)
+    shortcut = next(k for k in dialog.findChildren(QShortcut) if k.key() == undo)
+    shortcut.activated.emit()  # a key press needs an active window, which xcb may not give
     assert len(window.store.doc.meta.waivers) == before
     dialog.run()
     assert _group(dialog, S.GROUP_WAIVED).childCount() == 1
