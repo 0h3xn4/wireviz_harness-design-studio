@@ -16,7 +16,16 @@ from datetime import date
 from pathlib import Path
 from typing import Any
 
-from PySide6.QtCore import QCoreApplication, QObject, QRunnable, QSize, Qt, QThreadPool, Signal
+from PySide6.QtCore import (
+    QCoreApplication,
+    QEvent,
+    QObject,
+    QRunnable,
+    QSize,
+    Qt,
+    QThreadPool,
+    Signal,
+)
 from PySide6.QtGui import QGuiApplication, QShowEvent
 from PySide6.QtWidgets import (
     QComboBox,
@@ -32,6 +41,7 @@ from PySide6.QtWidgets import (
     QPlainTextEdit,
     QPushButton,
     QScrollArea,
+    QStyle,
     QTreeWidget,
     QTreeWidgetItem,
     QVBoxLayout,
@@ -124,6 +134,32 @@ def note_label(text: str = "") -> QLabel:
     return label
 
 
+FOLDER_CHARS = 40  # the width of a folder field, in characters
+PLACEHOLDER_CHARS = 60  # a field is not made wider than this for its placeholder
+
+
+def fit_placeholders(root: QWidget) -> None:
+    """Make each text field of `root` (also the field of an editable combo box) wide enough
+    for its placeholder text, up to `PLACEHOLDER_CHARS` characters: the hint ("empty: a cable
+    for each wire", "such as 2 or 2026-12") was cut off in narrow dialogs (VIS-16)."""
+    for edit in root.findChildren(QLineEdit):
+        text = edit.placeholderText()
+        if not text:
+            continue
+        metrics = edit.fontMetrics()
+        room = current_theme().space(8) * 2 + 2 * edit.style().pixelMetric(
+            QStyle.PixelMetric.PM_DefaultFrameWidth
+        )
+        need = min(metrics.horizontalAdvance(text), metrics.averageCharWidth() * PLACEHOLDER_CHARS)
+        target: QWidget = edit
+        parent = edit.parentWidget()
+        if isinstance(parent, QComboBox) and parent.lineEdit() is edit:
+            target = parent
+            room += current_theme().space(24)  # the drop-down button
+        if target.minimumWidth() < need + room:
+            target.setMinimumWidth(need + room)
+
+
 def breakable(text: str, longest: int = 16) -> str:
     """`text` with a zero-width space after `_ : - / .` in each word longer than `longest`
     characters, so that a word-wrapped label can break a long name (a 40-character connector
@@ -189,11 +225,30 @@ class Dialog(QDialog):
 
     def showEvent(self, event: QShowEvent) -> None:
         name_controls(self)  # the controls made since the last time have a name too
+        fit_placeholders(self)
         super().showEvent(event)
         self.fit_height()
 
+    def event(self, event: QEvent) -> bool:
+        """After a text changed (a result, a state line), the dialog grows to show all of it:
+        the export result lost its last lines when the folder state appeared after it (VIS-06)."""
+        done = super().event(event)
+        if event.type() == QEvent.Type.LayoutRequest and self.isVisible():
+            self.fit_height()
+        return done
+
     def exec(self) -> int:
         raise RuntimeError(S.NO_BLOCKING)
+
+
+def _fade(tree: QTreeWidget) -> QGraphicsOpacityEffect:
+    """The effect that greys an old list (off at first). It is on the viewport, not on the tree:
+    on the tree it turned the column header into a dark grey block (VIS-07)."""
+    fade = QGraphicsOpacityEffect(tree.viewport())
+    fade.setOpacity(0.4)
+    fade.setEnabled(False)
+    tree.viewport().setGraphicsEffect(fade)
+    return fade
 
 
 class _TextArea(QScrollArea):
@@ -507,10 +562,7 @@ class CheckDialog(Dialog):
         self.tree.setRootIsDecorated(True)
         self.tree.setWordWrap(True)
         self.tree.itemSelectionChanged.connect(self._update_buttons)
-        self._fade = QGraphicsOpacityEffect(self.tree)  # an old list looks grey
-        self._fade.setOpacity(0.4)
-        self._fade.setEnabled(False)
-        self.tree.setGraphicsEffect(self._fade)
+        self._fade = _fade(self.tree)
         self.box.addWidget(self.tree, 1)
         self.resize(*_check_size(self))
         self.fix = note_label()  # how to fix the selected finding (the tool changes nothing)
@@ -774,10 +826,7 @@ class IcdDialog(Dialog):
         self.tree.setRootIsDecorated(False)
         self.tree.setWordWrap(True)
         self.tree.itemSelectionChanged.connect(self._update_buttons)
-        self._fade = QGraphicsOpacityEffect(self.tree)  # an old list looks grey
-        self._fade.setOpacity(0.4)
-        self._fade.setEnabled(False)
-        self.tree.setGraphicsEffect(self._fade)
+        self._fade = _fade(self.tree)
         self.box.addWidget(self.tree, 1)
         self.resize(*_check_size(self))
         self.note = note_label(S.ICD_SELECT)
@@ -1000,6 +1049,8 @@ class _FolderRow(QWidget):
         self.edit = QLineEdit()
         self.edit.setPlaceholderText(S.FOLDER)
         self.edit.setAccessibleName(title)
+        # room for a path of about 40 characters: a narrow field showed its last 20 (VIS-16)
+        self.edit.setMinimumWidth(self.edit.fontMetrics().averageCharWidth() * FOLDER_CHARS)
         self.button = QPushButton(icon("open"), S.CHOOSE)
         self.button.setAccessibleDescription(title)
         self.button.setAutoDefault(False)

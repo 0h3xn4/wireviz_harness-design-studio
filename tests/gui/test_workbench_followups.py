@@ -29,6 +29,7 @@ from hds.gui.icons import ICONS
 from hds.gui.inspector import label_of
 from hds.gui.main_window import ACTION_ICONS, COMPACT_TOOLS, MainWindow
 from hds.gui.preview_pane import PreviewPane
+from hds.gui.theme import current_theme
 from hds.meta import Waiver
 from wireviz import wireviz
 
@@ -500,14 +501,24 @@ def test_a_waiver_whose_finding_changed_is_listed(window: MainWindow, bench_yml:
 
 
 def test_an_old_check_looks_grey(window: MainWindow, bench_yml: Path) -> None:
+    """The list fades, the column header stays as it is (VIS-07: the effect is on the
+    viewport; on the tree it turned the header into a dark block)."""
     dialog, _finding = _warning_window(window, bench_yml)
-    assert dialog.tree.graphicsEffect() is None or not dialog.tree.graphicsEffect().isEnabled()
+    assert dialog.tree.graphicsEffect() is None
+    viewport = dialog.tree.viewport()
+    assert viewport.graphicsEffect() is None or not viewport.graphicsEffect().isEnabled()
     window.store.apply("add", lambda d: d.add_connector("J9", "1-2"))
     assert dialog.stale
-    effect = dialog.tree.graphicsEffect()
+    effect = viewport.graphicsEffect()
     assert effect is not None and effect.isEnabled()
+    assert dialog.tree.graphicsEffect() is None  # the header is not faded
+    header = dialog.tree.header()
+    image = header.grab().toImage()
+    background = current_theme().color("bg.surface")
+    corner = image.pixelColor(image.width() - 3, image.height() // 2)
+    assert abs(corner.lightness() - background.lightness()) < 40, corner.name()
     dialog.run()
-    assert not dialog.tree.graphicsEffect().isEnabled()
+    assert not viewport.graphicsEffect().isEnabled()
 
 
 def test_settings_folder_is_the_test_folder(tmp_path: Path) -> None:

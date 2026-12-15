@@ -33,6 +33,7 @@ from collections.abc import Callable
 from pathlib import Path
 
 from PySide6.QtCore import Qt, Signal
+from PySide6.QtGui import QGuiApplication
 from PySide6.QtWidgets import (
     QComboBox,
     QFormLayout,
@@ -199,6 +200,10 @@ class ExampleDialog(Dialog):
         self.box.addWidget(note_label(S.EXAMPLE_TEXT))
         self.list = QListWidget()
         self.list.setAccessibleName(S.EXAMPLES)
+        # each example on wrapped lines: one long line was cut at the right (VIS-17)
+        self.list.setWordWrap(True)
+        self.list.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.list.setResizeMode(QListWidget.ResizeMode.Adjust)
         for ex in self.examples:
             name = ex.label
             item = QListWidgetItem(
@@ -267,6 +272,12 @@ class ConnectDialog(Dialog):
         pin_a, pin_b = S.CONNECT_PIN.format(cid=a), S.CONNECT_PIN.format(cid=b)
         self.tree.setHeaderLabels([pin_a, S.SIGNAL, pin_b, S.SIGNAL, S.MATCH])
         self.tree.setRootIsDecorated(False)
+        # every column header shows (the last one was cut, with a scroll bar: VIS-18)
+        header = self.tree.header()
+        width = sum(header.sectionSizeHint(i) for i in range(header.count()))
+        screen = self.screen() or QGuiApplication.primaryScreen()  # long names: not past it
+        cap = screen.availableGeometry().width() * 3 // 4 if screen is not None else width
+        self.tree.setMinimumWidth(min(width, cap) + 2 * self.tree.frameWidth())
         self.tree.setAccessibleName(S.PROPOSED_WIRES)
         self.box.addWidget(self.tree, 1)
         self.outcome = note_label()

@@ -397,6 +397,46 @@ class ChoiceDelegate(QStyledItemDelegate):
             model.setData(index, editor.currentText(), Qt.ItemDataRole.EditRole)
 
 
+LABEL_CHARS = 16  # a field label wraps at about this many characters
+
+
+def _wrap_labels(form: QFormLayout) -> None:
+    """Wrap the field labels at `LABEL_CHARS` characters: the longest label ("Checked on
+    (YYYY-MM-DD)") set the width of the label column and left the fields 84 px (VIS-11)."""
+    for row in range(form.rowCount()):
+        item = form.itemAt(row, QFormLayout.ItemRole.LabelRole)
+        label = item.widget() if item is not None else None
+        if not isinstance(label, QLabel) or not label.text():
+            continue
+        metrics = label.fontMetrics()
+        cap = metrics.averageCharWidth() * LABEL_CHARS
+        if metrics.horizontalAdvance(label.text()) > cap:  # a short label stays on one line
+            label.setWordWrap(True)
+            label.setFixedWidth(cap)
+
+
+def _check_need(host: QWidget) -> int:
+    """The width that a check box field takes with the label column: a form may wrap a long
+    field below its label, but a check box only shrinks (and cuts its text)."""
+    form = host.layout()
+    if not isinstance(form, QFormLayout):
+        return 0
+    column, checks = 0, 0
+    for row in range(form.rowCount()):
+        item = form.itemAt(row, QFormLayout.ItemRole.LabelRole)
+        label = item.widget() if item is not None else None
+        if label is not None:
+            column = max(column, label.sizeHint().width())
+        item = form.itemAt(row, QFormLayout.ItemRole.FieldRole)
+        field = item.widget() if item is not None else None
+        if isinstance(field, QCheckBox):
+            checks = max(checks, field.sizeHint().width())
+    if not checks:
+        return 0
+    m = form.contentsMargins()
+    return m.left() + column + max(form.horizontalSpacing(), 0) + checks + m.right()
+
+
 class Inspector(QWidget):
     """Edits the selection of the store. See the module text."""
 
@@ -462,7 +502,7 @@ class Inspector(QWidget):
             return hint
         m = layout.contentsMargins()
         bar = self.scroll_area.verticalScrollBar().sizeHint().width()
-        need = host.minimumSizeHint().width() + m.left() + m.right() + bar
+        need = max(host.minimumSizeHint().width(), _check_need(host)) + m.left() + m.right() + bar
         return QSize(max(hint.width(), need + 2 * self.scroll_area.frameWidth()), hint.height())
 
     # ---- what is selected -------------------------------------------------------------------
@@ -582,6 +622,7 @@ class Inspector(QWidget):
             hint.setWordWrap(True)
             mark(hint, "muted")
             form.addRow(hint)
+        _wrap_labels(form)
         old = self.scroll_area.takeWidget()
         if old is not None:
             old.deleteLater()
@@ -977,6 +1018,7 @@ class Inspector(QWidget):
                 editor.setToolTip(MIXED if mixed else FIELD_TIPS.get(key, ""))
             elif not editor.isModified():
                 editor.setText(text)
+                editor.setCursorPosition(0)  # the start of a long value, not its end (VIS-11)
                 editor.setPlaceholderText(MIXED if mixed else S.NOT_GIVEN)
             editor.blockSignals(False)
         self._show_auto()

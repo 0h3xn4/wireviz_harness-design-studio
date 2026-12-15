@@ -25,7 +25,8 @@ from typing import TYPE_CHECKING
 from hds.gui import QT_MISSING
 
 if TYPE_CHECKING:
-    from PySide6.QtWidgets import QApplication, QMessageBox
+    from PySide6.QtCore import QSize
+    from PySide6.QtWidgets import QApplication, QMessageBox, QWidget
 
     from hds.gui.main_window import MainWindow
 
@@ -112,12 +113,25 @@ def application() -> QApplication:
     return app
 
 
+def start_size(window: QWidget, width: int, height: int) -> QSize:
+    """`width` x `height`, made smaller to fit the free area of the screen of `window` (with its
+    frame): 1280 x 800 was taller than a 1366 x 768 laptop screen (VIS-19)."""
+    from PySide6.QtCore import QSize
+
+    screen = window.screen()
+    if screen is None:
+        return QSize(width, height)
+    room = screen.availableGeometry()
+    frame = 40  # the title bar and the borders that the window manager adds
+    return QSize(min(width, room.width()), min(height, room.height() - frame))
+
+
 def create_window(path: str | Path | None = None) -> MainWindow:
     """The main window, with the file `path` open when one is given."""
     from hds.gui.main_window import MainWindow
 
     window = MainWindow()
-    window.resize(1280, 800)
+    window.resize(start_size(window, 1280, 800))
     if path is not None:
         window.open_file(path)
     return window

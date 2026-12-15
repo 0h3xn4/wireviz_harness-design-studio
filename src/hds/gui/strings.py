@@ -51,6 +51,7 @@ KEPT_TEXT: Final = (
 )
 KEPT_WHAT: Final = "{n} connectors"
 KEPT_MORE: Final = "; {n} more copies"
+KEPT_ONE_MORE: Final = "; 1 more copy"
 RESTORE_KEPT: Final = "Restore"
 DELETE_KEPT: Final = "Delete copy"
 UNDO_RESTORE_KEPT: Final = "Restore work that was not saved"
@@ -366,7 +367,7 @@ WIRE_MODE: Final = "Wire: click a pin, then click a second pin. Esc stops."
 WIRE_STOPPED: Final = "Wire stopped."
 
 # ---- the Wires tab -------------------------------------------------------------------------------
-NEW_WIRE_HINT: Final = "new wire: J1:1"
+NEW_WIRE_HINT: Final = "new wire: {pin}"  # {pin}: the first pin of the harness, else J1:1
 PASTE_PROBLEM: Final = "Paste: {error}"
 PASTE_NO_WIRE: Final = "Paste: the text holds no wire."
 RENAMED_BY_MAP: Final = " Renamed by the signal map (row: team -> project): {renames}."
@@ -1050,6 +1051,7 @@ SAVE_SELECTION_TIP: Final = "Save the selected connector or cable of the harness
 CHOOSE_LIBRARY: Final = "Choose the library folder."
 CANNOT_READ_LIBRARY: Final = "Cannot read the library: {error}"
 N_ENTRIES: Final = "{n} entries."
+ONE_ENTRY: Final = "1 entry."
 UNREADABLE_FILES: Final = " {n} files cannot be read. First: {name}: {why}"
 SELECT_ENTRY: Final = "Select an entry."
 UNDO_ADD_ENTRY: Final = "Add {entry} from the library"
@@ -1118,6 +1120,7 @@ DEVICE_PIN_COLUMNS: Final = ("Pin", "Function", "Direction", "Level", "Descripti
 EXCLUDED_NOTE: Final = "excluded (library.json)"
 EXCLUDE_UNREADABLE: Final = "config/library.json cannot be read: {error}"
 N_DEVICES: Final = "{n} devices."
+ONE_DEVICE: Final = "1 device."
 NEW_DEVICE: Final = "New device…"
 IMPORT_TABLE: Final = "Import table…"
 IMPORT_TABLE_TIP: Final = (

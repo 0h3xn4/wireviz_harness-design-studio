@@ -262,7 +262,8 @@ class DeviceWindow(Dialog):
                 self.outcome.setText(S.CANNOT_READ_LIBRARY.format(error=exc))
             else:
                 problems = self.library.problems
-                text = S.N_DEVICES.format(n=len(devices(self.library)))
+                n = len(devices(self.library))
+                text = S.ONE_DEVICE if n == 1 else S.N_DEVICES.format(n=n)
                 if problems:
                     path, why = problems[0]
                     text += S.UNREADABLE_FILES.format(n=len(problems), name=path.name, why=why)
