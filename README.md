@@ -157,8 +157,10 @@ A project is a folder of harnesses. Its block diagram is the file `system.blocks
 folder: blocks, nested subsystems and typed interfaces (`data`, `power`, `discrete`, `analog`,
 `rf`, `other`), with no connectors, pins or wires.
 
-1. In the Workbench, select **File > Block diagram…** (`Ctrl+Shift+B`) and choose the project
-   folder. The editor opens in a window of its own.
+1. In the Workbench, click **Block diagram** on the toolbar or on the start card (also **File >
+   Block diagram…**, `Ctrl+Shift+B`). With a harness open, it opens the diagram of its folder;
+   otherwise choose the project folder. The editor opens in a window of its own. **File >
+   Open…** and **Open recent** open a `system.blocks.yaml` there too.
 2. Add the units with **Unit** (`B`) and the test equipment with **EGSE**, **GSE** and
    **Facility**. Tick the models of each unit (`FM`, `EM`, `QM`, `Flatsat`).
 3. Select blocks and click **Subsystem** to put a frame round them.

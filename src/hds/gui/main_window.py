@@ -3,8 +3,8 @@
 """The main window of the Workbench.
 
 One toolbar (file name and saved state, Undo, Redo, Add connector, Add splice, Solder joint,
-Wire, Connect pins, Check, Export), three tabs (Harness, Wires, Preview), the Inspector on the
-right and a one-line status bar. Edit > Connector library opens the library window
+Wire, Connect pins, Check, Export, Block diagram), three tabs (Harness, Wires, Preview), the
+Inspector on the right and a one-line status bar. Edit > Connector library opens the library window
 (`hds.gui.library_window`), Edit > Devices the devices of the library (`hds.gui.device_window`).
 File > New (and "New harness…" of the start card) asks for the kind of the new harness in one
 small dialog. Edit > Split wire at a splice (also in the menu of a wire on the canvas and of the
@@ -39,6 +39,14 @@ opens the file again (never at start-up: the window always starts empty). Work o
 without a file name goes into a copy in the settings folder (`hds.gui.untitled`); the start card
 offers a copy that a Workbench left behind (Restore or Delete copy), and the window stays empty
 until the person chooses.
+
+The block diagram of the project is one click away: Block diagram on the toolbar (also on the
+start card, in the File menu and Ctrl+Shift+B) opens the editor of the folder of the open harness
+(`hds.gui.block_window`, its own window), with the interfaces that the harness implements
+selected; with no harness open, the person chooses the project folder. Its tooltip says what a
+click opens ("Open", "Start" or "with IF-1 selected"). File > Open, Open recent and a file name on
+the command line open a `system.blocks.yaml` in the editor too; the recent list keeps the block
+diagrams that were opened, and opening a harness whose folder has a diagram says so.
 
 The window title names the folder of the file too (two copies of one file look different), and
 Edit > Zoom in, Zoom out and Fit to window zoom the canvas (or the diagram of the Preview tab)."""
@@ -150,6 +158,7 @@ from hds.vocabulary import SHIPPED, Types
 from hds.yaml_writer import DocError, HarnessDoc
 
 FILE_FILTER = S.FILE_FILTER
+OPEN_FILTER = S.OPEN_FILTER  # File > Open: a harness or the block diagram of a project
 OPEN_ERRORS = (DocError, HarnessError, MetaError, OSError, yaml.YAMLError, UnicodeDecodeError)
 
 Answer = Literal["save", "discard", "cancel"]
@@ -203,13 +212,13 @@ ACTION_ICONS = {
     "import": "open",
     "import_tool": "open",
     "import_templates": "library",
-    "block_diagram": "harness",
+    "block_diagram": "blocks",
     "project_report": "export",
 }
 TAB_ICONS = ("harness", "wires", "pin_matrix", "preview")
 #: The toolbar buttons that show their icon only when the toolbar is too narrow for all texts, in
 #: the order they lose their text: the least needed first (Undo and Redo are known by their icon).
-COMPACT_TOOLS = ("undo", "redo", "add_splice", "add_solder_joint", "connect_pins")
+COMPACT_TOOLS = ("undo", "redo", "add_splice", "add_solder_joint", "connect_pins", "block_diagram")
 
 
 def _tool_width(button: QToolButton, text: bool) -> int:
@@ -294,6 +303,18 @@ class Tabs(QTabWidget):
         return QSize(max(hint.width(), need), hint.height())
 
 
+def recent_text(path: Path, n: int | None = None) -> str:
+    """A file of the recent list as the start card (`n` None) or File > Open recent shows it:
+    a block diagram by its project folder, a harness by its name and folder."""
+    if path.name == BLOCKS_FILE:
+        if n is None:
+            return S.RECENT_BLOCKS_ITEM.format(folder=path.parent)
+        return S.RECENT_BLOCKS_MENU_ITEM.format(n=n, folder=path.parent)
+    if n is None:
+        return S.RECENT_ITEM.format(name=path.name, folder=path.parent)
+    return S.RECENT_MENU_ITEM.format(n=n, name=path.name, folder=path.parent)
+
+
 class StartCard(QWidget):
     """Shown on the Harness tab while the document is empty."""
 
@@ -318,7 +339,11 @@ class StartCard(QWidget):
         mark(self.add_button, "primary")
         self.open_button = QPushButton(icon("open"), S.START_OPEN)
         self.new_button = QPushButton(icon("new"), S.START_NEW)
-        for b in (self.add_button, self.open_button, self.new_button):
+        # the block diagram of a project: one click from the empty Workbench
+        self.blocks_button = QPushButton(icon("blocks"), S.START_BLOCKS)
+        self.blocks_button.setObjectName("start_block_diagram")
+        self.blocks_button.setToolTip(S.START_BLOCKS_TIP)
+        for b in (self.add_button, self.open_button, self.new_button, self.blocks_button):
             box.addWidget(b, 0, Qt.AlignmentFlag.AlignHCenter)
         # the recent files: names only; nothing opens until the person chooses one
         self.recent_label = QLabel(S.RECENT_FILES)
@@ -377,7 +402,7 @@ class StartCard(QWidget):
         """Show the recent files (hidden when there are none)."""
         self.recent_list.clear()
         for f in files:
-            item = QListWidgetItem(S.RECENT_ITEM.format(name=f.name, folder=f.parent))
+            item = QListWidgetItem(recent_text(f))
             item.setData(Qt.ItemDataRole.UserRole, str(f))
             item.setToolTip(str(f))
             self.recent_list.addItem(item)
@@ -469,6 +494,7 @@ class MainWindow(QMainWindow):
         self.start_card.add_button.clicked.connect(self.add_connector)
         self.start_card.open_button.clicked.connect(lambda: self.open_file())
         self.start_card.new_button.clicked.connect(self.ask_new)
+        self.start_card.blocks_button.clicked.connect(lambda: self.show_block_diagram())
         self.start_card.recent_list.itemActivated.connect(self._open_recent_item)
         self.start_card.recent_list.itemClicked.connect(self._open_recent_item)
         self.start_card.clear_button.clicked.connect(self.recent.clear)
@@ -484,6 +510,8 @@ class MainWindow(QMainWindow):
         self.inspector.pin_table_requested.connect(self.show_pin_table)
         self.inspector.diagram_requested.connect(self.show_in_block_diagram)
         self.store.path_changed.connect(self._tell_block_windows)
+        self.store.changed.connect(self._update_block_action)
+        self.store.path_changed.connect(self._update_block_action)
         self.pin_matrix.show_items.connect(self.show_items)
         # the menu of the Wires tab and of a wire on the canvas (right click)
         self.wires.view.setContextMenuPolicy(Qt.ContextMenuPolicy.ActionsContextMenu)
@@ -499,6 +527,7 @@ class MainWindow(QMainWindow):
         self._update_kept()
         self._update_state()
         self._update_title()
+        self._update_block_action()
         self.menuBar().setAccessibleName(S.MENU_BAR)
         name_controls(self)
 
@@ -529,7 +558,7 @@ class MainWindow(QMainWindow):
         a("new", self.ask_new, sk.New)
         a("open", lambda: self.open_file(), sk.Open)
         a("open_example", self.show_examples)
-        a("block_diagram", lambda: self.show_block_diagram(), "Ctrl+Shift+B")
+        a("block_diagram", self.open_project_diagram, "Ctrl+Shift+B")
         a("save", self.save, sk.Save)
         a("save_as", lambda: self.save_as(), sk.SaveAs)
         a("export", self.show_export, "Ctrl+E")
@@ -686,11 +715,13 @@ class MainWindow(QMainWindow):
             "connect_pins",
             "check",
             "export",
+            "block_diagram",
         ):
-            if key in ("add_connector", "check"):
+            if key in ("add_connector", "check", "block_diagram"):
                 bar.addSeparator()
             bar.addAction(self.actions_[key])
         self.actions_["export"].setIconText(S.EXPORT_ICON_TEXT)
+        self.actions_["block_diagram"].setIconText(S.BLOCKS_ICON_TEXT)
         self.actions_["add_solder_joint"].setIconText(S.JOINT_ICON_TEXT)
         self.actions_["connect_pins"].setIconText(S.CONNECT_PINS_ICON_TEXT)
         self.addToolBar(bar)
@@ -708,10 +739,11 @@ class MainWindow(QMainWindow):
 
     def _fit_file_label(self) -> int:
         """Leave the buttons of the toolbar their whole width; the file name gets the rest.
-        When the buttons with their texts leave the name less than its shortest width (a large
-        text size, a small screen), the buttons of `COMPACT_TOOLS` show their icon only, one
-        after the other in that order, until the name fits (the tooltip and the accessible
-        name keep the text). Returns the width for the name."""
+        When the buttons with their texts leave the name less than its whole width (a long name,
+        a large text size, a small screen), the buttons of `COMPACT_TOOLS` but the last show
+        their icon only, one after the other in that order, until the name fits; when even its
+        shortest width does not fit, the last one too (the tooltip and the accessible name keep
+        the text). Returns the width for the name."""
         bar = self.toolbar
         layout = bar.layout()
         if layout is None:
@@ -736,12 +768,17 @@ class MainWindow(QMainWindow):
             and w is not self.file_label
             and w not in compact
         )
-        need = self.file_label.minimumSizeHint().width()
         room = bar.width() - fixed - others - sum(full)
         icon_only = 0  # how many of `compact` show their icon only
-        while room < need and icon_only < len(compact):
-            room += full[icon_only] - bare[icon_only]
-            icon_only += 1
+        # the whole file name first: all but the last of `compact` (Block diagram) may give their
+        # text for it; then the shortest name: the last one too
+        whole = QLabel.sizeHint(self.file_label).width()
+        shortest = self.file_label.minimumSizeHint().width()
+        for need, most in ((whole, len(compact) - 1), (shortest, len(compact))):
+            while room < need and icon_only < most:
+                room += full[icon_only] - bare[icon_only]
+                icon_only += 1
+        restyled = False
         for i, b in enumerate(compact):
             wanted = (
                 Qt.ToolButtonStyle.ToolButtonIconOnly
@@ -750,6 +787,7 @@ class MainWindow(QMainWindow):
             )
             if b.toolButtonStyle() != wanted:
                 b.setToolButtonStyle(wanted)
+                restyled = True
         used = fixed + sum(
             w.sizeHint().width()
             for a in bar.actions()
@@ -759,6 +797,10 @@ class MainWindow(QMainWindow):
         if room != self.file_label.room:
             self.file_label.room = room
             self.file_label.updateGeometry()
+            restyled = True
+        if restyled:  # place the buttons and the name now, not after more event passes
+            layout.invalidate()
+            layout.activate()
         return room
 
     def _make_filter(self) -> None:
@@ -871,7 +913,7 @@ class MainWindow(QMainWindow):
         menu = self.recent_menu
         menu.clear()
         for i, f in enumerate(files, start=1):
-            act = menu.addAction(S.RECENT_MENU_ITEM.format(n=i, name=f.name, folder=f.parent))
+            act = menu.addAction(recent_text(f, i))
             act.setToolTip(str(f))
             act.triggered.connect(lambda _c=False, p=f: self.open_recent(p))
         if not files:
@@ -1116,15 +1158,19 @@ class MainWindow(QMainWindow):
         self.canvas.fit()
 
     def open_file(self, path: str | Path | None = None) -> bool:
-        if not self.confirm_discard():
-            return False
+        """Open the harness `path` (None: the person chooses a file). A `system.blocks.yaml`
+        opens the block diagram editor of its folder instead; the open harness stays."""
         if path is None:
             start = str(self.store.path.parent) if self.store.path else ""
-            chosen, _ = QFileDialog.getOpenFileName(self, S.OPEN_TITLE, start, FILE_FILTER)
+            chosen, _ = QFileDialog.getOpenFileName(self, S.OPEN_TITLE, start, OPEN_FILTER)
             if not chosen:
                 return False
             path = chosen
         p = Path(path)
+        if p.name == BLOCKS_FILE:
+            return self.show_block_diagram(p.parent) is not None
+        if not self.confirm_discard():
+            return False
         lock = self._free_lock(p)
         if lock is False:
             return False
@@ -1147,7 +1193,8 @@ class MainWindow(QMainWindow):
             opened = S.OPENED_READ_ONLY.format(name=p.name)
         else:
             opened = S.OPENED.format(name=p.name)
-        self.show_message(f"{opened} {self.config_text()}.")
+        has_blocks = S.HAS_BLOCKS if blocks_path(p.parent).is_file() else ""
+        self.show_message(f"{opened} {self.config_text()}. {has_blocks}")
         self.offer_autosave()
         return True
 
@@ -1282,6 +1329,7 @@ class MainWindow(QMainWindow):
             self.check_disk()
             if self.store.path is not None:
                 self.show_git_author(again=True)  # a commit made while the window was away
+            self._update_block_action()  # a block diagram saved while the window was away
 
     def save(self) -> bool:
         error = self.commit_edits()  # the value still being typed goes into the file
@@ -2011,11 +2059,49 @@ class MainWindow(QMainWindow):
         window.implement_requested.connect(self.implement_interfaces)
         window.types_written.connect(self.types_written)
         window.set_open_harness(self._open_harness_in(key))
+        window.destroyed.connect(lambda _o=None, k=key: self._remember_diagram(k))
+        self._remember_diagram(key)
         self.block_windows[key] = window
         window.show()
         window.raise_()
         window.activateWindow()
         return window
+
+    def _remember_diagram(self, folder: Path) -> None:
+        """Put the block diagram of `folder` on the recent list once it is a file, and tell the
+        Block diagram action (a first Save turns "start" into "open")."""
+        path = blocks_path(folder)
+        with contextlib.suppress(RuntimeError):  # the window that Qt is taking down at exit
+            if path.is_file():
+                self.recent.add(path)
+            self._update_block_action()
+
+    def open_project_diagram(self) -> BlockWindow | None:
+        """Block diagram (toolbar, File menu, start card, Ctrl+Shift+B): the block diagram of the
+        project of the open harness, with the interfaces that it implements selected; with no
+        harness open, the person chooses the project folder."""
+        folder = self.project_folder()
+        ids = list(self.store.doc.meta.harness.implements)
+        if folder is not None and ids and blocks_path(folder).is_file():
+            return self.show_in_block_diagram(ids)
+        return self.show_block_diagram(folder)
+
+    def _update_block_action(self) -> None:
+        """The tooltip of Block diagram says what a click opens now."""
+        act = self.actions_.get("block_diagram")
+        if act is None:
+            return
+        folder = self.project_folder()
+        if folder is None:
+            tip = S.BLOCKS_TIP_CHOOSE
+        elif not blocks_path(folder).is_file():
+            tip = S.BLOCKS_TIP_START.format(folder=folder)
+        elif ids := self.store.doc.meta.harness.implements:
+            tip = S.BLOCKS_TIP_SELECT.format(folder=folder, ids=", ".join(ids))
+        else:
+            tip = S.BLOCKS_TIP_OPEN.format(folder=folder)
+        if act.toolTip() != tip:
+            act.setToolTip(tip)
 
     # ---- the harness and the block diagram of its project (R26) -------------------------------
     def project_folder(self) -> Path | None:
