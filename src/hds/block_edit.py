@@ -1,6 +1,6 @@
 # SPDX-FileCopyrightText: 2026 0h3xn4
 # SPDX-License-Identifier: GPL-3.0-only
-"""The edits of the block diagram editor of the Workbench (`hds.gui.block_window`) that need the
+"""The edits of the block diagram editor of the Workbench (`hds.gui.block_editor`) that need the
 geometry of the drawing: new blocks and frames, drag and drop into a frame, resize, align, snap
 to the grid.
 

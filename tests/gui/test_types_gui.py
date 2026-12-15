@@ -15,7 +15,7 @@ from PySide6.QtWidgets import QApplication, QComboBox
 
 from hds.blocks import FILE_NAME, load_blocks
 from hds.gui import strings as S
-from hds.gui.block_window import BlockWindow
+from hds.gui.block_editor import BlockEditor
 from hds.gui.commands import pin_id
 from hds.gui.edit_dialogs import NewHarnessDialog
 from hds.gui.main_window import MainWindow
@@ -53,10 +53,9 @@ def folder(tmp_path: Path) -> Path:
     return out
 
 
-def _window(folder: Path, qtbot: object) -> BlockWindow:
-    window = BlockWindow(folder, lock_files=False)
+def _window(folder: Path, qtbot: object) -> BlockEditor:
+    window = BlockEditor(folder, lock_files=False)
     qtbot.addWidget(window)  # type: ignore[attr-defined]
-    window.ask_unsaved = lambda: "discard"  # type: ignore[method-assign]
     window.load()
     window.show()
     QApplication.processEvents()
@@ -80,7 +79,7 @@ def test_the_editor_offers_the_types_of_the_project(folder: Path, qtbot: object)
     QApplication.processEvents()
     assert list(w.properties.models) == ["FM", "EM", "QM", "Flatsat", "PFM"]
     assert w.properties.models["PFM"].isChecked()
-    names = [a.text() for a in w.menus[S.BLK_MENU_ADD].actions()]
+    names = [a.text() for a in w.add_menu.actions()]
     assert "Add lab instrument" in names
     assert not w.actions_["add_gse"].isVisible()  # hidden by the project
     made = w.add_block("lab")
@@ -110,7 +109,7 @@ def test_the_types_window_adds_and_renames_through_the_files(folder: Path, qtbot
     dialog.ask_entry = lambda _e: rover  # type: ignore[method-assign]
     assert dialog.add()
     assert load_types(folder / "config").block_type("rover").models
-    assert "Add rover unit" in [a.text() for a in w.menus[S.BLK_MENU_ADD].actions()]
+    assert "Add rover unit" in [a.text() for a in w.add_menu.actions()]
     # rename the model PFM: the diagram and the sidecar follow
     dialog.section.setCurrentIndex(dialog.section.findData("models"))
     dialog.select("PFM")
@@ -145,14 +144,20 @@ def test_the_types_window_removes_with_a_replacement(folder: Path, qtbot: object
     assert own["harness_kinds"]["TVAC"] == {"name": "thermal test harness"}
 
 
-def test_unsaved_work_is_saved_before_the_types_change(folder: Path, qtbot: object) -> None:
+def test_every_change_is_in_the_file_before_the_types_change(folder: Path, qtbot: object) -> None:
+    """A change is written at once, so the Types window opens with no question; a diagram open
+    read-only (another Workbench holds it) gets no Types window."""
     w = _window(folder, qtbot)
     w.add_block("flight")
-    w.ask_unsaved = lambda: "cancel"  # type: ignore[method-assign]
-    assert w.show_types() is None
-    w.ask_unsaved = lambda: "save"  # type: ignore[method-assign]
-    assert isinstance(w.show_types(), TypesDialog)
     assert load_blocks(folder / FILE_NAME).block("Unit") is not None
+    assert not w.is_modified()
+    dialog = w.show_types()
+    assert isinstance(dialog, TypesDialog)
+    qtbot.addWidget(dialog)  # type: ignore[attr-defined]
+    dialog.close()
+    w.read_only = True
+    assert w.show_types() is None
+    assert w.last_message == S.TYPES_READ_ONLY
 
 
 def test_the_workbench_offers_the_kinds_of_the_project(folder: Path, qtbot: object) -> None:
@@ -220,7 +225,7 @@ def test_the_types_window_has_the_pin_terminations(folder: Path, qtbot: object) 
 
 
 def test_a_fallback_type_reads_as_not_in_the_file() -> None:
-    from hds.gui.block_window import type_text
+    from hds.gui.block_editor import type_text
 
     assert type_text(fallback_block("rocket")) == "rocket (not in config/types.json)"
     assert type_text(fallback_block("rocket", known=True)) == "rocket"

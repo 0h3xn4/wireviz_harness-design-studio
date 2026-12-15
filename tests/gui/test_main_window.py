@@ -58,7 +58,9 @@ def test_menus_and_toolbar(window: MainWindow) -> None:
     menus = {
         a.text().replace("&", ""): [x.text() for x in a.menu().actions() if not x.isSeparator()]
         for a in window.menuBar().actions()
+        if a.isVisible()  # the Diagram menu shows only with a block diagram
     }
+    assert not window.diagram_menu.menuAction().isVisible()
     assert menus == {
         "File": [
             "New…",
