@@ -15,9 +15,10 @@ A harness implements a planned interface in one of two ways:
   `interface-tie` checks it (`hds.drc.tie_problems`): the interface is in the diagram, a
   connector of the harness mates each of its two blocks, the harness kind is a model of both
   blocks, and no other harness of the same kind implements it too. These are errors (a
-  **problem**: the interface is drawn red); a harness without a kind is a warning. A harness that
-  mates both blocks but has no wire between them yet is the warning `not-wired`. A link of such a
-  harness between two blocks that its list leaves out is the warning `not-listed`.
+  **problem**: the interface is drawn magenta); a harness without a kind is a warning. A
+  harness that mates both blocks but has no wire between them yet is the warning `not-wired`. A
+  link of such a harness between two blocks that its list leaves out is the warning
+  `not-listed`.
 - **By name**, for a harness without `implements`, through the device-to-device rows of
   `hds.interfaces` (`interface_rows`): a harness link between two blocks implements a planned
   interface of that pair when the interface name of one of its ends is the name of the planned

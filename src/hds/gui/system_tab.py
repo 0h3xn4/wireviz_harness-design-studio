@@ -6,7 +6,7 @@ engineer and the harness designer.
 It shows the block diagram (`system.blocks.yaml`, `hds.blocks`) of the project folder: the folder
 of the open harness, or a folder that the person opened a block diagram of. It is the drawing of
 `blocks export` with the status of each planned interface (`hds.block_verify`): a built link is
-solid and names its harness, a link not built yet is grey and dashed, a problem is red, and the
+solid and names its harness, a link not built yet is grey and dashed, a problem is magenta, and the
 lines of the open harness have a halo. Show chooses all models or one.
 
 From here the harness work starts, without the editor:
