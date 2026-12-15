@@ -1,0 +1,15 @@
+id,title
+REQ-FS-001,The flatsat builds the electrical architecture of the spacecraft on one table with engineering models (EXAMPLE)
+REQ-FS-010,The PCDU supplies each unit from a switched 28 V output with its own return (EXAMPLE)
+REQ-FS-011,Power harnesses carry no data signals; power and return of an output are twisted together (EXAMPLE)
+REQ-FS-020,"The OBC, the PCDU and the ADCS share one CAN bus, daisy-chained through the PCDU (EXAMPLE)"
+REQ-FS-021,The CAN bus wires are a shielded twisted pair (EXAMPLE)
+REQ-FS-030,The OBC exchanges telemetry and telecommands with the transceiver over RS422 (EXAMPLE)
+REQ-FS-031,The ADCS commands the reaction wheel over RS422 (EXAMPLE)
+REQ-FS-040,The camera sends its image data to the OBC over SpaceWire (EXAMPLE)
+REQ-FS-050,The RF port of the transceiver goes to the RF test set through a coaxial cable; no antenna radiates on the bench (EXAMPLE)
+REQ-FS-060,A solar array simulator feeds the solar array input of the PCDU (EXAMPLE)
+REQ-FS-061,"A battery simulator takes the place of the battery, and a breakout box gives test access to the battery line (EXAMPLE)"
+REQ-FS-070,"The check-out EGSE reaches the OBC through the umbilical, split at the bracket on the table edge (EXAMPLE)"
+REQ-FS-080,A JTAG probe reaches the debug port of the OBC (EXAMPLE)
+REQ-FS-090,Each bench cable carries the word EGSE on its connector labels (EXAMPLE)

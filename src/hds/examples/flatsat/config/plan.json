@@ -1,0 +1,7 @@
+{
+  "placeholder": false,
+  "_sources": {
+    "label_format": "EXAMPLE: the label pattern of the flatsat harnesses"
+  },
+  "label_format": "{harness}/{device}/{connector}"
+}

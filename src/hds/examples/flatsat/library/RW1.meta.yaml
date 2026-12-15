@@ -1,0 +1,34 @@
+# EXAMPLE data only. It is not a real design.
+connectors:
+  J1:
+    interface: 28 V power wheel
+    icd_doc: ICD-FS-RW (EXAMPLE)
+    icd_version: '3'
+    icd_link: icd/ICD-FS-RW-3.pdf (EXAMPLE)
+    part_id: FS-DS09-F
+    manufacturer: EXAMPLE
+    depth_mm: 9.5
+    length_to: rear
+    max_mating_cycles: 500
+    rows: '1:5 / 6:9'
+  J2:
+    interface: RS422 wheel data
+    icd_doc: ICD-FS-RW (EXAMPLE)
+    icd_version: '3'
+    icd_link: icd/ICD-FS-RW-3.pdf (EXAMPLE)
+    part_id: FS-DS09-M
+    manufacturer: EXAMPLE
+    depth_mm: 9.5
+    length_to: rear
+    max_mating_cycles: 500
+    rows: '1:5 / 6:9'
+pins:
+  J1:
+    '1': {direction: in, level: 28V, role: power, function: 28 V supply input}
+    '3': {direction: out, level: 0V, role: return, function: 28 V return}
+  J2:
+    '1': {direction: out, level: RS422, role: signal, function: Wheel transmit +}
+    '2': {direction: out, level: RS422, role: signal, function: Wheel transmit -}
+    '3': {direction: in, level: RS422, role: signal, function: Wheel receive +}
+    '4': {direction: in, level: RS422, role: signal, function: Wheel receive -}
+    '5': {direction: bidir, level: 0V, role: ground, function: Signal ground}

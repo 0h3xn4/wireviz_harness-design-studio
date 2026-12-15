@@ -1,0 +1,328 @@
+# SPDX-FileCopyrightText: 2026 0h3xn4
+# SPDX-License-Identifier: GPL-3.0-only
+"""The flatsat example project (src/hds/examples/flatsat): a complete, finished project. Its
+block diagram plans every link of a flatsat and its EGSE bench, every link is built as a harness
+with a sidecar, and the whole project checks clean: no error, no warning and no release blocker
+in any harness, every interface done, every requirement traced, the mass complete. It shows the
+project's own types (config/types.json), a kind folder, the connector library with its devices,
+an inline pair and the check records of the box connectors. All data is EXAMPLE (fictitious).
+These tests keep it so, as docs/EXAMPLES.md states."""
+
+from __future__ import annotations
+
+import copy
+import csv
+import json
+import shutil
+from pathlib import Path
+
+import pytest
+import yaml
+
+from hds import cli
+from hds.adapter import load_harness
+from hds.block_harness import new_harness
+from hds.block_outputs import DONE, drawing
+from hds.block_verify import link_status, verify
+from hds.blocks import FILE_NAME, load_blocks
+from hds.budget import harness_budget
+from hds.config import load_config
+from hds.connection_list import load_views
+from hds.drc import run_drc
+from hds.example_copy import EXAMPLES, copy_example, copy_plan, list_examples
+from hds.library import devices as devices_of
+from hds.library import load_library
+from hds.project_report import read_report, write_report
+from hds.yaml_writer import HarnessDoc
+from wireviz import wireviz
+
+ROOT = Path(__file__).resolve().parents[1]
+FOLDER = EXAMPLES / "flatsat"
+CONFIG = FOLDER / "config"
+PAGE = ROOT / "docs" / "EXAMPLES.md"
+HARNESSES = sorted(FOLDER.glob("*.yml"))
+WIREVIZ_KEYS = {"metadata", "options", "tweak", "connectors", "cables", "connections"}
+
+FLATSAT = ["W101", "W102", "W103", "W104", "W105", "W106", "W107"]
+BENCH = ["W201", "W202", "W203", "W204", "W205", "W206", "W207"]
+# The interfaces that each harness implements (docs/EXAMPLES.md, "The flatsat project").
+IMPLEMENTS = {
+    "W101": ["IF-1", "IF-2"],
+    "W102": ["IF-3", "IF-4"],
+    "W103": ["IF-5"],
+    "W104": ["IF-6", "IF-7"],
+    "W105": ["IF-8"],
+    "W106": ["IF-9"],
+    "W107": ["IF-10"],
+    "W201": ["IF-12"],
+    "W202": ["IF-13"],
+    "W203": ["IF-14"],
+    "W204": ["IF-15"],
+    "W205": ["IF-15"],
+    "W206": ["IF-16"],
+    "W207": ["IF-11"],
+}
+# What stays "not checked" in a clean harness, and why (docs/EXAMPLES.md): the rules that need
+# data no harness holds (the mating box connector, all harnesses between two units, routing, RF
+# and thermal analyses), two notes on the method of the current rules, and the rules that need a
+# power pin or a voltage where a SpaceWire or RF connector has none.
+ALWAYS = {
+    "mate-mismatch",  # the mating connector is on the box, outside the harness
+    "connector-manufacturer",
+    "emc-class-split",
+    "bundle-separation",
+    "multipactor",
+    "thermal-analysis",
+    "voltage-drop",  # each wire is judged alone
+    "bundle-current",  # the factor L of partially loaded bundles is not applied
+}
+NOT_CHECKED = {
+    **{p.stem: ALWAYS for p in HARNESSES},
+    "W107": ALWAYS | {"power-return-adjacent"},  # no power, return or ground pin
+    "W207": ALWAYS | {"connector-voltage", "wire-voltage", "power-return-adjacent"},
+}
+OWN_TYPES = {
+    "block_types": {"simulator", "lab", "breakout"},
+    "interface_types": {"can", "spacewire", "umbilical", "debug"},
+    "harness_kinds": {"Bench"},
+    "terminations": {"IDC", "ferrule"},
+}
+
+needs_dot = pytest.mark.skipif(shutil.which("dot") is None, reason="Graphviz dot is missing")
+
+
+def _id(p: Path) -> str:
+    return p.stem
+
+
+def _meta(path: Path) -> dict:
+    return yaml.safe_load(path.with_suffix(".meta.yaml").read_text(encoding="utf-8"))
+
+
+def test_the_flatsat_is_an_example_project_and_ships_as_package_data() -> None:
+    projects = {e.name: e for e in list_examples() if e.project}
+    flatsat = projects["flatsat"]
+    assert (flatsat.label, flatsat.path) == ("flatsat/", FOLDER / FILE_NAME)
+    assert "complete flatsat" in flatsat.about
+    assert [p.stem for p in HARNESSES] == FLATSAT + BENCH
+    text = (ROOT / "pyproject.toml").read_text(encoding="utf-8")
+    globs = (
+        "*.yml",
+        "*.yaml",
+        "config/*.json",
+        "config/*.csv",
+        "config/kinds/*/*.json",
+        "library/*.yml",
+        "library/*.yaml",
+    )
+    for pattern in globs:
+        assert f'"examples/flatsat/{pattern}"' in text, pattern
+    shipped = [p.relative_to(FOLDER).as_posix() for p in FOLDER.rglob("*") if p.is_file()]
+    for p in shipped:
+        assert any(Path(p).match(g) and p.count("/") == g.count("/") for g in globs), p
+
+
+@pytest.mark.parametrize("path", HARNESSES, ids=_id)
+def test_a_flatsat_harness_is_pure_wireviz_and_marked_example(path: Path) -> None:
+    data = yaml.safe_load(path.read_text(encoding="utf-8"))
+    assert set(data) <= WIREVIZ_KEYS
+    harness = wireviz.parse(copy.deepcopy(data), return_types="harness")  # upstream, no hds
+    assert harness.connectors and harness.cables
+    assert data["metadata"]["title"].endswith("(EXAMPLE)")
+    assert "EXAMPLE" in path.with_suffix(".meta.yaml").read_text(encoding="utf-8")
+    doc = HarnessDoc.load(path)
+    doc.check()
+    kind = doc.meta.harness.kind
+    assert kind == ("Flatsat" if path.stem in FLATSAT else "Bench")
+    assert list(doc.meta.harness.implements) == IMPLEMENTS[path.stem]
+    assert doc.meta.harness.reqs and doc.meta.harness.label
+
+
+def test_every_file_of_the_library_and_the_config_is_marked_example() -> None:
+    for p in (FOLDER / "library").glob("*.y*ml"):
+        assert "EXAMPLE" in p.read_text(encoding="utf-8").splitlines()[0], p.name
+    parts = json.loads((CONFIG / "parts.json").read_text(encoding="utf-8"))["parts"]
+    assert all(r["description"].endswith("(EXAMPLE)") for r in parts.values())
+    assert all(r["manufacturer"] == "EXAMPLE" for r in parts.values())
+    rows = list(csv.reader((CONFIG / "requirements.csv").read_text(encoding="utf-8").splitlines()))
+    assert rows[0] == ["id", "title"] and all(r[1].endswith("(EXAMPLE)") for r in rows[1:])
+    # a value that the config adds to the profile of the other examples says it is fictitious
+    derating = json.loads((CONFIG / "derating.json").read_text(encoding="utf-8"))
+    shared = json.loads((EXAMPLES / "config" / "derating.json").read_text(encoding="utf-8"))
+    for key in set(derating) - set(shared):
+        assert derating["_sources"][key].startswith("EXAMPLE: a fictitious value"), key
+    for key in set(shared) - {"_sources"}:
+        assert derating[key] == shared[key], key
+
+
+def test_the_project_shows_its_own_types_and_uses_each_one() -> None:
+    types = json.loads((CONFIG / "types.json").read_text(encoding="utf-8"))
+    assert {k: set(v) for k, v in types.items()} == OWN_TYPES
+    diagram = load_blocks(FOLDER / FILE_NAME)
+    assert OWN_TYPES["block_types"] <= {b.type for b in diagram.blocks}
+    assert OWN_TYPES["interface_types"] <= {i.type for i in diagram.interfaces}
+    kinds = {_meta(p)["harness"]["kind"] for p in HARNESSES}
+    assert OWN_TYPES["harness_kinds"] <= kinds
+    terminations = {
+        pin.get("termination")
+        for p in HARNESSES
+        for pins in _meta(p)["pins"].values()
+        for pin in pins.values()
+    }
+    assert OWN_TYPES["terminations"] <= terminations
+    # the kind folder: a bench cable gets its own label pattern
+    bench = load_config(CONFIG, "Bench")
+    assert bench.file("plan").kind == "Bench"
+    assert bench.file("plan").values()["label_format"].startswith("EGSE ")
+    assert load_config(CONFIG, "Flatsat").file("plan").kind is None
+
+
+def test_the_block_diagram_is_clean_places_every_box_and_names_its_devices() -> None:
+    diagram = load_blocks(FOLDER / FILE_NAME)
+    assert diagram.title.endswith("(EXAMPLE)")
+    assert diagram.has_layout()
+    assert len(diagram.blocks) == 12 and len(diagram.interfaces) == 16
+    assert [i.id for i in diagram.interfaces] == [f"IF-{n}" for n in range(1, 17)]
+    library = load_library(FOLDER / "library")
+    devices = {d.name for d in devices_of(library)}
+    assert {b.library for b in diagram.blocks} == devices == {b.name for b in diagram.blocks}
+    assert all(i.reqs for i in diagram.interfaces)
+
+
+def test_blocks_check_and_verify_are_clean(capsys: pytest.CaptureFixture[str]) -> None:
+    assert cli.main(["blocks", "check", str(FOLDER)]) == 0
+    out = capsys.readouterr().out
+    assert "0 errors, 0 warnings; library links checked; requirement IDs checked" in out
+    assert cli.main(["blocks", "verify", str(FOLDER), "--json"]) == 0
+    data = json.loads(capsys.readouterr().out)
+    assert (data["done"], data["open"], data["problems"]) == (16, 0, 0)
+    assert data["harnesses"] == [p.name for p in HARNESSES]
+    result = verify(load_blocks(FOLDER / FILE_NAME), load_views(FOLDER))
+    assert list(result.findings) == []
+    for model in (None, "Flatsat"):
+        status = link_status(result, model)
+        assert {k: s.state for k, s in status.items()} == {f"IF-{n}": DONE for n in range(1, 17)}
+    status = link_status(result)
+    assert status["IF-15"].ends == ("J1", "J5")  # the umbilical over two harnesses
+    assert status["IF-15"].text == "W204, W205"
+    assert drawing(load_blocks(FOLDER / FILE_NAME), status).shapes
+
+
+@pytest.mark.parametrize("path", HARNESSES, ids=_id)
+def test_a_harness_has_no_finding_and_is_ready_for_release(path: Path) -> None:
+    view = load_harness(path, None, CONFIG)
+    report = run_drc(view)
+    assert [(f.severity, f.rule_id, f.target) for f in report.findings] == []
+    assert report.waived == []  # nothing is waived: the project is clean, not excused
+    unchecked = {n.rule_id for n in report.not_checked}
+    assert unchecked == NOT_CHECKED[path.stem], path.stem
+    assert harness_budget(view).complete
+    # every connector names its part, every box connector its library entry and its check
+    meta = _meta(path)
+    for cid, c in meta["connectors"].items():
+        assert c["part_id"] and c["length_to"] and c["rows"], cid
+        if "mates_device" in c:
+            assert c["library"] and c["checked_sha256"] and c["icd_doc"], cid
+        else:
+            assert c["mates_harness"] and c["mates_connector"], cid
+
+
+def test_the_project_status_is_ready_and_the_mass_is_complete(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    assert cli.main(["drc", "--project", str(FOLDER), "--release", "--json"]) == 0
+    data = json.loads(capsys.readouterr().out)
+    assert data["ready"] and data["ok"]
+    assert data["mass"]["complete"] and data["mass"]["mass_g"] == "738.06"
+    rows = {h["file"]: h for h in data["harnesses"]}
+    assert list(rows) == [p.name for p in HARNESSES]
+    for name, h in rows.items():
+        assert h["counts"]["errors"] == h["counts"]["warnings"] == 0, name
+        assert h["counts"]["blockers"] == 0 and h["blockers"] == [], name
+        assert h["mass"]["complete"], name
+    assert "inline_pairs" not in data  # the umbilical pair W204 P2 - W205 J1 matches
+
+
+def test_every_requirement_is_traced(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    out = tmp_path / "trace.csv"
+    assert cli.main(["wires", "--project", str(FOLDER), "--trace", str(out)]) == 0
+    summary = capsys.readouterr().out
+    assert "14 IDs traced" in summary and "0 of 14 known not traced" in summary
+    assert "0 not in config/requirements.csv" in summary
+    rows = list(csv.DictReader(out.read_text(encoding="utf-8").splitlines()))
+    known = [
+        r[0]
+        for r in csv.reader((CONFIG / "requirements.csv").read_text(encoding="utf-8").splitlines())
+    ][1:]
+    assert {r["Requirement"] for r in rows} == set(known)
+    assert {r["Harness"] for r in rows} == {FILE_NAME, *(p.name for p in HARNESSES)}
+
+
+def test_the_project_report_has_every_sheet_and_no_open_point(tmp_path: Path) -> None:
+    report = read_report(FOLDER)
+    path = write_report(report, tmp_path / "report.ods")
+    assert path.is_file() and path.stat().st_size > 0
+    assert report.status.ready
+    assert report.verification is not None
+    assert report.verification.problems(None) == 0
+
+
+def test_new_harness_from_the_diagram_takes_the_library_connectors() -> None:
+    """The AIT way: select a link, New harness. The end connectors come from the library device
+    of each block, with the names, parts and pin data of the harness that is there."""
+    diagram = load_blocks(FOLDER / FILE_NAME)
+    library = load_library(FOLDER / "library")
+    doc = new_harness(diagram, ["IF-8"], "Flatsat", library=library)
+    built = HarnessDoc.load(FOLDER / "W105.yml")
+    assert sorted(doc.connectors) == sorted(built.connectors) == ["OBC_J3", "TRX_J2"]
+    for cid in doc.connectors:
+        assert doc.data["connectors"][cid] == built.data["connectors"][cid], cid
+
+
+def test_a_copy_of_the_flatsat_checks_the_same(tmp_path: Path) -> None:
+    flatsat = next(e for e in list_examples() if e.name == "flatsat")
+    target = tmp_path / "work"
+    plan = copy_plan(flatsat, target)
+    assert sorted(d.relative_to(target).as_posix() for _, d in plan) == sorted(
+        p.relative_to(FOLDER).as_posix() for p in FOLDER.rglob("*") if p.is_file()
+    )
+    path, config = copy_example(flatsat, target)
+    assert path == target / FILE_NAME and config == target / "config"
+    assert (target / "library" / "OBC.yml").is_file()
+    assert (target / "config" / "kinds" / "Bench" / "plan.json").is_file()
+    assert cli.main(["drc", "--project", str(target), "--release"]) == 0
+    result = verify(load_blocks(path), load_views(target))
+    assert result.problems(None) == 0 and all(s.state == DONE for s in link_status(result).values())
+
+
+@needs_dot
+@pytest.mark.parametrize("name", ["W101", "W104", "W204", "W207"])
+def test_two_exports_of_a_flatsat_harness_are_byte_identical(
+    name: str, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    path = FOLDER / f"{name}.yml"
+    before = sorted(FOLDER.rglob("*"))
+    outputs = []
+    for sub in ("a", "b"):
+        out = tmp_path / sub
+        assert (
+            cli.main(["export", str(path), "--config", str(CONFIG), "-o", str(out), "--release"])
+            == 0
+        )
+        assert (out / f"{name}.ods").is_file()
+        outputs.append({p.name: p.read_bytes() for p in sorted(out.iterdir())})
+    capsys.readouterr()
+    assert outputs[0] == outputs[1]
+    assert sorted(FOLDER.rglob("*")) == before, "an export wrote into the flatsat example"
+
+
+def test_the_page_describes_the_flatsat_project() -> None:
+    page = PAGE.read_text(encoding="utf-8")
+    assert "\n## The flatsat project\n" in page
+    section = page.split("\n## The flatsat project\n", 1)[1].split("\n## ", 1)[0]
+    for name in [FILE_NAME, "config/", "library/", "config/types.json", "738.06"]:
+        assert name in section, name
+    for p in HARNESSES:
+        assert p.stem in section, p.stem
+    for rule in sorted(set().union(*NOT_CHECKED.values())):
+        assert f"`{rule}`" in section, rule

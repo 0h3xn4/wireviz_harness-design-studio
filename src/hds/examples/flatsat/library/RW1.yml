@@ -1,0 +1,21 @@
+# EXAMPLE: the box connectors of the device RW1: Reaction wheel 1, engineering model. It is not a real design.
+connectors:
+  J1:
+    type: D-sub 9
+    subtype: female
+    pn: FS-DS09-F
+    manufacturer: EXAMPLE
+    mpn: EX-DS09S-BS
+    pins: [1, 2, 3, 4, 5, 6, 7, 8, 9]
+    pinlabels: [+28V_RW1, '', RTN_RW1, '', '', '', '', '', '']
+  J2:
+    type: D-sub 9
+    subtype: male
+    pn: FS-DS09-M
+    manufacturer: EXAMPLE
+    mpn: EX-DS09P-BS
+    pins: [1, 2, 3, 4, 5, 6, 7, 8, 9]
+    pinlabels: [WTLM_TX+, WTLM_TX-, WCMD_RX+, WCMD_RX-, GND, '', '', '', '']
+connections:
+- [J1]
+- [J2]

@@ -1,0 +1,31 @@
+# EXAMPLE data only. It is not a real design.
+connectors:
+  J1:
+    interface: Battery line
+    icd_doc: ICD-FS-EGSE (EXAMPLE)
+    icd_version: '3'
+    icd_link: icd/ICD-FS-EGSE-3.pdf (EXAMPLE)
+    part_id: FS-3W3-F
+    manufacturer: EXAMPLE
+    depth_mm: 12.0
+    length_to: rear
+    max_mating_cycles: 500
+    rows: '1:3'
+  J2:
+    interface: Battery line
+    icd_doc: ICD-FS-EGSE (EXAMPLE)
+    icd_version: '3'
+    icd_link: icd/ICD-FS-EGSE-3.pdf (EXAMPLE)
+    part_id: FS-3W3-M
+    manufacturer: EXAMPLE
+    depth_mm: 12.0
+    length_to: rear
+    max_mating_cycles: 500
+    rows: '1:3'
+pins:
+  J1:
+    '1': {direction: bidir, level: 33V, role: power, function: 'Battery line, simulator side'}
+    '3': {direction: bidir, level: 0V, role: return, function: 'Battery return, simulator side'}
+  J2:
+    '1': {direction: bidir, level: 33V, role: power, function: 'Battery line, PCDU side'}
+    '3': {direction: bidir, level: 0V, role: return, function: 'Battery return, PCDU side'}

@@ -1,0 +1,39 @@
+# EXAMPLE: W105 RS422 TM/TC: OBC to transceiver. It is not a real design.
+metadata:
+  title: 'W105 RS422 TM/TC: OBC to transceiver (EXAMPLE)'
+  pn: W105
+  revisions:
+    A: {date: '2026-12-15', name: EXAMPLE, changelog: First issue for the flatsat (EXAMPLE)}
+connectors:
+  OBC_J3:
+    type: D-sub 9
+    subtype: male
+    pn: FS-DS09-M
+    manufacturer: EXAMPLE
+    mpn: EX-DS09P-BS
+    pins: [1, 2, 3, 4, 5, 6, 7, 8, 9]
+    pinlabels: [TC_TX+, TC_TX-, TM_RX+, TM_RX-, GND, '', '', '', '']
+  TRX_J2:
+    type: D-sub 9
+    subtype: male
+    pn: FS-DS09-M
+    manufacturer: EXAMPLE
+    mpn: EX-DS09P-BS
+    pins: [1, 2, 3, 4, 5, 6, 7, 8, 9]
+    pinlabels: [TM_TX+, TM_TX-, TC_RX+, TC_RX-, GND, '', '', '', '']
+cables:
+  C1:
+    type: Shielded twisted pairs + ground
+    pn: EX-CBL-STP24-5
+    manufacturer: EXAMPLE
+    mpn: EX-M-CBL-STP24-5
+    wirecount: 5
+    colors: [WH, BU, WH, BU, BK]
+    gauge: 24 AWG
+    length: 0.8
+    length_unit: m
+    shield: true
+connections:
+- - OBC_J3: [1, 2, 3, 4, 5]
+  - C1: [1, 2, 3, 4, 5]
+  - TRX_J2: [3, 4, 1, 2, 5]

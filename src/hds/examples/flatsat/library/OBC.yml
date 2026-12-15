@@ -1,0 +1,60 @@
+# EXAMPLE: the box connectors of the device OBC: On-board computer, engineering model on the flatsat. It is not a real design.
+connectors:
+  J1:
+    type: D-sub 9
+    subtype: female
+    pn: FS-DS09-F
+    manufacturer: EXAMPLE
+    mpn: EX-DS09S-BS
+    pins: [1, 2, 3, 4, 5, 6, 7, 8, 9]
+    pinlabels: [+28V_OBC, '', RTN_OBC, '', '', '', '', '', '']
+  J2:
+    type: Micro-D 9
+    subtype: female
+    pn: FS-MD09-F
+    manufacturer: EXAMPLE
+    mpn: EX-MD09S
+    pins: [1, 2, 3, 4, 5, 6, 7, 8, 9]
+    pinlabels: ['', CAN_L, GND, '', '', '', CAN_H, '', '']
+  J3:
+    type: D-sub 9
+    subtype: male
+    pn: FS-DS09-M
+    manufacturer: EXAMPLE
+    mpn: EX-DS09P-BS
+    pins: [1, 2, 3, 4, 5, 6, 7, 8, 9]
+    pinlabels: [TC_TX+, TC_TX-, TM_RX+, TM_RX-, GND, '', '', '', '']
+  J4:
+    type: SpaceWire Micro-D 9
+    subtype: male
+    pn: FS-SPW-M
+    manufacturer: EXAMPLE
+    mpn: EX-SPW9P
+    pins: [1, 2, 3, 4, 5, 6, 7, 8, 9]
+    pinlabels: [DATA_RX+, STROBE_RX+, INNER_SHIELD, STROBE_TX-, DATA_TX-, DATA_RX-, STROBE_RX-, STROBE_TX+,
+      DATA_TX+]
+  J5:
+    type: D-sub 15
+    subtype: male
+    pn: FS-DS15-M
+    manufacturer: EXAMPLE
+    mpn: EX-DS15P-BS
+    pins: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]
+    pinlabels: [UMB_TM_TX+, UMB_TM_TX-, UMB_TC_RX+, UMB_TC_RX-, '', OBC_RESET, '', GND, '', '', '', '',
+      '', '', '']
+  J6:
+    type: Micro-D 15
+    subtype: female
+    pn: FS-MD15-F
+    manufacturer: EXAMPLE
+    mpn: EX-MD15S
+    pins: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]
+    pinlabels: [JTAG_TCK, JTAG_TMS, JTAG_TDI, JTAG_TDO, JTAG_NRST, JTAG_VREF, '', GND, '', '', '', '',
+      '', '', '']
+connections:
+- [J1]
+- [J2]
+- [J3]
+- [J4]
+- [J5]
+- [J6]

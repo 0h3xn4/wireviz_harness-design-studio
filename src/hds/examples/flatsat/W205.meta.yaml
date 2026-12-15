@@ -1,0 +1,57 @@
+# EXAMPLE data only. It is not a real design.
+harness:
+  label: W205 (EXAMPLE)
+  kind: Bench
+  implements: [IF-15]
+  reqs: [REQ-FS-070]
+connectors:
+  J1:
+    mates_harness: W204
+    mates_connector: P2
+    part_id: FS-DS15-F
+    manufacturer: EXAMPLE
+    depth_mm: 9.5
+    length_to: rear
+    max_mating_cycles: 500
+    rows: '1:8 / 9:15'
+  OBC_J5:
+    mates_device: OBC
+    mates_connector: J5
+    library: OBC:J5
+    interface: Umbilical
+    icd_doc: ICD-FS-OBC (EXAMPLE)
+    icd_version: '3'
+    icd_link: icd/ICD-FS-OBC-3.pdf (EXAMPLE)
+    part_id: FS-DS15-M
+    manufacturer: EXAMPLE
+    depth_mm: 9.5
+    length_to: rear
+    max_mating_cycles: 500
+    rows: '1:8 / 9:15'
+    checked_by: EXAMPLE
+    checked_on: '2026-12-14'
+    checked_sha256: 74e2bfe5e38cc7ee4d7b046a33804c5e7579043004f43b9197c388667df4f58c
+pins:
+  J1:
+    '1': {direction: in, level: RS422, current_a: 0.02, role: signal, termination: crimp, contact_part: FS-CT20, function: Umbilical TM +}
+    '2': {direction: in, level: RS422, current_a: 0.02, role: signal, termination: crimp, contact_part: FS-CT20, function: Umbilical TM -}
+    '3': {direction: out, level: RS422, current_a: 0.02, role: signal, termination: crimp, contact_part: FS-CT20, function: Umbilical TC +}
+    '4': {direction: out, level: RS422, current_a: 0.02, role: signal, termination: crimp, contact_part: FS-CT20, function: Umbilical TC -}
+    '6': {direction: out, level: 3V3, current_a: 0.01, role: signal, termination: crimp, contact_part: FS-CT20, function: OBC reset}
+    '8': {direction: bidir, level: 0V, current_a: 0.02, role: ground, termination: crimp, contact_part: FS-CT20, function: Signal ground}
+  OBC_J5:
+    '1': {direction: out, level: RS422, current_a: 0.02, role: signal, termination: crimp, contact_part: FS-CT20P, function: Umbilical TM transmit +}
+    '2': {direction: out, level: RS422, current_a: 0.02, role: signal, termination: crimp, contact_part: FS-CT20P, function: Umbilical TM transmit -}
+    '3': {direction: in, level: RS422, current_a: 0.02, role: signal, termination: crimp, contact_part: FS-CT20P, function: Umbilical TC receive +}
+    '4': {direction: in, level: RS422, current_a: 0.02, role: signal, termination: crimp, contact_part: FS-CT20P, function: Umbilical TC receive -}
+    '6': {direction: in, level: 3V3, current_a: 0.01, role: signal, termination: crimp, contact_part: FS-CT20P, function: Hardware reset from the EGSE}
+    '8': {direction: bidir, level: 0V, current_a: 0.02, role: ground, termination: crimp, contact_part: FS-CT20P, function: Signal ground}
+wires:
+  C1:
+    '1': {part_id: FS-STP24, label: W205-C1-1, emc_class: DATA, strip_a_mm: 4.0, strip_b_mm: 4.0, twisted_group: TP1}
+    '2': {part_id: FS-STP24, label: W205-C1-2, emc_class: DATA, strip_a_mm: 4.0, strip_b_mm: 4.0, twisted_group: TP1}
+    '3': {part_id: FS-STP24, label: W205-C1-3, emc_class: DATA, strip_a_mm: 4.0, strip_b_mm: 4.0, twisted_group: TP2}
+    '4': {part_id: FS-STP24, label: W205-C1-4, emc_class: DATA, strip_a_mm: 4.0, strip_b_mm: 4.0, twisted_group: TP2}
+    '5': {part_id: FS-STP24, label: W205-C1-5, emc_class: DATA, strip_a_mm: 4.0, strip_b_mm: 4.0}
+    '6': {part_id: FS-STP24, label: W205-C1-6, emc_class: DATA, strip_a_mm: 4.0, strip_b_mm: 4.0}
+    s: {part_id: FS-STP24-S, shield_end_a: backshell_360, shield_end_b: backshell_360}

@@ -125,7 +125,8 @@ def test_the_examples_are_package_data() -> None:
         "signal_pair",
         "splice_ground",
         "waived_lead",
-        "project",  # the example project (R32): a folder, listed after the harnesses
+        "flatsat",  # the complete flatsat project: a folder, listed after the harnesses
+        "project",  # the example project (R32)
     ]
     assert all(e.about for e in examples)
     assert all(e.meta.is_file() for e in examples if not e.project)
@@ -140,8 +141,9 @@ def test_the_examples_are_package_data() -> None:
 def test_open_example_copies_and_opens_it(window: MainWindow, tmp_path: Path) -> None:
     dialog = window.show_examples()
     assert isinstance(dialog, ExampleDialog) and not dialog.isModal()
-    assert dialog.list.count() == 5
-    assert dialog.list.item(4).text().startswith("project/: ")
+    assert dialog.list.count() == 6
+    assert dialog.list.item(4).text().startswith("flatsat/: ")
+    assert dialog.list.item(5).text().startswith("project/: ")
     dialog.list.setCurrentRow(1)  # signal_pair
     assert dialog.copy() is None and "folder" in dialog.outcome.text()
     target = tmp_path / "work"
@@ -175,7 +177,7 @@ def test_open_example_copies_the_project_and_opens_its_block_diagram(
     """R32: the example project is copied whole and its block diagram opens with the status of
     all models: a built link, open links and the problem on purpose."""
     dialog = window.show_examples()
-    dialog.list.setCurrentRow(4)  # project/
+    dialog.list.setCurrentRow(5)  # project/
     target = tmp_path / "project"
     dialog.folder.edit.setText(str(target))
     path = dialog.copy()

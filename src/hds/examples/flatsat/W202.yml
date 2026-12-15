@@ -1,0 +1,38 @@
+# EXAMPLE: W202 bench: battery simulator to breakout box. It is not a real design.
+metadata:
+  title: 'W202 bench: battery simulator to breakout box (EXAMPLE)'
+  pn: W202
+  revisions:
+    A: {date: '2026-12-15', name: EXAMPLE, changelog: First issue for the flatsat (EXAMPLE)}
+connectors:
+  BATSIM_OUT:
+    type: Screw terminal 3-way
+    pn: FS-TB-LUGS
+    manufacturer: EXAMPLE
+    mpn: EX-TB3-FER
+    pins: [1, 2, 3]
+    pinlabels: [+BAT, '', RTN_BAT]
+  BOB_J1:
+    type: D-sub 3W3
+    subtype: female
+    pn: FS-3W3-F
+    manufacturer: EXAMPLE
+    mpn: EX-3W3S-BS
+    pins: [1, 2, 3]
+    pinlabels: [+BAT, '', RTN_BAT]
+cables:
+  W1:
+    category: bundle
+    type: Wire bundle
+    pn: [FS-W18, FS-W18]
+    manufacturer: [EXAMPLE, EXAMPLE]
+    mpn: [EX-W18, EX-W18]
+    wirecount: 2
+    colors: [RD, BK]
+    gauge: 18 AWG
+    length: 2.0
+    length_unit: m
+connections:
+- - BATSIM_OUT: [1, 3]
+  - W1: [1, 2]
+  - BOB_J1: [1, 3]

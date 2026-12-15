@@ -78,6 +78,9 @@ hds = [
     "examples/*.yml", "examples/*.yaml", "examples/config/*.json",
     "examples/project/*.yml", "examples/project/*.yaml", "examples/project/config/*.json",
     "examples/project/config/*.csv",
+    "examples/flatsat/*.yml", "examples/flatsat/*.yaml", "examples/flatsat/config/*.json",
+    "examples/flatsat/config/*.csv", "examples/flatsat/config/kinds/*/*.json",
+    "examples/flatsat/library/*.yml", "examples/flatsat/library/*.yaml",
 ]
 "hds.gui" = ["resources/*.svg", "resources/*.ico", "resources/*.txt", "resources/fonts/*.ttf", "resources/fonts/*.txt"]
 

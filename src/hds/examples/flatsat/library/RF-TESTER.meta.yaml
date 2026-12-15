@@ -1,0 +1,16 @@
+# EXAMPLE data only. It is not a real design.
+connectors:
+  RF1:
+    interface: S-band RF
+    icd_doc: ICD-FS-EGSE (EXAMPLE)
+    icd_version: '3'
+    icd_link: icd/ICD-FS-EGSE-3.pdf (EXAMPLE)
+    part_id: FS-N-M
+    manufacturer: EXAMPLE
+    depth_mm: 15.0
+    length_to: rear
+    max_mating_cycles: 500
+    rows: '1'
+pins:
+  RF1:
+    '1': {direction: bidir, level: RF, role: signal, function: S-band test port}

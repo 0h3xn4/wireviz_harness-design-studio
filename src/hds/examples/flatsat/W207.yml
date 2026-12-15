@@ -1,0 +1,39 @@
+# EXAMPLE: W207 bench: transceiver RF port to RF test set. It is not a real design.
+metadata:
+  title: 'W207 bench: transceiver RF port to RF test set (EXAMPLE)'
+  pn: W207
+  revisions:
+    A: {date: '2026-12-15', name: EXAMPLE, changelog: First issue for the flatsat (EXAMPLE)}
+connectors:
+  TRX_J3:
+    type: SMA
+    subtype: male
+    pn: FS-SMA-M
+    manufacturer: EXAMPLE
+    mpn: EX-SMA-316
+    pins: [1]
+    pinlabels: [RF]
+  RF-TESTER_RF1:
+    type: N
+    subtype: male
+    pn: FS-N-M
+    manufacturer: EXAMPLE
+    mpn: EX-N-316
+    pins: [1]
+    pinlabels: [RF]
+cables:
+  C1:
+    type: Coax RG316
+    pn: EX-RG316
+    manufacturer: EXAMPLE
+    mpn: EX-M-RG316
+    wirecount: 1
+    colors: [BN]
+    gauge: 26 AWG
+    length: 1.5
+    length_unit: m
+    shield: true
+connections:
+- - TRX_J3: [1]
+  - C1: [1]
+  - RF-TESTER_RF1: [1]

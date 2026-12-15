@@ -1,0 +1,77 @@
+# EXAMPLE data only. It is not a real design.
+harness:
+  label: W102 (EXAMPLE)
+  kind: Flatsat
+  implements: [IF-3, IF-4]
+  reqs: [REQ-FS-010, REQ-FS-011]
+connectors:
+  PCDU_J3:
+    mates_device: PCDU
+    mates_connector: J3
+    library: PCDU:J3
+    interface: 28 V power out B
+    icd_doc: ICD-FS-PCDU (EXAMPLE)
+    icd_version: '3'
+    icd_link: icd/ICD-FS-PCDU-3.pdf (EXAMPLE)
+    part_id: FS-DS15-M
+    manufacturer: EXAMPLE
+    depth_mm: 9.5
+    length_to: rear
+    max_mating_cycles: 500
+    rows: '1:8 / 9:15'
+    checked_by: EXAMPLE
+    checked_on: '2026-12-14'
+    checked_sha256: a385dd489d7027f70e7572e336cbe51af63a2658f9a7cb8eb092e6b39db54ec8
+  ADCS_J1:
+    mates_device: ADCS
+    mates_connector: J1
+    library: ADCS:J1
+    interface: 28 V power ADCS
+    icd_doc: ICD-FS-ADCS (EXAMPLE)
+    icd_version: '3'
+    icd_link: icd/ICD-FS-ADCS-3.pdf (EXAMPLE)
+    part_id: FS-DS09-F
+    manufacturer: EXAMPLE
+    depth_mm: 9.5
+    length_to: rear
+    max_mating_cycles: 500
+    rows: '1:5 / 6:9'
+    checked_by: EXAMPLE
+    checked_on: '2026-12-14'
+    checked_sha256: 1e55c829d74c223ce991d87a849d76fefde602dc4d15e3ddcf611f1f5397b046
+  RW1_J1:
+    mates_device: RW1
+    mates_connector: J1
+    library: RW1:J1
+    interface: 28 V power wheel
+    icd_doc: ICD-FS-RW (EXAMPLE)
+    icd_version: '3'
+    icd_link: icd/ICD-FS-RW-3.pdf (EXAMPLE)
+    part_id: FS-DS09-F
+    manufacturer: EXAMPLE
+    depth_mm: 9.5
+    length_to: rear
+    max_mating_cycles: 500
+    rows: '1:5 / 6:9'
+    checked_by: EXAMPLE
+    checked_on: '2026-12-14'
+    checked_sha256: b7ebc4e747a8231df306fdd94e5a3f6681d49ee1c58b2b42016e71061e457efe
+pins:
+  PCDU_J3:
+    '1': {direction: out, level: 28V, current_a: 0.5, role: power, termination: crimp, contact_part: FS-CT20P, function: Switched 28 V to the ADCS}
+    '3': {direction: in, level: 0V, current_a: 0.5, role: return, termination: crimp, contact_part: FS-CT20P, function: Return of the ADCS}
+    '5': {direction: out, level: 28V, current_a: 1.8, role: power, termination: crimp, contact_part: FS-CT20P, function: Switched 28 V to the reaction wheel}
+    '7': {direction: in, level: 0V, current_a: 1.8, role: return, termination: crimp, contact_part: FS-CT20P, function: Return of the reaction wheel}
+  ADCS_J1:
+    '1': {direction: in, level: 28V, current_a: 0.5, role: power, termination: crimp, contact_part: FS-CT20, function: 28 V supply input}
+    '3': {direction: out, level: 0V, current_a: 0.5, role: return, termination: crimp, contact_part: FS-CT20, function: 28 V return}
+  RW1_J1:
+    '1': {direction: in, level: 28V, current_a: 1.8, role: power, termination: crimp, contact_part: FS-CT20, function: 28 V supply input}
+    '3': {direction: out, level: 0V, current_a: 1.8, role: return, termination: crimp, contact_part: FS-CT20, function: 28 V return}
+wires:
+  W1:
+    '1': {part_id: FS-W22, label: W102-W1-1, emc_class: PWR, strip_a_mm: 4.0, strip_b_mm: 4.0, twisted_group: TP1}
+    '2': {part_id: FS-W22, label: W102-W1-2, emc_class: PWR, strip_a_mm: 4.0, strip_b_mm: 4.0, twisted_group: TP1}
+  W2:
+    '1': {part_id: FS-W22, label: W102-W2-1, emc_class: PWR, strip_a_mm: 4.0, strip_b_mm: 4.0, twisted_group: TP2}
+    '2': {part_id: FS-W22, label: W102-W2-2, emc_class: PWR, strip_a_mm: 4.0, strip_b_mm: 4.0, twisted_group: TP2}

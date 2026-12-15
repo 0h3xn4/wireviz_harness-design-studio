@@ -1,0 +1,52 @@
+# EXAMPLE data only. It is not a real design.
+harness:
+  label: W201 (EXAMPLE)
+  kind: Bench
+  implements: [IF-12]
+  reqs: [REQ-FS-060, REQ-FS-090]
+connectors:
+  SAS_OUT:
+    mates_device: SAS
+    mates_connector: OUT
+    library: SAS
+    interface: Solar array input
+    icd_doc: ICD-FS-EGSE (EXAMPLE)
+    icd_version: '3'
+    icd_link: icd/ICD-FS-EGSE-3.pdf (EXAMPLE)
+    part_id: FS-TB-LUGS
+    manufacturer: EXAMPLE
+    depth_mm: 10.0
+    length_to: rear
+    max_mating_cycles: 500
+    rows: '1:3'
+    checked_by: EXAMPLE
+    checked_on: '2026-12-14'
+    checked_sha256: 0b6a9661cfa79875e04f3b1c02860d4855e375951b023dfb5511f41cffcbea4e
+  PCDU_J7:
+    mates_device: PCDU
+    mates_connector: J7
+    library: PCDU:J7
+    interface: Solar array input
+    icd_doc: ICD-FS-PCDU (EXAMPLE)
+    icd_version: '3'
+    icd_link: icd/ICD-FS-PCDU-3.pdf (EXAMPLE)
+    part_id: FS-DS09-M
+    manufacturer: EXAMPLE
+    depth_mm: 9.5
+    length_to: rear
+    max_mating_cycles: 500
+    rows: '1:5 / 6:9'
+    checked_by: EXAMPLE
+    checked_on: '2026-12-14'
+    checked_sha256: 24176fb6188323a00e7cf872861fc05ea8a9b9590a2645b394ffb7cece812637
+pins:
+  SAS_OUT:
+    '1': {direction: out, level: 32V, current_a: 2.0, role: power, termination: ferrule, contact_part: FS-FER075, function: Simulated solar array output}
+    '3': {direction: in, level: 0V, current_a: 2.0, role: return, termination: ferrule, contact_part: FS-FER075, function: Simulated solar array return}
+  PCDU_J7:
+    '1': {direction: in, level: 32V, current_a: 2.0, role: power, termination: crimp, contact_part: FS-CT20P, function: Solar array section input}
+    '3': {direction: out, level: 0V, current_a: 2.0, role: return, termination: crimp, contact_part: FS-CT20P, function: Solar array section return}
+wires:
+  W1:
+    '1': {part_id: FS-W20, label: W201-W1-1, emc_class: PWR, strip_a_mm: 10.0, strip_b_mm: 4.0, twisted_group: TP1}
+    '2': {part_id: FS-W20, label: W201-W1-2, emc_class: PWR, strip_a_mm: 10.0, strip_b_mm: 4.0, twisted_group: TP1}
