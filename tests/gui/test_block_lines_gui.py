@@ -161,7 +161,9 @@ def test_where_two_lines_cross_the_canvas_draws_the_jump(folder: Path, qtbot: ob
     d = drawing(editor.diagram)
     dx, dy = d.origin
     (line,) = [s for s in d.shapes if getattr(s, "key", None) == "interface:IF-1"][:1]
-    assert pts == pytest.approx([(x - dx, y - dy) for x, y in line.points])  # type: ignore[union-attr]
+    want = [(x - dx, y - dy) for x, y in line.points]  # type: ignore[union-attr]
+    assert len(pts) == len(want)
+    assert all(p == pytest.approx(w) for p, w in zip(pts, want, strict=True))
     (upright,) = [
         i for i in editor.canvas.items_of("interface:IF-2") if isinstance(i, QGraphicsPathItem)
     ]
