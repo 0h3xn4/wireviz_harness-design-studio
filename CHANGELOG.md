@@ -4,6 +4,17 @@ This page lists the changes of Harness Design Studio (`hds`). The changes of Wir
 
 `harness-design-studio --version` (short: `hds --version`) shows the version of the tool and of WireViz, for example `harness-design-studio 6.7.0 (WireViz 0.4.1)`.
 
+## 6.22.0
+
+For harness designers who type and review wires: the Wires tab can now be sorted and filtered, the selected wires go into one cable with `Ctrl+G`, and the start card opens the examples. Also a fix for a Wires tab cell that opened again after an edit that had gone in.
+
+- **Wires tab sort and filter.** A click on a column heading sorts the wires by that column in natural order (`J1:2` before `J1:10`); a second click sorts down, a third gives the file order back. The new **Filter wires** field above the table shows only the wires that have the text in any cell, and Esc clears it. While a filter hides wires, a line under the field says how many are shown ("Filter "X": 3 of 40 wires shown. The others are hidden, not deleted"), so a hidden wire is not taken for a missing one. The new line and the pasted rows that wait stay at the bottom, an edited wire that moves in the sorted view keeps the cursor, and the tab still gives its keys to the table. Sort and filter change only the view: the order of the wires in the `.yml` file never changes.
+- **`Ctrl+G` groups wires into one cable.** *Edit > Group into one cable* now has the key `Ctrl+G`, on the canvas and in the Wires tab. With fewer than two wires selected, the status bar says why nothing happened.
+- **Open example on the start card.** The start card has **Open example…**, the same dialog as *File > Open example…*.
+- **Fix: Wires tab cell opened again after a good edit.** A change of *From*, *To* or *Cable* in the Wires tab that went in was taken for a refused one, so the cell opened again with the typed text (a slip of 6.21.0). The cell now closes as after any other good edit.
+- **Documentation.** Getting started describes the five buttons of the start card, `Ctrl+G` and the sort and filter of the Wires tab.
+- **Outputs.** As after every update, `export --check` calls the outputs exported with 6.21.0 stale because the tool version changed. Harness outputs, block drawings and file formats are otherwise the same.
+
 ## 6.21.0
 
 For everyone who draws or uses the block diagram: it is now created and edited in place on the System tab of the main window, always editable and saved at once, with no second window and no load or save step. Also the fixes of the UX audit of the Workbench: keys, focus and wire mode on the canvas and in the Inspector, the file windows, the Check window and waivers, and the keyboard flow of the Wires tab.
