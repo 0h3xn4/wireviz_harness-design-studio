@@ -14,15 +14,19 @@ canvas shows and `blocks export` draws the same picture. Nothing here reads or w
 - **Frames grow:** after each edit, a frame grows until it holds what is in it, with room for
   its name (`fit_frames`); it never shrinks by itself.
 - **Copies:** redundant copies of a block (`copy_names`, `add_copies`, roadmap R38) are plain
-  blocks below it, with the links of the block that the person keeps."""
+  blocks next to it, with the links of the block that the person keeps.
+- **Insert a subsystem:** a subsystem of another `system.blocks.yaml` with all it holds
+  (`insertion`, `insert_subsystem`, roadmap R39): renamed on a clash, never merged; the source
+  is only read."""
 
 from __future__ import annotations
 
 from collections.abc import Collection, Sequence
-from dataclasses import replace
+from collections.abc import Mapping
+from dataclasses import dataclass, replace
 
 from hds.block_outputs import BLOCK_H, BLOCK_W, FRAME_HEAD, FRAME_PAD, block_size, layout
-from hds.blocks import Block, BlocksError, Box, Diagram, Subsystem, block_name
+from hds.blocks import Block, BlocksError, Box, Diagram, Interface, Subsystem, block_name
 from hds.vocabulary import SHIPPED_BLOCK_TYPES
 
 GRID = 10.0  # the grid of the canvas: places and sizes snap to it
@@ -41,6 +45,7 @@ FIRST_COPY = "{name}-R"
 NEXT_COPY = "{name}-{n}"
 MAX_COPIES = 9
 COPY_GAP = 3 * GRID  # the room between a block and its copy next to it
+INSERT_GAP = 6 * GRID  # the room between the diagram and an inserted subsystem
 
 
 def snap(v: float) -> float:
@@ -391,3 +396,122 @@ def bounds(diagram: Diagram, names: Collection[str]) -> Box | None:
     right = max(b.x + b.width for b in boxes)
     bottom = max(b.y + b.height for b in boxes)
     return Box(left, top, right - left, bottom - top)
+
+
+# ---- insert a subsystem of another diagram (R39) -------------------------------------------------
+@dataclass(frozen=True)
+class Insertion:
+    """What *Insert subsystem…* adds (roadmap R39, 5.3 REQ-LIB-05), before anything changes: the
+    subsystem `subsystem` of a source diagram as `part` (its nested frames, its blocks and the
+    interfaces between them, placed as in the source, without requirement IDs), the name each
+    item gets in the diagram (`renames`: a free name for a name the diagram has, never a merge),
+    the names that clash, the interfaces to blocks outside the subsystem (`left_out`) and how
+    many items had requirement IDs that are not copied."""
+
+    subsystem: str
+    part: Diagram
+    renames: dict[str, str]
+    clashes: tuple[str, ...]
+    left_out: tuple[Interface, ...]
+    reqs_left_out: int
+
+
+def insertion(target: Diagram, source: Diagram, subsystem: str) -> Insertion:
+    """What inserting the subsystem `subsystem` of `source` into `target` adds (`Insertion`).
+    The requirement IDs stay in the source: they belong to its project."""
+    if source.subsystem(subsystem) is None:
+        raise BlocksError(f"{subsystem}: the file has no subsystem of that name.")
+    whole = placed(source)
+    part = whole.part([subsystem])
+    inside = {b.name for b in part.blocks}
+    left_out = tuple(
+        i for i in whole.interfaces if (i.from_block in inside) != (i.to_block in inside)
+    )
+    reqs = sum(bool(b.reqs) for b in part.blocks) + sum(bool(i.reqs) for i in part.interfaces)
+    part = replace(
+        part,
+        blocks=tuple(replace(b, reqs=()) for b in part.blocks),
+        interfaces=tuple(replace(i, reqs=()) for i in part.interfaces),
+    )
+    taken = set(target.names())
+    renames: dict[str, str] = {}
+    clashes: list[str] = []
+    for item in part.items():
+        name = item.name
+        if name in taken:
+            clashes.append(name)
+            n = 2
+            while f"{item.name} {n}" in taken:
+                n += 1
+            name = f"{item.name} {n}"
+        taken.add(name)
+        renames[item.name] = name
+    return Insertion(subsystem, part, renames, tuple(clashes), left_out, reqs)
+
+
+def insert_subsystem(
+    target: Diagram, ins: Insertion, renames: Mapping[str, str] | None = None
+) -> tuple[Diagram, list[str], list[str]]:
+    """The diagram `target` with the subsystem of `ins` (`insertion`) at its top, named as
+    `ins.renames` with the changes `renames` (by the name in the source). The layout of the
+    source moves as one to free ground right of the diagram (an empty diagram keeps it); each
+    interface gets a new id. A name that is empty, taken or given twice is refused with the
+    reason. One change, so one undo step takes all away. Returns the diagram, the new names
+    (subsystems first) and the new interface ids."""
+    names = dict(ins.renames)
+    for old, new in (renames or {}).items():
+        if old not in names:
+            raise BlocksError(f"{old}: not in the subsystem {ins.subsystem}.")
+        names[old] = new
+    seen: set[str] = set()
+    for old, new in names.items():
+        new = block_name(f"name of {old}", new)
+        names[old] = new
+        if new in seen:
+            raise BlocksError(f"{new} is given twice: give each item its own name.")
+        if new in target.names():
+            raise BlocksError(f"{new}: the diagram already has a block or subsystem of that name.")
+        seen.add(new)
+    part = ins.part
+    dx = dy = 0.0
+    here = bounds(target, target.names())
+    there = bounds(part, part.names())
+    if here is not None and there is not None:
+        dx = snap(here.x + here.width + INSERT_GAP - there.x)
+        dy = snap(here.y - there.y)
+
+    def box(b: Box | None) -> Box | None:
+        return None if b is None else Box(b.x + dx, b.y + dy, b.width, b.height)
+
+    def parent(p: str | None) -> str | None:
+        return None if p is None else names.get(p)
+
+    out = replace(
+        target,
+        subsystems=(
+            *target.subsystems,
+            *(
+                replace(s, name=names[s.name], parent=parent(s.parent), box=box(s.box))
+                for s in part.subsystems
+            ),
+        ),
+        blocks=(
+            *target.blocks,
+            *(
+                replace(b, name=names[b.name], subsystem=parent(b.subsystem), box=box(b.box))
+                for b in part.blocks
+            ),
+        ),
+    )
+    ids: list[str] = []
+    for i in part.interfaces:
+        new = replace(
+            i,
+            id=out.next_interface_id(),
+            from_block=names[i.from_block],
+            to_block=names[i.to_block],
+            route=tuple((x + dx, y + dy) for x, y in i.route),
+        )
+        out = replace(out, interfaces=(*out.interfaces, new))
+        ids.append(new.id)
+    return fit_frames(out), [names[x.name] for x in part.items()], ids

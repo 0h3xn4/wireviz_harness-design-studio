@@ -1,25 +1,34 @@
 # SPDX-FileCopyrightText: 2026 0h3xn4
 # SPDX-License-Identifier: GPL-3.0-only
 """The small windows of the block diagram editor (`hds.gui.block_editor`) that ask before a
-larger change: *Add copies…* (redundant copies of a block, roadmap R38). Each one only asks and
-shows what will happen; the change itself is an edit of `hds.block_edit`, one undo step."""
+larger change: *Add copies…* (redundant copies of a block, roadmap R38) and *Insert subsystem…*
+(a subsystem of another `system.blocks.yaml`, roadmap R39). Each one only asks and shows what
+will happen; the change itself is an edit of `hds.block_edit`, one undo step."""
 
 from __future__ import annotations
 
+from collections.abc import Callable
+from pathlib import Path
+
+from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
+    QAbstractItemView,
     QCheckBox,
+    QComboBox,
     QDialog,
     QDialogButtonBox,
     QFormLayout,
     QLabel,
     QLineEdit,
     QSpinBox,
+    QTableWidget,
+    QTableWidgetItem,
     QVBoxLayout,
     QWidget,
 )
 
 from hds import block_edit
-from hds.blocks import BlocksError, Diagram
+from hds.blocks import BlocksError, Diagram, Interface, Problem, Subsystem
 from hds.gui import strings as S
 from hds.gui.a11y import name_controls
 from hds.gui.dialogs import note_label
@@ -127,3 +136,151 @@ class CopiesDialog(QDialog):
     def links(self) -> list[str]:
         """The ids of the ticked links of the block, in the order of the file."""
         return [iid for iid, tick in self.ticks.items() if tick.isChecked()]
+
+
+def _link_text(i: Interface) -> str:
+    return S.BLK_INSERT_LINK.format(
+        id=i.id, name=f"{i.name} " if i.name else "", a=i.from_block, b=i.to_block
+    )
+
+
+class InsertSubsystemDialog(QDialog):
+    """Insert subsystem… (R39, 5.3 REQ-LIB-05): the subsystems of the chosen file; for the chosen
+    one, each frame and block with the name it gets here (a name the diagram has is renamed,
+    never merged; each name can be changed), the links it adds, the links to blocks outside it
+    that are left out, the requirement IDs that are not copied, and what the check says after
+    the insert. A name that cannot be used is said, and Insert stays off until it is put
+    right."""
+
+    def __init__(
+        self,
+        target: Diagram,
+        source: Diagram,
+        path: Path,
+        check: Callable[[Diagram], list[Problem]],
+        parent: QWidget | None = None,
+    ) -> None:
+        super().__init__(parent)
+        self.setWindowTitle(S.BLK_INSERT_TITLE)
+        self.target = target
+        self.source = source
+        self.check = check
+        self._before = check(target)
+        self._insertion: block_edit.Insertion | None = None
+        self._filling = False
+        box = QVBoxLayout(self)
+        box.addWidget(note_label(S.BLK_INSERT_FROM.format(path=path)))
+        form = QFormLayout()
+        self.choice = QComboBox()
+        for depth, item in source.walk():
+            if isinstance(item, Subsystem):
+                self.choice.addItem("    " * depth + item.name, item.name)
+        form.addRow(S.BLK_INSERT_SUBSYSTEM, self.choice)
+        box.addLayout(form)
+        self.table = QTableWidget(0, 4)
+        self.table.setHorizontalHeaderLabels(list(S.BLK_INSERT_COLUMNS))
+        self.table.verticalHeader().setVisible(False)
+        self.table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
+        self.table.horizontalHeader().setStretchLastSection(True)
+        self.table.setAccessibleName(S.BLK_INSERT_TABLE)
+        box.addWidget(self.table, 1)
+        self.links = note_label()
+        box.addWidget(self.links)
+        self.left = note_label()
+        box.addWidget(self.left)
+        self.reqs = note_label()
+        box.addWidget(self.reqs)
+        self.after = QLabel()
+        self.after.setWordWrap(True)
+        box.addWidget(self.after)
+        self.problem = QLabel()
+        self.problem.setWordWrap(True)
+        mark(self.problem, "warning")
+        box.addWidget(self.problem)
+        self.buttons = QDialogButtonBox(
+            QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel
+        )
+        ok = self.buttons.button(QDialogButtonBox.StandardButton.Ok)
+        if ok is not None:
+            ok.setText(S.BLK_INSERT_GO)
+        self.buttons.accepted.connect(self.accept)
+        self.buttons.rejected.connect(self.reject)
+        box.addWidget(self.buttons)
+        self.choice.currentIndexChanged.connect(lambda _i: self._fill())
+        self.table.itemChanged.connect(lambda _item: self._update())
+        self._fill()
+        name_controls(self)
+        self.resize(self.sizeHint().expandedTo(self.minimumSizeHint()))
+
+    def subsystem(self) -> str | None:
+        data = self.choice.currentData()
+        return None if data is None else str(data)
+
+    def _fill(self) -> None:
+        name = self.subsystem()
+        self._insertion = (
+            None if name is None else block_edit.insertion(self.target, self.source, name)
+        )
+        ins = self._insertion
+        self._filling = True
+        self.table.setRowCount(0)
+        if ins is not None:
+            for row, item in enumerate(ins.part.items()):
+                self.table.insertRow(row)
+                kind = (
+                    S.BLK_INSERT_KIND_SUBSYSTEM
+                    if isinstance(item, Subsystem)
+                    else S.BLK_INSERT_KIND_BLOCK
+                )
+                cells = [
+                    QTableWidgetItem(item.name),
+                    QTableWidgetItem(kind),
+                    QTableWidgetItem(ins.renames[item.name]),
+                    QTableWidgetItem(S.BLK_INSERT_RENAMED if item.name in ins.clashes else ""),
+                ]
+                for col, cell in enumerate(cells):
+                    if col != 2:
+                        cell.setFlags(cell.flags() & ~Qt.ItemFlag.ItemIsEditable)
+                    self.table.setItem(row, col, cell)
+            self.table.resizeColumnsToContents()
+            links = ", ".join(_link_text(i) for i in ins.part.interfaces) or S.BLK_INSERT_NONE
+            self.links.setText(S.BLK_INSERT_LINKS.format(links=links))
+            left = ", ".join(_link_text(i) for i in ins.left_out)
+            self.left.setText(
+                S.BLK_INSERT_LEFT_OUT.format(subsystem=ins.subsystem, links=left) if left else ""
+            )
+            self.reqs.setText(S.BLK_INSERT_REQS.format(n=ins.reqs_left_out))
+        self.left.setVisible(bool(self.left.text()))
+        self.reqs.setVisible(ins is not None and ins.reqs_left_out > 0)
+        self._filling = False
+        self._update()
+
+    def renames(self) -> dict[str, str]:
+        """The name of each item here, by its name in the file (as the table shows it)."""
+        out: dict[str, str] = {}
+        for row in range(self.table.rowCount()):
+            old, new = self.table.item(row, 0), self.table.item(row, 2)
+            if old is not None and new is not None:
+                out[old.text()] = new.text()
+        return out
+
+    def _update(self) -> None:
+        if self._filling:
+            return
+        error = ""
+        after: Diagram | None = None
+        if self._insertion is not None:
+            try:
+                after = block_edit.insert_subsystem(self.target, self._insertion, self.renames())[0]
+            except BlocksError as exc:
+                error = str(exc)
+        new = [p for p in self.check(after) if p not in self._before] if after else []
+        self.after.setText(
+            S.BLK_INSERT_AFTER.format(lines="\n".join(p.text() for p in new)) if new else ""
+        )
+        self.after.setVisible(bool(new))
+        self.problem.setText(error)
+        self.problem.setVisible(bool(error))
+        ok = self.buttons.button(QDialogButtonBox.StandardButton.Ok)
+        if ok is not None:
+            ok.setEnabled(after is not None)
