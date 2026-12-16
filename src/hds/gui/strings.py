@@ -1680,14 +1680,14 @@ BLK_INSERT_NONE: Final = "none"
 BLK_INSERT_LINKS: Final = "Links added, with new ids: {links}"
 BLK_INSERT_LEFT_OUT: Final = "Left out, to blocks outside {subsystem}: {links}"
 BLK_INSERT_REQS: Final = (
-    "Requirement IDs are not copied ({n} items of the file have some): they belong to the "
+    "Requirement IDs are not copied (items of the file with some: {n}): they belong to the "
     "project of the file. Allocate the requirements of this project in Requirements."
 )
 BLK_INSERT_AFTER: Final = "After the insert, the check says:\n{lines}"
 BLK_INSERT_GO: Final = "Insert"
 BLK_UNDO_INSERT: Final = "Insert subsystem {subsystem}"
 BLK_INSERTED: Final = (
-    "Inserted {subsystem} from {path}: {blocks} blocks, {links} links (Ctrl+Z to undo)."
+    "Inserted {subsystem} from {path}; blocks: {blocks}, links: {links} (Ctrl+Z to undo)."
 )
 
 

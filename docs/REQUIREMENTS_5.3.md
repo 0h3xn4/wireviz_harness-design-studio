@@ -218,7 +218,14 @@ subsystem and library device with the links that the person keeps ticked, as one
 number is read from the blocks; nothing marks a chain, and each harness is still made the usual
 way, one per link.
 
-### Rule 1: WireViz is the only model, generator and renderer (11)
+**Met with Insert subsystem… (roadmap R39, 6.25.0):** REQ-LIB-05 left this list. The subsystem
+library is any `system.blocks.yaml` in a shared folder: **Insert subsystem…** on the System tab
+copies one of its subsystems (nested frames, blocks, the links between them) into the diagram as
+one undo step, after a window lists every name it renames (never merged), the links it leaves
+out and the requirement IDs it does not copy. The file is only read; there is no second library
+format, and the harnesses are made the usual way, one per link.
+
+### Rule 1: WireViz is the only model, generator and renderer (10)
 
 | Requirement | What it asks | Why it breaks the rule |
 | --- | --- | --- |
@@ -230,7 +237,6 @@ way, one per link.
 | REQ-GUI-02 | Generate shows a preview, applies as one undo step, shows status, the check and Explain. | needs the generator. |
 | REQ-HARN-05 | A connection may hold junctions and parallel pairs; the harness made from it gets splices. | connections and harness creation from them. |
 | REQ-GUI-32 | Settings for far-device signal names and the signal map in the editor. | far-device names steer the port allocation of the generator. The signal map is REQ-IMPORT-02. |
-| REQ-LIB-05 | A subsystem library of devices and connections in a shared folder. | devices and connections between devices. |
 | REQ-PIN-04 | Ports on a fixed pinout: Generate gives each interface one complete port. | port allocation by the generator. |
 | REQ-PIN-08 | With far_device_names, an interface gets the port named after its far device. | port allocation by the generator. |
 

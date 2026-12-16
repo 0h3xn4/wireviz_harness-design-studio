@@ -10,7 +10,8 @@ from __future__ import annotations
 from collections.abc import Callable
 from pathlib import Path
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QEvent, Qt
+from PySide6.QtGui import QShowEvent
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QCheckBox,
@@ -18,8 +19,11 @@ from PySide6.QtWidgets import (
     QDialog,
     QDialogButtonBox,
     QFormLayout,
+    QFrame,
     QLabel,
     QLineEdit,
+    QScrollArea,
+    QSizePolicy,
     QSpinBox,
     QTableWidget,
     QTableWidgetItem,
@@ -35,7 +39,42 @@ from hds.gui.dialogs import note_label
 from hds.gui.theme import mark
 
 
-class CopiesDialog(QDialog):
+class _Ask(QDialog):
+    """A window that asks before a change of the diagram (modal, as New harness…): resizable,
+    and as high as its word-wrapped texts need, up to the screen (as `hds.gui.dialogs.Dialog`:
+    Qt stops at two thirds of the screen, which cuts texts off at 175 and 200 %)."""
+
+    def __init__(self, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self.setSizeGripEnabled(True)
+
+    def adjustSize(self) -> None:
+        super().adjustSize()
+        self.fit_height()
+
+    def fit_height(self) -> None:
+        layout, screen = self.layout(), self.screen()
+        if layout is None or screen is None or not layout.hasHeightForWidth():
+            return
+        need = layout.totalHeightForWidth(self.width())
+        if need > self.height():
+            room = (
+                screen.availableGeometry().height() - self.frameGeometry().height() + self.height()
+            )
+            self.resize(self.width(), min(need, room))
+
+    def showEvent(self, event: QShowEvent) -> None:
+        super().showEvent(event)
+        self.fit_height()
+
+    def event(self, event: QEvent) -> bool:
+        done = super().event(event)
+        if event.type() == QEvent.Type.LayoutRequest and self.isVisible():
+            self.fit_height()
+        return done
+
+
+class CopiesDialog(_Ask):
     """Add copies… of a block (R38, 5.3 REQ-EDIT-03): the number of copies, the name pattern
     of the first and of the next ones (5.3 defaults, editable), the names that this gives, and
     each link of the block with a tick (all ticked). A name that cannot be used is said under
@@ -144,7 +183,7 @@ def _link_text(i: Interface) -> str:
     )
 
 
-class InsertSubsystemDialog(QDialog):
+class InsertSubsystemDialog(_Ask):
     """Insert subsystem… (R39, 5.3 REQ-LIB-05): the subsystems of the chosen file; for the chosen
     one, each frame and block with the name it gets here (a name the diagram has is renamed,
     never merged; each name can be changed), the links it adds, the links to blocks outside it
@@ -182,17 +221,33 @@ class InsertSubsystemDialog(QDialog):
         self.table.verticalHeader().setVisible(False)
         self.table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
         self.table.horizontalHeader().setStretchLastSection(True)
+        self.table.setMinimumHeight(self.fontMetrics().height() * 6)
+        self.table.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Ignored)
         self.table.setAccessibleName(S.BLK_INSERT_TABLE)
         box.addWidget(self.table, 1)
+        # the links, what is left out and what the check says: a list as long as the subsystem
+        # has links, so it scrolls instead of growing the window past the screen
+        details = QWidget()
+        rows = QVBoxLayout(details)
+        rows.setContentsMargins(0, 0, 0, 0)
         self.links = note_label()
-        box.addWidget(self.links)
+        rows.addWidget(self.links)
         self.left = note_label()
-        box.addWidget(self.left)
+        rows.addWidget(self.left)
         self.reqs = note_label()
-        box.addWidget(self.reqs)
+        rows.addWidget(self.reqs)
         self.after = QLabel()
         self.after.setWordWrap(True)
-        box.addWidget(self.after)
+        rows.addWidget(self.after)
+        rows.addStretch(1)
+        scroll = QScrollArea()
+        scroll.setWidget(details)
+        scroll.setWidgetResizable(True)
+        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        scroll.setFrameShape(QFrame.Shape.NoFrame)
+        scroll.setMinimumHeight(self.fontMetrics().height() * 6)
+        scroll.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Ignored)
+        box.addWidget(scroll, 1)
         self.problem = QLabel()
         self.problem.setWordWrap(True)
         mark(self.problem, "warning")
@@ -210,7 +265,12 @@ class InsertSubsystemDialog(QDialog):
         self.table.itemChanged.connect(lambda _item: self._update())
         self._fill()
         name_controls(self)
-        self.resize(self.sizeHint().expandedTo(self.minimumSizeHint()))
+        # wide enough for the four columns; the table and the lists scroll in what is left
+        self.setMinimumWidth(self.fontMetrics().averageCharWidth() * 90)
+        self.adjustSize()
+        screen = self.screen()
+        high = screen.availableGeometry().height() * 3 // 4 if screen is not None else 600
+        self.resize(self.width(), max(self.height(), min(high, self.fontMetrics().height() * 34)))
 
     def subsystem(self) -> str | None:
         data = self.choice.currentData()

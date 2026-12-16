@@ -24,6 +24,8 @@ from PySide6.QtWidgets import QAbstractButton, QApplication, QLabel, QToolButton
 
 from hds.config import KicadSettings
 from hds.gui.commands import DocStore
+from hds.blocks import Block, Box, Diagram, Subsystem
+from hds.gui.block_dialogs import CopiesDialog, InsertSubsystemDialog
 from hds.gui.device_window import DeviceWindow, KicadImportDialog, NewDeviceDialog
 from hds.gui.dialogs import (
     GETTING_STARTED,
@@ -336,7 +338,46 @@ def _kicad_import(store: DocStore, folder: Path) -> Dialog:
     return d
 
 
+def _block_diagram() -> Diagram:
+    """A frame with two 40-character blocks and a link between them, and a third block outside
+    it that both are linked to (left out by Insert subsystem)."""
+    names = (NAME, NAME[:-1] + "2", NAME[:-1] + "3")
+    frame = "SUBSYSTEM" + NAME[9:]
+    d = Diagram(
+        NAME,
+        (Subsystem(frame, box=Box(0, 0, 600, 200)),),
+        tuple(
+            Block(
+                n, "flight", ("FM",), frame if i < 2 else None, box=Box(30 + 200 * i, 60, 150, 60)
+            )
+            for i, n in enumerate(names)
+        ),
+    )
+    d, _ = d.add_interface(names[0], names[1], NAME, "data")
+    for a in names[:2]:
+        for _ in range(3):
+            d, _ = d.add_interface(a, names[2], NAME, "power")
+    return d
+
+
+def _copies(store: DocStore) -> Dialog:
+    d = CopiesDialog(_block_diagram(), NAME)
+    d.count.setValue(9)
+    d.following.setText("{name}")  # the error text shows
+    d.show()
+    return d  # type: ignore[return-value]
+
+
+def _insert_subsystem(store: DocStore) -> Dialog:
+    source = _block_diagram()
+    d = InsertSubsystemDialog(source, source, Path("/shared") / NAME / NAME, lambda x: x.check())
+    d.show()
+    return d  # type: ignore[return-value]
+
+
 DIALOGS: dict[str, Callable[[DocStore], Dialog]] = {
+    "copies": _copies,
+    "insert_subsystem": _insert_subsystem,
     "new_harness": _new_harness,
     "solder_joint": _solder_joint,
     "add_connector_parts": _add_connector_parts,
