@@ -213,7 +213,7 @@ def render_files(
     a revision, go into `warnings` (or to stderr when no list is given)."""
     import yaml
 
-    from hds.adapter import HarnessError, check_expanded_size
+    from hds.adapter import HarnessError, check_expanded_size, tool_format_error
     from hds.meta import load_yaml, yaml_error
     from wireviz import wireviz
 
@@ -223,7 +223,10 @@ def render_files(
     try:
         data = load_yaml(text)
     except yaml.YAMLError as exc:
-        raise HarnessError(yaml_error(yml, exc, text)) from exc
+        raise (tool_format_error(yml, text) or HarnessError(yaml_error(yml, exc, text))) from exc
+    tool = tool_format_error(yml, text, data)
+    if tool is not None:  # a harness of the tool format: it needs the import first
+        raise tool
     check_expanded_size(data, yml.name)  # WireViz would expand an alias bomb (AUD-65)
     inp: Path | dict[str, Any] = yml
     printed: list[str] = []

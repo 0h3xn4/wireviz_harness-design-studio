@@ -44,6 +44,88 @@ class HarnessError(ValueError):
     """WireViz refused the file. The message is WireViz's own reason."""
 
 
+# The pin keys of a connector in the harness files of a team's own WireViz tool (`hds.tool_import`).
+TOOL_PIN_KEYS = ("pinlevel", "pinfunction")
+
+
+class ToolFormatError(HarnessError):
+    """The file is a harness of the tool format (`hds.tool_import`): it uses part templates that
+    are kept in another file (`<<: *name`, as `wireviz --prepend` reads them), or the pin keys
+    `pinlevel` and `pinfunction`. Upstream WireViz cannot read it as it is; the import can. The
+    message says so in words an AIT engineer reads; `aliases` (the templates not found, in the
+    order of the file), `line` (of the first, from 1) and `keys` (the tool keys found) let the
+    command line and the Workbench offer the import."""
+
+    def __init__(self, path: Path, aliases: Sequence[str], line: int, keys: Sequence[str]) -> None:
+        self.path = path
+        self.aliases = tuple(aliases)
+        self.line = line
+        self.keys = tuple(keys)
+        super().__init__(tool_format_text(path.name, self.aliases, line, self.keys))
+
+
+def tool_format_text(name: str, aliases: Sequence[str], line: int, keys: Sequence[str]) -> str:
+    """The message of `ToolFormatError`."""
+    pin_keys = " and ".join(keys)
+    if aliases:
+        shown = ", ".join("*" + a for a in aliases[:3])
+        if len(aliases) > 3:
+            shown += f" and {len(aliases) - 3} more"
+        n = len(aliases)
+        text = (
+            f"{name}, line {line}: the harness uses {n} part template{'s' if n > 1 else ''} "
+            f"that {'are' if n > 1 else 'is'} not in the file ({shown}). They are in the "
+            "templates file of your WireViz tool (the file that wireviz --prepend reads). "
+        )
+        if keys:
+            text += f"The connectors also have the pin keys {pin_keys}. "
+        return text + (
+            f"Import the harness with its templates file: the import keeps {name} as it is and "
+            "makes a new .yml."
+        )
+    return (
+        f"{name}: the connectors have the pin keys {pin_keys} of your WireViz tool, which "
+        f"WireViz does not read. Import the harness: the import keeps {name} as it is, makes a "
+        "new .yml and puts the pin levels and functions into its sidecar."
+    )
+
+
+def tool_format_error(path: Path, text: str, data: object = None) -> ToolFormatError | None:
+    """A `ToolFormatError` when the harness text `text` (and its data `data`, when YAML read it)
+    is of the tool format: aliases whose anchors are not in the text, or connectors with the
+    keys `TOOL_PIN_KEYS`. None otherwise, and for text that YAML cannot even tokenise."""
+    defined: set[str] = set()
+    used: dict[str, int] = {}
+    keys: set[str] = set()
+    try:
+        for event in yaml.parse(text, Loader=yaml.SafeLoader):
+            anchor = getattr(event, "anchor", None)
+            if isinstance(event, yaml.AliasEvent) and anchor is not None:
+                line = event.start_mark.line + 1 if event.start_mark else 0
+                used.setdefault(str(anchor), line)
+            elif anchor is not None:
+                defined.add(str(anchor))
+            if (
+                data is None
+                and isinstance(event, yaml.ScalarEvent)
+                and event.value in TOOL_PIN_KEYS
+            ):
+                keys.add(event.value)
+    except (yaml.YAMLError, RecursionError):
+        return None
+    if isinstance(data, dict) and isinstance(data.get("connectors"), dict):
+        for attrs in data["connectors"].values():
+            if isinstance(attrs, dict):
+                keys.update(k for k in TOOL_PIN_KEYS if k in attrs)
+    missing = [(a, line) for a, line in used.items() if a not in defined]
+    if not missing and not keys:
+        return None
+    first = missing[0][1] if missing else 0
+    return ToolFormatError(
+        path, [a for a, _ in missing], first, [k for k in TOOL_PIN_KEYS if k in keys]
+    )
+
+
 def pin_key(pin: object) -> str:
     """A pin or wire number as text: 1 and "1" are the same pin."""
     return str(pin)
@@ -548,9 +630,12 @@ def load_harness(
     try:
         data = load_yaml(text)
     except yaml.YAMLError as exc:
-        raise HarnessError(yaml_error(path, exc, text)) from exc
+        raise (tool_format_error(path, text) or HarnessError(yaml_error(path, exc, text))) from exc
     if not isinstance(data, dict):
         raise HarnessError(f"{path.name}: the file holds no WireViz harness (no mapping at top).")
+    tool = tool_format_error(path, text, data)
+    if tool is not None:
+        raise tool
     check_expanded_size(data, path.name)
     try:
         harness, warnings = parse_harness_warnings(path)

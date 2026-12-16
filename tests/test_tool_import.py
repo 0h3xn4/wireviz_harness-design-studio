@@ -86,7 +86,7 @@ def test_without_the_templates_the_anchor_is_named_and_nothing_is_guessed() -> N
         import_tool_harness(HARNESS)
     text = str(exc.value)
     assert text.startswith("EXAMPLE_harness.yaml, line 13: the part template *example_d9_female")
-    assert "--templates" in text and "*example_sensor" in text
+    assert "wireviz --prepend" in text and "*example_sensor" in text
     with pytest.raises(ToolImportError, match="not in the templates files given"):
         import_tool_harness(HARNESS, [TEMPLATES / "EXAMPLE_cables.yaml"])
 
@@ -165,8 +165,8 @@ def test_lengths_gauges_and_unknown_keys(tool: Path) -> None:
     assert doc.cables["W1"]["length"] == "400 mm"  # the harness value over the template 0.0
     assert doc.cables[RED_CABLE]["length"] == 100.0  # kept, with a note on the unit
     assert "length" not in doc.cables["Twisted pair, EXAMPLE"]  # 0.0: the empty value
-    assert any(n.startswith(RED_CABLE) and "metres" in n for n in notes)
-    assert any("Twisted pair, EXAMPLE: the length 0 is the empty value" in n for n in notes)
+    assert any(n.startswith(f'"{RED_CABLE}"') and "metres" in n for n in notes)  # one name
+    assert any('"Twisted pair, EXAMPLE": the length 0 is the empty value' in n for n in notes)
     assert "tool_note" not in doc.to_yaml()
     assert "The key tool_note is not a WireViz key: not written (W1)." in notes
 
