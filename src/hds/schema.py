@@ -212,7 +212,9 @@ def blocks_schema() -> dict[str, Any]:
     text = {"type": ["string", "number"]}
     number = {"type": "number"}
     box = {k: number for k in blocks.BOX_KEYS}
-    size_rule = {"dependentRequired": {k: list(blocks.BOX_KEYS) for k in blocks.BOX_KEYS}}
+    size_rule: dict[str, Any] = {
+        "dependentRequired": {k: list(blocks.BOX_KEYS) for k in blocks.BOX_KEYS}
+    }
     reqs = {  # the requirement IDs of a block or an interface (roadmap R27), as the sidecar's
         "type": "array",
         "items": {
