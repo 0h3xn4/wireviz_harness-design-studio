@@ -711,7 +711,8 @@ named box until you choose its library device. Every change is saved at once; th
 opened stays in system.blocks.yaml.bak, and Ctrl+Z takes any change back. While the System tab \
 shows, Undo, Copy, Paste, Delete and Check act on the diagram, and the "Diagram" menu holds its \
 actions: Align, Right-angle lines, Export picture, Types… and more. "Lines" in the Properties \
-(nothing selected) draws the links right-angle or straight, on the canvas and in the pictures.
+(nothing selected) draws the links right-angle or straight, on the canvas and in the pictures; \
+where two links cross, one jumps over the other.
 15. Double-click a link to open its harness, or to start it when it has none. A block with a \
 library device shows its connectors as ports on its edge: drag from a port to the other block of \
 its link to start the harness with those connectors. "Diagram > Implement in open harness" ties \

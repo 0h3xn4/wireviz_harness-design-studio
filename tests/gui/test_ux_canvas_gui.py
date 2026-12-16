@@ -9,7 +9,7 @@ from __future__ import annotations
 from typing import Any
 
 from PySide6.QtCore import QEvent, QPoint, Qt
-from PySide6.QtGui import QKeyEvent
+from PySide6.QtGui import QFocusEvent, QKeyEvent
 from PySide6.QtWidgets import QApplication, QComboBox, QLineEdit
 
 from hds.gui import strings as S
@@ -115,6 +115,8 @@ def test_tab_after_a_rename_keeps_the_focus_in_the_next_field(
 ) -> None:
     """UX-CANVAS-02: the rebuild of the panel does not throw the focus to the tab bar."""
     _two(window, qtbot)
+    window.activateWindow()
+    active = _try_active(window, qtbot)
     window.store.select(["conn:J1"])
     name = window.inspector.editors["id"]
     assert isinstance(name, QLineEdit)
@@ -122,6 +124,10 @@ def test_tab_after_a_rename_keeps_the_focus_in_the_next_field(
     name.selectAll()
     qtbot.keyClicks(name, "X1")
     qtbot.keyClick(name, Qt.Key.Key_Tab)
+    if not active and window.store.selection == ["conn:J1"]:
+        # xvfb without a window manager: Tab moves the focus but sends no focus-out
+        out = QFocusEvent(QEvent.Type.FocusOut, Qt.FocusReason.TabFocusReason)
+        QApplication.sendEvent(name, out)  # as Qt sends it to an active window
     assert window.store.selection == ["conn:X1"]
     focus = window.focusWidget()  # the focus of the window, active or not (xvfb)
     assert focus is window.inspector.editors["type"]

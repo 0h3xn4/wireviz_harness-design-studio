@@ -4,11 +4,12 @@
 `blocks export --subsystem NAME`): the subsystem with all it holds, the blocks outside it that it
 has interfaces with (pale, with their own subsystem above the name), its interfaces, and no
 interface between two partners; laid out by `auto_layout`, so the same file gives the same bytes.
-The whole drawing of `blocks export` stays byte for byte as in 6.16.0.
+The whole drawing of `blocks export` stays byte for byte as in 6.16.0, but for the jumps where two
+lines cross (6.23).
 
 The golden pictures are in `tests/fixtures/blocks/`: `example.svg` (the whole example, as 6.16.0
-drew it) and `example.Power.svg`. A deliberate change of the drawing refreshes them with
-`HDS_UPDATE_GOLDEN=1 pytest tests/test_block_subsystem.py`."""
+drew it, with the jumps of 6.23) and `example.Power.svg`. A deliberate change of the drawing
+refreshes them with `HDS_UPDATE_GOLDEN=1 pytest tests/test_block_subsystem.py`."""
 
 from __future__ import annotations
 

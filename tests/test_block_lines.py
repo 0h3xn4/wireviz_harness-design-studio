@@ -12,6 +12,7 @@ is a look that `blocks diff` does not list as a change of the plan."""
 from __future__ import annotations
 
 import copy
+from collections.abc import Sequence
 from dataclasses import replace
 from pathlib import Path
 
@@ -120,7 +121,7 @@ def test_edits_copies_and_the_subsystem_view_keep_the_lines() -> None:
     assert placed(d).lines == RIGHT_ANGLE
     view = drawing(d, subsystem="Power")
     lines = [s for s in view.shapes if isinstance(s, Line)]
-    assert lines and all(_square_line(s.points) for s in lines)
+    assert lines and all(_square_line(_without_jumps(s.points)) for s in lines)
 
 
 def test_blocks_diff_does_not_list_the_lines() -> None:
@@ -136,6 +137,20 @@ def _square_line(points: tuple[tuple[float, float], ...] | list[tuple[float, flo
     )
 
 
+def _without_jumps(points: Sequence[tuple[float, float]]) -> list[tuple[float, float]]:
+    """The points of a drawn line without its jumps over crossing lines (tests/test_block_jumps.py):
+    the points at a slanted step are left out."""
+
+    def slanted(p: tuple[float, float], q: tuple[float, float]) -> bool:
+        return abs(p[0] - q[0]) > 1e-6 and abs(p[1] - q[1]) > 1e-6
+
+    keep = [points[0]]
+    for k in range(1, len(points) - 1):
+        if not (slanted(points[k - 1], points[k]) or slanted(points[k], points[k + 1])):
+            keep.append(points[k])
+    return [*keep, points[-1]]
+
+
 @pytest.mark.parametrize(("path", "routes"), CASES)
 def test_right_angle_lines_have_only_level_and_upright_runs(path: Path, routes: bool) -> None:
     d = _square(path, routes)
@@ -146,7 +161,7 @@ def test_right_angle_lines_have_only_level_and_upright_runs(path: Path, routes: 
     # and the same in the shapes that the canvas, the SVG and the PNG draw
     for s in drawing(d).shapes:
         if isinstance(s, Line):
-            assert _square_line(s.points), s
+            assert _square_line(_without_jumps(s.points)), s
 
 
 @pytest.mark.parametrize(("path", "routes"), CASES)
@@ -247,7 +262,8 @@ def test_the_same_file_gives_the_same_bytes_and_straight_stays_as_before() -> No
     d = _square(DIAGRAMS["satellite"], routes=False)
     assert svg(d) == svg(replace(d))
     assert svg(d) != svg(replace(d, lines=STRAIGHT))
-    # the straight drawing is the golden picture of 6.16.0 (tests/test_block_subsystem.py)
+    # the straight drawing is the golden picture (tests/test_block_subsystem.py; since 6.23 with
+    # the jumps where two lines cross)
     golden = (ROOT / "tests" / "fixtures" / "blocks" / "example.svg").read_text(encoding="utf-8")
     assert svg(load_blocks(DIAGRAMS["satellite"])) == golden
 
