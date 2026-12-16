@@ -177,7 +177,7 @@ ICONS = {
     "add_gse": "connector",
     "add_facility": "connector",
     "add_subsystem": "frame",
-    "copies": "copy",
+    "copies": "redundant",
     "link": "link",
     "zoom_in": "zoom-in",
     "zoom_out": "zoom-out",

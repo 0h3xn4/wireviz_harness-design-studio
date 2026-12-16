@@ -448,6 +448,14 @@ ICONS: Final[dict[str, tuple[str, ...]]] = {
         "M7 7h5",
         "M8 12h8v5H8z",
     ),
+    # redundant copies: a block, its copy below it and a plus (Add copies…, R38)
+    "redundant": (
+        "M3 3h12v6H3z",
+        "M3 14h12v6H3z",
+        "M9 9v5",
+        "M20 14v6",
+        "M17 17h6",
+    ),
     # a push pin: a head, a body that widens and the needle (a pinned recent file)
     "pin": (
         "M8 3h8",
