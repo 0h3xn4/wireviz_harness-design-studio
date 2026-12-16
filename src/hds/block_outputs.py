@@ -43,7 +43,7 @@ import html
 import io
 import json
 import math
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from functools import lru_cache
 from pathlib import Path
@@ -1066,6 +1066,9 @@ def _covered(a: Box, b: Box) -> float:
     return max(w, 0.0) * max(h, 0.0)
 
 
+Place = tuple[float, float, float]  # of a label: part along its line, shift right, shift down
+
+
 def _label_place(
     points: Sequence[tuple[float, float]],
     where: float,
@@ -1074,17 +1077,23 @@ def _label_place(
     least: bool = False,
     blocks: int = 0,
     ceiling: float | None = None,
+    others: Sequence[Sequence[tuple[float, float]]] = (),
 ) -> tuple[float, float]:
-    """Where along the line its label goes: the first place from `where` outward that covers no
-    block and no label placed before; where no place is free, the place that covers the least, a
-    block (the first `blocks` boxes of `taken`) counting far more than a label; where every
-    place near the line covers a block (a short line between two blocks side by side), the
-    nearest place off the line that covers nothing (above or below it first, then beside it),
-    else the one off the line that covers no block and the fewest labels. A label never hides
-    a block name while there is room for it anywhere near its line (labels hid "Payload", "PCDU"
-    and "Battery": VIS-02; "Battery line: W202" covered BOB and BATSIM in the flatsat example).
-    `ceiling`: no place off the line goes above it (the title is there). `least` is kept for
-    the callers; the place is added to `taken`."""
+    """Where along the line its label goes, in this order of choice:
+    1. the first place on the line or just above or below it (from `where` outward) that covers
+       no block and no label placed before, with no other line between it and its own line;
+    2. the nearest place further off the line (above or below it, then beside it) that covers
+       nothing, with a little air to the blocks and no other line between it and its line;
+    3. the first place of 1. that covers nothing, though another line runs between;
+    4. the place of 1. that covers the least (a block, one of the first `blocks` boxes of
+       `taken`, counting far more than a label) when it covers no block;
+    5. the place of 2. that covers no block and the fewest labels; else that of 4.
+    So a label never hides a block name while there is room for it near its line (labels hid
+    "Payload", "PCDU" and "Battery": VIS-02; "Battery line: W202" covered BOB and BATSIM in the
+    flatsat example), and a label off its line does not read as the label of another one ("RS422
+    data nominal" sat above the redundant line in the satellite example). `others`: the points
+    of the other lines. `ceiling`: no place off the line goes above it (the title is there).
+    `least` is kept for the callers; the place is added to `taken`."""
     w, h = width + 6.0, SMALL_SIZE * 1.5
     steps = [0.5 + k * 0.05 * sign for k in range(1, 10) for sign in (-1, 1)]
     tries = (where, 0.5, *steps)
@@ -1104,22 +1113,61 @@ def _label_place(
         taken.append(box)
         return box.x + w / 2, box.y + h / 2
 
-    for place in places:
-        box = box_at(place)
-        if free(box, taken):
-            return take(box)
-
     def cover(place: tuple[float, float, float]) -> float:
         box = box_at(place)
         on_blocks = sum(_covered(box, other) for other in taken[:blocks])
         on_labels = sum(_covered(box, other) for other in taken[blocks:])
         return BLOCK_COVER * on_blocks + on_labels + (1.0 if place[2] else 0.0)
 
-    least_place = min(places, key=cover)
-    if free(box_at(least_place), taken[:blocks]):
-        return take(box_at(least_place))
-    # every place near the line covers a block: off the line, nearest first (above or below it,
-    # then beside it), with a little air between the label and the blocks
+    far_places: list[Place] = []
+
+    def far() -> list[Place]:  # made only when a label does not fit near its line
+        if not far_places:
+            far_places.extend(
+                p for p in _off_line(tries, w, h) if ceiling is None or box_at(p).y >= ceiling
+            )
+        return far_places
+
+    runs = [(r, s) for line in others for r, s in zip(line, line[1:], strict=False)]
+
+    def roomy(box: Box) -> bool:
+        room = Box(box.x - AIR, box.y - AIR, box.width + 2 * AIR, box.height + 2 * AIR)
+        return free(room, taken[:blocks])
+
+    def plain(place: tuple[float, float, float], box: Box) -> bool:
+        """No other line runs between the label and its own line."""
+        anchor = _along(points, place[0])
+        centre = (box.x + w / 2, box.y + h / 2)
+        return not any(_crossing(anchor, centre, r, s) is not None for r, s in runs)
+
+    def labels(box: Box) -> float:
+        return sum(_covered(box, o) for o in taken[blocks:])
+
+    def fallback() -> Place:
+        return min(places, key=cover)
+
+    def clear_fallback() -> Place | None:
+        place = fallback()
+        return place if free(box_at(place), taken[:blocks]) else None
+
+    choices: tuple[Callable[[], Place | None], ...] = (
+        lambda: _first(places, box_at, lambda p, b: free(b, taken) and plain(p, b)),
+        lambda: _first(
+            far(), box_at, lambda p, b: roomy(b) and free(b, taken[blocks:]) and plain(p, b)
+        ),
+        lambda: _first(places, box_at, lambda p, b: free(b, taken)),
+        clear_fallback,
+        lambda: min(
+            (p for p in far() if roomy(box_at(p))), key=lambda p: labels(box_at(p)), default=None
+        ),
+    )
+    found = (c() for c in choices)
+    return take(box_at(next((c for c in found if c is not None), None) or fallback()))
+
+
+def _off_line(tries: Sequence[float], w: float, h: float) -> list[tuple[float, float, float]]:
+    """The places of a label of width `w` and height `h` off its line (part along the line,
+    shift right, shift down), nearest first: above or below the line, then beside it."""
     far = [(t, 0.0, k * h / 2 * sign) for k in range(5, 25) for sign in (-1, 1) for t in tries]
     far += [
         (t, (w / 2 + k * h / 2) * sign, 0.0)
@@ -1127,21 +1175,14 @@ def _label_place(
         for sign in (-1, 1)
         for t in tries
     ]
-    far.sort(key=lambda place: math.hypot(place[1], place[2]))
-    far = [p for p in far if ceiling is None or box_at(p).y >= ceiling]
+    return sorted(far, key=lambda place: math.hypot(place[1], place[2]))
 
-    def roomy(box: Box) -> bool:
-        room = Box(box.x - AIR, box.y - AIR, box.width + 2 * AIR, box.height + 2 * AIR)
-        return free(room, taken[:blocks])
 
-    for place in far:
-        box = box_at(place)
-        if roomy(box) and free(box, taken[blocks:]):
-            return take(box)
-    clear = [box for p in far if roomy(box := box_at(p))]
-    if clear:
-        return take(min(clear, key=lambda box: sum(_covered(box, o) for o in taken[blocks:])))
-    return take(box_at(least_place))
+def _first(
+    places: Sequence[Place], box_at: Callable[[Place], Box], ok: Callable[[Place, Box], bool]
+) -> Place | None:
+    """The first of `places` whose box is `ok` (None: none)."""
+    return next((p for p in places if ok(p, box_at(p))), None)
 
 
 BLOCK_COVER = 20.0  # how much worse a label on a block is than a label on a label
@@ -1330,11 +1371,12 @@ def _label_shapes(
     `_label_place`; `blocks`: the number of block boxes at the start of `taken`; `ceiling`: no
     label put off its line goes above it)."""
     out: list[Shape] = []
-    for i, pts, where in lines:
+    for n, (i, pts, where) in enumerate(lines):
         st = status.get(i.id)
         label = _label(i, st)
         wide = text_width(label, SMALL_SIZE)
-        mx, my = _label_place(pts, where, wide, taken, least, blocks, ceiling)
+        others = [line[1] for k, line in enumerate(lines) if k != n]
+        mx, my = _label_place(pts, where, wide, taken, least, blocks, ceiling, others)
         colour = _line_look(types, i.type)[0]
         if st is not None and st.state in (PROBLEM, OPEN):
             colour = str(STATE_STYLE[st.state][0])
