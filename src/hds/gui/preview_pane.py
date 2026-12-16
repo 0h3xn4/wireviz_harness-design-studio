@@ -353,6 +353,8 @@ class PreviewPane(QWidget):
         if svg:
             self.svg_widget.load(svg.encode("utf-8"))
             self.svg_widget.show()
+            if self.window().focusWidget() is self:  # View > Preview came before the drawing:
+                self.svg_widget.setFocus(Qt.FocusReason.OtherFocusReason)  # the keys go to it (R35)
             self.zoom_row.show()
             self.message_label.hide()
         else:
