@@ -771,6 +771,7 @@ class BlockEditor(QWidget):
         self.canvas.add_requested.connect(lambda x, y: self.add_block(self.first_type(), (x, y)))
         self.canvas.link_requested.connect(self.link)
         self.canvas.port_link_requested.connect(self.port_link)
+        self.canvas.ground_link_requested.connect(self.link_to_ground)
         self.canvas.name_requested.connect(self.activate)
         self.canvas.message.connect(self.show_message)
         self.canvas.item_actions = [
@@ -1696,6 +1697,40 @@ class BlockEditor(QWidget):
         self.show_message(S.BLK_LINKED.format(id=iid, a=a, b=b))
         self.properties.focus_name()
         return iid
+
+    def link_to_ground(
+        self, source: str, port: str | None, x: float, y: float, kind: str | None = None
+    ) -> str | None:
+        """A link dragged from block `source` (from its port `port`, None: none) and let go on
+        empty ground at (x, y) (roadmap R37, 5.3 REQ-GUI-28): a new plain block there, of the
+        type of a double-click, and the link to it, of the type of the toolbar and named after
+        the interface of the port. One undo step; the new block is selected with the cursor in
+        its Name, and the status bar names both so that a stray block is seen at once. Returns
+        the name of the new block (None: nothing added, as in a read-only diagram)."""
+        pa = port_of(self.canvas.ports, source, port) if port else None
+        name = pa.interface if pa else None
+        link_type = kind or str(self.link_type.currentData())
+        block_type = self.first_type()
+        made: list[tuple[str, str]] = []
+
+        def edit(d: Diagram) -> Diagram:
+            out, block, iid = block_edit.add_linked_block(
+                d, source, block_type, (x, y), name, link_type
+            )
+            made.append((block, iid))
+            return out
+
+        new = self.diagram.free_name(self.types.block_type(block_type).new_name)
+        if not self.apply(
+            edit,
+            S.BLK_UNDO_ADD_LINKED.format(name=new, block=source),
+            [item_key("block", new)],
+        ):
+            return None
+        block, iid = made[-1]
+        self.show_message(S.BLK_ADDED_LINKED.format(name=block, id=iid, block=source))
+        self.properties.focus_name()
+        return block
 
     def ports(self) -> dict[str, tuple[Port, ...]]:
         """The ports of the blocks: the connectors of their library devices and of the built
