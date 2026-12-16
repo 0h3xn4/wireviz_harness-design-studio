@@ -1,0 +1,235 @@
+metadata:
+  title: HTV32-inside
+  pn: HTV32-inside
+  company: <img src="../templates/logo/EXAMPLE_logo.png" width="80" height="30">
+  authors:
+    Created: {name: EXAMPLE author}
+    Approved#1: {name: ''}
+    Approved#2: {name: ''}
+  revisions:
+    1.0.0: {date: '09-12-2026 10:10', name: EX, changelog: first draft}
+  template: {name: din-6771, sheetsize: A4}
+connectors:
+  Tvac-inside:
+    type: Dsub 50
+    pincount: 50
+    pinlabels: []
+    pinlevel: []
+    pinfunction: []
+  Dsub9_1: {<<: *amphenol_865609PLTXLF_24_28}
+  Dsub9_2: {<<: *amphenol_865609PLTXLF_24_28}
+  Dsub9_3: {<<: *amphenol_865609PLTXLF_24_28}
+  Dsub9_4: {<<: *amphenol_865609PLTXLF_24_28}
+  ACC_Supply: {<<: *banana_socket_4mm_red_screw}
+  OBC_Supply: {<<: *banana_socket_4mm_red_screw}
+  3V3_Supply: {<<: *banana_socket_4mm_red_screw}
+  CAN_CIT_Supply: {<<: *banana_socket_4mm_red_screw}
+  GND_1: {<<: *banana_socket_4mm_black_screw}
+  GND_2: {<<: *banana_socket_4mm_black_screw}
+  USB_1:
+    type: Socket
+    pincount: 4
+    pinlabels: []
+    pinlevel: []
+    pinfunction: []
+  USB_2:
+    type: Socket
+    pincount: 4
+    pinlabels: []
+    pinlevel: []
+    pinfunction: []
+  USB_3:
+    type: Socket
+    pincount: 4
+    pinlabels: []
+    pinlevel: []
+    pinfunction: []
+  USB_4:
+    type: Socket
+    pincount: 4
+    pinlabels: []
+    pinlevel: []
+    pinfunction: []
+  Ethernet_1:
+    type: Socket
+    pincount: 8
+    pinlabels: []
+    pinlevel: []
+    pinfunction: []
+  GNSS_supply: {<<: *banana_socket_4mm_red_screw}
+  MTQ1: {<<: *banana_socket_4mm_red_screw}
+  MTQ2: {<<: *banana_socket_4mm_red_screw}
+  MTQ3: {<<: *banana_socket_4mm_red_screw}
+cables:
+  Ethernet:
+    type: Generic
+    wirecount: 8
+    gauge: 26 AWG
+    length: 0.0
+    colors: [WHOG, OG, WHGN, BU, WHBU, GN, WHBN, BN]
+  USB_1_wire:
+    type: Generic
+    wirecount: 4
+    gauge: 26 AWG
+    length: 0.0
+    colors: [RD, WH, GN, BK]
+  USB_2_wire:
+    type: Generic
+    wirecount: 4
+    gauge: 26 AWG
+    length: 0.0
+    colors: [RD, WH, GN, BK]
+  USB_3_wire:
+    type: Generic
+    wirecount: 4
+    gauge: 26 AWG
+    length: 0.0
+    colors: [RD, WH, GN, BK]
+  USB_4_wire:
+    type: Generic
+    wirecount: 4
+    gauge: 26 AWG
+    length: 0.0
+    colors: [RD, WH, GN, BK]
+  Banana_red_1:
+    type: Generic
+    wirecount: 1
+    gauge: 20 AWG
+    length: 0.0
+    colors: [RD]
+  Banana_red_2:
+    type: Generic
+    wirecount: 1
+    gauge: 20 AWG
+    length: 0.0
+    colors: [RD]
+  Banana_red_3:
+    type: Generic
+    wirecount: 1
+    gauge: 20 AWG
+    length: 0.0
+    colors: [RD]
+  Banana_red_4:
+    type: Generic
+    wirecount: 1
+    gauge: 20 AWG
+    length: 0.0
+    colors: [RD]
+  Banana_black_1:
+    type: Generic
+    wirecount: 1
+    gauge: 20 AWG
+    length: 0.0
+    colors: [BK]
+  RS422_1:
+    type: Generic
+    wirecount: 4
+    gauge: 26 AWG
+    length: 0.0
+    colors: []
+  RS422_2:
+    type: Generic
+    wirecount: 4
+    gauge: 26 AWG
+    length: 0.0
+    colors: []
+  RS422_3:
+    type: Generic
+    wirecount: 4
+    gauge: 26 AWG
+    length: 0.0
+    colors: []
+  RS422_4:
+    type: Generic
+    wirecount: 4
+    gauge: 26 AWG
+    length: 0.0
+    colors: []
+  Banana_black_2:
+    type: Generic
+    wirecount: 1
+    gauge: 20 AWG
+    length: 0.0
+    colors: [BK]
+  Banana_red_5:
+    type: Generic
+    wirecount: 1
+    gauge: 20 AWG
+    length: 0.0
+    colors: [RD]
+  Banana_red_6:
+    type: Generic
+    wirecount: 1
+    gauge: 20 AWG
+    length: 0.0
+    colors: [RD]
+  Banana_red_7:
+    type: Generic
+    wirecount: 1
+    gauge: 20 AWG
+    length: 0.0
+    colors: [RD]
+  Banana_red_8:
+    type: Generic
+    wirecount: 1
+    gauge: 20 AWG
+    length: 0.0
+    colors: [RD]
+connections:
+- - Tvac-inside: [1]
+  - Banana_black_1: [1]
+  - GND_1: [1]
+- - Tvac-inside: [2]
+  - Banana_black_2: [1]
+  - GND_2: [1]
+- - Tvac-inside: [3]
+  - Banana_red_1: [1]
+  - ACC_Supply: [1]
+- - Tvac-inside: [4]
+  - Banana_red_2: [1]
+  - OBC_Supply: [1]
+- - Tvac-inside: [5]
+  - Banana_red_3: [1]
+  - 3V3_Supply: [1]
+- - Tvac-inside: [6]
+  - Banana_red_4: [1]
+  - CAN_CIT_Supply: [1]
+- - Tvac-inside: [7-10]
+  - RS422_1: [1-4]
+  - Dsub9_1: [1-4]
+- - Tvac-inside: [11-14]
+  - RS422_2: [1-4]
+  - Dsub9_2: [1-4]
+- - Tvac-inside: [15-18]
+  - RS422_3: [1-4]
+  - Dsub9_3: [1-4]
+- - Tvac-inside: [19-22]
+  - RS422_4: [1-4]
+  - Dsub9_4: [1-4]
+- - Tvac-inside: [23-30]
+  - Ethernet: [1-8]
+  - Ethernet_1: [1-8]
+- - Tvac-inside: [31-34]
+  - USB_1_wire: [1-4]
+  - USB_1: [1-4]
+- - Tvac-inside: [35-38]
+  - USB_2_wire: [1-4]
+  - USB_2: [1-4]
+- - Tvac-inside: [39-42]
+  - USB_3_wire: [1-4]
+  - USB_3: [1-4]
+- - Tvac-inside: [43-46]
+  - USB_4_wire: [1-4]
+  - USB_4: [1-4]
+- - Tvac-inside: [47]
+  - Banana_red_5: [1]
+  - GNSS_supply: [1]
+- - Tvac-inside: [48]
+  - Banana_red_6: [1]
+  - MTQ1: [1]
+- - Tvac-inside: [49]
+  - Banana_red_7: [1]
+  - MTQ2: [1]
+- - Tvac-inside: [50]
+  - Banana_red_8: [1]
+  - MTQ3: [1]

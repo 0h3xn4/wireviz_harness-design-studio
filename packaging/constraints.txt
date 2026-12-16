@@ -4,7 +4,10 @@
 # The exact versions of the Python packages that make the release packages (.deb, .tar.gz,
 # Windows setup and .zip). The package jobs of ci.yml and the build job of release.yml install
 # with `pip install -c packaging/constraints.txt -e ".[dev,gui,freeze]"`, and
-# tools/build_installer.py stops when an installed version is not the one here.
+# tools/build_installer.py stops when an installed version is not the one here. Every other job
+# of ci.yml and offline-audit.yml that installs the source installs with this file too, so a new
+# release of a check tool (mypy 2.5.0 failed the test job, 2026-12-16) or of a test plugin does
+# not break CI before it is tried here; the wheel jobs keep the open ranges a pip user gets.
 # These are the versions that pip installed for Python 3.14 on ubuntu-24.04 and windows-2022
 # (wheels for both). Change a version only together with a green package build on both.
 # One `name==version` per line; tests/test_packaging.py checks the format and that every

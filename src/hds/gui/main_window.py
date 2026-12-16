@@ -113,7 +113,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from hds.adapter import HarnessError, config_for
+from hds.adapter import HarnessError, ToolFormatError, config_for
 from hds.blocks import FILE_NAME as BLOCKS_FILE
 from hds.blocks import BlocksError, Diagram, blocks_path, load_blocks
 from hds.clipboard import CLIPBOARD_MARK, copy_items, paste_items
@@ -438,6 +438,8 @@ class MainWindow(QMainWindow):
         self.dialogs: dict[str, Dialog] = {}
         # the project folder of a new harness made from the block diagram (R26), until it is saved
         self.new_folder: Path | None = None
+        # the file that Save As suggests for a new harness made by an import, until it is saved
+        self.save_hint: Path | None = None
         self.actions_: dict[str, QAction] = {}
         self.lock: FileLock | None = None
         self.parts: dict[str, dict[str, object]] = {}
@@ -1452,6 +1454,7 @@ class MainWindow(QMainWindow):
             return False
         self.store.new(kind)
         self.new_folder = None
+        self.save_hint = None
         self.untitled.drop()  # the work before was saved or discarded
         self._hold(None)
         self.set_config_dir(None)  # a new harness has no folder yet: no config of another one
@@ -1470,6 +1473,7 @@ class MainWindow(QMainWindow):
             return False
         self.store.new(None)
         self.new_folder = None
+        self.save_hint = None
         self.untitled.drop()  # the work before was saved or discarded
         self._hold(None)
         self.set_config_dir(None)
@@ -1478,10 +1482,11 @@ class MainWindow(QMainWindow):
         self.show_message(S.CLOSED_HARNESS.format(name=name))
         return True
 
-    def open_new_document(self, doc: HarnessDoc, what: str) -> None:
+    def open_new_document(self, doc: HarnessDoc, what: str, suggest: Path | None = None) -> None:
         """`doc` as a new harness that is not saved (an import): the person saves it. Ask about
-        unsaved work first (`confirm_discard`)."""
+        unsaved work first (`confirm_discard`). `suggest` is the file that Save As offers."""
         self.store.new_from(doc, what)
+        self.save_hint = suggest
         self._hold(None)
         self.tabs.setCurrentWidget(self.harness_page)
         self.canvas.fit()
@@ -1518,6 +1523,8 @@ class MainWindow(QMainWindow):
             return False
         try:
             self.store.open(p)
+        except ToolFormatError as exc:  # a harness of the tool format: offer the import
+            return tool_import_gui.offer_import(self, p, exc)
         except OSError as exc:
             error = disk_message(exc, p, writing=False)
             self.show_error(S.CANNOT_OPEN.format(name=p.name, error=error))
@@ -1526,6 +1533,7 @@ class MainWindow(QMainWindow):
             self.show_error(S.CANNOT_OPEN.format(name=p.name, error=exc))
             return False
         self._hold(lock if not self.store.read_only else None)
+        self.save_hint = None
         self.untitled.drop()
         self.recent.add(p)
         self.set_config_dir(self.config_next_to(p))  # D7: never the folder of another harness
@@ -1689,7 +1697,9 @@ class MainWindow(QMainWindow):
             self.show_error(S.NOT_SAVED_EDIT.format(error=error))
             return False
         if path is None:
-            start = str(self.store.path or self.start_folder() / S.DEFAULT_FILE_NAME)
+            start = str(
+                self.store.path or self.save_hint or self.start_folder() / S.DEFAULT_FILE_NAME
+            )
             chosen, _ = QFileDialog.getSaveFileName(self, S.SAVE_TITLE, start, FILE_FILTER)
             if not chosen:
                 return False
@@ -2631,6 +2641,7 @@ class MainWindow(QMainWindow):
         and reads the harnesses again for the status."""
         if self.store.path is not None:
             self.new_folder = None
+            self.save_hint = None
         editor = self.system.editor
         if editor is None or self.system.folder is None:
             return

@@ -44,6 +44,7 @@ from hds.adapter import (
     locate_harness_error,
     parse_harness,
     pin_key,
+    tool_format_error,
 )
 from hds.colours import COLOUR_HEX
 from hds.files import PairError, atomic_write_bytes, disk_message, write_pair
@@ -281,9 +282,13 @@ class HarnessDoc:
         try:
             raw = load_yaml(text) or {}
         except yaml.YAMLError as exc:
-            raise DocError(yaml_error(name, exc, text)) from exc
+            tool = tool_format_error(path.with_name(name), text)
+            raise (tool or DocError(yaml_error(name, exc, text))) from exc
         if not isinstance(raw, dict):
             raise DocError(f"{name}: the file holds no WireViz harness.")
+        tool = tool_format_error(path.with_name(name), text, raw)
+        if tool is not None:  # a harness of the tool format: the Workbench offers the import
+            raise tool
         mp = Path(meta_path) if meta_path else meta_path_for(path)
         meta = load_meta(mp)
         try:

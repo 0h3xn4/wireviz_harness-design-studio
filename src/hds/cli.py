@@ -1859,6 +1859,23 @@ def build_parser() -> argparse.ArgumentParser:
     return ap
 
 
+def _import_hint(exc: BaseException) -> str:
+    """The command that imports a harness of the tool format (`ToolFormatError`), or the
+    option that gives the templates file the import did not find (`MissingTemplatesError`)."""
+    from hds.adapter import ToolFormatError
+    from hds.tool_import import MissingTemplatesError
+
+    if isinstance(exc, MissingTemplatesError):
+        return " Use --templates FILE (or the templates folder)."
+    if not isinstance(exc, ToolFormatError):
+        return ""
+    templates = " --templates TEMPLATES.yaml" if exc.aliases else ""
+    out = exc.path.with_suffix(".yml")
+    if out.name == exc.path.name:
+        out = exc.path.with_name(f"{exc.path.stem}-imported.yml")
+    return f"\nTo import it: {PROG} import-tool {exc.path}{templates} -o {out}"
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     parser = build_parser()
     try:
@@ -1882,7 +1899,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         _err(f"{PROG} {args.command}: this command is not available ({exc}).")
         return FAIL
     except (OSError, ValueError) as exc:  # HarnessError, DocError, MetaError, ConfigError, ...
-        _err(f"{PROG} {args.command}: {exc}")
+        _err(f"{PROG} {args.command}: {exc}{_import_hint(exc)}")
         return FAIL
     except Exception as exc:  # a YAML syntax error that no loader caught: a message, no traceback
         if type(exc).__module__.split(".")[0] != "yaml":

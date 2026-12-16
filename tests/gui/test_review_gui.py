@@ -414,15 +414,136 @@ def test_the_import_asks_for_the_files_and_about_unsaved_work(
         asked.append(title)
         return str(tool / "EXAMPLE_harness.yaml"), ""
 
-    def folder(_parent: object, title: str, *_a: object) -> str:
+    def files(_parent: object, title: str, *_a: object) -> tuple[list[str], str]:
         asked.append(title)
-        return str(tool / "templates")
+        return [str(f) for f in sorted((tool / "templates").glob("*.yaml"))], ""
 
     monkeypatch.setattr(QFileDialog, "getOpenFileName", open_name)
-    monkeypatch.setattr(QFileDialog, "getExistingDirectory", folder)
+    monkeypatch.setattr(QFileDialog, "getOpenFileNames", files)
     assert tool_import_gui.import_harness(filled)
-    assert asked == [S.IMPORT_TOOL_TITLE, S.IMPORT_TEMPLATES_FOLDER]
+    assert asked[0] == S.IMPORT_TOOL_TITLE
+    assert asked[1].startswith("Choose the templates file of EXAMPLE_harness.yaml (it defines *")
+    assert len(asked) == 2
     assert "uD9F [EX1; DEV-A]" in filled.store.doc.connectors
+
+
+AIT = TOOL / "ait"  # copies of the files of an AIT engineer (tests/test_ait_files.py)
+
+
+def _click(
+    monkeypatch: pytest.MonkeyPatch, label: str | None, shown: list[tuple[str, str]]
+) -> None:
+    """Each message box records its title and text and is answered with the button `label`
+    (None: closed without a button)."""
+
+    def answer(box: QMessageBox) -> int:
+        shown.append((box.windowTitle(), box.text()))
+        for b in box.buttons():
+            if b.text() == label:
+                b.click()
+        return 0
+
+    monkeypatch.setattr(QMessageBox, "exec", answer)
+
+
+def test_file_open_of_a_tool_harness_offers_the_import(
+    window: MainWindow, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """Before, File > Open showed "not valid YAML: found undefined alias 'microd25mpigtail'"
+    and stopped there."""
+    shutil.copytree(AIT, tmp_path / "ait")
+    harness = tmp_path / "ait" / "EXAMPLE_TH1-VRW_StandAlone.yaml"
+    templates = tmp_path / "ait" / "templates" / "EXAMPLE_parts.yaml"
+    shown: list[tuple[str, str]] = []
+    asked: list[tuple[str, str]] = []
+
+    def files(_parent: object, title: str, start: str, *_a: object) -> tuple[list[str], str]:
+        asked.append((title, start))
+        return [str(templates)], ""
+
+    monkeypatch.setattr(QFileDialog, "getOpenFileNames", files)
+    # Cancel: nothing opens, the status bar says why
+    _click(monkeypatch, None, shown)
+    assert not window.open_file(harness)
+    assert shown[0][0] == S.TOOL_FORMAT_TITLE
+    assert "*microd25mpigtail" in shown[0][1] and "templates file" in shown[0][1]
+    assert not asked and window.store.is_empty
+    assert window.statusBar().currentMessage() == S.TOOL_FORMAT_NOT_OPENED.format(name=harness.name)
+    # Import: the dialog names the templates and starts in the folder of the harness
+    shown.clear()
+    _click(monkeypatch, S.TOOL_FORMAT_IMPORT, shown)
+    assert window.open_file(harness)
+    assert asked == [
+        (
+            "Choose the templates file of EXAMPLE_TH1-VRW_StandAlone.yaml (it defines "
+            "*microd25mpigtail and 5 more)",
+            str(harness.parent),
+        )
+    ]
+    assert [t for t, _ in shown] == [S.TOOL_FORMAT_TITLE, S.IMPORT_NOTES_TITLE]
+    store = window.store
+    assert store.path is None and not store.is_saved
+    assert "uD25F [TH1; VRW-D-6]" in store.doc.connectors
+    assert harness.read_bytes() == (AIT / harness.name).read_bytes()  # the file is not changed
+    # Save As offers <name>.yml next to the harness file
+    offered: list[str] = []
+
+    def save_name(_parent: object, _title: str, start: str, *_a: object) -> tuple[str, str]:
+        offered.append(start)
+        return "", ""
+
+    monkeypatch.setattr(QFileDialog, "getSaveFileName", save_name)
+    assert not window.save_as()
+    assert offered == [str(harness.with_suffix(".yml"))]
+    # the next import starts at the templates file chosen last
+    store.undo_stack.setClean()
+    window.ask_unsaved = lambda: "discard"  # type: ignore[method-assign]
+    other = tmp_path / "ait" / "EXAMPLE_HTV32-inside.yaml"
+    assert tool_import_gui.import_harness(window, other)
+    assert asked[-1][1] == str(templates)
+
+
+def test_a_tool_harness_without_templates_asks_for_no_templates_file(
+    window: MainWindow, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    shown: list[tuple[str, str]] = []
+    _click(monkeypatch, S.TOOL_FORMAT_IMPORT, shown)
+
+    def files(*_a: object) -> tuple[list[str], str]:
+        raise AssertionError("no templates file is needed")
+
+    monkeypatch.setattr(QFileDialog, "getOpenFileNames", files)
+    harness = AIT / "EXAMPLE_SAT_RW-D01-P02-H101.yaml"
+    assert window.open_file(harness)
+    assert shown[0][0] == S.TOOL_FORMAT_TITLE and "pinlevel and pinfunction" in shown[0][1]
+    # VRWD6 [J1] has 24 levels for 25 pins: one part, said in the singular
+    assert shown[1] == (S.BY_POSITION_TITLE, S.BY_POSITION_TEXT_ONE)
+    assert "BB-OSE (S) [AVI-D02(S)]" in window.store.doc.connectors
+
+
+def test_a_templates_file_without_the_template_offers_another(
+    window: MainWindow, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    wrong = tmp_path / "other.yaml"
+    wrong.write_text("connectors:\n  - &example_other {pincount: 1}\n", encoding="utf-8")
+    answers = iter([[str(wrong)], [str(AIT / "templates" / "EXAMPLE_parts.yaml")]])
+    monkeypatch.setattr(QFileDialog, "getOpenFileNames", lambda *_a: (next(answers), ""))
+    shown: list[tuple[str, str]] = []
+    _click(monkeypatch, S.CHOOSE_TEMPLATES_AGAIN, shown)
+    harness = AIT / "EXAMPLE_HTV32-inside.yaml"
+    assert tool_import_gui.import_harness(window, harness)
+    assert shown[0][0] == S.IMPORT_FAILED_TITLE
+    assert "*amphenol_865609PLTXLF_24_28 is not found" in shown[0][1]
+    assert "--templates" not in shown[0][1]  # no option of the command line in the Workbench
+    assert "Tvac-inside" in window.store.doc.connectors
+    # Cancel on the box: nothing is imported
+    window.store.undo_stack.setClean()
+    window.ask_unsaved = lambda: "discard"  # type: ignore[method-assign]
+    before = window.store.doc.to_yaml()
+    _click(monkeypatch, None, shown)
+    monkeypatch.setattr(QFileDialog, "getOpenFileNames", lambda *_a: ([str(wrong)], ""))
+    assert not tool_import_gui.import_harness(window, harness)
+    assert window.store.doc.to_yaml() == before
 
 
 def test_the_templates_go_into_the_library(

@@ -1387,7 +1387,16 @@ PIN_PANEL_NAME: Final = "Pins of {cid}"
 MENU_IMPORT: Final = "Import"
 IMPORT_TOOL_TITLE: Final = "Import a harness of the tool format"
 IMPORT_TOOL_FILTER: Final = "Harness of the tool (*.yaml *.yml);;All files (*)"
-IMPORT_TEMPLATES_FOLDER: Final = "Templates folder of the tool (Cancel: no templates)"
+IMPORT_TEMPLATES_FILES: Final = "Choose the templates file of {name} (it defines *{first}{more})"
+IMPORT_TEMPLATES_FILTER: Final = "Templates file of the tool (*.yaml *.yml);;All files (*)"
+IMPORT_NEEDS_TEMPLATES: Final = (
+    "Nothing was imported: {name} needs the templates file that defines its part templates."
+)
+CHOOSE_TEMPLATES_AGAIN: Final = "Choose another templates file…"
+# File > Open of a harness of the tool format (`hds.adapter.ToolFormatError`)
+TOOL_FORMAT_TITLE: Final = "Import this harness?"
+TOOL_FORMAT_IMPORT: Final = "Import…"
+TOOL_FORMAT_NOT_OPENED: Final = "{name} was not opened: it needs the import."
 IMPORT_TEMPLATES_SOURCE: Final = "Templates folder of the tool"
 IMPORT_LIBRARY_FOLDER: Final = "Library folder to write the parts into"
 IMPORT_FAILED_TITLE: Final = "Import failed"
@@ -1398,6 +1407,11 @@ BY_POSITION_TEXT: Final = (
     "{n} parts have a pinlevel or pinfunction list with another number of values than they "
     "have pins. Such a list may not be in the order of the pins, so it is left out. Read these "
     "lists in the order of the pins (by position)? Then check the pin levels and functions."
+)
+BY_POSITION_TEXT_ONE: Final = (
+    "1 part has a pinlevel or pinfunction list with another number of values than it has "
+    "pins. Such a list may not be in the order of the pins, so it is left out. Read this list "
+    "in the order of the pins (by position)? Then check the pin levels and functions."
 )
 READ_BY_POSITION: Final = "Read by position"
 LEAVE_OUT: Final = "Leave them out"

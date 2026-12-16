@@ -20,6 +20,7 @@ import pytest  # noqa: E402
 pytest.importorskip("PySide6")
 pytest.importorskip("pytestqt")
 
+from PySide6.QtGui import QGuiApplication  # noqa: E402
 from PySide6.QtWidgets import QApplication, QMessageBox, QWidget  # noqa: E402
 
 from hds.gui import main_window, recent  # noqa: E402
@@ -91,25 +92,52 @@ def _unlock(fd: int) -> None:
 
 @pytest.fixture(autouse=True)
 def _one_clipboard_user(
-    request: pytest.FixtureRequest, tmp_path_factory: pytest.TempPathFactory
+    request: pytest.FixtureRequest,
+    tmp_path_factory: pytest.TempPathFactory,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> Iterator[None]:
     """The parallel test processes share one system clipboard: on Windows a second process cannot
     open it while one has it, and a process can read the text of another one. A test that uses
-    the clipboard holds a lock of all processes while it runs. The operating system releases the
-    lock when a process stops."""
-    if not CLIPBOARD_USE.search(inspect.getsource(request.function)):
-        yield
-        return
-    # with xdist each process has its own base folder; their parent is the same for all
-    fd = os.open(tmp_path_factory.getbasetemp().parent / "clipboard.lock", os.O_RDWR | os.O_CREAT)
-    try:
-        _lock(fd)
+    the clipboard holds a lock of all processes until it ends: from its start when its code names
+    the clipboard, a copy, a cut or a paste, else from the first call of
+    `QGuiApplication.clipboard()` (a copy or paste of the program that the test reaches through a
+    key or a menu: such a test got the text of another process, and a Windows test lost its own
+    copy). Before it lets the lock go, the test empties the clipboard, so that no process keeps
+    data on it that another one would have to wait for. The operating system releases the lock
+    when a process stops."""
+    held: list[int] = []
+    real = QGuiApplication.clipboard
+
+    def hold() -> None:
+        if held:
+            return
+        # with xdist each process has its own base folder; their parent is the same for all
+        path = tmp_path_factory.getbasetemp().parent / "clipboard.lock"
+        fd = os.open(path, os.O_RDWR | os.O_CREAT)
         try:
-            yield
-        finally:
-            _unlock(fd)
+            _lock(fd)
+        except BaseException:
+            os.close(fd)
+            raise
+        held.append(fd)
+
+    def clipboard() -> object:
+        hold()
+        return real()
+
+    if CLIPBOARD_USE.search(inspect.getsource(request.function)):
+        hold()
+    monkeypatch.setattr(QGuiApplication, "clipboard", staticmethod(clipboard))
+    try:
+        yield
     finally:
-        os.close(fd)
+        if held:
+            try:
+                if QGuiApplication.instance() is not None:
+                    real().clear()
+            finally:
+                _unlock(held[0])
+                os.close(held[0])
 
 
 @pytest.fixture(autouse=True)
