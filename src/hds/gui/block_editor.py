@@ -197,18 +197,30 @@ ALL = ""  # the Show choice "All models" (None is the plan)
 
 
 class _Step(QUndoCommand):
-    """One change of the diagram: the window shows `before` on undo and `after` on redo."""
+    """One change of the diagram: the window shows `before` on undo and `after` on redo.
+
+    The step keeps the selection too (UX-CANVAS-07): Undo selects again what was selected when
+    the change was made (after Undo of a delete: the items that came back), Redo what was
+    selected when the step was undone; both bring those items into view when they are out of
+    it. The first redo (the push) selects `selected` (None: what is still there)."""
 
     def __init__(self, window: BlockEditor, before: Diagram, after: Diagram, text: str) -> None:
         super().__init__(text)
         self.editor, self.before, self.after = window, before, after
         self.selected: list[str] | None = None
+        self.selected_before = list(window.canvas.selected)
+        self._pushed = False
 
     def redo(self) -> None:
         self.editor._show(self.after, self.selected)
+        if self._pushed:
+            self.editor.canvas.reveal(self.editor.canvas.selected)
+        self._pushed = True
 
     def undo(self) -> None:
-        self.editor._show(self.before, None)
+        self.selected = list(self.editor.canvas.selected)
+        self.editor._show(self.before, self.selected_before)
+        self.editor.canvas.reveal(self.editor.canvas.selected)
 
 
 def type_text(t: BlockType | InterfaceType) -> str:
