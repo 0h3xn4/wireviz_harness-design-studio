@@ -122,7 +122,8 @@ def test_every_control_of_the_empty_window_has_a_name(window: MainWindow) -> Non
         "Check",
         "Export",
     }
-    assert window.start_card.add_button.accessibleName() == S.START_ADD
+    # a start card button is named by its text, without its key
+    assert window.start_card.new_button.accessibleName() == S.START_NEW
     assert window.canvas.accessibleName() == S.CANVAS
     assert window.tabs.tabBar() in a11y.controls(window)
     assert window.tabs.tabBar().accessibleName() == S.TAB_BAR

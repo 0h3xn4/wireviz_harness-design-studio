@@ -40,7 +40,7 @@ def _two_connectors(store: DocStore) -> None:
 def test_starts_empty_with_the_start_card(window: MainWindow) -> None:
     assert window.store.is_empty and window.store.path is None
     assert window.harness_page.currentWidget() is window.start_card
-    assert window.start_card.add_button.isVisible()
+    assert window.start_card.new_button.isVisible()
     assert window.start_card.open_button.isVisible()
     assert window.file_label.text() == "Untitled"
     assert window.tabs.count() == 5
@@ -70,6 +70,7 @@ def test_menus_and_toolbar(window: MainWindow) -> None:
             "Open recent",
             "Import",
             "Block diagram…",
+            "Close",
             "Save",
             "Save as…",
             "Export…",
@@ -127,8 +128,8 @@ def test_menus_and_toolbar(window: MainWindow) -> None:
     ]
 
 
-def test_add_connector_from_the_start_card(window: MainWindow, qtbot: object) -> None:
-    window.start_card.add_button.click()
+def test_add_connector_on_the_empty_window(window: MainWindow, qtbot: object) -> None:
+    window.actions_["add_connector"].trigger()  # the toolbar, Ctrl+K (not on the start card)
     dialog = window.dialogs["add_connector"]
     assert isinstance(dialog, AddConnectorDialog)
     assert dialog.isVisible() and not dialog.isModal()
