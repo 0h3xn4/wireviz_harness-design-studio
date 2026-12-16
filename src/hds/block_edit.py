@@ -504,13 +504,13 @@ def insert_subsystem(
     )
     ids: list[str] = []
     for i in part.interfaces:
-        new = replace(
+        link = replace(
             i,
             id=out.next_interface_id(),
             from_block=names[i.from_block],
             to_block=names[i.to_block],
             route=tuple((x + dx, y + dy) for x, y in i.route),
         )
-        out = replace(out, interfaces=(*out.interfaces, new))
-        ids.append(new.id)
+        out = replace(out, interfaces=(*out.interfaces, link))
+        ids.append(link.id)
     return fit_frames(out), [names[x.name] for x in part.items()], ids
