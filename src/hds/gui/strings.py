@@ -257,6 +257,8 @@ MENU_FILE: Final = "&File"
 MENU_EDIT: Final = "&Edit"
 MENU_INSERT: Final = "&Insert"
 MENU_VIEW: Final = "&View"
+#: The tooltip of View > System, Harness, Wires, Pin matrix, Preview (R35); {tab}: its label
+TAB_ACTION_TIP: Final = "Show the {tab} tab"
 # Help > Find command… (POL-05)
 COMMAND_SEARCH_TITLE: Final = "Find command"
 COMMAND_SEARCH_PLACEHOLDER: Final = "Type a part of a command name, for example zoom or connector"
@@ -749,6 +751,7 @@ example J1:3. Write the units: 0.25 mm2, 450 mm.
 9. "File > Open example…" copies an example into a folder and opens it; "flatsat/" is a \
 complete project with its block diagram and 14 harnesses. "Edit > Find…" (Ctrl+F) finds an \
 item by name or signal; "Help > Find command…" (Ctrl+Shift+P) finds any command by its name. \
+Ctrl+1 to Ctrl+5 show the tabs System, Harness, Wires, Pin matrix and Preview (View menu). \
 "Insert > Devices…" adds a device.
 10. "Insert > Connect pins…" adds wires between lists and ranges of pins, for example 1-4 to \
 24-21. "Pin table…" in the panel on the right edits the pins of the selected \

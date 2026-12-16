@@ -189,6 +189,11 @@ Each menu entry of the Workbench has a command, or a reason.
 | **Insert > Group into one cable** | No command: the command line does not edit a harness. |
 | **Insert > Group into a bundle** | No command: the command line does not edit a harness. |
 | **Insert > Ungroup cable** | No command: the command line does not edit a harness. |
+| **View > System** | `blocks list`, `blocks check` and `blocks export` read the block diagram of a folder; the command line has no tabs. |
+| **View > Harness** | No command: the command line draws no canvas. |
+| **View > Wires** | `wires FILE --export LIST.csv` writes the wires as a wire list. |
+| **View > Pin matrix** | `plan` writes the harness plan; its sheet *Pin matrix* has the same rows. |
+| **View > Preview** | `render` writes the WireViz diagram. |
 | **View > Zoom in** | No command: the command line draws no canvas (`render` writes the diagram). |
 | **View > Zoom out** | No command: the command line draws no canvas. |
 | **View > Fit to window** | No command: the command line draws no canvas. |
