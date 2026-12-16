@@ -63,7 +63,7 @@ from fractions import Fraction
 from typing import Any
 
 from hds import __version__
-from hds.adapter import ConnectorView, HarnessView, WireView
+from hds.adapter import ConnectorView, HarnessView, WireView, company_text
 from hds.config import cover_texts
 from hds.ods.odf import Cell, Condition, Page, Sheet, Style, column, sheet_ref
 from hds.ods.plan import (
@@ -1222,7 +1222,8 @@ def cover_texts_of(view: HarnessView) -> dict[str, str | None]:
         "title": title,
     }
     texts = cover_texts(view.config, values)
-    texts["cover_company"] = _meta_text(view, "company") or texts["cover_company"]
+    # the text of the harness's company (a logo tag of the HTML page gives none)
+    texts["cover_company"] = company_text(_meta_text(view, "company")) or texts["cover_company"]
     return texts
 
 

@@ -171,12 +171,17 @@ def test_lengths_gauges_and_unknown_keys(tool: Path) -> None:
     assert "The key tool_note is not a WireViz key: not written (W1)." in notes
 
 
-def test_company_html_goes_links_stay_as_text(tool: Path) -> None:
+def test_company_logo_stays_a_local_picture_links_stay_as_text(tool: Path) -> None:
     doc, notes = imported(tool)
     meta = doc.data["metadata"]
-    assert "company" not in meta and meta["title"] == "EXAMPLE tool harness"
+    assert meta["title"] == "EXAMPLE tool harness"
+    # the logo of the tool keeps its local path; the picture is not there: a note says where
+    assert meta["company"] == '<img src="templates/logo/example.png" width="80" height="30">'
     assert meta["template"] == {"name": "din-6771", "sheetsize": "A4"}
-    assert any(n.startswith("metadata.company held only HTML") for n in notes)
+    assert any(
+        n.startswith("metadata.company: the logo templates/logo/example.png is not next to")
+        for n in notes
+    )
     assert doc.connectors[D9F]["mpn"].startswith("<a href=")  # kept as text, never opened
     assert any("holds an HTML link" in n and D9F in n for n in notes)
 
@@ -273,7 +278,7 @@ def test_cli_import_tool(tool: Path, tmp_path: Path, capsys: pytest.CaptureFixtu
     args = ["import-tool", str(tool / "EXAMPLE_harness.yaml"), "-o", str(out)]
     code, text, err = run([*args, "--templates", str(tool / "templates")], capsys)
     assert code == 0, err
-    assert "note: metadata.company held only HTML" in text
+    assert "note: metadata.company: the logo templates/logo/example.png" in text
     assert text.splitlines()[-3:] == [
         f"wrote {out}",
         f"wrote {out.with_name('example.meta.yaml')}",

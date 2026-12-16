@@ -264,7 +264,7 @@ The Workbench does not fill in a name or a date: you type each value. Each chang
 
 1. Select two connectors (Ctrl+click on the canvas).
 2. Select **Insert > Connect by signal names…**.
-3. The list shows the proposed wires: pins with the same signal name, or with the names of the two ends of one line (for example `UART_TX` and `UART_RX`). Pins that a wire joins already are not in the list.
+3. The list shows the proposed wires: pins with the same signal name, or with the names of the two ends of one line (for example `UART_TX` and `UART_RX`). Pins that a wire joins already are not in the list. Then, for the pins still free, it reads the partner's name: when a connector gives the device it plugs into (`mates_device`, for example `PL`), a pin name of the other connector that starts or ends with that name and `_`, `.` or `-` is compared without it, so `PL_TX` on the OBC side pairs with `TX` on the payload side. The **Match** column says how each row matched (*same name*, *two ends of a line*, *partner name*); check the *partner name* rows before you add them. The device names are those of your project: there is no list built in.
 4. Clear the rows that you do not want. Click **Add wires**. All the wires come in one step of **Undo**.
 
 ### Add the connectors of a device
