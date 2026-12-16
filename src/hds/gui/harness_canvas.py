@@ -902,43 +902,55 @@ class HarnessCanvas(QGraphicsView):
         route: list[WireKey] = []
         new: list[WireKey] = []
         for key, look in looks.items():
-            item = self._items.get(key)
-            a, b, colour, signal = look
-            tip = S.WIRE_TIP.format(
-                wire=f"{key[0]}:{key[1]}",
-                colour=colour or S.NO_COLOUR_CODE,
-                signal=f"  {signal}" if signal else "",
-            )
-            if item is None:
-                item = WireItem(key[0], key[1], wire_colours(colour), tip)
-                self._scene.addItem(item)
-                self._items[key] = item
+            if key not in self._items:
                 new.append(key)
-            elif item.look is not None and item.look[2:] != look[2:]:
-                item.set_look(wire_colours(colour), tip)
-            if item.look is None or item.look[:2] != look[:2]:
-                self._forget_ends(key)
-                self._ends[key] = (a, b)
-                for end in (a, b):
-                    if end is not None:
-                        self._at_block.setdefault(end[0], set()).add(key)
+            if self._sync_wire(key, look, moved):
                 route.append(key)
-            elif a is not None and a[0] in moved or b is not None and b[0] in moved:
-                route.append(key)
-            item.look = look
         if new and len(new) < len(looks):  # the same stacking order as a build from nothing
-            fresh = set(new)
-            following: WireItem | None = None
-            for key in reversed(looks):
-                if key in fresh and following is not None:
-                    self._items[key].stackBefore(following)  # also below a new one after it
-                following = self._items[key]
+            self._restack(set(new), looks)
         self._items = {k: self._items[k] for k in looks}
         self.wires = {(k[0], k[1]): item for k, item in self._items.items()}
         for key in route:
             self._route(key)
         self._sync_dots(wired, made)
         return True
+
+    def _sync_wire(self, key: WireKey, look: WireLook, moved: set[str]) -> bool:
+        """Make or change the item of one wire. True when it must be routed again: new, its
+        ends changed, or a block at one of its ends moved."""
+        item = self._items.get(key)
+        a, b, colour, signal = look
+        tip = S.WIRE_TIP.format(
+            wire=f"{key[0]}:{key[1]}",
+            colour=colour or S.NO_COLOUR_CODE,
+            signal=f"  {signal}" if signal else "",
+        )
+        if item is None:
+            item = WireItem(key[0], key[1], wire_colours(colour), tip)
+            self._scene.addItem(item)
+            self._items[key] = item
+        elif item.look is not None and item.look[2:] != look[2:]:
+            item.set_look(wire_colours(colour), tip)
+        route = True
+        if item.look is None or item.look[:2] != look[:2]:
+            self._forget_ends(key)
+            self._ends[key] = (a, b)
+            for end in (a, b):
+                if end is not None:
+                    self._at_block.setdefault(end[0], set()).add(key)
+        else:
+            route = any(end is not None and end[0] in moved for end in (a, b))
+        item.look = look
+        return route
+
+    def _restack(self, fresh: set[WireKey], looks: dict[WireKey, WireLook]) -> None:
+        """Put each new wire item below the item that follows it in the file, as a build from
+        nothing stacks them."""
+        following: WireItem | None = None
+        for key in reversed(looks):
+            if key in fresh and following is not None:
+                self._items[key].stackBefore(following)  # also below a new one after it
+            following = self._items[key]
 
     def _forget_ends(self, key: WireKey) -> None:
         for end in self._ends.pop(key, (None, None)):

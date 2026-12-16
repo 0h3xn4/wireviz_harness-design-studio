@@ -832,6 +832,19 @@ class CheckDialog(Dialog):
                 not_checked=len(not_checked),
             )
         )
+        self._fill_findings(findings)
+        self._fill_waived(waived, list(rc.cleared) if rc is not None else [])
+        ignored = list(getattr(report, "ignored_waivers", []))
+        ignored += list(rc.ignored_waivers) if rc is not None else []
+        self._fill_ignored(ignored)
+        config = [b for b in rc.blockers if b.severity == "config"] if rc is not None else []
+        self._fill_config(config)
+        self._fill_not_checked(not_checked)
+        self._fit_columns()
+        self._update_buttons()
+
+    def _fill_findings(self, findings: list[Any]) -> None:
+        """The group of open findings; each one can be waived (a warning)."""
         group = self._group(S.GROUP_FINDINGS.format(n=len(findings)), _G_FINDINGS)
         for f in findings:
             rule = S.FINDING_RULE.format(severity=f.severity, rule=f.rule_id)
@@ -841,8 +854,10 @@ class CheckDialog(Dialog):
             item.setToolTip(2, "\n".join(x for x in tip if x))
             item.setData(0, Qt.ItemDataRole.UserRole, len(self._findings))
             self._findings.append(f)
+
+    def _fill_waived(self, waived: list[Any], cleared: list[Any]) -> None:
+        """The group of waived findings and of config blockers that a waiver cleared."""
         waivers = list(self.store.doc.meta.waivers)
-        cleared = list(rc.cleared) if rc is not None else []
         config_cleared = [b for b in cleared if b.severity == "config"]
         group = self._group(S.GROUP_WAIVED.format(n=len(waived) + len(config_cleared)), _G_WAIVED)
         for f in waived:
@@ -852,15 +867,7 @@ class CheckDialog(Dialog):
                 if (w.rule_id, w.target) == (f.rule_id, f.target)
                 and (w.finding is None or w.finding == f.message)
             ]
-            w0 = mine[0] if mine else None
-            reason = getattr(f, "waiver_reason", None) or (w0.reason if w0 else "")
-            by = getattr(f, "waived_by", None) or (w0.waived_by if w0 else None)
-            on = getattr(f, "waived_on", None) or (w0.waived_on if w0 else None)
-            text = (
-                S.WAIVED_RECORD.format(reason=reason, by=by or "?", on=on or "?")
-                if by or on
-                else S.WAIVED_REASON.format(reason=reason)
-            )
+            text = _waived_text(f, mine[0] if mine else None)
             item = self._item(group, [f.rule_id, f.target, text], f.target, mine)
             item.setIcon(0, icon("pass", "status.normal"))
             item.setToolTip(2, "\n".join(x for x in (f.message, text) if x))
@@ -877,31 +884,38 @@ class CheckDialog(Dialog):
             item = self._item(group, [b.rule_id, b.target, text], "", mine)
             item.setIcon(0, icon("pass", "status.normal"))
             item.setToolTip(2, f"{b.message}\n{text}")
-        ignored = list(getattr(report, "ignored_waivers", []))
-        ignored += list(rc.ignored_waivers) if rc is not None else []
-        if ignored:  # a waiver that matches nothing, is on an error, or whose finding changed
-            group = self._group(S.GROUP_NO_LONGER.format(n=len(ignored)), _G_IGNORED)
-            for iw in ignored:
-                w = iw.waiver
-                item = self._item(group, [w.rule_id, w.target, iw.why], w.target, [w])
-                item.setIcon(0, icon("warning", "status.caution"))
-                item.setToolTip(2, f"{iw.why}\n{S.WAIVED_REASON.format(reason=w.reason)}")
-        config = [b for b in rc.blockers if b.severity == "config"] if rc is not None else []
-        if config:  # a placeholder or missing config file: waived here, as `drc --release` reads
-            group = self._group(S.GROUP_CONFIG_BLOCKERS.format(n=len(config)), _G_CONFIG)
-            for b in config:
-                item = self._item(group, [b.rule_id, b.target, b.message], "", [])
-                item.setIcon(0, icon("warning", "status.caution"))
-                item.setToolTip(2, f"{b.message}\n{S.CONFIG_BLOCKER_TIP}")
-                item.setData(0, Qt.ItemDataRole.UserRole, len(self._findings))
-                self._findings.append(b)
+
+    def _fill_ignored(self, ignored: list[Any]) -> None:
+        """The group of waivers that no longer apply (they match nothing, are on an error, or
+        their finding changed); none without such a waiver."""
+        if not ignored:
+            return
+        group = self._group(S.GROUP_NO_LONGER.format(n=len(ignored)), _G_IGNORED)
+        for iw in ignored:
+            w = iw.waiver
+            item = self._item(group, [w.rule_id, w.target, iw.why], w.target, [w])
+            item.setIcon(0, icon("warning", "status.caution"))
+            item.setToolTip(2, f"{iw.why}\n{S.WAIVED_REASON.format(reason=w.reason)}")
+
+    def _fill_config(self, config: list[Any]) -> None:
+        """The group of config blockers (a placeholder or missing config file); they are waived
+        here, as `drc --release` reads them. None without such a blocker."""
+        if not config:
+            return
+        group = self._group(S.GROUP_CONFIG_BLOCKERS.format(n=len(config)), _G_CONFIG)
+        for b in config:
+            item = self._item(group, [b.rule_id, b.target, b.message], "", [])
+            item.setIcon(0, icon("warning", "status.caution"))
+            item.setToolTip(2, f"{b.message}\n{S.CONFIG_BLOCKER_TIP}")
+            item.setData(0, Qt.ItemDataRole.UserRole, len(self._findings))
+            self._findings.append(b)
+
+    def _fill_not_checked(self, not_checked: list[Any]) -> None:
         group = self._group(S.GROUP_NOT_CHECKED.format(n=len(not_checked)), _G_NOT_CHECKED)
         for n in not_checked:
             item = self._item(group, [n.rule_id, "", n.reason], "", [])
             item.setIcon(0, icon("not-checked", "state.notchecked"))
             item.setToolTip(2, f"{n.reason}\n{n.requirement}")
-        self._fit_columns()
-        self._update_buttons()
 
     def _fit_columns(self) -> None:
         """The Rule and Target columns as wide as their texts (up to a half and a quarter of
@@ -996,6 +1010,17 @@ class CheckDialog(Dialog):
         self.store.message.emit(S.REMOVED_WAIVER.format(rule=rule, target=target))
         self.run()
         return True
+
+
+def _waived_text(f: Any, w0: Waiver | None) -> str:
+    """The text of a waived finding: its reason, who waived it and when (from the finding, else
+    from its first waiver in the sidecar)."""
+    reason = getattr(f, "waiver_reason", None) or (w0.reason if w0 else "")
+    by = getattr(f, "waived_by", None) or (w0.waived_by if w0 else None)
+    on = getattr(f, "waived_on", None) or (w0.waived_on if w0 else None)
+    if by or on:
+        return S.WAIVED_RECORD.format(reason=reason, by=by or "?", on=on or "?")
+    return S.WAIVED_REASON.format(reason=reason)
 
 
 def _check_size(dialog: QWidget) -> tuple[int, int]:

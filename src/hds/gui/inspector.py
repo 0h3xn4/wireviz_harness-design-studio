@@ -603,7 +603,6 @@ class Inspector(QWidget):
         form.setRowWrapPolicy(QFormLayout.RowWrapPolicy.WrapLongRows)
         form.setContentsMargins(0, 0, 0, 0)
         form.setVerticalSpacing(current_theme().space(8))
-        specs: list[Field] = []
         self.part_note = None
         self.implements_note = None
         self.diagram_button = None
@@ -611,40 +610,7 @@ class Inspector(QWidget):
         self.pin_button = None
         self.pin_panel = None
         self.accessories = None
-        if self._kind == "":
-            self.title.setText(S.INSPECTOR_EMPTY)
-        elif self._kind == "harness":
-            self.title.setText(S.INSPECTOR_EMPTY)
-            specs = HARNESS_FIELDS
-        elif self._kind == "mixed":
-            self.title.setText(S.INSPECTOR_MIXED.format(n=len(self._targets)))
-        elif self._kind == "conn":
-            cid = self._targets[0][1]
-            specs = SPLICE_FIELDS if self._splice_like() else CONNECTOR_FIELDS
-            if len(self._targets) == 1:
-                self.title.setText(S.INSPECTOR_CONNECTOR.format(cid=cid))
-            else:  # one name cannot go to several connectors
-                self.title.setText(S.INSPECTOR_CONNECTORS.format(n=len(self._targets)))
-                specs = [f for f in specs if f.key != "id"]
-        elif self._kind == "pin":
-            cid, pin = self._targets[0][1], self._targets[0][2]
-            if len(self._targets) == 1:
-                self.title.setText(S.INSPECTOR_PIN.format(cid=cid, pin=pin))
-            else:
-                self.title.setText(S.INSPECTOR_PINS.format(n=len(self._targets)))
-            specs = PIN_FIELDS
-        elif self._kind == "cable":
-            self.title.setText(S.INSPECTOR_CABLE.format(cable=self._targets[0][1]))
-            specs = CABLE_FIELDS
-        else:
-            n = len(self._targets)
-            cable, wire = self._targets[0][1], self._targets[0][2]
-            self.title.setText(
-                S.INSPECTOR_WIRE.format(cable=cable, wire=wire)
-                if n == 1
-                else S.INSPECTOR_WIRES.format(n=n)
-            )
-            specs = WIRE_FIELDS
+        specs = self._title_and_fields()
         self.title.setText(breakable(self.title.text()))  # a long name wraps in the panel
         heading = bool(specs) and self._kind != "harness"  # the harness: the hint stays
         kind = {"conn": "connector", "wire": "wire"}.get(self._kind, "")
@@ -654,56 +620,12 @@ class Inspector(QWidget):
             current_theme().font("section" if heading else "base", weight=600 if heading else 400)
         )
         for spec in specs:
-            if spec.key == metadata.TEXT_KEYS[0]:
-                section = QLabel(S.METADATA_HEADING)
-                section.setWordWrap(True)
-                section.setToolTip(S.METADATA_TIP)
-                mark(section, "muted")
-                form.addRow(section)
-            editor = self._editor(spec)
-            if spec.key in FIELD_TIPS:
-                editor.setToolTip(FIELD_TIPS[spec.key])
-            self.editors[spec.key] = editor
-            self._fields[spec.key] = spec
-            if isinstance(editor, QCheckBox):  # its own text is its label: the whole row, so
-                form.addRow(editor)  # that it needs no room beside the label column (VIS-11)
-            elif self._kind == "wire" and spec.key in CABLE_KEYS:  # it names the cable
-                label = QLabel(breakable(self._label(spec.key)))
-                label.setWordWrap(True)  # a long cable name must not widen the panel
-                editor.setAccessibleName(self._label(spec.key))  # without the break marks
-                form.addRow(label, editor)
-            else:
-                form.addRow(self._label(spec.key), editor)
-            if spec.key == "part_id" and self._part_list:
-                self.part_note = QLabel()
-                self.part_note.setWordWrap(True)
-                self.part_note.setObjectName("inspector_part_note")
-                mark(self.part_note, "muted")
-                form.addRow("", self.part_note)
-            if spec.key == "harness_implements":  # what each interface is, and the diagram
-                self._add_implements(form)
-            if spec.key == "connector_notes" and len(self._targets) == 1:  # pins, accessories
-                self._add_pins(form, self._targets[0][1])
-                self._add_accessories(form, "connector", self._targets[0][1])
+            self._add_field(form, spec)
         if self._kind == "cable":
             self._add_accessories(form, "cable", self._targets[0][1])
-        cables = {t[1] for t in self._targets} if self._kind == "wire" else set()
-        if len(cables) == 1:
-            cable = next(iter(cables))
-            self.cable_button = ElidedButton(S.EDIT_CABLE.format(cable=cable))
-            self.cable_button.setObjectName("inspector_edit_cable")
-            self.cable_button.setToolTip(S.EDIT_CABLE_TIP)
-            self.cable_button.clicked.connect(lambda: self.store.select([cable_id(cable)]))
-            form.addRow("", self.cable_button)
+        self._add_cable_button(form)
         if self._kind == "harness":
-            for item in metadata.TABLES:
-                form.addRow(QLabel(S.AUTHORS if item == "authors" else S.REVISIONS))
-                self.tables[item] = self._table(item)
-                form.addRow(self.tables[item])
-            hint = QLabel(S.METADATA_TABLE_HINT)
-            hint.setWordWrap(True)
-            mark(hint, "muted")
-            form.addRow(hint)
+            self._add_harness_tables(form)
         _wrap_labels(form)
         old = self.scroll_area.takeWidget()
         if old is not None:
@@ -715,6 +637,101 @@ class Inspector(QWidget):
         for editor in self.editors.values():
             editor.installEventFilter(self._keys)
         self._restore_focus(focus_key)
+
+    def _title_and_fields(self) -> list[Field]:
+        """Set the title for the selection; return the fields that the panel shows for it."""
+        n = len(self._targets)
+        if self._kind == "harness":
+            self.title.setText(S.INSPECTOR_EMPTY)
+            return HARNESS_FIELDS
+        if self._kind == "mixed":
+            self.title.setText(S.INSPECTOR_MIXED.format(n=n))
+            return []
+        if self._kind == "conn":
+            cid = self._targets[0][1]
+            specs = SPLICE_FIELDS if self._splice_like() else CONNECTOR_FIELDS
+            if n == 1:
+                self.title.setText(S.INSPECTOR_CONNECTOR.format(cid=cid))
+                return specs
+            # one name cannot go to several connectors
+            self.title.setText(S.INSPECTOR_CONNECTORS.format(n=n))
+            return [f for f in specs if f.key != "id"]
+        if self._kind == "pin":
+            cid, pin = self._targets[0][1], self._targets[0][2]
+            self.title.setText(
+                S.INSPECTOR_PIN.format(cid=cid, pin=pin) if n == 1 else S.INSPECTOR_PINS.format(n=n)
+            )
+            return PIN_FIELDS
+        if self._kind == "cable":
+            self.title.setText(S.INSPECTOR_CABLE.format(cable=self._targets[0][1]))
+            return CABLE_FIELDS
+        if self._kind == "":
+            self.title.setText(S.INSPECTOR_EMPTY)
+            return []
+        cable, wire = self._targets[0][1], self._targets[0][2]
+        self.title.setText(
+            S.INSPECTOR_WIRE.format(cable=cable, wire=wire)
+            if n == 1
+            else S.INSPECTOR_WIRES.format(n=n)
+        )
+        return WIRE_FIELDS
+
+    def _add_field(self, form: QFormLayout, spec: Field) -> None:
+        """The row of one field, with the heading, notes and panels that go with it."""
+        if spec.key == metadata.TEXT_KEYS[0]:
+            section = QLabel(S.METADATA_HEADING)
+            section.setWordWrap(True)
+            section.setToolTip(S.METADATA_TIP)
+            mark(section, "muted")
+            form.addRow(section)
+        editor = self._editor(spec)
+        if spec.key in FIELD_TIPS:
+            editor.setToolTip(FIELD_TIPS[spec.key])
+        self.editors[spec.key] = editor
+        self._fields[spec.key] = spec
+        if isinstance(editor, QCheckBox):  # its own text is its label: the whole row, so
+            form.addRow(editor)  # that it needs no room beside the label column (VIS-11)
+        elif self._kind == "wire" and spec.key in CABLE_KEYS:  # it names the cable
+            label = QLabel(breakable(self._label(spec.key)))
+            label.setWordWrap(True)  # a long cable name must not widen the panel
+            editor.setAccessibleName(self._label(spec.key))  # without the break marks
+            form.addRow(label, editor)
+        else:
+            form.addRow(self._label(spec.key), editor)
+        if spec.key == "part_id" and self._part_list:
+            self.part_note = QLabel()
+            self.part_note.setWordWrap(True)
+            self.part_note.setObjectName("inspector_part_note")
+            mark(self.part_note, "muted")
+            form.addRow("", self.part_note)
+        if spec.key == "harness_implements":  # what each interface is, and the diagram
+            self._add_implements(form)
+        if spec.key == "connector_notes" and len(self._targets) == 1:  # pins, accessories
+            self._add_pins(form, self._targets[0][1])
+            self._add_accessories(form, "connector", self._targets[0][1])
+
+    def _add_cable_button(self, form: QFormLayout) -> None:
+        """ "Edit cable" under the fields of wires that are all in one cable."""
+        cables = {t[1] for t in self._targets} if self._kind == "wire" else set()
+        if len(cables) != 1:
+            return
+        cable = next(iter(cables))
+        self.cable_button = ElidedButton(S.EDIT_CABLE.format(cable=cable))
+        self.cable_button.setObjectName("inspector_edit_cable")
+        self.cable_button.setToolTip(S.EDIT_CABLE_TIP)
+        self.cable_button.clicked.connect(lambda: self.store.select([cable_id(cable)]))
+        form.addRow("", self.cable_button)
+
+    def _add_harness_tables(self, form: QFormLayout) -> None:
+        """The tables of authors and revisions of the harness, and their hint."""
+        for item in metadata.TABLES:
+            form.addRow(QLabel(S.AUTHORS if item == "authors" else S.REVISIONS))
+            self.tables[item] = self._table(item)
+            form.addRow(self.tables[item])
+        hint = QLabel(S.METADATA_TABLE_HINT)
+        hint.setWordWrap(True)
+        mark(hint, "muted")
+        form.addRow(hint)
 
     def _add_implements(self, form: QFormLayout) -> None:
         self.implements_note = QLabel()
