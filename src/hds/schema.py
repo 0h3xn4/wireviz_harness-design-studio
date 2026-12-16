@@ -239,7 +239,7 @@ def blocks_schema() -> dict[str, Any]:
     }
     subsystem = record({"parent": name, "notes": text, **box}) | size_rule
     subsystem["type"] = ["object", "null"]
-    block = (
+    block: dict[str, Any] = (
         record(
             {
                 "type": block_type,
