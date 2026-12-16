@@ -174,7 +174,12 @@ an SVG picture of the team in `config/icons/`), and each block shows it in front
 colour of its type, on the System tab and in every exported picture. The kind is the block type,
 so `system.blocks.yaml` did not change.
 
-### Rule 1: WireViz is the only model, generator and renderer (16)
+**Met with partner names in Connect by signal names (roadmap R40, 6.24.0):** REQ-PIN-09 left this
+list. After the same names and the two ends of one line, the pins still free are compared with
+the name of the far device (`mates_device` of the other connector) taken off: `PL_TX` pairs with
+`TX`. The Match column says *partner name*; the person adds the wires.
+
+### Rule 1: WireViz is the only model, generator and renderer (15)
 
 | Requirement | What it asks | Why it breaks the rule |
 | --- | --- | --- |
@@ -193,7 +198,6 @@ so `system.blocks.yaml` did not change.
 | REQ-EDIT-03 | Redundancy as a number of devices (ID-R, ID-3 …). | devices and redundant chains. |
 | REQ-PIN-04 | Ports on a fixed pinout: Generate gives each interface one complete port. | port allocation by the generator. |
 | REQ-PIN-08 | With far_device_names, an interface gets the port named after its far device. | port allocation by the generator. |
-| REQ-PIN-09 | Pairing reads the far device's name. | device links and their pairing. |
 
 ### Rule 7: no roles, wizards, rails, release journals or background chips (17)
 
