@@ -706,8 +706,9 @@ UNDO_PASTE_ACCESSORIES: Final = "Paste accessories of {name}"
 # ---- the dialogs ---------------------------------------------------------------------------------
 GETTING_STARTED_TITLE: Final = "Getting started"
 GETTING_STARTED: Final = """\
-1. Click "Add connector". Type a name and the pins, for example 1-8, A1-A8 or 1, 2, GND. \
-Click "Add". The dialog stays open for the next connector.
+1. Click "New harness…" (Ctrl+N) and choose its kind. Then click "Add connector" on the \
+toolbar. Type a name and the pins, for example 1-8, A1-A8 or 1, 2, GND. Click "Add". The \
+dialog stays open for the next connector.
 2. Click "Add splice" to add a splice. Right-click a wire to split it.
 3. Click "Wire", then drag from one pin to a different pin. You can also drag from a pin \
 without "Wire". Drag again from the same pin to add more wires to it.

@@ -180,7 +180,7 @@ window and no Save.
 
 ![The Workbench on the System tab: the head says Saved, 0 errors, 0 warnings; the diagram has a TVAC test setup and a spacecraft with the subsystem Avionics, the blocks Payload, OBC, PCDU and Bench power supply, two RS422 data interfaces and two power interfaces; the interface RS422 data nominal is selected and the Properties at the right show it](docs/images/block-diagram.png)
 
-For AIT, the same block diagram is the canvas: click **Open project…** on the start card (or
+For AIT, the same block diagram is the canvas: click **Block diagram…** on the start card (or
 open a harness of the project, or a `system.blocks.yaml` with **File > Open…**) and the
 **System** tab shows the diagram with each interface coloured by its state for one model or for
 all models: built (with the harness names), not built yet, or a problem. Double-click a built

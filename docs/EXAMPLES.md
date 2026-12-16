@@ -162,6 +162,7 @@ Each menu entry of the Workbench has a command, or a reason.
 | **File > Import > Harness from the tool format…** | `import-tool`. The Workbench opens the result as a new harness that is not saved. |
 | **File > Import > Part templates into the library…** | `library import-templates` |
 | **File > Block diagram…** | `blocks check`, `blocks list`, `blocks export` and `blocks verify` on the folder of the open harness. Drawing on the System tab has no command: edit the diagram file in a text editor. |
+| **File > Close** | No command: a command reads its file and stops; nothing stays open. |
 | **File > Save** | No command: the command line does not edit a harness. `wires --import` saves the file that it changes. |
 | **File > Save as…** | No command: copy the `.yml` file and its sidecar. |
 | **File > Export…** | `export` |

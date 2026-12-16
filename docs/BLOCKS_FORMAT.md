@@ -6,7 +6,7 @@ The block diagram works at interface level. It holds blocks, subsystems and inte
 
 There is one block diagram per project, to keep it clean, clear and simple. Test setups (TVAC, EMC, Flatsat) are parts of the same diagram: their EGSE and facility blocks sit in their own subsystems. The command line and the Workbench find the file by its name in the project folder; you never pick it.
 
-Draw, edit and use it on the **System** tab of the Workbench: **Block diagram** on the toolbar, or **Open project…** on the start card (see [Draw and edit on the System tab](#draw-and-edit-on-the-system-tab)). To check, list, draw, verify and compare it on the command line, see [harness-design-studio blocks](CLI.md#harness-design-studio-blocks). The example folder of the tool holds one: `src/hds/examples/system.blocks.yaml`, a small satellite and its TVAC setup.
+Draw, edit and use it on the **System** tab of the Workbench: **Block diagram** on the toolbar, or **Block diagram…** on the start card (see [Draw and edit on the System tab](#draw-and-edit-on-the-system-tab)). To check, list, draw, verify and compare it on the command line, see [harness-design-studio blocks](CLI.md#harness-design-studio-blocks). The example folder of the tool holds one: `src/hds/examples/system.blocks.yaml`, a small satellite and its TVAC setup.
 
 ## Contents
 
