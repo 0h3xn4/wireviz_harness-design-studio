@@ -62,7 +62,7 @@ def test_preview_calls_wireviz_parse_and_shows_the_svg(
 ) -> None:
     spy = Spy()
     monkeypatch.setattr(wireviz, "parse", spy)
-    monkeypatch.setattr(graphviz_check, "dot_available", lambda: True)
+    monkeypatch.setattr(graphviz_check, "dot_available", lambda **_kw: True)
     one_connector(store)
     with qtbot.waitSignal(pane.rendered, timeout=5000):
         pane.refresh()
@@ -82,7 +82,7 @@ def test_changes_are_debounced(
 ) -> None:
     spy = Spy()
     monkeypatch.setattr(wireviz, "parse", spy)
-    monkeypatch.setattr(graphviz_check, "dot_available", lambda: True)
+    monkeypatch.setattr(graphviz_check, "dot_available", lambda **_kw: True)
     with qtbot.waitSignal(pane.rendered, timeout=DELAY_MS + 5000):
         one_connector(store, "J1")
         one_connector(store, "J2")
@@ -96,7 +96,7 @@ def test_stale_results_are_dropped(
 ) -> None:
     spy = Spy(delay=0.3)
     monkeypatch.setattr(wireviz, "parse", spy)
-    monkeypatch.setattr(graphviz_check, "dot_available", lambda: True)
+    monkeypatch.setattr(graphviz_check, "dot_available", lambda **_kw: True)
     one_connector(store, "J1")
     shown: list[str] = []
     pane.rendered.connect(lambda: shown.append(pane.last_svg))
@@ -118,7 +118,7 @@ def test_dot_missing_shows_how_to_install_graphviz(
 ) -> None:
     spy = Spy()
     monkeypatch.setattr(wireviz, "parse", spy)
-    monkeypatch.setattr(graphviz_check, "dot_available", lambda: False)
+    monkeypatch.setattr(graphviz_check, "dot_available", lambda **_kw: False)
     one_connector(store)
     with qtbot.waitSignal(pane.rendered, timeout=5000):
         pane.refresh()
@@ -133,7 +133,7 @@ def test_wireviz_error_is_one_line_and_no_crash(
     qtbot: Any, monkeypatch: pytest.MonkeyPatch, store: DocStore, pane: PreviewPane
 ) -> None:
     monkeypatch.setattr(wireviz, "parse", Spy(fail="bad\nthing"))
-    monkeypatch.setattr(graphviz_check, "dot_available", lambda: True)
+    monkeypatch.setattr(graphviz_check, "dot_available", lambda **_kw: True)
     one_connector(store)
     with qtbot.waitSignal(pane.rendered, timeout=5000):
         pane.refresh()
@@ -155,7 +155,7 @@ def test_hidden_pane_waits_until_shown(
 ) -> None:
     spy = Spy()
     monkeypatch.setattr(wireviz, "parse", spy)
-    monkeypatch.setattr(graphviz_check, "dot_available", lambda: True)
+    monkeypatch.setattr(graphviz_check, "dot_available", lambda **_kw: True)
     p = PreviewPane(store)
     qtbot.addWidget(p)
     one_connector(store)
@@ -196,7 +196,7 @@ def test_render_does_not_change_the_document(
         return SVG.format(n=0)
 
     monkeypatch.setattr(wireviz, "parse", mutate)
-    monkeypatch.setattr(graphviz_check, "dot_available", lambda: True)
+    monkeypatch.setattr(graphviz_check, "dot_available", lambda **_kw: True)
     one_connector(store)
     before = HarnessDoc(dict(store.doc.data)).to_yaml()
     with qtbot.waitSignal(pane.rendered, timeout=5000):

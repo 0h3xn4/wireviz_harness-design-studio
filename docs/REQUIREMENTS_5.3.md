@@ -168,6 +168,28 @@ type, but there is no picture of a device kind (that needs a list of kinds in
 1: a block diagram never writes a harness, and an interface always has two blocks; a partner that
 is not known yet is a block such as *TBD (customer)* of type `gse` or `facility`.
 
+**Met already, the map was stale (roadmap R34, 6.24.0):** six rows had notes from before the
+release check (R2, 6.13.0), library drift (R4, 6.13.0) and the harness from a link (R26, 6.16.0)
+and still said "no release step" or that they need a second model. Each moved with the tests that show
+it; the CSV names them. The release of a harness stays a Git tag, and `drc --release` is the gate
+before it.
+
+| Requirement | Now | What meets it |
+| --- | --- | --- |
+| REQ-CC-04 | `met-wireviz-way` | The baseline is the Git tag of the release: `drc --release --since TAG` and `diff --rev TAG` report what changed in the `.yml` and the sidecar since then, `blocks diff --since TAG` in the block diagram. |
+| REQ-CC-06 | `met-wireviz-way` | `drc --release` and `export --release` give code 1 while a config file that the outputs read is a placeholder (`config-placeholder`) or missing; a sidecar waiver with a written reason clears it, and the reason is in the tag. |
+| REQ-CC-07 | `met-wireviz-way` | An unapproved part or example data (`unverified`) is the blocker `part-unapproved`; a waiver with a written reason clears it, a waiver without a reason is refused. |
+| REQ-CC-10 | `met-wireviz-way` | An open wire end is the blocker `wire-end-open`, named per end; only a waiver of that end with its own reason clears it (a part waiver does not). |
+| REQ-GUI-12 | `met-wireviz-way` | Only *New harness…* (Ctrl+Shift+H) on selected interfaces makes a harness, after a window lists the end connectors it adds; Cancel changes nothing. It adds no wires (rule 1) and nothing is locked (owner decision, 2026-12-15). |
+| REQ-LIB-09 | `met-wireviz-way` | Per connector: `library-drift` compares the ICD fields (`icd_doc`, `icd_version`, ...) and the pin data such as `level` with the library entry, and `library update` takes them. |
+
+Two rows were assessed and stay, partly met, with a new note. REQ-IO-02: `system.blocks.yaml` is
+the optional, sparse link file of a project (read by `blocks check`, `verify`, `diff` and the rule
+`interface-tie`), but its links are interfaces between blocks, not pin pairs; pin-to-pin links
+between devices stay in the harnesses (rule 1). REQ-LIB-07: each connector follows its library
+entry (`library-drift`, `library update`); the device states of 5.3 (*changed here* versus
+*library changed*) need a record of each device as it was added, a second device model.
+
 **Met with the pictures of block types (roadmap R36, 6.24.0):** REQ-GUI-20 left this list. A
 block type of `config/types.json` carries a picture (`icon`: one of the 23 pictures of the tool, or
 an SVG picture of the team in `config/icons/`), and each block shows it in front of its name in the
@@ -179,43 +201,37 @@ list. After the same names and the two ends of one line, the pins still free are
 the name of the far device (`mates_device` of the other connector) taken off: `PL_TX` pairs with
 `TX`. The Match column says *partner name*; the person adds the wires.
 
-### Rule 1: WireViz is the only model, generator and renderer (15)
-
-| Requirement | What it asks | Why it breaks the rule |
-| --- | --- | --- |
-| REQ-IO-02 | Connections stored in logical/links.json with pin roles, sparse; read by validate/check/drc. | device-to-device links are a second connection model beside the WireViz harness. Pin roles are already a sidecar field (pins.<c>.<p>.role). |
-| REQ-GEN-01 | Regeneration of an unchanged project is byte-identical and gives an empty plan. | no second harness generator; the WireViz YAML is written by a person. |
-| REQ-GEN-02 | Generated harnesses keep stable IDs; released items and locked wires/pins never change. | needs the generator. |
-| REQ-GEN-04 | Generate makes the overall shield of every interface whose type shields overall. | needs interface types and the generator. |
-| REQ-PERF-02 | Generating 2,000 interfaces and 20,000 wires takes under 10 s. | needs the generator. |
-| REQ-GUI-02 | Generate shows a preview, applies as one undo step, shows status, the check and Explain. | needs the generator. |
-| REQ-GUI-12 | Only the Create harness button makes a harness from a connection. | connections as a model and harness creation from them. |
-| REQ-HARN-05 | A connection may hold junctions and parallel pairs; the harness made from it gets splices. | connections and harness creation from them. |
-| REQ-GUI-28 | A cable dropped on empty ground of the block diagram is a saved loose end. | a block diagram never writes a harness, and an interface needs two blocks. |
-| REQ-GUI-32 | Settings for far-device signal names and the signal map in the editor. | far-device names steer the port allocation of the generator. The signal map is REQ-IMPORT-02. |
-| REQ-LIB-05 | A subsystem library of devices and connections in a shared folder. | devices and connections between devices. |
-| REQ-LIB-09 | The library comparison counts the ICD fields and the pin level. | depends on the device library of REQ-LIB-07. |
-| REQ-EDIT-03 | Redundancy as a number of devices (ID-R, ID-3 …). | devices and redundant chains. |
-| REQ-PIN-04 | Ports on a fixed pinout: Generate gives each interface one complete port. | port allocation by the generator. |
-| REQ-PIN-08 | With far_device_names, an interface gets the port named after its far device. | port allocation by the generator. |
-
 **Met with the tab keys (roadmap R35, 6.24.0):** REQ-REACH-02 is `met` without roles or Quick
 mode: each tab is in the View menu (**System**, **Harness**, **Wires**, **Pin matrix**,
 **Preview**) with `Ctrl+1` to `Ctrl+5` and in **Help > Find command…** (`Ctrl+Shift+P`), and each
 entry puts the keyboard focus into its tab. View holds them; there is no Go menu of its own.
 
-### Rule 7: no roles, wizards, rails, release journals or background chips (16)
+### Rule 1: WireViz is the only model, generator and renderer (13)
+
+| Requirement | What it asks | Why it breaks the rule |
+| --- | --- | --- |
+| REQ-IO-02 | Connections stored in logical/links.json with pin roles, sparse; read by validate/check/drc. | partly met: `system.blocks.yaml` is the optional link file, but its links are interfaces between blocks; pin-to-pin links between devices would be a second connection model beside the WireViz harness. Pin roles are a sidecar field (pins.<c>.<p>.role). |
+| REQ-GEN-01 | Regeneration of an unchanged project is byte-identical and gives an empty plan. | no second harness generator; the WireViz YAML is written by a person. |
+| REQ-GEN-02 | Generated harnesses keep stable IDs; released items and locked wires/pins never change. | needs the generator. |
+| REQ-GEN-04 | Generate makes the overall shield of every interface whose type shields overall. | needs interface types and the generator. |
+| REQ-PERF-02 | Generating 2,000 interfaces and 20,000 wires takes under 10 s. | needs the generator. |
+| REQ-GUI-02 | Generate shows a preview, applies as one undo step, shows status, the check and Explain. | needs the generator. |
+| REQ-HARN-05 | A connection may hold junctions and parallel pairs; the harness made from it gets splices. | connections and harness creation from them. |
+| REQ-GUI-28 | A cable dropped on empty ground of the block diagram is a saved loose end. | a block diagram never writes a harness, and an interface needs two blocks. |
+| REQ-GUI-32 | Settings for far-device signal names and the signal map in the editor. | far-device names steer the port allocation of the generator. The signal map is REQ-IMPORT-02. |
+| REQ-LIB-05 | A subsystem library of devices and connections in a shared folder. | devices and connections between devices. |
+| REQ-EDIT-03 | Redundancy as a number of devices (ID-R, ID-3 …). | devices and redundant chains. |
+| REQ-PIN-04 | Ports on a fixed pinout: Generate gives each interface one complete port. | port allocation by the generator. |
+| REQ-PIN-08 | With far_device_names, an interface gets the port named after its far device. | port allocation by the generator. |
+
+### Rule 7: no roles, wizards, rails, release journals or background chips (12)
 
 | Requirement | What it asks | Why it breaks the rule |
 | --- | --- | --- |
 | REQ-MIGRATE-06 | Change journal journal.jsonl merges across Git branches; merge-fix. | a change journal is a release journal. Git history holds the change record of the .yml and .meta.yaml files. |
-| REQ-CC-01 | Releasing needs a name and comment, is blocked by errors and gaps, writes a baseline and change log entry. | no release journals. A release of a harness is a Git tag of its .yml and .meta.yaml. |
-| REQ-CC-04 | A released harness that no longer matches its baseline is reported. | needs the release record. With CC-03 a person can diff against a Git tag. |
+| REQ-CC-01 | Releasing needs a name and comment, is blocked by errors and gaps, writes a baseline and change log entry. | no release journals. A release of a harness is a Git tag of its .yml and .meta.yaml; `drc --release` is the gate before the tag (REQ-CC-06, CC-07, CC-10). |
 | REQ-CC-05 | Title blocks, change log table and revision report come from the data; editor offers review/release. | release and change log. Title blocks exist the WireViz way (metadata and the din-6771 HTML template). |
-| REQ-CC-06 | Release blocked while a config file is a placeholder, unless a written reason is given. | no release step. Placeholder files already make the rules 'not checked'. |
-| REQ-CC-07 | Release blocked while a part is not approved or is example data, unless a reason is given. | no release step. part-unapproved reports such parts. |
 | REQ-CC-08 | Author, checker and releaser can be required to be three different people. | user roles and release journals. |
-| REQ-CC-10 | A harness with a loose end cannot be released without a recorded reason. | no release step. |
 | REQ-CC-11 | A release records the ticked points of the review checklist. | release journal. |
 | REQ-GUI-07 | Next step page and the lean Simple/Systems engineer window. | next-step wizard, roles and Quick/Full layouts. |
 | REQ-GUI-14 | Two roles, Systems engineer and Electrical/AIT engineer, with their own layouts. | user roles. |
@@ -229,9 +245,9 @@ entry puts the keyboard focus into its tab. View holds them; there is no Go menu
 
 | Requirement | What it asks | Why it breaks the rule |
 | --- | --- | --- |
-| REQ-CC-02 | Released harnesses, their interfaces and pins cannot be edited; a new revision unlocks. | needs the release record; interfaces also need rule 1. |
-| REQ-CC-09 | Box pins reached by a released harness are frozen. | rule 7 (small UI) (release) and rule 1 (WireViz is the only model and generator) (box pins of devices). |
-| REQ-LIB-07 | A project device follows its library device (state, diff, update). | device identity; release locks are rule 7. |
+| REQ-CC-02 | Released harnesses, their interfaces and pins cannot be edited; a new revision unlocks. | the owner decided on no edit mode and no lock (2026-12-15); it also needs the release record (rule 7), and interfaces need rule 1. `drc --release --since TAG` shows what changed. |
+| REQ-CC-09 | Box pins reached by a released harness are frozen. | the owner decided on no lock (2026-12-15); also rule 7 (release) and rule 1 (box pins of devices). `wires --project` flags a box pin that two harnesses reach. |
+| REQ-LIB-07 | A project device follows its library device (state, diff, update). | partly met per connector (`library-drift`, `library update`); the device states need a record of each device as added, a second device model (rule 1); release locks are rule 7 and the owner's no-lock decision. |
 
 ## Not applicable
 
