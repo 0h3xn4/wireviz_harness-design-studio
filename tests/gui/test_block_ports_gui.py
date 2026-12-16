@@ -129,6 +129,17 @@ def test_a_port_link_in_the_editor_is_named_after_the_port(
     assert link is not None and link.name == "Interdeck (EXAMPLE)"
 
 
+def test_a_link_from_a_port_let_go_on_empty_ground_is_named_after_the_port(
+    window: MainWindow, project: Path
+) -> None:
+    """R37: the loose end of a link from a port is a new block, the link named after the port."""
+    blocks = _editor(window, project)
+    assert blocks.link_to_ground("OBC", "J102", 900.0, 400.0, kind="data") == "Unit"
+    new = blocks.diagram.interface("IF-2")
+    assert new is not None and new.ends == ("OBC", "Unit") and new.name == "CAN (EXAMPLE)"
+    assert load_blocks(project / FILE_NAME).block("Unit") is not None
+
+
 def test_a_drag_on_the_system_tab_starts_the_harness_with_those_ports(
     window: MainWindow, project: Path
 ) -> None:

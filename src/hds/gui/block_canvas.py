@@ -14,7 +14,10 @@ the diagram are what the person sees.
   under its centre (`hds.block_edit.drop`). A dashed outline shows where it lands.
 - Drag the square at the bottom right corner of one selected block or frame to resize it.
 - Drag from the edge of a block (or anywhere on a block in Link mode) to another block to add an
-  interface. Esc stops.
+  interface. A link let go a few pixels beside a block (`NEAR`) goes to that block. A link let go
+  on empty ground adds a new plain block there with the link to it (roadmap R37, 5.3
+  REQ-GUI-28: the loose end; `ground_link_requested`); a dashed outline shows where the block
+  will be. Esc stops and adds nothing.
 - Double-click empty ground: a new flight unit there. Double-click an item: its name (the
   window puts the cursor in the Name field).
 - Ctrl+wheel zooms, the middle button pans.
@@ -66,6 +69,8 @@ from PySide6.QtWidgets import (
 
 from hds import block_edit
 from hds.block_outputs import (
+    BLOCK_H,
+    BLOCK_W,
     FRAME_FILLS,
     FRAME_HEAD,
     FRAME_STROKE,
@@ -94,6 +99,7 @@ PORT_TEXT = 8.0  # the size of the name of a port
 EDGE = 9.0  # a press this near the border of a block starts a link
 HANDLE = 9.0  # the size of the resize square
 DRAG_START = 4  # pixels of the screen before a press becomes a drag
+NEAR = 12  # pixels of the screen: a link let go this near a block goes to it (a near miss)
 ZOOM_STEP = 1.2
 MIN_ZOOM, MAX_ZOOM = 0.1, 6.0
 ROOM = 400.0  # free canvas round the drawing, to drop new blocks
@@ -238,6 +244,8 @@ class BlockCanvas(QGraphicsView):
     link_requested = Signal(str, str)  # from block, to block
     # from block, to block, and their ports (connector names, None: no port)
     port_link_requested = Signal(str, str, object, object)
+    # a link let go on empty ground: from block, its port (None: no port), the point (file units)
+    ground_link_requested = Signal(str, object, float, float)
     name_requested = Signal(str)  # a double-click on an item: its key
     message = Signal(str)
 
@@ -641,6 +649,25 @@ class BlockCanvas(QGraphicsView):
                 return b.name
         return None
 
+    def block_near(self, pos: QPointF, other_than: str | None = None) -> str | None:
+        """The block at the scene point `pos`, else the nearest one less than `NEAR` pixels of
+        the screen away (a drag that misses its block by a hair still finds it). `other_than`
+        does not count (the block that a link starts at)."""
+        at = self.block_at(pos)
+        if at is not None:
+            return at if at != other_than else None
+        room = NEAR / max(self.zoom(), 1e-6)
+        best: tuple[float, str] | None = None
+        for b in self.diagram.blocks:
+            if b.box is None or b.name == other_than:
+                continue
+            dx = max(b.box.x - pos.x(), 0.0, pos.x() - (b.box.x + b.box.width))
+            dy = max(b.box.y - pos.y(), 0.0, pos.y() - (b.box.y + b.box.height))
+            away = (dx * dx + dy * dy) ** 0.5
+            if away <= room and (best is None or away < best[0]):
+                best = (away, b.name)
+        return None if best is None else best[1]
+
     def on_edge(self, block: str, pos: QPointF) -> bool:
         """True when `pos` is near the border of the block (a press there starts a link)."""
         b = self.diagram.block(block)
@@ -784,13 +811,15 @@ class BlockCanvas(QGraphicsView):
                 line.setZValue(10_002)
                 self.scene().addItem(line)
                 self._ghosts.append(line)
-            target = self.block_at(pos)
-            self._target = target if target != self._link_from else None
+            self._target = self.block_near(pos, self._link_from)
             if self._target is not None:
                 box = self.box_of(f"block:{self._target}")
                 if box is not None:
                     self._ghost(QRectF(box.x, box.y, box.width, box.height), colour=_target())
                 self._light_fitting(self._target, pos)
+            elif self.editable and self.block_at(pos) is None:
+                # empty ground: the outline of the new block that a release here adds (R37)
+                self._ghost(QRectF(pos.x() - BLOCK_W / 2, pos.y() - BLOCK_H / 2, BLOCK_W, BLOCK_H))
         event.accept()
 
     def _light_fitting(self, target: str, pos: QPointF) -> None:
@@ -885,6 +914,9 @@ class BlockCanvas(QGraphicsView):
                     self.link_requested.emit(source, target)
             elif not dragged and source is not None:
                 self.select([f"block:{source}"])
+            elif source is not None and self.editable and self.block_at(pos) is None:
+                # let go on empty ground: a new block there with the link (R37)
+                self.ground_link_requested.emit(source, port, pos.x(), pos.y())
         event.accept()
 
     def move_selection(self, dx: float, dy: float) -> None:
