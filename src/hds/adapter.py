@@ -299,6 +299,65 @@ def harness_keys(
     return connectors, cables
 
 
+# ---- the company logo of the HTML page (`metadata.company`) -------------------------------------
+# WireViz writes `metadata.company` into the title block of its HTML page as it is, so a team puts
+# a picture tag of its logo there. The logo is a local file next to the harness: hds never opens
+# a link, and it keeps only relative paths inside the folder of the harness (`logo_paths`).
+LOGO_SUFFIXES = (".png", ".jpg", ".jpeg", ".gif", ".svg", ".bmp", ".webp")
+# a tag ends at the first `>` outside a quoted attribute value
+IMG_TAG = re.compile(r"""<img\b(?:[^>"']|"[^"]*"|'[^']*')*>""", re.IGNORECASE)
+HTML_TAG = re.compile(r"""<[A-Za-z/!](?:[^>"']|"[^"]*"|'[^']*')*>""")
+_HTML_ATTR = re.compile(r"""([A-Za-z_:][-\w:.]*)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))""")
+_SCHEME = re.compile(r"^[A-Za-z][A-Za-z0-9+.-]*:")
+
+
+def company_logos(value: object) -> list[dict[str, str]]:
+    """The attributes of each `<img>` tag of the text `value` (`metadata.company`), names in
+    lower case."""
+    if not isinstance(value, str):
+        return []
+    out: list[dict[str, str]] = []
+    for tag in IMG_TAG.findall(value):
+        attrs: dict[str, str] = {}
+        for m in _HTML_ATTR.finditer(tag[4:]):
+            attrs.setdefault(m.group(1).lower(), next(g for g in m.groups()[1:] if g is not None))
+        out.append(attrs)
+    return out
+
+
+def company_text(value: object) -> str:
+    """The text of `metadata.company` without its HTML tags (a logo tag gives no text)."""
+    if value is None:
+        return ""
+    return " ".join(HTML_TAG.sub(" ", str(value)).split())
+
+
+def logo_path(src: str) -> str | None:
+    """`src` of a logo tag as a relative path in `/` form inside the folder of the harness, or
+    None: a link (`http:`, `data:`, ...), an absolute path, a path out of the folder (`..`) or
+    a file that is no picture."""
+    text = src.strip().replace("\\", "/")
+    if not text or _SCHEME.match(text) or text.startswith("/"):
+        return None
+    parts = [p for p in text.split("/") if p not in ("", ".")]
+    if not parts or ".." in parts or not parts[-1].lower().endswith(LOGO_SUFFIXES):
+        return None
+    return "/".join(parts)
+
+
+def logo_paths(data: object) -> set[str]:
+    """The logo pictures of `metadata.company` of the harness `data` that a save copies with it
+    (`logo_path`)."""
+    meta = data.get("metadata") if isinstance(data, dict) else None
+    company = meta.get("company") if isinstance(meta, dict) else None
+    out: set[str] = set()
+    for attrs in company_logos(company):
+        rel = logo_path(attrs.get("src", ""))
+        if rel is not None:
+            out.add(rel)
+    return out
+
+
 def check_sidecar(
     harness: Harness,
     meta: Meta,

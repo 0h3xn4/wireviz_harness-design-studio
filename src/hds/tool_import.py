@@ -25,9 +25,13 @@ What the import makes of a harness (`import_tool_harness`):
   hds never opens it.
 - A name that WireViz keeps but that hds or Graphviz cannot hold (`:`, `.`, `<`, `>`, `&`,
   spaces at the ends, a leading `__`, an arrow) gets a new name; the connections follow.
-- `metadata.company` with HTML (the tool writes a picture tag of its logo there) loses the
-  tags, because WireViz writes the field into its HTML page as it is. Only text stays; without
-  text, the key goes.
+- `metadata.company` with HTML: WireViz writes the field into the title block of its HTML
+  page as it is, and the tool puts a picture tag of the company logo there. The logo stays as
+  a local picture: a new `<img>` tag with only its path, size and text, the path inside the
+  folder of the harness (`logo/<name>` for a path that leaves it), and the save copies the
+  picture next to the `.yml` (a note; a logo that is not found keeps its path, with a note to
+  put the picture there). A link (`http:`, `data:`, ...) or a file that is no picture is not
+  kept: hds opens no link. Other HTML loses its tags; only its text stays.
 - A cable `length` of 0 is the empty value of the tool: it is not written. A length without a
   unit is kept, with a note on the unit that WireViz reads (m). A gauge without a unit is not
   written, with a note: `24` may mean 24 AWG or 24 mm2, and hds does not guess (AUD-04).
@@ -40,6 +44,7 @@ the given library folder."""
 from __future__ import annotations
 
 import copy
+import html
 import re
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, fields
@@ -51,7 +56,18 @@ from yaml.composer import ComposerError
 from yaml.events import AliasEvent
 from yaml.nodes import MappingNode, Node, ScalarNode, SequenceNode
 
-from hds.adapter import HarnessError, check_sidecar, parse_harness
+from hds.adapter import (
+    HTML_TAG,
+    IMG_TAG,
+    LOGO_SUFFIXES,
+    HarnessError,
+    check_sidecar,
+    company_logos,
+    company_text,
+    logo_path,
+    logo_paths,
+    parse_harness,
+)
 from hds.files import atomic_write, remove_with_backup
 from hds.library import CABLE_PLACE_ATTRS, ENTRY_SUFFIXES, CableEntry, LibraryError, read_file
 from hds.meta import Meta, MetaError, PinMeta, meta_path_for, read_utf8, yaml_error
@@ -88,6 +104,8 @@ CABLE_ITEM = "W1"
 _BAD_NAME = re.compile(r"[:<>&\x00-\x1f\x7f]")
 _LINK = re.compile(r"<a\s[^>]*href", re.IGNORECASE)
 _ANY_TAG = re.compile(r"<[A-Za-z/!][^>]*>")
+_SIZE = re.compile(r"\d{1,4}(\.\d{1,2})?(px|%)?")
+_SCHEME = re.compile(r"^[A-Za-z][A-Za-z0-9+.-]+:")
 _BOM = "﻿"
 
 
@@ -821,23 +839,81 @@ class ToolHarnessDoc(HarnessDoc):
         super().__init__(data, meta, pictures=pictures)
 
 
-def _company(meta: dict[str, Any], notes: _Notes) -> None:
+def _logo_tag(rel: str, attrs: Mapping[str, str]) -> str:
+    """A new `<img>` tag of the logo `rel`: only its picture, its size and its text, so that
+    the HTML page of WireViz gets nothing else from the field."""
+    out = f'<img src="{html.escape(rel, quote=True)}"'
+    for key in ("width", "height"):
+        value = attrs.get(key, "").strip()
+        if _SIZE.fullmatch(value):
+            out += f' {key}="{value}"'
+    alt = attrs.get("alt", "").strip()
+    if alt:
+        out += f' alt="{html.escape(alt, quote=True)}"'
+    return out + ">"
+
+
+def _find_logo(src: str, pictures: _Pictures) -> Path | None:
+    """The local picture file of the logo path `src` (relative to the harness or to a templates
+    folder; `..` is allowed, as the tool writes it), or None."""
+    text = src.strip().replace("\\", "/")
+    if not text or _SCHEME.match(text) or PurePosixPath(text).is_absolute():
+        return None
+    if PureWindowsPath(text).drive or not text.lower().endswith(LOGO_SUFFIXES):
+        return None
+    for base in pictures.bases:
+        found = (base / text).resolve()
+        if found.is_file() and found.stat().st_size <= MAX_PICTURE_BYTES:
+            return found
+    return None
+
+
+def _company(meta: dict[str, Any], notes: _Notes, pictures: _Pictures) -> None:
+    """`metadata.company` with the logo of the tool kept as a local picture (a new `<img>` tag
+    with a path in the folder of the harness; the save copies the file) and the other HTML
+    removed. A link or a file that is no picture is not kept."""
     value = meta.get("company")
     if not isinstance(value, str) or not _ANY_TAG.search(value):
         return
-    text = " ".join(_ANY_TAG.sub(" ", value).split())
-    if text:
-        meta["company"] = text
+    tags: list[str] = []
+    for attrs in company_logos(value):
+        src = attrs.get("src", "")
+        found = _find_logo(src, pictures)
+        rel = logo_path(src)
+        if found is None and rel is None:
+            notes.add(
+                f"metadata.company: the logo {src or '(no src)'} is not a local picture file: "
+                "not written. hds opens no link; give a picture file next to the harness."
+            )
+            continue
+        if rel is None:  # out of the folder of the harness: next to it, in logo/
+            rel = f"logo/{PurePosixPath(src.strip().replace(chr(92), '/')).name}"
+        if found is not None:
+            if pictures.files.setdefault(rel, found) != found:
+                notes.add(f"metadata.company: two logos are named {rel}: the first one is kept.")
+                continue
+            notes.add(
+                f"metadata.company: the logo {src} is kept as {rel}; the save copies it next to "
+                "the .yml, and the HTML page shows it in the title block."
+            )
+        else:
+            notes.add(
+                f"metadata.company: the logo {src} is not next to the harness or the templates. "
+                f"Put the picture at {rel} next to the .yml: the HTML page shows it from there."
+            )
+        tags.append(_logo_tag(rel, attrs))
+    others = IMG_TAG.sub(" ", value)
+    text = company_text(others)
+    if HTML_TAG.search(others):
         notes.add(
-            "metadata.company held HTML: only its text is kept (WireViz writes the field into "
-            "its HTML page as it is)."
+            "metadata.company held other HTML: only its text is kept (WireViz writes the field "
+            "into its HTML page as it is)."
         )
+    company = " ".join([*tags, text]).strip()
+    if company:
+        meta["company"] = company
     else:
         del meta["company"]
-        notes.add(
-            "metadata.company held only HTML (a picture tag of the tool): not written. WireViz "
-            "writes the field into its HTML page as it is."
-        )
 
 
 def _parts(
@@ -860,7 +936,9 @@ def _parts(
     return out
 
 
-def _top_level(data: Mapping[str, Any], own: set[str], notes: _Notes) -> dict[str, Any]:
+def _top_level(
+    data: Mapping[str, Any], own: set[str], notes: _Notes, pictures: _Pictures
+) -> dict[str, Any]:
     """The WireViz top-level keys of the harness file (not those of the templates), with a note
     for each other key; the HTML of `metadata.company` is made text."""
     for key in data:
@@ -868,7 +946,8 @@ def _top_level(data: Mapping[str, Any], own: set[str], notes: _Notes) -> dict[st
             notes.add(f"The top-level key {key} is not a WireViz key: not written.")
     raw: dict[str, Any] = {k: data[k] for k in WIREVIZ_KEYS if k in own and k in data}
     if isinstance(raw.get("metadata"), dict):
-        _company(raw["metadata"], notes)
+        raw["metadata"] = dict(raw["metadata"])
+        _company(raw["metadata"], notes, pictures)
     return raw
 
 
@@ -938,7 +1017,7 @@ def _harness_doc(raw: dict[str, Any], pictures: _Pictures, file: str) -> ToolHar
             image = raw[section].get(name, {}).get("image")
             if image is not None and "image" in attrs:
                 attrs["image"] = copy.deepcopy(image)
-    used = _pictures_of(normal)
+    used = _pictures_of(normal) | logo_paths(normal)
     return ToolHarnessDoc(normal, pictures={r: f for r, f in pictures.files.items() if r in used})
 
 
@@ -964,7 +1043,7 @@ def import_tool_harness(
     data, own = _load_harness(path, files)
     notes = _Notes(by_position)
     pictures = _Pictures([path.parent, *(f.parent for f in files)])
-    raw = _top_level(data, own, notes)
+    raw = _top_level(data, own, notes, pictures)
     sep = _separator(raw)
     conn_parts, cab_parts = _harness_parts(data, own, path.name, notes)
     names = _names([n for n, _ in conn_parts], [n for n, _ in cab_parts], sep, notes, path.name)

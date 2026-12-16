@@ -24,7 +24,7 @@ from fractions import Fraction
 from itertools import groupby
 from typing import Any
 
-from hds.adapter import ConnectorView, HarnessView, WireView
+from hds.adapter import ConnectorView, HarnessView, WireView, company_text
 
 TO_FILL = "to fill in"
 SEP = " · "
@@ -1118,7 +1118,8 @@ def _cover(view: HarnessView, tool_line: str) -> Expect:
     e.set(18, 0, f"{view.name} Harness Plan")
     if _meta_text(view, "description"):
         e.set(19, 0, _meta_text(view, "description"))
-    e.given(20, 0, _meta_text(view, "company") or _cover_text(view, "cover_company"), "Company")
+    company = company_text(_meta_text(view, "company"))  # a logo tag gives no text
+    e.given(20, 0, company or _cover_text(view, "cover_company"), "Company")
     e.set(22, 0, tool_line)
     e.set(
         23,
