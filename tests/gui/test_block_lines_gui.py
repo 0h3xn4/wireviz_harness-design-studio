@@ -135,3 +135,34 @@ def test_a_read_only_diagram_does_not_change_its_lines(folder: Path, qtbot: obje
     assert not act.isChecked() and load_blocks(folder / FILE_NAME).lines == STRAIGHT
     second.close_editor()
     first.close_editor()
+
+
+CROSS = """\
+format: 1
+lines: right-angle
+blocks:
+  A: {type: egse, x: 0, y: 200, width: 150, height: 56}
+  B: {type: egse, x: 600, y: 200, width: 150, height: 56}
+  C: {type: egse, x: 300, y: 0, width: 150, height: 56}
+  D: {type: egse, x: 300, y: 400, width: 150, height: 56}
+interfaces:
+- {id: IF-1, from: A, to: B, name: Level, type: data}
+- {id: IF-2, from: C, to: D, name: Upright, type: data}
+"""
+
+
+def test_where_two_lines_cross_the_canvas_draws_the_jump(folder: Path, qtbot: object) -> None:
+    """Two crossing lines: the level one jumps over the upright one on the canvas, exactly as
+    in the exported picture (tests/test_block_jumps.py), so a crossing is no junction."""
+    (folder / FILE_NAME).write_text(CROSS, encoding="utf-8")
+    editor = _open(folder, qtbot)
+    pts = _line_points(editor)
+    assert len(pts) > 2  # the half circle of the jump
+    d = drawing(editor.diagram)
+    dx, dy = d.origin
+    (line,) = [s for s in d.shapes if getattr(s, "key", None) == "interface:IF-1"][:1]
+    assert pts == pytest.approx([(x - dx, y - dy) for x, y in line.points])  # type: ignore[union-attr]
+    (upright,) = [
+        i for i in editor.canvas.items_of("interface:IF-2") if isinstance(i, QGraphicsPathItem)
+    ]
+    assert upright.path().elementCount() == 2  # the upright line runs through
