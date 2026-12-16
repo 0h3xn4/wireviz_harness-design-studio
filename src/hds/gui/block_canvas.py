@@ -73,6 +73,7 @@ from hds.block_outputs import (
     MUTED,
     PAPER,
     PARTNER_INK,
+    Icon,
     Line,
     LinkStatus,
     Rect,
@@ -206,6 +207,26 @@ def _pen(colour: str | QColor, width: float, dashes: tuple[float, ...] = ()) -> 
     return pen
 
 
+def _icon_item(s: Icon, dx: float, dy: float) -> QGraphicsPathItem:
+    """The picture of a block type (R36): in the colour of the block outline, which keeps its
+    colour in the dark theme as the block does (`screen`)."""
+    path = QPainterPath()
+    for st in s.strokes:
+        path.moveTo(st[0][0] - dx, st[0][1] - dy)
+        for x, y in st[1:]:
+            path.lineTo(x - dx, y - dy)
+    item = QGraphicsPathItem(path)
+    # the legend (no key) is on the paper: lighter in the dark theme, as a line
+    colour = screen(s.colour, s.key) if s.key is not None else line_colour(s.colour)
+    pen = QPen(colour, s.width)
+    pen.setCapStyle(Qt.PenCapStyle.RoundCap)
+    pen.setJoinStyle(Qt.PenJoinStyle.RoundJoin)
+    item.setPen(pen)
+    if s.filled:
+        item.setBrush(QBrush(colour))
+    return item
+
+
 class BlockCanvas(QGraphicsView):
     """The canvas: see the module."""
 
@@ -298,6 +319,8 @@ class BlockCanvas(QGraphicsView):
                 line = QGraphicsPathItem(path)
                 line.setPen(_pen(line_colour(s.colour), s.width, s.dashes))
                 item = line
+            elif isinstance(s, Icon):
+                item = _icon_item(s, dx, dy)
             else:
                 item = TextItem(s, dx, dy)
             item.setZValue(z)
@@ -520,6 +543,25 @@ class BlockCanvas(QGraphicsView):
     def items_of(self, key: str) -> list[QGraphicsItem]:
         """The items that draw the diagram item `key`."""
         return list(self._items.get(key, []))
+
+    def reveal(self, keys: list[str]) -> bool:
+        """Bring the items `keys` into view when some part of them is out of view (after Undo
+        and Redo); the view does not move when they are all in it. The zoom stays. Returns True
+        when the view moved."""
+        rect = QRectF()
+        for key in keys:
+            for item in self.items_of(key):
+                rect = rect.united(item.sceneBoundingRect())
+        if rect.isNull():
+            return False
+        view = self.mapToScene(self.viewport().rect()).boundingRect()
+        if view.contains(rect):
+            return False
+        if rect.width() <= view.width() and rect.height() <= view.height():
+            self.ensureVisible(rect, 20, 20)
+        else:
+            self.centerOn(rect.center())
+        return True
 
     def box_of(self, key: str) -> Box | None:
         item = self.diagram.block(name_of(key)) if kind_of(key) == "block" else None

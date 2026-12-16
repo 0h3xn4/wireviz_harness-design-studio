@@ -747,13 +747,18 @@ def icon(name: str, token: str = "text.primary", theme: ThemeManager | None = No
     return QIcon(ThemedIconEngine(name, token, theme))
 
 
+Strokes = tuple[tuple[tuple[float, float], ...], ...]
+
+
 class SwatchIconEngine(QIconEngine):
     """A block of a type as an icon: a rounded box in the fill and outline colours of the type,
-    so that the Add buttons of the block types differ (four plugs were alike: VIS-05)."""
+    so that the Add buttons of the block types differ (four plugs were alike: VIS-05); with the
+    picture of the type (`strokes` in a box of 1 x 1, `hds.block_icons`, R36) inside it."""
 
-    def __init__(self, fill: str, stroke: str) -> None:
+    def __init__(self, fill: str, stroke: str, strokes: Strokes = (), filled: bool = False) -> None:
         super().__init__()
         self.fill, self.stroke = fill, stroke
+        self.strokes, self.filled = strokes, filled
 
     def paint(self, painter: QPainter, rect: QRect, mode: QIcon.Mode, state: QIcon.State) -> None:
         side = min(rect.width(), rect.height())
@@ -769,7 +774,23 @@ class SwatchIconEngine(QIconEngine):
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         painter.setPen(QPen(stroke, max(1.5, side / 12)))
         painter.setBrush(fill)
+        if self.strokes:  # the picture needs the height of the icon
+            box = QRectF(r.center().x() - side * 0.46, r.center().y() - side * 0.46,
+                         side * 0.92, side * 0.92)  # fmt: skip
         painter.drawRoundedRect(box, side * 0.12, side * 0.12)
+        if self.strokes:
+            pic, half = QPainterPath(), side * 0.32
+            x0, y0 = r.center().x() - half, r.center().y() - half
+            for st in self.strokes:
+                pic.moveTo(x0 + st[0][0] * 2 * half, y0 + st[0][1] * 2 * half)
+                for x, y in st[1:]:
+                    pic.lineTo(x0 + x * 2 * half, y0 + y * 2 * half)
+            pen = QPen(stroke, max(1.0, side / 16))
+            pen.setCapStyle(Qt.PenCapStyle.RoundCap)
+            pen.setJoinStyle(Qt.PenJoinStyle.RoundJoin)
+            painter.setPen(pen)
+            painter.setBrush(stroke if self.filled else Qt.BrushStyle.NoBrush)
+            painter.drawPath(pic)
         painter.restore()
 
     def pixmap(self, size: QSize, mode: QIcon.Mode, state: QIcon.State) -> QPixmap:
@@ -797,9 +818,10 @@ class SwatchIconEngine(QIconEngine):
         return QSize(side, side)
 
     def clone(self) -> SwatchIconEngine:
-        return SwatchIconEngine(self.fill, self.stroke)
+        return SwatchIconEngine(self.fill, self.stroke, self.strokes, self.filled)
 
 
-def swatch_icon(fill: str, stroke: str) -> QIcon:
-    """The icon of a block type: a box in its colours (`SwatchIconEngine`)."""
-    return QIcon(SwatchIconEngine(fill, stroke))
+def swatch_icon(fill: str, stroke: str, strokes: Strokes = (), filled: bool = False) -> QIcon:
+    """The icon of a block type: a box in its colours, with its picture when it has one
+    (`SwatchIconEngine`)."""
+    return QIcon(SwatchIconEngine(fill, stroke, strokes, filled))

@@ -766,7 +766,7 @@ wires, mates and label stay.
 interfaces between devices (for example RS422 data, 28 V power), with no connectors or pins. You \
 draw, change and use it right there, with no second window. "Block diagram" on the toolbar \
 (also "File > Block diagram…" and Ctrl+Shift+B) shows the diagram of the folder of the open \
-harness; with none, choose the project folder ("Open project…" on the start card does the same). \
+harness; with none, choose the project folder ("Open project…" on the System tab does the same). \
 A folder without a diagram shows "Create diagram": only this click makes one.
 14. Add blocks with "Unit" (or B, or a double-click on the canvas), "EGSE", "GSE" and \
 "Facility". Drag from the edge of a block to another block to add a link. A new block is a plain \
@@ -1655,6 +1655,25 @@ TYPES_READ_ONLY: Final = "The block diagram is open read-only here, so its types
 TYPES_SAVE_HARNESS: Final = "Save the harness first: a rename can change its sidecar too."
 TYPES_COLUMNS: Final = ("Name", "Text", "Has models", "Colour", "Shipped", "Hidden")
 TYPES_BAD_COLOUR: Final = "Colour: give a colour as #rrggbb (six hex digits)."
+# the picture of a block type (R36)
+TYPES_PICTURE: Final = "Picture"
+TYPES_PICTURE_NONE: Final = "No picture"
+TYPES_PICTURE_TEAM: Final = "{name} (config/icons)"
+TYPES_PICTURE_BROKEN: Final = "{name} (cannot be used)"
+TYPES_PICTURE_ADD: Final = "Add an SVG file…"
+TYPES_PICTURE_TIP: Final = (
+    "The picture in front of the name of each block of this type, in the outline colour of the "
+    "block. The name stays the main label: a block too narrow for both shows only its name. "
+    "An SVG file of the team is copied into config/icons/ when the change is written, so a team "
+    "standard takes it along; it is drawn as lines, and a file that refers to anything outside "
+    "itself is refused."
+)
+TYPES_PICTURE_FILE_TITLE: Final = "Picture of the block type"
+TYPES_PICTURE_FILTER: Final = "SVG pictures (*.svg)"
+TYPES_PICTURE_REFUSED: Final = "{name} cannot be used: {error}."
+TYPES_PICTURE_THERE: Final = (
+    "config/icons/ has another picture named {name}; rename the file, or choose that picture."
+)
 
 # ---- Team standards (Design > Team standards…, hds.gui.standards_dialog) ----
 STD_TITLE: Final = "Team standards"

@@ -56,12 +56,15 @@ def test_the_hds_workflow_on_the_fixture_is_clean() -> None:
     # AUD-73: `diff --rev` starts the local `git show` (only where Git is installed); so does
     # `wires --project --since` (R19)
     git = shutil.which("git") is not None
-    assert set(steps) == {"export", "drc", "plan", "gui"} | ({"diff", "since"} if git else set())
+    # R36: `blocks export` of a diagram with pictures (one team SVG refers to a URL)
+    assert set(steps) == {"export", "drc", "plan", "pictures", "gui"} | (
+        {"diff", "since"} if git else set()
+    )
     assert code == 0, json.dumps(rep, indent=2)
     assert rep["verdict"] == "clean"
     assert not _blocked(rep)
     assert rep["static_findings"] == []
-    for name in ("export", "drc", "plan"):
+    for name in ("export", "drc", "plan", "pictures"):
         assert steps[name]["status"] == "ok", steps[name]
     assert steps["gui"]["status"] in ("ok", "skipped")
     # the diagram really was drawn: the only program started is Graphviz `dot`
@@ -74,7 +77,7 @@ def test_the_hds_workflow_on_the_fixture_is_clean() -> None:
     # REQ-OFFLINE-03: the canaries were in the design data and nowhere outside the project
     can = rep["canaries"]
     assert "canaries" in rep["lanes"] and can["token"].startswith("hdscanary")
-    assert len(can["planted"]) == 5 and can["findings"] == []
+    assert len(can["planted"]) == 6 and can["findings"] == []
     # only the recent-files list of the Workbench settings may name the harness file (GUI-29)
     assert all(a["pattern"] == "*/harness-design-studio/Workbench.ini" for a in can["allowed"])
     labels = {r["label"] for r in can["roots"]}

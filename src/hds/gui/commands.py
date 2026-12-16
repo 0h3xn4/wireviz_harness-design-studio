@@ -152,7 +152,12 @@ class Snapshot:
 
 class _Swap(QUndoCommand):
     """One undo step: the document before and after, as snapshots. The first redo (the push)
-    puts the edited document itself in place and packs it."""
+    puts the edited document itself in place and packs it.
+
+    The step also keeps the selection (UX-CANVAS-07): Undo selects again what was selected when
+    the change was made (after Undo of a delete: the items that came back), and Redo selects what
+    was selected when the step was undone. Both send `DocStore.restored` with it, so that the
+    canvas can bring those items into view."""
 
     def __init__(self, store: DocStore, text: str, before: Snapshot, after: HarnessDoc) -> None:
         super().__init__(text)
@@ -160,6 +165,8 @@ class _Swap(QUndoCommand):
         self._before = before
         self._edited: HarnessDoc | None = after
         self._after: Snapshot | None = None
+        self._selection_before = store.selection
+        self._selection_after: list[str] = []
 
     def redo(self) -> None:
         if self._edited is not None:
@@ -169,9 +176,12 @@ class _Swap(QUndoCommand):
         else:
             assert self._after is not None
             self._store._set(self._after.doc())
+            self._store._restore_selection(self._selection_after)
 
     def undo(self) -> None:
+        self._selection_after = self._store.selection
         self._store._set(self._before.doc())
+        self._store._restore_selection(self._selection_before)
 
 
 class DocStore(QObject):
@@ -182,6 +192,7 @@ class DocStore(QObject):
     message = Signal(str)  # one line for the status bar
     failed = Signal(str)  # an edit was refused: its message (it is also sent as `message`)
     path_changed = Signal()  # file name or saved state changed
+    restored = Signal(list)  # Undo or Redo selected these ids again (to bring them into view)
 
     def __init__(self, parent: QObject | None = None) -> None:
         super().__init__(parent)
@@ -383,6 +394,13 @@ class DocStore(QObject):
             self._selection = new
             self.selection_changed.emit(list(new))
 
+    def _restore_selection(self, items: list[str]) -> None:
+        """Select the items of `items` that the document has (after Undo or Redo) and send
+        `restored` with them."""
+        kept = self._existing(items)
+        self.select(kept)
+        self.restored.emit(list(kept))
+
     def exists(self, item: str) -> bool:
         """True when the selection id `item` names an item of the document."""
         return self._exists(item)
@@ -400,10 +418,11 @@ class DocStore(QObject):
             return parts[1] in doc.cables
         return False
 
-    def _prune_selection(self) -> None:
+    def _existing(self, items: Iterable[str]) -> list[str]:
+        """The ids of `items` that name an item of the document, in their order."""
         wires: set[tuple[str, str]] | None = None  # read once, not once per selected wire
         kept = []
-        for s in self._selection:
+        for s in items:
             parts = split_id(s)
             if parts[0] == "wire":
                 if wires is None:
@@ -412,6 +431,10 @@ class DocStore(QObject):
                     kept.append(s)
             elif self._exists(s):
                 kept.append(s)
+        return kept
+
+    def _prune_selection(self) -> None:
+        kept = self._existing(self._selection)
         if kept != self._selection:
             self._selection = kept
             self.selection_changed.emit(list(kept))

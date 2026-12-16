@@ -1120,7 +1120,8 @@ The drawing uses the places of the blocks and subsystems in the file when every 
 
 ```
 harness-design-studio types list [DIR] [--config DIR] [--json]
-harness-design-studio types add SECTION KEY [DIR] [--name TEXT] [--models] [--not-crimped] [--config DIR] [--dry-run]
+harness-design-studio types add SECTION KEY [DIR] [--name TEXT] [--models] [--not-crimped] [--icon PICTURE] [--config DIR] [--dry-run]
+harness-design-studio types picture KEY PICTURE [DIR] [--config DIR] [--dry-run]
 harness-design-studio types rename SECTION OLD NEW [DIR] [--config DIR] [--dry-run]
 harness-design-studio types remove SECTION KEY [DIR] [--replace-with NAME] [--config DIR] [--dry-run]
 ```
@@ -1129,15 +1130,16 @@ Lists, adds, renames and removes the block types, models, interface types, harne
 
 | Option | Meaning |
 | --- | --- |
-| `action` | `list`: the shipped names and those of `config/types.json`. `add`: a new name. `rename`: a new name for an old one, everywhere (onto a name that is already there, the two become one). `remove`: take a name out (a shipped one is hidden). |
+| `action` | `list`: the shipped names and those of `config/types.json`, with the picture of each block type and the pictures of the tool. `add`: a new name. `picture`: give the block type `KEY` the picture `PICTURE` (see [Pictures of block types](BLOCKS_FORMAT.md#pictures-of-block-types)). `rename`: a new name for an old one, everywhere (onto a name that is already there, the two become one). `remove`: take a name out (a shipped one is hidden). |
 | `SECTION` | `block_types`, `models`, `interface_types`, `harness_kinds` or `terminations`. |
 | `KEY`, `OLD`, `NEW` | The name as the files write it (`type: lab`, `models: [PFM]`, `harness.kind: Vibration`, `termination: IDC`). |
 | `DIR` | The project folder: the harnesses and `system.blocks.yaml`. Default: the current folder. |
 | `--config DIR` | The config folder with `types.json` and `kinds/`. Default: the folder `config` in the project folder. |
-| `--json` | `list`: the names as JSON (each with `key`, `name`, `shipped`, `hidden`; block types with `models`, terminations with `crimped`) and `own`, the content of `config/types.json`. |
+| `--json` | `list`: the names as JSON (each with `key`, `name`, `shipped`, `hidden`; block types with `models` and `icon`, terminations with `crimped`), `own`, the content of `config/types.json`, and `pictures`, the pictures of the tool. |
 | `--name TEXT` | `add`: the text a person reads (default: the key). |
 | `--models` | `add` of a block type: its blocks have models (one harness per common model, as a flight unit). Without it, the type serves every model. |
 | `--not-crimped` | `add` of a pin termination: it needs no crimp tool (as `solder`); the harness plan leaves its crimp tool empty. Without it, a termination is crimped. |
+| `--icon PICTURE`, `PICTURE` | The picture of a block type: a picture of the tool (`reaction_wheel`, `test_rack` …; `types list` shows them), the file name of an SVG picture in `config/icons/` (`pcdu.svg`), or the path of an SVG file, which is checked and copied into `config/icons/` (a different file of the same name there is never replaced). `none` takes the picture away (`picture` only). |
 | `--replace-with NAME` | `remove`: the name that takes the place of the removed one in every file. A name that a file still uses is not removed without it (code `1`, with the files that use it). |
 | `--dry-run` | Print what would change and write nothing. |
 
@@ -1159,7 +1161,7 @@ harness-design-studio standard save NAME [--config DIR] [--version TEXT] [--desc
 harness-design-studio standard apply NAME [--config DIR] [--replace] [--standards DIR] [--dry-run]
 ```
 
-Saves the config folder of a project as a team standard, lists the standards, and applies one to a config folder, so that a team or a company starts each project from its own settings. A standard is a folder `<standards folder>/<NAME>/` with the team-wide files of a config folder, as they are: the config files (`derating.json` to `colours.json`), `types.json` (the own block types, models, interface types, harness kinds and pin terminations), `library.json`, the kind folders `kinds/<KIND>/` and the connector library when `library.json` names a folder inside the config folder. `requirements.csv` is left out: the requirements belong to one project. A file `standard.json` names the standard (`format`, `name`, `version`, `description`, `saved_on`, `saved_with`).
+Saves the config folder of a project as a team standard, lists the standards, and applies one to a config folder, so that a team or a company starts each project from its own settings. A standard is a folder `<standards folder>/<NAME>/` with the team-wide files of a config folder, as they are: the config files (`derating.json` to `colours.json`), `types.json` (the own block types, models, interface types, harness kinds and pin terminations), the pictures of the block types in `icons/`, `library.json`, the kind folders `kinds/<KIND>/` and the connector library when `library.json` names a folder inside the config folder. `requirements.csv` is left out: the requirements belong to one project. A file `standard.json` names the standard (`format`, `name`, `version`, `description`, `saved_on`, `saved_with`).
 
 | Option | Meaning |
 | --- | --- |
