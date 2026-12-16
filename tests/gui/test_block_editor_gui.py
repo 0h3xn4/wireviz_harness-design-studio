@@ -230,8 +230,8 @@ def test_drag_from_the_edge_of_a_block_adds_a_typed_interface(folder: Path, qtbo
     _drag(qtbot, window, (675, 90), (675, 330))
     assert window.diagram.interface("IF-3") is not None
     window.actions_["link"].setChecked(False)
-    # a drag that ends on empty ground or on the same block adds nothing
-    _drag(qtbot, window, (675, 117), (1100, 600))
+    # a drag that ends on the same block adds nothing (on empty ground it adds a block with the
+    # link: tests/gui/test_block_loose_end_gui.py)
     _drag(qtbot, window, (675, 117), (680, 95))
     assert len(window.diagram.interfaces) == 3
     assert len(_on_disk(folder).interfaces) == 3

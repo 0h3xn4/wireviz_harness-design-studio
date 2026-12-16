@@ -174,7 +174,12 @@ an SVG picture of the team in `config/icons/`), and each block shows it in front
 colour of its type, on the System tab and in every exported picture. The kind is the block type,
 so `system.blocks.yaml` did not change.
 
-### Rule 1: WireViz is the only model, generator and renderer (16)
+**Met with the loose end of a link (roadmap R37, 6.24.0):** REQ-GUI-28 left this list. A link let
+go on empty ground of the System tab adds a new plain block there with the planned link to it, as
+one undo step; the new block is selected with the cursor in its Name. An interface still has two
+blocks, and a block diagram never writes a harness.
+
+### Rule 1: WireViz is the only model, generator and renderer (15)
 
 | Requirement | What it asks | Why it breaks the rule |
 | --- | --- | --- |
@@ -186,7 +191,6 @@ so `system.blocks.yaml` did not change.
 | REQ-GUI-02 | Generate shows a preview, applies as one undo step, shows status, the check and Explain. | needs the generator. |
 | REQ-GUI-12 | Only the Create harness button makes a harness from a connection. | connections as a model and harness creation from them. |
 | REQ-HARN-05 | A connection may hold junctions and parallel pairs; the harness made from it gets splices. | connections and harness creation from them. |
-| REQ-GUI-28 | A cable dropped on empty ground of the block diagram is a saved loose end. | a block diagram never writes a harness, and an interface needs two blocks. |
 | REQ-GUI-32 | Settings for far-device signal names and the signal map in the editor. | far-device names steer the port allocation of the generator. The signal map is REQ-IMPORT-02. |
 | REQ-LIB-05 | A subsystem library of devices and connections in a shared folder. | devices and connections between devices. |
 | REQ-LIB-09 | The library comparison counts the ICD fields and the pin level. | depends on the device library of REQ-LIB-07. |

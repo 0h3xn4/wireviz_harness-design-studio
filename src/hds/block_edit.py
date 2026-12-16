@@ -19,7 +19,7 @@ from __future__ import annotations
 from collections.abc import Collection, Sequence
 
 from hds.block_outputs import BLOCK_H, BLOCK_W, FRAME_HEAD, FRAME_PAD, block_size, layout
-from hds.blocks import Block, Box, Diagram, Subsystem
+from hds.blocks import Block, BlocksError, Box, Diagram, Subsystem
 from hds.vocabulary import SHIPPED_BLOCK_TYPES
 
 GRID = 10.0  # the grid of the canvas: places and sizes snap to it
@@ -144,6 +144,26 @@ def add_block(
     parent = frame_at(diagram, at)
     block = Block(name, kind, tuple(models), parent, box=box)
     return fit_frames(diagram.add_block(block)), name
+
+
+def add_linked_block(
+    diagram: Diagram,
+    source: str,
+    kind: str,
+    at: tuple[float, float],
+    name: str | None = None,
+    link_type: str = "other",
+) -> tuple[Diagram, str, str]:
+    """A link dragged from the block `source` and let go on empty ground at `at` (roadmap R37,
+    5.3 REQ-GUI-28 "a loose end"): a new plain block of the type `kind` there, as `add_block`
+    makes it (a free name, in the frame under `at`), and an interface from `source` to it,
+    named `name` (None: no name yet) and of the type `link_type`. One change, so one undo step
+    takes both away. Returns the diagram, the name of the new block and the id of the link."""
+    if diagram.block(source) is None:
+        raise BlocksError(f"{source}: the diagram has no block of that name.")
+    out, block = add_block(diagram, kind, at)
+    out, iface = out.add_interface(source, block, name, link_type)
+    return out, block, iface.id
 
 
 def add_subsystem(

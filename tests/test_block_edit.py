@@ -19,6 +19,7 @@ from hds.block_edit import (
     MIN_H,
     MIN_W,
     add_block,
+    add_linked_block,
     add_subsystem,
     align,
     bounds,
@@ -153,6 +154,29 @@ def test_a_new_block_gets_a_free_name_and_the_frame_under_it() -> None:
     assert box is not None and box.centre[0] == pytest.approx(2000, abs=GRID)
     assert d3.has_layout()
     assert d.free_name("OBC") == "OBC 2" and d.free_name("New") == "New"
+
+
+def test_a_link_let_go_on_empty_ground_adds_a_plain_block_and_the_link() -> None:
+    """R37 (5.3 REQ-GUI-28): the loose end of a link is a new plain block with a free name,
+    in the frame under the drop point, and one interface to it: one change of the diagram."""
+    d = _diagram()
+    d1, name, iid = add_linked_block(d, "OBC", "flight", (2000, 2000), None, "data")
+    assert name == "Unit" and iid == "IF-3"
+    block = d1.block("Unit")
+    assert block is not None and block.type == "flight" and block.models == ()
+    assert block.subsystem is None and block.library is None
+    assert block.box is not None and block.box.centre[0] == pytest.approx(2000, abs=GRID)
+    iface = d1.interface("IF-3")
+    assert iface is not None and iface.ends == ("OBC", "Unit")
+    assert iface.name is None and iface.type == "data"
+    # the only difference to the diagram before: the block and the link (one undo step)
+    assert replace(d1, blocks=d.blocks, interfaces=d.interfaces) == d
+    # inside a frame: the new block goes into it; a name for the link (from a port)
+    d2, name2, iid2 = add_linked_block(d1, "PSU", "egse", (100, 180), "Bench power", "power")
+    assert name2 == "EGSE" and d2.block("EGSE").subsystem == "Avionics"  # type: ignore[union-attr]
+    assert d2.interface(iid2).name == "Bench power"  # type: ignore[union-attr]
+    with pytest.raises(BlocksError, match="Nobody"):
+        add_linked_block(d, "Nobody", "flight", (0, 0))
 
 
 def test_a_new_subsystem_goes_round_the_selected_blocks() -> None:
