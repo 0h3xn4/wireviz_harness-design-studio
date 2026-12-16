@@ -14,7 +14,6 @@ from PySide6.QtCore import QEvent, Qt
 from PySide6.QtGui import QShowEvent
 from PySide6.QtWidgets import (
     QAbstractItemView,
-    QCheckBox,
     QComboBox,
     QDialog,
     QDialogButtonBox,
@@ -22,6 +21,8 @@ from PySide6.QtWidgets import (
     QFrame,
     QLabel,
     QLineEdit,
+    QListWidget,
+    QListWidgetItem,
     QScrollArea,
     QSizePolicy,
     QSpinBox,
@@ -109,11 +110,15 @@ class CopiesDialog(_Ask):
         heading = QLabel(S.BLK_COPIES_LINKS)
         heading.setProperty("heading", True)
         box.addWidget(heading)
-        self.ticks: dict[str, QCheckBox] = {}
+        # a list with a tick per link: it scrolls (a block may have many links, with long
+        # names) instead of making the window wider or higher than the screen
+        self.link_list = QListWidget()
+        self.link_list.setAccessibleName(S.BLK_COPIES_LINKS)
+        self.ticks: dict[str, QListWidgetItem] = {}
         for iface in diagram.interfaces_of(block):
             other = iface.other(block)
             text = S.BLK_COPIES_LINK_TO if iface.from_block == block else S.BLK_COPIES_LINK_FROM
-            tick = QCheckBox(
+            tick = QListWidgetItem(
                 text.format(
                     id=iface.id,
                     name=f"{iface.name} " if iface.name else "",
@@ -121,10 +126,18 @@ class CopiesDialog(_Ask):
                     other=other,
                 )
             )
-            tick.setChecked(True)
+            tick.setToolTip(tick.text())
+            tick.setFlags(tick.flags() | Qt.ItemFlag.ItemIsUserCheckable)
+            tick.setCheckState(Qt.CheckState.Checked)
             self.ticks[iface.id] = tick
-            box.addWidget(tick)
-        if not self.ticks:
+            self.link_list.addItem(tick)
+        if self.ticks:
+            row = max(self.link_list.sizeHintForRow(0), self.fontMetrics().height())
+            frame = 2 * self.link_list.frameWidth()
+            self.link_list.setMinimumHeight(row * min(len(self.ticks), 6) + frame)
+            box.addWidget(self.link_list, 1)
+        else:
+            self.link_list.hide()
             box.addWidget(note_label(S.BLK_COPIES_NO_LINKS.format(block=block)))
         self.note = note_label(S.BLK_COPIES_NOT_COPIED)
         box.addWidget(self.note)
@@ -174,7 +187,9 @@ class CopiesDialog(_Ask):
 
     def links(self) -> list[str]:
         """The ids of the ticked links of the block, in the order of the file."""
-        return [iid for iid, tick in self.ticks.items() if tick.isChecked()]
+        return [
+            iid for iid, tick in self.ticks.items() if tick.checkState() == Qt.CheckState.Checked
+        ]
 
 
 def _link_text(i: Interface) -> str:
@@ -266,7 +281,7 @@ class InsertSubsystemDialog(_Ask):
         self._fill()
         name_controls(self)
         # wide enough for the four columns; the table and the lists scroll in what is left
-        self.setMinimumWidth(self.fontMetrics().averageCharWidth() * 90)
+        self.setMinimumWidth(self.fontMetrics().averageCharWidth() * 70)
         self.adjustSize()
         screen = self.screen()
         high = screen.availableGeometry().height() * 3 // 4 if screen is not None else 600

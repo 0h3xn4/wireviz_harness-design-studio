@@ -21,8 +21,7 @@ canvas shows and `blocks export` draws the same picture. Nothing here reads or w
 
 from __future__ import annotations
 
-from collections.abc import Collection, Sequence
-from collections.abc import Mapping
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass, replace
 
 from hds.block_outputs import BLOCK_H, BLOCK_W, FRAME_HEAD, FRAME_PAD, block_size, layout

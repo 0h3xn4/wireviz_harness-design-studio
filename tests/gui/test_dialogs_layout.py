@@ -22,10 +22,10 @@ from types import SimpleNamespace
 import pytest
 from PySide6.QtWidgets import QAbstractButton, QApplication, QLabel, QToolButton, QWidget
 
-from hds.config import KicadSettings
-from hds.gui.commands import DocStore
 from hds.blocks import Block, Box, Diagram, Subsystem
+from hds.config import KicadSettings
 from hds.gui.block_dialogs import CopiesDialog, InsertSubsystemDialog
+from hds.gui.commands import DocStore
 from hds.gui.device_window import DeviceWindow, KicadImportDialog, NewDeviceDialog
 from hds.gui.dialogs import (
     GETTING_STARTED,

@@ -11,6 +11,7 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
+from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QApplication, QDialogButtonBox
 
 from hds.block_edit import placed
@@ -81,8 +82,8 @@ def test_the_window_shows_the_names_and_the_links_before_it_adds_anything(
         "IF-1 28 V power (power) to PCDU",
         "IF-2 TM/TC (data) from SCOE",
     ]
-    assert all(t.isChecked() for t in dialog.ticks.values())
-    dialog.ticks["IF-1"].setChecked(False)
+    assert all(t.checkState() == Qt.CheckState.Checked for t in dialog.ticks.values())
+    dialog.ticks["IF-1"].setCheckState(Qt.CheckState.Unchecked)
     assert dialog.links() == ["IF-2"]
     assert dialog.note.text() == S.BLK_COPIES_NOT_COPIED
     # a name that cannot be used: said under the names, Add is off until it is put right
