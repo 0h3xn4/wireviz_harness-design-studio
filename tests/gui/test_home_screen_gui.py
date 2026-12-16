@@ -301,3 +301,23 @@ def test_close_goes_back_to_the_home_screen(window: MainWindow, tmp_path: Path) 
     assert window.lock is None  # the lock file of the closed harness goes
     assert window.start_card.recent_list.item(0).data(NAME_ROLE) == "bench.yml"
     assert window.focusWidget() is window.start_card.recent_list  # Enter opens it again
+
+
+def test_a_low_window_keeps_the_start_actions_on_the_screen(tmp_path: Path, qtbot: object) -> None:
+    """A laptop at 150 %: the recent list gets shorter (two rows at least), not the window
+    taller, and New harness… stays in sight."""
+    recent = RecentFiles()
+    for i in range(MAX_RECENT):
+        recent.add(_bench(tmp_path / f"p{i}", f"h{i}"))
+    win = _window(qtbot)
+    win.resize(910, 512)
+    QApplication.processEvents()
+    card = win.start_card
+    assert win.height() <= 512 + 1
+    row = card.recent_list.sizeHintForRow(0)
+    assert row * 2 <= card.recent_list.height() < row * 6
+    bottom = card.new_button.mapTo(card, card.new_button.rect().bottomLeft()).y()
+    assert bottom <= card.height()
+    win.resize(1280, 900)  # with room, six rows show
+    QApplication.processEvents()
+    assert card.recent_list.height() >= row * 6

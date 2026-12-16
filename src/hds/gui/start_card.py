@@ -228,6 +228,19 @@ class RecentDelegate(QStyledItemDelegate):
         painter.restore()
 
 
+class RecentList(QListWidget):
+    """The recent list: as tall as its rows (up to `ROWS_SHOWN`), and shorter, down to two rows,
+    when the window is low (a laptop at 150 %): the start actions below it stay on the screen."""
+
+    def __init__(self, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self.rows_height = 0
+
+    def sizeHint(self) -> QSize:  # noqa: N802 (Qt name)
+        hint = super().sizeHint()
+        return QSize(hint.width(), self.rows_height or hint.height())
+
+
 def _key(sequence: QKeySequence | QKeySequence.StandardKey | str) -> str:
     """The text of a key as this system writes it (Ctrl+N)."""
     return QKeySequence(sequence).toString(QKeySequence.SequenceFormat.NativeText)
@@ -330,7 +343,7 @@ class StartCard(QWidget):
         self.recent_label = QLabel(S.RECENT_FILES)
         mark(self.recent_label, "heading")
         self.recent_label.setFixedWidth(width)
-        self.recent_list = QListWidget()
+        self.recent_list = RecentList()
         self.recent_list.setObjectName("recent_files")
         self.recent_list.setAccessibleName(S.RECENT_FILES)
         self.recent_list.setItemDelegate(RecentDelegate(self.recent_list))
@@ -427,8 +440,12 @@ class StartCard(QWidget):
         for f in files:
             self.recent_list.addItem(recent_item(f, f in pins, now))
         rows = max(1, min(len(files), ROWS_SHOWN))
-        frame = 2 * self.recent_list.frameWidth()
-        self.recent_list.setFixedHeight(self.recent_list.sizeHintForRow(0) * rows + frame)
+        lst = self.recent_list
+        frame, row = 2 * lst.frameWidth(), lst.sizeHintForRow(0)
+        lst.rows_height = row * rows + frame
+        lst.setMinimumHeight(row * min(rows, 2) + frame)
+        lst.setMaximumHeight(lst.rows_height)
+        lst.updateGeometry()
         for w in (self.recent_label, self.recent_list):
             w.setVisible(bool(files))
         self.recent_list.setCurrentRow(0 if files else -1)  # the last work: Enter opens it
