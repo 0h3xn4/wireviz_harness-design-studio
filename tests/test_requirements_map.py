@@ -65,3 +65,24 @@ def test_the_page_counts_match_the_table() -> None:
     text = PAGE.read_text(encoding="utf-8")
     for status, n in counts.items():
         assert f"| `{status}` | {n} |" in text, status
+
+
+def test_each_row_has_exactly_the_five_columns() -> None:
+    """An unquoted comma in a note, or text after its closing quote, would add a column that the
+    other tests never read (roadmap R34)."""
+    with MAP.open(encoding="utf-8", newline="") as fh:
+        rows = list(csv.reader(fh))
+    wrong = [r[0] for r in rows if len(r) != 5]
+    assert not wrong, wrong
+
+
+def test_no_note_denies_what_the_release_check_does() -> None:
+    """The release check (drc --release, roadmap R2) blocks on placeholder config, unapproved
+    parts and open wire ends: a note that still says there is no release step would make a reader
+    plan a second gate (roadmap R34). Those requirements are met the WireViz way."""
+    rows = {r["req_id"]: r for r in _rows()}
+    for r in rows.values():
+        assert "no release step" not in r["note"].lower(), r["req_id"]
+    for rid in ("REQ-CC-04", "REQ-CC-06", "REQ-CC-07", "REQ-CC-10"):
+        assert rows[rid]["status"] == "met-wireviz-way", rid
+        assert "tests/test_release_check.py::" in rows[rid]["evidence"], rid

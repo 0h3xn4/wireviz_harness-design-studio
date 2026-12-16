@@ -23,6 +23,7 @@ from hds.cli import main
 from hds.config import OUTPUT_FILES
 from hds.drc import run_drc
 from hds.drc.release import BLOCKING_RULES, MISSING, PLACEHOLDER, release_check
+from hds.meta import MetaError
 
 FIX = Path(__file__).parent / "fixtures"
 needs_git = pytest.mark.skipif(shutil.which("git") is None, reason="Git is not installed")
@@ -155,6 +156,26 @@ def test_an_unapproved_or_example_part_blocks(tmp_path: Path) -> None:
     meta = {"connectors": {"J1": {"part_id": "CONN-A"}, "J2": {"part_id": "EX-1"}}}
     rc = check(tmp_path, yml=CLOSED, meta=meta, config={**FULL, **reviewed(parts=parts)})
     assert blockers(rc) == [("part-unapproved", "EX-1")]
+
+
+def test_each_blocker_needs_its_own_written_reason(tmp_path: Path) -> None:
+    """REQ-CC-07 and REQ-CC-10 of 5.3: a waiver of an unapproved part clears that part only, not
+    an open wire end (and the other way round); a waiver without a written reason is refused."""
+    parts = {"parts": {"EX-1": {"approval": "approved", "unverified": True}}}
+    config = {**FULL, **reviewed(parts=parts)}
+    connectors = {"connectors": {"J1": {"part_id": "EX-1"}}}
+    rc = check(tmp_path, meta=connectors, config=config)
+    assert set(blockers(rc)) == {("part-unapproved", "EX-1"), ("wire-end-open", OPEN_END)}
+    part_waiver = {**connectors, **waiver("part-unapproved", "EX-1")}
+    rc = check(tmp_path, meta=part_waiver, config=config)
+    assert blockers(rc) == [("wire-end-open", OPEN_END)]  # the part reason does not cover it
+    assert [(b.rule_id, b.reason) for b in rc.cleared] == [("part-unapproved", REASON)]
+    end_waiver = waiver("wire-end-open", OPEN_END)["waivers"]
+    both = {**connectors, "waivers": [*part_waiver["waivers"], *end_waiver]}
+    assert check(tmp_path, meta=both, config=config).ready
+    no_reason = {**connectors, **waiver("part-unapproved", "EX-1", reason=" ")}
+    with pytest.raises(MetaError, match="needs a written reason"):
+        check(tmp_path, meta=no_reason, config=config)
 
 
 def test_a_stale_connector_check_blocks(tmp_path: Path) -> None:
