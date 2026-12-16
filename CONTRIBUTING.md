@@ -81,7 +81,7 @@ When you change a command, a sidecar field, a config key or a rule, update the d
 
 When you add a module to `src/hds`, give it a layer and its inputs and outputs in `tools/components.py`. The page [Components](docs/COMPONENTS.md) is made again in the release PR (`python tools/components.py`); a feature branch does not change it, so that parallel branches do not conflict on it. When you add a requirement, add a row to [`docs/traceability.csv`](docs/traceability.csv). The page [Requirement trace](docs/TRACEABILITY.md) tells how.
 
-Keep each function of the core (layers 0 to 10 of `tools/components.py`) at 30 decision points or fewer (cyclomatic complexity as `radon cc` counts it: rank D at most). Split a function that grows past that into helpers that keep the same order of checks and messages. `tests/test_architecture.py` checks it.
+Keep each function of `hds` (the core, the command line and the Workbench) at 30 decision points or fewer (cyclomatic complexity as `radon cc` counts it: rank D at most). Split a function that grows past that into helpers that keep the same order of checks and messages. `tests/test_architecture.py` checks it.
 
 ### Texts, colours and names in the Workbench
 
