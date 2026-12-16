@@ -1073,41 +1073,79 @@ def _label_place(
     taken: list[Box],
     least: bool = False,
     blocks: int = 0,
+    ceiling: float | None = None,
 ) -> tuple[float, float]:
     """Where along the line its label goes: the first place from `where` outward that covers no
-    block and no label placed before; where no place is free, the place that covers the least,
-    and a block (the first `blocks` boxes of `taken`) counts far more than a label, so that a
-    label covers no block name when the line has room beside the blocks (labels hid "Payload",
-    "PCDU" and "Battery": VIS-02). `least` is kept for the callers; the place is added to
-    `taken`."""
+    block and no label placed before; where no place is free, the place that covers the least, a
+    block (the first `blocks` boxes of `taken`) counting far more than a label; where every
+    place near the line covers a block (a short line between two blocks side by side), the
+    nearest place off the line that covers nothing (above or below it first, then beside it),
+    else the one off the line that covers no block and the fewest labels. A label never hides
+    a block name while there is room for it anywhere near its line (labels hid "Payload", "PCDU"
+    and "Battery": VIS-02; "Battery line: W202" covered BOB and BATSIM in the flatsat example).
+    `ceiling`: no place off the line goes above it (the title is there). `least` is kept for
+    the callers; the place is added to `taken`."""
     w, h = width + 6.0, SMALL_SIZE * 1.5
     steps = [0.5 + k * 0.05 * sign for k in range(1, 10) for sign in (-1, 1)]
     tries = (where, 0.5, *steps)
     # on the line first; then just above or below it (a short line between crowded blocks)
-    places = [(t, 0.0) for t in tries] + [(t, k * h) for k in (-1, 1, -2, 2) for t in tries]
+    places = [(t, 0.0, 0.0) for t in tries] + [
+        (t, 0.0, k * h) for k in (-1, 1, -2, 2) for t in tries
+    ]
 
-    def box_at(place: tuple[float, float]) -> Box:
+    def box_at(place: tuple[float, float, float]) -> Box:
         x, y = _along(points, place[0])
-        return Box(x - w / 2, y + place[1] - h / 2, w, h)
+        return Box(x + place[1] - w / 2, y + place[2] - h / 2, w, h)
+
+    def free(box: Box, of: Sequence[Box]) -> bool:
+        return not any(_overlaps(box, other) for other in of)
+
+    def take(box: Box) -> tuple[float, float]:
+        taken.append(box)
+        return box.x + w / 2, box.y + h / 2
 
     for place in places:
         box = box_at(place)
-        if not any(_overlaps(box, other) for other in taken):
-            taken.append(box)
-            return box.x + w / 2, box.y + h / 2
+        if free(box, taken):
+            return take(box)
 
-    def cover(place: tuple[float, float]) -> float:
+    def cover(place: tuple[float, float, float]) -> float:
         box = box_at(place)
         on_blocks = sum(_covered(box, other) for other in taken[:blocks])
         on_labels = sum(_covered(box, other) for other in taken[blocks:])
-        return BLOCK_COVER * on_blocks + on_labels + (1.0 if place[1] else 0.0)
+        return BLOCK_COVER * on_blocks + on_labels + (1.0 if place[2] else 0.0)
 
-    box = box_at(min(places, key=cover))
-    taken.append(box)
-    return box.x + w / 2, box.y + h / 2
+    least_place = min(places, key=cover)
+    if free(box_at(least_place), taken[:blocks]):
+        return take(box_at(least_place))
+    # every place near the line covers a block: off the line, nearest first (above or below it,
+    # then beside it), with a little air between the label and the blocks
+    far = [(t, 0.0, k * h / 2 * sign) for k in range(5, 25) for sign in (-1, 1) for t in tries]
+    far += [
+        (t, (w / 2 + k * h / 2) * sign, 0.0)
+        for k in range(1, 13)
+        for sign in (-1, 1)
+        for t in tries
+    ]
+    far.sort(key=lambda place: math.hypot(place[1], place[2]))
+    far = [p for p in far if ceiling is None or box_at(p).y >= ceiling]
+
+    def roomy(box: Box) -> bool:
+        room = Box(box.x - AIR, box.y - AIR, box.width + 2 * AIR, box.height + 2 * AIR)
+        return free(room, taken[:blocks])
+
+    for place in far:
+        box = box_at(place)
+        if roomy(box) and free(box, taken[blocks:]):
+            return take(box)
+    clear = [box for p in far if roomy(box := box_at(p))]
+    if clear:
+        return take(min(clear, key=lambda box: sum(_covered(box, o) for o in taken[blocks:])))
+    return take(box_at(least_place))
 
 
 BLOCK_COVER = 20.0  # how much worse a label on a block is than a label on a label
+AIR = 3.0  # between a block and a label put off its line
 
 
 def _label(i: Interface, st: LinkStatus | None) -> str:
@@ -1286,15 +1324,17 @@ def _label_shapes(
     least: bool = False,
     types: Types = SHIPPED,
     blocks: int = 0,
+    ceiling: float | None = None,
 ) -> list[Shape]:
-    """The labels of the interface lines, placed where they cover no block and no label (where
-    no place is free: where they cover the least, blocks counting most; `blocks`: the number of
-    block boxes at the start of `taken`)."""
+    """The labels of the interface lines, placed where they cover no block and no label (see
+    `_label_place`; `blocks`: the number of block boxes at the start of `taken`; `ceiling`: no
+    label put off its line goes above it)."""
     out: list[Shape] = []
     for i, pts, where in lines:
         st = status.get(i.id)
         label = _label(i, st)
-        mx, my = _label_place(pts, where, text_width(label, SMALL_SIZE), taken, least, blocks)
+        wide = text_width(label, SMALL_SIZE)
+        mx, my = _label_place(pts, where, wide, taken, least, blocks, ceiling)
         colour = _line_look(types, i.type)[0]
         if st is not None and st.state in (PROBLEM, OPEN):
             colour = str(STATE_STYLE[st.state][0])
@@ -1472,7 +1512,15 @@ def drawing(
     ends = _end_shapes(diagram, lines, status or {}, boxes, dx, dy, taken, partners)
     off = len(taken) > named  # a connector name on a line: the labels keep off it
     shapes += _label_shapes(
-        lines, status or {}, dx, dy, taken, least=off, types=diagram.types, blocks=placed
+        lines,
+        status or {},
+        dx,
+        dy,
+        taken,
+        least=off,
+        types=diagram.types,
+        blocks=placed,
+        ceiling=min(ys),
     )
     shapes += ends
     shapes, shift, right, low = _on_paper(shapes, bool(diagram.title))
