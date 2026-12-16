@@ -62,10 +62,10 @@
 <rect x="24" y="56" width="150" height="56" rx="6" fill="#dcefd9" stroke="#3b7a32" stroke-width="1.5"/>
 <text x="99" y="76" font-size="13" fill="#1d2330" text-anchor="middle" dominant-baseline="central" font-weight="bold">Battery charger</text>
 <text x="99" y="95" font-size="10" fill="#4a5263" text-anchor="middle" dominant-baseline="central">GSE</text>
-<rect x="234" y="401.5" width="98" height="15" fill="#ffffff" fill-opacity="0.9"/>
-<text x="283" y="409" font-size="10" fill="#1f5fbf" text-anchor="middle" dominant-baseline="central">RS422 data nominal</text>
-<rect x="162.3" y="387.5" width="110" height="15" fill="#ffffff" fill-opacity="0.9"/>
-<text x="217.3" y="395" font-size="10" fill="#1f5fbf" text-anchor="middle" dominant-baseline="central">RS422 data redundant</text>
+<rect x="277.8" y="461.5" width="98" height="15" fill="#ffffff" fill-opacity="0.9"/>
+<text x="326.8" y="469" font-size="10" fill="#1f5fbf" text-anchor="middle" dominant-baseline="central">RS422 data nominal</text>
+<rect x="228" y="402.5" width="110" height="15" fill="#ffffff" fill-opacity="0.9"/>
+<text x="283" y="410" font-size="10" fill="#1f5fbf" text-anchor="middle" dominant-baseline="central">RS422 data redundant</text>
 <rect x="106.5" y="572.5" width="57" height="15" fill="#ffffff" fill-opacity="0.9"/>
 <text x="135" y="580" font-size="10" fill="#c0392b" text-anchor="middle" dominant-baseline="central">28 V power</text>
 <rect x="264.4" y="572.5" width="57" height="15" fill="#ffffff" fill-opacity="0.9"/>
@@ -86,8 +86,8 @@
 <text x="135" y="791" font-size="10" fill="#c0392b" text-anchor="middle" dominant-baseline="central">Solar array power</text>
 <rect x="475.8" y="165.5" width="68" height="15" fill="#ffffff" fill-opacity="0.9"/>
 <text x="509.8" y="173" font-size="10" fill="#c0392b" text-anchor="middle" dominant-baseline="central">Bench power</text>
-<rect x="224.5" y="474.5" width="68" height="15" fill="#ffffff" fill-opacity="0.9"/>
-<text x="258.5" y="482" font-size="10" fill="#c0392b" text-anchor="middle" dominant-baseline="central">Bench power</text>
+<rect x="213.6" y="496.3" width="68" height="15" fill="#ffffff" fill-opacity="0.9"/>
+<text x="247.6" y="503.8" font-size="10" fill="#c0392b" text-anchor="middle" dominant-baseline="central">Bench power</text>
 <rect x="342" y="165.5" width="75" height="15" fill="#ffffff" fill-opacity="0.9"/>
 <text x="379.5" y="173" font-size="10" fill="#1f5fbf" text-anchor="middle" dominant-baseline="central">RS422 test link</text>
 <rect x="369" y="326.5" width="75" height="15" fill="#ffffff" fill-opacity="0.9"/>

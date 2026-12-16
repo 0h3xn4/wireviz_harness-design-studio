@@ -162,7 +162,7 @@ def test_the_preview_says_drawing_while_it_draws(
         return SVG
 
     monkeypatch.setattr(wireviz, "parse", slow)
-    monkeypatch.setattr(graphviz_check, "dot_available", lambda: True)
+    monkeypatch.setattr(graphviz_check, "dot_available", lambda **_kw: True)
     store.apply("add", lambda d: d.add_connector("J1", "1-3"))
     pane.refresh()
     assert pane.message_label.text() == S.PREVIEW_DRAWING
@@ -175,7 +175,7 @@ def test_an_old_diagram_is_marked_until_it_is_drawn_again(
     qtbot: Any, monkeypatch: pytest.MonkeyPatch, store: DocStore, pane: PreviewPane
 ) -> None:
     monkeypatch.setattr(wireviz, "parse", lambda _i, **_k: SVG)
-    monkeypatch.setattr(graphviz_check, "dot_available", lambda: True)
+    monkeypatch.setattr(graphviz_check, "dot_available", lambda **_kw: True)
     store.apply("add", lambda d: d.add_connector("J1", "1-3"))
     with qtbot.waitSignal(pane.rendered, timeout=5000):
         pane.refresh()
@@ -192,7 +192,7 @@ def test_the_diagram_zooms(
     qtbot: Any, monkeypatch: pytest.MonkeyPatch, store: DocStore, pane: PreviewPane
 ) -> None:
     monkeypatch.setattr(wireviz, "parse", lambda _i, **_k: SVG)
-    monkeypatch.setattr(graphviz_check, "dot_available", lambda: True)
+    monkeypatch.setattr(graphviz_check, "dot_available", lambda **_kw: True)
     store.apply("add", lambda d: d.add_connector("J1", "1-3"))
     with qtbot.waitSignal(pane.rendered, timeout=5000):
         pane.refresh()
@@ -216,7 +216,7 @@ def test_wireviz_warnings_are_shown_under_the_diagram(
         return SVG
 
     monkeypatch.setattr(wireviz, "parse", warns)
-    monkeypatch.setattr(graphviz_check, "dot_available", lambda: True)
+    monkeypatch.setattr(graphviz_check, "dot_available", lambda **_kw: True)
     store.apply("add", lambda d: d.add_connector("J1", "1-3"))
     with qtbot.waitSignal(pane.rendered, timeout=5000):
         pane.refresh()

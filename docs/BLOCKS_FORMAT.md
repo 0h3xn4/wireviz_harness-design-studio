@@ -121,6 +121,8 @@ On the System tab, choose **Lines** in the **Properties** when nothing is select
 
 **Line jumps.** Where two lines cross, one of them jumps over the other with a small half circle, so a crossing is never read as a junction of two links. This is so for right-angle and straight lines alike, on the canvas and in every exported picture. The horizontal run jumps over the vertical one (to the top of the page); a solid line jumps over a dashed or dotted one, whose gaps could hide the jump (a vertical jump bulges to the left). Two crossings close together on one run make one wider jump. Line labels keep off the crossings, so no label hides a jump. Lines that only meet at a block do not jump.
 
+**Line labels.** A line label never covers a block or another label. It sits on its line where there is room. Where there is none, for example on a short line between two blocks side by side, it goes just above or below the line, clear of the blocks, on the side where no other line runs between the label and its own line. This is so on the canvas and in every exported picture.
+
 ## Your own types
 
 The shipped block types, models, interface types, harness kinds and pin terminations are defaults, not a closed list. A project adds its own, changes them and removes them in the optional file `config/types.json` of its config folder, or in the Workbench with **Diagram > Types…** on the System tab (and **Design > Types of the project…**), or with the command [`types`](CLI.md#harness-design-studio-types).
