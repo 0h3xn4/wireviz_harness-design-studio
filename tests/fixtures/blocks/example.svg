@@ -13,22 +13,22 @@
 <text x="54" y="391" font-size="12" fill="#4a5263" text-anchor="start" dominant-baseline="central" font-weight="bold">Payload module</text>
 <rect x="284" y="56" width="447" height="226" rx="8" fill="#f6f7f9" stroke="#8a94a6" stroke-width="1"/>
 <text x="296" y="69" font-size="12" fill="#4a5263" text-anchor="start" dominant-baseline="central" font-weight="bold">TVAC test setup</text>
-<polyline points="356,439 210,439" fill="none" stroke="#1f5fbf" stroke-width="2"/>
-<polyline points="356,425 210,425" fill="none" stroke="#1f5fbf" stroke-width="2"/>
+<polyline points="356,439 285.1,439 284.7,437.1 283.6,435.5 282,434.4 280.1,434 278.2,434.4 276.6,435.5 275.5,437.1 275.1,439 267.2,439 266.8,437.1 265.7,435.5 264.1,434.4 262.2,434 260.3,434.4 258.6,435.5 257.5,437.1 257.2,439 210,439" fill="none" stroke="#1f5fbf" stroke-width="2"/>
+<polyline points="356,425 292.1,425 291.7,423.1 290.7,421.5 289,420.4 287.1,420 285.2,420.4 283.6,421.5 282.5,423.1 282.1,425 260.7,425 260.4,423.1 259.3,421.5 257.6,420.4 255.7,420 253.8,420.4 252.2,421.5 251.1,423.1 250.7,425 210,425" fill="none" stroke="#1f5fbf" stroke-width="2"/>
 <polyline points="135,700 135,460" fill="none" stroke="#c0392b" stroke-width="3.5"/>
-<polyline points="412.9,460 172.9,700" fill="none" stroke="#c0392b" stroke-width="3.5"/>
+<polyline points="412.9,460 319.8,553.1 318.2,552 316.2,551.7 314.3,552 312.7,553.1 311.6,554.7 311.2,556.7 311.6,558.6 312.7,560.2 172.9,700" fill="none" stroke="#c0392b" stroke-width="3.5"/>
 <polyline points="393.1,460 153.1,700" fill="none" stroke="#7d3c98" stroke-width="2" stroke-dasharray="7 4"/>
 <polyline points="431,460 431,530" fill="none" stroke="#1f5fbf" stroke-width="2"/>
-<polyline points="183.8,700 382.2,586" fill="none" stroke="#c0392b" stroke-width="3.5"/>
+<polyline points="183.8,700 336.4,612.4 335.7,610.5 335.9,608.6 336.7,606.8 338.2,605.5 340.1,604.9 342,605 343.8,605.9 345,607.4 382.2,586" fill="none" stroke="#c0392b" stroke-width="3.5"/>
 <polyline points="633.2,460 488.8,530" fill="none" stroke="#b34700" stroke-width="2" stroke-dasharray="9 3 2 3"/>
 <polyline points="320,735 210,735" fill="none" stroke="#c0392b" stroke-width="3.5"/>
 <polyline points="320,721 210,721" fill="none" stroke="#117a65" stroke-width="2" stroke-dasharray="2 3"/>
 <polyline points="135,756 135,826" fill="none" stroke="#c0392b" stroke-width="3.5"/>
 <polyline points="580.7,138 438.8,208" fill="none" stroke="#c0392b" stroke-width="3.5"/>
-<polyline points="367.9,264 149.1,700" fill="none" stroke="#c0392b" stroke-width="3.5"/>
+<polyline points="367.9,264 273,453.2 271.1,452.6 269.2,452.9 267.5,453.9 266.3,455.4 265.7,457.3 266,459.2 266.9,460.9 268.5,462.1 149.1,700" fill="none" stroke="#c0392b" stroke-width="3.5"/>
 <polyline points="380.9,208 378.1,138" fill="none" stroke="#1f5fbf" stroke-width="2"/>
 <polyline points="389,264 424,404" fill="none" stroke="#1f5fbf" stroke-width="2"/>
-<polyline points="382.1,700 111.9,112" fill="none" stroke="#c0392b" stroke-width="3.5"/>
+<polyline points="382.1,700 312.1,547.6 313.7,546.5 314.7,544.8 315,542.9 314.6,541 313.4,539.4 311.7,538.4 309.8,538.1 307.9,538.5 111.9,112" fill="none" stroke="#c0392b" stroke-width="3.5"/>
 <rect x="356" y="404" width="150" height="56" rx="6" fill="#dbe8f7" stroke="#2f5d8a" stroke-width="1.5"/>
 <text x="431" y="424" font-size="13" fill="#1d2330" text-anchor="middle" dominant-baseline="central" font-weight="bold">OBC</text>
 <text x="431" y="443" font-size="10" fill="#4a5263" text-anchor="middle" dominant-baseline="central">FM · EM · Flatsat</text>
@@ -62,10 +62,10 @@
 <rect x="24" y="56" width="150" height="56" rx="6" fill="#dcefd9" stroke="#3b7a32" stroke-width="1.5"/>
 <text x="99" y="76" font-size="13" fill="#1d2330" text-anchor="middle" dominant-baseline="central" font-weight="bold">Battery charger</text>
 <text x="99" y="95" font-size="10" fill="#4a5263" text-anchor="middle" dominant-baseline="central">GSE</text>
-<rect x="234" y="431.5" width="98" height="15" fill="#ffffff" fill-opacity="0.9"/>
-<text x="283" y="439" font-size="10" fill="#1f5fbf" text-anchor="middle" dominant-baseline="central">RS422 data nominal</text>
-<rect x="228" y="402.5" width="110" height="15" fill="#ffffff" fill-opacity="0.9"/>
-<text x="283" y="410" font-size="10" fill="#1f5fbf" text-anchor="middle" dominant-baseline="central">RS422 data redundant</text>
+<rect x="234" y="401.5" width="98" height="15" fill="#ffffff" fill-opacity="0.9"/>
+<text x="283" y="409" font-size="10" fill="#1f5fbf" text-anchor="middle" dominant-baseline="central">RS422 data nominal</text>
+<rect x="162.3" y="387.5" width="110" height="15" fill="#ffffff" fill-opacity="0.9"/>
+<text x="217.3" y="395" font-size="10" fill="#1f5fbf" text-anchor="middle" dominant-baseline="central">RS422 data redundant</text>
 <rect x="106.5" y="572.5" width="57" height="15" fill="#ffffff" fill-opacity="0.9"/>
 <text x="135" y="580" font-size="10" fill="#c0392b" text-anchor="middle" dominant-baseline="central">28 V power</text>
 <rect x="264.4" y="572.5" width="57" height="15" fill="#ffffff" fill-opacity="0.9"/>

@@ -1139,16 +1139,141 @@ def _line_shapes(
     dy: float,
     types: Types = SHIPPED,
 ) -> list[Shape]:
-    """The interface lines (with the halo of a highlighted one under it)."""
+    """The interface lines (with the halo of a highlighted one under it). Where two lines cross,
+    one of them jumps over the other (`jumped`)."""
     out: list[Shape] = []
-    for i, pts, _ in lines:
+    looks = [_line_style(i, status.get(i.id), types) for i, _, _ in lines]
+    paths = jumped([pts for _, pts, _ in lines], [bool(look[2]) for look in looks])
+    for (i, _, _), pts, (colour, width, dashes) in zip(lines, paths, looks, strict=True):
         st = status.get(i.id)
         key = item_key("interface", i.id)
         points = tuple((x + dx, y + dy) for x, y in pts)
-        colour, width, dashes = _line_style(i, st, types)
         if st is not None and st.highlight:
             out.append(Line(points, HALO[0], width + HALO[1], (), key))
         out.append(Line(points, colour, width, dashes, key))
+    return out
+
+
+# ---- line jumps: where two lines cross, one jumps over the other, so that a crossing is never
+# read as a junction of the two links (Burki, 2026-12-16) -------------------------------------
+JUMP = 5.0  # the radius of a jump
+JUMP_STEPS = 8  # the runs of the half circle (the canvas, the SVG and the PNG draw polylines)
+CROSS_EPS = 0.5  # a crossing nearer than this to the end of a run is a touch, not a crossing
+
+
+def _crossing(p: Point, q: Point, r: Point, s: Point) -> tuple[float, float] | None:
+    """Where the run `p`-`q` crosses the run `r`-`s`: the distance along each run; None when
+    they do not cross (parallel, apart, or meeting at the end of a run)."""
+    ax, ay, bx, by = q[0] - p[0], q[1] - p[1], s[0] - r[0], s[1] - r[1]
+    den = ax * by - ay * bx
+    if abs(den) < 1e-9:
+        return None
+    wx, wy = r[0] - p[0], r[1] - p[1]
+    t, u = (wx * by - wy * bx) / den, (wx * ay - wy * ax) / den
+    la, lb = math.hypot(ax, ay), math.hypot(bx, by)
+    if min(t * la, (1 - t) * la, u * lb, (1 - u) * lb) <= CROSS_EPS:
+        return None
+    return t * la, u * lb
+
+
+def _level(p: Point, q: Point) -> float:
+    """How level the run is (more level runs jump)."""
+    return abs(q[0] - p[0]) - abs(q[1] - p[1])
+
+
+Jumps = dict[tuple[int, int], list[tuple[float, float]]]  # (line, run) -> [(along, radius)]
+Crossing = tuple[tuple[int, int, float, float], tuple[int, int, float, float], Point]
+
+
+def _crossings(lines: Sequence[Sequence[Point]]) -> list[Crossing]:
+    """Each crossing of two lines: for each of the two (line, run, distance along the run, room
+    for a jump between the corners of the run), and the point."""
+    out: list[Crossing] = []
+    runs = [list(zip(pts, pts[1:], strict=False)) for pts in lines]
+    for a, b in ((i, k) for i in range(len(runs)) for k in range(i + 1, len(runs))):
+        for (m, (p, q)), (n, (r, s)) in (
+            (x, y) for x in enumerate(runs[a]) for y in enumerate(runs[b])
+        ):
+            hit = _crossing(p, q, r, s)
+            if hit is None:
+                continue
+            room_a = min(hit[0], math.dist(p, q) - hit[0]) - CROSS_EPS
+            room_b = min(hit[1], math.dist(r, s) - hit[1]) - CROSS_EPS
+            t = hit[0] / math.dist(p, q)
+            at = (p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t)
+            out.append(((a, m, hit[0], room_a), (b, n, hit[1], room_b), at))
+    return out
+
+
+def _find_jumps(lines: Sequence[Sequence[Point]], dashed: Sequence[bool] = ()) -> Jumps:
+    """The jumps of the lines: at each crossing a solid line jumps over a dashed one (a jump
+    could fall into a gap of the dashes); else the more level run jumps (a horizontal run over
+    a vertical one; of two alike the later line). The other one jumps when the jump does not
+    fit between the corners of that run."""
+    jumps: Jumps = {}
+
+    def gaps(line: int) -> bool:
+        return line < len(dashed) and dashed[line]
+
+    for one, two, _ in _crossings(lines):
+        mine = [one, two]
+        (a, m, _, _), (b, n, _, _) = one, two
+        first, second = lines[a][m : m + 2], lines[b][n : n + 2]
+        if gaps(a) != gaps(b):
+            if gaps(a):
+                mine.reverse()  # the solid one jumps
+        elif _level(first[0], first[1]) <= _level(second[0], second[1]):
+            mine.reverse()  # the later line, or the more level run
+        if mine[0][3] < JUMP and mine[1][3] > mine[0][3]:
+            mine.reverse()  # no room between the corners: the other run jumps
+        line, run, along, room = mine[0]
+        jumps.setdefault((line, run), []).append((along, min(JUMP, room)))
+    return jumps
+
+
+def _merged(hops: list[tuple[float, float]]) -> list[tuple[float, float, float]]:
+    """The jumps of one run as (start, end, height), near ones made one wider jump."""
+    out: list[tuple[float, float, float]] = []
+    for along, radius in sorted(hops):
+        a, b = along - radius, along + radius
+        if out and a <= out[-1][1] + JUMP:
+            a0, _, h = out[-1]
+            out[-1] = (a0, max(b, out[-1][1]), max(h, radius))
+        else:
+            out.append((a, b, radius))
+    return out
+
+
+def _jump_points(p: Point, q: Point, hops: list[tuple[float, float]]) -> list[Point]:
+    """The points of the jumps on the run `p`-`q` (without `p` and `q`): half circles to the
+    top of the page (to the left on an upright run)."""
+    length = math.dist(p, q)
+    ux, uy = (q[0] - p[0]) / length, (q[1] - p[1]) / length
+    nx, ny = uy, -ux  # a normal of the run; turn it to the top, or to the left
+    if ny > 1e-9 or (abs(ny) <= 1e-9 and nx > 0):
+        nx, ny = -nx, -ny
+    out: list[Point] = []
+    for a, b, h in _merged(hops):
+        c, w = (a + b) / 2, (b - a) / 2
+        for k in range(JUMP_STEPS + 1):
+            phi = math.pi * k / JUMP_STEPS
+            along, off = c - w * math.cos(phi), h * math.sin(phi)
+            out.append((p[0] + ux * along + nx * off, p[1] + uy * along + ny * off))
+    return out
+
+
+def jumped(lines: Sequence[Sequence[Point]], dashed: Sequence[bool] = ()) -> list[Points]:
+    """The points of the lines with a jump wherever two of them cross (`dashed`: which lines
+    are drawn with gaps). Lines that cross no other line keep their points."""
+    jumps = _find_jumps(lines, dashed)
+    out: list[Points] = []
+    for a, pts in enumerate(lines):
+        new: Points = [pts[0]] if pts else []
+        for m, (p, q) in enumerate(zip(pts, pts[1:], strict=False)):
+            if (a, m) in jumps:
+                new += _jump_points(p, q, jumps[(a, m)])
+            new.append(q)
+        out.append(new)
     return out
 
 
@@ -1342,10 +1467,7 @@ def drawing(
         shapes.append(Text(cx, cy + 11.0, models, SMALL_SIZE, MUTED, False, "middle", key=key))
     taken = [boxes[b.name] for b in diagram.blocks if b.name in boxes]
     placed = len(taken)
-    for t in (*frames, *heads):  # the names of the subsystems: the labels keep off them too
-        if isinstance(t, Text):
-            wide = text_width(t.text, t.size)
-            taken.append(Box(t.x - dx, t.y - dy - t.size * 0.75, wide, t.size * 1.5))
+    taken += _kept_off([*frames, *heads], lines, dx, dy)
     named = len(taken)
     ends = _end_shapes(diagram, lines, status or {}, boxes, dx, dy, taken, partners)
     off = len(taken) > named  # a connector name on a line: the labels keep off it
@@ -1364,6 +1486,20 @@ def drawing(
     shapes += legend
     width = max(width, max((_right(s) for s in legend), default=0.0) + MARGIN)
     return Drawing(math.ceil(width), math.ceil(height), tuple(shapes), (dx, dy))
+
+
+def _kept_off(frames: Sequence[Shape], lines: Lines, dx: float, dy: float) -> list[Box]:
+    """What the line labels keep off besides the blocks: the names of the subsystems and the
+    jumps where two lines cross (a label on a crossing would hide which line jumps)."""
+    out: list[Box] = []
+    for t in frames:
+        if isinstance(t, Text):
+            wide = text_width(t.text, t.size)
+            out.append(Box(t.x - dx, t.y - dy - t.size * 0.75, wide, t.size * 1.5))
+    side = 2 * JUMP + 4.0
+    for _, _, (x, y) in _crossings([pts for _, pts, _ in lines]):
+        out.append(Box(x - side / 2, y - side / 2, side, side))
+    return out
 
 
 def _on_paper(shapes: list[Shape], title: bool) -> tuple[list[Shape], float, float, float]:

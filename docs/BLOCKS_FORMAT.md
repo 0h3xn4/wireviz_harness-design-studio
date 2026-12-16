@@ -119,6 +119,8 @@ When every block and every subsystem has its place, the drawing uses the places 
 
 On the System tab, choose **Lines** in the **Properties** when nothing is selected, or tick **Diagram > Right-angle lines** (also in the menu of a right-click on empty ground). The choice is one undo step and is written at once; the canvas, **Export picture…**, **Copy as picture** and `blocks export` all follow it. It is a look of the whole diagram, not a part of the plan: `blocks diff` does not compare it.
 
+**Line jumps.** Where two lines cross, one of them jumps over the other with a small half circle, so a crossing is never read as a junction of two links. This is so for right-angle and straight lines alike, on the canvas and in every exported picture. The horizontal run jumps over the vertical one (to the top of the page); a solid line jumps over a dashed or dotted one, whose gaps could hide the jump (a vertical jump bulges to the left). Two crossings close together on one run make one wider jump. Line labels keep off the crossings, so no label hides a jump. Lines that only meet at a block do not jump.
+
 ## Your own types
 
 The shipped block types, models, interface types, harness kinds and pin terminations are defaults, not a closed list. A project adds its own, changes them and removes them in the optional file `config/types.json` of its config folder, or in the Workbench with **Diagram > Types…** on the System tab (and **Design > Types of the project…**), or with the command [`types`](CLI.md#harness-design-studio-types).
