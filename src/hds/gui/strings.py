@@ -1463,6 +1463,10 @@ BLK_ACTIONS: Final[dict[str, tuple[str, str]]] = {
     "add_gse": ("GSE", "Add a GSE block"),
     "add_facility": ("Facility", "Add a facility block (a chamber, a feedthrough)"),
     "add_subsystem": ("Subsystem", "Add a frame; round the selected blocks when some are selected"),
+    "copies": (
+        "Add copies…",
+        "Add redundant copies of the selected block with its links, such as OBC-R and OBC-3",
+    ),
     "link": ("Link", "Drag from one block to another to add an interface (L)"),
     "zoom_in": ("Zoom in", ""),
     "zoom_out": ("Zoom out", ""),
@@ -1622,6 +1626,32 @@ BLK_NEW_CONNECTOR: Final = "{connector} ({interface})"
 BLK_NEW_NO_INTERFACE: Final = "no interface"
 BLK_NEW_CREATE: Final = "Create"
 BLK_NEW_FAILED: Final = "No new harness: {error}"
+# Add copies… of a block (R38, 5.3 REQ-EDIT-03)
+BLK_COPIES_TITLE: Final = "Add copies of {block}"
+BLK_COPIES_INTRO: Final = (
+    "Redundant units of {block}: each copy is a block of the same type, models, subsystem and "
+    "library device, next to {block}. Rename or change a copy later as any block."
+)
+BLK_COPIES_COUNT: Final = "Number of copies"
+BLK_COPIES_FIRST: Final = "Name of the first copy"
+BLK_COPIES_NEXT: Final = "Names of the next copies"
+BLK_COPIES_PATTERN_TIP: Final = (
+    "{name} is the name of the block, {n} the number of the unit (the block is 1, its first "
+    "copy 2). Write any name pattern, such as {name}-R, {name} B or {name}-{n}."
+)
+BLK_COPIES_NAMES: Final = "Adds: {names}"
+BLK_COPIES_LINKS: Final = "Links to give each copy"
+BLK_COPIES_LINK_TO: Final = "{id} {name}({type}) to {other}"
+BLK_COPIES_LINK_FROM: Final = "{id} {name}({type}) from {other}"
+BLK_COPIES_NO_LINKS: Final = "{block} has no links yet."
+BLK_COPIES_NOT_COPIED: Final = (
+    "Untick a link that the copies do not share (a cross-strapped link). The notes, the "
+    "requirement IDs and the bend points of the lines stay with the block."
+)
+BLK_COPIES_ADD: Final = "Add"
+BLK_COPIES_SELECT: Final = "Select one block to add copies of it."
+BLK_UNDO_COPIES: Final = "Add copies of {block}: {names}"
+BLK_COPIES_ADDED: Final = "Added {names} as copies of {block}; links added: {n} (Ctrl+Z to undo)."
 
 
 # ---- Types of the project (hds.gui.types_dialog) ---------------------------------------------

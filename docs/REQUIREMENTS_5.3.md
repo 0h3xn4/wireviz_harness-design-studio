@@ -211,7 +211,14 @@ mode: each tab is in the View menu (**System**, **Harness**, **Wires**, **Pin ma
 **Preview**) with `Ctrl+1` to `Ctrl+5` and in **Help > Find command…** (`Ctrl+Shift+P`), and each
 entry puts the keyboard focus into its tab. View holds them; there is no Go menu of its own.
 
-### Rule 1: WireViz is the only model, generator and renderer (12)
+**Met with redundant copies of a block (roadmap R38, 6.25.0):** REQ-EDIT-03 left this list.
+**Add copies…** of a block on the System tab adds 1 to 9 redundant units, named `{name}-R`, then
+`{name}-{n}` (`OBC-R`, `OBC-3`; any pattern), each a plain block of the same type, models,
+subsystem and library device with the links that the person keeps ticked, as one undo step. The
+number is read from the blocks; nothing marks a chain, and each harness is still made the usual
+way, one per link.
+
+### Rule 1: WireViz is the only model, generator and renderer (11)
 
 | Requirement | What it asks | Why it breaks the rule |
 | --- | --- | --- |
@@ -224,7 +231,6 @@ entry puts the keyboard focus into its tab. View holds them; there is no Go menu
 | REQ-HARN-05 | A connection may hold junctions and parallel pairs; the harness made from it gets splices. | connections and harness creation from them. |
 | REQ-GUI-32 | Settings for far-device signal names and the signal map in the editor. | far-device names steer the port allocation of the generator. The signal map is REQ-IMPORT-02. |
 | REQ-LIB-05 | A subsystem library of devices and connections in a shared folder. | devices and connections between devices. |
-| REQ-EDIT-03 | Redundancy as a number of devices (ID-R, ID-3 …). | devices and redundant chains. |
 | REQ-PIN-04 | Ports on a fixed pinout: Generate gives each interface one complete port. | port allocation by the generator. |
 | REQ-PIN-08 | With far_device_names, an interface gets the port named after its far device. | port allocation by the generator. |
 

@@ -145,6 +145,7 @@ from hds.files import FileLock, atomic_write, disk_message
 from hds.gui import strings as S
 from hds.gui.a11y import name_controls
 from hds.gui.block_canvas import BlockCanvas, kind_of, name_of
+from hds.gui.block_dialogs import CopiesDialog
 from hds.gui.dialogs import TextDialog, note_label
 from hds.gui.icons import icon, swatch_icon
 from hds.gui.theme import current_theme, mark
@@ -176,6 +177,7 @@ ICONS = {
     "add_gse": "connector",
     "add_facility": "connector",
     "add_subsystem": "frame",
+    "copies": "redundant",
     "link": "link",
     "zoom_in": "zoom-in",
     "zoom_out": "zoom-out",
@@ -775,7 +777,7 @@ class BlockEditor(QWidget):
         self.canvas.name_requested.connect(self.activate)
         self.canvas.message.connect(self.show_message)
         self.canvas.item_actions = [
-            self.actions_[k] for k in ("cut", "copy", "delete", "align_left", "align_top")
+            self.actions_[k] for k in ("cut", "copy", "delete", "copies", "align_left", "align_top")
         ]
         self.canvas.ground_actions = [
             self.actions_[k]
@@ -838,6 +840,7 @@ class BlockEditor(QWidget):
         unit.setShortcutContext(Qt.ShortcutContext.WidgetWithChildrenShortcut)
         self.canvas.addAction(unit)
         a("add_subsystem", self.add_subsystem)
+        a("copies", lambda: self.add_copies()).setEnabled(False)  # one block selected: on
         link = a("link", lambda: None, "L")
         link.setCheckable(True)
         link.setShortcutContext(Qt.ShortcutContext.WidgetWithChildrenShortcut)
@@ -870,6 +873,8 @@ class BlockEditor(QWidget):
         self.add_menu.setObjectName("block_menu_add")
         for key in ("add_flight", "add_egse", "add_gse", "add_facility", "add_subsystem", "link"):
             self.add_menu.addAction(self.actions_[key])
+        self.add_menu.addSeparator()
+        self.add_menu.addAction(self.actions_["copies"])
 
     #: the Diagram menu of the Workbench (None: a line between groups)
     MENU: tuple[str | None, ...] = (
@@ -1261,7 +1266,15 @@ class BlockEditor(QWidget):
         self.actions_["new_harness"].setEnabled(bool(ids))
         self.actions_["implement"].setEnabled(bool(ids))
         self.actions_["open_harness"].setEnabled(len(ids) == 1 and bool(self.harnesses_of(ids[0])))
+        self.actions_["copies"].setEnabled(self.selected_block() is not None)
         self.properties.fill()
+
+    def selected_block(self) -> str | None:
+        """The block when exactly one block and nothing else is selected (None: else)."""
+        keys = self.canvas.selected
+        if len(keys) == 1 and kind_of(keys[0]) == "block":
+            return name_of(keys[0])
+        return None
 
     # ---- the status of the planned interfaces (R26) ----------------------------------------
     def model(self) -> str | None:
@@ -1731,6 +1744,46 @@ class BlockEditor(QWidget):
         self.show_message(S.BLK_ADDED_LINKED.format(name=block, id=iid, block=source))
         self.properties.focus_name()
         return block
+
+    def ask_copies(self, block: str) -> tuple[list[str], list[str]] | None:
+        """Ask for the names of the copies of `block` and the links they get (None: cancelled)."""
+        dialog = CopiesDialog(self.diagram, block, self)
+        if dialog.exec() != QDialog.DialogCode.Accepted or not dialog.names():
+            return None
+        return dialog.names(), dialog.links()
+
+    def add_copies(self, block: str | None = None) -> list[str]:
+        """Add copies… (roadmap R38, 5.3 REQ-EDIT-03): redundant copies of `block` (default: the
+        selected block) with the links the person keeps ticked (`hds.block_edit.add_copies`),
+        one undo step, written at once. The copies are selected and the status bar names them.
+        Returns their names (empty: nothing added)."""
+        block = block or self.selected_block()
+        if block is None or self.diagram.block(block) is None:
+            self.show_message(S.BLK_COPIES_SELECT)
+            return []
+        if self.read_only:
+            self.show_message(S.SYS_READ_ONLY.format(holder=self.holder or "-"))
+            return []
+        answer = self.ask_copies(block)
+        if answer is None:
+            return []
+        names, links = answer
+        made: list[tuple[list[str], list[str]]] = []
+
+        def edit(d: Diagram) -> Diagram:
+            out, new, ids = block_edit.add_copies(d, block, names, links)
+            made.append((new, ids))
+            return out
+
+        if not self.apply(
+            edit,
+            S.BLK_UNDO_COPIES.format(block=block, names=", ".join(names)),
+            [item_key("block", n) for n in names],
+        ):
+            return []
+        new, ids = made[-1]
+        self.show_message(S.BLK_COPIES_ADDED.format(names=", ".join(new), n=len(ids), block=block))
+        return new
 
     def ports(self) -> dict[str, tuple[Port, ...]]:
         """The ports of the blocks: the connectors of their library devices and of the built
