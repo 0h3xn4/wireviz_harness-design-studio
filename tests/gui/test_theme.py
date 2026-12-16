@@ -59,7 +59,10 @@ def test_every_action_and_tab_has_an_icon(window: MainWindow) -> None:
     assert len(buttons) == 10
     for b in buttons:
         assert not b.icon().isNull(), b.text()
-        assert b.toolButtonStyle().name == "ToolButtonTextBesideIcon"
+        wanted = (
+            "ToolButtonIconOnly" if b.text() in ("Undo", "Redo") else "ToolButtonTextBesideIcon"
+        )
+        assert b.toolButtonStyle().name == wanted, b.text()
     for i in range(window.tabs.count()):
         assert not window.tabs.tabIcon(i).isNull(), window.tabs.tabText(i)
 
@@ -157,14 +160,17 @@ def test_the_theme_loads_no_network_module(window: MainWindow) -> None:
     ]
 
 
-def test_numbers_use_tabular_figures(qapp: QApplication) -> None:
-    """POL-04: every digit is as wide as every other, so columns of numbers line up."""
+def test_changing_numbers_use_tabular_figures(qapp: QApplication) -> None:
+    """POL-04: `font(numbers=True)` has tabular figures (a value does not jitter as it
+    changes); the body text keeps Inter's own figures, so IDs such as IF-1 stay tight."""
     from PySide6.QtGui import QFontMetricsF
 
-    for f in (QGuiApplication.font(), current_theme().font("section", weight=600)):
+    def widths(f: QFont) -> set[float]:
         m = QFontMetricsF(f)
-        widths = {round(m.horizontalAdvance(d * 4), 3) for d in "0123456789"}
-        assert len(widths) == 1, widths
+        return {round(m.horizontalAdvance(d * 4), 3) for d in "0123456789"}
+
+    assert len(widths(current_theme().font(numbers=True))) == 1
+    assert len(widths(QGuiApplication.font())) > 1
 
 
 def test_layout_gaps_are_on_the_grid(qapp: QApplication) -> None:

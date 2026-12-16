@@ -17,9 +17,20 @@ from __future__ import annotations
 
 from PySide6.QtCore import QPointF, QRectF, Qt
 from PySide6.QtGui import QPainter, QPalette, QPen
-from PySide6.QtWidgets import QApplication, QProxyStyle, QStyle, QStyleOption, QWidget
+from PySide6.QtWidgets import (
+    QApplication,
+    QProxyStyle,
+    QStyle,
+    QStyleOption,
+    QWidget,
+)
 
-from hds.gui.theme.tokens import ICON_SIZE, LAYOUT_MARGIN, LAYOUT_SPACING, RADIUS_CONTROL
+from hds.gui.theme.tokens import (
+    ICON_SIZE,
+    LAYOUT_MARGIN,
+    LAYOUT_SPACING,
+    RADIUS_CONTROL,
+)
 
 _SIZE_METRICS = (
     QStyle.PixelMetric.PM_IndicatorWidth,
