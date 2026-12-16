@@ -145,7 +145,7 @@ from hds.files import FileLock, atomic_write, disk_message
 from hds.gui import strings as S
 from hds.gui.a11y import name_controls
 from hds.gui.block_canvas import BlockCanvas, kind_of, name_of
-from hds.gui.block_dialogs import CopiesDialog
+from hds.gui.block_dialogs import CopiesDialog, InsertSubsystemDialog
 from hds.gui.dialogs import TextDialog, note_label
 from hds.gui.icons import icon, swatch_icon
 from hds.gui.theme import current_theme, mark
@@ -178,6 +178,7 @@ ICONS = {
     "add_facility": "connector",
     "add_subsystem": "frame",
     "copies": "redundant",
+    "insert_subsystem": "insert-frame",
     "link": "link",
     "zoom_in": "zoom-in",
     "zoom_out": "zoom-out",
@@ -781,7 +782,15 @@ class BlockEditor(QWidget):
         ]
         self.canvas.ground_actions = [
             self.actions_[k]
-            for k in ("add_flight", "add_egse", "add_gse", "add_facility", "paste", "right_angle")
+            for k in (
+                "add_flight",
+                "add_egse",
+                "add_gse",
+                "add_facility",
+                "paste",
+                "insert_subsystem",
+                "right_angle",
+            )
         ]
         self.canvas.frame_actions = [self.actions_["export_subsystem"]]
         self.undo_stack.indexChanged.connect(lambda _i: self._stack_changed())
@@ -841,6 +850,7 @@ class BlockEditor(QWidget):
         self.canvas.addAction(unit)
         a("add_subsystem", self.add_subsystem)
         a("copies", lambda: self.add_copies()).setEnabled(False)  # one block selected: on
+        a("insert_subsystem", lambda: self.insert_subsystem())
         link = a("link", lambda: None, "L")
         link.setCheckable(True)
         link.setShortcutContext(Qt.ShortcutContext.WidgetWithChildrenShortcut)
@@ -875,6 +885,7 @@ class BlockEditor(QWidget):
             self.add_menu.addAction(self.actions_[key])
         self.add_menu.addSeparator()
         self.add_menu.addAction(self.actions_["copies"])
+        self.add_menu.addAction(self.actions_["insert_subsystem"])
 
     #: the Diagram menu of the Workbench (None: a line between groups)
     MENU: tuple[str | None, ...] = (
@@ -1045,6 +1056,7 @@ class BlockEditor(QWidget):
             *(a for a in visible if a.isVisible()),
             *self.type_actions,
             self.actions_["paste"],
+            self.actions_["insert_subsystem"],
             self.actions_["right_angle"],
         ]
         self.fill_link_types()
@@ -1784,6 +1796,68 @@ class BlockEditor(QWidget):
         new, ids = made[-1]
         self.show_message(S.BLK_COPIES_ADDED.format(names=", ".join(new), n=len(ids), block=block))
         return new
+
+    def ask_subsystem_file(self) -> Path | None:
+        """Ask for the block diagram file to insert a subsystem of (None: cancelled)."""
+        name, _ = QFileDialog.getOpenFileName(
+            self, S.BLK_INSERT_FILE_TITLE, str(self.folder.parent), S.BLK_INSERT_FILTER
+        )
+        return Path(name) if name else None
+
+    def ask_insert(self, path: Path, source: Diagram) -> tuple[str, dict[str, str]] | None:
+        """Ask which subsystem of `source` (the file `path`) to insert and the name of each of its
+        items here (None: cancelled)."""
+        library = self.library_devices() or None
+        known = self.known_requirements()
+        dialog = InsertSubsystemDialog(
+            self.diagram, source, path, lambda d: d.check(library, known), self
+        )
+        if dialog.exec() != QDialog.DialogCode.Accepted or dialog.subsystem() is None:
+            return None
+        return str(dialog.subsystem()), dialog.renames()
+
+    def insert_subsystem(self, path: str | Path | None = None) -> list[str]:
+        """Insert subsystem… (roadmap R39, 5.3 REQ-LIB-05): a subsystem of the block diagram file
+        `path` (None: ask), with its frames, blocks and the links between them, renamed where
+        this diagram has the name (`hds.block_edit.insert_subsystem`). The file is only read; its
+        requirement IDs are not copied. One undo step, written at once; the new items are
+        selected. Returns their names (empty: nothing inserted)."""
+        if self.read_only:
+            self.show_message(S.SYS_READ_ONLY.format(holder=self.holder or "-"))
+            return []
+        chosen = Path(path) if path is not None else self.ask_subsystem_file()
+        if chosen is None:
+            return []
+        try:
+            source = load_blocks(chosen, self.diagram.types)
+        except (BlocksError, OSError) as exc:
+            self.show_message(S.BLK_INSERT_UNREADABLE.format(error=exc))
+            return []
+        if not source.subsystems:
+            self.show_message(S.BLK_INSERT_NO_SUBSYSTEM.format(path=chosen))
+            return []
+        answer = self.ask_insert(chosen, source)
+        if answer is None:
+            return []
+        subsystem, renames = answer
+        try:
+            probe = block_edit.insert_subsystem(
+                self.diagram, block_edit.insertion(self.diagram, source, subsystem), renames
+            )
+        except BlocksError as exc:
+            self.show_message(S.BLK_REFUSED.format(error=exc))
+            return []
+        after, names, ids = probe
+        keys = [
+            item_key("subsystem" if after.subsystem(n) is not None else "block", n) for n in names
+        ]
+        if not self.apply(lambda _d: after, S.BLK_UNDO_INSERT.format(subsystem=subsystem), keys):
+            return []
+        blocks = sum(after.block(n) is not None for n in names)
+        self.show_message(
+            S.BLK_INSERTED.format(subsystem=subsystem, path=chosen, blocks=blocks, links=len(ids))
+        )
+        return names
 
     def ports(self) -> dict[str, tuple[Port, ...]]:
         """The ports of the blocks: the connectors of their library devices and of the built

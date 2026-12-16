@@ -456,6 +456,13 @@ ICONS: Final[dict[str, tuple[str, ...]]] = {
         "M20 14v6",
         "M17 17h6",
     ),
+    # insert a subsystem: an arrow down into a frame that holds a block (Insert subsystem…, R39)
+    "insert-frame": (
+        "M9 4H5a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2h-4",
+        "M12 2v9",
+        "m9 8 3 3 3-3",
+        "M8 14h8v4H8z",
+    ),
     # a push pin: a head, a body that widens and the needle (a pinned recent file)
     "pin": (
         "M8 3h8",

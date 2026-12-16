@@ -235,8 +235,8 @@ IO: dict[str, tuple[str, str]] = {
         "The canvas of the block diagram (the drawing of `blocks export`); the edits it asks for",
     ),
     "hds.gui.block_dialogs": (
-        "The block diagram, the selected block",
-        "Add copies…: the names of the copies and the links they get, before anything changes",
+        "The block diagram, the selected block; a block diagram file to insert a subsystem of",
+        "Add copies… and Insert subsystem…: what will be added and the names, before any change",
     ),
     "hds.gui.block_editor": (
         "`system.blocks.yaml` of a project folder, the library of its config, its harnesses",

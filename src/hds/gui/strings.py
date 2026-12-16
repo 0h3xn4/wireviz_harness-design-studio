@@ -1463,6 +1463,11 @@ BLK_ACTIONS: Final[dict[str, tuple[str, str]]] = {
     "add_gse": ("GSE", "Add a GSE block"),
     "add_facility": ("Facility", "Add a facility block (a chamber, a feedthrough)"),
     "add_subsystem": ("Subsystem", "Add a frame; round the selected blocks when some are selected"),
+    "insert_subsystem": (
+        "Insert subsystem…",
+        "Copy a subsystem with its blocks and links from any block diagram file, such as a "
+        "standard one on a shared drive",
+    ),
     "copies": (
         "Add copies…",
         "Add redundant copies of the selected block with its links, such as OBC-R and OBC-3",
@@ -1652,6 +1657,38 @@ BLK_COPIES_ADD: Final = "Add"
 BLK_COPIES_SELECT: Final = "Select one block to add copies of it."
 BLK_UNDO_COPIES: Final = "Add copies of {block}: {names}"
 BLK_COPIES_ADDED: Final = "Added {names} as copies of {block}; links added: {n} (Ctrl+Z to undo)."
+# Insert subsystem… (R39, 5.3 REQ-LIB-05)
+BLK_INSERT_FILE_TITLE: Final = "Insert a subsystem of a block diagram"
+BLK_INSERT_FILTER: Final = "Block diagram (*.blocks.yaml);;All files (*)"
+BLK_INSERT_UNREADABLE: Final = "Nothing inserted: {error}"
+BLK_INSERT_NO_SUBSYSTEM: Final = (
+    "Nothing inserted: {path} has no subsystem. Draw a frame round its blocks there first."
+)
+BLK_INSERT_TITLE: Final = "Insert subsystem"
+BLK_INSERT_FROM: Final = (
+    "From {path} (only read). The subsystem comes with its frames, its blocks and the links "
+    "between them; names that this diagram has already are renamed, never merged."
+)
+BLK_INSERT_SUBSYSTEM: Final = "Subsystem"
+BLK_INSERT_TABLE: Final = "What is inserted, with the name here"
+BLK_INSERT_COLUMNS: Final = ("In the file", "Kind", "Name here", "Note")
+BLK_INSERT_KIND_SUBSYSTEM: Final = "subsystem"
+BLK_INSERT_KIND_BLOCK: Final = "block"
+BLK_INSERT_RENAMED: Final = "renamed: the name is taken here"
+BLK_INSERT_LINK: Final = "{id} {name}({a} – {b})"
+BLK_INSERT_NONE: Final = "none"
+BLK_INSERT_LINKS: Final = "Links added, with new ids: {links}"
+BLK_INSERT_LEFT_OUT: Final = "Left out, to blocks outside {subsystem}: {links}"
+BLK_INSERT_REQS: Final = (
+    "Requirement IDs are not copied (items of the file with some: {n}): they belong to the "
+    "project of the file. Allocate the requirements of this project in Requirements."
+)
+BLK_INSERT_AFTER: Final = "After the insert, the check says:\n{lines}"
+BLK_INSERT_GO: Final = "Insert"
+BLK_UNDO_INSERT: Final = "Insert subsystem {subsystem}"
+BLK_INSERTED: Final = (
+    "Inserted {subsystem} from {path}; blocks: {blocks}, links: {links} (Ctrl+Z to undo)."
+)
 
 
 # ---- Types of the project (hds.gui.types_dialog) ---------------------------------------------

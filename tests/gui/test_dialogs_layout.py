@@ -24,7 +24,7 @@ from PySide6.QtWidgets import QAbstractButton, QApplication, QLabel, QToolButton
 
 from hds.blocks import Block, Box, Diagram, Subsystem
 from hds.config import KicadSettings
-from hds.gui.block_dialogs import CopiesDialog
+from hds.gui.block_dialogs import CopiesDialog, InsertSubsystemDialog
 from hds.gui.commands import DocStore
 from hds.gui.device_window import DeviceWindow, KicadImportDialog, NewDeviceDialog
 from hds.gui.dialogs import (
@@ -368,8 +368,16 @@ def _copies(store: DocStore) -> Dialog:
     return d  # type: ignore[return-value]
 
 
+def _insert_subsystem(store: DocStore) -> Dialog:
+    source = _block_diagram()
+    d = InsertSubsystemDialog(source, source, Path("/shared") / NAME / NAME, lambda x: x.check())
+    d.show()
+    return d  # type: ignore[return-value]
+
+
 DIALOGS: dict[str, Callable[[DocStore], Dialog]] = {
     "copies": _copies,
+    "insert_subsystem": _insert_subsystem,
     "new_harness": _new_harness,
     "solder_joint": _solder_joint,
     "add_connector_parts": _add_connector_parts,
