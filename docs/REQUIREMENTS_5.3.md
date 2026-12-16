@@ -201,12 +201,17 @@ go on empty ground of the System tab adds a new plain block there with the plann
 one undo step; the new block is selected with the cursor in its Name. An interface still has two
 blocks, and a block diagram never writes a harness.
 
+**Met with partner names in Connect by signal names (roadmap R40, 6.24.0):** REQ-PIN-09 left this
+list. After the same names and the two ends of one line, the pins still free are compared with
+the name of the far device (`mates_device` of the other connector) taken off: `PL_TX` pairs with
+`TX`. The Match column says *partner name*; the person adds the wires.
+
 **Met with the tab keys (roadmap R35, 6.24.0):** REQ-REACH-02 is `met` without roles or Quick
 mode: each tab is in the View menu (**System**, **Harness**, **Wires**, **Pin matrix**,
 **Preview**) with `Ctrl+1` to `Ctrl+5` and in **Help > Find command…** (`Ctrl+Shift+P`), and each
 entry puts the keyboard focus into its tab. View holds them; there is no Go menu of its own.
 
-### Rule 1: WireViz is the only model, generator and renderer (13)
+### Rule 1: WireViz is the only model, generator and renderer (12)
 
 | Requirement | What it asks | Why it breaks the rule |
 | --- | --- | --- |
@@ -222,7 +227,6 @@ entry puts the keyboard focus into its tab. View holds them; there is no Go menu
 | REQ-EDIT-03 | Redundancy as a number of devices (ID-R, ID-3 …). | devices and redundant chains. |
 | REQ-PIN-04 | Ports on a fixed pinout: Generate gives each interface one complete port. | port allocation by the generator. |
 | REQ-PIN-08 | With far_device_names, an interface gets the port named after its far device. | port allocation by the generator. |
-| REQ-PIN-09 | Pairing reads the far device's name. | device links and their pairing. |
 
 ### Rule 7: no roles, wizards, rails, release journals or background chips (12)
 

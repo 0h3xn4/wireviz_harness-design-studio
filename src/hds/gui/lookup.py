@@ -13,12 +13,17 @@
   The Workbench shows them as `out (auto)` and `return (auto)`; neither is written.
 - `signal_matches`: the pins of two connectors with the same signal name, or with the names of
   the two ends of one line (TX and RX), for "Connect by signal names". The names are compared as
-  the rules compare them (`hds.drc.context.signal_relation`).
+  the rules compare them (`hds.drc.context.signal_relation`). Then, on the pins still free, the
+  partner name (roadmap R40, 5.3 REQ-PIN-09): a box ICD often writes the name of the far device
+  into the pin name (`PL_TX` on the OBC for the TX line of the payload `PL`), the far ICD only `TX`.
+  The partner name is the sidecar `mates_device` of the other connector (the block name on the
+  block diagram), whatever the project calls its devices (`partner_rest`).
 
 Selection ids are those of `hds.gui.commands` (`conn:J1`, `pin:J1:3`, `wire:W1:2`, `cable:W1`)."""
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from fnmatch import fnmatchcase
 
@@ -200,15 +205,77 @@ class Match:
     signal_a: str
     pin_b: str
     signal_b: str
-    relation: str  # "equal" or "counterpart"
+    # "equal" or "counterpart"; "partner" or "partner-counterpart" when the names match once the
+    # name of the far device is taken off (`partner_rest`)
+    relation: str
+
+
+SEPARATORS = "_.-"  # between a device name and the rest of a pin name (5.3: `_ . -`)
+
+
+def _device_pattern(device: str) -> str:
+    """A regular expression of the device name: case left out; a space, `_`, `.` or `-` in the
+    name stands for any of them (`Star tracker` is `STAR_TRACKER` in a pin name)."""
+    words = [w for w in re.split(r"[\s_.\-]+", device.strip()) if w]
+    return r"[\s_.\-]+".join(re.escape(w) for w in words)
+
+
+def _names_device(rest: str, devices: list[str]) -> bool:
+    """True when `rest` is a device name of `devices`, or starts or ends with one of them and a
+    separator."""
+    sep = f"[{re.escape(SEPARATORS)}]"
+    for d in devices:
+        dev = _device_pattern(d)
+        if dev and re.search(rf"(?i)^(?:{dev})(?:{sep}|$)|{sep}(?:{dev})$", rest):
+            return True
+    return False
+
+
+def partner_rest(signal: str | None, partner: str | None, own: str | None = None) -> str | None:
+    """The rest of the pin name `signal` when it starts or ends with the device name `partner`
+    and a separator (`_`, `.` or `-`): `PL_TX` with the partner `PL` is `TX`, `TX-PL` too. None
+    when it does not, when nothing is left, or when the rest names a device again (`partner`
+    or `own`, the device of the pin itself): a name that names two devices is read whole (5.3).
+    Device names are the project's own (`mates_device`); no list of names is built in."""
+    text, name = (signal or "").strip(), _device_pattern(partner or "")
+    if not text or not name:
+        return None
+    sep = f"[{re.escape(SEPARATORS)}]"
+    m = re.fullmatch(rf"(?i)(?:{name}){sep}(?P<rest>.+)", text) or re.fullmatch(
+        rf"(?i)(?P<rest>.+){sep}(?:{name})", text
+    )
+    if m is None:
+        return None
+    rest = m.group("rest").strip()
+    devices = [d for d in (partner, own) if d and d.strip()]
+    if not rest or _names_device(rest, devices):
+        return None
+    return rest
+
+
+def _partner_relation(sa: str, sb: str, dev_a: str | None, dev_b: str | None) -> str:
+    """How the pin names `sa` (on the connector that mates `dev_a`) and `sb` (mates `dev_b`)
+    match once the name of the far device is taken off one or both: "partner" (the same rest),
+    "partner-counterpart" (the two ends of one line), else ""."""
+    ra, rb = partner_rest(sa, dev_b, dev_a), partner_rest(sb, dev_a, dev_b)
+    pairs = [(ra, sb), (sa, rb), (ra, rb)]
+    found = {signal_relation(x, y) for x, y in pairs if x is not None and y is not None}
+    if "equal" in found:
+        return "partner"
+    if "counterpart" in found:
+        return "partner-counterpart"
+    return ""
 
 
 def signal_matches(doc: HarnessDoc, a: str, b: str) -> list[Match]:
     """The wires that "Connect by signal names" proposes between connectors `a` and `b`: each
     named pin of `a` with the first free pin of `b` whose signal name is the same, else whose
-    name is the other end of the same line (UART_TX and UART_RX). A pin that a wire joins to the
-    other connector already is left out; each pin is used once."""
+    name is the other end of the same line (UART_TX and UART_RX). Then, on the pins still free,
+    the same two passes with the name of the far device taken off (`partner_rest`; the far
+    device is the `mates_device` of the other connector; without it this pass finds nothing).
+    A pin that a wire joins to the other connector already is left out; each pin is used once."""
     sig_a, sig_b = doc.signals(a), doc.signals(b)
+    dev_a, dev_b = _mates(doc, a), _mates(doc, b)
     done_a: set[str] = set()  # pins that a wire joins to the other connector already
     used: set[str] = set()
     for w in doc.wires():
@@ -229,8 +296,27 @@ def signal_matches(doc: HarnessDoc, a: str, b: str) -> list[Match]:
                     done_a.add(pa)
                     out.append(Match(pa, sig_a[pa], pb, sig_b[pb], relation))
                     break
+    if dev_a or dev_b:  # the partner name: only on the pins that the strict passes left free
+        for relation in ("partner", "partner-counterpart"):
+            for pa in doc.pins(a):
+                if pa in done_a or not sig_a.get(pa):
+                    continue
+                for pb in doc.pins(b):
+                    if pb in used or not sig_b.get(pb):
+                        continue
+                    if _partner_relation(sig_a[pa], sig_b[pb], dev_a, dev_b) == relation:
+                        used.add(pb)
+                        done_a.add(pa)
+                        out.append(Match(pa, sig_a[pa], pb, sig_b[pb], relation))
+                        break
     order = {p: i for i, p in enumerate(doc.pins(a))}
     return sorted(out, key=lambda m: order[m.pin_a])
+
+
+def _mates(doc: HarnessDoc, cid: str) -> str | None:
+    """The device that connector `cid` plugs into (sidecar `mates_device`), None: not given."""
+    rec = doc.meta.connectors.get(cid)
+    return rec.mates_device if rec is not None and rec.mates_device else None
 
 
 def auto_direction(doc: HarnessDoc, cid: str, pin: str) -> str:

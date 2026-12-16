@@ -1133,7 +1133,12 @@ MATCH: Final = "Match"
 PROPOSED_WIRES: Final = "Proposed wires"
 ADD_WIRES: Final = "Add wires"
 CONNECTOR_GONE: Final = "A connector is no longer in the harness."
-MATCH_WORDS: Final[dict[str, str]] = {"equal": "same name", "counterpart": "two ends of a line"}
+MATCH_WORDS: Final[dict[str, str]] = {
+    "equal": "same name",
+    "counterpart": "two ends of a line",
+    "partner": "partner name",  # the same once the far device's name is taken off (PL_TX, TX)
+    "partner-counterpart": "partner name, two ends of a line",
+}
 N_WIRES_TO_ADD: Final = "{n} wires to add."
 ONE_WIRE_TO_ADD: Final = "1 wire to add."
 NO_MATCHES: Final = (
