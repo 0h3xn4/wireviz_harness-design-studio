@@ -322,8 +322,9 @@ def test_a_printed_document_has_its_front_matter_page_numbers_and_bookmarks(
     ]
     chapters = [(t, p) for t, p in marks[5:] if re.match(r"\d+ ", t)]
     assert chapters, titles
-    # the table of contents gives the page of each chapter as the bookmarks do
-    toc = texts[marks[4][1] - 1]
+    # the table of contents gives the page of each chapter as the bookmarks do; it may run over
+    # several pages (the release notes get a chapter per release), up to the first chapter
+    toc = "\n".join(texts[marks[4][1] - 1 : marks[5][1] - 1])
     for title, page in chapters:
         assert re.search(rf"^{re.escape(title)} {page}$", toc, re.MULTILINE), (title, page, toc)
         assert title.split(" ", 1)[1] in texts[page - 1]
