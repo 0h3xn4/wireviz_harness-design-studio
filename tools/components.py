@@ -254,7 +254,11 @@ IO: dict[str, tuple[str, str]] = {
         "The document",
         "Found items, the items of a finding, filter choices, signal matches",
     ),
-    "hds.gui.recent": ("The settings of the Workbench", "The list of recent files"),
+    "hds.gui.recent": ("The settings of the Workbench", "The list of recent files and the pins"),
+    "hds.gui.start_card": (
+        "The recent and pinned files, their dates on the disk, the kept work, the examples",
+        "The home screen on the empty Harness tab: the rows that open the last work",
+    ),
     "hds.gui.untitled": (
         "The document of a harness without a file name",
         "Its autosave copy in the settings folder; the kept copies the start card offers",

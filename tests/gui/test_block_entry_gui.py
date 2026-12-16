@@ -19,6 +19,7 @@ from hds.blocks import FILE_NAME
 from hds.gui import strings as S
 from hds.gui.app import create_window
 from hds.gui.main_window import COMPACT_TOOLS, MainWindow
+from hds.gui.start_card import FOLDER_ROLE, NAME_ROLE
 
 ROOT = Path(__file__).resolve().parents[2]
 PROJECT = ROOT / "tests" / "fixtures" / "project"
@@ -66,7 +67,9 @@ def test_the_start_card_opens_a_project_on_the_system_tab(
     window: MainWindow, project: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     button = window.start_card.blocks_button
-    assert button.isVisibleTo(window) and button.text() == "Open project…"
+    # the text and key of the File menu (Block diagram…, Ctrl+Shift+B)
+    assert button.isVisibleTo(window) and button.accessibleName() == S.START_BLOCKS
+    assert button.text().endswith("Ctrl+Shift+B")
     assert window.actions_["block_diagram"].toolTip() == S.BLOCKS_TIP_CHOOSE
     monkeypatch.setattr(QFileDialog, "getExistingDirectory", lambda *a, **k: str(project))
     button.click()
@@ -77,7 +80,8 @@ def test_the_start_card_opens_a_project_on_the_system_tab(
     # the diagram is on the recent list now, named by its folder
     assert window.recent.files()[0] == (project / FILE_NAME).resolve()
     item = window.start_card.recent_list.item(0)
-    assert item.text() == f"Block diagram  ({project.resolve()})"
+    assert item.data(NAME_ROLE) == f"Block diagram: {project.name}"
+    assert item.data(FOLDER_ROLE) == str(project.resolve())
     # the toolbar button shows the diagram of the project again
     assert window.actions_["block_diagram"].toolTip() == S.BLOCKS_TIP_OPEN.format(
         folder=project.resolve()

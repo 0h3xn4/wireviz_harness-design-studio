@@ -57,6 +57,11 @@ File > Open, Open recent and a file name on the command line open the project of
 `system.blocks.yaml` on the System tab (`open_project`); the recent list keeps the block diagrams
 that were opened, and opening a harness whose folder has a diagram says so.
 
+The start card on the empty Harness tab is the home screen (`hds.gui.start_card`): the recent
+files first (Enter opens the last work), New harness…, Open… and Block diagram…, the example at
+first start. File > Close (Ctrl+W) closes the harness and goes back to it; the Inspector steps
+aside while it shows.
+
 The window title names the folder of the file too (two copies of one file look different), and
 View > Zoom in, Zoom out and Fit to window zoom the canvas (or the diagram of the Preview tab)."""
 
@@ -68,7 +73,6 @@ from datetime import datetime
 from pathlib import Path
 from typing import Literal
 
-import yaml
 from PySide6.QtCore import QEvent, QObject, QPointF, QRectF, QSize, QStandardPaths, Qt, QTimer
 from PySide6.QtGui import (
     QAction,
@@ -78,6 +82,7 @@ from PySide6.QtGui import (
     QPainter,
     QPaintEvent,
     QResizeEvent,
+    QShowEvent,
     QUndoStack,
 )
 from PySide6.QtWidgets import (
@@ -91,13 +96,11 @@ from PySide6.QtWidgets import (
     QHBoxLayout,
     QLabel,
     QLineEdit,
-    QListWidget,
     QListWidgetItem,
     QMainWindow,
     QMenu,
     QMessageBox,
     QPlainTextEdit,
-    QPushButton,
     QSplitter,
     QStackedWidget,
     QStyle,
@@ -106,7 +109,6 @@ from PySide6.QtWidgets import (
     QTextEdit,
     QToolBar,
     QToolButton,
-    QVBoxLayout,
     QWidget,
 )
 
@@ -115,12 +117,13 @@ from hds.blocks import FILE_NAME as BLOCKS_FILE
 from hds.blocks import BlocksError, Diagram, blocks_path, load_blocks
 from hds.clipboard import CLIPBOARD_MARK, copy_items, paste_items
 from hds.config import ConfigError, project_types, reviewed_parts, role_map
+from hds.example_copy import Example, ExampleError, copy_example, list_examples
 from hds.files import FileLock, LockInfo, disk_message
 from hds.git_author import last_author
+from hds.gui import graphviz_check, tool_import_gui, untitled
 from hds.gui import strings as S
-from hds.gui import tool_import_gui, untitled
 from hds.gui.a11y import name_controls
-from hds.gui.appicon import app_icon, logo_pixmap
+from hds.gui.appicon import app_icon
 from hds.gui.block_editor import BlockEditor
 from hds.gui.command_search import CommandSearch
 from hds.gui.commands import EDIT_ERRORS, DocStore, cable_id, conn_id, split_id, wire_id
@@ -163,10 +166,10 @@ from hds.gui.pin_matrix_tab import PinMatrixTab
 from hds.gui.pin_table import PinTableDialog
 from hds.gui.preview_pane import ZOOM_KEYS, PreviewPane
 from hds.gui.recent import RecentFiles
+from hds.gui.start_card import OPEN_ERRORS, StartCard, recent_name, recent_text
 from hds.gui.status_fields import StatusFields
 from hds.gui.system_tab import SystemTab
 from hds.gui.theme import current_theme, mark
-from hds.gui.theme.tokens import LOGO_SIZE
 from hds.gui.wires_table import WiresTable
 from hds.meta import MetaError, Point
 from hds.vocabulary import SHIPPED, Types
@@ -174,7 +177,6 @@ from hds.yaml_writer import DocError, HarnessDoc
 
 FILE_FILTER = S.FILE_FILTER
 OPEN_FILTER = S.OPEN_FILTER  # File > Open: a harness or the block diagram of a project
-OPEN_ERRORS = (DocError, HarnessError, MetaError, OSError, yaml.YAMLError, UnicodeDecodeError)
 
 Answer = Literal["save", "discard", "cancel"]
 RestoreAnswer = Literal["restore", "delete", "keep"]
@@ -183,6 +185,10 @@ RestoreAnswer = Literal["restore", "delete", "keep"]
 LOCK_FILES = True
 #: The time from the first change that is not saved to its autosave copy.
 AUTOSAVE_MS = 60_000
+#: When the start card asks whether Graphviz is there: after the window shows, not before.
+GRAPHVIZ_CHECK_MS = 300
+#: The example that the first start offers (a complete project).
+SAMPLE_EXAMPLE = "flatsat"
 
 # action -> icon (hds.gui.icons)
 ACTION_ICONS = {
@@ -191,6 +197,7 @@ ACTION_ICONS = {
     "save": "save",
     "save_as": "save-as",
     "export": "export",
+    "close": "close",
     "quit": "quit",
     "undo": "undo",
     "redo": "redo",
@@ -386,6 +393,10 @@ class Tabs(QTabWidget):
             fits = room >= corner.width_for(True)
             if corner.label.isVisibleTo(corner) != fits:
                 corner.label.setVisible(fits)
+            if corner.isVisible() and corner.width() != corner.sizeHint().width():
+                # the tabs place the box again at its new width (the Inspector came back
+                # beside the start card and made the tabs narrower)
+                QApplication.sendEvent(self, QEvent(QEvent.Type.LayoutRequest))
 
 
 def documents_folder() -> Path:
@@ -397,136 +408,6 @@ def documents_folder() -> Path:
 def _count(n: int, one: str, many: str) -> str:
     """`one` for 1, else `many` with `n` ("1 connector", "2 connectors"; UX-CANVAS-08)."""
     return one if n == 1 else many.format(n=n)
-
-
-def recent_text(path: Path, n: int | None = None) -> str:
-    """A file of the recent list as the start card (`n` None) or File > Open recent shows it:
-    a block diagram by its project folder, a harness by its name and folder."""
-    if path.name == BLOCKS_FILE:
-        if n is None:
-            return S.RECENT_BLOCKS_ITEM.format(folder=path.parent)
-        return S.RECENT_BLOCKS_MENU_ITEM.format(n=n, folder=path.parent)
-    if n is None:
-        return S.RECENT_ITEM.format(name=path.name, folder=path.parent)
-    return S.RECENT_MENU_ITEM.format(n=n, name=path.name, folder=path.parent)
-
-
-class StartCard(QWidget):
-    """Shown on the Harness tab while the document is empty."""
-
-    def __init__(self, parent: QWidget | None = None) -> None:
-        super().__init__(parent)
-        self.setObjectName("start-card")
-        self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
-        theme = current_theme()
-        box = QVBoxLayout(self)
-        box.setSpacing(theme.space(12))
-        box.addStretch(1)
-        logo = QLabel()
-        logo.setPixmap(logo_pixmap(LOGO_SIZE, self.devicePixelRatioF()))
-        logo.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        box.addWidget(logo)
-        text = QLabel(S.START_EMPTY)
-        text.setWordWrap(True)
-        text.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        mark(text, "muted")
-        box.addWidget(text)
-        self.add_button = QPushButton(icon("connector", "accent.text"), S.START_ADD)
-        mark(self.add_button, "primary")
-        self.open_button = QPushButton(icon("open"), S.START_OPEN)
-        self.new_button = QPushButton(icon("new"), S.START_NEW)
-        # the block diagram of a project: one click from the empty Workbench
-        self.blocks_button = QPushButton(icon("blocks"), S.START_BLOCKS)
-        self.blocks_button.setObjectName("start_block_diagram")
-        self.blocks_button.setToolTip(S.START_BLOCKS_TIP)
-        # an example to learn from: one click from the empty Workbench (it copies, never edits
-        # the shipped files)
-        self.example_button = QPushButton(icon("example"), S.START_EXAMPLE)
-        self.example_button.setObjectName("start_open_example")
-        self.example_button.setToolTip(S.START_EXAMPLE_TIP)
-        for b in (
-            self.add_button,
-            self.open_button,
-            self.new_button,
-            self.blocks_button,
-            self.example_button,
-        ):
-            box.addWidget(b, 0, Qt.AlignmentFlag.AlignHCenter)
-        # the recent files: names only; nothing opens until the person chooses one
-        self.recent_label = QLabel(S.RECENT_FILES)
-        self.recent_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        mark(self.recent_label, "muted")
-        self.recent_list = QListWidget()
-        self.recent_list.setObjectName("recent_files")
-        self.recent_list.setAccessibleName(S.RECENT_FILES)
-        self.recent_max = theme.space(12) * 40  # the widest the list gets
-        # a long path is shortened in the middle (whole in the tooltip): no sideways scroll bar
-        # over the last row (VIS-10)
-        self.recent_list.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        self.recent_list.setTextElideMode(Qt.TextElideMode.ElideMiddle)
-        self.clear_button = QPushButton(S.CLEAR_LIST)
-        box.addWidget(self.recent_label)
-        box.addWidget(self.recent_list, 0, Qt.AlignmentFlag.AlignHCenter)
-        box.addWidget(self.clear_button, 0, Qt.AlignmentFlag.AlignHCenter)
-        # unsaved work of an untitled harness that a Workbench kept (AUD-34): offered here,
-        # restored only when the person asks
-        self.kept_box = QWidget()
-        self.kept_box.setObjectName("kept_work")
-        kept = QVBoxLayout(self.kept_box)
-        kept.setContentsMargins(0, 0, 0, 0)
-        self.kept_label = QLabel()
-        self.kept_label.setWordWrap(True)
-        self.kept_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.kept_label.setFixedWidth(theme.space(12) * 32)  # a fixed width: its height fits
-        self.restore_button = QPushButton(icon("recent"), S.RESTORE_KEPT)
-        self.delete_kept_button = QPushButton(icon("delete"), S.DELETE_KEPT)
-        buttons = QHBoxLayout()
-        buttons.addStretch(1)
-        buttons.addWidget(self.restore_button)
-        buttons.addWidget(self.delete_kept_button)
-        buttons.addStretch(1)
-        kept.addWidget(self.kept_label, 0, Qt.AlignmentFlag.AlignHCenter)
-        kept.addLayout(buttons)
-        box.addWidget(self.kept_box)
-        box.addStretch(2)
-        self.set_recent([])
-        self.set_kept([])
-
-    def set_kept(self, copies: list[untitled.Kept]) -> None:
-        """Offer the newest kept copy of unsaved work (hidden when there is none)."""
-        if copies:
-            first = copies[0]
-            try:
-                n = len(first.load().connectors)
-                what = S.KEPT_WHAT.format(n=n)
-            except OPEN_ERRORS:
-                what = first.copies[0].name
-            if len(copies) > 1:
-                more = len(copies) - 1
-                what += S.KEPT_ONE_MORE if more == 1 else S.KEPT_MORE.format(n=more)
-            when = first.when.strftime("%Y-%m-%d %H:%M")
-            self.kept_label.setText(S.KEPT_TEXT.format(when=when, what=what))
-            label = self.kept_label  # a wrapped text: the height its lines need
-            label.setMinimumHeight(label.heightForWidth(label.width()))
-        self.kept_box.setVisible(bool(copies))
-
-    def set_recent(self, files: list[Path]) -> None:
-        """Show the recent files (hidden when there are none)."""
-        self.recent_list.clear()
-        for f in files:
-            item = QListWidgetItem(recent_text(f))
-            item.setData(Qt.ItemDataRole.UserRole, str(f))
-            item.setToolTip(str(f))
-            self.recent_list.addItem(item)
-        rows = max(1, min(len(files), 5))
-        frame = 2 * self.recent_list.frameWidth()
-        self.recent_list.setFixedHeight(self.recent_list.sizeHintForRow(0) * rows + frame)
-        # as wide as the longest entry, up to the maximum width (it was 256 px: VIS-10)
-        bar = self.recent_list.verticalScrollBar().sizeHint().width() if len(files) > 5 else 0
-        need = self.recent_list.sizeHintForColumn(0) + frame + bar + current_theme().space(8)
-        self.recent_list.setFixedWidth(min(need, self.recent_max))
-        for w in (self.recent_label, self.recent_list, self.clear_button):
-            w.setVisible(bool(files))
 
 
 class MainWindow(QMainWindow):
@@ -550,6 +431,7 @@ class MainWindow(QMainWindow):
         self._git_path: Path | None = None
         self._git_author: str | None = None
         self._checking_disk = False
+        self._shown = False  # the first show gives the focus to the start card
         # the text of the last Copy and the places of its blocks: Paste puts the new blocks
         # near them
         self._copied: tuple[str, list[QRectF]] | None = None
@@ -615,11 +497,16 @@ class MainWindow(QMainWindow):
         self.statusBar().addPermanentWidget(self.git_label)
         self.setWindowIcon(app_icon())
 
-        self.start_card.add_button.clicked.connect(self.add_connector)
-        self.start_card.open_button.clicked.connect(lambda: self.open_file())
-        self.start_card.new_button.clicked.connect(self.ask_new)
-        self.start_card.blocks_button.clicked.connect(lambda: self.open_project())
-        self.start_card.example_button.clicked.connect(self.show_examples)
+        card = self.start_card
+        card.open_button.clicked.connect(lambda: self.open_file())
+        card.new_button.clicked.connect(self.ask_new)
+        card.blocks_button.clicked.connect(lambda: self.open_project())
+        card.example_button.clicked.connect(self.show_examples)
+        card.help_button.clicked.connect(self.show_getting_started)
+        card.sample_button.clicked.connect(lambda: self.open_sample())
+        card.pin_requested.connect(self.pin_recent)
+        card.remove_requested.connect(self.remove_recent)
+        card.clear_requested.connect(self.recent.clear)
         self.system.open_harness_requested.connect(self.open_file)
         self.system.new_harness_requested.connect(self.new_harness_from_links)
         self.system.implement_requested.connect(self.implement_interfaces)
@@ -632,7 +519,6 @@ class MainWindow(QMainWindow):
         self.store.path_changed.connect(self._update_system)
         self.start_card.recent_list.itemActivated.connect(self._open_recent_item)
         self.start_card.recent_list.itemClicked.connect(self._open_recent_item)
-        self.start_card.clear_button.clicked.connect(self.recent.clear)
         self.start_card.restore_button.clicked.connect(self.restore_untitled)
         self.start_card.delete_kept_button.clicked.connect(self.delete_untitled)
         self.recent.changed.connect(self._update_recent)
@@ -665,6 +551,10 @@ class MainWindow(QMainWindow):
         self.canvas.block_actions = [self.actions_[k] for k in ("connect_pins", "copy", "cut")]
         self._update_recent()
         self._update_kept()
+        sample = self.sample_example()
+        card.set_sample(sample.about if sample is not None else None)
+        # Graphviz can stop the work (Preview, Export): asked once the window shows
+        QTimer.singleShot(GRAPHVIZ_CHECK_MS, self, self.check_graphviz)
         self._update_state()
         self._update_title()
         self._update_block_action()
@@ -703,6 +593,7 @@ class MainWindow(QMainWindow):
         a("save_as", lambda: self.save_as(), sk.SaveAs)
         a("export", self.show_export, "Ctrl+E")
         a("project_report", self.show_project_report)
+        a("close", self.close_harness, sk.Close)
         a("quit", self.close, sk.Quit)
         a("undo", self.undo, sk.Undo)
         a("redo", self.redo, sk.Redo)
@@ -793,6 +684,7 @@ class MainWindow(QMainWindow):
                 "open_recent",
                 "import",
                 "block_diagram",
+                "close",
                 "save",
                 "save_as",
                 "export",
@@ -1098,7 +990,12 @@ class MainWindow(QMainWindow):
     # ---- state ------------------------------------------------------------------------------
     def _update_state(self, keep_tab_bar: bool = False) -> None:
         empty = self.store.is_empty
+        home = self.harness_page.currentWidget() is self.start_card
         self.harness_page.setCurrentWidget(self.start_card if empty else self.canvas)
+        if empty and not home:  # back on the start card (Close): Enter opens the last work
+            held = self.focusWidget()
+            if held is None or held is self.canvas or not held.isVisible():
+                self.start_card.focus_first()
         for key in (
             "delete",
             "select_all",
@@ -1130,8 +1027,12 @@ class MainWindow(QMainWindow):
         elif self.tabs.currentWidget() is self.system:
             for key in ("delete", "select_all", "copy", "cut", "zoom_in", "zoom_out", "fit"):
                 self.actions_[key].setEnabled(False)
-        # the Properties of the diagram take the place of the Inspector of the harness
-        self.inspector.setVisible(self.tabs.currentWidget() is not self.system)
+        # the Properties of the diagram take the place of the Inspector of the harness; the
+        # start card needs no Inspector (a calm home screen)
+        current = self.tabs.currentWidget()
+        self.inspector.setVisible(
+            current is not self.system and not (empty and current is self.harness_page)
+        )
         self._fit_tools_to_tab()
         self._update_status_fields()
         # the Diagram menu only while there is a diagram (an empty window stays small: rule 7)
@@ -1197,28 +1098,46 @@ class MainWindow(QMainWindow):
 
     def _update_recent(self) -> None:
         files = self.recent.files()
-        self.start_card.set_recent(files)
+        pinned = self.recent.pinned()
+        self.start_card.set_recent(files, pinned)
         menu = self.recent_menu
         menu.clear()
         for i, f in enumerate(files, start=1):
             act = menu.addAction(recent_text(f, i))
+            if f in pinned:
+                act.setIcon(icon("pin"))
             act.setToolTip(str(f))
             act.triggered.connect(lambda _c=False, p=f: self.open_recent(p))
         if not files:
             none = menu.addAction(S.NO_RECENT)
             none.setEnabled(False)
         menu.addSeparator()
-        clear = menu.addAction(S.CLEAR_LIST)
+        clear = menu.addAction(S.CLEAR_LIST_KEEP_PINS if pinned else S.CLEAR_LIST)
         clear.setObjectName("action_clear_recent")
-        clear.setEnabled(bool(files))
+        clear.setEnabled(len(files) > len(pinned))
         clear.triggered.connect(lambda _c=False: self.recent.clear())
+
+    def pin_recent(self, path: Path, on: bool = True) -> None:
+        """Pin a file of the recent list to its top (`on` False: unpin it)."""
+        self.recent.pin(path, on)
+        text = S.PINNED_FILE if on else S.UNPINNED_FILE
+        self.show_message(text.format(name=recent_name(path)))
+
+    def remove_recent(self, path: Path) -> None:
+        """Take a file off the recent list (the file stays on the disk)."""
+        self.recent.remove(path)
+        self.show_message(S.REMOVED_FILE.format(name=recent_name(path)))
 
     def _open_recent_item(self, item: QListWidgetItem) -> None:
         self.open_recent(Path(str(item.data(Qt.ItemDataRole.UserRole))))
 
     def open_recent(self, path: Path) -> bool:
-        """Open a file of the recent list; a file that is gone is taken off the list."""
+        """Open a file of the recent list; a file that is gone is taken off the list (a pinned
+        one stays: its drive may only be away)."""
         if not path.is_file():
+            if path in self.recent.pinned():
+                self.show_message(S.RECENT_PINNED_GONE.format(name=recent_name(path)))
+                return False
             self.recent.remove(path)
             self.show_message(S.NO_LONGER_ON_DISK_LIST.format(name=path.name))
             return False
@@ -1481,6 +1400,26 @@ class MainWindow(QMainWindow):
         self.show_message(S.NEW_HARNESS_KIND.format(kind=kind) if kind else S.NEW_HARNESS)
         return True
 
+    def close_harness(self) -> bool:
+        """File > Close: after the question about unsaved work, close the harness and show the
+        start card (the home screen)."""
+        name = self.store.title().rstrip(" *")
+        if self.store.is_empty and self.store.path is None:
+            self.tabs.setCurrentWidget(self.harness_page)
+            self.start_card.focus_first()
+            return True
+        if not self.confirm_discard():
+            return False
+        self.store.new(None)
+        self.new_folder = None
+        self.untitled.drop()  # the work before was saved or discarded
+        self._hold(None)
+        self.set_config_dir(None)
+        self.tabs.setCurrentWidget(self.harness_page)
+        self.start_card.focus_first()
+        self.show_message(S.CLOSED_HARNESS.format(name=name))
+        return True
+
     def open_new_document(self, doc: HarnessDoc, what: str) -> None:
         """`doc` as a new harness that is not saved (an import): the person saves it. Ask about
         unsaved work first (`confirm_discard`)."""
@@ -1735,6 +1674,15 @@ class MainWindow(QMainWindow):
         else:
             self.show_message(S.SAVED.format(name=path.name))
         return True
+
+    def showEvent(self, event: QShowEvent) -> None:  # noqa: N802 (Qt name)
+        """The first show: the last work of the start card holds the keyboard focus (Enter
+        opens it)."""
+        super().showEvent(event)
+        if not self._shown:
+            self._shown = True
+            if self.harness_page.currentWidget() is self.start_card:
+                QTimer.singleShot(0, self, self.start_card.focus_first)
 
     def closeEvent(self, event: QCloseEvent) -> None:
         if not self.confirm_discard():
@@ -2260,6 +2208,36 @@ class MainWindow(QMainWindow):
         )
         assert isinstance(dialog, ExampleDialog)
         return dialog
+
+    def sample_example(self) -> Example | None:
+        """The example that the first start offers (None when it does not ship)."""
+        return next((e for e in list_examples() if e.name == SAMPLE_EXAMPLE), None)
+
+    def open_sample(self) -> bool:
+        """Open the example of the first start in one click: copy it into the examples folder of
+        Documents (as Open example… proposes) and open the copy. When it cannot be copied there
+        (a changed copy is there already), the Open example dialog shows why."""
+        example = self.sample_example()
+        if example is None:
+            return False
+        folder = documents_folder() / S.EXAMPLES_FOLDER / example.name
+        try:
+            path, config = copy_example(example, folder)
+        except ExampleError as exc:
+            dialog = self.show_examples()
+            for row in range(dialog.list.count()):
+                if dialog.list.item(row).data(Qt.ItemDataRole.UserRole) == example.name:
+                    dialog.list.setCurrentRow(row)
+            dialog.outcome.setText(str(exc))
+            return False
+        return self.open_example_copy(path, config)
+
+    def check_graphviz(self) -> bool:
+        """Ask whether Graphviz `dot` runs; the start card says so when it does not (Preview and
+        Export cannot draw)."""
+        ok = graphviz_check.dot_available(timeout=2.0)
+        self.start_card.set_graphviz(ok)
+        return ok
 
     def open_example_copy(self, path: Path, config: Path | None) -> bool:
         """Open the copy of an example and use its config folder. The copy of an example project
