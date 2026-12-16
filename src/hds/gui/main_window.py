@@ -356,6 +356,10 @@ class Tabs(QTabWidget):
             fits = room >= corner.width_for(True)
             if corner.label.isVisibleTo(corner) != fits:
                 corner.label.setVisible(fits)
+            if corner.isVisible() and corner.width() != corner.sizeHint().width():
+                # the tabs place the box again at its new width (the Inspector came back
+                # beside the start card and made the tabs narrower)
+                QApplication.sendEvent(self, QEvent(QEvent.Type.LayoutRequest))
 
 
 def documents_folder() -> Path:
