@@ -63,6 +63,7 @@ from typing import Any
 
 import yaml
 
+from hds.block_icons import PictureError, load_picture
 from hds.files import atomic_write
 from hds.meta import INTERFACE_ID, REQ_ID_PATTERN, load_yaml, located, read_utf8, yaml_error
 from hds.reqs import LABEL as REQS_LABEL
@@ -924,6 +925,7 @@ class Diagram:
             *_library_problems(self, library),
             *_open_points(self),
             *_unknown_names(self),
+            *_picture_problems(self),
             *_requirement_problems(self, requirements),
         ]
         out.sort(key=lambda p: SEVERITIES.index(p.severity))
@@ -1101,6 +1103,31 @@ def _unknown_names(d: Diagram) -> Iterator[Problem]:
                 i.id,
                 f"the interface type {i.type} is not an interface type of the project; add it to "
                 f"{TYPES_LABEL} to give it a name and the look of its line.",
+            )
+
+
+def _picture_problems(d: Diagram) -> Iterator[Problem]:
+    """The warning picture-unusable (roadmap R36): the picture of a block type that the diagram
+    uses cannot be used (a team SVG file that is missing or refused); its blocks are drawn
+    without a picture. One warning per type, on its first block."""
+    t = d.types
+    config_dir = t.source.parent if t.source is not None else None
+    seen: set[str] = set()
+    for b in d.blocks:
+        look = t.block_type(b.type)
+        if b.type in seen or not look.icon:
+            continue
+        seen.add(b.type)
+        try:
+            load_picture(look.icon, config_dir)
+        except PictureError as exc:
+            yield Problem(
+                "warning",
+                "picture-unusable",
+                b.name,
+                f"the picture {look.icon} of the block type {look.name} cannot be used: {exc}; "
+                "its blocks are drawn without a picture until the file is fixed (see "
+                f"{TYPES_LABEL}, icon).",
             )
 
 

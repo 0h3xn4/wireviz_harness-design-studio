@@ -85,7 +85,19 @@ NOT_CHECKED = {
     "W207": ALWAYS | {"connector-voltage", "wire-voltage", "power-return-adjacent"},
 }
 OWN_TYPES = {
-    "block_types": {"simulator", "lab", "breakout"},
+    # the units by kind with a picture each (R36); egse: the shipped type with a picture
+    "block_types": {
+        "obc",
+        "pcdu",
+        "adcs",
+        "wheel",
+        "radio",
+        "camera",
+        "simulator",
+        "lab",
+        "breakout",
+        "egse",
+    },
     "interface_types": {"can", "spacewire", "umbilical", "debug"},
     "harness_kinds": {"Bench"},
     "terminations": {"IDC", "ferrule"},
@@ -115,6 +127,7 @@ def test_the_flatsat_is_an_example_project_and_ships_as_package_data() -> None:
         "config/*.json",
         "config/*.csv",
         "config/kinds/*/*.json",
+        "config/icons/*.svg",
         "library/*.yml",
         "library/*.yaml",
     )

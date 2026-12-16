@@ -66,6 +66,7 @@ from PySide6.QtCore import QPoint, QPointF, Qt, Signal
 from PySide6.QtGui import (
     QAction,
     QGuiApplication,
+    QIcon,
     QImage,
     QKeySequence,
     QPainter,
@@ -110,6 +111,7 @@ from hds.block_outputs import (
     png,
     reqs_text,
     subsystem_stem,
+    type_picture,
     write_drawing,
     write_list,
 )
@@ -221,6 +223,14 @@ class _Step(QUndoCommand):
         self.selected = list(self.editor.canvas.selected)
         self.editor._show(self.before, self.selected_before)
         self.editor.canvas.reveal(self.editor.canvas.selected)
+
+
+def type_icon(types: Types, t: BlockType) -> QIcon:
+    """The icon of a block type in a menu or a choice box: its colours and its picture (R36)."""
+    pic = type_picture(types, t.key)
+    if pic is None:
+        return swatch_icon(t.fill, t.stroke)
+    return swatch_icon(t.fill, t.stroke, pic.strokes, pic.filled)
 
 
 def type_text(t: BlockType | InterfaceType) -> str:
@@ -428,11 +438,10 @@ class Properties(QWidget):
         if kind == "block" and block is not None:
             self.block_name.setText(block.name)
             types = d.types
-            self._set_choices(
-                self.block_type,
-                [(type_text(t), t.key) for t in types.offered_block_types([block.type])],
-                block.type,
-            )
+            offered = types.offered_block_types([block.type])
+            self._set_choices(self.block_type, [(type_text(t), t.key) for t in offered], block.type)
+            for n, t in enumerate(offered):
+                self.block_type.setItemIcon(n, type_icon(types, t))
             self._set_models(types.offered_models(block.models))
             has = d.has_models(block) or not types.is_block_type(block.type)
             for m, tick in self.models.items():
@@ -1010,7 +1019,7 @@ class BlockEditor(QWidget):
             act = self.actions_.get(f"add_{t.key}")
             if t.shipped and act is not None:
                 act.setVisible(not t.hidden)
-                act.setIcon(swatch_icon(t.fill, t.stroke))
+                act.setIcon(type_icon(self.types, t))
         for act in self.type_actions:
             self.add_menu.removeAction(act)
             act.deleteLater()
@@ -1020,7 +1029,7 @@ class BlockEditor(QWidget):
                 continue
             act = QAction(S.BLK_ADD_TYPE.format(type=t.name), self)
             act.setObjectName(f"block_action_add_type_{t.key}")
-            act.setIcon(swatch_icon(t.fill, t.stroke))
+            act.setIcon(type_icon(self.types, t))
             act.triggered.connect(lambda _c=False, k=t.key: self.add_block(k))
             self.type_actions.append(act)
         if self.type_actions:

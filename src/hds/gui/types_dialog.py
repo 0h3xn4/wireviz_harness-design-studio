@@ -19,16 +19,18 @@ import re
 from dataclasses import replace
 from pathlib import Path
 
-from PySide6.QtCore import Qt, Signal
-from PySide6.QtGui import QColor
+from PySide6.QtCore import QSize, Qt, Signal
+from PySide6.QtGui import QColor, QIcon
 from PySide6.QtWidgets import (
     QCheckBox,
     QComboBox,
     QDialog,
     QDialogButtonBox,
+    QFileDialog,
     QFormLayout,
     QHeaderView,
     QInputDialog,
+    QLabel,
     QLineEdit,
     QMessageBox,
     QPushButton,
@@ -38,9 +40,21 @@ from PySide6.QtWidgets import (
 )
 
 from hds import types_edit
+from hds.block_icons import (
+    ICONS_DIR,
+    SHIPPED_PICTURES,
+    PictureError,
+    check_icon,
+    load_picture,
+    picture_text,
+    read_svg,
+    team_pictures,
+)
 from hds.gui import strings as S
 from hds.gui.a11y import name_controls
 from hds.gui.dialogs import Dialog, _button_row, fit_placeholders, note_label
+from hds.gui.icons import swatch_icon
+from hds.gui.theme import current_theme
 from hds.vocabulary import (
     COLOUR_PATTERN,
     SECTIONS,
@@ -83,12 +97,34 @@ def colour_of(x: Item) -> str:
     return ""
 
 
-class EntryDialog(QDialog):
-    """Add or edit one entry: its name (only when it is new), text, colour, models (a block
-    type), crimped (a pin termination), hidden."""
+def picture_icon(fill: str, stroke: str, icon: str, config_dir: Path | None) -> QIcon:
+    """The icon of a block type with the picture `icon` (a swatch alone when it has none or the
+    picture cannot be used)."""
+    if icon:
+        try:
+            pic = load_picture(icon, config_dir)
+        except PictureError:
+            return swatch_icon(fill, stroke)
+        return swatch_icon(fill, stroke, pic.strokes, pic.filled)
+    return swatch_icon(fill, stroke)
 
-    def __init__(self, section: str, entry: Item | None, parent: QWidget | None = None) -> None:
+
+class EntryDialog(QDialog):
+    """Add or edit one entry: its name (only when it is new), text, colour, picture (a block
+    type), models (a block type), crimped (a pin termination), hidden. `pictures`: the SVG files
+    chosen with *Add an SVG file…* (file name -> bytes), which the change copies into
+    `config/icons/`."""
+
+    def __init__(
+        self,
+        section: str,
+        entry: Item | None,
+        parent: QWidget | None = None,
+        config_dir: Path | None = None,
+    ) -> None:
         super().__init__(parent)
+        self.config_dir = config_dir
+        self.pictures: dict[str, bytes] = {}
         self.setWindowTitle(S.TYPES_ADD_TITLE if entry is None else S.TYPES_EDIT_TITLE)
         self.section = section
         form = QFormLayout(self)
@@ -110,6 +146,18 @@ class EntryDialog(QDialog):
         self.colour.setPlaceholderText(S.TYPES_COLOUR_PLACEHOLDER)
         if section in ("block_types", "interface_types"):
             form.addRow(S.TYPES_COLOUR, self.colour)
+        self.picture = QComboBox()
+        self.picture.setToolTip(S.TYPES_PICTURE_TIP)
+        side = current_theme().space(24)  # the pictures must be readable in the list
+        self.picture.setIconSize(QSize(side, side))
+        self.picture_note = QLabel()
+        self.picture_note.setWordWrap(True)
+        self.picture_note.hide()
+        if section == "block_types":
+            self.fill_pictures(entry.icon if isinstance(entry, BlockType) else "")
+            self.picture.activated.connect(lambda _i: self.picture_chosen())
+            form.addRow(S.TYPES_PICTURE, self.picture)
+            form.addRow("", self.picture_note)
         self.hidden = QCheckBox(S.TYPES_HIDDEN)
         self.hidden.setChecked(bool(entry is not None and entry.hidden))
         form.addRow("", self.hidden)
@@ -121,6 +169,81 @@ class EntryDialog(QDialog):
         form.addRow(buttons)
         fit_placeholders(self)
         name_controls(self)
+
+    # ---- the picture of a block type (R36) ---------------------------------------------------
+    ADD = "\x00add"  # the data of the entry "Add an SVG file…"
+
+    def fill_pictures(self, now: str) -> None:
+        """No picture, the shipped pictures, the team pictures of config/icons/ and the files
+        chosen here, then Add an SVG file…; `now` is chosen (a picture that the list lacks, as a
+        missing team file, is shown too, marked)."""
+        c = self.picture
+        c.clear()
+        tokens = current_theme().tokens  # the pictures alone, in the colours of the theme
+        fill, stroke = tokens["bg.surface"], tokens["text.primary"]
+        c.addItem(S.TYPES_PICTURE_NONE, "")
+        for key in SHIPPED_PICTURES:
+            c.addItem(picture_icon(fill, stroke, key, None), picture_text(key), key)
+        team = list(dict.fromkeys([*team_pictures(self.config_dir), *self.pictures]))
+        if now and now not in SHIPPED_PICTURES and now not in team:
+            team.append(now)
+        for name in team:
+            if name in self.pictures:
+                pic = read_svg(self.pictures[name], name)
+                c.addItem(swatch_icon(fill, stroke, pic.strokes), S.TYPES_PICTURE_TEAM.format(
+                    name=name), name)  # fmt: skip
+                continue
+            try:
+                load_picture(name, self.config_dir)
+                c.addItem(picture_icon(fill, stroke, name, self.config_dir),
+                          S.TYPES_PICTURE_TEAM.format(name=name), name)  # fmt: skip
+            except PictureError:
+                c.addItem(S.TYPES_PICTURE_BROKEN.format(name=name), name)
+        c.addItem(S.TYPES_PICTURE_ADD, self.ADD)
+        c.setCurrentIndex(max(0, c.findData(now)))
+        self._now = str(c.currentData())
+
+    def ask_svg_file(self) -> str | None:
+        """The SVG file the person chooses (None: cancelled). Tests replace this."""
+        path, _ = QFileDialog.getOpenFileName(
+            self, S.TYPES_PICTURE_FILE_TITLE, "", S.TYPES_PICTURE_FILTER
+        )
+        return path or None
+
+    def picture_chosen(self) -> None:
+        """A choice of the Picture box: Add an SVG file… asks for the file and checks it at
+        once; a refused file says why and the choice before stays."""
+        if self.picture.currentData() != self.ADD:
+            self._now = str(self.picture.currentData())
+            self.picture_note.hide()
+            return
+        self.picture_note.hide()
+        path = self.ask_svg_file()
+        if path is not None:
+            name = Path(path).name
+            try:
+                data = Path(path).read_bytes()
+                bad = check_icon(name)
+                if bad is not None:
+                    raise PictureError(bad.rstrip("."))
+                read_svg(data, name)
+                there = Path(self.config_dir) / ICONS_DIR / name if self.config_dir else None
+                if there is not None and there.is_file() and there.read_bytes() != data:
+                    self.picture_note.setText(S.TYPES_PICTURE_THERE.format(name=name))
+                    self.picture_note.show()
+                else:
+                    if there is None or not there.is_file():
+                        self.pictures[name] = data
+                    self.fill_pictures(name)
+                    return
+            except (PictureError, OSError) as exc:
+                self.picture_note.setText(S.TYPES_PICTURE_REFUSED.format(name=name, error=exc))
+                self.picture_note.show()
+        self.picture.setCurrentIndex(max(0, self.picture.findData(self._now)))
+
+    def chosen_picture(self) -> str:
+        data = self.picture.currentData()
+        return "" if data in (None, self.ADD) else str(data)
 
     def entry(self, old: Item | None) -> Item:
         """The entry the fields give (`old`: the entry that is edited). Raises `TypesError`."""
@@ -140,6 +263,7 @@ class EntryDialog(QDialog):
                 name=text,
                 models=self.models.isChecked(),
                 fill=colour or base.fill,
+                icon=self.chosen_picture(),
                 new_name=new_name,
                 hidden=hidden,
                 known=True,
@@ -202,6 +326,7 @@ class TypesDialog(Dialog):
         self.section.currentIndexChanged.connect(lambda _i: self.fill())
         self.table.doubleClicked.connect(lambda _i: self.edit())
         self.types = Types()
+        self.new_pictures: dict[str, bytes] = {}  # the SVG files of the last form (R36)
         self.reload()
         self.resize(720, 460)
         name_controls(self)
@@ -241,8 +366,21 @@ class TypesDialog(Dialog):
                 item = QTableWidgetItem(text)
                 if c == 3 and QColor.isValidColorName(text):  # the colour, also as a swatch
                     item.setData(Qt.ItemDataRole.DecorationRole, QColor(text))
+                if c == 0 and isinstance(x, BlockType):  # its colours and its picture (R36)
+                    item.setIcon(picture_icon(x.fill, x.stroke, x.icon, self.config_dir))
+                    item.setToolTip(self.picture_tip(x))
                 self.table.setItem(r, c, item)
         self.table.resizeColumnsToContents()
+
+    def picture_tip(self, x: BlockType) -> str:
+        """The picture of a block type in words: its name, or why it cannot be used."""
+        if not x.icon:
+            return f"{S.TYPES_PICTURE}: {S.TYPES_PICTURE_NONE.lower()}"
+        try:
+            load_picture(x.icon, self.config_dir)
+        except PictureError as exc:
+            return f"{S.TYPES_PICTURE}: {S.TYPES_PICTURE_REFUSED.format(name=x.icon, error=exc)}"
+        return f"{S.TYPES_PICTURE}: {picture_text(x.icon)}"
 
     def selected(self) -> Item | None:
         row = self.table.currentRow()
@@ -258,10 +396,12 @@ class TypesDialog(Dialog):
     # ---- asking (tests replace these) ----------------------------------------------------------
     def ask_entry(self, entry: Item | None) -> Item | None:
         """The entry of the form (None: cancelled). Raises `TypesError`."""
-        form = EntryDialog(self.current_section(), entry, self)
+        form = EntryDialog(self.current_section(), entry, self, self.config_dir)
         if form.exec() != QDialog.DialogCode.Accepted:
             return None
-        return form.entry(entry)
+        got = form.entry(entry)
+        self.new_pictures = form.pictures
+        return got
 
     def ask_text(self, title: str, label: str, now: str = "") -> str | None:
         text, ok = QInputDialog.getText(self, title, label, QLineEdit.EchoMode.Normal, now)
@@ -333,7 +473,15 @@ class TypesDialog(Dialog):
             self.outcome.setText(S.TYPES_THERE.format(key=new.key))
             return False
         types = put(self.types, section, new)
-        return self._run(lambda: types_edit.plan_change(self.config_dir, types), new.key)
+        return self._run(self._change(types), new.key)
+
+    def _change(self, types: Types) -> object:
+        """The plan maker of a change to `types`, with the SVG files of the form (R36): only
+        the picture that the entry now has is copied."""
+        icons = {t.icon for t in types.block_types}
+        pictures = {k: v for k, v in self.new_pictures.items() if k in icons}
+        self.new_pictures = {}
+        return lambda: types_edit.plan_change(self.config_dir, types, pictures)
 
     def _own_section(self, x: Item) -> str:
         """The section that holds the entry `x` (a kind that is a model: the models)."""
@@ -360,7 +508,7 @@ class TypesDialog(Dialog):
             assert isinstance(base, Named)
             new = replace(base, hidden=new.hidden)
         types = put(self.types, section, new)
-        return self._run(lambda: types_edit.plan_change(self.config_dir, types), new.key)
+        return self._run(self._change(types), new.key)
 
     def rename(self) -> bool:
         x = self.selected()

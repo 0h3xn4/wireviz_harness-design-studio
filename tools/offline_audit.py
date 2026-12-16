@@ -40,9 +40,11 @@ The lanes (each one adds evidence to the same report):
 5. Windows evidence (tools/offline_audit_windows.py --windows-evidence): firewall block rules,
    the Windows Filtering Platform and process-creation events of the run.
 
-The steps (on a copy of the fixture tests/fixtures/bench.yml): `hds export`, `hds drc`, `hds plan`
-and the Workbench (offscreen, closed after --gui-seconds). A static scan of src/hds and src/wireviz
-looks for imports of network modules and for calls that open a URL (source only).
+The steps (on a copy of the fixture tests/fixtures/bench.yml): `hds export`, `hds drc`, `hds plan`,
+`hds blocks export` of a block diagram with pictures (one team SVG refers to a URL that holds a
+canary: it is refused, never fetched) and the Workbench (offscreen, closed after --gui-seconds).
+A static scan of src/hds and src/wireviz looks for imports of network modules and for calls that
+open a URL (source only).
 
 Limits: the audit hook sees Python code only. Native code (Qt's own C++ code, Graphviz) is seen by
 strace, the network namespace and, on Windows, the firewall and its events.
@@ -740,6 +742,7 @@ def make_canaries() -> dict[str, str]:
         "signal name (pin label)": f"{token}s",
         "sidecar note (wire note)": f"{token}n",
         "sidecar note (waiver reason)": f"{token}w",
+        "team picture link (refused)": f"{token}p",
     }
 
 
@@ -777,6 +780,30 @@ def plant_canaries(case: Path, canaries: dict[str, str]) -> Path:
     path.write_text(yml, encoding="utf-8", newline="\n")
     (case / f"{stem}.meta.yaml").write_text(meta, encoding="utf-8", newline="\n")
     return path
+
+
+def picture_case(folder: Path, token: str | None) -> Path:
+    """A project folder with a block diagram whose block types have pictures (R36): a shipped
+    picture, a team SVG file, and a team SVG file that refers to a URL (refused by the tool, and
+    never fetched: the URL holds the canary `token`)."""
+    icons = folder / "config" / "icons"
+    icons.mkdir(parents=True, exist_ok=True)
+    host = f"{token or 'nohost'}.invalid"
+    svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16">{}</svg>\n'
+    (icons / "team.svg").write_text(svg.format('<rect x="2" y="2" width="12" height="12"/>'))
+    (icons / "outside.svg").write_text(
+        svg.format(f'<image href="https://{host}/picture.png"/><path d="M1 1L15 15"/>')
+    )
+    (folder / "config" / "types.json").write_text(
+        '{"block_types": {"flight": {"icon": "computer"}, "egse": {"icon": "team.svg"}, '
+        '"lab": {"icon": "outside.svg"}}}\n'
+    )
+    (folder / "system.blocks.yaml").write_text(
+        "format: 1\nblocks:\n  OBC: {type: flight, models: [FM]}\n  SCOE: {type: egse}\n"
+        "  SCOPE: {type: lab}\ninterfaces:\n- {id: IF-1, from: SCOE, to: OBC, type: data}\n"
+        "- {id: IF-2, from: SCOPE, to: OBC, type: data}\n"
+    )
+    return folder
 
 
 @dataclass
@@ -1093,6 +1120,12 @@ def default_steps(
         Step("drc", "cli", ["drc", str(yml), "--json"], expected=(0, 1)),  # findings are fine
         Step("plan", "cli", ["plan", str(yml), "-o", str(case / "plan.ods")]),
     ]
+    # R36: a block diagram whose block types have pictures: a shipped one, a team SVG file, and
+    # a team SVG file that refers to a URL (refused, never fetched; the URL holds a canary)
+    system = picture_case(case / "system", (canaries or {}).get("team picture link (refused)"))
+    steps.append(
+        Step("pictures", "cli", ["blocks", "export", str(system), "-o", str(system / "out")])
+    )
     # AUD-73: `diff --rev` starts the local `git show` (src/hds/git_show.py): the harness in a
     # Git repository of the work folder, compared with its committed version
     if _git_repository(case, yml):
