@@ -298,7 +298,7 @@ def test_the_tool_import_does_not_write_a_bare_gauge(tmp_path: Path) -> None:
     doc, notes = import_tool_harness(harness, [root / "templates"])
     red = "EXAMPLE wire, 24 AWG, red"
     assert "gauge" not in doc.cables[red]
-    assert any(n.startswith(red) and "the gauge 24 has no unit" in n for n in notes)
+    assert any(n.startswith(f'"{red}"') and "the gauge 24 has no unit" in n for n in notes)
 
 
 # ---- AUD-05: one wire's colour ----------------------------------------------------------------

@@ -1,0 +1,169 @@
+metadata:
+  title: EXAMPLE-RW-D01-P02-H101
+  pn: EXAMPLE-RW-D01-P02-H101
+  company: <img src="../templates/logo/EXAMPLE_logo.png" width="80" height="30">
+  authors:
+    Created: {name: EXAMPLE author}
+    Approved#1: {name: ''}
+    Approved#2: {name: ''}
+  revisions:
+    SV001: {date: '02-12-2026 13:31', name: EXAMPLE author, changelog: first translation
+        test}
+  template: {name: din-6771, sheetsize: A4}
+connectors:
+  BB-OSE (S) [AVI-D02(S)]:
+    type: M83513/02-GN
+    pincount: 51
+    pinlabels: [RWA3-OUT, RWA3-OUT, RWA3-OUT, N/C, RWA3-GND, RWA3-GND, N/C, V_OUT,
+      V_OUT, N/C, SE_FSSE_CM, SE_FSSE_CM, SE_FSSE_GN, SE_FSSE_TI, SE_FSSE_TI, SE_RW_TIC_,
+      SE_RW_TIC_, GNDS, RWA3-OUT, RWA3-OUT, N/C, RWA3-GND, RWA3-GND, RWA3-GND, N/C,
+      N/C, N/C, SE_FSSE_CM, SE_FSSE_CM, SE_RW_CMD_, SE_RW_CMD_, SE_FSSE_BO, SE_FSSE_GN,
+      SE_RW_GND, SE_RW_BOOT, RWA3-OUT, RWA3-OUT, N/C, RWA3-GND, RWA3-GND, N/C, FSS3-GND,
+      FSS3-GND, N/C, SE_RW_GND, SE_RW_CMD_, SE_RW_CMD_, 1Wire_IO, 1Wire_GND, N/C,
+      +3.3V1Wire]
+    pinlevel: [VBUS, VBUS, VBUS, '-', GND, GND, '-', 5V, 5V, '-', RS422, RS422, GND,
+      RS422, RS422, RS422, RS422, Shielding, VBUS, VBUS, '-', GND, GND, GND, '-',
+      '-', '-', RS422, RS422, RS422, RS422, 3V3, GND, GND, 3V3, VBUS, VBUS, '-', GND,
+      GND, '-', GND, GND, '-', GND, RS422, RS422, 3V3, GND, '-', 3V3]
+    pinfunction: [RWA 3 Power, RWA 3 Power, RWA 3 Power, No Connect, RWA 3 Power,
+      RWA 3 Power, No Connect, FSS 3 Power, FSS 3 Power, No Connect, SE FSSE Co, SE
+        FSSE Co, SE FSSE Si, SE FSSE Ti, SE FSSE Ti, SE Reactio, SE Reactio, Shield,
+      RWA 3 Power, RWA 3 Power, No Connect, RWA 3 Power, RWA 3 Power, RWA 3 Power,
+      No Connect, No Connect, No Connect, SE FSSE Co, SE FSSE Co, SE Reactio, SE Reactio,
+      SE FSSE BO, SE FSSE Si, SE Reactio, SE Reactio, RWA 3 Power, RWA 3 Power, No
+        Connect, RWA 3 Power, RWA 3 Power, No Connect, FSS 3 Power, FSS 3 Power, No
+        Connect, SE Reactio, SE Reactio, SE Reactio, 1Wire Data, 1Wire Groun, No Connect,
+      1Wire Supp]
+  FSSE1 [J102]:
+    type: MDM-9SSB-A174
+    pincount: 9
+    pinlabels: [UART_TX_P, UART_TX_N, UART_RX_N, UART_RX_P, TIC_N, +5V, GND, BOOT0,
+      TIC_P]
+    pinlevel: [RS422, RS422, RS422, RS422, TIC, 5V, GND, 3V3, TIC]
+    pinfunction: [RS422 interface t, RS422 interface t, RS422 interface t, RS422 interface
+        t, RS422 interface t, Power Supply with, Ground, Boot Pin to boot, RS422 interface
+        t]
+  VRWD6 [J1]:
+    type: MDM-25SSB-A174
+    pincount: 25
+    pinlabels: [Power Supply Input, Power Supply Input, NC, Power Supply Return Signal
+        Ground (GND), NC, Power Supply Return Signal Ground (GND), NC, Power Supply
+        Return Signal Ground (GND), (optional) CAN A (H) / Red. RS422 RxA, Case Ground,
+      (optional) CAN B (L) / Red. RS422 TxB, Case Ground, DNC (Reserved), RS422 TxA,
+      NC, RS422 TxB, RS422 RxB, RS422 RxA, (optional) CAN A (L) / Red. RS422 RxB,
+      (optional) CAN A (L) / Red. RS422 RxB, (optional) CAN A (H) / Red. RS422 RxA,
+      (optional) CAN B (H) / Red. RS422 TxA, (optional) CAN B (H) / Red. RS422 TxA,
+      (optional) CAN B (L) / Red. RS422 TxB, NC]
+    pinlevel: [18 VDC .. 47, 18 VDC .. 47, /, GND, /, GND, /, GND, CAN / RS422, GNDC,
+      CAN / RS422, GNDC, /, RS422, /, RS422, RS422, RS422, CAN / RS422, CAN / RS422,
+      CAN / RS422, CAN / RS422, CAN / RS422, CAN / RS422]
+    pinfunction: [VDC, VDC, -- not connected, Pin 4 internally, -- not connected,
+      Pin 6 internally, -- not connected, Pin 8 internally, Pin 9 internally, Pin
+        10 internally, Pin 11 internally, Pin 12 internally, -- Do not connect, Output
+        (RS422 Tr, -- not connected, Output (RS422 Tr, Input (RS422 Rece, Input (RS422
+        Rece, Pin 19 internally, Pin 20 internally, Pin 21 internally, Pin 22 internally,
+      Pin 23 internally, Pin 24 internally, -- not connected]
+  DS18B20 [T1]:
+    type: M80-7980305
+    pincount: 3
+    pinlabels: []
+    pinlevel: []
+    pinfunction: []
+  DS18B20 [T2]:
+    type: M80-7980305
+    pincount: 3
+    pinlabels: []
+    pinlevel: []
+    pinfunction: []
+cables:
+  Shielded and twisted 2 wire:
+    type: Shielded and twisted 2 wire
+    wirecount: 2
+    gauge: 24 AWG
+    length: 100.0
+    colors: [WH, BK]
+  Shielded and twisted 4 wire:
+    type: Shielded and twisted 4 wire
+    wirecount: 4
+    gauge: 24 AWG
+    length: 100.0
+    colors: [WH, BK, RD, GN]
+  Single AWG 20 Wire, PTFE isolated, Black:
+    type: Single AWG 20 Wire, PTFE isolated, Black
+    wirecount: 20
+    gauge: 20 AWG
+    length: 100.0
+    colors: [BK]
+  Single AWG 24 Wire, PTFE isolated, Red:
+    type: Single AWG 24 Wire, PTFE isolated, Red
+    wirecount: 2
+    gauge: 24 AWG
+    length: 100.0
+    colors: [RD]
+  Single AWG 20 Wire, PTFE isolated, red:
+    type: Single AWG 20 Wire, PTFE isolated, red
+    wirecount: 20
+    gauge: 20 AWG
+    length: 100.0
+    colors: [RD]
+  Single AWG 24 Wire, PTFE isolated, black:
+    type: Single AWG 24 Wire, PTFE isolated, black
+    wirecount: 2
+    gauge: 24 AWG
+    length: 100.0
+    colors: [BK]
+  Single AWG 24 Wire, PTFE isolated, WH:
+    type: Single AWG 24 Wire, PTFE isolated, WH
+    wirecount: 1
+    gauge: 24 AWG
+    length: 100.0
+    colors: [WH]
+  Shielded and twisted 4 wire _2:
+    type: Shielded and twisted 4 wire _2
+    wirecount: 4
+    gauge: 24 AWG
+    length: 100.0
+    colors: [WH, BK, RD, GN]
+  Single AWG 24 Wire, PTFE isolated, Red_2:
+    type: Single AWG 24 Wire, PTFE isolated, Red_2
+    wirecount: 7
+    gauge: 24 AWG
+    length: 100.0
+    colors: [RD]
+  W10:
+    type: Single AWG 24 Wire, PTFE isolated, black
+    wirecount: 7
+    gauge: 24 AWG
+    length: 100.0
+    colors: [BK]
+  W11:
+    type: Shielded and twisted 2 wire
+    wirecount: 2
+    gauge: 24 AWG
+    length: 100.0
+    colors: [WH, BK]
+connections:
+- - BB-OSE (S) [AVI-D02(S)]: [8, 9]
+  - Single AWG 24 Wire, PTFE isolated, Red: [1, 2]
+  - FSSE1 [J102]: [6, 6]
+- - BB-OSE (S) [AVI-D02(S)]: [11, 12, 28, 29]
+  - Shielded and twisted 4 wire: [1, 2, 3, 4]
+  - FSSE1 [J102]: [4-1]
+- - BB-OSE (S) [AVI-D02(S)]: [42, 43]
+  - Single AWG 24 Wire, PTFE isolated, black: [1, 2]
+  - FSSE1 [J102]: [7, 7]
+- - BB-OSE (S) [AVI-D02(S)]: [30, 31, 46, 47]
+  - Shielded and twisted 4 wire _2: [1, 2, 3, 4]
+  - VRWD6 [J1]: [16, 14, 18, 17]
+- - BB-OSE (S) [AVI-D02(S)]: [1, 2, 3, 19, 20, 36, 37]
+  - Single AWG 24 Wire, PTFE isolated, Red_2: [1-7]
+  - VRWD6 [J1]: [1, 1, 1, 1, 1, 1, 1]
+- - BB-OSE (S) [AVI-D02(S)]: [5, 6, 22, 23, 24, 39, 40]
+  - W10: [1-7]
+  - VRWD6 [J1]: [6, 6, 6, 6, 6, 6, 6]
+- - BB-OSE (S) [AVI-D02(S)]: [48]
+  - Single AWG 24 Wire, PTFE isolated, WH: [1]
+  - DS18B20 [T1]: [2]
+- - BB-OSE (S) [AVI-D02(S)]: [49, 51]
+  - W11: [1, 2]
+  - DS18B20 [T1]: [1, 3]

@@ -1000,7 +1000,9 @@ Imports a harness file of the tool format (see below) as a pure WireViz `.yml` f
 | `-o OUT.yml`, `--output OUT.yml` | The WireViz file to write. It must end with `.yml` or `.yaml` and must not be an input file (code `2`). |
 | `--by-position` | Read a `pinlevel` or `pinfunction` list with more or fewer values than pins in the order of the pins, as the tool reads it. Without it, such a list is not written (a note), because its values may not belong to the pins they would land on. |
 
-The command prints `note: ...` for each note, then `wrote <path>` for each file. Read the notes: they tell what the import did not take over, and what you must check.
+The command prints `note: ...` for each note, then `wrote <path>` for each file. Read the notes: they tell what the import did not take over, and what you must check. In a note, a name with a comma is in quotes (`"Single wire, PTFE, red"` is one cable).
+
+The other commands (`render`, `drc`, `plan`, `export`, ...) do not read a file of the tool format. They say so, name the part templates that are not in the file, and print the `import-tool` command for it.
 
 Examples (EXAMPLE data):
 
@@ -1011,7 +1013,7 @@ harness-design-studio drc example.yml
 
 ### The tool format
 
-The tool format is WireViz YAML with two more keys on a connector: `pinlevel` and `pinfunction`. Each is a list with one value for each pin, in the order of the pins (as `pinlabels`). A part can come from a template: `<<: *name` merges the part `&name` of a templates file of the tool into the part. The tool keeps its templates in a folder (`connectors.yaml`, `cables.yaml`, `devices.yaml`, `splices.yaml`, `ferrules.yaml`, ...) and puts their text in front of the harness file. The pictures of the parts are in that folder too (`image: {src: resources/x.png}`).
+The tool format is WireViz YAML with two more keys on a connector: `pinlevel` and `pinfunction`. Each is a list with one value for each pin, in the order of the pins (as `pinlabels`). A part can come from a template: `<<: *name` merges the part `&name` of a templates file of the tool into the part. The tool keeps its templates in one file or a folder (`connectors.yaml`, `cables.yaml`, `devices.yaml`, `splices.yaml`, `ferrules.yaml`, ...) and puts their text in front of the harness file, as `wireviz --prepend` does. The pictures of the parts are in that folder too (`image: {src: resources/x.png}`).
 
 ```
 connectors:

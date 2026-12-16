@@ -1,0 +1,59 @@
+metadata:
+  title: TH1-VRW_StandAlone
+  pn: TH1-VRW_StandAlone
+  company: <img src="templates/logo/EXAMPLE_logo.png" width="80" height="30">
+  authors:
+    Created: {name: EXAMPLE author}
+    Approved#1: {name: ''}
+    Approved#2: {name: ''}
+  revisions:
+    X.X.X: {date: '22-07-2026 10:04', name: EX, changelog: First creation}
+  template: {name: din-6771, sheetsize: A4}
+connectors:
+  uD25M [TH1; VRW-D-6]:
+    <<: *microd25mpigtail
+    pinlabels: [PWR, PWR, NC, RTN, NC, RTN, NC, RTN, NC, CASE_GND, NC, CASE_GND, NC,
+      RS422_TXA, NC, RS422_TXB, RS422_RXB, RS422_RXA, NC, NC, NC, NC, NC, NC, NC]
+    pinlevel: [18V-47V, 18V-47V, NC, GND, NC, GND, NC, GND, NC, GND, NC, GND, NC,
+      RS422, NC, RS422, RS422, RS422, NC, NC, NC, NC, NC, NC, NC]
+    pinfunction: [PWR, PWR, NC, GND, NC, GND, NC, GND, NC, GND, NC, GND, NC, TX, NC,
+      TX, RX, RX, NC, NC, NC, NC, NC, NC, NC]
+  Dsub9 [TH1; G56]:
+    <<: *amphenol_865609SLTLF_24_28
+    pinlabels: [GND, Reserved, Reserved, RX_P, RX_N, Reserved, Reserved, TX_P, TX_N]
+    pinlevel: [GND, NC, NC, RS422, RS422, NC, NC, RS422, RS422]
+    pinfunction: [GND, NC, NC, RX, RX, NC, NC, TX, TX]
+  Banana socket BLACK [GND]: {<<: *banana_socket_4mm_black_screw}
+  Banana socket RED [PWR]: {<<: *banana_socket_4mm_red_screw}
+  uD25F [TH1; VRW-D-6]:
+    <<: *microd25fpigtail
+    pinlabels: [PWR, PWR, NC, RTN, NC, RTN, NC, RTN, NC, CASE_GND, NC, CASE_GND, NC,
+      RS422_TXA, NC, RS422_TXB, RS422_RXB, RS422_RXA, NC, NC, NC, NC, NC, NC, NC]
+    pinlevel: [18V-47V, 18V-47V, NC, GND, NC, GND, NC, GND, NC, GND, NC, GND, NC,
+      RS422, NC, RS422, RS422, RS422, NC, NC, NC, NC, NC, NC, NC]
+    pinfunction: [PWR, PWR, NC, GND, NC, GND, NC, GND, NC, GND, NC, GND, NC, TX, NC,
+      TX, RX, RX, NC, NC, NC, NC, NC, NC, NC]
+cables:
+  W1:
+    <<: *pigtail_25_codes
+    wirecount: 25
+    gauge: 28 AWG
+    length: 400 mm
+    colors: [BK, BN, RD, OG, YE, GN, BU, VT, GY, WH, WHBK, WHBN, WHRD, WHOG, WHYE,
+      WHGN, WHBU, WHVT, WHGY, WHBKBN, WHBKRD, WHBKOG, WHBKYE, WHBKGN, WHBKBU]
+  W2:
+    type: pigtail wires
+    wirecount: 3
+    gauge: 28 AWG
+    length: 400 mm
+    colors: [BK, BN, OG]
+connections:
+- - uD25F [TH1; VRW-D-6]: [8, 14, 16, 17, 18]
+  - W1: [8, 14, 16, 17, 18]
+  - Dsub9 [TH1; G56]: [1, 4, 5, 9, 8]
+- - uD25F [TH1; VRW-D-6]: [4, 6]
+  - W1: [4, 6]
+  - Banana socket BLACK [GND]: [1, 1]
+- - uD25F [TH1; VRW-D-6]: [1, 2]
+  - W1: [1, 2]
+  - Banana socket RED [PWR]: [1, 1]

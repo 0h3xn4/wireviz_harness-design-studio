@@ -311,18 +311,39 @@ def _construct(loader: _Loader, node: Node, pieces: Sequence[_Piece]) -> Any:
         raise ToolImportError(f"{pieces[-1].name}: the file is nested too deep.") from None
 
 
-def _missing_anchor(name: str, alias: str, line: int, more: Sequence[str], given: bool) -> str:
+class MissingTemplatesError(ToolImportError):
+    """A harness uses part templates (`<<: *name`) that no templates file given defines.
+    `aliases` are their names (in the order of the file), `line` the line of the first one,
+    `given` whether templates files were given at all."""
+
+    def __init__(self, name: str, aliases: Sequence[str], line: int, given: bool) -> None:
+        self.aliases = tuple(aliases)
+        self.line = line
+        self.given = given
+        super().__init__(_missing_anchor(name, self.aliases, line, given))
+
+
+def _missing_anchor(name: str, aliases: Sequence[str], line: int, given: bool) -> str:
+    more = aliases[1:]
     also = f" (and {len(more)} more: {', '.join('*' + a for a in more[:5])})" if more else ""
     where = (
-        "It is not in the templates files given. Give the templates file or folder that defines it"
+        "It is not in the templates files given. Give the templates file that defines it"
         if given
-        else "The parts of the tool are in its templates files (for example connectors.yaml). "
-        "Give the file or the templates folder"
+        else "The parts of your WireViz tool are in its templates file (the file that wireviz "
+        "--prepend reads, for example templates.yaml). Give that file"
     )
     return (
-        f"{name}, line {line}: the part template *{alias} is not found{also}. {where} with "
-        "--templates. The import does not guess a part."
+        f"{name}, line {line}: the part template *{aliases[0]} is not found{also}. {where}. The "
+        "import does not guess a part."
     )
+
+
+def templates_needed(path: str | Path) -> list[str]:
+    """The part templates (`<<: *name`) that the harness file `path` uses but does not define
+    itself, in the order of the file: the import needs a templates file for each of them."""
+    p = Path(path)
+    own, used = _anchors(_one_document(_read(p)), p.name)
+    return list(dict.fromkeys(a for a, _line in used if a not in own))
 
 
 def _load_harness(path: Path, templates: Sequence[Path]) -> tuple[dict[str, Any], set[str]]:
@@ -338,9 +359,7 @@ def _load_harness(path: Path, templates: Sequence[Path]) -> tuple[dict[str, Any]
     missing = [(a, line) for a, line in used if a not in defined and a not in own]
     if missing:
         names = list(dict.fromkeys(a for a, _ in missing))
-        raise ToolImportError(
-            _missing_anchor(path.name, missing[0][0], missing[0][1], names[1:], bool(templates))
-        )
+        raise MissingTemplatesError(path.name, names, missing[0][1], bool(templates))
     pieces.append(_Piece(path.name, first, htext))
     loader, root = _compose(pieces)
     try:
@@ -453,7 +472,10 @@ class _Notes:
 
 
 def _some(items: Sequence[str], n: int = 5) -> str:
-    return ", ".join(items[:n]) + (f" and {len(items) - n} more" if len(items) > n else "")
+    """The first `n` names of `items`; a name with a comma in quotes, so that the list reads
+    right ("Single wire, PTFE, red" is one cable)."""
+    shown = [f'"{x}"' if "," in x else x for x in items[:n]]
+    return ", ".join(shown) + (f" and {len(items) - n} more" if len(items) > n else "")
 
 
 # ---- pictures -----------------------------------------------------------------------------------

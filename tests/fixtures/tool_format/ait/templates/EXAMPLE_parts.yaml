@@ -1,0 +1,11 @@
+# EXAMPLE templates file (as wireviz --prepend reads it) for the AIT harness files of this
+# folder: the anchor names of those files with invented parts, not real part data.
+connectors:
+  - &microd25mpigtail {type: EXAMPLE Micro-D 25 plug, subtype: male, pincount: 25}
+  - &microd25fpigtail {type: EXAMPLE Micro-D 25 receptacle, subtype: female, pincount: 25}
+  - &amphenol_865609SLTLF_24_28 {type: EXAMPLE D-sub 9 receptacle, subtype: female, pincount: 9}
+  - &amphenol_865609PLTXLF_24_28 {type: EXAMPLE D-sub 9 plug, subtype: male, pincount: 9}
+  - &banana_socket_4mm_red_screw {type: EXAMPLE banana socket 4 mm, color: RD, pincount: 1}
+  - &banana_socket_4mm_black_screw {type: EXAMPLE banana socket 4 mm, color: BK, pincount: 1}
+cables:
+  - &pigtail_25_codes {type: EXAMPLE pigtail wires}
