@@ -155,3 +155,29 @@ def test_the_theme_loads_no_network_module(window: MainWindow) -> None:
     assert not [
         m for m in sys.modules if m.startswith(("PySide6.QtNetwork", "PySide6.QtWebEngine"))
     ]
+
+
+def test_numbers_use_tabular_figures(qapp: QApplication) -> None:
+    """POL-04: every digit is as wide as every other, so columns of numbers line up."""
+    from PySide6.QtGui import QFontMetricsF
+
+    for f in (QGuiApplication.font(), current_theme().font("section", weight=600)):
+        m = QFontMetricsF(f)
+        widths = {round(m.horizontalAdvance(d * 4), 3) for d in "0123456789"}
+        assert len(widths) == 1, widths
+
+
+def test_layout_gaps_are_on_the_grid(qapp: QApplication) -> None:
+    """POL-03: a layout that sets no gaps gets the grid's, not Fusion's 9 px and 6 px."""
+    from PySide6.QtWidgets import QHBoxLayout, QStyle, QWidget
+
+    from hds.gui.theme.tokens import LAYOUT_MARGIN, LAYOUT_SPACING, SPACING
+
+    assert LAYOUT_MARGIN in SPACING and LAYOUT_SPACING in SPACING
+    w = QWidget()
+    box = QHBoxLayout(w)
+    m = box.contentsMargins()
+    assert (m.left(), m.top(), m.right(), m.bottom()) == (LAYOUT_MARGIN,) * 4
+    assert box.spacing() == LAYOUT_SPACING
+    style = qapp.style()
+    assert style.pixelMetric(QStyle.PixelMetric.PM_LayoutVerticalSpacing) == LAYOUT_SPACING

@@ -165,6 +165,13 @@ TYPE_SCALE: Final[dict[str, int]] = {
 }
 WEIGHTS: Final[tuple[int, ...]] = (400, 500, 600)
 SPACING: Final[tuple[int, ...]] = (4, 8, 12, 16, 24, 32)  # the 4 px grid; `theme.space(n)`
+# The gaps of a layout that sets none of its own (the style hands them out instead of Fusion's
+# 9 px margins and 6 px spacing, which are off the grid: POL-03).
+LAYOUT_MARGIN: Final[int] = 12
+LAYOUT_SPACING: Final[int] = 8
+# OpenType features of the interface font: tabular figures, so that numbers in tables and counts
+# line up in columns (POL-04).
+FONT_FEATURES: Final[dict[str, int]] = {"tnum": 1}
 CONTROL_HEIGHT: Final[int] = 32  # buttons, combo boxes and line edits at 100 %
 ICON_SIZE: Final[int] = 16  # icons in buttons, menus, tabs and the toolbar
 LOGO_SIZE: Final[int] = 64  # the logo on the empty Harness tab

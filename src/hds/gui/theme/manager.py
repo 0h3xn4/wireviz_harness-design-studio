@@ -23,7 +23,7 @@ from hds.gui.theme import fonts
 from hds.gui.theme.palette import build_palette
 from hds.gui.theme.qss import stylesheet
 from hds.gui.theme.style import ThemeStyle
-from hds.gui.theme.tokens import DARK, LIGHT, PX_PER_PT, SPACING, TYPE_SCALE
+from hds.gui.theme.tokens import DARK, FONT_FEATURES, LIGHT, PX_PER_PT, SPACING, TYPE_SCALE
 
 MODES = ("system", "light", "dark")  # "system" follows the colour scheme of the system
 
@@ -99,11 +99,13 @@ class ThemeManager(QObject):
     @staticmethod
     def base_font() -> QFont:
         """The application font: Inter at the base size (13 px at 100 %), in points so that it
-        follows the text scale of the system."""
+        follows the text scale of the system, with tabular figures (numbers line up)."""
         f = QFont()
         f.setFamily(fonts.ui_family())
         f.setPointSizeF(TYPE_SCALE["base"] / PX_PER_PT)
         f.setWeight(fonts.weight(400))
+        for tag, value in FONT_FEATURES.items():
+            f.setFeature(QFont.Tag(tag), value)
         return f
 
     def font(self, role: str = "base", *, mono: bool = False, weight: int = 400) -> QFont:
