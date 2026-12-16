@@ -746,6 +746,17 @@ class HarnessCanvas(QGraphicsView):
         self._update_detail()
         return True
 
+    def reveal(self, ids: list[str]) -> bool:
+        """Bring the items of `ids` into view when some part of them is out of view (after Undo
+        and Redo); the view does not move when they are all in it. Returns True when it moved."""
+        rect = self.items_rect(ids)
+        if rect.isNull():
+            return False
+        view = self.mapToScene(self.viewport().rect()).boundingRect()
+        if view.contains(rect):
+            return False
+        return self.show_items(ids)
+
     # ---- build --------------------------------------------------------------------------------
     def rebuild(self) -> None:
         """Draw the whole document again from nothing (a new theme). A change of the document

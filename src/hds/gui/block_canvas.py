@@ -521,6 +521,25 @@ class BlockCanvas(QGraphicsView):
         """The items that draw the diagram item `key`."""
         return list(self._items.get(key, []))
 
+    def reveal(self, keys: list[str]) -> bool:
+        """Bring the items `keys` into view when some part of them is out of view (after Undo
+        and Redo); the view does not move when they are all in it. The zoom stays. Returns True
+        when the view moved."""
+        rect = QRectF()
+        for key in keys:
+            for item in self.items_of(key):
+                rect = rect.united(item.sceneBoundingRect())
+        if rect.isNull():
+            return False
+        view = self.mapToScene(self.viewport().rect()).boundingRect()
+        if view.contains(rect):
+            return False
+        if rect.width() <= view.width() and rect.height() <= view.height():
+            self.ensureVisible(rect, 20, 20)
+        else:
+            self.centerOn(rect.center())
+        return True
+
     def box_of(self, key: str) -> Box | None:
         item = self.diagram.block(name_of(key)) if kind_of(key) == "block" else None
         if kind_of(key) == "subsystem":

@@ -52,7 +52,7 @@ with the interfaces that the harness implements selected; with no harness open, 
 chooses the project folder. Its tooltip says what a click shows. While the System tab shows,
 Undo, Redo, Cut, Copy, Paste, Delete, Select all, Zoom and Check of the Workbench (and their
 keys) act on the diagram, the Inspector of the harness steps aside for the Properties of the
-diagram, and the Diagram menu has the actions of the diagram. Open project… of the start card,
+diagram, and the Diagram menu has the actions of the diagram. Open project… of the System tab,
 File > Open, Open recent and a file name on the command line open the project of a
 `system.blocks.yaml` on the System tab (`open_project`); the recent list keeps the block diagrams
 that were opened, and opening a harness whose folder has a diagram says so.
@@ -82,6 +82,7 @@ from PySide6.QtGui import (
     QPainter,
     QPaintEvent,
     QResizeEvent,
+    QShortcut,
     QShowEvent,
     QUndoStack,
 )
@@ -267,6 +268,14 @@ TOOLBAR: tuple[str | None, ...] = (
     "block_diagram",
 )
 ICON_ONLY_TOOLS = ("undo", "redo")
+
+#: The windows (keys of `MainWindow.dialogs`) whose buttons make harness changes: Ctrl+Z and
+#: Ctrl+Shift+Z there undo and redo the harness (`MainWindow._harness_undo_keys`). The Pin table
+#: and Check windows have these keys of their own. Types, Config and Standards are not here:
+#: their changes are no harness edits, and Ctrl+Z there must not take one back unseen.
+HARNESS_WINDOWS = frozenset(
+    ("add_connector", "solder_joint", "connect", "connect_pins", "devices", "library")
+)
 #: The tools of the harness: the System tab does not show them (the diagram has its own toolbar
 #: under the tabs, and two "Export" buttons that do different things would sit on one screen).
 HARNESS_TOOLS = (
@@ -543,6 +552,7 @@ class MainWindow(QMainWindow):
         self.store.path_changed.connect(self._update_block_action)
         self.pin_matrix.show_items.connect(self.show_items)
         self.store.selection_changed.connect(lambda _s: self._update_status_fields())
+        self.store.restored.connect(self._reveal_restored)
         self.canvas.wire_mode_changed.connect(lambda _on: self._update_status_fields())
         self.system.editor_changed.connect(self._watch_editor)
         self._watch_view(self.canvas)
@@ -2050,8 +2060,17 @@ class MainWindow(QMainWindow):
 
     def undo(self) -> None:
         """Edit > Undo, with what was undone in the status bar (UX-CANVAS-07); on the System
-        tab the undo of the diagram."""
-        stack = self._undo_stack()
+        tab the undo of the diagram. What the step changed is selected again (and brought into
+        view)."""
+        self.undo_on(self._undo_stack())
+
+    def redo(self) -> None:
+        """Edit > Redo, with what was done again in the status bar (UX-CANVAS-07); on the System
+        tab the redo of the diagram."""
+        self.redo_on(self._undo_stack())
+
+    def undo_on(self, stack: QUndoStack) -> None:
+        """Undo the last step of `stack` and say in the status bar what it took back."""
         if not stack.canUndo():
             self.show_message(S.NOTHING_TO_UNDO)
             return
@@ -2059,16 +2078,32 @@ class MainWindow(QMainWindow):
         stack.undo()
         self.show_message(S.UNDONE.format(what=what))
 
-    def redo(self) -> None:
-        """Edit > Redo, with what was done again in the status bar (UX-CANVAS-07); on the System
-        tab the redo of the diagram."""
-        stack = self._undo_stack()
+    def redo_on(self, stack: QUndoStack) -> None:
+        """Redo the next step of `stack` and say in the status bar what it did again."""
         if not stack.canRedo():
             self.show_message(S.NOTHING_TO_REDO)
             return
         what = stack.redoText()
         stack.redo()
         self.show_message(S.REDONE.format(what=what))
+
+    def _reveal_restored(self, ids: list[str]) -> None:
+        """Undo or Redo selected `ids` again: bring them into view on the canvas when it shows
+        and they are out of view (the change may have been off screen)."""
+        if ids and self.tabs.currentWidget() is self.harness_page:
+            self.canvas.reveal(ids)
+
+    def _harness_undo_keys(self, dialog: Dialog) -> None:
+        """Ctrl+Z and Ctrl+Shift+Z (Ctrl+Y) in a window that makes harness changes undo and
+        redo the harness, as in the main window: the keys of the main window do not reach
+        another window. Always the harness, also while the System tab shows the diagram."""
+        stack = self.store.undo_stack
+        for standard, slot in (
+            (QKeySequence.StandardKey.Undo, lambda: self.undo_on(stack)),
+            (QKeySequence.StandardKey.Redo, lambda: self.redo_on(stack)),
+        ):
+            for sequence in QKeySequence.keyBindings(standard):
+                QShortcut(sequence, dialog, slot)
 
     def ask_delete_pin_wires(self, pins: list[tuple[str, str]], wires: int) -> bool:
         """True when the person deletes pins together with the wires on them."""
@@ -2185,6 +2220,8 @@ class MainWindow(QMainWindow):
         dialog = self.dialogs.get(key)
         if dialog is None:
             dialog = self.dialogs[key] = make()
+            if key in HARNESS_WINDOWS:
+                self._harness_undo_keys(dialog)
         dialog.present()
         return dialog
 
