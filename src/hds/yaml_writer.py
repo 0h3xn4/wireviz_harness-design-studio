@@ -42,6 +42,7 @@ from hds.adapter import (
     check_sidecar,
     join_ends,
     locate_harness_error,
+    logo_paths,
     parse_harness,
     pin_key,
     tool_format_error,
@@ -1575,8 +1576,9 @@ def _copy(value: Any, memo: dict[int, Any]) -> Any:
 
 # ---- pictures -----------------------------------------------------------------------------------
 def picture_paths(data: Mapping[str, Any]) -> set[str]:
-    """The relative picture paths (`image.src`) of the connectors and cables of `data`."""
-    out: set[str] = set()
+    """The relative picture paths (`image.src`) of the connectors and cables of `data`, and the
+    company logo of its HTML page (`hds.adapter.logo_paths`)."""
+    out: set[str] = logo_paths(dict(data))
     for section in ("connectors", "cables"):
         table = data.get(section)
         for attrs in table.values() if isinstance(table, dict) else ():
