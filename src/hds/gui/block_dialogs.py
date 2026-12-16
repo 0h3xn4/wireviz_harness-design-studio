@@ -226,9 +226,16 @@ class InsertSubsystemDialog(_Ask):
         self._insertion: block_edit.Insertion | None = None
         self._filling = False
         box = QVBoxLayout(self)
-        box.addWidget(note_label(S.BLK_INSERT_FROM.format(path=path)))
+        # a long path wraps after a folder (a zero-width space after each separator), so it
+        # never makes the window wider than the screen
+        shown = str(path).replace("/", "/\u200b").replace("\\", "\\\u200b")
+        box.addWidget(note_label(S.BLK_INSERT_FROM.format(path=shown)))
         form = QFormLayout()
         self.choice = QComboBox()
+        self.choice.setSizeAdjustPolicy(
+            QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon
+        )
+        self.choice.setMinimumContentsLength(24)
         for depth, item in source.walk():
             if isinstance(item, Subsystem):
                 self.choice.addItem("    " * depth + item.name, item.name)
@@ -240,7 +247,8 @@ class InsertSubsystemDialog(_Ask):
         self.table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
         self.table.horizontalHeader().setStretchLastSection(True)
         self.table.setMinimumHeight(self.fontMetrics().height() * 6)
-        self.table.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Ignored)
+        # the columns scroll: long names never make the window wider than the screen
+        self.table.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Ignored)
         self.table.setAccessibleName(S.BLK_INSERT_TABLE)
         box.addWidget(self.table, 1)
         # the links, what is left out and what the check says: a list as long as the subsystem
@@ -264,7 +272,7 @@ class InsertSubsystemDialog(_Ask):
         scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         scroll.setFrameShape(QFrame.Shape.NoFrame)
         scroll.setMinimumHeight(self.fontMetrics().height() * 6)
-        scroll.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Ignored)
+        scroll.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Ignored)
         box.addWidget(scroll, 1)
         self.problem = QLabel()
         self.problem.setWordWrap(True)
@@ -284,7 +292,7 @@ class InsertSubsystemDialog(_Ask):
         self._fill()
         name_controls(self)
         # wide enough for the four columns; the table and the lists scroll in what is left
-        self.setMinimumWidth(self.fontMetrics().averageCharWidth() * 70)
+        self.setMinimumWidth(self.fontMetrics().averageCharWidth() * 60)
         self.adjustSize()
         screen = self.screen()
         high = screen.availableGeometry().height() * 3 // 4 if screen is not None else 600
