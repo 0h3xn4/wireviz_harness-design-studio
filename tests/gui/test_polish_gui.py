@@ -116,7 +116,7 @@ def test_different_commands_have_different_icons() -> None:
     an icon of its own (Link is not Wire, Export list is not Check against ICD …)."""
     from hds.gui.block_editor import ICONS
     from hds.gui.icons import ICONS as SHAPES
-    from hds.gui.main_window import ACTION_ICONS
+    from hds.gui.main_window import ACTION_ICONS, TAB_ACTIONS
 
     same = {"open_harness"}  # opens a file, as File > Open does
     for key, name in ICONS.items():
@@ -124,7 +124,8 @@ def test_different_commands_have_different_icons() -> None:
             continue  # the type swatches
         if key in ACTION_ICONS or key in same:
             continue
-        clash = [k for k, n in ACTION_ICONS.items() if n == name]
+        # View > a tab shows the icon of its tab, as the tab bar does (R35)
+        clash = [k for k, n in ACTION_ICONS.items() if n == name and k not in TAB_ACTIONS]
         assert not clash, (key, clash)
         assert name in SHAPES
 

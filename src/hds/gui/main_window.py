@@ -237,8 +237,16 @@ ACTION_ICONS = {
     "import_templates": "templates",
     "block_diagram": "blocks",
     "project_report": "report",
+    # View > a tab (R35): the icon of the tab
+    "tab_system": "blocks",
+    "tab_harness": "harness",
+    "tab_wires": "wires",
+    "tab_pin_matrix": "pin_matrix",
+    "tab_preview": "preview",
 }
 TAB_ICONS = ("harness", "wires", "pin_matrix", "preview")
+#: The actions of View that show each tab, in the order of the tabs (Ctrl+1 to Ctrl+5, R35)
+TAB_ACTIONS = ("tab_system", "tab_harness", "tab_wires", "tab_pin_matrix", "tab_preview")
 _WATCHED = "hds_status_watch"  # a view whose zoom and keys the status bar follows
 #: The toolbar from left to right (None: a separator). Undo and Redo show their icon only (known
 #: by their icon; the tooltip names what they undo): a pair, never one with a text and one
@@ -639,6 +647,7 @@ class MainWindow(QMainWindow):
         zoom_in.setShortcuts([QKeySequence(ZOOM_KEYS["zoom_in"]), QKeySequence("Ctrl+=")])
         a("zoom_out", lambda: self.zoom("out"), ZOOM_KEYS["zoom_out"])
         a("fit", lambda: self.zoom("fit"), ZOOM_KEYS["fit"])
+        self._make_tab_actions()
         a("check", self.show_check, "Ctrl+R")
         a("check_icd", lambda: self.check_icd())
         a("config", self.show_config)
@@ -673,6 +682,44 @@ class MainWindow(QMainWindow):
         self.diagram_menu = QMenu(S.MENU_DIAGRAM, self)
         self.diagram_menu.setObjectName("menu_diagram")
         self.diagram_menu.aboutToShow.connect(self._fill_diagram_menu)
+
+    def _make_tab_actions(self) -> None:
+        """View > System, Harness, Wires, Pin matrix and Preview, with Ctrl+1 to Ctrl+5 in the
+        order of the tabs (roadmap R35, REQ-REACH-02 of 5.3): a tab can be reached from the
+        menu bar, by a key and by Find command, not only by a click on the tab bar. The text and
+        the icon are those of the tab, so a renamed tab renames its entry."""
+        for n, key in zip(range(self.tabs.count()), TAB_ACTIONS, strict=True):
+            page = self.tabs.widget(n)
+            label = self.tabs.tabText(n)
+            act = QAction(icon(ACTION_ICONS[key]), label, self)
+            act.setObjectName(f"action_{key}")
+            act.setShortcut(QKeySequence(f"Ctrl+{n + 1}"))
+            act.setToolTip(S.TAB_ACTION_TIP.format(tab=label.replace("&", "")))
+            act.triggered.connect(lambda _checked=False, p=page: self.go_to_tab(p))
+            self.actions_[key] = act
+
+    def go_to_tab(self, page: QWidget) -> None:
+        """Show the tab `page` and put the keyboard focus into it (the canvas, the table, the
+        diagram), so that the next key acts there and not on the tab bar (UX-CANVAS-01)."""
+        self.tabs.setCurrentWidget(page)
+        target: QWidget | None = None
+        if page is self.system:
+            canvas = self.system.canvas
+            target = canvas if canvas is not None else self.system.note_button
+        elif page is self.harness_page:
+            if self.harness_page.currentWidget() is self.canvas:
+                target = self.canvas
+            elif not self.start_card.focus_first():
+                target = self.start_card
+        elif page is self.wires:
+            target = self.wires.view
+        elif page is self.pin_matrix:
+            target = self.pin_matrix.view
+        elif page is self.preview:
+            target = self.preview.svg_widget
+        if target is None or not target.isVisible():
+            target = page  # the Preview while it draws: it passes the focus on when it shows
+        target.setFocus(Qt.FocusReason.ShortcutFocusReason)
 
     def _make_menus(self) -> None:
         bar = self.menuBar()
@@ -723,7 +770,8 @@ class MainWindow(QMainWindow):
                 "group_bundle",
                 "ungroup_cable",
             ],
-            S.MENU_VIEW: ["zoom_in", "zoom_out", "fit"],
+            # View: each tab (Ctrl+1 to Ctrl+5), then the zoom (R35, REQ-REACH-02)
+            S.MENU_VIEW: [*TAB_ACTIONS, None, "zoom_in", "zoom_out", "fit"],
             S.MENU_DESIGN: ["check", "check_icd", "config", "types", "standards"],
             S.MENU_HELP: ["find_command", None, "help", "about"],
         }
