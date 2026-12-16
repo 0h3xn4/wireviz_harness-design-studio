@@ -410,6 +410,18 @@ ICONS: Final[dict[str, tuple[str, ...]]] = {
         "m3.5 17 5.5-5.5 4 4 2.5-2.5 5 5",
         "M15.5 9h.01",
     ),
+    # a push pin: a head, a body that widens and the needle (a pinned recent file)
+    "pin": (
+        "M8 3h8",
+        "M10 3v6l-3 4h10l-3-4V3",
+        "M12 13v8",
+    ),
+    # a window with a cross: close the harness and go back to the start card
+    "close": (
+        "M5 4h14a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1z",
+        "m9 9 6 6",
+        "m15 9-6 6",
+    ),
 }
 
 

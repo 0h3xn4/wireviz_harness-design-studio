@@ -35,19 +35,33 @@ CHOOSE_A_FOLDER: Final = "Choose a folder."
 NO_FOLDER: Final = "There is no folder {folder}."
 AND: Final = " and "
 
-# ---- the start card -----------------------------------------------------------------------------
-START_EMPTY: Final = "The harness is empty. Add a connector or open a WireViz .yml file."
-START_ADD: Final = "Add connector"
-START_OPEN: Final = "Open .yml"
+# ---- the start card (the home screen) ----------------------------------------------------------
+# first start: one instruction and the example (no empty list)
+START_FIRST: Final = "Start with New harness…, or open the example to see a finished project."
+START_SAMPLE: Final = "Open the example"
+START_SAMPLE_TEXT: Final = "Example flatsat: {about} It opens a copy; the shipped files stay."
 START_NEW: Final = "New harness…"
-START_BLOCKS: Final = "Open project…"
+START_OPEN: Final = "Open…"
+START_BLOCKS: Final = "Block diagram…"
+# a button of the start card with its key
+START_WITH_KEY: Final = "{text}   {key}"
 START_EXAMPLE: Final = "Open example…"
 START_EXAMPLE_TIP: Final = (
     "Copy one of the shipped examples into a folder of yours and open the copy"
 )
+START_HELP: Final = "Getting started"
+START_HIDE_LEARN: Final = "Hide"
+START_HIDE_LEARN_TIP: Final = (
+    "Hide this row. Open example… stays in the File menu, Getting started in the Help menu."
+)
 START_BLOCKS_TIP: Final = (
     "Choose a project folder: its block diagram (devices, subsystems and their links) shows on "
     "the System tab, and a double-click on a link opens or starts its harness"
+)
+# what can stop the work (checked after the window shows)
+START_NO_DOT: Final = (
+    "Graphviz is not installed: Preview and Export cannot draw the harness. Install it "
+    "(Ubuntu: sudo apt install graphviz; Windows: winget install graphviz), then start again."
 )
 # the work of an untitled harness that a Workbench kept and did not save (AUD-34, D16)
 KEPT_TEXT: Final = (
@@ -79,7 +93,27 @@ UNEXPECTED_DETAILS: Final = "The details are written to {log}."
 RECENT_FILES: Final = "Recent files"
 RECENT_ITEM: Final = "{name}  ({folder})"
 RECENT_BLOCKS_ITEM: Final = "Block diagram  ({folder})"
+# a row of the recent list of the start card: the name, then the date and notes and the folder
+RECENT_ROW: Final = "{name}, {when}, {folder}"
+RECENT_BLOCKS_NAME: Final = "Block diagram: {project}"
+RECENT_SEP: Final = "  ·  "
+CHANGED_TODAY: Final = "changed today {time}"
+CHANGED_YESTERDAY: Final = "changed yesterday {time}"
+CHANGED_ON: Final = "changed {date}"
+RECENT_NOT_FOUND: Final = "not found"
+RECENT_AUTOSAVED: Final = "unsaved changes kept"
+RECENT_PINNED: Final = "pinned"
+RECENT_PIN: Final = "Pin to top"
+RECENT_UNPIN: Final = "Unpin"
+RECENT_REMOVE: Final = "Remove from list"
+PINNED_FILE: Final = "Pinned {name}: it stays at the top of the list."
+UNPINNED_FILE: Final = "Unpinned {name}."
+REMOVED_FILE: Final = "Took {name} off the list. The file stays on the disk."
 CLEAR_LIST: Final = "Clear list"
+CLEAR_LIST_KEEP_PINS: Final = "Clear list (pinned files stay)"
+RECENT_PINNED_GONE: Final = (
+    "{name} is not found (a drive that is not there?). It stays pinned; Unpin takes it off."
+)
 
 # ---- the main window ----------------------------------------------------------------------------
 TABS: Final = ("Harness", "Wires", "Pin matrix", "Preview")
@@ -130,6 +164,7 @@ ACTIONS: Final[dict[str, tuple[str, str]]] = {
         "Project report…",
         "Write one .ods file on all harnesses of a folder: status, interfaces, trace, diagram",
     ),
+    "close": ("Close", "Close the harness and go back to the start card"),
     "quit": ("Quit", ""),
     "undo": ("Undo", ""),
     "redo": ("Redo", ""),
@@ -247,6 +282,7 @@ SAVE_TITLE: Final = "Save harness"
 # status bar messages of the files
 NO_LONGER_ON_DISK_LIST: Final = "{name} is no longer on the disk; it is off the list now."
 NEW_HARNESS: Final = "New harness."
+CLOSED_HARNESS: Final = "Closed {name}."
 CANNOT_OPEN: Final = "Cannot open {name}: {error}"
 OPENED_READ_ONLY: Final = (
     "Opened {name} read-only: the file cannot be written. Save as writes a copy."
