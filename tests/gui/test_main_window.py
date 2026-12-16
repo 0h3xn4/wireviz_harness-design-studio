@@ -116,13 +116,13 @@ def test_menus_and_toolbar(window: MainWindow) -> None:
     assert tools == [
         "Undo",
         "Redo",
+        "Check",
+        "Export",
         "Add connector",
         "Add splice",
         "Solder joint",
         "Wire",
         "Connect pins",
-        "Check",
-        "Export",
         "Block diagram",
     ]
 

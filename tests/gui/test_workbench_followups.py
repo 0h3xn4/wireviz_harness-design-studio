@@ -330,23 +330,19 @@ def test_connect_pins_has_its_own_icon() -> None:
     assert ACTION_ICONS["connect_pins"] in ICONS
 
 
-def test_undo_and_redo_lose_their_text_first(window: MainWindow) -> None:
-    assert COMPACT_TOOLS[:2] == ("undo", "redo")
+def test_undo_and_redo_always_show_their_icon_only(window: MainWindow) -> None:
+    """POL-02 (was AUD-59): Undo and Redo are a pair with their icon only at every width; the
+    texts of the other buttons go first by `COMPACT_TOOLS`."""
+    assert "undo" not in COMPACT_TOOLS and "redo" not in COMPACT_TOOLS
     bar = window.toolbar
-    for width in range(1440, 500, -20):
+    for width in range(1440, 500, -40):
         window.resize(width, 800)
         QApplication.processEvents()
         window._fit_file_label()
-        compact = [
-            k
-            for k in COMPACT_TOOLS
-            if isinstance(b := bar.widgetForAction(window.actions_[k]), QToolButton)
-            and b.toolButtonStyle() == Qt.ToolButtonStyle.ToolButtonIconOnly
-        ]
-        if compact:
-            assert compact[0] == "undo", compact
-            return
-    pytest.skip("the toolbar never needed to drop a text at this font size")
+        for key in ("undo", "redo"):
+            button = bar.widgetForAction(window.actions_[key])
+            assert isinstance(button, QToolButton)
+            assert button.toolButtonStyle() == Qt.ToolButtonStyle.ToolButtonIconOnly, width
 
 
 # ---- AUD-60: canvas keys and cable names -------------------------------------------------------

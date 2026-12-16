@@ -2,9 +2,11 @@
 # SPDX-License-Identifier: GPL-3.0-only
 """The main window of the Workbench.
 
-One toolbar (file name and saved state, Undo, Redo, Add connector, Add splice, Solder joint,
-Wire, Connect pins, Check, Export, Block diagram), the tabs (System, Harness, Wires, Pin matrix,
-Preview), the Inspector on the right and a one-line status bar. The System tab
+One toolbar (file name and saved state, Undo, Redo, Check, Export, Add connector, Add splice,
+Solder joint, Wire, Connect pins, Block diagram), the tabs (System, Harness, Wires, Pin matrix,
+Preview), the Inspector on the right and a one-line status bar. Undo and Redo show their icon
+only. On the System tab the toolbar keeps Undo, Redo and Check (they act on the diagram there)
+and steps the harness tools, Export and Block diagram aside (POL-01). The System tab
 (`hds.gui.system_tab`) shows the block diagram of the project as the canvas of the harness work.
 Edit > Connector library opens the library window
 (`hds.gui.library_window`), Edit > Devices the devices of the library (`hds.gui.device_window`).
@@ -157,7 +159,7 @@ from hds.gui.library_window import LibraryWindow
 from hds.gui.lookup import FilterOption, filter_options
 from hds.gui.pin_matrix_tab import PinMatrixTab
 from hds.gui.pin_table import PinTableDialog
-from hds.gui.preview_pane import PreviewPane
+from hds.gui.preview_pane import ZOOM_KEYS, PreviewPane
 from hds.gui.recent import RecentFiles
 from hds.gui.system_tab import SystemTab
 from hds.gui.theme import current_theme, mark
@@ -226,9 +228,39 @@ ACTION_ICONS = {
     "project_report": "report",
 }
 TAB_ICONS = ("harness", "wires", "pin_matrix", "preview")
+#: The toolbar from left to right (None: a separator). Undo and Redo show their icon only (known
+#: by their icon; the tooltip names what they undo): a pair, never one with a text and one
+#: without (POL-02). Undo, Redo and Check stay in their place on every tab.
+TOOLBAR: tuple[str | None, ...] = (
+    "undo",
+    "redo",
+    None,
+    "check",
+    "export",
+    None,
+    "add_connector",
+    "add_splice",
+    "add_solder_joint",
+    "wire",
+    "connect_pins",
+    None,
+    "block_diagram",
+)
+ICON_ONLY_TOOLS = ("undo", "redo")
+#: The tools of the harness: the System tab does not show them (the diagram has its own toolbar
+#: under the tabs, and two "Export" buttons that do different things would sit on one screen).
+HARNESS_TOOLS = (
+    "export",
+    "add_connector",
+    "add_splice",
+    "add_solder_joint",
+    "wire",
+    "connect_pins",
+    "block_diagram",
+)
 #: The toolbar buttons that show their icon only when the toolbar is too narrow for all texts, in
-#: the order they lose their text: the least needed first (Undo and Redo are known by their icon).
-COMPACT_TOOLS = ("undo", "redo", "add_splice", "add_solder_joint", "connect_pins", "block_diagram")
+#: the order they lose their text: the least needed first.
+COMPACT_TOOLS = ("add_splice", "add_solder_joint", "connect_pins", "block_diagram")
 
 
 def _tool_width(button: QToolButton, text: bool) -> int:
@@ -697,11 +729,11 @@ class MainWindow(QMainWindow):
         a("delete", self.delete_selection, sk.Delete)
         a("select_all", self.select_all, sk.SelectAll)
         # zoom and fit of the canvas, from the keyboard too (AUD-60)
-        zoom_in = a("zoom_in", lambda: self.zoom("in"), "Ctrl++")
+        zoom_in = a("zoom_in", lambda: self.zoom("in"), ZOOM_KEYS["zoom_in"])
         # Ctrl+= too: the + of many keyboards needs Shift
-        zoom_in.setShortcuts([QKeySequence("Ctrl++"), QKeySequence("Ctrl+=")])
-        a("zoom_out", lambda: self.zoom("out"), "Ctrl+-")
-        a("fit", lambda: self.zoom("fit"), "Ctrl+0")
+        zoom_in.setShortcuts([QKeySequence(ZOOM_KEYS["zoom_in"]), QKeySequence("Ctrl+=")])
+        a("zoom_out", lambda: self.zoom("out"), ZOOM_KEYS["zoom_out"])
+        a("fit", lambda: self.zoom("fit"), ZOOM_KEYS["fit"])
         a("check", self.show_check, "Ctrl+R")
         a("check_icd", lambda: self.check_icd())
         a("config", self.show_config)
@@ -811,28 +843,73 @@ class MainWindow(QMainWindow):
         self.file_label.setContentsMargins(theme.space(4), 0, theme.space(12), 0)
         mark(self.file_label, "heading")
         bar.addWidget(self.file_label)
-        for key in (
-            "undo",
-            "redo",
-            "add_connector",
-            "add_splice",
-            "add_solder_joint",
-            "wire",
-            "connect_pins",
-            "check",
-            "export",
-            "block_diagram",
-        ):
-            if key in ("add_connector", "check", "block_diagram"):
-                bar.addSeparator()
-            bar.addAction(self.actions_[key])
+        # the toolbar in its order; a separator is an action of the toolbar only
+        self._tool_order: list[QAction] = []
+        for key in TOOLBAR:
+            act = bar.addSeparator() if key is None else self.actions_[key]
+            if key is not None:
+                bar.addAction(act)
+            self._tool_order.append(act)
         self.actions_["export"].setIconText(S.EXPORT_ICON_TEXT)
         self.actions_["block_diagram"].setIconText(S.BLOCKS_ICON_TEXT)
         self.actions_["add_solder_joint"].setIconText(S.JOINT_ICON_TEXT)
         self.actions_["connect_pins"].setIconText(S.CONNECT_PINS_ICON_TEXT)
+        for key in ICON_ONLY_TOOLS:
+            button = bar.widgetForAction(self.actions_[key])
+            if isinstance(button, QToolButton):
+                button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonIconOnly)
         self.addToolBar(bar)
         self.toolbar = bar
         bar.installEventFilter(self)
+
+    def _fit_tools_to_tab(self) -> None:
+        """The harness tools on the harness tabs only (POL-01): on the System tab the toolbar
+        keeps Undo, Redo and Check, which act on the diagram there. The actions stay in the
+        menus and keep their keys; only their toolbar buttons step aside."""
+        bar = getattr(self, "toolbar", None)
+        if bar is None:
+            return
+        system = self.tabs.currentWidget() is self.system
+        harness = {self.actions_[k] for k in HARNESS_TOOLS}
+        shown = set(bar.actions())
+        changed = False
+        if system:
+            for act in self._tool_order:
+                if act in harness and act in shown:
+                    bar.removeAction(act)
+                    changed = True
+        else:
+            # from the right: the action after each one is in the toolbar when it goes in
+            for i in range(len(self._tool_order) - 1, -1, -1):
+                act = self._tool_order[i]
+                if act in harness and act not in shown:
+                    after = next((a for a in self._tool_order[i + 1 :] if a in shown), None)
+                    if after is None:
+                        bar.addAction(act)
+                    else:
+                        bar.insertAction(after, act)
+                    shown.add(act)
+                    changed = True
+        # a separator shows when an action of its group is left of it and one right of it
+        groups: list[list[QAction]] = [[]]
+        seps: list[QAction] = []
+        for act in self._tool_order:
+            if act.isSeparator():
+                seps.append(act)
+                groups.append([])
+            else:
+                groups[-1].append(act)
+
+        def seen(act: QAction) -> bool:
+            return not (system and act in harness)
+
+        for i, sep in enumerate(seps):
+            left = any(seen(a) for g in groups[: i + 1] for a in g)
+            right = any(seen(a) for g in groups[i + 1 :] for a in g)
+            sep.setVisible(left and right)
+        if changed:
+            name_controls(bar)
+            self._fit_file_label()
 
     def eventFilter(self, watched: QObject, event: QEvent) -> bool:
         if watched is getattr(self, "toolbar", None) and event.type() in (
@@ -993,6 +1070,7 @@ class MainWindow(QMainWindow):
                 self.actions_[key].setEnabled(False)
         # the Properties of the diagram take the place of the Inspector of the harness
         self.inspector.setVisible(self.tabs.currentWidget() is not self.system)
+        self._fit_tools_to_tab()
         # the Diagram menu only while there is a diagram (an empty window stays small: rule 7)
         self.diagram_menu.menuAction().setVisible(self.system.editor is not None)
         self._update_undo()
