@@ -648,3 +648,17 @@ def test_apt_get_update_runs_without_the_microsoft_source(path: Path) -> None:
         for i in updates:
             assert lines[i] == "sudo apt-get update -o Acquire::Retries=3", (path.name, step)
             assert DROP_MICROSOFT_SOURCE in lines[:i], (path.name, step.get("name"))
+
+
+def test_every_job_that_installs_the_source_uses_the_pinned_versions() -> None:
+    """A new release of a check tool or a test plugin does not break CI before it is tried
+    (mypy 2.5.0 failed the test job, 2026-12-16): each `pip install -e` of the source in a
+    workflow installs with packaging/constraints.txt. The wheel jobs keep the open ranges that a
+    pip user gets."""
+    found = 0
+    for path in ALL:
+        for line in _runs(_load(path)).splitlines():
+            if "pip install" in line and " -e " in line:
+                found += 1
+                assert "-c packaging/constraints.txt -e " in line, f"{path.name}: {line.strip()}"
+    assert found >= 8
