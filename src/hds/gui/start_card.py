@@ -1,0 +1,516 @@
+# SPDX-FileCopyrightText: 2026 0h3xn4
+# SPDX-License-Identifier: GPL-3.0-only
+"""The home screen of the Workbench: the start card on the empty Harness tab.
+
+It gets a person back into their work quickly and stays out of the way (Burki's home screen
+rules, 2026-12-16):
+
+- What can stop the work comes first: a missing Graphviz `dot` (Preview and Export cannot draw)
+  and the kept copy of unsaved work (Restore or Delete copy).
+- The recent files are the largest item: a row each, the name on the first line and the date of
+  the last change and the folder on the second; a file with an autosave copy says that its
+  unsaved changes are kept, a file that is gone says "not found". A click or Enter opens a row,
+  and the first row holds the keyboard focus, so Enter opens the last work. The menu of a row
+  (right click) pins it to the top, unpins it, takes it off the list or clears the list.
+- One row of start actions with one primary action: New harness… (primary), Open… and Block
+  diagram…, with the texts, icons and keys of the File menu.
+- At first start (no recent files) one instruction and the complete flatsat example, to open
+  with one click, instead of an empty list.
+- A small row to learn (Open example…, Getting started) that the person can hide; both stay in
+  the File and Help menus.
+
+The card only shows and asks: the main window does the work (`hds.gui.main_window`)."""
+
+from __future__ import annotations
+
+from datetime import datetime, timedelta
+from pathlib import Path
+
+import yaml
+from PySide6.QtCore import QModelIndex, QPersistentModelIndex, QPoint, QRect, QSize, Qt, Signal
+from PySide6.QtGui import QFont, QFontMetrics, QKeySequence, QPainter
+from PySide6.QtWidgets import (
+    QApplication,
+    QHBoxLayout,
+    QLabel,
+    QListWidget,
+    QListWidgetItem,
+    QMenu,
+    QPushButton,
+    QStyle,
+    QStyledItemDelegate,
+    QStyleOptionViewItem,
+    QVBoxLayout,
+    QWidget,
+)
+
+from hds.adapter import HarnessError
+from hds.blocks import FILE_NAME as BLOCKS_FILE
+from hds.files import autosave_paths
+from hds.gui import strings as S
+from hds.gui import untitled
+from hds.gui.appicon import logo_pixmap
+from hds.gui.icons import icon, pixmap
+from hds.gui.recent import settings
+from hds.gui.theme import current_theme, mark
+from hds.gui.theme.tokens import LOGO_SIZE
+from hds.meta import MetaError, meta_path_for
+from hds.yaml_writer import DocError
+
+#: What a harness file that cannot be read raises.
+OPEN_ERRORS = (DocError, HarnessError, MetaError, OSError, yaml.YAMLError, UnicodeDecodeError)
+
+#: The settings key of the hidden row to learn.
+LEARN_HIDDEN_KEY = "start_card/learn_hidden"
+#: The most rows that the recent list shows without a scroll bar.
+ROWS_SHOWN = 6
+#: The width of the recent list, in steps of the spacing grid (12 px at 100 %).
+LIST_WIDTH = 46
+
+# the data of a row of the recent list
+PATH_ROLE = Qt.ItemDataRole.UserRole
+NAME_ROLE = Qt.ItemDataRole.UserRole + 1
+WHEN_ROLE = Qt.ItemDataRole.UserRole + 2  # the date and the notes: never shortened
+FOLDER_ROLE = Qt.ItemDataRole.UserRole + 3  # shortened in the middle when the row is narrow
+PINNED_ROLE = Qt.ItemDataRole.UserRole + 4
+GONE_ROLE = Qt.ItemDataRole.UserRole + 5
+KIND_ROLE = Qt.ItemDataRole.UserRole + 6  # the icon: "harness" or "blocks"
+
+
+def recent_text(path: Path, n: int | None = None) -> str:
+    """A file of the recent list as one line (`n` None) or as File > Open recent shows it
+    (`n`: its number): a block diagram by its project folder, a harness by its name and folder."""
+    if path.name == BLOCKS_FILE:
+        if n is None:
+            return S.RECENT_BLOCKS_ITEM.format(folder=path.parent)
+        return S.RECENT_BLOCKS_MENU_ITEM.format(n=n, folder=path.parent)
+    if n is None:
+        return S.RECENT_ITEM.format(name=path.name, folder=path.parent)
+    return S.RECENT_MENU_ITEM.format(n=n, name=path.name, folder=path.parent)
+
+
+def recent_name(path: Path) -> str:
+    """The first line of a row: the file name, or "Block diagram: <project folder>"."""
+    if path.name == BLOCKS_FILE:
+        return S.RECENT_BLOCKS_NAME.format(project=path.parent.name or str(path.parent))
+    return path.name
+
+
+def changed_text(when: datetime, now: datetime) -> str:
+    """When a file was changed last, as a person says it: today 10:41, yesterday 16:02, or the
+    date (ISO, the same in every country)."""
+    day = when.date()
+    if day == now.date():
+        return S.CHANGED_TODAY.format(time=when.strftime("%H:%M"))
+    if day == (now - timedelta(days=1)).date():
+        return S.CHANGED_YESTERDAY.format(time=when.strftime("%H:%M"))
+    return S.CHANGED_ON.format(date=day.isoformat())
+
+
+def has_autosave(path: Path) -> bool:
+    """True when the Workbench kept unsaved changes of the harness `path` in an autosave copy
+    (opening the file offers them)."""
+    if path.name == BLOCKS_FILE:
+        return False  # the block diagram is saved at each change: it has no autosave copy
+    return any(p.is_file() for p in autosave_paths(path, meta_path_for(path)))
+
+
+def recent_item(path: Path, pinned: bool = False, now: datetime | None = None) -> QListWidgetItem:
+    """The row of `path` in the recent list. It reads the date of the file (a quick look at the
+    disk; nothing is opened)."""
+    name = recent_name(path)
+    try:
+        when = changed_text(datetime.fromtimestamp(path.stat().st_mtime), now or datetime.now())
+        gone = not path.is_file()
+    except OSError:
+        when, gone = "", True
+    notes = [S.RECENT_NOT_FOUND] if gone else [when]
+    if not gone and has_autosave(path):
+        notes.append(S.RECENT_AUTOSAVED)
+    if pinned:
+        notes.insert(0, S.RECENT_PINNED)
+    when_text = S.RECENT_SEP.join(n for n in notes if n)
+    item = QListWidgetItem(S.RECENT_ROW.format(name=name, when=when_text, folder=path.parent))
+    item.setData(PATH_ROLE, str(path))
+    item.setData(NAME_ROLE, name)
+    item.setData(WHEN_ROLE, when_text)
+    item.setData(FOLDER_ROLE, str(path.parent))
+    item.setData(PINNED_ROLE, pinned)
+    item.setData(GONE_ROLE, gone)
+    item.setData(KIND_ROLE, "blocks" if path.name == BLOCKS_FILE else "harness")
+    item.setToolTip(str(path))
+    return item
+
+
+class RecentDelegate(QStyledItemDelegate):
+    """Paints a row of the recent list on two lines: the kind icon and the name (bold; a pin at
+    the right when pinned), then the date and notes and the folder (shortened in the middle)."""
+
+    ICON = 20
+
+    def _pad(self) -> int:
+        return current_theme().space(8)
+
+    def _fonts(self, base: QFont) -> tuple[QFont, QFont]:
+        bold = QFont(base)
+        bold.setWeight(QFont.Weight.DemiBold)
+        return bold, QFont(base)
+
+    def sizeHint(  # noqa: N802 (Qt name)
+        self, option: QStyleOptionViewItem, index: QModelIndex | QPersistentModelIndex
+    ) -> QSize:
+        bold, small = self._fonts(option.font)
+        pad = self._pad()
+        top, below = QFontMetrics(bold), QFontMetrics(small)
+        text = max(
+            top.horizontalAdvance(str(index.data(NAME_ROLE) or "")) + self.ICON,
+            below.horizontalAdvance(
+                f"{index.data(WHEN_ROLE) or ''}{S.RECENT_SEP}{index.data(FOLDER_ROLE) or ''}"
+            ),
+        )
+        height = top.height() + below.height() + pad // 2
+        return QSize(self.ICON + 3 * pad + text, max(height, self.ICON) + 2 * pad)
+
+    def paint(
+        self,
+        painter: QPainter,
+        option: QStyleOptionViewItem,
+        index: QModelIndex | QPersistentModelIndex,
+    ) -> None:
+        opt = QStyleOptionViewItem(option)
+        self.initStyleOption(opt, index)
+        opt.text = ""
+        widget = opt.widget
+        style = widget.style() if widget is not None else QApplication.style()
+        style.drawControl(QStyle.ControlElement.CE_ItemViewItem, opt, painter, widget)
+        theme = current_theme()
+        pad = self._pad()
+        rect: QRect = opt.rect.adjusted(pad, pad, -pad, -pad)
+        bold, small = self._fonts(opt.font)
+        top, below = QFontMetrics(bold), QFontMetrics(small)
+        gone = bool(index.data(GONE_ROLE))
+        painter.save()
+        kind = str(index.data(KIND_ROLE) or "harness")
+        y_icon = rect.top() + (top.height() - self.ICON) // 2
+        icon(kind, "text.muted" if gone else "text.secondary").paint(
+            painter, QRect(rect.left(), y_icon, self.ICON, self.ICON)
+        )
+        x = rect.left() + self.ICON + pad
+        width = rect.right() - x
+        pin = 0
+        if index.data(PINNED_ROLE):
+            pin = self.ICON
+            icon("pin", "accent").paint(
+                painter, QRect(rect.right() - pin, y_icon, self.ICON, self.ICON)
+            )
+        painter.setFont(bold)
+        painter.setPen(theme.color("text.muted" if gone else "text.primary"))
+        name = top.elidedText(
+            str(index.data(NAME_ROLE) or ""), Qt.TextElideMode.ElideRight, width - pin - pad
+        )
+        painter.drawText(
+            QRect(x, rect.top(), width - pin, top.height()),
+            int(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter),
+            name,
+        )
+        painter.setFont(small)
+        painter.setPen(theme.color("text.secondary"))
+        when = str(index.data(WHEN_ROLE) or "")
+        folder = str(index.data(FOLDER_ROLE) or "")
+        head = f"{when}{S.RECENT_SEP}" if when else ""
+        room = width - below.horizontalAdvance(head)
+        line = head + below.elidedText(folder, Qt.TextElideMode.ElideMiddle, max(room, 0))
+        painter.drawText(
+            QRect(x, rect.top() + top.height() + pad // 2, width, below.height()),
+            int(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter),
+            line,
+        )
+        painter.restore()
+
+
+class RecentList(QListWidget):
+    """The recent list: as tall as its rows (up to `ROWS_SHOWN`), and shorter, down to two rows,
+    when the window is low (a laptop at 150 %): the start actions below it stay on the screen."""
+
+    def __init__(self, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self.rows_height = 0
+
+    def sizeHint(self) -> QSize:  # noqa: N802 (Qt name)
+        hint = super().sizeHint()
+        return QSize(hint.width(), self.rows_height or hint.height())
+
+
+def _key(sequence: QKeySequence | QKeySequence.StandardKey | str) -> str:
+    """The text of a key as this system writes it (Ctrl+N)."""
+    return QKeySequence(sequence).toString(QKeySequence.SequenceFormat.NativeText)
+
+
+def _button(name: str, text: str, key: str = "", *, ghost: bool = False) -> QPushButton:
+    """A button of the start card; its key (if any) follows its text, its accessible name is
+    the text alone."""
+    button = QPushButton(icon(name), S.START_WITH_KEY.format(text=text, key=key) if key else text)
+    button.setAccessibleName(text)
+    if ghost:
+        mark(button, "ghost")
+    return button
+
+
+class StartCard(QWidget):
+    """Shown on the Harness tab while the document is empty."""
+
+    # the menu of a row of the recent list
+    pin_requested = Signal(Path, bool)  # the file, True: pin, False: unpin
+    remove_requested = Signal(Path)
+    clear_requested = Signal()
+
+    def __init__(self, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self.setObjectName("start-card")
+        self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
+        theme = current_theme()
+        width = theme.space(12) * LIST_WIDTH
+        box = QVBoxLayout(self)
+        box.setSpacing(theme.space(12))
+        box.addStretch(1)
+        logo = QLabel()
+        logo.setPixmap(logo_pixmap(LOGO_SIZE, self.devicePixelRatioF()))
+        logo.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        box.addWidget(logo)
+
+        # what can stop the work: Graphviz is missing (checked after the window shows)
+        self.status_box = QWidget()
+        self.status_box.setObjectName("start_status")
+        status = QHBoxLayout(self.status_box)
+        status.setContentsMargins(0, 0, 0, 0)
+        sign = QLabel()
+        sign.setPixmap(pixmap("warning", 16, theme.color("status.caution")))
+        self.status_label = QLabel(S.START_NO_DOT)
+        self.status_label.setWordWrap(True)
+        self.status_label.setFixedWidth(width - theme.space(8) * 4)
+        status.addStretch(1)
+        status.addWidget(sign, 0, Qt.AlignmentFlag.AlignTop)
+        status.addWidget(self.status_label)
+        status.addStretch(1)
+        self.status_box.setVisible(False)
+        box.addWidget(self.status_box)
+
+        # unsaved work of an untitled harness that a Workbench kept (AUD-34): offered first,
+        # restored only when the person asks
+        self.kept_box = QWidget()
+        self.kept_box.setObjectName("kept_work")
+        kept = QVBoxLayout(self.kept_box)
+        kept.setContentsMargins(0, 0, 0, 0)
+        self.kept_label = QLabel()
+        self.kept_label.setWordWrap(True)
+        self.kept_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.kept_label.setFixedWidth(width)  # a fixed width: its height fits
+        self.restore_button = QPushButton(icon("recent"), S.RESTORE_KEPT)
+        self.delete_kept_button = QPushButton(icon("delete"), S.DELETE_KEPT)
+        buttons = QHBoxLayout()
+        buttons.addStretch(1)
+        buttons.addWidget(self.restore_button)
+        buttons.addWidget(self.delete_kept_button)
+        buttons.addStretch(1)
+        kept.addWidget(self.kept_label, 0, Qt.AlignmentFlag.AlignHCenter)
+        kept.addLayout(buttons)
+        box.addWidget(self.kept_box)
+
+        # first start: one instruction and an example that works at once (no empty list)
+        self.intro = QLabel(S.START_FIRST)
+        self.intro.setObjectName("start_intro")
+        self.intro.setWordWrap(True)
+        self.intro.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.intro.setFixedWidth(width)
+        box.addWidget(self.intro, 0, Qt.AlignmentFlag.AlignHCenter)
+        self.sample_box = QWidget()
+        self.sample_box.setObjectName("start_sample")
+        sample = QVBoxLayout(self.sample_box)
+        sample.setContentsMargins(0, 0, 0, 0)
+        self.sample_label = QLabel()
+        self.sample_label.setWordWrap(True)
+        self.sample_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.sample_label.setFixedWidth(width)  # a fixed width: its height fits
+        mark(self.sample_label, "muted")
+        self.sample_button = _button("example", S.START_SAMPLE)
+        self.sample_button.setObjectName("start_open_sample")
+        sample.addWidget(self.sample_label, 0, Qt.AlignmentFlag.AlignHCenter)
+        sample.addWidget(self.sample_button, 0, Qt.AlignmentFlag.AlignHCenter)
+        box.addWidget(self.sample_box, 0, Qt.AlignmentFlag.AlignHCenter)
+        self.has_sample = False
+
+        # the recent files: the largest item; nothing opens until the person chooses one
+        self.recent_label = QLabel(S.RECENT_FILES)
+        mark(self.recent_label, "heading")
+        self.recent_label.setFixedWidth(width)
+        self.recent_list = RecentList()
+        self.recent_list.setObjectName("recent_files")
+        self.recent_list.setAccessibleName(S.RECENT_FILES)
+        self.recent_list.setItemDelegate(RecentDelegate(self.recent_list))
+        # a long path is shortened in the middle (whole in the tooltip): no sideways scroll bar
+        # over the last row (VIS-10)
+        self.recent_list.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.recent_list.setFixedWidth(width)
+        self.recent_list.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+        self.recent_list.customContextMenuRequested.connect(self._row_menu_at)
+        box.addWidget(self.recent_label, 0, Qt.AlignmentFlag.AlignHCenter)
+        box.addWidget(self.recent_list, 0, Qt.AlignmentFlag.AlignHCenter)
+
+        # the start actions: one primary, the others beside it, with the keys of the File menu
+        sk = QKeySequence.StandardKey
+        self.new_button = _button("new", S.START_NEW, _key(sk.New))
+        self.new_button.setObjectName("start_new")
+        mark(self.new_button, "primary")
+        self.new_button.setIcon(icon("new", "accent.text"))
+        self.open_button = _button("open", S.START_OPEN, _key(sk.Open))
+        self.open_button.setObjectName("start_open")
+        self.blocks_button = _button("blocks", S.START_BLOCKS, _key("Ctrl+Shift+B"))
+        self.blocks_button.setObjectName("start_block_diagram")
+        self.blocks_button.setToolTip(S.START_BLOCKS_TIP)
+        actions = QHBoxLayout()
+        actions.addStretch(1)
+        for b in (self.new_button, self.open_button, self.blocks_button):
+            actions.addWidget(b)
+        actions.addStretch(1)
+        box.addLayout(actions)
+
+        # to learn: small, at the bottom, and it can be hidden (both stay in File and Help)
+        self.learn_box = QWidget()
+        self.learn_box.setObjectName("start_learn")
+        learn = QHBoxLayout(self.learn_box)
+        learn.setContentsMargins(0, 0, 0, 0)
+        self.example_button = _button("example", S.START_EXAMPLE, ghost=True)
+        self.example_button.setObjectName("start_open_example")
+        self.example_button.setToolTip(S.START_EXAMPLE_TIP)
+        self.help_button = _button("help", S.START_HELP, _key(sk.HelpContents), ghost=True)
+        self.help_button.setObjectName("start_getting_started")
+        self.hide_learn_button = QPushButton(S.START_HIDE_LEARN)
+        self.hide_learn_button.setObjectName("start_hide_learn")
+        self.hide_learn_button.setToolTip(S.START_HIDE_LEARN_TIP)
+        mark(self.hide_learn_button, "ghost")
+        mark(self.hide_learn_button, "muted")
+        self.hide_learn_button.clicked.connect(lambda: self.set_learn_hidden(True))
+        learn.addStretch(1)
+        for b in (self.example_button, self.help_button, self.hide_learn_button):
+            learn.addWidget(b)
+        learn.addStretch(1)
+        box.addWidget(self.learn_box)
+        box.addStretch(2)
+        self.learn_box.setVisible(not learn_hidden())
+        self.set_recent([])
+        self.set_kept([])
+
+    # ---- what the card shows ------------------------------------------------------------------
+    def set_graphviz(self, available: bool) -> None:
+        """Say that Preview and Export cannot draw when Graphviz `dot` is missing."""
+        self.status_box.setVisible(not available)
+
+    def set_sample(self, about: str | None) -> None:
+        """The example of the first start (`about`: what it is; None: there is none)."""
+        self.has_sample = about is not None
+        label = self.sample_label
+        label.setText(S.START_SAMPLE_TEXT.format(about=about or ""))
+        label.setMinimumHeight(label.heightForWidth(label.width()))
+        self._first_start(self.recent_list.count() == 0)
+
+    def set_kept(self, copies: list[untitled.Kept]) -> None:
+        """Offer the newest kept copy of unsaved work (hidden when there is none)."""
+        if copies:
+            first = copies[0]
+            try:
+                n = len(first.load().connectors)
+                what = S.KEPT_WHAT.format(n=n)
+            except OPEN_ERRORS:
+                what = first.copies[0].name
+            if len(copies) > 1:
+                more = len(copies) - 1
+                what += S.KEPT_ONE_MORE if more == 1 else S.KEPT_MORE.format(n=more)
+            when = first.when.strftime("%Y-%m-%d %H:%M")
+            self.kept_label.setText(S.KEPT_TEXT.format(when=when, what=what))
+            label = self.kept_label  # a wrapped text: the height its lines need
+            label.setMinimumHeight(label.heightForWidth(label.width()))
+        self.kept_box.setVisible(bool(copies))
+
+    def set_recent(self, files: list[Path], pinned: list[Path] | None = None) -> None:
+        """Show the recent files, the pinned ones marked (the list hides when there are none:
+        the first start shows the example instead)."""
+        pins = set(pinned or [])
+        self.recent_list.clear()
+        now = datetime.now()
+        for f in files:
+            self.recent_list.addItem(recent_item(f, f in pins, now))
+        rows = max(1, min(len(files), ROWS_SHOWN))
+        lst = self.recent_list
+        frame, row = 2 * lst.frameWidth(), lst.sizeHintForRow(0)
+        lst.rows_height = row * rows + frame
+        lst.setMinimumHeight(row * min(rows, 2) + frame)
+        lst.setMaximumHeight(lst.rows_height)
+        lst.updateGeometry()
+        for w in (self.recent_label, self.recent_list):
+            w.setVisible(bool(files))
+        self.recent_list.setCurrentRow(0 if files else -1)  # the last work: Enter opens it
+        self._first_start(not files)
+
+    def _first_start(self, first: bool) -> None:
+        self.intro.setVisible(first)
+        sample = first and self.has_sample
+        self.sample_box.setVisible(sample)
+        # the example above takes the place of Open example… (one way to it, a small card), and
+        # a new user keeps the row to learn: Hide comes with the first recent file
+        self.example_button.setVisible(not sample)
+        self.hide_learn_button.setVisible(not first)
+
+    def focus_first(self) -> bool:
+        """Give the keyboard focus to the recent list (its current row: the last work), so that
+        Enter opens it. False when the list is empty."""
+        if not self.recent_list.count():
+            return False
+        if self.recent_list.currentRow() < 0:
+            self.recent_list.setCurrentRow(0)
+        self.recent_list.setFocus(Qt.FocusReason.OtherFocusReason)
+        return True
+
+    # ---- the row to learn ---------------------------------------------------------------------
+    def set_learn_hidden(self, hidden: bool) -> None:
+        """Hide (or show again) the row to learn; the choice is remembered."""
+        s = settings()
+        s.setValue(LEARN_HIDDEN_KEY, hidden)
+        s.sync()
+        self.learn_box.setVisible(not hidden)
+
+    # ---- the menu of a row --------------------------------------------------------------------
+    def row_menu(self, row: int) -> QMenu | None:
+        """The menu of the row `row` of the recent list: Pin to top or Unpin, Remove from list,
+        Clear list (the pinned files stay)."""
+        item = self.recent_list.item(row)
+        if item is None:
+            return None
+        path = Path(str(item.data(PATH_ROLE)))
+        menu = QMenu(self)
+        menu.setObjectName("recent_row_menu")
+        if item.data(PINNED_ROLE):
+            unpin = menu.addAction(S.RECENT_UNPIN)
+            unpin.triggered.connect(lambda _c=False: self.pin_requested.emit(path, False))
+        else:
+            pin = menu.addAction(icon("pin"), S.RECENT_PIN)
+            pin.triggered.connect(lambda _c=False: self.pin_requested.emit(path, True))
+        remove = menu.addAction(icon("delete"), S.RECENT_REMOVE)
+        remove.triggered.connect(lambda _c=False: self.remove_requested.emit(path))
+        menu.addSeparator()
+        clear = menu.addAction(S.CLEAR_LIST_KEEP_PINS)
+        clear.triggered.connect(lambda _c=False: self.clear_requested.emit())
+        return menu
+
+    def _row_menu_at(self, pos: QPoint) -> None:
+        index = self.recent_list.indexAt(pos)
+        if not index.isValid():
+            return
+        menu = self.row_menu(index.row())
+        if menu is not None:
+            menu.exec(self.recent_list.viewport().mapToGlobal(pos))
+
+
+def learn_hidden() -> bool:
+    """True when the person hid the row to learn of the start card."""
+    value = settings().value(LEARN_HIDDEN_KEY, False)
+    return value is True or str(value).lower() == "true"

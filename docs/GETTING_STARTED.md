@@ -19,10 +19,14 @@ All the data on this page is fictitious (EXAMPLE).
 ### Start the Workbench
 
 1. Type `harness-design-studio-gui` (or `harness-design-studio gui`).
-2. The window opens with an empty harness on the **Harness** tab. The tab shows the start card: *The harness is empty. Add a connector or open a WireViz .yml file.*
-3. The start card has five buttons: **Add connector**, **Open .yml**, **New harness…**, **Open project…** (the block diagram of a project folder on the **System** tab, see [Part C](#build-the-harnesses-from-the-diagram-ait)) and **Open example…** (copies a shipped example into a folder of yours and opens the copy, as **File > Open example…**). Below them, it lists the files that you opened or saved last. Click a file to open it. Click **Clear list** to empty the list. The same list is in **File > Open recent**. The Workbench never opens a file by itself.
-4. The window follows the light or dark colour scheme of your system. It uses the fonts that come with it (Inter and JetBrains Mono, SIL Open Font License 1.1).
-5. The window works with a screen reader: each button, field and list has a name, and the canvas tells how many connectors, splices and wires it shows. At a large text size of the system, a long file name in the toolbar and a long cable name in the Inspector are shortened in the middle (`…`). Hold the pointer on the file name to see all of it.
+2. The window opens with an empty harness on the **Harness** tab. The tab shows the start card, the home screen of the Workbench. The Inspector is hidden while it shows.
+3. **Recent files** come first: the harnesses and block diagrams that you opened or saved last, one row each. A row shows the file name (a block diagram as *Block diagram: <project folder>*), then when the file was changed last (*changed today 10:41*, *changed yesterday 16:02* or the date) and its folder. A row says *unsaved changes kept* when the Workbench kept changes that you did not save (opening the file offers them), and *not found* when the file is no longer there. Click a row to open it. The first row has the keyboard focus, so **Enter** opens your last work; the arrow keys go to the others. Right-click a row to **Pin to top** (a pinned file stays at the top and never falls off the list), **Unpin**, **Remove from list** (the file stays on the disk) or **Clear list** (the pinned files stay). The same list is in **File > Open recent**. The Workbench never opens a file by itself.
+4. Below the list are the start actions, with the texts and keys of the **File** menu: **New harness…** (`Ctrl+N`, the main action), **Open…** (`Ctrl+O`) and **Block diagram…** (`Ctrl+Shift+B`: the block diagram of a project folder on the **System** tab, see [Part C](#build-the-harnesses-from-the-diagram-ait)). A small row below has **Open example…** (copies a shipped example into a folder of yours and opens the copy, as **File > Open example…**) and **Getting started** (`F1`). Once a file is on the list, **Hide** hides that row; both stay in the **File** and **Help** menus.
+5. At the first start, when the list is still empty, the card shows one instruction and the complete **flatsat** example instead: click **Open the example** to copy it into `Documents/Harness Design Studio examples/flatsat` and open its block diagram. When that folder already holds a changed copy, the **Open example** window opens and says why; the Workbench never writes over a file.
+6. When Graphviz is not installed, the card says so at the top: **Preview** and **Export** cannot draw the harness without it. Work that a Workbench kept and did not save is offered at the top too (see [If the Workbench stopped](#if-the-workbench-stopped)).
+7. **File > Close** (`Ctrl+W`) closes the harness and goes back to the start card. It asks first when there are changes that are not saved.
+8. The window follows the light or dark colour scheme of your system. It uses the fonts that come with it (Inter and JetBrains Mono, SIL Open Font License 1.1).
+9. The window works with a screen reader: each button, field and list has a name, and the canvas tells how many connectors, splices and wires it shows. At a large text size of the system, a long file name in the toolbar and a long cable name in the Inspector are shortened in the middle (`…`). Hold the pointer on the file name to see all of it.
 
 The window has these parts:
 
@@ -170,7 +174,7 @@ If you save and the file changed on disk, the Workbench asks before it writes ov
 
 The Workbench always starts with an empty harness. It does not restore anything at the start. To get your work back:
 
-1. Open `demo.yml` with **File > Open…**.
+1. Open `demo.yml` with **File > Open…** (or click its row on the start card: the row says *unsaved changes kept*).
 2. If an autosave copy holds changes that are not saved, the Workbench asks: *An autosave copy of demo.yml from (time) holds changes that were not saved. Restore it?*
 3. Select **Restore** to load the copy. The harness then shows as not saved. **Undo** goes back to the file on disk.
 4. Select **Delete the copy** to remove it. Select **Not now** to keep it for later.
@@ -601,7 +605,7 @@ To see a finished project, open the example `flatsat/` the same way: 12 blocks i
 
 ### Draw the diagram
 
-1. Click **Block diagram** on the toolbar (or **Open project…** on the start card, or **File > Block diagram…**, `Ctrl+Shift+B`). With a harness open, the **System** tab shows the diagram of its folder; otherwise choose the project folder. You draw on the System tab itself: there is no second window. A folder without a diagram shows **Create diagram**: click it to start `system.blocks.yaml`. The Workbench never makes a diagram by itself. Next time, open the project from **File > Open recent** or the start card.
+1. Click **Block diagram** on the toolbar (or **Block diagram…** on the start card, or **File > Block diagram…**, `Ctrl+Shift+B`). With a harness open, the **System** tab shows the diagram of its folder; otherwise choose the project folder. You draw on the System tab itself: there is no second window. A folder without a diagram shows **Create diagram**: click it to start `system.blocks.yaml`. The Workbench never makes a diagram by itself. Next time, open the project from **File > Open recent** or the start card.
 2. Click **Unit** (or press `B`, or double-click the canvas) to add a flight unit. Type its name at the right, for example `OBC`: the name that harness connectors give in `mates_device`. Tick its models (`FM`, `EM`, `QM`, `Flatsat`, and the models of your project). The block stays a plain named box until you choose its **Library device**. A double-click on a block puts the cursor in its **Name**.
 3. Add the payload and the PCDU the same way. Add test equipment with **EGSE**, **GSE** and **Facility** (a power supply, an RS422 tester, a chamber feedthrough). They serve every model, so they have no models. A block type of your own (for example `lab instrument`) has its own entry in the **Add** menu; see [Add your own types](#add-your-own-types).
 4. Select the OBC and the payload and click **Subsystem**: a frame round them. Name it `Avionics`. Drag blocks into or out of a frame; frames nest.
@@ -640,7 +644,7 @@ The AIT engineer gets the map and connects the dots:
 
 ![The System tab with the flatsat example: every link solid with its harness name, the box connectors as ports on the block edges, the head with the state, the diagram toolbar and the Properties](images/system-tab.png)
 
-1. Click **Open project…** on the start card and choose the project folder (or open one of its harnesses). The **System** tab shows the block diagram: a line with its harness is solid and names it, a line without one is grey and dashed (*not built yet*), a problem is magenta. Choose one model under **Show** (`FM`, `EM`, ...) to see what is left for it.
+1. Click **Block diagram…** on the start card and choose the project folder (or open one of its harnesses). The **System** tab shows the block diagram: a line with its harness is solid and names it, a line without one is grey and dashed (*not built yet*), a problem is magenta. Choose one model under **Show** (`FM`, `EM`, ...) to see what is left for it.
 2. Double-click a grey line (or drag from a port of one device to the other device): choose the kind and the library connectors of each end. The Workbench opens a new harness with only its end connectors, the kind and `harness.implements`. For several interfaces in one harness, Ctrl+click them and click **New harness…**. A double-click on a solid line opens its harness.
 3. Add the cable and the wires, as in Part A, and save it in the project folder. The diagram shows the new harness on its lines, with a yellow halo while it is open.
 4. A harness that you built before: open it, select its interfaces in the diagram and click **Diagram > Implement in open harness**. In the Inspector of the harness, **Implements** lists them and **Show in block diagram** goes back to the diagram.

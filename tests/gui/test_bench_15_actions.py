@@ -57,8 +57,9 @@ def test_bench_in_15_actions(
 ) -> None:
     act = Actions()
 
-    qtbot.mouseClick(window.start_card.add_button, Qt.MouseButton.LeftButton)  # type: ignore[attr-defined]
-    act("click Add connector on the start card")
+    add = window.toolbar.widgetForAction(window.actions_["add_connector"])
+    qtbot.mouseClick(add, Qt.MouseButton.LeftButton)  # type: ignore[attr-defined]
+    act("click Add connector on the toolbar")
     dialog = window.dialogs["add_connector"]
     assert isinstance(dialog, AddConnectorDialog)
     for cid, pins, subtype in (("J1", "1-4", "female"), ("J2", "1-5", "male")):

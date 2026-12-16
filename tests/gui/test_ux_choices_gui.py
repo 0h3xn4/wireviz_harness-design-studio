@@ -6,6 +6,7 @@ example on the start card."""
 
 from __future__ import annotations
 
+from pathlib import Path
 from typing import Any
 
 from PySide6.QtCore import Qt
@@ -123,7 +124,8 @@ def test_ctrl_g_is_used_once(window: MainWindow) -> None:
     assert keys.count("Ctrl+G") == 1
 
 
-def test_the_start_card_opens_the_example_dialog(window: MainWindow) -> None:
+def test_the_start_card_opens_the_example_dialog(window: MainWindow, tmp_path: Path) -> None:
+    window.recent.add(tmp_path / "a.yml")  # not the first start: the row to learn has it
     button = window.start_card.example_button
     assert button.isVisibleTo(window) and button.text() == S.START_EXAMPLE
     button.click()

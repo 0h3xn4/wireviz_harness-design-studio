@@ -149,7 +149,9 @@ def test_the_canvas_is_drawn_again_in_the_new_theme(window: MainWindow, qapp: QA
 
 
 def test_the_primary_button_of_the_start_card(window: MainWindow) -> None:
-    assert window.start_card.add_button.property("primary") is True
+    assert window.start_card.new_button.property("primary") is True
+    others = (window.start_card.open_button, window.start_card.blocks_button)
+    assert not any(b.property("primary") for b in others)  # one primary action
     assert window.file_label.property("heading") is True
 
 

@@ -206,7 +206,7 @@ def test_recent_files_on_the_start_card_and_in_the_menu(
     window: MainWindow, tmp_path: Path, bench_yml: Path, qtbot: object
 ) -> None:
     card = window.start_card
-    assert not card.recent_list.isVisibleTo(window) and not card.clear_button.isVisibleTo(window)
+    assert not card.recent_list.isVisibleTo(window)
     for f in bench_yml.parent.glob("bench.*"):
         shutil.copy(f, tmp_path / f.name)
     path = tmp_path / "bench.yml"
@@ -230,7 +230,7 @@ def test_recent_files_on_the_start_card_and_in_the_menu(
     window.recent.add(gone)
     assert not window.open_recent(gone.resolve())
     assert gone.resolve() not in window.recent.files()
-    card.clear_button.click()
+    card.clear_requested.emit()  # Clear list of the menu of a row
     assert window.recent.files() == []
     assert card.recent_list.count() == 0
     entries = [a for a in window.recent_menu.actions() if not a.isSeparator()]
