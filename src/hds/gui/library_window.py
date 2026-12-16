@@ -11,7 +11,7 @@ selection".
 - "Add to harness": a connector gets the next free name, a cable the next free name `W<n>`
   (`hds.library.add_cable`; it has no wires yet); each is one undo step. The Quantity field
   next to it (1 to 50) adds that many connectors of the entry in one undo step
-  (`hds.library.add_entries`), in a row, and selects them all. A device opens Edit >
+  (`hds.library.add_entries`), in a row, and selects them all. A device opens Insert >
   Devices… with that device selected (`device_requested`): there the person ticks its
   connectors.
 - "Save selection": the selected connector (or cable) of the harness goes to the library.
@@ -333,7 +333,7 @@ class LibraryWindow(Dialog):
     def add_selected(self) -> str | None:
         """Add the selected item to the harness. A connector or a cable is one undo step;
         returns its new name (the first one, when Quantity adds more connectors). A device
-        opens Edit > Devices… (`device_requested`); returns None."""
+        opens Insert > Devices… (`device_requested`); returns None."""
         item = self.selected_item()
         if item is None:
             self.outcome.setText(S.SELECT_ENTRY)

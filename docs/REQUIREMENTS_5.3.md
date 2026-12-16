@@ -97,7 +97,7 @@ Add `config --set` and the same edit in the Config window. Write JSON Schemas of
 
 ### WP-I Connector library (size M)
 
-**Done in 6.4.0** (`harness-design-studio library`, **Edit > Connector library…**).
+**Done in 6.4.0** (`harness-design-studio library`, **Insert > Connector library…**).
 
 Requirements: LIB-03 (M), LIB-06 (S).
 

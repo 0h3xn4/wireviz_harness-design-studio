@@ -47,7 +47,7 @@ DELAY_MS = 400
 EMPTY_TEXT = S.PREVIEW_EMPTY
 ZOOM_STEP = 1.25
 ZOOM_RANGE = (0.05, 8.0)  # the smallest and largest zoom, as a factor of the SVG size
-#: the keys of Zoom in, Zoom out and Fit to window: the Edit menu, the canvas and the Preview tab
+#: the keys of Zoom in, Zoom out and Fit to window: the View menu, the canvas and the Preview tab
 ZOOM_KEYS = {"zoom_in": "Ctrl++", "zoom_out": "Ctrl+-", "fit": "Ctrl+0"}
 ZOOM_ICONS = {"zoom_in": "zoom-in", "zoom_out": "zoom-out", "fit": "fit"}
 
@@ -244,7 +244,7 @@ class PreviewPane(QWidget):
         row = QHBoxLayout(self.zoom_row)
         row.setContentsMargins(0, 0, 0, 0)
         row.setSpacing(current_theme().space(4))
-        # flat buttons with the icons of the Zoom entries of the Edit menu (POL-07); the tooltip
+        # flat buttons with the icons of the Zoom entries of the View menu (POL-07); the tooltip
         # has the name and the key, the same keys as on the canvas
         self.zoom_buttons: dict[str, QToolButton] = {}
         for key, slot in (

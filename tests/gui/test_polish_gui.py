@@ -65,8 +65,8 @@ def test_the_system_tab_shows_no_harness_tools(window: MainWindow, project: Path
     assert _shown(window) == ["Undo", "Redo", "Check"]
     assert _visible_separators(window) == 1
     # the actions stay in the menus, with their keys
-    edit = next(a.menu() for a in window.menuBar().actions() if a.text() == "&Edit")
-    assert window.actions_["add_connector"] in edit.actions()  # type: ignore[union-attr]
+    insert = next(a.menu() for a in window.menuBar().actions() if a.text() == "&Insert")
+    assert window.actions_["add_connector"] in insert.actions()  # type: ignore[union-attr]
     assert window.actions_["add_connector"].shortcut().toString() == "Ctrl+K"
     window.tabs.setCurrentWidget(window.harness_page)
     QApplication.processEvents()
@@ -127,3 +127,110 @@ def test_different_commands_have_different_icons() -> None:
         clash = [k for k, n in ACTION_ICONS.items() if n == name]
         assert not clash, (key, clash)
         assert name in SHAPES
+
+
+def test_find_command_lists_filters_and_runs_menu_commands(
+    window: MainWindow, project: Path, qtbot: object
+) -> None:
+    """POL-05: every menu command, by its path; words in any order; Enter runs it."""
+    from hds.gui.command_search import CommandSearch, commands
+
+    assert window.open_file(project / "W001.yml")
+    act = window.actions_["find_command"]
+    assert act.shortcut().toString() == "Ctrl+Shift+P"
+    paths = {c.path: c for c in commands(window.menuBar())}
+    assert "Insert › Add connector" in paths and "View › Zoom in" in paths
+    assert "File › Import › Harness from the tool format…" in paths
+    assert paths["Insert › Add connector"].keys == "Ctrl+K"
+    search = window.show_command_search()
+    assert isinstance(search, CommandSearch) and search.isVisible()
+    search.text.setText("connector ADD")  # any order, any case
+    shown = [it.text(0) for it in search._items()]
+    assert "Insert › Add connector" in shown and all("onnector" in t for t in shown)
+    window.canvas.zoom_in()
+    QApplication.processEvents()
+    before = window.canvas.transform().m11()
+    search.text.setText("view fit")
+    assert [it.text(0) for it in search._items()] == ["View › Fit to window"]
+    assert search._items()[0].text(1) == "Ctrl+0"
+    from PySide6.QtCore import Qt
+    from PySide6.QtTest import QTest
+
+    QTest.keyClick(search.text, Qt.Key.Key_Return)
+    QApplication.processEvents()
+    QApplication.processEvents()
+    assert not search.isVisible()
+    assert window.canvas.transform().m11() != before  # Fit to window ran
+    search = window.show_command_search()
+    search.text.setText("nothing like this")
+    assert not search._items() and search.note.text()
+
+
+def test_find_command_does_not_run_a_greyed_out_command(window: MainWindow) -> None:
+    """POL-05: Export is greyed out in an empty window, so it is greyed out in the list too."""
+    search = window.show_command_search()
+    search.text.setText("export")
+    items = {it.text(0): it for it in search._items()}
+    export = items["File › Export…"]
+    from PySide6.QtCore import Qt
+
+    assert not export.flags() & Qt.ItemFlag.ItemIsEnabled
+    assert not search.run_item(export)
+    assert search.isVisible() and "export" not in window.dialogs
+
+
+def test_selection_text_names_each_kind() -> None:
+    from hds.gui.status_fields import selection_text, zoom_text
+
+    assert selection_text([]) == ""
+    assert selection_text(["conn:J1"]) == "1 connector selected"
+    keys = ["conn:J1", "conn:J2", "wire:W1:1", "wire:W1:2", "wire:W1:3", "pin:J1:4"]
+    assert selection_text(keys) == "2 connectors, 3 wires, 1 pin selected"
+    assert selection_text(["block:OBC", "interface:IF-1"]) == "1 block, 1 interface selected"
+    assert zoom_text(1.0) == "100 %" and zoom_text(0.456) == "46 %"
+
+
+def test_the_status_bar_shows_selection_zoom_and_mode(window: MainWindow, project: Path) -> None:
+    """POL-06: the selection, the zoom and the mode are always in view; empty fields hide."""
+    fields = window.status_fields
+    assert not fields.selection.isVisibleTo(window) and not fields.zoom.isVisibleTo(window)
+    assert window.open_file(project / "W001.yml")
+    window.tabs.setCurrentWidget(window.harness_page)
+    QApplication.processEvents()
+    conns = list(window.store.doc.connectors)[:2]
+    window.store.select([f"conn:{c}" for c in conns])
+    QApplication.processEvents()
+    assert fields.selection.text() == "2 connectors selected"
+    window.canvas.resetTransform()
+    QApplication.processEvents()
+    window._update_status_fields()
+    assert fields.zoom.text() == "100 %" and fields.zoom.isVisibleTo(window)
+    window.canvas.zoom_in()
+    window.canvas.viewport().repaint()
+    QApplication.processEvents()
+    QApplication.processEvents()
+    assert fields.zoom.text() != "100 %"
+    window.actions_["wire"].trigger()
+    QApplication.processEvents()
+    assert fields.mode.text() == "Wire mode (Esc ends it)" and fields.mode.isVisibleTo(window)
+    window.actions_["wire"].trigger()  # off again
+    QApplication.processEvents()
+    assert not fields.mode.isVisibleTo(window)
+    # the System tab: the selection and the zoom of the diagram, Link mode
+    window.tabs.setCurrentWidget(window.system)
+    QApplication.processEvents()
+    editor = window.system.editor
+    assert editor is not None
+    editor.canvas.select(["block:OBC", "block:PCDU"])
+    QApplication.processEvents()
+    assert fields.selection.text() == "2 blocks selected"
+    editor.actions_["link"].setChecked(True)
+    QApplication.processEvents()
+    assert fields.mode.text() == "Link mode (Esc ends it)"
+    editor.actions_["link"].setChecked(False)
+    QApplication.processEvents()
+    assert not fields.mode.isVisibleTo(window)
+    # the Wires tab has no zoom
+    window.tabs.setCurrentWidget(window.wires)
+    QApplication.processEvents()
+    assert not fields.zoom.isVisibleTo(window)

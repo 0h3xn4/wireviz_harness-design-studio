@@ -436,6 +436,12 @@ ICONS: Final[dict[str, tuple[str, ...]]] = {
         "M20 12a8 8 0 1 1-2.35-5.65",
         "M20 4v4h-4",
     ),
+    # find command: a prompt in a window (a command typed by its name)
+    "command": (
+        "M5 4h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z",
+        "m7 9 3 3-3 3",
+        "M13 15h4",
+    ),
     # a subsystem frame: a frame with its name tab and one block inside
     "frame": (
         "M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z",
