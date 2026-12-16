@@ -4,6 +4,14 @@ This page lists the changes of Harness Design Studio (`hds`). The changes of Wir
 
 `harness-design-studio --version` (short: `hds --version`) shows the version of the tool and of WireViz, for example `harness-design-studio 6.7.0 (WireViz 0.4.1)`.
 
+## 6.23.0
+
+For systems engineers and AIT engineers who draw and read the block diagram: links can now be drawn as right-angle lines that run around the blocks, the style of a system drawing.
+
+- **Right-angle lines in block diagrams.** Links can be drawn with horizontal and vertical runs around the blocks, on the System tab and in every exported picture (`lines: right-angle` in `system.blocks.yaml`; **Lines** in the Properties of the diagram, or **Diagram > Right-angle lines** and the right-click menu on empty ground). A line never runs behind a block it does not join, so it cannot be read as a link to that block; the ends of several links on one side of a block are spread apart so each port sits on its own line. **Create diagram** starts with right-angle lines, and the flatsat and project examples use them. A file without the key keeps straight lines and draws exactly as before; nothing is written to it until the setting is changed. The setting is one undo step and is not compared by `blocks diff`. `system.blocks.yaml` keeps format `1`.
+- **Test fix.** A GUI test of the `W` key on the canvas waited too briefly under xvfb and failed now and then on Ubuntu 26.04.
+- **Outputs.** As after every update, `export --check` calls the outputs exported with 6.22.0 stale because the tool version changed. Harness outputs, file formats and the drawings of existing block diagrams are otherwise the same.
+
 ## 6.22.0
 
 For harness designers who type and review wires: the Wires tab can now be sorted and filtered, the selected wires go into one cable with `Ctrl+G`, and the start card opens the examples. Also a fix for a Wires tab cell that opened again after an edit that had gone in.
