@@ -6,13 +6,16 @@ shows what will happen; the change itself is an edit of `hds.block_edit`, one un
 
 from __future__ import annotations
 
+from PySide6.QtCore import QEvent, Qt
+from PySide6.QtGui import QShowEvent
 from PySide6.QtWidgets import (
-    QCheckBox,
     QDialog,
     QDialogButtonBox,
     QFormLayout,
     QLabel,
     QLineEdit,
+    QListWidget,
+    QListWidgetItem,
     QSpinBox,
     QVBoxLayout,
     QWidget,
@@ -26,7 +29,42 @@ from hds.gui.dialogs import note_label
 from hds.gui.theme import mark
 
 
-class CopiesDialog(QDialog):
+class _Ask(QDialog):
+    """A window that asks before a change of the diagram (modal, as New harness…): resizable,
+    and as high as its word-wrapped texts need, up to the screen (as `hds.gui.dialogs.Dialog`:
+    Qt stops at two thirds of the screen, which cuts texts off at 175 and 200 %)."""
+
+    def __init__(self, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self.setSizeGripEnabled(True)
+
+    def adjustSize(self) -> None:
+        super().adjustSize()
+        self.fit_height()
+
+    def fit_height(self) -> None:
+        layout, screen = self.layout(), self.screen()
+        if layout is None or screen is None or not layout.hasHeightForWidth():
+            return
+        need = layout.totalHeightForWidth(self.width())
+        if need > self.height():
+            room = (
+                screen.availableGeometry().height() - self.frameGeometry().height() + self.height()
+            )
+            self.resize(self.width(), min(need, room))
+
+    def showEvent(self, event: QShowEvent) -> None:
+        super().showEvent(event)
+        self.fit_height()
+
+    def event(self, event: QEvent) -> bool:
+        done = super().event(event)
+        if event.type() == QEvent.Type.LayoutRequest and self.isVisible():
+            self.fit_height()
+        return done
+
+
+class CopiesDialog(_Ask):
     """Add copies… of a block (R38, 5.3 REQ-EDIT-03): the number of copies, the name pattern
     of the first and of the next ones (5.3 defaults, editable), the names that this gives, and
     each link of the block with a tick (all ticked). A name that cannot be used is said under
@@ -61,11 +99,15 @@ class CopiesDialog(QDialog):
         heading = QLabel(S.BLK_COPIES_LINKS)
         heading.setProperty("heading", True)
         box.addWidget(heading)
-        self.ticks: dict[str, QCheckBox] = {}
+        # a list with a tick per link: it scrolls (a block may have many links, with long
+        # names) instead of making the window wider or higher than the screen
+        self.link_list = QListWidget()
+        self.link_list.setAccessibleName(S.BLK_COPIES_LINKS)
+        self.ticks: dict[str, QListWidgetItem] = {}
         for iface in diagram.interfaces_of(block):
             other = iface.other(block)
             text = S.BLK_COPIES_LINK_TO if iface.from_block == block else S.BLK_COPIES_LINK_FROM
-            tick = QCheckBox(
+            tick = QListWidgetItem(
                 text.format(
                     id=iface.id,
                     name=f"{iface.name} " if iface.name else "",
@@ -73,10 +115,18 @@ class CopiesDialog(QDialog):
                     other=other,
                 )
             )
-            tick.setChecked(True)
+            tick.setToolTip(tick.text())
+            tick.setFlags(tick.flags() | Qt.ItemFlag.ItemIsUserCheckable)
+            tick.setCheckState(Qt.CheckState.Checked)
             self.ticks[iface.id] = tick
-            box.addWidget(tick)
-        if not self.ticks:
+            self.link_list.addItem(tick)
+        if self.ticks:
+            row = max(self.link_list.sizeHintForRow(0), self.fontMetrics().height())
+            frame = 2 * self.link_list.frameWidth()
+            self.link_list.setMinimumHeight(row * min(len(self.ticks), 6) + frame)
+            box.addWidget(self.link_list, 1)
+        else:
+            self.link_list.hide()
             box.addWidget(note_label(S.BLK_COPIES_NO_LINKS.format(block=block)))
         self.note = note_label(S.BLK_COPIES_NOT_COPIED)
         box.addWidget(self.note)
@@ -126,4 +176,6 @@ class CopiesDialog(QDialog):
 
     def links(self) -> list[str]:
         """The ids of the ticked links of the block, in the order of the file."""
-        return [iid for iid, tick in self.ticks.items() if tick.isChecked()]
+        return [
+            iid for iid, tick in self.ticks.items() if tick.checkState() == Qt.CheckState.Checked
+        ]
