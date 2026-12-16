@@ -20,7 +20,7 @@ All the data on this page is fictitious (EXAMPLE).
 
 1. Type `harness-design-studio-gui` (or `harness-design-studio gui`).
 2. The window opens with an empty harness on the **Harness** tab. The tab shows the start card: *The harness is empty. Add a connector or open a WireViz .yml file.*
-3. The start card has four buttons: **Add connector**, **Open .yml**, **New harness…** and **Open project…** (the block diagram of a project folder on the **System** tab, see [Part C](#build-the-harnesses-from-the-diagram-ait)). Below them, it lists the files that you opened or saved last. Click a file to open it. Click **Clear list** to empty the list. The same list is in **File > Open recent**. The Workbench never opens a file by itself.
+3. The start card has five buttons: **Add connector**, **Open .yml**, **New harness…**, **Open project…** (the block diagram of a project folder on the **System** tab, see [Part C](#build-the-harnesses-from-the-diagram-ait)) and **Open example…** (copies a shipped example into a folder of yours and opens the copy, as **File > Open example…**). Below them, it lists the files that you opened or saved last. Click a file to open it. Click **Clear list** to empty the list. The same list is in **File > Open recent**. The Workbench never opens a file by itself.
 4. The window follows the light or dark colour scheme of your system. It uses the fonts that come with it (Inter and JetBrains Mono, SIL Open Font License 1.1).
 5. The window works with a screen reader: each button, field and list has a name, and the canvas tells how many connectors, splices and wires it shows. At a large text size of the system, a long file name in the toolbar and a long cable name in the Inspector are shortened in the middle (`…`). Hold the pointer on the file name to see all of it.
 
@@ -76,6 +76,8 @@ J1:2	J2:2	W1	BU	0.25 mm2	0.5 m
 J1:3	J2:3	W1	BK	0.25 mm2	0.5 m
 ```
 
+To find your way in a long wire list, click a column heading of the **Wires** tab: the wires are sorted by that column (`J1:2` before `J1:10`). Click it again to sort down, a third time for the order of the file. Type in **Filter wires** above the table to show only the wires with that text in a cell; the line under the field says how many wires are hidden, and Esc shows all again. Sort and filter change only what you see, never the file. The new line and pasted rows that wait always stay at the bottom.
+
 Write each gauge and each length with its unit. A gauge without a unit (`24`) is refused: write `24 AWG` or `0.25 mm2`. A length can be in `mm`, `cm` or `m`. The Workbench converts it into the unit that the cable has already, so `450 mm` on a cable in metres is stored as `0.45`. A number without a unit is in the unit of the cable. For a cable that is not in metres, a number without a unit is refused, and the message asks you to write the unit.
 
 The paste is all or nothing. If one row has a problem, no row is added. The rows stay below the wires. The bad row is red, its row header shows `!`, and the line under the table gives the reason. A row that only waits for the others shows `…`. Correct a cell, and the rows are tried again. Push Delete to remove rows that are not added. The Workbench asks before rows that wait are lost (**New**, **Open** or **Close**), and **Save** tells you that they are not in the file.
@@ -100,7 +102,7 @@ Each paste and each cut is one step of **Undo**. Paste uses only a text that the
 ### Group wires into one cable
 
 1. Select two or more wires: Ctrl+click them on the canvas, or select their rows on the **Wires** tab.
-2. Right-click a selected wire (or a row) and select **Group into one cable**. To make a WireViz bundle (`category: bundle`), select **Group into a bundle**. The same entries are in the **Edit** menu.
+2. Push Ctrl+G, or right-click a selected wire (or a row) and select **Group into one cable**. To make a WireViz bundle (`category: bundle`), select **Group into a bundle**. The same entries are in the **Edit** menu.
 3. The wires go into one new cable, for example `W5`. Each wire keeps its ends, colour, gauge, length, signal and sidecar data. A cable that has no wire left goes.
 4. The wires of one cable must have the same gauge and length. If they do not, or a shield does not fit, nothing changes, and the status bar gives the reason.
 

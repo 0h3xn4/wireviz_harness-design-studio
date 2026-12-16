@@ -402,7 +402,18 @@ class StartCard(QWidget):
         self.blocks_button = QPushButton(icon("blocks"), S.START_BLOCKS)
         self.blocks_button.setObjectName("start_block_diagram")
         self.blocks_button.setToolTip(S.START_BLOCKS_TIP)
-        for b in (self.add_button, self.open_button, self.new_button, self.blocks_button):
+        # an example to learn from: one click from the empty Workbench (it copies, never edits
+        # the shipped files)
+        self.example_button = QPushButton(icon("example"), S.START_EXAMPLE)
+        self.example_button.setObjectName("start_open_example")
+        self.example_button.setToolTip(S.START_EXAMPLE_TIP)
+        for b in (
+            self.add_button,
+            self.open_button,
+            self.new_button,
+            self.blocks_button,
+            self.example_button,
+        ):
             box.addWidget(b, 0, Qt.AlignmentFlag.AlignHCenter)
         # the recent files: names only; nothing opens until the person chooses one
         self.recent_label = QLabel(S.RECENT_FILES)
@@ -568,6 +579,7 @@ class MainWindow(QMainWindow):
         self.start_card.open_button.clicked.connect(lambda: self.open_file())
         self.start_card.new_button.clicked.connect(self.ask_new)
         self.start_card.blocks_button.clicked.connect(lambda: self.open_project())
+        self.start_card.example_button.clicked.connect(self.show_examples)
         self.system.open_harness_requested.connect(self.open_file)
         self.system.new_harness_requested.connect(self.new_harness_from_links)
         self.system.implement_requested.connect(self.implement_interfaces)
@@ -665,7 +677,9 @@ class MainWindow(QMainWindow):
         self.canvas.wire_mode_changed.connect(wire.setChecked)
         a("connect_signals", self.connect_by_signals)
         a("connect_pins", lambda: self.connect_pins())
-        a("group_cable", lambda: self.group_wires(bundle=False))
+        # Ctrl+G: the usual key of Group; it acts on the wires selected on the canvas or in the
+        # Wires tab (two at least, else the status bar says so)
+        a("group_cable", lambda: self.group_wires(bundle=False), "Ctrl+G")
         a("group_bundle", lambda: self.group_wires(bundle=True))
         a("ungroup_cable", self.ungroup_cable)
         # Copy, Cut and Paste: the keys act on the canvas only (and on what it holds); in a
