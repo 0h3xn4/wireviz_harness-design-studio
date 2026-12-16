@@ -85,7 +85,7 @@ GAP = 90.0  # space between blocks placed by the canvas
 STUB = 40.0  # length of a wire with one end only
 FADE = 0.18  # the opacity of what the Show filter does not keep
 DETAIL_SCALE = 0.3  # below this zoom the pin rows are not drawn (too small to read)
-ZOOM_STEP = 1.25  # Zoom in and Zoom out of the Edit menu
+ZOOM_STEP = 1.25  # Zoom in and Zoom out of the View menu
 ZOOM_RANGE = (0.1, 4.0)  # the smallest and largest zoom
 
 End = tuple[str, str]  # (connector, pin)
@@ -662,11 +662,11 @@ class HarnessCanvas(QGraphicsView):
         self._update_detail()
 
     def zoom_in(self) -> None:
-        """Edit > Zoom in (Ctrl++)."""
+        """View > Zoom in (Ctrl++)."""
         self._zoom_by(ZOOM_STEP)
 
     def zoom_out(self) -> None:
-        """Edit > Zoom out (Ctrl+-)."""
+        """View > Zoom out (Ctrl+-)."""
         self._zoom_by(1 / ZOOM_STEP)
 
     def block(self, cid: str) -> BlockItem:

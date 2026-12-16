@@ -141,7 +141,7 @@ Each command of [the command line](CLI.md) has an entry in the Workbench, or a r
 | `schema` | Writes the JSON Schemas of the sidecar and the config files, and a settings file for VS Code. | The Workbench has no entry: the schemas are for a text editor. Type the command. | `config/naming.json` |
 | `diff` | Lists what changed between two harnesses and their sidecars, also against a Git revision. | The Workbench has no entry: it edits one harness at a time. Type the command. | `power_lead.yml` |
 | `verify` | Checks the harness against an ICD wire list or a KiCad netlist: missing, crossed, miswired, extra and duplicated wires, and other signal names. | **Design > Check against ICD…**: choose the ICD file; the window lists the same differences, and **Copy** gives the report of the command. To try it, export the wire list of an example with `wires --export`, change a row and verify against it. | `power_lead.yml` |
-| `library` | Lists the entries of a connector library, adds a library connector to a harness, or saves a connector of a harness to the library. | **Edit > Connector library…**: the search box (name or part number), the column Kind, **Add to harness** (a connector or a cable) and **Save selection**. **Edit > Devices…** for the devices. | `power_lead.yml` |
+| `library` | Lists the entries of a connector library, adds a library connector to a harness, or saves a connector of a harness to the library. | **Insert > Connector library…**: the search box (name or part number), the column Kind, **Add to harness** (a connector or a cable) and **Save selection**. **Insert > Devices…** for the devices. | `power_lead.yml` |
 | `import-tool` | Imports a harness file of the tool format (`pinlevel`, `pinfunction`, parts through anchors of a templates folder) as a pure WireViz `.yml` file with its sidecar. `library import-templates` writes the part templates of that tool to the library. | **File > Import > Harness from the tool format…** (the result opens as a new harness that is not saved) and **File > Import > Part templates into the library…**. | No example: the input is the file of another tool. See [the tool format](CLI.md#the-tool-format). |
 | `blocks` | Checks, lists, draws, verifies and compares the block diagram of a project (`system.blocks.yaml`): blocks, subsystems and the interfaces between blocks; `verify` compares the harnesses of the folder with the planned interfaces; `diff --since` lists the changes since a Git revision. | **File > Block diagram…** shows the diagram on the System tab, where you draw and use it: **Check** there shows `check` and `verify`; in the **Diagram** menu, **Export picture…** writes what `export` writes, **Export subsystem picture…** what `export --subsystem` writes and **Export list…** what `list --export` writes. **File > Project report…** writes the result of `verify` as the sheets *Planned interfaces* and *Diagram findings*. `diff` has no entry: it compares with a Git revision. Type the command. | `system.blocks.yaml`, `project/system.blocks.yaml` |
 | `types` | Lists, adds, renames and removes the block types, models, interface types, harness kinds and pin terminations of a project (`config/types.json`); a rename or a removal goes through the block diagram, the sidecars and the kind folders. | **Design > Types of the project…** (also **Types…** in the **Diagram** menu while the System tab shows): **Add…**, **Edit…**, **Rename…** and **Remove…**. | `project/system.blocks.yaml` |
@@ -172,29 +172,30 @@ Each menu entry of the Workbench has a command, or a reason.
 | **Edit > Cut** | No command: the command line does not edit a harness. |
 | **Edit > Copy** | No command: the command line has no selection. Copy the connectors in the `.yml` file in a text editor. |
 | **Edit > Paste** | No command: the command line does not edit a harness. |
-| **Edit > Find…** | No command: search the `.yml` file in a text editor. |
-| **Edit > Add connector** | No command: add the connector to the `.yml` file in a text editor. |
-| **Edit > Add splice** | No command: add the splice to the `.yml` file in a text editor. |
-| **Edit > Add solder joint…** | No command: the command line does not edit a harness. |
-| **Edit > Split wire at a splice** | No command: add the splice and the second wire to the `.yml` file in a text editor. |
-| **Edit > Group into one cable** | No command: the command line does not edit a harness. |
-| **Edit > Group into a bundle** | No command: the command line does not edit a harness. |
-| **Edit > Ungroup cable** | No command: the command line does not edit a harness. |
-| **Edit > Connector library…** | `library` |
-| **Edit > Devices…** | `library devices`, `library add-device`, `library import-device` (a CSV or ODS table), `library import-kicad` (a KiCad netlist) |
-| **Edit > Wire** | `wires --import` adds the wires of a wire list. |
-| **Edit > Connect by signal names…** | `wires --import` adds the wires of a wire list. The command does not compare signal names. |
-| **Edit > Connect pins…** | `wires --import` adds the wires of a wire list, one row for each wire. The command does not expand lists or ranges of pins. |
 | **Edit > Delete** | No command: the command line does not edit a harness. |
 | **Edit > Select all** | No command: the command line has no selection. |
-| **Edit > Zoom in** | No command: the command line draws no canvas (`render` writes the diagram). |
-| **Edit > Zoom out** | No command: the command line draws no canvas. |
-| **Edit > Fit to window** | No command: the command line draws no canvas. |
+| **Edit > Find…** | No command: search the `.yml` file in a text editor. |
+| **Insert > Add connector** | No command: add the connector to the `.yml` file in a text editor. |
+| **Insert > Add splice** | No command: add the splice to the `.yml` file in a text editor. |
+| **Insert > Add solder joint…** | No command: the command line does not edit a harness. |
+| **Insert > Connector library…** | `library` |
+| **Insert > Devices…** | `library devices`, `library add-device`, `library import-device` (a CSV or ODS table), `library import-kicad` (a KiCad netlist) |
+| **Insert > Wire** | `wires --import` adds the wires of a wire list. |
+| **Insert > Connect by signal names…** | `wires --import` adds the wires of a wire list. The command does not compare signal names. |
+| **Insert > Connect pins…** | `wires --import` adds the wires of a wire list, one row for each wire. The command does not expand lists or ranges of pins. |
+| **Insert > Split wire at a splice** | No command: add the splice and the second wire to the `.yml` file in a text editor. |
+| **Insert > Group into one cable** | No command: the command line does not edit a harness. |
+| **Insert > Group into a bundle** | No command: the command line does not edit a harness. |
+| **Insert > Ungroup cable** | No command: the command line does not edit a harness. |
+| **View > Zoom in** | No command: the command line draws no canvas (`render` writes the diagram). |
+| **View > Zoom out** | No command: the command line draws no canvas. |
+| **View > Fit to window** | No command: the command line draws no canvas. |
 | **Design > Check ECSS rules** | `drc` |
 | **Design > Check against ICD…** | `verify --against` |
 | **Design > Config and parts…** | `config`, `import-parts` |
 | **Design > Types of the project…** | `types list`, `types add`, `types rename`, `types remove` |
 | **Design > Team standards…** | `standard list`, `standard save`, `standard apply` |
+| **Help > Find command…** | No command: it finds a menu entry of the Workbench by its name; `--help` lists the commands. |
 | **Help > Getting started** | No command: read [Getting started](GETTING_STARTED.md). |
 | **Help > About** | `--version` |
 

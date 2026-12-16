@@ -157,7 +157,7 @@ ICONS = {
     "save": "save",
     "export": "export",
     "export_subsystem": "export-part",
-    "export_list": "wires",
+    "export_list": "list",
     "copy_picture": "picture",
     "undo": "undo",
     "redo": "redo",
@@ -173,15 +173,15 @@ ICONS = {
     "add_egse": "connector",
     "add_gse": "connector",
     "add_facility": "connector",
-    "add_subsystem": "blocks",
-    "link": "wire",
+    "add_subsystem": "frame",
+    "link": "link",
     "zoom_in": "zoom-in",
     "zoom_out": "zoom-out",
     "fit": "fit",
     "check": "check",
     "new_harness": "harness",
-    "implement": "connect",
-    "refresh": "recent",
+    "implement": "implement",
+    "refresh": "refresh",
     "open_harness": "open",
 }
 ICON_ONLY_FIRST = (
@@ -893,11 +893,10 @@ class BlockEditor(QWidget):
         tools.setMovable(False)
         tools.setFloatable(False)
         tools.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
-        for key in ("undo", "redo", None, "add_flight", "add_egse", "add_gse"):
-            if key is None:
-                tools.addSeparator()
-            else:
-                tools.addAction(self.actions_[key])
+        # Undo, Redo and Check are in the toolbar of the Workbench above the tabs, where they act
+        # on the diagram while the System tab shows: not twice on one screen (POL-01)
+        for key in ("add_flight", "add_egse", "add_gse"):
+            tools.addAction(self.actions_[key])
         tools.addAction(self.actions_["add_facility"])
         tools.addAction(self.actions_["add_subsystem"])
         tools.addSeparator()
@@ -906,7 +905,6 @@ class BlockEditor(QWidget):
         tools.addAction(self.actions_["delete"])
         tools.addSeparator()
         tools.addAction(self.actions_["fit"])
-        tools.addAction(self.actions_["check"])
         tools.addAction(self.actions_["export"])
         tools.addSeparator()
         show = QLabel(S.BLK_SHOW)

@@ -1,6 +1,6 @@
 # SPDX-FileCopyrightText: 2026 0h3xn4
 # SPDX-License-Identifier: GPL-3.0-only
-"""The devices of the connector library in the Workbench (Edit > Devices…, `hds.library`).
+"""The devices of the connector library in the Workbench (Insert > Devices…, `hds.library`).
 
 A device is an entry file of the library with the connectors of one unit, for example a board
 (`OBC.yml` with J1, J101, J102). Two small non-modal windows:

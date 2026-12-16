@@ -23,7 +23,7 @@ from hds.gui.theme import fonts
 from hds.gui.theme.palette import build_palette
 from hds.gui.theme.qss import stylesheet
 from hds.gui.theme.style import ThemeStyle
-from hds.gui.theme.tokens import DARK, LIGHT, PX_PER_PT, SPACING, TYPE_SCALE
+from hds.gui.theme.tokens import DARK, LIGHT, NUMBER_FEATURES, PX_PER_PT, SPACING, TYPE_SCALE
 
 MODES = ("system", "light", "dark")  # "system" follows the colour scheme of the system
 
@@ -54,6 +54,14 @@ def os_scheme() -> str:
         return "light"
     hints = QGuiApplication.styleHints()
     return "dark" if hints.colorScheme() == Qt.ColorScheme.Dark else "light"
+
+
+def tabular(font: QFont) -> QFont:
+    """Turn on the tabular figures of `font` (in place; also returned). Only for numbers: in
+    Inter they widen the hyphen and the 1 too, which would space out IDs such as IF-1."""
+    for tag, value in NUMBER_FEATURES.items():
+        font.setFeature(QFont.Tag(tag), value)
+    return font
 
 
 def mark(widget: QWidget, prop: str, value: object = True) -> None:
@@ -106,9 +114,13 @@ class ThemeManager(QObject):
         f.setWeight(fonts.weight(400))
         return f
 
-    def font(self, role: str = "base", *, mono: bool = False, weight: int = 400) -> QFont:
+    def font(
+        self, role: str = "base", *, mono: bool = False, weight: int = 400, numbers: bool = False
+    ) -> QFont:
         """A font at a step of the type scale, relative to the application font (so a larger
-        system font makes every step larger), in one of the weights 400, 500 and 600."""
+        system font makes every step larger), in one of the weights 400, 500 and 600.
+        `numbers=True`: tabular figures, for a number that changes (the selection count and the
+        zoom of the status bar), so that it does not jitter (POL-04)."""
         app = QGuiApplication.instance()
         base = QGuiApplication.font() if app is not None else self.base_font()
         f = QFont(base)
@@ -118,6 +130,8 @@ class ThemeManager(QObject):
         size = base.pointSizeF() if base.pointSizeF() > 0 else TYPE_SCALE["base"] / PX_PER_PT
         f.setPointSizeF(size * TYPE_SCALE[role] / TYPE_SCALE["base"])
         f.setWeight(fonts.weight(weight))
+        if numbers:
+            tabular(f)
         return f
 
     # ---- applying -------------------------------------------------------------------------------

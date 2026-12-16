@@ -851,7 +851,7 @@ connections:
 
 The Workbench uses the same rule. A library part that you add to a harness keeps the path of its picture; the Preview shows the picture before the save. **Save** and **Save as** copy each picture that the harness uses next to the `.yml` file, and **Export** copies them into the export folder.
 
-In the Workbench, click **Edit > Connector library…** (Ctrl+L). The window does not block the main window. It has the library folder, a search box, the list of entries and a preview of the pins of the selected entry (pin, pin label and pin data). **Add to harness** adds the selected entry in one undo step. **Save selection** saves the selected connector of the harness to the library, with the entry name that you type (default: the connector name). **Update from library** takes the library version of the selected connector in one undo step (see [Library drift](#library-drift)). The window takes the folder from `library.json` of the config folder (**Design > Config and parts…**), when there is one.
+In the Workbench, click **Insert > Connector library…** (Ctrl+L). The window does not block the main window. It has the library folder, a search box, the list of entries and a preview of the pins of the selected entry (pin, pin label and pin data). **Add to harness** adds the selected entry in one undo step. **Save selection** saves the selected connector of the harness to the library, with the entry name that you type (default: the connector name). **Update from library** takes the library version of the selected connector in one undo step (see [Library drift](#library-drift)). The window takes the folder from `library.json` of the config folder (**Design > Config and parts…**), when there is one.
 
 Examples:
 

@@ -26,11 +26,11 @@ All the data on this page is fictitious (EXAMPLE).
 
 The window has these parts:
 
-- The toolbar: the file name, **Undo**, **Redo**, **Add connector**, **Add splice**, **Solder joint**, **Wire**, **Connect pins**, **Check**, **Export** and **Block diagram**. Hold the pointer on the file name to see its full path. The window title names the file and its last two folders, for example *bench.yml (projB/rev_B)*, so that two files of the same name do not look the same. In a narrow window, the toolbar drops the texts of the less used buttons first and keeps their icons.
+- The toolbar: the file name, **Undo** and **Redo** (icons only), **Check**, **Export**, **Add connector**, **Add splice**, **Solder joint**, **Wire**, **Connect pins** and **Block diagram**. On the **System** tab it keeps only **Undo**, **Redo** and **Check**, which act on the block diagram there; the diagram has its own toolbar under the tabs. Hold the pointer on the file name to see its full path. The window title names the file and its last two folders, for example *bench.yml (projB/rev_B)*, so that two files of the same name do not look the same. In a narrow window, the toolbar drops the texts of the less used buttons first and keeps their icons.
 - Five tabs: **System** (the block diagram of the project, see [Part C](#part-c-the-block-diagram-for-systems-engineers)), **Harness** (the canvas), **Wires** (one row for each wire), **Pin matrix** (the review table of the pins) and **Preview** (the WireViz diagram). The Workbench starts on the Harness tab.
 - The **Inspector** on the right. It shows the values of the selected item. When nothing is selected, it shows the fields **Harness label**, **Harness kind**, **Implements** (the interfaces of the block diagram that the harness builds, with **Show in block diagram**) and **Harness requirements**, and the WireViz metadata of the harness. On the System tab, the **Properties** of the block diagram take its place.
-- The menus **File**, **Edit**, **Design**, **Diagram** and **Help**. **File** also shows the block diagram of the project (**Block diagram…**) and writes the project report (**Project report…**). **Design** holds the rule check, the check against an ICD, the config folder, the types of the project and the team standards. **Diagram** holds the actions of the block diagram on the System tab (see [Part C](#draw-the-diagram)). **Help > Getting started** (F1) shows a short version of this page.
-- The status bar. It shows messages. When the folder of the file is in a Git repository, it also shows the author of the last commit, for example *Last commit: EXAMPLE Author*. The Workbench reads the files of `.git` for this. It does not start Git, and it does not use the network. It shows the name only, not the e-mail address.
+- The menus **File**, **Edit**, **Insert**, **View**, **Design**, **Diagram** and **Help**. **Edit** changes what is there (Undo, Cut, Copy, Paste, Delete, Find). **Insert** adds parts and wires (connectors, splices, solder joints, the library, the devices, wires, grouping into cables). **View** zooms. **File** also shows the block diagram of the project (**Block diagram…**) and writes the project report (**Project report…**). **Design** holds the rule check, the check against an ICD, the config folder, the types of the project and the team standards. **Diagram** holds the actions of the block diagram on the System tab (see [Part C](#draw-the-diagram)). **Help > Find command…** (`Ctrl+Shift+P`) finds any menu command by a part of its name: type `zoom` or `connector`, then press Enter to run it. **Help > Getting started** (F1) shows a short version of this page.
+- The status bar. It shows messages. At its right it always shows the mode while one is on (*Wire mode*, *Link mode*), what is selected (for example *2 connectors, 3 wires selected*) and the zoom (*100 %*). When the folder of the file is in a Git repository, it also shows the author of the last commit, for example *Last commit: EXAMPLE Author*. The Workbench reads the files of `.git` for this. It does not start Git, and it does not use the network. It shows the name only, not the e-mail address.
 
 To start a new harness, select **File > New…** (or click **New harness…** on the start card). The dialog has one field, **Harness kind**: `not set`, the shipped kinds `FM`, `EM`, `QM`, `Flatsat` and `TVAC`, and the models and harness kinds of your project (`config/types.json`, see [Part D](#add-your-own-types)). Click **Create**. The kind goes into the sidecar (`harness.kind`) and chooses the config files of the kind. The Workbench never shows this dialog by itself: at start, the harness is empty and has no kind.
 
@@ -84,7 +84,7 @@ The paste is all or nothing. If one row has a problem, no row is added. The rows
 
 To connect many pins in one step:
 
-1. Select **Edit > Connect pins…**, or click **Connect pins** in the toolbar. You can also right-click the **Wires** table and select **Connect pins…**. When two connectors are selected, they are the **From connector** and the **To connector**. To start from one connector, right-click its block on the canvas and select **Connect pins…**: that connector is the **From connector**.
+1. Select **Insert > Connect pins…**, or click **Connect pins** in the toolbar. You can also right-click the **Wires** table and select **Connect pins…**. When two connectors are selected, they are the **From connector** and the **To connector**. To start from one connector, right-click its block on the canvas and select **Connect pins…**: that connector is the **From connector**.
 2. Type the pins in **From pins** and **To pins** as a list (`1,2,5`), a range (`1-4`), a range from high to low (`24-19`) or a mixture (`1-3,7`). For example, `1-4` to `24-21` connects 1 to 24, 2 to 23, 3 to 22 and 4 to 21. Type a range with a plain hyphen and no spaces, as in **Add connector**: `1 - 4` and `1–4` are refused.
 3. Leave **Cable** empty to give each wire a cable of its own. Or type a cable name: a name that exists adds the wires to that cable, and a new name makes a new cable. In **Wires**, type the wire numbers of the cable in the same way, or leave it empty to use the first free wires.
 4. The list below shows each wire before it is added. The two lists must have the same count, or one side has one pin (all wires then go to that pin). An unknown pin, a wire number in use or a count that does not match shows its reason, and **Add wires** stays off.
@@ -110,7 +110,7 @@ To ungroup a cable, select it or one of its wires, then select **Ungroup cable**
 
 ### Add a solder joint
 
-1. Click **Solder joint** in the toolbar, or select **Edit > Add solder joint…**.
+1. Click **Solder joint** in the toolbar, or select **Insert > Add solder joint…**.
 2. In **Inputs**, type the number of input wires (2 to 16; the default is 2). Click **Add**.
 3. The joint comes in selected, for example `S1`. Its pins are `IN1`, `IN2`, … and `OUT`, and the canvas shows them, so you can draw a wire to each pin. The rules and the harness plan take all the pins of the joint as one electrical node.
 4. In the Inspector, **Termination** of the joint is `solder joint`. Select `crimp splice` for a crimped joint, or a termination of your project.
@@ -119,16 +119,16 @@ A part that joins wires but came in as a connector (for example an imported lap 
 
 ### Add several connectors of one kind
 
-1. Select **Edit > Connector library…** and select a connector of the library.
+1. Select **Insert > Connector library…** and select a connector of the library.
 2. In **Quantity**, next to **Add to harness**, type how many you need (1 to 50), for example `4`.
 3. Click **Add to harness**. The connectors come in a row with the next free names, for example `X1` to `X4`. They are selected, and they are one step of **Undo**.
 
 ### Keep connectors in step with the library
 
-A connector that you add from the library (**Edit > Connector library…** or **Edit > Devices…**) keeps the name of its library entry in the sidecar field `library`. When the entry changes later, for example a pin label in the library file, the rule `library-drift` of **Check** gives a warning that names what differs, for example *J1 differs from its library entry dsub9_female: pin label of pin 1: PWR in the harness, PWR_28V in the library*. The rule reads the library folder of `config/library.json`. See [Library drift](CLI.md#library-drift).
+A connector that you add from the library (**Insert > Connector library…** or **Insert > Devices…**) keeps the name of its library entry in the sidecar field `library`. When the entry changes later, for example a pin label in the library file, the rule `library-drift` of **Check** gives a warning that names what differs, for example *J1 differs from its library entry dsub9_female: pin label of pin 1: PWR in the harness, PWR_28V in the library*. The rule reads the library folder of `config/library.json`. See [Library drift](CLI.md#library-drift).
 
 1. Select the connector on the canvas.
-2. Select **Edit > Connector library…**.
+2. Select **Insert > Connector library…**.
 3. Click **Update from library**. The connector takes the library version: the type, the pins, the pin labels, the part fields and the pin data that the entry gives. Its name, wires, mates and label stay. The change is one step of **Undo**.
 
 When the connector matches its entry, the window says *nothing to update* and changes nothing. A connector that names no library entry cannot be updated: the window says so.
@@ -207,7 +207,7 @@ To see one part of the harness, use the box **Show** at the right of the tabs. S
 
 Each of these edits is one step of **Undo**.
 
-A large harness stays fast: an edit changes only the items on the canvas and the rows of the **Wires** tab that it touches. To zoom, use Ctrl+wheel or **Edit > Zoom in** (Ctrl++), **Edit > Zoom out** (Ctrl+-) and **Edit > Fit to window** (Ctrl+0). When you zoom out far, the blocks show only their names, because the pin rows are too small to read. Zoom in to see the pins again. A cable of two or more wires shows its name as a tag on the canvas. A selected wire has a dashed outline, so it does not look like a blue wire.
+A large harness stays fast: an edit changes only the items on the canvas and the rows of the **Wires** tab that it touches. To zoom, use Ctrl+wheel or **View > Zoom in** (Ctrl++), **View > Zoom out** (Ctrl+-) and **View > Fit to window** (Ctrl+0). When you zoom out far, the blocks show only their names, because the pin rows are too small to read. Zoom in to see the pins again. A cable of two or more wires shows its name as a tag on the canvas. A selected wire has a dashed outline, so it does not look like a blue wire.
 
 ### Review the Pin matrix
 
@@ -253,7 +253,7 @@ The Workbench does not fill in a name or a date: you type each value. Each chang
 ### Connect two connectors by signal names
 
 1. Select two connectors (Ctrl+click on the canvas).
-2. Select **Edit > Connect by signal names…**.
+2. Select **Insert > Connect by signal names…**.
 3. The list shows the proposed wires: pins with the same signal name, or with the names of the two ends of one line (for example `UART_TX` and `UART_RX`). Pins that a wire joins already are not in the list.
 4. Clear the rows that you do not want. Click **Add wires**. All the wires come in one step of **Undo**.
 
@@ -261,7 +261,7 @@ The Workbench does not fill in a name or a date: you type each value. Each chang
 
 A device is a file of the connector library with the connectors of one unit, for example a board. See [Devices](CLI.md#devices).
 
-1. Select **Edit > Devices…**. The window reads the library folder of `config/library.json`, or click **Choose…** to select the folder.
+1. Select **Insert > Devices…**. The window reads the library folder of `config/library.json`, or click **Choose…** to select the folder.
 2. Select a device. The list at its right shows its connectors with the interface and the type. Each connector has a tick box. A connector that `exclude` of `library.json` names starts unticked and has the note *excluded (library.json)*.
 3. Select a connector to see its pins: pin, function, direction, level and description.
 4. Tick the connectors that you want. Click **Add to harness**. The connectors come in one step of **Undo**, with the names `<DEVICE>_<CONNECTOR>`, for example `OBC_J101`. If a name is taken in the harness, nothing is added and the window gives the reason.
@@ -273,7 +273,7 @@ To import a device table (a `.csv` or `.ods` file, see [Devices](CLI.md#devices)
 To import a device from KiCad:
 
 1. Export the netlist of the board in KiCad. In the schematic editor, select **File > Export > Netlist**, and use the format **KiCad**. Or type `kicad-cli sch export netlist -o board.net board.kicad_sch`.
-2. In **Edit > Devices…**, click **Import table…** and select the `.net` file. The window **Import from KiCad** opens.
+2. In **Insert > Devices…**, click **Import table…** and select the `.net` file. The window **Import from KiCad** opens.
 3. Check the **Device name**. The default is the title of the board, else the file name (or the name that you typed below the lists).
 4. The list shows the connector parts of the netlist: the connector, the interface, the type and the number of pins. A netlist has all the parts of the board, but only some connectors go off the board. Interdeck connectors, debug headers and test connectors do not. Tick the connectors that go off the board.
 5. Select a connector to see its pins as the device gets them: the pin, the function (the net name), the direction (from the KiCad pin type) and the description. A netlist has no level: the level shows *to fill in*. Fill it in later.
@@ -575,7 +575,7 @@ harness-design-studio library save demo.yml J1 --dir library --name my_connector
 harness-design-studio library add my_connector other.yml --dir library
 ```
 
-`add` gives the connector the next free name, for example `J3`. In the Workbench, click **Edit > Connector library…**. The list shows the devices, the connectors and the cables of the library, with their kind. Type a name or a part number in the search box to find an item. **Add to harness** adds a connector, or a cable with the next free name `W<n>` (it has no wires yet). For a device, it opens **Edit > Devices…**. **Save selection** saves the selected connector, or the selected cable. See [harness-design-studio library](CLI.md#harness-design-studio-library).
+`add` gives the connector the next free name, for example `J3`. In the Workbench, click **Insert > Connector library…**. The list shows the devices, the connectors and the cables of the library, with their kind. Type a name or a part number in the search box to find an item. **Add to harness** adds a connector, or a cable with the next free name `W<n>` (it has no wires yet). For a device, it opens **Insert > Devices…**. **Save selection** saves the selected connector, or the selected cable. See [harness-design-studio library](CLI.md#harness-design-studio-library).
 
 All commands and options are in the [Command line reference](CLI.md).
 
