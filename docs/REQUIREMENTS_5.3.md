@@ -196,6 +196,11 @@ an SVG picture of the team in `config/icons/`), and each block shows it in front
 colour of its type, on the System tab and in every exported picture. The kind is the block type,
 so `system.blocks.yaml` did not change.
 
+**Met with the tab keys (roadmap R35, 6.24.0):** REQ-REACH-02 is `met` without roles or Quick
+mode: each tab is in the View menu (**System**, **Harness**, **Wires**, **Pin matrix**,
+**Preview**) with `Ctrl+1` to `Ctrl+5` and in **Help > Find command…** (`Ctrl+Shift+P`), and each
+entry puts the keyboard focus into its tab. View holds them; there is no Go menu of its own.
+
 ### Rule 1: WireViz is the only model, generator and renderer (14)
 
 | Requirement | What it asks | Why it breaks the rule |
@@ -215,7 +220,7 @@ so `system.blocks.yaml` did not change.
 | REQ-PIN-08 | With far_device_names, an interface gets the port named after its far device. | port allocation by the generator. |
 | REQ-PIN-09 | Pairing reads the far device's name. | device links and their pairing. |
 
-### Rule 7: no roles, wizards, rails, release journals or background chips (13)
+### Rule 7: no roles, wizards, rails, release journals or background chips (12)
 
 | Requirement | What it asks | Why it breaks the rule |
 | --- | --- | --- |
@@ -230,7 +235,6 @@ so `system.blocks.yaml` did not change.
 | REQ-GUI-17 | The Next step page shows the first open problem with Show, Waive and Approve. | next-step page and background problem cards. |
 | REQ-GUI-18 | The Systems engineer role hides engineering menu entries; role tour. | user roles. |
 | REQ-GUI-31 | A Review page per harness with checklist ticks, findings, open values and sources. | a review page with release ticks is a release journal and a further area. Findings are in the Check window; see REQ-OUT-16 for a Review sheet. |
-| REQ-REACH-02 | Every area is in the Go menu and Ctrl+K of every role and Quick mode. | roles, Quick mode and areas. The Workbench has three tabs and one menu bar. |
 | REQ-OUT-16 | A Review sheet: release entry, checklist, findings, open values and sources. | the release entry and the checklist ticks are a release journal. The Review sheet of the plan has the findings, the open values and the sources. |
 
 ### Rules 1 and 7 (3)

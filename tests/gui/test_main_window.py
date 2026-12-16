@@ -101,7 +101,16 @@ def test_menus_and_toolbar(window: MainWindow) -> None:
             "Group into a bundle",
             "Ungroup cable",
         ],
-        "View": ["Zoom in", "Zoom out", "Fit to window"],
+        "View": [
+            "System",
+            "Harness",
+            "Wires",
+            "Pin matrix",
+            "Preview",
+            "Zoom in",
+            "Zoom out",
+            "Fit to window",
+        ],
         "Design": [
             "Check ECSS rules",
             "Check against ICD…",
