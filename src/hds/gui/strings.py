@@ -1630,7 +1630,7 @@ BLK_NEW_FAILED: Final = "No new harness: {error}"
 BLK_COPIES_TITLE: Final = "Add copies of {block}"
 BLK_COPIES_INTRO: Final = (
     "Redundant units of {block}: each copy is a block of the same type, models, subsystem and "
-    "library device, below {block}. Rename or change a copy later as any block."
+    "library device, next to {block}. Rename or change a copy later as any block."
 )
 BLK_COPIES_COUNT: Final = "Number of copies"
 BLK_COPIES_FIRST: Final = "Name of the first copy"

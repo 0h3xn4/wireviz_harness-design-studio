@@ -145,6 +145,9 @@ class CopiesDialog(_Ask):
         self._names: list[str] = []
         self._update()
         name_controls(self)
+        # wide enough for the patterns and the link rows; the texts wrap in that width
+        self.setMinimumWidth(self.fontMetrics().averageCharWidth() * 60)
+        self.adjustSize()
 
     def _update(self) -> None:
         self.following.setEnabled(self.count.value() > 1)
