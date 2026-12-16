@@ -126,7 +126,11 @@ from hds.block_verify import (
 from hds.blocks import (
     BLOCK_TYPES,
     FILE_NAME,
+    LINE_STYLES,
     MODELS,
+    NEW_LINES,
+    RIGHT_ANGLE,
+    STRAIGHT,
     BlocksError,
     Diagram,
     blocks_path,
@@ -232,6 +236,11 @@ class Properties(QWidget):
         page, form = self._page()
         self.title = QLineEdit()
         form.addRow(S.BLK_DIAGRAM_TITLE, self.title)
+        self.lines = QComboBox()  # how the links are drawn: right-angle or straight
+        for style in LINE_STYLES[::-1]:
+            self.lines.addItem(S.BLK_LINES_CHOICES[style], style)
+        self.lines.setToolTip(S.BLK_LINES_TIP)
+        form.addRow(S.BLK_LINES, self.lines)
         self.counts = note_label()
         form.addRow(self.counts)
         self.hint = note_label(S.BLK_EMPTY_HINT)
@@ -307,6 +316,7 @@ class Properties(QWidget):
         self.several_page = page
 
         self.title.editingFinished.connect(self._title)
+        self.lines.activated.connect(lambda _i: self.editor.set_lines(self.lines.currentData()))
         self.block_name.editingFinished.connect(lambda: self._rename(self.block_name))
         self.sub_name.editingFinished.connect(lambda: self._rename(self.sub_name))
         self.block_type.activated.connect(lambda _i: self._block())
@@ -384,8 +394,10 @@ class Properties(QWidget):
     def _fill(self) -> None:
         d = self.diagram
         sel = self.editor.canvas.selected
+        self.editor.show_lines(d.lines)
         if not sel:
             self.title.setText(d.title or "")
+            self.lines.setCurrentIndex(self.lines.findData(d.lines))
             self.counts.setText(
                 S.BLK_COUNTS.format(
                     blocks=len(d.blocks),
@@ -744,7 +756,8 @@ class BlockEditor(QWidget):
             self.actions_[k] for k in ("cut", "copy", "delete", "align_left", "align_top")
         ]
         self.canvas.ground_actions = [
-            self.actions_[k] for k in ("add_flight", "add_egse", "add_gse", "add_facility", "paste")
+            self.actions_[k]
+            for k in ("add_flight", "add_egse", "add_gse", "add_facility", "paste", "right_angle")
         ]
         self.canvas.frame_actions = [self.actions_["export_subsystem"]]
         self.undo_stack.indexChanged.connect(lambda _i: self._stack_changed())
@@ -792,6 +805,8 @@ class BlockEditor(QWidget):
         a("select_all", self.select_all)
         a("align_left", lambda: self.align("left"))
         a("align_top", lambda: self.align("top"))
+        square = a("right_angle", lambda: self.set_lines(self._lines_wanted()))
+        square.setCheckable(True)
         for kind in BLOCK_TYPES:
             a(f"add_{kind}", lambda k=kind: self.add_block(k))  # type: ignore[misc]
         # one key without a modifier: it acts on the canvas only, so that B and L can be typed
@@ -846,6 +861,7 @@ class BlockEditor(QWidget):
         "select_all",
         "align_left",
         "align_top",
+        "right_angle",
         None,
         "check",
         "refresh",
@@ -1004,6 +1020,7 @@ class BlockEditor(QWidget):
             *(a for a in visible if a.isVisible()),
             *self.type_actions,
             self.actions_["paste"],
+            self.actions_["right_angle"],
         ]
         self.fill_link_types()
         self.fill_show_model()
@@ -1078,7 +1095,9 @@ class BlockEditor(QWidget):
         self.types = project_types(self.types_dir())
         self.refresh_types()
         diagram = (
-            load_blocks(self.path, self.types) if self.path.is_file() else Diagram(types=self.types)
+            load_blocks(self.path, self.types)
+            if self.path.is_file()
+            else Diagram(types=self.types, lines=NEW_LINES)  # a new diagram: right-angle lines
         )
         has_harnesses = any(self.folder.glob("*.yml"))
         self.show_model.setCurrentIndex(self.show_model.findData(ALL if has_harnesses else None))
@@ -1204,6 +1223,7 @@ class BlockEditor(QWidget):
                 "delete",
                 "align_left",
                 "align_top",
+                "right_angle",
                 "add_subsystem",
                 "link",
                 "types",
@@ -1585,6 +1605,25 @@ class BlockEditor(QWidget):
         step.selected = select
         self.undo_stack.push(step)
         return True
+
+    def _lines_wanted(self) -> str:
+        return RIGHT_ANGLE if self.actions_["right_angle"].isChecked() else STRAIGHT
+
+    def set_lines(self, style: str) -> bool:
+        """Draw the links of the diagram `style` (`LINE_STYLES`): one undo step, written at
+        once, as every change."""
+        done = self.apply(lambda d: replace(d, lines=style), S.BLK_UNDO_LINES[style])
+        self.show_lines(self.diagram.lines)
+        return done
+
+    def show_lines(self, style: str) -> None:
+        """Tick Right-angle lines in the menus when the diagram draws them."""
+        act = self.actions_.get("right_angle")
+        if act is None:  # (the Properties fill before the actions are made)
+            return
+        act.blockSignals(True)
+        act.setChecked(style == RIGHT_ANGLE)
+        act.blockSignals(False)
 
     def view_centre(self) -> tuple[float, float]:
         c = self.canvas.mapToScene(self.canvas.viewport().rect().center())

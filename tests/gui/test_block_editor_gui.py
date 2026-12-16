@@ -20,7 +20,7 @@ from PySide6.QtWidgets import QApplication, QToolButton
 
 from hds.block_edit import placed
 from hds.block_outputs import drawing, svg
-from hds.blocks import FILE_NAME, Block, Diagram, load_blocks
+from hds.blocks import FILE_NAME, RIGHT_ANGLE, Block, Diagram, load_blocks
 from hds.files import lock_path
 from hds.gui import strings as S
 from hds.gui.block_canvas import BlockCanvas
@@ -140,8 +140,9 @@ def test_an_unreadable_diagram_opens_no_window(
     assert system.note_button.text() == S.SYS_CREATE and not system.second_button.isVisible()
     system.note_button.click()
     window = system.editor
-    assert window is not None and window.diagram == Diagram()
-    assert load_blocks(blank / FILE_NAME) == Diagram()  # written at the click
+    # a new diagram draws right-angle lines
+    assert window is not None and window.diagram == Diagram(lines=RIGHT_ANGLE)
+    assert load_blocks(blank / FILE_NAME) == Diagram(lines=RIGHT_ANGLE)  # written at the click
     window.add_block("flight")
     assert load_blocks(blank / FILE_NAME).block("Unit") is not None  # no Save needed
 
@@ -248,7 +249,7 @@ def test_a_blank_folder_goes_to_a_saved_interface_with_the_mouse_alone(
     assert main.show_block_diagram(blank) is None  # nothing is made by itself
     main.system.note_button.click()  # Create diagram
     window = main.system.editor
-    assert window is not None and window.diagram == Diagram()
+    assert window is not None and window.diagram == Diagram(lines=RIGHT_ANGLE)
     main.resize(1300, 800)
     main.show()
     window.canvas.resetTransform()

@@ -285,6 +285,10 @@ def blocks_schema() -> dict[str, Any]:
     props: dict[str, Any] = {
         "format": {"const": blocks.FORMAT},
         "title": text,
+        "lines": {
+            "enum": list(blocks.LINE_STYLES),
+            "description": "How the interface lines are drawn; straight when not given.",
+        },
         "subsystems": _table(subsystem),
         "blocks": _table(block),
         "interfaces": {"type": ["array", "null"], "items": interface},

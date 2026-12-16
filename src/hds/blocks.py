@@ -41,6 +41,9 @@ gives the version of the file.
   text that is not empty, with no spaces at the ends, no comma and no line break, each once; `[]`
   is the same as no key. The IDs are plain text: nothing is looked up or opened (rule 6).
   `check` warns (`req-unknown`) about an ID that `config/requirements.csv` does not list.
+- `lines` says how the interface lines are drawn: `straight` (the default) or `right-angle`
+  (horizontal and vertical runs that go around the blocks, as on a systems engineering block
+  diagram). It is a look of the whole diagram: `blocks diff` does not compare it.
 - Blocks and subsystems can carry their place on the canvas (`x`, `y`, `width`, `height`, all
   four or none) and an interface the bend points of its line (`route`). Nothing else.
 
@@ -77,7 +80,13 @@ from hds.vocabulary import (
 
 FILE_NAME = "system.blocks.yaml"  # the one block diagram of a project, in its harness folder
 FORMAT = 1  # the version of the file; a later change of the format raises it
-TOP_KEYS = ("format", "title", "subsystems", "blocks", "interfaces")
+TOP_KEYS = ("format", "title", "lines", "subsystems", "blocks", "interfaces")
+# how the interface lines are drawn: `straight` (from block to block, the default of a file
+# without the key, so that an older file draws as before) or `right-angle` (horizontal and
+# vertical runs only, around the blocks). A look, not a part of the plan.
+STRAIGHT, RIGHT_ANGLE = "straight", "right-angle"
+LINE_STYLES = (STRAIGHT, RIGHT_ANGLE)
+NEW_LINES = RIGHT_ANGLE  # the lines of a diagram that the Workbench creates
 # The shipped block types, models and interface types: defaults, not a closed list. A project
 # adds its own in `config/types.json` (`hds.vocabulary`), and a file may use any name; the check
 # warns about a name that no list has. Each model is also a harness kind.
@@ -452,6 +461,7 @@ class Diagram:
     # the block types, models and interface types of the project (`config/types.json`): what a
     # type means (models or not), its name and its look. Not part of the file; edits keep it.
     types: Types = field(default=SHIPPED, compare=False, repr=False)
+    lines: str = STRAIGHT  # `LINE_STYLES`: how the interface lines are drawn (a keyword)
     _index: dict[str, Block | Subsystem] = field(
         default_factory=dict, init=False, repr=False, compare=False
     )
@@ -488,12 +498,23 @@ class Diagram:
         if raw_ifs is not None and not isinstance(raw_ifs, list):
             raise BlocksError(f"interfaces: give a list of interfaces, not {_what(raw_ifs)}.")
         interfaces = tuple(Interface.read(i, v) for i, v in enumerate(raw_ifs or ()))
-        return cls(None if title is None else _text("title", title), subsystems, blocks, interfaces)
+        lines = raw.get("lines", STRAIGHT)
+        if lines not in LINE_STYLES:
+            raise BlocksError(f"lines: give {' or '.join(LINE_STYLES)}.")
+        return cls(
+            None if title is None else _text("title", title),
+            subsystems,
+            blocks,
+            interfaces,
+            lines=lines,
+        )
 
     def to_dict(self) -> dict[str, Any]:
         out: dict[str, Any] = {"format": FORMAT}
         if self.title is not None:
             out["title"] = self.title
+        if self.lines != STRAIGHT:
+            out["lines"] = self.lines
         if self.subsystems:
             out["subsystems"] = {s.name: s.to_dict() for s in self.subsystems}
         if self.blocks:
@@ -815,6 +836,7 @@ class Diagram:
             ),
             tuple(i for i in self.interfaces if i.from_block in keep and i.to_block in keep),
             self.types,
+            lines=self.lines,
         )
 
     def paste(

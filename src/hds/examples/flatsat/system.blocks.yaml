@@ -3,6 +3,7 @@
 # or type harness-design-studio blocks verify <this folder>
 format: 1
 title: Flatsat with its EGSE bench (EXAMPLE)
+lines: right-angle
 subsystems:
   Flatsat table: {notes: The engineering models of the spacecraft units on one table (EXAMPLE),
     x: 0, y: 0, width: 1240, height: 520}

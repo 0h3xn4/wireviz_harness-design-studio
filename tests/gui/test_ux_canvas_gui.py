@@ -71,7 +71,15 @@ def test_the_canvas_has_the_focus_after_a_dialog_so_w_works(qtbot: Any, window: 
     window.activateWindow()
     QApplication.processEvents()
     assert window.focusWidget() is window.canvas
-    qtbot.keyClick(window.canvas, Qt.Key.Key_W)
+    if _try_active(window, qtbot):
+        qtbot.keyClick(window.canvas, Qt.Key.Key_W)
+    else:  # xvfb without a window manager: no window shortcut can fire (as in _ctrl_z)
+        override = QKeyEvent(
+            QEvent.Type.ShortcutOverride, Qt.Key.Key_W, Qt.KeyboardModifier(0), "w"
+        )
+        QApplication.sendEvent(window.canvas, override)
+        assert not override.isAccepted()  # the canvas lets W through to the window action
+        window.actions_["wire"].trigger()
     assert window.canvas.wire_mode
 
 

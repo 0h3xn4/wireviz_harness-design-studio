@@ -171,7 +171,8 @@ window and no Save.
    stays a plain named box until you choose its library device.
 3. Select blocks and click **Subsystem** to put a frame round them.
 4. Drag from the edge of one block to another to add an interface, and give it a name, for
-   example `RS422 data nominal`.
+   example `RS422 data nominal`. The links are drawn with right-angle runs around the blocks;
+   choose **Lines: Straight** in the Properties (nothing selected) for straight lines.
 5. Type the requirement IDs of a block or an interface in **Requirements**, if you trace them.
 6. Click **Check** (`Ctrl+R`). There is nothing to save: each change is written at once, and
    the first change keeps the file as it was in `system.blocks.yaml.bak`. `Ctrl+Z` takes any
