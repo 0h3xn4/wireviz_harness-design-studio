@@ -258,7 +258,40 @@ def render_files(
             warnings.extend(printed)
         elif printed:
             print("\n".join(printed), file=sys.stderr)
+    if "html" in formats and isinstance(data, dict):
+        printed_logo = _copy_logos(yml, out_dir, data)
+        if printed_logo:
+            if warnings is not None:
+                warnings.extend(printed_logo)
+            else:
+                print("\n".join(printed_logo), file=sys.stderr)
     return [p for p in (out_dir / f"{yml.stem}{RENDER_FORMATS[f]}" for f in formats) if p.is_file()]
+
+
+def _copy_logos(yml: Path, out_dir: Path, data: dict[str, Any]) -> list[str]:
+    """Copy the company logo of the HTML page (`hds.adapter.logo_paths`) from the folder of
+    `yml` into `out_dir` with the same relative path, so that the page in another folder shows
+    it. A different file there is not replaced (a warning). Returns the warnings."""
+    from hds.adapter import logo_paths
+    from hds.files import atomic_write_bytes
+
+    out: list[str] = []
+    if out_dir.resolve() == yml.parent.resolve():
+        return out
+    for rel in sorted(logo_paths(data)):
+        source, target = yml.parent / rel, out_dir / rel
+        if not source.is_file():
+            continue
+        if not target.resolve().is_relative_to(out_dir.resolve()):
+            continue
+        content = source.read_bytes()
+        if target.is_file():
+            if target.read_bytes() != content:
+                out.append(f"The logo {rel} in {out_dir} is another picture: not replaced.")
+            continue
+        target.parent.mkdir(parents=True, exist_ok=True)
+        atomic_write_bytes(target, content, backup=False)
+    return out
 
 
 # ---- the export ---------------------------------------------------------------------------------

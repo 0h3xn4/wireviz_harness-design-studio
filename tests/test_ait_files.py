@@ -20,6 +20,9 @@ from __future__ import annotations
 import io
 import re
 import shutil
+import struct
+import zipfile
+import zlib
 from contextlib import redirect_stdout
 from pathlib import Path
 
@@ -170,8 +173,10 @@ def test_what_the_import_keeps_of_the_ait_files(tmp_path: Path) -> None:
     assert th1.cables["W1"]["type"] == "EXAMPLE pigtail wires"
     assert th1.cables["W1"]["length"] in ("400 mm", 400) or th1.cables["W1"].get("length_unit")
     assert "X.X.X" in th1.data["metadata"]["revisions"]
-    assert "company" not in th1.data["metadata"]  # only an HTML logo: a note
-    assert any("metadata.company" in n for n in notes)
+    # the logo tag stays with its local path; the picture is not in the fixtures: a note
+    logo = '<img src="templates/logo/EXAMPLE_logo.png" width="80" height="30">'
+    assert th1.data["metadata"]["company"] == logo
+    assert any("Put the picture at templates/logo/EXAMPLE_logo.png" in n for n in notes)
     assert th1.meta.pins["uD25F [TH1; VRW-D-6]"]["14"].level == "RS422"
     assert "3" not in th1.meta.pins["uD25F [TH1; VRW-D-6]"]  # NC is a placeholder
     sat, notes = import_tool_harness(SAT, [])
@@ -201,3 +206,87 @@ def test_the_original_file_is_never_written(tmp_path: Path) -> None:
     doc, _notes = import_tool_harness(src, [TEMPLATES])
     doc.save(src.with_suffix(".yml"))
     assert src.read_bytes() == before
+
+
+# ---- the company logo (a local picture; the real logo is never in the repository) ------------
+def placeholder_png() -> bytes:
+    """A neutral grey picture of 2 x 1 pixels, made here (no real logo)."""
+
+    def chunk(kind: bytes, data: bytes) -> bytes:
+        crc = zlib.crc32(kind + data) & 0xFFFFFFFF
+        return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", crc)
+
+    head = struct.pack(">IIBBBBB", 2, 1, 8, 2, 0, 0, 0)
+    rows = zlib.compress(b"\x00" + b"\x80\x80\x80" * 2)
+    return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", head) + chunk(b"IDAT", rows) + chunk(b"IEND", b"")
+
+
+@pytest.fixture
+def project(tmp_path: Path) -> Path:
+    """The AIT files in a project folder with a placeholder logo where their tool keeps it
+    (`../templates/logo/` of the harness folder)."""
+    root = tmp_path / "project"
+    shutil.copytree(AIT, root / "harnesses")
+    logo = root / "templates" / "logo" / "EXAMPLE_logo.png"
+    logo.parent.mkdir(parents=True)
+    logo.write_bytes(placeholder_png())
+    return root
+
+
+def test_the_company_logo_is_kept_and_copied_with_the_harness(project: Path) -> None:
+    src = project / "harnesses" / SAT.name
+    doc, notes = import_tool_harness(src, [])
+    tag = '<img src="logo/EXAMPLE_logo.png" width="80" height="30">'
+    assert doc.data["metadata"]["company"] == tag  # out of the folder: next to it, in logo/
+    assert any("the logo ../templates/logo/EXAMPLE_logo.png is kept as logo/" in n for n in notes)
+    out = project / "out" / "sat.yml"
+    doc.save(out)
+    assert (out.parent / "logo" / "EXAMPLE_logo.png").read_bytes() == placeholder_png()
+    # upstream WireViz writes the tag into the title block of its HTML page
+    with redirect_stdout(io.StringIO()):
+        wireviz.parse(out, output_formats=("html",), output_dir=out.parent, output_name="sat")
+    assert tag in (out.parent / "sat.html").read_text(encoding="utf-8")
+    # an HTML page in another folder gets the logo too; a Save As to another folder as well
+    other = project / "elsewhere"
+    render_files(out, other, ["html"], warnings=[])
+    assert (other / "logo" / "EXAMPLE_logo.png").read_bytes() == placeholder_png()
+    reopened = HarnessDoc.load(out)
+    reopened.save(project / "copy" / "sat.yml")
+    assert (project / "copy" / "logo" / "EXAMPLE_logo.png").is_file()
+
+
+def test_the_plan_cover_shows_no_logo_tag(project: Path) -> None:
+    src = project / "harnesses" / SAT.name
+    doc, _notes = import_tool_harness(src, [])
+    out = project / "out" / "sat.yml"
+    doc.save(out)
+    assert main(["plan", str(out)]) in (0, 1)
+    content = zipfile.ZipFile(out.with_suffix(".ods")).read("content.xml").decode("utf-8")
+    assert "&lt;img" not in content and "<img" not in content
+
+
+@pytest.mark.parametrize(
+    ("company", "kept"),
+    [
+        ('<img src="https://example.invalid/logo.png" width="80">', None),
+        ('<img src="data:image/png;base64,AAAA">', None),
+        ('<img src="logo.exe">', None),
+        (
+            '<img src="pic.png" onerror="alert(1)" width="80" height="30px" alt="EX <b>">',
+            '<img src="pic.png" width="80" height="30px" alt="EX &lt;b&gt;">',
+        ),
+        ('<b>EXAMPLE GmbH</b> <img src="pic.png">', '<img src="pic.png"> EXAMPLE GmbH'),
+    ],
+    ids=["link", "data", "not-a-picture", "attributes", "text"],
+)
+def test_only_a_local_picture_tag_is_kept(company: str, kept: str | None, tmp_path: Path) -> None:
+    (tmp_path / "pic.png").write_bytes(placeholder_png())
+    harness = tmp_path / "h.yaml"
+    harness.write_text(
+        f"metadata:\n  company: '{company}'\nconnectors:\n  X1: {{pincount: 1}}\n",
+        encoding="utf-8",
+    )
+    doc, notes = import_tool_harness(harness)
+    assert doc.data["metadata"].get("company") == kept
+    if kept is None:
+        assert any("not a local picture file" in n and "opens no link" in n for n in notes)
