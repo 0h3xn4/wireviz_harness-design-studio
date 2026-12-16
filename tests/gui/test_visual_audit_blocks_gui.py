@@ -223,10 +223,12 @@ def test_no_two_actions_share_an_icon() -> None:
 
     from hds.gui.block_editor import ICONS
     from hds.gui.icons import ICONS as SHAPES
-    from hds.gui.main_window import ACTION_ICONS
+    from hds.gui.main_window import ACTION_ICONS, TAB_ACTIONS
 
     block = {k: v for k, v in ICONS.items() if not k.startswith("add_") or k == "add_subsystem"}
-    for icons in (ACTION_ICONS, block):
+    # View > a tab shows the icon of its tab, as the tab bar does (R35): not a command icon
+    commands = {k: v for k, v in ACTION_ICONS.items() if k not in TAB_ACTIONS}
+    for icons in (commands, block):
         twice = [name for name, n in Counter(icons.values()).items() if n > 1]
         assert not twice, twice
         assert set(icons.values()) <= set(SHAPES)

@@ -11,8 +11,6 @@ import shutil
 from pathlib import Path
 
 import pytest
-from PySide6.QtCore import Qt
-from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
 
 from hds.blocks import FILE_NAME
@@ -89,22 +87,21 @@ def test_each_key_shows_its_tab_and_takes_the_focus_there(
         "tab_pin_matrix": (window.pin_matrix, lambda: window.pin_matrix.view),
         "tab_preview": (window.preview, lambda: window.preview.svg_widget),
     }
-    window.activateWindow()
-    for n, key in enumerate(TAB_ACTIONS, start=1):
+    for key in TAB_ACTIONS:
         window.tabs.tabBar().setFocus()  # the focus on the tab bar, as after a click on a tab
-        QTest.keyClick(window, Qt.Key(Qt.Key.Key_0 + n), Qt.KeyboardModifier.ControlModifier)
-        QApplication.processEvents()
+        window.actions_[key].trigger()  # Ctrl+1 to Ctrl+5 (a real key press needs an active
+        QApplication.processEvents()  # window, which a CI X server without a manager lacks)
         page, target = want[key]
         assert window.tabs.currentWidget() is page, key
         if page is window.preview:  # the diagram is drawn in the background, then it shows
             qtbot.waitUntil(window.preview.svg_widget.isVisible, timeout=20000)  # type: ignore[attr-defined]
-        assert target() is not None and target().hasFocus(), key
-    # back to the Harness tab: the W key starts wire mode on the canvas at once (UX-CANVAS-01)
+        # the widget that holds the focus of the window (hasFocus needs an active window)
+        assert target() is not None and window.focusWidget() is target(), key
+    # back to the Harness tab from the Preview: the canvas holds the focus, so W, Delete and
+    # Ctrl+C act on it at once (UX-CANVAS-01)
     window.actions_["tab_harness"].trigger()
     QApplication.processEvents()
-    QTest.keyClick(window.canvas, Qt.Key.Key_W)
-    assert window.canvas.wire_mode
-    QTest.keyClick(window.canvas, Qt.Key.Key_Escape)
+    assert window.focusWidget() is window.canvas
 
 
 def test_an_empty_window_goes_to_the_start_card_and_the_system_note(window: MainWindow) -> None:
@@ -112,7 +109,7 @@ def test_an_empty_window_goes_to_the_start_card_and_the_system_note(window: Main
     QApplication.processEvents()
     assert window.tabs.currentWidget() is window.system
     assert window.system.canvas is None  # no project: the note and its button
-    assert window.system.note_button.hasFocus()
+    assert window.focusWidget() is window.system.note_button
     window.actions_["tab_harness"].trigger()
     QApplication.processEvents()
     assert window.tabs.currentWidget() is window.harness_page
