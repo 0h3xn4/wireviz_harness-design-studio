@@ -230,7 +230,7 @@ The canvas shows exactly the drawing of `blocks export`: **Export picture…** a
 | Right-angle or straight lines | **Lines** in the **Properties** (nothing selected), or **Diagram > Right-angle lines**. See [Right-angle or straight lines](#right-angle-or-straight-lines). |
 | Copy | **Diagram > Cut**, **Copy** and **Paste** (`Ctrl+X`, `Ctrl+C`, `Ctrl+V`). A pasted copy gets free names and new interface ids. |
 | Delete | **Delete** (`Del`). A deleted block takes its interfaces with it; what a deleted frame held moves to its parent. Deleting a link that a harness builds (also through its block or frame) asks first: the harness stays, but it no longer matches the plan. |
-| Zoom | `Ctrl` + wheel, **Edit > Zoom in**, **Zoom out**, **Fit to window** (**Fit** on the toolbar). The middle button pans. |
+| Zoom | `Ctrl` + wheel, **View > Zoom in**, **Zoom out**, **Fit to window** (**Fit** on the toolbar). The middle button pans. |
 | Check | **Check** (`Ctrl+R`): the problems of the diagram ([The check](#the-check)) and the harnesses of the folder against it ([Harnesses against the diagram](#harnesses-against-the-diagram)). |
 | Share | **Diagram > Export picture…** (`.svg` or `.png`, also the arrow of **Export** on the toolbar), **Export subsystem picture…** (one subsystem with its partners, see [One subsystem with its partners](#one-subsystem-with-its-partners)), **Export list…** (`.ods`, `.csv`, `.txt`, `.json`), **Copy as picture** (for slides). |
 

@@ -1,6 +1,7 @@
 # SPDX-FileCopyrightText: 2026 0h3xn4
 # SPDX-License-Identifier: GPL-3.0-only
-"""The empty main window at 1440 x 900 shows at most 25 interactive controls.
+"""The empty main window at 1440 x 900 shows at most 26 interactive controls (25 until the Edit
+menu was split into Edit, Insert and View, Burki's choice of 2026-12-16: two more menu titles).
 
 The counting rule: a control is a thing a person can click or type into that is visible on the
 screen (`isVisibleTo(window)`), enabled or not:
@@ -31,7 +32,7 @@ from PySide6.QtWidgets import (
 
 from hds.gui.main_window import MainWindow
 
-BUDGET = 25
+BUDGET = 26
 
 
 def count_controls(window: MainWindow) -> dict[str, int]:
@@ -74,7 +75,7 @@ def test_empty_window_control_budget(window: MainWindow) -> None:
     print(f"\nscreen budget: {total} controls of {BUDGET} ({counts})")
     assert total <= BUDGET, counts
     # the parts the spec asks for are there
-    assert counts["menu titles"] == 4
+    assert counts["menu titles"] == 6  # File, Edit, Insert, View, Design, Help (POL-09)
     assert counts["tabs"] == 5
     assert window.start_card.add_button.isVisibleTo(window)
     assert window.start_card.open_button.isVisibleTo(window)

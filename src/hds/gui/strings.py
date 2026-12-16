@@ -164,6 +164,7 @@ ACTIONS: Final[dict[str, tuple[str, str]]] = {
     ),
     "ungroup_cable": ("Ungroup cable", "Give each wire of the selected cable a cable of its own"),
     "find": ("Find…", "Find a connector, pin, cable or wire"),
+    "find_command": ("Find command…", "Find any command of the menus by its name and run it"),
     "delete": ("Delete", ""),
     "select_all": ("Select all", ""),
     "zoom_in": ("Zoom in", "Make the harness larger (also Ctrl+wheel)"),
@@ -219,6 +220,17 @@ UNDO_TIP: Final = "Undo {what}"
 REDO_TIP: Final = "Redo {what}"
 MENU_FILE: Final = "&File"
 MENU_EDIT: Final = "&Edit"
+MENU_INSERT: Final = "&Insert"
+MENU_VIEW: Final = "&View"
+# Help > Find command… (POL-05)
+COMMAND_SEARCH_TITLE: Final = "Find command"
+COMMAND_SEARCH_PLACEHOLDER: Final = "Type a part of a command name, for example zoom or connector"
+COMMAND_SEARCH_LIST: Final = "Commands"
+COMMAND_SEARCH_COMMAND: Final = "Command"
+COMMAND_SEARCH_KEY: Final = "Key"
+COMMAND_SEARCH_HINT: Final = "Enter runs the selected command; Up and Down choose another one."
+COMMAND_SEARCH_NONE: Final = "No command has these words."
+COMMAND_SEARCH_OFF: Final = "This command is not available now: it is greyed out in its menu too."
 MENU_DESIGN: Final = "&Design"
 MENU_DIAGRAM: Final = "&Diagram"
 MENU_HELP: Final = "&Help"
@@ -339,6 +351,19 @@ N_CONNECTOR: Final = "1 connector"
 N_PIN: Final = "1 pin"
 N_WIRE: Final = "1 wire"
 N_CABLE: Final = "1 cable"
+# the permanent fields of the status bar: mode, selection, zoom (POL-06)
+N_BLOCK: Final = "1 block"
+N_BLOCKS: Final = "{n} blocks"
+N_SUBSYSTEM: Final = "1 subsystem"
+N_SUBSYSTEMS: Final = "{n} subsystems"
+N_INTERFACE: Final = "1 interface"
+N_INTERFACES: Final = "{n} interfaces"
+N_ITEM: Final = "1 item"
+N_ITEMS: Final = "{n} items"
+SELECTED_TEXT: Final = "{what} selected"
+ZOOM_TEXT: Final = "{n} %"
+MODE_WIRE: Final = "Wire mode (Esc ends it)"
+MODE_LINK: Final = "Link mode (Esc ends it)"
 UNDO_DELETE: Final = "Delete {what}"
 DELETED: Final = "Deleted {what}."
 NOT_IN_HARNESS: Final = "The item is not in the harness."
@@ -686,8 +711,9 @@ example J1:3. Write the units: 0.25 mm2, 450 mm.
 8. "Save" writes a pure WireViz .yml file. Extra data goes to a .meta.yaml file next to it.
 9. "File > Open example…" copies an example into a folder and opens it; "flatsat/" is a \
 complete project with its block diagram and 14 harnesses. "Edit > Find…" (Ctrl+F) finds an \
-item by name or signal. "Edit > Devices…" adds a device.
-10. "Edit > Connect pins…" adds wires between lists and ranges of pins, for example 1-4 to \
+item by name or signal; "Help > Find command…" (Ctrl+Shift+P) finds any command by its name. \
+"Insert > Devices…" adds a device.
+10. "Insert > Connect pins…" adds wires between lists and ranges of pins, for example 1-4 to \
 24-21. "Pin table…" in the panel on the right edits the pins of the selected \
 connector in a table. With nothing selected, the panel also edits the WireViz metadata: title, \
 part number, template, authors and revisions.
@@ -697,7 +723,7 @@ the connections that are missing, extra, crossed, miswired or duplicated, and th
 that differ. It changes nothing.
 12. A connector added from the connector library keeps the name of its entry. When the entry \
 changes, the rule library-drift of "Check" warns and says what differs. Select the connector and \
-click "Update from library" in "Edit > Connector library…" to take the library version. Its \
+click "Update from library" in "Insert > Connector library…" to take the library version. Its \
 wires, mates and label stay.
 13. The "System" tab shows the one block diagram of the project: devices, subsystems and the \
 interfaces between devices (for example RS422 data, 28 V power), with no connectors or pins. You \
@@ -1200,7 +1226,7 @@ ADDED_CABLE_FROM_ENTRY: Final = (
 ADDED_CABLE_FROM_LIBRARY: Final = "Added cable {cable} from the library."
 SAVED_CABLE_TO_LIBRARY: Final = "Saved cable {cid} to the library."
 DEVICE_IN_DEVICES: Final = (
-    "{name} is a device. Add to harness opens Edit > Devices…, where you tick its connectors."
+    "{name} is a device. Add to harness opens Insert > Devices…, where you tick its connectors."
 )
 
 # New harness

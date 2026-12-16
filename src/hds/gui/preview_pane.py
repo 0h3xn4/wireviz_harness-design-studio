@@ -23,7 +23,7 @@ from pathlib import Path
 from typing import Any, TextIO
 
 from PySide6.QtCore import QByteArray, QObject, QRunnable, Qt, QThreadPool, QTimer, Signal
-from PySide6.QtGui import QPainter, QResizeEvent, QShowEvent, QWheelEvent
+from PySide6.QtGui import QKeySequence, QPainter, QResizeEvent, QShowEvent, QWheelEvent
 from PySide6.QtSvg import QSvgRenderer
 from PySide6.QtSvgWidgets import QGraphicsSvgItem
 from PySide6.QtWidgets import (
@@ -31,7 +31,7 @@ from PySide6.QtWidgets import (
     QGraphicsView,
     QHBoxLayout,
     QLabel,
-    QPushButton,
+    QToolButton,
     QVBoxLayout,
     QWidget,
 )
@@ -39,6 +39,7 @@ from PySide6.QtWidgets import (
 from hds.gui import graphviz_check
 from hds.gui import strings as S
 from hds.gui.commands import DocStore
+from hds.gui.icons import icon
 from hds.gui.theme import current_theme, mark
 from wireviz import wireviz  # the core engine draws the diagram
 
@@ -46,6 +47,9 @@ DELAY_MS = 400
 EMPTY_TEXT = S.PREVIEW_EMPTY
 ZOOM_STEP = 1.25
 ZOOM_RANGE = (0.05, 8.0)  # the smallest and largest zoom, as a factor of the SVG size
+#: the keys of Zoom in, Zoom out and Fit to window: the View menu, the canvas and the Preview tab
+ZOOM_KEYS = {"zoom_in": "Ctrl++", "zoom_out": "Ctrl+-", "fit": "Ctrl+0"}
+ZOOM_ICONS = {"zoom_in": "zoom-in", "zoom_out": "zoom-out", "fit": "fit"}
 
 
 class _QuietThreads(io.TextIOBase):
@@ -239,16 +243,24 @@ class PreviewPane(QWidget):
         self.zoom_row = QWidget(self)
         row = QHBoxLayout(self.zoom_row)
         row.setContentsMargins(0, 0, 0, 0)
-        self.zoom_buttons: dict[str, QPushButton] = {}
+        row.setSpacing(current_theme().space(4))
+        # flat buttons with the icons of the Zoom entries of the View menu (POL-07); the tooltip
+        # has the name and the key, the same keys as on the canvas
+        self.zoom_buttons: dict[str, QToolButton] = {}
         for key, slot in (
             ("zoom_out", self.svg_widget.zoom_out),
             ("zoom_in", self.svg_widget.zoom_in),
             ("fit", self.svg_widget.fit),
         ):
-            text, tip = S.ACTIONS[key]
-            button = QPushButton(text)
+            text, _tip = S.ACTIONS[key]
+            button = QToolButton()
             button.setObjectName(f"preview_{key}")
-            button.setToolTip(tip)
+            button.setIcon(icon(ZOOM_ICONS[key]))
+            button.setText(text)
+            button.setAccessibleName(text)
+            keys = QKeySequence(ZOOM_KEYS[key]).toString(QKeySequence.SequenceFormat.NativeText)
+            button.setToolTip(f"{text} ({keys})")
+            mark(button, "ghost")
             button.clicked.connect(lambda _c=False, f=slot: f())
             row.addWidget(button)
             self.zoom_buttons[key] = button

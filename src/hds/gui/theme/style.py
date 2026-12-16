@@ -1,6 +1,7 @@
 # SPDX-FileCopyrightText: 2026 0h3xn4
 # SPDX-License-Identifier: GPL-3.0-only
-"""The widget style: Fusion, with check boxes and radio buttons drawn from the palette.
+"""The widget style: Fusion, with check boxes and radio buttons drawn from the palette, and the
+gaps of layouts on the 4 px grid of the tokens.
 
 The platform styles draw these with the window colour darkened, which leaves an unticked box
 invisible on the dark theme. Here each state is painted with `QPainter` in the palette's colours
@@ -16,9 +17,20 @@ from __future__ import annotations
 
 from PySide6.QtCore import QPointF, QRectF, Qt
 from PySide6.QtGui import QPainter, QPalette, QPen
-from PySide6.QtWidgets import QApplication, QProxyStyle, QStyle, QStyleOption, QWidget
+from PySide6.QtWidgets import (
+    QApplication,
+    QProxyStyle,
+    QStyle,
+    QStyleOption,
+    QWidget,
+)
 
-from hds.gui.theme.tokens import ICON_SIZE, RADIUS_CONTROL
+from hds.gui.theme.tokens import (
+    ICON_SIZE,
+    LAYOUT_MARGIN,
+    LAYOUT_SPACING,
+    RADIUS_CONTROL,
+)
 
 _SIZE_METRICS = (
     QStyle.PixelMetric.PM_IndicatorWidth,
@@ -31,6 +43,16 @@ _ICON_METRICS = (
     QStyle.PixelMetric.PM_ToolBarIconSize,
     QStyle.PixelMetric.PM_ButtonIconSize,
     QStyle.PixelMetric.PM_TabBarIconSize,
+)
+_MARGIN_METRICS = (
+    QStyle.PixelMetric.PM_LayoutLeftMargin,
+    QStyle.PixelMetric.PM_LayoutTopMargin,
+    QStyle.PixelMetric.PM_LayoutRightMargin,
+    QStyle.PixelMetric.PM_LayoutBottomMargin,
+)
+_SPACING_METRICS = (
+    QStyle.PixelMetric.PM_LayoutHorizontalSpacing,
+    QStyle.PixelMetric.PM_LayoutVerticalSpacing,
 )
 _BOXES = (
     QStyle.PrimitiveElement.PE_IndicatorCheckBox,
@@ -52,6 +74,11 @@ class ThemeStyle(QProxyStyle):
     ) -> int:
         if metric in _SIZE_METRICS or metric in _ICON_METRICS:
             return ICON_SIZE
+        # the gaps of a layout that sets none: on the 4 px grid of the tokens (POL-03)
+        if metric in _MARGIN_METRICS:
+            return LAYOUT_MARGIN
+        if metric in _SPACING_METRICS:
+            return LAYOUT_SPACING
         return super().pixelMetric(metric, option, widget)
 
     def drawPrimitive(

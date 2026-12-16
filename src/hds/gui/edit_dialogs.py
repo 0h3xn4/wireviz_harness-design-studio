@@ -14,10 +14,10 @@ Connect pins and Add solder joint.
 - `ExampleDialog` (File > Open example…): choose an example and a folder; "Copy and open" copies
   the `.yml`, its sidecar and the config folder into that folder (`hds.example_copy`) and opens
   the copy. One dialog, no steps.
-- `ConnectDialog` (Edit > Connect by signal names…): for two connectors, the list of the wires
+- `ConnectDialog` (Insert > Connect by signal names…): for two connectors, the list of the wires
   between pins with the same signal name (or the two ends of one line, TX and RX). Clear the
   rows you do not want; "Add wires" adds the others in one undo step.
-- `ConnectPinsDialog` (Edit > Connect pins…, also in the menu of the Wires tab): From connector
+- `ConnectPinsDialog` (Insert > Connect pins…, also in the menu of the Wires tab): From connector
   and pins, a cable (one that exists, a new name, or empty for a cable for each wire) and its
   wires, To connector and pins. Pins and wires are lists and ranges (`1,2,5`, `1-4`, `24-19`,
   `1-3,7`; `hds.wires_io.parse_list`). The list below shows the wires before they are added;
@@ -25,7 +25,7 @@ Connect pins and Add solder joint.
   the From pins field has the focus for the next ones. A wire next to a wire between the same
   pins is added, and the message says so (UX-WIRES-05, -06). The menu of a connector on the
   canvas (and its toolbar button) opens it too; `set_from` makes a connector its From connector.
-- `JointDialog` (Edit > Add solder joint…): the number of inputs (2 to 16), then "Add". One
+- `JointDialog` (Insert > Add solder joint…): the number of inputs (2 to 16), then "Add". One
   field, no steps.
 
 Each dialog is non-modal (`hds.gui.dialogs.Dialog`)."""
