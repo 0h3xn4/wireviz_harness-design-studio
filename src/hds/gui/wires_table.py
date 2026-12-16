@@ -25,6 +25,13 @@
   old value back. A selected cable selects all its rows (UX-WIRES-04). A wire between two pins
   that have a wire already is added, and the message says so (UX-WIRES-06, as on the canvas).
 
+- Sort and filter: a click on a column heading sorts the wires by that column (natural order:
+  J1:2 before J1:10), a second click sorts down, a third gives the file order back. The filter
+  field above the table shows only the wires with the text in any cell (Esc clears it). Rows
+  that wait and the new line always stay below the wires, whatever the sort or filter. While a
+  filter hides wires, the line under the field says how many are hidden, so that a hidden wire is
+  not taken for a missing one. Sort and filter change only the view, never the file.
+
 Reading and applying the rows is `hds.wires_io`; this file has no parser of its own."""
 
 from __future__ import annotations
@@ -37,9 +44,11 @@ from typing import Any
 
 from PySide6.QtCore import (
     QAbstractTableModel,
+    QEvent,
     QItemSelection,
     QItemSelectionModel,
     QModelIndex,
+    QObject,
     QPersistentModelIndex,
     Qt,
 )
@@ -91,6 +100,7 @@ _FIELD = {  # column -> `HarnessDoc.set_wire` field
     "Note": "note",
 }
 _ROW_PROBLEM = re.compile(r"^Row (\d+): (.*)$", re.S)
+_DIGITS = re.compile(r"(\d+)")
 # theme tokens: a row with a problem, a row that waits, the hint in the new line
 BAD, WAITING, HINT = "diff.removed", "diff.changed", "text.muted"
 _Index = QModelIndex | QPersistentModelIndex
@@ -102,6 +112,24 @@ def _end(text: str) -> tuple[str, str] | None:
         return None
     cid, _, pin = t.partition(":")
     return (cid.strip(), pin.strip() or "1")
+
+
+def natural_key(text: str) -> tuple[tuple[int, int | str], ...]:
+    """The sort key of a cell: numbers by value, the rest by text without case (J1:2 before
+    J1:10, W2 before W10); an empty cell sorts last."""
+    if not text:
+        return ((2, ""),)
+    return tuple(
+        (0, int(part)) if part.isdigit() else (1, part.casefold())
+        for part in _DIGITS.split(text)
+        if part
+    )
+
+
+def row_matches(row: WireRow, text: str) -> bool:
+    """True when `text` (no case) is in a cell of `row` (the filter of the Wires tab)."""
+    needle = text.casefold()
+    return any(needle in (cell or "").casefold() for cell in row.cells())
 
 
 def _with(row: WireRow, column: str, text: str) -> WireRow:
@@ -170,6 +198,11 @@ class WiresModel(QAbstractTableModel):
         self.problems: dict[int, str] = {}  # waiting row line -> reason
         self.draft = WireRow(line=0)
         self._row_index: dict[tuple[str, int], list[int]] | None = None
+        # the view only: sort column (None: file order), down, filter text; `total` wires in all
+        self.sort_column: int | None = None
+        self.sort_down = False
+        self.filter_text = ""
+        self.total = 0
         self.reload()
 
     # ---- content ------------------------------------------------------------------------------
@@ -180,6 +213,8 @@ class WiresModel(QAbstractTableModel):
         wires = self.store.wires()
         rows = wires_io.doc_to_rows(doc, wires)
         ids = [(w.cable, w.wire) for w in wires]
+        self.total = len(ids)
+        rows, ids = self._shown(rows, ids)
         old_rows, old_ids = self.rows, self.ids
         self._row_index = None
         last = len(COLUMNS) - 1
@@ -215,6 +250,28 @@ class WiresModel(QAbstractTableModel):
             self.endInsertRows()
         if rows:  # a row that stays may show other values (the gauge of its cable)
             self.dataChanged.emit(self.index(0, 0), self.index(len(rows) - 1, last))
+
+    def _shown(
+        self, rows: list[WireRow], ids: list[tuple[str, int]]
+    ) -> tuple[list[WireRow], list[tuple[str, int]]]:
+        """The wires as the view shows them: filtered, then sorted (stable: equal cells keep
+        the file order)."""
+        if not self.filter_text and self.sort_column is None:
+            return rows, ids
+        pairs = list(zip(rows, ids, strict=True))
+        text = self.filter_text.strip()
+        if text:
+            pairs = [p for p in pairs if row_matches(p[0], text)]
+        if self.sort_column is not None:
+            attr = _ATTR[COLUMNS[self.sort_column]]
+            pairs.sort(
+                key=lambda p: natural_key((getattr(p[0], attr) or "").strip()),
+                reverse=self.sort_down,
+            )
+            if self.sort_down:  # empty cells last both ways
+                filled = [p for p in pairs if (getattr(p[0], attr) or "").strip()]
+                pairs = filled + [p for p in pairs if not (getattr(p[0], attr) or "").strip()]
+        return [p[0] for p in pairs], [p[1] for p in pairs]
 
     def rows_of(self, key: tuple[str, int]) -> list[int]:
         """The table rows of wire `key` (cable, wire)."""
@@ -321,8 +378,13 @@ class WiresModel(QAbstractTableModel):
         if text == old and kind != "waiting":
             return False
         if kind == "wire":
-            if not self.table.edit_wire(self.ids[row], col, text):
+            key = self.ids[row]
+            if not self.table.edit_wire(key, col, text):
                 self.table.retry = (row, index.column(), text)  # the cell opens again with it
+            elif self.sort_column is not None or self.filter_text:
+                moved = self.rows_of(key)  # the wire moved in the sorted view: the cursor follows
+                if moved and moved[0] != row:
+                    self.table.after_edit = (moved[0], index.column())
             return True
         if kind == "waiting":
             i = row - len(self.rows)
@@ -427,7 +489,28 @@ class WiresTable(QWidget):
         self.view.setWordWrap(False)
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
+        # the filter of the view (Esc clears it) and the line that says what it hides
+        self.filter = QLineEdit()
+        self.filter.setObjectName("wires_filter")
+        self.filter.setPlaceholderText(S.WIRES_FILTER_PLACEHOLDER)
+        self.filter.setAccessibleName(S.WIRES_FILTER)
+        self.filter.setToolTip(S.WIRES_FILTER_TIP)
+        self.filter.setClearButtonEnabled(True)
+        self.filter.textChanged.connect(self.set_filter)
+        self.filter.installEventFilter(self)
+        self.filter_note = QLabel()
+        self.filter_note.setObjectName("wires_filter_note")
+        self.filter_note.setWordWrap(True)
+        self.filter_note.hide()
+        layout.addWidget(self.filter)
+        layout.addWidget(self.filter_note)
         layout.addWidget(self.view)
+        self.setFocusProxy(self.view)  # the tab gives the keys to the table, not to the filter
+        heading = self.view.horizontalHeader()
+        heading.setSectionsClickable(True)
+        heading.setSortIndicatorShown(False)
+        heading.setToolTip(S.WIRES_SORT_TIP)
+        heading.sectionClicked.connect(self.sort_by)
         # the reason of a red row as a text (a tooltip alone cannot be read with the keyboard)
         self.problem_text = QLabel()
         self.problem_text.setObjectName("wires_problem")
@@ -441,6 +524,62 @@ class WiresTable(QWidget):
         store.selection_changed.connect(self._show_selection)
         self._selection_model().selectionChanged.connect(self._table_selection)
         self._fit_columns()
+
+    def eventFilter(self, watched: QObject, event: QEvent) -> bool:
+        if (
+            watched is self.filter
+            and isinstance(event, QKeyEvent)
+            and event.type() == QEvent.Type.KeyPress
+            and event.key() == Qt.Key.Key_Escape
+            and self.filter.text()
+        ):
+            self.filter.clear()  # Esc clears the filter: all wires show again
+            return True
+        return super().eventFilter(watched, event)
+
+    # ---- sort and filter (the view only) ------------------------------------------------------
+    def sort_by(self, column: int) -> None:
+        """A click on heading `column`: sort up, then down, then the file order again."""
+        model = self.model
+        if model.sort_column != column:
+            model.sort_column, model.sort_down = column, False
+        elif not model.sort_down:
+            model.sort_down = True
+        else:
+            model.sort_column, model.sort_down = None, False
+        heading = self.view.horizontalHeader()
+        if model.sort_column is None:
+            heading.setSortIndicatorShown(False)
+            self.store.message.emit(S.WIRES_FILE_ORDER)
+        else:
+            order = Qt.SortOrder.DescendingOrder if model.sort_down else Qt.SortOrder.AscendingOrder
+            heading.setSortIndicator(column, order)
+            heading.setSortIndicatorShown(True)
+            name = header(COLUMNS[column])
+            text = S.WIRES_SORTED_DOWN if model.sort_down else S.WIRES_SORTED_UP
+            self.store.message.emit(text.format(column=name))
+        self._reload()
+
+    def set_filter(self, text: str) -> None:
+        """Show only the wires with `text` in a cell ("" shows all)."""
+        if self.filter.text() != text:
+            self.filter.setText(text)  # comes back here through textChanged
+            return
+        self.model.filter_text = text
+        self._reload()
+
+    def _show_filter(self) -> None:
+        """The line under the filter: how many wires it hides (none: hidden)."""
+        model = self.model
+        hidden = model.total - len(model.rows) if model.filter_text.strip() else 0
+        self.filter_note.setText(
+            S.WIRES_FILTERED.format(
+                shown=len(model.rows), total=model.total, text=model.filter_text.strip()
+            )
+            if hidden
+            else ""
+        )
+        self.filter_note.setVisible(bool(hidden))
 
     def _selection_model(self) -> QItemSelectionModel:
         sm = self.view.selectionModel()
@@ -594,14 +733,15 @@ class WiresTable(QWidget):
         return result
 
     @staticmethod
-    def _move_wire(doc: HarnessDoc, cable: str, wire: int, column: str, text: str) -> None:
-        """New ends (From, To) or a new cable for a wire."""
+    def _move_wire(doc: HarnessDoc, cable: str, wire: int, column: str, text: str) -> bool:
+        """New ends (From, To) or a new cable for a wire. True when done (`DocStore.apply`
+        returns the result: None would read as refused, and the cell opened again)."""
         w = doc.wire(cable, wire)
         a = None if w.from_connector is None else (w.from_connector, str(w.from_pin))
         b = None if w.to_connector is None else (w.to_connector, str(w.to_pin))
         if column == "Cable":  # the wire moves: make it again in the other cable
             doc.move_wire(cable, wire, text or None)
-            return
+            return True
         if column == "From":
             a = _end(text)
         else:
@@ -623,6 +763,7 @@ class WiresTable(QWidget):
         if b is not None:
             entry.append({b[0]: [yaml_pin(b[1])]})
         doc.data["connections"][w.index] = entry
+        return True
 
     def _keep(self, rows: list[WireRow], problems: list[str]) -> None:
         lines = {r.line for r in rows}
@@ -711,6 +852,7 @@ class WiresTable(QWidget):
         if self.store.path != self._fitted_for or before <= 1 < self.model.rowCount():
             self._fitted_for = self.store.path
             self._fit_columns()
+        self._show_filter()
         self._show_selection(self.store.selection)
 
     def _table_selection(self) -> None:

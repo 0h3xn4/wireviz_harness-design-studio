@@ -41,6 +41,10 @@ START_ADD: Final = "Add connector"
 START_OPEN: Final = "Open .yml"
 START_NEW: Final = "New harness…"
 START_BLOCKS: Final = "Open project…"
+START_EXAMPLE: Final = "Open example…"
+START_EXAMPLE_TIP: Final = (
+    "Copy one of the shipped examples into a folder of yours and open the copy"
+)
 START_BLOCKS_TIP: Final = (
     "Choose a project folder: its block diagram (devices, subsystems and their links) shows on "
     "the System tab, and a double-click on a link opens or starts its harness"
@@ -91,6 +95,21 @@ CANVAS_FILTERED: Final = " Show: {what}."
 INLINE_PIN: Final = "Pin name of {cid}:{pin}"
 INLINE_SIGNAL: Final = "Signal of {cid}:{pin}"
 WIRES_TABLE: Final = "Wires"
+WIRES_FILTER: Final = "Filter wires"
+WIRES_FILTER_PLACEHOLDER: Final = "Filter wires: type a connector, pin, cable, signal…"
+WIRES_FILTER_TIP: Final = (
+    "Shows only the wires with this text in a cell. The file does not change. Esc clears it."
+)
+WIRES_FILTERED: Final = (
+    'Filter "{text}": {shown} of {total} wires shown. The others are hidden, not deleted. '
+    "Esc in the field shows all."
+)
+WIRES_SORT_TIP: Final = (
+    "Click a heading to sort by it; click again to sort down, a third time for the file order."
+)
+WIRES_SORTED_UP: Final = "Wires sorted by {column}. The file order does not change."
+WIRES_SORTED_DOWN: Final = "Wires sorted by {column}, down. The file order does not change."
+WIRES_FILE_ORDER: Final = "Wires in the file order."
 WIRE_MENU: Final = "Menu of the wire"
 CONNECTOR_MENU: Final = "Menu of the connector"
 
