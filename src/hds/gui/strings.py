@@ -766,7 +766,7 @@ wires, mates and label stay.
 interfaces between devices (for example RS422 data, 28 V power), with no connectors or pins. You \
 draw, change and use it right there, with no second window. "Block diagram" on the toolbar \
 (also "File > Block diagram…" and Ctrl+Shift+B) shows the diagram of the folder of the open \
-harness; with none, choose the project folder ("Open project…" on the start card does the same). \
+harness; with none, choose the project folder ("Open project…" on the System tab does the same). \
 A folder without a diagram shows "Create diagram": only this click makes one.
 14. Add blocks with "Unit" (or B, or a double-click on the canvas), "EGSE", "GSE" and \
 "Facility". Drag from the edge of a block to another block to add a link. A new block is a plain \

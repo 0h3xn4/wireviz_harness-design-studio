@@ -52,7 +52,7 @@ with the interfaces that the harness implements selected; with no harness open, 
 chooses the project folder. Its tooltip says what a click shows. While the System tab shows,
 Undo, Redo, Cut, Copy, Paste, Delete, Select all, Zoom and Check of the Workbench (and their
 keys) act on the diagram, the Inspector of the harness steps aside for the Properties of the
-diagram, and the Diagram menu has the actions of the diagram. Open project… of the start card,
+diagram, and the Diagram menu has the actions of the diagram. Open project… of the System tab,
 File > Open, Open recent and a file name on the command line open the project of a
 `system.blocks.yaml` on the System tab (`open_project`); the recent list keeps the block diagrams
 that were opened, and opening a harness whose folder has a diagram says so.

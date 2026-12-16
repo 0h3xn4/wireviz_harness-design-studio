@@ -28,6 +28,8 @@ All the data on this page is fictitious (EXAMPLE).
 8. The window follows the light or dark colour scheme of your system. It uses the fonts that come with it (Inter and JetBrains Mono, SIL Open Font License 1.1).
 9. The window works with a screen reader: each button, field and list has a name, and the canvas tells how many connectors, splices and wires it shows. At a large text size of the system, a long file name in the toolbar and a long cable name in the Inspector are shortened in the middle (`…`). Hold the pointer on the file name to see all of it.
 
+![The start card on the Harness tab: Recent files with a pinned block diagram of the flatsat example and three harnesses, each with when it was changed and its folder; below them New harness… (Ctrl+N), Open… (Ctrl+O) and Block diagram… (Ctrl+Shift+B), and a small row with Open example…, Getting started (F1) and Hide](images/home-screen.png)
+
 The window has these parts:
 
 - The toolbar: the file name, **Undo** and **Redo** (icons only), **Check**, **Export**, **Add connector**, **Add splice**, **Solder joint**, **Wire**, **Connect pins** and **Block diagram**. On the **System** tab it keeps only **Undo**, **Redo** and **Check**, which act on the block diagram there; the diagram has its own toolbar under the tabs. Hold the pointer on the file name to see its full path. The window title names the file and its last two folders, for example *bench.yml (projB/rev_B)*, so that two files of the same name do not look the same. In a narrow window, the toolbar drops the texts of the less used buttons first and keeps their icons.
