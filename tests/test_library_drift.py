@@ -200,6 +200,30 @@ def test_a_changed_pin_label_part_field_and_pin_level_are_listed(
     assert "level of pin 1: 28V in the harness, 50V in the library" in text
 
 
+def test_a_new_icd_issue_alone_is_drift_and_update_takes_it(
+    harness: Path, config: Path, lib: Path
+) -> None:
+    """REQ-LIB-09 of 5.3: an entry whose only change is its ICD (document, issue) or the level
+    of a pin is listed, and `library update` takes it, so a connector whose ICD moved to a new
+    issue no longer looks current."""
+    edit_entry(lib, "interface: PWR-IF}", "interface: PWR-IF, icd_doc: ICD-1, icd_version: '2'}",
+               "D38.meta.yaml")  # fmt: skip
+    (found,), _, status = drift(harness, config)
+    assert status == "fail"
+    assert "icd_doc: none in the harness, ICD-1 in the library" in found
+    assert "icd_version: none in the harness, 2 in the library" in found
+    doc = HarnessDoc.load(harness)
+    taken = update_entry(doc, "J1", load_library(lib).find("D38"))
+    assert any("icd_version" in t for t in taken)
+    m = doc.meta.connector("J1")
+    assert (m.icd_doc, m.icd_version) == ("ICD-1", "2")
+    doc.save(harness)
+    assert drift(harness, config) == ([], [], "pass")
+    edit_entry(lib, "level: 28V", "level: 50V", "D38.meta.yaml")  # the pin level alone
+    (found,), _, _ = drift(harness, config)
+    assert "level of pin 1: 28V in the harness, 50V in the library" in found
+
+
 def test_a_changed_pin_count_and_type_are_listed(harness: Path, config: Path, lib: Path) -> None:
     edit_entry(lib, "pins: [1, 2, 3]", "pins: [1, 2, 3, 4]")
     edit_entry(lib, "type: D38999 (EXAMPLE)", "type: D38999 III (EXAMPLE)")
