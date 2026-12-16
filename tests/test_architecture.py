@@ -318,16 +318,34 @@ def test_the_complexity_count() -> None:
     assert complexity(fn) == 1 + 1 + 2 + 2 + 2 + 1 + 1
 
 
-@pytest.mark.parametrize("name", CORE)
-def test_no_function_of_the_core_is_too_complex(name: str) -> None:
-    """Each function of the core (layers 0 to 10) has at most `MAX_COMPLEXITY` decision points;
-    split a function that grows past it (audit AUD-80). The Workbench is not checked: its two
-    big classes stay as they are (decision of R13)."""
+def _too_complex(name: str) -> list[str]:
     tree = ast.parse(MODULES[name].read_text(encoding="utf-8"))
-    too = [
+    return [
         f"{node.name} (line {node.lineno}): {complexity(node)}"
         for node in ast.walk(tree)
         if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
         and complexity(node) > MAX_COMPLEXITY
     ]
+
+
+@pytest.mark.parametrize("name", CORE)
+def test_no_function_of_the_core_is_too_complex(name: str) -> None:
+    """Each function of the core (layers 0 to 19) has at most `MAX_COMPLEXITY` decision points;
+    split a function that grows past it (audit AUD-80)."""
+    too = _too_complex(name)
     assert not too, f"{name}: split {', '.join(too)} (at most {MAX_COMPLEXITY})"
+
+
+@pytest.mark.parametrize("name", sorted(n for n in MODULES if n not in CORE))
+def test_no_function_of_the_command_line_or_the_workbench_is_too_complex(name: str) -> None:
+    """The same limit for the command line and each module of the Workbench (R41, the rest of
+    AUD-80). Its big classes (`MainWindow`, `BlockEditor`) stay as they are: the limit is on
+    functions, not on classes."""
+    too = _too_complex(name)
+    assert not too, f"{name}: split {', '.join(too)} (at most {MAX_COMPLEXITY})"
+
+
+def test_the_workbench_is_checked_for_complexity() -> None:
+    """The guard reaches the modules that R41 split (a rename must not drop them)."""
+    rest = {n for n in MODULES if n not in CORE}
+    assert {"hds.cli", "hds.gui.dialogs", "hds.gui.inspector", "hds.gui.harness_canvas"} <= rest
