@@ -3,6 +3,7 @@
 # or type harness-design-studio blocks verify <this folder>
 format: 1
 title: Small satellite project (EXAMPLE)
+lines: right-angle
 subsystems:
   Spacecraft: {x: 0, y: 0, width: 760, height: 330}
   EM test setup: {notes: Test equipment of the EM (EXAMPLE), x: 230, y: 390, width: 300, height: 130}

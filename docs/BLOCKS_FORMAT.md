@@ -15,6 +15,7 @@ Draw, edit and use it on the **System** tab of the Workbench: **Block diagram** 
 - [subsystems](#subsystems)
 - [interfaces](#interfaces)
 - [Places on the canvas](#places-on-the-canvas)
+- [Right-angle or straight lines](#right-angle-or-straight-lines)
 - [Your own types](#your-own-types)
 - [Harness per model](#harness-per-model)
 - [Requirement IDs](#requirement-ids)
@@ -34,6 +35,7 @@ Draw, edit and use it on the **System** tab of the Workbench: **Block diagram** 
 ```yaml
 format: 1
 title: Small satellite (EXAMPLE)
+lines: right-angle
 subsystems:
   Spacecraft: {}
   Avionics: {parent: Spacecraft}
@@ -56,6 +58,7 @@ The file is strict, as the sidecar is: an unknown key, a value of the wrong kind
 | --- | --- | --- |
 | `format` | `1` | The version of the format. You must give it. A later change of the format raises it. |
 | `title` | text | The title of the diagram. The drawing shows it at the top. |
+| `lines` | `right-angle` or `straight` | How the interface lines are drawn. `right-angle`: horizontal and vertical runs that go around the blocks. `straight`: from block to block. Without the key, the lines are straight, so a file of an older version draws as before; a diagram that the Workbench creates starts with `right-angle`. See [Right-angle or straight lines](#right-angle-or-straight-lines). |
 | `subsystems` | mapping | The subsystems, by name. See [subsystems](#subsystems). |
 | `blocks` | mapping | The blocks, by name. See [blocks](#blocks). |
 | `interfaces` | list | The interfaces between blocks. See [interfaces](#interfaces). |
@@ -100,7 +103,7 @@ An interface joins two blocks. One pair of blocks can have any number of interfa
 | `type` | name | The type of the interface. You must give it. Shipped: `data`, `power`, `discrete`, `analog`, `rf`, `other`; add your own (`optical`, `spacewire`, `pyro`) in [Your own types](#your-own-types). The drawing gives each type its colour and line pattern. |
 | `reqs` | list of requirement IDs | The requirements allocated to the interface, for example `[REQ-COM-012]`. See [Requirement IDs](#requirement-ids). |
 | `notes` | text | Free text. |
-| `route` | list of points | The bend points of its line on the canvas, for example `[[300, 120], [300, 240]]`. Used only when every block and subsystem has its place. |
+| `route` | list of points | The bend points of its line on the canvas, for example `[[300, 120], [300, 240]]`. Used only when every block and subsystem has its place. With `lines: right-angle`, the points are joined by horizontal and vertical runs. |
 
 The block diagram holds no engineering values: no currents, voltages, lengths or parts. They stay in the harness, its sidecar and the config folder.
 
@@ -109,6 +112,12 @@ The block diagram holds no engineering values: no currents, voltages, lengths or
 A block or a subsystem can carry its place on the canvas: `x` and `y` (the top left corner) and `width` and `height`, in canvas units (pixels at 100 %). Give all four or none. The System tab of the Workbench writes them.
 
 When every block and every subsystem has its place, the drawing uses the places as they are. Otherwise Harness Design Studio places all of them itself: each subsystem is a frame around what it holds, in rows. It tries a few orders of the items in each frame and keeps the one that leaves the fewest lines behind blocks and the shortest lines. The same file always gives the same drawing.
+
+## Right-angle or straight lines
+
+`lines: right-angle` draws each interface line with horizontal and vertical runs only, as on a systems engineering block diagram. Harness Design Studio finds the way of each line itself: one straight run when the two blocks face each other, else an L, a Z through the gap between them or a U around them, and, when each of those passes behind a block, a way along lanes beside the blocks. A line never passes behind a block when there is a way around it; it keeps off the names of the frames and does not run along another line or a border. The ends of the lines on one side of a block are kept apart, and so are the lines between the same two blocks. The same file always gives the same drawing. `lines: straight` (or no `lines` key) draws each line straight from block to block, as before.
+
+On the System tab, choose **Lines** in the **Properties** when nothing is selected, or tick **Diagram > Right-angle lines** (also in the menu of a right-click on empty ground). The choice is one undo step and is written at once; the canvas, **Export picture…**, **Copy as picture** and `blocks export` all follow it. It is a look of the whole diagram, not a part of the plan: `blocks diff` does not compare it.
 
 ## Your own types
 
@@ -199,7 +208,7 @@ The block diagram is drawn, changed and used on the **System** tab of the Workbe
 
 A folder without `system.blocks.yaml` shows **Create diagram**. Only this click makes a diagram: it writes an empty `system.blocks.yaml`. With no project open, the tab offers **Open project…** and **Create diagram…** (you choose the folder first). A diagram that cannot be read says why; fix the file and click **Read again**.
 
-The tab has a head (the title, the folder and the state: *Saved*, the problems of the diagram and the status counts), a toolbar, the canvas and the **Properties** at the right. While the System tab shows, the Properties take the place of the Inspector, and **Undo**, **Redo**, **Cut**, **Copy**, **Paste**, **Delete**, **Select all**, the zoom and **Check** of the Workbench (and their keys) act on the diagram. The **Diagram** menu of the Workbench holds the actions of the diagram: the **Add** submenu, **Undo**, **Redo**, **Cut**, **Copy**, **Paste**, **Delete**, **Select all**, **Align left**, **Align top**, **Check**, **Read harnesses again**, **Open harness**, **New harness…**, **Implement in open harness**, **Export picture…**, **Export subsystem picture…**, **Export list…**, **Copy as picture** and **Types…**.
+The tab has a head (the title, the folder and the state: *Saved*, the problems of the diagram and the status counts), a toolbar, the canvas and the **Properties** at the right. While the System tab shows, the Properties take the place of the Inspector, and **Undo**, **Redo**, **Cut**, **Copy**, **Paste**, **Delete**, **Select all**, the zoom and **Check** of the Workbench (and their keys) act on the diagram. The **Diagram** menu of the Workbench holds the actions of the diagram: the **Add** submenu, **Undo**, **Redo**, **Cut**, **Copy**, **Paste**, **Delete**, **Select all**, **Align left**, **Align top**, **Right-angle lines**, **Check**, **Read harnesses again**, **Open harness**, **New harness…**, **Implement in open harness**, **Export picture…**, **Export subsystem picture…**, **Export list…**, **Copy as picture** and **Types…**.
 
 The canvas shows exactly the drawing of `blocks export`: **Export picture…** and the command write the same SVG and PNG. The canvas adds the ports of the blocks on top (see [Ports](#ports-the-connectors-of-a-block)); the pictures do not show them.
 
@@ -216,6 +225,7 @@ The canvas shows exactly the drawing of `blocks export`: **Export picture…** a
 | Resize | Drag the square at the bottom right corner of the one selected block or frame. |
 | Select several | Ctrl+click, or drag a band round them on empty ground. |
 | Line them up | **Diagram > Align left** or **Align top**. Places snap to a grid of 10. |
+| Right-angle or straight lines | **Lines** in the **Properties** (nothing selected), or **Diagram > Right-angle lines**. See [Right-angle or straight lines](#right-angle-or-straight-lines). |
 | Copy | **Diagram > Cut**, **Copy** and **Paste** (`Ctrl+X`, `Ctrl+C`, `Ctrl+V`). A pasted copy gets free names and new interface ids. |
 | Delete | **Delete** (`Del`). A deleted block takes its interfaces with it; what a deleted frame held moves to its parent. Deleting a link that a harness builds (also through its block or frame) asks first: the harness stays, but it no longer matches the plan. |
 | Zoom | `Ctrl` + wheel, **Edit > Zoom in**, **Zoom out**, **Fit to window** (**Fit** on the toolbar). The middle button pans. |

@@ -38,6 +38,7 @@ them. Nothing is stored: the file has one diagram (`blocks export --subsystem`, 
 from __future__ import annotations
 
 import csv
+import heapq
 import html
 import io
 import json
@@ -52,6 +53,7 @@ from PIL import Image, ImageDraw, ImageFont
 
 from hds.blocks import (
     FILE_NAME,
+    RIGHT_ANGLE,
     Block,
     BlocksError,
     Box,
@@ -410,6 +412,7 @@ def subsystem_view(diagram: Diagram, name: str) -> SubsystemView:
         ),
         tuple(replace(i, route=()) for i in linked),
         diagram.types,
+        lines=diagram.lines,
     )
     return SubsystemView(name, view, notes)
 
@@ -442,7 +445,8 @@ def _offset(points: list[tuple[float, float]], d: float) -> list[tuple[float, fl
     return [(x + nx, y + ny) for x, y in points]
 
 
-Points = list[tuple[float, float]]
+Point = tuple[float, float]
+Points = list[Point]
 
 
 def _lines(diagram: Diagram, boxes: dict[str, Box]) -> list[tuple[Interface, Points, float]]:
@@ -454,6 +458,16 @@ def _lines(diagram: Diagram, boxes: dict[str, Box]) -> list[tuple[Interface, Poi
     for i in diagram.interfaces:
         if i.from_block != i.to_block and diagram.block(i.from_block) and diagram.block(i.to_block):
             pairs.setdefault(frozenset(i.ends), []).append(i)
+    square = diagram.lines == RIGHT_ANGLE
+    router = _Router(
+        [boxes[b.name] for b in diagram.blocks if b.name in boxes],
+        [
+            Box(b.x, b.y, text_width(s.name, FRAME_SIZE) + 2 * FRAME_PAD, FRAME_HEAD)
+            for s in diagram.subsystems
+            if (b := boxes.get(s.name)) is not None
+        ],
+        [boxes[s.name] for s in diagram.subsystems if s.name in boxes],
+    )
     for group in pairs.values():
         for k, i in enumerate(group):
             where = (k + 1) / (len(group) + 1)
@@ -461,13 +475,19 @@ def _lines(diagram: Diagram, boxes: dict[str, Box]) -> list[tuple[Interface, Poi
             if a is None or b is None:
                 continue
             if i.route and diagram.has_layout():
-                pts = [_edge_point(a, i.route[0]), *i.route, _edge_point(b, i.route[-1])]
+                if square:
+                    pts = _right_angle_route(a, b, i.route)
+                else:
+                    pts = [_edge_point(a, i.route[0]), *i.route, _edge_point(b, i.route[-1])]
                 out.append((i, pts, 0.5))
                 continue
             # one side of the pair for every line, whatever its direction
             first, second = sorted((i.from_block, i.to_block))
             pa, pb = boxes[first], boxes[second]
             d = (k - (len(group) - 1) / 2) * SPREAD
+            if square and (routed := router.route(pa, pb, d)) is not None:
+                out.append((i, routed, where))
+                continue
             pts = _offset([pa.centre, pb.centre], d)
             pts = [_clip(pa, pts[0], pts[1]), _clip(pb, pts[1], pts[0])]
             out.append((i, pts, where))
@@ -488,6 +508,534 @@ def _clip(
         edge = box.y + box.height if dy > 0 else box.y
         t = min(t, max(0.0, (edge - y0) / dy))
     return x0 + dx * t, y0 + dy * t
+
+
+# ---- right-angle lines (`Diagram.lines` right-angle) -------------------------------------------
+# Each line is made of horizontal and vertical runs. For each interface the router tries a few
+# shapes (one straight run, an L, a Z through the gap between the blocks, a U around both) and
+# takes the one that passes behind the fewest blocks, then runs along the fewest lines drawn
+# before it, crosses the fewest of them, has the fewest bends and is the shortest. The ends of
+# the lines on one side of a block are kept `SPREAD` apart. The same diagram gives the same lines.
+END_PAD = 14.0  # the least room between a line end and the corner of its block (a port tab)
+STRAIGHT_PAD = 6.0  # the same for a straight run between two blocks (the round corner)
+LEG = 18.0  # how far a line runs out of a block before it turns (a U: 1 to 3 times)
+ROUTE_HIDDEN, ROUTE_HEAD, ROUTE_ALONG, ROUTE_CROSS, ROUTE_BEND = 10000.0, 400.0, 40.0, 60.0, 30.0
+NEAR = SPREAD / 2  # two runs nearer than this lie on each other
+OUTWARD = {"left": (-1, 0), "right": (1, 0), "top": (0, -1), "bottom": (0, 1)}
+
+
+def _sign(v: float) -> float:
+    return (v > 0) - (v < 0)
+
+
+def _side_span(box: Box, side: str, pad: float = END_PAD) -> tuple[float, float]:
+    """The part of a side of `box` that a line end may use (`pad` off its corners)."""
+    if side in ("left", "right"):
+        lo, hi = box.y + pad, box.y + box.height - pad
+    else:
+        lo, hi = box.x + pad, box.x + box.width - pad
+    if lo > hi:
+        lo = hi = (lo + hi) / 2
+    return lo, hi
+
+
+def _side_at(box: Box, side: str, along: float) -> tuple[float, float]:
+    """The point of `side` of `box` at `along` (y on the left and right, x on the top and
+    bottom)."""
+    if side == "left":
+        return box.x, along
+    if side == "right":
+        return box.x + box.width, along
+    if side == "top":
+        return along, box.y
+    return along, box.y + box.height
+
+
+def _runs(points: Sequence[tuple[float, float]]) -> list[tuple[bool, float, float, float]]:
+    """The runs of a right-angle line: (horizontal, the fixed coordinate, from, to with from <=
+    to)."""
+    out = []
+    for (x1, y1), (x2, y2) in zip(points, points[1:], strict=False):
+        if abs(y1 - y2) < 1e-9:
+            out.append((True, y1, min(x1, x2), max(x1, x2)))
+        else:
+            out.append((False, x1, min(y1, y2), max(y1, y2)))
+    return out
+
+
+def _run_hides(run: tuple[bool, float, float, float], box: Box) -> bool:
+    """True when the run passes through `box` (its border not counted)."""
+    flat, at, lo, hi = run
+    x0, y0, x1, y1 = box.x + 1.0, box.y + 1.0, box.x + box.width - 1.0, box.y + box.height - 1.0
+    if flat:
+        return y0 < at < y1 and lo < x1 and hi > x0
+    return x0 < at < x1 and lo < y1 and hi > y0
+
+
+def _tidy(points: list[tuple[float, float]]) -> list[tuple[float, float]]:
+    """The points without repeats and without middle points of a straight run."""
+    out: list[tuple[float, float]] = []
+    for p in points:
+        if out and math.dist(out[-1], p) < 1e-9:
+            continue
+        if len(out) >= 2:
+            (ax, ay), (bx, by) = out[-2], out[-1]
+            if (abs(ax - bx) < 1e-9 and abs(bx - p[0]) < 1e-9) or (
+                abs(ay - by) < 1e-9 and abs(by - p[1]) < 1e-9
+            ):
+                out[-1] = p
+                continue
+        out.append(p)
+    return out
+
+
+Stretches = list[tuple[float, float]]
+GridState = tuple[int, int, int]  # the lane across x, the lane across y, 0 along x or 1 along y
+
+
+def _overlap(stretches: Stretches, lo: float, hi: float) -> float:
+    """How much of the stretch from `lo` to `hi` the `stretches` cover."""
+    return sum(max(0.0, min(hi, h) - max(lo, s)) for s, h in stretches)
+
+
+@dataclass
+class _Grid:
+    """The lanes of `_Router._grid`: `lanes` (the x values, the y values), and for each lane
+    its stretches behind a block, through a frame name and along a line drawn before (`rows`
+    by y, `cols` by x; `_Router._lane_costs`)."""
+
+    lanes: tuple[list[float], list[float]]
+    rows: list[tuple[Stretches, Stretches, Stretches]]
+    cols: list[tuple[Stretches, Stretches, Stretches]]
+
+    def node(self, p: Point) -> tuple[int, int]:
+        return self.lanes[0].index(p[0]), self.lanes[1].index(p[1])
+
+    def _step(self, state: GridState, step: int, turn: int) -> tuple[GridState, float] | None:
+        """The next node from `state`, one lane on (`step` -1 or 1, `turn` 0 along x or 1 along
+        y), and what the run costs; None off the grid or behind a block."""
+        ix, iy, way = state
+        jx, jy = (ix + step, iy) if turn == 0 else (ix, iy + step)
+        if not (0 <= jx < len(self.lanes[0]) and 0 <= jy < len(self.lanes[1])):
+            return None
+        if turn == 0:
+            lo, hi = sorted((self.lanes[0][ix], self.lanes[0][jx]))
+            hides, heads, along = self.rows[iy]
+        else:
+            lo, hi = sorted((self.lanes[1][iy], self.lanes[1][jy]))
+            hides, heads, along = self.cols[ix]
+        if _overlap(hides, lo, hi) > 0:
+            return None
+        cost = (hi - lo) + (ROUTE_BEND if turn != way else 0.0)
+        cost += ROUTE_HEAD * (_overlap(heads, lo, hi) > 0) + ROUTE_ALONG * _overlap(along, lo, hi)
+        return (jx, jy, turn), cost
+
+    def search(
+        self, starts: list[tuple[tuple[int, int], int]], goals: list[tuple[tuple[int, int], int]]
+    ) -> tuple[list[Point], int, int] | None:
+        """The cheapest way from one of the `starts` (node, way out) to one of the `goals`
+        (node, way in): its lane points, the start and the goal taken; None: no way."""
+        cost: dict[GridState, float] = {}
+        came: dict[GridState, GridState | None] = {}
+        origin: dict[GridState, int] = {}
+        heap: list[tuple[float, GridState]] = []
+        for n, ((ix, iy), way) in enumerate(starts):
+            state = (ix, iy, way)
+            cost[state], came[state], origin[state] = LEG, None, n
+            heapq.heappush(heap, (LEG, state))
+        ends = {node: n for n, (node, _) in enumerate(goals)}
+        best: tuple[float, GridState, int] | None = None
+        while heap:
+            c, state = heapq.heappop(heap)
+            if c > cost[state] + 1e-9:
+                continue
+            if best is not None and c >= best[0]:
+                break
+            n = ends.get(state[:2], -1)
+            if n >= 0:
+                total = c + LEG + (ROUTE_BEND if state[2] != goals[n][1] else 0.0)
+                if best is None or total < best[0]:
+                    best = (total, state, n)
+            for step in (-1, 1):
+                for turn in (0, 1):
+                    moved = self._step(state, step, turn)
+                    if moved is None:
+                        continue
+                    nxt, more = moved
+                    if c + more < cost.get(nxt, math.inf) - 1e-9:
+                        cost[nxt], came[nxt], origin[nxt] = c + more, state, origin[state]
+                        heapq.heappush(heap, (c + more, nxt))
+        if best is None:
+            return None
+        trail: list[Point] = []
+        back: GridState | None = best[1]
+        while back is not None:
+            trail.append((self.lanes[0][back[0]], self.lanes[1][back[1]]))
+            back = came[back]
+        return trail[::-1], origin[best[1]], best[2]
+
+
+class _Router:
+    """Right-angle lines between the boxes of the blocks, one after the other: each line keeps
+    off the blocks and off the lines placed before it where it can."""
+
+    def __init__(
+        self, blocks: Sequence[Box], heads: Sequence[Box] = (), frames: Sequence[Box] = ()
+    ) -> None:
+        self.blocks = list(blocks)
+        self.heads = list(heads)  # the names of the subsystem frames: better not under a line
+        # the borders of the frames and the blocks: a line along one is hard to see
+        self.borders = [
+            r
+            for f in (*frames, *blocks)
+            for r in _runs(
+                [
+                    (f.x, f.y),
+                    (f.x + f.width, f.y),
+                    (f.x + f.width, f.y + f.height),
+                    (f.x, f.y + f.height),
+                    (f.x, f.y),
+                ]
+            )
+        ]
+        self.strict = True  # False: a line end may sit on another one (a side is full)
+        self.runs: list[tuple[bool, float, float, float]] = []
+        self.used: dict[tuple[int, str], list[float]] = {}  # (id of box, side) -> line ends
+
+    def _free(
+        self,
+        box: Box,
+        side: str,
+        want: float,
+        also: tuple[Box, str] | None = None,
+        pad: float = END_PAD,
+    ) -> float | None:
+        """The place on `side` of `box` nearest to `want` that is `SPREAD` from the line ends
+        there (and on the side `also`, for a straight run that has its two ends at one place);
+        None when the side is full (`strict`), else `want`."""
+        lo, hi = _side_span(box, side, pad)
+        if also is not None:
+            lo2, hi2 = _side_span(*also, pad)
+            lo, hi = max(lo, lo2), min(hi, hi2)
+        want = min(max(want, lo), hi)
+        taken = list(self.used.get((id(box), side), ()))
+        if also is not None:
+            taken += self.used.get((id(also[0]), also[1]), [])
+        for k in range(0, 41):
+            for at in (want + k * SPREAD / 2, want - k * SPREAD / 2):
+                inside = lo - 1e-9 <= at <= hi + 1e-9
+                if inside and all(abs(at - t) >= SPREAD - 1e-9 for t in taken):
+                    return at
+        return None if self.strict else want
+
+    def _score(self, points: list[tuple[float, float]]) -> float:
+        runs = _runs(points)
+        hidden = sum(1 for r in runs for b in self.blocks if _run_hides(r, b))
+        heads = sum(1 for r in runs for b in self.heads if _run_hides(r, b))
+        along = cross = 0.0
+        for flat, at, lo, hi in runs:
+            for f2, at2, lo2, hi2 in self.borders:
+                if flat == f2 and abs(at - at2) < NEAR:
+                    along += max(0.0, min(hi, hi2) - max(lo, lo2))
+            for f2, at2, lo2, hi2 in self.runs:
+                if flat == f2:
+                    if abs(at - at2) < NEAR:
+                        along += max(0.0, min(hi, hi2) - max(lo, lo2))
+                elif lo2 < at < hi2 and lo < at2 < hi:
+                    cross += 1
+        length = sum(hi - lo for _, _, lo, hi in runs)
+        bends = len(points) - 2
+        return (
+            hidden * ROUTE_HIDDEN
+            + heads * ROUTE_HEAD
+            + along * ROUTE_ALONG
+            + cross * ROUTE_CROSS
+            + bends * ROUTE_BEND
+            + length
+        )
+
+    def route(self, a: Box, b: Box, d: float) -> list[tuple[float, float]] | None:
+        """The line from box `a` to box `b`, `d` from the middle (the lines of one pair of
+        blocks are spread apart); None when the boxes overlap."""
+        best: tuple[float, int, list[tuple[float, float]], list[tuple[Box, str, float]]] | None
+        best = None
+        shapes = self._shapes(a, b, d)
+        if not shapes:  # every side is full: the ends may sit on others
+            self.strict = False
+            shapes = self._shapes(a, b, d)
+            self.strict = True
+        for n, (points, ends) in enumerate(shapes):
+            points = _tidy(points)
+            if len(points) < 2:
+                continue
+            score = self._score(points)
+            if best is None or score < best[0] - 1e-6:
+                best = (score, n, points, ends)
+        if best is None or best[0] >= ROUTE_HIDDEN:  # behind a block: look for a way around
+            for points, ends in self._grid(a, b, d):
+                points = _tidy(points)
+                score = self._score(points)
+                if best is None or score < best[0] - 1e-6:
+                    best = (score, len(shapes), points, ends)
+        if best is None:
+            return None
+        _, _, points, ends = best
+        for box, side, at in ends:
+            self.used.setdefault((id(box), side), []).append(at)
+        self.runs += _runs(points)
+        return points
+
+    def _stubs(self, box: Box, d: float) -> list[tuple[str, float, Point, Point, int]]:
+        """The ways out of `box`, one per side with room: (side, place, the point on the side,
+        the point `LEG` out of it, 0 for a run along x or 1 along y)."""
+        out = []
+        cx, cy = box.centre
+        for side, (px, py) in OUTWARD.items():
+            way = 0 if py == 0 else 1
+            at = self._free(box, side, (cy if way == 0 else cx) + d)
+            if at is None:
+                continue
+            p = _side_at(box, side, at)
+            out.append((side, at, p, (p[0] + px * LEG, p[1] + py * LEG), way))
+        return out
+
+    def _lane_costs(
+        self, way: int, at: float
+    ) -> tuple[list[tuple[float, float]], list[tuple[float, float]], list[tuple[float, float]]]:
+        """On the lane `at` (way 0: y = at, along x; 1: x = at, along y): the stretches behind a
+        block, through the name of a frame, and along a line drawn before."""
+
+        def across(boxes: Sequence[Box], keep: float) -> list[tuple[float, float]]:
+            out = []
+            for b in boxes:
+                lo, hi = (b.y, b.y + b.height) if way == 0 else (b.x, b.x + b.width)
+                if lo - keep < at < hi + keep:
+                    out.append(
+                        (b.x - keep, b.x + b.width + keep)
+                        if way == 0
+                        else (b.y - keep, b.y + b.height + keep)
+                    )
+            return out
+
+        along = [
+            (lo, hi)
+            for flat, c, lo, hi in (*self.runs, *self.borders)
+            if flat == (way == 0) and abs(c - at) < NEAR
+        ]
+        # a lane keeps `END_PAD` off the blocks: a line along the border of a block looks like
+        # a part of it
+        return across(self.blocks, END_PAD), across(self.heads, -1.0), along
+
+    def _grid(self, a: Box, b: Box, d: float) -> list[Any]:
+        """The cheapest line on a grid of lanes beside the blocks, for a line that no simple
+        shape keeps off the blocks: out of a side of `a`, along the lanes, into a side of `b`.
+        A run behind a block (or nearer to it than `END_PAD`) is not taken; a bend, a run
+        through the name of a frame and a run along a line drawn before cost as in `_score`."""
+        starts, goals = self._stubs(a, d), self._stubs(b, d)
+        if not starts or not goals:
+            return []
+        values: tuple[set[float], set[float]] = (set(), set())
+        for box in self.blocks:
+            for k in (1, 2):
+                values[0].update((box.x - k * LEG, box.x + box.width + k * LEG))
+                values[1].update((box.y - k * LEG, box.y + box.height + k * LEG))
+        for *_, q, _ in (*starts, *goals):
+            values[0].add(q[0])
+            values[1].add(q[1])
+        grid = _Grid(
+            (sorted(values[0]), sorted(values[1])),
+            [self._lane_costs(0, y) for y in sorted(values[1])],
+            [self._lane_costs(1, x) for x in sorted(values[0])],
+        )
+        found = grid.search(
+            [(grid.node(q), way) for *_, q, way in starts],
+            [(grid.node(q), way) for *_, q, way in goals],
+        )
+        if found is None:
+            return []
+        trail, first, last = found
+        s, g = starts[first], goals[last]
+        points = [s[2], *trail, g[2]]
+        return [(points, [(a, s[0], s[1]), (b, g[0], g[1])])]
+
+    def _shapes(
+        self, a: Box, b: Box, d: float
+    ) -> list[tuple[list[tuple[float, float]], list[tuple[Box, str, float]]]]:
+        """The shapes to try from `a` to `b`: each its points and its ends (box, side, place)."""
+        out = []
+        for flip in (False, True):
+            out += self._straight(a, b, d, flip)
+            out += self._z(a, b, d, flip)
+            out += self._l(a, b, d, flip)
+            out += self._u(a, b, d, flip)
+        return out
+
+    @staticmethod
+    def _axes(flip: bool) -> tuple[str, str, str, str]:
+        """The sides across the main direction: left and right (`flip` False) or top and
+        bottom."""
+        return ("top", "bottom", "left", "right") if flip else ("left", "right", "top", "bottom")
+
+    @staticmethod
+    def _pt(flip: bool, main: float, cross: float) -> tuple[float, float]:
+        return (cross, main) if flip else (main, cross)
+
+    @staticmethod
+    def _span(box: Box, flip: bool) -> tuple[float, float, float]:
+        """The start, end and middle of the box along the main direction."""
+        if flip:
+            return box.y, box.y + box.height, box.y + box.height / 2
+        return box.x, box.x + box.width, box.x + box.width / 2
+
+    @staticmethod
+    def _cspan(box: Box, flip: bool) -> tuple[float, float, float]:
+        """The start, end and middle of the box across the main direction."""
+        return _Router._span(box, not flip)
+
+    def _facing(self, a: Box, b: Box, flip: bool) -> tuple[str, str, float, float] | None:
+        """The sides of `a` and `b` that face each other along the main direction, with their
+        coordinates; None when the boxes overlap along it."""
+        lo, hi, near, far = self._axes(flip)
+        a0, a1, _ = self._span(a, flip)
+        b0, b1, _ = self._span(b, flip)
+        if b0 > a1:
+            return hi, lo, a1, b0
+        if a0 > b1:
+            return lo, hi, a0, b1
+        return None
+
+    def _straight(self, a: Box, b: Box, d: float, flip: bool) -> list[Any]:
+        facing = self._facing(a, b, flip)
+        if facing is None:
+            return []
+        sa, sb, ma, mb = facing
+        a0, a1, _ = self._cspan(a, flip)
+        b0, b1, _ = self._cspan(b, flip)
+        # (nearer to the corners than elsewhere: two blocks that are a little apart, such as a
+        # block in a frame and one outside it, keep their straight lines)
+        lo, hi = max(a0, b0) + STRAIGHT_PAD, min(a1, b1) - STRAIGHT_PAD
+        if lo > hi:
+            return []
+        at = self._free(a, sa, (lo + hi) / 2 + d, (b, sb), STRAIGHT_PAD)
+        if at is None or not lo - 1e-9 <= at <= hi + 1e-9:
+            return []
+        points = [self._pt(flip, ma, at), self._pt(flip, mb, at)]
+        return [(points, [(a, sa, at), (b, sb, at)])]
+
+    def _z(self, a: Box, b: Box, d: float, flip: bool) -> list[Any]:
+        """Out of the facing sides, across in the gap between the boxes, in again."""
+        facing = self._facing(a, b, flip)
+        if facing is None:
+            return []
+        sa, sb, ma, mb = facing
+        _, _, ca = self._cspan(a, flip)
+        _, _, cb = self._cspan(b, flip)
+        at_a = self._free(a, sa, ca + d)
+        at_b = self._free(b, sb, cb + d)
+        if at_a is None or at_b is None:
+            return []
+        turn = _sign(mb - ma) * _sign(at_b - at_a)
+        toward = _sign(mb - ma)
+        centre = (ma + mb) / 2 - turn * d
+        # across in the middle of the gap, or just off one of the two boxes
+        mids = [centre + k * SPREAD for k in (0, -1, 1, -2, 2)]
+        mids += [ma + toward * (LEG + SPREAD) - turn * d, mb - toward * (LEG + SPREAD) - turn * d]
+        out = []
+        for m in mids:
+            if not min(ma, mb) + END_PAD <= m <= max(ma, mb) - END_PAD:
+                continue
+            points = [
+                self._pt(flip, ma, at_a),
+                self._pt(flip, m, at_a),
+                self._pt(flip, m, at_b),
+                self._pt(flip, mb, at_b),
+            ]
+            out.append((points, [(a, sa, at_a), (b, sb, at_b)]))
+        return out
+
+    def _l(self, a: Box, b: Box, d: float, flip: bool) -> list[Any]:
+        """Out of `a` along the main direction, then across into `b`."""
+        lo, hi, near, far = self._axes(flip)
+        a0, a1, _ = self._span(a, flip)
+        b0, b1, bm = self._span(b, flip)
+        c0, c1, ca = self._cspan(a, flip)
+        e0, e1, _ = self._cspan(b, flip)
+        if bm > a1 + END_PAD:
+            sa, ma, toward = hi, a1, 1.0
+        elif bm < a0 - END_PAD:
+            sa, ma, toward = lo, a0, -1.0
+        else:
+            return []
+        at_a = self._free(a, sa, ca + d)
+        if at_a is None:
+            return []
+        if at_a < e0:
+            sb, mb, down = near, e0, 1.0
+        elif at_a > e1:
+            sb, mb, down = far, e1, -1.0
+        else:
+            return []
+        at_b = self._free(b, sb, bm - toward * down * d)
+        if at_b is None or (at_b - ma) * toward < END_PAD:
+            return []
+        points = [self._pt(flip, ma, at_a), self._pt(flip, at_b, at_a), self._pt(flip, at_b, mb)]
+        return [(points, [(a, sa, at_a), (b, sb, at_b)])]
+
+    def _u(self, a: Box, b: Box, d: float, flip: bool) -> list[Any]:
+        """Out of the same side of both boxes, around both."""
+        lo, hi, _, _ = self._axes(flip)
+        a0, a1, _ = self._span(a, flip)
+        b0, b1, _ = self._span(b, flip)
+        _, _, ca = self._cspan(a, flip)
+        _, _, cb = self._cspan(b, flip)
+        out = []
+        tries = [(hi, max(a1, b1) + k * LEG) for k in (1, 2, 3)]
+        tries += [(lo, min(a0, b0) - k * LEG) for k in (1, 2, 3)]
+        for side, m in tries:
+            at_a = self._free(a, side, ca + d)
+            at_b = self._free(b, side, cb + d)
+            if at_a is None or at_b is None:
+                continue
+            ma = a1 if side == hi else a0
+            mb = b1 if side == hi else b0
+            outward = 1.0 if side == hi else -1.0
+            m += outward * abs(d)
+            points = [
+                self._pt(flip, ma, at_a),
+                self._pt(flip, m, at_a),
+                self._pt(flip, m, at_b),
+                self._pt(flip, mb, at_b),
+            ]
+            out.append((points, [(a, side, at_a), (b, side, at_b)]))
+        return out
+
+
+def _right_angle_route(
+    a: Box, b: Box, route: Sequence[tuple[float, float]]
+) -> list[tuple[float, float]]:
+    """The bend points of the file (`Interface.route`) joined by horizontal and vertical runs,
+    from the side of `a` to the side of `b`."""
+
+    def end(box: Box, p: tuple[float, float]) -> list[tuple[float, float]]:
+        x, y = p
+        # (not nearer to a corner than `END_PAD`: a port tab sits where the line ends)
+        if box.y < y < box.y + box.height:  # level with the box: out of its left or right side
+            y = min(max(y, box.y + END_PAD), box.y + box.height - END_PAD)
+            return [(box.x if x < box.x else box.x + box.width, y)]
+        if box.x < x < box.x + box.width:  # above or below it
+            x = min(max(x, box.x + END_PAD), box.x + box.width - END_PAD)
+            return [(x, box.y if y < box.y else box.y + box.height)]
+        cx, cy = box.centre
+        return [(box.x if x < box.x else box.x + box.width, cy), (x, cy)]
+
+    points = [*end(a, route[0]), *route, *end(b, route[-1])[::-1]]
+    out = [points[0]]
+    for p in points[1:]:
+        q = out[-1]
+        if abs(p[0] - q[0]) > 1e-9 and abs(p[1] - q[1]) > 1e-9:
+            out.append((p[0], q[1]))  # across first, then down or up
+        out.append(p)
+    return _tidy(out)
 
 
 def _along(points: Sequence[tuple[float, float]], where: float) -> tuple[float, float]:
@@ -805,8 +1353,10 @@ def drawing(
         lines, status or {}, dx, dy, taken, least=off, types=diagram.types, blocks=placed
     )
     shapes += ends
-    width = max(xs) + dx + MARGIN
-    height = max(ys) + dy + MARGIN
+    shapes, shift, right, low = _on_paper(shapes, bool(diagram.title))
+    dx += shift
+    width = max(max(xs) + dx + MARGIN, right)
+    height = max(max(ys) + dy + MARGIN, low)
     states = None
     if status is not None:
         states = {st.state for i, _, _ in lines if (st := status.get(i.id)) is not None}
@@ -814,6 +1364,32 @@ def drawing(
     shapes += legend
     width = max(width, max((_right(s) for s in legend), default=0.0) + MARGIN)
     return Drawing(math.ceil(width), math.ceil(height), tuple(shapes), (dx, dy))
+
+
+def _on_paper(shapes: list[Shape], title: bool) -> tuple[list[Shape], float, float, float]:
+    """The shapes moved right so that no label of a line (a line that runs at the left edge
+    of the drawing) is cut off, with how far they moved and where the labels end on the right
+    and at the bottom (with half a margin). `title`: the first shape is the title, which stays
+    where it is, above the legend."""
+    labels = [
+        (t.x - half, t.x + half, t.y + t.size)
+        for t in shapes
+        if isinstance(t, Text) and t.anchor == "middle"
+        for half in (text_width(t.text, t.size) / 2 + 3.0,)
+    ]
+    shift = max(0.0, MARGIN / 2 - min((left for left, _, _ in labels), default=MARGIN))
+    if shift:
+        shapes = [t if n == 0 and title else _moved(t, shift) for n, t in enumerate(shapes)]
+    right = max((r + shift + MARGIN / 2 for _, r, _ in labels), default=0.0)
+    low = max((b + MARGIN / 2 for _, _, b in labels), default=0.0)
+    return shapes, shift, right, low
+
+
+def _moved(s: Shape, dx: float) -> Shape:
+    """The shape `dx` further right."""
+    if isinstance(s, Line):
+        return replace(s, points=tuple((x + dx, y) for x, y in s.points))
+    return replace(s, x=s.x + dx)
 
 
 def _frame_shapes(

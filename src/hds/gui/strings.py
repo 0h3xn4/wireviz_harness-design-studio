@@ -710,7 +710,8 @@ A folder without a diagram shows "Create diagram": only this click makes one.
 named box until you choose its library device. Every change is saved at once; the file as it was \
 opened stays in system.blocks.yaml.bak, and Ctrl+Z takes any change back. While the System tab \
 shows, Undo, Copy, Paste, Delete and Check act on the diagram, and the "Diagram" menu holds its \
-actions: Align, Export picture, Types… and more.
+actions: Align, Right-angle lines, Export picture, Types… and more. "Lines" in the Properties \
+(nothing selected) draws the links right-angle or straight, on the canvas and in the pictures.
 15. Double-click a link to open its harness, or to start it when it has none. A block with a \
 library device shows its connectors as ports on its edge: drag from a port to the other block of \
 its link to start the harness with those connectors. "Diagram > Implement in open harness" ties \
@@ -1366,6 +1367,11 @@ BLK_ACTIONS: Final[dict[str, tuple[str, str]]] = {
     "select_all": ("Select all", ""),
     "align_left": ("Align left", "Give the selected blocks the left edge of the leftmost"),
     "align_top": ("Align top", "Give the selected blocks the top edge of the highest"),
+    "right_angle": (
+        "Right-angle lines",
+        "Draw the links with horizontal and vertical runs around the blocks; untick for "
+        "straight lines from block to block. The exported pictures follow.",
+    ),
     "add_flight": ("Unit", "Add a flight unit (B)"),
     "add_egse": ("EGSE", "Add an EGSE block"),
     "add_gse": ("GSE", "Add a GSE block"),
@@ -1423,6 +1429,12 @@ BLK_REQS_TIP: Final = (
     "the requirement tool writes them. The trace matrix lists them."
 )
 BLK_DIAGRAM_TITLE: Final = "Title"
+BLK_LINES: Final = "Lines"
+BLK_LINES_CHOICES: Final[dict[str, str]] = {"straight": "Straight", "right-angle": "Right-angle"}
+BLK_LINES_TIP: Final = (
+    "How the links are drawn, on the canvas and in the exported pictures: right-angle "
+    "(horizontal and vertical runs around the blocks) or straight (from block to block)"
+)
 BLK_FROM_TO: Final = "Between"
 BLK_FROM_TO_TEXT: Final = "{a} and {b}"
 BLK_SWAP: Final = "Swap ends"
@@ -1469,6 +1481,10 @@ BLK_UNDO_CUT: Final = "Cut {n} items"
 BLK_UNDO_ALIGN: Final = "Align"
 BLK_UNDO_EDIT: Final = "Change {name}"
 BLK_UNDO_TITLE: Final = "Change the title"
+BLK_UNDO_LINES: Final[dict[str, str]] = {
+    "straight": "Draw straight lines",
+    "right-angle": "Draw right-angle lines",
+}
 BLK_CHECK_TITLE: Final = "Check of the block diagram"
 BLK_CHECK_CLEAN: Final = "The block diagram has no problem."
 BLK_CHECK_DIAGRAM: Final = "The block diagram:"
