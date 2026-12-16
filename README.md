@@ -42,7 +42,7 @@ WireViz. The app is in [`src/hds/`](src/hds). WireViz is not changed: its README
 > missing, the rule check shows *not checked* and the harness plan shows *to fill in*. Qualified
 > engineers must check each design before it is built.
 
-![The Workbench with the example signal_pair.yml open: the toolbar with Block diagram at its right, the System, Harness, Wires, Pin matrix and Preview tabs, two connectors with a twisted pair, and the Inspector at the right with the harness label, kind, the interfaces it implements and the WireViz metadata](docs/images/workbench.png)
+![The Workbench with the example signal_pair.yml open: the menus File, Edit, Insert, View, Design, Diagram and Help, the toolbar with Undo, Redo, Check, Export, the tools to add parts and wires and Block diagram at its right, the System, Harness, Wires, Pin matrix and Preview tabs, two connectors with a twisted pair, the Inspector at the right with the harness label, kind, the interfaces it implements and the WireViz metadata, and the zoom at the right of the status bar](docs/images/workbench.png)
 
 ## Install
 
