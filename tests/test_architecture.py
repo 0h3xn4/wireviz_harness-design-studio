@@ -3,6 +3,8 @@
 """The import boundaries of `src/hds` (CLAUDE.md, "Layout"). Each module of hds is in one layer of
 `tools/components.py` (LAYERS) and imports only from its own layer entry and the layers below it:
 
+      pictures    hds.block_icons (the pictures of the block types; standard library and
+                  defusedxml only), below every other layer
     0 files       hds.files (safe writes, lock files, autosave copies), hds.pin_rows (the rows of
                   a connector face): standard library only; hds.colours (the colour tables of
                   WireViz, the only module of hds that reads them)

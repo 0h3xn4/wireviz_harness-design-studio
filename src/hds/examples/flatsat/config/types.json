@@ -1,8 +1,15 @@
 {
   "block_types": {
-    "simulator": {"name": "power simulator", "models": false, "fill": "#fff4d6", "stroke": "#a86b00"},
-    "lab": {"name": "lab instrument", "models": false, "fill": "#f6e3ef", "stroke": "#8a2f5d"},
-    "breakout": {"name": "breakout box", "models": false, "fill": "#e8f0e0", "stroke": "#4f7a28"}
+    "obc": {"name": "on-board computer", "models": true, "fill": "#dbe8f7", "stroke": "#2f5d8a", "icon": "computer"},
+    "pcdu": {"name": "power unit", "models": true, "fill": "#dbe8f7", "stroke": "#2f5d8a", "icon": "power_unit"},
+    "adcs": {"name": "attitude control", "models": true, "fill": "#dbe8f7", "stroke": "#2f5d8a", "icon": "gyro"},
+    "wheel": {"name": "reaction wheel", "models": true, "fill": "#dbe8f7", "stroke": "#2f5d8a", "icon": "reaction_wheel"},
+    "radio": {"name": "transceiver", "models": true, "fill": "#dbe8f7", "stroke": "#2f5d8a", "icon": "transceiver"},
+    "camera": {"name": "camera", "models": true, "fill": "#dbe8f7", "stroke": "#2f5d8a", "icon": "payload"},
+    "simulator": {"name": "power simulator", "models": false, "fill": "#fff4d6", "stroke": "#a86b00", "icon": "power_supply"},
+    "lab": {"name": "lab instrument", "models": false, "fill": "#f6e3ef", "stroke": "#8a2f5d", "icon": "ground_support"},
+    "breakout": {"name": "breakout box", "models": false, "fill": "#e8f0e0", "stroke": "#4f7a28", "icon": "breakout.svg"},
+    "egse": {"icon": "test_rack"}
   },
   "interface_types": {
     "can": {"name": "CAN bus", "colour": "#1c7ed6", "width": 2},

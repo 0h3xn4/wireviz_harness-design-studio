@@ -14,20 +14,20 @@ subsystems:
   EGSE bench: {notes: Test equipment around the flatsat (EXAMPLE), x: 0, y: 600, width: 1240,
     height: 170}
 blocks:
-  PCDU: {type: flight, models: [Flatsat], subsystem: Power, library: PCDU,
+  PCDU: {type: pcdu, models: [Flatsat], subsystem: Power, library: PCDU,
     notes: Power conditioning and distribution unit (EXAMPLE), reqs: [REQ-FS-010],
     x: 45, y: 120, width: 150, height: 340}
-  ADCS: {type: flight, models: [Flatsat], subsystem: AOCS, library: ADCS,
+  ADCS: {type: adcs, models: [Flatsat], subsystem: AOCS, library: ADCS,
     notes: Attitude determination and control unit (EXAMPLE), x: 330, y: 110, width: 150,
     height: 70}
-  RW1: {type: flight, models: [Flatsat], subsystem: AOCS, library: RW1,
+  RW1: {type: wheel, models: [Flatsat], subsystem: AOCS, library: RW1,
     notes: Reaction wheel 1 (EXAMPLE), x: 680, y: 110, width: 150, height: 70}
-  TRX: {type: flight, models: [Flatsat], subsystem: Avionics, library: TRX,
+  TRX: {type: radio, models: [Flatsat], subsystem: Avionics, library: TRX,
     notes: S-band transceiver (EXAMPLE), x: 330, y: 390, width: 150, height: 70}
-  OBC: {type: flight, models: [Flatsat], subsystem: Avionics, library: OBC,
+  OBC: {type: obc, models: [Flatsat], subsystem: Avionics, library: OBC,
     notes: On-board computer (EXAMPLE), reqs: [REQ-FS-001], x: 680, y: 390, width: 150,
     height: 70}
-  CAMERA: {type: flight, models: [Flatsat], subsystem: Payload, library: CAMERA,
+  CAMERA: {type: camera, models: [Flatsat], subsystem: Payload, library: CAMERA,
     notes: Payload camera (EXAMPLE), x: 985, y: 390, width: 150, height: 70}
   SAS: {type: simulator, subsystem: EGSE bench, library: SAS, reqs: [REQ-FS-060],
     notes: Solar array simulator (EXAMPLE), x: 15, y: 660, width: 150, height: 70}

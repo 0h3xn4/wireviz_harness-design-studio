@@ -135,7 +135,8 @@ def test_the_examples_are_package_data() -> None:
     for pattern in ("examples/*.yml", "examples/*.yaml", "examples/config/*.json"):
         assert f'"{pattern}"' in text
     shipped = {p.relative_to(EXAMPLES).as_posix() for p in EXAMPLES.rglob("*") if p.is_file()}
-    assert all(p.endswith((".yml", ".yaml", ".json", ".csv")) for p in shipped)
+    # .svg: the team pictures of a config folder, config/icons/ (R36)
+    assert all(p.endswith((".yml", ".yaml", ".json", ".csv", ".svg")) for p in shipped)
 
 
 def test_open_example_copies_and_opens_it(window: MainWindow, tmp_path: Path) -> None:
