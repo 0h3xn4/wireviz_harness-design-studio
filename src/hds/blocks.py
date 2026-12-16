@@ -136,6 +136,12 @@ def _name(path: str, v: object) -> str:
     return v
 
 
+def block_name(path: str, v: object) -> str:
+    """`v` as the name of a block or subsystem (not empty, no spaces at its ends), else
+    `BlocksError` that names `path`."""
+    return _name(path, v)
+
+
 def _text(path: str, v: object) -> str:
     if isinstance(v, bool) or not isinstance(v, (str, int, float)):
         raise BlocksError(f"{path}: give a text, not {_what(v)}.")
