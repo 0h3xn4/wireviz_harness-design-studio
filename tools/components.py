@@ -37,6 +37,8 @@ PAGE = ROOT / "docs" / "COMPONENTS.md"
 
 # The layers, lowest first. A module imports only from its own entry and from lower layers.
 LAYERS: tuple[tuple[str, tuple[str, ...]], ...] = (
+    # the pictures of the block types: shipped line pictures and the reader of team SVG files
+    ("pictures", ("hds.block_icons",)),
     # the block types, models, interface types and harness kinds a project can extend
     ("files", ("hds.files", "hds.pin_rows", "hds.colours", "hds.vocabulary")),
     (
@@ -108,6 +110,10 @@ IO: dict[str, tuple[str, str]] = {
     "hds.adapter": (
         "A WireViz `.yml` file or dict, the sidecar, the config folder",
         "`HarnessView`: the WireViz `Harness` with the sidecar and the config, read only",
+    ),
+    "hds.block_icons": (
+        "A picture name of `config/types.json`; a team SVG file in `config/icons/`",
+        "`Picture`: the polylines of a block type picture, or why it cannot be used",
     ),
     "hds.block_outputs": (
         "The block diagram (`Diagram`)",

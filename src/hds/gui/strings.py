@@ -1655,6 +1655,25 @@ TYPES_READ_ONLY: Final = "The block diagram is open read-only here, so its types
 TYPES_SAVE_HARNESS: Final = "Save the harness first: a rename can change its sidecar too."
 TYPES_COLUMNS: Final = ("Name", "Text", "Has models", "Colour", "Shipped", "Hidden")
 TYPES_BAD_COLOUR: Final = "Colour: give a colour as #rrggbb (six hex digits)."
+# the picture of a block type (R36)
+TYPES_PICTURE: Final = "Picture"
+TYPES_PICTURE_NONE: Final = "No picture"
+TYPES_PICTURE_TEAM: Final = "{name} (config/icons)"
+TYPES_PICTURE_BROKEN: Final = "{name} (cannot be used)"
+TYPES_PICTURE_ADD: Final = "Add an SVG file…"
+TYPES_PICTURE_TIP: Final = (
+    "The picture in front of the name of each block of this type, in the outline colour of the "
+    "block. The name stays the main label: a block too narrow for both shows only its name. "
+    "An SVG file of the team is copied into config/icons/ when the change is written, so a team "
+    "standard takes it along; it is drawn as lines, and a file that refers to anything outside "
+    "itself is refused."
+)
+TYPES_PICTURE_FILE_TITLE: Final = "Picture of the block type"
+TYPES_PICTURE_FILTER: Final = "SVG pictures (*.svg)"
+TYPES_PICTURE_REFUSED: Final = "{name} cannot be used: {error}."
+TYPES_PICTURE_THERE: Final = (
+    "config/icons/ has another picture named {name}; rename the file, or choose that picture."
+)
 
 # ---- Team standards (Design > Team standards…, hds.gui.standards_dialog) ----
 STD_TITLE: Final = "Team standards"

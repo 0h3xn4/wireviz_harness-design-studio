@@ -14,8 +14,9 @@ all of them in one go, so that nothing is left behind with the old name:
 - `plan_remove(folder, config_dir, section, key, replacement)`: the entry goes (a shipped one is
   hidden: the tool keeps it). A name that a file still uses is not removed without a
   `replacement`, which then takes its place everywhere (as a rename onto it).
-- `plan_change(config_dir, types)`: the texts, colours, `models` and `hidden` of the entries:
-  only `config/types.json` changes.
+- `plan_change(config_dir, types, pictures)`: the texts, colours, pictures, `models` and
+  `hidden` of the entries: `config/types.json` changes, and each new team picture of
+  `pictures` (file name -> SVG bytes) is written to `config/icons/` (R36).
 
 A plan lists what it will do (`Plan.lines`) before `apply` writes it, so that the command line
 and the Workbench can show it first. Each file is written atomically with its `.bak` copy; a
@@ -29,15 +30,23 @@ from __future__ import annotations
 
 import json
 import re
-from collections.abc import Iterator
+from collections.abc import Iterator, Mapping
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 import yaml
 
+from hds.block_icons import (
+    ICONS_DIR,
+    ICONS_LABEL,
+    PictureError,
+    check_icon,
+    is_file_name,
+    read_svg,
+)
 from hds.blocks import FILE_NAME, Block, Diagram, Interface, blocks_path, dump_blocks, load_blocks
 from hds.config import KINDS_DIR
-from hds.files import atomic_write
+from hds.files import atomic_write, atomic_write_bytes
 from hds.vocabulary import (
     SECTIONS,
     TYPES_FILE,
@@ -61,11 +70,12 @@ class TypesEditError(ValueError):
 
 @dataclass
 class Plan:
-    """What a change writes: the new types, the texts of the files (path -> text), the kind
-    folders to rename (old, new), and the lines that tell a person what happens."""
+    """What a change writes: the new types, the texts of the files (path -> text; the bytes of
+    a picture), the kind folders to rename (old, new), and the lines that tell a person what
+    happens."""
 
     types: Types
-    writes: dict[Path, str] = field(default_factory=dict)
+    writes: dict[Path, str | bytes] = field(default_factory=dict)
     moves: list[tuple[Path, Path]] = field(default_factory=list)
     lines: list[str] = field(default_factory=list)
 
@@ -350,12 +360,36 @@ def plan_remove(
     return plan
 
 
-def plan_change(config_dir: Path | None, types: Types) -> Plan:
-    """The plan of a change of texts, colours, `models` or `hidden` (no name changes): only
-    `config/types.json` is written."""
+def plan_change(
+    config_dir: Path | None, types: Types, pictures: Mapping[str, bytes] | None = None
+) -> Plan:
+    """The plan of a change of texts, colours, pictures, `models` or `hidden` (no name changes):
+    `config/types.json` is written, and each picture of `pictures` (file name -> the bytes of an
+    SVG file) goes to `config/icons/`. A picture is checked first (`hds.block_icons`); another
+    file of the same name in `config/icons/` is never replaced."""
     before = load_types(config_dir)
     plan = Plan(types)
     _types_write(plan, config_dir, before)
+    for name, data in (pictures or {}).items():
+        if config_dir is None:
+            raise TypesEditError("There is no config folder, so there is no config/icons/.")
+        bad = check_icon(name)
+        if bad is not None or not is_file_name(name):
+            raise TypesEditError(f"{name}: {bad or 'give the file name of an SVG picture'}")
+        try:
+            read_svg(data, name)
+        except PictureError as exc:
+            raise TypesEditError(f"{name} cannot be used: {exc}.") from None
+        path = Path(config_dir) / ICONS_DIR / name
+        if path.is_file():
+            if path.read_bytes() == data:
+                continue
+            raise TypesEditError(
+                f"{ICONS_LABEL}/ has another picture named {name}; rename the file, or choose "
+                "that picture."
+            )
+        plan.writes[path] = data
+        plan.lines.append(f"{ICONS_LABEL}/{name}: added")
     return plan
 
 
@@ -365,7 +399,10 @@ def apply(plan: Plan) -> list[Path]:
     done: list[Path] = []
     for path, text in plan.writes.items():
         path.parent.mkdir(parents=True, exist_ok=True)
-        atomic_write(path, text)
+        if isinstance(text, bytes):
+            atomic_write_bytes(path, text)
+        else:
+            atomic_write(path, text)
         done.append(path)
     for src, dst in plan.moves:
         src.rename(dst)

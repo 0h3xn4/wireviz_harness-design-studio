@@ -23,7 +23,7 @@ from hds.meta import meta_path_for
 EXAMPLES = Path(__file__).resolve().parent / "examples"
 CONFIG = "config"
 #: The kinds of file that an example project holds (the package data of pyproject.toml).
-SUFFIXES = (".yml", ".yaml", ".json", ".csv")
+SUFFIXES = (".yml", ".yaml", ".json", ".csv", ".svg")  # .svg: config/icons/ (R36)
 
 
 class ExampleError(OSError):

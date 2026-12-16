@@ -13,6 +13,8 @@ names and can rename, recolour or hide the shipped ones:
     {
       "block_types": {
         "lab": {"name": "lab instrument", "models": false, "fill": "#f6e3ef", "stroke": "#8a2f5d"},
+        "wheel": {"name": "reaction wheel", "models": true, "icon": "reaction_wheel"},
+        "pcdu": {"name": "power unit", "models": true, "icon": "pcdu.svg"},
         "flight": {"name": "spacecraft unit"}
       },
       "models": {"PFM": {"name": "protoflight model"}},
@@ -28,7 +30,11 @@ names and can rename, recolour or hide the shipped ones:
   file that uses it still reads and draws as before).
 - A block type with `models: true` has models (a link between two such blocks needs one harness
   per model that both have, as between two flight units); `false` (the default for a new type)
-  serves every model, as an EGSE. `fill` and `stroke` colour its blocks (`#rrggbb`).
+  serves every model, as an EGSE. `fill` and `stroke` colour its blocks (`#rrggbb`). `icon`
+  (roadmap R36) gives its blocks a picture: the name of a picture that ships with the tool
+  (`reaction_wheel`, `battery`, `test_rack` …, `hds.block_icons.SHIPPED_PICTURES`) or the file
+  name of an SVG picture of the team in `config/icons/` (`pcdu.svg`). No shipped type has one,
+  so a diagram draws as before until a project gives one.
 - An interface type has the `colour`, `width` and `dashes` of its line.
 - Every model is a harness kind too; `harness_kinds` adds kinds that are no model (a test
   harness). A kind is also a folder name (`config/kinds/<KIND>/`), so it has none of
@@ -53,10 +59,12 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
+from hds.block_icons import FILE_PATTERN, SHIPPED_PICTURES, check_icon
+
 TYPES_FILE = "types.json"  # in the config folder of a project
 TYPES_LABEL = f"config/{TYPES_FILE}"
 SECTIONS = ("block_types", "models", "interface_types", "harness_kinds", "terminations")
-BLOCK_TYPE_KEYS = ("name", "models", "fill", "stroke", "hidden")
+BLOCK_TYPE_KEYS = ("name", "models", "fill", "stroke", "icon", "hidden")
 INTERFACE_TYPE_KEYS = ("name", "colour", "width", "dashes", "hidden")
 NAMED_KEYS = ("name", "hidden")
 TERMINATION_KEYS = ("name", "crimped", "hidden")
@@ -76,7 +84,8 @@ class TypesError(ValueError):
 class BlockType:
     """A block type: `key` is the value of the file, `name` the text a person reads, `models`
     whether its blocks have models, `fill` and `stroke` the colours of its blocks, `new_name`
-    the name of a new block of the type in the editor."""
+    the name of a new block of the type in the editor, `icon` the picture of its blocks ("" for
+    none; `hds.block_icons`)."""
 
     key: str
     name: str
@@ -87,6 +96,7 @@ class BlockType:
     hidden: bool = False
     shipped: bool = False
     known: bool = True  # False: a type that a file uses and no list has
+    icon: str = ""
 
 
 @dataclass(frozen=True)
@@ -379,6 +389,15 @@ def _colour(path: str, v: object) -> str:
     return v.lower()
 
 
+def _icon(path: str, v: object) -> str:
+    if not isinstance(v, str):
+        raise TypesError(f"{path}: give the name of a picture as a text, not {_what(v)}.")
+    bad = check_icon(v)
+    if bad is not None:
+        raise TypesError(f"{path}: {bad}")
+    return v
+
+
 def _number(path: str, v: object, top: float) -> float:
     if isinstance(v, bool) or not isinstance(v, (int, float)) or not 0 < v <= top:
         raise TypesError(f"{path}: give a number above 0 and at most {top:g}.")
@@ -414,6 +433,7 @@ def _block_type(key: object, entry: object, shipped: Mapping[str, BlockType]) ->
         models=_bool(f"{path}.models", e["models"]) if "models" in e else base.models,
         fill=_colour(f"{path}.fill", e["fill"]) if "fill" in e else base.fill,
         stroke=_colour(f"{path}.stroke", e["stroke"]) if "stroke" in e else base.stroke,
+        icon=_icon(f"{path}.icon", e["icon"]) if "icon" in e else base.icon,
         new_name=base.new_name if base.shipped else _new_name(name),
         hidden=_bool(f"{path}.hidden", e["hidden"]) if "hidden" in e else base.hidden,
         known=True,
@@ -534,6 +554,8 @@ def _own_block(t: BlockType, base: BlockType | None) -> dict[str, Any] | None:
         e["fill"] = t.fill
     if t.stroke != ref.stroke:
         e["stroke"] = t.stroke
+    if t.icon != ref.icon:
+        e["icon"] = t.icon
     if t.hidden:
         e["hidden"] = True
     return e if e or base is None else None
@@ -652,6 +674,15 @@ def types_json_schema() -> dict[str, Any]:
                         },
                         "fill": colour,
                         "stroke": colour,
+                        "icon": {
+                            "type": "string",
+                            "description": "The picture of its blocks: a picture of the tool, "
+                            "or the file name of an SVG picture in config/icons/.",
+                            "anyOf": [
+                                {"enum": list(SHIPPED_PICTURES)},
+                                {"pattern": FILE_PATTERN},
+                            ],
+                        },
                         "hidden": hidden,
                     },
                 },

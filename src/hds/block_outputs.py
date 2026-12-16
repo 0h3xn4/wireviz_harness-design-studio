@@ -51,6 +51,7 @@ from typing import Any
 
 from PIL import Image, ImageDraw, ImageFont
 
+from hds.block_icons import Picture, PictureError, load_picture, placed
 from hds.blocks import (
     FILE_NAME,
     RIGHT_ANGLE,
@@ -155,7 +156,23 @@ class Text:
     key: str | None = None
 
 
-Shape = Rect | Line | Text
+@dataclass(frozen=True)
+class Icon:
+    """The picture of the type of a block (`hds.block_icons`, roadmap R36) in the square at
+    (x, y) of side `size`: polylines (`strokes`, in drawing units) of `colour` and `width`, or
+    closed shapes drawn solid when `filled`."""
+
+    x: float
+    y: float
+    size: float
+    strokes: tuple[tuple[tuple[float, float], ...], ...]
+    colour: str
+    width: float
+    filled: bool = False
+    key: str | None = None
+
+
+Shape = Rect | Line | Text | Icon
 
 
 @dataclass(frozen=True)
@@ -205,6 +222,57 @@ def _models_line(block: Block, types: Types = SHIPPED) -> str:
     return " · ".join(block.models) if block.models else "models: to fill in"
 
 
+# ---- the picture of a block type (roadmap R36) --------------------------------------------------
+ICON_SIZE = 22.0  # the side of the picture of a block
+ICON_LEFT = 9.0  # between the left side of a block and its picture
+ICON_ROOM = ICON_LEFT + ICON_SIZE + 7.0  # what the picture takes from the left of the texts
+ICON_RIGHT = 10.0  # between the texts beside a picture and the right side of the block
+ICON_STROKE = 1.6
+LEGEND_ICON = 14.0
+
+
+def type_picture(types: Types, key: str) -> Picture | None:
+    """The picture of the block type `key` (None: it has none, or its picture cannot be used;
+    `blocks check` then says why)."""
+    t = types.block_type(key)
+    if not t.icon:
+        return None
+    try:
+        return load_picture(t.icon, types.source.parent if types.source is not None else None)
+    except PictureError:
+        return None
+
+
+def _face(
+    block: Block, b: Box, types: Types, note: str = ""
+) -> tuple[float, Picture | None, float]:
+    """The middle x of the texts of a block, its picture and the side of the picture. A block
+    shows its picture in front of its texts when they fit beside it; else (a block made narrow
+    on the canvas) only the texts, centred as before: the picture never hides the name."""
+    pic = type_picture(types, block.type)
+    cx = b.x + b.width / 2
+    if pic is None:
+        return cx, None, 0.0
+    size = min(ICON_SIZE, b.height - 12.0)
+    wide = max(
+        text_width(block.name, NAME_SIZE),
+        text_width(_models_line(block, types), SMALL_SIZE),
+        text_width(note, SMALL_SIZE) if note else 0.0,
+    )
+    room = b.width - (ICON_LEFT + size + 7.0) - ICON_RIGHT
+    if size < 10.0 or wide > room:
+        return cx, None, 0.0
+    left = b.x + ICON_LEFT + size + 7.0
+    return (left + b.x + b.width - ICON_RIGHT) / 2, pic, size
+
+
+def _icon_shape(
+    pic: Picture, x: float, y: float, size: float, colour: str, key: str | None = None
+) -> Icon:
+    width = ICON_STROKE * size / ICON_SIZE
+    return Icon(x, y, size, placed(pic, x, y, size), colour, round(width, 2), pic.filled, key)
+
+
 def _line_look(types: Types, key: str) -> tuple[str, float, tuple[float, ...]]:
     t = types.interface_type(key)
     return t.colour, t.width, t.dashes
@@ -218,6 +286,8 @@ def block_size(block: Block, note: str = "", types: Types = SHIPPED) -> tuple[fl
     )
     if note:
         wide = max(wide, text_width(note, SMALL_SIZE))
+    if type_picture(types, block.type) is not None:  # room for the picture in front (R36)
+        return max(BLOCK_W, math.ceil(wide + ICON_ROOM + ICON_RIGHT + 4.0)), BLOCK_H
     return max(BLOCK_W, math.ceil(wide + 2 * BLOCK_PAD)), BLOCK_H
 
 
@@ -1455,9 +1525,12 @@ def _end_shapes(
         b = boxes.get(block.name)
         if b is None:
             continue
-        cx, cy = b.centre
+        cy = b.centre[1]
         wide = text_width(block.name, NAME_SIZE)
         note = (notes or {}).get(block.name, "")
+        cx, pic, size = _face(block, b, diagram.types, note)
+        if pic is not None:
+            inside.append(Box(b.x + ICON_LEFT, cy - size / 2, size, size))
         name_y, models_y = (cy + 1.0, cy + 17.0) if note else (cy - 8.0, cy + 11.0)
         if note:
             inside.append(_text_box(cx, cy - 15.0, text_width(note, SMALL_SIZE), high=1.0))
@@ -1539,12 +1612,17 @@ def drawing(
         look = diagram.types.block_type(block.type)
         fill, stroke = look.fill, look.stroke
         key = item_key("block", block.name)
-        cx, cy = b.centre
+        cy = b.centre[1]
         models = _models_line(block, diagram.types)
+        cx, pic, size = _face(block, b, diagram.types, partners.get(block.name, ""))
         if block.name in partners:
             shapes += _partner_shapes(block.name, b, fill, stroke, models, partners[block.name])
+            if pic is not None:
+                shapes = _with_picture(shapes, pic, b, size, cx, _pale(stroke), key)
             continue
         shapes.append(Rect(b.x, b.y, b.width, b.height, fill, stroke, 1.5, 6.0, key))
+        if pic is not None:
+            shapes.append(_icon_shape(pic, b.x + ICON_LEFT, cy - size / 2, size, stroke, key))
         shapes.append(Text(cx, cy - 8.0, block.name, NAME_SIZE, INK, True, "middle", key=key))
         shapes.append(Text(cx, cy + 11.0, models, SMALL_SIZE, MUTED, False, "middle", key=key))
     taken = [boxes[b.name] for b in diagram.blocks if b.name in boxes]
@@ -1572,7 +1650,9 @@ def drawing(
     states = None
     if status is not None:
         states = {st.state for i, _, _ in lines if (st := status.get(i.id)) is not None}
-    legend, height = _legend(diagram, {i.type for i, _, _ in lines}, height, states, subsystem)
+    legend, height = _legend(
+        diagram, {i.type for i, _, _ in lines}, height, states, subsystem, width - MARGIN
+    )
     shapes += legend
     width = max(width, max((_right(s) for s in legend), default=0.0) + MARGIN)
     return Drawing(math.ceil(width), math.ceil(height), tuple(shapes), (dx, dy))
@@ -1615,6 +1695,9 @@ def _moved(s: Shape, dx: float) -> Shape:
     """The shape `dx` further right."""
     if isinstance(s, Line):
         return replace(s, points=tuple((x + dx, y) for x, y in s.points))
+    if isinstance(s, Icon):
+        strokes = tuple(tuple((round(x + dx, 2), y) for x, y in st) for st in s.strokes)
+        return replace(s, x=s.x + dx, strokes=strokes)
     return replace(s, x=s.x + dx)
 
 
@@ -1661,9 +1744,23 @@ def _partner_shapes(
     return out
 
 
+def _with_picture(
+    shapes: list[Shape], pic: Picture, b: Box, size: float, cx: float, colour: str, key: str
+) -> list[Shape]:
+    """`shapes` with the texts of the block `key` moved to `cx` and its picture in front."""
+    out = [
+        replace(t, x=cx) if isinstance(t, Text) and t.key == key and t.anchor == "middle" else t
+        for t in shapes
+    ]
+    out.append(_icon_shape(pic, b.x + ICON_LEFT, b.centre[1] - size / 2, size, colour, key))
+    return out
+
+
 def _right(s: Shape) -> float:
     if isinstance(s, Rect):
         return s.x + s.width
+    if isinstance(s, Icon):
+        return s.x + s.size
     if isinstance(s, Line):
         return max(p[0] for p in s.points)
     return s.x + text_width(s.text, s.size)
@@ -1675,10 +1772,12 @@ def _legend(
     top: float,
     states: set[str] | None = None,
     subsystem: str | None = None,
+    right: float = math.inf,
 ) -> tuple[list[Shape], float]:
     """The legend of the block types and of the interface types `drawn` (the types of the lines
     of the drawing), below it; then the link states `states` when the drawing shows them; then,
-    in a subsystem view, what a pale block is."""
+    in a subsystem view, what a pale block is. A row of block types that would run past `right`
+    (the right edge of the drawing) goes on in a new row (many own types with pictures)."""
     types = diagram.types
     used = list(dict.fromkeys(b.type for b in diagram.blocks))
     kinds = [t.key for t in types.offered_block_types(used) if t.key in used]
@@ -1691,7 +1790,17 @@ def _legend(
     for t in kinds:
         look = types.block_type(t)
         fill, stroke = look.fill, look.stroke
+        pic = type_picture(types, t)
+        wide = 28.0 + (LEGEND_ICON + 4.0 if pic is not None else 0.0)
+        wide += text_width(look.name, SMALL_SIZE)
+        if x > MARGIN and x + wide > right:
+            y += 22.0
+            x = MARGIN
         shapes.append(Rect(x, y - 7.0, 22.0, 14.0, fill, stroke, 1.5, 3.0))
+        if pic is not None:  # the picture of the type after its colour (R36)
+            half = LEGEND_ICON / 2
+            shapes.append(_icon_shape(pic, x + 28.0, y - half, LEGEND_ICON, stroke))
+            x += LEGEND_ICON + 4.0
         name = look.name
         shapes.append(Text(x + 28.0, y, name, SMALL_SIZE, INK))
         x += 28.0 + text_width(name, SMALL_SIZE) + 20.0
@@ -1756,6 +1865,13 @@ def svg(
                 f'rx="{_n(s.radius)}" fill="{s.fill}" stroke="{s.stroke}" '
                 f'stroke-width="{_n(s.stroke_width)}"/>'
             )
+        elif isinstance(s, Icon):
+            path = " ".join("M" + " L".join(f"{_n(x)},{_n(y)}" for x, y in st) for st in s.strokes)
+            fill = s.colour if s.filled else "none"
+            out.append(
+                f'<path d="{path}" fill="{fill}" stroke="{s.colour}" stroke-width="{_n(s.width)}" '
+                'stroke-linecap="round" stroke-linejoin="round"/>'
+            )
         elif isinstance(s, Line):
             pts = " ".join(f"{_n(x)},{_n(y)}" for x, y in s.points)
             dash = f' stroke-dasharray="{" ".join(_n(v) for v in s.dashes)}"' if s.dashes else ""
@@ -1809,6 +1925,20 @@ def _dashed(
     return pieces
 
 
+def _png_icon(draw: ImageDraw.ImageDraw, s: Icon, scale: int) -> None:
+    """A picture in the PNG: solid shapes, or lines with round ends and joins."""
+    w = max(1, round(s.width * scale))
+    for st in s.strokes:
+        pts = [(x * scale, y * scale) for x, y in st]
+        if s.filled:
+            draw.polygon(pts, fill=s.colour)
+            continue
+        draw.line(pts, fill=s.colour, width=w, joint="curve")
+        r = w / 2
+        for x, y in (pts[0], pts[-1]):
+            draw.ellipse((x - r, y - r, x + r, y + r), fill=s.colour)
+
+
 def png(
     diagram: Diagram,
     scale: int = PNG_SCALE,
@@ -1833,6 +1963,8 @@ def png(
                 outline=s.stroke,
                 width=max(1, round(s.stroke_width * scale)),
             )
+        elif isinstance(s, Icon):
+            _png_icon(draw, s, scale)
         elif isinstance(s, Line):
             w = max(1, round(s.width * scale))
             if s.dashes:

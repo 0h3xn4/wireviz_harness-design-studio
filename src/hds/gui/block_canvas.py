@@ -73,6 +73,7 @@ from hds.block_outputs import (
     MUTED,
     PAPER,
     PARTNER_INK,
+    Icon,
     Line,
     LinkStatus,
     Rect,
@@ -206,6 +207,26 @@ def _pen(colour: str | QColor, width: float, dashes: tuple[float, ...] = ()) -> 
     return pen
 
 
+def _icon_item(s: Icon, dx: float, dy: float) -> QGraphicsPathItem:
+    """The picture of a block type (R36): in the colour of the block outline, which keeps its
+    colour in the dark theme as the block does (`screen`)."""
+    path = QPainterPath()
+    for st in s.strokes:
+        path.moveTo(st[0][0] - dx, st[0][1] - dy)
+        for x, y in st[1:]:
+            path.lineTo(x - dx, y - dy)
+    item = QGraphicsPathItem(path)
+    # the legend (no key) is on the paper: lighter in the dark theme, as a line
+    colour = screen(s.colour, s.key) if s.key is not None else line_colour(s.colour)
+    pen = QPen(colour, s.width)
+    pen.setCapStyle(Qt.PenCapStyle.RoundCap)
+    pen.setJoinStyle(Qt.PenJoinStyle.RoundJoin)
+    item.setPen(pen)
+    if s.filled:
+        item.setBrush(QBrush(colour))
+    return item
+
+
 class BlockCanvas(QGraphicsView):
     """The canvas: see the module."""
 
@@ -298,6 +319,8 @@ class BlockCanvas(QGraphicsView):
                 line = QGraphicsPathItem(path)
                 line.setPen(_pen(line_colour(s.colour), s.width, s.dashes))
                 item = line
+            elif isinstance(s, Icon):
+                item = _icon_item(s, dx, dy)
             else:
                 item = TextItem(s, dx, dy)
             item.setZValue(z)

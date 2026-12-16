@@ -1,0 +1,13 @@
+<!-- SPDX-FileCopyrightText: 2026 0h3xn4
+     SPDX-License-Identifier: GPL-3.0-only
+     EXAMPLE: a team picture of the flatsat example (a breakout box with its test jacks). A
+     picture of config/icons/ is drawn as lines in the colour of the block: see
+     docs/BLOCKS_FORMAT.md, "Pictures of block types". -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16">
+  <rect x="1.5" y="3.5" width="13" height="9" rx="1.2"/>
+  <circle cx="5" cy="7" r="1.2"/>
+  <circle cx="8" cy="7" r="1.2"/>
+  <circle cx="11" cy="7" r="1.2"/>
+  <path d="M4 10.5h8"/>
+  <path d="M0.5 8h1M14.5 8h1"/>
+</svg>

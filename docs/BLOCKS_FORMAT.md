@@ -131,6 +131,8 @@ The shipped block types, models, interface types, harness kinds and pin terminat
 {
   "block_types": {
     "lab": {"name": "lab instrument", "models": false, "fill": "#f6e3ef", "stroke": "#8a2f5d"},
+    "wheel": {"name": "reaction wheel", "models": true, "icon": "reaction_wheel"},
+    "pcdu": {"name": "power unit", "models": true, "icon": "pcdu.svg"},
     "flight": {"name": "spacecraft unit"}
   },
   "models": {"PFM": {"name": "protoflight model"}},
@@ -142,7 +144,7 @@ The shipped block types, models, interface types, harness kinds and pin terminat
 
 | Section | Fields of an entry (each optional) |
 | --- | --- |
-| `block_types` | `name` (the text a person reads; default: the key), `models` (`true`: its blocks have models, as a flight unit; `false`, the default: it serves every model, as an EGSE), `fill` and `stroke` (`#rrggbb`), `hidden` |
+| `block_types` | `name` (the text a person reads; default: the key), `models` (`true`: its blocks have models, as a flight unit; `false`, the default: it serves every model, as an EGSE), `fill` and `stroke` (`#rrggbb`), `icon` (the picture of its blocks, see [Pictures of block types](#pictures-of-block-types)), `hidden` |
 | `models` | `name`, `hidden`. Each model is also a harness kind. |
 | `interface_types` | `name`, `colour` (`#rrggbb`), `width` (above 0, at most 12), `dashes` (a list of lengths; `[]` is a solid line), `hidden` |
 | `harness_kinds` | `name`, `hidden`: a kind that is no model (a test harness). |
@@ -151,6 +153,19 @@ The shipped block types, models, interface types, harness kinds and pin terminat
 The key of an entry is the name that the files write (`type: lab`, `models: [PFM]`, `harness.kind: Vibration`, `termination: IDC`): a text that is not empty, with no spaces at the ends, no comma and no line break; a model or a kind is a folder name too (`config/kinds/<KIND>/`), so it has none of `/ \ : * ? " < > |`. An entry with the key of a shipped name changes its text or colour; `hidden: true` keeps it out of the choices of the Workbench (a file that uses it still works). An unknown key or a wrong value is an error that names the file and the value. The file holds names and colours only, no engineering values.
 
 A name that a file uses and no list has still reads and draws, with a colour of its own: `blocks check` warns about it (`unknown-type`, `unknown-model`, `unknown-interface-type`), so a typing mistake shows. A block of an unknown type has models when it lists some. A pin termination that the project does not know gives the warning of the design rule `termination-unknown`; the harness plan then shows the crimp tool of the contact part when `parts.json` gives one.
+
+### Pictures of block types
+
+A block type can carry a picture, so that the units of a crowded diagram are told apart at a glance: the batteries, the wheels, the EGSE racks. Each block of the type shows the picture in front of its name, in the outline colour of the block, on the System tab, in **Export picture…** and in `blocks export` (SVG and PNG); the legend shows it after the colour of the type. The picture is a second cue: the name stays the main label, and a block that is too narrow for its name and the picture (made narrow on the canvas) shows only its name, as before. Widen the block to see the picture. The shipped types (`flight`, `egse`, `gse`, `facility`) have no picture, so a diagram draws as before until the project gives one.
+
+`icon` is one of two things:
+
+- **A picture of the tool:** `computer`, `interface_unit`, `battery`, `solar_array`, `power_unit`, `reaction_wheel`, `magnetorquer`, `thruster`, `star_tracker`, `sun_sensor`, `gyro`, `sensor`, `transceiver`, `antenna`, `payload` (a camera), `heater`, `pyro`, `mechanism` (a gear), `ground_support` (a terminal), `device` (a plain box), `power_supply`, `test_rack` and `chamber` (a test chamber). `types list` lists them.
+- **A picture of the team:** the file name of an SVG file in the folder `config/icons/` (`"icon": "pcdu.svg"` is `config/icons/pcdu.svg`). A [team standard](CLI.md#harness-design-studio-standard) takes the pictures of `config/icons/` along with the rest of the config. The picture is drawn as lines in the colour of the block, like the pictures of the tool: the outlines of its `path`, `line`, `polyline`, `polygon`, `rect`, `circle` and `ellipse` elements, fitted into a square by its `viewBox`. Its own colours, fills, texts and embedded images are not drawn. So draw it as a simple line picture.
+
+The tool works offline: a picture of the team is read as a file and nothing else. A file that refers to anything outside itself (a link to a web address or to another file, `@import`, `url(...)` that is not a `#` reference in the file), that holds a script, a DOCTYPE or an entity, that is larger than 256 KB or that has nothing to draw is refused with the reason. A missing or refused file never stops the work: its blocks are drawn without a picture, and `blocks check` says why (warning `picture-unusable`).
+
+Choose the picture in **Types…** (**Edit…** of a block type, **Picture**): the pictures of the tool, those in `config/icons/`, or **Add an SVG file…**, which checks the file at once and copies it into `config/icons/` when the change is written (a different file of the same name there is never replaced). The table of the window shows each block type with its colour and its picture, and the **Add** menu and the **Type** box of a block show them too. On the command line: `types add block_types wheel --models --icon reaction_wheel`, `types picture egse test_rack`, `types picture pcdu ~/pictures/pcdu.svg` (copies the file into `config/icons/`) and `types picture pcdu none`. A Workbench older than 6.24 refuses a `config/types.json` that uses `icon`, as it refuses any key it does not know.
 
 **Rename and remove carry through.** `types rename` (or **Rename…** in the Workbench) changes a name everywhere in the project folder: `config/types.json`, `system.blocks.yaml`, the `harness.kind` and the pin `termination` values of each sidecar (only those values change; comments and layout stay) and the kind folder `config/kinds/<KIND>/`. A shipped name stays hidden and its copy takes the new name. Onto a name that is already there, the two become one. `types remove` takes a name out (a shipped one is hidden); a name that a file still uses needs `--replace-with`, which takes its place everywhere. The harness `.yml` files never change: WireViz holds none of these names. Another project folder that shares the config folder keeps the old name; the command says so.
 
@@ -202,6 +217,7 @@ A harness that implements an interface does **not** take the IDs of the interfac
 | `unknown-type` | warning | The `type` of a block is not a block type of the project (shipped or `config/types.json`). |
 | `unknown-model` | warning | A block lists a model that is not a model of the project. A harness of that kind cannot be read until the model is in `config/types.json`. |
 | `unknown-interface-type` | warning | The `type` of an interface is not an interface type of the project. |
+| `picture-unusable` | warning | The picture of a block type that the diagram uses cannot be used: its file in `config/icons/` is missing or refused (see [Pictures of block types](#pictures-of-block-types)). Its blocks are drawn without a picture. |
 | `req-unknown` | warning | A block or an interface names a requirement ID that `config/requirements.csv` does not list: a typing error, or a requirement that was withdrawn or renamed. Checked only when the file exists; otherwise the summary says *requirement IDs not checked*. |
 
 `--config DIR` names the config folder of the library (`library.json`) and of `requirements.csv` (default: `config/` in the project folder). `--json` writes `file`, `errors`, `warnings`, `library` and `requirements` (`checked`, or `not checked` with the reason) and `problems`.

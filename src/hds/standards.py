@@ -11,8 +11,9 @@ folder, as they are, and `standard.json` (`STANDARD_FILE`), which names it:
 
 The files of a standard (`team_files`): the config files (`derating.json` ... `colours.json`),
 `types.json` (the block types, models, interface types, harness kinds and pin terminations of the
-team), `library.json`, the files of the kind folders `kinds/<KIND>/`, and the connector library
-when `library.json` names a folder inside the config folder. `requirements.csv` is left out: the
+team), the pictures of its block types (`icons/*.svg`), `library.json`, the files of the kind
+folders `kinds/<KIND>/`, and the connector library when `library.json` names a folder inside the
+config folder. `requirements.csv` is left out: the
 requirements belong to one project. A `library.json` whose folder is outside the config folder
 keeps its path as it is (a library on a shared drive is the same for everyone).
 
@@ -47,6 +48,7 @@ from pathlib import Path
 from typing import Any
 
 from hds import __version__
+from hds.block_icons import ICONS_DIR, team_pictures
 from hds.config import (
     CONFIG_FILES,
     KINDS_DIR,
@@ -130,6 +132,7 @@ def team_files(config_dir: Path) -> list[Path]:
     top = Path(config_dir)
     names = [f"{n}.json" for n in CONFIG_FILES] + [TYPES_FILE, LIBRARY_FILE]
     out = [Path(n) for n in names if (top / n).is_file()]
+    out += [Path(ICONS_DIR) / n for n in team_pictures(top)]  # the block type pictures (R36)
     kinds = top / KINDS_DIR
     if kinds.is_dir():
         for k in sorted(p for p in kinds.iterdir() if p.is_dir() and not _skip(p)):

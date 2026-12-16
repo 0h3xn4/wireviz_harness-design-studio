@@ -1120,14 +1120,25 @@ def _types_folders(args: argparse.Namespace) -> tuple[Path, Path]:
 
 
 def _types_list(config_dir: Path, as_json: bool) -> int:
+    from hds.block_icons import SHIPPED_PICTURES, PictureError, load_picture
     from hds.vocabulary import load_types, own_entries
 
     t = load_types(config_dir if config_dir.is_dir() else None)
+
+    def picture(icon: str) -> str:
+        if not icon:
+            return ""
+        try:
+            load_picture(icon, config_dir)
+        except PictureError as exc:
+            return f"; picture {icon} (cannot be used: {exc})"
+        return f"; picture {icon}"
+
     if as_json:
         data = {
             "block_types": [
-                {"key": b.key, "name": b.name, "models": b.models, "shipped": b.shipped,
-                 "hidden": b.hidden}
+                {"key": b.key, "name": b.name, "models": b.models, "icon": b.icon,
+                 "shipped": b.shipped, "hidden": b.hidden}
                 for b in t.block_types
             ],
             "models": [
@@ -1148,6 +1159,7 @@ def _types_list(config_dir: Path, as_json: bool) -> int:
                 for x in t.terminations
             ],
             "own": own_entries(t),
+            "pictures": list(SHIPPED_PICTURES),
         }  # fmt: skip
         _out(json.dumps(data, indent=2, ensure_ascii=False))
         return OK
@@ -1158,7 +1170,7 @@ def _types_list(config_dir: Path, as_json: bool) -> int:
     lines = [f"Types of {config_dir} (shipped, then config/types.json):", "Block types:"]
     lines += [
         f"  {b.key}: {b.name}; {'has models' if b.models else 'serves every model'}"
-        f"{mark(b.shipped, b.hidden)}"
+        f"{picture(b.icon)}{mark(b.shipped, b.hidden)}"
         for b in t.block_types
     ]
     lines.append("Models:")
@@ -1173,8 +1185,30 @@ def _types_list(config_dir: Path, as_json: bool) -> int:
         f"{mark(x.shipped, x.hidden)}"
         for x in t.terminations
     ]
+    lines.append(
+        "Pictures of the tool (icon of a block type; or an SVG file in config/icons/): "
+        + ", ".join(SHIPPED_PICTURES)
+    )
     _out("\n".join(lines))
     return OK
+
+
+def _types_icon(value: str, pictures: dict[str, bytes]) -> str:
+    """The `icon` of `--icon` / `types picture`: a path of an SVG file is copied into
+    config/icons/ (added to `pictures`) and named by its file name; anything else is the name
+    as given (checked by the types)."""
+    from hds.block_icons import check_icon
+
+    path = Path(value)
+    if ("/" in value or "\\" in value) and path.suffix.lower() == ".svg":
+        if not path.is_file():
+            raise FileNotFoundError(f"There is no file {path}.")
+        pictures[path.name] = path.read_bytes()
+        return path.name
+    bad = check_icon(value)
+    if bad is not None:
+        raise UsageError(f"{value}: {bad}")
+    return value
 
 
 def cmd_types(args: argparse.Namespace) -> int:
@@ -1199,7 +1233,17 @@ def cmd_types(args: argparse.Namespace) -> int:
     folder, config_dir = _types_folders(args)
     if args.action == "list":
         return _types_list(config_dir, args.json)
-    if args.action == "add":
+    pictures: dict[str, bytes] = {}
+    if args.action == "picture":
+        types = load_types(config_dir if config_dir.is_dir() else None)
+        old = item(types, "block_types", args.key)
+        if not isinstance(old, BlockType):
+            raise UsageError(f"{args.key}: no block type of that name (types list shows them).")
+        icon = "" if args.icon == "none" else _types_icon(args.icon, pictures)
+        plan = types_edit.plan_change(
+            config_dir, put(types, "block_types", replace(old, icon=icon)), pictures
+        )
+    elif args.action == "add":
         types = load_types(config_dir if config_dir.is_dir() else None)
         if item(types, args.section, args.key) is not None:
             raise UsageError(f"{args.key}: {args.section} already has it; use rename or edit.")
@@ -1207,6 +1251,8 @@ def cmd_types(args: argparse.Namespace) -> int:
             raise UsageError("--models: only for a block type (block_types).")
         if args.not_crimped and args.section != "terminations":
             raise UsageError("--not-crimped: only for a pin termination (terminations).")
+        if args.icon and args.section != "block_types":
+            raise UsageError("--icon: only for a block type (block_types).")
         new: BlockType | InterfaceType | Named | Termination
         if args.section == "block_types":
             new = replace(fallback_block(args.key, known=True), models=bool(args.models))
@@ -1220,7 +1266,9 @@ def cmd_types(args: argparse.Namespace) -> int:
             new = replace(new, name=args.name)
             if isinstance(new, BlockType):
                 new = replace(new, new_name=args.name[:1].upper() + args.name[1:])
-        plan = types_edit.plan_change(config_dir, put(types, args.section, new))
+        if args.icon and isinstance(new, BlockType):
+            new = replace(new, icon=_types_icon(args.icon, pictures))
+        plan = types_edit.plan_change(config_dir, put(types, args.section, new), pictures)
     elif args.action == "rename":
         plan = types_edit.plan_rename(folder, config_dir, args.section, args.old, args.new)
     else:
@@ -1731,6 +1779,20 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="a pin termination that needs no crimp tool (as solder)",
     )
+    q.add_argument(
+        "--icon",
+        metavar="PICTURE",
+        help="the picture of a block type: a picture of the tool (types list shows them), the "
+        "file name of an SVG picture in config/icons/, or the path of an SVG file to copy there",
+    )
+    writing(q)
+    q = acts.add_parser(
+        "picture",
+        help="give a block type a picture (or none): a picture of the tool, an SVG picture in "
+        "config/icons/, or the path of an SVG file to copy there",
+    )
+    q.add_argument("key", help="the block type (its name in the files)")
+    q.add_argument("icon", metavar="PICTURE", help="the picture, or none to take it away")
     writing(q)
     q = acts.add_parser(
         "rename",
