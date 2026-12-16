@@ -283,6 +283,14 @@ IO: dict[str, tuple[str, str]] = {
         "The pin table of a connector (Inspector and window); edits",
     ),
     "hds.gui.preview_pane": ("The document", "The Preview tab: the SVG of `wireviz.parse()`"),
+    "hds.gui.command_search": (
+        "The menus of the window",
+        "Help > Find command…: the commands found by name; the one chosen runs",
+    ),
+    "hds.gui.status_fields": (
+        "The selection, the mode and the zoom of the tab that shows",
+        "The permanent fields of the status bar",
+    ),
     "hds.gui.tool_import_gui": (
         "A harness file, templates and library folders of the tool format",
         "File > Import: a new unsaved harness, library entries, the notes",

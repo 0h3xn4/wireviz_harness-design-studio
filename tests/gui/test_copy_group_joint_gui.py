@@ -341,12 +341,12 @@ def test_add_solder_joint_shows_its_pins_and_is_one_undo_step(
     assert cid not in store.doc.connectors
 
 
-def test_the_joint_is_in_the_toolbar_and_the_edit_menu(window: MainWindow) -> None:
+def test_the_joint_is_in_the_toolbar_and_the_insert_menu(window: MainWindow) -> None:
     action = window.actions_["add_solder_joint"]
     tools = [b.defaultAction() for b in window.toolbar.findChildren(QToolButton)]
     assert action in tools and action.iconText() == S.JOINT_ICON_TEXT
-    edit = next(a.menu() for a in window.menuBar().actions() if a.text() == S.MENU_EDIT)
-    keys = [a for a in edit.actions() if not a.isSeparator()]  # type: ignore[union-attr]
+    insert = next(a.menu() for a in window.menuBar().actions() if a.text() == S.MENU_INSERT)
+    keys = [a for a in insert.actions() if not a.isSeparator()]  # type: ignore[union-attr]
     add_splice = keys.index(window.actions_["add_splice"])
     assert keys[add_splice + 1] is action
 

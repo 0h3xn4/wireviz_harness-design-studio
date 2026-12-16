@@ -455,8 +455,10 @@ class StartCard(QWidget):
         self.intro.setVisible(first)
         sample = first and self.has_sample
         self.sample_box.setVisible(sample)
-        # the example above takes the place of Open example… (one way to it, a small card)
+        # the example above takes the place of Open example… (one way to it, a small card), and
+        # a new user keeps the row to learn: Hide comes with the first recent file
         self.example_button.setVisible(not sample)
+        self.hide_learn_button.setVisible(not first)
 
     def focus_first(self) -> bool:
         """Give the keyboard focus to the recent list (its current row: the last work), so that

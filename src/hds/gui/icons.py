@@ -410,6 +410,44 @@ ICONS: Final[dict[str, tuple[str, ...]]] = {
         "m3.5 17 5.5-5.5 4 4 2.5-2.5 5 5",
         "M15.5 9h.01",
     ),
+    # a link of the block diagram: two blocks and the line between them (POL-08)
+    "link": (
+        "M3 9h5v6H3z",
+        "M16 9h5v6h-5z",
+        "M8 12h8",
+    ),
+    # implement: an arrow into a harness bracket (an interface goes into the open harness)
+    "implement": (
+        "M3 12h10",
+        "m10 8.5 3.5 3.5-3.5 3.5",
+        "M16 4h4v16h-4",
+    ),
+    # a list: three rows with their bullets (Export list)
+    "list": (
+        "M9 6h12",
+        "M9 12h12",
+        "M9 18h12",
+        "M4 6h.01",
+        "M4 12h.01",
+        "M4 18h.01",
+    ),
+    # read again: a circle with its arrow head
+    "refresh": (
+        "M20 12a8 8 0 1 1-2.35-5.65",
+        "M20 4v4h-4",
+    ),
+    # find command: a prompt in a window (a command typed by its name)
+    "command": (
+        "M5 4h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z",
+        "m7 9 3 3-3 3",
+        "M13 15h4",
+    ),
+    # a subsystem frame: a frame with its name tab and one block inside
+    "frame": (
+        "M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z",
+        "M7 7h5",
+        "M8 12h8v5H8z",
+    ),
     # a push pin: a head, a body that widens and the needle (a pinned recent file)
     "pin": (
         "M8 3h8",

@@ -2,19 +2,21 @@
 # SPDX-License-Identifier: GPL-3.0-only
 """The main window of the Workbench.
 
-One toolbar (file name and saved state, Undo, Redo, Add connector, Add splice, Solder joint,
-Wire, Connect pins, Check, Export, Block diagram), the tabs (System, Harness, Wires, Pin matrix,
-Preview), the Inspector on the right and a one-line status bar. The System tab
+One toolbar (file name and saved state, Undo, Redo, Check, Export, Add connector, Add splice,
+Solder joint, Wire, Connect pins, Block diagram), the tabs (System, Harness, Wires, Pin matrix,
+Preview), the Inspector on the right and a one-line status bar. Undo and Redo show their icon
+only. On the System tab the toolbar keeps Undo, Redo and Check (they act on the diagram there)
+and steps the harness tools, Export and Block diagram aside (POL-01). The System tab
 (`hds.gui.system_tab`) shows the block diagram of the project as the canvas of the harness work.
-Edit > Connector library opens the library window
-(`hds.gui.library_window`), Edit > Devices the devices of the library (`hds.gui.device_window`).
+Insert > Connector library opens the library window
+(`hds.gui.library_window`), Insert > Devices the devices of the library (`hds.gui.device_window`).
 File > New (and "New harness…" of the start card) asks for the kind of the new harness in one
-small dialog. Edit > Split wire at a splice (also in the menu of a wire on the canvas and of the
+small dialog. Insert > Split wire at a splice (also in the menu of a wire on the canvas and of the
 Wires tab) cuts the selected wire at a new splice and selects it, so that the Inspector shows
 its termination. Edit > Copy, Cut and Paste (Ctrl+C, Ctrl+X, Ctrl+V on the canvas) copy the
-selected connectors through the system clipboard (`hds.clipboard.copy_items`, `paste_items`); Edit
+selected connectors through the system clipboard (`hds.clipboard.copy_items`, `paste_items`); Insert
 > Group into one cable, Group into a bundle and Ungroup cable (also in the menu of a wire) call
-`group_wires` and `ungroup_cable`; Edit > Add solder joint… asks for the number of inputs. The
+`group_wires` and `ungroup_cable`; Insert > Add solder joint… asks for the number of inputs. The
 window always starts with an empty document; it opens a file only when the person asks (File >
 Open, File > Open example…, a file of File > Open recent or of the start card, or a file name on
 the command line). File > Import reads the harness files and the part templates of the tool
@@ -61,7 +63,7 @@ first start. File > Close (Ctrl+W) closes the harness and goes back to it; the I
 aside while it shows.
 
 The window title names the folder of the file too (two copies of one file look different), and
-Edit > Zoom in, Zoom out and Fit to window zoom the canvas (or the diagram of the Preview tab)."""
+View > Zoom in, Zoom out and Fit to window zoom the canvas (or the diagram of the Preview tab)."""
 
 from __future__ import annotations
 
@@ -90,6 +92,7 @@ from PySide6.QtWidgets import (
     QApplication,
     QComboBox,
     QFileDialog,
+    QGraphicsView,
     QHBoxLayout,
     QLabel,
     QLineEdit,
@@ -122,6 +125,7 @@ from hds.gui import strings as S
 from hds.gui.a11y import name_controls
 from hds.gui.appicon import app_icon
 from hds.gui.block_editor import BlockEditor
+from hds.gui.command_search import CommandSearch
 from hds.gui.commands import EDIT_ERRORS, DocStore, cable_id, conn_id, split_id, wire_id
 from hds.gui.device_window import DeviceWindow
 from hds.gui.dialogs import (
@@ -160,9 +164,10 @@ from hds.gui.library_window import LibraryWindow
 from hds.gui.lookup import FilterOption, filter_options
 from hds.gui.pin_matrix_tab import PinMatrixTab
 from hds.gui.pin_table import PinTableDialog
-from hds.gui.preview_pane import PreviewPane
+from hds.gui.preview_pane import ZOOM_KEYS, PreviewPane
 from hds.gui.recent import RecentFiles
 from hds.gui.start_card import OPEN_ERRORS, StartCard, recent_name, recent_text
+from hds.gui.status_fields import StatusFields
 from hds.gui.system_tab import SystemTab
 from hds.gui.theme import current_theme, mark
 from hds.gui.wires_table import WiresTable
@@ -212,6 +217,7 @@ ACTION_ICONS = {
     "open_example": "example",
     "open_recent": "recent",
     "find": "search",
+    "find_command": "command",
     "connect_signals": "connect",
     "connect_pins": "connect-pins",
     "zoom_in": "zoom-in",
@@ -233,9 +239,40 @@ ACTION_ICONS = {
     "project_report": "report",
 }
 TAB_ICONS = ("harness", "wires", "pin_matrix", "preview")
+_WATCHED = "hds_status_watch"  # a view whose zoom and keys the status bar follows
+#: The toolbar from left to right (None: a separator). Undo and Redo show their icon only (known
+#: by their icon; the tooltip names what they undo): a pair, never one with a text and one
+#: without (POL-02). Undo, Redo and Check stay in their place on every tab.
+TOOLBAR: tuple[str | None, ...] = (
+    "undo",
+    "redo",
+    None,
+    "check",
+    "export",
+    None,
+    "add_connector",
+    "add_splice",
+    "add_solder_joint",
+    "wire",
+    "connect_pins",
+    None,
+    "block_diagram",
+)
+ICON_ONLY_TOOLS = ("undo", "redo")
+#: The tools of the harness: the System tab does not show them (the diagram has its own toolbar
+#: under the tabs, and two "Export" buttons that do different things would sit on one screen).
+HARNESS_TOOLS = (
+    "export",
+    "add_connector",
+    "add_splice",
+    "add_solder_joint",
+    "wire",
+    "connect_pins",
+    "block_diagram",
+)
 #: The toolbar buttons that show their icon only when the toolbar is too narrow for all texts, in
-#: the order they lose their text: the least needed first (Undo and Redo are known by their icon).
-COMPACT_TOOLS = ("undo", "redo", "add_splice", "add_solder_joint", "connect_pins", "block_diagram")
+#: the order they lose their text: the least needed first.
+COMPACT_TOOLS = ("add_splice", "add_solder_joint", "connect_pins", "block_diagram")
 
 
 def _tool_width(button: QToolButton, text: bool) -> int:
@@ -451,6 +488,9 @@ class MainWindow(QMainWindow):
         self._make_menus()
         self._make_toolbar()
         self.statusBar().setSizeGripEnabled(False)
+        # mode, selection and zoom, always in view (POL-06)
+        self.status_fields = StatusFields()
+        self.statusBar().addPermanentWidget(self.status_fields)
         self.git_label = QLabel()
         self.git_label.setObjectName("git_author")
         mark(self.git_label, "muted")
@@ -494,6 +534,11 @@ class MainWindow(QMainWindow):
         self.store.changed.connect(self._update_block_action)
         self.store.path_changed.connect(self._update_block_action)
         self.pin_matrix.show_items.connect(self.show_items)
+        self.store.selection_changed.connect(lambda _s: self._update_status_fields())
+        self.canvas.wire_mode_changed.connect(lambda _on: self._update_status_fields())
+        self.system.editor_changed.connect(self._watch_editor)
+        self._watch_view(self.canvas)
+        self._watch_view(self.preview.svg_widget)
         # the menu of the Wires tab and of a wire on the canvas (right click)
         self.wires.view.setContextMenuPolicy(Qt.ContextMenuPolicy.ActionsContextMenu)
         self.wires.view.addAction(self.actions_["connect_pins"])
@@ -585,14 +630,15 @@ class MainWindow(QMainWindow):
             self.canvas.addAction(act)
             self.system.addAction(act)  # the block diagram of the System tab
         a("find", self.show_find, sk.Find)
+        a("find_command", self.show_command_search, "Ctrl+Shift+P")
         a("delete", self.delete_selection, sk.Delete)
         a("select_all", self.select_all, sk.SelectAll)
         # zoom and fit of the canvas, from the keyboard too (AUD-60)
-        zoom_in = a("zoom_in", lambda: self.zoom("in"), "Ctrl++")
+        zoom_in = a("zoom_in", lambda: self.zoom("in"), ZOOM_KEYS["zoom_in"])
         # Ctrl+= too: the + of many keyboards needs Shift
-        zoom_in.setShortcuts([QKeySequence("Ctrl++"), QKeySequence("Ctrl+=")])
-        a("zoom_out", lambda: self.zoom("out"), "Ctrl+-")
-        a("fit", lambda: self.zoom("fit"), "Ctrl+0")
+        zoom_in.setShortcuts([QKeySequence(ZOOM_KEYS["zoom_in"]), QKeySequence("Ctrl+=")])
+        a("zoom_out", lambda: self.zoom("out"), ZOOM_KEYS["zoom_out"])
+        a("fit", lambda: self.zoom("fit"), ZOOM_KEYS["fit"])
         a("check", self.show_check, "Ctrl+R")
         a("check_icd", lambda: self.check_icd())
         a("config", self.show_config)
@@ -646,6 +692,8 @@ class MainWindow(QMainWindow):
                 None,
                 "quit",
             ],
+            # Edit: change what is there; Insert: add parts and wires; View: the zoom (POL-09,
+            # Burki's choice 2026-12-16). The keys are the same in every menu.
             S.MENU_EDIT: [
                 "undo",
                 "redo",
@@ -653,31 +701,31 @@ class MainWindow(QMainWindow):
                 "cut",
                 "copy",
                 "paste",
+                "delete",
                 None,
+                "select_all",
                 "find",
-                None,
+            ],
+            S.MENU_INSERT: [
                 "add_connector",
                 "add_splice",
                 "add_solder_joint",
-                "split_wire",
-                "group_cable",
-                "group_bundle",
-                "ungroup_cable",
+                None,
                 "library",
                 "devices",
+                None,
                 "wire",
                 "connect_signals",
                 "connect_pins",
                 None,
-                "delete",
-                "select_all",
-                None,
-                "zoom_in",
-                "zoom_out",
-                "fit",
+                "split_wire",
+                "group_cable",
+                "group_bundle",
+                "ungroup_cable",
             ],
+            S.MENU_VIEW: ["zoom_in", "zoom_out", "fit"],
             S.MENU_DESIGN: ["check", "check_icd", "config", "types", "standards"],
-            S.MENU_HELP: ["help", "about"],
+            S.MENU_HELP: ["find_command", None, "help", "about"],
         }
         for title, keys in groups.items():
             if title == S.MENU_HELP:  # the block diagram of the System tab before Help
@@ -703,30 +751,121 @@ class MainWindow(QMainWindow):
         self.file_label.setContentsMargins(theme.space(4), 0, theme.space(12), 0)
         mark(self.file_label, "heading")
         bar.addWidget(self.file_label)
-        for key in (
-            "undo",
-            "redo",
-            "add_connector",
-            "add_splice",
-            "add_solder_joint",
-            "wire",
-            "connect_pins",
-            "check",
-            "export",
-            "block_diagram",
-        ):
-            if key in ("add_connector", "check", "block_diagram"):
-                bar.addSeparator()
-            bar.addAction(self.actions_[key])
+        # the toolbar in its order; a separator is an action of the toolbar only
+        self._tool_order: list[QAction] = []
+        for key in TOOLBAR:
+            act = bar.addSeparator() if key is None else self.actions_[key]
+            if key is not None:
+                bar.addAction(act)
+            self._tool_order.append(act)
         self.actions_["export"].setIconText(S.EXPORT_ICON_TEXT)
         self.actions_["block_diagram"].setIconText(S.BLOCKS_ICON_TEXT)
         self.actions_["add_solder_joint"].setIconText(S.JOINT_ICON_TEXT)
         self.actions_["connect_pins"].setIconText(S.CONNECT_PINS_ICON_TEXT)
+        for key in ICON_ONLY_TOOLS:
+            button = bar.widgetForAction(self.actions_[key])
+            if isinstance(button, QToolButton):
+                button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonIconOnly)
         self.addToolBar(bar)
         self.toolbar = bar
         bar.installEventFilter(self)
 
+    def _fit_tools_to_tab(self) -> None:
+        """The harness tools on the harness tabs only (POL-01): on the System tab the toolbar
+        keeps Undo, Redo and Check, which act on the diagram there. The actions stay in the
+        menus and keep their keys; only their toolbar buttons step aside."""
+        bar = getattr(self, "toolbar", None)
+        if bar is None:
+            return
+        system = self.tabs.currentWidget() is self.system
+        hidden = {self.actions_[k] for k in HARNESS_TOOLS} if system else set()
+        shown = set(bar.actions())
+        changed = False
+        for act in self._tool_order:
+            if act in hidden and act in shown:
+                bar.removeAction(act)
+                shown.discard(act)
+                changed = True
+        # from the right: the action after each one is in the toolbar when it goes in
+        for i in range(len(self._tool_order) - 1, -1, -1):
+            act = self._tool_order[i]
+            if act.isSeparator() or act in hidden or act in shown:
+                continue
+            after = next((a for a in self._tool_order[i + 1 :] if a in shown), None)
+            if after is None:
+                bar.addAction(act)
+            else:
+                bar.insertAction(after, act)
+            shown.add(act)
+            changed = True
+        # a separator shows when a button shows on each side of it
+        groups: list[list[QAction]] = [[]]
+        seps: list[QAction] = []
+        for act in self._tool_order:
+            if act.isSeparator():
+                seps.append(act)
+                groups.append([])
+            else:
+                groups[-1].append(act)
+        for i, sep in enumerate(seps):
+            left = any(a not in hidden for g in groups[: i + 1] for a in g)
+            right = any(a not in hidden for g in groups[i + 1 :] for a in g)
+            sep.setVisible(left and right)
+        if changed:
+            name_controls(bar)
+            self._fit_file_label()
+
+    # ---- the fields of the status bar (POL-06) --------------------------------------------------
+    def _watch_view(self, view: QGraphicsView) -> None:
+        """Follow the zoom of `view` (a repaint of its viewport after a zoom) and its keys
+        (Esc ends a mode) for the fields of the status bar."""
+        if view.property(_WATCHED):
+            return
+        view.setProperty(_WATCHED, True)
+        view.viewport().setProperty(_WATCHED, True)
+        view.viewport().installEventFilter(self)
+        view.installEventFilter(self)
+
+    def _watch_editor(self) -> None:
+        editor = self.system.editor
+        if editor is not None and not editor.canvas.property(_WATCHED):
+            self._watch_view(editor.canvas)
+            editor.canvas.selection_changed.connect(lambda _k: self._update_status_fields())
+            editor.actions_["link"].toggled.connect(lambda _on: self._update_status_fields())
+        self._update_status_fields()
+
+    def _update_status_fields(self) -> None:
+        """The mode, the selection and the zoom of the tab that shows."""
+        fields = getattr(self, "status_fields", None)
+        if fields is None:
+            return
+        page = self.tabs.currentWidget()
+        editor = self.diagram_editor()
+        if editor is not None:
+            blocks = editor.canvas
+            fields.set_mode(S.MODE_LINK if blocks.link_mode else "")
+            fields.set_selection(blocks.selected)
+            fields.set_zoom(blocks.transform().m11())
+            return
+        empty = self.store.is_empty
+        on_canvas = page is self.harness_page and not empty
+        fields.set_mode(S.MODE_WIRE if on_canvas and self.canvas.wire_mode else "")
+        fields.set_selection([] if empty or page is self.system else self.store.selection)
+        if on_canvas:
+            fields.set_zoom(self.canvas.transform().m11())
+        elif page is self.preview and self.preview.svg_widget.isVisible():
+            fields.set_zoom(self.preview.svg_widget.transform().m11())
+        else:
+            fields.set_zoom(None)
+
     def eventFilter(self, watched: QObject, event: QEvent) -> bool:
+        if watched.property(_WATCHED) and event.type() in (
+            QEvent.Type.Paint,
+            QEvent.Type.KeyPress,
+            QEvent.Type.Show,
+        ):
+            # after the event: a zoom repaints, Esc ends a mode
+            QTimer.singleShot(0, self._update_status_fields)
         if watched is getattr(self, "toolbar", None) and event.type() in (
             QEvent.Type.Resize,
             QEvent.Type.LayoutRequest,
@@ -894,6 +1033,8 @@ class MainWindow(QMainWindow):
         self.inspector.setVisible(
             current is not self.system and not (empty and current is self.harness_page)
         )
+        self._fit_tools_to_tab()
+        self._update_status_fields()
         # the Diagram menu only while there is a diagram (an empty window stays small: rule 7)
         self.diagram_menu.menuAction().setVisible(self.system.editor is not None)
         self._update_undo()
@@ -1816,7 +1957,7 @@ class MainWindow(QMainWindow):
 
     # ---- solder joint -----------------------------------------------------------------------
     def ask_solder_joint(self) -> JointDialog:
-        """Edit > Add solder joint…: the number of inputs, then Add."""
+        """Insert > Add solder joint…: the number of inputs, then Add."""
         dialog = self._dialog("solder_joint", lambda: JointDialog(self.add_solder_joint, self))
         assert isinstance(dialog, JointDialog)
         return dialog
@@ -2046,6 +2187,18 @@ class MainWindow(QMainWindow):
         assert isinstance(dialog, FindDialog)
         return dialog
 
+    def show_command_search(self) -> CommandSearch:
+        """Help > Find command… (Ctrl+Shift+P): every command of the menus by its name (POL-05).
+        The commands are read from the menus each time it opens."""
+        self.commit_edits()
+
+        def make() -> CommandSearch:
+            return CommandSearch(self.menuBar(), self)
+
+        dialog = self._dialog("find_command", make)
+        assert isinstance(dialog, CommandSearch)
+        return dialog
+
     def show_examples(self) -> ExampleDialog:
         dialog = self._dialog(
             "examples",
@@ -2258,7 +2411,7 @@ class MainWindow(QMainWindow):
         return dialog
 
     def show_device(self, folder: str, name: str) -> DeviceWindow:
-        """Edit > Devices… with the device `name` of the library `folder` selected."""
+        """Insert > Devices… with the device `name` of the library `folder` selected."""
         dialog = self.show_devices()
         if folder and dialog.folder.folder() != Path(folder):
             dialog.folder.edit.setText(folder)

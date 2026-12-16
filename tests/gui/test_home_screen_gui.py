@@ -222,9 +222,13 @@ def test_the_example_into_a_changed_copy_says_why(
 
 
 # ---- the row to learn ------------------------------------------------------------------------
-def test_the_row_to_learn_hides_and_stays_hidden(window: MainWindow, qtbot: object) -> None:
+def test_the_row_to_learn_hides_and_stays_hidden(
+    window: MainWindow, qtbot: object, tmp_path: Path
+) -> None:
     card = window.start_card
     assert card.learn_box.isVisibleTo(window)
+    assert not card.hide_learn_button.isVisibleTo(window)  # a new user keeps it
+    window.recent.add(tmp_path / "a.yml")
     card.help_button.click()
     assert window.dialogs["help"].isVisible()
     window.dialogs["help"].close()
