@@ -10,7 +10,7 @@ command (`cli:library import-kicad`) or an entry of a menu (`menu:add_splice`,
 - a key that the sidecar, the config files, the types or the block diagram may hold (their JSON
   Schemas, `hds.schema`) is not in the flatsat example, the complete one;
 - an example holds a key that the list does not name with a way to make it in the Workbench
-  (Burki: each element of each example must be made by a person in the tool);
+  (each element of each example must be one that a person makes in the tool);
 - a command has no row, or a row names a file that is not there or an element that is gone."""
 
 from __future__ import annotations
