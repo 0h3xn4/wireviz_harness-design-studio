@@ -13,12 +13,18 @@ A device is an entry file of the library with the connectors of one unit, for ex
   a name that is taken changes nothing and the window tells why. "Import table…" reads a device
   table (`.csv` or `.ods`) with `hds.library.import_device`; a row with a problem is named and
   nothing is written. A KiCad netlist (`.net`) opens `KicadImportDialog`. "New device…" opens
-  the second window.
-- `NewDeviceDialog`: a device made by hand: its name, a table of its connectors (ID, interface,
-  type) and, for the selected connector, a table of its pins (pin, function, direction, level,
-  description). Type in the empty last row to add a row; clear the first cell of a row to remove
-  it; Ctrl+V pastes a block of cells from a spreadsheet. "Save to library" writes the device with
-  `hds.library.save_device`.
+  the second window empty, "Edit device…" with the selected device, and Insert > Save as
+  device… (`save_selection_as_device`) with the connectors selected in the harness
+  (`hds.library.device_from_harness`).
+- `NewDeviceDialog`: a whole device in the tool (example gap G4): its name, a table of its
+  connectors (`CONNECTOR_KEYS`: ID, interface, the WireViz part, the box connector, the part ID,
+  the ICD, depth, length point, mating cycles, pin rows) and, for the selected connector, a
+  table of its pins (`PIN_KEYS`: pin, signal, function, direction, level, role, current,
+  description, contact part, colour, notes). Type in the empty last row to add a row; clear the
+  first cell of a row to remove it; Ctrl+V pastes a block of cells from a spreadsheet. "Save to
+  library" writes the device with `hds.library.save_device`. What a loaded device holds beyond
+  the columns (a picture, notes, other sidecar fields) is kept as it was. One Manufacturer column
+  gives both the WireViz `manufacturer` and the sidecar one (the harness plan reads that).
 - `KicadImportDialog`: the import of a device from a KiCad netlist. A netlist has all the parts of
   the board; the person ticks the connectors that go off the board (the first ticks are those of
   `hds.library.kicad_default_selection` with `exclude` and `kicad` of `config/library.json`; an
@@ -32,10 +38,10 @@ WireViz (the data of the pins is in the sidecar next to them); the windows fill 
 
 from __future__ import annotations
 
-import copy
 import re
 from collections.abc import Callable, Sequence
 from pathlib import Path
+from typing import Any
 
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (
@@ -55,11 +61,12 @@ from PySide6.QtWidgets import (
 from hds.config import KicadSettings
 from hds.gui import strings as S
 from hds.gui.a11y import name_controls
-from hds.gui.cell_table import CellModel, CellTable
-from hds.gui.commands import EDIT_ERRORS, DocStore, conn_id
-from hds.gui.dialogs import Dialog, _button_row, _FolderRow, note_label, place_new
+from hds.gui.cell_table import CellModel, CellTable, put_block
+from hds.gui.commands import EDIT_ERRORS, DocStore, conn_id, split_id
+from hds.gui.dialogs import Dialog, _button_row, _FolderRow, note_label, place_new, widen
 from hds.gui.theme import current_theme, mark
 from hds.library import (
+    DEVICE_FIELDS,
     ENTRY_SUFFIXES,
     Device,
     DeviceConnector,
@@ -70,6 +77,8 @@ from hds.library import (
     LibraryError,
     add_device,
     check_name,
+    device_connectors,
+    device_from_harness,
     devices,
     import_device,
     import_kicad,
@@ -83,8 +92,22 @@ from hds.library import (
 from hds.yaml_writer import HarnessDoc
 
 ITEM = Qt.ItemDataRole.UserRole
-CONNECTOR_WIDTH = len(S.NEW_CONNECTOR_COLUMNS)
-PIN_WIDTH = len(S.NEW_PIN_COLUMNS)
+# The columns of the connector table and of the pin table of `NewDeviceDialog`: the fields of
+# `hds.library.DeviceConnector` (`id`, `interface`, the WireViz part, `DEVICE_FIELDS`) and of
+# `hds.library.DevicePin`.
+CONNECTOR_KEYS = (
+    "id", "interface", "type", "subtype", "box_type", "box_gender", "pn", "manufacturer", "mpn",
+    "part_id", "icd_doc", "icd_version", "icd_link", "depth_mm", "length_to",
+    "max_mating_cycles", "rows",
+)  # fmt: skip
+PIN_KEYS = (
+    "pin", "signal", "function", "direction", "level", "role", "current_a", "description",
+    "contact_part", "colour", "notes",
+)  # fmt: skip
+CONNECTOR_WIDTH = len(CONNECTOR_KEYS)
+PIN_WIDTH = len(PIN_KEYS)
+_PART_KEYS = ("type", "subtype", "pn", "mpn")  # WireViz; manufacturer is WireViz and sidecar
+
 NETLIST_SUFFIXES = (".net",)  # a KiCad netlist; any other file is a device table
 _NOT_IN_NAME = re.compile(r"[^A-Za-z0-9_.+-]+")
 
@@ -154,6 +177,21 @@ def _ticked(tree: QTreeWidget) -> list[str]:
     return out
 
 
+def _number_text(value: object) -> str:
+    """A value of a table cell: `9.5`, `500`, `1.5`; a whole float without `.0`."""
+    if value is None:
+        return ""
+    if isinstance(value, float) and value.is_integer():
+        return str(int(value))
+    return str(value)
+
+
+def box_text(meta: object) -> str:
+    """The box connector of a device connector: its type and gender (`D-sub 9 male`)."""
+    words = [getattr(meta, "box_type", None), getattr(meta, "box_gender", None)]
+    return " ".join(str(w) for w in words if w)
+
+
 def _fit(tree: QTreeWidget) -> None:
     for i in range(tree.columnCount()):
         tree.resizeColumnToContents(i)
@@ -177,6 +215,9 @@ class DeviceWindow(Dialog):
         self.library: Library | None = None
         self.devices: list[Device] = []
         self.new_dialog: NewDeviceDialog | None = None
+        # the open windows of "Edit device…" (by device) and "Save as device…": each keeps
+        # what was typed until it is closed
+        self.drafts: list[NewDeviceDialog] = []
         self.kicad_dialog: KicadImportDialog | None = None
         text = note_label(S.DEVICES_TEXT)
         # a line of about 70 characters; a width in characters follows the font and the scale
@@ -202,14 +243,21 @@ class DeviceWindow(Dialog):
         self.add_button = QPushButton(S.ADD_TO_HARNESS)
         mark(self.add_button, "primary")
         self.new_button = QPushButton(S.NEW_DEVICE)
+        self.edit_button = QPushButton(S.EDIT_DEVICE)
+        self.edit_button.setToolTip(S.EDIT_DEVICE_TIP)
         self.import_button = QPushButton(S.IMPORT_TABLE)
         self.import_button.setToolTip(S.IMPORT_TABLE_TIP)
         close = QPushButton(S.CLOSE)
         self.add_button.clicked.connect(self.add_selected)
         self.new_button.clicked.connect(self.new_device)
+        self.edit_button.clicked.connect(lambda: self.edit_device())
         self.import_button.clicked.connect(lambda: self.import_table())
         close.clicked.connect(self.close)
-        self.box.addLayout(_button_row(self.add_button, self.new_button, self.import_button, close))
+        self.box.addLayout(
+            _button_row(
+                self.add_button, self.new_button, self.edit_button, self.import_button, close
+            )
+        )
         self.folder.edit.textChanged.connect(self.refresh)
         self.device_list.currentItemChanged.connect(self._show_device)
         self.connectors.currentItemChanged.connect(self._show_pins)
@@ -311,6 +359,7 @@ class DeviceWindow(Dialog):
                         e.connector,
                         e.connector_meta.interface or "",
                         e.type or "",
+                        box_text(e.connector_meta),
                         S.EXCLUDED_NOTE if excluded else "",
                     ]
                 )
@@ -347,7 +396,16 @@ class DeviceWindow(Dialog):
             entry = device.entry(str(item.data(0, ITEM)))
             for pin in entry.pins:
                 rec = entry.pin(pin)
-                row = [pin, rec.function, rec.direction, rec.level, rec.description]
+                row = [
+                    pin,
+                    entry.signals.get(pin),
+                    rec.function,
+                    rec.direction,
+                    rec.level,
+                    rec.role,
+                    _number_text(rec.current_a),
+                    rec.description,
+                ]
                 self.pins.addTopLevelItem(QTreeWidgetItem([x or "" for x in row]))
             for i in range(len(S.DEVICE_PIN_COLUMNS)):
                 self.pins.resizeColumnToContents(i)
@@ -355,6 +413,7 @@ class DeviceWindow(Dialog):
 
     def _update_buttons(self) -> None:
         self.add_button.setEnabled(self.selected_device() is not None and bool(self.ticked()))
+        self.edit_button.setEnabled(self.selected_device() is not None)
 
     # ---- add, import, new -------------------------------------------------------------------
     def add_selected(self) -> list[str] | None:
@@ -474,6 +533,70 @@ class DeviceWindow(Dialog):
         self.new_dialog.present()
         return self.new_dialog
 
+    def _draft(self, title: str, name: str, connectors: list[DeviceConnector]) -> NewDeviceDialog:
+        """A window of a device to check and save, with `connectors` in its tables."""
+        dialog = NewDeviceDialog(
+            self.folder.folder, lambda n: self.ask_replace(n), self, title=title
+        )
+        dialog.saved.connect(self._saved)
+        dialog.name.setText(name)
+        dialog.load(connectors)
+        self.drafts.append(dialog)
+        dialog.finished.connect(lambda *_: self._forget(dialog))
+        return dialog
+
+    def _forget(self, dialog: NewDeviceDialog) -> None:
+        if dialog in self.drafts:
+            self.drafts.remove(dialog)
+            dialog.deleteLater()
+
+    def edit_device(self, name: str | None = None) -> NewDeviceDialog | None:
+        """The window of the device `name` (default: the selected one) with all its data, to
+        change and save again. A device that is open in such a window shows that window again
+        (with what was typed). None when there is no such device (the window tells why)."""
+        device = self.selected_device() if name is None else None
+        if name is not None and self.select_device(name):
+            device = self.selected_device()
+        if device is None:
+            self.outcome.setText(S.SELECT_DEVICE)
+            return None
+        for d in self.drafts:
+            if d.editing == device.name and d.isVisible():
+                d.present()
+                return d
+        dialog = self._draft(
+            S.EDIT_DEVICE_TITLE.format(name=device.name),
+            device.name,
+            device_connectors(device),
+        )
+        dialog.editing = device.name
+        dialog.set_note(S.EDIT_DEVICE_NOTE.format(name=device.name))
+        dialog.present()
+        return dialog
+
+    def save_selection_as_device(self) -> NewDeviceDialog | None:
+        """Insert > Save as device…: the connectors selected in the harness in a window, as the
+        connectors of one device (`hds.library.device_from_harness`), to check and save to the
+        library. None when no connector is selected (the status bar says what to do)."""
+        doc = self.store.doc
+        cids = []
+        for item in self.store.selection:
+            kind, *rest = split_id(item)
+            if kind in ("conn", "pin") and rest[0] in doc.connectors:
+                cids.append(rest[0])
+        if not cids:
+            self.store.message.emit(S.SAVE_AS_DEVICE_NONE)
+            return None
+        try:
+            name, connectors = device_from_harness(doc, cids)
+        except LibraryError as exc:
+            self.store.message.emit(str(exc))
+            return None
+        dialog = self._draft(S.SAVE_AS_DEVICE_TITLE, name, connectors)
+        dialog.present()
+        self.store.message.emit(S.SAVE_AS_DEVICE_STATUS)
+        return dialog
+
     def _saved(self, name: str) -> None:
         self.refresh()
         self.select_device(name)
@@ -490,15 +613,25 @@ class NewDeviceDialog(Dialog):
         folder: Callable[[], Path | None],
         confirm_replace: Callable[[str], bool] | None = None,
         parent: QWidget | None = None,
+        title: str = S.NEW_DEVICE_TITLE,
     ) -> None:
-        super().__init__(S.NEW_DEVICE_TITLE, parent)
+        super().__init__(title, parent)
         self.folder = folder
         self.confirm_replace = confirm_replace or (lambda name: ask_replace(self, name))
-        self.connector_rows: list[list[str]] = []  # ID, interface, type
-        self.pin_rows: list[list[list[str]]] = []  # for each connector: its pin rows
+        self.connector_rows: list[list[str]] = []  # the cells of CONNECTOR_KEYS
+        self.pin_rows: list[list[list[str]]] = []  # for each connector: its pin rows (PIN_KEYS)
+        # for each connector: the device connector it was loaded from (what it holds beyond
+        # the columns is kept), None for a row typed here
+        self.loaded: list[DeviceConnector | None] = []
+        # the device that this window edits (its name when it was opened); a save under this
+        # name replaces it without a question
+        self.editing: str | None = None
         text = note_label(S.NEW_DEVICE_TEXT)
         text.setMinimumWidth(text.fontMetrics().averageCharWidth() * 70)
         self.box.addWidget(text)
+        self.note = note_label()
+        self.note.setVisible(False)
+        self.box.addWidget(self.note)
         form = QFormLayout()
         form.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.AllNonFixedFieldsGrow)
         self.name = QLineEdit()
@@ -509,12 +642,14 @@ class NewDeviceDialog(Dialog):
             S.NEW_CONNECTOR_COLUMNS, S.DEVICE_CONNECTORS, self.edit_connector, self.paste_connectors
         )
         self.connector_table.fit_rows = 4
+        self.connector_table.cells.tips = dict(S.NEW_CONNECTOR_TIPS)
         self.box.addWidget(self.connector_table, 1)
         self.pins_label = QLabel(S.SELECT_CONNECTOR_FOR_PINS)
         self.box.addWidget(self.pins_label)
         self.pin_table = self._table(
             S.NEW_PIN_COLUMNS, S.DEVICE_PINS, self.edit_pin, self.paste_pins
         )
+        self.pin_table.cells.tips = dict(S.NEW_PIN_TIPS)
         self.box.addWidget(self.pin_table, 2)
         self.outcome = note_label()
         self.box.addWidget(self.outcome)
@@ -527,6 +662,9 @@ class NewDeviceDialog(Dialog):
         selection = self.connector_table.selectionModel()
         selection.currentRowChanged.connect(lambda *_: self._show_pins())
         self._show()
+        for table in (self.connector_table, self.pin_table):
+            table.resizeColumnsToContents()  # each header in full
+        widen(self, 120)
 
     def _table(
         self,
@@ -536,12 +674,18 @@ class NewDeviceDialog(Dialog):
         paste: Callable[[int, int, list[list[str]]], bool],
     ) -> CellTable:
         table = CellTable(CellModel(headers, self, on_edit=edit), name, on_paste=paste, fit_rows=6)
+        table.widest_table = 110  # characters: the other columns scroll into view
         header = table.horizontalHeader()
         header.setSectionResizeMode(QHeaderView.ResizeMode.Interactive)
         header.setStretchLastSection(True)
         return table
 
     # ---- what is shown ----------------------------------------------------------------------
+    def set_note(self, text: str) -> None:
+        """A line above the tables (what Save does when the device is edited)."""
+        self.note.setText(text)
+        self.note.setVisible(bool(text))
+
     def current_connector(self) -> int | None:
         """The row of the connector whose pins are shown (None: the empty last row or none)."""
         index = self.connector_table.currentIndex()
@@ -577,26 +721,8 @@ class NewDeviceDialog(Dialog):
         width: int,
         first: str,
     ) -> tuple[list[list[str]], list[int | None]] | str:
-        """`rows` with the cells of `block` put in from (`row`, `column`), and for each new row
-        its row in `rows` (None: a row added at the end). A row whose first cell becomes empty
-        is removed. A text is the reason of a refusal: a block too wide, or a new row without
-        its first cell (`first`)."""
-        if not 0 <= row <= len(rows) or not 0 <= column < width:
-            return S.PASTE_SELECT_CELL
-        widest = max((len(line) for line in block), default=0)
-        if column + widest > width:
-            return S.PASTE_TOO_WIDE.format(columns=widest, room=width - column)
-        new = copy.deepcopy(rows)
-        for i, line in enumerate(block):
-            r = row + i
-            if r == len(new):
-                new.append([""] * width)
-            for j, text in enumerate(line):
-                new[r][column + j] = text.strip()
-            if r >= len(rows) and not new[r][0]:
-                return first
-        kept = [i for i, r in enumerate(new) if r[0]]
-        return [new[i] for i in kept], [i if i < len(rows) else None for i in kept]
+        """`rows` with the cells of `block` put in (`hds.gui.cell_table.put_block`)."""
+        return put_block(rows, row, column, block, width, first)
 
     def _change(
         self, rows: list[list[str]], row: int, column: int, block: list[list[str]], width: int
@@ -617,6 +743,7 @@ class NewDeviceDialog(Dialog):
             return False
         new, kept = result
         self.pin_rows = [self.pin_rows[k] if k is not None else [] for k in kept]
+        self.loaded = [self.loaded[k] if k is not None else None for k in kept]
         self.connector_rows = new
         self._show()
         if current is not None and current in kept:
@@ -657,41 +784,66 @@ class NewDeviceDialog(Dialog):
 
     # ---- the device -------------------------------------------------------------------------
     def device(self) -> list[DeviceConnector]:
-        """The connectors as typed (the checks are those of `save_device`)."""
+        """The connectors as typed (the checks are those of `save_device`), with what a loaded
+        connector holds beyond the columns."""
         out = []
-        for (cid, interface, ctype), pins in zip(self.connector_rows, self.pin_rows, strict=True):
+        for row, pins, was in zip(self.connector_rows, self.pin_rows, self.loaded, strict=True):
+            v = dict(zip(CONNECTOR_KEYS, row, strict=True))
+            fields = dict(was.fields) if was is not None else {}
+            for key in (*DEVICE_FIELDS, "manufacturer"):
+                if v[key]:
+                    fields[key] = v[key]
+                else:
+                    fields.pop(key, None)
+            extras = {p.pin: p.extra for p in was.pins} if was is not None else {}
             out.append(
                 DeviceConnector(
-                    cid,
-                    interface=interface or None,
-                    type=ctype or None,
-                    pins=tuple(
-                        DevicePin(
-                            p[0],
-                            function=p[1] or None,
-                            direction=p[2] or None,
-                            level=p[3] or None,
-                            description=p[4] or None,
-                        )
-                        for p in pins
-                    ),
+                    v["id"],
+                    interface=v["interface"] or None,
+                    pins=tuple(self._pin(p, extras) for p in pins),
+                    manufacturer=v["manufacturer"] or None,
+                    fields=fields,
+                    attrs=dict(was.attrs) if was is not None else {},
+                    base=was.base if was is not None else None,
+                    **{k: v[k] or None for k in _PART_KEYS},
                 )
             )
         return out
 
+    @staticmethod
+    def _pin(cells: list[str], extras: dict[str, Any]) -> DevicePin:
+        v = {k: (text or None) for k, text in zip(PIN_KEYS, cells, strict=True)}
+        pin = v.pop("pin") or ""
+        return DevicePin(pin, extra=extras.get(pin, {}), **v)
+
     def load(self, connectors: Sequence[DeviceConnector]) -> None:
-        """Show `connectors` (for example of a device table) in the tables."""
-        self.connector_rows = [[c.id, c.interface or "", c.type or ""] for c in connectors]
+        """Show `connectors` (of a device table, a library device, the harness) in the tables."""
+        self.connector_rows = [self._connector_cells(c) for c in connectors]
         self.pin_rows = [
-            [
-                [p.pin, p.function or "", p.direction or "", p.level or "", p.description or ""]
-                for p in c.pins
-            ]
-            for c in connectors
+            [[_number_text(getattr(p, k)) for k in PIN_KEYS] for p in c.pins] for c in connectors
         ]
+        self.loaded = list(connectors)
         self._show()
         if connectors:
             self.select_connector(0)
+        for table in (self.connector_table, self.pin_table):
+            table.resizeColumnsToContents()
+            for c in range(table.cells.columnCount()):  # a long value shows whole in its tooltip
+                most = table.fontMetrics().averageCharWidth() * 28
+                table.setColumnWidth(c, min(table.columnWidth(c), most))
+
+    @staticmethod
+    def _connector_cells(c: DeviceConnector) -> list[str]:
+        cells = []
+        for key in CONNECTOR_KEYS:
+            if key in ("id", "interface", *_PART_KEYS):
+                value = getattr(c, key)
+            elif key == "manufacturer":
+                value = c.manufacturer or c.fields.get("manufacturer")
+            else:
+                value = c.fields.get(key)
+            cells.append(_number_text(value))
+        return cells
 
     def save(self) -> Path | None:
         """Write the device to the library. Returns its file; None when nothing was written
@@ -705,7 +857,7 @@ class NewDeviceDialog(Dialog):
             self.outcome.setText(S.GIVE_DEVICE_NAME)
             return None
         replace = device_exists(folder, name)
-        if replace and not self.confirm_replace(name):
+        if replace and name != self.editing and not self.confirm_replace(name):
             self.outcome.setText(S.NOT_REPLACED.format(name=name))
             return None
         try:
@@ -757,7 +909,7 @@ class KicadImportDialog(Dialog):
         self.box.addLayout(form)
         self.connectors = _tree(S.KICAD_COLUMNS, S.KICAD_CONNECTORS)
         self.box.addWidget(self.connectors, 1)
-        self.pins = _tree(S.DEVICE_PIN_COLUMNS, S.DEVICE_PINS)
+        self.pins = _tree(S.KICAD_PIN_COLUMNS, S.DEVICE_PINS)
         self.box.addWidget(self.pins, 1)
         self.outcome = note_label()
         self.box.addWidget(self.outcome)

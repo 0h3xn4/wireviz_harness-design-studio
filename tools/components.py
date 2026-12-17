@@ -250,6 +250,11 @@ IO: dict[str, tuple[str, str]] = {
         "The standards folder, the config folder of the project",
         "Team standards saved or applied (Design > Team standards…)",
     ),
+    "hds.gui.requirements_dialog": (
+        "`config/requirements.csv` of the config folder",
+        "The Requirements window (Design > Requirements…); the file saved at each change, with "
+        "its `.bak`",
+    ),
     "hds.gui.types_dialog": (
         "`config/types.json` and the files of a project that use its names",
         "The Types window: added, changed, renamed and removed types, carried through the files",
@@ -257,7 +262,8 @@ IO: dict[str, tuple[str, str]] = {
     "hds.gui.device_window": (
         "A connector library folder, `config/library.json`, a device table (CSV, `.ods`), a KiCad "
         "netlist, the document",
-        "The devices and KiCad import windows; added device connectors; library device files",
+        "The devices, device and KiCad import windows; added device connectors; library "
+        "device files (new, edited, saved from harness connectors)",
     ),
     "hds.gui.graphviz_check": ("The PATH", "Whether Graphviz `dot` is installed"),
     "hds.gui.harness_canvas": ("The document", "The Harness tab; edits of the user"),

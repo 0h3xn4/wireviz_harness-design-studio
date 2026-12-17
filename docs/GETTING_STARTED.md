@@ -278,10 +278,14 @@ A device is a file of the connector library with the connectors of one unit, for
 
 1. Select **Insert > Devices…**. The window reads the library folder of `config/library.json`, or click **Choose…** to select the folder.
 2. Select a device. The list at its right shows its connectors with the interface and the type. Each connector has a tick box. A connector that `exclude` of `library.json` names starts unticked and has the note *excluded (library.json)*.
-3. Select a connector to see its pins: pin, function, direction, level and description.
+3. Select a connector to see its pins: pin, signal, function, direction, level, role, current and description. The list of connectors also shows the box connector (the connector of the device itself).
 4. Tick the connectors that you want. Click **Add to harness**. The connectors come in one step of **Undo**, with the names `<DEVICE>_<CONNECTOR>`, for example `OBC_J101`. If a name is taken in the harness, nothing is added and the window gives the reason.
 
-To make a device by hand, click **New device…**. Type the **Device name**. In the first table, type the connectors: the name, the interface and the type. Select a connector, then type its pins in the second table: the pin, the function, the direction, the level and the description. Type in the empty last row to add a row. Clear the first cell of a row to remove it. You can paste a block from a spreadsheet (Ctrl+V). Click **Save to library**.
+To make a device by hand, click **New device…**. Type the **Device name**. In the first table, type the connectors: the name, the interface, the type and subtype of the harness connector that plugs in, the box connector type and gender (the connector of the device itself), the part number, manufacturer and MPN, the part ID of `config/parts.json`, the ICD document, version and link, the depth (mm), the point a length is measured to (`front` or `rear`), the max mating cycles and the pin rows (such as `1:5 / 6:9`). Select a connector, then type its pins in the second table: the pin, the signal, the function, the direction, the level, the role, the current (A), the description, the contact part, the colour code and notes. The tables scroll to the right; a header shows what its column is for when you point at it. Type in the empty last row to add a row. Clear the first cell of a row to remove it. You can paste a block from a spreadsheet (Ctrl+V). An empty cell means "not given". Click **Save to library**. A value that the sidecar does not take (a depth that is not a number) is named and nothing is written.
+
+To change a device, select it and click **Edit device…**. The same window opens with all the data of the device. **Save to library** writes it again under its name without a question; under another name it is saved as a copy and the device stays as it is. What the device holds beyond the columns (a picture, notes) is kept.
+
+To make a device from connectors that you drew in a harness, select them on the canvas (Ctrl+click adds one) and choose **Insert > Save as device…**, or right-click one of them. The window opens with the selected connectors and all their data: their name in the device (the connector of the device they mate, else their name in the harness), the part, the box side, the ICD and the pins. What belongs to the place in the harness (the mating device, the label, the check record, the requirement IDs) stays in the harness. Check the name and the data, then click **Save to library**. The harness does not change.
 
 To import a device table (a `.csv` or `.ods` file, see [Devices](CLI.md#devices)), type the device name in the field below the lists (empty: the file name), then click **Import table…**. If a row has a problem, the window names the row and writes nothing. If the library has a device of that name, the Workbench asks before it replaces it.
 
@@ -491,6 +495,10 @@ harness-design-studio drc demo.yml
 ```
 
 The warning is now in the part `Waived`, with its reason, the name and the date.
+
+### List the requirements of the project
+
+Select **Design > Requirements…**. The table holds the requirement IDs that the project knows and their titles, as your requirement tool lists them (`config/requirements.csv`). Type in the empty last row to add one, clear the ID to remove one, or copy the ID and title columns from a spreadsheet and press Ctrl+V. Each change is saved at once. The rule `req-unknown` then names an ID in a harness or in the block diagram that is not in the list, and the trace matrix lists each requirement. See [requirements.csv](META_FORMAT.md#requirementscsv).
 
 ### Make a config folder
 
