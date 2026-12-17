@@ -207,10 +207,15 @@ def _meta_fields(cls: type) -> list[Field]:
 
 # `joint` is not a field: "Add solder joint…" and "Treat as solder joint" (the menu of a block)
 # set it, and a joint shows the termination field of a splice
+# The WireViz part fields of a connector and of a cable (the drawing and the BOM): field key ->
+# WireViz key. The sidecar has its own `manufacturer` and `part_id` (G1: an example is made in
+# the Workbench, every field of it).
+PART_KEYS = {"bom_pn": "pn", "bom_manufacturer": "manufacturer", "bom_mpn": "mpn"}
 CONNECTOR_FIELDS = [
     Field("id"),
     Field("type"),
     Field("subtype"),
+    *(Field(k) for k in PART_KEYS),
     Field("connector_notes"),  # the WireViz `notes` of the connector
     *(f for f in _meta_fields(ConnectorMeta) if f.key != "joint"),
 ]
@@ -224,7 +229,12 @@ WIRE_FIELDS = [
     Field("length"),
     *_meta_fields(WireMeta),
 ]
-CABLE_FIELDS = [Field("shield", YES_NO), *(Field(k) for k in SHIELD_FIELDS)]
+CABLE_FIELDS = [
+    Field("cable_type"),
+    *(Field(k, listed=True) for k in PART_KEYS),  # a bundle: one value for each wire, "A, B"
+    Field("shield", YES_NO),
+    *(Field(k) for k in SHIELD_FIELDS),
+]
 # The fields of a wire that belong to its whole cable (WireViz `gauge` and `length`).
 CABLE_KEYS = ("gauge", "length")
 # The fields of the harness itself: field key -> key of `HarnessMeta`.
@@ -266,6 +276,8 @@ FIELD_TIPS = {
     "splice_termination": S.SPLICE_TERMINATION_TIP,
     "shared": S.SHARED_TIP,
     "connector_notes": S.CONNECTOR_NOTES_TIP,
+    **{k: S.BOM_PART_TIP for k in PART_KEYS},
+    "cable_type": S.CABLE_TYPE_TIP,
     "reqs": S.REQS_TIP,
     "harness_reqs": S.REQS_TIP,
 }
@@ -1066,6 +1078,7 @@ class Inspector(QWidget):
                             "subtype": c.get("subtype"),
                             "connector_notes": c.get("notes"),
                         }
+                        | {k: c.get(w) for k, w in PART_KEYS.items()}
                         | doc.meta.connector(t[1]).to_dict()
                         | splice
                     )
@@ -1080,7 +1093,8 @@ class Inspector(QWidget):
                 elif t[0] == "cable":
                     c = doc.cables[t[1]]
                     out.append(
-                        {"shield": S.YES if c.get("shield") else S.NO}
+                        {"cable_type": c.get("type"), "shield": S.YES if c.get("shield") else S.NO}
+                        | {k: c.get(w) for k, w in PART_KEYS.items()}
                         | doc.meta.wire(t[1], "s").to_dict()
                     )
                 elif t[0] == "harness":
@@ -1279,6 +1293,8 @@ def _edit_conn(doc: HarnessDoc, t: tuple[str, ...], key: str, value: Any) -> Non
         doc.rename_connector(cid, value)
     elif key in ("type", "subtype"):
         doc.set_connector(cid, **{key: value})
+    elif key in PART_KEYS:
+        doc.set_connector(cid, **{PART_KEYS[key]: value})
     elif key == "connector_notes":
         doc.set_connector_notes(cid, value)
     elif key == "splice_termination":
@@ -1304,6 +1320,12 @@ def _edit_wire(doc: HarnessDoc, t: tuple[str, ...], key: str, value: Any) -> Non
 def _edit_cable(doc: HarnessDoc, t: tuple[str, ...], key: str, value: Any) -> None:
     if key == "shield":
         doc.set_shield(t[1], value == S.YES)
+    elif key == "cable_type":
+        doc.set_cable(t[1], type=value)
+    elif key in PART_KEYS:  # one value, or one for each wire of a bundle
+        if isinstance(value, list | tuple) and len(value) == 1:
+            value = value[0]
+        doc.set_cable(t[1], **{PART_KEYS[key]: value})
     else:
         doc.set_shield_meta(t[1], key, value)
 
