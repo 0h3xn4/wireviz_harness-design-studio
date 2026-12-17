@@ -4,6 +4,16 @@ This page lists the changes of Harness Design Studio (`hds`). The changes of Wir
 
 `harness-design-studio --version` (short: `hds --version`) shows the version of the tool and of WireViz, for example `harness-design-studio 6.7.0 (WireViz 0.4.1)`.
 
+## 6.26.0
+
+For AIT engineers whose devices write signal names in two styles: the rule that compares the names at the two ends of a wire now pairs `RS422_TXA` with `RX_P` once the project says how its devices write names, and the warning says what to add. A real crossed pair is still found.
+
+- **Naming styles in naming.json.** Three new optional keys of the reviewed `config/naming.json`: `same_endings`, endings that are the same line at the two ends (`[["A", "P"], ["B", "N"]]` for a device that writes `TXA` where the far device writes `RX_P`); `prefixes`, words in front of a name that the far end may leave out (`["RS422"]`); `line_ends`, more pairs of words that are the two ends of one line (`[["CMD", "RSP"]]`; TX/RX, TXD/RXD, DOUT/DIN, MOSI/MISO and SDO/SDI are built in). They are your project's own: set them with `config --set`, in the Config window or in the file, and a team standard keeps them.
+- **No A/B rule built in.** Makers differ on whether A is the + or the - line of RS-422 and RS-485, so the tool does not guess: check both ICDs and write the endings. Values that would make the two lines of a pair the same (P and N, + and -, H and L, A and B) are refused when the file is read. A prefix comes off one end only, so `RS422_TX` and `UART_RX` still differ.
+- **A hint in the warning.** When `naming.json` could pair two names, `wire-signal-mismatch` and `link-signal-mismatch` say what to add, for example `add ["A", "P"] to same_endings and "RS422" to prefixes in config/naming.json`. The hint never offers endings that would hide a crossed pair (`CH1_A` with `CH1_B`, `TX_P` with `RX_N`).
+- **One comparison everywhere.** The two rules and **Connect by signal names** compare names in the same way: case and separators (a space, `_`, `.`, a `-` between words) are left out, `+` and `P`, `-` and `N` are the same ending, and a line-end word with one more letter is the word and an ending (`TXA`, `RXP`). Names that differ only by these now pair where they warned before. The rules also read the name of the far device in a pin name (`PL_TX` with `TX` when the connector mates `PL`), as Connect by signal names has done since 6.24.0, so Check no longer warns on wires that it proposed.
+- **Outputs.** `naming.json` is an input of the export (and its provenance) only when it holds one of the new keys; a release does not need it. As after every update, `export --check` calls the outputs exported with 6.25.1 stale because the tool version changed. Harness outputs, block drawings and file formats are otherwise the same.
+
 ## 6.25.1
 
 For AIT engineers who open harness files from their own WireViz tool. A harness whose templates file is not at hand now opens anyway; before, HTV32 and TH1 could not be opened at all without it. File > Open imports at once, and the questions are fewer and in plain words.
