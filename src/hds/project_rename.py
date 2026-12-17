@@ -27,7 +27,7 @@ cannot be read is listed and left alone. A sidecar changes only in those values:
 and its layout stay (a YAML span edit), and each file is written atomically with its `.bak`.
 The harness `.yml` files never change here (rule 3): WireViz holds none of these values.
 `undo` writes the texts of before back, but only into a file that still holds what `apply`
-wrote."""
+wrote (and `redo` the other way round)."""
 
 from __future__ import annotations
 
@@ -251,17 +251,29 @@ def apply(plan: Plan) -> list[Path]:
 def undo(plan: Plan) -> tuple[list[Path], list[Path]]:
     """Write the texts of before back into the sidecars of `plan` that still hold what `apply`
     wrote. Returns (the files written back, the files that changed since and were left)."""
-    back: list[Path] = []
+    return _swap(plan, plan.writes, plan.before)
+
+
+def redo(plan: Plan) -> tuple[list[Path], list[Path]]:
+    """`apply` again after `undo`: only into the sidecars that still hold the text of before.
+    Returns (the files written, the files that changed since and were left)."""
+    return _swap(plan, plan.before, plan.writes)
+
+
+def _swap(
+    plan: Plan, expect: Mapping[Path, str], write: Mapping[Path, str]
+) -> tuple[list[Path], list[Path]]:
+    done: list[Path] = []
     left: list[Path] = []
-    for path, text in plan.writes.items():
+    for path in plan.writes:
         try:
             now = path.read_text(encoding="utf-8")
         except (OSError, UnicodeDecodeError):
             left.append(path)
             continue
-        if now != text:
+        if now != expect[path]:
             left.append(path)
             continue
-        atomic_write(path, plan.before[path])
-        back.append(path)
-    return back, left
+        atomic_write(path, write[path])
+        done.append(path)
+    return done, left

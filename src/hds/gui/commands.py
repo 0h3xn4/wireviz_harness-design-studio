@@ -202,6 +202,9 @@ class DocStore(QObject):
         self._read_only = False
         self._selection: list[str] = []
         self._wires: list[Wire] | None = None  # `doc.wires()`, read once per document
+        # The connector renames that the other sidecars of the folder follow at the next save
+        # (R43): the name on disk -> the name now. A new, opened or saved document has none.
+        self.carry: dict[str, str] = {}
         self.undo_stack = QUndoStack(self)
         self.undo_stack.cleanChanged.connect(self.path_changed)
 
@@ -276,6 +279,7 @@ class DocStore(QObject):
         self._path = None
         self._disk = ()
         self._read_only = False
+        self.carry = {}
         self.undo_stack.clear()
         self._set(doc)
         self.path_changed.emit()
@@ -297,6 +301,7 @@ class DocStore(QObject):
         self._path = p
         self._disk = disk_state(self._files(p))
         self._read_only = not can_write(*self._files(p))
+        self.carry = {}
         self.undo_stack.clear()
         self._set(doc)
         self.path_changed.emit()
@@ -319,6 +324,7 @@ class DocStore(QObject):
         self._path = p
         self._disk = disk_state(self._files(p))
         self._read_only = False
+        self.carry = {}
         self.drop_autosave()  # the copy of the new name
         self.undo_stack.setClean()
         self.path_changed.emit()

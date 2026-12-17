@@ -1002,10 +1002,9 @@ def cmd_blocks(args: argparse.Namespace) -> int:
         return _blocks_diff(Path(args.folder), args)
     folder = _blocks_folder(args)
     diagram = _diagram(folder, getattr(args, "config", None))
-    if args.action == "verify":
-        return _blocks_verify(folder, diagram, args)
-    if args.action == "rename":
-        return _blocks_rename(folder, diagram, args)
+    handler = {"verify": _blocks_verify, "rename": _blocks_rename}.get(args.action)
+    if handler is not None:
+        return handler(folder, diagram, args)
     if args.action == "list":
         if args.export:
             if args.json:

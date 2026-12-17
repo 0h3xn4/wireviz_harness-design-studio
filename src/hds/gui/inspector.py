@@ -481,6 +481,7 @@ class Inspector(QWidget):
 
     pin_table_requested = Signal(str)  # the connector whose pin table to open
     diagram_requested = Signal(list)  # Show in block diagram: the interface ids to select
+    connector_renamed = Signal(str, str)  # a connector got a new name: old, new (R43)
 
     def __init__(
         self,
@@ -1268,7 +1269,15 @@ class Inspector(QWidget):
                 self.store.message.emit(" ".join(n for n in notes if n))
         if ok and self._focused_key() != focus_key:
             self._restore_focus(focus_key)
+        self._report_rename(ok, kind, key, targets, text)
         return ok
+
+    def _report_rename(
+        self, ok: bool, kind: str, key: str, targets: list[tuple[str, ...]], text: str
+    ) -> None:
+        """Send `connector_renamed` after a rename of a connector (R43)."""
+        if ok and kind == "conn" and key == "id" and text.strip() != targets[0][1]:
+            self.connector_renamed.emit(targets[0][1], text.strip())
 
 
 def _edit_conn(doc: HarnessDoc, t: tuple[str, ...], key: str, value: Any) -> None:

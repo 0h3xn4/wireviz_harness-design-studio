@@ -22,6 +22,7 @@ This page describes each command and each option of the Harness Design Studio co
 - [harness-design-studio library](#harness-design-studio-library)
 - [harness-design-studio import-tool](#harness-design-studio-import-tool)
 - [harness-design-studio blocks](#harness-design-studio-blocks)
+- [harness-design-studio rename-connector](#harness-design-studio-rename-connector)
 - [harness-design-studio types](#harness-design-studio-types)
 - [harness-design-studio standard](#harness-design-studio-standard)
 - [harness-design-studio gui](#harness-design-studio-gui)
@@ -1052,15 +1053,17 @@ harness-design-studio blocks list [DIR] [--export FILE] [--json]
 harness-design-studio blocks export [DIR] [--svg] [--png] [-o OUT] [--subsystem NAME]
 harness-design-studio blocks verify [DIR] [--model MODEL] [--json]
 harness-design-studio blocks diff [DIR] --since REV [--export FILE]
+harness-design-studio blocks rename OLD NEW [DIR] [--config DIR] [--only-here] [--dry-run]
 ```
 
 Checks, lists, draws, verifies and compares the block diagram of a project: the file `system.blocks.yaml` in the project folder `DIR` (the folder of the harnesses; default: the current folder). The block diagram holds the blocks of the system (flight units, EGSE, GSE and facility items), the subsystems and the interfaces between the blocks ("OBC to payload, RS422 data nominal"). It holds no connectors, pins or wires, and the command writes nothing into a harness. The format of the file is in [Block diagram format](BLOCKS_FORMAT.md).
 
-The `action` is `check`, `list`, `export`, `verify` or `diff`. The systems engineer draws the diagram on the System tab of the Workbench (**File > Block diagram…**, see [Getting started](GETTING_STARTED.md#part-c-the-block-diagram-for-systems-engineers)) or writes the file by hand.
+The `action` is `check`, `list`, `export`, `verify`, `diff` or `rename`. The systems engineer draws the diagram on the System tab of the Workbench (**File > Block diagram…**, see [Getting started](GETTING_STARTED.md#part-c-the-block-diagram-for-systems-engineers)) or writes the file by hand.
 
 | Option | Meaning |
 | --- | --- |
-| `action` | `check`: check the block diagram. `list`: list the blocks and the interfaces. `export`: draw the block diagram as SVG and PNG. `verify`: compare the harnesses of the folder with the planned interfaces. `diff`: list what changed in the diagram since a Git revision. |
+| `action` | `check`: check the block diagram. `list`: list the blocks and the interfaces. `export`: draw the block diagram as SVG and PNG. `verify`: compare the harnesses of the folder with the planned interfaces. `diff`: list what changed in the diagram since a Git revision. `rename`: give a block or a subsystem a new name, in the diagram and in the sidecars that name it. |
+| `old`, `new` | `rename` only (`OLD`, `NEW`): the name of the block or subsystem now, and its new name. |
 | `DIR` | The project folder that holds `system.blocks.yaml`. Default: the current folder. A folder without the file gives code `1`. |
 | `--config DIR` | The config folder whose `types.json` gives the block types, models and interface types of the project ([Your own types](BLOCKS_FORMAT.md#your-own-types)); for `check` also the folder whose `library.json` gives the connector library and whose `requirements.csv` lists the known requirement IDs. Default: the folder `config` in the project folder. The `library` of each block must name a device of that library. Without a library folder, the library links are *not checked* (the summary says so). An ID in `reqs` of a block or an interface that `requirements.csv` does not list is the warning `req-unknown`; without the file, the requirement IDs are *not checked*. |
 | `--json` | `check`: the result as JSON (`file`, `errors`, `warnings`, `library`, `requirements`, `problems`). `list`: the list as JSON on the standard output (see [The list as JSON](BLOCKS_FORMAT.md#the-list-as-json)). `verify`: the result as JSON (see [Harnesses against the diagram](BLOCKS_FORMAT.md#harnesses-against-the-diagram)). |
@@ -1070,6 +1073,8 @@ The `action` is `check`, `list`, `export`, `verify` or `diff`. The systems engin
 | `--svg` | `export` only: write `system.blocks.svg`. |
 | `--png` | `export` only: write `system.blocks.png`. Without `--svg` and `--png`, the command writes both. |
 | `-o OUT`, `--output OUT` | `export` only: the output folder. Default: the project folder. |
+| `--only-here` | `rename` only: rename in `system.blocks.yaml` only; the sidecars keep the old name (their harnesses then show as `not-in-diagram` in `verify`). |
+| `--dry-run` | `rename` only: print what would change and write nothing. |
 | `--subsystem NAME` | `export` only: draw one subsystem with its partners instead of the whole diagram, as `system.blocks.NAME.svg` and `.png` (in `NAME`, each character that is not a letter, a digit, `-` or `_` becomes `_`). The picture holds the subsystem with all it holds and, outside its frame, each block that has an interface with it, pale and with the name of its own subsystem; an interface between two of those blocks is left out. See [One subsystem with its partners](BLOCKS_FORMAT.md#one-subsystem-with-its-partners). A name that is not a subsystem of the diagram gives code `2`. |
 
 `verify` gives code `1` while the diagram has an error, when a harness of the folder cannot be read, and when a harness that names the interfaces it implements (`harness.implements`) has a problem with one of them (an error finding: the interface is not in the diagram, the harness does not mate both blocks, its kind is not a model of both, or two harnesses of one kind implement it). An open interface (no harness yet) and the warnings give `0`. See [Harnesses against the diagram](BLOCKS_FORMAT.md#harnesses-against-the-diagram).
@@ -1117,7 +1122,41 @@ Interfaces: 1 added, 0 removed, 1 changed
 
 `diff` gives code `0` when nothing changed, `1` for changes and `2` for wrong use, a revision that Git cannot give (or no Git, or a folder outside a repository), a diagram of either side that cannot be read, or no diagram now nor at the revision (as `harness-design-studio diff`). It writes nothing but the `--export` file. See [Changes since a revision](BLOCKS_FORMAT.md#changes-since-a-revision).
 
+`rename` gives a block or a subsystem a new name (its interfaces and what it holds follow) and, with it, each `mates_device` that names it in the sidecars of the folder, so that the harnesses still implement their links. It prints every value it changes first, one line each, then writes `system.blocks.yaml` and the sidecars, each with its `.bak` copy. Only those values change: the comments and the layout of a sidecar stay, and the harness `.yml` files never change. Only the sidecars of `DIR` itself are read, not subfolders; a sidecar that cannot be read is listed and left as it is. A name that the diagram has already, or no block or subsystem of the name `OLD`, gives code `1` and writes nothing.
+
+```
+harness-design-studio blocks rename OBC OBC-A
+system.blocks.yaml: block OBC -> OBC-A
+W001.meta.yaml: J1 mates_device OBC -> OBC-A
+W004.meta.yaml: J2 mates_device OBC -> OBC-A
+```
+
+In the Workbench, type the new name in **Name** on the System tab: a window lists the same values, with **Change them too** and **Only here**. See [Rename a block, a connector or a harness](BLOCKS_FORMAT.md#rename-a-block-a-connector-or-a-harness).
+
 The drawing uses the places of the blocks and subsystems in the file when every block and subsystem has one. Otherwise the command places them: each subsystem is a frame around what it holds, in rows. Each block type has its colour, and each interface type its colour and line pattern; a legend below the drawing names them. Several interfaces between two blocks are drawn side by side, each with its name. The same file always gives the same SVG and PNG bytes. The command uses the font that ships with Pillow, so the drawing does not depend on the fonts of the computer.
+
+## harness-design-studio rename-connector
+
+```
+harness-design-studio rename-connector HARNESS OLD NEW [--only-here] [--dry-run]
+```
+
+Gives the connector `OLD` of the harness `HARNESS` (a `.yml` file) the name `NEW`, in the `.yml` and in its sidecar (its pins, layout and waivers follow), and with it each `mates_connector: OLD` of the other sidecars of the same folder that names this harness in `mates_harness` (the other half of an inline pair). It prints every value it changes first, one line each, then writes the files, each with its `.bak` copy. The partner sidecars change only in those values (comments and layout stay); their `.yml` files never change.
+
+| Option | Meaning |
+| --- | --- |
+| `harness` | `HARNESS`: the harness `.yml` file. |
+| `old`, `new` | `OLD`, `NEW`: the name of the connector now, and its new name. A connector that the harness does not have gives code `2`; a name that the harness has already gives code `1`. |
+| `--only-here` | Rename in this harness only; the other sidecars keep the old name (`drc --project` then reports the pair as `inline-pair`). |
+| `--dry-run` | Print what would change and write nothing. |
+
+```
+harness-design-studio rename-connector W010.yml P5 P6
+W010.yml: connector P5 -> P6
+W011.meta.yaml: J5 mates_connector P5 -> P6
+```
+
+In the Workbench, type the new name in **ID** in the Inspector: when another sidecar names the connector, a window lists it, with **Change them too** and **Only here**; the other sidecar follows when you save the harness. See [Rename a block, a connector or a harness](BLOCKS_FORMAT.md#rename-a-block-a-connector-or-a-harness).
 
 ## harness-design-studio types
 

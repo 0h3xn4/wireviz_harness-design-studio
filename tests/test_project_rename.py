@@ -219,3 +219,13 @@ def test_follow_keeps_a_chain_of_renames_as_one() -> None:
     assert follow({"J1": "J2"}, "J2", "J3") == {"J1": "J3"}
     assert follow({"J1": "J2"}, "J2", "J1") == {}
     assert follow({"J1": "J2"}, "P1", "P2") == {"J1": "J2", "P1": "P2"}
+
+
+def test_redo_writes_again_only_where_the_text_of_before_is(project: Path) -> None:
+    plan = plan_device(project, "OBC", "OBC-A")
+    project_rename.apply(plan)
+    project_rename.undo(plan)
+    done, left = project_rename.redo(plan)
+    assert done == [project / "W010.meta.yaml"] and left == []
+    assert load_meta(project / "W010.meta.yaml").connectors["J2"].mates_device == "OBC-A"
+    assert project_rename.redo(plan) == ([], [project / "W010.meta.yaml"])

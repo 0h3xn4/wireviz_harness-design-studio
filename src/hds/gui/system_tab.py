@@ -49,6 +49,7 @@ class SystemTab(QWidget):
     new_harness_requested = Signal(object, object)  # HarnessDoc, project folder
     implement_requested = Signal(list)  # interface ids for harness.implements
     types_written = Signal()  # config/types.json (and maybe files of the project) changed
+    sidecars_written = Signal(list)  # sidecars that follow a rename (hds.project_rename.Change)
     choose_requested = Signal()  # no project yet: the person chooses a folder
     create_requested = Signal()  # no project yet: choose a folder, then create its diagram
     editor_changed = Signal()  # another editor (or none), or the state of the editor changed
@@ -170,6 +171,7 @@ class SystemTab(QWidget):
         editor.new_harness_requested.connect(self.new_harness_requested.emit)
         editor.implement_requested.connect(self.implement_requested.emit)
         editor.types_written.connect(self.types_written.emit)
+        editor.sidecars_written.connect(self.sidecars_written.emit)
         editor.message.connect(self.message.emit)
         editor.state_changed.connect(self.editor_changed.emit)
         self.editor = editor
