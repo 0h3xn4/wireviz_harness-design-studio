@@ -251,18 +251,18 @@ def test_the_entry_window_sets_every_key_of_types_json(qtbot: object, tmp_path: 
     line = EntryDialog("interface_types", None)
     qtbot.addWidget(line)  # type: ignore[attr-defined]
     line.key.setText("umbilical")
-    line.width.setText("3")
-    line.dashes.setText("6 2 1 2")
+    line.width_field.setText("3")
+    line.dashes_field.setText("6 2 1 2")
     t = line.entry(None)
     assert isinstance(t, InterfaceType) and (t.width, t.dashes) == (3.0, (6.0, 2.0, 1.0, 2.0))
     again = EntryDialog("interface_types", t)  # an edit shows the values it has
     qtbot.addWidget(again)  # type: ignore[attr-defined]
-    assert (again.width.text(), again.dashes.text()) == ("3", "6 2 1 2")
-    again.dashes.setText("")
+    assert (again.width_field.text(), again.dashes_field.text()) == ("3", "6 2 1 2")
+    again.dashes_field.setText("")
     solid = again.entry(t)
     assert isinstance(solid, InterfaceType) and solid.dashes == () and solid.width == 3.0
     for width, dashes in (("0", ""), ("13", ""), ("x", ""), ("2", "6 -1"), ("2", "a")):
-        again.width.setText(width)
-        again.dashes.setText(dashes)
+        again.width_field.setText(width)
+        again.dashes_field.setText(dashes)
         with pytest.raises(TypesError):
             again.entry(t)

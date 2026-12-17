@@ -589,6 +589,18 @@ REQS_TIP: Final = (
     "The requirement IDs that this item serves, with a comma between them, as the requirement "
     "tool writes them (sidecar reqs). The harness plan lists them on the sheet Requirements."
 )
+LOGO: Final = "Logo…"
+LOGO_TIP: Final = (
+    "A picture of your own (PNG, SVG, ...) in front of the company on the HTML page and the "
+    "plan. A save copies it into the folder logo/ next to the harness."
+)
+NO_LOGO: Final = "No logo"
+LOGO_TITLE: Final = "Choose the logo picture"
+LOGO_FILTER: Final = "Pictures (*.png *.jpg *.jpeg *.gif *.svg *.bmp *.webp)"
+UNDO_LOGO: Final = "Set the logo"
+UNDO_NO_LOGO: Final = "Remove the logo"
+LOGO_NOT_PICTURE: Final = "{name} is no picture file ({kinds})."
+LOGO_TAKEN: Final = "{src} is another picture already. Rename the file first."
 BOM_PART_TIP: Final = (
     "The part data that WireViz prints in the drawing and the BOM (WireViz pn, manufacturer, "
     "mpn). For a bundle, give one value for each wire with a comma between them. The Part "

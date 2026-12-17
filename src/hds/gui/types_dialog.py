@@ -158,13 +158,13 @@ class EntryDialog(QDialog):
         if section == "block_types":
             form.addRow(S.TYPES_BORDER, self.border)
         line = entry if isinstance(entry, InterfaceType) else None
-        self.width = QLineEdit(_plain(line.width) if line is not None else "")
-        self.width.setPlaceholderText(S.TYPES_WIDTH_PLACEHOLDER)
-        self.dashes = QLineEdit(" ".join(_plain(d) for d in line.dashes) if line else "")
-        self.dashes.setPlaceholderText(S.TYPES_DASHES_PLACEHOLDER)
+        self.width_field = QLineEdit(_plain(line.width) if line is not None else "")
+        self.width_field.setPlaceholderText(S.TYPES_WIDTH_PLACEHOLDER)
+        self.dashes_field = QLineEdit(" ".join(_plain(d) for d in line.dashes) if line else "")
+        self.dashes_field.setPlaceholderText(S.TYPES_DASHES_PLACEHOLDER)
         if section == "interface_types":
-            form.addRow(S.TYPES_WIDTH, self.width)
-            form.addRow(S.TYPES_DASHES, self.dashes)
+            form.addRow(S.TYPES_WIDTH, self.width_field)
+            form.addRow(S.TYPES_DASHES, self.dashes_field)
         self.picture = QComboBox()
         self.picture.setToolTip(S.TYPES_PICTURE_TIP)
         side = current_theme().space(24)  # the pictures must be readable in the list
@@ -266,7 +266,7 @@ class EntryDialog(QDialog):
 
     def line_width(self, now: float) -> float:
         """The typed line width (`now` when the field is empty). Raises `TypesError`."""
-        text = self.width.text().strip()
+        text = self.width_field.text().strip()
         if not text:
             return now
         try:
@@ -280,7 +280,7 @@ class EntryDialog(QDialog):
     def line_dashes(self) -> tuple[float, ...]:
         """The typed dash pattern (empty: a solid line). Raises `TypesError`."""
         try:
-            dashes = tuple(float(t) for t in self.dashes.text().replace(",", " ").split())
+            dashes = tuple(float(t) for t in self.dashes_field.text().replace(",", " ").split())
         except ValueError:
             raise TypesError(S.TYPES_BAD_DASHES) from None
         if not all(0 < d <= 50 for d in dashes):

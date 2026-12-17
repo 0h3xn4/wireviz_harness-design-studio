@@ -58,6 +58,7 @@ from __future__ import annotations
 import re
 from collections.abc import Callable
 from dataclasses import dataclass, fields
+from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from PySide6.QtCore import (
@@ -77,7 +78,9 @@ from PySide6.QtWidgets import (
     QApplication,
     QCheckBox,
     QComboBox,
+    QFileDialog,
     QFormLayout,
+    QHBoxLayout,
     QHeaderView,
     QLabel,
     QLineEdit,
@@ -513,6 +516,8 @@ class Inspector(QWidget):
         self.diagram = diagram
         self.implements_note: QLabel | None = None
         self.diagram_button: QPushButton | None = None
+        self.logo_button: QPushButton | None = None
+        self.no_logo_button: QPushButton | None = None
         self._part_list: dict[str, dict[str, Any]] = {}
         self.part_note: QLabel | None = None
         self.cable_button: QPushButton | None = None
@@ -618,6 +623,8 @@ class Inspector(QWidget):
         self.part_note = None
         self.implements_note = None
         self.diagram_button = None
+        self.logo_button = None
+        self.no_logo_button = None
         self.cable_button = None
         self.pin_button = None
         self.pin_panel = None
@@ -718,6 +725,8 @@ class Inspector(QWidget):
             form.addRow("", self.part_note)
         if spec.key == "harness_implements":  # what each interface is, and the diagram
             self._add_implements(form)
+        if spec.key == "company":  # the logo in front of the company (G7)
+            self._add_logo(form)
         if spec.key == "connector_notes" and len(self._targets) == 1:  # pins, accessories
             self._add_pins(form, self._targets[0][1])
             self._add_accessories(form, "connector", self._targets[0][1])
@@ -744,6 +753,36 @@ class Inspector(QWidget):
         hint.setWordWrap(True)
         mark(hint, "muted")
         form.addRow(hint)
+
+    def _add_logo(self, form: QFormLayout) -> None:
+        self.logo_button = QPushButton(S.LOGO)
+        self.logo_button.setObjectName("inspector_logo")
+        self.logo_button.setToolTip(S.LOGO_TIP)
+        self.logo_button.clicked.connect(lambda: self.choose_logo())
+        self.no_logo_button = QPushButton(S.NO_LOGO)
+        self.no_logo_button.setObjectName("inspector_no_logo")
+        self.no_logo_button.clicked.connect(lambda: self.set_logo(None))
+        row = QWidget()
+        box = QHBoxLayout(row)
+        box.setContentsMargins(0, 0, 0, 0)
+        box.addWidget(self.logo_button)
+        box.addWidget(self.no_logo_button)
+        box.addStretch(1)
+        form.addRow("", row)
+
+    def ask_logo_file(self) -> Path | None:
+        """The picture the person chooses (None: cancelled). Tests replace this."""
+        path, _ = QFileDialog.getOpenFileName(self, S.LOGO_TITLE, "", S.LOGO_FILTER)
+        return Path(path) if path else None
+
+    def choose_logo(self) -> bool:
+        file = self.ask_logo_file()
+        return file is not None and self.set_logo(file)
+
+    def set_logo(self, file: Path | None) -> bool:
+        """The logo of the harness (None: no logo), in one undo step."""
+        text = S.UNDO_LOGO if file is not None else S.UNDO_NO_LOGO
+        return self.store.apply(text, lambda doc: metadata.set_logo(doc, file) or True) is not None
 
     def _add_implements(self, form: QFormLayout) -> None:
         self.implements_note = QLabel()
@@ -1140,6 +1179,8 @@ class Inspector(QWidget):
         self._show_auto()
         self._show_part(values)
         self._show_implements()
+        if self.no_logo_button is not None:
+            self.no_logo_button.setEnabled(metadata.logo_of(self.store.doc) is not None)
         self._show_tables()
         self._show_accessories()
 
