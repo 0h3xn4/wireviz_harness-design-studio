@@ -79,6 +79,7 @@ LAYERS: tuple[tuple[str, tuple[str, ...]], ...] = (
             "hds.block_outputs",  # the drawing and the list of the block diagram (an .ods sheet)
             "hds.block_changes",  # the block diagram of now against a Git revision (an .ods sheet)
             "hds.types_edit",  # rename or remove a type of config/types.json through the files
+            "hds.project_rename",  # a renamed block, connector or harness through the sidecars
             "hds.standards",  # a config folder saved as a team standard, and applied again
         ),
     ),
@@ -154,6 +155,10 @@ IO: dict[str, tuple[str, str]] = {
     "hds.types_edit": (
         "`config/types.json`, the block diagram, the sidecars and the kind folders of a project",
         "The same files with a type, model, kind or pin termination renamed or removed everywhere",
+    ),
+    "hds.project_rename": (
+        "A renamed block, connector or harness; the sidecars of its project folder",
+        "The sidecars with `mates_device`, `mates_harness` and `mates_connector` changed too",
     ),
     "hds.vocabulary": (
         "`config/types.json` of a project",
