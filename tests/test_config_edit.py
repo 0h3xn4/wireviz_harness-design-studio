@@ -216,3 +216,36 @@ def test_the_signal_map_is_no_input_of_an_export(tmp_path: Path) -> None:
 def test_config_goes_with_import_only(bench: Path, tmp_path: Path) -> None:
     out = tmp_path / "w.csv"
     assert main(["wires", str(bench), "--export", str(out), "--config", str(tmp_path)]) == 2
+
+
+def test_the_source_of_a_value_and_library_json_are_set_as_the_other_keys(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """`FILE._sources.KEY` sets the source of a value (not of `placeholder` or an unknown key);
+    `library.KEY` and `library.kicad.KEY` edit `library.json` with the checks of its loader."""
+    cfg = tmp_path / "cfg"
+    argv = ["config", str(cfg), "--set", "derating.max_voltage_drop_v", "0.5"]
+    argv += ["--set", "derating._sources.max_voltage_drop_v", "EXAMPLE: our value"]
+    argv += ["--set", "library.folder", "../library", "--set", "library.kicad.pn_field", "PN"]
+    assert main(argv) == 0
+    derating = json.loads((cfg / "derating.json").read_text(encoding="utf-8"))
+    assert derating["_sources"] == {"max_voltage_drop_v": "EXAMPLE: our value"}
+    library = json.loads((cfg / "library.json").read_text(encoding="utf-8"))
+    assert library == {"folder": "../library", "kicad": {"pn_field": "PN"}}
+    assert config.library_folder(cfg) == cfg / "../library"
+    assert config.source_target("derating.max_voltage_drop_v") == (
+        "derating._sources.max_voltage_drop_v"
+    )
+    assert config.source_target("library.folder") is None
+    assert config.source_target("parts._library.name") is None
+    capsys.readouterr()
+    for target, value in (
+        ("derating._sources.placeholder", "x"),
+        ("derating._sources.no_such_key", "x"),
+        ("library.kicad.no_such_key", "x"),
+        ("library.kicad.references", "[]"),
+        ("library.exclude", '[" J1"]'),
+    ):
+        before = (cfg / "library.json").read_bytes()
+        assert main(["config", str(cfg), "--set", target, value]) in (1, 2), target
+        assert (cfg / "library.json").read_bytes() == before
