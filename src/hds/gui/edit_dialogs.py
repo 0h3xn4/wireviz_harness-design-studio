@@ -57,6 +57,7 @@ from hds.gui.dialogs import Dialog, _button_row, _FolderRow, note_label
 from hds.gui.lookup import Match, find_items, signal_matches
 from hds.gui.theme import mark
 from hds.gui.wires_table import parallel
+from hds.signal_names import Naming
 from hds.vocabulary import SHIPPED, Types
 from hds.wires_io import PinLink, add_links, plan_links
 from hds.yaml_writer import DocError, HarnessDoc
@@ -332,10 +333,18 @@ CONNECT_CHARS = 76
 class ConnectDialog(Dialog):
     """The wires between two connectors by equal (or matching) signal names."""
 
-    def __init__(self, store: DocStore, a: str, b: str, parent: QWidget | None = None) -> None:
+    def __init__(
+        self,
+        store: DocStore,
+        a: str,
+        b: str,
+        parent: QWidget | None = None,
+        naming: Naming | None = None,
+    ) -> None:
         super().__init__(S.CONNECT_TITLE, parent)
         self.store = store
         self.a, self.b = a, b
+        self.naming = naming  # how the project writes its names (naming.json), as the rules
         self.box.addWidget(note_label(S.CONNECT_TEXT.format(a=a, b=b)))
         self.tree = QTreeWidget()
         pin_a, pin_b = S.CONNECT_PIN.format(cid=a), S.CONNECT_PIN.format(cid=b)
@@ -368,7 +377,7 @@ class ConnectDialog(Dialog):
             self.matches = []
             self.outcome.setText(S.CONNECTOR_GONE)
         else:
-            self.matches = signal_matches(doc, self.a, self.b)
+            self.matches = signal_matches(doc, self.a, self.b, self.naming)
             for m in self.matches:
                 row = [m.pin_a, m.signal_a, m.pin_b, m.signal_b, S.MATCH_WORDS[m.relation]]
                 item = QTreeWidgetItem(self.tree, row)

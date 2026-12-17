@@ -411,7 +411,7 @@ The folder has these seven files. Each file holds one JSON object.
 | `segregation.json` | Roles and levels that must stay apart, and the gap between power and return pins. |
 | `parts.json` | The parts list, with approval status and ratings. |
 | `plan.json` | The settings of the harness plan: the label format. |
-| `naming.json` | The signal map of the project: team signal names and the project names that replace them at a wire import. |
+| `naming.json` | The signal map of the project (team signal names and the project names that replace them at a wire import), its role map and how its devices write signal names (line ends, endings, prefixes). |
 | `colours.json` | The colour code of the project: the WireViz colours that a wire of a signal may have (rule `wire-colour`). |
 
 The folder can also hold `library.json`: the folder of the connector library. It is optional. `harness-design-studio config` does not write it, but checks it when it is there. See [library.json](#libraryjson). The same holds for `requirements.csv`, the requirement IDs of the project. See [requirements.csv](#requirementscsv). `types.json` holds the own block types, models, interface types, harness kinds and pin terminations of the project (see [Your own types](BLOCKS_FORMAT.md#your-own-types)).
@@ -582,14 +582,19 @@ This example is fictitious (EXAMPLE):
 
 ### naming.json
 
-`naming.json` holds the signal map and the role map of the project. It can hold only `signal_map` and `role_map` (and `placeholder` and `_sources`). A value that is not correct is an error.
+`naming.json` holds the signal map, the role map and the naming styles of the project. It can hold only `signal_map`, `role_map`, `line_ends`, `same_endings` and `prefixes` (and `placeholder` and `_sources`). A value that is not correct is an error.
 
 | Key | Type | Allowed values | Meaning |
 | --- | --- | --- | --- |
 | `signal_map` | mapping of text to text | team signal name to project signal name; names that are not empty and have no spaces at the ends; a project name must not also be a team name (no chains) | The wire import (`wires --import --config`) and a paste into the **Wires** tab rename each `Signal` cell that is a team name to its project name, and list each rename. |
 | `role_map` | mapping of text to text | a signal-name pattern (`*`, `?`, `[...]`; case matters) to a pin role; texts that are not empty and have no spaces at the ends | For a pin with no role in the sidecar, the Inspector and the **Role** column of the pin table show the role that the patterns give its signal name, as `return (auto)`. When patterns that match give different roles, nothing is shown. The role is not written: type it to state it. |
+| `line_ends` | list of pairs of texts | pairs of two different words of letters, such as `[["CMD", "RSP"]]` | More words that are the two ends of one line, for the rules `wire-signal-mismatch` and `link-signal-mismatch` and **Connect by signal names**. `TX`/`RX`, `TXD`/`RXD`, `TXP`/`RXP`, `TXN`/`RXN`, `DOUT`/`DIN`, `MOSI`/`MISO` and `SDO`/`SDI` are built in. They do not change the directions that `wire-direction` reads from a name. |
+| `same_endings` | list of pairs of texts | pairs of two different endings (one letter, a number, `+` or `-`), such as `[["A", "P"], ["B", "N"]]` | Endings that are the same line at the two ends, for the same rules: a device that writes `TXA` where the far device writes `RX_P`. `+` = `P` and `-` = `N` are built in. Endings that would make the two lines of a pair the same (`P` and `N`, `+` and `-`, `H` and `L`, `A` and `B`) are refused. No A/B rule is built in, because makers differ on whether `A` is the + or the - line of RS-422 and RS-485: check both ICDs. |
+| `prefixes` | list of texts | names of letters and digits, such as `["RS422"]` | Words in front of a signal name that the far end may leave out (an interface or bus name): `RS422_TXA` and `TXA` are the same name. A prefix is taken off one end only, so `RS422_TX` and `UART_RX` still differ. |
 
 Without the file, or when the file is a placeholder, nothing is renamed. The import compares the whole cell, with case. The export does not rename back.
+
+The rules compare signal names as words: case and the separators (a space, `_`, `.`, a `-` between two words) are left out, the last word is compared as an ending, and a line-end word with one more letter is the word and an ending (`TXA` is `TX` and `A`). Without the file, or when the file is a placeholder, only the built-in words count. When the reviewed file has `line_ends`, `same_endings` or `prefixes`, it is an input of the rule report and the export (the provenance lists it), and a change of it makes the outputs stale. A release does not need the file. When `naming.json` could pair two names that do not pair, the warning says what to add, for example `add ["A", "P"] to same_endings and "RS422" to prefixes in config/naming.json`; it never offers endings that make the two lines of a pair the same, so a crossed pair is not hidden.
 
 The tool has no built-in role map. Without the file, when the file is a placeholder, or without `role_map`, the Workbench shows no role from a signal name. A role from `role_map` is only a hint for the person: the rules, the harness plan and the other outputs read only the role in the sidecar (`pins.<connector>.<pin>.role`). The Workbench reads the base `naming.json` of the config folder, as it reads `parts.json` for the part picker.
 
@@ -599,7 +604,9 @@ This example is fictitious (EXAMPLE):
 {
   "placeholder": false,
   "signal_map": {"EXAMPLE_CANH": "CAN_H", "EXAMPLE_CANL": "CAN_L"},
-  "role_map": {"EXAMPLE_PWR_*": "power", "*_EXAMPLE_RTN": "return"}
+  "role_map": {"EXAMPLE_PWR_*": "power", "*_EXAMPLE_RTN": "return"},
+  "same_endings": [["A", "P"], ["B", "N"]],
+  "prefixes": ["EXAMPLE422"]
 }
 ```
 

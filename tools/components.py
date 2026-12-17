@@ -40,7 +40,10 @@ LAYERS: tuple[tuple[str, tuple[str, ...]], ...] = (
     # the pictures of the block types: shipped line pictures and the reader of team SVG files
     ("pictures", ("hds.block_icons",)),
     # the block types, models, interface types and harness kinds a project can extend
-    ("files", ("hds.files", "hds.pin_rows", "hds.colours", "hds.vocabulary")),
+    (
+        "files",
+        ("hds.files", "hds.pin_rows", "hds.colours", "hds.vocabulary", "hds.signal_names"),
+    ),
     (
         "base",
         (
@@ -335,6 +338,10 @@ IO: dict[str, tuple[str, str]] = {
         "`RowLayout`; the place of two pins on the face",
     ),
     "hds.pins": ("Pins as a person types them", "A list of pin names"),
+    "hds.signal_names": (
+        "Two signal names; the line ends, endings and prefixes of `config/naming.json`",
+        "Whether they are the same line or the two ends of one line; a hint for `naming.json`",
+    ),
     "hds.reqs": (
         "`config/requirements.csv`: the requirement IDs and titles of the project",
         "`KnownRequirements`",

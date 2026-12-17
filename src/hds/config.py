@@ -36,14 +36,17 @@ from typing import Any, NamedTuple
 
 from hds.colours import COLOUR_HEX
 from hds.files import atomic_write, disk_message
+from hds.signal_names import NAMING_KEYS, line_ends_ok, prefixes_ok, same_endings_problem
 from hds.vocabulary import SHIPPED, SHIPPED_KINDS, TYPES_LABEL, Types, TypesError, load_types
 
 # The colour codes of WireViz (two capital letters each), for `colours.json`.
 WIREVIZ_COLOURS = frozenset(COLOUR_HEX)
 
 CONFIG_FILES = ("derating", "emc", "segregation", "parts", "plan", "naming", "colours")
-# The files that an output (diagram, plan, rule report) reads; `naming.json` steers only the wire
-# import and the (auto) roles of the Workbench, so the provenance of an export does not list it.
+# The files that an output (diagram, plan, rule report) reads. `naming.json` steers the wire
+# import and the (auto) roles of the Workbench, and the rules only through its `NAMING_KEYS`
+# (`pairs_names`): the provenance of an export lists it only when it holds one of them, and a
+# release does not need it.
 OUTPUT_FILES = ("derating", "emc", "segregation", "parts", "plan", "colours")
 # The label formats of the harness plan (`plan.json` `label_format`); the first is the default.
 # `sidecar`: the label of the sidecar. `harness_device_connector`: a connector label
@@ -621,6 +624,43 @@ CHECKS: dict[tuple[str, str], ValueCheck] = {
             "additionalProperties": {"type": "string", "pattern": NAME_PATTERN},
         },
     ),
+    ("naming", "line_ends"): ValueCheck(
+        line_ends_ok,
+        "a list of pairs of two different words of letters that are the two ends of one line, "
+        'for example [["CMD", "RSP"]] (TX and RX are built in)',
+        {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+                "type": "array",
+                "items": {"type": "string", "pattern": "^[A-Za-z]+$"},
+                "minItems": 2,
+                "maxItems": 2,
+            },
+        },
+    ),
+    ("naming", "same_endings"): ValueCheck(
+        lambda v: same_endings_problem(v) == "",
+        "a list of pairs of endings (one letter, a number, + or -) that are the same line at the "
+        'two ends, for example [["A", "P"], ["B", "N"]], that never make the two lines of a pair '
+        "the same (P and N, + and -, H and L, A and B; + = P and - = N are built in)",
+        {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+                "type": "array",
+                "items": {"type": "string", "pattern": "^([A-Za-z]|[0-9]+|[+-])$"},
+                "minItems": 2,
+                "maxItems": 2,
+            },
+        },
+    ),
+    ("naming", "prefixes"): ValueCheck(
+        prefixes_ok,
+        "a list of names of letters and digits that a signal name may have in front and the far "
+        'end may leave out, for example ["RS422"]',
+        {"type": "array", "minItems": 1, "items": {"type": "string", "pattern": "[A-Za-z0-9]"}},
+    ),
     ("naming", "role_map"): ValueCheck(
         _role_map,
         "a mapping of signal-name pattern (fnmatch, for example *_RTN) to a pin role (texts with "
@@ -917,6 +957,12 @@ def signal_map(config: Config) -> dict[str, str]:
     f = config.file("naming")
     names = f.values().get("signal_map") if f.usable else None
     return dict(names) if isinstance(names, dict) else {}
+
+
+def pairs_names(f: ConfigFile) -> bool:
+    """True when the config file is a `naming.json` that tells the rules how its signal names
+    pair (`line_ends`, `same_endings` or `prefixes`, `hds.signal_names`)."""
+    return f.name == "naming" and f.present and any(k in f.values() for k in NAMING_KEYS)
 
 
 def role_map(config: Config) -> dict[str, str]:

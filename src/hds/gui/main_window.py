@@ -173,6 +173,7 @@ from hds.gui.system_tab import SystemTab
 from hds.gui.theme import current_theme, mark
 from hds.gui.wires_table import WiresTable
 from hds.meta import MetaError, Point
+from hds.signal_names import BUILT_IN, Naming, naming_of
 from hds.vocabulary import SHIPPED, Types
 from hds.yaml_writer import DocError, HarnessDoc
 
@@ -2364,7 +2365,9 @@ class MainWindow(QMainWindow):
             old.close()
             old.deleteLater()
         a, b = conns
-        dialog = self._dialog("connect", lambda: ConnectDialog(self.store, a, b, self))
+        dialog = self._dialog(
+            "connect", lambda: ConnectDialog(self.store, a, b, self, self.naming())
+        )
         assert isinstance(dialog, ConnectDialog)
         return dialog
 
@@ -2707,6 +2710,15 @@ class MainWindow(QMainWindow):
     def set_config_dir(self, folder: object) -> None:
         self.config_dir = Path(str(folder)) if folder is not None else None
         self.load_parts()
+
+    def naming(self) -> Naming:
+        """How the project writes its signal names (the reviewed naming.json of the config
+        folder, `hds.signal_names`), for Connect by signal names, as the rules read it."""
+        try:
+            f = config_for(self.config_dir, self.store.doc.meta).file("naming")
+        except (ConfigError, OSError):
+            return BUILT_IN  # the message comes from load_parts
+        return naming_of(f.values()) if f.usable else BUILT_IN
 
     def load_parts(self) -> int:
         """The parts of the reviewed parts.json of the config folder, for the part pickers, and

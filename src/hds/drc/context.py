@@ -20,6 +20,7 @@ from hds.config import gauge_table as gauge_table
 from hds.config import number as number
 from hds.meta import PinMeta
 from hds.pin_rows import natural_key
+from hds.signal_names import BUILT_IN, LINE_ENDS, Naming, naming_of, relation
 
 from .report import Finding, NotChecked, Severity
 
@@ -160,15 +161,7 @@ class Net:
 # ---- directions from signal names ----
 
 # The words that are the two ends of one line, as the archive's table: the first transmits.
-COUNTERPARTS: tuple[tuple[str, str], ...] = (
-    ("tx", "rx"),
-    ("txd", "rxd"),
-    ("txp", "rxp"),
-    ("txn", "rxn"),
-    ("dout", "din"),
-    ("mosi", "miso"),
-    ("sdo", "sdi"),
-)
+COUNTERPARTS: tuple[tuple[str, str], ...] = LINE_ENDS
 _SIDE = {w: d for tx, rx in COUNTERPARTS for w, d in ((tx, "out"), (rx, "in"))}
 _WORDS = re.compile(r"[a-z]+|\d+|[+-]")
 
@@ -185,27 +178,13 @@ def name_direction(signal: str | None) -> str:
     return ""
 
 
-def _tokens(signal: str) -> list[str]:
-    return re.findall(r"[a-z]+|\d+|[^a-z\d]+", signal.strip().casefold())
-
-
-_COUNTER = {frozenset(p) for p in COUNTERPARTS}
-
-
-def signal_relation(a: str | None, b: str | None) -> str:
-    """`equal` when two signal names are the same (case and outer spaces left out), `counterpart`
-    when they are the two ends of one line (UART_TX and UART_RX, SPW_DOUT+ and SPW_DIN+: the
-    names differ only by words of `COUNTERPARTS`), else "". An empty name matches nothing."""
-    x, y = (a or "").strip().casefold(), (b or "").strip().casefold()
-    if not x or not y:
-        return ""
-    if x == y:
-        return "equal"
-    tx, ty = _tokens(x), _tokens(y)
-    if len(tx) != len(ty):
-        return ""
-    other = [(p, q) for p, q in zip(tx, ty, strict=True) if p != q]
-    return "counterpart" if all(frozenset(d) in _COUNTER for d in other) else ""
+def signal_relation(a: str | None, b: str | None, naming: Naming | None = None) -> str:
+    """`equal` when two signal names are the same line (case, separators and the endings + = P
+    left out), `counterpart` when they are the two ends of one line (UART_TX and UART_RX,
+    SPW_DOUT+ and SPW_DIN_P: the names differ only by words of `COUNTERPARTS`), else "". An
+    empty name matches nothing. `naming` adds the line ends, endings and prefixes of the
+    project's `naming.json` (`hds.signal_names`)."""
+    return relation(a, b, naming)
 
 
 @dataclass(frozen=True)
@@ -263,6 +242,7 @@ class Ctx:
         self.wires: list[WireView] = view.wires()
         self.cables = {c.id: c for c in view.cables()}
         self._nets: list[Net] | None = None
+        self._naming: Naming | None = None
 
     # ---- config ---------------------------------------------------------------------------------
     def value(self, file: str, key: str) -> Value:
@@ -285,6 +265,20 @@ class Ctx:
             out.skip(v.reason)
             return None
         return v.value
+
+    @property
+    def naming(self) -> Naming:
+        """How the signal names of the project pair: the built-in words, and the line ends,
+        endings and prefixes of a reviewed `config/naming.json` (`hds.signal_names`)."""
+        if self._naming is None:
+            f = self.view.config.file("naming")
+            self._naming = naming_of(f.values()) if f.usable else BUILT_IN
+        return self._naming
+
+    def device(self, cid: str) -> str | None:
+        """The device that connector `cid` plugs into (sidecar `mates_device`), None: not given."""
+        c = self.connectors.get(cid)
+        return c.meta.mates_device if c is not None and c.meta.mates_device else None
 
     def parts(self, out: Out) -> dict[str, Part] | None:
         """The parts of `config/parts.json` (`{"parts": {ID: {...}}}`), or None after recording why

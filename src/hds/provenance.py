@@ -39,6 +39,7 @@ from hds.config import (
     ConfigError,
     library_entry_candidates,
     library_folder,
+    pairs_names,
 )
 from hds.files import atomic_write
 from hds.meta import meta_path_for
@@ -193,6 +194,11 @@ def input_files(
             if f.present and path.is_file():
                 label = file_label(path, base)
                 out.append(InputFile(label, "config", sha256_file(path), f.placeholder))
+        naming = config.file("naming")  # the rules read it only for how names pair
+        path = naming.path or config.directory / "naming.json"
+        if pairs_names(naming) and path.is_file():
+            label = file_label(path, base)
+            out.append(InputFile(label, "config", sha256_file(path), naming.placeholder))
     directory = config.directory if config is not None else None
     known = requirements_path(directory)  # the rule req-unknown reads it
     if known is not None:
