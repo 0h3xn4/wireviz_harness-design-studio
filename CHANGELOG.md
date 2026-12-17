@@ -4,6 +4,18 @@ This page lists the changes of Harness Design Studio (`hds`). The changes of Wir
 
 `harness-design-studio --version` (short: `hds --version`) shows the version of the tool and of WireViz, for example `harness-design-studio 6.7.0 (WireViz 0.4.1)`.
 
+## 6.25.1
+
+For AIT engineers who open harness files from their own WireViz tool. A harness whose templates file is not at hand now opens anyway; before, HTV32 and TH1 could not be opened at all without it. File > Open imports at once, and the questions are fewer and in plain words.
+
+- **File > Open imports at once.** A harness from the team's own WireViz tool is imported as soon as it is opened; the question "Import this harness?" is gone. The import still makes a new unsaved harness and never changes the original file.
+- **The templates file is found by itself.** The import looks for it in the folder of the harness, in its `templates/` folder, in the `templates/` folder next to it (the layout of the tool) and in the file chosen last time. Only when it is not found, one box names the parts it needs and offers **Choose file…**, **Open without it** or **Cancel**.
+- **Open without the templates file.** Without it, each part keeps only what the harness says: the pins (or the wire count and shield) that its connections use, and a note `Template <name> not found` on the drawing, so an incomplete harness is not taken for a complete one. Nothing else is filled in. A part that no wire uses is left out with a note.
+- **`import-tool` on the command line.** It finds the templates file the same way when `--templates` is not given, and the new option `--without-templates` imports without it.
+- **Plain questions.** The pin list question names the part and the counts, for example "VRWD6 [J1] has 25 pins, but its pinlevel list has 24 values", with the buttons **Leave out** (the default) and **Use from pin 1**. The notes box is called "Opened from your WireViz tool", and the messages of the other commands say "comes from your WireViz tool" and name the import.
+- **Logo outside the folder.** A logo at `../` that is missing keeps its place as `logo/<name>`, with a note where to put the picture; before, it was dropped.
+- **Outputs.** As after every update, `export --check` calls the outputs exported with 6.25.0 stale because the tool version changed. Harness outputs, block drawings and file formats are otherwise the same.
+
 ## 6.25.0
 
 For systems engineers who draw the block diagram: a block now gets redundant copies with its links in one step, and a subsystem drawn before, in another project or a standard on a shared drive, is inserted into the diagram with its blocks and links. Also a refactor of the Workbench with no change to what it does.
