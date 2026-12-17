@@ -87,7 +87,7 @@ blocks:blocks.*.library,flatsat/system.blocks.yaml,System tab: the side panel of
 blocks:blocks.*.notes,flatsat/system.blocks.yaml,System tab: the side panel of a block: Notes,
 blocks:blocks.*.reqs,flatsat/system.blocks.yaml,System tab: the side panel of a block: Requirements,
 blocks:interfaces,flatsat/system.blocks.yaml,"System tab: Link (drag from block to block); the side panel of a link: id, name, type",
-blocks:interfaces.[].route,flatsat/system.blocks.yaml,System tab: drag the bend points of a link,
+blocks:interfaces.[].route,flatsat/system.blocks.yaml,System tab: select a link and drag it (Add bend point) or drag its bend points,
 blocks:interfaces.[].reqs,flatsat/system.blocks.yaml,System tab: the side panel of a link: Requirements,
 blocks:interfaces.[].notes,flatsat/system.blocks.yaml,"System tab: the side panel of a link: Notes (IF-15, IF-16)",
 derating:placeholder,flatsat/config/derating.json,"Design > Config and parts…: choose the file and the key, type the value, Set (placeholder false: the file is reviewed)",config --set derating.placeholder false
@@ -251,3 +251,9 @@ system:implement,flatsat/W204.meta.yaml,System tab: Implement in open harness (W
 system:refresh,flatsat/system.blocks.yaml,System tab: Read harnesses again (16 of 16 done),blocks verify
 system:open_harness,flatsat/W107.yml,"System tab: select a link, Open harness",
 system:types,flatsat/config/types.json,System tab: Types…,types
+system:add_port,flatsat/library/PCDU.yml,System tab: right-click a block > Add port… (writes a connector of its library device),
+system:edit_port,flatsat/library/PCDU.yml,System tab: double-click a port (Edit port…),
+system:remove_port,flatsat/library/PCDU.yml,System tab: right-click a port > Remove port,
+system:add_bend,flatsat/system.blocks.yaml,System tab: drag a selected link or right-click > Add bend point,
+system:remove_bend,flatsat/system.blocks.yaml,System tab: double-click a bend point square,
+system:straighten,flatsat/system.blocks.yaml,System tab: right-click a link > Straighten link,
