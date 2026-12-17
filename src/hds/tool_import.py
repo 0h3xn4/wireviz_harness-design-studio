@@ -9,8 +9,11 @@ template: `<<: *name` merges the part `&name` of a templates file of the tool in
 A templates file is `<section>: [- &name {...}, ...]` (sections `connectors`, `devices`,
 `splices`, `ferrules`, `cables`). The tool puts the text of its templates files in front of
 the harness file, so that YAML resolves the anchors; this module does the same with the
-templates files (or the templates folder) that the person gives. Without them an anchor is not
-found: that is an error that names the anchor, because a part is never guessed.
+templates files (or the templates folder) that the person gives, or that `find_templates`
+finds next to the harness. Without them an anchor is not found: that is an error that names
+the anchor, because a part is never guessed. Only when the person asks (`without_templates`)
+such a part is imported with what the harness file says of it: the pins or wires that its
+connections use, and a WireViz note that its template was not found (`_fill_stand_ins`).
 
 What the import makes of a harness (`import_tool_harness`):
 - `pinlevel` -> the sidecar pin `level`, `pinfunction` -> the sidecar pin `function`, by
@@ -45,6 +48,8 @@ from __future__ import annotations
 
 import copy
 import html
+import json
+import os
 import re
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, fields
@@ -73,7 +78,7 @@ from hds.library import CABLE_PLACE_ATTRS, ENTRY_SUFFIXES, CableEntry, LibraryEr
 from hds.meta import Meta, MetaError, PinMeta, meta_path_for, read_utf8, yaml_error
 from hds.yaml_writer import HarnessDoc, copy_picture, normalise, same_picture
 from wireviz.DataClasses import Cable, Connector
-from wireviz.wv_helper import is_arrow
+from wireviz.wv_helper import expand, is_arrow
 
 MAX_BYTES = 5 * 1024 * 1024  # the largest harness or templates file that the import reads
 MAX_PICTURE_BYTES = 20 * 1024 * 1024  # the largest picture that the import copies
@@ -107,6 +112,14 @@ _ANY_TAG = re.compile(r"<[A-Za-z/!][^>]*>")
 _SIZE = re.compile(r"\d{1,4}(\.\d{1,2})?(px|%)?")
 _SCHEME = re.compile(r"^[A-Za-z][A-Za-z0-9+.-]+:")
 _BOM = "﻿"
+# The key that marks a part whose template no file defines (`without_templates`): the import
+# puts it into a stand-in template and takes it out of the part again.
+_MISSING = "__hds_template_not_found__"
+# Where `find_templates` looks for the templates files of a harness, relative to its folder:
+# the folder itself, its `templates` folder and the `templates` folder next to it (the tool keeps
+# its harnesses in a folder next to its templates folder).
+TEMPLATE_PLACES = (".", "templates", "../templates")
+_MAX_SEARCHED = 200  # the most files that `find_templates` reads
 
 
 class ToolImportError(ValueError):
@@ -364,20 +377,117 @@ def templates_needed(path: str | Path) -> list[str]:
     return list(dict.fromkeys(a for a, _line in used if a not in own))
 
 
-def _load_harness(path: Path, templates: Sequence[Path]) -> tuple[dict[str, Any], set[str]]:
+def _stand_ins(names: Sequence[str]) -> str:
+    """A templates text with an empty stand-in for each template `names`: it holds only the
+    key `_MISSING` with the name of the template, so that the import knows the part."""
+    lines = [f"{_MISSING}:"]
+    lines += [f"- &{n} {{{_MISSING}: {json.dumps(n)}}}" for n in names]
+    return "\n".join(lines) + "\n"
+
+
+def _candidates(harness: Path, extra: Sequence[str | Path]) -> list[Path]:
+    """The files that `find_templates` reads: `extra` first, then the `.yaml` and `.yml` files of
+    `TEMPLATE_PLACES` (not the harness, no sidecars, no hidden files), at most `_MAX_SEARCHED`."""
+    out: list[Path] = []
+    for e in extra:
+        f = Path(e)
+        if f.is_file():
+            out.append(f)
+    for place in TEMPLATE_PLACES:
+        folder = Path(os.path.normpath(harness.parent / place))
+        try:
+            if folder.is_dir():
+                out += template_files([folder])
+        except (ToolImportError, OSError):
+            continue  # a folder without templates files, or one that cannot be read
+    me = harness.resolve()
+    unique: dict[Path, Path] = {}
+    for f in out:
+        try:
+            key = f.resolve()
+        except OSError:
+            continue
+        if key != me and key not in unique:
+            unique[key] = f
+    return list(unique.values())[:_MAX_SEARCHED]
+
+
+def find_templates(
+    harness: str | Path, needed: Sequence[str], extra: Sequence[str | Path] = ()
+) -> list[Path]:
+    """The templates files that define all the templates `needed` of the harness file `harness`
+    (and the templates that those files use in turn), in an order that defines each template
+    before it is used; [] when they are not all found. It reads the files `extra` (for example
+    the files chosen last time) and the templates files next to the harness (`TEMPLATE_PLACES`).
+    A file that cannot be read is skipped. Reads only; YAML with the safe loader."""
+    path = Path(harness)
+    defines: dict[Path, set[str]] = {}
+    uses: dict[Path, set[str]] = {}
+    for f in _candidates(path, extra):
+        try:
+            found, used = _anchors(_one_document(_read(f)), f.name)
+        except ToolImportError:
+            continue
+        if found:
+            defines[f] = found
+            uses[f] = {a for a, _ in used}
+    owner: dict[str, Path] = {}
+    for f, found in defines.items():  # the first file that defines a template wins
+        for a in found:
+            owner.setdefault(a, f)
+    chosen: list[Path] = []
+    todo = list(needed)
+    while todo:
+        a = todo.pop(0)
+        if a not in owner:
+            return []
+        f = owner[a]
+        if f not in chosen:
+            chosen.append(f)
+            todo += [u for u in uses[f] if u not in defines[f]]
+    files = list(defines)
+    chosen.sort(key=files.index)  # the order of the folder, as the tool reads it
+    ordered: list[Path] = []  # each file after the files that define what it uses
+
+    def ready(f: Path) -> bool:
+        return all(owner[u] in ordered or owner[u] == f for u in uses[f] if u in owner)
+
+    while chosen:
+        nxt = next((f for f in chosen if ready(f)), chosen[0])  # a loop: keep the order found
+        ordered.append(nxt)
+        chosen.remove(nxt)
+    return ordered
+
+
+def _load_harness(
+    path: Path, templates: Sequence[Path], without_templates: bool = False
+) -> tuple[dict[str, Any], set[str]]:
     """The harness file with the templates files in front of it, read as the tool reads it.
-    Returns the data and the top-level keys that the harness file itself holds."""
-    pieces = _pieces(templates)
+    Returns the data and the top-level keys that the harness file itself holds.
+    `without_templates`: a template that no file defines is an empty stand-in (`_stand_ins`)
+    instead of a `MissingTemplatesError`."""
+    texts = [(f.name, _one_document(_read(f))) for f in templates]
     defined: set[str] = set()
-    for p in pieces:
-        defined |= _anchors(p.text, p.name)[0]
-    first = sum(p.text.count("\n") for p in pieces)
+    inner: list[str] = []  # the templates that the templates files use
+    for name, text in texts:
+        found, uses = _anchors(text, name)
+        defined |= found
+        inner += [a for a, _ in uses]
     htext = _one_document(_read(path))
     own, used = _anchors(htext, path.name)
     missing = [(a, line) for a, line in used if a not in defined and a not in own]
-    if missing:
+    if without_templates:
+        absent = [a for a in [*inner, *(a for a, _ in missing)] if a not in defined]
+        if absent:
+            texts.insert(0, ("(templates not found)", _stand_ins(list(dict.fromkeys(absent)))))
+    elif missing:
         names = list(dict.fromkeys(a for a, _ in missing))
         raise MissingTemplatesError(path.name, names, missing[0][1], bool(templates))
+    pieces: list[_Piece] = []
+    first = 0
+    for name, text in texts:
+        pieces.append(_Piece(name, first, text))
+        first += text.count("\n")
     pieces.append(_Piece(path.name, first, htext))
     loader, root = _compose(pieces)
     try:
@@ -459,6 +569,11 @@ class _Notes:
         # (the person confirmed it); else such a list is not written (AUD-52)
         self.by_position = by_position
         self.misaligned: list[str] = []  # the parts with such a list that was not written
+        # (part, key, values, pins) of each such list
+        self.misfits: list[tuple[str, str, int, int]] = []
+        # a part whose template no file defines (new name -> name in the file, template)
+        self.stand_ins: dict[str, tuple[str, str]] = {}
+        self.unfound: list[str] = []  # the stand-ins that were imported
 
     def group(self, text: str, owner: str) -> None:
         """One note for each `text`, with the list of the parts (`owner`) it is about."""
@@ -471,6 +586,14 @@ class _Notes:
             self.lines.append(text)
 
     def finish(self) -> list[str]:
+        if self.unfound:  # first: these parts are not complete
+            self.lines.insert(
+                0,
+                f"{_some(self.unfound)}: the template is not found, so "
+                f"{'this part has' if len(self.unfound) == 1 else 'these parts have'} only "
+                "the pins and wires that the harness uses, and no type or part number. The "
+                "drawing says so. Import again with the templates file to get the full parts.",
+            )
         for text, parts in self.grouped.items():
             self.add(f"{_some(parts)}: {text}")
         for key, parts in self.dropped.items():
@@ -482,10 +605,11 @@ class _Notes:
             )
         if self.moved:
             self.add(
-                f"pinlevel and pinfunction of {_some(self.moved)} are in the sidecar now (pin "
-                "keys level and function)."
+                f"The pin levels and functions (pinlevel, pinfunction) of {_some(self.moved)} "
+                "are kept in the .meta.yaml file next to the harness."
             )
         self.dropped, self.links, self.moved, self.grouped = {}, [], [], {}
+        self.unfound = []
         return list(self.lines)
 
 
@@ -620,7 +744,7 @@ def _clean_part(
     tool: dict[str, Any] = {}
     for key, value in attrs.items():
         k = str(key)
-        if k in (LEVEL_KEY, FUNCTION_KEY):
+        if k in (LEVEL_KEY, FUNCTION_KEY, _MISSING):
             tool[k] = value
         elif k not in allowed:
             notes.dropped.setdefault(k, []).append(owner)
@@ -691,11 +815,12 @@ def _pin_values(
     if values and len(values) != len(pins):
         if not notes.by_position:  # decision D20: refused unless the person confirms (AUD-52)
             notes.add(
-                f"{owner}: {key} has {len(values)} values for {len(pins)} pins: not written, "
-                "because a list of another length may not be in the order of the pins. Correct "
-                "the list, or import again and read the lists by position."
+                f"{owner}: {key} has {len(values)} values for {len(pins)} pins, so it is left "
+                "out: which value belongs to which pin is not sure. Correct the list in the "
+                "file, or import again and use the list from pin 1 on."
             )
             notes.misaligned.append(owner)
+            notes.misfits.append((owner, key, len(values), len(pins)))
             return {}
         notes.add(
             f"{owner}: {key} has {len(values)} values for {len(pins)} pins. They are read in "
@@ -825,6 +950,65 @@ def _rename_item(item: object, rename: Mapping[object, str]) -> object:
 
 
 # ---- the harness --------------------------------------------------------------------------------
+def _used_pins(connections: object) -> dict[str, list[Any]]:
+    """The pins (of a connector) or wires (of a cable) that the connection sets use, by name, in
+    the order of the file (WireViz ranges such as `1-4` expanded)."""
+    used: dict[str, list[Any]] = {}
+    for entry in connections if isinstance(connections, list) else []:
+        for item in entry if isinstance(entry, list) else []:
+            if not isinstance(item, dict):
+                continue
+            for name, pins in item.items():
+                if not isinstance(name, str) or not isinstance(pins, (list, int, str)):
+                    continue
+                seen = used.setdefault(name, [])
+                for x in expand(pins):
+                    if x not in seen:
+                        seen.append(x)
+    return used
+
+
+def _fill_stand_ins(raw: dict[str, Any], notes: _Notes) -> None:
+    """The parts whose template no file defines (`without_templates`) with only what the
+    harness file says: a connector without pins gets the pins that its wires use, a cable
+    without wires as many wires as the highest wire number used (and a shield when `s` is
+    used). A WireViz note on the part says that its template was not found, so the drawing
+    shows it. A part that no wire uses is left out. Nothing else is filled in (rule 5)."""
+    if not notes.stand_ins:
+        return
+    used = _used_pins(raw.get("connections"))
+    connectors = raw.get("connectors") or {}
+    cables = raw.get("cables") or {}
+    for new, (owner, template) in notes.stand_ins.items():
+        pins = used.get(new, [])
+        part = connectors.get(new) if new in connectors else cables.get(new)
+        if not isinstance(part, dict):
+            continue
+        if new in connectors and not any(
+            part.get(k) for k in ("pincount", "pins", "pinlabels", "pincolors")
+        ):
+            numbers = sorted(x for x in pins if isinstance(x, int))
+            pins = numbers + [x for x in pins if not isinstance(x, int)]
+            if not pins:
+                del connectors[new]
+                notes.group(f"left out: template {template} not found and no wire uses it.", owner)
+                continue
+            part["pins"] = pins
+        elif new in cables and not part.get("wirecount") and not part.get("colors"):
+            wires = [x for x in pins if isinstance(x, int)]
+            if not wires:
+                del cables[new]
+                notes.group(f"left out: template {template} not found and no wire uses it.", owner)
+                continue
+            part["wirecount"] = max(wires)
+            if "s" in pins:
+                part["shield"] = True
+        text = f"Template {template} not found"
+        old = part.get("notes")
+        part["notes"] = f"{old}\n{text}" if isinstance(old, str) and old else text
+        notes.unfound.append(owner)
+
+
 class ToolHarnessDoc(HarnessDoc):
     """A harness imported from the tool. `pictures` maps each picture path of the `.yml`
     (relative, `/` form) to its source file; `check` finds them there and `save` copies them
@@ -853,14 +1037,21 @@ def _logo_tag(rel: str, attrs: Mapping[str, str]) -> str:
     return out + ">"
 
 
+def _local_picture(src: str) -> bool:
+    """True when `src` is the relative path of a picture file (`..` allowed), not a link, an
+    absolute path or another kind of file."""
+    text = src.strip().replace("\\", "/")
+    if not text or _SCHEME.match(text) or PurePosixPath(text).is_absolute():
+        return False
+    return not PureWindowsPath(text).drive and text.lower().endswith(LOGO_SUFFIXES)
+
+
 def _find_logo(src: str, pictures: _Pictures) -> Path | None:
     """The local picture file of the logo path `src` (relative to the harness or to a templates
     folder; `..` is allowed, as the tool writes it), or None."""
+    if not _local_picture(src):
+        return None
     text = src.strip().replace("\\", "/")
-    if not text or _SCHEME.match(text) or PurePosixPath(text).is_absolute():
-        return None
-    if PureWindowsPath(text).drive or not text.lower().endswith(LOGO_SUFFIXES):
-        return None
     for base in pictures.bases:
         found = (base / text).resolve()
         if found.is_file() and found.stat().st_size <= MAX_PICTURE_BYTES:
@@ -880,10 +1071,10 @@ def _company(meta: dict[str, Any], notes: _Notes, pictures: _Pictures) -> None:
         src = attrs.get("src", "")
         found = _find_logo(src, pictures)
         rel = logo_path(src)
-        if found is None and rel is None:
+        if rel is None and not _local_picture(src):
             notes.add(
-                f"metadata.company: the logo {src or '(no src)'} is not a local picture file: "
-                "not written. hds opens no link; give a picture file next to the harness."
+                f"metadata.company: the logo {src or '(no src)'} is not a picture file on this "
+                "computer (a link, or another kind of file): not written. hds opens no link."
             )
             continue
         if rel is None:  # out of the folder of the harness: next to it, in logo/
@@ -898,8 +1089,8 @@ def _company(meta: dict[str, Any], notes: _Notes, pictures: _Pictures) -> None:
             )
         else:
             notes.add(
-                f"metadata.company: the logo {src} is not next to the harness or the templates. "
-                f"Put the picture at {rel} next to the .yml: the HTML page shows it from there."
+                f"metadata.company: the logo file {src} is not there. Put the logo at {rel} "
+                "next to the saved .yml: the HTML page shows it from there."
             )
         tags.append(_logo_tag(rel, attrs))
     others = IMG_TAG.sub(" ", value)
@@ -994,11 +1185,15 @@ def _clean_harness_parts(
     for name, attrs in conn_parts:
         new = conn_names[name]
         connectors[new], tool = _clean_part(str(name), attrs, CONNECTOR_KEYS, notes, pictures)
+        if _MISSING in tool:
+            notes.stand_ins[new] = (str(name), str(tool.pop(_MISSING)))
         tool_keys[new] = (str(name), tool)
     cables: dict[str, Any] = {}
     for name, attrs in cab_parts:
         new = cab_names[name]
         cables[new], tool = _clean_part(str(name), attrs, CABLE_KEYS, notes, pictures)
+        if _MISSING in tool:
+            notes.stand_ins[new] = (str(name), str(tool.pop(_MISSING)))
         for key in tool:
             notes.dropped.setdefault(key, []).append(str(name))
         _cable_values(str(name), cables[new], notes)
@@ -1027,6 +1222,8 @@ def import_tool_harness(
     *,
     by_position: bool = False,
     misaligned: list[str] | None = None,
+    misfits: list[tuple[str, str, int, int]] | None = None,
+    without_templates: bool = False,
 ) -> tuple[ToolHarnessDoc, list[str]]:
     """A harness file of the tool as a pure WireViz document with its sidecar, and the notes
     for the person: keys moved and dropped, placeholders, names given anew, pictures, links.
@@ -1037,10 +1234,13 @@ def import_tool_harness(
     harness with its pictures. A `pinlevel` or `pinfunction` list with another number of values
     than the part has pins is not written (a note) unless `by_position`: then it is read in
     the order of the pins, as the tool reads it. `misaligned` (when given) gets the parts whose
-    list was not written for that reason, so that a caller can ask the person (AUD-52)."""
+    list was not written for that reason, so that a caller can ask the person (AUD-52), and
+    `misfits` (when given) gets (part, key, values, pins) of each such list.
+    `without_templates`: a part whose template no file defines is imported with only what the
+    harness file says (`_fill_stand_ins`), with a note, instead of a `MissingTemplatesError`."""
     path = Path(path)
     files = template_files(templates)
-    data, own = _load_harness(path, files)
+    data, own = _load_harness(path, files, without_templates)
     notes = _Notes(by_position)
     pictures = _Pictures([path.parent, *(f.parent for f in files)])
     raw = _top_level(data, own, notes, pictures)
@@ -1056,6 +1256,7 @@ def import_tool_harness(
         if not isinstance(connections, list):
             raise ToolImportError(f"{path.name}: connections: give a list of connection sets.")
         raw["connections"] = [_rename_item(entry, rename) for entry in connections]
+    _fill_stand_ins(raw, notes)
     doc = _harness_doc(raw, pictures, path.name)
     for cid, (owner, tool) in tool_keys.items():
         if cid not in doc.connectors:
@@ -1076,6 +1277,8 @@ def import_tool_harness(
     )
     if misaligned is not None:
         misaligned.extend(notes.misaligned)
+    if misfits is not None:
+        misfits.extend(notes.misfits)
     return doc, notes.finish()
 
 
@@ -1248,6 +1451,7 @@ def import_tool_templates(
     notes: list[str] | None = None,
     by_position: bool = False,
     misaligned: list[str] | None = None,
+    misfits: list[tuple[str, str, int, int]] | None = None,
 ) -> list[Path]:
     """Each template of a templates file (or of each file of a templates folder) of the tool as
     one entry of the library `library_dir`: a part of `connectors`, `devices`, `splices` or
@@ -1267,6 +1471,8 @@ def import_tool_templates(
     entries = _template_entries(found, out_notes, pictures)
     if misaligned is not None:
         misaligned.extend(out_notes.misaligned)
+    if misfits is not None:
+        misfits.extend(out_notes.misfits)
     plan = _picture_plan(entries, pictures, folder, replace)
     for e in entries:  # each entry with its pictures in the library folder, before a write
         try:
@@ -1287,6 +1493,7 @@ __all__ = [
     "PLACEHOLDERS",
     "ToolHarnessDoc",
     "ToolImportError",
+    "find_templates",
     "import_tool_harness",
     "import_tool_templates",
     "read_tool_templates",

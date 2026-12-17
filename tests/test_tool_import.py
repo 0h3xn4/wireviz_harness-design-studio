@@ -120,14 +120,16 @@ def test_pinlevel_and_pinfunction_move_to_the_sidecar_without_placeholders(tool:
         "not data: not written." in notes
     )
     assert doc.meta.pins["Sensor [T1]"]["2"].function == "Data"  # from the devices section
-    assert any(n.startswith("pinlevel and pinfunction of ") for n in notes)
+    assert any(
+        n.startswith("The pin levels and functions (pinlevel, pinfunction) of ") for n in notes
+    )
 
 
 def test_a_list_of_another_length_is_not_written_unless_confirmed(tool: Path) -> None:
     """AUD-52, decision D20: a list of another length may not be in the order of the pins."""
     doc, notes = imported(tool)
     assert all(r.level is None for r in doc.meta.pins.get(BOX_NEW, {}).values())
-    assert any("pinlevel has 3 values for 4 pins: not written" in n for n in notes)
+    assert any("pinlevel has 3 values for 4 pins, so it is left out" in n for n in notes)
     doc, notes = import_tool_harness(
         tool / "EXAMPLE_harness.yaml", [tool / "templates"], by_position=True
     )
@@ -179,7 +181,7 @@ def test_company_logo_stays_a_local_picture_links_stay_as_text(tool: Path) -> No
     assert meta["company"] == '<img src="templates/logo/example.png" width="80" height="30">'
     assert meta["template"] == {"name": "din-6771", "sheetsize": "A4"}
     assert any(
-        n.startswith("metadata.company: the logo templates/logo/example.png is not next to")
+        n.startswith("metadata.company: the logo file templates/logo/example.png is not there")
         for n in notes
     )
     assert doc.connectors[D9F]["mpn"].startswith("<a href=")  # kept as text, never opened
@@ -278,7 +280,7 @@ def test_cli_import_tool(tool: Path, tmp_path: Path, capsys: pytest.CaptureFixtu
     args = ["import-tool", str(tool / "EXAMPLE_harness.yaml"), "-o", str(out)]
     code, text, err = run([*args, "--templates", str(tool / "templates")], capsys)
     assert code == 0, err
-    assert "note: metadata.company: the logo templates/logo/example.png" in text
+    assert "note: metadata.company: the logo file templates/logo/example.png" in text
     assert text.splitlines()[-3:] == [
         f"wrote {out}",
         f"wrote {out.with_name('example.meta.yaml')}",
@@ -290,8 +292,12 @@ def test_cli_import_tool(tool: Path, tmp_path: Path, capsys: pytest.CaptureFixtu
         "example.yml",
         "resources",
     ]
-    code, _, err = run(args, capsys)  # no templates
+    alone = tmp_path / "alone" / "EXAMPLE_harness.yaml"  # no templates file next to it
+    alone.parent.mkdir()
+    alone.write_bytes(HARNESS.read_bytes())
+    code, _, err = run(["import-tool", str(alone), "-o", str(tmp_path / "a.yml")], capsys)
     assert code == 1 and "*example_d9_female is not found" in err
+    assert "--without-templates" in err
     same = ["import-tool", str(tool / "EXAMPLE_harness.yaml"), "-o", str(tool / "x.txt")]
     assert run(same, capsys)[0] == 2
     src = str(tool / "EXAMPLE_harness.yaml")
@@ -388,7 +394,7 @@ def test_cli_import_tool_reads_a_misaligned_list_by_position_only_when_asked(
     args += [str(tool / "templates"), "-o", str(out)]
     code, text, err = run(args, capsys)
     assert code == 0, err
-    assert "pinlevel has 3 values for 4 pins: not written" in text
+    assert "pinlevel has 3 values for 4 pins, so it is left out" in text
     assert BOX_NEW not in load_meta(out.with_name("example.meta.yaml")).pins
     code, text, err = run([*args, "--by-position"], capsys)
     assert code == 0, err

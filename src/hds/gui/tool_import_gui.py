@@ -4,30 +4,35 @@
 (`hds.tool_import`; the format is in its module text).
 
 - "Harness from the tool format…" asks for the harness file. When the harness uses part
-  templates that it does not define (`<<: *name`), it asks for the templates file (one or more
-  files; the dialog names the templates and starts at the files chosen last time); a harness
-  without templates asks for nothing more. The result opens as a new harness that is not saved
-  (one undo step after an empty harness), and Save As offers `<name>.yml` next to the harness
-  file; one message box lists the notes of the import (keys moved or not written,
-  placeholders, names given anew, pictures). The person saves it: the first save also copies
-  the part pictures next to the `.yml` (`ToolHarnessDoc.save`). A problem shows in a message
-  box and changes nothing; a template that is still not found offers to choose another file.
-- File > Open of a harness of the tool format (`ToolFormatError`) says what the file is and
-  offers this import (`offer_import`).
+  templates that it does not define (`<<: *name`), the import looks for the templates file
+  itself: the files chosen last time and the templates files next to the harness
+  (`hds.tool_import.find_templates`). Only when they are not there it asks, in one box that
+  names the parts: choose the file, open without it (the parts get only the pins their wires
+  use, and a note on the drawing), or cancel. A harness without templates asks for nothing.
+  The result opens as a new harness that is not saved (one undo step after an empty harness),
+  and Save As offers `<name>.yml` next to the harness file; one message box lists the notes of
+  the import. The person saves it: the first save also copies the part pictures next to the
+  `.yml` (`ToolHarnessDoc.save`). A problem shows in a message box and changes nothing; a
+  file that does not hold all the templates asks again.
+- File > Open of a harness of the tool format (`hds.adapter.ToolFormatError`) runs this
+  import at once (`open_tool_harness`): the harness file is not changed, so there is nothing
+  to confirm.
 - "Part templates into the library…" asks for the templates folder of the tool and the library
   folder (it starts at the folder of `config/library.json`), writes one library entry per
   template and lists the files written and the notes. When an entry is in the library already,
   it asks before it replaces it.
 
 A `pinlevel` or `pinfunction` list with another number of values than the part has pins is
-left out unless the person says so (AUD-52, decision D20): both imports ask once, naming the
-parts, and read such lists in the order of the pins only on "Read by position". The templates
-import asks before it writes anything (a first run into a temporary folder finds the parts).
+left out unless the person says so (AUD-52, decision D20): both imports ask once, naming each
+list with its counts, and read such lists in the order of the pins only on "Use from pin 1".
+The templates import asks before it writes anything (a first run into a temporary folder
+finds the parts).
 
 Nothing here reads the network or opens a link (rule 6); the files chosen are the only input."""
 
 from __future__ import annotations
 
+import os
 import tempfile
 from collections.abc import Sequence
 from pathlib import Path
@@ -35,7 +40,7 @@ from typing import TYPE_CHECKING
 
 from PySide6.QtWidgets import QFileDialog, QMessageBox, QWidget
 
-from hds.adapter import HarnessError, ToolFormatError
+from hds.adapter import HarnessError
 from hds.config import ConfigError, library_folder
 from hds.gui import strings as S
 from hds.gui.a11y import name_controls
@@ -45,6 +50,7 @@ from hds.meta import MetaError
 from hds.tool_import import (
     MissingTemplatesError,
     ToolImportError,
+    find_templates,
     import_tool_harness,
     import_tool_templates,
     templates_needed,
@@ -78,21 +84,29 @@ def bullets(lines: Sequence[str]) -> str:
     return "\n".join(f"• {line}" for line in lines)
 
 
-def ask_by_position(window: QWidget, parts: Sequence[str]) -> bool:
-    """True when the person reads the misaligned pin lists of `parts` by position."""
-    names = list(dict.fromkeys(parts))
-    shown = names[:MAX_LISTED]
-    if len(names) > MAX_LISTED:
-        shown.append(S.AND_MORE.format(n=len(names) - MAX_LISTED).strip())
-    box = message_box(
-        window,
-        QMessageBox.Icon.Question,
-        S.BY_POSITION_TITLE,
-        S.BY_POSITION_TEXT.format(n=len(names)) if len(names) > 1 else S.BY_POSITION_TEXT_ONE,
-        bullets(shown),
-    )
-    go = box.addButton(S.READ_BY_POSITION, QMessageBox.ButtonRole.AcceptRole)
+Misfit = tuple[str, str, int, int]  # a pin list of another length: part, key, values, pins
+
+
+def ask_by_position(window: QWidget, misfits: Sequence[Misfit]) -> bool:
+    """True when the person reads the pin lists `misfits` of another length than the pins of
+    their part from pin 1 on (by position); the default leaves them out."""
+    found = list(dict.fromkeys(misfits))
+    if len(found) == 1:
+        part, key, values, pins = found[0]
+        text = S.BY_POSITION_TEXT_ONE.format(part=part, key=key, values=values, pins=pins)
+        more = S.BY_POSITION_MORE
+    else:
+        text = S.BY_POSITION_TEXT.format(n=len(found))
+        lines = [
+            S.BY_POSITION_LINE.format(part=part, key=key, values=values, pins=pins)
+            for part, key, values, pins in found[:MAX_LISTED]
+        ]
+        if len(found) > MAX_LISTED:
+            lines.append(S.AND_MORE.format(n=len(found) - MAX_LISTED).strip())
+        more = f"{bullets(lines)}\n\n{S.BY_POSITION_MORE}"
+    box = message_box(window, QMessageBox.Icon.Question, S.BY_POSITION_TITLE, text, more)
     leave = box.addButton(S.LEAVE_OUT, QMessageBox.ButtonRole.RejectRole)
+    go = box.addButton(S.READ_BY_POSITION, QMessageBox.ButtonRole.AcceptRole)
     box.setDefaultButton(leave)
     name_controls(box)
     box.exec()
@@ -112,39 +126,65 @@ def show_failed(window: QWidget, error: object) -> None:
 def _start_of_templates(harness: Path) -> str:
     """Where the dialog for the templates file starts: the first file chosen last time, when it
     is still there, else the folder of the harness."""
-    value = settings().value(TEMPLATES_KEY, [])
-    last = [value] if isinstance(value, str) else value if isinstance(value, list) else []
-    for item in last:
-        if isinstance(item, str) and item and Path(item).is_file():
+    for item in remembered_templates():
+        if Path(item).is_file():
             return item
     return str(harness.parent)
 
 
-def choose_templates(window: QWidget, harness: Path, needed: Sequence[str]) -> list[str] | None:
-    """The templates files that the person chooses for `harness`, which uses the templates
-    `needed`; None on Cancel."""
-    more = S.AND_MORE.format(n=len(needed) - 1) if len(needed) > 1 else ""
-    title = S.IMPORT_TEMPLATES_FILES.format(name=harness.name, first=needed[0], more=more)
+def remembered_templates() -> list[str]:
+    """The templates files chosen last time (QSettings `TEMPLATES_KEY`)."""
+    value = settings().value(TEMPLATES_KEY, [])
+    last = [value] if isinstance(value, str) else value if isinstance(value, list) else []
+    return [x for x in last if isinstance(x, str) and x]
+
+
+def choose_templates(window: QWidget, harness: Path) -> list[str] | None:
+    """The templates files that the person chooses for `harness`; None on Cancel."""
     chosen, _ = QFileDialog.getOpenFileNames(
-        window, title, _start_of_templates(harness), S.IMPORT_TEMPLATES_FILTER
+        window, S.IMPORT_TEMPLATES_FILES, _start_of_templates(harness), S.IMPORT_TEMPLATES_FILTER
     )
     return list(chosen) or None
 
 
-def ask_again(window: QWidget, error: MissingTemplatesError) -> bool:
-    """True when the person chooses another templates file after `error`."""
-    box = message_box(
-        window,
-        QMessageBox.Icon.Warning,
-        S.IMPORT_FAILED_TITLE,
-        S.IMPORT_FAILED.format(error=error),
-    )
-    again = box.addButton(S.CHOOSE_TEMPLATES_AGAIN, QMessageBox.ButtonRole.AcceptRole)
-    box.addButton(QMessageBox.StandardButton.Cancel)
-    box.setDefaultButton(again)
-    name_controls(box)
-    box.exec()
-    return box.clickedButton() is again
+#: What the person does when the templates file is not found: the files chosen, or WITHOUT.
+WITHOUT = "without"
+
+
+def ask_templates(
+    window: QWidget, harness: Path, missing: Sequence[str], wrong: bool = False
+) -> list[str] | str | None:
+    """Ask for the templates file of `harness`, which uses the templates `missing` that no file
+    found defines (`wrong`: the person chose a file that does not define them all). Returns the
+    files chosen, `WITHOUT` to open without them, or None on Cancel."""
+    names = list(dict.fromkeys(missing))
+    if wrong:
+        text = S.TEMPLATES_WRONG_TEXT.format(name=harness.name)
+    elif len(names) == 1:
+        text = S.TEMPLATES_MISSING_TEXT_ONE.format(name=harness.name)
+    else:
+        text = S.TEMPLATES_MISSING_TEXT.format(name=harness.name, n=len(names))
+    shown = names[:MAX_LISTED]
+    if len(names) > MAX_LISTED:
+        shown.append(S.AND_MORE.format(n=len(names) - MAX_LISTED).strip())
+    more = S.TEMPLATES_MISSING_MORE.format(names=bullets(shown))
+    while True:
+        box = message_box(window, QMessageBox.Icon.Question, S.TEMPLATES_MISSING_TITLE, text, more)
+        choose = box.addButton(S.CHOOSE_TEMPLATES, QMessageBox.ButtonRole.AcceptRole)
+        without = box.addButton(S.OPEN_WITHOUT_TEMPLATES, QMessageBox.ButtonRole.ActionRole)
+        box.addButton(QMessageBox.StandardButton.Cancel)
+        box.setDefaultButton(choose)
+        name_controls(box)
+        box.exec()
+        clicked = box.clickedButton()
+        if clicked is without:
+            return WITHOUT
+        if clicked is not choose:
+            return None
+        chosen = choose_templates(window, harness)
+        if chosen is not None:
+            return chosen
+        # Cancel in the file dialog: back to the question
 
 
 def suggested_file(harness: Path) -> Path:
@@ -174,27 +214,41 @@ def import_harness(
             return False
         harness = chosen
     path = Path(harness)
+    without = False
+    found: list[Path] = []  # the templates files found next to the harness or chosen last
     if templates is None:
         try:
             needed = templates_needed(path)
+            found = find_templates(path, needed, remembered_templates()) if needed else []
+            templates = list(found)
         except IMPORT_ERRORS as exc:
             show_failed(window, exc)
             return False
-        templates = choose_templates(window, path, needed) if needed else []
-        if templates is None:
-            window.show_message(S.IMPORT_NEEDS_TEMPLATES.format(name=path.name))
-            return False
-    misaligned: list[str] = []
+        if needed and not templates:
+            answer = ask_templates(window, path, needed)
+            if answer is None:
+                window.show_message(S.IMPORT_NEEDS_TEMPLATES.format(name=path.name))
+                return False
+            without = answer == WITHOUT
+            templates = [] if isinstance(answer, str) else answer
+    misfits: list[tuple[str, str, int, int]] = []
     while True:
         try:
-            doc, notes = import_tool_harness(path, templates, misaligned=misaligned)
-            if misaligned and ask_by_position(window, misaligned):
-                doc, notes = import_tool_harness(path, templates, by_position=True)
+            doc, notes = import_tool_harness(
+                path, templates, misfits=misfits, without_templates=without
+            )
+            if misfits and ask_by_position(window, misfits):
+                doc, notes = import_tool_harness(
+                    path, templates, by_position=True, without_templates=without
+                )
         except MissingTemplatesError as exc:
-            again = ask_again(window, exc) and choose_templates(window, path, exc.aliases)
-            if not again:
+            answer = ask_templates(window, path, exc.aliases, wrong=bool(templates))
+            if answer is None:
+                window.show_message(S.IMPORT_NEEDS_TEMPLATES.format(name=path.name))
                 return False
-            templates, misaligned = again, []
+            without = answer == WITHOUT
+            templates = templates if isinstance(answer, str) else answer
+            misfits = []
             continue
         except IMPORT_ERRORS as exc:
             show_failed(window, exc)
@@ -202,6 +256,9 @@ def import_harness(
         break
     if templates:
         settings().setValue(TEMPLATES_KEY, [str(Path(t)) for t in templates])
+    if found and list(templates) == found:  # say which files it took, as nobody chose them
+        text = S.TEMPLATES_FOUND if len(found) == 1 else S.TEMPLATES_FOUND_MANY
+        notes.insert(0, text.format(files=", ".join(_place(f, path) for f in found)))
     window.open_new_document(doc, S.UNDO_IMPORT_TOOL.format(name=path.name), suggested_file(path))
     window.show_message(S.IMPORTED_TOOL.format(name=path.name, n=len(notes)))
     if notes:
@@ -216,18 +273,19 @@ def import_harness(
     return True
 
 
-def offer_import(window: MainWindow, path: Path, error: ToolFormatError) -> bool:
-    """File > Open of the harness `path` of the tool format: say what it is (`error`) and offer
-    the import (the question about unsaved work was asked). True when it is open (imported)."""
-    box = message_box(window, QMessageBox.Icon.Question, S.TOOL_FORMAT_TITLE, str(error))
-    go = box.addButton(S.TOOL_FORMAT_IMPORT, QMessageBox.ButtonRole.AcceptRole)
-    box.addButton(QMessageBox.StandardButton.Cancel)
-    box.setDefaultButton(go)
-    name_controls(box)
-    box.exec()
-    if box.clickedButton() is not go:
-        window.show_message(S.TOOL_FORMAT_NOT_OPENED.format(name=path.name))
-        return False
+def _place(file: Path, harness: Path) -> str:
+    """`file` as a path from the folder of `harness` when it is near it, else in full."""
+    try:
+        return Path(os.path.relpath(file, harness.parent)).as_posix()
+    except ValueError:  # another drive (Windows)
+        return str(file)
+
+
+def open_tool_harness(window: MainWindow, path: Path) -> bool:
+    """File > Open of the harness `path` of the tool format (`ToolFormatError`): import it at
+    once (the question about unsaved work was asked). The harness file is not changed and the
+    result is a new harness that is not saved, so nothing needs a question first. True when it
+    is open."""
     return import_harness(window, path, confirmed=True)
 
 
@@ -284,14 +342,14 @@ def import_templates(
         library = chosen
     folder = Path(library)
     by_position = False
-    misaligned: list[str] = []
+    misfits: list[tuple[str, str, int, int]] = []
     try:  # a first run into an empty folder: which parts have a misaligned list (AUD-52)
         with tempfile.TemporaryDirectory() as trial:
-            import_tool_templates(templates, Path(trial), misaligned=misaligned)
+            import_tool_templates(templates, Path(trial), misfits=misfits)
     except IMPORT_ERRORS:
         pass  # the real run below shows the problem
-    if misaligned:
-        by_position = ask_by_position(window, misaligned)
+    if misfits:
+        by_position = ask_by_position(window, misfits)
     notes: list[str] = []
     try:
         try:

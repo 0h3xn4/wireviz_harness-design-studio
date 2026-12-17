@@ -988,7 +988,7 @@ harness-design-studio library import-templates templates --dir library
 ## harness-design-studio import-tool
 
 ```
-harness-design-studio import-tool file [--templates FILE]... [--by-position] -o OUT.yml
+harness-design-studio import-tool file [--templates FILE]... [--without-templates] [--by-position] -o OUT.yml
 ```
 
 Imports a harness file of the tool format (see below) as a pure WireViz `.yml` file with its sidecar `OUT.meta.yaml`. Upstream WireViz reads and draws the result; `drc`, `plan` and the Workbench read it as each other harness. The command works offline and writes only `OUT.yml`, `OUT.meta.yaml` (a `.bak` of an old one) and the pictures of the parts next to `OUT.yml`.
@@ -996,7 +996,8 @@ Imports a harness file of the tool format (see below) as a pure WireViz `.yml` f
 | Option | Meaning |
 | --- | --- |
 | `file` | The harness file of the tool (`.yaml`). |
-| `--templates FILE` | A templates file of the tool, or its templates folder (each `.yaml` and `.yml` file in it, in the order of the names). Give it one time for each file or folder. The command puts their text in front of `file`, as the tool does, so that `<<: *name` finds its part. |
+| `--templates FILE` | A templates file of the tool, or its templates folder (each `.yaml` and `.yml` file in it, in the order of the names). Give it one time for each file or folder. The command puts their text in front of `file`, as the tool does, so that `<<: *name` finds its part. Without `--templates`, the command looks for the templates files in the folder of `file`, in its `templates` folder and in the `templates` folder next to it, uses them when they hold all the templates that `file` needs, and prints `templates file found: <path>` for each. |
+| `--without-templates` | Import a part whose template is not found with only the pins and wires that the harness uses, and no type or part number. The part gets a WireViz note `Template <name> not found` (on the drawing), and the first note of the command says so. A part that no wire uses is left out (a note). |
 | `-o OUT.yml`, `--output OUT.yml` | The WireViz file to write. It must end with `.yml` or `.yaml` and must not be an input file (code `2`). |
 | `--by-position` | Read a `pinlevel` or `pinfunction` list with more or fewer values than pins in the order of the pins, as the tool reads it. Without it, such a list is not written (a note), because its values may not belong to the pins they would land on. |
 
@@ -1027,7 +1028,7 @@ What the import does:
 
 | In the tool file | In the result |
 | --- | --- |
-| `<<: *name` | The part of the templates file, merged as YAML merges it. Without the templates file the anchor is not found: code `1` and a message that names the anchor and asks for `--templates`. The import never guesses a part. |
+| `<<: *name` | The part of the templates file, merged as YAML merges it. Without the templates file the anchor is not found: code `1` and a message that names the anchor and asks for `--templates` (or `--without-templates`). The import never guesses a part. |
 | `pinlevel`, `pinfunction` | The sidecar pin keys `level` and `function` (see [META_FORMAT.md](META_FORMAT.md)), by position, as the tool reads them. A list with more or fewer values than pins is not written (a note), unless you give `--by-position`: then it is read in the order of the pins, with a note. |
 | `''`, `-`, `--`, `/`, `NC`, `N/C`, `N.C.` in `pinlevel` or `pinfunction` | Not data: not written. A note lists the pins. You decide what to write there. |
 | `pinlabels` | Kept (WireViz). |

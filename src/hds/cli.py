@@ -36,7 +36,7 @@
     harness-design-studio library import-templates FILE|FOLDER (--dir DIR | --config DIR)
                                        [--replace] [--by-position]
     harness-design-studio import-tool HARNESS.yaml [--templates FILE|FOLDER]... -o OUT.yml
-                                       [--by-position]
+                                       [--without-templates] [--by-position]
     harness-design-studio blocks check [DIR] [--config DIR] [--json]
     harness-design-studio blocks list [DIR] [--export FILE] [--json]
     harness-design-studio blocks export [DIR] [--svg] [--png] [-o OUT] [--subsystem NAME]
@@ -897,7 +897,7 @@ def library_templates(args: argparse.Namespace, folder: Path) -> int:
 def cmd_import_tool(args: argparse.Namespace) -> int:
     """`import-tool`: a harness file of the tool as pure WireViz with its sidecar."""
     from hds.meta import meta_path_for
-    from hds.tool_import import import_tool_harness
+    from hds.tool_import import find_templates, import_tool_harness, templates_needed
 
     src = _input(args.file)
     out = Path(args.output)
@@ -906,7 +906,15 @@ def cmd_import_tool(args: argparse.Namespace) -> int:
     inputs = {src.resolve(), *(Path(t).resolve() for t in args.templates)}
     if out.resolve() in inputs or meta_path_for(out).resolve() in inputs:
         raise UsageError("the output file must not be an input file; give another -o.")
-    doc, notes = import_tool_harness(src, args.templates, by_position=args.by_position)
+    templates: list[str | Path] = list(args.templates)
+    if not templates and not args.without_templates:
+        needed = templates_needed(src)
+        templates = list(find_templates(src, needed)) if needed else []
+        for t in templates:
+            _out(f"templates file found: {t}")
+    doc, notes = import_tool_harness(
+        src, templates, by_position=args.by_position, without_templates=args.without_templates
+    )
     for note in notes:
         _out(f"note: {note}")
     out.parent.mkdir(parents=True, exist_ok=True)
@@ -1667,7 +1675,14 @@ def build_parser() -> argparse.ArgumentParser:
         action="append",
         default=[],
         metavar="FILE",
-        help="a templates file or folder of the tool, for <<: *name (repeatable)",
+        help="a templates file or folder of the tool, for <<: *name (repeatable; without it, "
+        "the templates files next to the harness are used when they hold all its templates)",
+    )
+    p.add_argument(
+        "--without-templates",
+        action="store_true",
+        help="import a part whose template is not found with only the pins and wires that the "
+        "harness uses (a note on the drawing says so)",
     )
     p.add_argument("-o", "--output", required=True, help="the WireViz .yml file to write")
     p.add_argument(
@@ -1866,7 +1881,10 @@ def _import_hint(exc: BaseException) -> str:
     from hds.tool_import import MissingTemplatesError
 
     if isinstance(exc, MissingTemplatesError):
-        return " Use --templates FILE (or the templates folder)."
+        return (
+            " Use --templates FILE (or the templates folder), or --without-templates to import "
+            "these parts with only the pins and wires that the harness uses."
+        )
     if not isinstance(exc, ToolFormatError):
         return ""
     templates = " --templates TEMPLATES.yaml" if exc.aliases else ""

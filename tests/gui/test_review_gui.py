@@ -321,9 +321,12 @@ def test_a_tool_harness_opens_as_a_new_unsaved_harness(
     assert store.undo_stack.count() == 1
     assert store.undo_stack.undoText() == S.UNDO_IMPORT_TOOL.format(name=harness.name)
     assert store.doc.meta.pin("uD9F [EX1; DEV-A]", "4").level == "RS422"
-    # BOX:1 has 3 pin levels for 4 pins: asked first (AUD-52); the box answers "Leave them out"
+    # BOX:1 has 3 pin levels for 4 pins: asked first (AUD-52); the box answers "Leave out"
     assert [b[0] for b in boxes] == [S.BY_POSITION_TITLE, S.IMPORT_NOTES_TITLE]
-    assert boxes[0][2] == "• BOX:1 (S) [EX-P7.1]"  # its name in the tool file
+    assert boxes[0][1] == (  # its name in the tool file, with the counts
+        "BOX:1 (S) [EX-P7.1] has 4 pins, but its pinlevel list has 3 values. Which value "
+        "belongs to which pin is not sure, so the list is left out."
+    )
     assert all(r.level is None for r in store.doc.meta.pins.get("BOX_1 (S) [EX-P7_1]", {}).values())
     title, text, notes = boxes[1]  # the notes, in one box
     assert title == S.IMPORT_NOTES_TITLE and harness.name in text
@@ -348,16 +351,16 @@ def test_a_misaligned_pin_list_is_read_by_position_only_when_the_person_says_so(
     window: MainWindow, tool: Path, boxes: Boxes, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """AUD-52, decision D20: the GUI asks, naming the parts; the default leaves the list out."""
-    asked: list[list[str]] = []
+    asked: list[list[tuple[str, str, int, int]]] = []
 
-    def ask(_window: object, parts: list[str]) -> bool:
-        asked.append(list(parts))
+    def ask(_window: object, misfits: list[tuple[str, str, int, int]]) -> bool:
+        asked.append(list(misfits))
         return True
 
     monkeypatch.setattr(tool_import_gui, "ask_by_position", ask)
     harness = tool / "EXAMPLE_harness.yaml"
     assert tool_import_gui.import_harness(window, harness, [tool / "templates"])
-    assert asked == [["BOX:1 (S) [EX-P7.1]"]]
+    assert asked == [[("BOX:1 (S) [EX-P7.1]", "pinlevel", 3, 4)]]
     pins = window.store.doc.meta.pins["BOX_1 (S) [EX-P7_1]"]
     assert {p: r.level for p, r in pins.items()} == {"1": "5V", "2": "5V", "3": "GND"}
     assert window.store.undo_stack.count() == 1  # one import, one undo step
@@ -375,29 +378,42 @@ def test_the_by_position_question_defaults_to_leaving_the_lists_out(
         return 0
 
     monkeypatch.setattr(QMessageBox, "exec", answer)
-    assert not tool_import_gui.ask_by_position(window, ["X1", "X1", "X2"])
+    lists = [("X1", "pinlevel", 3, 4), ("X1", "pinlevel", 3, 4), ("X2", "pinfunction", 5, 4)]
+    assert not tool_import_gui.ask_by_position(window, lists)
     box = seen[0]
     assert box.windowTitle() == S.BY_POSITION_TITLE
-    assert box.text() == S.BY_POSITION_TEXT.format(n=2)  # each part once
-    assert box.informativeText() == "• X1\n• X2"
+    assert box.text() == S.BY_POSITION_TEXT.format(n=2)  # each list once
+    assert box.informativeText() == (
+        "• X1: pinlevel has 3 values for 4 pins\n• X2: pinfunction has 5 values for 4 pins\n\n"
+        + S.BY_POSITION_MORE
+    )
     assert box.defaultButton().text() == S.LEAVE_OUT
     assert {b.text() for b in box.buttons()} == {S.READ_BY_POSITION, S.LEAVE_OUT}
 
     def read(box: QMessageBox) -> int:
+        seen.append(box)
         next(b for b in box.buttons() if b.text() == S.READ_BY_POSITION).click()
         return 0
 
     monkeypatch.setattr(QMessageBox, "exec", read)
-    assert tool_import_gui.ask_by_position(window, ["X1"])
+    assert tool_import_gui.ask_by_position(window, [("X1", "pinlevel", 3, 4)])
+    assert seen[-1].text() == (
+        "X1 has 4 pins, but its pinlevel list has 3 values. Which value belongs to which pin "
+        "is not sure, so the list is left out."
+    )
+    assert seen[-1].informativeText() == S.BY_POSITION_MORE
 
 
 def test_an_import_that_fails_changes_nothing(filled: MainWindow, tool: Path, boxes: Boxes) -> None:
     filled.store.undo_stack.setClean()
     before = filled.store.doc.to_yaml()
     assert not tool_import_gui.import_harness(filled, tool / "EXAMPLE_harness.yaml", [])
-    assert [b[0] for b in boxes] == [S.IMPORT_FAILED_TITLE]
-    assert "example_d9_female" in boxes[0][1]  # the anchor that is not found
+    assert [b[0] for b in boxes] == [S.TEMPLATES_MISSING_TITLE]  # closed without a button
+    assert "• example_d9_female" in boxes[0][2]  # the template that is not found
     assert filled.store.doc.to_yaml() == before
+    assert filled.statusBar().currentMessage() == S.IMPORT_NEEDS_TEMPLATES.format(
+        name="EXAMPLE_harness.yaml"
+    )
 
 
 def test_the_import_asks_for_the_files_and_about_unsaved_work(
@@ -421,10 +437,15 @@ def test_the_import_asks_for_the_files_and_about_unsaved_work(
     monkeypatch.setattr(QFileDialog, "getOpenFileName", open_name)
     monkeypatch.setattr(QFileDialog, "getOpenFileNames", files)
     assert tool_import_gui.import_harness(filled)
-    assert asked[0] == S.IMPORT_TOOL_TITLE
-    assert asked[1].startswith("Choose the templates file of EXAMPLE_harness.yaml (it defines *")
-    assert len(asked) == 2
+    # the templates folder next to the harness is found: no question about it
+    assert asked == [S.IMPORT_TOOL_TITLE]
     assert "uD9F [EX1; DEV-A]" in filled.store.doc.connectors
+    notes = boxes[-1]
+    assert notes[0] == S.IMPORT_NOTES_TITLE
+    assert notes[2].startswith(
+        "• The parts come from the templates files templates/EXAMPLE_cables.yaml, "
+        "templates/EXAMPLE_connectors.yaml of your WireViz tool."
+    )
 
 
 AIT = TOOL / "ait"  # copies of the files of an AIT engineer (tests/test_ait_files.py)
@@ -446,44 +467,27 @@ def _click(
     monkeypatch.setattr(QMessageBox, "exec", answer)
 
 
-def test_file_open_of_a_tool_harness_offers_the_import(
+def test_file_open_of_a_tool_harness_imports_it_at_once(
     window: MainWindow, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    """Before, File > Open showed "not valid YAML: found undefined alias 'microd25mpigtail'"
-    and stopped there."""
+    """Before: "Import this harness?" with a wall of text, then a file dialog for a templates
+    file that the person may not have, and a dead end without it."""
     shutil.copytree(AIT, tmp_path / "ait")
     harness = tmp_path / "ait" / "EXAMPLE_TH1-VRW_StandAlone.yaml"
     templates = tmp_path / "ait" / "templates" / "EXAMPLE_parts.yaml"
     shown: list[tuple[str, str]] = []
-    asked: list[tuple[str, str]] = []
 
-    def files(_parent: object, title: str, start: str, *_a: object) -> tuple[list[str], str]:
-        asked.append((title, start))
-        return [str(templates)], ""
+    def files(*_a: object) -> tuple[list[str], str]:
+        raise AssertionError("the templates file next to the harness is found")
 
     monkeypatch.setattr(QFileDialog, "getOpenFileNames", files)
-    # Cancel: nothing opens, the status bar says why
     _click(monkeypatch, None, shown)
-    assert not window.open_file(harness)
-    assert shown[0][0] == S.TOOL_FORMAT_TITLE
-    assert "*microd25mpigtail" in shown[0][1] and "templates file" in shown[0][1]
-    assert not asked and window.store.is_empty
-    assert window.statusBar().currentMessage() == S.TOOL_FORMAT_NOT_OPENED.format(name=harness.name)
-    # Import: the dialog names the templates and starts in the folder of the harness
-    shown.clear()
-    _click(monkeypatch, S.TOOL_FORMAT_IMPORT, shown)
     assert window.open_file(harness)
-    assert asked == [
-        (
-            "Choose the templates file of EXAMPLE_TH1-VRW_StandAlone.yaml (it defines "
-            "*microd25mpigtail and 5 more)",
-            str(harness.parent),
-        )
-    ]
-    assert [t for t, _ in shown] == [S.TOOL_FORMAT_TITLE, S.IMPORT_NOTES_TITLE]
+    assert [t for t, _ in shown] == [S.IMPORT_NOTES_TITLE]  # no question first
     store = window.store
     assert store.path is None and not store.is_saved
     assert "uD25F [TH1; VRW-D-6]" in store.doc.connectors
+    assert store.doc.connectors["uD25F [TH1; VRW-D-6]"]["type"] == "EXAMPLE Micro-D 25 receptacle"
     assert harness.read_bytes() == (AIT / harness.name).read_bytes()  # the file is not changed
     # Save As offers <name>.yml next to the harness file
     offered: list[str] = []
@@ -495,19 +499,79 @@ def test_file_open_of_a_tool_harness_offers_the_import(
     monkeypatch.setattr(QFileDialog, "getSaveFileName", save_name)
     assert not window.save_as()
     assert offered == [str(harness.with_suffix(".yml"))]
-    # the next import starts at the templates file chosen last
+    # a harness in another folder: the templates file of the last import is used
     store.undo_stack.setClean()
     window.ask_unsaved = lambda: "discard"  # type: ignore[method-assign]
-    other = tmp_path / "ait" / "EXAMPLE_HTV32-inside.yaml"
-    assert tool_import_gui.import_harness(window, other)
-    assert asked[-1][1] == str(templates)
+    alone = tmp_path / "alone" / "EXAMPLE_HTV32-inside.yaml"
+    alone.parent.mkdir()
+    shutil.copy(AIT / alone.name, alone)
+    shown.clear()
+    assert window.open_file(alone)
+    assert [t for t, _ in shown] == [S.IMPORT_NOTES_TITLE]
+    assert tool_import_gui.remembered_templates() == [str(templates)]
+
+
+def test_without_its_templates_file_a_tool_harness_still_opens(
+    window: MainWindow, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """No dead end: the person can choose the file, open without it, or cancel."""
+    alone = tmp_path / "EXAMPLE_HTV32-inside.yaml"
+    shutil.copy(AIT / alone.name, alone)
+    shown: list[tuple[str, str]] = []
+    seen: list[QMessageBox] = []
+
+    def answer(label: str | None) -> None:
+        def exec_(box: QMessageBox) -> int:
+            seen.append(box)
+            shown.append((box.windowTitle(), box.text()))
+            for b in box.buttons():
+                if b.text() == label:
+                    b.click()
+            return 0
+
+        monkeypatch.setattr(QMessageBox, "exec", exec_)
+
+    # Cancel: nothing opens, the status bar says so
+    answer(None)
+    assert not window.open_file(alone)
+    assert window.store.is_empty
+    box = seen[0]
+    assert box.windowTitle() == S.TEMPLATES_MISSING_TITLE
+    assert box.text() == S.TEMPLATES_MISSING_TEXT.format(name=alone.name, n=3)
+    assert "• amphenol_865609PLTXLF_24_28" in box.informativeText()
+    assert box.defaultButton().text() == S.CHOOSE_TEMPLATES
+    assert {b.text() for b in box.buttons()} >= {S.CHOOSE_TEMPLATES, S.OPEN_WITHOUT_TEMPLATES}
+    assert window.statusBar().currentMessage() == S.IMPORT_NEEDS_TEMPLATES.format(name=alone.name)
+    # Open without it: the parts have the pins their wires use and a note on the drawing
+    shown.clear()
+    answer(S.OPEN_WITHOUT_TEMPLATES)
+    assert window.open_file(alone)
+    assert [t for t, _ in shown] == [S.TEMPLATES_MISSING_TITLE, S.IMPORT_NOTES_TITLE]
+    doc = window.store.doc
+    assert doc.connectors["Dsub9_1"]["pins"] == [1, 2, 3, 4]
+    assert doc.connectors["Dsub9_1"]["notes"] == "Template amphenol_865609PLTXLF_24_28 not found"
+    assert "the template is not found" in seen[-1].informativeText().splitlines()[0]
+    # Choose file…: a file dialog; Cancel there comes back to the question
+    window.store.undo_stack.setClean()
+    window.ask_unsaved = lambda: "discard"  # type: ignore[method-assign]
+    answers = iter([[], [str(AIT / "templates" / "EXAMPLE_parts.yaml")]])
+    monkeypatch.setattr(QFileDialog, "getOpenFileNames", lambda *_a: (next(answers), ""))
+    shown.clear()
+    answer(S.CHOOSE_TEMPLATES)
+    assert window.open_file(alone)
+    assert [t for t, _ in shown] == [
+        S.TEMPLATES_MISSING_TITLE,
+        S.TEMPLATES_MISSING_TITLE,
+        S.IMPORT_NOTES_TITLE,
+    ]
+    assert "notes" not in window.store.doc.connectors["Dsub9_1"]
 
 
 def test_a_tool_harness_without_templates_asks_for_no_templates_file(
     window: MainWindow, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     shown: list[tuple[str, str]] = []
-    _click(monkeypatch, S.TOOL_FORMAT_IMPORT, shown)
+    _click(monkeypatch, None, shown)
 
     def files(*_a: object) -> tuple[list[str], str]:
         raise AssertionError("no templates file is needed")
@@ -515,34 +579,40 @@ def test_a_tool_harness_without_templates_asks_for_no_templates_file(
     monkeypatch.setattr(QFileDialog, "getOpenFileNames", files)
     harness = AIT / "EXAMPLE_SAT_RW-D01-P02-H101.yaml"
     assert window.open_file(harness)
-    assert shown[0][0] == S.TOOL_FORMAT_TITLE and "pinlevel and pinfunction" in shown[0][1]
-    # VRWD6 [J1] has 24 levels for 25 pins: one part, said in the singular
-    assert shown[1] == (S.BY_POSITION_TITLE, S.BY_POSITION_TEXT_ONE)
+    # VRWD6 [J1] has 24 levels for 25 pins: the question names it with the counts
+    assert shown[0] == (
+        S.BY_POSITION_TITLE,
+        S.BY_POSITION_TEXT_ONE.format(part="VRWD6 [J1]", key="pinlevel", values=24, pins=25),
+    )
+    assert [t for t, _ in shown] == [S.BY_POSITION_TITLE, S.IMPORT_NOTES_TITLE]
     assert "BB-OSE (S) [AVI-D02(S)]" in window.store.doc.connectors
 
 
-def test_a_templates_file_without_the_template_offers_another(
+def test_a_templates_file_without_the_template_asks_again(
     window: MainWindow, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     wrong = tmp_path / "other.yaml"
     wrong.write_text("connectors:\n  - &example_other {pincount: 1}\n", encoding="utf-8")
+    harness = tmp_path / "in" / "EXAMPLE_HTV32-inside.yaml"  # no templates file next to it
+    harness.parent.mkdir()
+    shutil.copy(AIT / harness.name, harness)
     answers = iter([[str(wrong)], [str(AIT / "templates" / "EXAMPLE_parts.yaml")]])
     monkeypatch.setattr(QFileDialog, "getOpenFileNames", lambda *_a: (next(answers), ""))
     shown: list[tuple[str, str]] = []
-    _click(monkeypatch, S.CHOOSE_TEMPLATES_AGAIN, shown)
-    harness = AIT / "EXAMPLE_HTV32-inside.yaml"
+    _click(monkeypatch, S.CHOOSE_TEMPLATES, shown)
     assert tool_import_gui.import_harness(window, harness)
-    assert shown[0][0] == S.IMPORT_FAILED_TITLE
-    assert "*amphenol_865609PLTXLF_24_28 is not found" in shown[0][1]
-    assert "--templates" not in shown[0][1]  # no option of the command line in the Workbench
+    assert shown[0] == (
+        S.TEMPLATES_MISSING_TITLE,
+        S.TEMPLATES_MISSING_TEXT.format(name=harness.name, n=3),
+    )
+    assert shown[1] == (S.TEMPLATES_MISSING_TITLE, S.TEMPLATES_WRONG_TEXT.format(name=harness.name))
     assert "Tvac-inside" in window.store.doc.connectors
     # Cancel on the box: nothing is imported
     window.store.undo_stack.setClean()
     window.ask_unsaved = lambda: "discard"  # type: ignore[method-assign]
     before = window.store.doc.to_yaml()
     _click(monkeypatch, None, shown)
-    monkeypatch.setattr(QFileDialog, "getOpenFileNames", lambda *_a: ([str(wrong)], ""))
-    assert not tool_import_gui.import_harness(window, harness)
+    assert not tool_import_gui.import_harness(window, harness, [wrong])
     assert window.store.doc.to_yaml() == before
 
 
