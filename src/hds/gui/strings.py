@@ -595,6 +595,14 @@ LOGO_TIP: Final = (
     "plan. A save copies it into the folder logo/ next to the harness."
 )
 NO_LOGO: Final = "No logo"
+COPY_CHECK_HASH: Final = "Copy check hash"
+COPY_CHECK_HASH_TIP: Final = (
+    "Copy the check hash of this connector as it is now (its type, pins and pin data, ICD and "
+    "part fields) to the clipboard. After you checked the connector against its ICD, paste it "
+    "into Check hash and type your name and the day: the rule connector-check-stale then tells "
+    "when the connector changes."
+)
+CHECK_HASH_COPIED: Final = "Copied the check hash of {cid}: {digest}"
 LOGO_TITLE: Final = "Choose the logo picture"
 LOGO_FILTER: Final = "Pictures (*.png *.jpg *.jpeg *.gif *.svg *.bmp *.webp)"
 UNDO_LOGO: Final = "Set the logo"

@@ -518,6 +518,7 @@ class Inspector(QWidget):
         self.diagram_button: QPushButton | None = None
         self.logo_button: QPushButton | None = None
         self.no_logo_button: QPushButton | None = None
+        self.hash_button: QPushButton | None = None
         self._part_list: dict[str, dict[str, Any]] = {}
         self.part_note: QLabel | None = None
         self.cable_button: QPushButton | None = None
@@ -625,6 +626,7 @@ class Inspector(QWidget):
         self.diagram_button = None
         self.logo_button = None
         self.no_logo_button = None
+        self.hash_button = None
         self.cable_button = None
         self.pin_button = None
         self.pin_panel = None
@@ -727,6 +729,8 @@ class Inspector(QWidget):
             self._add_implements(form)
         if spec.key == "company":  # the logo in front of the company (G7)
             self._add_logo(form)
+        if spec.key == "checked_sha256" and len(self._targets) == 1:  # the hash to record
+            self._add_check_hash(form, self._targets[0][1])
         if spec.key == "connector_notes" and len(self._targets) == 1:  # pins, accessories
             self._add_pins(form, self._targets[0][1])
             self._add_accessories(form, "connector", self._targets[0][1])
@@ -769,6 +773,30 @@ class Inspector(QWidget):
         box.addWidget(self.no_logo_button)
         box.addStretch(1)
         form.addRow("", row)
+
+    def _add_check_hash(self, form: QFormLayout, cid: str) -> None:
+        self.hash_button = QPushButton(S.COPY_CHECK_HASH)
+        self.hash_button.setObjectName("inspector_copy_check_hash")
+        self.hash_button.setToolTip(S.COPY_CHECK_HASH_TIP)
+        self.hash_button.clicked.connect(lambda: self.copy_check_hash(cid))
+        form.addRow("", self.hash_button)
+
+    def copy_check_hash(self, cid: str) -> str | None:
+        """Copy the check hash of connector `cid` as the editor holds it to the clipboard (the
+        hash that `drc --connector-hash` prints): a person records it after a check, the tool
+        does not. Returns the hash; None when the harness cannot be read now."""
+        from hds.adapter import HarnessError, view_of
+        from hds.drc import connector_hash
+
+        try:
+            doc = self.store.doc
+            digest = connector_hash(view_of(doc.wireviz_data(), doc.meta), cid)
+        except (HarnessError, KeyError) as exc:
+            self.store.message.emit(str(exc))
+            return None
+        QApplication.clipboard().setText(digest)
+        self.store.message.emit(S.CHECK_HASH_COPIED.format(cid=cid, digest=digest))
+        return digest
 
     def ask_logo_file(self) -> Path | None:
         """The picture the person chooses (None: cancelled). Tests replace this."""
