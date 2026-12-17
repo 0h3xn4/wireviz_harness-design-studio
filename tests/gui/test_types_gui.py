@@ -229,3 +229,40 @@ def test_a_fallback_type_reads_as_not_in_the_file() -> None:
 
     assert type_text(fallback_block("rocket")) == "rocket (not in config/types.json)"
     assert type_text(fallback_block("rocket", known=True)) == "rocket"
+
+
+def test_the_entry_window_sets_every_key_of_types_json(qtbot: object, tmp_path: Path) -> None:
+    """Recreatable in the Workbench (examples): the border colour of a block type and the width
+    and dashes of an interface type, as the flatsat's config/types.json holds them (G2)."""
+    from hds.gui.types_dialog import EntryDialog
+    from hds.vocabulary import InterfaceType, TypesError
+
+    d = EntryDialog("block_types", None)
+    qtbot.addWidget(d)  # type: ignore[attr-defined]
+    d.key.setText("breakout")
+    d.colour.setText("#eeeeee")
+    d.border.setText("#333333")
+    block = d.entry(None)
+    assert isinstance(block, BlockType)
+    assert (block.fill, block.stroke) == ("#eeeeee", "#333333")
+    d.border.setText("dark")
+    with pytest.raises(TypesError):
+        d.entry(None)
+    line = EntryDialog("interface_types", None)
+    qtbot.addWidget(line)  # type: ignore[attr-defined]
+    line.key.setText("umbilical")
+    line.width.setText("3")
+    line.dashes.setText("6 2 1 2")
+    t = line.entry(None)
+    assert isinstance(t, InterfaceType) and (t.width, t.dashes) == (3.0, (6.0, 2.0, 1.0, 2.0))
+    again = EntryDialog("interface_types", t)  # an edit shows the values it has
+    qtbot.addWidget(again)  # type: ignore[attr-defined]
+    assert (again.width.text(), again.dashes.text()) == ("3", "6 2 1 2")
+    again.dashes.setText("")
+    solid = again.entry(t)
+    assert isinstance(solid, InterfaceType) and solid.dashes == () and solid.width == 3.0
+    for width, dashes in (("0", ""), ("13", ""), ("x", ""), ("2", "6 -1"), ("2", "a")):
+        again.width.setText(width)
+        again.dashes.setText(dashes)
+        with pytest.raises(TypesError):
+            again.entry(t)

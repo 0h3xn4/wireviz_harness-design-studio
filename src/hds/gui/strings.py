@@ -1745,6 +1745,16 @@ TYPES_CRIMPED: Final = "Crimped (the harness plan shows the crimp tool of the co
 TYPES_CRIMPED_COLUMN: Final = "Crimped"
 TYPES_COLOUR: Final = "Colour"
 TYPES_COLOUR_PLACEHOLDER: Final = "#rrggbb (empty: a colour of its own)"
+TYPES_BORDER: Final = "Border colour"
+TYPES_BORDER_PLACEHOLDER: Final = "#rrggbb (empty: the border it has)"
+TYPES_WIDTH: Final = "Line width"
+TYPES_WIDTH_PLACEHOLDER: Final = "a number above 0, at most 12 (empty: the width it has)"
+TYPES_DASHES: Final = "Dashes"
+TYPES_DASHES_PLACEHOLDER: Final = "dash and gap lengths, such as 6 3 (empty: a solid line)"
+TYPES_BAD_WIDTH: Final = "Line width: give a number above 0 and at most 12."
+TYPES_BAD_DASHES: Final = (
+    "Dashes: give lengths above 0 and at most 50 with spaces between them, such as 6 3."
+)
 TYPES_HIDDEN: Final = "Hidden (not offered; files that use it still work)"
 TYPES_RENAME_TITLE: Final = "Rename"
 TYPES_RENAME_TEXT: Final = (

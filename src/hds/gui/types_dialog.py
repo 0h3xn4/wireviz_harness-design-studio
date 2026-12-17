@@ -57,6 +57,7 @@ from hds.gui.icons import swatch_icon
 from hds.gui.theme import current_theme
 from hds.vocabulary import (
     COLOUR_PATTERN,
+    MAX_WIDTH,
     SECTIONS,
     BlockType,
     InterfaceType,
@@ -74,6 +75,11 @@ from hds.vocabulary import (
 )
 
 COLUMNS = S.TYPES_COLUMNS
+
+
+def _plain(v: float) -> str:
+    """A number as a person types it: 2, not 2.0."""
+    return f"{v:g}"
 
 
 def items_of(types: Types, section: str) -> tuple[Item, ...]:
@@ -146,6 +152,19 @@ class EntryDialog(QDialog):
         self.colour.setPlaceholderText(S.TYPES_COLOUR_PLACEHOLDER)
         if section in ("block_types", "interface_types"):
             form.addRow(S.TYPES_COLOUR, self.colour)
+        # the border of a block, the width and dashes of a line (G2: every key of types.json)
+        self.border = QLineEdit(entry.stroke if isinstance(entry, BlockType) else "")
+        self.border.setPlaceholderText(S.TYPES_BORDER_PLACEHOLDER)
+        if section == "block_types":
+            form.addRow(S.TYPES_BORDER, self.border)
+        line = entry if isinstance(entry, InterfaceType) else None
+        self.width = QLineEdit(_plain(line.width) if line is not None else "")
+        self.width.setPlaceholderText(S.TYPES_WIDTH_PLACEHOLDER)
+        self.dashes = QLineEdit(" ".join(_plain(d) for d in line.dashes) if line else "")
+        self.dashes.setPlaceholderText(S.TYPES_DASHES_PLACEHOLDER)
+        if section == "interface_types":
+            form.addRow(S.TYPES_WIDTH, self.width)
+            form.addRow(S.TYPES_DASHES, self.dashes)
         self.picture = QComboBox()
         self.picture.setToolTip(S.TYPES_PICTURE_TIP)
         side = current_theme().space(24)  # the pictures must be readable in the list
@@ -245,6 +264,29 @@ class EntryDialog(QDialog):
         data = self.picture.currentData()
         return "" if data in (None, self.ADD) else str(data)
 
+    def line_width(self, now: float) -> float:
+        """The typed line width (`now` when the field is empty). Raises `TypesError`."""
+        text = self.width.text().strip()
+        if not text:
+            return now
+        try:
+            width = float(text)
+        except ValueError:
+            raise TypesError(S.TYPES_BAD_WIDTH) from None
+        if not 0 < width <= MAX_WIDTH:
+            raise TypesError(S.TYPES_BAD_WIDTH)
+        return width
+
+    def line_dashes(self) -> tuple[float, ...]:
+        """The typed dash pattern (empty: a solid line). Raises `TypesError`."""
+        try:
+            dashes = tuple(float(t) for t in self.dashes.text().replace(",", " ").split())
+        except ValueError:
+            raise TypesError(S.TYPES_BAD_DASHES) from None
+        if not all(0 < d <= 50 for d in dashes):
+            raise TypesError(S.TYPES_BAD_DASHES)
+        return dashes
+
     def entry(self, old: Item | None) -> Item:
         """The entry the fields give (`old`: the entry that is edited). Raises `TypesError`."""
         kind = self.section in ("models", "harness_kinds")
@@ -255,6 +297,9 @@ class EntryDialog(QDialog):
             raise TypesError(S.TYPES_BAD_COLOUR)
         hidden = self.hidden.isChecked()
         if self.section == "block_types":
+            border = self.border.text().strip().lower()
+            if border and not re.fullmatch(COLOUR_PATTERN, border):
+                raise TypesError(S.TYPES_BAD_COLOUR)
             base = old if isinstance(old, BlockType) else fallback_block(key, known=True)
             new_name = base.new_name if base.shipped else text[:1].upper() + text[1:]
             return replace(
@@ -263,6 +308,7 @@ class EntryDialog(QDialog):
                 name=text,
                 models=self.models.isChecked(),
                 fill=colour or base.fill,
+                stroke=border or base.stroke,
                 icon=self.chosen_picture(),
                 new_name=new_name,
                 hidden=hidden,
@@ -271,7 +317,14 @@ class EntryDialog(QDialog):
         if self.section == "interface_types":
             line = old if isinstance(old, InterfaceType) else fallback_interface(key, known=True)
             return replace(
-                line, key=key, name=text, colour=colour or line.colour, hidden=hidden, known=True
+                line,
+                key=key,
+                name=text,
+                colour=colour or line.colour,
+                width=self.line_width(line.width),
+                dashes=self.line_dashes(),
+                hidden=hidden,
+                known=True,
             )
         if self.section == "terminations":
             t = old if isinstance(old, Termination) else Termination(key, key)
