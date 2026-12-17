@@ -1920,7 +1920,7 @@ BLK_PORT_INTRO: Final = (
     "A port is a connector of the device {device} of {block} in the connector library. New "
     "harnesses of a link take the ports whose interface is the name of the link."
 )
-BLK_PORT_SHARED: Final = "The blocks {blocks} have the same device and get the port too."
+BLK_PORT_SHARED: Final = "It is on {blocks} too: they have the same device."
 BLK_PORT_NAME: Final = "Name"
 BLK_PORT_NAME_TIP: Final = "The connector name on the box, such as J1 or P3"
 BLK_PORT_INTERFACE: Final = "Interface"
