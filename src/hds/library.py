@@ -958,6 +958,207 @@ def save_device(
     return written
 
 
+# ---- the ports of a block: connectors of its device, one at a time (System tab) ----------------
+
+PORT_PINS = ("1",)  # the one pin of a port added on a block, to fill in (WireViz needs one pin)
+
+
+def device_file(library_dir: str | Path, name: str) -> Path | None:
+    """The entry file of the device `name` in the library folder (None: there is none)."""
+    folder = Path(library_dir)
+    for s in ENTRY_SUFFIXES:
+        if (folder / f"{name}{s}").is_file():
+            return folder / f"{name}{s}"
+    return None
+
+
+def _device_files(path: Path) -> tuple[Path, Path]:
+    return path, path.with_name(f"{path.stem}.meta.yaml")
+
+
+def snapshot(library_dir: str | Path, name: str) -> dict[Path, bytes | None]:
+    """The bytes of the entry file of the device `name` and of its sidecar (None: no file), so
+    that an undo can write them back with `restore`."""
+    path = device_file(library_dir, name) or Path(library_dir) / f"{name}.yml"
+    return {p: (p.read_bytes() if p.is_file() else None) for p in _device_files(path)}
+
+
+def restore(files: Mapping[Path, bytes | None]) -> None:
+    """Write back the files of a `snapshot` (a None removes the file)."""
+    from hds.files import atomic_write_bytes
+
+    for path, data in files.items():
+        if data is None:
+            path.unlink(missing_ok=True)
+        else:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            atomic_write_bytes(path, data, backup=False)
+
+
+def _load_device(library_dir: str | Path, name: str) -> tuple[HarnessDoc, Path]:
+    path = device_file(library_dir, name)
+    if path is None:
+        raise LibraryError(f"The library {library_dir} has no device {name}.")
+    try:
+        return HarnessDoc.load(path), path
+    except ValueError as exc:  # DocError, HarnessError, MetaError
+        raise LibraryError(f"The device {name} cannot be read: {exc}") from None
+
+
+def _write_device(doc: HarnessDoc, path: Path, name: str) -> None:
+    """Check and write a device document: each connector with its own connection set `- [J1]`
+    (the normal form of a read drops them; upstream WireViz draws each connector with one)."""
+    sets = doc.data.setdefault("connections", [])
+    for cid in doc.connectors:
+        if not any(_only(e, cid) for e in sets):
+            sets.append([cid])
+    try:
+        doc.check()
+        parse_harness(doc.data, path.parent)
+    except ValueError as exc:  # HarnessError, MetaError
+        raise LibraryError(f"WireViz cannot read the device {name}: {exc}") from None
+    doc.save(path)
+    read_entries(path)
+
+
+def _set_interface(doc: HarnessDoc, cid: str, interface: str | None) -> None:
+    rec = replace(doc.meta.connector(cid), interface=(interface or "").strip() or None)
+    if rec.to_dict():
+        doc.meta.connectors[cid] = rec
+    else:
+        doc.meta.connectors.pop(cid, None)
+
+
+def _only(entry: object, cid: str) -> bool:
+    """True when a connection set names only the connector `cid` (`- [J1]`)."""
+    if not isinstance(entry, list) or not entry:
+        return False
+    return all(x == cid or (isinstance(x, dict) and list(x) == [cid]) for x in entry)
+
+
+def add_device_port(
+    library_dir: str | Path,
+    device: str,
+    connector: str | None = None,
+    interface: str | None = None,
+) -> str:
+    """Add one connector to the device `device` of the library: a port of its blocks on the block
+    diagram. The device file is made when the library has none of that name (and the folder when
+    it does not exist). The connector gets the name `connector` (default: the next free `J<n>`,
+    with the letters of the device's connectors), the interface name `interface` (the name of
+    the link it serves) and the one pin `1` to fill in (`PORT_PINS`: WireViz needs a pin; the
+    tool invents no connector type, part or pin). Returns the connector name. Raises
+    `LibraryError` with the reason; then nothing is written."""
+    name = check_name(device)
+    folder = Path(library_dir)
+    path = device_file(folder, name)
+    if path is None:
+        cid = (connector or "").strip() or f"{DEFAULT_PREFIX}1"
+        pins = tuple(DevicePin(p) for p in PORT_PINS)
+        doc = device_doc([DeviceConnector(cid, interface=interface, pins=pins)])
+        path = folder / f"{name}.yml"
+        doc.header_yml = f"# Device {name} of the connector library. Pure WireViz YAML.\n"
+        folder.mkdir(parents=True, exist_ok=True)
+        _write_device(doc, path, name)
+        return cid
+    doc, path = _load_device(folder, name)
+    if doc.cables:
+        raise LibraryError(f"{path.name} holds cables too: add its connectors in Devices….")
+    known = list(doc.connectors)
+    cid = (connector or "").strip() or doc.next_id(prefix_of(known[-1]) if known else "J")
+    if cid in doc.connectors:
+        raise LibraryError(f"The device {name} has a connector {cid} already.")
+    try:
+        doc.insert_connector_as(
+            cid,
+            {"pins": [yaml_pin(p) for p in PORT_PINS]},
+            connector_meta=ConnectorMeta(interface=(interface or "").strip() or None),
+        )
+    except ValueError as exc:  # DocError: a name that cannot be a name
+        raise LibraryError(f"Connector {cid}: {exc}") from None
+    _write_device(doc, path, name)
+    return cid
+
+
+def edit_device_port(
+    library_dir: str | Path,
+    device: str,
+    connector: str,
+    *,
+    name: str | None = None,
+    interface: str | None = None,
+) -> str:
+    """Rename the connector `connector` of the device `device` to `name` (None: keep it) and set
+    its interface name to `interface` (None: keep it; "" removes it). Its type, part and pins
+    stay. Returns the connector name after it. Raises `LibraryError`; then nothing is
+    written. The harnesses that mate the old name keep it (`mates_connector`): the caller
+    names them to the person first."""
+    device = check_name(device)
+    doc, path = _load_device(library_dir, device)
+    if connector not in doc.connectors:
+        raise LibraryError(f"The device {device} has no connector {connector}.")
+    new = connector if name is None else name.strip()
+    if new != connector:
+        if not new:
+            raise LibraryError("Give the port a name.")
+        if new in doc.connectors:
+            raise LibraryError(f"The device {device} has a connector {new} already.")
+        try:
+            doc.rename_connector(connector, new)
+        except ValueError as exc:  # DocError: a name that cannot be a name
+            raise LibraryError(f"Connector {new}: {exc}") from None
+    if interface is not None:
+        _set_interface(doc, new, interface)
+    _write_device(doc, path, device)
+    return new
+
+
+def remove_device_port(library_dir: str | Path, device: str, connector: str) -> bool:
+    """Remove the connector `connector` from the device `device`. The last connector of a device
+    takes its files with it (a device has at least one connector). Returns True when the device
+    files were removed. Raises `LibraryError`; then nothing is written."""
+    device = check_name(device)
+    doc, path = _load_device(library_dir, device)
+    if connector not in doc.connectors:
+        raise LibraryError(f"The device {device} has no connector {connector}.")
+    if len(doc.connectors) == 1 and not doc.cables:
+        for p in _device_files(path):
+            p.unlink(missing_ok=True)
+        return True
+    doc.remove_connector(connector)
+    doc.data["connections"] = [e for e in doc.data["connections"] if not _only(e, connector)]
+    _write_device(doc, path, device)
+    return False
+
+
+def make_library(config_dir: str | Path, folder: str = "../library") -> Path:
+    """Tell `config/library.json` where the connector library of a project is: `folder`
+    (relative to the config folder), and make that folder. The other keys of an existing file
+    stay (a placeholder file stops being one). Returns the library folder. Raises
+    `LibraryError` (a file that cannot be read) or `OSError`."""
+    import json
+
+    from hds.config import LIBRARY_FILE, ConfigError, library_exclude
+    from hds.files import atomic_write
+
+    config = Path(config_dir)
+    path = config / LIBRARY_FILE
+    data: dict[str, Any] = {}
+    if path.is_file():
+        try:
+            library_exclude(config)  # the strict check of the file
+            data = json.loads(path.read_text("utf-8"))
+        except (ConfigError, ValueError) as exc:
+            raise LibraryError(f"{path}: {exc}") from None
+    data["placeholder"] = False
+    data["folder"] = folder
+    config.mkdir(parents=True, exist_ok=True)
+    atomic_write(path, json.dumps(data, indent=2) + "\n", backup=path.is_file())
+    lib = Path(folder) if Path(folder).is_absolute() else config / folder
+    lib.mkdir(parents=True, exist_ok=True)
+    return lib.resolve()
+
+
 TABLE_SUFFIXES = (".csv", ".ods")  # the device tables that `read_device_table` reads
 
 

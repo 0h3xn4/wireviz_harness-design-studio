@@ -57,6 +57,8 @@ of the harness open in the Workbench."""
 from __future__ import annotations
 
 import contextlib
+import os
+import re
 from collections.abc import Callable
 from dataclasses import replace
 from pathlib import Path
@@ -102,7 +104,14 @@ from PySide6.QtWidgets import (
 
 from hds import block_edit
 from hds.adapter import HarnessView
-from hds.block_harness import EndChoice, NewHarnessError, default_ends, interfaces_of, new_harness
+from hds.block_harness import (
+    EndChoice,
+    NewHarnessError,
+    default_ends,
+    device_of,
+    interfaces_of,
+    new_harness,
+)
 from hds.block_outputs import (
     LinkStatus,
     item_key,
@@ -145,11 +154,21 @@ from hds.files import FileLock, atomic_write, disk_message
 from hds.gui import strings as S
 from hds.gui.a11y import name_controls
 from hds.gui.block_canvas import BlockCanvas, kind_of, name_of
-from hds.gui.block_dialogs import CopiesDialog, InsertSubsystemDialog
+from hds.gui.block_dialogs import CopiesDialog, InsertSubsystemDialog, PortDialog
 from hds.gui.dialogs import TextDialog, note_label
 from hds.gui.icons import icon, swatch_icon
 from hds.gui.theme import current_theme, mark
-from hds.library import Library
+from hds.library import (
+    Library,
+    LibraryError,
+    add_device_port,
+    check_name,
+    edit_device_port,
+    make_library,
+    remove_device_port,
+    restore,
+    snapshot,
+)
 from hds.vocabulary import SHIPPED, BlockType, InterfaceType, Types
 
 COMBO_CHARS = 6  # the toolbar choices when the window is narrow
@@ -226,6 +245,42 @@ class _Step(QUndoCommand):
         self.selected = list(self.editor.canvas.selected)
         self.editor._show(self.before, self.selected_before)
         self.editor.canvas.reveal(self.editor.canvas.selected)
+
+
+class _PortStep(_Step):
+    """A change of a port: the files of a library device (and the diagram, when the block gets
+    its `library` device): undo writes the device files back as they were, redo as they were
+    after the change (the first redo is the change itself, already written)."""
+
+    def __init__(
+        self,
+        window: BlockEditor,
+        before: Diagram,
+        after: Diagram,
+        text: str,
+        files: tuple[dict[Path, bytes | None], dict[Path, bytes | None]],
+    ) -> None:
+        super().__init__(window, before, after, text)
+        self.files_before, self.files_after = files
+
+    def redo(self) -> None:
+        if self._pushed:
+            restore(self.files_after)
+        self.editor.library_changed()
+        super().redo()
+
+    def undo(self) -> None:
+        restore(self.files_before)
+        self.editor.library_changed()
+        super().undo()
+
+
+def device_name(block: str) -> str:
+    """A device name for a block that has none: its name where that can be a file name, else
+    its name with `_` for each run of other characters (`Battery simulator` ->
+    `Battery_simulator`)."""
+    name = re.sub(r"[^A-Za-z0-9_+.-]+", "_", block.strip()).strip("_.") or "Device"
+    return name
 
 
 def type_icon(types: Types, t: BlockType) -> QIcon:
@@ -793,6 +848,11 @@ class BlockEditor(QWidget):
             )
         ]
         self.canvas.frame_actions = [self.actions_["export_subsystem"]]
+        self.canvas.block_actions = [self.actions_["add_port"]]
+        self.canvas.port_actions = [self.actions_[k] for k in ("edit_port", "remove_port")]
+        self.canvas.link_actions = [self.actions_["add_bend"], self.actions_["straighten"]]
+        self.canvas.bend_actions = [self.actions_[k] for k in ("remove_bend", "straighten")]
+        self.canvas.port_edit_requested.connect(lambda b, c: self.edit_port(b, c))
         self.undo_stack.indexChanged.connect(lambda _i: self._stack_changed())
         if lock_files:
             self._take_lock()
@@ -851,6 +911,12 @@ class BlockEditor(QWidget):
         a("add_subsystem", self.add_subsystem)
         a("copies", lambda: self.add_copies()).setEnabled(False)  # one block selected: on
         a("insert_subsystem", lambda: self.insert_subsystem())
+        a("add_port", lambda: self.add_port()).setEnabled(False)  # one block selected: on
+        a("edit_port", lambda: self.edit_port(*(self.canvas.menu_port or ("", ""))))
+        a("remove_port", lambda: self.remove_port(*(self.canvas.menu_port or ("", ""))))
+        a("add_bend", self.add_bend_at_menu)
+        a("remove_bend", self.remove_bend_at_menu)
+        a("straighten", self.straighten_selected)
         link = a("link", lambda: None, "L")
         link.setCheckable(True)
         link.setShortcutContext(Qt.ShortcutContext.WidgetWithChildrenShortcut)
@@ -885,6 +951,7 @@ class BlockEditor(QWidget):
             self.add_menu.addAction(self.actions_[key])
         self.add_menu.addSeparator()
         self.add_menu.addAction(self.actions_["copies"])
+        self.add_menu.addAction(self.actions_["add_port"])
         self.add_menu.addAction(self.actions_["insert_subsystem"])
 
     #: the Diagram menu of the Workbench (None: a line between groups)
@@ -1279,6 +1346,8 @@ class BlockEditor(QWidget):
         self.actions_["implement"].setEnabled(bool(ids))
         self.actions_["open_harness"].setEnabled(len(ids) == 1 and bool(self.harnesses_of(ids[0])))
         self.actions_["copies"].setEnabled(self.selected_block() is not None)
+        self.actions_["add_port"].setEnabled(self.selected_block() is not None)
+        self.actions_["straighten"].setEnabled(self._bent_link() is not None)
         self.properties.fill()
 
     def selected_block(self) -> str | None:
@@ -1864,6 +1933,291 @@ class BlockEditor(QWidget):
         harnesses (for the Show choice), `hds.block_ports`."""
         model = self.model()
         return block_ports(self.diagram, self.library(), self.verification, model or None)
+
+    # ---- the ports of a block: connectors of its device in the library -----------------------
+    def library_changed(self) -> None:
+        """A device file of the library changed: read the library again for the ports."""
+        self._lib = False
+        self._library = None
+
+    def library_dir(self) -> Path | None:
+        """The connector library folder that `config/library.json` names (None: none). The
+        folder need not exist yet."""
+        from hds.config import ConfigError, library_folder
+
+        config = self.config_folder() or (self.folder / "config")
+        try:
+            return library_folder(config) if config.is_dir() else None
+        except ConfigError:
+            return None
+
+    def ask_make_library(self, folder: Path) -> bool:
+        """True when the person makes the connector library of the project in `folder`."""
+        box = QMessageBox(self)
+        box.setIcon(QMessageBox.Icon.Question)
+        box.setWindowTitle(S.BLK_PORT_LIBRARY_TITLE)
+        box.setText(S.BLK_PORT_LIBRARY_TEXT.format(folder=folder))
+        go = box.addButton(S.BLK_PORT_LIBRARY_GO, QMessageBox.ButtonRole.AcceptRole)
+        box.addButton(QMessageBox.StandardButton.Cancel)
+        box.setDefaultButton(go)
+        name_controls(box)
+        box.exec()
+        return box.clickedButton() is go
+
+    def ensure_library(self) -> Path | None:
+        """The library folder; when the project has none, the person may make `library/` in
+        the project folder (`config/library.json` then names it). None: no library."""
+        known = self.library_dir()
+        if known is not None:
+            return known
+        config = self.config_folder() or (self.folder / "config")
+        if not self.ask_make_library(self.folder / "library"):
+            self.show_message(S.BLK_PORT_NO_LIBRARY)
+            return None
+        try:
+            rel = os.path.relpath(self.folder / "library", config)
+            return make_library(config, Path(rel).as_posix())
+        except (LibraryError, OSError, ValueError) as exc:
+            self.show_message(S.BLK_REFUSED.format(error=exc))
+            return None
+
+    def device_for(self, block: str) -> tuple[str, bool]:
+        """The library device of `block` and True when it exists: its device (`library`, else
+        a device of its name), else the name it gets (`library`, else from its name)."""
+        device = device_of(self.diagram, block, self.library())
+        if device is not None:
+            return device.name, True
+        b = self.diagram.block(block)
+        if b is not None and b.library:
+            return b.library, False
+        return device_name(block), False
+
+    def sharing(self, block: str, device: str) -> list[str]:
+        """The other blocks with the same library device (copies of one unit)."""
+        lib = self.library()
+        out = []
+        for b in self.diagram.blocks:
+            if b.name == block:
+                continue
+            d = device_of(self.diagram, b.name, lib)
+            if (d.name if d else b.library) == device:
+                out.append(b.name)
+        return out
+
+    def port_choices(self, block: str, now: str | None = None) -> list[str]:
+        """The interface names to choose for a port of `block`: the names of its links (and
+        the interface of the port now)."""
+        names = [i.name for i in self.diagram.interfaces_of(block) if i.name]
+        return list(dict.fromkeys([*([now] if now else []), *names]))
+
+    def _port_change(
+        self, text: str, device: str, write: Callable[[Path], object], block: str
+    ) -> object | None:
+        """Run `write(library folder)` on the device files as one undo step; a block without a
+        `library` device gets it when the device is new. None: nothing changed (the status bar
+        tells why)."""
+        if self.read_only:
+            self.show_message(S.SYS_READ_ONLY.format(holder=self.holder or "-"))
+            return None
+        folder = self.ensure_library()
+        if folder is None:
+            return None
+        before = snapshot(folder, device)
+        try:
+            out = write(folder)
+        except (LibraryError, OSError) as exc:
+            restore(before)
+            self.show_message(S.BLK_REFUSED.format(error=exc))
+            return None
+        after_files = snapshot(folder, device)
+        after = self.diagram
+        b = self.diagram.block(block)
+        if b is not None and not b.library and device != block:
+            after = after.update_block(replace(b, library=device))
+        step = _PortStep(self, self.diagram, after, text, (before, after_files))
+        step.selected = [item_key("block", block)]
+        self.undo_stack.push(step)
+        return out
+
+    def add_port(
+        self, block: str | None = None, name: str | None = None, interface: str | None = None
+    ) -> str | None:
+        """Add port…: a new connector of the device of `block` (default: the selected block),
+        named `name` with the interface `interface`; without both the window asks. The device
+        (and the library) is made when there is none. Returns the port name."""
+        block = block or self.selected_block()
+        if block is None or self.diagram.block(block) is None:
+            self.show_message(S.BLK_PORT_SELECT_BLOCK)
+            return None
+        device, exists = self.device_for(block)
+        try:
+            check_name(device)
+        except LibraryError as exc:
+            self.show_message(S.BLK_REFUSED.format(error=exc))
+            return None
+        taken = tuple(p.connector for p in self.canvas.ports.get(block, ()) if p.device)
+        if name is None and interface is None:
+            free = 1
+            while f"J{free}" in taken:
+                free += 1
+            dialog = PortDialog(
+                block,
+                device,
+                f"J{free}",
+                self._open_interface(block),
+                self.port_choices(block),
+                self.sharing(block, device),
+                taken=taken,
+                parent=self,
+            )
+            if dialog.exec() != QDialog.DialogCode.Accepted:
+                return None
+            name, interface = dialog.values()
+        made = self._port_change(
+            S.BLK_UNDO_PORT_ADD.format(block=block, port=name or ""),
+            device,
+            lambda folder: add_device_port(folder, device, name, interface),
+            block,
+        )
+        if made is None:
+            return None
+        where = "" if exists else " " + S.BLK_PORT_NEW_DEVICE.format(device=device)
+        self.show_message(S.BLK_PORT_ADDED.format(port=made, block=block, device=device) + where)
+        return str(made)
+
+    def _open_interface(self, block: str) -> str | None:
+        """The name of the first link of `block` that no port serves yet (a new port's best
+        guess; the person changes it)."""
+        served = {iid for p in self.canvas.ports.get(block, ()) for iid in p.links}
+        for i in self.diagram.interfaces_of(block):
+            if i.id not in served and i.name:
+                return i.name
+        return None
+
+    def ask_port_built(self, port: Port, text: str) -> bool:
+        """True when the person changes a port that harnesses plug into (their sidecar keeps
+        the old connector name)."""
+        harnesses = ", ".join(short(h) for h in port.harnesses)
+        box = QMessageBox(self)
+        box.setIcon(QMessageBox.Icon.Warning)
+        box.setWindowTitle(S.BLK_PORT_BUILT_TITLE)
+        box.setText(
+            S.BLK_PORT_BUILT_TEXT.format(
+                port=port.connector, block=port.block, harnesses=harnesses, what=text
+            )
+        )
+        go = box.addButton(S.BLK_PORT_BUILT_GO, QMessageBox.ButtonRole.DestructiveRole)
+        cancel = box.addButton(QMessageBox.StandardButton.Cancel)
+        box.setDefaultButton(cancel)
+        name_controls(box)
+        box.exec()
+        return box.clickedButton() is go
+
+    def _device_port(self, block: str, connector: str) -> Port | None:
+        port = port_of(self.canvas.ports, block, connector)
+        if port is None:
+            self.show_message(S.BLK_PORT_UNKNOWN.format(port=connector, block=block))
+            return None
+        if not port.device:
+            harnesses = ", ".join(short(h) for h in port.harnesses)
+            self.show_message(
+                S.BLK_PORT_FROM_HARNESS.format(port=connector, block=block, harnesses=harnesses)
+            )
+            return None
+        return port
+
+    def edit_port(
+        self,
+        block: str,
+        connector: str,
+        name: str | None = None,
+        interface: str | None = None,
+    ) -> str | None:
+        """Edit port…: the name and the interface of a port (a double-click on it); without
+        both the window asks (it can also remove the port). Returns the name after it."""
+        port = self._device_port(block, connector)
+        if port is None:
+            return None
+        device, _exists = self.device_for(block)
+        if name is None and interface is None:
+            taken = tuple(p.connector for p in self.canvas.ports.get(block, ()) if p.device)
+            dialog = PortDialog(
+                block,
+                device,
+                connector,
+                port.interface,
+                self.port_choices(block, port.interface),
+                self.sharing(block, device),
+                edit=True,
+                taken=taken,
+                parent=self,
+            )
+            result = dialog.exec()
+            if result == PortDialog.REMOVE:
+                return None if not self.remove_port(block, connector) else ""
+            if result != QDialog.DialogCode.Accepted:
+                return None
+            name, interface = dialog.values()
+        renamed = name is not None and name != connector
+        if renamed and port.harnesses and not self.ask_port_built(port, S.BLK_PORT_RENAMING):
+            self.show_message(S.BLK_PORT_KEPT)
+            return None
+        done = self._port_change(
+            S.BLK_UNDO_PORT_EDIT.format(block=block, port=connector),
+            device,
+            lambda folder: edit_device_port(
+                folder, device, connector, name=name, interface=interface
+            ),
+            block,
+        )
+        if done is None:
+            return None
+        self.show_message(S.BLK_PORT_CHANGED.format(port=done, block=block, device=device))
+        return str(done)
+
+    def remove_port(self, block: str, connector: str) -> bool:
+        """Remove port: the connector goes from the device of `block` (asks first when
+        harnesses plug into it). Undo brings it back."""
+        port = self._device_port(block, connector)
+        if port is None:
+            return False
+        if port.harnesses and not self.ask_port_built(port, S.BLK_PORT_REMOVING):
+            self.show_message(S.BLK_PORT_KEPT)
+            return False
+        device, _exists = self.device_for(block)
+        done = self._port_change(
+            S.BLK_UNDO_PORT_REMOVE.format(block=block, port=connector),
+            device,
+            lambda folder: remove_device_port(folder, device, connector),
+            block,
+        )
+        if done is None:
+            return False
+        self.show_message(S.BLK_PORT_REMOVED.format(port=connector, block=block, device=device))
+        return True
+
+    # ---- the bend points of a link ----------------------------------------------------------
+    def _bent_link(self) -> str | None:
+        """The one selected link when it has bend points."""
+        ids = self.selected_interfaces()
+        i = self.diagram.interface(ids[0]) if len(ids) == 1 else None
+        return i.id if i is not None and i.route else None
+
+    def add_bend_at_menu(self) -> None:
+        """Add bend point (the menu of a link): at the point of the right click."""
+        ids = self.selected_interfaces()
+        if len(ids) == 1:
+            self.canvas.add_bend(ids[0], self.canvas.menu_point)
+            self.show_message(S.BLK_BEND_HINT)
+
+    def remove_bend_at_menu(self) -> None:
+        if self.canvas.menu_bend is not None:
+            self.canvas.remove_bend(*self.canvas.menu_bend)
+
+    def straighten_selected(self) -> None:
+        iid = self.canvas.menu_bend[0] if self.canvas.menu_bend else self._bent_link()
+        if iid is not None:
+            self.canvas.straighten(iid)
 
     def port_link(
         self, a: str, b: str, from_port: str | None, to_port: str | None, kind: str | None = None
