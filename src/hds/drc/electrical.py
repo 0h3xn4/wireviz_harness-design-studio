@@ -14,7 +14,9 @@ connectors; a whole-connector mate (`==>`) pairs no pins and is not checked.
   wire-direction     a net that joins two outputs, or only inputs
   wire-signal-mismatch  a wire whose two end pins both have a signal name, and the names are
                      neither the same nor the two ends of one line (UART_TX and UART_RX): a
-                     crossed pair or a row shifted by one
+                     crossed pair or a row shifted by one. Names are compared as
+                     `hds.signal_names` reads them, with the naming of the project
+                     (`config/naming.json`) and the partner name (`mates_device`)
   wire-end-open      a wire with an end on no connector (a flying lead, or an end not wired yet)
   link-unpaired         a pin with a signal (not of role spare) on a connector with pin mates,
                         that no pin mate pairs
@@ -37,6 +39,7 @@ from collections.abc import Sequence
 
 from hds.adapter import WireView
 from hds.pin_rows import natural_key
+from hds.signal_names import naming_hint, partner_relation
 
 from .context import (
     PAIR_SUFFIXES,
@@ -376,6 +379,23 @@ def _end_text(ctx: Ctx, cid: str, pid: str) -> str:
     return f"pin {pid} of {cid}" + (f" ({sig})" if sig else "")
 
 
+def names_pair(ctx: Ctx, x: Node, y: Node) -> bool:
+    """True when the signal names of the pins `x` and `y` are the same line or the two ends of
+    one line, as the project writes them (`Ctx.naming`), also once the name of the far device is
+    taken off (`partner_relation`, as Connect by signal names reads it)."""
+    sx, sy = ctx.signal(x), ctx.signal(y)
+    return bool(
+        signal_relation(sx, sy, ctx.naming)
+        or partner_relation(sx, sy, ctx.device(x[0]), ctx.device(y[0]), ctx.naming)
+    )
+
+
+def _hint(ctx: Ctx, x: Node, y: Node) -> str:
+    """`. If both ICDs mean the same line, add ...` when `naming.json` could pair the names."""
+    hint = naming_hint(ctx.signal(x), ctx.signal(y), ctx.naming)
+    return f". If both ICDs mean the same line, {hint}" if hint else ""
+
+
 def _wire_signal_mismatch(ctx: Ctx, out: Out) -> None:
     unnamed: list[str] = []
     splice: list[str] = []
@@ -390,16 +410,16 @@ def _wire_signal_mismatch(ctx: Ctx, out: Out) -> None:
         if a.is_splice or b.is_splice:
             splice.append(w.id)
             continue
-        sa, sb = ctx.signal((a.id, w.from_pin)), ctx.signal((b.id, w.to_pin))
-        if not sa or not sb:
+        x, y = (a.id, w.from_pin), (b.id, w.to_pin)
+        if not ctx.signal(x) or not ctx.signal(y):
             unnamed.append(w.id)
             continue
-        if not signal_relation(sa, sb):
+        if not names_pair(ctx, x, y):
             out.hit(
                 w.id,
                 f"Wire {w.id} joins {_end_text(ctx, a.id, w.from_pin)} and "
                 f"{_end_text(ctx, b.id, w.to_pin)}: the names are neither the same nor the two "
-                "ends of one line (TX and RX)",
+                f"ends of one line (TX and RX){_hint(ctx, x, y)}",
             )
     if unnamed:
         out.skip(
@@ -486,8 +506,8 @@ def _link_signal_mismatch(ctx: Ctx, out: Out) -> None:
                 f"{where}, but pin {bare[1]} of {bare[0]} has no signal while the other is named "
                 f"{named}",
             )
-        elif sx and sy and not signal_relation(sx, sy):
-            out.hit(target, f"{where}, but their signals differ ({sx} and {sy})")
+        elif sx and sy and not names_pair(ctx, x, y):
+            out.hit(target, f"{where}, but their signals differ ({sx} and {sy}){_hint(ctx, x, y)}")
 
 
 RETURN_ROLES = ("return", "ground")
@@ -547,8 +567,10 @@ ELECTRICAL_RULES: tuple[Rule, ...] = (
          "neighbouring pin or a pasted row shifted by one. The harness is built and tested as "
          "drawn, so the mistake is found only at integration.",
          "Move the wire to the pin with the matching signal, or rename a signal so that the two "
-         "names are the same or the two ends of one line (TX and RX); waive the warning with a "
-         "reason when the two devices name the line differently.",
+         "names are the same or the two ends of one line (TX and RX); when the two devices write "
+         "names in two styles (TXA and RX_P), add their endings and prefixes to "
+         "config/naming.json; waive the warning with a reason when the two devices name the "
+         "line differently.",
          _wire_signal_mismatch, basis=GOOD_PRACTICE),
     Rule("wire-end-open", "warning", "Open wire ends", (),
          "A wire end on no connector is either a flying lead or an end that was not wired yet.",
@@ -570,7 +592,9 @@ LINK_RULES: tuple[Rule, ...] = (
     Rule("link-signal-mismatch", "warning", "Signal names across a mate", (),
          "A pair whose two signal names differ may join the wrong pins.",
          "Check the pin mate, or rename a signal so that the two names are the same or the two "
-         "ends of one line (TX and RX).", _link_signal_mismatch, basis=GOOD_PRACTICE),
+         "ends of one line (TX and RX); when the two devices write names in two styles (TXA and "
+         "RX_P), add their endings and prefixes to config/naming.json.", _link_signal_mismatch,
+         basis=GOOD_PRACTICE),
     Rule("link-power-return", "warning", "Power and return of a mate", (),
          "A power pin mated with no return pin on the same mate leaves the current no path back.",
          "Mate the return pin too, or set the role of the return pin to return in the sidecar.",
