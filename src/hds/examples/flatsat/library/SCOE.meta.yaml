@@ -19,5 +19,6 @@ pins:
     '3': {direction: out, level: RS422, role: signal, function: Umbilical TC transmit +}
     '5': {direction: out, level: 3V3, role: signal, function: Hardware reset of the OBC}
     '7': {direction: bidir, level: 0V, role: ground, function: Signal ground}
+    '13': {direction: bidir, level: 0V, role: shield, function: Drain of the cable shield}
     '14': {direction: in, level: RS422, role: signal, function: Umbilical TM receive -}
     '16': {direction: out, level: RS422, role: signal, function: Umbilical TC transmit -}

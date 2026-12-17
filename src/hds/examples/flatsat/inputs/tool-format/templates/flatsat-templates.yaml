@@ -1,0 +1,20 @@
+# EXAMPLE: the part templates of a team tool. Invented parts, not a real design.
+connectors:
+  banana_red: &banana_red
+    type: 4 mm safety socket, red (EXAMPLE)
+    pincount: 1
+    pinlabels: [+BAT]
+  banana_black: &banana_black
+    type: 4 mm safety socket, black (EXAMPLE)
+    pincount: 1
+    pinlabels: [RTN_BAT]
+  probe: &probe
+    type: Multimeter probe pair (EXAMPLE)
+    pincount: 2
+    pinlabels: [V, COM]
+cables:
+  test_lead: &test_lead
+    type: Silicone test lead, 1 mm2 (EXAMPLE)
+    wirecount: 2
+    gauge: 1 mm2
+    colors: [RD, BK]

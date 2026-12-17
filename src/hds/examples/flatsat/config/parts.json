@@ -1,523 +1,608 @@
 {
   "placeholder": false,
+  "_imports": [
+    {
+      "file": "parts-list.csv",
+      "sha256": "a937f184d7a4a75878d9d4344fc0d54c9806d1ffd62e56eddb845cded2608e82"
+    }
+  ],
   "_library": {
     "name": "Flatsat parts (EXAMPLE)",
     "version": "1",
-    "source": "EXAMPLE",
+    "source": "EXAMPLE parts list inputs/parts-list.csv",
     "date": "2026-12-15"
+  },
+  "_sources": {
+    "FS-RIB28": "EXAMPLE: the lab parts list of the flatsat bench",
+    "FS-IDC10-F": "EXAMPLE: the data sheet of the probe maker, not checked"
   },
   "parts": {
     "FS-3W3-F": {
       "category": "connector",
-      "description": "D-sub 3W3 socket connector for power contacts (EXAMPLE)",
       "manufacturer": "EXAMPLE",
       "part_number": "EX-3W3S-BS",
+      "description": "D-sub 3W3 socket connector for power contacts (EXAMPLE)",
       "approval": "approved",
       "link": "datasheets/FS-3W3-F.pdf (EXAMPLE)",
       "mass_g": 16.0,
       "ratings": {
-        "rated_voltage_v": 300,
-        "dielectric_withstand_v": 1000,
-        "max_temp_c": 125,
-        "mating_cycles": 500,
-        "conductive_finish": 1
+        "rated_voltage_v": 300.0,
+        "dielectric_withstand_v": 1000.0,
+        "max_temp_c": 125.0,
+        "mating_cycles": 500.0,
+        "conductive_finish": 1.0
       }
     },
     "FS-3W3-M": {
       "category": "connector",
-      "description": "D-sub 3W3 pin connector for power contacts (EXAMPLE)",
       "manufacturer": "EXAMPLE",
       "part_number": "EX-3W3P-BS",
+      "description": "D-sub 3W3 pin connector for power contacts (EXAMPLE)",
       "approval": "approved",
       "link": "datasheets/FS-3W3-M.pdf (EXAMPLE)",
       "mass_g": 16.0,
       "ratings": {
-        "rated_voltage_v": 300,
-        "dielectric_withstand_v": 1000,
-        "max_temp_c": 125,
-        "mating_cycles": 500,
-        "conductive_finish": 1
+        "rated_voltage_v": 300.0,
+        "dielectric_withstand_v": 1000.0,
+        "max_temp_c": 125.0,
+        "mating_cycles": 500.0,
+        "conductive_finish": 1.0
       }
     },
     "FS-CT20": {
       "category": "contact",
-      "description": "Crimp socket contact, size 20, for D-sub (EXAMPLE)",
       "manufacturer": "EXAMPLE",
       "part_number": "EX-CT20S",
+      "description": "Crimp socket contact, size 20, for D-sub (EXAMPLE)",
       "approval": "approved",
       "link": "datasheets/FS-CT20.pdf (EXAMPLE)",
       "crimp_tool": "EX-CRIMP-20 with positioner EX-POS-20",
       "mass_g": 0.25,
       "ratings": {
-        "contact_current_a": 5,
-        "max_temp_c": 125
+        "contact_current_a": 5.0,
+        "max_temp_c": 125.0
       }
     },
     "FS-CT20P": {
       "category": "contact",
-      "description": "Crimp pin contact, size 20, for D-sub (EXAMPLE)",
       "manufacturer": "EXAMPLE",
       "part_number": "EX-CT20P",
+      "description": "Crimp pin contact, size 20, for D-sub (EXAMPLE)",
       "approval": "approved",
       "link": "datasheets/FS-CT20P.pdf (EXAMPLE)",
       "crimp_tool": "EX-CRIMP-20 with positioner EX-POS-20",
       "mass_g": 0.25,
       "ratings": {
-        "contact_current_a": 5,
-        "max_temp_c": 125
+        "contact_current_a": 5.0,
+        "max_temp_c": 125.0
       }
     },
     "FS-CTIDC": {
       "category": "contact",
-      "description": "Insulation displacement contact of an IDC socket (EXAMPLE)",
       "manufacturer": "EXAMPLE",
       "part_number": "EX-CTIDC",
+      "description": "Insulation displacement contact of an IDC socket (EXAMPLE)",
       "approval": "approved",
       "link": "datasheets/FS-CTIDC.pdf (EXAMPLE)",
       "mass_g": 0.02,
       "ratings": {
-        "contact_current_a": 1,
-        "max_temp_c": 105
+        "contact_current_a": 1.0,
+        "max_temp_c": 105.0
       }
     },
     "FS-CTMD": {
       "category": "contact",
-      "description": "Crimp contact for Micro-D and SpaceWire connectors (EXAMPLE)",
       "manufacturer": "EXAMPLE",
       "part_number": "EX-CTMD26",
+      "description": "Crimp contact for Micro-D and SpaceWire connectors (EXAMPLE)",
       "approval": "approved",
       "link": "datasheets/FS-CTMD.pdf (EXAMPLE)",
       "crimp_tool": "EX-CRIMP-MD with positioner EX-POS-MD",
       "mass_g": 0.05,
       "ratings": {
-        "contact_current_a": 3,
-        "max_temp_c": 125
+        "contact_current_a": 3.0,
+        "max_temp_c": 125.0
       }
     },
     "FS-CTPWR": {
       "category": "contact",
-      "description": "Crimp power contact, 20 A, for D-sub W-series (EXAMPLE)",
       "manufacturer": "EXAMPLE",
       "part_number": "EX-CTPWR20",
+      "description": "Crimp power contact, 20 A, for D-sub W-series (EXAMPLE)",
       "approval": "approved",
       "link": "datasheets/FS-CTPWR.pdf (EXAMPLE)",
       "crimp_tool": "EX-CRIMP-PWR with die EX-DIE-12",
       "mass_g": 1.6,
       "ratings": {
-        "contact_current_a": 20,
-        "max_temp_c": 125
+        "contact_current_a": 20.0,
+        "max_temp_c": 125.0
       }
     },
     "FS-CTRF": {
       "category": "contact",
-      "description": "Centre contact of an RF plug, soldered (EXAMPLE)",
       "manufacturer": "EXAMPLE",
       "part_number": "EX-CTRF316",
+      "description": "Centre contact of an RF plug, soldered (EXAMPLE)",
       "approval": "approved",
       "link": "datasheets/FS-CTRF.pdf (EXAMPLE)",
       "mass_g": 0.1,
       "ratings": {
-        "contact_current_a": 1,
-        "max_temp_c": 125
+        "contact_current_a": 1.0,
+        "max_temp_c": 125.0
       }
     },
     "FS-DS09-F": {
       "category": "connector",
-      "description": "D-sub 9 socket connector with backshell (EXAMPLE)",
       "manufacturer": "EXAMPLE",
       "part_number": "EX-DS09S-BS",
+      "description": "D-sub 9 socket connector with backshell (EXAMPLE)",
       "approval": "approved",
       "link": "datasheets/FS-DS09-F.pdf (EXAMPLE)",
       "mass_g": 14.0,
       "ratings": {
-        "rated_voltage_v": 300,
-        "dielectric_withstand_v": 1000,
-        "max_temp_c": 125,
-        "mating_cycles": 500,
-        "conductive_finish": 1
+        "rated_voltage_v": 300.0,
+        "dielectric_withstand_v": 1000.0,
+        "max_temp_c": 125.0,
+        "mating_cycles": 500.0,
+        "conductive_finish": 1.0
       }
     },
     "FS-DS09-M": {
       "category": "connector",
-      "description": "D-sub 9 pin connector with backshell (EXAMPLE)",
       "manufacturer": "EXAMPLE",
       "part_number": "EX-DS09P-BS",
+      "description": "D-sub 9 pin connector with backshell (EXAMPLE)",
       "approval": "approved",
       "link": "datasheets/FS-DS09-M.pdf (EXAMPLE)",
       "mass_g": 14.0,
       "ratings": {
-        "rated_voltage_v": 300,
-        "dielectric_withstand_v": 1000,
-        "max_temp_c": 125,
-        "mating_cycles": 500,
-        "conductive_finish": 1
+        "rated_voltage_v": 300.0,
+        "dielectric_withstand_v": 1000.0,
+        "max_temp_c": 125.0,
+        "mating_cycles": 500.0,
+        "conductive_finish": 1.0
       }
     },
     "FS-DS15-F": {
       "category": "connector",
-      "description": "D-sub 15 socket connector with backshell (EXAMPLE)",
       "manufacturer": "EXAMPLE",
       "part_number": "EX-DS15S-BS",
+      "description": "D-sub 15 socket connector with backshell (EXAMPLE)",
       "approval": "approved",
-      "link": "datasheets/FS-DS15-F.pdf (EXAMPLE)",
       "mates_with": "FS-DS15-M",
+      "link": "datasheets/FS-DS15-F.pdf (EXAMPLE)",
       "mass_g": 18.5,
       "ratings": {
-        "rated_voltage_v": 300,
-        "dielectric_withstand_v": 1000,
-        "max_temp_c": 125,
-        "mating_cycles": 500,
-        "conductive_finish": 1
+        "rated_voltage_v": 300.0,
+        "dielectric_withstand_v": 1000.0,
+        "max_temp_c": 125.0,
+        "mating_cycles": 500.0,
+        "conductive_finish": 1.0
       }
     },
     "FS-DS15-M": {
       "category": "connector",
-      "description": "D-sub 15 pin connector with backshell (EXAMPLE)",
       "manufacturer": "EXAMPLE",
       "part_number": "EX-DS15P-BS",
+      "description": "D-sub 15 pin connector with backshell (EXAMPLE)",
       "approval": "approved",
-      "link": "datasheets/FS-DS15-M.pdf (EXAMPLE)",
       "mates_with": "FS-DS15-F",
+      "link": "datasheets/FS-DS15-M.pdf (EXAMPLE)",
       "mass_g": 18.5,
       "ratings": {
-        "rated_voltage_v": 300,
-        "dielectric_withstand_v": 1000,
-        "max_temp_c": 125,
-        "mating_cycles": 500,
-        "conductive_finish": 1
+        "rated_voltage_v": 300.0,
+        "dielectric_withstand_v": 1000.0,
+        "max_temp_c": 125.0,
+        "mating_cycles": 500.0,
+        "conductive_finish": 1.0
       }
     },
     "FS-DS25-M": {
       "category": "connector",
-      "description": "D-sub 25 pin connector with backshell (EXAMPLE)",
       "manufacturer": "EXAMPLE",
       "part_number": "EX-DS25P-BS",
+      "description": "D-sub 25 pin connector with backshell (EXAMPLE)",
       "approval": "approved",
       "link": "datasheets/FS-DS25-M.pdf (EXAMPLE)",
       "mass_g": 26.0,
       "ratings": {
-        "rated_voltage_v": 300,
-        "dielectric_withstand_v": 1000,
-        "max_temp_c": 125,
-        "mating_cycles": 500,
-        "conductive_finish": 1
+        "rated_voltage_v": 300.0,
+        "dielectric_withstand_v": 1000.0,
+        "max_temp_c": 125.0,
+        "mating_cycles": 500.0,
+        "conductive_finish": 1.0
       }
     },
     "FS-FER075": {
       "category": "contact",
-      "description": "Wire ferrule 0.75 mm2 with collar (EXAMPLE)",
       "manufacturer": "EXAMPLE",
       "part_number": "EX-FER075",
+      "description": "Wire ferrule 0.75 mm2 with collar (EXAMPLE)",
       "approval": "approved",
       "link": "datasheets/FS-FER075.pdf (EXAMPLE)",
       "crimp_tool": "EX-FERRULE-CRIMPER square 0.5-2.5 mm2",
       "mass_g": 0.3,
       "ratings": {
-        "contact_current_a": 10,
-        "max_temp_c": 125
+        "contact_current_a": 10.0,
+        "max_temp_c": 125.0
       }
     },
     "FS-FER1": {
       "category": "contact",
-      "description": "Wire ferrule 1 mm2 with collar (EXAMPLE)",
       "manufacturer": "EXAMPLE",
       "part_number": "EX-FER100",
+      "description": "Wire ferrule 1 mm2 with collar (EXAMPLE)",
       "approval": "approved",
       "link": "datasheets/FS-FER1.pdf (EXAMPLE)",
       "crimp_tool": "EX-FERRULE-CRIMPER square 0.5-2.5 mm2",
       "mass_g": 0.35,
       "ratings": {
-        "contact_current_a": 12,
-        "max_temp_c": 125
+        "contact_current_a": 12.0,
+        "max_temp_c": 125.0
       }
     },
     "FS-IDC10-F": {
       "category": "connector",
-      "description": "IDC 10 socket, 1.27 mm pitch (EXAMPLE)",
       "manufacturer": "EXAMPLE",
       "part_number": "EX-IDC10",
+      "description": "IDC 10 socket, 1.27 mm pitch (EXAMPLE)",
       "approval": "approved",
       "link": "datasheets/FS-IDC10-F.pdf (EXAMPLE)",
       "mass_g": 1.2,
+      "unverified": true,
       "ratings": {
-        "rated_voltage_v": 300,
-        "dielectric_withstand_v": 1000,
-        "max_temp_c": 125,
-        "mating_cycles": 500,
-        "conductive_finish": 1,
-        "contact_current_a": 1
+        "contact_current_a": 1.0,
+        "rated_voltage_v": 300.0,
+        "dielectric_withstand_v": 1000.0,
+        "max_temp_c": 125.0,
+        "mating_cycles": 500.0,
+        "conductive_finish": 1.0
       }
     },
     "FS-MD09-F": {
       "category": "connector",
-      "description": "Micro-D 9 socket connector, pre-wired (EXAMPLE)",
       "manufacturer": "EXAMPLE",
       "part_number": "EX-MD09S",
+      "description": "Micro-D 9 socket connector, pre-wired (EXAMPLE)",
       "approval": "approved",
       "link": "datasheets/FS-MD09-F.pdf (EXAMPLE)",
       "mass_g": 4.2,
       "ratings": {
-        "rated_voltage_v": 300,
-        "dielectric_withstand_v": 1000,
-        "max_temp_c": 125,
-        "mating_cycles": 500,
-        "conductive_finish": 1,
-        "contact_current_a": 3
+        "contact_current_a": 3.0,
+        "rated_voltage_v": 300.0,
+        "dielectric_withstand_v": 1000.0,
+        "max_temp_c": 125.0,
+        "mating_cycles": 500.0,
+        "conductive_finish": 1.0
       }
     },
     "FS-MD09-M": {
       "category": "connector",
-      "description": "Micro-D 9 pin connector, pre-wired (EXAMPLE)",
       "manufacturer": "EXAMPLE",
       "part_number": "EX-MD09P",
+      "description": "Micro-D 9 pin connector, pre-wired (EXAMPLE)",
       "approval": "approved",
       "link": "datasheets/FS-MD09-M.pdf (EXAMPLE)",
       "mass_g": 4.2,
       "ratings": {
-        "rated_voltage_v": 300,
-        "dielectric_withstand_v": 1000,
-        "max_temp_c": 125,
-        "mating_cycles": 500,
-        "conductive_finish": 1,
-        "contact_current_a": 3
+        "contact_current_a": 3.0,
+        "rated_voltage_v": 300.0,
+        "dielectric_withstand_v": 1000.0,
+        "max_temp_c": 125.0,
+        "mating_cycles": 500.0,
+        "conductive_finish": 1.0
       }
     },
     "FS-MD15-F": {
       "category": "connector",
-      "description": "Micro-D 15 socket connector, pre-wired (EXAMPLE)",
       "manufacturer": "EXAMPLE",
       "part_number": "EX-MD15S",
+      "description": "Micro-D 15 socket connector, pre-wired (EXAMPLE)",
       "approval": "approved",
       "link": "datasheets/FS-MD15-F.pdf (EXAMPLE)",
       "mass_g": 5.6,
       "ratings": {
-        "rated_voltage_v": 300,
-        "dielectric_withstand_v": 1000,
-        "max_temp_c": 125,
-        "mating_cycles": 500,
-        "conductive_finish": 1,
-        "contact_current_a": 3
+        "contact_current_a": 3.0,
+        "rated_voltage_v": 300.0,
+        "dielectric_withstand_v": 1000.0,
+        "max_temp_c": 125.0,
+        "mating_cycles": 500.0,
+        "conductive_finish": 1.0
       }
     },
     "FS-N-M": {
       "category": "connector",
-      "description": "N plug for RG316 (EXAMPLE)",
       "manufacturer": "EXAMPLE",
       "part_number": "EX-N-316",
+      "description": "N plug for RG316 (EXAMPLE)",
       "approval": "approved",
       "link": "datasheets/FS-N-M.pdf (EXAMPLE)",
       "mass_g": 11.0,
       "ratings": {
-        "rated_voltage_v": 300,
-        "dielectric_withstand_v": 1000,
-        "max_temp_c": 125,
-        "mating_cycles": 500,
-        "conductive_finish": 1,
-        "contact_current_a": 1
+        "contact_current_a": 1.0,
+        "rated_voltage_v": 300.0,
+        "dielectric_withstand_v": 1000.0,
+        "max_temp_c": 125.0,
+        "mating_cycles": 500.0,
+        "conductive_finish": 1.0
       }
     },
     "FS-RG316": {
       "category": "wire",
-      "description": "Inner conductor of RG316 coax (EXAMPLE)",
       "manufacturer": "EXAMPLE",
       "part_number": "EX-RG316-C",
+      "description": "Inner conductor of RG316 coax (EXAMPLE)",
+      "specification": "EX-SPEC-RG316 (EXAMPLE)",
       "approval": "approved",
       "link": "datasheets/FS-RG316.pdf (EXAMPLE)",
-      "specification": "EX-SPEC-RG316 (EXAMPLE)",
       "mass_g_per_m": 9.5,
       "ratings": {
-        "rated_voltage_v": 600,
-        "max_temp_c": 200,
-        "resistance_ohm_per_km": 280.0,
-        "shield_insulated": 1
+        "rated_voltage_v": 600.0,
+        "max_temp_c": 200.0,
+        "shield_insulated": 1.0,
+        "resistance_ohm_per_km": 280.0
       }
     },
     "FS-RG316-S": {
       "category": "shield",
-      "description": "Braid and jacket of RG316 coax (EXAMPLE)",
       "manufacturer": "EXAMPLE",
       "part_number": "EX-RG316-S",
+      "description": "Braid and jacket of RG316 coax (EXAMPLE)",
+      "specification": "EX-SPEC-RG316-S (EXAMPLE)",
       "approval": "approved",
       "link": "datasheets/FS-RG316-S.pdf (EXAMPLE)",
-      "specification": "EX-SPEC-RG316-S (EXAMPLE)",
       "mass_g_per_m": 12.0,
       "ratings": {
-        "rated_voltage_v": 600,
-        "max_temp_c": 200,
-        "shield_insulated": 1
+        "rated_voltage_v": 600.0,
+        "max_temp_c": 200.0,
+        "shield_insulated": 1.0
       }
     },
     "FS-RIB28": {
       "category": "wire",
-      "description": "Wire of a flat ribbon cable, 28 AWG (EXAMPLE)",
       "manufacturer": "EXAMPLE",
       "part_number": "EX-RIB28-W",
-      "approval": "approved",
-      "link": "datasheets/FS-RIB28.pdf (EXAMPLE)",
+      "description": "Wire of a flat ribbon cable, 28 AWG (EXAMPLE)",
       "specification": "EX-SPEC-RIB28 (EXAMPLE)",
+      "approval": "lab use only",
+      "link": "datasheets/FS-RIB28.pdf (EXAMPLE)",
       "mass_g_per_m": 0.9,
       "ratings": {
-        "rated_voltage_v": 600,
-        "max_temp_c": 200,
+        "rated_voltage_v": 600.0,
+        "max_temp_c": 200.0,
         "resistance_ohm_per_km": 214.0
+      }
+    },
+    "FS-SJ": {
+      "category": "splice",
+      "manufacturer": "EXAMPLE",
+      "part_number": "EX-SJ-3",
+      "description": "Solder sleeve with heat-shrink for a joint of up to 3 wires (EXAMPLE)",
+      "approval": "approved",
+      "link": "datasheets/FS-SJ.pdf (EXAMPLE)",
+      "mass_g": 0.6,
+      "ratings": {
+        "contact_current_a": 10.0,
+        "max_temp_c": 150.0
       }
     },
     "FS-SMA-M": {
       "category": "connector",
-      "description": "SMA plug for RG316 (EXAMPLE)",
       "manufacturer": "EXAMPLE",
       "part_number": "EX-SMA-316",
+      "description": "SMA plug for RG316 (EXAMPLE)",
       "approval": "approved",
       "link": "datasheets/FS-SMA-M.pdf (EXAMPLE)",
       "mass_g": 3.1,
       "ratings": {
-        "rated_voltage_v": 300,
-        "dielectric_withstand_v": 1000,
-        "max_temp_c": 125,
-        "mating_cycles": 500,
-        "conductive_finish": 1,
-        "contact_current_a": 1
+        "contact_current_a": 1.0,
+        "rated_voltage_v": 300.0,
+        "dielectric_withstand_v": 1000.0,
+        "max_temp_c": 125.0,
+        "mating_cycles": 500.0,
+        "conductive_finish": 1.0
+      }
+    },
+    "FS-SPLICE": {
+      "category": "splice",
+      "manufacturer": "EXAMPLE",
+      "part_number": "EX-SPL-2826",
+      "description": "Crimp splice sleeve for 3 to 4 wires of 24 to 28 AWG (EXAMPLE)",
+      "approval": "approved",
+      "link": "datasheets/FS-SPLICE.pdf (EXAMPLE)",
+      "crimp_tool": "EX-CRIMP-SPL with die EX-DIE-SPL",
+      "mass_g": 0.4,
+      "ratings": {
+        "contact_current_a": 5.0,
+        "max_temp_c": 150.0
       }
     },
     "FS-SPW-M": {
       "category": "connector",
-      "description": "SpaceWire Micro-D 9 pin connector with backshell (EXAMPLE)",
       "manufacturer": "EXAMPLE",
       "part_number": "EX-SPW9P",
+      "description": "SpaceWire Micro-D 9 pin connector with backshell (EXAMPLE)",
       "approval": "approved",
       "link": "datasheets/FS-SPW-M.pdf (EXAMPLE)",
       "mass_g": 6.8,
       "ratings": {
-        "rated_voltage_v": 300,
-        "dielectric_withstand_v": 1000,
-        "max_temp_c": 125,
-        "mating_cycles": 500,
-        "conductive_finish": 1,
-        "contact_current_a": 3
+        "contact_current_a": 3.0,
+        "rated_voltage_v": 300.0,
+        "dielectric_withstand_v": 1000.0,
+        "max_temp_c": 125.0,
+        "mating_cycles": 500.0,
+        "conductive_finish": 1.0
       }
     },
     "FS-SPW-S": {
       "category": "shield",
-      "description": "Overall shield of a SpaceWire cable (EXAMPLE)",
       "manufacturer": "EXAMPLE",
       "part_number": "EX-SPW-S",
+      "description": "Overall shield of a SpaceWire cable (EXAMPLE)",
+      "specification": "EX-SPEC-SPW-S (EXAMPLE)",
       "approval": "approved",
       "link": "datasheets/FS-SPW-S.pdf (EXAMPLE)",
-      "specification": "EX-SPEC-SPW-S (EXAMPLE)",
       "mass_g_per_m": 8.0,
       "ratings": {
-        "rated_voltage_v": 600,
-        "max_temp_c": 200,
-        "shield_insulated": 1
+        "rated_voltage_v": 600.0,
+        "max_temp_c": 200.0,
+        "shield_insulated": 1.0
       }
     },
     "FS-SPW26": {
       "category": "wire",
-      "description": "Wire of a SpaceWire cable, 26 AWG (EXAMPLE)",
       "manufacturer": "EXAMPLE",
       "part_number": "EX-SPW26-W",
+      "description": "Wire of a SpaceWire cable, 26 AWG (EXAMPLE)",
+      "specification": "EX-SPEC-SPW (EXAMPLE)",
       "approval": "approved",
       "link": "datasheets/FS-SPW26.pdf (EXAMPLE)",
-      "specification": "EX-SPEC-SPW (EXAMPLE)",
       "mass_g_per_m": 1.9,
       "ratings": {
-        "rated_voltage_v": 600,
-        "max_temp_c": 200,
-        "resistance_ohm_per_km": 136.0,
-        "shield_insulated": 1
+        "rated_voltage_v": 600.0,
+        "max_temp_c": 200.0,
+        "shield_insulated": 1.0,
+        "resistance_ohm_per_km": 136.0
       }
     },
     "FS-STP24": {
       "category": "wire",
-      "description": "Wire of a shielded twisted cable, 24 AWG (EXAMPLE)",
       "manufacturer": "EXAMPLE",
       "part_number": "EX-STP24-W",
+      "description": "Wire of a shielded twisted cable, 24 AWG (EXAMPLE)",
+      "specification": "EX-SPEC-STP24 (EXAMPLE)",
       "approval": "approved",
       "link": "datasheets/FS-STP24.pdf (EXAMPLE)",
-      "specification": "EX-SPEC-STP24 (EXAMPLE)",
       "mass_g_per_m": 2.6,
       "ratings": {
-        "rated_voltage_v": 600,
-        "max_temp_c": 200,
-        "resistance_ohm_per_km": 84.2,
-        "shield_insulated": 1
+        "rated_voltage_v": 600.0,
+        "max_temp_c": 200.0,
+        "shield_insulated": 1.0,
+        "resistance_ohm_per_km": 84.2
       }
     },
     "FS-STP24-S": {
       "category": "shield",
-      "description": "Overall braid shield of a shielded twisted cable (EXAMPLE)",
       "manufacturer": "EXAMPLE",
       "part_number": "EX-STP24-S",
+      "description": "Overall braid shield of a shielded twisted cable (EXAMPLE)",
+      "specification": "EX-SPEC-STP24-S (EXAMPLE)",
       "approval": "approved",
       "link": "datasheets/FS-STP24-S.pdf (EXAMPLE)",
-      "specification": "EX-SPEC-STP24-S (EXAMPLE)",
       "mass_g_per_m": 6.5,
       "ratings": {
-        "rated_voltage_v": 600,
-        "max_temp_c": 200,
-        "shield_insulated": 1
+        "rated_voltage_v": 600.0,
+        "max_temp_c": 200.0,
+        "shield_insulated": 1.0
       }
     },
     "FS-TB-LUGS": {
       "category": "connector",
-      "description": "Ferrule set for a 3-way screw terminal (EXAMPLE)",
       "manufacturer": "EXAMPLE",
       "part_number": "EX-TB3-FER",
+      "description": "Ferrule set for a 3-way screw terminal (EXAMPLE)",
       "approval": "approved",
       "link": "datasheets/FS-TB-LUGS.pdf (EXAMPLE)",
       "mass_g": 2.4,
       "ratings": {
-        "rated_voltage_v": 300,
-        "dielectric_withstand_v": 1000,
-        "max_temp_c": 125,
-        "mating_cycles": 500,
-        "conductive_finish": 1,
-        "contact_current_a": 10
+        "contact_current_a": 10.0,
+        "rated_voltage_v": 300.0,
+        "dielectric_withstand_v": 1000.0,
+        "max_temp_c": 125.0,
+        "mating_cycles": 500.0,
+        "conductive_finish": 1.0
+      }
+    },
+    "FS-TB4-LUGS": {
+      "category": "connector",
+      "manufacturer": "EXAMPLE",
+      "part_number": "EX-TB4-FER",
+      "description": "Ferrule set for a 4-way screw terminal (EXAMPLE)",
+      "approval": "approved",
+      "link": "datasheets/FS-TB4-LUGS.pdf (EXAMPLE)",
+      "mass_g": 3.2,
+      "ratings": {
+        "contact_current_a": 10.0,
+        "rated_voltage_v": 300.0,
+        "dielectric_withstand_v": 1000.0,
+        "max_temp_c": 125.0,
+        "mating_cycles": 500.0,
+        "conductive_finish": 1.0
+      }
+    },
+    "FS-W075": {
+      "category": "wire",
+      "manufacturer": "EXAMPLE",
+      "part_number": "EX-W075",
+      "description": "Single wire 0.75 mm2, PTFE (EXAMPLE)",
+      "specification": "EX-SPEC-W075 (EXAMPLE)",
+      "approval": "approved",
+      "link": "datasheets/FS-W075.pdf (EXAMPLE)",
+      "mass_g_per_m": 8.5,
+      "ratings": {
+        "rated_voltage_v": 600.0,
+        "max_temp_c": 200.0,
+        "resistance_ohm_per_km": 26.0
       }
     },
     "FS-W18": {
       "category": "wire",
-      "description": "Single wire 18 AWG, PTFE (EXAMPLE)",
       "manufacturer": "EXAMPLE",
       "part_number": "EX-W18",
+      "description": "Single wire 18 AWG, PTFE (EXAMPLE)",
+      "specification": "EX-SPEC-W18 (EXAMPLE)",
       "approval": "approved",
       "link": "datasheets/FS-W18.pdf (EXAMPLE)",
-      "specification": "EX-SPEC-W18 (EXAMPLE)",
       "mass_g_per_m": 9.0,
       "ratings": {
-        "rated_voltage_v": 600,
-        "max_temp_c": 200,
+        "rated_voltage_v": 600.0,
+        "max_temp_c": 200.0,
         "resistance_ohm_per_km": 21.0
       }
     },
     "FS-W20": {
       "category": "wire",
-      "description": "Single wire 20 AWG, PTFE (EXAMPLE)",
       "manufacturer": "EXAMPLE",
       "part_number": "EX-W20",
+      "description": "Single wire 20 AWG, PTFE (EXAMPLE)",
+      "specification": "EX-SPEC-W20 (EXAMPLE)",
       "approval": "approved",
       "link": "datasheets/FS-W20.pdf (EXAMPLE)",
-      "specification": "EX-SPEC-W20 (EXAMPLE)",
       "mass_g_per_m": 6.0,
       "ratings": {
-        "rated_voltage_v": 600,
-        "max_temp_c": 200,
+        "rated_voltage_v": 600.0,
+        "max_temp_c": 200.0,
         "resistance_ohm_per_km": 33.3
       }
     },
     "FS-W22": {
       "category": "wire",
-      "description": "Single wire 22 AWG, PTFE (EXAMPLE)",
       "manufacturer": "EXAMPLE",
       "part_number": "EX-W22",
+      "description": "Single wire 22 AWG, PTFE (EXAMPLE)",
+      "specification": "EX-SPEC-W22 (EXAMPLE)",
       "approval": "approved",
       "link": "datasheets/FS-W22.pdf (EXAMPLE)",
-      "specification": "EX-SPEC-W22 (EXAMPLE)",
       "mass_g_per_m": 4.0,
       "ratings": {
-        "rated_voltage_v": 600,
-        "max_temp_c": 200,
+        "rated_voltage_v": 600.0,
+        "max_temp_c": 200.0,
         "resistance_ohm_per_km": 52.9
+      }
+    },
+    "FS-W26": {
+      "category": "wire",
+      "manufacturer": "EXAMPLE",
+      "part_number": "EX-W26",
+      "description": "Single wire 26 AWG, PTFE (EXAMPLE)",
+      "specification": "EX-SPEC-W26 (EXAMPLE)",
+      "approval": "approved",
+      "link": "datasheets/FS-W26.pdf (EXAMPLE)",
+      "mass_g_per_m": 1.6,
+      "ratings": {
+        "rated_voltage_v": 600.0,
+        "max_temp_c": 200.0,
+        "resistance_ohm_per_km": 136.0
       }
     }
   }

@@ -6,6 +6,7 @@ harness:
   reqs: [REQ-FS-061, REQ-FS-090]
 connectors:
   BATSIM_OUT:
+    label: EGSE W202/BATSIM/OUT
     mates_device: BATSIM
     mates_connector: OUT
     library: BATSIM
@@ -25,6 +26,7 @@ connectors:
     checked_on: '2026-12-14'
     checked_sha256: d20a9268a3b4e3b44c206338ce6dd8d76a42e3868b73eeb9ff7ba9509acf25bd
   BOB_J1:
+    label: EGSE W202/BOB/J1
     mates_device: BOB
     mates_connector: J1
     library: BOB:J1

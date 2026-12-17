@@ -2,6 +2,13 @@
 metadata:
   title: 'W205 umbilical: table bracket to OBC (EXAMPLE)'
   pn: W205
+  company: <img src="logo/example-logo.svg" height="40" alt="logo"> EXAMPLE Flatsat Team
+  description: A harness of the flatsat example project of Harness Design Studio
+  notes: 'EXAMPLE data only: fictitious parts and values. Not a real design.'
+  authors:
+    Created: {name: EXAMPLE harness designer, date: '2026-12-15'}
+    Checked: {name: EXAMPLE AIT lead, date: '2026-12-16'}
+  template: {name: din-6771, sheetsize: A3}
   revisions:
     A: {date: '2026-12-15', name: EXAMPLE, changelog: First issue for the flatsat (EXAMPLE)}
 connectors:
@@ -12,8 +19,8 @@ connectors:
     manufacturer: EXAMPLE
     mpn: EX-DS15S-BS
     pins: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]
-    pinlabels: [UMB_TM_TX+, UMB_TM_TX-, UMB_TC_RX+, UMB_TC_RX-, '', OBC_RESET, '', GND, '', '', '', '',
-      '', '', '']
+    pinlabels: [UMB_TM_OUT+, UMB_TM_OUT-, UMB_TC_IN+, UMB_TC_IN-, '', OBC_RESET, GND, GND, '', '', '',
+      '', '', '', '']
   OBC_J5:
     type: D-sub 15
     subtype: male
@@ -21,21 +28,21 @@ connectors:
     manufacturer: EXAMPLE
     mpn: EX-DS15P-BS
     pins: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]
-    pinlabels: [UMB_TM_TX+, UMB_TM_TX-, UMB_TC_RX+, UMB_TC_RX-, '', OBC_RESET, '', GND, '', '', '', '',
-      '', '', '']
+    pinlabels: [UMB_TM_OUT+, UMB_TM_OUT-, UMB_TC_IN+, UMB_TC_IN-, '', OBC_RESET, GND, GND, '', '', '',
+      '', '', '', SHIELD]
 cables:
   C1:
-    type: Shielded twisted pairs + 2 wires
-    pn: EX-CBL-STP24-6
+    type: Shielded twisted pairs + 3 wires
+    pn: EX-CBL-STP24-7
     manufacturer: EXAMPLE
-    mpn: EX-M-CBL-STP24-6
-    wirecount: 6
-    colors: [WH, BU, WH, BU, BK, YE]
+    mpn: EX-M-CBL-STP24-7
+    wirecount: 7
+    colors: [WH, BU, WH, BU, BK, BK, YE]
     gauge: 24 AWG
     length: 0.8
     length_unit: m
     shield: true
 connections:
-- - J1: [1, 2, 3, 4, 8, 6]
-  - C1: [1, 2, 3, 4, 5, 6]
-  - OBC_J5: [1, 2, 3, 4, 8, 6]
+- - J1: [1, 2, 3, 4, 7, 8, 6]
+  - C1: [1, 2, 3, 4, 5, 6, 7]
+  - OBC_J5: [1, 2, 3, 4, 7, 8, 6]

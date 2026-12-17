@@ -6,6 +6,7 @@ harness:
   reqs: [REQ-FS-050, REQ-FS-090]
 connectors:
   TRX_J3:
+    label: EGSE W207/TRX/J3
     mates_device: TRX
     mates_connector: J3
     library: TRX:J3
@@ -25,6 +26,7 @@ connectors:
     checked_on: '2026-12-14'
     checked_sha256: 67c050c2a53809e7159e411e596db7c85290c9850c3c18f5c9c154fe5d2dfc06
   RF-TESTER_RF1:
+    label: EGSE W207/RF-TESTER/RF1
     mates_device: RF-TESTER
     mates_connector: RF1
     library: RF-TESTER

@@ -2,6 +2,13 @@
 metadata:
   title: 'W206 bench: JTAG probe to OBC debug port (EXAMPLE)'
   pn: W206
+  company: <img src="logo/example-logo.svg" height="40" alt="logo"> EXAMPLE Flatsat Team
+  description: A harness of the flatsat example project of Harness Design Studio
+  notes: 'EXAMPLE data only: fictitious parts and values. Not a real design.'
+  authors:
+    Created: {name: EXAMPLE harness designer, date: '2026-12-15'}
+    Checked: {name: EXAMPLE AIT lead, date: '2026-12-16'}
+  template: {name: din-6771, sheetsize: A3}
   revisions:
     A: {date: '2026-12-15', name: EXAMPLE, changelog: First issue for the flatsat (EXAMPLE)}
 connectors:
@@ -12,8 +19,9 @@ connectors:
     manufacturer: EXAMPLE
     mpn: EX-IDC10
     pins: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
-    pinlabels: [JTAG_VREF, JTAG_TMS, GND, JTAG_TCK, '', JTAG_TDO, '', JTAG_TDI, '', JTAG_NRST]
-  OBC_J6:
+    pinlabels: [JTAG_VREF, JTAG_TMS, GND, JTAG_TCK, GND, JTAG_TDO, '', JTAG_TDI, GND, JTAG_NRST]
+  SP1: {style: simple, type: Crimp splice, pn: FS-SPLICE, manufacturer: EXAMPLE, mpn: EX-SPL-2826}
+  OBC_DBG:
     type: Micro-D 15
     subtype: female
     pn: FS-MD15-F
@@ -24,16 +32,33 @@ connectors:
       '', '', '']
 cables:
   W1:
-    type: Flat ribbon cable 7-way
-    pn: EX-RIB28-7
+    type: Flat ribbon cable 9-way
+    pn: EX-RIB28-9
     manufacturer: EXAMPLE
-    mpn: EX-M-RIB28-7
-    wirecount: 7
-    colors: [GY, GY, GY, GY, GY, GY, BK]
+    mpn: EX-M-RIB28-9
+    wirecount: 9
+    colors: [GY, GY, GY, GY, GY, GY, BK, BK, BK]
     gauge: 28 AWG
     length: 0.3
     length_unit: m
+  W2:
+    category: bundle
+    type: Single wire
+    pn: [FS-W26]
+    manufacturer: [EXAMPLE]
+    mpn: [EX-W26]
+    wirecount: 1
+    colors: [BK]
+    gauge: 26 AWG
+    length: 0.05
+    length_unit: m
 connections:
-- - JTAG-PROBE_J1: [4, 2, 8, 6, 10, 1, 3]
-  - W1: [1, 2, 3, 4, 5, 6, 7]
-  - OBC_J6: [1, 2, 3, 4, 5, 6, 8]
+- - JTAG-PROBE_J1: [4, 2, 8, 6, 10, 1]
+  - W1: [1, 2, 3, 4, 5, 6]
+  - OBC_DBG: [1, 2, 3, 4, 5, 6]
+- - JTAG-PROBE_J1: [3, 5, 9]
+  - W1: [7, 8, 9]
+  - SP1: [1, 1, 1]
+- - SP1: [1]
+  - W2: [1]
+  - OBC_DBG: [8]

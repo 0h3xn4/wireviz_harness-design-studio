@@ -19,6 +19,8 @@ pins:
     '2': {direction: out, level: 3V3, role: signal, function: JTAG mode select}
     '3': {direction: bidir, level: 0V, role: ground, function: Signal ground}
     '4': {direction: out, level: 3V3, role: signal, function: JTAG clock}
+    '5': {direction: bidir, level: 0V, role: ground, function: Signal ground}
     '6': {direction: in, level: 3V3, role: signal, function: JTAG data out of the target}
     '8': {direction: out, level: 3V3, role: signal, function: JTAG data into the target}
+    '9': {direction: bidir, level: 0V, role: ground, function: Signal ground}
     '10': {direction: out, level: 3V3, role: signal, function: Debug reset}

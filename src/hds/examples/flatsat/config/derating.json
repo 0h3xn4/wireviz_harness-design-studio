@@ -14,7 +14,10 @@
     "rf_power_factor": "ECSS-Q-ST-30-11_0140058: Table 6-11 RF power 75 %",
     "temperature_derating": "EXAMPLE: a fictitious value of the flatsat example, not taken from a standard; replace it with the value of your project",
     "wire_temperature_margin_c": "ECSS-Q-ST-30-11_0140213: 6.32.4 a.2 wire surface temperature 50 degC below the maximum",
-    "wire_voltage_factor": "ECSS-Q-ST-30-11_0140213: 6.32.4 a.1 voltage 50 %"
+    "wire_voltage_factor": "ECSS-Q-ST-30-11_0140213: 6.32.4 a.1 voltage 50 %",
+    "ampacity_a_by_mm2": "EXAMPLE: a fictitious value of the flatsat example, not taken from a standard; replace it with the value of your project",
+    "bundle_derating": "EXAMPLE: a fictitious value of the flatsat example, not taken from a standard; replace it with the value of your project",
+    "contact_rating_key": "EXAMPLE: a fictitious value of the flatsat example: its parts list gives the contact current as contact_current_a"
   },
   "ampacity_a_by_awg": {
     "18": 10,
@@ -24,6 +27,10 @@
     "26": 2.5,
     "28": 1.5
   },
+  "ampacity_a_by_mm2": {
+    "0.75": 8
+  },
+  "bundle_derating": 0.8,
   "bundle_factor_by_count": {
     "1": 1,
     "2": 0.9,
@@ -46,6 +53,7 @@
   "connector_voltage_factor_rated": 0.75,
   "connector_voltage_factor_withstand": 0.25,
   "contact_current_factor": 0.5,
+  "contact_rating_key": "contact_current_a",
   "max_ambient_temperature_c": 40,
   "max_mating_cycles": 50,
   "max_voltage_drop_v": 0.5,
