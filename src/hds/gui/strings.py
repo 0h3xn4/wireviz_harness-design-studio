@@ -1439,6 +1439,50 @@ IMPORT_NOTES_TEXT: Final = (
 )
 UNDO_IMPORT_TOOL: Final = "Import {name}"
 IMPORTED_TOOL: Final = "Imported {name} as a new harness ({n} notes). Save it to keep it."
+# lengths without a unit in a harness of the tool (R45): the person gives their unit
+LENGTH_UNIT_TITLE: Final = "Lengths without a unit"
+LENGTH_UNIT_TEXT_ONE: Final = (
+    "1 cable of {name} has a length without a unit. WireViz reads it in metres. Which unit "
+    "does it have?"
+)
+LENGTH_UNIT_TEXT: Final = (
+    "{n} cables of {name} have a length without a unit. WireViz reads them in metres. Which "
+    "unit do they have?"
+)
+LENGTH_UNIT_TEXT_FILES: Final = (
+    "{n} cables in {files} files have a length without a unit. WireViz reads them in metres. "
+    "Which unit do they have?"
+)
+LENGTH_UNIT_LINE: Final = "{cable}: {length}"
+LENGTH_UNIT_FILE_LINE: Final = "{file}: {cable}: {length}"
+LENGTH_UNIT_MORE: Final = (
+    "{lines}\n\nThe unit you choose is written into the .yml file. A wrong unit makes the "
+    "bill of materials and the cut list 1000 times too long or too short, so check the "
+    "drawing of the tool."
+)
+LENGTH_IN_MM: Final = "Millimetres (mm)"
+LENGTH_IN_M: Final = "Metres (m)"
+IMPORT_LENGTH_CANCELLED: Final = "{name} was not imported: no unit was chosen for its lengths."
+# many harness files of the tool at once (R45)
+IMPORT_MANY_FOLDER: Final = "Folder to write the imported harnesses into"
+TEMPLATES_MISSING_FILES_TEXT: Final = (
+    "{files} of the files use {n} parts from the templates file of your WireViz tool. That "
+    "file is not next to them."
+)
+IMPORT_WITHOUT_TEMPLATES: Final = "Import without it"
+IMPORT_MANY_CANCELLED: Final = "Nothing was imported."
+IMPORT_MANY_REPLACE_TITLE: Final = "Replace harness files?"
+IMPORT_MANY_REPLACE: Final = (
+    "{n} of the files are in {folder} already. Replace them? The old files stay as .bak files."
+)
+IMPORT_MANY_TITLE: Final = "Harnesses imported from your WireViz tool"
+IMPORT_MANY_TEXT: Final = "{done} of {n} files imported into {folder}. Check the notes of each."
+IMPORT_MANY_FAILED: Final = (
+    "{done} of {n} files imported into {folder}. {failed} files were not imported: see why below."
+)
+IMPORT_MANY_LINE_OK: Final = "{file} → {output}: {n} notes"
+IMPORT_MANY_LINE_FAILED: Final = "{file}: not imported. {problem}"
+IMPORT_MANY_DONE: Final = "Imported {done} of {n} files into {folder}."
 IMPORT_TEMPLATES_TITLE: Final = "Part templates imported"
 IMPORT_TEMPLATES_WROTE: Final = "Wrote {n} files into {folder}."
 IMPORT_TEMPLATES_NONE: Final = "No file was written into {folder}."

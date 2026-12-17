@@ -238,6 +238,7 @@ The tool format is WireViz YAML with the pin keys `pinlevel` and `pinfunction`, 
    - **Cancel**: nothing opens.
 
    A harness without templates asks for nothing.
+   If cables have a length without a unit (`length: 100.0`), the Workbench names them with their lengths and asks which unit they have: **Millimetres (mm)**, **Metres (m)** (the unit WireViz reads) or **Cancel** (the default: nothing opens). Look at the drawing of your tool before you choose: a length in mm taken as m makes the bill of materials and the cut list 1000 times too long. The unit you choose is written into the harness.
 3. The harness opens as a new harness that is not saved. `pinlevel` and `pinfunction` are now the fields **Level** and **Function** of each pin (in the `.meta.yaml` file next to the harness). One message lists the notes of the import: keys that are moved or not written, placeholder values (such as `NC` or `-`) that are not written, names that changed, pictures. Read them.
 
    If a `pinlevel` or `pinfunction` list has more or fewer values than the part has pins, which value belongs to which pin is not sure. The Workbench first names each such list with its counts (for example "VRWD6 [J1] has 25 pins, but its pinlevel list has 24 values") and asks. **Leave out** (the default) writes no level or function for them; **Use from pin 1** puts the first value on pin 1, the next on the next pin, and so on. Then check the levels and functions of these parts.
@@ -246,6 +247,13 @@ The tool format is WireViz YAML with the pin keys `pinlevel` and `pinfunction`, 
 If the files cannot be read, a message gives the reason, and nothing changes.
 
 **Save as…** offers the name of the harness file with `.yml`, next to it.
+
+To import many harness files at once, select them all in the file window of **File > Import > Harness from the tool format…**:
+
+1. Choose the folder to write them into. Each file becomes `<name>.yml` there, with its `.meta.yaml` file and pictures. The open harness does not change.
+2. The Workbench finds the templates files of each file. For the files whose templates file it does not find, it asks once: **Choose file…**, **Import without it** or **Cancel**.
+3. Pin lists that do not fit the pins, and lengths without a unit, are asked once for all files, before anything is written. If a `.yml` of that name is in the folder already, it asks before it replaces it (the old file stays as a `.bak` file).
+4. One window lists each file with its count of notes, or why it was not imported. A file that fails does not stop the others. **Show Details…** holds the notes of every file. Read them, then open each `.yml` with **File > Open…**.
 
 To put the part templates into your library:
 
