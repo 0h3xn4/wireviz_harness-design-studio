@@ -56,6 +56,7 @@ class RequirementsDialog(Dialog):
             fit_rows=12,
         )
         self.table.widest_column = 60
+        self.table.widest_table = 70  # characters: as wide as the text above it
         header = self.table.horizontalHeader()
         header.setSectionResizeMode(QHeaderView.ResizeMode.Interactive)
         header.setStretchLastSection(True)

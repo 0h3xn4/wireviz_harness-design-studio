@@ -93,6 +93,7 @@ def test_menus_and_toolbar(window: MainWindow) -> None:
             "Add solder joint…",
             "Connector library…",
             "Devices…",
+            "Save as device…",
             "Wire",
             "Connect by signal names…",
             "Connect pins…",
@@ -117,6 +118,7 @@ def test_menus_and_toolbar(window: MainWindow) -> None:
             "Config and parts…",
             "Types of the project…",
             "Team standards…",
+            "Requirements…",
         ],
         "Help": ["Find command…", "Getting started", "About"],
     }

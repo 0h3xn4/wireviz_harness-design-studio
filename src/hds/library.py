@@ -742,12 +742,10 @@ DEVICE_FIELDS = (
 DEVICE_PIN_FIELDS = (
     "function", "direction", "level", "role", "current_a", "description", "contact_part", "notes",
 )  # fmt: skip
-# The sidecar fields of a connector that belong to its place in one harness, not to the device:
-# "Save as device…" (`device_from_harness`) leaves them out.
-PLACE_FIELDS = (
-    "mates_device", "mates_harness", "mates_connector", "label", "checked_by", "checked_on",
-    "checked_sha256", "joint", "library", "reqs",
-)  # fmt: skip
+# The sidecar fields of a connector that "Save as device…" (`device_from_harness`) takes into the
+# device: the interface, the ICD, the box side and the part. The others belong to the place of the
+# connector in one harness (the mates, the label, the record of a check, the requirements).
+DEVICE_KEPT = (*ICD_FIELDS, *PART_FIELDS)
 PLACE_PIN_FIELDS = ("shared",)  # several wires on the pin by design: a fact of one harness
 # The WireViz attributes of a connector with one value per pin, or the pins themselves: a device
 # connector gives them as its pins (`DevicePin.signal`, `DevicePin.colour`).
@@ -1064,11 +1062,11 @@ def _device_connector(
     pin_meta: Mapping[str, PinMeta],
     *,
     base: Path | None,
-    leave_out: Sequence[str] = (),
+    keep: Sequence[str] | None = None,
     leave_out_pin: Sequence[str] = (),
 ) -> DeviceConnector:
-    """A connector as `DeviceConnector`, with all its data but the sidecar fields `leave_out`
-    and the pin fields `leave_out_pin`."""
+    """A connector as `DeviceConnector`, with all its data, but of the sidecar connector fields
+    only `keep` (None: all) and not the pin fields `leave_out_pin`."""
     labels = list(attrs.get("pinlabels", []))
     colours = list(attrs.get("pincolors", []))
     device_pins = []
@@ -1092,7 +1090,7 @@ def _device_connector(
         cid,
         interface=None if interface is None else str(interface),
         pins=tuple(device_pins),
-        fields={k: v for k, v in side.items() if k not in leave_out},
+        fields={k: v for k, v in side.items() if keep is None or k in keep},
         attrs={
             k: copy.deepcopy(v)
             for k, v in attrs.items()
@@ -1126,8 +1124,8 @@ def device_from_harness(
     as device…"), in the order of the harness, and the device name they mate (`mates_device`
     when all name the same one; else ""). A connector keeps its WireViz attributes, its pins
     with their labels, colours and data, and the sidecar fields of the box side, the part and
-    the ICD; the fields of its place in the harness (`PLACE_FIELDS`, `PLACE_PIN_FIELDS`: the
-    mates, the label, the check record, the requirements) stay in the harness. Its name in the
+    the ICD (`DEVICE_KEPT`); the fields of its place in the harness (the mates, the label, the
+    record of a check, the requirements, `PLACE_PIN_FIELDS`) stay in the harness. Its name in the
     device is `mates_connector` (or the harness name without `<DEVICE>_`), else its harness
     name. Raises `LibraryError` for no connector or an unknown one."""
     wanted = list(dict.fromkeys(connectors))
@@ -1157,7 +1155,7 @@ def device_from_harness(
                 meta,
                 doc.meta.pins.get(cid, {}),
                 base=doc.base,
-                leave_out=PLACE_FIELDS,
+                keep=DEVICE_KEPT,
                 leave_out_pin=PLACE_PIN_FIELDS,
             )
         )

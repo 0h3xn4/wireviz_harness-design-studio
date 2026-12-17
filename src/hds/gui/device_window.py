@@ -674,7 +674,10 @@ class NewDeviceDialog(Dialog):
         paste: Callable[[int, int, list[list[str]]], bool],
     ) -> CellTable:
         table = CellTable(CellModel(headers, self, on_edit=edit), name, on_paste=paste, fit_rows=6)
-        table.widest_table = 110  # characters: the other columns scroll into view
+        # characters: the table asks for no more than the text above it (it fits the screen at
+        # 200 %); the window opens wider where the screen has room (`widen`), and the other
+        # columns scroll into view
+        table.widest_table = 70
         header = table.horizontalHeader()
         header.setSectionResizeMode(QHeaderView.ResizeMode.Interactive)
         header.setStretchLastSection(True)

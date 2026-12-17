@@ -67,7 +67,7 @@ def test_the_columns_name_every_field_and_the_tables_scroll(devices: DeviceWindo
     model = new.connector_table.cells
     assert model.tips[CONNECTOR_KEYS.index("box_type")]
     chars = new.connector_table.fontMetrics().averageCharWidth()
-    assert new.connector_table.sizeHint().width() <= chars * 110  # fits a small laptop
+    assert new.connector_table.sizeHint().width() <= chars * 70  # fits the screen at 200 %
     assert new.width() < 1366
 
 
