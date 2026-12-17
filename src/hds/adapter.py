@@ -65,28 +65,23 @@ class ToolFormatError(HarnessError):
 
 
 def tool_format_text(name: str, aliases: Sequence[str], line: int, keys: Sequence[str]) -> str:
-    """The message of `ToolFormatError`."""
-    pin_keys = " and ".join(keys)
+    """The message of `ToolFormatError`: what the file is, why WireViz cannot read it and what
+    to do, in plain words."""
     if aliases:
-        shown = ", ".join("*" + a for a in aliases[:3])
+        shown = ", ".join(aliases[:3])
         if len(aliases) > 3:
             shown += f" and {len(aliases) - 3} more"
         n = len(aliases)
-        text = (
-            f"{name}, line {line}: the harness uses {n} part template{'s' if n > 1 else ''} "
-            f"that {'are' if n > 1 else 'is'} not in the file ({shown}). They are in the "
-            "templates file of your WireViz tool (the file that wireviz --prepend reads). "
-        )
-        if keys:
-            text += f"The connectors also have the pin keys {pin_keys}. "
-        return text + (
-            f"Import the harness with its templates file: the import keeps {name} as it is and "
-            "makes a new .yml."
+        return (
+            f"{name} comes from your WireViz tool: it uses {n} part{'s' if n > 1 else ''} "
+            f"from the templates file of the tool ({shown}; first on line {line}), so WireViz "
+            f"cannot read it alone. Import it: the import keeps {name} as it is and makes a "
+            "new .yml."
         )
     return (
-        f"{name}: the connectors have the pin keys {pin_keys} of your WireViz tool, which "
-        f"WireViz does not read. Import the harness: the import keeps {name} as it is, makes a "
-        "new .yml and puts the pin levels and functions into its sidecar."
+        f"{name} comes from your WireViz tool: its connectors have {' and '.join(keys)} lists, "
+        f"which WireViz does not read. Import it: the import keeps {name} as it is and makes a "
+        "new .yml, with the pin levels and functions in the .meta.yaml file next to it."
     )
 
 

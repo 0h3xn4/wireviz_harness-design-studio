@@ -1387,37 +1387,55 @@ PIN_PANEL_NAME: Final = "Pins of {cid}"
 MENU_IMPORT: Final = "Import"
 IMPORT_TOOL_TITLE: Final = "Import a harness of the tool format"
 IMPORT_TOOL_FILTER: Final = "Harness of the tool (*.yaml *.yml);;All files (*)"
-IMPORT_TEMPLATES_FILES: Final = "Choose the templates file of {name} (it defines *{first}{more})"
+IMPORT_TEMPLATES_FILES: Final = "Choose the templates file of your WireViz tool"
 IMPORT_TEMPLATES_FILTER: Final = "Templates file of the tool (*.yaml *.yml);;All files (*)"
-IMPORT_NEEDS_TEMPLATES: Final = (
-    "Nothing was imported: {name} needs the templates file that defines its part templates."
+# a harness of the tool whose templates file was not found next to it
+TEMPLATES_MISSING_TITLE: Final = "Templates file not found"
+TEMPLATES_MISSING_TEXT: Final = (
+    "{name} uses {n} parts from the templates file of your WireViz tool. That file is not next "
+    "to the harness."
 )
-CHOOSE_TEMPLATES_AGAIN: Final = "Choose another templates file…"
-# File > Open of a harness of the tool format (`hds.adapter.ToolFormatError`)
-TOOL_FORMAT_TITLE: Final = "Import this harness?"
-TOOL_FORMAT_IMPORT: Final = "Import…"
-TOOL_FORMAT_NOT_OPENED: Final = "{name} was not opened: it needs the import."
+TEMPLATES_MISSING_TEXT_ONE: Final = (
+    "{name} uses 1 part from the templates file of your WireViz tool. That file is not next to "
+    "the harness."
+)
+TEMPLATES_WRONG_TEXT: Final = "The file you chose does not hold all the parts that {name} uses."
+TEMPLATES_MISSING_MORE: Final = (
+    "Not found:\n{names}\n\nWithout the templates file, these parts open with only the pins "
+    "their wires use, and no type or part number."
+)
+CHOOSE_TEMPLATES: Final = "Choose file…"
+OPEN_WITHOUT_TEMPLATES: Final = "Open without it"
+IMPORT_NEEDS_TEMPLATES: Final = "{name} was not opened."
+TEMPLATES_FOUND: Final = "The parts come from the templates file {files} of your WireViz tool."
+TEMPLATES_FOUND_MANY: Final = (
+    "The parts come from the templates files {files} of your WireViz tool."
+)
 IMPORT_TEMPLATES_SOURCE: Final = "Templates folder of the tool"
 IMPORT_LIBRARY_FOLDER: Final = "Library folder to write the parts into"
 IMPORT_FAILED_TITLE: Final = "Import failed"
 IMPORT_FAILED: Final = "Nothing was imported.\n\n{error}"
 # a pinlevel or pinfunction list of another length than the pins (AUD-52, decision D20)
-BY_POSITION_TITLE: Final = "Pin lists of another length"
-BY_POSITION_TEXT: Final = (
-    "{n} parts have a pinlevel or pinfunction list with another number of values than they "
-    "have pins. Such a list may not be in the order of the pins, so it is left out. Read these "
-    "lists in the order of the pins (by position)? Then check the pin levels and functions."
-)
+BY_POSITION_TITLE: Final = "Pin list does not fit the pins"
 BY_POSITION_TEXT_ONE: Final = (
-    "1 part has a pinlevel or pinfunction list with another number of values than it has "
-    "pins. Such a list may not be in the order of the pins, so it is left out. Read this list "
-    "in the order of the pins (by position)? Then check the pin levels and functions."
+    "{part} has {pins} pins, but its {key} list has {values} values. Which value belongs to "
+    "which pin is not sure, so the list is left out."
 )
-READ_BY_POSITION: Final = "Read by position"
-LEAVE_OUT: Final = "Leave them out"
-IMPORT_NOTES_TITLE: Final = "Notes of the import"
+BY_POSITION_TEXT: Final = (
+    "{n} pin lists do not have one value for each pin. Which value belongs to which pin is not "
+    "sure, so these lists are left out."
+)
+BY_POSITION_LINE: Final = "{part}: {key} has {values} values for {pins} pins"
+BY_POSITION_MORE: Final = (
+    "Use from pin 1: the first value goes to pin 1, the next one to the next pin, and so on. "
+    "Then check the pins."
+)
+READ_BY_POSITION: Final = "Use from pin 1"
+LEAVE_OUT: Final = "Leave out"
+IMPORT_NOTES_TITLE: Final = "Opened from your WireViz tool"
 IMPORT_NOTES_TEXT: Final = (
-    "{name} is open as a new harness that is not saved. Read the notes, then save it."
+    "{name} is open as a new harness; the file itself is not changed. Check the notes, then "
+    "save to keep it as a .yml file."
 )
 UNDO_IMPORT_TOOL: Final = "Import {name}"
 IMPORTED_TOOL: Final = "Imported {name} as a new harness ({n} notes). Save it to keep it."

@@ -32,7 +32,12 @@ import yaml
 from hds.adapter import ToolFormatError, load_harness
 from hds.cli import main
 from hds.export import render_files
-from hds.tool_import import MissingTemplatesError, import_tool_harness, templates_needed
+from hds.tool_import import (
+    MissingTemplatesError,
+    find_templates,
+    import_tool_harness,
+    templates_needed,
+)
 from hds.yaml_writer import HarnessDoc
 from wireviz import wireviz
 
@@ -91,12 +96,14 @@ def test_opening_a_tool_file_says_what_it_is(
         assert (list(err.aliases), err.line, err.keys) == (aliases, line, keys)
         text = str(err)
         assert "undefined alias" not in text and "__init__" not in text
-        assert "Import the harness" in text and f"keeps {path.name} as it is" in text
+        assert text.startswith(f"{path.name} comes from your WireViz tool: ")
+        assert "Import it" in text and f"keeps {path.name} as it is" in text
+        assert "sidecar" not in text and "prepend" not in text  # no jargon
         if aliases:
-            assert text.startswith(f"{path.name}, line {line}: the harness uses {len(aliases)}")
-            assert f"*{aliases[0]}" in text and "templates file" in text
+            assert f"uses {len(aliases)} parts from the templates file" in text
+            assert aliases[0] in text and f"first on line {line}" in text
         else:
-            assert "pinlevel and pinfunction" in text
+            assert "pinlevel and pinfunction lists" in text
     assert not list(tmp_path.iterdir())  # nothing rendered
 
 
@@ -123,7 +130,7 @@ def test_the_command_line_prints_the_import_command(capsys: pytest.CaptureFixtur
     for cmd in ("drc", "render", "plan", "export"):
         code, _out, err = run([cmd, str(TH1)], capsys)
         assert code == 1, cmd
-        assert "*microd25mpigtail" in err
+        assert "microd25mpigtail" in err
         assert f"To import it: harness-design-studio import-tool {TH1} --templates" in err
         assert f"-o {TH1.with_suffix('.yml')}" in err
     code, _out, err = run(["drc", str(SAT)], capsys)
@@ -145,7 +152,10 @@ def test_without_its_templates_file_the_import_names_them(
     assert list(exc.value.aliases) == TH1_TEMPLATES and exc.value.line == 14
     assert "--templates" not in str(exc.value)  # the Workbench shows it too
     assert "wireviz --prepend" in str(exc.value)
-    code, _out, err = run(["import-tool", str(TH1), "-o", str(tmp_path / "x.yml")], capsys)
+    alone = tmp_path / "in" / TH1.name  # no templates file next to it
+    alone.parent.mkdir()
+    alone.write_bytes(TH1.read_bytes())
+    code, _out, err = run(["import-tool", str(alone), "-o", str(tmp_path / "x.yml")], capsys)
     assert code == 1 and "Use --templates FILE" in err
     assert not (tmp_path / "x.yml").exists()
 
@@ -176,7 +186,7 @@ def test_what_the_import_keeps_of_the_ait_files(tmp_path: Path) -> None:
     # the logo tag stays with its local path; the picture is not in the fixtures: a note
     logo = '<img src="templates/logo/EXAMPLE_logo.png" width="80" height="30">'
     assert th1.data["metadata"]["company"] == logo
-    assert any("Put the picture at templates/logo/EXAMPLE_logo.png" in n for n in notes)
+    assert any("Put the logo at templates/logo/EXAMPLE_logo.png" in n for n in notes)
     assert th1.meta.pins["uD25F [TH1; VRW-D-6]"]["14"].level == "RS422"
     assert "3" not in th1.meta.pins["uD25F [TH1; VRW-D-6]"]  # NC is a placeholder
     sat, notes = import_tool_harness(SAT, [])
@@ -289,4 +299,145 @@ def test_only_a_local_picture_tag_is_kept(company: str, kept: str | None, tmp_pa
     doc, notes = import_tool_harness(harness)
     assert doc.data["metadata"].get("company") == kept
     if kept is None:
-        assert any("not a local picture file" in n and "opens no link" in n for n in notes)
+        assert any(
+            "not a picture file on this computer" in n and "opens no link" in n for n in notes
+        )
+
+
+# ---- the templates file is found, or the harness opens without it (Burki, 2026-12-17) ------------
+def _layout(root: Path, harness: Path, sub: str) -> Path:
+    """A copy of `harness` in `root/sub` with the templates in `root/templates`, as the tool
+    keeps them; returns the copy."""
+    (root / "templates").mkdir(parents=True, exist_ok=True)
+    shutil.copy(TEMPLATES, root / "templates" / TEMPLATES.name)
+    out = root / sub / harness.name
+    out.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copy(harness, out)
+    return out
+
+
+@pytest.mark.parametrize("sub", [".", "harnesses"], ids=["templates-folder", "folder-next-to-it"])
+def test_the_templates_file_next_to_the_harness_is_found(sub: str, tmp_path: Path) -> None:
+    harness = _layout(tmp_path, HTV, sub)
+    found = find_templates(harness, templates_needed(harness))
+    assert found == [tmp_path / "templates" / TEMPLATES.name]
+    doc, _notes = import_tool_harness(harness, found)
+    assert doc.connectors["Dsub9_1"]["type"]  # the part of the templates file
+
+
+def test_the_templates_found_must_hold_every_template(tmp_path: Path) -> None:
+    harness = tmp_path / HTV.name
+    shutil.copy(HTV, harness)
+    assert find_templates(harness, templates_needed(harness)) == []  # nothing next to it
+    part = tmp_path / "templates" / "part.yaml"
+    part.parent.mkdir()
+    part.write_text("connectors:\n  - &amphenol_865609PLTXLF_24_28 {pincount: 9}\n", "utf-8")
+    assert find_templates(harness, templates_needed(harness)) == []  # 1 of 3: not enough
+    # a file chosen before (extra) is read too
+    assert find_templates(harness, templates_needed(harness), [TEMPLATES]) == [TEMPLATES]
+
+
+def test_templates_files_come_before_the_files_that_use_them(tmp_path: Path) -> None:
+    folder = tmp_path / "templates"
+    folder.mkdir()
+    (folder / "a_parts.yaml").write_text(
+        "connectors:\n  - &ex_part {<<: *ex_base, pincount: 2}\n", encoding="utf-8"
+    )
+    (folder / "b_base.yaml").write_text("base:\n  - &ex_base {type: EX}\n", encoding="utf-8")
+    (folder / "c_other.yaml").write_text("other:\n  - &ex_other {type: EX}\n", "utf-8")
+    harness = tmp_path / "h.yaml"
+    harness.write_text(
+        "connectors:\n  X1: {<<: *ex_part}\n  X2: {<<: *ex_part}\n"
+        "cables:\n  W1: {wirecount: 1}\n"
+        "connections:\n  - - X1: [1]\n    - W1: [1]\n    - X2: [1]\n",
+        encoding="utf-8",
+    )
+    found = find_templates(harness, ["ex_part"])
+    assert [f.name for f in found] == ["b_base.yaml", "a_parts.yaml"]  # not the unused file
+    doc, _ = import_tool_harness(harness, found)
+    assert doc.connectors["X1"]["type"] == "EX"
+
+
+@pytest.mark.parametrize("path", [TH1, HTV], ids=lambda p: p.stem)
+def test_without_the_templates_file_the_parts_keep_what_the_harness_says(
+    path: Path, tmp_path: Path
+) -> None:
+    """No part is guessed: a part gets only the pins and wires the harness uses, no type, and a
+    WireViz note that the drawing shows. The result renders with upstream WireViz."""
+    doc, notes = import_tool_harness(path, without_templates=True)
+    assert notes[0].endswith(
+        "the template is not found, so these parts have only the pins and wires that the "
+        "harness uses, and no type or part number. The drawing says so. Import again with the "
+        "templates file to get the full parts."
+    )
+    out = tmp_path / "out.yml"
+    doc.save(out)
+    data = yaml.safe_load(out.read_text(encoding="utf-8"))
+    harness = wireviz.parse(data, return_types="harness")
+    if path == HTV:
+        x = data["connectors"]["Dsub9_1"]
+        assert x == {
+            "pins": [1, 2, 3, 4],
+            "notes": "Template amphenol_865609PLTXLF_24_28 not found",
+        }
+        assert harness.connectors["GND_1"].pins == [1]
+    else:
+        w1 = data["cables"]["W1"]  # its own wirecount and colors stay
+        assert w1["wirecount"] == 25 and w1["notes"] == "Template pigtail_25_codes not found"
+        assert "type" not in data["connectors"]["Dsub9 [TH1; G56]"]
+        assert data["connectors"]["Dsub9 [TH1; G56]"]["pinlabels"][3] == "RX_P"
+    assert not [n for n in notes if "templates not found" in n]  # the stand-in file is not named
+
+
+def test_a_part_without_template_and_wires_is_left_out(tmp_path: Path) -> None:
+    harness = tmp_path / "h.yaml"
+    harness.write_text(
+        "connectors:\n  X1: {<<: *ex_d9}\n  X2: {<<: *ex_d9}\n  X3: {<<: *ex_d9}\n"
+        "cables:\n  W1: {<<: *ex_cable}\n  W2: {<<: *ex_cable}\n"
+        "connections:\n  - - X1: [2, 5]\n    - W1: [1, s]\n    - X2: [7, 1]\n",
+        encoding="utf-8",
+    )
+    doc, notes = import_tool_harness(harness, without_templates=True)
+    assert doc.connectors["X1"]["pins"] == [2, 5] and doc.connectors["X2"]["pins"] == [1, 7]
+    assert "X3" not in doc.connectors and "W2" not in doc.cables
+    assert doc.cables["W1"]["wirecount"] == 1 and doc.cables["W1"]["shield"] is True
+    assert "X3: left out: template ex_d9 not found and no wire uses it." in notes
+    with pytest.raises(MissingTemplatesError):
+        import_tool_harness(harness)
+
+
+def test_the_command_line_finds_the_templates_or_goes_without(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    harness = _layout(tmp_path, HTV, "harnesses")
+    out = tmp_path / "out" / "htv.yml"
+    code, text, err = run(["import-tool", str(harness), "-o", str(out)], capsys)
+    assert code == 0, err
+    assert f"templates file found: {tmp_path / 'templates' / TEMPLATES.name}" in text
+    assert "type" in yaml.safe_load(out.read_text(encoding="utf-8"))["connectors"]["Dsub9_1"]
+    alone = tmp_path / "other" / "alone" / HTV.name  # no templates folder near it
+    alone.parent.mkdir(parents=True)
+    shutil.copy(HTV, alone)
+    code, _text, err = run(["import-tool", str(alone), "-o", str(tmp_path / "a.yml")], capsys)
+    assert code == 1 and "--without-templates" in err
+    cmd = ["import-tool", str(alone), "--without-templates", "-o", str(tmp_path / "a.yml")]
+    code, text, err = run(cmd, capsys)
+    assert code == 0, err
+    assert "the template is not found" in text
+
+
+def test_a_logo_out_of_the_folder_that_is_not_there_keeps_its_place(tmp_path: Path) -> None:
+    """Before: "../templates/logo/x.png is not a local picture file", and the logo was gone."""
+    harness = tmp_path / "harnesses" / "h.yaml"
+    harness.parent.mkdir()
+    harness.write_text(
+        'metadata:\n  company: \'<img src="../templates/logo/EX.png" width="80">\'\n'
+        "connectors:\n  X1: {pincount: 1}\n",
+        encoding="utf-8",
+    )
+    doc, notes = import_tool_harness(harness)
+    assert doc.data["metadata"]["company"] == '<img src="logo/EX.png" width="80">'
+    assert (
+        "metadata.company: the logo file ../templates/logo/EX.png is not there. Put the logo at "
+        "logo/EX.png next to the saved .yml: the HTML page shows it from there." in notes
+    )

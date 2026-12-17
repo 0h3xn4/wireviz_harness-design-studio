@@ -1523,8 +1523,8 @@ class MainWindow(QMainWindow):
             return False
         try:
             self.store.open(p)
-        except ToolFormatError as exc:  # a harness of the tool format: offer the import
-            return tool_import_gui.offer_import(self, p, exc)
+        except ToolFormatError:  # a harness of the tool format: import it (nothing is changed)
+            return tool_import_gui.open_tool_harness(self, p)
         except OSError as exc:
             error = disk_message(exc, p, writing=False)
             self.show_error(S.CANNOT_OPEN.format(name=p.name, error=error))

@@ -229,16 +229,21 @@ The table is read only, and it changes after each edit, **Undo** and **Redo**. D
 
 The tool format is WireViz YAML with the pin keys `pinlevel` and `pinfunction`, and parts through YAML anchors (`<<: *name`) of a separate templates file, the file that `wireviz --prepend` reads (see [the tool format](CLI.md#the-tool-format)).
 
-**File > Open** knows such a file too: it says that the file needs the import, names the part templates that are not in the file, and offers **Import…**. Your file stays as it is.
+**File > Open** opens such a file at once through the import. Your file stays as it is; the result is a new harness that is not saved.
 
-1. Select **File > Import > Harness from the tool format…** (or **Import…** after **File > Open**).
-2. Select the harness file (`.yaml`). If the harness uses part templates, the next window asks for the templates file and names the templates it must define. Select the file, or several files (for example all files of the templates folder). The next import starts at the files you chose. A harness without templates asks for nothing more.
-3. The harness opens as a new harness that is not saved. `pinlevel` and `pinfunction` are now the sidecar fields **Level** and **Function** of each pin. One message lists the notes of the import: keys that are moved or not written, placeholder values (such as `NC` or `-`) that are not written, names that changed, pictures. Read them.
+1. Select **File > Open…** (or **File > Import > Harness from the tool format…**) and select the harness file (`.yaml`).
+2. If the harness uses parts of the templates file of your tool, the Workbench looks for that file itself: in the folder of the harness, in a `templates` folder in it, in a `templates` folder next to it, and the file you chose last time. If it finds the file, it asks nothing, and the first note names the file it used. If it does not find it, one window names the parts that are missing and offers:
+   - **Choose file…**: select the templates file, or several files (for example all files of the templates folder). If they still miss a part, the window asks again.
+   - **Open without it**: the parts open with only the pins and wires that the harness uses, and no type or part number. Each of them gets a WireViz note on the drawing ("Template … not found"), so nobody takes the drawing for complete. Open the harness again with the templates file to get the full parts.
+   - **Cancel**: nothing opens.
 
-   If a `pinlevel` or `pinfunction` list has more or fewer values than the part has pins, the list may not be in the order of the pins. The Workbench first names these parts and asks. **Leave them out** (the default) writes no level or function for them; **Read by position** reads each list in the order of the pins. Then check the levels and functions of these parts.
+   A harness without templates asks for nothing.
+3. The harness opens as a new harness that is not saved. `pinlevel` and `pinfunction` are now the fields **Level** and **Function** of each pin (in the `.meta.yaml` file next to the harness). One message lists the notes of the import: keys that are moved or not written, placeholder values (such as `NC` or `-`) that are not written, names that changed, pictures. Read them.
+
+   If a `pinlevel` or `pinfunction` list has more or fewer values than the part has pins, which value belongs to which pin is not sure. The Workbench first names each such list with its counts (for example "VRWD6 [J1] has 25 pins, but its pinlevel list has 24 values") and asks. **Leave out** (the default) writes no level or function for them; **Use from pin 1** puts the first value on pin 1, the next on the next pin, and so on. Then check the levels and functions of these parts.
 4. Select **File > Save as…** to keep the harness. The save also copies the pictures of the parts next to the `.yml` file. **Undo** removes the import.
 
-If the files cannot be read, a message gives the reason, and nothing changes. If a part template is in none of the files you chose, the message names it, and **Choose another templates file…** lets you try again.
+If the files cannot be read, a message gives the reason, and nothing changes.
 
 **Save as…** offers the name of the harness file with `.yml`, next to it.
 
