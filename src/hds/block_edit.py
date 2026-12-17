@@ -514,3 +514,71 @@ def insert_subsystem(
         out = replace(out, interfaces=(*out.interfaces, link))
         ids.append(link.id)
     return fit_frames(out), [names[x.name] for x in part.items()], ids
+
+
+# ---- the bend points of a link (`Interface.route`) --------------------------------------------
+
+
+def _link(diagram: Diagram, iid: str) -> Interface:
+    i = diagram.interface(iid)
+    if i is None:
+        raise BlocksError(f"{iid}: the diagram has no interface of that id.")
+    return i
+
+
+def _centre(diagram: Diagram, block: str) -> tuple[float, float] | None:
+    b = diagram.block(block)
+    return None if b is None or b.box is None else b.box.centre
+
+
+def _bend_index(diagram: Diagram, i: Interface, pt: tuple[float, float]) -> int:
+    """Where a new bend point `pt` goes in the route of `i`: between the two points of the line
+    (the block centres at the ends) that it lengthens least."""
+    ends = [_centre(diagram, i.from_block), *i.route, _centre(diagram, i.to_block)]
+    pts = [p for p in ends if p is not None]
+    if len(pts) < 2:
+        return len(i.route)
+
+    def dist(a: tuple[float, float], b: tuple[float, float]) -> float:
+        return float(((a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2) ** 0.5)
+
+    first = 1 if ends[0] is not None else 0  # the index in `pts` of route[0]
+    best, where = None, len(i.route)
+    for k in range(1, len(pts)):
+        more = dist(pts[k - 1], pt) + dist(pt, pts[k]) - dist(pts[k - 1], pts[k])
+        if best is None or more < best:
+            best, where = more, max(0, min(len(i.route), k - first))
+    return where
+
+
+def add_bend(diagram: Diagram, iid: str, pt: tuple[float, float]) -> tuple[Diagram, int]:
+    """A new bend point of the link `iid` at `pt` (on the grid), between the points of its line
+    that it lengthens least. Returns the diagram and the index of the point in the route."""
+    i = _link(diagram, iid)
+    p = (snap(pt[0]), snap(pt[1]))
+    k = _bend_index(diagram, i, p)
+    route = (*i.route[:k], p, *i.route[k:])
+    return diagram.update_interface(replace(i, route=route)), k
+
+
+def move_bend(diagram: Diagram, iid: str, index: int, pt: tuple[float, float]) -> Diagram:
+    """The bend point `index` of the link `iid` at `pt` (on the grid)."""
+    i = _link(diagram, iid)
+    if not 0 <= index < len(i.route):
+        raise BlocksError(f"{iid} has no bend point {index + 1}.")
+    route = list(i.route)
+    route[index] = (snap(pt[0]), snap(pt[1]))
+    return diagram.update_interface(replace(i, route=tuple(route)))
+
+
+def remove_bend(diagram: Diagram, iid: str, index: int) -> Diagram:
+    """The link `iid` without its bend point `index`."""
+    i = _link(diagram, iid)
+    if not 0 <= index < len(i.route):
+        raise BlocksError(f"{iid} has no bend point {index + 1}.")
+    return diagram.update_interface(replace(i, route=i.route[:index] + i.route[index + 1 :]))
+
+
+def straighten(diagram: Diagram, iid: str) -> Diagram:
+    """The link `iid` without bend points: drawn again by the router."""
+    return diagram.update_interface(replace(_link(diagram, iid), route=()))
