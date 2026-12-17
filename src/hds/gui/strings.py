@@ -1096,6 +1096,23 @@ FOUND_CABLE: Final = "Cable {cable} ({n} wires{shield})"
 FOUND_SHIELD: Final = ", shield"
 FOUND_WIRE: Final = "Wire {cable}:{wire}{signal}  {ends}"
 OPEN_END: Final = "(open)"
+# Find on the System tab (roadmap R44): the same window searches the block diagram
+FIND_DIAGRAM_TITLE: Final = "Find in the block diagram"
+FIND_DIAGRAM_PLACEHOLDER: Final = (
+    "A block, subsystem, link, type, requirement or harness, for example OBC, IF-3 or power"
+)
+FIND_DIAGRAM_HINT: Final = (
+    "Type a part of a block or subsystem name, a link ID or name, a type, a requirement ID or "
+    "a harness file name."
+)
+FIND_NO_DIAGRAM: Final = "This project has no block diagram yet: there is nothing to find here."
+FOUND_SUBSYSTEM: Final = "Subsystem {name}"
+FOUND_BLOCK: Final = "Block {name} ({type}){more}"
+FOUND_IN: Final = " in {subsystem}"
+FOUND_REQS: Final = "  requirements {reqs}"
+FOUND_INTERFACE: Final = "Link {id} {a} – {b}: {name}({type}){more}"
+FOUND_BUILT: Final = "  built by {harnesses}"
+NOT_IN_DIAGRAM: Final = "The item is not in the block diagram."
 
 # the Show filter of the canvas: the kinds of an option
 FILTER_KINDS: Final[dict[str, str]] = {"role": "Role", "connector": "Connector", "cable": "Cable"}
