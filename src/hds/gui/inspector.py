@@ -775,7 +775,7 @@ class Inspector(QWidget):
         form.addRow("", row)
 
     def _add_check_hash(self, form: QFormLayout, cid: str) -> None:
-        self.hash_button = QPushButton(S.COPY_CHECK_HASH)
+        self.hash_button = ElidedButton(S.COPY_CHECK_HASH)  # cut, not clipped, when narrow
         self.hash_button.setObjectName("inspector_copy_check_hash")
         self.hash_button.setToolTip(S.COPY_CHECK_HASH_TIP)
         self.hash_button.clicked.connect(lambda: self.copy_check_hash(cid))
