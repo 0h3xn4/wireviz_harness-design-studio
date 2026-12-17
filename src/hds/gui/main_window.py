@@ -145,6 +145,9 @@ from hds.gui.dialogs import (
     place_new,
 )
 from hds.gui.edit_dialogs import (
+    FIND_DIAGRAM,
+    FIND_HARNESS,
+    FIND_NO_DIAGRAM,
     ConnectDialog,
     ConnectPinsDialog,
     ExampleDialog,
@@ -162,7 +165,7 @@ from hds.gui.harness_canvas import (
 from hds.gui.icons import icon
 from hds.gui.inspector import Inspector, set_harness_meta
 from hds.gui.library_window import LibraryWindow
-from hds.gui.lookup import FilterOption, filter_options
+from hds.gui.lookup import FilterOption, Found, filter_options
 from hds.gui.pin_matrix_tab import PinMatrixTab
 from hds.gui.pin_table import PinTableDialog
 from hds.gui.preview_pane import ZOOM_KEYS, PreviewPane
@@ -1092,9 +1095,11 @@ class MainWindow(QMainWindow):
             for key in ("delete", "select_all", "copy", "cut", "zoom_in", "zoom_out", "fit"):
                 self.actions_[key].setEnabled(True)
             self.actions_["check"].setEnabled(True)
+            self.actions_["find"].setEnabled(True)  # Find searches the diagram (R44)
         elif self.tabs.currentWidget() is self.system:
             for key in ("delete", "select_all", "copy", "cut", "zoom_in", "zoom_out", "fit"):
                 self.actions_[key].setEnabled(False)
+            self.actions_["find"].setEnabled(False)
         # the Properties of the diagram take the place of the Inspector of the harness; the
         # start card needs no Inspector (a calm home screen)
         current = self.tabs.currentWidget()
@@ -1108,6 +1113,7 @@ class MainWindow(QMainWindow):
         self._update_undo()
         self.tabs.fit_corner()
         self._focus_canvas(keep_tab_bar)
+        self._refresh_find()
 
     def diagram_editor(self) -> BlockEditor | None:
         """The block diagram editor when the System tab shows one (the keys act on it)."""
@@ -2281,14 +2287,47 @@ class MainWindow(QMainWindow):
         return dialog
 
     def show_find(self) -> FindDialog:
+        """Edit > Find (Ctrl+F): one window that follows the shown tab. It finds in the harness,
+        or in the block diagram while the System tab shows (roadmap R44)."""
+
         def make() -> FindDialog:
-            d = FindDialog(self.store, self)
+            d = FindDialog(self.store, self, self.find_scope, self.find_in_diagram)
             d.show_items.connect(self.show_items)
+            d.show_keys.connect(self.show_diagram_items)
             return d
 
         dialog = self._dialog("find", make)
         assert isinstance(dialog, FindDialog)
         return dialog
+
+    def find_scope(self) -> str:
+        """What Find searches now: the block diagram while the System tab shows (nothing while
+        the project has no diagram yet), else the harness."""
+        if self.tabs.currentWidget() is not self.system:
+            return FIND_HARNESS
+        return FIND_DIAGRAM if self.diagram_editor() is not None else FIND_NO_DIAGRAM
+
+    def find_in_diagram(self, text: str) -> list[Found]:
+        editor = self.diagram_editor()
+        return [] if editor is None else editor.find_text(text)
+
+    def show_diagram_items(self, keys: list[str]) -> bool:
+        """Select the items `keys` of the block diagram and show them (Find on the System tab).
+        The System tab stays; an item that is gone says so in the status bar."""
+        editor = self.diagram_editor()
+        shown = [] if editor is None else editor.show_keys(keys)
+        if not shown:
+            self.show_message(S.NOT_IN_DIAGRAM)
+            return False
+        more = S.AND_MORE.format(n=len(shown) - 1) if len(shown) > 1 else ""
+        self.show_message(S.SELECTED.format(what=shown[0].partition(":")[2], more=more))
+        return True
+
+    def _refresh_find(self) -> None:
+        """The open Find window follows the tab and the diagram that it shows."""
+        dialog = getattr(self, "dialogs", {}).get("find")
+        if isinstance(dialog, FindDialog) and dialog.isVisible():
+            dialog.search()
 
     def show_command_search(self) -> CommandSearch:
         """Help > Find command… (Ctrl+Shift+P): every command of the menus by its name (POL-05).

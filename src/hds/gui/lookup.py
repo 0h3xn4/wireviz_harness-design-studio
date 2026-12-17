@@ -4,6 +4,8 @@
 
 - `find_items`: the connectors, pins, wires and cables whose name or signal holds a text
   (Edit > Find).
+- `find_in_diagram`: the blocks, subsystems and interfaces of the block diagram whose name, id,
+  type, requirement IDs or harnesses hold a text (Edit > Find on the System tab, roadmap R44).
 - `target_items`: the items on the canvas that the target of a rule finding names (the Show
   button of the Check window).
 - `filter_options` and `filter_items`: the choices of the Show filter of the canvas (a pin role
@@ -25,9 +27,12 @@ Selection ids are those of `hds.gui.commands` (`conn:J1`, `pin:J1:3`, `wire:W1:2
 
 from __future__ import annotations
 
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from fnmatch import fnmatchcase
 
+from hds.block_outputs import item_key
+from hds.blocks import Diagram
 from hds.drc import name_direction, signal_relation
 from hds.gui import strings as S
 from hds.gui.commands import cable_id, conn_id, pin_id, wire_id
@@ -89,6 +94,57 @@ def find_items(doc: HarnessDoc, text: str) -> list[Found]:
             sig = f"  {f['signal']}" if f["signal"] else ""
             text = S.FOUND_WIRE.format(cable=w.cable, wire=w.wire, signal=sig, ends=ends)
             out.append(Found(wire_id(w.cable, w.wire), text))
+    return out[:MAX_FOUND]
+
+
+def find_in_diagram(
+    diagram: Diagram, text: str, built: Mapping[str, Sequence[str]] | None = None
+) -> list[Found]:
+    """The items of the block diagram that hold `text` (case is not compared): subsystems and
+    blocks by name, blocks also by their type and requirement IDs; interfaces by id, name, type
+    (its key and the name a person reads), requirement IDs and the harnesses that build them
+    (`built`: interface id -> harness file names). Subsystems first, then blocks, then
+    interfaces, each in the order of the file. An empty text finds nothing. The selection ids
+    are the keys of the diagram (`block:OBC`, `subsystem:Power`, `interface:IF-3`)."""
+    want = text.strip().casefold()
+    if not want:
+        return []
+    built = built or {}
+
+    def hits(values: Sequence[object]) -> list[str]:
+        return [str(v) for v in values if v not in (None, "") and want in str(v).casefold()]
+
+    out: list[Found] = []
+    for sub in diagram.subsystems:
+        if hits([sub.name]):
+            text = S.FOUND_SUBSYSTEM.format(name=sub.name)
+            out.append(Found(item_key("subsystem", sub.name), text))
+    for b in diagram.blocks:
+        kind = diagram.types.block_type(b.type)
+        reqs = hits(b.reqs)
+        if hits([b.name, b.type, kind.name, b.library]) or reqs:
+            more = S.FOUND_IN.format(subsystem=b.subsystem) if b.subsystem else ""
+            if reqs:
+                more += S.FOUND_REQS.format(reqs=", ".join(reqs))
+            text = S.FOUND_BLOCK.format(name=b.name, type=kind.name, more=more)
+            out.append(Found(item_key("block", b.name), text))
+    for i in diagram.interfaces:
+        type_name = diagram.types.interface_type(i.type).name
+        reqs = hits(i.reqs)
+        harnesses = hits(built.get(i.id, ()))
+        if hits([i.id, i.name, i.type, type_name]) or reqs or harnesses:
+            more = S.FOUND_REQS.format(reqs=", ".join(reqs)) if reqs else ""
+            if harnesses:
+                more += S.FOUND_BUILT.format(harnesses=", ".join(harnesses))
+            text = S.FOUND_INTERFACE.format(
+                id=i.id,
+                a=i.from_block,
+                b=i.to_block,
+                name=f"{i.name} " if i.name else "",
+                type=type_name,
+                more=more,
+            )
+            out.append(Found(item_key("interface", i.id), text))
     return out[:MAX_FOUND]
 
 
