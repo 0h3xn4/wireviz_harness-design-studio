@@ -192,6 +192,8 @@ If the Workbench meets an error that it does not expect, it shows one box that n
 2. Type a part of a name or a signal, for example `J2`, `J1:3`, `CAN_H` or `W1`.
 3. Click a row. The Workbench selects the connector, pin, cable or wire and scrolls the canvas to it.
 
+On the System tab, the same **Find…** searches the block diagram: blocks, subsystems, links, types, requirement IDs and the harnesses that build a link (see [Draw and edit on the System tab](BLOCKS_FORMAT.md#draw-and-edit-on-the-system-tab)).
+
 To see one part of the harness, use the box **Show** at the right of the tabs. Select a pin role (from the sidecar), a connector or a cable. The canvas fades all the other items. Select **All** to show everything again. The box does not change the file.
 
 ### Edit pins, cables and shields

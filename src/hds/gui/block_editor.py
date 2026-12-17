@@ -148,6 +148,7 @@ from hds.gui.block_canvas import BlockCanvas, kind_of, name_of
 from hds.gui.block_dialogs import CopiesDialog, InsertSubsystemDialog
 from hds.gui.dialogs import TextDialog, note_label
 from hds.gui.icons import icon, swatch_icon
+from hds.gui.lookup import Found, find_in_diagram
 from hds.gui.theme import current_theme, mark
 from hds.library import Library
 from hds.vocabulary import SHIPPED, BlockType, InterfaceType, Types
@@ -1584,6 +1585,23 @@ class BlockEditor(QWidget):
             for it in items[1:]:
                 rect = rect.united(it.sceneBoundingRect())
             self.canvas.ensureVisible(rect)
+
+    # ---- Find (Edit > Find on the System tab, roadmap R44) -----------------------------------
+    def find_text(self, text: str) -> list[Found]:
+        """The blocks, subsystems and links that hold `text`, with the harnesses of the folder
+        that build each link (all models; none while the diagram has errors)."""
+        v = self.harness_verification()
+        built = {} if v is None else {p.interface.id: p.harnesses for p in v.planned}
+        return find_in_diagram(self.diagram, text, built)
+
+    def show_keys(self, keys: list[str]) -> list[str]:
+        """Select the items `keys` that the diagram has, show them in the Properties and scroll
+        them into view when they are out of view (the zoom stays). Returns the keys shown."""
+        keys = [k for k in keys if self.canvas.has(k)]
+        if keys:
+            self.canvas.select(keys)
+            self.canvas.reveal(keys)
+        return keys
 
     def _stack_changed(self) -> None:
         """An edit, an undo or a redo: written at once (no Save, nothing to lose)."""

@@ -10,7 +10,9 @@ Connect pins and Add solder joint.
 - `FindDialog` (Edit > Find, Ctrl+F): type a part of a name or a signal; the list shows the
   connectors, pins, cables and wires that hold it. Click a row (or press Enter) to select the
   item and show it on the canvas. Enter again shows the next one (Shift+Enter the one before);
-  Down and Up in the field move in the list (UX-WIRES-07).
+  Down and Up in the field move in the list (UX-WIRES-07). It follows the shown tab: on the
+  System tab the same window searches the block diagram (blocks, subsystems, links, types,
+  requirement IDs, harnesses; roadmap R44) and Show selects the item on the diagram.
 - `ExampleDialog` (File > Open example…): choose an example and a folder; "Copy and open" copies
   the `.yml`, its sidecar and the config folder into that folder (`hds.example_copy`) and opens
   the copy. One dialog, no steps.
@@ -54,7 +56,7 @@ from hds.example_copy import Example, ExampleError, copy_example, list_examples
 from hds.gui import strings as S
 from hds.gui.commands import DocStore, wire_id
 from hds.gui.dialogs import Dialog, _button_row, _FolderRow, note_label
-from hds.gui.lookup import Match, find_items, signal_matches
+from hds.gui.lookup import Found, Match, find_items, signal_matches
 from hds.gui.theme import mark
 from hds.gui.wires_table import parallel
 from hds.signal_names import Naming
@@ -139,16 +141,32 @@ class NewHarnessDialog(Dialog):
         return True
 
 
+#: What Find searches: the open harness, the block diagram of the System tab, or nothing (the
+#: System tab of a project with no diagram yet).
+FIND_HARNESS, FIND_DIAGRAM, FIND_NO_DIAGRAM = "harness", "diagram", "none"
+
+
 class FindDialog(Dialog):
-    """Find a connector, a pin (by its name or signal), a cable or a wire by name."""
+    """Find a connector, a pin (by its name or signal), a cable or a wire by name; on the System
+    tab, a block, a subsystem or a link of the block diagram (roadmap R44). `scope` says which
+    one the window shows now; `diagram_search` gives the items of the diagram for a text."""
 
-    show_items = Signal(list)  # list[str] of selection ids
+    show_items = Signal(list)  # list[str] of selection ids of the harness
+    show_keys = Signal(list)  # list[str] of keys of the block diagram (`block:OBC`)
 
-    def __init__(self, store: DocStore, parent: QWidget | None = None) -> None:
+    def __init__(
+        self,
+        store: DocStore,
+        parent: QWidget | None = None,
+        scope: Callable[[], str] = lambda: FIND_HARNESS,
+        diagram_search: Callable[[str], list[Found]] = lambda _text: [],
+    ) -> None:
         super().__init__(S.FIND_TITLE, parent)
         self.store = store
+        self.scope = scope
+        self.diagram_search = diagram_search
+        self.mode = ""
         self.text = QLineEdit()
-        self.text.setPlaceholderText(S.FIND_PLACEHOLDER)
         self.text.setAccessibleName(S.FIND)
         self.box.addWidget(self.text)
         self.results = QListWidget()
@@ -171,19 +189,47 @@ class FindDialog(Dialog):
 
     def present(self) -> None:
         super().present()
+        self.search()  # the tab or the diagram may have changed while it was closed
         self.text.setFocus()
         self.text.selectAll()
 
+    def _set_mode(self, mode: str) -> None:
+        """The title, the example text and the hint of what the window searches now: the person
+        sees at once whether a match is on the harness or on the diagram."""
+        if mode == self.mode:
+            return
+        self.mode = mode
+        harness = mode == FIND_HARNESS
+        self.setWindowTitle(S.FIND_TITLE if harness else S.FIND_DIAGRAM_TITLE)
+        self.text.setPlaceholderText(S.FIND_PLACEHOLDER if harness else S.FIND_DIAGRAM_PLACEHOLDER)
+
+    def found(self) -> list[Found]:
+        """The matches of the text where the window searches now."""
+        text = self.text.text()
+        if self.mode == FIND_HARNESS:
+            return find_items(self.store.doc, text)
+        if self.mode == FIND_DIAGRAM:
+            return self.diagram_search(text)
+        return []
+
     def search(self) -> int:
-        """List the items that hold the text. Returns how many there are."""
-        found = find_items(self.store.doc, self.text.text())
+        """List the items that hold the text. Returns how many there are. The current row stays
+        on its item when the item is still found (an edit, another tab and back)."""
+        self._set_mode(self.scope())
+        current = self.results.currentItem()
+        keep = None if current is None else current.data(ITEM)
+        found = self.found()
         self.results.clear()
         for f in found:
             item = QListWidgetItem(f.text)
             item.setData(ITEM, f.item)
             self.results.addItem(item)
-        if not self.text.text().strip():
-            self.note.setText(S.FIND_HINT)
+            if f.item == keep:
+                self.results.setCurrentItem(item)
+        if self.mode == FIND_NO_DIAGRAM:
+            self.note.setText(S.FIND_NO_DIAGRAM)
+        elif not self.text.text().strip():
+            self.note.setText(S.FIND_HINT if self.mode == FIND_HARNESS else S.FIND_DIAGRAM_HINT)
         else:
             self.note.setText(S.N_FOUND.format(n=len(found)) if found else S.NOTHING_FOUND)
         self.show_button.setEnabled(bool(found))
@@ -226,7 +272,7 @@ class FindDialog(Dialog):
         if item is None:
             return None
         target = str(item.data(ITEM))
-        self.show_items.emit([target])
+        (self.show_keys if self.mode == FIND_DIAGRAM else self.show_items).emit([target])
         return target
 
 
