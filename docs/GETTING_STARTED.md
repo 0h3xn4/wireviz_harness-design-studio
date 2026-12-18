@@ -150,6 +150,8 @@ A connector that you add from the library (**Insert > Connector library…** or 
 
 When the connector matches its entry, the window says *nothing to update* and changes nothing. A connector that names no library entry cannot be updated: the window says so.
 
+Under a selected connector entry, the window shows which harnesses of the folder use it, with their state, for example *Used in 2 harnesses of flatsat (1 changed here): W101 OBC_J1 (library changed); W102 OBC_J1 (library changed and changed here)*. To update the entry in all of them, click **Update harnesses of the project…**: tick the harnesses (a harness changed here starts unticked, so that its edit is not lost by mistake) and click **Update ticked harnesses**. Each file is saved once, with a `.bak` copy. See [Where an entry is used](CLI.md#where-an-entry-is-used).
+
 ### Save the harness
 
 1. Select **File > Save as…**.

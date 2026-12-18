@@ -295,7 +295,9 @@ class DialogCommands(EditCommands):
 
     def show_library(self) -> LibraryWindow:
         def make() -> LibraryWindow:
-            d = LibraryWindow(self.store, lambda: self.config_dir, self)
+            d = LibraryWindow(
+                self.store, lambda: self.config_dir, self, project_folder=self.project_folder
+            )
             d.device_requested.connect(self.show_device)
             d.folder.edit.textChanged.connect(self._library_folder_changed)
             return d

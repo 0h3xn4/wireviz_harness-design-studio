@@ -84,6 +84,8 @@ LAYERS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ),
     # a renamed block, connector or harness through the sidecars (the span edits of types_edit)
     ("rename", ("hds.project_rename",)),
+    # where the library entries are used in a project, and their update in every harness
+    ("users", ("hds.library_users",)),
     ("edit", ("hds.block_edit",)),  # the canvas edits of the block diagram: its drawing geometry
     ("import", ("hds.block_import",)),  # a changed block list read back (R62): the edits above
     ("verify", ("hds.verify_icd",)),  # an ICD wire list against a harness: reads io
@@ -170,6 +172,15 @@ IO: dict[str, tuple[str, str]] = {
     "hds.types_edit": (
         "`config/types.json`, the block diagram, the sidecars and the kind folders of a project",
         "The same files with a type, model, kind or pin termination renamed or removed everywhere",
+    ),
+    "hds.library_users": (
+        "The library, the harnesses and sidecars of a project folder",
+        "Per connector entry the harnesses that use it and their drift state; the update of "
+        "an entry in every harness (each file with its `.bak`)",
+    ),
+    "hds.gui.library_users": (
+        "The library, the harnesses of the project folder, the document",
+        "The Used in line of the library window; the update list with ticks; written harnesses",
     ),
     "hds.project_rename": (
         "A renamed block, connector or harness; the sidecars of its project folder",
