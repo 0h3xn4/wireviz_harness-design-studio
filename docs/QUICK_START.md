@@ -36,13 +36,14 @@ When the folder has all three, the card says so in one line. The card reads thes
 7. Every change is saved at once in `system.blocks.yaml`. `Ctrl+Z` takes a change back.
 8. Give each block its **Library device** (the device entry of the connector library) when you know it: the AIT engineer then gets its box connectors.
 9. **Check** (`Ctrl+R`) lists the problems of the diagram and compares the harnesses of the folder with it: each link is *done*, *open* (no harness yet) or has a problem.
+10. In a big diagram, **Highlight** on the toolbar keeps one interface type (or the links not built yet) as it is and draws the rest faint, and **Edit > Go to…** (`Ctrl+P`) finds any block, link or harness by its name.
 
 Next: [Part C of Getting started](GETTING_STARTED.md#part-c-the-block-diagram-for-systems-engineers) and the [Block diagram format](BLOCKS_FORMAT.md).
 
 ## Build a harness
 
 1. Open the project: click its row on the start card, or click **Block diagram…** and choose the project folder. The **System** tab shows the devices and their links. A grey dashed link has no harness yet.
-2. Double-click the link whose harness you build (or select it and choose **Diagram > New harness…**, `Ctrl+Shift+H`). Choose the harness kind and the library connector of each end.
+2. Double-click the link whose harness you build (or select it and choose **Diagram > New harness…**, `Ctrl+Shift+H`). Choose the harness kind and the library connector of each end. To start the harnesses of many links at once, choose **Diagram > New harnesses…**: one file per link, each with the next free name.
 3. The new harness opens on the **Harness** tab with its two end connectors from the library, their mates and the link it implements. Save it into the project folder (`Ctrl+S`): it then uses the config folder and the connector library of the project.
 4. Add the wires: click **Wire** (`W`) and drag from a pin to a pin, or paste a wire list on the **Wires** tab.
 5. Another connector from the library: **Add connector** (`Ctrl+K`), then **From library**.
