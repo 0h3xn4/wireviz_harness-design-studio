@@ -755,19 +755,23 @@ class CanvasCommands(EditorBase):
             return []
         made: list[str] = []
         cut = self._cut_of(text)
-        step = block_edit.PASTE_STEP
+        # each paste goes where it lies on nothing, a move back to the old places (VIS3-01, -22)
+        dx, dy = block_edit.paste_offset(self.diagram, part, cut)
         result: list[block_edit.LinksBack | None] = [None]
 
         def edit(d: Diagram) -> Diagram:
-            out, names, back = block_edit.paste_cut(d, part, cut, step, step)
+            out, names, back = block_edit.paste_cut(d, part, cut, dx, dy)
             made[:] = names
             result[0] = back
             return block_edit.fit_frames(out)
 
-        probe, names, _ = block_edit.paste_cut(self.diagram, part, cut, step, step)
+        probe, names, _ = block_edit.paste_cut(self.diagram, part, cut, dx, dy)
         keys = [f"{'block' if probe.block(n) else 'subsystem'}:{n}" for n in names]
         if self.apply(edit, S.BLK_UNDO_PASTE.format(n=len(names)), keys):
-            self.show_message(" ".join([S.BLK_PASTED.format(n=len(made)), *back_text(result[0])]))
+            self.canvas.reveal(keys)
+            n = len(made)
+            pasted = S.BLK_PASTED.format(n=n, s="" if n == 1 else "s")
+            self.show_message(" ".join([pasted, *back_text(result[0])]))
         return made
 
     # ---- fold a subsystem (R59) ------------------------------------------------------------

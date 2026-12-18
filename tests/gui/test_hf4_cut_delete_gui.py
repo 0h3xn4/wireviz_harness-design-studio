@@ -119,7 +119,7 @@ def test_paste_after_cut_brings_the_links_back_in_one_undo_step(
     assert d.redundant_partners("IF-12") == ("IF-14",)
     assert d.block("BOB").subsystem == "EGSE bench"  # type: ignore[union-attr]
     assert editor.last_message == (
-        "Pasted 1 items. Links back with their IDs: IF-13, IF-14. "
+        "Pasted 1 item. Links back with their IDs: IF-13, IF-14. "
         "IF-14 and IF-12 are marked as redundant again."
     )
     # written at once, and one Ctrl+Z takes the whole paste back
@@ -153,7 +153,7 @@ def test_paste_of_a_copy_keeps_todays_behaviour(window: MainWindow, flatsat: Pat
     assert editor.copy() == 1
     assert editor.paste() == ["BOB 2"]
     assert len(editor.diagram.interfaces) == count
-    assert editor.last_message == S.BLK_PASTED.format(n=1)
+    assert editor.last_message == S.BLK_PASTED.format(n=1, s="")
 
 
 def test_cut_of_a_frame_takes_what_it_holds_and_paste_moves_it_back(
