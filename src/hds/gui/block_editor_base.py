@@ -28,11 +28,11 @@ layer knows them. The Properties at the right are `hds.gui.block_properties`."""
 from __future__ import annotations
 
 import contextlib
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import replace
 from pathlib import Path
 
-from PySide6.QtCore import QPointF, Qt, Signal
+from PySide6.QtCore import QPointF, Qt, QTimer, Signal
 from PySide6.QtGui import QAction, QPainter, QPaintEvent, QUndoCommand, QUndoStack
 from PySide6.QtWidgets import (
     QComboBox,
@@ -85,6 +85,23 @@ ALL = ""  # the Show choice "All models" (None is the plan)
 REMOVED_NAMED = 3  # the head names this many removed items (Changed since…), the rest counted
 TITLE_CHARS = 24  # the title of the diagram keeps about this many letters (VIS2-04)
 STATE_CHARS = 8  # the state line beside it may shrink to this many, ending in "…"
+
+
+def selected_words(keys: Sequence[str]) -> str:
+    """What is selected, in words with the right plural: "nothing is", "1 block", "2 blocks of
+    3 items" (Link selected blocks, R86)."""
+    if not keys:
+        return S.BLK_SELECTED_NONE
+
+    def count(forms: tuple[str, str], n: int) -> str:
+        return forms[0 if n == 1 else 1].format(n=n)
+
+    blocks = sum(1 for k in keys if kind_of(k) == "block")
+    if blocks == len(keys):
+        return count(S.BLK_N_BLOCKS, blocks)
+    return S.BLK_SELECTED_OF.format(
+        blocks=count(S.BLK_N_BLOCKS, blocks), items=count(S.BLK_N_ITEMS, len(keys))
+    )
 
 
 class DiagramStep(QUndoCommand):
@@ -290,6 +307,13 @@ class EditorBase(QWidget):
     _pinned: dict[str, str]  # block -> the port that a drag chose, for its harness
     _backed_up: bool  # the file as opened is kept in system.blocks.yaml.bak
     _carrying: bool  # the question of a rename is open (R43)
+    # a run of arrow keys (R86): its undo step (None: no run), the stack index after it, how
+    # far it moved in all, the first press being pushed (not written yet) and the pause timer
+    _nudge_step: DiagramStep | None
+    _nudge_at: int
+    _nudge_sum: tuple[float, float]
+    _nudge_pushing: bool
+    _nudge_timer: QTimer
     save_error: str | None  # why the last write failed (None: saved)
     stamp: tuple[int, int] | None  # the file as read or written last
     disk_text: str | None  # the diagram as read or written last (dump_blocks), None: not yet
@@ -581,6 +605,25 @@ class EditorBase(QWidget):
             self.actions_[key].setEnabled(bool(d.blocks))
         self.actions_["export_subsystem"].setEnabled(bool(d.subsystems))
         self.highlight_menu.setEnabled(bool(d.blocks))
+        # the keys of R86: Tab walks the blocks while there is one (else Tab moves the focus,
+        # as everywhere); Link selected blocks with two blocks selected, else its tooltip says
+        # what to select
+        walkable = bool(self.canvas.walk_order())
+        for key in ("next_block", "previous_block"):
+            self.actions_[key].setEnabled(walkable)
+        two = len(self.canvas.selected) == 2
+        two = two and all(kind_of(k) == "block" for k in self.canvas.selected)
+        link = self.actions_["link_selected"]
+        link.setEnabled(editing and two)
+        link.setToolTip(
+            S.BLK_ACTIONS["link_selected"][1] if editing and two else self.link_selected_why()
+        )
+
+    def link_selected_why(self) -> str:
+        """Why Link selected blocks (R86) does nothing now: what to select."""
+        if self.read_only:
+            return S.SYS_READ_ONLY.format(holder=self.holder or "-")
+        return S.BLK_LINK_SELECTED_WHY.format(selected=selected_words(self.canvas.selected))
 
     def _selection(self) -> None:
         ids = self.selected_interfaces()
