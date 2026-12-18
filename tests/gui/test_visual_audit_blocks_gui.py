@@ -17,7 +17,8 @@ from PySide6.QtWidgets import QApplication, QLineEdit, QToolButton
 from hds.block_outputs import STATE_STYLE, Rect, Text, drawing, text_width
 from hds.block_verify import link_status, verify
 from hds.blocks import blocks_path, load_blocks
-from hds.gui.block_editor import BlockEditor, ElidedLabel
+from hds.gui.block_editor import BlockEditor
+from hds.gui.block_editor_base import ElidedLabel
 from hds.gui.main_window import MainWindow
 from hds.gui.theme import apply_theme
 from hds.vocabulary import SHIPPED
@@ -221,7 +222,7 @@ def test_no_two_actions_share_an_icon() -> None:
     icon, and Align left, Align top and Types… had none."""
     from collections import Counter
 
-    from hds.gui.block_editor import ICONS
+    from hds.gui.block_editor_actions import ICONS
     from hds.gui.icons import ICONS as SHAPES
     from hds.gui.window_actions import ACTION_ICONS, TAB_ACTIONS
 

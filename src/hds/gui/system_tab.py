@@ -35,7 +35,8 @@ from PySide6.QtWidgets import (
 
 from hds.blocks import BlocksError, Diagram, blocks_path
 from hds.gui import strings as S
-from hds.gui.block_editor import ALL, BlockEditor
+from hds.gui.block_editor import BlockEditor
+from hds.gui.block_editor_base import ALL
 from hds.gui.theme import mark
 from hds.vocabulary import SHIPPED, Types
 

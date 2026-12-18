@@ -20,7 +20,7 @@ from hds.block_outputs import DONE, OPEN, PROBLEM
 from hds.blocks import FILE_NAME
 from hds.example_copy import EXAMPLES, list_examples
 from hds.gui import commands
-from hds.gui.block_editor import ALL
+from hds.gui.block_editor_base import ALL
 from hds.gui.commands import DocStore, cable_id, conn_id, pin_id, wire_id
 from hds.gui.dialogs import AddConnectorDialog, part_details
 from hds.gui.edit_dialogs import ConnectDialog, ExampleDialog, FindDialog

@@ -1,0 +1,504 @@
+# SPDX-FileCopyrightText: 2026 0h3xn4
+# SPDX-License-Identifier: GPL-3.0-only
+"""The edits of the block diagram on the System tab: a change of the Properties, a new block,
+frame or link (also one dropped on empty ground), Add copies…, Insert subsystem…, a rename and
+the sidecars that follow it, delete (asking first for a link that a harness builds), Select all,
+Align, Copy, Cut, Paste, the lines and their bend points. Each is one undo step (a layer of
+`hds.gui.block_editor.BlockEditor`, see `hds.gui.block_editor_base`)."""
+
+from __future__ import annotations
+
+from collections.abc import Callable, Sequence
+from dataclasses import replace
+from pathlib import Path
+
+import yaml
+from PySide6.QtGui import QGuiApplication
+from PySide6.QtWidgets import QDialog, QFileDialog, QMessageBox
+
+from hds import block_edit, project_rename
+from hds.block_harness import device_of
+from hds.block_outputs import item_key
+from hds.block_ports import port_of
+from hds.block_verify import OPEN, same_name, short, verify
+from hds.blocks import BlocksError, Diagram, Interface, dump_blocks, load_blocks
+from hds.gui import strings as S
+from hds.gui.a11y import name_controls
+from hds.gui.block_canvas import kind_of, name_of
+from hds.gui.block_dialogs import CopiesDialog, InsertSubsystemDialog
+from hds.gui.block_editor_base import DiagramStep, EditorBase
+from hds.gui.carry_dialog import files_text
+
+CLIP_MARK = "#hds-blocks-part\n"  # the first line of copied blocks on the clipboard
+
+
+class CanvasCommands(EditorBase):
+    # ---- edits -----------------------------------------------------------------------------
+    def apply(
+        self,
+        edit: Callable[[Diagram], Diagram],
+        text: str,
+        select: list[str] | None = None,
+        files: project_rename.Plan | None = None,
+    ) -> bool:
+        """Make the change `edit` one undo step (written at once). A change that the model
+        refuses changes nothing; the status bar tells why. Read-only: nothing changes."""
+        if self.read_only:
+            self.show_message(S.SYS_READ_ONLY.format(holder=self.holder or "-"))
+            self.properties.fill()
+            return False
+        try:
+            after = edit(self.diagram)
+        except (BlocksError, ValueError) as exc:
+            self.show_message(S.BLK_REFUSED.format(error=exc))
+            self.properties.fill()
+            return False
+        if after == self.diagram:
+            if select is not None:
+                self.canvas.select(select)
+            return False
+        step = DiagramStep(self, self.diagram, after, text, files)
+        step.selected = select
+        self.undo_stack.push(step)
+        return True
+
+    def rename(self, old: str, new: str, select: list[str] | None = None) -> bool:
+        """Rename a block or a subsystem in one undo step. When sidecars of the folder name it
+        (`mates_device`), the person sees the list first and chooses: *Change them too* writes
+        them with the step (Undo writes them back), *Only here* leaves them (R43)."""
+        text = S.BLK_UNDO_EDIT.format(name=old)
+
+        def edit(d: Diagram) -> Diagram:
+            return self.pinned(d, [old]).rename(old, new)
+
+        try:
+            self.diagram.rename(old, new)
+            plan = project_rename.plan_device(self.folder, old, new)
+        except (BlocksError, ValueError):  # the diagram says why
+            return self.apply(edit, text, select)
+        files: project_rename.Plan | None = None
+        if not self.read_only and not plan.empty:
+            if self._carrying:
+                return False  # the question is open (the name field lost the focus to it)
+            self._carrying = True
+            try:
+                carry = self.ask_carry(plan, old, new)
+            finally:
+                self._carrying = False
+            if carry:
+                files = plan
+            else:
+                self.show_message(S.CARRY_KEPT.format(files=files_text(plan.files), old=old))
+        return self.apply(edit, text, select, files=files)
+
+    def pinned(self, diagram: Diagram, blocks: Sequence[str]) -> Diagram:
+        """`diagram` with `library: <device>` written into each block of `blocks` that has no
+        `library` but a device of its name in the library (`device_of`), so that a rename or a
+        copy keeps the ports of the block (HF2-09)."""
+        lib = self.library()
+        out = diagram
+        for name in blocks:
+            b = out.block(name)
+            if b is None or b.library:
+                continue
+            device = device_of(out, name, lib)
+            if device is not None:
+                out = out.update_block(replace(b, library=device.name))
+        return out
+
+    def rename_interface(self, old: Interface, new: Interface, select: list[str]) -> bool:
+        """Change a link (Properties). When its name changes and harnesses tied to it give the
+        old name as the `interface:` of their connectors, the person sees the list first and
+        chooses: *Change them too* writes them with the step (Undo writes them back), *Only
+        here* leaves them (HF2-10). The library devices are not changed: they are shared."""
+        text = S.BLK_UNDO_EDIT.format(name=old.id)
+        files: project_rename.Plan | None = None
+        if not self.read_only and old.name and new.name and old.name != new.name:
+            plan, shared = self.interface_plan(old, new.name)
+            if shared:
+                self.show_message(S.CARRY_IF_SHARED.format(files=files_text(shared), old=old.name))
+            if not plan.empty:
+                if self._carrying:
+                    return False
+                self._carrying = True
+                try:
+                    carry = self.ask_carry(plan, old.name, new.name, S.CARRY_WHY_INTERFACE)
+                finally:
+                    self._carrying = False
+                if carry:
+                    files = plan
+                else:
+                    self.show_message(
+                        S.CARRY_KEPT.format(files=files_text(plan.files), old=old.name)
+                    )
+        return self.apply(lambda d: d.update_interface(new), text, select, files=files)
+
+    def interface_plan(self, iface: Interface, new: str) -> tuple[project_rename.Plan, list[str]]:
+        """The sidecars of the harnesses tied to `iface` (explicitly or by name) whose
+        connectors at its two blocks give its old name (`project_rename.plan_interface`), and
+        the harnesses left out because they are tied to another interface of the same name too
+        (a rename of one of them cannot tell which connector is which)."""
+        empty = project_rename.Plan()
+        if not iface.name:
+            return empty, []
+        self.read_harnesses()
+        views = self.views or []
+        try:
+            covers = verify(self.diagram, views).covers if views else {}
+        except (BlocksError, ValueError):
+            return empty, []
+        twins = {
+            i.id
+            for i in self.diagram.interfaces
+            if i.id != iface.id and same_name(i.name, iface.name)
+        }
+        tied = [h for h, ids in covers.items() if iface.id in ids]
+        shared = [h for h in tied if twins & set(covers[h])]
+        mine = [h.removesuffix(".yml") for h in tied if h not in shared]
+        ends = (iface.from_block, iface.to_block)
+        try:
+            plan = project_rename.plan_interface(
+                self.folder, mine, iface.name, new, ends, same_name
+            )
+        except ValueError:
+            plan = empty
+        return plan, shared
+
+    def set_lines(self, style: str) -> bool:
+        """Draw the links of the diagram `style` (`LINE_STYLES`): one undo step, written at
+        once, as every change."""
+        done = self.apply(lambda d: replace(d, lines=style), S.BLK_UNDO_LINES[style])
+        self.show_lines(self.diagram.lines)
+        return done
+
+    def add_block(self, kind: str, at: tuple[float, float] | None = None) -> str | None:
+        where = at if at is not None else self.view_centre()
+        if at is None:  # side by side when the button is pressed again
+            taken = [b.box.centre for b in self.diagram.blocks if b.box is not None]
+            x, y = block_edit.snap(where[0]), block_edit.snap(where[1])
+            step = 4 * block_edit.GRID
+            while any(abs(cx - x) < step / 2 and abs(cy - y) < step / 2 for cx, cy in taken):
+                x, y = x + step, y + step
+            where = (x, y)
+        made: list[str] = []
+
+        def edit(d: Diagram) -> Diagram:
+            out, name = block_edit.add_block(d, kind, where)
+            made.append(name)
+            return out
+
+        name = self.diagram.free_name(self.types.block_type(kind).new_name)
+        if self.apply(edit, S.BLK_UNDO_ADD.format(name=name), [item_key("block", name)]):
+            self.properties.focus_name()
+            return made[0]
+        return None
+
+    def add_subsystem(self) -> str | None:
+        around = [name_of(k) for k in self.canvas.selected if kind_of(k) != "interface"]
+        name = self.diagram.free_name(block_edit.NEW_SUBSYSTEM)
+        at = self.view_centre()
+        if self.apply(
+            lambda d: block_edit.add_subsystem(d, at, around)[0],
+            S.BLK_UNDO_ADD.format(name=name),
+            [item_key("subsystem", name)],
+        ):
+            self.properties.focus_name()
+            return name
+        return None
+
+    def link(self, a: str, b: str, kind: str | None = None) -> str | None:
+        """Add an interface from block `a` to block `b`, of the type of the toolbar."""
+        kind = kind or str(self.link_type.currentData())
+        iid = self.diagram.next_interface_id()
+        if not self.apply(
+            lambda d: d.add_interface(a, b, None, kind)[0],
+            S.BLK_UNDO_LINK.format(id=iid),
+            [item_key("interface", iid)],
+        ):
+            return None
+        self.show_message(S.BLK_LINKED.format(id=iid, a=a, b=b))
+        self.properties.focus_name()
+        return iid
+
+    def link_to_ground(
+        self, source: str, port: str | None, x: float, y: float, kind: str | None = None
+    ) -> str | None:
+        """A link dragged from block `source` (from its port `port`, None: none) and let go on
+        empty ground at (x, y) (roadmap R37, 5.3 REQ-GUI-28): a new plain block there, of the
+        type of a double-click, and the link to it, of the type of the toolbar and named after
+        the interface of the port. One undo step; the new block is selected with the cursor in
+        its Name, and the status bar names both so that a stray block is seen at once. Returns
+        the name of the new block (None: nothing added, as in a read-only diagram)."""
+        pa = port_of(self.canvas.ports, source, port) if port else None
+        name = pa.interface if pa else None
+        link_type = kind or str(self.link_type.currentData())
+        block_type = self.first_type()
+        made: list[tuple[str, str]] = []
+
+        def edit(d: Diagram) -> Diagram:
+            out, block, iid = block_edit.add_linked_block(
+                d, source, block_type, (x, y), name, link_type
+            )
+            made.append((block, iid))
+            return out
+
+        new = self.diagram.free_name(self.types.block_type(block_type).new_name)
+        if not self.apply(
+            edit,
+            S.BLK_UNDO_ADD_LINKED.format(name=new, block=source),
+            [item_key("block", new)],
+        ):
+            return None
+        block, iid = made[-1]
+        self.show_message(S.BLK_ADDED_LINKED.format(name=block, id=iid, block=source))
+        self.properties.focus_name()
+        return block
+
+    def ask_copies(self, block: str) -> tuple[list[str], list[str]] | None:
+        """Ask for the names of the copies of `block` and the links they get (None: cancelled)."""
+        dialog = CopiesDialog(self.diagram, block, self)
+        if dialog.exec() != QDialog.DialogCode.Accepted or not dialog.names():
+            return None
+        return dialog.names(), dialog.links()
+
+    def add_copies(self, block: str | None = None) -> list[str]:
+        """Add copies… (roadmap R38, 5.3 REQ-EDIT-03): redundant copies of `block` (default: the
+        selected block) with the links the person keeps ticked (`hds.block_edit.add_copies`),
+        one undo step, written at once. The copies are selected and the status bar names them.
+        Returns their names (empty: nothing added)."""
+        block = block or self.selected_block()
+        if block is None or self.diagram.block(block) is None:
+            self.show_message(S.BLK_COPIES_SELECT)
+            return []
+        if self.read_only:
+            self.show_message(S.SYS_READ_ONLY.format(holder=self.holder or "-"))
+            return []
+        answer = self.ask_copies(block)
+        if answer is None:
+            return []
+        names, links = answer
+        made: list[tuple[list[str], list[str]]] = []
+
+        def edit(d: Diagram) -> Diagram:
+            out, new, ids = block_edit.add_copies(self.pinned(d, [block]), block, names, links)
+            made.append((new, ids))
+            return out
+
+        if not self.apply(
+            edit,
+            S.BLK_UNDO_COPIES.format(block=block, names=", ".join(names)),
+            [item_key("block", n) for n in names],
+        ):
+            return []
+        new, ids = made[-1]
+        self.show_message(S.BLK_COPIES_ADDED.format(names=", ".join(new), n=len(ids), block=block))
+        return new
+
+    def ask_subsystem_file(self) -> Path | None:
+        """Ask for the block diagram file to insert a subsystem of (None: cancelled)."""
+        name, _ = QFileDialog.getOpenFileName(
+            self, S.BLK_INSERT_FILE_TITLE, str(self.folder.parent), S.BLK_INSERT_FILTER
+        )
+        return Path(name) if name else None
+
+    def ask_insert(self, path: Path, source: Diagram) -> tuple[str, dict[str, str]] | None:
+        """Ask which subsystem of `source` (the file `path`) to insert and the name of each of its
+        items here (None: cancelled)."""
+        library = self.library_devices() or None
+        known = self.known_requirements()
+        dialog = InsertSubsystemDialog(
+            self.diagram, source, path, lambda d: d.check(library, known), self
+        )
+        if dialog.exec() != QDialog.DialogCode.Accepted or dialog.subsystem() is None:
+            return None
+        return str(dialog.subsystem()), dialog.renames()
+
+    def insert_subsystem(self, path: str | Path | None = None) -> list[str]:
+        """Insert subsystem… (roadmap R39, 5.3 REQ-LIB-05): a subsystem of the block diagram file
+        `path` (None: ask), with its frames, blocks and the links between them, renamed where
+        this diagram has the name (`hds.block_edit.insert_subsystem`). The file is only read; its
+        requirement IDs are not copied. One undo step, written at once; the new items are
+        selected. Returns their names (empty: nothing inserted)."""
+        if self.read_only:
+            self.show_message(S.SYS_READ_ONLY.format(holder=self.holder or "-"))
+            return []
+        chosen = Path(path) if path is not None else self.ask_subsystem_file()
+        if chosen is None:
+            return []
+        try:
+            source = load_blocks(chosen, self.diagram.types)
+        except (BlocksError, OSError) as exc:
+            self.show_message(S.BLK_INSERT_UNREADABLE.format(error=exc))
+            return []
+        if not source.subsystems:
+            self.show_message(S.BLK_INSERT_NO_SUBSYSTEM.format(path=chosen))
+            return []
+        answer = self.ask_insert(chosen, source)
+        if answer is None:
+            return []
+        subsystem, renames = answer
+        try:
+            ins = block_edit.insertion(self.diagram, source, subsystem)
+            ins = block_edit.pin_devices(ins, self.library_devices())
+            probe = block_edit.insert_subsystem(self.diagram, ins, renames)
+        except BlocksError as exc:
+            self.show_message(S.BLK_REFUSED.format(error=exc))
+            return []
+        after, names, ids = probe
+        keys = [
+            item_key("subsystem" if after.subsystem(n) is not None else "block", n) for n in names
+        ]
+        if not self.apply(lambda _d: after, S.BLK_UNDO_INSERT.format(subsystem=subsystem), keys):
+            return []
+        blocks = sum(after.block(n) is not None for n in names)
+        self.show_message(
+            S.BLK_INSERTED.format(subsystem=subsystem, path=chosen, blocks=blocks, links=len(ids))
+        )
+        return names
+
+    def add_bend_at_menu(self) -> None:
+        """Add bend point (the menu of a link): at the point of the right click."""
+        ids = self.selected_interfaces()
+        if len(ids) == 1:
+            self.canvas.add_bend(ids[0], self.canvas.menu_point)
+            self.show_message(S.BLK_BEND_HINT)
+
+    def remove_bend_at_menu(self) -> None:
+        if self.canvas.menu_bend is not None:
+            self.canvas.remove_bend(*self.canvas.menu_bend)
+
+    def straighten_selected(self) -> None:
+        iid = self.canvas.menu_bend[0] if self.canvas.menu_bend else self._bent_link()
+        if iid is not None:
+            self.canvas.straighten(iid)
+
+    def built_links(self, keys: list[str]) -> dict[str, list[str]]:
+        """The links that the items `keys` delete (a block takes its links with it) and that a
+        harness of the folder builds, with those harnesses: a delete would cut them off."""
+        v = self.harness_verification()
+        if v is None:
+            return {}
+        names = {name_of(k) for k in keys if kind_of(k) != "interface"}
+        inside = set(names)
+        for n in names:
+            if self.diagram.subsystem(n) is not None:
+                inside |= set(self.diagram.inside(n))
+        ids = [name_of(k) for k in keys if kind_of(k) == "interface"]
+        ids += [
+            i.id
+            for i in self.diagram.interfaces
+            if (i.from_block in inside or i.to_block in inside) and i.id not in ids
+        ]
+        out: dict[str, list[str]] = {}
+        for iid in ids:
+            planned = v.planned_of(iid)
+            if planned is None:
+                continue
+            files = [h for st in planned.shown(None) if st.state != OPEN for h in st.harnesses]
+            if files:
+                out[iid] = list(dict.fromkeys(files))
+        return out
+
+    def ask_delete_built(self, built: dict[str, list[str]]) -> bool:
+        """True when the person deletes links that harnesses build (the harnesses stay; their
+        tie to the plan breaks)."""
+        lines = "\n".join(
+            S.SYS_DELETE_BUILT_LINE.format(id=i, harnesses=", ".join(short(h) for h in hs))
+            for i, hs in built.items()
+        )
+        box = QMessageBox(self)
+        box.setIcon(QMessageBox.Icon.Warning)
+        box.setWindowTitle(S.SYS_DELETE_BUILT_TITLE)
+        box.setText(S.SYS_DELETE_BUILT_TEXT.format(lines=lines))
+        go = box.addButton(S.SYS_DELETE_BUILT_GO, QMessageBox.ButtonRole.DestructiveRole)
+        cancel = box.addButton(QMessageBox.StandardButton.Cancel)
+        box.setDefaultButton(cancel)
+        name_controls(box)
+        box.exec()
+        return box.clickedButton() is go
+
+    def delete_selection(self) -> int:
+        keys = list(self.canvas.selected)
+        if not keys:
+            return 0
+        built = self.built_links(keys) if not self.read_only else {}
+        if built and not self.ask_delete_built(built):
+            self.show_message(S.SYS_DELETE_KEPT)
+            return 0
+
+        def edit(d: Diagram) -> Diagram:
+            # interfaces first, then blocks (with their interfaces), then frames
+            order = sorted(
+                keys, key=lambda k: ("interface", "block", "subsystem").index(kind_of(k))
+            )
+            for k in order:
+                n = name_of(k)
+                if n in d.names() or d.interface(n) is not None:
+                    d = d.remove(n)
+            return d
+
+        if self.apply(edit, S.BLK_UNDO_DELETE.format(n=len(keys)), []):
+            self.show_message(S.SYS_DELETED.format(n=len(keys)))
+        return len(keys)
+
+    def select_all(self) -> None:
+        keys = [f"subsystem:{s.name}" for s in self.diagram.subsystems]
+        keys += [f"block:{b.name}" for b in self.diagram.blocks]
+        self.canvas.select(keys)
+
+    def align(self, how: str) -> None:
+        names = [name_of(k) for k in self.canvas.selected if kind_of(k) != "interface"]
+        self.apply(lambda d: block_edit.align(d, names, how), S.BLK_UNDO_ALIGN)
+
+    # ---- the clipboard ---------------------------------------------------------------------
+    def copy(self) -> int:
+        names = [name_of(k) for k in self.canvas.selected if kind_of(k) != "interface"]
+        part = self.diagram.part(names)
+        n = len(part.blocks) + len(part.subsystems)
+        if not n:
+            return 0
+        QGuiApplication.clipboard().setText(CLIP_MARK + dump_blocks(part))
+        self.show_message(S.BLK_COPIED.format(n=n))
+        return n
+
+    def cut(self) -> int:
+        if self.read_only:
+            self.show_message(S.SYS_READ_ONLY.format(holder=self.holder or "-"))
+            return 0
+        n = self.copy()
+        if n:
+            keys = [k for k in self.canvas.selected if kind_of(k) != "interface"]
+            names = [name_of(k) for k in keys]
+
+            def edit(d: Diagram) -> Diagram:
+                for name in sorted(names, key=lambda x: d.subsystem(x) is not None):
+                    if name in d.names():
+                        d = d.remove(name)
+                return d
+
+            self.apply(edit, S.BLK_UNDO_CUT.format(n=n), [])
+        return n
+
+    def paste(self) -> list[str]:
+        text = QGuiApplication.clipboard().text()
+        if not text.startswith(CLIP_MARK):
+            self.show_message(S.BLK_NOTHING_TO_PASTE)
+            return []
+        try:
+            part = Diagram.from_dict(yaml.safe_load(text))
+        except (BlocksError, yaml.YAMLError):
+            self.show_message(S.BLK_NOTHING_TO_PASTE)
+            return []
+        made: list[str] = []
+        step = block_edit.PASTE_STEP
+
+        def edit(d: Diagram) -> Diagram:
+            out, names = d.paste(part, step, step)
+            made[:] = names
+            return block_edit.fit_frames(out)
+
+        probe, names = self.diagram.paste(part, step, step)
+        keys = [f"{'block' if probe.block(n) else 'subsystem'}:{n}" for n in names]
+        if self.apply(edit, S.BLK_UNDO_PASTE.format(n=len(names)), keys):
+            self.show_message(S.BLK_PASTED.format(n=len(made)))
+        return made
