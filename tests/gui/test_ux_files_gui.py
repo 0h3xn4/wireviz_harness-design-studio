@@ -17,8 +17,8 @@ from PySide6.QtGui import QGuiApplication
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QFileDialog
 
-from hds.gui import main_window, untitled
 from hds.gui import strings as S
+from hds.gui import untitled, window_base
 from hds.gui.dialogs import ConfigDialog, ExportDialog, ProjectReportDialog
 from hds.gui.library_window import LibraryWindow
 from hds.gui.main_window import MainWindow
@@ -80,7 +80,7 @@ def test_open_example_proposes_a_folder_and_opens_on_a_double_click(
     window: MainWindow, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """UX-FILES-02, -03: the folder follows the example until the person types one."""
-    monkeypatch.setattr(main_window, "documents_folder", lambda: tmp_path / "docs")
+    monkeypatch.setattr(window_base, "documents_folder", lambda: tmp_path / "docs")
     dialog = window.show_examples()
     base = tmp_path / "docs" / S.EXAMPLES_FOLDER
     assert dialog.folder.edit.text() == str(base / dialog.examples[0].name)
@@ -99,7 +99,7 @@ def test_open_example_proposes_a_folder_and_opens_on_a_double_click(
 def test_enter_on_an_example_copies_it(
     window: MainWindow, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(main_window, "documents_folder", lambda: tmp_path)
+    monkeypatch.setattr(window_base, "documents_folder", lambda: tmp_path)
     dialog = window.show_examples()
     dialog.list.setCurrentRow(1)
     dialog.list.setFocus()
@@ -133,7 +133,7 @@ def test_open_and_save_start_in_a_known_folder(
     window: MainWindow, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """UX-FILES-06: not the working folder of the process."""
-    monkeypatch.setattr(main_window, "documents_folder", lambda: tmp_path / "docs")
+    monkeypatch.setattr(window_base, "documents_folder", lambda: tmp_path / "docs")
     starts: list[str] = []
 
     def chosen(*args: object, **_k: object) -> tuple[str, str]:

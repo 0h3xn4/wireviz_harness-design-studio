@@ -15,7 +15,7 @@ from PySide6.QtCore import Qt
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
 
-from hds.gui import graphviz_check, main_window, untitled
+from hds.gui import graphviz_check, untitled, window_base
 from hds.gui import strings as S
 from hds.gui.main_window import MainWindow
 from hds.gui.recent import MAX_RECENT, RecentFiles
@@ -194,7 +194,7 @@ def test_the_first_start_shows_one_instruction_and_the_example(
     assert card.intro.isVisibleTo(window) and card.intro.text() == S.START_FIRST
     assert card.sample_box.isVisibleTo(window) and "flatsat" in card.sample_label.text()
     assert not card.example_button.isVisibleTo(window)  # one way to the example
-    monkeypatch.setattr(main_window, "documents_folder", lambda: tmp_path)
+    monkeypatch.setattr(window_base, "documents_folder", lambda: tmp_path)
     card.sample_button.click()
     copy = tmp_path / S.EXAMPLES_FOLDER / "flatsat"
     assert (copy / "system.blocks.yaml").is_file()
@@ -210,7 +210,7 @@ def test_the_first_start_shows_one_instruction_and_the_example(
 def test_the_example_into_a_changed_copy_says_why(
     window: MainWindow, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(main_window, "documents_folder", lambda: tmp_path)
+    monkeypatch.setattr(window_base, "documents_folder", lambda: tmp_path)
     copy = tmp_path / S.EXAMPLES_FOLDER / "flatsat"
     copy.mkdir(parents=True)
     (copy / "system.blocks.yaml").write_text("# my own work\n", encoding="utf-8")

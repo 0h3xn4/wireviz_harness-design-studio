@@ -307,7 +307,34 @@ IO: dict[str, tuple[str, str]] = {
         "The document, the HTML templates of WireViz",
         "The WireViz metadata of the `.yml`, edited",
     ),
-    "hds.gui.main_window": ("The document", "The window, its menus, toolbar and tabs"),
+    "hds.gui.main_window": (
+        "The document, the layers of the window",
+        "The window: its widgets, signals, title, status bar and tabs",
+    ),
+    "hds.gui.window_base": (
+        "The document",
+        "The state of the window; messages, errors, the Show box, the registry of its windows",
+    ),
+    "hds.gui.file_commands": (
+        "Harness files, lock files, autosave copies, the config folder",
+        "New, Open, Save, Save As, Close; the parts and roles of the config",
+    ),
+    "hds.gui.project_commands": (
+        "The project folder, its block diagram, the examples",
+        "The System tab of a folder; a new harness from links; an example copy",
+    ),
+    "hds.gui.edit_commands": (
+        "The document, the selection, the clipboard",
+        "Harness edits: add, copy, cut, paste, group, delete, connect, undo, zoom",
+    ),
+    "hds.gui.dialog_commands": (
+        "The document, the config folder",
+        "The windows of the menus: Check, Find, Export, Config, Types, Library, About",
+    ),
+    "hds.gui.window_actions": (
+        "The commands of the window layers",
+        "The actions, the menus, the toolbar and its fit to the width",
+    ),
     "hds.gui.pin_matrix_tab": ("The document", "The Pin matrix tab: the quick review table"),
     "hds.gui.system_tab": (
         "The block diagram and the harnesses of the project folder",
@@ -432,6 +459,19 @@ IO: dict[str, tuple[str, str]] = {
     "hds.yaml_writer": (
         "A `.yml` file and its sidecar; edits",
         "Pure WireViz YAML and the sidecar, written deterministically",
+    ),
+    "hds.yaml_writer.values": (
+        "WireViz data, colours, gauges, lengths, names, pictures",
+        "The normal form, the checks of the values, the YAML text, `DocError`",
+    ),
+    "hds.yaml_writer.document": (
+        "A `.yml` and its sidecar",
+        "The document read, checked and written; its connectors, cables and wires",
+    ),
+    "hds.yaml_writer.wires": ("The document", "Wire, cable, shield and grouping edits"),
+    "hds.yaml_writer.connectors": (
+        "The document, clipboard items",
+        "Connector, pin, splice, joint, accessory and paste edits",
     ),
 }
 

@@ -49,7 +49,7 @@ not hold it.
 - `src/wireviz/`: upstream WireViz (read only).
 - `src/hds/adapter.py`: the only entry to a harness. It calls `wireviz.parse()` and adds the
   sidecar and the config in one read-only view.
-- `src/hds/yaml_writer.py`: edits a harness as a pure WireViz dict and writes `.yml` and
+- `src/hds/yaml_writer/`: edits a harness as a pure WireViz dict and writes `.yml` and
   `.meta.yaml`.
 - `src/hds/blocks.py`, `src/hds/block_outputs.py`: the block diagram of a project (the rule 1
   exception) and its drawing (SVG, PNG) and list. They read no harness.

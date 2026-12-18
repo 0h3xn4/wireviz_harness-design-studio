@@ -1,0 +1,267 @@
+# SPDX-FileCopyrightText: 2026 0h3xn4
+# SPDX-License-Identifier: GPL-3.0-only
+"""The project of the main window: the block diagram of its folder on the System tab, a new
+harness from links of the diagram, and the examples (a layer of
+`hds.gui.main_window.MainWindow`, see `hds.gui.window_base`)."""
+
+from __future__ import annotations
+
+import contextlib
+from pathlib import Path
+
+from PySide6.QtCore import Qt, QTimer
+from PySide6.QtWidgets import QFileDialog
+
+from hds.blocks import FILE_NAME as BLOCKS_FILE
+from hds.blocks import BlocksError, Diagram, blocks_path, load_blocks
+from hds.example_copy import Example, ExampleError, copy_example, list_examples
+from hds.gui import strings as S
+from hds.gui import window_base
+from hds.gui.block_editor import BlockEditor
+from hds.gui.edit_dialogs import ExampleDialog
+from hds.gui.file_commands import FileCommands
+from hds.gui.inspector import set_harness_meta
+from hds.yaml_writer import HarnessDoc
+
+#: The example that the first start offers (a complete project).
+SAMPLE_EXAMPLE = "flatsat"
+
+
+class ProjectCommands(FileCommands):
+    def show_examples(self) -> ExampleDialog:
+        dialog = self._dialog(
+            "examples",
+            lambda: ExampleDialog(
+                self.open_example_copy,
+                self,
+                base=window_base.documents_folder() / S.EXAMPLES_FOLDER,
+            ),
+        )
+        assert isinstance(dialog, ExampleDialog)
+        return dialog
+
+    def sample_example(self) -> Example | None:
+        """The example that the first start offers (None when it does not ship)."""
+        return next((e for e in list_examples() if e.name == SAMPLE_EXAMPLE), None)
+
+    def open_sample(self) -> bool:
+        """Open the example of the first start in one click: copy it into the examples folder of
+        Documents (as Open example… proposes) and open the copy. When it cannot be copied there
+        (a changed copy is there already), the Open example dialog shows why."""
+        example = self.sample_example()
+        if example is None:
+            return False
+        folder = window_base.documents_folder() / S.EXAMPLES_FOLDER / example.name
+        try:
+            path, config = copy_example(example, folder)
+        except ExampleError as exc:
+            dialog = self.show_examples()
+            for row in range(dialog.list.count()):
+                if dialog.list.item(row).data(Qt.ItemDataRole.UserRole) == example.name:
+                    dialog.list.setCurrentRow(row)
+            dialog.outcome.setText(str(exc))
+            return False
+        return self.open_example_copy(path, config)
+
+    def open_example_copy(self, path: Path, config: Path | None) -> bool:
+        """Open the copy of an example and use its config folder. The copy of an example project
+        (`path` is its `system.blocks.yaml`) opens its block diagram."""
+        if path.name == BLOCKS_FILE:
+            if config is not None:
+                self.set_config_dir(config)
+            if self.show_block_diagram(path.parent) is None:
+                return False
+            self.show_message(
+                S.OPENED_EXAMPLE_PROJECT.format(folder=path.parent, config=config or "-")
+            )
+            return True
+        if not self.open_file(path):
+            return False
+        if config is not None:
+            self.set_config_dir(config)
+            self.show_message(S.OPENED_EXAMPLE.format(name=path.name, config=config))
+        return True
+
+    def ask_project_folder(self) -> Path | None:
+        """The project folder of the block diagram when no harness is open (None: cancelled)."""
+        name = QFileDialog.getExistingDirectory(self, S.BLK_FOLDER_TITLE, str(Path.cwd()))
+        return Path(name) if name else None
+
+    def show_block_diagram(self, folder: str | Path | None = None) -> BlockEditor | None:
+        """The block diagram of the project folder `folder` (default: the folder of the open
+        harness, else the person chooses one) on the System tab, where it is edited. Returns its
+        editor (None: no diagram yet, or it cannot be read: the tab says why and offers to
+        create it or to read it again)."""
+        if folder is None:
+            folder = self.project_folder()
+        if not self.open_project(folder):
+            return None
+        return self.system.editor
+
+    def create_project_diagram(self, folder: str | Path | None = None) -> BlockEditor | None:
+        """Create diagram… with no project: the person chooses the folder, then its block
+        diagram starts on the System tab (an existing one opens)."""
+        if not self.open_project(folder):
+            return None
+        if self.system.editor is None:
+            self.system.create_diagram()
+        self._remember_diagram(self.system.folder or Path(str(folder)))
+        return self.system.editor
+
+    def open_project(self, folder: str | Path | None = None) -> bool:
+        """Show the block diagram of the project folder `folder` (None: the person chooses one)
+        on the System tab, the canvas of the harness work; the harness that is open stays. With
+        no harness open, the folder is the project of the next new harness (its Save folder and
+        config)."""
+        if folder is None:
+            folder = self.ask_project_folder()
+            if folder is None:
+                return False
+        key = Path(folder).resolve()
+        if self.store.path is None and self.store.is_empty:
+            self.new_folder = key
+            self.set_config_dir(self.config_next_to(key / S.DEFAULT_FILE_NAME))
+        self.system.set_folder(key, self._open_harness_in(key))
+        self._remember_diagram(key)
+        self.tabs.setCurrentWidget(self.system)
+        editor = self.system.editor
+        if editor is not None:
+            editor.canvas.fit()
+            QTimer.singleShot(0, editor.canvas.fit)  # again once the tab has its size
+        if not self.statusBar().currentMessage().startswith(S.SYS_ERRORS.split("{")[0]):
+            self.show_message(S.SYS_OPENED.format(folder=key))
+        return True
+
+    def _update_system(self) -> None:
+        """The System tab follows the project of the open harness (it keeps the last project
+        while no harness is open) and reads the saved harnesses again for the status."""
+        folder = self.project_folder()
+        with contextlib.suppress(RuntimeError):  # the tab that Qt is taking down at exit
+            if folder is not None:
+                self.system.set_folder(folder, self._open_harness_in(folder.resolve()))
+            elif self.system.folder is not None:
+                self.system.refresh()
+
+    def _remember_diagram(self, folder: Path) -> None:
+        """Put the block diagram of `folder` on the recent list once it is a file, and tell the
+        Block diagram action (a first Save turns "start" into "open")."""
+        path = blocks_path(folder)
+        with contextlib.suppress(RuntimeError):  # the window that Qt is taking down at exit
+            if path.is_file():
+                self.recent.add(path)
+            self._update_block_action()
+
+    def open_project_diagram(self) -> BlockEditor | None:
+        """Block diagram (toolbar, File menu, start card, Ctrl+Shift+B): the System tab with the
+        block diagram of the project of the open harness, with the interfaces that it implements
+        selected; with no harness open, the System tab of the last project, else the person
+        chooses the project folder."""
+        folder = self.project_folder() or self.system.folder
+        ids = list(self.store.doc.meta.harness.implements)
+        if folder is not None and ids and blocks_path(folder).is_file():
+            return self.show_in_block_diagram(ids)
+        return self.show_block_diagram(folder)
+
+    def _update_block_action(self) -> None:
+        """The tooltip of Block diagram says what a click opens now."""
+        act = self.actions_.get("block_diagram")
+        if act is None:
+            return
+        folder = self.project_folder()
+        if folder is None:
+            tip = S.BLOCKS_TIP_CHOOSE
+        elif not blocks_path(folder).is_file():
+            tip = S.BLOCKS_TIP_START.format(folder=folder)
+        elif ids := self.store.doc.meta.harness.implements:
+            tip = S.BLOCKS_TIP_SELECT.format(folder=folder, ids=", ".join(ids))
+        else:
+            tip = S.BLOCKS_TIP_OPEN.format(folder=folder)
+        if act.toolTip() != tip:
+            act.setToolTip(tip)
+
+    # ---- the harness and the block diagram of its project (R26) -------------------------------
+    def project_folder(self) -> Path | None:
+        """The project folder of the open harness: its folder, or the folder of the block
+        diagram that a new harness was made from."""
+        path = self.store.path
+        return path.parent if path is not None else self.new_folder
+
+    def project_diagram(self) -> tuple[Diagram | None, str | None]:
+        """The block diagram of the project folder of the open harness, or why there is none."""
+        folder = self.project_folder()
+        if folder is None:
+            return None, None
+        path = blocks_path(folder)
+        if not path.is_file():
+            return None, S.IMPLEMENTS_NO_DIAGRAM
+        try:
+            return load_blocks(path, self.types if self.config_dir else None), None
+        except (OSError, BlocksError) as exc:
+            return None, S.IMPLEMENTS_UNREADABLE.format(error=exc)
+
+    def _open_harness_in(self, folder: Path) -> str | None:
+        path = self.store.path
+        if path is None or path.parent.resolve() != folder:
+            return None
+        return path.name
+
+    def _tell_system(self) -> None:
+        """The file name or the saved state changed: the System tab highlights the open harness
+        and reads the harnesses again for the status."""
+        if self.store.path is not None:
+            self.new_folder = None
+            self.save_hint = None
+        editor = self.system.editor
+        if editor is None or self.system.folder is None:
+            return
+        with contextlib.suppress(RuntimeError):  # the tab that Qt is taking down
+            editor.set_open_harness(self._open_harness_in(self.system.folder))
+            if self.store.is_saved:
+                editor.harnesses_changed()
+
+    def show_in_block_diagram(self, ids: list[str]) -> BlockEditor | None:
+        """The System tab with the block diagram of the project and the interfaces `ids`
+        selected."""
+        editor = self.show_block_diagram(self.project_folder())
+        if editor is not None:
+            editor.select_interfaces(ids)
+        return editor
+
+    def new_harness_from_links(self, doc: HarnessDoc, folder: Path) -> bool:
+        """A new harness made from interfaces of the block diagram of `folder`: open, not saved
+        (Save asks for its name in `folder`), after the question about unsaved work."""
+        if not self.confirm_discard():
+            return False
+        ids = ", ".join(doc.meta.harness.implements)
+        self.store.new_from(doc, S.NEW_FROM_LINKS.format(ids=ids))
+        self.untitled.drop()
+        self._hold(None)
+        self.new_folder = Path(folder)
+        self.set_config_dir(self.config_next_to(self.new_folder / S.DEFAULT_FILE_NAME))
+        self.tabs.setCurrentWidget(self.harness_page)
+        self.canvas.fit()
+        kind = doc.meta.harness.kind or S.NOT_SET
+        self.show_message(S.NEW_FROM_LINKS_DONE.format(kind=kind, ids=ids, folder=folder))
+        self.raise_()
+        self.activateWindow()
+        return True
+
+    def implement_interfaces(self, ids: list[str]) -> bool:
+        """Add the interfaces `ids` to `harness.implements` of the open harness (one undo step)."""
+        if self.store.path is None and self.store.is_empty:
+            self.show_message(S.IMPLEMENT_NO_HARNESS)
+            return False
+        have = list(self.store.doc.meta.harness.implements)
+        new = [i for i in ids if i not in have]
+        if not new:
+            self.show_message(S.IMPLEMENT_NOTHING_NEW.format(ids=", ".join(ids)))
+            return False
+
+        def edit(doc: HarnessDoc) -> bool:
+            set_harness_meta(doc, "implements", [*have, *new])
+            return True
+
+        if self.store.apply(S.UNDO_IMPLEMENT.format(ids=", ".join(new)), edit) is None:
+            return False
+        self.show_message(S.IMPLEMENTED.format(ids=", ".join([*have, *new])))
+        return True

@@ -1,0 +1,342 @@
+# SPDX-FileCopyrightText: 2026 0h3xn4
+# SPDX-License-Identifier: GPL-3.0-only
+"""The windows that the menus of the main window open: Check, Check against ICD, Find, Find
+command, Project report, Export, Config, Types, Standards, the library, the devices, the
+requirements, Getting started and About. Each opens through the registry of
+`WindowBase._dialog`: one window per key, shown again when it is open (a layer of
+`hds.gui.main_window.MainWindow`, see `hds.gui.window_base`)."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+from hds import project_rename
+from hds.blocks import FILE_NAME as BLOCKS_FILE
+from hds.gui import graphviz_check
+from hds.gui import strings as S
+from hds.gui.command_search import CommandSearch
+from hds.gui.commands import split_id
+from hds.gui.device_window import DeviceWindow
+from hds.gui.dialogs import (
+    CheckDialog,
+    ConfigDialog,
+    Dialog,
+    ExportDialog,
+    IcdDialog,
+    ProjectReportDialog,
+    TextDialog,
+    about_text,
+    ask_icd_file,
+)
+from hds.gui.edit_commands import EditCommands
+from hds.gui.edit_dialogs import FIND_DIAGRAM, FIND_HARNESS, FIND_NO_DIAGRAM, FindDialog
+from hds.gui.library_window import LibraryWindow
+from hds.gui.lookup import Found
+from hds.gui.start_card import OPEN_ERRORS
+from hds.meta import meta_path_for
+from hds.yaml_writer import rename_reqs
+
+
+class DialogCommands(EditCommands):
+    def show_check(self) -> CheckDialog | TextDialog:
+        """Check (Ctrl+R): the rules of the harness, or the check of the block diagram while the
+        System tab shows it."""
+        if (editor := self.diagram_editor()) is not None:
+            return editor.show_check()
+        self.commit_edits()  # check what the person sees (a refused value is in the message)
+
+        def make() -> CheckDialog:
+            d = CheckDialog(self.store, lambda: self.config_dir, self)
+            d.show_items.connect(self.show_items)
+            return d
+
+        dialog = self._dialog("check", make)
+        assert isinstance(dialog, CheckDialog)
+        return dialog
+
+    def check_icd(self, path: str | Path | None = None) -> IcdDialog | None:
+        """Design > Check against ICD…: ask for the ICD file (`path` skips the question) and
+        check the harness against it in the ICD window. None when the person cancels."""
+        self.commit_edits()  # check what the person sees
+        if path is None:
+            start = self.store.path.parent if self.store.path is not None else None
+            chosen = ask_icd_file(self, start)
+            if chosen is None:
+                return None
+            path = chosen
+
+        def make() -> IcdDialog:
+            d = IcdDialog(self.store, lambda: self.config_dir, self)
+            d.show_items.connect(self.show_items)
+            return d
+
+        dialog = self._dialog("check_icd", make)
+        assert isinstance(dialog, IcdDialog)
+        dialog.run(Path(path))
+        return dialog
+
+    def show_find(self) -> FindDialog:
+        """Edit > Find (Ctrl+F): one window that follows the shown tab. It finds in the harness,
+        or in the block diagram while the System tab shows (roadmap R44)."""
+
+        def make() -> FindDialog:
+            d = FindDialog(self.store, self, self.find_scope, self.find_in_diagram)
+            d.show_items.connect(self.show_items)
+            d.show_keys.connect(self.show_diagram_items)
+            return d
+
+        dialog = self._dialog("find", make)
+        assert isinstance(dialog, FindDialog)
+        return dialog
+
+    def find_scope(self) -> str:
+        """What Find searches now: the block diagram while the System tab shows (nothing while
+        the project has no diagram yet), else the harness."""
+        if self.tabs.currentWidget() is not self.system:
+            return FIND_HARNESS
+        return FIND_DIAGRAM if self.diagram_editor() is not None else FIND_NO_DIAGRAM
+
+    def find_in_diagram(self, text: str) -> list[Found]:
+        editor = self.diagram_editor()
+        return [] if editor is None else editor.find_text(text)
+
+    def show_diagram_items(self, keys: list[str]) -> bool:
+        """Select the items `keys` of the block diagram and show them (Find on the System tab).
+        The System tab stays; an item that is gone says so in the status bar."""
+        editor = self.diagram_editor()
+        shown = [] if editor is None else editor.show_keys(keys)
+        if not shown:
+            self.show_message(S.NOT_IN_DIAGRAM)
+            return False
+        more = S.AND_MORE.format(n=len(shown) - 1) if len(shown) > 1 else ""
+        self.show_message(S.SELECTED.format(what=shown[0].partition(":")[2], more=more))
+        return True
+
+    def _refresh_find(self) -> None:
+        """The open Find window follows the tab and the diagram that it shows."""
+        dialog = getattr(self, "dialogs", {}).get("find")
+        if isinstance(dialog, FindDialog) and dialog.isVisible():
+            dialog.search()
+
+    def show_command_search(self) -> CommandSearch:
+        """Help > Find command… (Ctrl+Shift+P): every command of the menus by its name (POL-05).
+        The commands are read from the menus each time it opens."""
+        self.commit_edits()
+
+        def make() -> CommandSearch:
+            return CommandSearch(self.menuBar(), self)
+
+        dialog = self._dialog("find_command", make)
+        assert isinstance(dialog, CommandSearch)
+        return dialog
+
+    def check_graphviz(self) -> bool:
+        """Ask whether Graphviz `dot` runs; the start card says so when it does not (Preview and
+        Export cannot draw)."""
+        ok = graphviz_check.dot_available(timeout=2.0)
+        self.start_card.set_graphviz(ok)
+        return ok
+
+    def show_project_report(self) -> ProjectReportDialog:
+        """File > Project report…: one .ods file on all harnesses of a folder (works without an
+        open harness too)."""
+        dialog = self._dialog("project_report", lambda: ProjectReportDialog(self.store, self))
+        assert isinstance(dialog, ProjectReportDialog)
+        return dialog
+
+    def show_export(self) -> ExportDialog:
+        self.commit_edits()
+        dialog = self._dialog(
+            "export",
+            lambda: ExportDialog(self.store, lambda: self.config_dir, self, save=self.save),
+        )
+        assert isinstance(dialog, ExportDialog)
+        return dialog
+
+    def show_config(self) -> ConfigDialog:
+        def make() -> ConfigDialog:
+            d = ConfigDialog(self.config_dir, self, current=lambda: self.config_dir)
+            d.folder_changed.connect(self.set_config_dir)
+            d.config_written.connect(self._config_written)
+            return d
+
+        dialog = self._dialog("config", make)
+        assert isinstance(dialog, ConfigDialog)
+        return dialog
+
+    def show_types(self) -> Dialog | None:
+        """Design > Types of the project…: the block types, models, interface types and harness
+        kinds of the project folder of the open harness (`hds.gui.types_dialog`). A rename can
+        change the sidecar of the open harness, so unsaved work is saved first."""
+        from hds.gui.types_dialog import TypesDialog
+
+        folder = self.project_folder()
+        if folder is None:
+            folder = self.ask_project_folder()
+            if folder is None:
+                return None
+        if not self.store.is_saved and self.store.path is not None:
+            if not self.save():
+                self.show_message(S.TYPES_SAVE_HARNESS)
+                return None
+        config = self.config_dir or Path(folder) / "config"
+        old = self.dialogs.get("types")
+        if isinstance(old, TypesDialog) and (old.folder, old.config_dir) != (Path(folder), config):
+            old.close()
+            del self.dialogs["types"]
+
+        def make() -> Dialog:
+            d = TypesDialog(Path(folder), config, self)
+            d.changed.connect(self.types_written)
+            return d
+
+        dialog = self._dialog("types", make)
+        if isinstance(dialog, TypesDialog):
+            dialog.reload()
+        return dialog
+
+    def show_standards(self) -> Dialog:
+        """Design > Team standards…: save the config folder as a team standard, or apply one to
+        it (`hds.gui.standards_dialog`); after an apply the config is read again."""
+        from hds.gui.standards_dialog import StandardsDialog
+
+        def make() -> Dialog:
+            d = StandardsDialog(lambda: self.config_dir, self)
+            d.applied.connect(self.standard_applied)
+            return d
+
+        dialog = self._dialog("standards", make)
+        if isinstance(dialog, StandardsDialog):
+            dialog.reload()
+        return dialog
+
+    def standard_applied(self, config: object) -> None:
+        """A standard was written into the config folder `config`: use it and read it again."""
+        self.set_config_dir(config)
+        self.types_written()
+
+    def types_written(self) -> None:
+        """The types of the project changed (`config/types.json`, maybe sidecars, the diagram):
+        read the types, the open harness and the block diagram of the System tab again."""
+        self.load_parts()
+        self.inspector.rebuild()
+        path = self.store.path
+        if path is not None and self.store.disk_changed():
+            try:
+                self.store.reload()
+            except OPEN_ERRORS as exc:
+                self.store.accept_disk()
+                self.show_message(S.CANNOT_RELOAD.format(name=path.name, error=exc))
+        if self.system.editor is not None:
+            self.system.editor.types_changed()
+
+    def _config_written(self, folder: object) -> None:
+        """The Config window wrote files of `folder`: read them again when the rules use it."""
+        if self.config_dir is not None and Path(str(folder)).resolve() == self.config_dir.resolve():
+            self.load_parts()
+
+    def show_library(self) -> LibraryWindow:
+        def make() -> LibraryWindow:
+            d = LibraryWindow(self.store, lambda: self.config_dir, self)
+            d.device_requested.connect(self.show_device)
+            return d
+
+        dialog = self._dialog("library", make)
+        assert isinstance(dialog, LibraryWindow)
+        return dialog
+
+    def show_device(self, folder: str, name: str) -> DeviceWindow:
+        """Insert > Devices… with the device `name` of the library `folder` selected."""
+        dialog = self.show_devices()
+        if folder and dialog.folder.folder() != Path(folder):
+            dialog.folder.edit.setText(folder)
+        dialog.select_device(name)
+        return dialog
+
+    def show_devices(self) -> DeviceWindow:
+        dialog = self._dialog(
+            "devices", lambda: DeviceWindow(self.store, lambda: self.config_dir, self)
+        )
+        assert isinstance(dialog, DeviceWindow)
+        return dialog
+
+    def save_as_device(self) -> Dialog | None:
+        """Insert > Save as device… (and the menu of a connector on the canvas): the connectors
+        selected in the harness in a window, as the connectors of one device of the library,
+        to check and save (`DeviceWindow.save_selection_as_device`). Without a selected
+        connector the status bar says what to do and no window opens."""
+        self.commit_edits()
+        if not any(split_id(i)[0] in ("conn", "pin") for i in self.store.selection):
+            self.show_message(S.SAVE_AS_DEVICE_NONE)
+            return None
+        return self.show_devices().save_selection_as_device()
+
+    def show_requirements(self) -> Dialog | None:
+        """Design > Requirements…: the known requirement IDs of the project
+        (`config/requirements.csv` of the config folder; without one, `config/` in the project
+        folder, made with the first requirement), saved at each change
+        (`hds.gui.requirements_dialog`). None: no project folder was chosen."""
+        from hds.gui.requirements_dialog import RequirementsDialog
+
+        config = self.config_dir
+        if config is None:
+            folder = self.project_folder() or self.ask_project_folder()
+            if folder is None:
+                self.show_message(S.REQS_NO_FOLDER)
+                return None
+            config = Path(folder) / "config"
+        old = self.dialogs.get("requirements")
+        if isinstance(old, RequirementsDialog) and old.config_dir != config:
+            old.close()
+            del self.dialogs["requirements"]
+
+        def make() -> Dialog:
+            d = RequirementsDialog(config, self, project=self.project_folder)
+            d.changed.connect(lambda: self._requirements_written(config))
+            d.files_followed.connect(self.requirement_followed)
+            return d
+
+        fresh = "requirements" not in self.dialogs
+        dialog = self._dialog("requirements", make)
+        if isinstance(dialog, RequirementsDialog) and not fresh:
+            dialog.reload()  # the file can have changed since the window was open
+        return dialog
+
+    def requirement_followed(self, changes: list[project_rename.Change]) -> None:
+        """Design > Requirements… renamed an ID in files of the project (or took it back,
+        HF2-15). The sidecar of the open harness: saved work is read again, unsaved work gets
+        the same IDs as one undo step. The block diagram is read again."""
+        path = self.store.path
+        meta = meta_path_for(path).resolve() if path is not None else None
+        mine = [c for c in changes if meta is not None and c.path.resolve() == meta]
+        if path is not None and mine and self.store.disk_changed():
+            if self.store.is_saved:
+                try:
+                    self.store.reload()
+                except OPEN_ERRORS as exc:
+                    self.store.accept_disk()
+                    self.show_message(S.CANNOT_RELOAD.format(name=path.name, error=exc))
+            else:
+                ids = {c.old: c.new for c in mine}
+                undo = S.CARRY_UNDO_TEXT.format(old=mine[0].old, new=mine[0].new)
+                self.store.apply(undo, lambda d: rename_reqs(d, ids))
+                self.store.accept_disk()
+        if any(c.path.name == BLOCKS_FILE for c in changes):
+            self.system.refresh(force=True)
+
+    def _requirements_written(self, config: Path) -> None:
+        """The first requirement made the config folder of the project: the rules read it."""
+        if self.config_dir is None and config.is_dir():
+            self.set_config_dir(config)
+
+    def show_getting_started(self) -> TextDialog:
+        dialog = self._dialog(
+            "help", lambda: TextDialog(S.GETTING_STARTED_TITLE, S.GETTING_STARTED, self)
+        )
+        assert isinstance(dialog, TextDialog)
+        return dialog
+
+    def show_about(self) -> TextDialog:
+        dialog = self._dialog("about", lambda: TextDialog(S.ABOUT_TITLE, about_text(), self))
+        assert isinstance(dialog, TextDialog)
+        return dialog

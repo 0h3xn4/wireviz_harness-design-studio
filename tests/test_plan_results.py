@@ -216,3 +216,69 @@ def test_ods_rows_reads_a_sheet_by_name(folder: Path) -> None:
     assert any(r[:2] == ["Test", "Net"] for r in rows)
     with pytest.raises(OdsError, match="no sheet Nowhere"):
         list(ods_rows(folder / "W001.ods", "Nowhere"))
+
+
+def _rows_whole(monkeypatch: pytest.MonkeyPatch, path: Path, sheet: str) -> list[list[str]]:
+    """The rows of `sheet` read from the whole `content.xml` (no cut)."""
+    import hds.odf_read as odf_read
+
+    with monkeypatch.context() as m:
+        m.setattr(odf_read, "_one_sheet", lambda data, name: None)
+        return [r for _, r in ods_rows(path, sheet)]
+
+
+def test_the_test_sheet_is_read_alone_with_the_rows_of_the_whole_file(
+    folder: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Roadmap R55: a reader of one sheet parses only that sheet of `content.xml`, with the same
+    rows as a read of the whole file; also after LibreOffice-like edits of the sheet."""
+    from hds.odf_read import _one_sheet
+
+    plan = folder / "W001.ods"
+    with zipfile.ZipFile(plan) as z:
+        data = z.read("content.xml")
+    part = _one_sheet(data, "Test")
+    assert part is not None and len(part) < len(data) / 3
+    for sheet in ("Test", "Cover", "BOM"):
+        assert [r for _, r in ods_rows(plan, sheet)] == _rows_whole(monkeypatch, plan, sheet)
+    edit_test_sheet(plan, ["pass", "12 MOhm"], reverse=True)
+    rows = [r for _, r in ods_rows(plan, "Test")]
+    assert rows == _rows_whole(monkeypatch, plan, "Test")
+    assert any("12 MOhm" in r for r in rows)
+    assert plan_results(load_harness(folder / "W001.yml"), folder).written == 2
+
+
+def _ods(path: Path, body: str) -> Path:
+    content = (
+        '<?xml version="1.0" encoding="UTF-8"?>'
+        f'<office:document-content xmlns:office="{NS["office"]}" xmlns:table="{NS["table"]}" '
+        f'xmlns:text="{NS["text"]}"><office:body><office:spreadsheet>{body}'
+        "</office:spreadsheet></office:body></office:document-content>"
+    )
+    with zipfile.ZipFile(path, "w") as z:
+        z.writestr("mimetype", "application/vnd.oasis.opendocument.spreadsheet")
+        z.writestr("content.xml", content)
+    return path
+
+
+def _sheet(name: str, cells: list[str], inner: str = "") -> str:
+    tds = "".join(f"<table:table-cell><text:p>{c}</text:p></table:table-cell>" for c in cells)
+    return f'<table:table table:name="{name}"><table:table-row>{tds}</table:table-row>{inner}</table:table>'  # noqa: E501
+
+
+def test_a_sheet_the_cut_is_not_sure_of_is_read_from_the_whole_file(tmp_path: Path) -> None:
+    """Roadmap R55: a comment, a CDATA section, a name that needs escaping or a sheet that nests a
+    table is read from the whole file, so the rows are always those of the file."""
+    from hds.odf_read import _one_sheet
+
+    nested = _sheet("Test", ["a"], inner=_sheet("Inner", ["x"])) + _sheet("Other", ["z"])
+    path = _ods(tmp_path / "nested.ods", nested)
+    assert [r for _, r in ods_rows(path, "Test")] == [["a"], ["x"]]
+    assert [r for _, r in ods_rows(path, "Other")] == [["z"]]
+    commented = "<!-- " + _sheet("Test", ["fake"]) + " -->" + _sheet("Test", ["real"])
+    assert _one_sheet(commented.encode(), "Test") is None
+    path = _ods(tmp_path / "comment.ods", commented)
+    assert [r for _, r in ods_rows(path, "Test")] == [["real"]]
+    assert _one_sheet(b"<office:document-content>", 'A"B') is None
+    with pytest.raises(OdsError, match="no sheet Nowhere"):
+        list(ods_rows(_ods(tmp_path / "one.ods", _sheet("Test", ["a"])), "Nowhere"))
