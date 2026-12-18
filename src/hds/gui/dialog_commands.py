@@ -305,10 +305,13 @@ class DialogCommands(EditCommands):
     def requirement_followed(self, changes: list[project_rename.Change]) -> None:
         """Design > Requirements… renamed an ID in files of the project (or took it back,
         HF2-15). The sidecar of the open harness: saved work is read again, unsaved work gets
-        the same IDs as one undo step. The block diagram is read again."""
+        the same IDs under its unsaved steps (`DocStore.follow`), so that Ctrl+Z here takes back
+        the person's own last edit and not the rename, which is undone in that window (HF3-12).
+        The block diagram is read again."""
         path = self.store.path
         meta = meta_path_for(path).resolve() if path is not None else None
         mine = [c for c in changes if meta is not None and c.path.resolve() == meta]
+        message = ""
         if path is not None and mine and self.store.disk_changed():
             if self.store.is_saved:
                 try:
@@ -318,11 +321,15 @@ class DialogCommands(EditCommands):
                     self.show_message(S.CANNOT_RELOAD.format(name=path.name, error=exc))
             else:
                 ids = {c.old: c.new for c in mine}
-                undo = S.CARRY_UNDO_TEXT.format(old=mine[0].old, new=mine[0].new)
-                self.store.apply(undo, lambda d: rename_reqs(d, ids))
+                self.store.follow(lambda d: rename_reqs(d, ids))
                 self.store.accept_disk()
+                renames = ", ".join(S.REQS_RENAME_PAIR.format(old=o, new=n) for o, n in ids.items())
+                message = S.REQS_FOLLOWED_OPEN.format(name=path.name, renames=renames)
+                message += " " + S.REQS_UNDO_THERE
         if any(c.path.name == BLOCKS_FILE for c in changes):
             self.system.refresh(force=True)
+        if message:  # after the line of the block diagram, so that it is the one that shows
+            self.show_message(message)
 
     def _requirements_written(self, config: Path) -> None:
         """The first requirement made the config folder of the project: the rules read it."""
