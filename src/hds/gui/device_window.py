@@ -13,7 +13,9 @@ A device is an entry file of the library with the connectors of one unit, for ex
   a name that is taken changes nothing and the window tells why. "Import table…" reads a device
   table (`.csv` or `.ods`) with `hds.library.import_device`; a row with a problem is named and
   nothing is written. A KiCad netlist (`.net`) opens `KicadImportDialog`. "New device…" opens
-  the second window empty, "Edit device…" with the selected device, and Insert > Save as
+  the second window empty, "Edit device…" with the selected device ("Remove device…" removes it
+  from the library after a question that names the harnesses of the folder that use it; the
+  files keep their `.bak`), and Insert > Save as
   device… (`save_selection_as_device`) with the connectors selected in the harness
   (`hds.library.device_from_harness`).
 - `NewDeviceDialog`: a whole device in the tool (example gap G4): its name, a table of its
@@ -252,17 +254,25 @@ class DeviceWindow(Dialog):
         self.new_button = QPushButton(S.NEW_DEVICE)
         self.edit_button = QPushButton(S.EDIT_DEVICE)
         self.edit_button.setToolTip(S.EDIT_DEVICE_TIP)
+        self.remove_button = QPushButton(S.REMOVE_DEVICE)
+        self.remove_button.setToolTip(S.REMOVE_DEVICE_TIP)
         self.import_button = QPushButton(S.IMPORT_TABLE)
         self.import_button.setToolTip(S.IMPORT_TABLE_TIP)
         close = QPushButton(S.CLOSE)
         self.add_button.clicked.connect(self.add_selected)
         self.new_button.clicked.connect(self.new_device)
         self.edit_button.clicked.connect(lambda: self.edit_device())
+        self.remove_button.clicked.connect(lambda: self.remove_device())
         self.import_button.clicked.connect(lambda: self.import_table())
         close.clicked.connect(self.close)
         self.box.addLayout(
             _button_row(
-                self.add_button, self.new_button, self.edit_button, self.import_button, close
+                self.add_button,
+                self.new_button,
+                self.edit_button,
+                self.remove_button,
+                self.import_button,
+                close,
             )
         )
         self.folder.edit.textChanged.connect(self.refresh)
@@ -421,6 +431,7 @@ class DeviceWindow(Dialog):
     def _update_buttons(self) -> None:
         self.add_button.setEnabled(self.selected_device() is not None and bool(self.ticked()))
         self.edit_button.setEnabled(self.selected_device() is not None)
+        self.remove_button.setEnabled(self.selected_device() is not None)
 
     # ---- add, import, new -------------------------------------------------------------------
     def add_selected(self) -> list[str] | None:
@@ -590,6 +601,49 @@ class DeviceWindow(Dialog):
         dialog.set_note(S.EDIT_DEVICE_NOTE.format(name=device.name))
         dialog.present()
         return dialog
+
+    def ask_remove_device(self, name: str, users: list[str]) -> bool:
+        """True when the person removes the device `name` (Cancel is the default); the
+        question names the harnesses of the folder that use it."""
+        box = QMessageBox(self)
+        box.setIcon(QMessageBox.Icon.Warning)
+        box.setWindowTitle(S.REMOVE_DEVICE_TITLE)
+        text = S.REMOVE_DEVICE_TEXT.format(name=name)
+        if users:
+            text += " " + S.REMOVE_DEVICE_USED.format(harnesses=", ".join(users))
+        box.setText(text)
+        go = box.addButton(S.REMOVE_DEVICE_GO, QMessageBox.ButtonRole.DestructiveRole)
+        cancel = box.addButton(QMessageBox.StandardButton.Cancel)
+        box.setDefaultButton(cancel)
+        name_controls(box)
+        box.exec()
+        return box.clickedButton() is go
+
+    def remove_device(self, name: str | None = None) -> bool:
+        """Remove device…: the device `name` (default: the selected one) goes from the library
+        after a question; its files keep their `.bak`. False when nothing was removed."""
+        from hds.library import harnesses_using_device, remove_device
+
+        if name is not None:
+            self.select_device(name)
+        device = self.selected_device()
+        folder = self.folder.folder()
+        if device is None or folder is None:
+            self.outcome.setText(S.SELECT_DEVICE)
+            return False
+        path = self.store.path
+        users = harnesses_using_device(path.parent, device.name) if path is not None else []
+        if not self.ask_remove_device(device.name, users):
+            self.outcome.setText(S.REMOVE_DEVICE_KEPT.format(name=device.name))
+            return False
+        try:
+            remove_device(folder, device.name)
+        except (LibraryError, OSError) as exc:
+            self.outcome.setText(S.CANNOT_REMOVE_DEVICE.format(error=exc))
+            return False
+        self.refresh()
+        self.outcome.setText(S.REMOVED_DEVICE.format(name=device.name, file=device.file.name))
+        return True
 
     def save_selection_as_device(self) -> NewDeviceDialog | None:
         """Insert > Save as device…: the connectors selected in the harness in a window, as the

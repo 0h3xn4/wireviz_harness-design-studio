@@ -11,7 +11,8 @@
   copies get them.
 - HF2-10: renaming a link carries the `interface:` of the harnesses tied to it (never the
   library).
-- HF2-21: removing the last port asks first (the device file goes too) and keeps the `.bak`.
+- HF2-21: removing the last port leaves the device with no ports (its file stays, with the
+  `.bak` of before), so the block keeps its device (R54).
 - HF2-22: Undo of a carried rename goes back value by value, so an edit elsewhere in a sidecar
   does not leave it half done.
 
@@ -127,21 +128,27 @@ def test_undo_and_redo_of_a_port_step_keep_a_bak(small: Path, qtbot: object) -> 
     assert device.read_text(encoding="utf-8") == two and warned == []
 
 
-# ---- HF2-21: the last port asks first and keeps the .bak ---------------------------------------
-def test_removing_the_last_port_asks_and_cancel_keeps_the_device(
+# ---- HF2-21 (R54): the last port leaves the device with no ports ------------------------------
+def test_removing_the_last_port_keeps_the_device_and_the_block_keeps_it(
     small: Path, qtbot: object
 ) -> None:
-    editor, _warned = _editor(small, qtbot)
+    editor, warned = _editor(small, qtbot)
     editor.add_port("PCDU", "J1", None)
     editor.canvas.ports = editor.ports()
-    asked = Asked(False)
-    editor.ask_remove_device = asked  # type: ignore[method-assign]
-    assert not editor.remove_port("PCDU", "J1")
-    assert asked.asked == [("PCDU", "PCDU", "J1")]
-    assert (small / "library" / "PCDU.yml").is_file() and "unchanged" in editor.last_message
-    editor.add_port("PCDU", "J2", None)  # not the last one: no question
-    editor.canvas.ports = editor.ports()
-    assert editor.remove_port("PCDU", "J2") and len(asked.asked) == 1
+    device = small / "library" / "PCDU.yml"
+    one = device.read_text(encoding="utf-8")
+    assert editor.remove_port("PCDU", "J1")  # no question: nothing of the device goes
+    assert device.is_file() and _ports(editor, "PCDU") == []
+    assert (small / "library" / "PCDU.yml.bak").read_text(encoding="utf-8") == one
+    assert "has no port now" in editor.last_message and "Devices" in editor.last_message
+    assert editor.diagram.block("PCDU").library == "PCDU"  # type: ignore[union-attr]
+    editor.library_changed()
+    assert editor.library_devices() == ["PCDU"]  # the check finds the device of the block
+    editor.undo_stack.undo()
+    assert device.read_text(encoding="utf-8") == one and _ports(editor, "PCDU") == ["J1"]
+    editor.undo_stack.redo()
+    assert _ports(editor, "PCDU") == [] and device.is_file() and warned == []
+    assert editor.add_port("PCDU", "J1", "Power") == "J1"  # a port again on the same device
 
 
 # ---- HF2-09: a block keeps its ports on rename and its copies get them -------------------------

@@ -23,6 +23,7 @@ from PySide6.QtWidgets import (
 
 from hds import project_rename
 from hds.adapter import HarnessError, ToolFormatError, config_for
+from hds.block_tie import KEY as TIE_KEY
 from hds.blocks import FILE_NAME as BLOCKS_FILE
 from hds.config import ConfigError, project_types, reviewed_parts, role_map
 from hds.files import FileLock, LockInfo, disk_message
@@ -33,7 +34,7 @@ from hds.gui.carry_dialog import ask_carry, files_text
 from hds.gui.dialogs import AddConnectorDialog
 from hds.gui.edit_dialogs import NewHarnessDialog
 from hds.gui.icons import icon
-from hds.gui.inspector import set_connector_meta
+from hds.gui.inspector import set_connector_meta, set_harness_meta
 from hds.gui.start_card import OPEN_ERRORS, recent_name, recent_text
 from hds.gui.window_base import WindowBase
 from hds.meta import MetaError, meta_path_for
@@ -643,12 +644,22 @@ class FileCommands(WindowBase):
 
         def edit(doc: HarnessDoc) -> bool:
             for c in mine:
+                if c.key == TIE_KEY:  # Tie by id (R54): harness.implements
+                    if ", ".join(doc.meta.harness.implements) == c.old:
+                        ids = [i for i in c.new.split(", ") if i]
+                        set_harness_meta(doc, TIE_KEY, ids or None)
+                    continue
                 rec = doc.meta.connector(c.connector) if c.connector in doc.connectors else None
                 if rec is not None and getattr(rec, c.key) == c.old:
                     set_connector_meta(doc, c.connector, c.key, c.new)
             return True
 
-        self.store.apply(S.CARRY_UNDO_TEXT.format(old=mine[0].old, new=mine[0].new), edit)
+        text = (
+            S.BLK_UNDO_TIE
+            if mine[0].key == TIE_KEY
+            else S.CARRY_UNDO_TEXT.format(old=mine[0].old, new=mine[0].new)
+        )
+        self.store.apply(text, edit)
         self.store.accept_disk()
         self.show_message(S.CARRY_FOLLOWED_OPEN.format(name=path.name))
 

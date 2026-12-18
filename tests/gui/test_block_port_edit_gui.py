@@ -137,13 +137,10 @@ def test_edit_and_remove_a_port(window: MainWindow, project: Path) -> None:
     blocks.undo_stack.undo()
     assert _ports(blocks, "OBC") == [("J1", None)]
     blocks.undo_stack.redo()
-    asked: list[str] = []
-    blocks.ask_remove_device = lambda b, d, c: asked.append(d) or True  # type: ignore[method-assign]
-    assert blocks.remove_port("OBC", "J5")
-    assert asked == ["OBC"]  # the last port: the device file goes too, so it asks (HF2-21)
-    assert _ports(blocks, "OBC") == [] and not (project / "library" / "OBC.yml").exists()
+    assert blocks.remove_port("OBC", "J5")  # the last port: the device stays (HF2-21, R54)
+    assert _ports(blocks, "OBC") == [] and (project / "library" / "OBC.yml").is_file()
     assert (project / "library" / "OBC.yml.bak").is_file()
-    assert "OBC.yml.bak kept" in blocks.last_message
+    assert "has no port now" in blocks.last_message
     blocks.undo_stack.undo()
     assert _ports(blocks, "OBC") == [("J5", "28 V power (EXAMPLE)")]
 

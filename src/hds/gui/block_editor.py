@@ -52,7 +52,10 @@ the harness that is open in the Workbench have a yellow halo. A drag from a port
 planned link that port serves builds that link (its harness opens or starts with the dragged
 ports as end connectors); any other drag from a port, from the edge of a block or in Link mode
 adds a link. **Implement in open harness** adds the selected interfaces to `harness.implements`
-of the harness open in the Workbench."""
+of the harness open in the Workbench. **Check** says which harnesses are tied to their links by
+interface name only and offers **Tie by id…** (roadmap R54, `hds.block_tie`): after the list of
+sidecars, it writes `harness.implements` into them as one undo step, so the tie no longer depends
+on names."""
 
 from __future__ import annotations
 
@@ -126,6 +129,7 @@ from hds.block_outputs import (
     write_list,
 )
 from hds.block_ports import Port, block_ports, port_of
+from hds.block_tie import TieOffer
 from hds.block_verify import (
     ANY,
     DONE,
@@ -162,7 +166,7 @@ from hds.gui.a11y import name_controls
 from hds.gui.block_canvas import BlockCanvas, kind_of, name_of
 from hds.gui.block_dialogs import CopiesDialog, InsertSubsystemDialog, PortDialog
 from hds.gui.block_fields import FieldRows
-from hds.gui.carry_dialog import ask_carry, files_text
+from hds.gui.carry_dialog import MAX_LINES, ask_carry, files_text
 from hds.gui.dialogs import TextDialog, note_label
 from hds.gui.icons import icon, swatch_icon
 from hds.gui.lookup import Found, find_in_diagram
@@ -173,7 +177,6 @@ from hds.library import (
     add_device_port,
     check_name,
     edit_device_port,
-    last_port,
     make_library,
     remove_device_port,
     restore,
@@ -318,6 +321,27 @@ class _PortStep(_Step):
         self._write(self.files_after, self.files_before)
         self.editor.library_changed()
         super().undo()
+
+
+class _TieStep(_Step):
+    """Tie by id (R54): the sidecars of the harnesses tied by name get `harness.implements`.
+    The diagram does not change; undo writes the sidecars back as they were, redo as the tie
+    left them, each only while it holds what the step left (a sidecar saved since is left as
+    it is, and a message box says so)."""
+
+    def redo(self) -> None:
+        if self.files is not None:
+            self.editor.tie_files(self.files, again=self._pushed)
+        files, self.files = self.files, None
+        super().redo()
+        self.files = files
+
+    def undo(self) -> None:
+        if self.files is not None:
+            self.editor.tie_files(self.files, back=True)
+        files, self.files = self.files, None
+        super().undo()
+        self.files = files
 
 
 def device_name(block: str) -> str:
@@ -836,6 +860,8 @@ class BlockEditor(QWidget):
         self.actions_: dict[str, QAction] = {}
         self.link_type = QComboBox()
         self.check_dialog: TextDialog | None = None
+        self.tie_button: QPushButton | None = None  # Tie by id… of the Check window (R54)
+        self.ties: TieOffer | None = None  # what Tie by id… writes (filled by the check)
         self._library: list[str] | None = None
         self._lib: Library | None | bool = False  # False: not read yet
         # the status of the planned interfaces (R26): the Show choice, the harnesses of the
@@ -2488,7 +2514,8 @@ class BlockEditor(QWidget):
 
     def remove_port(self, block: str, connector: str) -> bool:
         """Remove port: the connector goes from the device of `block` (asks first when
-        harnesses plug into it). Undo brings it back."""
+        harnesses plug into it). The last port leaves the device with no ports: the device
+        file stays, so the block keeps its device (HF2-21). Undo brings it back."""
         port = self._device_port(block, connector)
         if port is None:
             return False
@@ -2496,11 +2523,6 @@ class BlockEditor(QWidget):
             self.show_message(S.BLK_PORT_KEPT)
             return False
         device, _exists = self.device_for(block)
-        folder = self.library_dir()
-        last = folder is not None and last_port(folder, device, connector)
-        if last and not self.ask_remove_device(block, device, connector):
-            self.show_message(S.BLK_PORT_KEPT)
-            return False
         done = self._port_change(
             S.BLK_UNDO_PORT_REMOVE.format(block=block, port=connector),
             device,
@@ -2511,29 +2533,11 @@ class BlockEditor(QWidget):
             return False
         if done is True:
             self.show_message(
-                S.BLK_PORT_REMOVED_DEVICE.format(port=connector, block=block, device=device)
+                S.BLK_PORT_REMOVED_LAST.format(port=connector, block=block, device=device)
             )
         else:
             self.show_message(S.BLK_PORT_REMOVED.format(port=connector, block=block, device=device))
         return True
-
-    def ask_remove_device(self, block: str, device: str, connector: str) -> bool:
-        """True when the person removes the last port of a device, and with it the device file
-        of the library (HF2-21): the question names the blocks that share the device."""
-        others = self.sharing(block, device)
-        box = QMessageBox(self)
-        box.setIcon(QMessageBox.Icon.Warning)
-        box.setWindowTitle(S.BLK_PORT_LAST_TITLE)
-        text = S.BLK_PORT_LAST_TEXT.format(port=connector, device=device)
-        if others:
-            text += " " + S.BLK_PORT_LAST_SHARED.format(blocks=", ".join(others))
-        box.setText(text)
-        go = box.addButton(S.BLK_PORT_LAST_GO, QMessageBox.ButtonRole.DestructiveRole)
-        cancel = box.addButton(QMessageBox.StandardButton.Cancel)
-        box.setDefaultButton(cancel)
-        name_controls(box)
-        box.exec()
-        return box.clickedButton() is go
 
     # ---- the bend points of a link ----------------------------------------------------------
     def _bent_link(self) -> str | None:
@@ -2826,7 +2830,9 @@ class BlockEditor(QWidget):
 
     # ---- the check -------------------------------------------------------------------------
     def check_text(self) -> str:
-        """The problems of the diagram, then the harnesses of the folder against it."""
+        """The problems of the diagram, then the harnesses of the folder against it, then the
+        harnesses tied by name only that Tie by id… can tie by id (R54)."""
+        self.ties = None
         library = self.library_devices() if self.diagram.library_links() else None
         known = self.known_requirements() if self.diagram.items_with_reqs() else None
         problems = self.diagram.check(library or None, known)
@@ -2838,24 +2844,121 @@ class BlockEditor(QWidget):
         elif not any(self.folder.glob("*.yml")):
             lines.append(S.BLK_CHECK_NO_HARNESS)
         else:
+            from hds.block_tie import offer_ties
             from hds.block_verify import verify
 
             try:
-                result = verify(self.diagram, self._view_cache.load(self.folder))
+                views = self._view_cache.load(self.folder)
+                result = verify(self.diagram, views)
             except (OSError, ValueError) as exc:
                 lines.append(S.BLK_CHECK_UNREADABLE.format(error=exc))
             else:
                 lines.append(result.text().rstrip("\n"))
+                self.ties = offer_ties(self.folder, self.diagram, views, result)
+                lines += self._tie_lines(self.ties)
         return "\n".join(lines)
+
+    @staticmethod
+    def _tie_lines(offer: TieOffer) -> list[str]:
+        """What the Check window says about the harnesses tied by name only."""
+        if offer.empty and not offer.left:
+            return []
+        out = [""]
+        if offer.ties:
+            names = ", ".join(t.harness for t in offer.ties)
+            out.append(S.BLK_TIE_OFFER.format(n=len(offer.ties), harnesses=names))
+        if offer.left:
+            out.append(S.BLK_TIE_LEFT_HEAD)
+            out += [f"  {x.text()}" for x in offer.left]
+        return out
 
     def show_check(self) -> TextDialog:
         text = self.check_text()
         if self.check_dialog is None:
-            self.check_dialog = TextDialog(S.BLK_CHECK_TITLE, text, self)
+            self.tie_button = QPushButton(S.BLK_TIE)
+            self.tie_button.setToolTip(S.BLK_TIE_TIP)
+            self.tie_button.clicked.connect(lambda: self.tie_by_id())
+            self.check_dialog = TextDialog(S.BLK_CHECK_TITLE, text, self, [self.tie_button])
         else:
             self.check_dialog.text.setText(text)
+        self._show_tie_button()
         self.check_dialog.present()
         return self.check_dialog
+
+    def _show_tie_button(self) -> None:
+        if self.tie_button is not None:
+            self.tie_button.setVisible(self.ties is not None and not self.ties.empty)
+
+    # ---- tie by id (R54) ---------------------------------------------------------------------
+    def ask_tie(self, offer: TieOffer) -> bool:
+        """True when the person writes the ties (*Tie by id*, the default); the question lists
+        the sidecars that change first."""
+        lines = offer.lines
+        shown = lines[:MAX_LINES]
+        if len(lines) > MAX_LINES:
+            shown.append(S.CARRY_MORE.format(n=len(lines) - MAX_LINES))
+        box = QMessageBox(self)
+        box.setIcon(QMessageBox.Icon.Question)
+        box.setWindowTitle(S.BLK_TIE_TITLE)
+        box.setText(S.BLK_TIE_TEXT.format(lines="\n".join(shown)))
+        go = box.addButton(S.BLK_TIE_GO, QMessageBox.ButtonRole.AcceptRole)
+        cancel = box.addButton(QMessageBox.StandardButton.Cancel)
+        box.setDefaultButton(go)
+        box.setEscapeButton(cancel)
+        name_controls(box)
+        box.exec()
+        return box.clickedButton() is go
+
+    def tie_by_id(self) -> bool:
+        """Tie by id…: write `harness.implements` into the sidecars of the harnesses that the
+        diagram ties by name only, after the list (one undo step). False: nothing written."""
+        if self.read_only:
+            self.show_message(S.SYS_READ_ONLY.format(holder=self.holder or "-"))
+            return False
+        self.check_text()  # the files can have changed since the Check window was filled
+        offer = self.ties
+        if offer is None or offer.empty:
+            self.show_message(S.BLK_TIE_NOTHING)
+            return False
+        if not self.ask_tie(offer):
+            self.show_message(S.BLK_TIE_KEPT)
+            return False
+        step = _TieStep(self, self.diagram, self.diagram, S.BLK_UNDO_TIE, offer.plan)
+        step.selected = list(self.canvas.selected)
+        self.undo_stack.push(step)
+        if self.check_dialog is not None and self.check_dialog.isVisible():
+            self.check_dialog.text.setText(self.check_text())
+            self._show_tie_button()
+        return True
+
+    def tie_files(self, plan: project_rename.Plan, again: bool = False, back: bool = False) -> None:
+        """Write the sidecars of a Tie by id (`again`: after an Undo; `back`: the Undo itself).
+        A sidecar that changed since is left as it is, and a message box says so."""
+        try:
+            if back:
+                done, left = project_rename.undo(plan)
+            elif again:
+                done, left = project_rename.redo(plan)
+            else:
+                done, left = project_rename.apply(plan), []
+        except OSError as exc:
+            self.show_message(
+                S.CARRY_FAILED.format(error=disk_message(exc, Path(exc.filename or self.folder)))
+            )
+            return
+        names = [p.name for p in done]
+        if names:
+            self.show_message(
+                S.BLK_TIE_UNDONE.format(files=files_text(names))
+                if back
+                else S.BLK_TIE_DONE.format(n=len(names), files=files_text(names))
+            )
+        if left:
+            self.warn_files(S.BLK_TIE_FILES_LEFT.format(files=files_text([p.name for p in left])))
+        self.read_harnesses(force=True)
+        changes = [c.reverse() if back else c for c in plan.changes if c.path in done]
+        if changes:
+            self.sidecars_written.emit(changes)
 
     def list_rows(self) -> list[tuple[str, ...]]:
         return list_rows(self.diagram)

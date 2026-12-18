@@ -27,7 +27,10 @@ The connectors that `config/library.json` `exclude` names (the interdeck connect
 example) are left out unless they are asked for; there is no built-in list. A device can come
 from a table (`read_device_table`: CSV in UTF-8, or the first sheet of an `.ods` file), from the
 connector parts of a KiCad netlist (`read_kicad_netlist`, `import_kicad`; a person ticks the
-connectors that go off the board) or be made by hand; `save_device` writes it.
+connectors that go off the board) or be made by hand; `save_device` writes it. An entry file with
+no connector and no cable (`connectors: {}`) is a device with no ports yet (`Library.empty`): the
+last port removed on the System tab leaves it so, and the block keeps its device (HF2-21).
+`add_device` refuses it with a plain message; a device goes only in Devices….
 
     lib = load_library(folder)
     obc = find_device(lib, "OBC", exclude=library_exclude(config_dir))
@@ -224,6 +227,8 @@ class Library:
     entries: list[LibraryEntry] = field(default_factory=list)
     problems: list[tuple[Path, str]] = field(default_factory=list)
     cables: list[CableEntry] = field(default_factory=list)
+    # the entry files with no connector and no cable: devices with no ports yet (HF2-21)
+    empty: list[Path] = field(default_factory=list)
 
     def names(self) -> list[str]:
         """The names of the connector entries."""
@@ -305,13 +310,11 @@ def read_entries(path: Path) -> list[LibraryEntry]:
 
 def read_file(path: Path) -> tuple[list[LibraryEntry], list[CableEntry]]:
     """The connector entries and the cable entries of one entry file. Raises `HarnessError`,
-    `MetaError` or `OSError` when it cannot be read, and `LibraryError` for a file with no
-    connector and no cable."""
+    `MetaError` or `OSError` when it cannot be read. A file with no connector and no cable
+    gives two empty lists: a device with no ports yet (HF2-21)."""
     path = Path(path)
     view = load_harness(path)
     doc = HarnessDoc(normalise(view.yaml_data, path.parent), view.meta)
-    if not doc.connectors and not doc.cables:
-        raise LibraryError(f"{path.name}: the file holds no connector and no cable.")
     several = len(doc.connectors) + len(doc.cables) > 1
 
     def name(item: str) -> str:
@@ -361,6 +364,8 @@ def load_library(folder: str | Path) -> Library:
         except (OSError, ValueError) as exc:  # HarnessError, MetaError, LibraryError
             lib.problems.append((path, str(exc)))
             continue
+        if not connectors and not cables:
+            lib.empty.append(path)
         lib.entries.extend(connectors)
         lib.cables.extend(cables)
     return lib
@@ -845,10 +850,15 @@ def is_excluded(connector: str, patterns: Sequence[str]) -> bool:
 
 
 def devices(lib: Library, exclude: Sequence[str] = ()) -> list[Device]:
-    """Each entry file of `lib` as a device, in the order of the library."""
+    """Each entry file of `lib` with connectors as a device, in the order of the library, and
+    each file with no item as a device with no ports (HF2-21), in the order of the files."""
     out: dict[Path, list[LibraryEntry]] = {}
     for e in lib.entries:
         out.setdefault(e.file, []).append(e)
+    for path in lib.empty:
+        out.setdefault(path, [])
+    order = {p: n for n, p in enumerate(entry_files(lib.folder))} if lib.empty else {}
+    items = sorted(out.items(), key=lambda kv: order.get(kv[0], 0)) if order else out.items()
     return [
         Device(
             path.stem,
@@ -856,7 +866,7 @@ def devices(lib: Library, exclude: Sequence[str] = ()) -> list[Device]:
             tuple(entries),
             frozenset(e.connector for e in entries if is_excluded(e.connector, exclude)),
         )
-        for path, entries in out.items()
+        for path, entries in items
     ]
 
 
@@ -886,6 +896,11 @@ def add_device(
     sidecar `mates_device` (the device) and `mates_connector` (its name in the device). All or
     nothing: a name that is taken is a `DocError`, an unknown connector a `LibraryError`; then
     `doc` does not change. Returns the new names, in the order of the device."""
+    if not device.entries:
+        raise LibraryError(
+            f"The device {device.name} has no connector yet: add its ports on the System tab "
+            "(right-click the block > Add port…) or in Devices…, then add it to the harness."
+        )
     wanted = list(dict.fromkeys(device.default() if connectors is None else connectors))
     if not wanted:
         raise LibraryError(
@@ -1378,7 +1393,7 @@ def _write_device(doc: HarnessDoc, path: Path, name: str) -> None:
     except ValueError as exc:  # HarnessError, MetaError
         raise LibraryError(f"WireViz cannot read the device {name}: {exc}") from None
     doc.save(path)
-    read_entries(path)
+    read_file(path)  # a device with no ports reads as one (HF2-21)
 
 
 def _set_interface(doc: HarnessDoc, cid: str, interface: str | None) -> None:
@@ -1475,39 +1490,42 @@ def edit_device_port(
 
 def is_last_port(doc: HarnessDoc, connector: str) -> bool:
     """True when `connector` is the only connector of the device document (and it has no
-    cable): removing it removes the device files."""
+    cable): removing it leaves the device with no ports."""
     return list(doc.connectors) == [connector] and not doc.cables
 
 
-def last_port(library_dir: str | Path, device: str, connector: str) -> bool:
-    """True when removing the port `connector` of the device `device` removes the device file
-    (it is the last connector). False when the device cannot be read."""
-    try:
-        doc, _path = _load_device(library_dir, device)
-    except LibraryError:
-        return False
-    return is_last_port(doc, connector)
-
-
 def remove_device_port(library_dir: str | Path, device: str, connector: str) -> bool:
-    """Remove the connector `connector` from the device `device`. The last connector of a device
-    takes its files with it (a device has at least one connector); their content stays in
-    `<file>.bak` (HF2-21). Returns True when the device files were removed. Raises
-    `LibraryError`; then nothing is written."""
-    from hds.files import remove_with_backup
-
+    """Remove the connector `connector` from the device `device`. The last connector leaves the
+    device with no ports: its file stays (`connectors: {}`), so the blocks keep their device and
+    its file keeps its comments; a device goes only in Devices… (HF2-21). The file before stays
+    in `<file>.bak`. Returns True when the device has no port now. Raises `LibraryError`; then
+    nothing is written."""
     device = check_name(device)
     doc, path = _load_device(library_dir, device)
     if connector not in doc.connectors:
         raise LibraryError(f"The device {device} has no connector {connector}.")
-    if is_last_port(doc, connector):
-        for p in _device_files(path):
-            remove_with_backup(p)
-        return True
+    last = is_last_port(doc, connector)
     doc.remove_connector(connector)
     doc.data["connections"] = [e for e in doc.data["connections"] if not _only(e, connector)]
     _write_device(doc, path, device)
-    return False
+    return last
+
+
+def remove_device(library_dir: str | Path, name: str) -> list[Path]:
+    """Remove the device `name` from the library folder (Devices… > Remove device…): its entry
+    file and its sidecar; each keeps its content in `<file>.bak`. Returns the files removed.
+    Raises `LibraryError` when the library has no such device."""
+    from hds.files import remove_with_backup
+
+    path = device_file(library_dir, check_name(name))
+    if path is None:
+        raise LibraryError(f"The library {library_dir} has no device {name}.")
+    done = []
+    for p in _device_files(path):
+        if p.is_file():
+            remove_with_backup(p)
+            done.append(p)
+    return done
 
 
 def make_library(config_dir: str | Path, folder: str = "../library") -> Path:

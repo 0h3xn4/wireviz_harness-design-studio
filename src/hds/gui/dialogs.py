@@ -11,7 +11,7 @@ from __future__ import annotations
 import getpass
 import json
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import replace
 from datetime import date
 from pathlib import Path
@@ -287,7 +287,13 @@ class _TextArea(QScrollArea):
 class TextDialog(Dialog):
     """A short text (Getting started, About). The text scrolls when the screen is too low for it."""
 
-    def __init__(self, title: str, text: str, parent: QWidget | None = None) -> None:
+    def __init__(
+        self,
+        title: str,
+        text: str,
+        parent: QWidget | None = None,
+        buttons: Sequence[QPushButton] = (),
+    ) -> None:
         super().__init__(title, parent)
         self.text = note_label(text)
         # plain text: Qt shows no HTML, so the text cannot load an image or open a link
@@ -299,7 +305,7 @@ class TextDialog(Dialog):
         self.box.addWidget(self.area, 1)
         close = QPushButton(S.CLOSE)
         close.clicked.connect(self.close)
-        self.box.addLayout(_button_row(close))
+        self.box.addLayout(_button_row(*buttons, close))  # `buttons`: before Close
 
     def fit_height(self) -> None:
         """As high as the text needs (the size hint of the scroll area), up to the screen."""

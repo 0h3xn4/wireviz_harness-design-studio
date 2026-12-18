@@ -1408,6 +1408,18 @@ ONE_DEVICE: Final = "1 device."
 NEW_DEVICE: Final = "New device…"
 EDIT_DEVICE: Final = "Edit device…"
 EDIT_DEVICE_TIP: Final = "Change the connectors, pins and data of the selected device"
+REMOVE_DEVICE: Final = "Remove device…"
+REMOVE_DEVICE_TIP: Final = "Remove the selected device from the connector library (asks first)"
+REMOVE_DEVICE_TITLE: Final = "Remove the device?"
+REMOVE_DEVICE_TEXT: Final = (
+    "Remove the device {name} from the connector library, with its connectors, pins and data? "
+    "Its files keep a .bak copy. Blocks of the block diagram that use it lose their ports."
+)
+REMOVE_DEVICE_USED: Final = "Harnesses of this folder that use it: {harnesses}."
+REMOVE_DEVICE_GO: Final = "Remove device"
+REMOVE_DEVICE_KEPT: Final = "The device {name} is unchanged."
+REMOVED_DEVICE: Final = "Removed the device {name} from the library ({file}.bak kept)."
+CANNOT_REMOVE_DEVICE: Final = "The device could not be removed: {error}"
 SAVE_AS_DEVICE_NONE: Final = (
     "Select the connectors of the device on the canvas first (Ctrl+click adds one), then "
     "choose Save as device… again."
@@ -1898,6 +1910,31 @@ BLK_CHECK_HARNESSES: Final = "The harnesses of the folder against the diagram:"
 BLK_CHECK_NO_HARNESS: Final = "The folder has no harness yet: nothing to compare."
 BLK_CHECK_NOT_VERIFIED: Final = "The harnesses are not compared until the errors are fixed."
 BLK_CHECK_UNREADABLE: Final = "The harnesses are not compared: {error}"
+BLK_TIE: Final = "Tie by id…"
+BLK_TIE_TIP: Final = (
+    "Write harness.implements into the sidecars of the harnesses that are tied to their links by "
+    "interface name only, so that a renamed link or a typo no longer unties them (the list "
+    "comes first)"
+)
+BLK_TIE_OFFER: Final = (
+    "Tied by interface name only ({n}): {harnesses}. A renamed link or a typo unties them "
+    "without a word. Tie by id… writes the link ids into their sidecars (harness.implements)."
+)
+BLK_TIE_LEFT_HEAD: Final = "Tied by name, not offered for Tie by id:"
+BLK_TIE_TITLE: Final = "Tie the harnesses by id?"
+BLK_TIE_TEXT: Final = (
+    "These sidecars get the ids of the links they build:\n{lines}\n\nEach keeps a .bak copy, "
+    "and Undo takes the step back."
+)
+BLK_TIE_GO: Final = "Tie by id"
+BLK_TIE_NOTHING: Final = "No harness is tied by interface name only: nothing to tie."
+BLK_TIE_KEPT: Final = "Nothing was tied: the harnesses stay tied by name."
+BLK_TIE_DONE: Final = "Tied {n} harness sidecars by id: {files} (each has a .bak copy)."
+BLK_TIE_UNDONE: Final = "Undo: {files} tied by name again."
+BLK_TIE_FILES_LEFT: Final = (
+    "{files} changed since the Tie by id and were left as they are. Check their harness.implements."
+)
+BLK_UNDO_TIE: Final = "Tie by id"
 BLK_SHOW: Final = "Show"
 BLK_SHOW_TIP: Final = (
     "What the lines show: the plan, or for each interface the harness that implements it (all "
@@ -2291,18 +2328,11 @@ BLK_PORT_ADDED: Final = "Added port {port} to {block} (device {device} in the li
 BLK_PORT_NEW_DEVICE: Final = "The library has a new device {device}."
 BLK_PORT_CHANGED: Final = "Port {port} of {block} saved in the device {device}."
 BLK_PORT_REMOVED: Final = "Removed port {port} from {block} (device {device}). Undo brings it back."
-BLK_PORT_REMOVED_DEVICE: Final = (
-    "Removed port {port} from {block}. It was the last port, so the device file {device}.yml "
-    "was removed too ({device}.yml.bak kept). Undo brings it back."
+BLK_PORT_REMOVED_LAST: Final = (
+    "Removed port {port} from {block}. The device {device} has no port now; it stays in the "
+    "connector library, so {block} keeps it (remove a device in Insert > Devices…). Undo brings "
+    "the port back."
 )
-BLK_PORT_LAST_TITLE: Final = "Remove the device file too?"
-BLK_PORT_LAST_TEXT: Final = (
-    "{port} is the last port of the device {device}. Removing it removes the device file "
-    "{device}.yml from the connector library, with its pins, parts and interface fields "
-    "({device}.yml.bak is kept)."
-)
-BLK_PORT_LAST_SHARED: Final = "The blocks {blocks} use this device too and lose their ports."
-BLK_PORT_LAST_GO: Final = "Remove port and device"
 BLK_PORT_FILES_LEFT: Final = (
     "{files} changed since this step and were left as they are. Undo and Redo do not "
     "overwrite a device that was edited since."

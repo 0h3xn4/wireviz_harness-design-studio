@@ -30,6 +30,7 @@
    13 interfaces  hds.interfaces (the interfaces between the devices of a folder)
    14 changes     hds.interface_changes (the interfaces of now against a Git revision)
    15 diagram     hds.block_verify (the harnesses of a folder against the block diagram)
+      tie         hds.block_tie (the ties by name of a folder written as ties by id)
    16 connect     hds.block_harness (a new harness from interfaces of the block diagram)
    17 report      hds.project_report (the project report of the Workbench)
    18 import      hds.tool_import (the harness files and templates of the tool format)

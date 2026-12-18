@@ -116,12 +116,12 @@ def test_the_library_reads_cables_with_their_wire_data(lib: Path) -> None:
         library.find("tp025")
 
 
-def test_a_file_with_no_connector_and_no_cable_is_a_problem(tmp_path: Path) -> None:
+def test_a_file_with_no_connector_and_no_cable_is_a_device_with_no_ports(tmp_path: Path) -> None:
+    """HF2-21 (R54): the last port removed on the System tab leaves such a file."""
     write(tmp_path / "empty.yml", {"connectors": {}, "connections": []})
     library = load_library(tmp_path)
-    assert [m for _f, m in library.problems] == [
-        "empty.yml: the file holds no connector and no cable."
-    ]
+    assert library.problems == [] and library.empty == [tmp_path / "empty.yml"]
+    assert library.entries == [] and library.cables == []
 
 
 # ---- add ----------------------------------------------------------------------------------------
