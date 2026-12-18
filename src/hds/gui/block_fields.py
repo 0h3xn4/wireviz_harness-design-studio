@@ -16,7 +16,7 @@ No field is built in and no value is judged (rule 5): the fields hold what peopl
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Collection
 from dataclasses import replace
 from typing import TYPE_CHECKING
 
@@ -87,7 +87,9 @@ def edit_text(value: FieldValue | None) -> str:
 class FieldRows:
     """The rows of the own fields of one item in the form `form` of the side panel, after the
     row of `anchor`. `changed(name, value)` is called after an edit (None: the value is taken
-    out); `refused(reason)` when a typed value cannot be used."""
+    out); `refused(reason)` when a typed value cannot be used. With `only_typed` (several items
+    selected, R69) a field changes only after the person typed in it, so that a field that shows
+    "several values" is never written by leaving it."""
 
     def __init__(
         self,
@@ -95,7 +97,9 @@ class FieldRows:
         anchor: QWidget,
         changed: Callable[[str, FieldValue | None], None],
         refused: Callable[[str], None],
+        only_typed: bool = False,
     ) -> None:
+        self.only_typed = only_typed
         self.form = form
         self.anchor = anchor
         self.changed = changed
@@ -105,9 +109,12 @@ class FieldRows:
         self._numbers: dict[str, bool] = {}
         self._filling = False
 
-    def show(self, defs: tuple[FieldDef, ...], values: FieldValues) -> None:
+    def show(
+        self, defs: tuple[FieldDef, ...], values: FieldValues, several: Collection[str] = ()
+    ) -> None:
         """Show the fields `defs` of the type with the values `values`; the rows are made again
-        only when the fields change (so that a field keeps the focus while the panel fills)."""
+        only when the fields change (so that a field keeps the focus while the panel fills). A
+        field of `several` (the selected items differ, R69) is empty and says so."""
         listed = {f.name for f in defs}
         extra = tuple(k for k, _v in values if k not in listed)
         shape = (
@@ -121,6 +128,11 @@ class FieldRows:
             got = dict(values)
             for name, edit in self.edits.items():
                 edit.setText(edit_text(got.get(name)))
+                if name in several:
+                    edit.setPlaceholderText(S.MULTI_SEVERAL)
+                else:
+                    number = self._numbers.get(name, False)
+                    edit.setPlaceholderText(S.FIELD_NUMBER_PLACEHOLDER if number else "")
                 if not edit.hasFocus():
                     edit.setCursorPosition(0)
         finally:
@@ -148,7 +160,7 @@ class FieldRows:
 
     def _edited(self, name: str) -> None:
         edit = self.edits.get(name)
-        if edit is None or self._filling:
+        if edit is None or self._filling or (self.only_typed and not edit.isModified()):
             return
         try:
             value = parse_value(edit.text(), self._numbers.get(name, False))

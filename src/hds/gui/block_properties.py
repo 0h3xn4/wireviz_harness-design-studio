@@ -2,8 +2,8 @@
 # SPDX-License-Identifier: GPL-3.0-only
 """The Properties at the right of the block diagram editor on the System tab
 (`hds.gui.block_editor`): one page per kind of selected item (the diagram, a block, a frame, an
-interface), and the texts and icons of the block and interface types in its choice boxes. A
-change is one undo step of the editor."""
+interface, several items: `hds.gui.block_multi`), and the texts and icons of the block and
+interface types in its choice boxes. A change is one undo step of the editor."""
 
 from __future__ import annotations
 
@@ -38,6 +38,7 @@ from hds.blocks import (
 from hds.gui import strings as S
 from hds.gui.block_canvas import kind_of, name_of
 from hds.gui.block_fields import FieldRows
+from hds.gui.block_multi import SeveralPage
 from hds.gui.dialogs import note_label
 from hds.gui.icons import swatch_icon
 from hds.gui.theme import current_theme
@@ -168,11 +169,9 @@ class Properties(QWidget):
         self.implement_button.setToolTip(S.BLK_ACTIONS["implement"][1])
         form.addRow(self.implement_button)
         self.if_page = page
-        # several items
-        page, form = self._page()
-        self.several = note_label()
-        form.addRow(self.several)
-        self.several_page = page
+        # several items: the values they share, one change for all (R69)
+        self.several_page = SeveralPage(window)
+        self.pages.addWidget(self.several_page)
 
         self.title.editingFinished.connect(self._title)
         self.lines.activated.connect(lambda _i: self.editor.set_lines(self.lines.currentData()))
@@ -270,7 +269,7 @@ class Properties(QWidget):
             self.pages.setCurrentWidget(self.diagram_page)
             return
         if len(sel) > 1:
-            self.several.setText(S.BLK_SEVERAL.format(n=len(sel)))
+            self.several_page.fill(d, sel)
             self.pages.setCurrentWidget(self.several_page)
             return
         kind, name = kind_of(sel[0]), name_of(sel[0])

@@ -279,3 +279,4 @@ system:remove_port,flatsat/library/PCDU.yml,System tab: right-click a port > Rem
 system:add_bend,flatsat/system.blocks.yaml,System tab: drag a selected link or right-click > Add bend point,
 system:remove_bend,flatsat/system.blocks.yaml,System tab: double-click a bend point square,
 system:straighten,flatsat/system.blocks.yaml,System tab: right-click a link > Straighten link,
+system:edit_several,-,"System tab: several blocks or links selected, Properties change each of them (editing, no element of its own)",
