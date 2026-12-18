@@ -25,6 +25,7 @@ read-only (it cannot be written: a save needs a new name, and no autosave copy i
 
 from __future__ import annotations
 
+import gc
 import pickle
 import re
 import zlib
@@ -133,6 +134,24 @@ def split_id(item: str) -> tuple[str, ...]:
     return (kind, head, tail)
 
 
+# Python runs a full collection of reference cycles when 10 younger collections (the third value
+# of `gc.get_threshold()`) have passed and the objects made since the last one are a quarter of the
+# rest. Each edit makes a whole new document (`Snapshot.doc`): on a big harness (20,000 wires)
+# hundreds of thousands of dicts and lists, so a full collection, about 0.3 s over everything the
+# Workbench holds, came in most edits (REQ-PERF-01). The old document is freed by reference
+# counting at once (a document holds no cycles), so the Workbench waits for 100 younger
+# collections instead: a full collection then comes about once in ten edits of a big harness.
+FULL_COLLECTION_AFTER = 100
+
+
+def collect_cycles_less_often() -> None:
+    """Raise the third threshold of the cycle collector to `FULL_COLLECTION_AFTER` (never lower
+    it; the other two thresholds stay). The collector stays on."""
+    young, middle, old = gc.get_threshold()
+    if old < FULL_COLLECTION_AFTER:
+        gc.set_threshold(young, middle, FULL_COLLECTION_AFTER)
+
+
 class Snapshot:
     """A document packed into bytes (pickle, then zlib). `doc()` gives a new document that is
     equal to the one packed, with all its values (the same as `copy.deepcopy`). The bytes are
@@ -208,6 +227,7 @@ class DocStore(QObject):
 
     def __init__(self, parent: QObject | None = None) -> None:
         super().__init__(parent)
+        collect_cycles_less_often()
         self._doc = HarnessDoc()
         self._path: Path | None = None
         self._disk: tuple[str | None, ...] = ()
