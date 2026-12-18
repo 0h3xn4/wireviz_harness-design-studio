@@ -1,8 +1,9 @@
 # SPDX-FileCopyrightText: 2026 0h3xn4
 # SPDX-License-Identifier: GPL-3.0-only
 """Types of the project (Diagram > Types of the project… on the System tab, Design > Types of the
-project… of the Workbench): the block types, models, interface types, harness kinds and pin
-terminations of a project.
+project… of the Workbench): the block types, models, interface types, harness kinds, pin
+terminations and pigtail colour codes of a project (a code: its colours by pin, pin 1 first, and
+its source; roadmap R94).
 
 The shipped names are defaults, not a closed list: a person adds new ones, changes the text, the
 colour, whether the blocks of a type have models, whether a termination is crimped, and hides a
@@ -66,6 +67,7 @@ from hds.vocabulary import (
     MAX_WIDTH,
     SECTIONS,
     BlockType,
+    ColourCode,
     InterfaceType,
     Item,
     Named,
@@ -73,6 +75,7 @@ from hds.vocabulary import (
     Types,
     TypesError,
     check_name,
+    colours_from_text,
     fallback_block,
     fallback_interface,
     item,
@@ -82,7 +85,7 @@ from hds.vocabulary import (
 )
 
 COLUMNS = S.TYPES_COLUMNS
-LIST_COLUMNS = (2, 6)  # the columns that hold lists (Lines, Fields): cut at LIST_CHARS
+LIST_COLUMNS = (2, 6)  # the columns that hold lists (Lines, Pins, Fields): cut at LIST_CHARS
 LIST_CHARS = 22  # average characters
 
 
@@ -101,6 +104,8 @@ def items_of(types: Types, section: str) -> tuple[Item, ...]:
         return types.models
     if section == "terminations":
         return types.terminations
+    if section == "colour_codes":
+        return types.colour_codes
     return types.harness_kinds
 
 
@@ -179,6 +184,16 @@ class EntryDialog(QDialog):
             form.addRow(S.TYPES_WIDTH, self.width_field)
             form.addRow(S.TYPES_DASHES, self.dashes_field)
             form.addRow(S.TYPES_LINES, self.lines_field)
+        # the colours by pin and the source of a pigtail colour code (R94)
+        code = entry if isinstance(entry, ColourCode) else None
+        self.code_colours = QLineEdit(" ".join(code.colours) if code else "")
+        self.code_colours.setPlaceholderText(S.TYPES_CODE_COLOURS_PLACEHOLDER)
+        self.code_colours.setToolTip(S.TYPES_CODE_COLOURS_TIP)
+        self.code_source = QLineEdit(code.source if code else "")
+        self.code_source.setPlaceholderText(S.TYPES_CODE_SOURCE_PLACEHOLDER)
+        if section == "colour_codes":
+            form.addRow(S.TYPES_CODE_COLOURS, self.code_colours)
+            form.addRow(S.TYPES_CODE_SOURCE, self.code_source)
         self.picture = QComboBox()
         self.picture.setToolTip(S.TYPES_PICTURE_TIP)
         side = current_theme().space(24)  # the pictures must be readable in the list
@@ -344,6 +359,17 @@ class EntryDialog(QDialog):
         if self.section == "terminations":
             t = old if isinstance(old, Termination) else Termination(key, key)
             return replace(t, key=key, name=text, crimped=self.crimped.isChecked(), hidden=hidden)
+        if self.section == "colour_codes":
+            c = old if isinstance(old, ColourCode) else ColourCode(key, key)
+            source = self.code_source.text().strip()
+            return replace(
+                c,
+                key=key,
+                name=text,
+                colours=colours_from_text(self.code_colours.text()),
+                source=source,
+                hidden=hidden,
+            )
         named = old if isinstance(old, Named) else Named(key, key)
         return replace(named, key=key, name=text, hidden=hidden)
 
@@ -430,6 +456,8 @@ class TypesDialog(Dialog):
             heads[2] = S.TYPES_CRIMPED_COLUMN
         elif section == "interface_types":
             heads[2] = S.TYPES_LINES_COLUMN  # the lines a link must carry (R71)
+        elif section == "colour_codes":
+            heads[2] = S.TYPES_CODE_COLUMN  # the colours by pin (R94)
         self.table.setHorizontalHeaderLabels(heads)
         entries = items_of(self.types, section)
         self.table.setRowCount(len(entries))
@@ -439,6 +467,8 @@ class TypesDialog(Dialog):
                 models = S.YES if x.crimped else S.NO
             elif isinstance(x, InterfaceType):
                 models = ", ".join(x.lines)
+            elif isinstance(x, ColourCode):
+                models = S.TYPES_CODE_PINS.format(n=len(x.colours), first=" ".join(x.colours))
             if isinstance(x, (BlockType, InterfaceType)):
                 fields = ", ".join(f.label for f in x.fields)
             elif section == "harness_kinds":  # the own harness fields of the kind (VIS2-10)

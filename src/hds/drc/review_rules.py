@@ -10,7 +10,12 @@ the harness does not give, and the colour code of the project.
                        connector, with its pins)
   wire-colour          a wire whose pin signal (at either end) matches a pattern of
                        `config/colours.json` `signal_colours` and whose WireViz colour is not in
-                       the list of that pattern
+                       the list of that pattern (a wire on a pin of a pigtail connector is
+                       left to pigtail-colour: its factory lead has the colour of the code)
+  pigtail-colour       a wire on a pin of a connector with a pigtail colour code (sidecar
+                       `pigtail`, roadmap R94) whose colour is not the colour of that pin in the
+                       code (`config/types.json` `colour_codes`); a wire between two pigtail
+                       pins whose codes ask for two colours is one finding that names both
   part-unused          a connector or cable of the .yml that no connection set uses: WireViz
                        leaves it out of the drawing and the BOM, and no rule checks it
   length-missing       a cable with no length, or a length of 0 or less: the BOM orders 0 m
@@ -32,7 +37,12 @@ number, so none of them can be extended without a change of its meaning.
 `colours.json` has no built-in mapping: without the file, with a placeholder file or with no
 `signal_colours`, `wire-colour` is `not checked`. A pattern is an `fnmatch` pattern with case
 (`*_P`, `PWR`, `PWR-RET`, `GND`), the same on Linux and Windows. When the signals of a wire match
-more than one pattern, the colour must be in the list of each of them."""
+more than one pattern, the colour must be in the list of each of them.
+
+`pigtail-colour` reads the place of a pin in the code from its name read as a whole number (pin
+`7` takes colour 7, `hds.pigtail.pin_number`); a pin whose name is no whole number, or whose
+number the code does not reach, is listed as not checked. A connector that names a code which the
+project does not have is a finding of its own (a typing mistake shows)."""
 
 from __future__ import annotations
 
@@ -40,6 +50,7 @@ import re
 from fnmatch import fnmatchcase
 from typing import Any
 
+from hds.pigtail import colour_words, pin_number
 from hds.pin_rows import natural_key
 
 from .context import Ctx, Out, Rule, and_list, pin_ref
@@ -54,6 +65,11 @@ LEVEL_BASIS = (
 )
 REVIEW_PRACTICE = (
     "Good practice of harness design: the BOM, the cut list and the other rules need it. The "
+    "design assessment has no requirement for it."
+)
+PIGTAIL_BASIS = (
+    "It applies the pigtail colour code of the connector (sidecar pigtail, config/types.json "
+    "colour_codes, such as MIL-STD-681): the bench matches a factory lead by its colour. The "
     "design assessment has no requirement for it."
 )
 COLOUR_BASIS = (
@@ -118,12 +134,25 @@ def _level_missing(ctx: Ctx, out: Out) -> None:
         )
 
 
+def _pigtail_end(ctx: Ctx, cid: str | None, pid: str | None) -> str | None:
+    """The colour that the pigtail code of connector `cid` gives its pin `pid` (None: none)."""
+    c = ctx.connectors.get(cid or "")
+    if c is None or pid is None or not c.meta.pigtail:
+        return None
+    code = ctx.view.config.types.colour_code(c.meta.pigtail)
+    n = pin_number(pid)
+    return code.colour(n) if code is not None and n is not None else None
+
+
 def _wire_colour(ctx: Ctx, out: Out) -> None:
     table = ctx.need(out, "colours", "signal_colours")
     if table is None:
         return
     patterns = sorted(table)
     for w in sorted(ctx.conductors(), key=lambda x: (natural_key(x.cable), natural_key(x.wire))):
+        ends = ((w.from_connector, w.from_pin), (w.to_connector, w.to_pin))
+        if any(_pigtail_end(ctx, cid, pid) is not None for cid, pid in ends):
+            continue  # a factory pigtail lead: pigtail-colour checks it (R94)
         colour = (w.colour or "").strip()
         for cid, pid in ((w.from_connector, w.from_pin), (w.to_connector, w.to_pin)):
             signal = ctx.signal((cid, pid)) if cid is not None and pid is not None else None
@@ -141,6 +170,68 @@ def _wire_colour(ctx: Ctx, out: Out) -> None:
                 f"colours.json allows {allowed} for {p}",
             )
             break  # one finding for each wire
+
+
+# ---- pigtail-colour (R94) ---------------------------------------------------------------------
+
+
+def _pigtail_colour(ctx: Ctx, out: Out) -> None:
+    types = ctx.view.config.types
+    pigtails: dict[str, str] = {
+        c.id: str(c.meta.pigtail)
+        for c in sorted(ctx.connectors.values(), key=lambda x: natural_key(x.id))
+        if c.meta.pigtail
+    }
+    for cid, name in pigtails.items():
+        if types.colour_code(name) is None:
+            out.hit(
+                cid,
+                f"{cid}: the pigtail colour code {name} is not a code of the project "
+                f"(config/types.json colour_codes: {and_list(list(types.colour_code_keys()))}); "
+                "its wires are not checked",
+            )
+    for w in sorted(ctx.conductors(), key=lambda x: (natural_key(x.cable), natural_key(x.wire))):
+        wanted: list[tuple[str, str, str, str]] = []  # (connector, pin, code, colour)
+        for end, pin in ((w.from_connector, w.from_pin), (w.to_connector, w.to_pin)):
+            got = pigtails.get(end or "")
+            code = types.colour_code(got)
+            if end is None or pin is None or got is None or code is None:
+                continue
+            cid, pid, name = end, pin, got
+            n = pin_number(pid)
+            colour = code.colour(n) if n is not None else None
+            if colour is None:
+                why = (
+                    "its name is not a whole number"
+                    if n is None
+                    else f"the code gives pins 1 to {len(code.colours)} only"
+                )
+                out.skip(
+                    f"The colour of the wire on {pin_ref(cid, pid)} was not checked against the "
+                    f"pigtail colour code {name}: {why}"
+                )
+                continue
+            wanted.append((cid, pid, name, colour))
+        if not wanted:
+            continue
+        found = (w.colour or "").strip().upper()
+        shown = found or "without a colour"
+        if len({x[3] for x in wanted}) > 1:
+            (a, p, na, ca), (b, q, nb, cb) = wanted[0], wanted[1]
+            out.hit(
+                w.id,
+                f"{w.id} joins {pin_ref(a, p)} (pigtail colour code {na}: {ca}) and "
+                f"{pin_ref(b, q)} (pigtail colour code {nb}: {cb}): the two codes ask for "
+                f"different colours; the wire is {shown}",
+            )
+            continue
+        cid, pid, name, colour = wanted[0]
+        if found != colour:
+            out.hit(
+                w.id,
+                f"{w.id} on {pin_ref(cid, pid)} is {shown}; the pigtail colour code {name} gives "
+                f"pin {pid} the colour {colour} ({colour_words(colour)})",
+            )
 
 
 # ---- the YAML as written ---------------------------------------------------------------------
@@ -302,6 +393,13 @@ REVIEW_RULES: tuple[Rule, ...] = (
          "can be connected or tested in the wrong place.",
          "Give the wire a colour that colours.json allows for its signal, or correct the "
          "pattern in colours.json.", _wire_colour, basis=COLOUR_BASIS),
+    Rule("pigtail-colour", "warning", "Pigtail lead colours", (),
+         "The bench finds a lead of a factory pigtail by its colour, not by its pin number: a "
+         "wire drawn in another colour than the code of the pigtail gives it makes them cut or "
+         "solder the wrong lead.",
+         "Give the wire the colour of its pin in the pigtail colour code (Apply pigtail colours "
+         "on the connector in the Workbench), or correct the code or the pigtail of the "
+         "connector in the sidecar.", _pigtail_colour, basis=PIGTAIL_BASIS),
     Rule("part-unused", "warning", "Declared but unused parts", (),
          "A connector or cable that no connection set uses is not in the drawing, the BOM or "
          "the plan, so it is neither ordered, labelled nor checked.",

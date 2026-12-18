@@ -62,6 +62,11 @@ def _types_list(config_dir: Path, as_json: bool) -> int:
                  "hidden": x.hidden}
                 for x in t.terminations
             ],
+            "colour_codes": [
+                {"key": c.key, "name": c.name, "colours": list(c.colours), "source": c.source,
+                 "shipped": c.shipped, "hidden": c.hidden}
+                for c in t.colour_codes
+            ],
             "own": own_entries(t),
             "pictures": list(SHIPPED_PICTURES),
         }  # fmt: skip
@@ -102,6 +107,12 @@ def _types_list(config_dir: Path, as_json: bool) -> int:
         f"  {x.key}: {x.name}; {'crimped' if x.crimped else 'not crimped'}"
         f"{mark(x.shipped, x.hidden)}"
         for x in t.terminations
+    ]
+    lines.append("Pigtail colour codes (pin 1 first):")
+    lines += [
+        f"  {c.key}: {c.name}; {len(c.colours)} pins: {' '.join(c.colours[:5])}"
+        f"{' …' if len(c.colours) > 5 else ''}{mark(c.shipped, c.hidden)}"
+        for c in t.colour_codes
     ]
     lines.append(
         "Pictures of the tool (icon of a block type; or an SVG file in config/icons/): "
@@ -178,6 +189,74 @@ def _types_lines(config_dir: Path, args: argparse.Namespace) -> Any:
     return types_edit.plan_change(config_dir, changed)
 
 
+def _types_code(config_dir: Path, args: argparse.Namespace) -> Any:
+    """The plan of `types code`: the colours (and source) of a pigtail colour code, added when it
+    is new (R94)."""
+    from hds import types_edit
+    from hds.vocabulary import TypesError, colours_from_text, load_types, with_colours
+
+    types = load_types(config_dir if config_dir.is_dir() else None)
+    try:
+        changed = with_colours(types, args.key, colours_from_text(args.colours), args.source)
+    except TypesError as exc:
+        raise UsageError(str(exc)) from None
+    return types_edit.plan_change(config_dir, changed)
+
+
+def _types_new(types: Any, args: argparse.Namespace, pictures: dict[str, bytes]) -> Any:
+    """The new entry of `types add` (checked against the options of its section)."""
+    from dataclasses import replace
+
+    from hds.vocabulary import (
+        BlockType,
+        ColourCode,
+        InterfaceType,
+        Named,
+        Termination,
+        TypesError,
+        colours_from_text,
+        fallback_block,
+        fallback_interface,
+        item,
+    )
+
+    if item(types, args.section, args.key) is not None:
+        raise UsageError(f"{args.key}: {args.section} already has it; use rename or edit.")
+    if args.models and args.section != "block_types":
+        raise UsageError("--models: only for a block type (block_types).")
+    if args.not_crimped and args.section != "terminations":
+        raise UsageError("--not-crimped: only for a pin termination (terminations).")
+    if args.icon and args.section != "block_types":
+        raise UsageError("--icon: only for a block type (block_types).")
+    if (args.colours is not None or args.source is not None) != (args.section == "colour_codes"):
+        raise UsageError(
+            "--colours (and --source): give them for a pigtail colour code (colour_codes), "
+            "and only for one."
+        )
+    new: BlockType | InterfaceType | Named | Termination | ColourCode
+    if args.section == "colour_codes":
+        try:
+            colours = colours_from_text(args.colours or "")
+        except TypesError as exc:
+            raise UsageError(str(exc)) from None
+        new = ColourCode(args.key, args.key, colours, (args.source or "").strip())
+    elif args.section == "block_types":
+        new = replace(fallback_block(args.key, known=True), models=bool(args.models))
+    elif args.section == "interface_types":
+        new = fallback_interface(args.key, known=True)
+    elif args.section == "terminations":
+        new = Termination(args.key, args.key, crimped=not args.not_crimped)
+    else:
+        new = Named(args.key, args.key)
+    if args.name:
+        new = replace(new, name=args.name)
+        if isinstance(new, BlockType):
+            new = replace(new, new_name=args.name[:1].upper() + args.name[1:])
+    if args.icon and isinstance(new, BlockType):
+        new = replace(new, icon=_types_icon(args.icon, pictures))
+    return new
+
+
 def cmd_types(args: argparse.Namespace) -> int:
     """`types list|add|rename|remove|picture|lines|field|field-rename|field-remove`: the block
     types, models, interface types, harness kinds and pin terminations of a project
@@ -190,11 +269,6 @@ def cmd_types(args: argparse.Namespace) -> int:
     from hds import types_edit
     from hds.vocabulary import (
         BlockType,
-        InterfaceType,
-        Named,
-        Termination,
-        fallback_block,
-        fallback_interface,
         item,
         load_types,
         put,
@@ -215,32 +289,12 @@ def cmd_types(args: argparse.Namespace) -> int:
         )
     elif args.action == "add":
         types = load_types(config_dir if config_dir.is_dir() else None)
-        if item(types, args.section, args.key) is not None:
-            raise UsageError(f"{args.key}: {args.section} already has it; use rename or edit.")
-        if args.models and args.section != "block_types":
-            raise UsageError("--models: only for a block type (block_types).")
-        if args.not_crimped and args.section != "terminations":
-            raise UsageError("--not-crimped: only for a pin termination (terminations).")
-        if args.icon and args.section != "block_types":
-            raise UsageError("--icon: only for a block type (block_types).")
-        new: BlockType | InterfaceType | Named | Termination
-        if args.section == "block_types":
-            new = replace(fallback_block(args.key, known=True), models=bool(args.models))
-        elif args.section == "interface_types":
-            new = fallback_interface(args.key, known=True)
-        elif args.section == "terminations":
-            new = Termination(args.key, args.key, crimped=not args.not_crimped)
-        else:
-            new = Named(args.key, args.key)
-        if args.name:
-            new = replace(new, name=args.name)
-            if isinstance(new, BlockType):
-                new = replace(new, new_name=args.name[:1].upper() + args.name[1:])
-        if args.icon and isinstance(new, BlockType):
-            new = replace(new, icon=_types_icon(args.icon, pictures))
+        new = _types_new(types, args, pictures)
         plan = types_edit.plan_change(config_dir, put(types, args.section, new), pictures)
     elif args.action == "lines":
         plan = _types_lines(config_dir, args)
+    elif args.action == "code":
+        plan = _types_code(config_dir, args)
     elif args.action == "field":
         plan = _types_field(config_dir, args)
     elif args.action == "field-rename":
@@ -320,11 +374,18 @@ def add_types_parser(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -
     p = sub.add_parser(
         "types",
         help="list, add, rename or remove the block types, models, interface types, harness "
-        "kinds and pin terminations of a project (config/types.json); a rename goes through "
-        "every file that uses it",
+        "kinds, pin terminations and pigtail colour codes of a project (config/types.json); a "
+        "rename goes through every file that uses it",
     )
     acts = p.add_subparsers(dest="action", metavar="action", required=True)
-    sections = ("block_types", "models", "interface_types", "harness_kinds", "terminations")
+    sections = (
+        "block_types",
+        "models",
+        "interface_types",
+        "harness_kinds",
+        "terminations",
+        "colour_codes",
+    )
 
     def common(q: argparse.ArgumentParser) -> None:
         q.add_argument(
@@ -365,6 +426,13 @@ def add_types_parser(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -
         help="the picture of a block type: a picture of the tool (types list shows them), the "
         "file name of an SVG picture in config/icons/, or the path of an SVG file to copy there",
     )
+    q.add_argument(
+        "--colours",
+        metavar="CODES",
+        help="a pigtail colour code: the WireViz colour of each pin, pin 1 first, such as "
+        "'BK BN RD WHBK'",
+    )
+    q.add_argument("--source", metavar="TEXT", help="a pigtail colour code: where it comes from")
     writing(q)
     q = acts.add_parser(
         "picture",
@@ -401,6 +469,15 @@ def add_types_parser(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -
     q.add_argument(
         "lines", help="the line names with commas between them, such as 'TX+, TX-, RX+, RX-, GND'"
     )
+    writing(q)
+    q = acts.add_parser(
+        "code",
+        help="set the colours of a pigtail colour code (the WireViz colour of each pin, pin 1 "
+        "first); a new name adds the code",
+    )
+    q.add_argument("key", help="the code (the name a sidecar pigtail gives, such as MIL-STD-681)")
+    q.add_argument("colours", help="the colours, such as 'BK BN RD OG' or 'BK, BN, RD, OG'")
+    q.add_argument("--source", metavar="TEXT", help="where the code comes from (a standard)")
     writing(q)
     typed = ("block_types", "interface_types")
     q = acts.add_parser(

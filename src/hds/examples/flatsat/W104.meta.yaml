@@ -10,7 +10,7 @@ connectors:
     mates_device: OBC
     mates_connector: J2
     library: OBC:J2
-    library_hash: 58798600734e8b84
+    library_hash: 279aefb4a675709f
     interface: CAN bus
     icd_doc: ICD-FS-OBC (EXAMPLE)
     icd_version: '3'
@@ -23,6 +23,7 @@ connectors:
     length_to: rear
     max_mating_cycles: 500
     rows: '1:5 / 6:9'
+    pigtail: MIL-STD-681
     checked_by: EXAMPLE
     checked_on: '2026-12-14'
     checked_sha256: b3b12f3eeeb1a1111f74ba2bb04280542473c5e967e221167a47f74d91bc0ded
