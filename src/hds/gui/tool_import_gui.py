@@ -74,7 +74,7 @@ from hds.tool_import import (
 from hds.yaml_writer import DocError
 
 if TYPE_CHECKING:
-    from hds.gui.main_window import MainWindow
+    from hds.gui.file_commands import FileCommands
 
 IMPORT_ERRORS = (ToolImportError, LibraryError, DocError, HarnessError, MetaError, OSError)
 MAX_LISTED = 40  # the most files that the message lists by name
@@ -282,7 +282,7 @@ def _import_asking(
 
 
 def import_harness(
-    window: MainWindow,
+    window: FileCommands,
     harness: str | Path | None = None,
     templates: Sequence[str | Path] | None = None,
     confirmed: bool = False,
@@ -428,7 +428,7 @@ def show_summary(window: QWidget, results: Sequence[FileResult], folder: Path) -
 
 
 def import_many(
-    window: MainWindow,
+    window: FileCommands,
     files: Sequence[str | Path],
     folder: str | Path | None = None,
     length_unit: str | None = None,
@@ -520,7 +520,7 @@ def _place(file: Path, harness: Path) -> str:
         return str(file)
 
 
-def open_tool_harness(window: MainWindow, path: Path) -> bool:
+def open_tool_harness(window: FileCommands, path: Path) -> bool:
     """File > Open of the harness `path` of the tool format (`ToolFormatError`): import it at
     once (the question about unsaved work was asked). The harness file is not changed and the
     result is a new harness that is not saved, so nothing needs a question first. True when it
@@ -555,7 +555,7 @@ def _shown(files: Sequence[Path], folder: Path) -> list[str]:
 
 
 def import_templates(
-    window: MainWindow,
+    window: FileCommands,
     templates: str | Path | None = None,
     library: str | Path | None = None,
 ) -> list[Path] | None:

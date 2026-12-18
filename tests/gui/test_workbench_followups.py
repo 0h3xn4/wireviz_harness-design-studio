@@ -27,9 +27,10 @@ from hds.gui.dialogs import AddConnectorDialog, CheckDialog, ConfigDialog
 from hds.gui.harness_canvas import HarnessCanvas
 from hds.gui.icons import ICONS
 from hds.gui.inspector import label_of
-from hds.gui.main_window import ACTION_ICONS, COMPACT_TOOLS, MainWindow
+from hds.gui.main_window import MainWindow
 from hds.gui.preview_pane import PreviewPane
 from hds.gui.theme import current_theme
+from hds.gui.window_actions import ACTION_ICONS, COMPACT_TOOLS
 from hds.meta import Waiver
 from wireviz import wireviz
 

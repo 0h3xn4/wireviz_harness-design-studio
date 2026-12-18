@@ -18,8 +18,9 @@ from PySide6.QtWidgets import QApplication, QFileDialog, QToolButton
 from hds.blocks import FILE_NAME
 from hds.gui import strings as S
 from hds.gui.app import create_window
-from hds.gui.main_window import COMPACT_TOOLS, MainWindow
+from hds.gui.main_window import MainWindow
 from hds.gui.start_card import FOLDER_ROLE, NAME_ROLE
+from hds.gui.window_actions import COMPACT_TOOLS
 
 ROOT = Path(__file__).resolve().parents[2]
 PROJECT = ROOT / "tests" / "fixtures" / "project"
@@ -55,7 +56,8 @@ def test_block_diagram_is_on_the_toolbar_with_its_own_icon(window: MainWindow) -
     assert act.shortcut().toString() == "Ctrl+Shift+B"
     assert act in window.menuBar().actions()[0].menu().actions()  # File > Block diagram…
     # its own icon: not the icon of the Harness tab
-    from hds.gui.main_window import ACTION_ICONS, TAB_ICONS
+    from hds.gui.main_window import TAB_ICONS
+    from hds.gui.window_actions import ACTION_ICONS
 
     assert ACTION_ICONS["block_diagram"] == "blocks"
     assert "blocks" not in TAB_ICONS

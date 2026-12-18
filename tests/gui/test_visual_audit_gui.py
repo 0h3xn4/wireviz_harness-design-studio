@@ -31,8 +31,9 @@ from hds.gui.dialogs import ExportDialog
 from hds.gui.edit_dialogs import ConnectDialog, ExampleDialog, FindDialog
 from hds.gui.harness_canvas import WireItem
 from hds.gui.inspector import ElidedButton
-from hds.gui.main_window import MainWindow, StartCard
+from hds.gui.main_window import MainWindow
 from hds.gui.standards_dialog import SaveForm, StandardsDialog
+from hds.gui.start_card import StartCard
 from hds.gui.theme import current_theme
 from hds.gui.theme.qss import stylesheet
 from hds.gui.types_dialog import TypesDialog

@@ -15,9 +15,10 @@ from PySide6.QtWidgets import QApplication, QToolButton
 
 from hds.gui import icons
 from hds.gui.appicon import SIZES, app_icon
-from hds.gui.main_window import ACTION_ICONS, MainWindow
+from hds.gui.main_window import MainWindow
 from hds.gui.theme import apply_theme, current_theme, fonts
 from hds.gui.theme.tokens import BRAND, DARK, FONT_MONO, FONT_UI, LIGHT, WEIGHTS
+from hds.gui.window_actions import ACTION_ICONS
 
 
 @pytest.fixture

@@ -16,7 +16,7 @@ from PySide6.QtCore import QEvent
 from PySide6.QtWidgets import QApplication
 
 from hds.files import LockInfo, autosave_paths, lock_path, write_autosave
-from hds.gui import main_window
+from hds.gui import window_base
 from hds.gui.commands import DocStore
 from hds.gui.main_window import MainWindow
 from hds.meta import PinMeta, Point
@@ -34,7 +34,7 @@ def bench(tmp_path: Path) -> Path:
 
 @pytest.fixture
 def locks(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(main_window, "LOCK_FILES", True)
+    monkeypatch.setattr(window_base, "LOCK_FILES", True)
 
 
 @pytest.fixture

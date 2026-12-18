@@ -15,7 +15,8 @@ from PySide6.QtWidgets import QApplication
 
 from hds.blocks import FILE_NAME
 from hds.gui import strings as S
-from hds.gui.main_window import TAB_ACTIONS, MainWindow
+from hds.gui.main_window import MainWindow
+from hds.gui.window_actions import TAB_ACTIONS
 
 ROOT = Path(__file__).resolve().parents[2]
 PROJECT = ROOT / "tests" / "fixtures" / "project"
