@@ -11,16 +11,27 @@ remove it, Ctrl+V pastes a block of ID and title columns from a spreadsheet (a h
 `id`, `title` at the top of the block is left out). Each change is saved at once
 (`hds.reqs.write_requirements`, the file before in `.bak`): there is no Save to forget. A change
 the file cannot take (an ID twice, an ID with a comma) changes nothing and the window says why.
-A file that cannot be read is shown with its error and is not written."""
+A file that cannot be read is shown with its error and is not written.
+
+Ctrl+Z and Ctrl+Shift+Z (Ctrl+Y) undo and redo each change, and each step writes the file again
+(HF2-04). When a removed ID is still named by a harness or the block diagram of the project, the
+outcome line names them. When an ID gets a new name and the project names the old one, the
+question of the renames of the project (`hds.gui.carry_dialog`) offers to change them too, as a
+rename of a block does (`hds.project_rename.plan_requirement`, HF2-15); Ctrl+Z takes both back."""
 
 from __future__ import annotations
 
+from collections.abc import Callable
+from dataclasses import dataclass
 from pathlib import Path
 
 from PySide6.QtCore import Signal
+from PySide6.QtGui import QKeySequence, QShortcut
 from PySide6.QtWidgets import QHeaderView, QPushButton, QWidget
 
+from hds import project_rename
 from hds.gui import strings as S
+from hds.gui.carry_dialog import ask_carry, files_text
 from hds.gui.cell_table import CellModel, CellTable, put_block
 from hds.gui.dialogs import Dialog, _button_row, note_label, widen
 from hds.reqs import (
@@ -32,18 +43,48 @@ from hds.reqs import (
 )
 
 WIDTH = len(S.REQS_COLUMNS)
+MAX_USERS = 4  # more places are summed up in one
+
+
+@dataclass
+class _Step:
+    """One change of the list: the rows before and after, and the renames of the project files
+    that went with it (None: none)."""
+
+    before: list[list[str]]
+    after: list[list[str]]
+    plans: list[project_rename.Plan]
+
+
+def users_text(users: list[str]) -> str:
+    """The places that name an ID, at most MAX_USERS, joined."""
+    shown = users[:MAX_USERS]
+    if len(users) > MAX_USERS:
+        shown.append(S.REQS_MORE_USERS.format(n=len(users) - MAX_USERS))
+    return ", ".join(shown)
 
 
 class RequirementsDialog(Dialog):
     """The requirements of the config folder `config_dir` as a table that saves each change."""
 
     changed = Signal()  # the file was written
+    # the values of the project files written to follow a rename (`project_rename.Change`)
+    files_followed = Signal(list)
 
-    def __init__(self, config_dir: Path, parent: QWidget | None = None) -> None:
+    def __init__(
+        self,
+        config_dir: Path,
+        parent: QWidget | None = None,
+        project: Callable[[], Path | None] | None = None,
+    ) -> None:
         super().__init__(S.REQS_TITLE, parent)
         self.config_dir = Path(config_dir)
+        # the project folder: its harnesses and block diagram name the IDs
+        self.project = project or (lambda: self.config_dir.parent)
         self.rows: list[list[str]] = []
         self.readable = True
+        self.history: list[_Step] = []
+        self.future: list[_Step] = []
         text = note_label(S.REQS_TEXT)
         text.setMinimumWidth(text.fontMetrics().averageCharWidth() * 70)
         self.box.addWidget(text)
@@ -66,6 +107,12 @@ class RequirementsDialog(Dialog):
         close = QPushButton(S.CLOSE)
         close.clicked.connect(self.close)
         self.box.addLayout(_button_row(close))
+        for standard, slot in (
+            (QKeySequence.StandardKey.Undo, self.undo),
+            (QKeySequence.StandardKey.Redo, self.redo),
+        ):
+            for sequence in QKeySequence.keyBindings(standard):
+                QShortcut(sequence, self, slot)
         self.reload()
         widen(self, 110)
 
@@ -84,7 +131,11 @@ class RequirementsDialog(Dialog):
             self.rows = []
             self.outcome.setText(S.REQS_UNREADABLE.format(error=exc))
         else:
-            self.rows = [[rid, known.title(rid)] for rid in known.ids] if known else []
+            rows = [[rid, known.title(rid)] for rid in known.ids] if known else []
+            if rows != self.rows:  # changed outside: the steps of before do not fit it
+                self.history.clear()
+                self.future.clear()
+            self.rows = rows
         new = not self.path.is_file()
         label = S.REQS_NEW_FILE if new else S.REQS_FILE
         self.file_label.setText(label.format(file=self.path))
@@ -107,6 +158,32 @@ class RequirementsDialog(Dialog):
             self._show()
             return False
         rows = result[0]
+        before = [list(r) for r in self.rows]
+        if not self._write(rows):
+            return False
+        renames, removed = self._renames(before, rows)
+        plans: list[project_rename.Plan] = []
+        notes: list[str] = []
+        for old, new in renames:
+            plan = self._carry(old, new)
+            if plan is not None:
+                plans.append(plan)
+                notes.append(
+                    S.REQS_RENAMED_TOO.format(old=old, new=new, files=files_text(plan.files))
+                )
+            elif users := self._users(old):
+                notes.append(S.REQS_STILL_NAMED.format(rid=old, users=users_text(users)))
+        for rid in removed:
+            if users := self._users(rid):
+                notes.append(S.REQS_STILL_NAMED.format(rid=rid, users=users_text(users)))
+        self.history.append(_Step(before, [list(r) for r in rows], plans))
+        self.future.clear()
+        if notes:
+            self.outcome.setText(" ".join([self.outcome.text(), *notes, S.REQS_UNDO_HINT]))
+        return True
+
+    def _write(self, rows: list[list[str]]) -> bool:
+        """Write `rows` to the file and show them; False (the window says why) when it cannot."""
         try:
             path = write_requirements(self.config_dir, [(r[0], r[1]) for r in rows])
         except (RequirementsError, OSError) as exc:
@@ -121,6 +198,86 @@ class RequirementsDialog(Dialog):
         self._show()
         self.changed.emit()
         return True
+
+    @staticmethod
+    def _renames(
+        before: list[list[str]], after: list[list[str]]
+    ) -> tuple[list[tuple[str, str]], list[str]]:
+        """The IDs that got a new name in their row (old, new) and the IDs that went."""
+        new_ids = {r[0] for r in after}
+        renames = []
+        if len(before) == len(after):
+            renames = [
+                (b[0], a[0])
+                for b, a in zip(before, after, strict=True)
+                if b[0] != a[0] and b[0] and a[0] and b[0] not in new_ids
+            ]
+        renamed = {old for old, _ in renames}
+        removed = [r[0] for r in before if r[0] not in new_ids and r[0] not in renamed]
+        return renames, removed
+
+    def _users(self, rid: str) -> list[str]:
+        folder = self.project()
+        return project_rename.requirement_users(folder, rid) if folder is not None else []
+
+    def ask_carry(self, plan: project_rename.Plan, old: str, new: str) -> bool:
+        """True when the person changes the ID in the project files too (the default)."""
+        return ask_carry(self, plan, old, new, S.REQS_CARRY_WHY)
+
+    def _carry(self, old: str, new: str) -> project_rename.Plan | None:
+        """Offer to rename `old` to `new` in the harnesses and the block diagram; the plan
+        written, or None (nothing names it, the person said Only here, or it cannot)."""
+        folder = self.project()
+        if folder is None:
+            return None
+        try:
+            plan = project_rename.plan_requirement(folder, old, new)
+        except project_rename.ProjectRenameError:
+            return None
+        if plan.empty or not self.ask_carry(plan, old, new):
+            return None
+        written = set(project_rename.apply(plan))
+        self.files_followed.emit([c for c in plan.changes if c.path in written])
+        return plan
+
+    def undo(self) -> bool:
+        """Ctrl+Z: the list as it was before the last change, written again (and the renames of
+        the project files that went with it, taken back)."""
+        if not self.history:
+            self.outcome.setText(S.NOTHING_TO_UNDO)
+            return False
+        step = self.history[-1]
+        if not self._write([list(r) for r in step.before]):
+            return False
+        self.history.pop()
+        self.future.append(step)
+        self._swap(step, back=True)
+        self.outcome.setText(S.REQS_UNDONE)
+        return True
+
+    def redo(self) -> bool:
+        """Ctrl+Shift+Z (Ctrl+Y): the change that Ctrl+Z took back, written again."""
+        if not self.future:
+            self.outcome.setText(S.NOTHING_TO_REDO)
+            return False
+        step = self.future[-1]
+        if not self._write([list(r) for r in step.after]):
+            return False
+        self.future.pop()
+        self.history.append(step)
+        self._swap(step, back=False)
+        self.outcome.setText(S.REQS_REDONE)
+        return True
+
+    def _swap(self, step: _Step, back: bool) -> None:
+        """Write the project files of `step` back (`back`) or again; a file that changed since is
+        left (`project_rename.undo`)."""
+        changes: list[project_rename.Change] = []
+        for plan in step.plans:
+            done, _left = (project_rename.undo if back else project_rename.redo)(plan)
+            changes += [c.reverse() if back else c for c in plan.changes if c.path in done]
+        if changes:
+            self.files_followed.emit(changes)
 
     def edit(self, row: int, column: int, text: str) -> bool:
         """Set one cell (the empty last row adds a requirement; an empty ID removes one)."""

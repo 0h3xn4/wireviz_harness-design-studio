@@ -87,6 +87,7 @@ class Plan:
     writes: dict[Path, str] = field(default_factory=dict)
     before: dict[Path, str] = field(default_factory=dict)
     unreadable: list[str] = field(default_factory=list)
+    kept: list[str] = field(default_factory=list)  # values left as they are, one line each
 
     @property
     def empty(self) -> bool:
@@ -100,9 +101,11 @@ class Plan:
     @property
     def lines(self) -> list[str]:
         """One line per value that changes, then one per sidecar that cannot be read."""
-        return [c.text() for c in self.changes] + [
-            f"{line} (not read, left as it is)" for line in self.unreadable
-        ]
+        return (
+            [c.text() for c in self.changes]
+            + [f"{line} (not read, left as it is)" for line in self.unreadable]
+            + [f"{line} (left as it is)" for line in self.kept]
+        )
 
 
 # ---- the values of a sidecar ------------------------------------------------------------------
@@ -304,6 +307,116 @@ def follow(moves: Mapping[str, str], old: str, new: str) -> dict[str, str]:
     if first != new:
         out[first] = new
     return out
+
+
+# ---- requirement IDs (HF2-04, HF2-15) ----------------------------------------------------------
+REQS = "reqs"
+
+
+def _req_files(folder: Path) -> list[Path]:
+    """The files of the project folder that name requirement IDs: the harness sidecars and the
+    block diagram."""
+    from hds.blocks import FILE_NAME
+
+    blocks = Path(folder) / FILE_NAME
+    return [*sidecars(Path(folder)), *([blocks] if blocks.is_file() else [])]
+
+
+_ReqNode = tuple[tuple[str, ...], yaml.ScalarNode, yaml.SequenceNode]
+
+
+def _req_nodes(node: yaml.Node, where: tuple[str, ...] = ()) -> list[_ReqNode]:
+    """(the keys down to it, the node, its list) of each ID in a list `reqs` in the YAML tree
+    `node`."""
+    out: list[_ReqNode] = []
+    if isinstance(node, yaml.MappingNode):
+        for key, value in node.value:
+            name = str(getattr(key, "value", ""))
+            if name == REQS and isinstance(value, yaml.SequenceNode):
+                out += [(where, v, value) for v in value.value if isinstance(v, yaml.ScalarNode)]
+            else:
+                out += _req_nodes(value, (*where, name))
+    elif isinstance(node, yaml.SequenceNode):
+        for item in node.value:
+            pairs = item.value if isinstance(item, yaml.MappingNode) else []
+            ident = next((str(v.value) for k, v in pairs if getattr(k, "value", None) == "id"), "")
+            out += _req_nodes(item, (*where, ident))
+    return out
+
+
+def _req_place(path: Path, where: tuple[str, ...]) -> str:
+    """Where an ID is named, for a person: `W101` (the harness), `W101 OBC_J1`, `block PCDU`,
+    `interface IF-1`."""
+    if path.name.endswith(SIDECAR_SUFFIX):
+        harness = path.name.removesuffix(SIDECAR_SUFFIX)
+        inner = [w for w in where[1:] if w] if where and where[0] != "harness" else []
+        return " ".join([harness, *inner[:2]])
+    kind = {"blocks": "block", "interfaces": "interface", "subsystems": "subsystem"}
+    if len(where) >= 2 and where[0] in kind:
+        return f"{kind[where[0]]} {where[1]}"
+    return path.name
+
+
+def requirement_users(folder: Path, rid: str) -> list[str]:
+    """Where the project folder names the requirement `rid`: each harness and each block or
+    interface of the block diagram once (`_req_place`), in the order of the files. A file that
+    cannot be read is left out."""
+    out: list[str] = []
+    for path in _req_files(folder):
+        try:
+            text = path.read_text(encoding="utf-8")
+            nodes = _req_nodes(
+                yaml.compose(text, Loader=yaml.SafeLoader) or yaml.MappingNode("", [])
+            )
+        except (OSError, UnicodeDecodeError, yaml.YAMLError):
+            continue
+        for where, node, _list in nodes:
+            if _read(text, node) == rid:
+                place = _req_place(path, where)
+                if path.name.endswith(SIDECAR_SUFFIX):
+                    place = path.name.removesuffix(SIDECAR_SUFFIX)
+                if place not in out:
+                    out.append(place)
+    return out
+
+
+def plan_requirement(folder: Path, old: str, new: str) -> Plan:
+    """Each ID `old` in a list `reqs` of the sidecars and of the block diagram of the folder
+    becomes `new` (an ID renamed in Design > Requirements…). A list that holds `new` already is
+    left as it is (an ID once per list) and listed in `Plan.kept`. The key of each change is
+    `reqs`, its connector the place (`_req_place`)."""
+    new = new.strip()
+    if not new or "," in new:
+        raise ProjectRenameError(f"{new!r} cannot be a requirement ID.")
+    plan = Plan()
+    for path in _req_files(folder):
+        try:
+            text = path.read_text(encoding="utf-8")
+            nodes = _req_nodes(
+                yaml.compose(text, Loader=yaml.SafeLoader) or yaml.MappingNode("", [])
+            )
+        except (OSError, UnicodeDecodeError, yaml.YAMLError) as exc:
+            plan.unreadable.append(f"{path.name}: {_reason(exc)}")
+            continue
+        edits = []
+        for where, node, items in nodes:
+            if _read(text, node) != old:
+                continue
+            if any(_read(text, v) == new for v in items.value if isinstance(v, yaml.ScalarNode)):
+                plan.kept.append(f"{path.name}: {_req_place(path, where)} names {new} already")
+                continue
+            edits.append((where, node))
+        if not edits:
+            continue
+        changed = text
+        for where, node in sorted(edits, key=lambda e: e[1].start_mark.index, reverse=True):
+            changed = (
+                changed[: node.start_mark.index] + _scalar(new) + changed[node.end_mark.index :]
+            )
+            plan.changes.insert(0, Change(path, _req_place(path, where), REQS, old, new))
+        plan.before[path] = text
+        plan.writes[path] = changed
+    return plan
 
 
 # ---- writing ----------------------------------------------------------------------------------
