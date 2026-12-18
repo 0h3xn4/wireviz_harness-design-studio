@@ -2109,7 +2109,61 @@ BLK_SWAP: Final = "Swap ends"
 BLK_HARNESSES: Final = "Harnesses needed"
 BLK_INTERFACES: Final = "Interfaces"
 BLK_NO_INTERFACE: Final = "No interface yet: drag from this block to another one."
-BLK_SEVERAL: Final = "{n} items are selected."
+# Several blocks or links selected (roadmap R69): the values they share, one change for all
+MULTI_KINDS: Final[dict[str, tuple[str, str]]] = {  # one, several
+    "block": ("block", "blocks"),
+    "interface": ("link", "links"),
+    "subsystem": ("subsystem", "subsystems"),
+}
+MULTI_COUNTS: Final = "{n} items are selected: {kinds}."
+MULTI_HINT: Final = (
+    "A change here is made on each selected item, in one undo step. A field that shows "
+    "\u201cseveral values\u201d stays as it is on each item until you type or choose a value."
+)
+MULTI_ONLY_SHARED: Final = "Blocks and links together: only what both have is shown."
+MULTI_SEVERAL: Final = "several values"
+MULTI_SEVERAL_CHOICE: Final = "(several values)"
+MULTI_MODEL_TIP: Final = (
+    "Ticked: every selected block that can have models has the model; a square: only some "
+    "have it. Click to add it "
+    "to each block (a block whose type has no models is left out), click again to take it away."
+)
+MULTI_REQS_ALL: Final = "All: {ids}"
+MULTI_REQS_SOME: Final = "Some: {ids}"
+MULTI_REQS_NONE: Final = "None of them has a requirement ID."
+MULTI_REQ_ID: Final = "Requirement ID"
+MULTI_REQ_PLACEHOLDER: Final = "such as REQ-PWR-010"
+MULTI_REQ_ADD: Final = "Add to all"
+MULTI_REQ_REMOVE: Final = "Take from all"
+MULTI_REQ_TIP: Final = (
+    "Type one ID (or several with a comma between them), then Add to all or Take from all. "
+    "The other IDs of each item stay."
+)
+MULTI_REQ_EMPTY: Final = "Type a requirement ID first."
+MULTI_UNDO: Final = "Change {n} items"
+MULTI_DONE: Final = "{what} on {n} {items}: {names}."
+MULTI_SKIPPED: Final = " Left as they are ({why}): {names}."
+MULTI_NOTHING: Final = "Nothing to change: each selected item has it already."
+MULTI_NOTHING_FITS: Final = "Not changed: it does not fit any selected item ({why}): {names}."
+MULTI_MORE: Final = ", and {n} more"
+MULTI_WHAT: Final[dict[str, str]] = {
+    "type": "Type set to {value}",
+    "model_on": "Model {value} added",
+    "model_off": "Model {value} taken away",
+    "subsystem": "Moved into {value}",
+    "req_on": "Requirement ID {value} added",
+    "req_off": "Requirement ID {value} taken away",
+    "field": "{value} set",
+    "field_off": "{value} taken away",
+    "notes": "Notes set",
+    "notes_off": "Notes taken away",
+}
+MULTI_WHY: Final[dict[str, str]] = {
+    "model_on": "their type has no models",
+    "subsystem": "only blocks go into a subsystem",
+    "req_on": "a subsystem has no requirement IDs",
+    "req_off": "a subsystem has no requirement IDs",
+}
 BLK_EMPTY_HINT: Final = (
     "Double-click the canvas or use Unit, EGSE, GSE, Facility or a type of the project (Add "
     "menu; Diagram > Types… for your own) to add a block. Drag from the "

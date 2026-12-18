@@ -3,7 +3,8 @@
 """The edits of the block diagram on the System tab: a change of the Properties, a new block,
 frame or link (also one dropped on empty ground), Add copies…, Insert subsystem…, a rename and
 the sidecars that follow it, delete (asking first for a link that a harness builds), Select all,
-Align, Copy, Cut, Paste, the lines and their bend points. Each is one undo step (a layer of
+Align, one change on several selected items (R69), Copy, Cut, Paste, the lines and their bend
+points. Each is one undo step (a layer of
 `hds.gui.block_editor.BlockEditor`, see `hds.gui.block_editor_base`)."""
 
 from __future__ import annotations
@@ -30,6 +31,14 @@ from hds.gui.block_editor_base import DiagramStep, EditorBase
 from hds.gui.carry_dialog import files_text
 
 CLIP_MARK = "#hds-blocks-part\n"  # the first line of copied blocks on the clipboard
+NAMES_SHOWN = 20  # the status bar names this many items of a change on several, then "and n more"
+
+
+def names_text(names: Sequence[str]) -> str:
+    """The names of the items of a change on several (R69), with a comma between them."""
+    shown = ", ".join(names[:NAMES_SHOWN])
+    rest = len(names) - NAMES_SHOWN
+    return shown + (S.MULTI_MORE.format(n=rest) if rest > 0 else "")
 
 
 class CanvasCommands(EditorBase):
@@ -463,6 +472,52 @@ class CanvasCommands(EditorBase):
         if not self.read_only and edit(self.diagram) == self.diagram:
             self.show_message(S.BLK_TIDY_ALREADY)
         return False
+
+    def edit_selected(self, change: block_edit.Change, what: str, value: str = "") -> bool:
+        """One change (`block_edit.edit_many`) on each selected block, link and subsystem, as
+        one undo step (R69). The status bar names each item changed (`what` with `value`, a key
+        of `S.MULTI_WHAT`) and each item it does not fit; when every item has it already, it
+        says so."""
+        items = [(kind_of(k), name_of(k)) for k in self.canvas.selected]
+        try:
+            done = block_edit.edit_many(self.diagram, items, change)
+        except (BlocksError, ValueError) as exc:
+            self.show_message(S.BLK_REFUSED.format(error=exc))
+            self.properties.fill()
+            return False
+        why = S.MULTI_WHY.get(what, "")
+        if not done.changed:
+            if done.skipped and not self.read_only:
+                self.show_message(
+                    S.MULTI_NOTHING_FITS.format(why=why, names=names_text(done.skipped))
+                )
+            elif not self.read_only:
+                self.show_message(S.MULTI_NOTHING)
+            self.properties.fill()
+            return False
+        kinds = {kind for kind, name in items if name in done.changed}
+        n = len(done.changed)
+        if len(kinds) == 1:
+            one, several = S.MULTI_KINDS[next(iter(kinds))]
+        else:
+            one, several = "item", "items"
+        text = S.MULTI_DONE.format(
+            what=S.MULTI_WHAT[what].format(value=value),
+            n=n,
+            items=one if n == 1 else several,
+            names=names_text(done.changed),
+        )
+        if done.skipped:
+            text += S.MULTI_SKIPPED.format(why=why, names=names_text(done.skipped))
+        select = list(self.canvas.selected)
+        if not self.apply(
+            lambda d: block_edit.edit_many(d, items, change).diagram,
+            S.MULTI_UNDO.format(n=n),
+            select,
+        ):
+            return False
+        self.show_message(text)
+        return True
 
     def align(self, how: str) -> bool:
         """Align the selected blocks and frames (`block_edit.align`); they keep their frame."""

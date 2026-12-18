@@ -322,6 +322,10 @@ IO: dict[str, tuple[str, str]] = {
         "The block diagram",
         "The actions, the Diagram menu and the toolbar of the editor; SVG, PNG, the list, Check",
     ),
+    "hds.gui.block_multi": (
+        "Several selected blocks, links or subsystems of the block diagram",
+        "The values they share in the Properties; one change on each of them, one undo step",
+    ),
     "hds.gui.block_properties": (
         "The selected item of the block diagram, the types of the project",
         "The Properties at the right of the System tab; each change one undo step",

@@ -20,7 +20,7 @@ No field is built in and no value is judged (rule 5): the fields hold what peopl
 from __future__ import annotations
 
 import re
-from collections.abc import Callable
+from collections.abc import Callable, Collection
 from dataclasses import replace
 from typing import TYPE_CHECKING
 
@@ -116,7 +116,9 @@ def edit_text(value: FieldValue | None) -> str:
 class FieldRows:
     """The rows of the own fields of one item in the form `form` of the side panel, after the
     row of `anchor`. `changed(name, value)` is called after an edit (None: the value is taken
-    out); `refused(reason)` when a typed value cannot be used."""
+    out); `refused(reason)` when a typed value cannot be used. With `only_typed` (several items
+    selected, R69) a field changes only after the person typed in it, so that a field that shows
+    "several values" is never written by leaving it."""
 
     def __init__(
         self,
@@ -124,7 +126,9 @@ class FieldRows:
         anchor: QWidget,
         changed: Callable[[str, FieldValue | None], None],
         refused: Callable[[str], None],
+        only_typed: bool = False,
     ) -> None:
+        self.only_typed = only_typed
         self.form = form
         self.anchor = anchor
         self.changed = changed
@@ -138,10 +142,17 @@ class FieldRows:
         # field name -> the refused text, kept in the field while the same item is shown
         self.refused_texts: dict[str, str] = {}
 
-    def show(self, defs: tuple[FieldDef, ...], values: FieldValues, owner: object = None) -> None:
+    def show(
+        self,
+        defs: tuple[FieldDef, ...],
+        values: FieldValues,
+        owner: object = None,
+        several: Collection[str] = (),
+    ) -> None:
         """Show the fields `defs` of the type with the values `values` of the item `owner`; the
         rows are made again only when the fields change (so that a field keeps the focus while
-        the panel fills). A refused text stays in its field while `owner` stays the same."""
+        the panel fills). A refused text stays in its field while `owner` stays the same. A
+        field of `several` (the selected items differ, R69) is empty and says so."""
         if owner != self._owner:
             self.refused_texts = {}
         self._owner = owner
@@ -161,6 +172,11 @@ class FieldRows:
                 kept = self.refused_texts.get(name)
                 edit.setText(edit_text(got.get(name)) if kept is None else kept)
                 self._mark(name, kept is not None)
+                if name in several:
+                    edit.setPlaceholderText(S.MULTI_SEVERAL)
+                else:
+                    number = self._numbers.get(name, False)
+                    edit.setPlaceholderText(S.FIELD_NUMBER_PLACEHOLDER if number else "")
                 if not edit.hasFocus():
                     edit.setCursorPosition(0)
         finally:
@@ -201,7 +217,7 @@ class FieldRows:
 
     def _edited(self, name: str) -> None:
         edit = self.edits.get(name)
-        if edit is None or self._filling:
+        if edit is None or self._filling or (self.only_typed and not edit.isModified()):
             return
         try:
             value = parse_value(
