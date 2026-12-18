@@ -1877,6 +1877,11 @@ BLK_ACTIONS: Final[dict[str, tuple[str, str]]] = {
         "Draw one subsystem with the blocks outside it that it has interfaces with",
     ),
     "export_list": ("Export list…", "Write the blocks and interfaces as .ods, .csv, .txt or .json"),
+    "import_list": (
+        "Import list…",
+        "Read back a list of Export list that was changed in a spreadsheet (.ods or .csv); the "
+        "changes show first",
+    ),
     "copy_picture": ("Copy as picture", "Copy the drawing to the clipboard, for slides"),
     "undo": ("Undo", ""),
     "redo": ("Redo", ""),
@@ -2048,6 +2053,24 @@ BLK_EXPORT_FILTER: Final = (
 )
 BLK_WROTE_PDF: Final = "Wrote {path} ({paper} landscape, smallest text {mm:.1f} mm)."
 BLK_EXPORT_LIST_TITLE: Final = "Export the list of blocks and interfaces"
+BLK_IMPORT_LIST_TITLE: Final = "Import a changed list of blocks and interfaces"
+BLK_IMPORT_LIST_FILTER: Final = "List of Export list (*.ods *.csv)"
+BLK_IMPORT_LIST_FAILED: Final = "The list was not read: {error}"
+BLK_IMPORT_LIST_NOTHING: Final = "{file}: nothing in the diagram changes."
+BLK_IMPORT_LIST_DONE: Final = "Imported {file}: {counts}. Undo takes it all back."
+BLK_UNDO_IMPORT_LIST: Final = "Import {file}"
+IMPORT_LIST_TITLE: Final = "Import list"
+IMPORT_LIST_HEAD: Final = (
+    "{file} changes the block diagram: {counts}. Nothing changes before you choose Apply "
+    "changes; one Undo takes it all back."
+)
+IMPORT_LIST_CHANGES: Final = "Changes"
+IMPORT_LIST_REMOVE: Final = "Remove what the file does not list"
+IMPORT_LIST_REMOVE_TIP: Final = (
+    "Off: blocks and interfaces that the file does not list stay (an old copy of the list "
+    "takes nothing away). On: they are removed; each removal shows in the list first."
+)
+IMPORT_LIST_APPLY: Final = "Apply changes"
 BLK_EXPORT_LIST_FILTER: Final = (
     "Spreadsheet (*.ods);;CSV table (*.csv);;Text (*.txt);;JSON (*.json)"
 )

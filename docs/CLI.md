@@ -1121,15 +1121,16 @@ harness-design-studio blocks export [DIR] [--svg] [--png] [--pdf] [--paper A3|A4
 harness-design-studio blocks verify [DIR] [--model MODEL] [--json] [--tie [--dry-run]]
 harness-design-studio blocks diff [DIR] --since REV [--export FILE]
 harness-design-studio blocks rename OLD NEW [DIR] [--config DIR] [--only-here] [--dry-run]
+harness-design-studio blocks import-list FILE [DIR] [--config DIR] [--remove] [--dry-run]
 ```
 
 Checks, lists, draws, verifies and compares the block diagram of a project: the file `system.blocks.yaml` in the project folder `DIR` (the folder of the harnesses; default: the current folder). The block diagram holds the blocks of the system (flight units, EGSE, GSE and facility items), the subsystems and the interfaces between the blocks ("OBC to payload, RS422 data nominal"). It holds no connectors, pins or wires, and the command writes nothing into a harness `.yml`; only `rename` and `verify --tie` change sidecars, after their list. The format of the file is in [Block diagram format](BLOCKS_FORMAT.md).
 
-The `action` is `check`, `list`, `export`, `verify`, `diff` or `rename`. The systems engineer draws the diagram on the System tab of the Workbench (**File > Block diagram…**, see [Getting started](GETTING_STARTED.md#part-c-the-block-diagram-for-systems-engineers)) or writes the file by hand.
+The `action` is `check`, `list`, `export`, `verify`, `diff`, `rename` or `import-list`. The systems engineer draws the diagram on the System tab of the Workbench (**File > Block diagram…**, see [Getting started](GETTING_STARTED.md#part-c-the-block-diagram-for-systems-engineers)) or writes the file by hand.
 
 | Option | Meaning |
 | --- | --- |
-| `action` | `check`: check the block diagram. `list`: list the blocks and the interfaces. `export`: draw the block diagram as SVG and PNG (or a PDF page). `verify`: compare the harnesses of the folder with the planned interfaces. `diff`: list what changed in the diagram since a Git revision. `rename`: give a block or a subsystem a new name, in the diagram and in the sidecars that name it. |
+| `action` | `check`: check the block diagram. `list`: list the blocks and the interfaces. `export`: draw the block diagram as SVG and PNG (or a PDF page). `verify`: compare the harnesses of the folder with the planned interfaces. `diff`: list what changed in the diagram since a Git revision. `rename`: give a block or a subsystem a new name, in the diagram and in the sidecars that name it. `import-list`: read back a list of `list --export` that was changed in a spreadsheet. |
 | `old`, `new` | `rename` only (`OLD`, `NEW`): the name of the block or subsystem now, and its new name. |
 | `DIR` | The project folder that holds `system.blocks.yaml`. Default: the current folder. A folder without the file gives code `1`. |
 | `--config DIR` | The config folder whose `types.json` gives the block types, models and interface types of the project ([Your own types](BLOCKS_FORMAT.md#your-own-types)); for `check` also the folder whose `library.json` gives the connector library and whose `requirements.csv` lists the known requirement IDs. Default: the folder `config` in the project folder. The `library` of each block must name a device of that library. Without a library folder, the library links are *not checked* (the summary says so). An ID in `reqs` of a block or an interface that `requirements.csv` does not list is the warning `req-unknown`; without the file, the requirement IDs are *not checked*. |
@@ -1144,7 +1145,9 @@ The `action` is `check`, `list`, `export`, `verify`, `diff` or `rename`. The sys
 | `--paper A3\|A4` | `export --pdf` only: the sheet of the PDF, landscape. Default: `A3`. Without `--pdf` it gives code `2`. |
 | `-o OUT`, `--output OUT` | `export` only: the output folder. Default: the project folder. |
 | `--only-here` | `rename` only: rename in `system.blocks.yaml` only; the sidecars keep the old name (their harnesses then show as `not-in-diagram` in `verify`). |
-| `--dry-run` | `rename` and `verify --tie`: print what would change and write nothing. |
+| `--dry-run` | `rename`, `verify --tie` and `import-list`: print what would change and write nothing. |
+| `FILE` | `import-list` only: the `.ods` or `.csv` list, in the layout of `list --export`. |
+| `--remove` | `import-list` only: remove the blocks and interfaces that the file does not list. Without it, they stay: an old copy of the list takes nothing away. |
 | `--subsystem NAME` | `export` only: draw one subsystem with its partners instead of the whole diagram, as `system.blocks.NAME.svg` and `.png` (or `.pdf` with `--pdf`; in `NAME`, each character that is not a letter, a digit, `-` or `_` becomes `_`). The picture holds the subsystem with all it holds and, outside its frame, each block that has an interface with it, pale and with the name of its own subsystem; an interface between two of those blocks is left out. See [One subsystem with its partners](BLOCKS_FORMAT.md#one-subsystem-with-its-partners). A name that is not a subsystem of the diagram gives code `2`. |
 
 `verify` gives code `1` while the diagram has an error, when a harness of the folder cannot be read, and when a harness that names the interfaces it implements (`harness.implements`) has a problem with one of them (an error finding: the interface is not in the diagram, the harness does not mate both blocks, its kind is not a model of both, or two harnesses of one kind implement it). An open interface (no harness yet) and the warnings give `0`. See [Harnesses against the diagram](BLOCKS_FORMAT.md#harnesses-against-the-diagram).
@@ -1202,6 +1205,20 @@ W004.meta.yaml: J2 mates_device OBC -> OBC-A
 ```
 
 In the Workbench, type the new name in **Name** on the System tab: a window lists the same values, with **Change them too** and **Only here**. See [Rename a block, a connector or a harness](BLOCKS_FORMAT.md#rename-a-block-a-connector-or-a-harness).
+
+`import-list` reads back a list that `list --export` (or **Export list…**) wrote and that was changed in a spreadsheet: the `.csv`, or the sheets *Interfaces*, *Block fields* and *Interface fields* of the `.ods`. Only that layout is read. It prints the changes first (as `diff` lists them, renamed blocks first, then the blocks and interfaces that the file does not list and that stay, then each row or cell that was not read, with its sheet and row), then writes `system.blocks.yaml` (the old file stays in `system.blocks.yaml.bak`). A new block name adds a block of the type of its row in its subsystem (a new subsystem is added too); a changed cell changes the type or subsystem of a block or the ends, name, type, requirement IDs, notes or own fields of an interface; a row without an `ID` adds an interface. A block is renamed only through rows that keep their `ID`, and not when sidecars name it (`mates_device`): `rename` does that. Unknown block types, interface types and field columns are reported, not added; *Harness per model* is worked out and not read. The rules are in [Import a changed list](BLOCKS_FORMAT.md#import-a-changed-list).
+
+```
+harness-design-studio blocks import-list inputs/blocks-list.csv
+Import of blocks-list.csv into the block diagram: 3 added
+added: RW2: type wheel; subsystem AOCS
+added: IF-17 (PCDU - RW2: 28 V power wheel 2): from PCDU; to RW2; name 28 V power wheel 2; type power; reqs REQ-FS-010
+added: IF-18 (ADCS - RW2: RS422 wheel 2 data): from ADCS; to RW2; name RS422 wheel 2 data; type data
+models to fill in on the System tab: RW2
+stays, not in the file (26): RW1, TRX, OBC, CAMERA, SAS, BOB, BATSIM, RF-TESTER and 18 more
+```
+
+`import-list` gives code `0`, `3` when a row or a cell of the file was not read (the rest is written), and `2` for a file that is not a list of that layout.
 
 The drawing uses the places of the blocks and subsystems in the file when every block and subsystem has one. Otherwise the command places them: each subsystem is a frame around what it holds, in rows. Each block type has its colour, and each interface type its colour and line pattern; a legend below the drawing names them. Several interfaces between two blocks are drawn side by side, each with its name. The same file always gives the same SVG and PNG bytes. The command uses the font that ships with Pillow, so the drawing does not depend on the fonts of the computer.
 

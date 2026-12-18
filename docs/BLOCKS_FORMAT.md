@@ -30,6 +30,7 @@ Draw, edit and use it on the **System** tab of the Workbench: **Block diagram** 
 - [Ports: the connectors of a block](#ports-the-connectors-of-a-block)
 - [One subsystem with its partners](#one-subsystem-with-its-partners)
 - [Changes since a revision](#changes-since-a-revision)
+- [Import a changed list](#import-a-changed-list)
 - [The list as JSON](#the-list-as-json)
 - [JSON Schema](#json-schema)
 
@@ -293,7 +294,7 @@ The block diagram is drawn, changed and used on the **System** tab of the Workbe
 
 A folder without `system.blocks.yaml` shows **Create diagram**. Only this click makes a diagram: it writes an empty `system.blocks.yaml`. With no project open, the tab offers **Open project…** and **Create diagram…** (you choose the folder first). A diagram that cannot be read says why; fix the file and click **Read again**.
 
-The tab has a head (the title, the folder and the state: *Saved*, the problems of the diagram and the status counts), a toolbar, the canvas and the **Properties** at the right. While the System tab shows, the Properties take the place of the Inspector, and **Undo**, **Redo**, **Cut**, **Copy**, **Paste**, **Delete**, **Select all**, the zoom, **Check** and **Find…** of the Workbench (and their keys) act on the diagram. The **Diagram** menu of the Workbench holds the actions of the diagram: the **Add** submenu (the block types, **Subsystem**, **Link**, **Add copies…**, **Add port…** and **Insert subsystem…**), **Undo**, **Redo**, **Cut**, **Copy**, **Paste**, **Delete**, **Select all**, the **Align** submenu (see below), **Right-angle lines**, **Fold**, **Unfold**, **Unfold all**, **Check**, **Read harnesses again**, **Open harness**, **New harness…**, **Implement in open harness**, **Export picture…**, **Export subsystem picture…**, **Export list…**, **Copy as picture** and **Types…**.
+The tab has a head (the title, the folder and the state: *Saved*, the problems of the diagram and the status counts), a toolbar, the canvas and the **Properties** at the right. While the System tab shows, the Properties take the place of the Inspector, and **Undo**, **Redo**, **Cut**, **Copy**, **Paste**, **Delete**, **Select all**, the zoom, **Check** and **Find…** of the Workbench (and their keys) act on the diagram. The **Diagram** menu of the Workbench holds the actions of the diagram: the **Add** submenu (the block types, **Subsystem**, **Link**, **Add copies…**, **Add port…** and **Insert subsystem…**), **Undo**, **Redo**, **Cut**, **Copy**, **Paste**, **Delete**, **Select all**, the **Align** submenu (see below), **Right-angle lines**, **Fold**, **Unfold**, **Unfold all**, **Check**, **Read harnesses again**, **Open harness**, **New harness…**, **Implement in open harness**, **Export picture…**, **Export subsystem picture…**, **Export list…**, **Import list…**, **Copy as picture** and **Types…**.
 
 The canvas shows exactly the drawing of `blocks export`: **Export picture…** and the command write the same SVG and PNG. The canvas adds the ports of the blocks on top (see [Ports](#ports-the-connectors-of-a-block)); the pictures do not show them.
 
@@ -471,6 +472,19 @@ The block diagram is the baseline of the system. For a change request or a revie
 Every other field that the file gives is compared too. The places on the canvas (`x`, `y`, `width`, `height` and the `route` of an interface) are not: moving a box or a line is not a change of the plan. A renamed block or subsystem is one removed and one added item, and its interfaces show `from` or `to` changed; nothing is guessed from a similar name.
 
 The changes are printed as text, and with `--export` also written to `.ods` (one sheet *Block diagram changes*, one row for each changed field: `Change`, `Item`, `Name or ID`, `Interface` (the blocks and the name of an interface), `What`, `Before`, `After`) or `.txt`. The command line only: a Git revision is typed, and the Workbench has no Git dialog. See [harness-design-studio blocks](CLI.md#harness-design-studio-blocks) for the exit codes. To see what changed in the harnesses (the interfaces and box pins they build), use `harness-design-studio wires --project DIR --since REV`.
+
+## Import a changed list
+
+Systems engineers keep unit and interface lists in spreadsheets. **Diagram > Import list…** on the System tab (and `harness-design-studio blocks import-list FILE [DIR]`, see [the command line](CLI.md#harness-design-studio-blocks)) reads back a list that **Export list…** wrote (`.ods` or `.csv`) after it was changed in a spreadsheet, so that the changes need not be typed again. Only the layout of Export list is read; it is no drawing import.
+
+- **What is read:** the sheet *Interfaces* (the `.csv`): one row per interface and one row per block without an interface; and the sheets *Block fields* and *Interface fields* of the `.ods`. The sheets of sums are worked out and not read.
+- **New rows:** a block name that the diagram does not have adds a block of the type of its row (`From type`, `To type`: the name of the type, as the list writes it, or its key), in its subsystem (a subsystem of the path that the diagram does not have is added). On the canvas the new block gets a free place in its frame, or a free column right of the drawing. A row without an `ID` adds an interface (with the next free id); a row with an `ID` the diagram does not have adds the interface under that id.
+- **Changed cells** change the type or the subsystem of a block, and the ends, name, type, requirement IDs, notes and own fields of an interface. An empty `From type`, `To type` or subsystem cell of a known block changes nothing. When a block is in several rows, the rows that change a value must agree; else it stays and the list says why.
+- **Renames:** a block is renamed only through rows that keep their `ID`: when every row of an interface of `OBC` gives `OBC-A` in its place and no row names `OBC` any more. Without the IDs, `OBC-A` is a new block. A block that harness sidecars name (`mates_device`) is not renamed by an import: rename it in **Name** (or with `blocks rename`), which changes the sidecars too.
+- **What the file does not list stays,** unless **Remove what the file does not list** is ticked (`--remove`). It is off each time: an old copy of the list must not take newer blocks and links away. Subsystems are never removed.
+- **Not added:** a block type, an interface type or a field column that the project does not have ([Your own types](#your-own-types), [Your own fields](#your-own-fields)) is reported with its sheet and row. *Harness per model* is worked out from the models of the blocks, which the list does not hold: a change there is reported, and a new flight block has its models to fill in.
+
+The window shows every change first (added, changed, removed, renamed, what stays and what was not read); nothing changes before **Apply changes**. The import is one undo step, saved at once (the old file stays in `system.blocks.yaml.bak`). The flatsat example has such a list: `inputs/blocks-list.csv` adds a second reaction wheel with its two links.
 
 ## The list as JSON
 

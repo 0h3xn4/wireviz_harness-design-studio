@@ -85,6 +85,7 @@ LAYERS: tuple[tuple[str, tuple[str, ...]], ...] = (
     # a renamed block, connector or harness through the sidecars (the span edits of types_edit)
     ("rename", ("hds.project_rename",)),
     ("edit", ("hds.block_edit",)),  # the canvas edits of the block diagram: its drawing geometry
+    ("import", ("hds.block_import",)),  # a changed block list read back (R62): the edits above
     ("verify", ("hds.verify_icd",)),  # an ICD wire list against a harness: reads io
     # the box pins of a folder (the nets of verify); the status table of a folder (the rules)
     ("project", ("hds.connection_list", "hds.project_status")),
@@ -137,6 +138,10 @@ IO: dict[str, tuple[str, str]] = {
     "hds.block_edit": (
         "The block diagram (`Diagram`); an edit of the canvas (drop, resize, align, new item)",
         "The edited `Diagram` with a place for each block and frame",
+    ),
+    "hds.block_import": (
+        "The block diagram; a list of Export list changed in a spreadsheet (`.ods`, `.csv`)",
+        "The diagram after the import and the list of its changes (nothing is written)",
     ),
     "hds.block_verify": (
         "The block diagram, the harnesses of its project folder (`HarnessView`)",
@@ -246,6 +251,10 @@ IO: dict[str, tuple[str, str]] = {
     "hds.gui.carry_dialog": (
         "The plan of a rename that other sidecars follow (`hds.project_rename`)",
         "The question with the list: Change them too or Only here",
+    ),
+    "hds.gui.import_list_dialog": (
+        "The changes of an import of a list (`hds.block_import`)",
+        "The window with the changes: Remove what the file does not list, Apply changes or Cancel",
     ),
     "hds.gui.cell_table": ("Rows of text cells, pasted cells", "A table view; edits of cells"),
     "hds.gui.commands": ("Edits of the user", "The document, its undo stack and signals"),

@@ -1,0 +1,3 @@
+ID,From,From type,From subsystem,To,To type,To subsystem,Interface,Interface type,Harness per model,Requirements,Notes
+,PCDU,power unit,Flatsat table > Power,RW2,reaction wheel,Flatsat table > AOCS,28 V power wheel 2,power,,REQ-FS-010,EXAMPLE second wheel of the SE list
+,ADCS,attitude control,Flatsat table > AOCS,RW2,reaction wheel,Flatsat table > AOCS,RS422 wheel 2 data,data,,,

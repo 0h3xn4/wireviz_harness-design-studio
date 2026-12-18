@@ -170,6 +170,7 @@ cli:blocks list,flatsat/system.blocks.yaml,System tab: Export list…,blocks lis
 cli:blocks export,flatsat/system.blocks.yaml,"System tab: Export picture…, Export subsystem picture… (SVG, PNG, or PDF for a review, A3 or A4 landscape)",blocks export flatsat -o out --pdf --paper A3
 cli:blocks verify,flatsat/system.blocks.yaml,"System tab: the lines show done or open (Read harnesses again); Check > Tie by id… for harnesses tied by name only",blocks verify flatsat; blocks verify flatsat --tie --dry-run
 cli:blocks diff,flatsat/system.blocks.yaml,"- (compare with a Git revision, for a review)",blocks diff flatsat --since v6.26.0
+cli:blocks import-list,flatsat/inputs/blocks-list.csv,"System tab: Import list… (a list of Export list changed in a spreadsheet)",blocks import-list flatsat/inputs/blocks-list.csv flatsat --dry-run
 cli:blocks rename,flatsat/system.blocks.yaml,"System tab: the side panel of a block: Name (a window lists the sidecars that name it: Change them too, Only here)",blocks rename OBC OBC-A flatsat
 cli:rename-connector,flatsat/W204.yml,"Inspector of a connector: ID (a window lists the other half of the inline pair; it follows at the save)",rename-connector flatsat/W204.yml P2 P20
 cli:types list,flatsat/config/types.json,Design > Types of the project…,types list --config flatsat/config
@@ -240,6 +241,7 @@ system:save,flatsat/system.blocks.yaml,System tab: Save (each change is saved at
 system:export,flatsat/system.blocks.yaml,"System tab: Export picture… (file type SVG, PNG, PDF for a review A3 or A4 landscape)",blocks export --svg --png --pdf --paper
 system:export_subsystem,flatsat/system.blocks.yaml,"System tab: Export subsystem picture… (EGSE bench; SVG, PNG or PDF)",blocks export --subsystem --pdf
 system:export_list,flatsat/system.blocks.yaml,System tab: Export list…,blocks list --export
+system:import_list,flatsat/inputs/blocks-list.csv,"System tab: Import list… (the changes show first; Remove what the file does not list is off)",blocks import-list
 system:copy_picture,flatsat/system.blocks.yaml,System tab: Copy as picture,
 system:undo,-,"System tab: Undo (editing, no element of its own)",
 system:redo,-,"System tab: Redo (editing, no element of its own)",

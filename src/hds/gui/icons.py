@@ -555,6 +555,14 @@ ICONS: Final[dict[str, tuple[str, ...]]] = {
         "M4 16h4v4H4z",
         "M11 18h9",
     ),
+    # a list with an arrow coming in from the left: read a list back (Import list…)
+    "import-list": (
+        "M12 6h9",
+        "M12 12h9",
+        "M12 18h9",
+        "M3 12h6",
+        "m6.5 9 3 3-3 3",
+    ),
 }
 
 
