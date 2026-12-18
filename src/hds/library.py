@@ -474,6 +474,27 @@ def save_entry(
     return written
 
 
+def record_saved_entry(doc: HarnessDoc, connector: str, path: str | Path) -> bool:
+    """After `save_entry` wrote the connector `connector` of `doc` to the entry file `path`:
+    when the sidecar `library` of the connector names that entry (Save to library under its
+    own entry name, to correct the library from the harness), record the hash of the entry as
+    saved in `library_hash`, so the connector matches its entry and the next library change
+    reads as side "library" (HF3-02). True when `doc` changed; False when the connector names
+    another entry, no entry, or has that hash already."""
+    path = Path(path)
+    rec = doc.meta.connector(connector) if connector in doc.connectors else None
+    if rec is None or rec.library != path.stem:
+        return False
+    entries = [e for e in read_entries(path) if e.name == path.stem]
+    if not entries:
+        return False
+    new = entry_hash(entries[0])
+    if rec.library_hash == new:
+        return False
+    doc.meta.connectors[connector] = replace(rec, library_hash=new)
+    return True
+
+
 # ---- library drift: take the library version ---------------------------------------------------
 
 # The WireViz lists of a connector with one value per pin.

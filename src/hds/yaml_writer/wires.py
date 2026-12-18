@@ -11,7 +11,7 @@ from dataclasses import replace
 from typing import Any
 
 from hds.meta import WireMeta
-from hds.yaml_writer.document import DocBase, grouped_part_data
+from hds.yaml_writer.document import DocBase, grouped_part_data, ungrouped_part_data
 from hds.yaml_writer.values import (
     CABLE_SHAPE_KEYS,
     GAUGE_KEYS,
@@ -394,9 +394,11 @@ class WireEdits(DocBase):
     def ungroup_cable(self, cable: str) -> list[tuple[str, int]]:
         """Make each wire of `cable` a one-wire cable of its own (the next free names `W<n>`, in
         the order of the wire numbers) and remove `cable`. Each wire keeps its ends, colour,
-        signal, the gauge and length of the cable and its sidecar record. A shield cannot be
-        split over single wires: a shielded cable is a `DocError` (set Shield to no first).
-        Returns the new (cable, 1) pairs. All or nothing."""
+        signal, the gauge and length of the cable, its part data (`ungrouped_part_data`: its
+        item of each list; in a bundle also the shared `type`, part values and `category`,
+        HF3-10) and its sidecar record. A shield cannot be split over single wires: a shielded
+        cable is a `DocError` (set Shield to no first). Returns the new (cable, 1) pairs. All or
+        nothing."""
         c = self.cables.get(cable)
         if c is None:
             raise DocError(f"There is no cable {cable}.")
@@ -410,13 +412,14 @@ class WireEdits(DocBase):
             raise DocError(f"{cable} has no wire to ungroup.")
         values = self._wire_values(found)
         keep = {k: copy_data(c[k]) for k in (*GAUGE_KEYS, *LENGTH_KEYS) if k in c}
+        part = ungrouped_part_data(self, cable)
 
         def edit() -> list[tuple[str, int]]:
             out: list[tuple[str, int]] = []
             moves: dict[str, str] = {}
-            for w, (colour, label) in zip(found, values, strict=True):
+            for w, (colour, label), parts in zip(found, values, part.wires, strict=True):
                 name = self.next_id("W")
-                attrs: dict[str, Any] = {"wirecount": 1}
+                attrs: dict[str, Any] = {"wirecount": 1, **copy_data(parts)}
                 if colour:
                     attrs["colors"] = [colour]
                 if label:

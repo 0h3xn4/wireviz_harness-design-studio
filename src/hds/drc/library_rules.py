@@ -183,20 +183,43 @@ UNKNOWN_SIDE = (
 )
 
 
-def side_hash(side: PartSide) -> str:
+def side_hash(side: PartSide, given: PartSide | None = None) -> str:
     """A short hash (16 hexadecimal characters) of everything of a connector that the
     comparison can read: the part, the pins in order, the pin labels, the part and interface
     fields and the pin data. An add from the library records the hash of the entry in the
     sidecar (`library_hash`); the connector then has the same hash as long as nobody edits it,
     and the entry as long as the library does not change it. The fields of one place (mates,
-    label, check record) are not in it."""
+    label, check record) are not in it.
+
+    With `given` (the library entry), only the pin labels, interface fields and pin data that
+    the entry gives are read of `side`: what the harness adds where the entry gives nothing (its
+    own signal names, a level of a spare pin) is the harness's own and no edit of the part
+    (HF3-02). The part, the pins and the part fields are always read."""
     pins = [str(p) for p in side.pins]
+
+    def gives_label(p: str) -> bool:
+        return given is None or bool(given.signals.get(p))
+
+    def gives_field(key: str) -> bool:
+        return given is None or key in PART_FIELDS or getattr(given.meta, key) is not None
+
+    def gives_pin(p: str, name: str) -> bool:
+        return given is None or getattr(given.pin(p), name) is not None
+
     fields_of = (*PART_FIELDS, *ICD_FIELDS)
     record = {
         "part": {k: v for k, v in side.part.items() if v is not None},
         "pins": pins,
-        "signals": {str(p): str(s) for p, s in side.signals.items() if s and str(p) in pins},
-        "fields": {k: _show(v) for k in fields_of if (v := getattr(side.meta, k)) is not None},
+        "signals": {
+            str(p): str(s)
+            for p, s in side.signals.items()
+            if s and str(p) in pins and gives_label(str(p))
+        },
+        "fields": {
+            k: _show(v)
+            for k in fields_of
+            if gives_field(k) and (v := getattr(side.meta, k)) is not None
+        },
         "pin_data": {
             p: d
             for p in pins
@@ -204,7 +227,7 @@ def side_hash(side: PartSide) -> str:
                 d := {
                     f.name: _show(v)
                     for f in dataclasses.fields(PinMeta)
-                    if (v := getattr(side.pin(p), f.name)) is not None
+                    if gives_pin(p, f.name) and (v := getattr(side.pin(p), f.name)) is not None
                 }
             )
         },
@@ -215,13 +238,15 @@ def side_hash(side: PartSide) -> str:
 
 def changed_side(harness: PartSide, library: PartSide, recorded: str | None) -> str | None:
     """Which side changed since the add, from the hash `recorded` in the sidecar: `LIBRARY`,
-    `HERE` or `BOTH`; None without a recorded hash, or when neither side changed. A change in
-    the harness to a value that the entry does not give (an own pin label, for example) counts
-    as a change here, although the update keeps it."""
+    `HERE` or `BOTH`; None without a recorded hash, or when neither side changed. The harness
+    counts as changed only in what the entry gives (`side_hash` with `given`): an own pin label
+    or pin data where the entry gives none is not a change here, as the update keeps it
+    (HF3-02). A label that the library took away since the add, while the harness kept it,
+    reads as a change here (one hash cannot tell which keys the entry gave at the add)."""
     if not recorded:
         return None
     entry = side_hash(library) != recorded
-    here = side_hash(harness) != recorded
+    here = side_hash(harness) != recorded and side_hash(harness, library) != recorded
     if entry and here:
         return BOTH
     if entry:
@@ -326,8 +351,10 @@ LIBRARY_RULES: tuple[Rule, ...] = (
         "both. The finding says which side changed when the sidecar has library_hash.",
         "When the library changed, take the library version with 'harness-design-studio "
         "library update FILE CONNECTOR' (or Update from library in the library window). When "
-        "the connector was changed here on purpose, correct the library entry or waive the "
-        "warning with a reason; the update asks first (--force) and would undo the edit.",
+        "the connector was changed here on purpose, save it to the library (Save to library "
+        "under the entry name) or waive the warning with a reason; the update asks first "
+        "(--force) and would undo the edit. The harness's own pin labels and pin data, where "
+        "the entry gives none, are not an edit: the update keeps them.",
         _library_drift,
         basis=LIBRARY_BASIS,
     ),

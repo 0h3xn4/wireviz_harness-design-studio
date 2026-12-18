@@ -110,9 +110,9 @@ Each paste and each cut is one step of **Undo**. Paste uses only a text that the
 1. Select two or more wires: Ctrl+click them on the canvas, or select their rows on the **Wires** tab.
 2. Push Ctrl+G, or right-click a selected wire (or a row) and select **Group into one cable**. To make a WireViz bundle (`category: bundle`), select **Group into a bundle**. The same entries are in the **Edit** menu.
 3. The wires go into one new cable, for example `W5`. Each wire keeps its ends, colour, gauge, length, signal and sidecar data. A cable that has no wire left goes. Wires that all come from bundles go into a bundle. The new cable gets the part data that the wires share (type, part number, manufacturer, MPN, supplier); a bundle gets the part of each wire. Part data that the wires do not share is left out, and the status bar names it.
-4. The wires of one cable must have the same gauge and length. If they do not, or a shield does not fit, nothing changes, and the status bar gives the reason. Group, **Ungroup cable** and Delete of harness items work on the **Harness** and **Wires** tabs; on the other tabs they change nothing.
+4. The wires of one cable must have the same gauge and length. If they do not, or a shield does not fit, nothing changes, and the status bar gives the reason. Group, **Ungroup cable**, Cut, Paste, **Add splice** and Delete of harness items work on the **Harness** and **Wires** tabs; on the other tabs they change nothing. Cut of a connector says which of its wires go to other connectors: Paste brings back only the wires between pasted connectors, Undo brings back all.
 
-To ungroup a cable, select it or one of its wires, then select **Ungroup cable**. Each wire then gets a cable of its own. A shielded cable cannot be ungrouped. Each of these edits is one step of **Undo**.
+To ungroup a cable, select it or one of its wires, then select **Ungroup cable**. Each wire then gets a cable of its own. The wires of a bundle keep their part number, manufacturer, MPN and type, and stay bundles; the part data of a plain cable names the whole cable, so the single wires do not get it, and the status bar names it. A shielded cable cannot be ungrouped. Each of these edits is one step of **Undo**.
 
 ### Add a solder joint
 
@@ -189,10 +189,10 @@ If the Workbench meets an error that it does not expect, it shows one box that n
 ### Find an item and show a part of the harness
 
 1. Select **Edit > Find…** (Ctrl+F).
-2. Type a part of a name or a signal, for example `J2`, `J1:3`, `CAN_H` or `W1`.
+2. Type a part of a name, a signal or a part, for example `J2`, `J1:3`, `CAN_H`, `W1`, a part number, an MPN, a manufacturer, an interface, an ICD document, a wire colour (`RD`) or a gauge (`22 AWG`). The row says which field matches.
 3. Click a row. The Workbench selects the connector, pin, cable or wire and scrolls the canvas to it.
 
-On the System tab, the same **Find…** searches the block diagram: blocks, subsystems, links, types, requirement IDs and the harnesses that build a link (see [Draw and edit on the System tab](BLOCKS_FORMAT.md#draw-and-edit-on-the-system-tab)).
+On the System tab, the same **Find…** searches the block diagram: blocks, subsystems, ports, links, types, requirement IDs, field values (`6,5` finds 6.5), notes and the harnesses that build a link. When nothing is found where Find searches but the other place has matches (the open harness, or the diagram), the line under the list says how many and on which tab (see [Draw and edit on the System tab](BLOCKS_FORMAT.md#draw-and-edit-on-the-system-tab)).
 
 To see one part of the harness, use the box **Show** at the right of the tabs. Select a pin role (from the sidecar), a connector or a cable. The canvas fades all the other items. Select **All** to show everything again. The box does not change the file.
 

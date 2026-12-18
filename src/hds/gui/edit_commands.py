@@ -29,7 +29,13 @@ from hds.gui.harness_canvas import GAP, free_offset, row_shapes, shapes_rect
 from hds.gui.pin_table import PinTableDialog
 from hds.gui.project_commands import ProjectCommands
 from hds.meta import Point
-from hds.yaml_writer import DocError, GroupedPart, HarnessDoc, grouped_part_data
+from hds.yaml_writer import (
+    DocError,
+    GroupedPart,
+    HarnessDoc,
+    grouped_part_data,
+    ungrouped_part_data,
+)
 
 
 def _count(n: int, one: str, many: str) -> str:
@@ -48,6 +54,9 @@ class EditCommands(ProjectCommands):
         return dialog
 
     def add_splice(self) -> str | None:
+        if not self._harness_tab(S.SPLICE_WHAT):  # not into a harness that is not shown (HF3-14)
+            return None
+
         def edit(doc: HarnessDoc) -> str:
             cid = doc.add_splice()
             place_new(doc, cid)
@@ -171,7 +180,10 @@ class EditCommands(ProjectCommands):
             return False
         if self._in_wires_table():
             return False  # the rows of the table are not cut; Delete removes wires
+        if not self._harness_tab(S.CUT_WHAT):  # Pin matrix, Preview: the harness is not shown
+            return False
         conns, cables = self._copy_ids()
+        lost = self._wires_left_behind(conns, cables)
         if self.copy_selection() is None:
             return False
 
@@ -193,8 +205,24 @@ class EditCommands(ProjectCommands):
         if self.store.apply(S.UNDO_CUT.format(what=what), edit) is None:
             return False
         self.store.select([])
-        self.show_message(S.CUT_DONE.format(what=what))
+        if lost:  # the wires that go with the connectors and do not come back (HF3-14)
+            wires = ", ".join(lost[:6]) + (S.AND_N_MORE.format(n=len(lost) - 6) if lost[6:] else "")
+            self.show_message(S.CUT_DONE_WIRES.format(what=what, n=len(lost), wires=wires))
+        else:
+            self.show_message(S.CUT_DONE.format(what=what))
         return True
+
+    def _wires_left_behind(self, conns: list[str], cables: list[str]) -> list[str]:
+        """The wires (`W1:2`) that a Cut of `conns` and `cables` removes and a Paste does not
+        bring back: a wire at a cut connector whose other end is not cut with it (Paste brings
+        back only the wires between pasted connectors)."""
+        cut = set(conns)
+        out: list[str] = []
+        for w in self.store.doc.wires():
+            ends = {w.from_connector, w.to_connector} - {None}
+            if ends & cut and not ends <= cut and w.cable not in cables:
+                out.append(f"{w.cable}:{w.wire}")
+        return out
 
     def paste(self) -> list[str] | None:
         """Edit > Paste (Ctrl+V on the canvas): the connectors and cables of the clipboard come
@@ -211,6 +239,8 @@ class EditCommands(ProjectCommands):
         text = QGuiApplication.clipboard().text()
         if self._in_wires_table() and not text.startswith(CLIPBOARD_MARK):
             self.wires.paste_text(text)
+            return None
+        if not self._harness_tab(S.PASTE_WHAT):  # not into a harness that is not shown (HF3-14)
             return None
         return self.paste_text(text)
 
@@ -342,6 +372,10 @@ class EditCommands(ProjectCommands):
             self.show_message(S.SELECT_ONE_CABLE)
             return None
         cable = cables.pop()
+        try:
+            dropped = ungrouped_part_data(self.store.doc, cable).dropped
+        except DocError:
+            dropped = ()
         made = self.store.apply(
             S.UNDO_UNGROUP.format(cable=cable), lambda d: d.ungroup_cable(cable)
         )
@@ -349,7 +383,11 @@ class EditCommands(ProjectCommands):
             return None
         self.store.select([wire_id(c, w) for c, w in made])
         names = ", ".join(c for c, _ in made)
-        self.show_message(S.UNGROUPED.format(cable=cable, names=names))
+        text = S.UNGROUPED.format(cable=cable, names=names)
+        if dropped:  # the part data of the whole cable fits no single wire: named (HF3-10)
+            fields = S.AND.join(S.PART_FIELD_NAMES.get(k, k) for k in dropped)
+            text += " " + S.UNGROUP_DROPPED.format(cable=cable, fields=fields)
+        self.show_message(text)
         return made
 
     # ---- solder joint -----------------------------------------------------------------------

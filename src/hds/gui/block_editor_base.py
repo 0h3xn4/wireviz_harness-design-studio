@@ -571,11 +571,12 @@ class EditorBase(QWidget):
 
     # ---- Find (Edit > Find on the System tab, roadmap R44) -----------------------------------
     def find_text(self, text: str) -> list[Found]:
-        """The blocks, subsystems and links that hold `text`, with the harnesses of the folder
-        that build each link (all models; none while the diagram has errors)."""
+        """The blocks, subsystems, ports and links that hold `text`, with the harnesses of the
+        folder that build each link (all models; none while the diagram has errors) and the
+        ports drawn on the canvas (HF3-15)."""
         v = self.harness_verification()
         built = {} if v is None else {p.interface.id: p.harnesses for p in v.planned}
-        return find_in_diagram(self.diagram, text, built)
+        return find_in_diagram(self.diagram, text, built, self.canvas.ports)
 
     def show_keys(self, keys: list[str]) -> list[str]:
         """Select the items `keys` that the diagram has, show them in the Properties and scroll

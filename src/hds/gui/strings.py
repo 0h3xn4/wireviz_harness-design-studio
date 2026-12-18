@@ -333,6 +333,10 @@ NO_CONFIG_FOLDER: Final = "no config folder next to the harness"
 NO_CONFIG_UNTITLED: Final = "no config folder (save the harness next to a config folder)"
 KIND_NOT_SET: Final = "not set"
 NOT_SAVED_EDIT: Final = "Not saved: the value you typed was not taken. {error}"
+NOT_CLOSED_EDIT: Final = (
+    "The harness stays open: the value you typed was not taken. {error} Correct the value "
+    "first."
+)
 SAVED_ROWS_WAIT: Final = (
     "Saved {name}, but {n} pasted wire rows are not in the file: they wait in the Wires tab. "
     "Correct or delete them."
@@ -423,6 +427,10 @@ SELECT_TO_COPY: Final = "Select connectors or a cable, then copy them."
 COPIED_ITEMS: Final = "Copied {what}. Paste them with Ctrl+V."
 UNDO_CUT: Final = "Cut {what}"
 CUT_DONE: Final = "Cut {what}. Paste them with Ctrl+V."
+CUT_DONE_WIRES: Final = (
+    "Cut {what} and {n} wires to other connectors ({wires}). Ctrl+V brings back only the wires "
+    "between pasted connectors; Ctrl+Z brings back all."
+)
 CLIPBOARD_NOT_HDS: Final = (
     "The clipboard holds no connectors of Harness Design Studio. Copy connectors first."
 )
@@ -438,6 +446,10 @@ GROUPED_BUNDLE: Final = "Moved {n} wires into the new bundle {cable}."
 SELECT_ONE_CABLE: Final = "Select one cable or wires of one cable, then ungroup it."
 UNDO_UNGROUP: Final = "Ungroup cable {cable}"
 UNGROUPED: Final = "Ungrouped {cable}: each wire has a cable of its own ({names})."
+UNGROUP_DROPPED: Final = (
+    "The single wires have no {fields}: on {cable} they named the whole cable. Give each wire "
+    "its part in the Inspector."
+)
 # the part data that Ctrl+G could not carry to the new cable, named (HF2-14)
 GROUP_DROPPED: Final = (
     "{cable} has no {fields}: the wires did not share them. Set them in the Inspector."
@@ -457,6 +469,9 @@ HARNESS_TABS_ONLY: Final = (
 GROUP_WHAT: Final = "Group"
 UNGROUP_WHAT: Final = "Ungroup"
 DELETE_WHAT: Final = "Delete of harness items"
+CUT_WHAT: Final = "Cut of harness items"
+PASTE_WHAT: Final = "Paste of harness items"
+SPLICE_WHAT: Final = "Add splice"
 # the filter of the Wires tab hides selected wires: an edit leaves them (HF2-02)
 HIDDEN_LEFT: Final = "The filter hides {wires} of the selection: they stay."
 SELECT_TO_DELETE_SHOWN: Final = (
@@ -1149,10 +1164,15 @@ N_IMPORTS: Final = " ({n} imports)"
 
 # Find
 FIND_TITLE: Final = "Find"
-FIND_PLACEHOLDER: Final = "A name or a signal, for example J1, J1:3, CAN_H or W2"
+FIND_PLACEHOLDER: Final = (
+    "A name, a signal or a part, for example J1, J1:3, CAN_H, W2, a part number or 22 AWG"
+)
 FIND: Final = "Find"
 FOUND_ITEMS: Final = "Found items"
-FIND_HINT: Final = "Type a part of a name or a signal."
+FIND_HINT: Final = (
+    "Type a part of a name, a signal, a part number, MPN, manufacturer, interface, colour or "
+    "gauge."
+)
 N_FOUND: Final = "{n} found."
 NOTHING_FOUND: Final = "Nothing found."
 FOUND_CONNECTOR: Final = "Connector {cid}{what}"
@@ -1168,8 +1188,8 @@ FIND_DIAGRAM_PLACEHOLDER: Final = (
     "A block, subsystem, link, type, requirement or harness, for example OBC, IF-3 or power"
 )
 FIND_DIAGRAM_HINT: Final = (
-    "Type a part of a block or subsystem name, a link ID or name, a type, a requirement ID or "
-    "a harness file name."
+    "Type a part of a block or subsystem name, a port, a link ID or name, a type, a "
+    "requirement ID, a field value, notes or a harness file name."
 )
 FIND_NO_DIAGRAM: Final = "This project has no block diagram yet: there is nothing to find here."
 FOUND_SUBSYSTEM: Final = "Subsystem {name}"
@@ -1179,6 +1199,29 @@ FOUND_REQS: Final = "  requirements {reqs}"
 FOUND_FIELDS: Final = "  {fields}"  # own fields whose value holds the text (R48)
 FOUND_INTERFACE: Final = "Link {id} {a} – {b}: {name}({type}){more}"
 FOUND_BUILT: Final = "  built by {harnesses}"
+FOUND_NOTES: Final = "  notes: {notes}"
+FOUND_PORT: Final = "Port {port} of {block}{interface}{plugged}"
+FOUND_PLUGGED: Final = ", plugged by {harnesses}"
+# the field names of a Find row whose part data matches (HF3-15)
+FIND_FIELD_NAMES: Final = {
+    "pn": "part number",
+    "manufacturer": "manufacturer",
+    "mpn": "MPN",
+    "part_id": "part ID",
+    "interface": "interface",
+    "icd_doc": "ICD",
+    "notes": "notes",
+    "colour": "colour",
+    "gauge": "gauge",
+    "note": "note",
+}
+# Find found nothing where it searches, but the other place (harness or diagram) holds matches
+NOTHING_FOUND_HARNESS_HAS: Final = (
+    "Nothing found in the block diagram; the open harness has {n} (Harness tab)."
+)
+NOTHING_FOUND_DIAGRAM_HAS: Final = (
+    "Nothing found in the harness; the block diagram has {n} (System tab)."
+)
 NOT_IN_DIAGRAM: Final = "The item is not in the block diagram."
 
 # the Show filter of the canvas: the kinds of an option
@@ -1341,9 +1384,9 @@ SAVED_ENTRY: Final = "Saved {cid} to the library as {name}."
 SAVED_TO_LIBRARY: Final = "Saved connector {cid} to the library."
 UPDATE_FROM_LIBRARY: Final = "Update from library"
 UPDATE_FROM_LIBRARY_TIP: Final = (
-    "Take the library version of the selected connector: the entry that its sidecar library "
-    "names (rule library-drift). Its wires, mates and label stay. It asks first when the "
-    "connector was changed in this harness."
+    "Take the library version of each selected connector: the entry that its sidecar library "
+    "names (rule library-drift). Their wires, mates, label and own pin labels stay. It asks "
+    "first when a connector was changed in this harness."
 )
 NO_LIBRARY_ENTRY: Final = (
     "{cid} names no library entry. Add the connector from the library, or write the entry name "
@@ -1363,8 +1406,36 @@ UPDATE_CHANGED_HERE: Final = (
 UPDATE_TAKE_LIBRARY: Final = "Take library version"
 UPDATE_KEEP_EDIT: Final = "Keep my edit"
 UPDATE_KEPT: Final = (
-    "{cid} keeps its edit. Correct the library entry, or waive library-drift with a reason."
+    "{cid} keeps its edit. To make it the library version, save it to the library under its "
+    "entry name (Save selection); or waive library-drift with a reason."
 )
+# kept, when the library changed too: the ICD update is not in the connector (HF3-02, HF3-24)
+UPDATE_KEPT_BOTH: Final = (
+    "{cid} keeps its edit and the old library values: the library entry changed too, and that "
+    "change is not in {cid}. Compare with the entry, then take the library version and make "
+    "your edit again, or waive library-drift with a reason."
+)
+UPDATE_MIXED: Final = (
+    "\n\nThe library entry and this harness both changed. The list mixes both changes: the "
+    "tool cannot tell which line changed on which side. Show the library entry to compare."
+)
+UPDATE_SHOW_ENTRY: Final = "Show the library entry"
+UPDATE_COMPARE: Final = (
+    "{cid} is unchanged. The entry {entry} is selected: compare its pins with the connector, "
+    "then press Update from library again."
+)
+# several connectors in one update (HF3-25)
+UPDATE_CHANGED_HERE_MANY: Final = (
+    "{n} of the selected connectors were changed in this harness since the add.\n\nTaking "
+    "the library version overwrites:"
+)
+UPDATE_ONE_OF_MANY: Final = "{cid} (entry {entry}: {why}):"
+UPDATES_KEPT: Final = "Kept the edits of {cids}."
+ENTRIES_MATCH: Final = "{cids} match their library entries; nothing to update."
+UNDO_UPDATE_ENTRIES: Final = "Update {n} connectors from the library"
+UPDATED_MANY: Final = "Updated {n} connectors from the library: {cids}."
+UPDATED_MANY_FROM_LIBRARY: Final = "Updated {n} connectors from the library ({cids})."
+UNDO_RECORD_ENTRY: Final = "Record {cid} as the library entry {entry}"
 UNDO_ADD_CABLE: Final = "Add cable {entry} from the library"
 ADDED_CABLE_FROM_ENTRY: Final = (
     "Added the cable {cable} from the entry {entry}. It has no wires yet."

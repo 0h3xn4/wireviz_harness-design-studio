@@ -54,6 +54,7 @@ from hds.library import (
     changed,
     drift,
     load_library,
+    record_saved_entry,
     save_cable,
     save_entry,
     search_library,
@@ -156,6 +157,7 @@ class LibraryWindow(Dialog):
         mark(self.add_button, "primary")
         self.save_button = QPushButton(S.SAVE_SELECTION)
         self.save_button.setToolTip(S.SAVE_SELECTION_TIP)
+        self.shown_entry: str | None = None  # "Show the library entry" of the last question
         self.update_button = QPushButton(S.UPDATE_FROM_LIBRARY)
         self.update_button.setToolTip(S.UPDATE_FROM_LIBRARY_TIP)
         close = QPushButton(S.CLOSE)
@@ -307,11 +309,18 @@ class LibraryWindow(Dialog):
     # ---- add and save -----------------------------------------------------------------------
     def selected_connector(self) -> str | None:
         """The connector of the first selected connector or pin of the harness."""
+        found = self.selected_connectors()
+        return found[0] if found else None
+
+    def selected_connectors(self) -> list[str]:
+        """The connectors of the selected connectors and pins of the harness, in the order of
+        the selection, each once."""
+        out: list[str] = []
         for item in self.store.selection:
             kind, *rest = split_id(item)
             if kind in ("conn", "pin") and rest[0] in self.store.doc.connectors:
-                return rest[0]
-        return None
+                out.append(rest[0])
+        return list(dict.fromkeys(out))
 
     def selected_cable(self) -> str | None:
         """The cable of the harness when the selection is that cable or wires of it only."""
@@ -331,7 +340,7 @@ class LibraryWindow(Dialog):
         cid = self.selected_connector()
         self.save_button.setEnabled(cid is not None or self.selected_cable() is not None)
         self.update_button.setEnabled(
-            cid is not None and bool(self.store.doc.meta.connector(cid).library)
+            any(self.store.doc.meta.connector(c).library for c in self.selected_connectors())
         )
 
     def add_selected(self) -> str | None:
@@ -412,6 +421,13 @@ class LibraryWindow(Dialog):
         except (*EDIT_ERRORS, OSError) as exc:
             self.outcome.setText(S.CANNOT_SAVE_ENTRY.format(cid=cid, error=exc))
             return None
+        if cable is None and record_saved_entry(self.store.doc.copy(), cid, path):
+            # saved under the entry it names: the connector records the new hash (HF3-02)
+            saved_cid = cid
+            self.store.apply(
+                S.UNDO_RECORD_ENTRY.format(cid=cid, entry=path.stem),
+                lambda doc: record_saved_entry(doc, saved_cid, path),
+            )
         self.save_name.clear()
         self.search.clear()
         self.refresh()
@@ -424,62 +440,145 @@ class LibraryWindow(Dialog):
     def confirm_update(self, cid: str, entry: str, why: str, found: list[str]) -> bool:
         """Ask before the update overwrites a connector that was changed in the harness since
         the add (sidecar library_hash, 5.3 REQ-LIB-07); True to take the library version. The
-        default button keeps the edit."""
-        shown = found[:12]
-        more = [S.AND_N_MORE.format(n=len(found) - len(shown)).lstrip("; ")] if found[12:] else []
+        default button keeps the edit. When both sides changed, the question says that the list
+        mixes the library's change and the harness edit, and offers to show the entry in this
+        window to compare (HF3-24)."""
+        both = why == SIDE_WORDS["both"]
+        return self._ask_update(
+            S.UPDATE_CHANGED_HERE.format(cid=cid, entry=entry, why=why),
+            found,
+            mixed=both,
+            entry=entry if both else None,
+        )
+
+    def _ask_update(
+        self, text: str, lines: list[str], *, mixed: bool, entry: str | None = None
+    ) -> bool:
+        """The question of `confirm_update` and `confirm_updates`: Take library version, Keep
+        my edit (the default, also Esc) and, with `entry`, Show the library entry (it selects
+        the entry in this window; nothing changes)."""
+        shown = lines[:12]
+        more = [S.AND_N_MORE.format(n=len(lines) - len(shown)).lstrip("; ")] if lines[12:] else []
         box = QMessageBox(self)
         box.setIcon(QMessageBox.Icon.Warning)
         box.setWindowTitle(S.UPDATE_CHANGED_HERE_TITLE)
-        box.setText(S.UPDATE_CHANGED_HERE.format(cid=cid, entry=entry, why=why))
+        box.setText(text + (S.UPDATE_MIXED if mixed else ""))
         box.setInformativeText("\n".join([*shown, *more]))
         take = box.addButton(S.UPDATE_TAKE_LIBRARY, QMessageBox.ButtonRole.AcceptRole)
         keep = box.addButton(S.UPDATE_KEEP_EDIT, QMessageBox.ButtonRole.RejectRole)
+        show = (
+            box.addButton(S.UPDATE_SHOW_ENTRY, QMessageBox.ButtonRole.HelpRole)
+            if entry is not None
+            else None
+        )
         box.setDefaultButton(keep)
         box.setEscapeButton(keep)
         name_controls(box)
         box.exec()
+        if show is not None and box.clickedButton() is show:
+            assert entry is not None
+            self.search.clear()
+            self.select_entry(entry, "connector")
+            self.shown_entry = entry
+            return False
         return box.clickedButton() is take
 
+    def confirm_updates(self, asks: list[tuple[str, str, str, list[str]]]) -> bool:
+        """One question for several connectors changed in the harness (HF3-25): each one with
+        its entry, its side and what the update would overwrite. True takes the library version
+        of all of them; Keep (the default) keeps them, and the others are still updated."""
+        lines: list[str] = []
+        for cid, entry, side, found in asks:
+            lines.append(S.UPDATE_ONE_OF_MANY.format(cid=cid, entry=entry, why=SIDE_WORDS[side]))
+            lines += [f"  {line}" for line in found]
+        mixed = any(side == "both" for _, _, side, _ in asks)
+        return self._ask_update(S.UPDATE_CHANGED_HERE_MANY.format(n=len(asks)), lines, mixed=mixed)
+
     def update_selection(self) -> list[str] | None:
-        """The selected connector of the harness takes the version of its library entry (the
-        sidecar `library`) in one undo step. Returns what differed (empty when it matches the
-        entry: then nothing changes), or None when it cannot be updated."""
-        cid = self.selected_connector()
-        if cid is None:
+        """Each selected connector of the harness that names a library entry (the sidecar
+        `library`) takes the version of its entry, all in one undo step (HF3-25). Connectors
+        changed in the harness since the add are asked about first, in one question; Keep
+        leaves them and updates the others. Returns what differed (for several connectors each
+        line starts with the connector), empty when all match the entries (then nothing
+        changes), or None when nothing can be updated."""
+        cids = self.selected_connectors()
+        if not cids:
             self.outcome.setText(S.SELECT_HARNESS_CONNECTOR)
             return None
-        name = self.store.doc.meta.connector(cid).library
-        if not name:
-            self.outcome.setText(S.NO_LIBRARY_ENTRY.format(cid=cid))
+        named = [c for c in cids if self.store.doc.meta.connector(c).library]
+        if not named:
+            self.outcome.setText(S.NO_LIBRARY_ENTRY.format(cid=cids[0]))
             return None
         if self.library is None:
             self.outcome.setText(S.CHOOSE_LIBRARY)
             return None
-        try:
-            entry = self.library.find(name)
-        except LibraryError as exc:
-            self.outcome.setText(S.CANNOT_UPDATE_ENTRY.format(cid=cid, error=exc))
-            return None
-        found = drift(self.store.doc, cid, entry)
-        if not found:
-            self.outcome.setText(S.ENTRY_MATCHES.format(cid=cid, entry=name))
-            return []
-        side = changed(self.store.doc, cid, entry)
-        if side in ("here", "both"):  # the update would undo an edit made in the harness
-            assert side is not None
-            if not self.confirm_update(cid, name, SIDE_WORDS[side], found):
-                self.outcome.setText(S.UPDATE_KEPT.format(cid=cid))
+        plan: list[tuple[str, LibraryEntry, list[str], str | None]] = []
+        for cid in named:
+            name = self.store.doc.meta.connector(cid).library
+            assert name is not None
+            try:
+                entry = self.library.find(name)
+            except LibraryError as exc:
+                self.outcome.setText(S.CANNOT_UPDATE_ENTRY.format(cid=cid, error=exc))
                 return None
-        taken = self.store.apply(
-            S.UNDO_UPDATE_ENTRY.format(cid=cid, entry=name),
-            lambda doc: update_entry(doc, cid, entry, force=True),
-        )
-        if taken is None:
-            self.outcome.setText(S.UPDATE_FAILED.format(cid=cid))
+            found = drift(self.store.doc, cid, entry)
+            if found:
+                plan.append((cid, entry, found, changed(self.store.doc, cid, entry)))
+        if not plan:
+            if len(named) == 1:
+                entry_name = self.store.doc.meta.connector(named[0]).library
+                self.outcome.setText(S.ENTRY_MATCHES.format(cid=named[0], entry=entry_name))
+            else:
+                self.outcome.setText(S.ENTRIES_MATCH.format(cids=", ".join(named)))
+            return []
+        asks = [(c, e.name, side, f) for c, e, f, side in plan if side in ("here", "both")]
+        kept: list[tuple[str, str]] = []
+        if asks:
+            if len(asks) == 1:
+                cid, name, side, found = asks[0]
+                take = self.confirm_update(cid, name, SIDE_WORDS[side], found)
+            else:
+                take = self.confirm_updates(asks)
+            if not take:
+                kept = [(c, side) for c, _, side, _ in asks]
+                plan = [p for p in plan if p[0] not in {c for c, _ in kept}]
+        if not plan:
+            cid, side = kept[0]
+            if self.shown_entry is not None:
+                self.outcome.setText(S.UPDATE_COMPARE.format(cid=cid, entry=self.shown_entry))
+                self.shown_entry = None
+            elif len(kept) == 1:
+                kept_text = S.UPDATE_KEPT_BOTH if side == "both" else S.UPDATE_KEPT
+                self.outcome.setText(kept_text.format(cid=cid))
+            else:
+                self.outcome.setText(S.UPDATES_KEPT.format(cids=", ".join(c for c, _ in kept)))
             return None
-        what = "; ".join(taken[:3])
-        if len(taken) > 3:
-            what += S.AND_N_MORE.format(n=len(taken) - 3)
-        self.outcome.setText(S.UPDATED_FROM_ENTRY.format(cid=cid, entry=name, what=what))
-        self.store.message.emit(S.UPDATED_FROM_LIBRARY.format(cid=cid))
-        return taken
+
+        def edit(doc: HarnessDoc) -> list[tuple[str, list[str]]]:
+            return [(c, update_entry(doc, c, e, force=True)) for c, e, _, _ in plan]
+
+        if len(plan) == 1:
+            what_undo = S.UNDO_UPDATE_ENTRY.format(cid=plan[0][0], entry=plan[0][1].name)
+        else:
+            what_undo = S.UNDO_UPDATE_ENTRIES.format(n=len(plan))
+        taken = self.store.apply(what_undo, edit)
+        if taken is None:
+            self.outcome.setText(S.UPDATE_FAILED.format(cid=plan[0][0]))
+            return None
+        if len(taken) == 1:
+            cid, lines = taken[0]
+            what = "; ".join(lines[:3])
+            if len(lines) > 3:
+                what += S.AND_N_MORE.format(n=len(lines) - 3)
+            text = S.UPDATED_FROM_ENTRY.format(cid=cid, entry=plan[0][1].name, what=what)
+            self.store.message.emit(S.UPDATED_FROM_LIBRARY.format(cid=cid))
+            result = lines
+        else:
+            names = ", ".join(c for c, _ in taken)
+            text = S.UPDATED_MANY.format(n=len(taken), cids=names)
+            self.store.message.emit(S.UPDATED_MANY_FROM_LIBRARY.format(n=len(taken), cids=names))
+            result = [f"{c}: {line}" for c, lines in taken for line in lines]
+        if kept:
+            text += " " + S.UPDATES_KEPT.format(cids=", ".join(c for c, _ in kept))
+        self.outcome.setText(text)
+        return result

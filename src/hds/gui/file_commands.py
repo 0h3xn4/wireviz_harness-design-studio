@@ -246,8 +246,15 @@ class FileCommands(WindowBase):
         return box.clickedButton() is go
 
     def confirm_discard(self) -> bool:
-        """True when the work can go: it is saved, saved now, or the person discards it. Pasted
-        wire rows that wait (not in the harness) are asked about first."""
+        """True when the work can go: it is saved, saved now, or the person discards it. A value
+        still being typed (in the Inspector or in a table cell, no Enter yet) is taken first, as
+        Save takes it, so it counts as unsaved work; a value that is refused says why and the
+        work stays (HF3-03). Pasted wire rows that wait (not in the harness) are asked about
+        next."""
+        error = self.commit_edits()
+        if error is not None:
+            self.show_error(S.NOT_CLOSED_EDIT.format(error=error))
+            return False
         waiting = self.wires.waiting_rows()
         if waiting and not self.ask_waiting_rows(waiting):
             self.tabs.setCurrentWidget(self.wires)
