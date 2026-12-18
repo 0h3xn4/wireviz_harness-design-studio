@@ -1574,13 +1574,25 @@ DEVICE_USED_BY: Final = (
 DEVICE_CHANGED_TITLE: Final = "Device changed"
 DEVICE_CHANGED_TEXT: Final = (
     "The device {name} was changed in the library since this window opened it (on the System "
-    "tab or in another window). Save would overwrite that change.\n\nRead again: show the "
-    "device as it is now; what you typed here goes.\nReplace anyway: save this window's "
-    "device; the other change goes."
+    "tab or in another window). Save would overwrite that change.\n\nChanged on disk:\n"
+    "{changes}\n\nRead again: show the device as it is now; Ctrl+Z in this window brings back "
+    "what you typed here.\nReplace anyway: save this window's device; the other change goes "
+    "(the file before is kept as a .bak copy)."
 )
 DEVICE_RELOAD: Final = "Read again"
 DEVICE_REPLACE_ANYWAY: Final = "Replace anyway"
 DEVICE_RELOADED: Final = "Read the device {name} again from the library. Nothing was saved."
+# what differs on disk since Edit device… opened the device (HF3-13)
+DEVICE_RELOAD_UNDO: Final = "Ctrl+Z brings back what you typed."
+DEVICE_OTHER_CHANGE_KEPT: Final = "The device as it was on disk before is in {file}."
+DEVICE_CHANGES_UNKNOWN: Final = "• (the files differ; the window cannot say which value)"
+DEVICE_VALUE_CHANGED: Final = "{where}: {key} {old} → {new}"
+DEVICE_VALUE_NONE: Final = "(none)"
+DEVICE_PIN_PLACE: Final = "{cid} pin {pin}"
+DEVICE_PINS_NEW: Final = "{cid}: new pins {pins}"
+DEVICE_PINS_GONE: Final = "{cid}: pins {pins} are gone"
+DEVICE_CONNECTOR_NEW_ON_DISK: Final = "{cid}: new connector"
+DEVICE_CONNECTOR_GONE_ON_DISK: Final = "{cid}: the connector is gone"
 # a save under the name of a device with other connectors (HF2-03)
 DEVICE_UPDATE_TEXT: Final = (
     "The library has a device {name} already, with connectors this window does not have: "
@@ -1621,6 +1633,18 @@ REQS_RENAMED_TOO: Final = "{old} is now {new} in {files} too."
 REQS_UNDO_HINT: Final = "Ctrl+Z puts it back."
 REQS_UNDONE: Final = "Undone: the list is as it was before the last change, saved."
 REQS_REDONE: Final = "Redone: the change of the list is saved again."
+# an undo or redo that left project files that changed since the rename (HF3-11)
+REQS_LEFT_FILE: Final = "{file} changed since and still names {rid}"
+REQS_FILES_LEFT: Final = (
+    "Left as they are: {files}. Check them: the ID there is not in the list as it is now."
+)
+# a rename carried into the open harness under its unsaved steps (HF3-12)
+REQS_RENAME_PAIR: Final = "{old} → {new}"
+REQS_FOLLOWED_OPEN: Final = (
+    "The requirement rename {renames} from Design > Requirements… is in {name} too; your unsaved "
+    "changes stay, and Ctrl+Z here takes back only your own edits."
+)
+REQS_UNDO_THERE: Final = "To take the rename back, press Ctrl+Z in the Requirements window."
 REQS_CARRY_WHY: Final = (
     "Else these harnesses and blocks name an ID that the list does not have, and Check shows "
     "req-unknown there."
