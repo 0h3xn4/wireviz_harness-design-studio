@@ -257,6 +257,10 @@ IO: dict[str, tuple[str, str]] = {
         "The own fields of a block or interface type (`config/types.json`), the selected item",
         "The field rows of the System tab side panel; Fields… of the Types window (R48)",
     ),
+    "hds.gui.harness_fields": (
+        "The own fields of the harnesses (`harness_fields` of `config/types.json`)",
+        "Fields… of the Types window with Harness kinds chosen (R74)",
+    ),
     "hds.gui.block_editor": (
         "`system.blocks.yaml` of a project folder, the layers of the editor",
         "The block diagram editor on the System tab: its widgets, signals and head",

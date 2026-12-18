@@ -28,6 +28,10 @@ folder when it exists (as the Workbench finds it next to a harness, D7), else no
   `12 of 40 written`; `not exported` (no plan), `plan changed since export` (the tests of the
   harness are no longer those of the plan), `no tests` or `cannot be read`. The tool counts what
   the person wrote and does not judge pass or fail;
+- one column per own field of the harnesses (`harness_fields` of `config/types.json`, roadmap
+  R74: `Serial number`, `Test house` ...): the value of the sidecar `harness.fields`, as typed
+  (`to fill in` in the `.ods` when the kind of the harness has the field and no value is given;
+  empty when its kind does not have it). JSON: `fields` of each harness;
 - `Note`: why the outputs are not current, or why the harness cannot be read.
 
 A harness that cannot be read is a row with its problem, and the other harnesses are still
@@ -64,6 +68,7 @@ from hds.ods import (
     tables_ods,
 )
 from hds.provenance import OutputCheck, check_outputs, file_label, provenance_path, view_inputs
+from hds.vocabulary import HarnessField, field_text
 
 FORMAT = "hds-project-status"
 FORMAT_VERSION = 1
@@ -81,6 +86,7 @@ COLUMNS = (
     "Note",
 )
 WIDTHS = (40.0, 14.0, 18.0, 16.0, 18.0, 20.0, 18.0, 44.0, 24.0, 44.0, 90.0)  # mm, in the .ods
+FIELD_WIDTH = 36.0  # mm: the column of an own field of the harnesses (R74)
 SUFFIXES = (".ods", ".csv", ".tsv")
 CONFIG_FOLDER = "config"  # the config folder of a project: next to its harnesses
 
@@ -119,6 +125,9 @@ class HarnessStatus:
     notes: tuple[str, ...] = ()
     tests: PlanResults | None = None  # the written results of the plan (R49)
     problem: str | None = None
+    # the own fields of the harness (R74): (name, value as typed), and the names its kind has
+    fields: tuple[tuple[str, str | int | float], ...] = ()
+    has_fields: tuple[str, ...] = ()
 
     @property
     def ready(self) -> bool:
@@ -155,6 +164,16 @@ class HarnessStatus:
             self.note(),
         )
 
+    def field_cells(self, defs: Sequence[HarnessField]) -> tuple[str, ...]:
+        """The values of the own fields `defs` as cells ("" for no value)."""
+        got = dict(self.fields)
+        return tuple(field_text(got.get(f.name), f.unit) for f in defs)
+
+    def row(self, defs: Sequence[HarnessField]) -> tuple[str, ...]:
+        """The cells of the row with the columns of the own fields `defs` before *Note*."""
+        cells = self.cells()
+        return (*cells[:-1], *self.field_cells(defs), cells[-1])
+
     def to_dict(self) -> dict[str, Any]:
         out: dict[str, Any] = {"file": self.file, "kind": self.kind, "revision": self.revision}
         if self.problem is not None:
@@ -172,6 +191,7 @@ class HarnessStatus:
             "mass": _mass_dict(self.mass_g, self.mass_missing),
             "outputs": {"status": self.outputs, "notes": list(self.notes)},
             **({"tests": self.tests.to_dict()} if self.tests is not None else {}),
+            **({"fields": dict(self.fields)} if self.fields else {}),
         }
 
 
@@ -188,6 +208,17 @@ class ProjectStatus:
     rows: tuple[HarnessStatus, ...] = field(default_factory=tuple)
     # the inline connectors whose pair does not match (warnings `inline-pair`, R31)
     inline: tuple[PairFinding, ...] = ()
+    # the own fields of the harnesses (R74): one column each, before Note
+    fields: tuple[HarnessField, ...] = ()
+
+    @property
+    def columns(self) -> tuple[str, ...]:
+        """`COLUMNS` with a column per own field of the harnesses before *Note*."""
+        return (*COLUMNS[:-1], *(f.label for f in self.fields), COLUMNS[-1])
+
+    @property
+    def widths(self) -> tuple[float, ...]:
+        return (*WIDTHS[:-1], *(FIELD_WIDTH for _ in self.fields), WIDTHS[-1])
 
     @property
     def ready(self) -> bool:
@@ -268,17 +299,18 @@ class ProjectStatus:
     def to_text(self, release: bool = False) -> str:
         """The table, aligned in columns (`-` for a value that is not given), then the summary.
         With `release`, each open blocker of each harness under the table."""
-        table: list[tuple[str, ...]] = [COLUMNS[:-1]]
+        heads = self.columns[:-1]
+        table: list[tuple[str, ...]] = [heads]
         notes: list[str] = []
         for r in self.rows:
-            cells = r.cells()
+            cells = r.row(self.fields)
             if r.problem is not None:
-                table.append((r.file, *("-" for _ in COLUMNS[1:-1])))
+                table.append((r.file, *("-" for _ in heads[1:])))
             else:
                 table.append(tuple(c or "-" for c in cells[:-1]))
             if cells[-1]:
                 notes.append(f"  {r.file}: {cells[-1]}")
-        widths = [max(len(row[i]) for row in table) for i in range(len(COLUMNS) - 1)]
+        widths = [max(len(row[i]) for row in table) for i in range(len(heads))]
         lines = [f"Status of the harnesses in {self.folder} ({self._where()})", ""]
         lines += ["  ".join(c.ljust(w) for c, w in zip(row, widths, strict=True)).rstrip()
                   for row in table]  # fmt: skip
@@ -393,6 +425,8 @@ def _row(
         outputs=state,
         notes=notes,
         tests=tests,
+        fields=view.meta.harness.fields,
+        has_fields=tuple(f.name for f in view.config.types.fields_of_kind(view.meta.harness.kind)),
     ), view
 
 
@@ -422,22 +456,23 @@ def read_status(
     views = [(p.name, view) for p, (_, view) in zip(paths, read, strict=True) if view is not None]
     unread = [p.name for p, (_, view) in zip(paths, read, strict=True) if view is None]
     pairs = inline_pairs(views, unread)
+    defs = next((v.config.types.harness_fields for _, v in views), ())
     rows = []
     for row, _ in read:
         mine = len(pairs.findings_of(row.file))
         if mine and row.warnings is not None:
             row = replace(row, warnings=row.warnings + mine)
         rows.append(row)
-    return ProjectStatus(root, conf, out, tuple(rows), pairs.findings)
+    return ProjectStatus(root, conf, out, tuple(rows), pairs.findings, defs)
 
 
 # ---- writing ------------------------------------------------------------------------------------
 def _delimited(status: ProjectStatus, delimiter: str) -> str:
     buf = io.StringIO()
     w = csv.writer(buf, delimiter=delimiter, lineterminator="\n")
-    w.writerow(COLUMNS)
+    w.writerow(status.columns)
     for r in status.rows:
-        w.writerow(r.cells())
+        w.writerow(r.row(status.fields))
     return buf.getvalue()
 
 
@@ -445,15 +480,19 @@ def status_sheet(status: ProjectStatus, title: str | None = None) -> Sheet:
     """The sheet *Status*; a kind or revision that is not given reads `to fill in` (rule 5).
     `title` is the page header (default: the title of the table)."""
     rows: list[Sequence[str]] = []
+    first = len(COLUMNS) - 1  # the column of the first own field
     for r in status.rows:
-        cells = list(r.cells())
+        cells = list(r.row(status.fields))
         if r.problem is None:
             cells[1] = cells[1] or TO_FILL
             cells[2] = cells[2] or TO_FILL
+            for n, f in enumerate(status.fields, start=first):
+                if f.name in r.has_fields:  # its kind has the field: a value is wanted
+                    cells[n] = cells[n] or TO_FILL
         rows.append(cells)
     if title is None:
         title = status_title(status)
-    return table_sheet(title, "Status", COLUMNS, rows, WIDTHS)
+    return table_sheet(title, "Status", status.columns, rows, status.widths)
 
 
 def status_title(status: ProjectStatus) -> str:

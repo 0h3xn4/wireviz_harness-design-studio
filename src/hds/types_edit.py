@@ -23,6 +23,11 @@ all of them in one go, so that nothing is left behind with the old name:
   values under `fields:` of the blocks or interfaces of that type in the block diagram follow
   (a removal of a field that holds values needs `drop_values`, so that no value goes unasked).
   Adding a field or changing its unit, kind or sum is `plan_change`.
+- `plan_harness_field_rename(folder, config_dir, old, new)` and `plan_harness_field_remove(...)`
+  (roadmap R74): an own field of the harnesses (`harness_fields`) gets a new name, or goes; the
+  values under `harness.fields` of the sidecars follow (a removal of a field that holds values
+  needs `drop_values`). A rename changes only the key in the sidecar (its comments stay); a
+  removal writes the sidecar again without the value.
 
 A plan lists what it will do (`Plan.lines`) before `apply` writes it, so that the command line
 and the Workbench can show it first. Each file is written atomically with its `.bak` copy; a
@@ -62,6 +67,7 @@ from hds.blocks import (
 )
 from hds.config import KINDS_DIR
 from hds.files import atomic_write, atomic_write_bytes
+from hds.meta import MetaError, dump_meta, meta_from_text
 from hds.vocabulary import (
     SECTIONS,
     TYPES_FILE,
@@ -71,7 +77,9 @@ from hds.vocabulary import (
     dump_types,
     load_types,
     remove_field,
+    remove_harness_field,
     rename_field,
+    rename_harness_field,
     section_of_kind,
 )
 from hds.vocabulary import remove as remove_entry
@@ -527,3 +535,121 @@ def apply(plan: Plan) -> list[Path]:
 
 def lines_of(plan: Plan) -> Iterator[str]:
     yield from plan.lines or ["nothing to change"]
+
+
+# ---- the own fields of the harnesses (R74) ------------------------------------------------------
+def _harness_fields_node(text: str) -> yaml.MappingNode | None:
+    """The YAML node of `harness.fields` in the sidecar text (None: no such mapping)."""
+    try:
+        root = yaml.compose(text, Loader=yaml.SafeLoader)
+    except yaml.YAMLError:
+        return None
+    if not isinstance(root, yaml.MappingNode):
+        return None
+    for key, value in root.value:
+        if getattr(key, "value", None) == "harness" and isinstance(value, yaml.MappingNode):
+            for k, v in value.value:
+                if getattr(k, "value", None) == "fields" and isinstance(v, yaml.MappingNode):
+                    return v
+    return None
+
+
+def _sidecar_fields(path: Path) -> tuple[str, ...]:
+    """The names of the own fields that the sidecar at `path` holds a value of."""
+    try:
+        text = path.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError):
+        return ()
+    node = _harness_fields_node(text)
+    if node is None:
+        return ()
+    return tuple(str(k.value) for k, _v in node.value if isinstance(k, yaml.ScalarNode))
+
+
+def harness_field_uses(folder: Path, name: str) -> list[str]:
+    """The sidecars of the project folder that hold a value of the harness field `name`, one
+    line each (empty: none)."""
+    return [
+        f"{p.name}: harness.fields.{name}"
+        for p in sidecars(Path(folder))
+        if name in _sidecar_fields(p)
+    ]
+
+
+def rename_field_key_text(text: str, old: str, new: str) -> str | None:
+    """The sidecar text with the key `old` of `harness.fields` written as `new` (only that key
+    changes); None when it holds no value of `old`. Raises `TypesEditError` when it holds both."""
+    node = _harness_fields_node(text)
+    if node is None:
+        return None
+    keys = [k for k, _v in node.value if isinstance(k, yaml.ScalarNode)]
+    if any(k.value == new for k in keys):
+        if any(k.value == old for k in keys):
+            raise TypesEditError(
+                f"harness.fields has values of both {old} and {new}; take one of them out first."
+            )
+        return None
+    key = next((k for k in keys if k.value == old), None)
+    if key is None:
+        return None
+    return text[: key.start_mark.index] + _scalar(new) + text[key.end_mark.index :]
+
+
+def _harness_refield(plan: Plan, folder: Path, old: str, new: str | None) -> None:
+    for p in sidecars(folder):
+        if old not in _sidecar_fields(p):
+            continue
+        text = p.read_text(encoding="utf-8")
+        if new is not None:
+            changed = rename_field_key_text(text, old, new)
+            if changed is not None:
+                plan.writes[p] = changed
+                plan.lines.append(f"{p.name}: harness.fields {old} -> {new}")
+            continue
+        try:
+            meta = meta_from_text(p, text)
+        except (MetaError, ValueError) as exc:
+            raise TypesEditError(f"{p.name} cannot be read: {exc}") from None
+        values = tuple((k, v) for k, v in meta.harness.fields if k != old)
+        meta.harness = replace(meta.harness, fields=values)
+        plan.writes[p] = dump_meta(meta)
+        plan.lines.append(f"{p.name}: harness.fields.{old} taken out")
+
+
+def plan_harness_field_rename(folder: Path, config_dir: Path | None, old: str, new: str) -> Plan:
+    """The plan of the rename of the harness field `old` to `new`, with the values of the
+    sidecars of the project folder."""
+    folder = Path(folder)
+    before = load_types(config_dir)
+    try:
+        types = rename_harness_field(before, old, new)
+    except TypesError as exc:
+        raise TypesEditError(str(exc)) from None
+    plan = Plan(types)
+    _types_write(plan, config_dir, before)
+    if new != old:
+        _harness_refield(plan, folder, old, new)
+        _shared_note(plan, folder, config_dir)
+    return plan
+
+
+def plan_harness_field_remove(
+    folder: Path, config_dir: Path | None, name: str, drop_values: bool = False
+) -> Plan:
+    """The plan of the removal of the harness field `name`. When sidecars hold values of it,
+    `drop_values` must say that they go too."""
+    folder = Path(folder)
+    before = load_types(config_dir)
+    try:
+        types = remove_harness_field(before, name)
+    except TypesError as exc:
+        raise TypesEditError(str(exc)) from None
+    used = harness_field_uses(folder, name)
+    if used and not drop_values:
+        raise TypesEditError(
+            f"{name} holds values ({'; '.join(used)}); say that they go too, or keep the field."
+        )
+    plan = Plan(types)
+    _types_write(plan, config_dir, before)
+    _harness_refield(plan, folder, name, None)
+    return plan

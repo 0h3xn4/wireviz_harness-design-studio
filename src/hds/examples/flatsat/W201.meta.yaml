@@ -4,6 +4,7 @@ harness:
   kind: Bench
   implements: [IF-12]
   reqs: [REQ-FS-060, REQ-FS-090]
+  fields: {Serial number: FS-W201-001 (EXAMPLE), Mass measured: 96.5}
 connectors:
   SAS_OUT:
     label: EGSE W201/SAS/OUT

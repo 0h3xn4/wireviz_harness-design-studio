@@ -12,6 +12,7 @@ Both are optional. A missing value is never replaced by a default. A rule that n
 - [The sidecar file](#the-sidecar-file)
 - [harness](#harness)
 - [Implements](#implements)
+- [Own fields of a harness](#own-fields-of-a-harness)
 - [connectors](#connectors)
 - [Inline connectors](#inline-connectors)
 - [pins](#pins)
@@ -84,6 +85,7 @@ The file has these top keys:
 | `implements` | list of texts | interface ids of the block diagram, each once | The planned interfaces that this harness implements: ids of the block diagram `system.blocks.yaml` of its folder, for example `[IF-1, IF-3]`. See [Implements](#implements). |
 | `kind` | text | `FM`, `EM`, `QM`, `Flatsat`, `TVAC`, or a kind of the project | The kind of the harness. Shipped: `FM` (a flight model harness), `EM` (an EM, test or standalone harness), `QM` (a qualification model harness), `Flatsat` (a flatsat harness) and `TVAC` (a thermal vacuum test harness). A project adds its own kinds and models in `config/types.json` ([Your own types](BLOCKS_FORMAT.md#your-own-types)); each model is a kind too. A kind that the project does not know is an error when the config of the harness is read (a typing mistake shows). A command that reads a harness without a config folder (`blocks verify`, `wires --project`, `diff`) has no project to know the kinds from and takes the kind as it is. The models are also those of the blocks of the [block diagram](BLOCKS_FORMAT.md#harness-per-model). A kind is also a folder name, so it has none of `/ \ : * ? " < > |`. The sheet *Labels* of the harness plan shows it in its second row (*harness kind*); without a kind, the plan shows *to fill in*. The kind chooses the config files of the kind. See [Config files of a harness kind](#config-files-of-a-harness-kind). |
 | `reqs` | list of texts | requirement IDs: not empty, no spaces at the ends, no comma, no line break, each once | The requirements that the harness as a whole serves. See [Requirement IDs](#requirement-ids). |
+| `fields` | mapping | field name -> a text or a number | The own fields of the harness that the team keeps (serial number, cable maker, test house …), for example `{Serial number: SN-0042, Mass measured: 412.5}`. See [Own fields of a harness](#own-fields-of-a-harness). |
 
 To set the label and the kind, write them in the sidecar, for example `harness: {label: "W001 EXAMPLE", kind: FM}`. In the Workbench, **File > New…** asks for the kind of a new harness. To change them later, click an empty place of the canvas and use **Harness label** and **Harness kind** in the Inspector.
 
@@ -95,6 +97,21 @@ To set the label and the kind, write them in the sidecar, for example `harness: 
 - `blocks verify` counts a harness with `implements` for exactly those interfaces, whatever the interface names of its connectors say. A harness without `implements` is still matched by device pair and interface name.
 - In the Workbench, **New harness…** of the block diagram writes it, with the kind; **Implement in open harness** adds the selected interfaces; the Inspector shows it as **Implements** (ids separated by commas) with what each interface is, and **Show in block diagram**.
 - Without `implements`, the rule is not checked. An empty list is no list: the key is left out.
+
+#### Own fields of a harness
+
+AIT teams keep more about a harness than WireViz has a key for: the serial number, the cable maker, the test house, a drawing number of the customer. Kept in a side spreadsheet, the number of the FM harness W101 can be typed into an older copy, and the delivery paper names the wrong harness. Instead, the team lists its own fields of the harnesses once in `config/types.json` ([Your own types](BLOCKS_FORMAT.md#your-own-types)), for example `"harness_fields": [{"name": "Serial number"}, {"name": "Test house", "kinds": ["FM", "QM"]}, {"name": "Mass measured", "unit": "g", "kind": "number"}]`, and each harness keeps its values in its sidecar, next to the harness:
+
+```yaml
+harness: {label: "W101 EXAMPLE", kind: FM, fields: {Serial number: SN-0042, Mass measured: 412.5}}
+```
+
+- A field has a `name` (the key under `harness.fields`; no comma, no line break, no spaces at the ends; each name once), an optional `unit`, a `kind` (`text`, the default, or `number`) and optional `kinds`: the harness kinds whose harnesses have the field (each a kind of the project; none: every kind). A field is never added up.
+- A value is a text (not empty, no line break) or a finite number, as typed; a YAML date is the text it reads as. No field is built in and no value is checked or judged.
+- The Workbench shows one row per field of the kind of the harness in the Inspector when nothing is selected; a value of a field that the kind does not have shows marked (clear it to take it out). **Design > Types of the project…**, *Harness kinds*, **Fields…** adds, changes, renames and removes the fields; a rename takes the values of the sidecars of the folder along (only the key changes; comments stay), and a removal of a field that holds values asks first and takes them out.
+- The status table of `drc --project` (and the *Status* sheet of the project report) has one column per field before *Note*; in the `.ods`, a field that the kind of a harness has and no value gives reads *to fill in*. The JSON lists `fields` of each harness that has values.
+- The *Cover* of the harness plan lists the fields of the kind of the harness below the harness kind, with the value or *to fill in*.
+- The `.yml` file never changes (rule 3). An older Workbench refuses a sidecar or `config/types.json` with these keys, as it refuses any key it does not know.
 
 ### connectors
 

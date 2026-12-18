@@ -32,5 +32,10 @@
     "IDC": {"name": "insulation displacement", "crimped": false},
     "ferrule": {"name": "crimped ferrule in a screw terminal", "crimped": true},
     "weld": {"name": "resistance weld (older bench cables only)", "crimped": false, "hidden": true}
-  }
+  },
+  "harness_fields": [
+    {"name": "Serial number"},
+    {"name": "Cable maker", "kinds": ["Flatsat"]},
+    {"name": "Mass measured", "unit": "g", "kind": "number", "kinds": ["Bench"]}
+  ]
 }

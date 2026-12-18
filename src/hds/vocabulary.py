@@ -46,6 +46,15 @@ names and can rename, recolour or hide the shipped ones:
       "block_types": {"flight": {"fields": [
         {"name": "Part number"},
         {"name": "Power", "unit": "W", "kind": "number", "sum": true}]}}
+- `harness_fields` (roadmap R74) lists the own fields of the harnesses (serial number, cable
+  maker, test house, whatever the team keeps per harness): the field definition of a block type
+  (no `sum`) and an optional `kinds`, the harness kinds that have the field (none: every kind).
+  The values go into the sidecar of each harness under `harness.fields`; no value is judged:
+
+      "harness_fields": [
+        {"name": "Serial number"},
+        {"name": "Test house", "kinds": ["FM", "QM"]},
+        {"name": "Mass measured", "unit": "g", "kind": "number"}]
 - Every model is a harness kind too; `harness_kinds` adds kinds that are no model (a test
   harness). A kind is also a folder name (`config/kinds/<KIND>/`), so it has none of
   `/ \\ : * ? " < > |` and does not start with a dot.
@@ -74,6 +83,9 @@ from hds.block_icons import FILE_PATTERN, SHIPPED_PICTURES, check_icon
 TYPES_FILE = "types.json"  # in the config folder of a project
 TYPES_LABEL = f"config/{TYPES_FILE}"
 SECTIONS = ("block_types", "models", "interface_types", "harness_kinds", "terminations")
+HARNESS_FIELDS = "harness_fields"  # the own fields of the harnesses (R74): a list, no section
+TOP_KEYS = (*SECTIONS, HARNESS_FIELDS)
+HARNESS_FIELD_KEYS = ("name", "unit", "kind", "kinds")  # one own field of the harnesses (R74)
 BLOCK_TYPE_KEYS = ("name", "models", "fill", "stroke", "icon", "fields", "hidden")
 INTERFACE_TYPE_KEYS = ("name", "colour", "width", "dashes", "fields", "hidden")
 FIELD_KEYS = ("name", "unit", "kind", "sum")  # one own field of a block or interface type (R48)
@@ -117,6 +129,26 @@ class FieldDef:
             out["kind"] = NUMBER
         if self.sum:
             out["sum"] = True
+        return out
+
+
+@dataclass(frozen=True)
+class HarnessField(FieldDef):
+    """An own field of the harnesses (roadmap R74): a field (never added up) and the harness
+    `kinds` that have it (none: every kind). Its values are under `harness.fields` in the
+    sidecar."""
+
+    kinds: tuple[str, ...] = ()
+
+    def applies(self, kind: str | None) -> bool:
+        """Whether a harness of the kind `kind` (None: no kind) has the field."""
+        return not self.kinds or kind in self.kinds
+
+    def to_dict(self) -> dict[str, Any]:
+        out = super().to_dict()
+        out.pop("sum", None)
+        if self.kinds:
+            out["kinds"] = list(self.kinds)
         return out
 
 
@@ -264,6 +296,7 @@ class Types:
     own_kinds: tuple[Named, ...] = SHIPPED_KINDS
     terminations: tuple[Termination, ...] = SHIPPED_TERMINATIONS
     source: Path | None = field(default=None, compare=False)
+    harness_fields: tuple[HarnessField, ...] = ()  # the own fields of the harnesses (R74)
 
     # ---- looking up -------------------------------------------------------------------------
     def block_type(self, key: str) -> BlockType:
@@ -307,6 +340,14 @@ class Types:
         """The text of a harness kind (`flight model harness`), None for an unknown kind."""
         k = self.kind(key)
         return k.name if k is not None else None
+
+    def fields_of_kind(self, kind: str | None) -> tuple[HarnessField, ...]:
+        """The own fields of a harness of the kind `kind` (None: a harness with no kind has the
+        fields of every kind only), in the order of the file."""
+        return tuple(f for f in self.harness_fields if f.applies(kind))
+
+    def harness_field(self, name: str) -> HarnessField | None:
+        return next((f for f in self.harness_fields if f.name == name), None)
 
     def termination(self, key: str) -> Termination | None:
         return next((t for t in self.terminations if t.key == key), None)
@@ -490,6 +531,46 @@ def _fields(path: str, v: object, sums: bool = True) -> tuple[FieldDef, ...]:
     return tuple(out)
 
 
+def read_harness_field(path: str, v: object, kinds: Iterable[str]) -> HarnessField:
+    """One entry of `harness_fields` (`HARNESS_FIELD_KEYS`); each of its `kinds` must be a
+    harness kind of `kinds`. Raises `TypesError` with `path`."""
+    e = _object(path, v, HARNESS_FIELD_KEYS)
+    f = read_field(path, {k: x for k, x in e.items() if k != "kinds"}, False)
+    known = tuple(kinds)
+    got: list[str] = []
+    if "kinds" in e:
+        if not isinstance(e["kinds"], list):
+            raise TypesError(f'{path}.kinds: give a list of harness kinds, such as ["FM"].')
+        for i, k in enumerate(e["kinds"]):
+            name = check_name(f"{path}.kinds[{i}]", k, kind=True)
+            if name not in known:
+                raise TypesError(
+                    f"{path}.kinds[{i}]: {name} is no harness kind of the project; the kinds "
+                    f"are {', '.join(known)}."
+                )
+            if name in got:
+                raise TypesError(f"{path}.kinds[{i}]: the kind {name} is in the list twice.")
+            got.append(name)
+    return HarnessField(f.name, f.unit, f.number, kinds=tuple(got))
+
+
+def _harness_fields(data: Mapping[str, Any], kinds: Iterable[str]) -> tuple[HarnessField, ...]:
+    v = data.get(HARNESS_FIELDS)
+    if v is None:
+        return ()
+    path = f"{TYPES_FILE}: {HARNESS_FIELDS}"
+    if not isinstance(v, list):
+        raise TypesError(f'{path}: give a list of fields, such as [{{"name": "Serial number"}}].')
+    known = tuple(kinds)
+    out: list[HarnessField] = []
+    for i, entry in enumerate(v):
+        f = read_harness_field(f"{path}[{i}]", entry, known)
+        if any(x.name == f.name for x in out):
+            raise TypesError(f"{path}[{i}].name: the harnesses have a field {f.name} already.")
+        out.append(f)
+    return tuple(out)
+
+
 def _section(data: Mapping[str, Any], name: str) -> Mapping[str, Any]:
     v = data.get(name)
     if v is None:
@@ -578,7 +659,7 @@ def _terminations(data: Mapping[str, Any]) -> tuple[Termination, ...]:
 def from_dict(raw: object, source: Path | None = None) -> Types:
     """The types of the parsed content of `config/types.json`: the shipped ones with the entries
     of `raw` added or applied. Raises `TypesError` with the path of a value that is not correct."""
-    data = _object(TYPES_FILE, raw, SECTIONS)
+    data = _object(TYPES_FILE, raw, TOP_KEYS)
     blocks = {t.key: t for t in SHIPPED_BLOCK_TYPES}
     for key, entry in _section(data, "block_types").items():
         t = _block_type(key, entry, blocks)
@@ -587,7 +668,7 @@ def from_dict(raw: object, source: Path | None = None) -> Types:
     for key, entry in _section(data, "interface_types").items():
         it = _interface_type(key, entry, lines)
         lines[it.key] = it
-    return Types(
+    out = Types(
         tuple(blocks.values()),
         _named(data, "models", SHIPPED_MODELS),
         tuple(lines.values()),
@@ -595,6 +676,8 @@ def from_dict(raw: object, source: Path | None = None) -> Types:
         _terminations(data),
         source,
     )
+    fields = _harness_fields(data, out.kind_keys())
+    return replace(out, harness_fields=fields) if fields else out
 
 
 def types_path(config_dir: Path | None) -> Path | None:
@@ -716,7 +799,10 @@ def own_entries(types: Types) -> dict[str, Any]:
     for term in types.terminations:
         if (e := _own_termination(term, ship_t.get(term.key))) is not None:
             sections["terminations"][term.key] = e
-    return {k: v for k, v in sections.items() if v}
+    out: dict[str, Any] = {k: v for k, v in sections.items() if v}
+    if types.harness_fields:
+        out[HARNESS_FIELDS] = [f.to_dict() for f in types.harness_fields]
+    return out
 
 
 def dump_types(types: Types) -> str:
@@ -826,6 +912,26 @@ def types_json_schema() -> dict[str, Any]:
                 "propertyNames": {"pattern": KIND_PATTERN},
                 "additionalProperties": named,
             },
+            HARNESS_FIELDS: {
+                "type": "array",
+                "description": "The own fields of the harnesses (harness.fields in the sidecar); "
+                "none is built in and no value is checked.",
+                "items": {
+                    "type": "object",
+                    "additionalProperties": False,
+                    "required": ["name"],
+                    "properties": {
+                        **field_props,
+                        "kinds": {
+                            "type": "array",
+                            "items": {"type": "string", "pattern": KIND_PATTERN},
+                            "uniqueItems": True,
+                            "description": "The harness kinds that have the field (none: every "
+                            "kind).",
+                        },
+                    },
+                },
+            },
             "terminations": {
                 "type": "object",
                 "propertyNames": {"pattern": NAME_PATTERN},
@@ -910,7 +1016,25 @@ def remove(types: Types, section: str, key: str) -> Types:
         raise TypesError(f"{key}: {section} has no entry of that name.")
     if x.shipped:
         return put(types, section, replace(x, hidden=True))
-    return _with(types, section, (y for y in _items(types, section) if y.key != key))
+    out = _with(types, section, (y for y in _items(types, section) if y.key != key))
+    if section in ("models", "harness_kinds") and key not in out.kind_keys():
+        out = _rekind_fields(out, key, None)
+    return out
+
+
+def _rekind_fields(types: Types, old: str, new: str | None) -> Types:
+    """The types with the harness kind `old` in the `kinds` of the harness fields named `new`
+    (None: taken out; a field that had only that kind goes too, as no harness has it now)."""
+    out: list[HarnessField] = []
+    for f in types.harness_fields:
+        if old not in f.kinds:
+            out.append(f)
+            continue
+        named = [new if k == old else k for k in f.kinds]
+        kinds = tuple(dict.fromkeys(k for k in named if k is not None))
+        if kinds:
+            out.append(replace(f, kinds=kinds))
+    return replace(types, harness_fields=tuple(out))
 
 
 def rename(types: Types, section: str, old: str, new: str) -> Types:
@@ -942,6 +1066,8 @@ def rename(types: Types, section: str, old: str, new: str) -> Types:
         out = _with(types, section, items)
     if section == "models" and item(out, "harness_kinds", old) is not None:
         out = rename(out, "harness_kinds", old, new)
+    if section in ("models", "harness_kinds"):
+        out = _rekind_fields(out, old, new)
     return out
 
 
@@ -995,3 +1121,48 @@ def remove_field(types: Types, section: str, key: str, name: str) -> Types:
     if not any(f.name == name for f in x.fields):
         raise TypesError(f"{name}: the type {key} has no field of that name.")
     return with_fields(types, section, key, (f for f in x.fields if f.name != name))
+
+
+def field_text(value: str | int | float | None, unit: str = "") -> str:
+    """The value of an own field as a cell: `412.5 g`, `SN-0042`; "" for no value."""
+    if value is None:
+        return ""
+    if isinstance(value, str):
+        return value
+    text = f"{round(float(value), 6):.6f}".rstrip("0").rstrip(".")
+    text = "0" if text in ("", "-0") else text
+    return f"{text} {unit}" if unit else text
+
+
+# ---- the own fields of the harnesses (R74; `hds.types_edit` carries a rename to the sidecars) --
+def with_harness_fields(types: Types, fields: Iterable[HarnessField]) -> Types:
+    """The types with the own fields of the harnesses set to `fields` (checked: names of the
+    files, each once, no sum, each kind a harness kind of the types)."""
+    got = tuple(fields)
+    kinds = types.kind_keys()
+    for f in got:
+        read_harness_field(f"{HARNESS_FIELDS}.{f.name}", f.to_dict(), kinds)
+        if f.sum:
+            raise TypesError(f"{f.name}: a field of the harnesses is not added up.")
+    names = [f.name for f in got]
+    twice = next((n for n in names if names.count(n) > 1), None)
+    if twice is not None:
+        raise TypesError(f"The harnesses have the field {twice} twice.")
+    return replace(types, harness_fields=got)
+
+
+def rename_harness_field(types: Types, old: str, new: str) -> Types:
+    """The types with the harness field `old` named `new`, in its place."""
+    if types.harness_field(old) is None:
+        raise TypesError(f"{old}: the harnesses have no field of that name.")
+    if new != old and types.harness_field(new) is not None:
+        raise TypesError(f"{new}: the harnesses have a field of that name already.")
+    return with_harness_fields(
+        types, (replace(f, name=new) if f.name == old else f for f in types.harness_fields)
+    )
+
+
+def remove_harness_field(types: Types, name: str) -> Types:
+    if types.harness_field(name) is None:
+        raise TypesError(f"{name}: the harnesses have no field of that name.")
+    return with_harness_fields(types, (f for f in types.harness_fields if f.name != name))

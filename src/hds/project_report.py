@@ -6,7 +6,8 @@ writes one by one, from the same modules, and adds nothing of its own:
 
 - *Report*: what the folder is, one line per part (the summaries below) and what each sheet
   holds;
-- *Status*: the status table of `drc --project DIR` (`hds.project_status`);
+- *Status*: the status table of `drc --project DIR` (`hds.project_status`), with a column per
+  own field of the harnesses (roadmap R74);
 - *Interfaces*, *Devices*, *Connections*, *Mate* and *Chain test*: the project file of `wires
   --project DIR` (`hds.interfaces`, the bench sheets of `hds.mate_sheet`);
 - *Trace matrix*: the requirement trace matrix of `wires --project DIR --trace FILE`

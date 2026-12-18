@@ -822,6 +822,30 @@ def write_library() -> None:
 HARNESSES: list[dict[Any, Any]] = []
 
 
+# The measured mass of each bench cable (EXAMPLE values; harness field "Mass measured", R74).
+MEASURED_G = {
+    "W201": 96.5,
+    "W202": 88.0,
+    "W203": 61.5,
+    "W204": 54.0,
+    "W205": 47.5,
+    "W206": 112.0,
+    "W207": 39.5,
+}
+
+
+def harness_fields(h: dict[str, Any]) -> dict[str, Any]:
+    """The own fields of a harness (`harness_fields` of config/types.json, roadmap R74): a
+    serial number for each, the cable maker of a flatsat harness, the measured mass of a bench
+    cable."""
+    out: dict[str, Any] = {"Serial number": f"FS-{h['name']}-001 (EXAMPLE)"}
+    if h["kind"] == "Flatsat":
+        out["Cable maker"] = "EXAMPLE cable shop"
+    if h["kind"] == "Bench":
+        out["Mass measured"] = MEASURED_G[h["name"]]
+    return out
+
+
 def harness(**h: Any) -> None:
     HARNESSES.append(h)
 
@@ -1581,6 +1605,7 @@ def harness_files(h: dict[Any, Any]) -> tuple[str, dict[Any, Any]]:
             "kind": h["kind"],
             "implements": h["implements"],
             "reqs": h["reqs"],
+            "fields": harness_fields(h),
         },
         "connectors": cmeta,
         "pins": pmeta,

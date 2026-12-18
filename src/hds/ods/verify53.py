@@ -1114,6 +1114,9 @@ def _cover(view: HarnessView, tool_line: str) -> Expect:
         if value:
             e.set(r, 4, label)
             e.set(r, 5, value)
+    last = _cover_fields(e, view)
+    if last > 40:
+        e.print_range = f"A2:F{last}"
     e.set(16, 0, _meta_text(view, "title") or view.name)
     e.set(18, 0, f"{view.name} Harness Plan")
     if _meta_text(view, "description"):
@@ -1130,6 +1133,39 @@ def _cover(view: HarnessView, tool_line: str) -> Expect:
     e.set(35, 2, "Contact Information")
     e.given(36, 3, _cover_text(view, "cover_contact"), "Contact Information")
     return e
+
+
+def _field_cell(value: str | int | float | None, unit: str) -> str:
+    """An own field of the harness as the cover shows it: the text, or the number (at most six
+    decimals, no trailing zeros) with its unit."""
+    if value is None:
+        return ""
+    if isinstance(value, str):
+        return value
+    shown = ("%.6f" % round(float(value), 6)).rstrip("0").rstrip(".")  # noqa: UP031
+    shown = "0" if shown in ("", "-0") else shown
+    return f"{shown} {unit}" if unit else shown
+
+
+def _cover_fields(e: Expect, view: HarnessView) -> int:
+    """The own fields of the harness (R74): those of its kind, then the values of fields the
+    project does not list; rows 8 to 16, then 27 to 35, then from row 39 on. Returns the last
+    row (1-based; 0: none)."""
+    kind = view.meta.harness.kind
+    values = dict(view.meta.harness.fields)
+    wanted = [f for f in view.config.types.harness_fields if not f.kinds or kind in f.kinds]
+    rows = [(f"{f.name} [{f.unit}]" if f.unit else f.name, _field_cell(values.get(f.name), f.unit))
+            for f in wanted]  # fmt: skip
+    names = {f.name for f in wanted}
+    rows += [(k, _field_cell(v, "")) for k, v in view.meta.harness.fields if k not in names]
+    places = [*range(7, 16), *range(26, 35)]
+    last = 0
+    for n, (label, value) in enumerate(rows):
+        r = places[n] if n < len(places) else 38 + n - len(places)
+        e.set(r, 4, label)
+        e.given(r, 5, value, label)
+        last = r + 1
+    return last
 
 
 def _register(view: HarnessView, harness: str) -> Expect:

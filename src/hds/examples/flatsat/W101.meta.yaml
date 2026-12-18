@@ -4,6 +4,7 @@ harness:
   kind: Flatsat
   implements: [IF-1, IF-2]
   reqs: [REQ-FS-010, REQ-FS-011]
+  fields: {Serial number: FS-W101-001 (EXAMPLE), Cable maker: EXAMPLE cable shop}
 connectors:
   PCDU_J2:
     mates_device: PCDU

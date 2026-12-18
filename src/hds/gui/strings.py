@@ -2133,7 +2133,42 @@ TYPES_FIELDS_TIP: Final = (
     "data rate, whatever your team keeps. Their values are typed in the side panel of the "
     "System tab."
 )
-TYPES_FIELDS_ONLY: Final = "Only block types and interface types have fields."
+TYPES_FIELDS_ONLY: Final = "Only block types, interface types and harness kinds have fields."
+TYPES_HARNESS_FIELDS_TIP: Final = (
+    "The own fields of the harnesses: serial number, cable maker, test house, whatever your "
+    "team keeps per harness, for every kind or for some kinds. Their values are typed in the "
+    "side panel when nothing is selected."
+)
+# your own fields of the harnesses (R74, hds.gui.harness_fields)
+HFIELDS_TITLE: Final = "Fields of the harnesses"
+HFIELDS_NOTE: Final = (
+    "The own fields of the harnesses, in the side panel when nothing is selected (sidecar "
+    "harness.fields), in the status table, the project report and the cover of the plan. No "
+    "field is built in and no value is checked; a field with no value reads to fill in."
+)
+HFIELDS_TABLE: Final = "Fields of the harnesses"
+HFIELDS_COLUMNS: Final = ("Name", "Unit", "Kind", "Harness kinds")
+HFIELD_ALL_KINDS: Final = "every kind"
+HFIELD_KINDS: Final = "Harness kinds"
+HFIELD_KINDS_TIP: Final = "Tick the kinds whose harnesses have the field; none ticked: every kind."
+HFIELD_KINDS_NOTE: Final = "None ticked: every harness has the field."
+HFIELD_RENAME_TEXT: Final = (
+    "New name for the field {name}. The values in the sidecars of the harnesses of this "
+    "folder take the new name too."
+)
+HFIELD_DROP_TEXT: Final = (
+    "The field {name} holds values in {n} harnesses of this folder. Remove the field and these "
+    "values?"
+)
+HFIELD_TIP: Final = (
+    "Your own field of the harnesses (Design > Types of the project…, Harness kinds, "
+    "Fields…). Empty: no value."
+)
+HFIELD_UNKNOWN: Final = "{name} (not a field of its kind)"
+HFIELD_UNKNOWN_TIP: Final = (
+    "A value of a field that the harnesses of this kind do not have. Clear it to take it out, "
+    "or add the field in Design > Types of the project…, Harness kinds, Fields…."
+)
 # your own fields of blocks and links (R48, hds.gui.block_fields)
 FIELDS_TITLE: Final = "Fields of {type}"
 FIELDS_OF_BLOCKS: Final = "each block of this type"

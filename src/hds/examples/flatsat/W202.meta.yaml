@@ -4,6 +4,7 @@ harness:
   kind: Bench
   implements: [IF-13]
   reqs: [REQ-FS-061, REQ-FS-090]
+  fields: {Serial number: FS-W202-001 (EXAMPLE), Mass measured: 88.0}
 connectors:
   BATSIM_OUT:
     label: EGSE W202/BATSIM/OUT
