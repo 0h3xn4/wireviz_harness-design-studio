@@ -25,7 +25,14 @@ from hds import project_rename
 from hds.adapter import HarnessError, ToolFormatError, config_for
 from hds.block_tie import KEY as TIE_KEY
 from hds.blocks import FILE_NAME as BLOCKS_FILE
-from hds.config import ConfigError, project_types, reviewed_parts, role_map
+from hds.config import (
+    ConfigError,
+    label_format,
+    label_not_connected,
+    project_types,
+    reviewed_parts,
+    role_map,
+)
 from hds.files import FileLock, LockInfo, disk_message
 from hds.gui import strings as S
 from hds.gui import tool_import_gui, untitled, window_base
@@ -33,6 +40,7 @@ from hds.gui.a11y import name_controls
 from hds.gui.add_connector_dialog import AddConnectorDialog
 from hds.gui.carry_dialog import ask_carry, files_text
 from hds.gui.edit_dialogs import NewHarnessDialog
+from hds.gui.harness_canvas import LabelRule
 from hds.gui.icons import icon
 from hds.gui.inspector import set_connector_meta, set_harness_meta
 from hds.gui.start_card import OPEN_ERRORS, recent_name, recent_text
@@ -717,10 +725,14 @@ class FileCommands(WindowBase):
             config = config_for(self.config_dir, self.store.doc.meta)  # the files of its kind
             self.parts = dict(reviewed_parts(config))
             self.roles = role_map(config)
+            # the connector labels of the Harness tab, as the plan writes them (R100)
+            rule = LabelRule(label_format(config), self.parts, label_not_connected(config))
         except (ConfigError, OSError) as exc:
             self.parts = {}
             self.roles = {}
+            rule = None
             self.show_message(S.PARTS_UNREADABLE.format(error=exc))
+        self.canvas.set_label_rule(rule)
         if (self.parts, self.roles, self.types) != old:  # the pickers and role hints change
             self.inspector.rebuild()
         self.add_connector_parts()

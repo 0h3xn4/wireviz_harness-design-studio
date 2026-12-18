@@ -589,6 +589,7 @@ UNSET_JOINT_DONE: Final = (
 
 # ---- the canvas ----------------------------------------------------------------------------------
 ADD_PIN_ROW: Final = "+ pin"
+BLOCK_LABEL_TIP: Final = "Label on the plan: {label}"  # the second line of a block title
 ADD_PIN_TIP: Final = "Add a pin."
 RENAME_PIN_TIP: Final = "Double-click to rename the pin."
 SET_SIGNAL_TIP: Final = "Double-click to set the signal."
@@ -1305,6 +1306,7 @@ WRITE_PROFILE_TIP: Final = (
 IMPORT_PARTS: Final = "Import parts…"
 KEY: Final = "Key"
 VALUE: Final = "Value"
+VALUE_HINT: Final = "Give {what}."  # under the value field of the Config window
 VALUE_PLACEHOLDER: Final = "Value, for example 0.5, true or a text"
 SOURCE: Final = "Source"
 SOURCE_PLACEHOLDER: Final = "Where the value comes from, for example a standard and its table"

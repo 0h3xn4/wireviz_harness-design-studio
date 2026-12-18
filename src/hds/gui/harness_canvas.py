@@ -34,7 +34,7 @@ tests/gui/test_canvas_sync.py compares the two."""
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, NamedTuple
 
 from PySide6.QtCore import QPoint, QPointF, QRectF, Qt, Signal
 from PySide6.QtGui import (
@@ -70,6 +70,12 @@ from PySide6.QtWidgets import (
 )
 
 from hds.colours import COLOUR_HEX
+from hds.config import (
+    connector_label_text,
+    label_mpn,
+    label_pattern_fields,
+    not_connected_text,
+)
 from hds.gui import strings as S
 from hds.gui.commands import DocStore, conn_id, pin_id, split_id, wire_id
 from hds.gui.lookup import FilterOption, filter_items
@@ -81,6 +87,7 @@ from hds.yaml_writer import HarnessDoc
 ROW = 20.0  # height of one pin row
 HEAD = 26.0  # height of the block title
 DOT = 5.0  # radius of a pin dot
+LABEL_WIDTH = 320.0  # a block grows up to this width for its label; a longer one is shortened
 GAP = 90.0  # space between blocks placed by the canvas
 STUB = 40.0  # length of a wire with one end only
 FADE = 0.18  # the opacity of what the Show filter does not keep
@@ -247,12 +254,49 @@ class AddPinItem(QGraphicsRectItem):
         self.setToolTip(S.ADD_PIN_TIP)
 
 
-BlockKey = tuple[Any, Any, tuple[str, ...], tuple[str, ...], bool]
+BlockKey = tuple[Any, Any, tuple[str, ...], tuple[str, ...], bool, str]
 
 
-def block_key(doc: HarnessDoc, cid: str, pins: list[str]) -> BlockKey:
-    """All that a block shows of connector `cid`: style, type, pins and their signals, and
-    whether it is a solder joint. A block is made again only when this changes."""
+class LabelRule(NamedTuple):
+    """How the blocks name their connector label (R100), read from the config of the harness:
+    the label format (`label_format`), the reviewed parts (for the MPN) and the patterns of
+    `label_not_connected`."""
+
+    fmt: str
+    parts: dict[str, dict[str, Any]]
+    patterns: tuple[str, ...]
+
+
+def block_label(
+    doc: HarnessDoc, cid: str, name: str, rule: LabelRule | None, wired: set[End]
+) -> str:
+    """The connector label of `cid` as the harness plan writes it (`connector_label_text`), ""
+    for a splice, a solder joint, a format that gives none or no rule. `name`: the harness name
+    (the file name without `.yml`), `wired`: the pins that have a wire."""
+    c = doc.connectors[cid]
+    if rule is None or c.get("style") == "simple" or doc.is_joint(cid):
+        return ""
+    m = doc.meta.connector(cid)
+    no = ""
+    if rule.patterns and "no" in (label_pattern_fields(rule.fmt) or ()):
+        own = {pin for k, pin in wired if k == cid}
+        no = not_connected_text(rule.patterns, doc.pins(cid), doc.signals(cid), own)
+    values = {
+        "harness": name,
+        "device": m.mates_device or m.mates_harness,
+        "connector": m.mates_connector,
+        "id": cid,
+        "type": None if c.get("type") is None else str(c.get("type")),
+        "label": m.label,
+        "mpn": label_mpn(c.get("mpn"), m.part_id, rule.parts),
+        "no": no,
+    }
+    return connector_label_text(rule.fmt, values) or ""
+
+
+def block_key(doc: HarnessDoc, cid: str, pins: list[str], label: str = "") -> BlockKey:
+    """All that a block shows of connector `cid`: style, type, pins and their signals, whether
+    it is a solder joint, and its label. A block is made again only when this changes."""
     c = doc.connectors[cid]
     signals = doc.signals(cid)
     return (
@@ -261,6 +305,7 @@ def block_key(doc: HarnessDoc, cid: str, pins: list[str]) -> BlockKey:
         tuple(pins),
         tuple(signals.get(p, "") for p in pins),
         doc.is_joint(cid),
+        label,
     )
 
 
@@ -275,6 +320,7 @@ class BlockItem(QGraphicsRectItem):
         cid: str,
         font: QFont,
         wired: set[End] | None = None,  # the pins that have a wire (their dots are filled)
+        label: str = "",  # the connector label of the plan (R100): a second line of the title
     ) -> None:
         super().__init__()
         self.canvas = canvas
@@ -285,7 +331,8 @@ class BlockItem(QGraphicsRectItem):
         self.is_splice = c.get("style") == "simple"
         pins = doc.pins(cid)
         signals = doc.signals(cid)
-        self.key = block_key(doc, cid, pins)
+        self.key = block_key(doc, cid, pins, label)
+        self.label = label
         self.is_joint = self.key[4]
         fixed = self.is_splice or self.is_joint  # no "+ pin" row
         self.rows = QGraphicsRectItem(self)  # draws nothing; holds the pin rows
@@ -308,8 +355,16 @@ class BlockItem(QGraphicsRectItem):
             pin_w = max(fm.horizontalAdvance(p) for p in pins) + 14 if pins else 20.0
             sig_w = max([fm.horizontalAdvance(s) for s in signals.values()] + [40.0]) + 14
             width = max(130.0, pin_w + sig_w + 16, title_w)
+        if label:  # the block grows to show its label, up to LABEL_WIDTH
+            width = max(width, min(fm.horizontalAdvance(label) + 20, LABEL_WIDTH))
+        # The label is a second line of the title, in the same size as the pin names, so it
+        # stays as readable as the title at a small zoom; the block grows for it up to
+        # LABEL_WIDTH, a longer label is shortened in the middle (the MPN in front and the place
+        # at the end stay) and the tooltip holds it all.
+        self.head = HEAD + (line if label else 0.0)
+        top0 = self.head
         rows = len(pins) + (0 if fixed else 1)
-        self.setRect(QRectF(0, 0, width, HEAD + ROW * rows))
+        self.setRect(QRectF(0, 0, width, top0 + ROW * rows))
         self.setBrush(QBrush(_c("canvas.splice" if self.is_splice else "canvas.block")))
         self.setPen(QPen(_c("border.control"), 1.2))
         self.setFlags(
@@ -324,8 +379,16 @@ class BlockItem(QGraphicsRectItem):
         head.setFont(bold)
         head.setBrush(QBrush(_c("canvas.ink")))
         head.setPos(10, (HEAD - QFontMetricsF(bold).height()) / 2)
+        self.label_item: QGraphicsSimpleTextItem | None = None
+        if label:
+            shown = fm.elidedText(label, Qt.TextElideMode.ElideMiddle, width - 20)
+            self.label_item = QGraphicsSimpleTextItem(shown, self)
+            self.label_item.setFont(font)
+            self.label_item.setBrush(QBrush(_c("canvas.ink")))
+            self.label_item.setPos(10, HEAD - 4)
+            self.setToolTip(S.BLOCK_LABEL_TIP.format(label=label))
         for i, p in enumerate(pins):
-            top = HEAD + i * ROW
+            top = top0 + i * ROW
             y = top + ROW / 2
             if not self.is_splice:
                 self.fields[p] = [
@@ -344,7 +407,7 @@ class BlockItem(QGraphicsRectItem):
             for side, x in ((-1, 0.0), (1, width)):
                 self.dots[(p, side)] = PinDot(self, p, side, QPointF(x, y), on)
         if not fixed:
-            AddPinItem(self, QRectF(8, HEAD + len(pins) * ROW, width - 16, ROW), font)
+            AddPinItem(self, QRectF(8, top0 + len(pins) * ROW, width - 16, ROW), font)
 
     def dot(self, pin: str, side: int) -> PinDot:
         return self.dots[(pin, side)]
@@ -365,7 +428,7 @@ class BlockItem(QGraphicsRectItem):
         painter.drawRoundedRect(r, RADIUS_CONTROL, RADIUS_CONTROL)
         if not self.is_splice:
             painter.setPen(QPen(_c("border.strong"), 1))
-            painter.drawLine(QPointF(r.left() + 1, HEAD), QPointF(r.right() - 1, HEAD))
+            painter.drawLine(QPointF(r.left() + 1, self.head), QPointF(r.right() - 1, self.head))
 
     def itemChange(self, change: QGraphicsItem.GraphicsItemChange, value: Any) -> Any:
         if change == QGraphicsItem.GraphicsItemChange.ItemPositionHasChanged:
@@ -562,6 +625,7 @@ class HarnessCanvas(QGraphicsView):
         self._faded = False  # True when the Show filter faded items
         self.detail = True  # False below DETAIL_SCALE: the pin rows are hidden
         self._auto: dict[str, QPointF] = {}  # places given by the canvas (not saved)
+        self.label_rule: LabelRule | None = None  # the connector labels of the blocks (R100)
         self._syncing = False
         self._placing = False  # True while `sync` places the blocks
         self._wire_mode = False
@@ -776,6 +840,23 @@ class HarnessCanvas(QGraphicsView):
         self._font = None
         self.sync()
 
+    def set_label_rule(self, rule: LabelRule | None) -> None:
+        """Name the connector label of each block with `rule` (None: no label); the blocks whose
+        label changes are made again. The blocks that the canvas placed (no saved place) are
+        placed again, so that a block that grew for its label covers no other."""
+        if rule != self.label_rule:
+            self.label_rule = rule
+            self._auto = {}
+            self.sync()
+
+    def labels(self, doc: HarnessDoc, wired: set[End]) -> dict[str, str]:
+        """The connector label of each block (`block_label`), "" for none."""
+        if self.label_rule is None:
+            return dict.fromkeys(doc.connectors, "")
+        path = self.store.path
+        name = path.stem if path is not None else "harness"  # as `HarnessView.name`
+        return {cid: block_label(doc, cid, name, self.label_rule, wired) for cid in doc.connectors}
+
     def sync(self) -> None:
         """Bring the canvas to the document (after each change, undo and redo): make, change or
         remove the blocks and wires whose content changed, and place and route again only what
@@ -814,10 +895,11 @@ class HarnessCanvas(QGraphicsView):
         """Make the blocks that are new or changed, remove the ones that went, place them all as
         `rebuild` does. Returns the connectors whose block is new, and those whose block is new
         or moved."""
+        labels = self.labels(doc, wired)
         stale = [
             cid
             for cid, block in self.blocks.items()
-            if cid not in pins or block.key != block_key(doc, cid, pins[cid])
+            if cid not in pins or block.key != block_key(doc, cid, pins[cid], labels[cid])
         ]
         for cid in stale:
             self._scene.removeItem(self.blocks.pop(cid))
@@ -828,7 +910,7 @@ class HarnessCanvas(QGraphicsView):
         made: set[str] = set()
         for cid in order:
             if cid not in self.blocks:
-                block = BlockItem(self, doc, cid, font, wired)
+                block = BlockItem(self, doc, cid, font, wired, labels[cid])
                 self._scene.addItem(block)
                 self.blocks[cid] = block
                 stack.append(cid)
