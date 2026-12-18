@@ -52,6 +52,17 @@ To start from an example, select **File > Open example…**. Select an example, 
 
 The field **Pins** accepts a count (`8`), a range (`1-8`, `A1-A8`, or from high to low `8-1`) or a list (`1, 2, GND`). The field must not be empty. Type a range with a plain hyphen and no spaces. The dialog refuses a range that is typed in another way and tells you how to write it: `1–8` (an en dash, often copied from a datasheet), `1 - 8`, `-3`, `1-`, `A1-B3` (two prefixes) and `5.5`. A word that cannot be a pin name, for example `+5V`, becomes the signal of the next free pin, and the dialog tells you so. **Connect pins** uses the same rule for ranges. The Workbench never fills in a value for you.
 
+### Add a connector from the library
+
+When the project has a connector library (a folder that `config/library.json` names, see [Give the config folder](#give-the-config-folder)), **Add connector** lists its connectors in the first field, **From library**.
+
+1. Click **Add connector** (Ctrl+K).
+2. In **From library**, pick a connector, or type a part of its name, type or part number (for example `micro-d`) and pick it from the list.
+3. The fields **Pins**, **Type** and **Subtype** show the values of the library and are greyed: they come from the library, with the pin labels and the part data. The text below them names the library file, the part and the pin labels. **Name** shows the next free name, for example `J3`; type another name if you need one.
+4. Click **Add**. The connector is one step of **Undo**, and it keeps the name of its library entry, so that **Check** tells you when the entry changes later (see [Keep connectors in step with the library](#keep-connectors-in-step-with-the-library)). The pick stays for the next connector of the same kind.
+
+Pick **New connector** at the top of the list to type the pins yourself again. Without a library, the dialog says so: click **Library…** to choose its folder. **Library…** opens **Insert > Connector library…**, where you also see the devices, the cables and the pins of each entry.
+
 ### Give the pins their signals
 
 1. On the canvas, click the dot of pin 1 of `J1`. The Inspector shows the pin.
