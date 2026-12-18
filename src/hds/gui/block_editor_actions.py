@@ -51,6 +51,9 @@ ICONS = {
     "add_subsystem": "frame",
     "copies": "redundant",
     "insert_subsystem": "insert-frame",
+    "fold": "fold",
+    "unfold": "unfold",
+    "unfold_all": "unfold-all",
     "link": "link",
     "zoom_in": "zoom-in",
     "zoom_out": "zoom-out",
@@ -126,6 +129,9 @@ class EditorActions(DiagramFileCommands):
         a("add_subsystem", self.add_subsystem)
         a("copies", lambda: self.add_copies()).setEnabled(False)  # one block selected: on
         a("insert_subsystem", lambda: self.insert_subsystem())
+        a("fold", lambda: self.fold()).setEnabled(False)  # an unfolded frame selected: on
+        a("unfold", lambda: self.unfold()).setEnabled(False)  # a folded frame selected: on
+        a("unfold_all", lambda: self.unfold_all())
         a("add_port", lambda: self.add_port()).setEnabled(False)  # one block selected: on
         a("edit_port", lambda: self.edit_port(*(self.canvas.menu_port or ("", ""))))
         a("remove_port", lambda: self.remove_port(*(self.canvas.menu_port or ("", ""))))
@@ -182,6 +188,10 @@ class EditorActions(DiagramFileCommands):
         "align_left",
         "align_top",
         "right_angle",
+        None,
+        "fold",
+        "unfold",
+        "unfold_all",
         None,
         "check",
         "refresh",
@@ -381,6 +391,9 @@ class EditorActions(DiagramFileCommands):
         lines = [S.BLK_CHECK_DIAGRAM]
         lines += [p.text() for p in problems] or [S.BLK_CHECK_CLEAN]
         lines += ["", S.BLK_CHECK_HARNESSES]
+        folded = [s.name for s in self.diagram.subsystems if s.folded]
+        if folded:  # a problem of a block that is not drawn is still listed above (R59)
+            lines.insert(1, S.BLK_CHECK_FOLDED.format(names=", ".join(folded)))
         if any(p.severity == "error" for p in problems):
             lines.append(S.BLK_CHECK_NOT_VERIFIED)
         elif not any(self.folder.glob("*.yml")):

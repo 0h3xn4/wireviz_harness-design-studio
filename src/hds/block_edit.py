@@ -17,14 +17,26 @@ canvas shows and `blocks export` draws the same picture. Nothing here reads or w
   blocks next to it, with the links of the block that the person keeps.
 - **Insert a subsystem:** a subsystem of another `system.blocks.yaml` with all it holds
   (`insertion`, `insert_subsystem`, roadmap R39): renamed on a clash, never merged; the source
-  is only read."""
+  is only read.
+- **Fold:** a folded subsystem (`fold`, `unfold`, roadmap R59) is one box at the top left
+  corner of its frame; what it holds keeps its places (and moves with the box), and the frame
+  grows round it again when it unfolds. A drop never goes into a folded frame."""
 
 from __future__ import annotations
 
+import math
 from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass, replace
 
-from hds.block_outputs import BLOCK_H, BLOCK_W, FRAME_HEAD, FRAME_PAD, block_size, layout
+from hds.block_outputs import (
+    BLOCK_H,
+    BLOCK_W,
+    FRAME_HEAD,
+    FRAME_PAD,
+    block_size,
+    folded_size,
+    layout,
+)
 from hds.blocks import Block, BlocksError, Box, Diagram, Interface, Subsystem, block_name
 from hds.vocabulary import SHIPPED_BLOCK_TYPES
 
@@ -69,7 +81,8 @@ def frame_at(
     diagram: Diagram, point: tuple[float, float], exclude: Collection[str] = ()
 ) -> str | None:
     """The innermost subsystem whose frame holds `point` (None: none), not one of `exclude` and
-    not inside one of them."""
+    not inside one of them, not folded and not inside a folded one (R59: nothing goes into a
+    folded frame, where it would not be drawn)."""
     out = set(exclude)
     for n in list(out):
         if diagram.subsystem(n) is not None:
@@ -78,6 +91,8 @@ def frame_at(
     for s in diagram.subsystems:
         b = s.box
         if s.name in out or b is None or diagram.in_loop(s.name):
+            continue
+        if s.folded or diagram.fold_of(s.name) is not None:
             continue
         if b.x <= point[0] <= b.x + b.width and b.y <= point[1] <= b.y + b.height:
             if best is None or best.box is None:
@@ -92,7 +107,8 @@ def frame_at(
 
 def fit_frames(diagram: Diagram) -> Diagram:
     """The diagram with each frame grown (deepest first) so that it holds the places of all it
-    holds directly, with `FRAME_PAD` around them and `FRAME_HEAD` above them for its name."""
+    holds directly, with `FRAME_PAD` around them and `FRAME_HEAD` above them for its name. A
+    folded frame keeps the size of its box (R59)."""
     out = diagram
     subs = sorted(
         (s for s in diagram.subsystems if not diagram.in_loop(s.name)),
@@ -100,7 +116,7 @@ def fit_frames(diagram: Diagram) -> Diagram:
     )
     for s in subs:
         sub = out.subsystem(s.name)
-        if sub is None or sub.box is None:
+        if sub is None or sub.box is None or sub.folded:
             continue
         kids = [k.box for k in out.children(s.name) if k.box is not None]
         if not kids:
@@ -612,3 +628,59 @@ def remove_bend(diagram: Diagram, iid: str, index: int) -> Diagram:
 def straighten(diagram: Diagram, iid: str) -> Diagram:
     """The link `iid` without bend points: drawn again by the router."""
     return diagram.update_interface(replace(_link(diagram, iid), route=()))
+
+
+# ---- fold a subsystem (R59) ----------------------------------------------------------------------
+def fold(diagram: Diagram, names: Collection[str]) -> Diagram:
+    """Fold the subsystems `names` (a block, an unknown name or a folded subsystem is left as it
+    is): each is drawn as one box (`hds.block_outputs.folded_size`, on the grid) at the top left
+    corner of its frame. What it holds keeps its places."""
+    out = diagram
+    for n in names:
+        s = out.subsystem(n)
+        if s is None or s.folded:
+            continue
+        out = out.update_subsystem(replace(s, folded=True))
+        if s.box is not None:
+            w, h = folded_size(out, n)
+            w, h = math.ceil(w / GRID) * GRID, math.ceil(h / GRID) * GRID
+            out = out.with_boxes({n: Box(s.box.x, s.box.y, w, h)})
+    return fit_frames(out)
+
+
+def unfold(diagram: Diagram, names: Collection[str]) -> Diagram:
+    """Unfold the subsystems `names` (others are left as they are): each frame grows from its
+    box round what it holds (`fit_frames`)."""
+    out = diagram
+    for n in names:
+        s = out.subsystem(n)
+        if s is not None and s.folded:
+            out = out.update_subsystem(replace(s, folded=False))
+    return fit_frames(out)
+
+
+def unfold_for(diagram: Diagram, names: Collection[str]) -> Diagram:
+    """The diagram with every folded subsystem that hides one of the blocks or subsystems
+    `names` unfolded (Find, a link that New harness shows: the item is drawn again). The same
+    diagram when none is hidden."""
+    hiding = {
+        p
+        for n in names
+        for p in diagram.path(n)
+        if (s := diagram.subsystem(p)) is not None and s.folded
+    }
+    return unfold(diagram, sorted(hiding)) if hiding else diagram
+
+
+def hidden(diagram: Diagram, keys: Collection[str]) -> list[str]:
+    """The names of the blocks and subsystems that the item keys `keys` (`block:OBC`,
+    `subsystem:Power`, `interface:IF-1`: its two blocks) name."""
+    out: list[str] = []
+    for key in keys:
+        kind, _, name = key.partition(":")
+        if kind == "interface":
+            i = diagram.interface(name)
+            out += [] if i is None else list(i.ends)
+        elif kind in ("block", "subsystem"):
+            out.append(name)
+    return [n for n in dict.fromkeys(out) if diagram.fold_of(n) is not None]

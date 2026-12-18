@@ -133,6 +133,9 @@ class Properties(QWidget):
         form.addRow(S.BLK_PARENT, self.sub_parent)
         self.sub_notes = QLineEdit()
         form.addRow(S.BLK_NOTES, self.sub_notes)
+        self.sub_folded = QCheckBox(S.BLK_FOLDED_PROPERTY)  # R59: one box with its links
+        self.sub_folded.setToolTip(S.BLK_FOLDED_PROPERTY_TIP)
+        form.addRow("", self.sub_folded)
         self.sub_sums = note_label()  # the number fields added up over its blocks (R48)
         self.sub_sums.setToolTip(S.BLK_SUMS_TIP)
         form.addRow(S.BLK_SUMS, self.sub_sums)
@@ -188,6 +191,7 @@ class Properties(QWidget):
         self.block_notes.editingFinished.connect(self._block)
         self.sub_parent.activated.connect(lambda _i: self._subsystem())
         self.sub_notes.editingFinished.connect(self._subsystem)
+        self.sub_folded.toggled.connect(self._fold)
         self.if_name.editingFinished.connect(self._interface)
         self.if_type.activated.connect(lambda _i: self._interface())
         self.if_reqs.editingFinished.connect(self._interface)
@@ -314,6 +318,7 @@ class Properties(QWidget):
             self.sub_name.setText(sub.name)
             self._parents(self.sub_parent, sub.parent, (sub.name, *d.inside(sub.name)))
             self.sub_notes.setText(sub.notes or "")
+            self.sub_folded.setChecked(sub.folded)
             sums = sums_text(d, sub.name)
             self.sub_sums.setText(sums)
             self.sub_form.setRowVisible(self.sub_sums, bool(sums))
@@ -413,6 +418,16 @@ class Properties(QWidget):
             self._apply(
                 lambda d: d.update_subsystem(new), S.BLK_UNDO_EDIT.format(name=sub.name), [key]
             )
+
+    def _fold(self, on: bool) -> None:
+        key = self.key()
+        sub = None if key is None else self.diagram.subsystem(name_of(key))
+        if sub is None or self._filling or sub.folded == on:
+            return
+        if on:
+            self.editor.fold([sub.name])
+        else:
+            self.editor.unfold([sub.name])
 
     def _interface(self) -> None:
         key = self.key()

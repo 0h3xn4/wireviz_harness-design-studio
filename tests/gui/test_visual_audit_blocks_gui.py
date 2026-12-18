@@ -182,6 +182,9 @@ def test_ports_sit_on_their_block_where_their_line_ends(tmp_path: Path, qtbot: o
     for block, ports in canvas.ports.items():
         b = canvas.diagram.block(block)
         assert b is not None and b.box is not None
+        if canvas.hidden(block):  # in a folded frame (AOCS, R59): no port drawn
+            assert not canvas.port_places(block)
+            continue
         r = QRectF(b.box.x, b.box.y, b.box.width, b.box.height).adjusted(-0.5, -0.5, 0.5, 0.5)
         for name, (pt, _side) in canvas.port_places(block).items():
             assert r.contains(pt), (block, name, pt)

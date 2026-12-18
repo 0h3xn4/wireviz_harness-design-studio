@@ -1768,6 +1768,13 @@ BLK_ACTIONS: Final[dict[str, tuple[str, str]]] = {
         "Add copies…",
         "Add redundant copies of the selected block with its links, such as OBC-R and OBC-3",
     ),
+    "fold": (
+        "Fold",
+        "Draw the selected subsystems as one box each, with their links to the outside; the "
+        "exported pictures follow",
+    ),
+    "unfold": ("Unfold", "Draw the selected folded subsystems with all they hold again"),
+    "unfold_all": ("Unfold all", "Draw every folded subsystem with all it holds again"),
     "link": ("Link", "Drag from one block to another to add an interface (L)"),
     "zoom_in": ("Zoom in", ""),
     "zoom_out": ("Zoom out", ""),
@@ -1996,6 +2003,19 @@ BLK_INSERT_REQS: Final = (
 BLK_INSERT_AFTER: Final = "After the insert, the check says:\n{lines}"
 BLK_INSERT_GO: Final = "Insert"
 BLK_UNDO_INSERT: Final = "Insert subsystem {subsystem}"
+# ---- fold a subsystem (R59)
+BLK_UNDO_FOLD: Final = "Fold {names}"
+BLK_UNDO_UNFOLD: Final = "Unfold {names}"
+BLK_SELECT_FRAMES: Final = "Select one or more subsystem frames first."
+BLK_NOTHING_FOLDED: Final = "No subsystem is folded."
+BLK_UNFOLDED_TO_SHOW: Final = "Unfolded {names} to show the item."
+BLK_CHECK_FOLDED: Final = (
+    "Folded (their blocks and inner links are not drawn; Diagram > Unfold all): {names}"
+)
+BLK_FOLDED_PROPERTY: Final = "Folded"
+BLK_FOLDED_PROPERTY_TIP: Final = (
+    "Drawn as one box with its links to the outside; double-click the box to unfold it"
+)
 BLK_INSERTED: Final = (
     "Inserted {subsystem} from {path}; blocks: {blocks}, links: {links} (Ctrl+Z to undo)."
 )

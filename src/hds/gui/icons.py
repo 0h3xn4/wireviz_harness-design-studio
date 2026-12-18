@@ -448,6 +448,26 @@ ICONS: Final[dict[str, tuple[str, ...]]] = {
         "M7 7h5",
         "M8 12h8v5H8z",
     ),
+    # fold a subsystem (R59): a frame closing into a box (arrows pointing in)
+    "fold": (
+        "M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z",
+        "M9 9h6v6H9z",
+        "m6 6 2 2",
+        "m18 6-2 2",
+    ),
+    # unfold a subsystem (R59): a box opening into a frame (arrows pointing out)
+    "unfold": (
+        "M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z",
+        "M9 9h6v6H9z",
+        "M6 18l2-2",
+        "M18 18l-2-2",
+    ),
+    # unfold every folded subsystem (R59): two boxes opening
+    "unfold-all": (
+        "M3 7h12v12H3z",
+        "M9 3h12v12",
+        "M7 11h4v4H7z",
+    ),
     # redundant copies: a block, its copy below it and a plus (Add copies…, R38)
     "redundant": (
         "M3 3h12v6H3z",

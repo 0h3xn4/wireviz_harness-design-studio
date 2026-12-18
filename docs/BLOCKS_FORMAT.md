@@ -13,6 +13,7 @@ Draw, edit and use it on the **System** tab of the Workbench: **Block diagram** 
 - [The file](#the-file)
 - [blocks](#blocks)
 - [subsystems](#subsystems)
+- [Fold a subsystem](#fold-a-subsystem)
 - [interfaces](#interfaces)
 - [Places on the canvas](#places-on-the-canvas)
 - [Right-angle or straight lines](#right-angle-or-straight-lines)
@@ -90,9 +91,18 @@ A subsystem is a named frame around blocks and other subsystems. Subsystems nest
 | --- | --- | --- |
 | `parent` | name | The subsystem that holds this subsystem. Without it, the subsystem is at the top of the diagram. A subsystem cannot be inside itself. |
 | `notes` | text | Free text. |
-| `x`, `y`, `width`, `height` | numbers | The place of the frame on the canvas. |
+| `folded` | `true` or `false` | `true`: the subsystem is drawn as one box, on the System tab and in the exported pictures (see [Fold a subsystem](#fold-a-subsystem)). Without it, or `false`, the frame is drawn with all it holds. |
+| `x`, `y`, `width`, `height` | numbers | The place of the frame on the canvas; of a folded subsystem, the place of its box. |
 
 A subsystem with no fields is `{}`.
+
+### Fold a subsystem
+
+A review board wants the system level first: the subsystems and the links between them, not every unit. A subsystem with `folded: true` is drawn as one box at the top left corner of its frame: its name, the number of blocks inside (*6 blocks inside*) and, when the lines show the harnesses, the worst state of its links (*1 problem*, else *3 links not built yet*; a problem also draws the border of the box in the problem colour). What it holds is not drawn, nor are the links between two blocks inside it. A link from a block inside it to a block outside ends at the box, and the links between the same two drawn items of one interface type are one line, named after the type and the count (*power (3 links)*) and drawn in the worst state of them. A subsystem inside a folded one is folded with it. The legend says what a folded box is.
+
+The blocks and links of a folded subsystem stay in the plan as they are: `blocks check`, `blocks verify`, `blocks list`, the harnesses and their status are the same as for the unfolded diagram, and `blocks diff` does not count a fold as a change (it is a look, as the places are). The blocks inside keep their places and move with the box; when the subsystem unfolds, its frame grows round them again. The picture of one subsystem (`blocks export --subsystem`) draws that subsystem unfolded.
+
+On the System tab, select one or more frames and choose **Fold** (in the **Diagram** menu, the menu of a right-click on a frame, or the tick **Folded** in the side panel of a subsystem). **Unfold**, a double-click on the box or **Diagram > Unfold all** bring the frames back. Each is one undo step, saved at once. Nothing can be dropped into a folded box. **Find** and a link that the Workbench shows (such as from the plan) unfold the frames that hide the item, as one undo step, and the status bar says which; **Check** lists the problems of every block, drawn or not, and names the folded subsystems.
 
 ## interfaces
 
@@ -281,7 +291,7 @@ The block diagram is drawn, changed and used on the **System** tab of the Workbe
 
 A folder without `system.blocks.yaml` shows **Create diagram**. Only this click makes a diagram: it writes an empty `system.blocks.yaml`. With no project open, the tab offers **Open project…** and **Create diagram…** (you choose the folder first). A diagram that cannot be read says why; fix the file and click **Read again**.
 
-The tab has a head (the title, the folder and the state: *Saved*, the problems of the diagram and the status counts), a toolbar, the canvas and the **Properties** at the right. While the System tab shows, the Properties take the place of the Inspector, and **Undo**, **Redo**, **Cut**, **Copy**, **Paste**, **Delete**, **Select all**, the zoom, **Check** and **Find…** of the Workbench (and their keys) act on the diagram. The **Diagram** menu of the Workbench holds the actions of the diagram: the **Add** submenu (the block types, **Subsystem**, **Link**, **Add copies…**, **Add port…** and **Insert subsystem…**), **Undo**, **Redo**, **Cut**, **Copy**, **Paste**, **Delete**, **Select all**, **Align left**, **Align top**, **Right-angle lines**, **Check**, **Read harnesses again**, **Open harness**, **New harness…**, **Implement in open harness**, **Export picture…**, **Export subsystem picture…**, **Export list…**, **Copy as picture** and **Types…**.
+The tab has a head (the title, the folder and the state: *Saved*, the problems of the diagram and the status counts), a toolbar, the canvas and the **Properties** at the right. While the System tab shows, the Properties take the place of the Inspector, and **Undo**, **Redo**, **Cut**, **Copy**, **Paste**, **Delete**, **Select all**, the zoom, **Check** and **Find…** of the Workbench (and their keys) act on the diagram. The **Diagram** menu of the Workbench holds the actions of the diagram: the **Add** submenu (the block types, **Subsystem**, **Link**, **Add copies…**, **Add port…** and **Insert subsystem…**), **Undo**, **Redo**, **Cut**, **Copy**, **Paste**, **Delete**, **Select all**, **Align left**, **Align top**, **Right-angle lines**, **Fold**, **Unfold**, **Unfold all**, **Check**, **Read harnesses again**, **Open harness**, **New harness…**, **Implement in open harness**, **Export picture…**, **Export subsystem picture…**, **Export list…**, **Copy as picture** and **Types…**.
 
 The canvas shows exactly the drawing of `blocks export`: **Export picture…** and the command write the same SVG and PNG. The canvas adds the ports of the blocks on top (see [Ports](#ports-the-connectors-of-a-block)); the pictures do not show them.
 

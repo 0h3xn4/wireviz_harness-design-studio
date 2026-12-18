@@ -80,6 +80,7 @@ blocks:title,flatsat/system.blocks.yaml,System tab: the title field of the diagr
 blocks:lines,flatsat/system.blocks.yaml,System tab: Right-angle lines,
 blocks:subsystems,flatsat/system.blocks.yaml,"System tab: Subsystem, or Insert subsystem…; drag and resize it; its notes in the side panel",
 blocks:subsystems.*.parent,flatsat/system.blocks.yaml,System tab: drop a subsystem into another one,
+blocks:subsystems.*.folded,flatsat/system.blocks.yaml,"System tab: select a subsystem, Fold (AOCS); or tick Folded in its side panel",
 blocks:blocks,flatsat/system.blocks.yaml,"System tab: Unit, EGSE, GSE, Facility, or a type of the project; Add copies…; drag it to place it",
 blocks:blocks.*.type,flatsat/system.blocks.yaml,System tab: the side panel of a block: Type,
 blocks:blocks.*.models,flatsat/system.blocks.yaml,System tab: the side panel of a block: Models,
@@ -259,6 +260,9 @@ system:add_facility,-,System tab: Facility (hidden in the flatsat: config/types.
 system:add_subsystem,flatsat/system.blocks.yaml,"System tab: Subsystem (Power, AOCS, ...)",
 system:insert_subsystem,flatsat/system.blocks.yaml,System tab: Insert subsystem… (a subsystem with its blocks, such as the EGSE bench, from another diagram),
 system:copies,flatsat/system.blocks.yaml,System tab: Add copies… (more blocks like RW1),
+system:fold,flatsat/system.blocks.yaml,"System tab: select a subsystem, Fold (AOCS is folded: one box, 2 blocks inside)",
+system:unfold,flatsat/system.blocks.yaml,"System tab: select a folded subsystem, Unfold; or double-click its box",
+system:unfold_all,flatsat/system.blocks.yaml,System tab: Diagram > Unfold all,
 system:link,flatsat/system.blocks.yaml,System tab: Link (IF-1 to IF-16),
 system:check,flatsat/system.blocks.yaml,System tab: Check,blocks check
 system:new_harness,flatsat/W105.yml,"System tab: select a link, New harness… (W105 from IF-8)",
