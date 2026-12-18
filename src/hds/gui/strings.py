@@ -2289,6 +2289,25 @@ FIELD_DROP_TEXT: Final = (
     "these values?"
 )
 FIELD_DROP: Final = "Remove field and values"
+BLK_CHECK_SHARED: Final = (
+    "{a} and {b} share a line at {at}: they read as one link. Move a block or a bend point."
+)
+BLK_CHECK_PORT_MISSING: Final = (
+    "{harnesses} plugs into {block} {port}, a connector that the device {device} does not have "
+    "(the harness check reports it as library drift). Change the harness, or give the device "
+    "that port again."
+)
+BLK_UNDO_CLEARED_TYPES: Final = (
+    "The types changed the block diagram file, so Undo cannot take back the earlier edits any "
+    "more (the file before the change is system.blocks.yaml.bak)."
+)
+FIELD_SCOPE_TITLE: Final = "Change field"
+FIELD_SCOPE_TEXT: Final = (
+    "{n} other types have a field {name} too. Change {name} of {type} only, or of every type "
+    "that has it? No value is converted."
+)
+FIELD_SCOPE_ONE: Final = "This type only"
+FIELD_SCOPE_ALL: Final = "All types with {name}"
 FIELD_TIP: Final = "Your own field of this type (Diagram > Types…, Fields…). Empty: no value."
 FIELD_UNKNOWN: Final = "{name} (not a field of its type)"
 FIELD_UNKNOWN_TIP: Final = (
@@ -2297,8 +2316,14 @@ FIELD_UNKNOWN_TIP: Final = (
 )
 FIELD_NUMBER_PLACEHOLDER: Final = "a number"
 FIELD_BAD_NUMBER: Final = "give a number, such as 12.5"
+FIELD_BAD_NUMBER_UNIT: Final = "give a number in {unit}, such as 12.5 or 12.5 {unit}"
 FIELD_BAD_TEXT: Final = "give a text with no line break"
 FIELD_REFUSED: Final = "Not changed: {name}: {error}."
+FIELD_AMBIGUOUS: Final = "{text}: is it {a} or {b}? Type {a} or {b}"
+FIELD_AMBIGUOUS_ANY: Final = (
+    "{text}: the comma may be a decimal mark or a thousands separator; type the number with a "
+    "point and no grouping, such as 1200.5"
+)
 BLK_SUMS: Final = "Sums"
 BLK_LINK_SUMS: Final = "Link sums"
 BLK_LINK_SUMS_TIP: Final = (
@@ -2499,8 +2524,9 @@ BLK_PORT_KEPT: Final = "The port is unchanged."
 BLK_PORT_BUILT_TITLE: Final = "Change a port that harnesses use?"
 BLK_PORT_BUILT_TEXT: Final = (
     "The harness {harnesses} plugs into {block} {port}. {what} The harness keeps the old "
-    "connector name and then names a connector that the device does not have; no check "
-    "reports it, so change the harness too. Undo brings the port back."
+    "connector name and then names a connector that the device does not have: the harness "
+    "check reports it as library drift and the System tab Check lists it. Change the harness "
+    "too. Undo brings the port back."
 )
 BLK_PORT_RENAMING: Final = "You are renaming the port."
 BLK_PORT_REMOVING: Final = "You are removing the port."
@@ -2548,7 +2574,8 @@ CARRY_WHY_HARNESS: Final = (
 )
 CARRY_WHY_PORT: Final = (
     "If they keep the old name, their harnesses plug into a connector that the device no "
-    "longer has, and no check reports it."
+    "longer has (the harness check reports it as library drift). If they change, the "
+    "connector check records (checked_by) of those connectors go stale: check them again."
 )
 CARRY_WHY_INTERFACE: Final = (
     "If they keep the old name, the System tab shows the link as not built (its harnesses give "

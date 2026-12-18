@@ -77,8 +77,11 @@ class DiagramFileCommands(PortCommands):
         return dialog
 
     def types_changed(self) -> None:
-        """The types of the project changed (and maybe the diagram file): read both again. The
-        undo steps go: they hold the names of before."""
+        """The types of the project changed (and maybe the diagram file): read both again. When
+        the diagram is the same (a colour, a text, a new field, a unit), the undo steps stay:
+        each step shows the types of now (HF3-22). When the change rewrote the diagram (a rename
+        or a removal that the values follow), the steps go, since they hold the names of
+        before, and the status bar says so."""
         try:
             self.types = project_types(self.types_dir())
             diagram = (
@@ -92,7 +95,15 @@ class DiagramFileCommands(PortCommands):
         self.refresh_types()
         if self.model() is not None:
             self.read_harnesses(force=True)
-        self._reset(block_edit.placed(diagram))
+        diagram = block_edit.placed(diagram)
+        same = diagram == replace(self.diagram, types=diagram.types)
+        if same or not self.undo_stack.count():
+            self._show(diagram, list(self.canvas.selected))
+            self.stamp = file_stamp(self.path)
+            self._update_head()
+            return
+        self._reset(diagram)
+        self.show_message(S.BLK_UNDO_CLEARED_TYPES)
 
     # ---- the file --------------------------------------------------------------------------
     def _take_lock(self) -> None:

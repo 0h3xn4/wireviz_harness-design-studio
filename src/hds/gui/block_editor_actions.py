@@ -25,8 +25,9 @@ from PySide6.QtWidgets import (
 )
 
 from hds import block_edit
-from hds.block_outputs import png, subsystem_stem, write_drawing, write_list
+from hds.block_outputs import png, shared_tracks, subsystem_stem, write_drawing, write_list
 from hds.block_tie import TieOffer
+from hds.block_verify import Verification, short
 from hds.blocks import BLOCK_TYPES
 from hds.files import disk_message
 from hds.gui import strings as S
@@ -129,8 +130,8 @@ class EditorActions(DiagramFileCommands):
         a("export_subsystem", lambda: self.export_subsystem_picture())
         a("export_list", lambda: self.export_list())
         a("copy_picture", self.copy_picture)
-        a("undo", self.undo_stack.undo)
-        a("redo", self.undo_stack.redo)
+        a("undo", self.undo)
+        a("redo", self.redo)
         a("cut", self.cut)
         a("copy", self.copy)
         a("paste", self.paste)
@@ -483,6 +484,26 @@ class EditorActions(DiagramFileCommands):
         self.show_message(S.BLK_COPIED_PICTURE)
         return True
 
+    # ---- undo and redo ---------------------------------------------------------------------
+    def undo(self) -> None:
+        """Undo, with what it took back in the status bar: the message of the step itself (such
+        as "Removed port OUT … Undo brings it back") is not left there (HF3-23)."""
+        if not self.undo_stack.canUndo():
+            self.show_message(S.NOTHING_TO_UNDO)
+            return
+        what = self.undo_stack.undoText()
+        self.undo_stack.undo()
+        self.show_message(S.UNDONE.format(what=what))
+
+    def redo(self) -> None:
+        """Redo, with what it did again in the status bar (HF3-23)."""
+        if not self.undo_stack.canRedo():
+            self.show_message(S.NOTHING_TO_REDO)
+            return
+        what = self.undo_stack.redoText()
+        self.undo_stack.redo()
+        self.show_message(S.REDONE.format(what=what))
+
     # ---- the check -------------------------------------------------------------------------
     def check_text(self) -> str:
         """The problems of the diagram, then the harnesses of the folder against it, then the
@@ -509,8 +530,12 @@ class EditorActions(DiagramFileCommands):
                 lines.append(S.BLK_CHECK_UNREADABLE.format(error=exc))
             else:
                 lines.append(result.text().rstrip("\n"))
+                lines += self._ports_not_on_device(result)
                 self.ties = offer_ties(self.folder, self.diagram, views, result)
                 lines += self._tie_lines(self.ties)
+        shared = shared_tracks(self.diagram)
+        if shared:
+            lines += ["", *(S.BLK_CHECK_SHARED.format(a=a, b=b, at=at) for a, b, at in shared)]
         return "\n".join(lines)
 
     @staticmethod
@@ -526,6 +551,25 @@ class EditorActions(DiagramFileCommands):
             out.append(S.BLK_TIE_LEFT_HEAD)
             out += [f"  {x.text()}" for x in offer.left]
         return out
+
+    def _ports_not_on_device(self, result: Verification) -> list[str]:
+        """The lines of the harnesses that plug into a connector that the library device of the
+        block does not have (HF3-23): the harness check reports it as library drift."""
+        from hds.block_ports import block_ports, ports_not_on_device
+
+        library = self.library()
+        if library is None:
+            return []
+        ports = block_ports(self.diagram, library, result, None)
+        return [
+            S.BLK_CHECK_PORT_MISSING.format(
+                harnesses=", ".join(short(h) for h in p.harnesses),
+                block=p.block,
+                port=p.connector,
+                device=device,
+            )
+            for p, device in ports_not_on_device(self.diagram, library, ports)
+        ]
 
     def show_check(self) -> TextDialog:
         text = self.check_text()

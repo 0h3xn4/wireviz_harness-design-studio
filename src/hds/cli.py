@@ -1244,7 +1244,22 @@ def cmd_blocks(args: argparse.Namespace) -> int:
     for suffix in suffixes:
         path = out / (stem + suffix)
         _out(f"wrote {write_drawing(diagram, path, subsystem=args.subsystem)}")
+    _shared_notices(diagram, args.subsystem)
     return OK
+
+
+def _shared_notices(diagram: Any, subsystem: str | None) -> None:
+    """`blocks export` of the whole diagram: a notice for each pair of lines that share a track
+    (a safety net for lines through bend points: the router keeps its lines apart, HF3-09)."""
+    if subsystem:
+        return
+    from hds.block_outputs import shared_tracks
+
+    for a, b, at in shared_tracks(diagram):
+        _out(
+            f"notice: {a} and {b} share a line at {at}: they read as one link. Move a block or "
+            "a bend point."
+        )
 
 
 def _blocks_diff(folder: Path, args: argparse.Namespace) -> int:
@@ -1505,7 +1520,7 @@ def _types_icon(value: str, pictures: dict[str, bytes]) -> str:
 def _types_field(config_dir: Path, args: argparse.Namespace) -> Any:
     """The plan of `types field`: add the field to the type, or change its unit, kind and sum."""
     from hds import types_edit
-    from hds.vocabulary import FieldDef, TypesError, item, load_types, with_fields
+    from hds.vocabulary import FieldDef, item, load_types
 
     types = load_types(config_dir if config_dir.is_dir() else None)
     x = item(types, args.section, args.key)
@@ -1521,13 +1536,12 @@ def _types_field(config_dir: Path, args: argparse.Namespace) -> Any:
         number,
         args.sum or (old is not None and old.sum and number and not args.no_sum),
     )
-    now = list(getattr(x, "fields", ()))
-    got = [new if f.name == args.name else f for f in now] if old else [*now, new]
     try:
-        changed = with_fields(types, args.section, args.key, got)
-    except TypesError as exc:
+        return types_edit.plan_field_change(
+            _types_folders(args)[0], config_dir, args.section, args.key, new, args.all_types
+        )
+    except types_edit.TypesEditError as exc:
         raise UsageError(str(exc)) from None
-    return types_edit.plan_change(config_dir, changed)
 
 
 def cmd_types(args: argparse.Namespace) -> int:
@@ -1594,7 +1608,7 @@ def cmd_types(args: argparse.Namespace) -> int:
         plan = _types_field(config_dir, args)
     elif args.action == "field-rename":
         plan = types_edit.plan_field_rename(
-            folder, config_dir, args.section, args.key, args.old, args.new
+            folder, config_dir, args.section, args.key, args.old, args.new, args.all_types
         )
     elif args.action == "field-remove":
         plan = types_edit.plan_field_remove(
@@ -2244,6 +2258,11 @@ def build_parser() -> argparse.ArgumentParser:
         "links of each block (interface type)",
     )
     total.add_argument("--no-sum", action="store_true", help="no longer add the field up")
+    q.add_argument(
+        "--all-types",
+        action="store_true",
+        help="change the field of this name of every other type of the section too",
+    )
     writing(q)
     q = acts.add_parser(
         "field-rename",
@@ -2253,6 +2272,11 @@ def build_parser() -> argparse.ArgumentParser:
     q.add_argument("key", help="the type (its name in the files)")
     q.add_argument("old")
     q.add_argument("new")
+    q.add_argument(
+        "--all-types",
+        action="store_true",
+        help="rename the field of this name of every other type of the section too",
+    )
     writing(q)
     q = acts.add_parser(
         "field-remove",

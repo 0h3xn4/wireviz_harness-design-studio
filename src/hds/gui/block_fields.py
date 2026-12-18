@@ -5,9 +5,12 @@
 - `FieldRows`: the rows of the own fields in the side panel of the System tab. Each own field of
   the type of the selected block or link is one row (*Power [W]*); a value of a field that its
   type does not list is a row too, marked, so that nothing in the file is hidden (clearing it
-  takes it out). A number field takes only a number (`12.5`, `12,5`); a refused text says why in
-  the status bar and the field shows the value of the diagram again. Every change is one undo
-  step of the editor and is saved at once, as every other change of the side panel.
+  takes it out). A number field takes only a number (`12.5`, `12,5`, or `12.5 W` with the unit
+  of the field); a text that may be a thousands-grouped number (`1,200`: 1.2 or 1200?) is
+  refused, never guessed (HF3-07). A refused text says why in the status bar and stays in the
+  field, marked, until the next edit or another item is shown, so that nobody takes the old value
+  for the new one. Every change is one undo step of the editor and is saved at once, as every
+  other change of the side panel.
 - `FieldsDialog`: **Fields…** of the Types window: the fields of one block type or interface
   type, added, changed, renamed and removed. A rename takes the values of the diagram along; a
   removal of a field that holds values asks first, and its values go too (`hds.types_edit`).
@@ -16,6 +19,7 @@ No field is built in and no value is judged (rule 5): the fields hold what peopl
 
 from __future__ import annotations
 
+import re
 from collections.abc import Callable
 from dataclasses import replace
 from typing import TYPE_CHECKING
@@ -56,9 +60,16 @@ if TYPE_CHECKING:
     from hds.gui.types_dialog import TypesDialog
 
 
-def parse_value(text: str, number: bool) -> FieldValue | None:
+# one comma and then exactly three digits (1,200 or -12,500): a decimal comma or a thousands
+# separator, which cannot be told apart (HF3-07)
+_GROUPED = re.compile(r"[+-]?[1-9]\d{0,2},\d{3}")
+
+
+def parse_value(text: str, number: bool, unit: str = "") -> FieldValue | None:
     """The value that a person typed: None for an empty text; for a number field a number (a
-    decimal comma is a point; a whole number stays whole). Raises `ValueError` with the reason."""
+    decimal comma is a point; a whole number stays whole; the unit `unit` of the field may
+    follow, `12.5 W`). A text that may be a thousands-grouped number (`1,200`, `1.200,5`) is
+    refused, not guessed (HF3-07). Raises `ValueError` with the reason."""
     text = text.strip()
     if not text:
         return None
@@ -66,13 +77,31 @@ def parse_value(text: str, number: bool) -> FieldValue | None:
         raise ValueError(S.FIELD_BAD_TEXT)
     if not number:
         return text
+    unit = unit.strip()
+    if unit and text.endswith(unit) and text[: -len(unit)].strip():
+        text = text[: -len(unit)].strip()  # the unit of the field itself: 12.5 W
+    if _GROUPED.fullmatch(text) or ("," in text and "." in text):
+        raise ValueError(_ambiguous(text))
+    bad = S.FIELD_BAD_NUMBER_UNIT.format(unit=unit) if unit else S.FIELD_BAD_NUMBER
     try:
         value = float(text.replace(",", "."))
     except ValueError:
-        raise ValueError(S.FIELD_BAD_NUMBER) from None
+        raise ValueError(bad) from None
     if value != value or value in (float("inf"), float("-inf")):
-        raise ValueError(S.FIELD_BAD_NUMBER)
+        raise ValueError(bad)
     return int(value) if value.is_integer() and abs(value) < 1e15 else value
+
+
+def _ambiguous(text: str) -> str:
+    """Why `text` (`1,200`, `1.200,5`) is refused: its two readings, to type one of them."""
+    readings = []
+    for reading in (text.replace(".", "").replace(",", "."), text.replace(",", "")):
+        try:
+            readings.append(number_text(float(reading)))
+        except ValueError:
+            return S.FIELD_AMBIGUOUS_ANY.format(text=text)
+    a, b = readings
+    return S.FIELD_AMBIGUOUS.format(text=text, a=a, b=b)
 
 
 def edit_text(value: FieldValue | None) -> str:
@@ -103,11 +132,20 @@ class FieldRows:
         self.edits: dict[str, QLineEdit] = {}  # field name -> its field
         self._shape: tuple[tuple[str, str, bool, bool], ...] = ()
         self._numbers: dict[str, bool] = {}
+        self._units: dict[str, str] = {}
         self._filling = False
+        self._owner: object = None
+        # field name -> the refused text, kept in the field while the same item is shown
+        self.refused_texts: dict[str, str] = {}
 
-    def show(self, defs: tuple[FieldDef, ...], values: FieldValues) -> None:
-        """Show the fields `defs` of the type with the values `values`; the rows are made again
-        only when the fields change (so that a field keeps the focus while the panel fills)."""
+    def show(self, defs: tuple[FieldDef, ...], values: FieldValues, owner: object = None) -> None:
+        """Show the fields `defs` of the type with the values `values` of the item `owner`; the
+        rows are made again only when the fields change (so that a field keeps the focus while
+        the panel fills). A refused text stays in its field while `owner` stays the same."""
+        if owner != self._owner:
+            self.refused_texts = {}
+        self._owner = owner
+        self._units = {f.name: f.unit for f in defs}
         listed = {f.name for f in defs}
         extra = tuple(k for k, _v in values if k not in listed)
         shape = (
@@ -120,7 +158,9 @@ class FieldRows:
         try:
             got = dict(values)
             for name, edit in self.edits.items():
-                edit.setText(edit_text(got.get(name)))
+                kept = self.refused_texts.get(name)
+                edit.setText(edit_text(got.get(name)) if kept is None else kept)
+                self._mark(name, kept is not None)
                 if not edit.hasFocus():
                     edit.setCursorPosition(0)
         finally:
@@ -131,6 +171,8 @@ class FieldRows:
             self.form.removeRow(edit)
         self.edits = {}
         self._numbers = {}
+        names = {n for n, *_ in shape}
+        self.refused_texts = {k: v for k, v in self.refused_texts.items() if k in names}
         pos: tuple[int, object] = self.form.getWidgetPosition(self.anchor)  # type: ignore[assignment]
         row = int(pos[0])
         for n, (name, label, number, unknown) in enumerate(shape, start=1):
@@ -146,15 +188,34 @@ class FieldRows:
             self._numbers[name] = number
         self._shape = shape
 
+    def _mark(self, name: str, refused: bool) -> None:
+        """Mark the field `name` as holding a refused text (a red frame, and the reason in its
+        tooltip), or take the mark off."""
+        edit = self.edits[name]
+        edit.setProperty("refused", refused)  # the theme draws it framed (status.critical)
+        edit.style().unpolish(edit)
+        edit.style().polish(edit)
+        if not refused:
+            unknown = self._shape and any(n == name and u for n, _l, _num, u in self._shape)
+            edit.setToolTip(S.FIELD_UNKNOWN_TIP if unknown else S.FIELD_TIP)
+
     def _edited(self, name: str) -> None:
         edit = self.edits.get(name)
         if edit is None or self._filling:
             return
         try:
-            value = parse_value(edit.text(), self._numbers.get(name, False))
+            value = parse_value(
+                edit.text(), self._numbers.get(name, False), self._units.get(name, "")
+            )
         except ValueError as exc:
-            self.refused(S.FIELD_REFUSED.format(name=name, error=exc))
+            reason = S.FIELD_REFUSED.format(name=name, error=exc)
+            self.refused_texts[name] = edit.text()
+            self._mark(name, True)
+            edit.setToolTip(reason)
+            self.refused(reason)
             return
+        if self.refused_texts.pop(name, None) is not None:
+            self._mark(name, False)
         self.changed(name, value)
 
     def labels(self) -> list[str]:
@@ -293,6 +354,36 @@ class FieldsDialog(Dialog):
         text, ok = QInputDialog.getText(self, title, label, QLineEdit.EchoMode.Normal, now)
         return text.strip() if ok and text.strip() else None
 
+    def ask_scope(self, name: str, others: list[str]) -> bool | None:
+        """Whether a change of the field `name` acts on this type only (False, the default) or
+        on the other types `others` that have a field of that name too (True); None: cancelled
+        (HF3-08)."""
+        box = QMessageBox(self)
+        box.setIcon(QMessageBox.Icon.Question)
+        box.setWindowTitle(S.FIELD_SCOPE_TITLE)
+        box.setText(S.FIELD_SCOPE_TEXT.format(name=name, type=self.key, n=len(others)))
+        box.setInformativeText(", ".join(others))
+        one = box.addButton(S.FIELD_SCOPE_ONE, QMessageBox.ButtonRole.AcceptRole)
+        every = box.addButton(
+            S.FIELD_SCOPE_ALL.format(name=name), QMessageBox.ButtonRole.AcceptRole
+        )
+        box.addButton(QMessageBox.StandardButton.Cancel)
+        box.setDefaultButton(one)
+        name_controls(box)
+        box.exec()
+        clicked = box.clickedButton()
+        return False if clicked is one else True if clicked is every else None
+
+    def _scope(self, name: str) -> bool | None:
+        """`ask_scope` when other types have a field `name`; else False (this type only)."""
+        others = types_edit.same_field_types(self.owner.types, self.section, self.key, name)
+        if not others:
+            return False
+        every = self.ask_scope(name, others)
+        if every is None:
+            self.outcome.setText(S.TYPES_CANCELLED)
+        return every
+
     def ask_drop(self, name: str, used: list[str]) -> bool:
         """Whether the values of the field `name` (in `used`) go with it."""
         box = QMessageBox(self)
@@ -349,7 +440,19 @@ class FieldsDialog(Dialog):
         if new is None:
             return False
         new = replace(new, name=old.name)
-        return self._set([new if f.name == old.name else f for f in self.fields()], old.name)
+        if new == old:
+            self.outcome.setText(S.TYPES_NOTHING)
+            return False
+        every = self._scope(old.name)
+        if every is None:
+            return False
+        owner, section, key = self.owner, self.section, self.key
+        return self._run(
+            lambda: types_edit.plan_field_change(
+                owner.folder, owner.config_dir, section, key, new, all_types=every
+            ),
+            old.name,
+        )
 
     def rename(self) -> bool:
         old = self.selected()
@@ -361,10 +464,13 @@ class FieldsDialog(Dialog):
         )
         if new is None or new == old.name:
             return False
+        every = self._scope(old.name)
+        if every is None:
+            return False
         owner, section, key = self.owner, self.section, self.key
         return self._run(
             lambda: types_edit.plan_field_rename(
-                owner.folder, owner.config_dir, section, key, old.name, new
+                owner.folder, owner.config_dir, section, key, old.name, new, all_types=every
             ),
             new,
         )
