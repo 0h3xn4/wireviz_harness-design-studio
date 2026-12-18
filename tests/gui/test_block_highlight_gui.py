@@ -245,7 +245,9 @@ def test_the_button_and_the_head_say_that_a_highlight_is_on(
     line = S.BLK_HL_STATE_LINKS.format(what=name, n=2, total=5)
     assert line in editor.counts.text()
     assert editor.last_message == line  # the status bar too
-    assert button.isChecked() and name in button.text()
+    # pressed, with the short text (a longer one pushed New harness off: VIS2-03); the tooltip,
+    # the head and the status bar say what it shows
+    assert button.isChecked() and button.text() == S.BLK_HL
     assert name in button.toolTip()
     editor.highlight_requirement("REQ-OBC-1")
     assert (
