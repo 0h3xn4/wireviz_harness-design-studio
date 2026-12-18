@@ -1,9 +1,9 @@
 # SPDX-FileCopyrightText: 2026 0h3xn4
 # SPDX-License-Identifier: GPL-3.0-only
-"""R-BLD-31, R-BLD-32: the set-up of the GUI tests keeps two causes of random failures on Windows
-CI out of the tests: the start-up `dot -V` of a main window that fell into the first wait of a
-test, and a key press that went to a table because Qt did not (yet) have its window as the
-active window."""
+"""R-BLD-31 to R-BLD-33: the set-up of the GUI tests keeps three causes of random failures on
+Windows CI out of the tests: the start-up `dot -V` of a main window that fell into the first wait
+of a test, a key press that went to a table because Qt did not (yet) have its window as the
+active window, and the closed windows of earlier tests that a later wait deleted all at once."""
 
 from __future__ import annotations
 
@@ -11,11 +11,11 @@ import warnings
 from typing import Any
 
 import pytest
-from conftest import make_active  # the conftest of tests/gui (its folder is on sys.path)
+from conftest import delete_closed_widgets, make_active  # the conftest of tests/gui
 from PySide6.QtCore import Qt, QTimer
 from PySide6.QtGui import QKeySequence, QShortcut
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QApplication, QDialog, QTableWidget, QVBoxLayout
+from PySide6.QtWidgets import QApplication, QDialog, QTableWidget, QVBoxLayout, QWidget
 
 from hds.gui import graphviz_check
 from hds.gui.main_window import MainWindow
@@ -75,3 +75,17 @@ def test_a_key_press_reaches_the_window_when_the_system_refuses_to_activate_it(
     assert QApplication.activeWindow() is target
     QTest.keyClick(target.table, Qt.Key.Key_Z, Qt.KeyboardModifier.ControlModifier)
     assert target.undone == 1
+
+
+# ---- R-BLD-33: the windows of a test are deleted when it ends ----------------------------------
+def test_a_closed_window_is_deleted_when_the_test_ends() -> None:
+    gone: list[bool] = []
+    widget = QWidget()
+    widget.destroyed.connect(lambda: gone.append(True))
+    widget.show()
+    widget.close()
+    widget.deleteLater()  # as the `window` fixture and `qtbot.addWidget` do at the end
+    QApplication.processEvents()
+    assert gone == []  # processEvents() deletes nothing: a later event loop would, all at once
+    delete_closed_widgets()  # what each GUI test does when it ends
+    assert gone == [True]

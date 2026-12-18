@@ -65,6 +65,7 @@ import pytest  # noqa: E402
 pytest.importorskip("PySide6")
 pytest.importorskip("pytestqt")
 
+from PySide6.QtCore import QEvent, QThreadPool  # noqa: E402
 from PySide6.QtGui import QGuiApplication  # noqa: E402
 from PySide6.QtWidgets import QApplication, QMessageBox, QWidget  # noqa: E402
 from pytestqt.exceptions import TimeoutError as QtTimeoutError  # noqa: E402
@@ -91,6 +92,30 @@ def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
 def _theme(qapp: QApplication) -> None:
     """Every GUI test runs with the look of the program (fonts, style, style sheet, palette)."""
     apply_theme(qapp, "light")
+
+
+@pytest.fixture(autouse=True)
+def _deleted_at_the_end(qapp: QApplication) -> Iterator[None]:
+    """The windows that a test closed and gave to `deleteLater()` (the `window` fixture, the
+    widgets of `qtbot.addWidget`) are deleted when the test ends. `processEvents()` does not
+    delete them: they stayed, with their timers and connections, until the first event loop of
+    a later test (a `qtbot.waitUntil`) deleted the windows of all tests before it at once. On a
+    Windows runner that took up to 2.7 s inside a 3 s wait
+    (test_an_edit_checks_again_and_keeps_the_selected_finding timed out). Torn down after the
+    `window` fixture, which is set up after this one."""
+    yield
+    delete_closed_widgets()
+
+
+def delete_closed_widgets() -> None:
+    """Delete now the widgets given to `deleteLater()`. The jobs of their thread pools (the
+    Preview draws in one) end first: the destructor of a pool waits for its job, and a Python job
+    cannot end while this thread holds the interpreter in `sendPostedEvents` (the test process
+    hung there). `waitForDone()` lets the interpreter go while it waits."""
+    for top in QApplication.topLevelWidgets():
+        for pool in top.findChildren(QThreadPool):
+            pool.waitForDone()
+    QApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
 
 
 @pytest.fixture(autouse=True)
