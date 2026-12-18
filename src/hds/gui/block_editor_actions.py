@@ -1,7 +1,8 @@
 # SPDX-FileCopyrightText: 2026 0h3xn4
 # SPDX-License-Identifier: GPL-3.0-only
 """The actions of the block diagram editor and where they show: the action table (text, key,
-icon), the Diagram menu of the Workbench, the toolbar and how it fits its width; Export
+icon), the Diagram menu of the Workbench, the toolbar and how it fits its width; the Highlight
+menu (roadmap R57); Export
 (picture, subsystem picture, list, copy as picture) and Check (a layer of
 `hds.gui.block_editor.BlockEditor`, see `hds.gui.block_editor_base`)."""
 
@@ -20,6 +21,8 @@ from hds.files import disk_message
 from hds.gui import strings as S
 from hds.gui.block_editor_base import STEM
 from hds.gui.block_file_commands import DiagramFileCommands
+from hds.gui.block_highlight import EMPTY_FIELD, NOT_BUILT, REQUIREMENT, TYPES, Highlight
+from hds.gui.block_properties import type_text
 from hds.gui.dialogs import TextDialog
 from hds.gui.icons import icon
 from hds.gui.theme import current_theme
@@ -149,6 +152,21 @@ class EditorActions(DiagramFileCommands):
             act.setShortcutContext(Qt.ShortcutContext.WidgetWithChildrenShortcut)
             self.addAction(act)
         a("types", lambda: self.show_types())
+        # Highlight (R57): the kinds that are not interface types; the types are filled in when
+        # the menu opens (`fill_highlight_menu`), from the types of the project
+        a("highlight_off", lambda: self.set_highlight(None))
+        for key, kind in (
+            ("highlight_not_built", NOT_BUILT),
+            ("highlight_empty_field", EMPTY_FIELD),
+        ):
+            a(key, lambda k=kind: self.set_highlight(Highlight(k)))  # type: ignore[misc]
+            self.actions_[key].setCheckable(True)
+        a("highlight_requirement", lambda: self.highlight_requirement()).setCheckable(True)
+        self.highlight_menu = QMenu(S.BLK_HL, self)
+        self.highlight_menu.setObjectName("block_menu_highlight")
+        self.highlight_menu.setToolTipsVisible(True)
+        self.highlight_menu.aboutToShow.connect(self.fill_highlight_menu)
+        self.fill_highlight_menu()
         self.fill_show_model()
         self.show_model.setAccessibleName(S.BLK_SHOW)
         self.show_model.setToolTip(S.BLK_SHOW_TIP)
@@ -198,9 +216,41 @@ class EditorActions(DiagramFileCommands):
         "types",
     )
 
+    def fill_highlight_menu(self) -> None:
+        """The Highlight menu: Nothing, the interface types of the project (and of the diagram)
+        to tick, then not built yet, a field left empty and a requirement ID; the ticks say
+        what the highlight shows now."""
+        menu = self.highlight_menu
+        menu.clear()
+        hl = self.highlight
+        off = self.actions_["highlight_off"]
+        off.setEnabled(hl is not None)
+        menu.addAction(off)
+        menu.addSection(S.BLK_HL_TYPES)
+        ticked = hl.types if hl is not None and hl.kind == TYPES else ()
+        offered = self.types.offered_interface_types(i.type for i in self.diagram.interfaces)
+        for t in offered:
+            act = menu.addAction(type_text(t))
+            act.setObjectName(f"block_highlight_type_{t.key}")
+            act.setCheckable(True)
+            act.setChecked(t.key in ticked)
+            act.triggered.connect(lambda _c=False, k=t.key: self.toggle_highlight_type(k))
+        if not offered:
+            menu.addAction(S.BLK_HL_NO_TYPES).setEnabled(False)
+        menu.addSeparator()
+        for key, kind in (
+            ("highlight_not_built", NOT_BUILT),
+            ("highlight_empty_field", EMPTY_FIELD),
+            ("highlight_requirement", REQUIREMENT),
+        ):
+            act = self.actions_[key]
+            act.setChecked(hl is not None and hl.kind == kind)
+            menu.addAction(act)
+
     def fill_menu(self, menu: QMenu) -> None:
         """Put the actions of the diagram into `menu` (the Diagram menu of the Workbench)."""
         menu.addMenu(self.add_menu)
+        menu.addMenu(self.highlight_menu)
         for key in self.MENU:
             if key is None:
                 menu.addSeparator()
@@ -231,6 +281,16 @@ class EditorActions(DiagramFileCommands):
         show.setBuddy(self.show_model)
         tools.addWidget(show)
         tools.addWidget(self.show_model)
+        # Highlight (R57): pressed, with what it shows, while a highlight is on
+        self.highlight_button = QToolButton()
+        self.highlight_button.setObjectName("block_highlight")
+        self.highlight_button.setText(S.BLK_HL)
+        self.highlight_button.setToolTip(S.BLK_HL_TIP)
+        self.highlight_button.setAccessibleName(S.BLK_HL)
+        self.highlight_button.setCheckable(True)
+        self.highlight_button.setMenu(self.highlight_menu)
+        self.highlight_button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+        tools.addWidget(self.highlight_button)
         tools.addAction(self.actions_["open_harness"])
         tools.addAction(self.actions_["new_harness"])
         self.actions_["fit"].setIconText(S.BLK_FIT_ICON_TEXT)

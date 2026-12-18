@@ -1749,6 +1749,23 @@ BLK_ACTIONS: Final[dict[str, tuple[str, str]]] = {
     "select_all": ("Select all", ""),
     "align_left": ("Align left", "Give the selected blocks the left edge of the leftmost"),
     "align_top": ("Align top", "Give the selected blocks the top edge of the highest"),
+    "highlight_not_built": (
+        "Not built yet",
+        "Highlight the links that have no harness yet for the model that Show shows; the rest "
+        "is drawn faint",
+    ),
+    "highlight_empty_field": (
+        "A field left empty",
+        "Highlight the blocks and links with an own field of their type that has no value",
+    ),
+    "highlight_requirement": (
+        "Requirement ID…",
+        "Highlight the blocks and links that name a requirement ID",
+    ),
+    "highlight_off": (
+        "Nothing",
+        "End the highlight: every item is drawn as it is (Esc on the canvas too)",
+    ),
     "right_angle": (
         "Right-angle lines",
         "Draw the links with horizontal and vertical runs around the blocks; untick for "
@@ -1906,6 +1923,31 @@ BLK_SHOW_TIP: Final = (
 )
 BLK_SHOW_PLAN: Final = "Plan"
 BLK_SHOW_ALL: Final = "All models"
+# Highlight on the System tab (roadmap R57): a view, never saved, not in exported pictures
+BLK_HL: Final = "Highlight"
+BLK_HL_TIP: Final = (
+    "Highlight interface types, links not built yet, items with a field left empty or a "
+    "requirement ID; the rest is drawn faint (a view only: not saved, not in exported pictures)"
+)
+BLK_HL_ON: Final = "Highlight: {what}"
+BLK_HL_ON_TIP: Final = (
+    "Highlight is on ({what}): the faint items are still there. Choose Nothing, or press Esc "
+    "on the canvas, to draw every item as it is"
+)
+BLK_HL_TYPES: Final = "Interface types"
+BLK_HL_NOT_BUILT_SHORT: Final = "not built yet"
+BLK_HL_EMPTY_FIELD_SHORT: Final = "field left empty"
+BLK_HL_STATE_LINKS: Final = "Highlight: {what}, {n} of {total} links"
+BLK_HL_STATE_ITEMS: Final = (
+    "Highlight: {what}, {blocks} of {all_blocks} blocks, {links} of {all_links} links"
+)
+BLK_HL_STATE_UNKNOWN: Final = (
+    "Highlight: {what}, not known while the diagram has errors or the harnesses cannot be read"
+)
+BLK_HL_ENDED: Final = "Highlight off: every item is drawn as it is"
+BLK_HL_REQ_TITLE: Final = "Highlight a requirement ID"
+BLK_HL_REQ_LABEL: Final = "Requirement ID:"
+BLK_HL_NO_TYPES: Final = "No interface types in the project"
 BLK_STATUS: Final = "Status"
 BLK_STATUS_LINE: Final = "{model}: {what}"
 BLK_STATUS_ENDS: Final = "{what} ({ends})"  # the harnesses, then the box connectors (R30)
