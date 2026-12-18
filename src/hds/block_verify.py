@@ -44,6 +44,16 @@ links of its name, else those that carry no other planned interface of the pair)
 harness that has no wire between the two blocks yet, its connectors that mate each block. None is
 a connector that the sidecar does not name (`not given`).
 
+**Lines** (roadmap R71): an interface type of `config/types.json` may list the lines that a link
+of the type must carry (`lines`, `hds.vocabulary`). For each harness that builds such a link, the
+signal names of its wires between the two blocks (the pins of the connectors that carry the
+interface, as for the box connectors; both ends) are compared with the lines
+(`hds.signal_names.carries_line`, with the endings and prefixes of `config/naming.json` for the
+two devices): a line with no wire is the warning `link-line-missing`, which names the signal
+names it saw. A type without `lines`, a link that no harness builds yet and a harness without a
+wire between the two blocks (`not-wired`) are not checked. The lines are only compared: nothing
+is created from them.
+
 Nothing is written into a harness or into the diagram."""
 
 from __future__ import annotations
@@ -52,14 +62,26 @@ import json
 import re
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field, replace
+from pathlib import Path
 from typing import Any
 
 from hds.adapter import HarnessView
 from hds.block_outputs import NOT_NEEDED, LinkStatus
-from hds.blocks import FILE_NAME, MODELS, Diagram, Interface
+from hds.blocks import (
+    FILE_NAME,
+    MODELS,
+    BlocksError,
+    Diagram,
+    Interface,
+    blocks_path,
+    load_blocks,
+    project_types,
+)
 from hds.drc import TieProblem, chain_mates, tie_problems
 from hds.inline import inline_pairs
 from hds.interfaces import NOT_GIVEN, DevicePin, InterfaceRow, device_pins, interface_rows
+from hds.project_status import LineFinding
+from hds.signal_names import BUILT_IN, Naming, carries_line, naming_of
 
 VERIFY_FORMAT = "hds-blocks-verify"  # the `format` of the JSON result
 VERIFY_VERSION = 1
@@ -132,6 +154,25 @@ class ModelState:
 
 
 @dataclass(frozen=True)
+class LineCheck:
+    """The lines of the interface type (R71) against one harness that builds the link: `lines`
+    (those of the type), the `missing` ones, and the signal names `seen` on its wires between
+    the two blocks."""
+
+    harness: str
+    lines: tuple[str, ...]
+    missing: tuple[str, ...]
+    seen: tuple[str, ...]
+
+    @property
+    def found(self) -> tuple[str, ...]:
+        return tuple(x for x in self.lines if x not in self.missing)
+
+    def data(self) -> dict[str, Any]:
+        return {"harness": self.harness, "missing": list(self.missing), "seen": list(self.seen)}
+
+
+@dataclass(frozen=True)
 class Planned:
     """A planned interface with the harnesses that implement it and its state per model."""
 
@@ -139,6 +180,8 @@ class Planned:
     harnesses: tuple[str, ...]
     states: tuple[ModelState, ...]
     problems: tuple[Finding, ...] = ()  # the errors of the harnesses that implement it
+    lines: tuple[str, ...] = ()  # the lines of its interface type (R71; none: not checked)
+    line_checks: tuple[LineCheck, ...] = ()  # one per harness with a wire between the blocks
 
     @property
     def open(self) -> bool:
@@ -262,6 +305,16 @@ class Verification:
                     "models": [
                         s.data() for s in p.states if model is None or s.model in (model, ANY)
                     ],
+                    **(
+                        {
+                            "lines": {
+                                "wanted": list(p.lines),
+                                "harnesses": [c.data() for c in p.line_checks],
+                            }
+                        }
+                        if p.lines
+                        else {}
+                    ),
                 }
                 for p in self.planned
             ],
@@ -565,6 +618,113 @@ def _per_harness(pins: Sequence[DevicePin]) -> dict[str, list[InterfaceRow]]:
     }
 
 
+def _naming(view: HarnessView | None) -> Naming:
+    """How the project writes its signal names: the reviewed `config/naming.json` of the
+    harness, as the rules read it (`hds.drc.context`)."""
+    if view is None:
+        return BUILT_IN
+    f = view.config.file("naming")
+    return naming_of(f.values()) if f.usable else BUILT_IN
+
+
+def _link_pins(
+    diagram: Diagram, i: Interface, harness: str, pins: Sequence[DevicePin]
+) -> list[DevicePin]:
+    """The pins of the two blocks of `i` that a wire of `harness` (or of its chain of inline
+    pairs) joins to the other block: those of the connectors with the name of `i`, else those of
+    the connectors that carry no other planned interface of the pair (as `_ends`)."""
+    a, b = i.ends
+    joined: list[tuple[DevicePin, str | None]] = []
+    for p in pins:
+        if p.device not in (a, b):
+            continue
+        other = b if p.device == a else a
+        for f in p.far_ends:
+            if f.device == other and (p.harness == harness or harness in f.via):
+                joined.append((p, f.interface))
+    same_pair = [o for o in diagram.interfaces if o.id != i.id and _pair(*o.ends) == _pair(*i.ends)]
+    mine = [p for p, far in joined if same_name(i.name, p.interface) or same_name(i.name, far)]
+    if not mine:
+        mine = [p for p, far in joined if not _carries([p.interface, far], same_pair)]
+    return list(dict.fromkeys(mine))
+
+
+def _line_checks(
+    diagram: Diagram,
+    i: Interface,
+    lines: tuple[str, ...],
+    harnesses: Sequence[str],
+    pins: Sequence[DevicePin],
+    views_of: dict[str, HarnessView],
+) -> tuple[LineCheck, ...]:
+    """The lines of the type of `i` against each harness that builds it (R71). A harness without
+    a wire between the two blocks is left out (`not-wired` says so)."""
+    out: list[LineCheck] = []
+    for h in harnesses:
+        mine = _link_pins(diagram, i, h, pins)
+        if not mine:
+            continue
+        naming = _naming(views_of.get(h)).at(*i.ends)
+        seen = tuple(
+            dict.fromkeys(s.strip() for p in mine for s in p.signal.split(",") if s.strip())
+        )
+        missing = tuple(x for x in lines if not any(carries_line(x, s, naming) for s in seen))
+        out.append(LineCheck(h, lines, missing, seen))
+    return tuple(out)
+
+
+def _with_lines(
+    diagram: Diagram, p: Planned, pins: Sequence[DevicePin], views_of: dict[str, HarnessView]
+) -> tuple[Planned, list[Finding]]:
+    """`p` with the lines of its interface type checked (R71), and the `link-line-missing`
+    findings."""
+    i = p.interface
+    lines = diagram.types.interface_lines(i.type)
+    if not lines:
+        return p, []
+    checks = _line_checks(diagram, i, lines, p.harnesses, pins, views_of)
+    found = [line_finding(i, c) for c in checks if c.missing]
+    return replace(p, lines=lines, line_checks=checks), found
+
+
+def link_lines(
+    folder: Path, config: Path | None, views: Sequence[tuple[str, HarnessView]]
+) -> tuple[LineFinding, ...]:
+    """The links of the block diagram of `folder` that `views` build without a wire for a line
+    of their interface type (R71), for `drc --project` (`hds.project_status.read_status`).
+    None when the folder has no block diagram, it cannot be read or has an error (`blocks
+    check` says why), or no link has a type with `lines`."""
+    path = blocks_path(folder)
+    if not views or not path.is_file():
+        return ()
+    try:
+        diagram = load_blocks(path, project_types(config))
+    except (BlocksError, OSError):
+        return ()
+    if not any(diagram.types.interface_lines(i.type) for i in diagram.interfaces):
+        return ()
+    if any(p.severity == "error" for p in diagram.check()):
+        return ()
+    return tuple(
+        LineFinding(c.harness, p.interface.id, c.missing, line_finding(p.interface, c).message)
+        for p in verify(diagram, views).planned
+        for c in p.line_checks
+        if c.missing
+    )
+
+
+def line_finding(i: Interface, c: LineCheck) -> Finding:
+    """The warning `link-line-missing` of a harness that builds `i` without a wire for each of
+    the lines `c.missing`."""
+    seen = ", ".join(c.seen) if c.seen else "none"
+    return Finding(
+        "link-line-missing",
+        i.id,
+        f"{i.label} ({i.type}): no wire for {', '.join(c.missing)} in {short(c.harness)} "
+        f"(signal names seen: {seen}). Add the wire, or name its pins as the line.",
+    )
+
+
 def verify(diagram: Diagram, views: Sequence[tuple[str, HarnessView]]) -> Verification:
     """The harnesses `views` (file name, view) of a project against its block diagram."""
     kinds = {name: view.meta.harness.kind for name, view in views}
@@ -604,6 +764,8 @@ def verify(diagram: Diagram, views: Sequence[tuple[str, HarnessView]]) -> Verifi
             for s in p.states
         )
         p = replace(p, states=states)
+        p, missing = _with_lines(diagram, p, pins, views_of)
+        more = [*more, *missing]
         planned.append(p)
         findings += [*more, *p.problems]
         no_kind.update(dict.fromkeys(kindless))

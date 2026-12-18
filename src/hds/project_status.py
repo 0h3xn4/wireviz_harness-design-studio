@@ -11,7 +11,10 @@ folder when it exists (as the Workbench finds it next to a harness, D7), else no
   WireViz `metadata.revisions`, the one that the drawing shows);
 - `Errors`, `Warnings`: the open findings of the rule report (`hds.drc.run_drc`); the warnings
   add the inline connectors of the harness whose pair does not match (`inline-pair`,
-  `hds.inline`, roadmap R31: a project check, listed under the table, not a blocker); `Not checked`:
+  `hds.inline`, roadmap R31: a project check, listed under the table, not a blocker) and the
+  links of the block diagram of the folder that this harness builds without a wire for a line
+  of their interface type (`link-line-missing`, `hds.block_verify`, roadmap R71: listed under
+  the table, not a blocker); `Not checked`:
   the rules of the tool that did not run for missing values (the analyses outside the tool, which
   every harness lists, are not counted);
 - `Blockers`: the open blockers of the release check (`hds.drc.release_check`);
@@ -45,7 +48,7 @@ from __future__ import annotations
 import csv
 import io
 import json
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field, replace
 from decimal import Decimal
 from pathlib import Path
@@ -191,6 +194,8 @@ class ProjectStatus:
     rows: tuple[HarnessStatus, ...] = field(default_factory=tuple)
     # the inline connectors whose pair does not match (warnings `inline-pair`, R31)
     inline: tuple[PairFinding, ...] = ()
+    # the links built without a wire for a line of their type (warnings `link-line-missing`, R71)
+    lines: tuple[LineFinding, ...] = ()
 
     @property
     def ready(self) -> bool:
@@ -250,6 +255,9 @@ class ProjectStatus:
         if self.inline:
             n = len(self.inline)
             line += f" {n} inline pair{' does' if n == 1 else 's do'} not match."
+        if self.lines:
+            n = len(self.lines)
+            line += f" {n} link{' misses' if n == 1 else 's miss'} a line."
         tests = self.tests_line()
         if tests:
             line += f" {tests}."
@@ -289,6 +297,8 @@ class ProjectStatus:
             lines += ["", "Notes:", *notes]
         if self.inline:
             lines += ["", "Inline pairs (warnings):", *(f"  {f.text()}" for f in self.inline)]
+        if self.lines:
+            lines += ["", "Link lines (warnings):", *(f"  {f.text()}" for f in self.lines)]
         if release:
             for r in self.rows:
                 if r.blockers:
@@ -313,6 +323,7 @@ class ProjectStatus:
             "tests": self._tests_json(),
             "harnesses": [r.to_dict() for r in self.rows],
             **({"inline_pairs": [f.data() for f in self.inline]} if self.inline else {}),
+            **({"link_lines": [f.data() for f in self.lines]} if self.lines else {}),
         }
 
     def _tests_json(self) -> dict[str, Any]:
@@ -376,6 +387,28 @@ def _outputs(view: HarnessView, folder: Path) -> tuple[str, tuple[str, ...]]:
     return state, tuple(notes)
 
 
+@dataclass(frozen=True)
+class LineFinding:
+    """A link of the block diagram that a harness builds without a wire for a line of its
+    interface type (`link-line-missing`, roadmap R71)."""
+
+    harness: str
+    interface: str
+    missing: tuple[str, ...]
+    message: str
+
+    def text(self) -> str:
+        return f"{self.harness}: WARNING link-line-missing {self.interface}: {self.message}"
+
+    def data(self) -> dict[str, Any]:
+        return {
+            "harness": self.harness,
+            "interface": self.interface,
+            "missing": list(self.missing),
+            "message": self.message,
+        }
+
+
 def _row(
     path: Path, config: Path | None, outputs: Path | None
 ) -> tuple[HarnessStatus, HarnessView | None]:
@@ -411,13 +444,24 @@ def _row(
     ), view
 
 
+# The links of the block diagram that the harnesses build without a wire for a line of their
+# interface type, from the folder, the config folder and the views (R71):
+# `hds.block_verify.link_lines`, a layer above.
+LinkLines = Callable[[Path, Path | None, Sequence[tuple[str, HarnessView]]], Sequence[LineFinding]]
+
+
 def read_status(
-    folder: str | Path, config: str | Path | None = None, outputs: str | Path | None = None
+    folder: str | Path,
+    config: str | Path | None = None,
+    outputs: str | Path | None = None,
+    link_lines: LinkLines | None = None,
 ) -> ProjectStatus:
     """The status table of the `.yml` files of `folder` (see the module). `config` is the config
     folder (default: `config/` in `folder` when it exists); `outputs` the folder of the provenance
-    files (default: `folder`). Reads only. A folder that does not exist or holds no `.yml` file,
-    and a `config` or `outputs` folder that does not exist, is a `ProjectError`."""
+    files (default: `folder`); `link_lines` adds the links that miss a line (R71,
+    `hds.block_verify.link_lines`; None: not checked). Reads only. A folder that does not
+    exist or holds no `.yml` file, and a `config` or `outputs` folder that does not exist, is a
+    `ProjectError`."""
     root = Path(folder)
     if not root.is_dir():
         raise ProjectError(f"There is no folder {root}.")
@@ -437,13 +481,14 @@ def read_status(
     views = [(p.name, view) for p, (_, view) in zip(paths, read, strict=True) if view is not None]
     unread = [p.name for p, (_, view) in zip(paths, read, strict=True) if view is None]
     pairs = inline_pairs(views, unread)
+    lines = tuple(link_lines(root, conf, views)) if link_lines is not None else ()
     rows = []
     for row, _ in read:
-        mine = len(pairs.findings_of(row.file))
+        mine = len(pairs.findings_of(row.file)) + sum(f.harness == row.file for f in lines)
         if mine and row.warnings is not None:
             row = replace(row, warnings=row.warnings + mine)
         rows.append(row)
-    return ProjectStatus(root, conf, out, tuple(rows), pairs.findings)
+    return ProjectStatus(root, conf, out, tuple(rows), pairs.findings, lines)
 
 
 # ---- writing ------------------------------------------------------------------------------------

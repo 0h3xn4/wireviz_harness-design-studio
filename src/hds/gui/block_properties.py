@@ -26,6 +26,7 @@ from PySide6.QtWidgets import (
 )
 
 from hds.block_outputs import link_sums_lines, models_text, reqs_text, sums_text, type_picture
+from hds.block_verify import short
 from hds.blocks import (
     LINE_STYLES,
     MODELS,
@@ -168,6 +169,10 @@ class Properties(QWidget):
         form.addRow(S.BLK_HARNESSES, self.needs)
         self.if_status = note_label()
         form.addRow(S.BLK_STATUS, self.if_status)
+        self.if_lines = note_label()  # the lines of its type against its harnesses (R71)
+        self.if_lines.setToolTip(S.BLK_CARRIES_TIP)
+        form.addRow(S.BLK_CARRIES, self.if_lines)
+        self.if_form = form
         self.new_button = QPushButton(S.BLK_ACTIONS["new_harness"][0])
         self.new_button.setToolTip(S.BLK_ACTIONS["new_harness"][1])
         form.addRow(self.new_button)
@@ -343,7 +348,36 @@ class Properties(QWidget):
             self.if_notes.setText(iface.notes or "")
             self.needs.setText(models_text(d, iface))
             self.if_status.setText(self.editor.status_text(iface.id))
+            carries = self.lines_text(iface.id, d.types.interface_lines(iface.type))
+            self.if_lines.setText(carries)
+            self.if_form.setRowVisible(self.if_lines, bool(carries))
             self.pages.setCurrentWidget(self.if_page)
+
+    def lines_text(self, iid: str, lines: tuple[str, ...]) -> str:
+        """The lines of the type of the link `iid` and, per harness that builds it, which have
+        a wire (R71); "" for a type without lines."""
+        if not lines:
+            return ""
+        v = self.editor.verification
+        p = None if v is None else v.planned_of(iid)
+        checks = () if p is None else p.line_checks
+        names = ", ".join(lines)
+        if not checks:
+            return S.BLK_CARRIES_WAITING.format(lines=names)
+        out = []
+        for c in checks:
+            h = short(c.harness)
+            if not c.missing:
+                out.append(S.BLK_CARRIES_ALL.format(harness=h, n=len(lines), lines=names))
+            elif c.found:
+                out.append(
+                    S.BLK_CARRIES_SOME.format(
+                        harness=h, found=", ".join(c.found), missing=", ".join(c.missing)
+                    )
+                )
+            else:
+                out.append(S.BLK_CARRIES_NONE.format(harness=h, missing=", ".join(c.missing)))
+        return "\n".join(out)
 
     def _parents(self, combo: QComboBox, now: str | None, exclude: tuple[str, ...]) -> None:
         combo.clear()

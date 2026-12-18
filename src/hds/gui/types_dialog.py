@@ -11,7 +11,9 @@ shipped one that the project does not use. **Rename** changes the name everywher
 `termination` values of each sidecar and the kind folder `config/kinds/<KIND>/`; onto a name
 that is already there, the two become one. **Remove** takes a name out (a shipped one is
 hidden); a name that a file still uses needs the name that takes its place. **Fields…** edits
-the own fields of a block type or interface type (roadmap R48, `hds.gui.block_fields`). Each
+the own fields of a block type or interface type (roadmap R48, `hds.gui.block_fields`). An
+interface type lists the lines that its links must carry (roadmap R71), in its form and in the
+column *Lines*. Each
 change shows what it will write and asks first: the files are shared by the whole project."""
 
 from __future__ import annotations
@@ -73,6 +75,7 @@ from hds.vocabulary import (
     fallback_block,
     fallback_interface,
     item,
+    lines_from_text,
     load_types,
     put,
 )
@@ -165,9 +168,14 @@ class EntryDialog(QDialog):
         self.width_field.setPlaceholderText(S.TYPES_WIDTH_PLACEHOLDER)
         self.dashes_field = QLineEdit(" ".join(_plain(d) for d in line.dashes) if line else "")
         self.dashes_field.setPlaceholderText(S.TYPES_DASHES_PLACEHOLDER)
+        # the lines that a link of the type must carry (R71), names with commas between them
+        self.lines_field = QLineEdit(", ".join(line.lines) if line else "")
+        self.lines_field.setPlaceholderText(S.TYPES_LINES_PLACEHOLDER)
+        self.lines_field.setToolTip(S.TYPES_LINES_TIP)
         if section == "interface_types":
             form.addRow(S.TYPES_WIDTH, self.width_field)
             form.addRow(S.TYPES_DASHES, self.dashes_field)
+            form.addRow(S.TYPES_LINES, self.lines_field)
         self.picture = QComboBox()
         self.picture.setToolTip(S.TYPES_PICTURE_TIP)
         side = current_theme().space(24)  # the pictures must be readable in the list
@@ -326,6 +334,7 @@ class EntryDialog(QDialog):
                 colour=colour or line.colour,
                 width=self.line_width(line.width),
                 dashes=self.line_dashes(),
+                lines=lines_from_text(self.lines_field.text()),
                 hidden=hidden,
                 known=True,
             )
@@ -412,6 +421,8 @@ class TypesDialog(Dialog):
         heads = list(COLUMNS)
         if section == "terminations":
             heads[2] = S.TYPES_CRIMPED_COLUMN
+        elif section == "interface_types":
+            heads[2] = S.TYPES_LINES_COLUMN  # the lines a link must carry (R71)
         self.table.setHorizontalHeaderLabels(heads)
         entries = items_of(self.types, section)
         self.table.setRowCount(len(entries))
@@ -419,6 +430,8 @@ class TypesDialog(Dialog):
             models = (S.YES if x.models else S.NO) if isinstance(x, BlockType) else ""
             if isinstance(x, Termination):
                 models = S.YES if x.crimped else S.NO
+            elif isinstance(x, InterfaceType):
+                models = ", ".join(x.lines)
             cells = (
                 x.key,
                 x.name,
