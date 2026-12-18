@@ -23,6 +23,14 @@ the diagram are what the person sees.
   unfolds (`unfold_requested`). What a folded frame holds is not drawn and cannot be selected
   or hit; a link to it is drawn to its box, without its bend points.
 - Ctrl+wheel zooms, the middle button pans.
+- **Keyboard** (roadmap R86), only while the canvas has the focus, so that the keys keep their
+  meaning in a field of the Properties: the arrow keys move the selected blocks and frames by
+  one grid step, Shift+arrow by five (`nudge_requested`; the window makes a run of presses one
+  undo step and writes it once when the keys stop, `nudge_ended`); with nothing to move they
+  scroll, as before. Tab and Shift+Tab select the next and the previous block in reading order
+  (`walk`, through the actions of the window); Enter moves the focus to the Properties
+  (`properties_requested`). The key of Link selected blocks with a selection that is not two
+  blocks says in the status bar what to select (the menu entry is greyed then).
 - **Ports** (`hds.block_ports`, given with `show_diagram`): the box connectors of a block, drawn
   as tabs across its edge like puzzle pieces: where its link meets the block, else along the
   bottom edge. A port that a harness builds a link through is filled in the colour of the link
@@ -56,9 +64,11 @@ from PySide6.QtGui import (
     QBrush,
     QColor,
     QContextMenuEvent,
+    QFocusEvent,
     QFont,
     QFontMetricsF,
     QKeyEvent,
+    QKeySequence,
     QMouseEvent,
     QPainter,
     QPainterPath,
@@ -264,6 +274,10 @@ class BlockCanvas(QGraphicsView):
     port_edit_requested = Signal(str, str)  # a double-click on a port: (block, connector)
     highlight_end_requested = Signal()  # Esc with nothing selected while a highlight is on
     unfold_requested = Signal(str)  # a double-click on a folded frame (R59): its name
+    # an arrow key (R86): the blocks and frames to move, and by how much (file units)
+    nudge_requested = Signal(list, float, float)
+    nudge_ended = Signal()  # a run of arrow keys is over: another key, a click, the focus away
+    properties_requested = Signal()  # Enter: the focus to the Properties (R86)
     message = Signal(str)
 
     def __init__(self, parent: QWidget | None = None) -> None:
@@ -286,6 +300,9 @@ class BlockCanvas(QGraphicsView):
         self.editable = True
         self.item_actions: list[QAction] = []  # the menu of an item (right click)
         self.ground_actions: list[QAction] = []  # the menu of empty ground
+        # Link selected blocks (R86): its key reaches the canvas when the action is greyed,
+        # and the canvas then says why (`keyPressEvent`)
+        self.link_selected_action: QAction | None = None
         self.frame_actions: list[QAction] = []  # added to the menu of a subsystem frame
         self.port_actions: list[QAction] = []  # the menu of a port (right click)
         self.bend_actions: list[QAction] = []  # the menu of a bend point of a link
@@ -883,6 +900,7 @@ class BlockCanvas(QGraphicsView):
             self._mode, self._pan_from = "pan", event.position().toPoint()
             event.accept()
             return
+        self.nudge_ended.emit()  # a click ends a run of arrow keys (R86)
         if event.button() != Qt.MouseButton.LeftButton:
             super().mousePressEvent(event)
             return
@@ -1192,7 +1210,84 @@ class BlockCanvas(QGraphicsView):
         box = self.box_of(key)
         return box is not None and pos.y() > box.y + FRAME_HEAD
 
+    # ---- the keyboard (roadmap R86) ---------------------------------------------------------
+    ARROWS = {
+        Qt.Key.Key_Left: (-1, 0),
+        Qt.Key.Key_Right: (1, 0),
+        Qt.Key.Key_Up: (0, -1),
+        Qt.Key.Key_Down: (0, 1),
+    }
+
+    def walk_order(self) -> list[str]:
+        """The keys that Tab walks: the drawn blocks (and folded frames) in reading order."""
+        out = []
+        for name in block_edit.reading_order(self.diagram):
+            kind = "block" if self.diagram.block(name) is not None else "subsystem"
+            out.append(f"{kind}:{name}")
+        return out
+
+    def walk(self, back: bool = False) -> str | None:
+        """Select the next block in reading order (`back`: the previous one), from the last
+        selected one, round from the end to the start, and bring it into view. Returns its key
+        (None: the diagram has no block)."""
+        order = self.walk_order()
+        key = block_edit.next_in_order(order, self.selected, back)
+        if key is None:
+            return None
+        self.select([key])
+        self.reveal([key])
+        self.message.emit(
+            S.BLK_WALKED.format(name=name_of(key), at=order.index(key) + 1, of=len(order))
+        )
+        return key
+
+    def _nudge_key(self, event: QKeyEvent) -> bool:
+        """An arrow key: True when it asked to move the selection (`nudge_requested`)."""
+        step = self.ARROWS.get(Qt.Key(event.key()))
+        mods = event.modifiers() & ~Qt.KeyboardModifier.KeypadModifier
+        shift = mods == Qt.KeyboardModifier.ShiftModifier
+        if step is None or not (shift or mods == Qt.KeyboardModifier.NoModifier):
+            return False
+        names = self._moving()
+        if not names or not self.editable or self._mode is not None:
+            return False  # nothing to move: the arrows scroll the view, as before
+        size = block_edit.GRID * (block_edit.NUDGE_BIG if shift else 1)
+        self.nudge_requested.emit(names, step[0] * size, step[1] * size)
+        return True
+
+    def _link_key_refused(self, event: QKeyEvent) -> bool:
+        """The key of Link selected blocks while the action is greyed: the status bar says
+        what to select (a greyed action takes no key, so it would do nothing without a word)."""
+        act = self.link_selected_action
+        if act is None or act.isEnabled() or act.shortcut().isEmpty():
+            return False
+        if QKeySequence(event.keyCombination()) != act.shortcut():
+            return False
+        self.message.emit(act.toolTip())
+        return True
+
+    def focusOutEvent(self, event: QFocusEvent) -> None:
+        self.nudge_ended.emit()  # the focus away (a field, a menu, another window): run over
+        super().focusOutEvent(event)
+
     def keyPressEvent(self, event: QKeyEvent) -> None:
+        if self._nudge_key(event):
+            event.accept()
+            return
+        if event.key() not in (
+            Qt.Key.Key_Shift,
+            Qt.Key.Key_Control,
+            Qt.Key.Key_Alt,
+            Qt.Key.Key_Meta,
+        ):
+            self.nudge_ended.emit()  # any other key ends a run of arrow keys
+        if event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter):
+            self.properties_requested.emit()
+            event.accept()
+            return
+        if self._link_key_refused(event):
+            event.accept()
+            return
         if event.key() == Qt.Key.Key_Escape:
             if self._mode is not None:
                 self._clear_drag()

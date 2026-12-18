@@ -1,19 +1,22 @@
 # SPDX-FileCopyrightText: 2026 0h3xn4
 # SPDX-License-Identifier: GPL-3.0-only
 """One plain table as an `.ods` sheet: a bold heading row, repeated at the top of each printed
-page, then one row of text cells for each row of the table. The same table always gives the same
-bytes (`hds.ods.odf`). The connection list of a project (`hds.connection_list`) writes one; the
-project file of `hds.interfaces` writes several sheets of this kind in one file."""
+page and kept in view when the sheet scrolls, then one row of text cells for each row of the
+table. The body cells wrap: a long cell (a list of harnesses, a title) makes its row taller
+instead of being cut at the column edge or printed on a page of its own. The same table always
+gives the same bytes (`hds.ods.odf`). The connection list of a project (`hds.connection_list`)
+writes one; the project file of `hds.interfaces` writes several sheets of this kind in one file."""
 
 from __future__ import annotations
 
 from collections.abc import Sequence
 
+from hds.ods.fit import height_mm, lines
 from hds.ods.odf import Cell, Page, Sheet, Style, Workbook, write_ods
 from hds.ods.plan import print_scale
 
 _HEAD = Style(bold=True, background="#dbe5f1", border=True, wrap=True)
-_BODY = Style(border=True)  # no wrap, as the plan: a reader sizes the rows
+_BODY = Style(border=True, wrap=True)  # a reader sizes the rows to the wrapped text
 
 
 def table_sheet(
@@ -33,7 +36,23 @@ def table_sheet(
     body: list[tuple[Cell | None, ...]] = [tuple(Cell(h, _HEAD) for h in header)]
     body += [tuple(Cell(v, _BODY) if v else None for v in row) for row in rows]
     page = Page(landscape=True, scale=print_scale(widths), header=title)
-    return Sheet(sheet, tuple(body), tuple(widths), page=page, repeat_rows=(0, 0))
+    heights = [_height(header, widths, bold=True)] + [_height(row, widths) for row in rows]
+    return Sheet(
+        sheet,
+        tuple(body),
+        tuple(widths),
+        page=page,
+        repeat_rows=(0, 0),
+        freeze_rows=1,
+        heights=tuple(heights),
+    )
+
+
+def _height(row: Sequence[str], widths: Sequence[float], bold: bool = False) -> float:
+    """The height in mm of a row whose cells wrap over more than one line (`hds.ods.fit`), or 0
+    for a row of one line, which a reader sizes itself."""
+    n = max((lines(v, w, bold) for v, w in zip(row, widths, strict=False) if v), default=1)
+    return height_mm(n) if n > 1 else 0
 
 
 def table_ods(
