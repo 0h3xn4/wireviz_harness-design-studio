@@ -7,7 +7,7 @@ It holds no colour: every colour is a palette role (`palette(base)`, see palette
 sheet serves the light and the dark theme and a theme switch does not parse it again. It sets no
 font size either: the application font (Inter at the base size, theme/manager.py) follows the
 display and text scale of the system, and headings ask the theme for a larger font. Widgets pick
-up rules with dynamic properties (`primary`, `ghost`, `mono`, `muted`, `heading`) instead of
+up rules with dynamic properties (`primary`, `ghost`, `mono`, `muted`, `heading`, `refused`) instead of
 calling `setStyleSheet` themselves.
 
 The arrows of combo boxes and spin boxes are the two chevron SVGs of the package (one mid grey
@@ -88,6 +88,7 @@ QSpinBox::down-arrow, QDoubleSpinBox::down-arrow {{ image: url("{down}"); width:
 QToolButton::menu-button {{ border: none; background: transparent; width: {px(16)}; }}
 QToolButton::menu-arrow {{ image: url("{down}"); width: {px(10)}; height: {px(10)}; }}
 QLineEdit:disabled, QComboBox:disabled, QSpinBox:disabled, QDoubleSpinBox:disabled {{ background: {c("bg.canvas")}; color: {c("text.muted")}; border-color: {c("border.subtle")}; }}
+QLineEdit[refused="true"] {{ border: {ring} solid {c("status.critical")}; }}
 QTextEdit, QPlainTextEdit {{ background: {c("bg.surface")}; border: 1px solid {c("border.control")}; border-radius: {r_ctl}; padding: {s4} {s8}; selection-background-color: {c("accent")}; selection-color: {c("accent.text")}; }}
 QComboBox QAbstractItemView {{ background: {c("bg.raised")}; border: 1px solid {c("border.strong")}; selection-background-color: {c("bg.selected")}; selection-color: {c("text.primary")}; }}
 QTabWidget::pane {{ background: {c("bg.surface")}; border: none; border-top: 1px solid {c("border.subtle")}; }}

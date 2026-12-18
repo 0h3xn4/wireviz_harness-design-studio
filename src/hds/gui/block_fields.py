@@ -92,9 +92,6 @@ def parse_value(text: str, number: bool, unit: str = "") -> FieldValue | None:
     return int(value) if value.is_integer() and abs(value) < 1e15 else value
 
 
-REFUSED_STYLE = "QLineEdit { border: 2px solid #c62828; }"  # red in the light and dark theme
-
-
 def _ambiguous(text: str) -> str:
     """Why `text` (`1,200`, `1.200,5`) is refused: its two readings, to type one of them."""
     readings = []
@@ -195,8 +192,9 @@ class FieldRows:
         """Mark the field `name` as holding a refused text (a red frame, and the reason in its
         tooltip), or take the mark off."""
         edit = self.edits[name]
-        edit.setProperty("refused", refused)
-        edit.setStyleSheet(REFUSED_STYLE if refused else "")
+        edit.setProperty("refused", refused)  # the theme draws it framed (status.critical)
+        edit.style().unpolish(edit)
+        edit.style().polish(edit)
         if not refused:
             unknown = self._shape and any(n == name and u for n, _l, _num, u in self._shape)
             edit.setToolTip(S.FIELD_UNKNOWN_TIP if unknown else S.FIELD_TIP)

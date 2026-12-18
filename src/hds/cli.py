@@ -1153,15 +1153,22 @@ def cmd_blocks(args: argparse.Namespace) -> int:
     for suffix in suffixes:
         path = out / (stem + suffix)
         _out(f"wrote {write_drawing(diagram, path, subsystem=args.subsystem)}")
-    if not args.subsystem:
-        from hds.block_outputs import shared_tracks
-
-        for a, b, at in shared_tracks(diagram):  # a safety net: the router keeps lines apart
-            _out(
-                f"notice: {a} and {b} share a line at {at}: they read as one link. Move a block "
-                "or a bend point."
-            )
+    _shared_notices(diagram, args.subsystem)
     return OK
+
+
+def _shared_notices(diagram: Any, subsystem: str | None) -> None:
+    """`blocks export` of the whole diagram: a notice for each pair of lines that share a track
+    (a safety net for lines through bend points: the router keeps its lines apart, HF3-09)."""
+    if subsystem:
+        return
+    from hds.block_outputs import shared_tracks
+
+    for a, b, at in shared_tracks(diagram):
+        _out(
+            f"notice: {a} and {b} share a line at {at}: they read as one link. Move a block or "
+            "a bend point."
+        )
 
 
 def _blocks_diff(folder: Path, args: argparse.Namespace) -> int:
