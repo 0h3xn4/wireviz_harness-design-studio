@@ -2130,6 +2130,24 @@ BLK_PORT_ADDED: Final = "Added port {port} to {block} (device {device} in the li
 BLK_PORT_NEW_DEVICE: Final = "The library has a new device {device}."
 BLK_PORT_CHANGED: Final = "Port {port} of {block} saved in the device {device}."
 BLK_PORT_REMOVED: Final = "Removed port {port} from {block} (device {device}). Undo brings it back."
+BLK_PORT_REMOVED_DEVICE: Final = (
+    "Removed port {port} from {block}. It was the last port, so the device file {device}.yml "
+    "was removed too ({device}.yml.bak kept). Undo brings it back."
+)
+BLK_PORT_LAST_TITLE: Final = "Remove the device file too?"
+BLK_PORT_LAST_TEXT: Final = (
+    "{port} is the last port of the device {device}. Removing it removes the device file "
+    "{device}.yml from the connector library, with its pins, parts and interface fields "
+    "({device}.yml.bak is kept)."
+)
+BLK_PORT_LAST_SHARED: Final = "The blocks {blocks} use this device too and lose their ports."
+BLK_PORT_LAST_GO: Final = "Remove port and device"
+BLK_PORT_FILES_LEFT: Final = (
+    "{files} changed since this step and were left as they are. Undo and Redo do not "
+    "overwrite a device that was edited since."
+)
+BLK_PORT_FILES_FAILED: Final = "The device files could not be written: {error}"
+FILES_LEFT_TITLE: Final = "Some files were left as they are"
 BLK_PORT_UNKNOWN: Final = "{block} has no port {port}."
 BLK_PORT_FROM_HARNESS: Final = (
     "{port} of {block} comes from the harness {harnesses}, not from the device of the block. "
@@ -2139,8 +2157,8 @@ BLK_PORT_KEPT: Final = "The port is unchanged."
 BLK_PORT_BUILT_TITLE: Final = "Change a port that harnesses use?"
 BLK_PORT_BUILT_TEXT: Final = (
     "The harness {harnesses} plugs into {block} {port}. {what} The harness keeps the old "
-    "connector name, so blocks verify reports it until the harness is changed too. Undo "
-    "brings the port back."
+    "connector name and then names a connector that the device does not have; no check "
+    "reports it, so change the harness too. Undo brings the port back."
 )
 BLK_PORT_RENAMING: Final = "You are renaming the port."
 BLK_PORT_REMOVING: Final = "You are removing the port."
@@ -2186,6 +2204,18 @@ CARRY_WHY_CONNECTOR: Final = (
 CARRY_WHY_HARNESS: Final = (
     "If they keep the old name, they still name {old}.yml, the file under the old name."
 )
+CARRY_WHY_PORT: Final = (
+    "If they keep the old name, their harnesses plug into a connector that the device no "
+    "longer has, and no check reports it."
+)
+CARRY_WHY_INTERFACE: Final = (
+    "If they keep the old name, the System tab shows the link as not built (its harnesses give "
+    "another interface name). The connector library is not changed."
+)
+CARRY_IF_SHARED: Final = (
+    "{files} still give {old}: each is tied to another link of that name too. Change its "
+    "connectors by hand if the rename is meant for it."
+)
 CARRY_MORE: Final = "… and {n} more"
 CARRY_GO: Final = "Change them too"
 CARRY_ONLY: Final = "Only here"
@@ -2193,7 +2223,9 @@ CARRY_DONE: Final = "{files} changed too (each has a .bak copy)."
 CARRY_KEPT: Final = "Only here: {files} still name {old}."
 CARRY_ON_SAVE: Final = "{files} change too when you save {name}."
 CARRY_UNDONE: Final = "Undo: {old} again in {files}."
-CARRY_LEFT: Final = "Left as they are (changed since): {files}."
+CARRY_LEFT: Final = (
+    "Left as they are (changed since): {files}. Check them: they may still give the other name."
+)
 CARRY_FAILED: Final = "The other files could not be changed: {error}"
 CARRY_FOLLOWED: Final = "{name} was changed on disk to follow a rename and was read again."
 CARRY_FOLLOWED_OPEN: Final = (
