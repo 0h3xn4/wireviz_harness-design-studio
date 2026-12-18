@@ -134,7 +134,7 @@ def test_edit_device_changes_one_value_and_keeps_the_rest(
     assert isinstance(dialog, NewDeviceDialog) and dialog.isVisible()
     assert dialog.windowTitle() == S.EDIT_DEVICE_TITLE.format(name="OBC")
     assert dialog.name.text() == "OBC" and dialog.note.isVisible()
-    assert [r[0] for r in dialog.connector_rows] == ["J1", "J2", "J3", "J4", "J5", "J6"]
+    assert [r[0] for r in dialog.connector_rows] == [c for c, *_ in before]
     row = dialog.connector_rows[0]
     assert row[CONNECTOR_KEYS.index("box_type")] == "D-sub 9"
     assert row[CONNECTOR_KEYS.index("depth_mm")] == "9.5"
