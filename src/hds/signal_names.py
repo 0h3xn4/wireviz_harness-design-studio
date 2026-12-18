@@ -348,6 +348,30 @@ class LineWire:
     how: str
 
 
+def _part_names(
+    wanted: Sequence[str], names: Sequence[str], n: Naming
+) -> tuple[dict[str, list[str]], set[str]]:
+    """For `assign_lines`: each line -> the names that hold its words at their start or end (a
+    name that starts with one line and goes on with another line counts for that other line),
+    and the names that hold two lines of the type."""
+    part: dict[str, list[str]] = {x: [] for x in wanted}
+    shared: set[str] = set()
+    for s in names:
+        for x in wanted:
+            got = _line_part(x, s, n)
+            if got is None:
+                continue
+            where, rest = got
+            other = [y for y in wanted if y != x and rest and carries_line(y, rest, n)]
+            if other:
+                shared.add(s)
+            # the name goes on with the line `y`: it is that line, not `x`
+            for y in other if where == "start" and other else [x]:
+                if s not in part[y]:
+                    part[y].append(s)
+    return part, shared
+
+
 def assign_lines(
     lines: Sequence[str], signals: Sequence[str], naming: Naming | None = None
 ) -> tuple[LineWire, ...]:
@@ -361,25 +385,7 @@ def assign_lines(
     n = naming or BUILT_IN
     names = [s for s in dict.fromkeys(s.strip() for s in signals) if s]
     wanted = [x for x in dict.fromkeys(x.strip() for x in lines) if x]
-    part: dict[str, list[str]] = {x: [] for x in wanted}  # line -> the names that hold it
-    shared: set[str] = set()  # the names that hold two lines of the type
-    for s in names:
-        held: list[tuple[str, str, str]] = []
-        for x in wanted:
-            got = _line_part(x, s, n)
-            if got is not None:
-                held.append((x, *got))
-        for x, where, rest in held:
-            other = [y for y in wanted if y != x and rest and carries_line(y, rest, n)]
-            if other:
-                shared.add(s)
-            if where == "start" and other:
-                for y in other:  # the name goes on with the line `y`: it is that line
-                    if s not in part[y]:
-                        part[y].append(s)
-                continue
-            if s not in part[x]:
-                part[x].append(s)
+    part, shared = _part_names(wanted, names, n)
     used: set[str] = set()
     out: dict[str, LineWire] = {}
     for x in wanted:
