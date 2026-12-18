@@ -18,7 +18,9 @@ from PySide6.QtWidgets import QApplication, QFileDialog
 from hds.block_harness import EndChoice
 from hds.block_outputs import DONE, NOT_NEEDED, OPEN
 from hds.blocks import FILE_NAME
-from hds.gui.block_editor import ALL, BlockEditor, LinkHarnessDialog
+from hds.gui.block_editor import BlockEditor
+from hds.gui.block_editor_base import ALL
+from hds.gui.block_harness_commands import LinkHarnessDialog
 from hds.gui.main_window import MainWindow
 
 ROOT = Path(__file__).resolve().parents[2]

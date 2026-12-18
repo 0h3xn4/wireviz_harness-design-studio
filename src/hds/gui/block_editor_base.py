@@ -1,0 +1,732 @@
+# SPDX-FileCopyrightText: 2026 0h3xn4
+# SPDX-License-Identifier: GPL-3.0-only
+"""The state of the block diagram editor on the System tab and what every part of it needs.
+
+The editor (`hds.gui.block_editor.BlockEditor`) is built in layers, one class per module, each on
+top of the one below it; a layer calls only itself and the layers below it:
+
+    EditorBase          hds.gui.block_editor_base      the state and the signals, the head, the
+                                                       selection, messages, the harnesses of the
+                                                       folder against the plan, the undo steps
+    CanvasCommands      hds.gui.block_canvas_commands  the edits of the diagram: add, link,
+                                                       copies, insert, rename, delete, align,
+                                                       copy, cut, paste, lines and bends
+    HarnessCommands     hds.gui.block_harness_commands the harnesses of the links: Show, open,
+                                                       New harness…, Implement, a drag from a
+                                                       port
+    PortCommands        hds.gui.block_port_commands    the ports of a block: the connectors of
+                                                       its library device
+    DiagramFileCommands hds.gui.block_file_commands    the file: lock, read, read again, write
+                                                       at once, close; the types of the project
+    EditorActions       hds.gui.block_editor_actions   the actions, the Diagram menu, the
+                                                       toolbar, Export and Check
+    BlockEditor         hds.gui.block_editor           the widgets and the signals of the editor
+
+`EditorBase` names the widgets and the state that `BlockEditor.__init__` makes, so that each
+layer knows them. The Properties at the right are `hds.gui.block_properties`."""
+
+from __future__ import annotations
+
+import contextlib
+from collections.abc import Callable
+from dataclasses import replace
+from pathlib import Path
+
+from PySide6.QtCore import QPointF, Qt, Signal
+from PySide6.QtGui import QAction, QPainter, QPaintEvent, QUndoCommand, QUndoStack
+from PySide6.QtWidgets import (
+    QComboBox,
+    QDialog,
+    QLabel,
+    QMenu,
+    QMessageBox,
+    QPushButton,
+    QSplitter,
+    QToolBar,
+    QWidget,
+)
+
+from hds import project_rename
+from hds.adapter import HarnessView
+from hds.block_outputs import LinkStatus, item_key, list_rows
+from hds.block_ports import Port, block_ports, port_of
+from hds.block_verify import ANY, DONE, OPEN, Verification, link_status, short, verify
+from hds.blocks import BLOCK_TYPES, FILE_NAME, RIGHT_ANGLE, STRAIGHT, Diagram
+from hds.connection_list import ViewCache
+from hds.files import FileLock, disk_message
+from hds.gui import strings as S
+from hds.gui.a11y import name_controls
+from hds.gui.block_canvas import BlockCanvas, kind_of, name_of
+from hds.gui.block_properties import Properties, type_text
+from hds.gui.carry_dialog import ask_carry, files_text
+from hds.gui.dialogs import TextDialog
+from hds.gui.lookup import Found, find_in_diagram
+from hds.library import Library, restore_checked
+from hds.ods import PlanResults, plan_path, plan_results, results_summary
+from hds.vocabulary import Types
+
+STEM = FILE_NAME.removesuffix(".yaml")  # the outputs: system.blocks.svg, .png, .ods, ...
+
+ALL = ""  # the Show choice "All models" (None is the plan)
+
+
+class DiagramStep(QUndoCommand):
+    """One change of the diagram: the window shows `before` on undo and `after` on redo.
+
+    The step keeps the selection too (UX-CANVAS-07): Undo selects again what was selected when
+    the change was made (after Undo of a delete: the items that came back), Redo what was
+    selected when the step was undone; both bring those items into view when they are out of
+    it. The first redo (the push) selects `selected` (None: what is still there)."""
+
+    def __init__(
+        self,
+        window: EditorBase,
+        before: Diagram,
+        after: Diagram,
+        text: str,
+        files: project_rename.Plan | None = None,
+    ) -> None:
+        super().__init__(text)
+        self.editor, self.before, self.after = window, before, after
+        self.selected: list[str] | None = None
+        self.selected_before = list(window.canvas.selected)
+        # the sidecars that follow a rename (R43): written with the step, written back on Undo
+        self.files = files
+        self._pushed = False
+
+    def redo(self) -> None:
+        if self.files is not None:
+            self.editor.carry_files(self.files, again=self._pushed)
+        self.editor._show(self.after, self.selected)
+        if self._pushed:
+            self.editor.canvas.reveal(self.editor.canvas.selected)
+        self._pushed = True
+
+    def undo(self) -> None:
+        if self.files is not None:
+            self.editor.carry_files(self.files, back=True)
+        self.selected = list(self.editor.canvas.selected)
+        self.editor._show(self.before, self.selected_before)
+        self.editor.canvas.reveal(self.editor.canvas.selected)
+
+
+class PortStep(DiagramStep):
+    """A change of a port: the files of a library device (and the diagram, when the block gets
+    its `library` device; and the sidecars that follow a port rename, `plan`): undo writes the
+    device files back as they were, redo as they were after the change (the first redo is the
+    change itself, already written). The files are written back only when they still hold what
+    the step left, byte for byte: a device edited since (Devices…, Edit device…, an editor) is
+    left as it is, and a message box says so (HF2-01, HF2-12). Each replaced or removed device
+    file keeps its `.bak`."""
+
+    def __init__(
+        self,
+        window: EditorBase,
+        before: Diagram,
+        after: Diagram,
+        text: str,
+        files: tuple[dict[Path, bytes | None], dict[Path, bytes | None]],
+        plan: project_rename.Plan | None = None,
+    ) -> None:
+        super().__init__(window, before, after, text, plan)
+        self.files_before, self.files_after = files
+
+    def _write(self, expect: dict[Path, bytes | None], files: dict[Path, bytes | None]) -> None:
+        try:
+            _done, left = restore_checked(expect, files)
+        except OSError as exc:
+            self.editor.warn_files(
+                S.BLK_PORT_FILES_FAILED.format(
+                    error=disk_message(exc, Path(exc.filename or self.editor.folder))
+                )
+            )
+            return
+        if left:
+            self.editor.warn_files(
+                S.BLK_PORT_FILES_LEFT.format(files=files_text(sorted({p.name for p in left})))
+            )
+
+    def redo(self) -> None:
+        if self._pushed:
+            self._write(self.files_before, self.files_after)
+        self.editor.library_changed()
+        super().redo()
+
+    def undo(self) -> None:
+        self._write(self.files_after, self.files_before)
+        self.editor.library_changed()
+        super().undo()
+
+
+class ElidedLabel(QLabel):
+    """A one-line label that ends in "…" when it is cut (the folder of the title stopped in the
+    middle of a letter: VIS-28); the tooltip has the folder whole."""
+
+    def shown_text(self) -> str:
+        width = self.contentsRect().width()
+        return self.fontMetrics().elidedText(self.text(), Qt.TextElideMode.ElideRight, width)
+
+    def paintEvent(self, event: QPaintEvent) -> None:
+        painter = QPainter(self)
+        self.style().drawItemText(
+            painter,
+            self.contentsRect(),
+            int(self.alignment()),
+            self.palette(),
+            self.isEnabled(),
+            self.shown_text(),
+            self.foregroundRole(),
+        )
+
+
+def file_stamp(path: Path) -> tuple[int, int] | None:
+    """When and how large the file `path` was written (None: no file)."""
+    try:
+        st = path.stat()
+    except OSError:
+        return None
+    return st.st_mtime_ns, st.st_size
+
+
+def project_library(folder: Path, config: Path | None) -> Library | None:
+    """The connector library of the project folder `folder` (its config folder `config`, else
+    `config/` in the folder); None: none known or unreadable."""
+    from hds.config import ConfigError, library_folder
+    from hds.library import LibraryError, load_library
+
+    config = config or (folder / "config")
+    try:
+        lib = library_folder(config) if config.is_dir() else None
+        if lib is not None and lib.is_dir():
+            return load_library(lib)
+    except (ConfigError, LibraryError, OSError):
+        return None
+    return None
+
+
+class EditorBase(QWidget):
+    # the widgets and the state that BlockEditor.__init__ makes; every layer uses them
+    folder: Path
+    path: Path
+    config_folder: Callable[[], Path | None]
+    read_only: bool
+    lock: FileLock | None
+    holder: str | None  # who holds the lock of another Workbench
+    # the block types, models and interface types of the project (config/types.json)
+    types: Types
+    type_actions: list[QAction]  # Add > a block of each type of the project
+    types_dialog: QDialog | None
+    diagram: Diagram
+    undo_stack: QUndoStack
+    actions_: dict[str, QAction]
+    link_type: QComboBox
+    check_dialog: TextDialog | None
+    _library: list[str] | None
+    _lib: Library | None | bool  # False: not read yet
+    # the status of the planned interfaces (R26): the Show choice, the harnesses of the folder
+    # (read when the status is shown) and the result of the comparison
+    show_model: QComboBox
+    views: list[tuple[str, HarnessView]] | None
+    views_error: str | None
+    tests_line: str  # the written results of the plans of the folder (R49)
+    _views_key: tuple[tuple[str, int, int], ...] | None
+    _view_cache: ViewCache  # a harness is read again only when it changed (R55)
+    _results: dict[str, tuple[HarnessView, tuple[int, int] | None, PlanResults]]
+    verification: Verification | None
+    status: dict[str, LinkStatus] | None
+    open_harness: str | None  # the file name of the harness open in the Workbench
+    _pinned: dict[str, str]  # block -> the port that a drag chose, for its harness
+    _backed_up: bool  # the file as opened is kept in system.blocks.yaml.bak
+    _carrying: bool  # the question of a rename is open (R43)
+    save_error: str | None  # why the last write failed (None: saved)
+    stamp: tuple[int, int] | None  # the file as read or written last
+    last_message: str
+    canvas: BlockCanvas
+    properties: Properties
+    splitter: QSplitter
+    title: ElidedLabel
+    counts: QLabel
+    lock_row: QWidget
+    lock_label: QLabel
+    edit_anyway_button: QPushButton
+    add_menu: QMenu
+    toolbar: QToolBar
+
+    #: a new harness for interfaces of the diagram (`HarnessDoc`) and the project folder
+    new_harness_requested = Signal(object, object)
+
+    #: interface ids to add to `harness.implements` of the harness open in the Workbench
+    implement_requested = Signal(list)
+
+    #: the path of a harness of the folder to open in the Workbench
+    open_harness_requested = Signal(object)
+
+    #: the types of the project were changed (config/types.json, maybe sidecars)
+    types_written = Signal()
+
+    #: sidecars of the folder were written to follow a rename (R43): the changed values
+    #: (`hds.project_rename.Change`, as they are on disk now)
+    sidecars_written = Signal(list)
+
+    #: a message for the status bar of the Workbench
+    message = Signal(str)
+
+    #: the undo steps, the saved state or the read-only state changed (the Workbench actions)
+    state_changed = Signal()
+
+    # ---- the types of the project ----------------------------------------------------------
+    def first_type(self) -> str:
+        """The block type that a double-click adds: a flight unit, or the first type offered."""
+        offered = [t.key for t in self.types.offered_block_types()]
+        return "flight" if "flight" in offered or not offered else offered[0]
+
+    def fill_show_model(self) -> None:
+        """Show: the plan, all models, then each model of the project and of the diagram."""
+        now = self.show_model.currentData() if self.show_model.count() else None
+        self.show_model.clear()
+        self.show_model.addItem(S.BLK_SHOW_PLAN, None)
+        self.show_model.addItem(S.BLK_SHOW_ALL, ALL)
+        used = [m for b in self.diagram.blocks for m in b.models]
+        for m in self.types.offered_models(used):
+            self.show_model.addItem(m, m)
+        self.show_model.setCurrentIndex(max(0, self.show_model.findData(now)))
+
+    def fill_link_types(self) -> None:
+        """The type of a new link: the interface types of the project (the one chosen stays
+        when it is still there)."""
+        now = self.link_type.currentData() if self.link_type.count() else "data"
+        self.link_type.clear()
+        for t in self.types.offered_interface_types():
+            self.link_type.addItem(type_text(t), t.key)
+        index = self.link_type.findData(now)
+        self.link_type.setCurrentIndex(index if index >= 0 else 0)
+
+    def types_dir(self) -> Path:
+        """The config folder of the project, where config/types.json is."""
+        return self.config_folder() or (self.folder / "config")
+
+    def is_modified(self) -> bool:
+        """True when the last change could not be written."""
+        return self.save_error is not None
+
+    # ---- showing ---------------------------------------------------------------------------
+    def _show(self, diagram: Diagram, selected: list[str] | None) -> None:
+        if diagram.types is not self.types:  # an undo step keeps the types of now
+            diagram = replace(diagram, types=self.types)
+        self.diagram = diagram
+        errors = self._errors()
+        self._compare(errors)
+        self.canvas.show_diagram(diagram, selected, self.status, self.ports())
+        self._selection()
+        self._update_head()
+
+    def head_text(self) -> str:
+        """The state at the right of the head: saved, the problems, the status counts, the open
+        harness and what Undo takes back."""
+        problems = self.diagram.check()
+        errors = sum(p.severity == "error" for p in problems)
+        parts = []
+        if self.read_only:
+            parts.append(S.SYS_STATE_READ_ONLY)
+        elif self.save_error is not None:
+            parts.append(S.SYS_STATE_NOT_SAVED)
+        else:
+            parts.append(S.SYS_STATE_SAVED)
+        parts.append(S.BLK_PROBLEMS.format(errors=errors, warnings=len(problems) - errors))
+        if self.verification is not None:
+            model = self.model()
+            done, opened = self.verification.counts(model or None)
+            parts.append(
+                S.BLK_STATUS_COUNTS.format(
+                    done=done, open=opened, problems=self.verification.problems(model or None)
+                )
+            )
+            if self.tests_line:
+                parts.append(self.tests_line)
+            if self.open_harness:
+                parts.append(S.BLK_OPEN_HARNESS.format(name=self.open_harness))
+        return " · ".join(parts)
+
+    def _update_head(self) -> None:
+        with contextlib.suppress(RuntimeError):  # the head that Qt is taking down
+            title = self.diagram.title or self.folder.resolve().name or str(self.folder)
+            self.title.setText(S.SYS_TITLE.format(title=title, folder=self.folder))
+            self.title.setToolTip(str(self.folder))
+            self.counts.setText(self.head_text())
+            tip = S.SYS_STATE_TIP.format(path=self.path)
+            if self.undo_stack.canUndo():
+                tip += "\n" + S.SYS_UNDO_TIP.format(what=self.undo_stack.undoText())
+            self.counts.setToolTip(tip)
+            undo, redo = self.actions_["undo"], self.actions_["redo"]
+            undo.setToolTip(S.UNDO_TIP.format(what=self.undo_stack.undoText()).strip())
+            redo.setToolTip(S.REDO_TIP.format(what=self.undo_stack.redoText()).strip())
+            editing = not self.read_only
+            for key in (
+                "cut",
+                "paste",
+                "delete",
+                "align_left",
+                "align_top",
+                "right_angle",
+                "add_subsystem",
+                "link",
+                "types",
+                *(f"add_{k}" for k in BLOCK_TYPES),
+            ):
+                self.actions_[key].setEnabled(editing)
+            for act in self.type_actions:
+                act.setEnabled(editing)
+            self.canvas.editable = editing
+            self.properties.setEnabled(editing)
+            self.state_changed.emit()
+
+    def _selection(self) -> None:
+        ids = self.selected_interfaces()
+        self.actions_["new_harness"].setEnabled(bool(ids))
+        self.actions_["implement"].setEnabled(bool(ids))
+        self.actions_["open_harness"].setEnabled(len(ids) == 1 and bool(self.harnesses_of(ids[0])))
+        self.actions_["copies"].setEnabled(self.selected_block() is not None)
+        self.actions_["add_port"].setEnabled(self.selected_block() is not None)
+        self.actions_["straighten"].setEnabled(self._bent_link() is not None)
+        self.properties.fill()
+
+    def selected_block(self) -> str | None:
+        """The block when exactly one block and nothing else is selected (None: else)."""
+        keys = self.canvas.selected
+        if len(keys) == 1 and kind_of(keys[0]) == "block":
+            return name_of(keys[0])
+        return None
+
+    # ---- the status of the planned interfaces (R26) ----------------------------------------
+    def model(self) -> str | None:
+        """The Show choice: None for the plan, `ALL` ("") for every model, or a model."""
+        data = self.show_model.currentData()
+        return None if data is None else str(data)
+
+    def _harness_key(self) -> tuple[tuple[str, int, int], ...]:
+        out = []
+        names = ("*.yml", "*.meta.yaml", "*.ods")  # the plans, for the written test results
+        for path in [p for n in names for p in sorted(self.folder.glob(n))]:
+            with contextlib.suppress(OSError):
+                st = path.stat()
+                out.append((path.name, st.st_mtime_ns, st.st_size))
+        return tuple(out)
+
+    def read_harnesses(self, force: bool = False) -> None:
+        """Read the harnesses of the folder for the status (again only when a file changed, or
+        with `force`)."""
+        key = self._harness_key()
+        if not force and key == self._views_key and self.views is not None:
+            return
+        self._views_key = key
+        self.views, self.views_error, self.tests_line = [], None, ""
+        if not any(name.endswith(".yml") for name, _, _ in key):
+            return
+        try:
+            self.views = self._view_cache.load(self.folder)  # only the changed ones (R55)
+        except (OSError, ValueError) as exc:
+            self.views_error = str(exc)
+            return
+        self.tests_line = results_summary([self._plan_results(v) for _, v in self.views])
+
+    def _plan_results(self, view: HarnessView) -> PlanResults:
+        """The written results of the plan of `view` (R49), read again only when the harness or
+        its plan changed (time or size, as `_harness_key`), not for each saved harness (R55)."""
+        path = plan_path(self.folder, view.name)
+        try:
+            st = path.stat()
+            stamp: tuple[int, int] | None = (st.st_mtime_ns, st.st_size)
+        except OSError:
+            stamp = None
+        hit = self._results.get(view.name)
+        if hit is not None and hit[0] is view and hit[1] == stamp:
+            return hit[2]
+        result = plan_results(view, self.folder)
+        self._results[view.name] = (view, stamp, result)
+        return result
+
+    def harnesses_on_disk_changed(self) -> bool:
+        return self._harness_key() != self._views_key
+
+    def _compare(self, errors: int) -> None:
+        """Compare the harnesses with the diagram for the Show choice (nothing for the plan,
+        or while the diagram has errors)."""
+        self.verification, self.status = None, None
+        model = self.model()
+        if model is None or errors:
+            return
+        if self.views is None:
+            self.read_harnesses()
+        if self.views_error is not None:
+            return
+        self.verification = verify(self.diagram, self.views or [])
+        self.status = link_status(self.verification, model or None, self.open_harness)
+
+    def harness_verification(self) -> Verification | None:
+        """The harnesses of the folder against the diagram, also while Show is the plan (to
+        open the harness of a link); None while the diagram has errors."""
+        if self.verification is not None:
+            return self.verification
+        if self._errors():
+            return None
+        if self.views is None:
+            self.read_harnesses()
+        if self.views_error is not None:
+            return None
+        return verify(self.diagram, self.views or [])
+
+    def state_text(self, iid: str, ends: bool = False) -> str:
+        """The state of an interface in one line, for the model shown ("" without status);
+        with `ends`, the box connectors at both ends of each built model (roadmap R30)."""
+        v = self.verification
+        p = None if v is None else v.planned_of(iid)
+        if p is None:
+            return ""
+        model = self.model() or None
+        parts = []
+        for st in p.shown(model):
+            what = {
+                DONE: ", ".join(short(h) for h in st.harnesses),
+                OPEN: S.BLK_STATUS_OPEN,
+            }.get(st.state, S.BLK_STATUS_PROBLEM)
+            where = st.ends_text(p.interface) if ends and st.state == DONE else ""
+            if where:
+                what = S.BLK_STATUS_ENDS.format(what=what, ends=where)
+            name = S.BLK_STATUS_ANY if st.model == ANY else st.model
+            parts.append(S.BLK_STATUS_LINE.format(model=name, what=what))
+        return "; ".join(parts) or S.BLK_STATUS_NOT_NEEDED
+
+    def status_text(self, iid: str) -> str:
+        """The state of an interface per model and its problems, for the Properties."""
+        if self.model() is None:
+            return S.BLK_STATUS_OFF
+        if self.verification is None:
+            if self.views_error is not None:
+                return S.BLK_STATUS_UNREADABLE.format(error=self.views_error)
+            return S.BLK_STATUS_ERRORS
+        if not self.verification.harnesses:
+            return S.BLK_STATUS_NONE
+        p = self.verification.planned_of(iid)
+        if p is None:
+            return ""
+        lines = self.state_text(iid, ends=True).split("; ")
+        lines += [f.message for f in self.verification.findings if f.target == iid]
+        return "\n".join(x for x in lines if x)
+
+    def selected_interfaces(self) -> list[str]:
+        return [name_of(k) for k in self.canvas.selected if kind_of(k) == "interface"]
+
+    def library(self) -> Library | None:
+        """The connector library of the project (None: none known)."""
+        if self._lib is False:
+            self._lib = project_library(self.folder, self.config_folder())
+        return self._lib if isinstance(self._lib, Library) else None
+
+    # ---- the harnesses of the links ----------------------------------------------------------
+    def harnesses_of(self, iid: str) -> list[str]:
+        """The harness files of the folder that build the interface `iid` for the model shown
+        (every model while Show is the plan)."""
+        v = self.harness_verification()
+        planned = None if v is None else v.planned_of(iid)
+        if planned is None:
+            return []
+        names: list[str] = []
+        for st in planned.shown(self.model() or None):
+            if st.state != OPEN:
+                names += [h for h in st.harnesses if h not in names]
+        return names
+
+    def is_open(self, iid: str) -> bool:
+        """True when the interface `iid` has no harness yet for the model shown."""
+        v = self.harness_verification()
+        planned = None if v is None else v.planned_of(iid)
+        if planned is None:
+            return True
+        shown = planned.shown(self.model() or None)
+        return not any(st.state == DONE for st in shown) and not self.harnesses_of(iid)
+
+    def _served(self, a: str, b: str, from_port: str | None, to_port: str | None) -> set[str]:
+        """The planned links between `a` and `b` that the ports `from_port` and `to_port`
+        serve."""
+        served: set[str] = set()
+        for block, connector in ((a, from_port), (b, to_port)):
+            port = port_of(self.canvas.ports, block, connector) if connector else None
+            if port is not None:
+                served |= set(port.links)
+        between = {
+            i.id for i in self.diagram.interfaces if {i.from_block, i.to_block} == {a, b} and a != b
+        }
+        return served & between
+
+    def select_interfaces(self, ids: list[str]) -> None:
+        """Select the interfaces `ids` (those that the diagram has) and show them."""
+        keys = [item_key("interface", i) for i in ids if self.diagram.interface(i) is not None]
+        self.canvas.select(keys)
+        items = [it for k in keys for it in self.canvas.items_of(k)]
+        if items:
+            rect = items[0].sceneBoundingRect()
+            for it in items[1:]:
+                rect = rect.united(it.sceneBoundingRect())
+            self.canvas.ensureVisible(rect)
+
+    # ---- Find (Edit > Find on the System tab, roadmap R44) -----------------------------------
+    def find_text(self, text: str) -> list[Found]:
+        """The blocks, subsystems and links that hold `text`, with the harnesses of the folder
+        that build each link (all models; none while the diagram has errors)."""
+        v = self.harness_verification()
+        built = {} if v is None else {p.interface.id: p.harnesses for p in v.planned}
+        return find_in_diagram(self.diagram, text, built)
+
+    def show_keys(self, keys: list[str]) -> list[str]:
+        """Select the items `keys` that the diagram has, show them in the Properties and scroll
+        them into view when they are out of view (the zoom stays). Returns the keys shown."""
+        keys = [k for k in keys if self.canvas.has(k)]
+        if keys:
+            self.canvas.select(keys)
+            self.canvas.reveal(keys)
+        return keys
+
+    def show_message(self, text: str) -> None:
+        self.last_message = text
+        self.message.emit(text)
+
+    def warn_files(self, text: str) -> None:
+        """Files of the project or the library were left as they are by an undo or a redo
+        (they changed since the step): the status bar and a message box say which, so that
+        nobody takes the undo for complete (HF2-01, HF2-22)."""
+        self.show_message(text)
+        box = QMessageBox(self)
+        box.setIcon(QMessageBox.Icon.Warning)
+        box.setWindowTitle(S.FILES_LEFT_TITLE)
+        box.setText(text)
+        box.addButton(QMessageBox.StandardButton.Ok)
+        name_controls(box)
+        box.exec()
+
+    def library_devices(self) -> list[str]:
+        """The device names of the connector library of the project (empty: none known)."""
+        if self._library is None:
+            self._library = []
+            from hds.config import ConfigError, library_folder
+            from hds.library import LibraryError, devices, load_library
+
+            config = self.config_folder() or (self.folder / "config")
+            try:
+                lib = library_folder(config) if config.is_dir() else None
+                if lib is not None and lib.is_dir():
+                    self._library = [d.name for d in devices(load_library(lib))]
+            except (ConfigError, LibraryError, OSError):
+                self._library = []
+        return self._library
+
+    def known_requirements(self) -> tuple[str, ...] | None:
+        """The known requirement IDs of the project (`config/requirements.csv`); None when there
+        is none or it cannot be read (the IDs of the diagram are then not checked)."""
+        from hds.reqs import RequirementsError, load_requirements
+
+        config = self.config_folder() or (self.folder / "config")
+        try:
+            known = load_requirements(config if config.is_dir() else None)
+        except RequirementsError:
+            return None
+        return None if known is None else known.ids
+
+    def ask_carry(
+        self, plan: project_rename.Plan, old: str, new: str, why: str = S.CARRY_WHY_BLOCK
+    ) -> bool:
+        """True when the person changes the sidecars that name `old` too."""
+        return ask_carry(self, plan, old, new, why)
+
+    def carry_files(
+        self, plan: project_rename.Plan, again: bool = False, back: bool = False
+    ) -> None:
+        """Write the sidecars of a rename (`again`: after an Undo; `back`: the Undo itself).
+        A file that changed since is left as it is; the status bar says so."""
+        try:
+            if back:
+                done, left = project_rename.undo(plan)
+            elif again:
+                done, left = project_rename.redo(plan)
+            else:
+                done, left = project_rename.apply(plan), []
+        except OSError as exc:
+            self.show_message(
+                S.CARRY_FAILED.format(error=disk_message(exc, Path(exc.filename or self.folder)))
+            )
+            return
+        names = [p.name for p in done]
+        changes = [c.reverse() if back else c for c in plan.changes if c.path in done]
+        if names:
+            old = plan.changes[0].old
+            self.show_message(
+                S.CARRY_UNDONE.format(files=files_text(names), old=old)
+                if back
+                else S.CARRY_DONE.format(files=files_text(names))
+            )
+        if left:
+            self.warn_files(S.CARRY_LEFT.format(files=files_text([p.name for p in left])))
+        self.read_harnesses(force=True)
+        if changes:
+            self.sidecars_written.emit(changes)
+
+    def _lines_wanted(self) -> str:
+        return RIGHT_ANGLE if self.actions_["right_angle"].isChecked() else STRAIGHT
+
+    def show_lines(self, style: str) -> None:
+        """Tick Right-angle lines in the menus when the diagram draws them."""
+        act = self.actions_.get("right_angle")
+        if act is None:  # (the Properties fill before the actions are made)
+            return
+        act.blockSignals(True)
+        act.setChecked(style == RIGHT_ANGLE)
+        act.blockSignals(False)
+
+    def view_centre(self) -> tuple[float, float]:
+        c = self.canvas.mapToScene(self.canvas.viewport().rect().center())
+        return c.x(), c.y()
+
+    def ports(self) -> dict[str, tuple[Port, ...]]:
+        """The ports of the blocks: the connectors of their library devices and of the built
+        harnesses (for the Show choice), `hds.block_ports`."""
+        model = self.model()
+        return block_ports(self.diagram, self.library(), self.verification, model or None)
+
+    # ---- the ports of a block: connectors of its device in the library -----------------------
+    def library_changed(self) -> None:
+        """A device file of the library changed: read the library again for the ports."""
+        self._lib = False
+        self._library = None
+
+    def library_dir(self) -> Path | None:
+        """The connector library folder that `config/library.json` names (None: none). The
+        folder need not exist yet."""
+        from hds.config import ConfigError, library_folder
+
+        config = self.config_folder() or (self.folder / "config")
+        try:
+            return library_folder(config) if config.is_dir() else None
+        except ConfigError:
+            return None
+
+    # ---- the bend points of a link ----------------------------------------------------------
+    def _bent_link(self) -> str | None:
+        """The one selected link when it has bend points."""
+        ids = self.selected_interfaces()
+        i = self.diagram.interface(ids[0]) if len(ids) == 1 else None
+        return i.id if i is not None and i.route else None
+
+    # ---- outputs ---------------------------------------------------------------------------
+    def _errors(self) -> int:
+        return sum(p.severity == "error" for p in self.diagram.check())
+
+    def selected_subsystem(self) -> str | None:
+        """The one subsystem frame of the selection (None: none, or more than one)."""
+        frames = [name_of(k) for k in self.canvas.selected if kind_of(k) == "subsystem"]
+        return frames[0] if len(frames) == 1 else None
+
+    def list_rows(self) -> list[tuple[str, ...]]:
+        return list_rows(self.diagram)
+
+    def point(self, x: float, y: float) -> QPointF:
+        """The point of the view for the point (x, y) of the file (for tests)."""
+        return QPointF(self.canvas.mapFromScene(QPointF(x, y)))
