@@ -1070,6 +1070,15 @@ REPORT_LINE: Final = "{part}: {result}"
 REPORT_SUMMARY: Final = "Summary of the report"
 REPORT_STOPPED: Final = "No report was written: {error}"
 REPORT_CANCELLED: Final = "No report was written."
+# a filled-in Mate or Chain test sheet is never replaced without a word (HF4-01)
+REPORT_BENCH_TITLE: Final = "Replace a filled-in report?"
+REPORT_BENCH_TEXT: Final = (
+    "{name} holds {n} filled-in bench row(s) of its Mate or Chain test sheet (measured values, "
+    "names, dates). The new report replaces it and keeps the old file with these rows as "
+    "{copy}."
+)
+REPORT_BENCH_GO: Final = "Replace and keep a copy"
+REPORT_KEPT: Final = "Kept the old report as {copy}."
 
 # Export
 EXPORT_TITLE: Final = "Export"
@@ -2827,6 +2836,21 @@ SYS_DELETE_BUILT_TEXT: Final = (
 )
 SYS_DELETE_BUILT_LINE: Final = "{id}: {harnesses}"
 SYS_DELETE_BUILT_GO: Final = "Delete"
+# Cut takes the links of a cut block away as Delete does; Paste brings back the blocks only
+SYS_CUT_BUILT_TITLE: Final = "Cut links that harnesses build?"
+SYS_CUT_BUILT_TEXT: Final = (
+    "Cut removes the links of the cut blocks. These links of the plan are built by harnesses:"
+    "\n{lines}\n\nPaste brings back the blocks only, without these links; Undo brings back "
+    "all. The harnesses stay, but they no longer match the plan."
+)
+SYS_CUT_BUILT_GO: Final = "Cut"
+SYS_CUT_KEPT: Final = "Nothing cut."
+SYS_CUT_DONE: Final = "Cut {what}. Ctrl+Z (Undo) brings it back."
+SYS_CUT_LINKS: Final = (
+    "Cut {what} and {n} link{s} ({ids}). Paste brings back the blocks only; Ctrl+Z (Undo) "
+    "brings back all."
+)
+SYS_PAIR_LOST: Final = "{id} is no longer marked as redundant (its pair {pair} goes)."
 
 # ---- the ports of the blocks (`hds.gui.block_canvas`, `hds.block_ports`) ------------------------
 PORT_TIP_NAME: Final = "Port {connector}"

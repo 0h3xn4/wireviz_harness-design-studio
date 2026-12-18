@@ -78,7 +78,7 @@ import importlib
 import json
 import sys
 from collections import Counter
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -497,8 +497,9 @@ def cmd_project_wires(args: argparse.Namespace) -> int:
     gives the interfaces between the devices (`hds.interfaces`) as JSON instead. An `.ods`
     export holds the sheets *Connections*, *Interfaces* and *Devices*. Code 1 when a box pin is
     reached by two harness connectors. Writes nothing next to the harnesses."""
+    from hds.connection_list import load_views
     from hds.interfaces import read_interfaces, write_project
-    from hds.mate_sheet import chain_summary, mate_summary
+    from hds.mate_sheet import chain_summary, mate_summary, unknown_mates
 
     if args.file is not None:
         raise UsageError("Give a harness file or --project DIR, not both.")
@@ -521,17 +522,45 @@ def cmd_project_wires(args: argparse.Namespace) -> int:
             )
     result = read_interfaces(args.project)
     if args.export:
-        _out(f"wrote {write_project(result, args.export)}")
+        written = _bench_write(args, lambda force: write_project(result, args.export, force))
+        if written is None:
+            return FAIL
+        _out(f"wrote {written}")
         _out(result.summary())
         if Path(args.export).suffix.lower() == ".ods":
             _out(mate_summary(result.mate))
             _out(chain_summary(result.chain))
+            for line in unknown_mates(args.project, load_views(args.project)):
+                _err(line)  # a mistyped mates_device is on no Mate sheet (HF4-20)
     else:
         sys.stdout.write(result.json() if args.format == "json" else result.connections.tsv())
         _err(result.summary())
     for claim in result.connections.claims:
         _err(f"claimed: {claim.text()}")
     return OK if result.ok else FAIL
+
+
+def _bench_write(args: argparse.Namespace, write: Callable[[bool], Path]) -> Path | None:
+    """Write a file with bench sheets (*Mate*, *Chain test*). A file that holds filled-in bench
+    rows is replaced only with `--force`, and its old content is kept as
+    `<stem>.results-<date>` (HF4-01). None when it was refused (the reason is printed)."""
+    from hds.mate_sheet import BenchRecordsError, bench_records
+    from hds.ods import copy_name
+
+    out = Path(args.export)
+    kept = copy_name(out) if bench_records(out) != 0 else None  # the name the writer keeps
+    try:
+        written = write(bool(args.force))
+    except BenchRecordsError as exc:
+        _err(f"{PROG} wires: {exc}")
+        _err(
+            f"{PROG} wires: give --force to replace it; the old file with its bench rows is "
+            f"then kept as {exc.copy.name}."
+        )
+        return None
+    if kept is not None and kept.is_file():
+        _out(f"kept a copy of the old file as {kept}")
+    return written
 
 
 def project_mate(args: argparse.Namespace) -> int:
@@ -541,9 +570,14 @@ def project_mate(args: argparse.Namespace) -> int:
     `--export` (`.ods` with the one sheet *Mate*, `.tsv` or `.csv`). Code 1 when a box pin of
     DEVICE is reached by two harness connectors, 2 for a device that no box connector names."""
     from hds.connection_list import ProjectNets, connection_list, load_views
-    from hds.files import atomic_write, atomic_write_bytes
-    from hds.mate_sheet import mate_devices, mate_rows, mate_sheet, mate_summary, mate_text
-    from hds.ods import tables_ods
+    from hds.mate_sheet import (
+        mate_devices,
+        mate_rows,
+        mate_summary,
+        mate_text,
+        unknown_mates,
+        write_mate,
+    )
 
     if args.format is not None:
         raise UsageError("--mate writes TSV, or a .tsv, .csv or .ods file with --export.")
@@ -561,19 +595,19 @@ def project_mate(args: argparse.Namespace) -> int:
             f"exact). The devices: {known}."
         )
     rows = mate_rows(result, project, args.mate)
+    unknown = unknown_mates(args.project, views)
     if args.export:
-        out = Path(args.export)
-        out.parent.mkdir(parents=True, exist_ok=True)
-        if suffix == ".ods":
-            title = f"Mate {args.mate}: {result.folder.resolve().name}"
-            atomic_write_bytes(out, tables_ods(title, (mate_sheet(rows, title),)), backup=False)
-        else:
-            atomic_write(out, mate_text(rows, "\t" if suffix == ".tsv" else ","), backup=False)
+        title = f"Mate {args.mate}: {result.folder.resolve().name}"
+        out = _bench_write(args, lambda force: write_mate(rows, title, args.export, force))
+        if out is None:
+            return FAIL
         _out(f"wrote {out}")
         _out(mate_summary(rows))
     else:
         sys.stdout.write(mate_text(rows))
         _err(mate_summary(rows))
+    for line in unknown:  # a mistyped mates_device is on no Mate sheet (HF4-20)
+        _err(line)
     claims = [k for k in result.claims if k.device == args.mate]
     for claim in claims:
         _err(f"claimed: {claim.text()}")
@@ -1474,21 +1508,34 @@ def _blocks_import_list(folder: Path, diagram: Any, args: argparse.Namespace) ->
     interfaces that the file does not list stay, unless --remove. Code 0, or 3 when a row or a
     cell of the file was not read (the list says which)."""
     from hds.block_import import ListImportError, import_list
+    from hds.block_verify import built_by
     from hds.blocks import blocks_path, save_blocks
+    from hds.connection_list import ProjectError, load_views
 
     source = Path(args.file)
     if not source.is_file():
         raise FileNotFoundError(f"There is no list {source}.")
+
+    def harnesses(d: Any, ids: Sequence[str]) -> dict[str, tuple[str, ...]]:
+        try:  # the harnesses of a moved or removed link are named (HF4-17)
+            return built_by(d, load_views(folder), ids)
+        except (ProjectError, OSError, ValueError):
+            return {}
+
     try:
-        result = import_list(diagram, source, folder, remove=args.remove)
+        result = import_list(diagram, source, folder, remove=args.remove, built_by=harnesses)
     except ListImportError as exc:
         raise UsageError(str(exc)) from exc
     sys.stdout.write(result.text())
     if args.dry_run:
         _out("dry run: nothing written")
     elif result.changed:
-        save_blocks(blocks_path(folder), result.after)
-        _out(f"wrote {blocks_path(folder)} (the old file is in {blocks_path(folder).name}.bak)")
+        path = blocks_path(folder)
+        bak = path.with_name(path.name + ".bak")
+        replaced = bak.is_file()  # one .bak level: say that the one before is gone (HF4-22)
+        save_blocks(path, result.after)
+        more = "; the .bak of the change before was replaced" if replaced else ""
+        _out(f"wrote {path} (the old file is in {bak.name}{more})")
     return NOT_ALL_READ if result.notes else OK
 
 
@@ -2152,6 +2199,12 @@ def build_parser() -> argparse.ArgumentParser:
         metavar="DEVICE",
         help="with --project: the safe-to-mate sheet of one device (its box pins with Expected "
         "left to fill in) as TSV, or written with --export to .ods, .tsv or .csv",
+    )
+    p.add_argument(
+        "--force",
+        action="store_true",
+        help="with --project --export: replace a file whose Mate or Chain test sheet holds "
+        "filled-in rows (a dated copy of it is kept)",
     )
     p.add_argument(
         "--config",

@@ -928,3 +928,23 @@ def _shown_ends(states: Sequence[ModelState]) -> tuple[str, str]:
 def _count(n: int, one: str, many: str | None = None) -> str:
     """`n` with the word in the singular or the plural ("1 findings": VIS-24)."""
     return f"{n} {one if n == 1 else (many or one + 's')}"
+
+
+def built_by(
+    diagram: Diagram, views: Sequence[tuple[str, HarnessView]], ids: Sequence[str]
+) -> dict[str, tuple[str, ...]]:
+    """The interfaces of `ids` that harnesses of `views` build (explicitly or by name), with
+    those harnesses, for a change that would leave them off the plan (Import list, HF4-17).
+    Empty while the diagram has errors."""
+    if any(p.severity == "error" for p in diagram.check()):
+        return {}
+    v = verify(diagram, views)
+    out: dict[str, tuple[str, ...]] = {}
+    for iid in ids:
+        planned = v.planned_of(iid)
+        if planned is None:
+            continue
+        files = [h for st in planned.shown(None) if st.state != OPEN for h in st.harnesses]
+        if files:
+            out[iid] = tuple(dict.fromkeys(files))
+    return out
