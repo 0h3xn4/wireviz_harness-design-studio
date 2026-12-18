@@ -155,7 +155,8 @@ cli:diff,flatsat/W204.yml,"- (compare two files of a harness, for a review)",dif
 cli:verify,flatsat/inputs/W104-icd.csv,Design > Check against ICD…,verify flatsat/W104.yml --against flatsat/inputs/W104-icd.csv --config flatsat/config
 cli:library list,flatsat/library/,Insert > Connector library…,library list --config flatsat/config
 cli:library add,flatsat/library/,Insert > Connector library…: Add to harness,library add OBC:J1 W.yml --config flatsat/config
-cli:library update,flatsat/W101.yml,Insert > Connector library…: Update from library,library update flatsat/W101.yml OBC_J1 --config flatsat/config
+cli:library update,flatsat/W101.yml,"Insert > Connector library…: Update from library; Update harnesses of the project… (the entry in every harness of the folder, with ticks)",library update flatsat/W101.yml OBC_J1 --config flatsat/config
+cli:library used,flatsat/W101.meta.yaml,"Insert > Connector library…: select a connector entry, the Used in line under the preview",library used OBC:J1 --project flatsat --config flatsat/config
 cli:library save,flatsat/W101.yml,Insert > Connector library…: Save selection,library save flatsat/W101.yml OBC_J1 --dir lib
 cli:library devices,flatsat/library/,Insert > Devices…,library devices --config flatsat/config
 cli:library add-device,flatsat/library/OBC.yml,Insert > Devices…: Add to harness (DBG is left out: library.json exclude),library add-device W.yml OBC --config flatsat/config

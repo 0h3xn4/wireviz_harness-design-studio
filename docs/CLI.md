@@ -810,6 +810,8 @@ When your config folder has another name than `config`, change the `fileMatch` p
 harness-design-studio library list [search] [--search TEXT] (--dir DIR | --config DIR)
 harness-design-studio library add entry file (--dir DIR | --config DIR)
 harness-design-studio library update file (connector... | --all) (--dir DIR | --config DIR) [--force]
+harness-design-studio library update --project DIR entry (--dir DIR | --config DIR) [--dry-run] [--force]
+harness-design-studio library used [entry] [--project DIR] (--dir DIR | --config DIR) [--json]
 harness-design-studio library save file item (--dir DIR | --config DIR) [--name NAME] [--replace]
 harness-design-studio library devices (--dir DIR | --config DIR)
 harness-design-studio library add-device file device [--connector ID]... [--all] (--dir DIR | --config DIR)
@@ -819,17 +821,20 @@ harness-design-studio library import-kicad netlist --list [--config DIR]
 harness-design-studio library import-templates templates [--replace] [--by-position] (--dir DIR | --config DIR)
 ```
 
-Uses a connector library. A library holds connectors and cables. The `action` is `list`, `add`, `update`, `save`, `devices`, `add-device`, `import-device`, `import-kicad` or `import-templates`.
+Uses a connector library. A library holds connectors and cables. The `action` is `list`, `add`, `update`, `used`, `save`, `devices`, `add-device`, `import-device`, `import-kicad` or `import-templates`.
 
 | Option | Meaning |
 | --- | --- |
-| `action` | `list`: list the devices, connectors and cables. `add`: add the connector or the cable of an entry to a harness. `update`: take the library version of a connector that came from the library (see [Library drift](#library-drift)). `save`: save a connector or a cable of a harness to the library. `devices`: list the devices. `add-device`: add the connectors of a device to a harness. `import-device`: make a device from a table. `import-kicad`: make a device from a KiCad netlist. `import-templates`: write the part templates of the tool format to the library. See [Devices](#devices), [A device from a KiCad netlist](#a-device-from-a-kicad-netlist) and [The part templates of the tool format](#the-part-templates-of-the-tool-format). |
+| `action` | `list`: list the devices, connectors and cables. `add`: add the connector or the cable of an entry to a harness. `update`: take the library version of a connector that came from the library (see [Library drift](#library-drift)). `used`: list the harnesses of a project that use a library entry (see [Where an entry is used](#where-an-entry-is-used)). `save`: save a connector or a cable of a harness to the library. `devices`: list the devices. `add-device`: add the connectors of a device to a harness. `import-device`: make a device from a table. `import-kicad`: make a device from a KiCad netlist. `import-templates`: write the part templates of the tool format to the library. See [Devices](#devices), [A device from a KiCad netlist](#a-device-from-a-kicad-netlist) and [The part templates of the tool format](#the-part-templates-of-the-tool-format). |
 | `search` | `list` only: list only the items that contain each word of `search` in the entry name, a part number (WireViz `pn` or `mpn`, sidecar `part_id`), the type, the subtype, the sidecar `manufacturer`, a pin or a pin label; for a cable, in the name, a part number (also the `part_id` of each wire), the type, the gauge or the `manufacturer`. Case does not matter. |
 | `--search TEXT` | `list` only: the same as `search`. Give `search` or `--search`, not both (code `2`). |
 | `entry` | `add` only: the entry name, see below. |
 | `file` | The WireViz `.yml` file of the harness. `add`, `update` and `add-device` change it; `save` reads it (and records the new `library_hash` of a connector saved under its own entry name). |
 | `connector` | `update` only: the connectors of the harness (one or more). The sidecar field `library` of each names its entry. Or give `--all`. |
 | `--force` | `update` only: take the library version also when the connector was changed in this harness since the add (see [Library drift](#library-drift)). |
+| `--project DIR` | `update`: update the entry (given in place of `file`) in each harness of the project folder `DIR` that uses it. `used`: the project folder (default: the current folder). See [Where an entry is used](#where-an-entry-is-used). |
+| `--dry-run` | `update --project` only: print what the update would change and write nothing. |
+| `--json` | `used` only: print JSON (`folder`, `uses` with `harness`, `file`, `connector`, `entry`, `state`, `differences`, and `unreadable`). |
 | `device` | `add-device` only: the device name, the entry file name without `.yml`. |
 | `--connector ID` | `add-device`: add the connector `ID` of the device. `import-kicad`: import the connector part `REF` (its reference designator, for example `J101`). Give it one time for each connector. Without it, `add-device` adds each connector that `exclude` of `library.json` does not exclude, and `import-kicad` imports the parts that start ticked. |
 | `--all` | `update`: update each connector of the harness whose sidecar names a library entry, instead of the connectors given. `add-device`: add each connector of the device, also the excluded ones. `import-kicad`: import each connector part of the netlist. Give `--connector` or `--all`, not both (code `2`). |
@@ -918,6 +923,25 @@ Example:
 
 ```
 harness-design-studio library update harness.yml J1 --config config
+```
+
+### Where an entry is used
+
+When the library keeper corrects an entry, for example a part number after an ICD change, `used` lists each harness of the project folder that uses it, and `update --project` updates them all at once. The list comes from the files: the `.yml` files of the project folder (not of its subfolders) whose sidecar field `library` names the entry.
+
+- `used ENTRY --project DIR` prints `OBC:J1: Used in 3 harnesses (1 changed here) of DIR`, then one line for each connector with its state: `same`, `library changed`, `changed here`, `both` (the library changed and the connector was changed here), `differs` (the sidecar has no `library_hash` to tell which side changed) or `not in the library`. Without `ENTRY` it lists each entry that a harness uses. A harness that cannot be read is named on the error output, and the code is `1`.
+- `update --project DIR ENTRY` takes the library version of the entry in each harness that uses it, as `update` does for one harness, and writes each harness once (with one `.bak` backup). It prints `W101: updated from the library entry OBC:J1:` with each difference, then `wrote <path>`; a harness that matches prints `nothing to update`.
+- A harness with a connector that was changed in that harness since the add (`changed here` or `both`) is left as it was without `--force`: the update would undo that change. The command names it (`W102: left as it was: OBC_J1 was changed in this harness since the add; ...`), still writes the other harnesses, and gives code `1`. A harness that cannot take the update is left in the same way with its reason.
+- `--dry-run` prints what each harness would get (`would update`, or `would keep` and why) and writes nothing.
+- With `--project`, give the entry only: connectors or `--all` give code `2`. An entry that the library does not have, or a project folder that does not exist, gives code `1`.
+
+In the Workbench, **Insert > Connector library…** shows under a selected connector entry the harnesses of the folder of the open harness that use it, with their state (*Used in 2 harnesses of flatsat (1 changed here): W101 OBC_J1 (library changed); ...*). **Update harnesses of the project…** lists the harnesses that differ, with a tick each: a harness changed here starts unticked and says why; the open harness with unsaved edits cannot be ticked (save or undo first). **Update ticked harnesses** writes each ticked harness once with its `.bak`; the open harness is updated in one step of **Undo** and saved.
+
+Example:
+
+```
+harness-design-studio library used OBC:J1 --project flatsat --config flatsat/config
+harness-design-studio library update --project flatsat OBC:J1 --config flatsat/config --dry-run
 ```
 
 ### Devices

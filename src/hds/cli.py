@@ -778,11 +778,7 @@ def cmd_library(args: argparse.Namespace) -> int:
                     _out(f"wrote {p}")
         return OK
     lib = load_library(folder)
-    if args.action == "used":
-        return library_used(args, lib)
-    if args.action == "update" and args.project is not None:
-        return library_update_project(args, lib)
-    if args.action == "update":
+    if args.action in ("update", "used"):
         return library_update(args, lib)
     if args.action == "add":
         yml = _input(args.file)
@@ -819,7 +815,8 @@ def cmd_library(args: argparse.Namespace) -> int:
 
 
 def library_update(args: argparse.Namespace, lib: Library) -> int:
-    """`library update`: each connector given (or, with `--all`, each connector whose sidecar
+    """`library used` and `library update --project` (R68), see there. `library update`: each
+    connector given (or, with `--all`, each connector whose sidecar
     names a library entry) takes the version of the library entry that its sidecar `library`
     names (rule library-drift); says what differed and writes the files once. A connector that
     was changed in the harness since the add needs `--force` (`ChangedHere`: exit 1, the list
@@ -828,6 +825,10 @@ def library_update(args: argparse.Namespace, lib: Library) -> int:
     from hds.library import LibraryError, update_entry
     from hds.yaml_writer import HarnessDoc
 
+    if args.action == "used":
+        return library_used(args, lib)
+    if args.project is not None:
+        return library_update_project(args, lib)
     yml = _input(args.file)
     doc = HarnessDoc.load(yml)
     if args.all and args.connector:
