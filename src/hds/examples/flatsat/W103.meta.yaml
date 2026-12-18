@@ -9,6 +9,7 @@ connectors:
     mates_device: PCDU
     mates_connector: J4
     library: PCDU:J4
+    library_hash: 3421c9ce337ee41e
     interface: 28 V power camera
     icd_doc: ICD-FS-PCDU (EXAMPLE)
     icd_version: '3'
@@ -28,6 +29,7 @@ connectors:
     mates_device: CAMERA
     mates_connector: J1
     library: CAMERA:J1
+    library_hash: 4cc91c4e68262293
     interface: 28 V power camera
     icd_doc: ICD-FS-CAM (EXAMPLE)
     icd_version: '3'

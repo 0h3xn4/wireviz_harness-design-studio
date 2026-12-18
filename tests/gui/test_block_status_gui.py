@@ -216,3 +216,20 @@ def test_the_dialog_of_new_harness(qtbot: object) -> None:
     from hds.gui.a11y import unnamed
 
     assert not unnamed(dialog)
+
+
+def test_the_head_shows_the_tests_written_of_the_plans(window: MainWindow, project: Path) -> None:
+    """Roadmap R49: the head of the System tab gives the total of the written test results of
+    the plans of the folder, and follows a plan that the person filled in elsewhere."""
+    from hds.adapter import load_harness
+    from hds.ods import write_plan
+
+    assert window.open_file(project / "W003.yml")
+    blocks = _diagram(window)
+    harnesses = sorted(p.name for p in project.glob("*.yml"))
+    assert f"Tests: none counted ({len(harnesses)} not exported)" in blocks.counts.text()
+    write_plan(load_harness(project / "W003.yml"), project / "W003.ods")
+    assert blocks.harnesses_on_disk_changed()  # a plan saved outside counts as a change
+    window.system.refresh()
+    text = blocks.counts.text()
+    assert "Tests: 0 of " in text and f"({len(harnesses) - 1} not exported)" in text

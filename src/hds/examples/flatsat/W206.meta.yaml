@@ -10,6 +10,7 @@ connectors:
     mates_device: JTAG-PROBE
     mates_connector: J1
     library: JTAG-PROBE
+    library_hash: 04cd9e17fae39543
     interface: JTAG debug
     icd_doc: ICD-FS-EGSE (EXAMPLE)
     icd_version: '3'
@@ -34,6 +35,7 @@ connectors:
     mates_device: OBC
     mates_connector: DBG
     library: OBC:DBG
+    library_hash: 972198e2cd42f4a2
     interface: JTAG debug
     icd_doc: ICD-FS-OBC (EXAMPLE)
     icd_version: '3'

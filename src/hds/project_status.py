@@ -23,11 +23,17 @@ folder when it exists (as the Workbench finds it next to a harness, D7), else no
   harnesses): `current`, `stale` (an input or a version changed), `modified` (an output was
   changed after the export), `missing` (an output is gone), `check failed` (the plan check of the
   export failed), `not exported` (no provenance file) or `unreadable`;
+- `Test results`: how far testing got (`hds.ods.plan_results`, roadmap R49): the written
+  *Result* cells of the *Test* sheet of the filled-in plan `<stem>.ods` in the outputs folder,
+  `12 of 40 written`; `not exported` (no plan), `plan changed since export` (the tests of the
+  harness are no longer those of the plan), `no tests` or `cannot be read`. The tool counts what
+  the person wrote and does not judge pass or fail;
 - `Note`: why the outputs are not current, or why the harness cannot be read.
 
 A harness that cannot be read is a row with its problem, and the other harnesses are still
-listed. The summary adds the mass of the project: the total of the harnesses, marked incomplete
-while a line has no mass or a harness cannot be read.
+listed. The summary adds the tests written of the project (`Tests: 12 of 40 written`, with the
+plans that are not counted) and its mass: the total of the harnesses, marked incomplete while a
+line has no mass or a harness cannot be read.
 
 The table is a derived, read-only view: nothing is stored, and no file is written next to
 the harnesses. It is printed as text or JSON, or written as `.ods`, `.csv` or `.tsv`."""
@@ -48,7 +54,15 @@ from hds.budget import harness_budget, mass_text, number_text
 from hds.drc import Blocker, release_check, run_drc
 from hds.files import atomic_write, atomic_write_bytes
 from hds.inline import PairFinding, inline_pairs
-from hds.ods import TO_FILL, Sheet, table_sheet, tables_ods
+from hds.ods import (
+    TO_FILL,
+    PlanResults,
+    Sheet,
+    plan_results,
+    results_summary,
+    table_sheet,
+    tables_ods,
+)
 from hds.provenance import OutputCheck, check_outputs, file_label, provenance_path, view_inputs
 
 FORMAT = "hds-project-status"
@@ -63,9 +77,10 @@ COLUMNS = (
     "Blockers",
     "Mass [g]",
     "Outputs",
+    "Test results",
     "Note",
 )
-WIDTHS = (40.0, 14.0, 18.0, 16.0, 18.0, 20.0, 18.0, 44.0, 24.0, 90.0)  # mm, in the .ods
+WIDTHS = (40.0, 14.0, 18.0, 16.0, 18.0, 20.0, 18.0, 44.0, 24.0, 44.0, 90.0)  # mm, in the .ods
 SUFFIXES = (".ods", ".csv", ".tsv")
 CONFIG_FOLDER = "config"  # the config folder of a project: next to its harnesses
 
@@ -102,6 +117,7 @@ class HarnessStatus:
     mass_missing: int = 0  # the mass lines without a mass
     outputs: str = ""
     notes: tuple[str, ...] = ()
+    tests: PlanResults | None = None  # the written results of the plan (R49)
     problem: str | None = None
 
     @property
@@ -117,7 +133,8 @@ class HarnessStatus:
     def note(self) -> str:
         if self.problem is not None:
             return f"cannot be read: {self.problem}"
-        return "; ".join(self.notes)
+        tests = (self.tests.note,) if self.tests is not None and self.tests.note else ()
+        return "; ".join((*self.notes, *tests))
 
     def cells(self) -> tuple[str, ...]:
         def n(v: int | None) -> str:
@@ -134,6 +151,7 @@ class HarnessStatus:
             str(len(self.blockers)) if read else "",
             mass_text(self.mass_g, self.mass_missing) if read else "",
             self.outputs,
+            self.tests.text() if self.tests is not None else "",
             self.note(),
         )
 
@@ -153,6 +171,7 @@ class HarnessStatus:
             "blockers": [b.to_dict() for b in self.blockers],
             "mass": _mass_dict(self.mass_g, self.mass_missing),
             "outputs": {"status": self.outputs, "notes": list(self.notes)},
+            **({"tests": self.tests.to_dict()} if self.tests is not None else {}),
         }
 
 
@@ -228,7 +247,15 @@ class ProjectStatus:
         if self.inline:
             n = len(self.inline)
             line += f" {n} inline pair{' does' if n == 1 else 's do'} not match."
+        tests = self.tests_line()
+        if tests:
+            line += f" {tests}."
         return f"{line} {self.mass_line()}"
+
+    def tests_line(self) -> str:
+        """`Tests: 12 of 40 written` over the harnesses that can be read, with the plans that
+        are not counted (R49); empty when no harness can be read."""
+        return results_summary([r.tests for r in self.rows if r.tests is not None])
 
     def _where(self) -> str:
         config = (
@@ -280,8 +307,22 @@ class ProjectStatus:
             "ok": self.ok,
             "summary": self.summary(),
             "mass": self._mass_json(),
+            "tests": self._tests_json(),
             "harnesses": [r.to_dict() for r in self.rows],
             **({"inline_pairs": [f.data() for f in self.inline]} if self.inline else {}),
+        }
+
+    def _tests_json(self) -> dict[str, Any]:
+        """The tests of the plans that are counted, and how many plans are in each state."""
+        found = [r.tests for r in self.rows if r.tests is not None]
+        counted = [t for t in found if t.counted]
+        states: dict[str, int] = {}
+        for t in found:
+            states[t.state] = states.get(t.state, 0) + 1
+        return {
+            "written": sum(t.written for t in counted),
+            "total": sum(t.total for t in counted),
+            "plans": states,
         }
 
     def json(self) -> str:
@@ -338,6 +379,7 @@ def _row(
     rc = release_check(view, report)
     state, notes = _outputs(view, outputs)
     budget = harness_budget(view)
+    tests = plan_results(view, outputs)
     return HarnessStatus(
         file=path.name,
         kind=view.meta.harness.kind,
@@ -350,6 +392,7 @@ def _row(
         mass_missing=budget.missing,
         outputs=state,
         notes=notes,
+        tests=tests,
     ), view
 
 

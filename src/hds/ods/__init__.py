@@ -7,16 +7,21 @@
 
 The writer is `hds.ods.plan` (on `hds.ods.odf`); the verifier `hds.ods.verify` imports neither.
 `table_ods` writes one plain table as an `.ods` sheet (`hds.ods.table`); `table_sheet` makes one
-such `Sheet` and `tables_ods` writes several in one file."""
+such `Sheet` and `tables_ods` writes several in one file. `plan_results` counts the written
+*Result* cells of the *Test* sheet of a filled-in plan (`hds.ods.results`, roadmap R49)."""
 
 from hds.ods.odf import Sheet
 from hds.ods.plan import TO_FILL, write_plan
+from hds.ods.results import PlanResults, plan_results, results_summary
 from hds.ods.table import table_ods, table_sheet, tables_ods
 from hds.ods.verify import verify_plan
 
 __all__ = [
     "TO_FILL",
+    "PlanResults",
     "Sheet",
+    "plan_results",
+    "results_summary",
     "table_ods",
     "table_sheet",
     "tables_ods",

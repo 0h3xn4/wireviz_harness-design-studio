@@ -9,6 +9,7 @@ connectors:
     mates_device: OBC
     mates_connector: J2
     library: OBC:J2
+    library_hash: 58798600734e8b84
     interface: CAN bus
     icd_doc: ICD-FS-OBC (EXAMPLE)
     icd_version: '3'
@@ -28,6 +29,7 @@ connectors:
     mates_device: PCDU
     mates_connector: J5
     library: PCDU:J5
+    library_hash: 8521dcf32bca6d16
     interface: CAN bus
     icd_doc: ICD-FS-PCDU (EXAMPLE)
     icd_version: '3'
@@ -47,6 +49,7 @@ connectors:
     mates_device: PCDU
     mates_connector: J6
     library: PCDU:J6
+    library_hash: 317504f2ae4571cb
     interface: CAN bus
     icd_doc: ICD-FS-PCDU (EXAMPLE)
     icd_version: '3'
@@ -66,6 +69,7 @@ connectors:
     mates_device: ADCS
     mates_connector: J2
     library: ADCS:J2
+    library_hash: 5ee785a9a023a9a1
     interface: CAN bus
     icd_doc: ICD-FS-ADCS (EXAMPLE)
     icd_version: '3'

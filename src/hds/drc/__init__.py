@@ -28,7 +28,16 @@ from .diagram_rules import (
     tie_problems,
 )
 from .electrical import ELECTRICAL_RULES, LINK_RULES
-from .library_rules import LIBRARY_RULES, PART_ATTRS, PartSide, differences, part_of
+from .library_rules import (
+    LIBRARY_RULES,
+    PART_ATTRS,
+    SIDE_WORDS,
+    PartSide,
+    changed_side,
+    differences,
+    part_of,
+    side_hash,
+)
 from .release import WAIVER_RULES, Blocker, ReleaseCheck, release_check
 from .report import DrcReport, Finding, IgnoredWaiver, NotChecked, RuleStatus, apply_waivers
 from .req_rules import REQ_RULES, items_with_reqs
@@ -123,11 +132,13 @@ __all__ = [
     "NotChecked",
     "PART_ATTRS",
     "PartSide",
+    "SIDE_WORDS",
     "ReleaseCheck",
     "Rule",
     "RuleStatus",
     "TieProblem",
     "connector_hash",
+    "changed_side",
     "differences",
     "ends_text",
     "chain_mates",
@@ -136,6 +147,7 @@ __all__ = [
     "items_with_reqs",
     "name_direction",
     "part_of",
+    "side_hash",
     "release_check",
     "rule",
     "run_drc",

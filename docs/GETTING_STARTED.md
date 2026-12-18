@@ -131,7 +131,7 @@ A part that joins wires but came in as a connector (for example an imported lap 
 
 ### Keep connectors in step with the library
 
-A connector that you add from the library (**Insert > Connector library…** or **Insert > Devices…**) keeps the name of its library entry in the sidecar field `library`. When the entry changes later, for example a pin label in the library file, the rule `library-drift` of **Check** gives a warning that names what differs, for example *J1 differs from its library entry dsub9_female: pin label of pin 1: PWR in the harness, PWR_28V in the library*. The rule reads the library folder of `config/library.json`. See [Library drift](CLI.md#library-drift).
+A connector that you add from the library (**Insert > Connector library…** or **Insert > Devices…**) keeps the name of its library entry in the sidecar field `library`. When the entry changes later, for example a pin label in the library file, the rule `library-drift` of **Check** gives a warning that names what differs, and which side changed, for example *J1 differs from its library entry dsub9_female (the library entry changed since the add; the connector was not edited here): pin label of pin 1: PWR in the harness, PWR_28V in the library*. When the connector was changed in the harness, **Update from library** asks before it overwrites that change (**Keep my edit** is the default). The rule reads the library folder of `config/library.json`. See [Library drift](CLI.md#library-drift).
 
 1. Select the connector on the canvas.
 2. Select **Insert > Connector library…**.
@@ -603,7 +603,7 @@ When a panel break, a bulkhead or a separation connector splits a link into two 
 harness-design-studio drc --project harnesses --release
 ```
 
-The command prints one row for each harness of the folder: its kind, revision, open errors and warnings, rules not checked, release blockers, mass and whether its outputs are current. With `--release` it gives code `1` while any harness has a blocker. See [The status table of a project](CLI.md#the-status-table-of-a-project).
+The command prints one row for each harness of the folder: its kind, revision, open errors and warnings, rules not checked, release blockers, mass, whether its outputs are current and how many test results are written in its plan (`12 of 40 written`, counted from the `Result` cells you fill in on the sheet *Test*; the tool does not judge pass or fail). With `--release` it gives code `1` while any harness has a blocker. See [The status table of a project](CLI.md#the-status-table-of-a-project).
 
 ### Reuse a connector
 
@@ -691,7 +691,7 @@ The rule `interface-tie` of the rule report checks each tie: the harness mates b
 Click **File > Project report…**, check the project folder (the folder of the open harness, or choose one), click **Write report…** and choose where to save. The Workbench writes one `.ods` file on all harnesses of the folder, the same tables that the command line writes one by one:
 
 - *Report*: one line per part (how many harnesses have release blockers, how many interfaces, the requirement trace, the planned interfaces that are done or open) and what each sheet holds;
-- *Status*: the rules, release blockers, outputs and mass of each harness (`drc --project`);
+- *Status*: the rules, release blockers, outputs, test results and mass of each harness (`drc --project`);
 - *Interfaces*, *Devices* and *Connections*: the interfaces between devices, the box pins and the connection list (`wires --project`);
 - *Trace matrix*: the requirement IDs of the sidecars and of the blocks and interfaces of `system.blocks.yaml` (`wires --project --trace`), when an item names one or the project has `config/requirements.csv`;
 - *Planned interfaces* and *Diagram findings*: the harnesses against `system.blocks.yaml` (`blocks verify`), with the box connectors at both ends of each built link, when the folder has a block diagram without errors.
