@@ -1070,6 +1070,15 @@ REPORT_LINE: Final = "{part}: {result}"
 REPORT_SUMMARY: Final = "Summary of the report"
 REPORT_STOPPED: Final = "No report was written: {error}"
 REPORT_CANCELLED: Final = "No report was written."
+# a filled-in Mate or Chain test sheet is never replaced without a word (HF4-01)
+REPORT_BENCH_TITLE: Final = "Replace a filled-in report?"
+REPORT_BENCH_TEXT: Final = (
+    "{name} holds {n} filled-in bench row(s) of its Mate or Chain test sheet (measured values, "
+    "names, dates). The new report replaces it and keeps the old file with these rows as "
+    "{copy}."
+)
+REPORT_BENCH_GO: Final = "Replace and keep a copy"
+REPORT_KEPT: Final = "Kept the old report as {copy}."
 
 # Export
 EXPORT_TITLE: Final = "Export"
