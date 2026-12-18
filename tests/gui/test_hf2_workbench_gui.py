@@ -234,7 +234,9 @@ def test_edit_device_undoes_a_removed_connector_and_names_it(
     make_active(qtbot, dialog)  # the key reaches the shortcut of the active window only
     QTest.keyClick(dialog.connector_table, Qt.Key.Key_Z, Qt.KeyboardModifier.ControlModifier)
     QApplication.processEvents()
-    assert [r[0] for r in dialog.connector_rows] == rows
+    assert [r[0] for r in dialog.connector_rows] == rows, (
+        f"Ctrl+Z did not undo: {dialog.outcome.text()!r}, active {QApplication.activeWindow()!r}"
+    )
     assert len(dialog.pin_rows[0]) == pins
     assert dialog.redo() and [r[0] for r in dialog.connector_rows] == rows[1:]
     assert dialog.undo() and dialog.edit_pin(0, 1, "SIG_EX")

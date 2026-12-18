@@ -2,7 +2,8 @@
 # SPDX-License-Identifier: GPL-3.0-only
 """R-BLD-31, R-BLD-32: the set-up of the GUI tests keeps two causes of random failures on Windows
 CI out of the tests: the start-up `dot -V` of a main window that fell into the first wait of a
-test, and a key press that went to a widget of a window the system did not make active."""
+test, and a key press that went to a table because Qt did not (yet) have its window as the
+active window."""
 
 from __future__ import annotations
 
@@ -67,10 +68,10 @@ def test_a_key_press_reaches_the_window_when_the_system_refuses_to_activate_it(
     # the system says no to the activation (Windows: a process without the last input)
     monkeypatch.setattr(target, "activateWindow", lambda: None)
     target.activateWindow()
-    assert not target.isActiveWindow()
+    assert QApplication.activeWindow() is not target
     QTest.keyClick(target.table, Qt.Key.Key_Z, Qt.KeyboardModifier.ControlModifier)
     assert target.undone == 0  # what failed on CI: the key went to the table
     make_active(qtbot, target.table, timeout_ms=200)
-    assert target.isActiveWindow()
+    assert QApplication.activeWindow() is target
     QTest.keyClick(target.table, Qt.Key.Key_Z, Qt.KeyboardModifier.ControlModifier)
     assert target.undone == 1

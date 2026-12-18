@@ -255,23 +255,29 @@ def window(qtbot: object, monkeypatch: pytest.MonkeyPatch) -> Iterator[MainWindo
 
 
 def make_active(qtbot: Any, widget: QWidget, timeout_ms: int = 2000) -> None:
-    """Make the window of `widget` the active window, as a click on it does, so that a key press
-    reaches the shortcuts of that window (Ctrl+Z of a device window). `activateWindow()` only asks
-    the system, which may say no: on Windows a process that did not get the last input may not
-    take the foreground (the parallel test processes take it from one another, and a key press
-    then went to the table instead of to Ctrl+Z), and an X server without a window manager may
-    give no focus. Wait for the answer; when the window is still not active, tell Qt that it is.
-    Call it right before the key press, with no `processEvents()` between them, so that no
-    activation of another process comes in between."""
+    """Make the window of `widget` the active window of Qt, as a click on it does, so that a key
+    press reaches the shortcuts of that window (Ctrl+Z of a device window).
+
+    The shortcuts follow `QApplication.activeWindow()`, which Qt sets when the activation event of
+    the system has come through the event queue. `isActiveWindow()` is no wait for that: on
+    Windows it is true as soon as the window has the foreground (`GetForegroundWindow`), before
+    Qt has the event, and a key press then still went to the table instead of to Ctrl+Z. And
+    `activateWindow()` only asks the system, which may say no: on Windows a process that did not
+    get the last input may not take the foreground (the parallel test processes take it from one
+    another), and an X server without a window manager may give no focus. Wait for Qt's active
+    window; when it does not come, tell Qt that the window is active. Call it right before the
+    key press, with no `processEvents()` between them, so that no activation of another process
+    comes in between."""
     win = widget.window()
     win.activateWindow()
     try:
-        qtbot.waitUntil(win.isActiveWindow, timeout=timeout_ms)
+        qtbot.waitUntil(lambda: QApplication.activeWindow() is win, timeout=timeout_ms)
     except QtTimeoutError:
         with warnings.catch_warnings():  # deprecated for programs; tests only stand in a click
             warnings.simplefilter("ignore", DeprecationWarning)
             QApplication.setActiveWindow(win)
-    assert win.isActiveWindow(), f"{win.windowTitle()!r} could not be made the active window"
+    active = QApplication.activeWindow()
+    assert active is win, f"{win.windowTitle()!r} is not the active window of Qt but {active!r}"
 
 
 def visible_dialogs() -> list[QWidget]:
