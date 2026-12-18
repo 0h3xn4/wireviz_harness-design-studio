@@ -126,7 +126,8 @@ IO: dict[str, tuple[str, str]] = {
     ),
     "hds.block_outputs": (
         "The block diagram (`Diagram`)",
-        "The drawing (SVG, PNG) and the list of blocks and interfaces (text, CSV, `.ods`, JSON)",
+        "The drawing (SVG, PNG, a PDF page) and the list of blocks and interfaces (text, CSV, "
+        "`.ods`, JSON)",
     ),
     "hds.block_changes": (
         "The block diagram of a folder and a Git revision (local `git show`)",
@@ -234,7 +235,10 @@ IO: dict[str, tuple[str, str]] = {
         "The list of the examples; a copy of one with its sidecar and config folder",
     ),
     "hds.git_author": ("The `.git` files of a folder", "The author name of the last commit"),
-    "hds.git_show": ("A Git revision and a path", "The file of that revision (local `git show`)"),
+    "hds.git_show": (
+        "A Git revision and a path; a file",
+        "The file of that revision (local `git show`); the commit the file is at",
+    ),
     "hds.gui": ("—", "The text shown when Qt is missing"),
     "hds.gui.a11y": ("The widgets of a window", "The accessible names of its controls"),
     "hds.gui.app": ("Command line arguments", "The running Workbench"),

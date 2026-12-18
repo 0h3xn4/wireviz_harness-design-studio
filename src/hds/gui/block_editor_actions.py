@@ -25,7 +25,17 @@ from PySide6.QtWidgets import (
 )
 
 from hds import block_edit
-from hds.block_outputs import png, shared_tracks, subsystem_stem, write_drawing, write_list
+from hds.block_outputs import (
+    DEFAULT_PAPER,
+    DRAWING_SUFFIXES,
+    page_heading,
+    png,
+    shared_tracks,
+    subsystem_stem,
+    write_drawing,
+    write_list,
+    write_pdf,
+)
 from hds.block_tie import TieOffer
 from hds.block_verify import Verification, short
 from hds.blocks import BLOCK_TYPES
@@ -401,31 +411,23 @@ class EditorActions(DiagramFileCommands):
                 narrow = box.fontMetrics().averageCharWidth() * COMBO_CHARS  # menu: VIS-05)
                 box.setFixedWidth(narrow + current_theme().space(32))
 
-    def export_picture(self, path: str | Path | None = None) -> Path | None:
+    def export_picture(
+        self, path: str | Path | None = None, paper: str = DEFAULT_PAPER
+    ) -> Path | None:
+        """Write the drawing: SVG, PNG or a PDF page (`paper` A3 or A4, the filter chosen in the
+        file dialog) with the title line of the project."""
         if (n := self._errors()) > 0:
             self.show_message(S.BLK_EXPORT_ERRORS.format(n=n))
             return None
         if path is None:
-            start = str(self.folder / f"{STEM}.svg")
-            name, _ = QFileDialog.getSaveFileName(
-                self, S.BLK_EXPORT_TITLE, start, S.BLK_EXPORT_FILTER
-            )
-            if not name:
+            chosen = self._picture_file(S.BLK_EXPORT_TITLE, f"{STEM}.svg")
+            if chosen is None:
                 return None
-            path = name
-        target = Path(path)
-        if target.suffix.lower() not in (".svg", ".png"):
-            target = target.with_suffix(".svg")
-        try:
-            out = write_drawing(self.diagram, target, self.status)
-        except OSError as exc:
-            self.show_message(S.BLK_SAVE_FAILED.format(error=disk_message(exc, target)))
-            return None
-        self.show_message(S.BLK_WROTE.format(path=out))
-        return out
+            path, paper = chosen
+        return self._write_picture(Path(path), None, paper)
 
     def export_subsystem_picture(
-        self, name: str | None = None, path: str | Path | None = None
+        self, name: str | None = None, path: str | Path | None = None, paper: str = DEFAULT_PAPER
     ) -> Path | None:
         """Write the picture of one subsystem with its partners (`blocks export --subsystem`):
         the subsystem `name`, else the selected frame, else the one the user picks."""
@@ -448,18 +450,38 @@ class EditorActions(DiagramFileCommands):
         if self.diagram.subsystem(name) is None:
             return None
         if path is None:
-            start = str(self.folder / f"{subsystem_stem(name)}.svg")
-            chosen, _ = QFileDialog.getSaveFileName(
-                self, S.BLK_EXPORT_SUBSYSTEM_TITLE.format(name=name), start, S.BLK_EXPORT_FILTER
-            )
-            if not chosen:
+            title = S.BLK_EXPORT_SUBSYSTEM_TITLE.format(name=name)
+            chosen = self._picture_file(title, f"{subsystem_stem(name)}.svg")
+            if chosen is None:
                 return None
-            path = chosen
-        target = Path(path)
-        if target.suffix.lower() not in (".svg", ".png"):
+            path, paper = chosen
+        return self._write_picture(Path(path), name, paper)
+
+    def _picture_file(self, title: str, start: str) -> tuple[str, str] | None:
+        """The file the user names for a picture, and the sheet of a PDF (the filter chosen:
+        A4 only when the A4 filter was chosen)."""
+        name, picked = QFileDialog.getSaveFileName(
+            self, title, str(self.folder / start), S.BLK_EXPORT_FILTER
+        )
+        if not name:
+            return None
+        sheets = {S.BLK_EXPORT_PDF_A3: "A3", S.BLK_EXPORT_PDF_A4: "A4"}
+        return name, sheets.get(picked, DEFAULT_PAPER)
+
+    def _write_picture(self, target: Path, subsystem: str | None, paper: str) -> Path | None:
+        """Write the drawing (of `subsystem`, None for the whole) to `target`; a name with no
+        known suffix becomes an SVG. A PDF gets the title line of the project folder."""
+        if target.suffix.lower() not in DRAWING_SUFFIXES:
             target = target.with_suffix(".svg")
         try:
-            out = write_drawing(self.diagram, target, self.status, subsystem=name)
+            if target.suffix.lower() == ".pdf":
+                heading = page_heading(self.folder, subsystem)
+                page = write_pdf(self.diagram, target, self.status, subsystem, paper, heading)
+                self.show_message(
+                    S.BLK_WROTE_PDF.format(path=page.path, paper=paper, mm=page.text_mm)
+                )
+                return page.path
+            out = write_drawing(self.diagram, target, self.status, subsystem=subsystem)
         except OSError as exc:
             self.show_message(S.BLK_SAVE_FAILED.format(error=disk_message(exc, target)))
             return None

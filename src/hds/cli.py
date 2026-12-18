@@ -42,7 +42,8 @@
     harness-design-studio import-tool HARNESS.yaml... | FOLDER -o OUT_FOLDER [options as above]
     harness-design-studio blocks check [DIR] [--config DIR] [--json]
     harness-design-studio blocks list [DIR] [--export FILE] [--json]
-    harness-design-studio blocks export [DIR] [--svg] [--png] [-o OUT] [--subsystem NAME]
+    harness-design-studio blocks export [DIR] [--svg] [--png] [--pdf] [--paper A3|A4] [-o OUT]
+                                       [--subsystem NAME]
     harness-design-studio blocks verify [DIR] [--model MODEL] [--json] [--tie [--dry-run]]
     harness-design-studio blocks diff [DIR] --since REV [--export FILE.ods|FILE.txt]
     harness-design-studio gui [file]
@@ -1182,13 +1183,7 @@ def cmd_blocks(args: argparse.Namespace) -> int:
     """`blocks check|list|export|verify|diff|rename [DIR]`: the block diagram
     `system.blocks.yaml` of a project. Nothing is written into a harness `.yml`; only a rename
     changes the `mates_device` values of the sidecars that name the block."""
-    from hds.block_outputs import (
-        list_json,
-        list_text,
-        subsystem_stem,
-        write_drawing,
-        write_list,
-    )
+    from hds.block_outputs import list_json, list_text, write_list
     from hds.blocks import FILE_NAME
 
     if args.action == "diff":  # a missing folder is a read error (2), not a change (1)
@@ -1246,11 +1241,22 @@ def cmd_blocks(args: argparse.Namespace) -> int:
             )
         return FAIL if errors else OK
     # export
+    if args.paper is not None and not args.pdf:
+        raise UsageError("--paper is the sheet of the PDF: give it with --pdf.")
     if errors:
         for p in errors:
             _err(p.text())
         _err(f"{FILE_NAME} is not drawn: fix the errors above (blocks check).")
         return FAIL
+    return _blocks_drawings(folder, diagram, args)
+
+
+def _blocks_drawings(folder: Path, diagram: Any, args: argparse.Namespace) -> int:
+    """`blocks export`: write the drawings that the options choose (SVG and PNG by default),
+    of the whole diagram or of `--subsystem`, into `-o` or the project folder."""
+    from hds.block_outputs import subsystem_stem, write_drawing
+    from hds.blocks import FILE_NAME
+
     stem = FILE_NAME.removesuffix(".yaml")
     if args.subsystem is not None:
         if diagram.subsystem(args.subsystem) is None:
@@ -1262,9 +1268,13 @@ def cmd_blocks(args: argparse.Namespace) -> int:
         stem = subsystem_stem(args.subsystem)
     out = Path(args.output) if args.output else folder
     out.mkdir(parents=True, exist_ok=True)
-    suffixes = [s for s, on in ((".svg", args.svg), (".png", args.png)) if on] or [".svg", ".png"]
+    chosen = ((".svg", args.svg), (".png", args.png), (".pdf", args.pdf))
+    suffixes = [s for s, on in chosen if on] or [".svg", ".png"]
     for suffix in suffixes:
         path = out / (stem + suffix)
+        if suffix == ".pdf":
+            _blocks_pdf(folder, diagram, path, args)
+            continue
         _out(f"wrote {write_drawing(diagram, path, subsystem=args.subsystem)}")
     _shared_notices(diagram, args.subsystem)
     return OK
@@ -1282,6 +1292,17 @@ def _shared_notices(diagram: Any, subsystem: str | None) -> None:
             f"notice: {a} and {b} share a line at {at}: they read as one link. Move a block or "
             "a bend point."
         )
+
+
+def _blocks_pdf(folder: Path, diagram: Any, path: Path, args: argparse.Namespace) -> None:
+    """`blocks export --pdf`: one landscape page (A3 unless --paper A4) with the title line of
+    the folder (project, file, Git revision, date); says how high its smallest text prints."""
+    from hds.block_outputs import DEFAULT_PAPER, page_heading, write_pdf
+
+    paper = args.paper or DEFAULT_PAPER
+    heading = page_heading(folder, args.subsystem)
+    page = write_pdf(diagram, path, subsystem=args.subsystem, paper=paper, heading=heading)
+    _out(f"wrote {page.path} ({paper} landscape, smallest text {page.text_mm:.1f} mm)")
 
 
 def _blocks_diff(folder: Path, args: argparse.Namespace) -> int:
@@ -2117,16 +2138,27 @@ def build_parser() -> argparse.ArgumentParser:
         "--export", metavar="FILE", help="write the list to a .txt, .csv, .ods or .json file"
     )
     q.add_argument("--json", action="store_true", help="the list as JSON on the standard output")
-    q = acts.add_parser("export", help="draw the block diagram as SVG and PNG")
+    q = acts.add_parser("export", help="draw the block diagram as SVG and PNG (or PDF)")
     q.add_argument("folder", nargs="?", default=".", metavar="DIR", help=folder_help)
     q.add_argument("--svg", action="store_true", help="write system.blocks.svg")
     q.add_argument("--png", action="store_true", help="write system.blocks.png")
+    q.add_argument(
+        "--pdf",
+        action="store_true",
+        help="write system.blocks.pdf: one landscape page for a review, with a title line "
+        "(project, file, Git revision, date)",
+    )
+    q.add_argument(
+        "--paper",
+        choices=("A3", "A4"),
+        help="the sheet of the PDF (default: A3)",
+    )
     q.add_argument("-o", "--output", metavar="OUT", help="the output folder (default: DIR)")
     q.add_argument(
         "--subsystem",
         metavar="NAME",
         help="draw only this subsystem, with the blocks outside it that it has interfaces with "
-        "(system.blocks.NAME.svg and .png)",
+        "(system.blocks.NAME.svg and .png, or .pdf)",
     )
     q = acts.add_parser(
         "verify",
