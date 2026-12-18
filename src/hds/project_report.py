@@ -10,8 +10,8 @@ writes one by one, from the same modules, and adds nothing of its own:
 - *Test results*: each distinct *Result* text of the plan of each harness with its count (the
   plans next to the harnesses or in the folder of their last export), when a plan holds one;
   the tool does not judge them (HF3-06);
-- *Interfaces*, *Devices* and *Connections*: the project file of `wires --project DIR`
-  (`hds.interfaces`);
+- *Interfaces*, *Devices*, *Connections*, *Mate* and *Chain test*: the project file of `wires
+  --project DIR` (`hds.interfaces`, the bench sheets of `hds.mate_sheet`);
 - *Trace matrix*: the requirement trace matrix of `wires --project DIR --trace FILE`
   (`hds.trace`), with the rows of the block diagram, when an item names a requirement ID or the
   project has `config/requirements.csv`;
@@ -39,7 +39,8 @@ from hds.block_verify import Verification, verify
 from hds.blocks import FILE_NAME, BlocksError, Diagram, blocks_path, load_blocks
 from hds.connection_list import ProjectError, load_views
 from hds.files import atomic_write_bytes
-from hds.interfaces import Interfaces, interfaces_of, project_sheets
+from hds.interfaces import Interfaces, bench_sheets, interfaces_of, project_sheets
+from hds.mate_sheet import chain_summary, mate_summary
 from hds.ods import Sheet, table_sheet, tables_ods
 from hds.project_status import ProjectError as StatusError
 from hds.project_status import ProjectStatus, read_status, status_sheet
@@ -66,6 +67,8 @@ SHEETS = (
     ("Interfaces", "the interfaces between devices, for systems engineers (wires --project)"),
     ("Devices", "the box pins of each device and the wire that reaches them, for AIT"),
     ("Connections", "the connection list: each box pin and the harness connectors on it"),
+    ("Mate", "safe-to-mate: each box pin to measure before mating, Expected to fill in"),
+    ("Chain test", "continuity and isolation tests of the nets through inline pairs"),
     ("Trace matrix", f"the requirement IDs of the sidecars and {FILE_NAME} (--trace)"),
     ("Planned interfaces", f"the interfaces of {FILE_NAME}, done or open per model"),
     ("Diagram findings", f"what does not match between the harnesses and {FILE_NAME}"),
@@ -118,6 +121,8 @@ class ProjectReport:
             )
             out.append(("Interfaces", text))
             out.append(("Connections", i.connections.summary().splitlines()[0]))
+            out.append(("Mate", mate_summary(i.mate).removeprefix("Mate: ")))
+            out.append(("Chain test", chain_summary(i.chain).removeprefix("Chain test: ")))
         if self.trace is not None:
             out.append(("Requirements", self.trace.summary()))
         if self.verification is not None:
@@ -139,7 +144,7 @@ class ProjectReport:
             out.append(table_sheet(title, "Test results", RESULT_COLUMNS, results, RESULT_WIDTHS))
         if self.interfaces is not None:
             connections, interfaces, devices = project_sheets(self.interfaces, title)
-            out += [interfaces, devices, connections]
+            out += [interfaces, devices, connections, *bench_sheets(self.interfaces, title)]
         if self.trace is not None:
             out.append(self.trace.sheet(title))
         if self.verification is not None:
