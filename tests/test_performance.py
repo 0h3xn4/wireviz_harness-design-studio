@@ -388,7 +388,8 @@ def test_the_project_commands_of_150_harnesses(big_project: Path) -> None:
 
     status = timed_project("drc --project", lambda: read_status(big_project))
     assert len(status.rows) == 150
-    assert re.search(r"Tests: 0 of \d+ written\.", status.summary())  # all 150 plans counted
+    counted = r"Test results: 0 of \d+ rows filled in, in 150 of 150 plans\."
+    assert re.search(counted, status.summary())  # all 150 plans counted
     views = load_views(big_project)
     results = timed_project(
         "test results", lambda: [plan_results(v, big_project) for _, v in views]
