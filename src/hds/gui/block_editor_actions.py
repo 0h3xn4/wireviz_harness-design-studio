@@ -109,7 +109,7 @@ ICONS = {
     "fit": "fit",
     "check": "check",
     "new_harness": "harness",
-    "new_harnesses": "harness",  # New harness… for several links
+    "new_harnesses": "harnesses",
     "implement": "implement",
     "refresh": "refresh",
     "open_harness": "open",
