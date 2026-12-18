@@ -539,6 +539,15 @@ class StartCard(QWidget):
             row.setContentsMargins(0, 0, 0, 0)
             lines.addWidget(holder)
             self.setup_rows[key] = (sign, text, button)
+        # every line as tall as a line with its button, also when the button is hidden: even
+        # gaps between the lines (VIS3-15)
+        tall = 0
+        for _sign, _text, button in self.setup_rows.values():
+            if button is not None:
+                button.ensurePolished()
+                tall = max(tall, button.sizeHint().height())
+        for _sign, text, _button in self.setup_rows.values():
+            text.parentWidget().setMinimumHeight(tall)  # type: ignore[union-attr]
         self.setup_folder: Path | None = None
         self.setup_wanted = False  # a row is selected and its folder was read
         # the lines never make the window taller: they show when the card has room for them
@@ -569,7 +578,7 @@ class StartCard(QWidget):
         state = setup_of(folder)
         self.setup_folder = folder
         name = folder.name or str(folder)
-        self.setup_head.setText(S.START_SETUP_HEAD.format(folder=name))
+        self.setup_head.setText(self._head_text(name))
         self.setup_head.setToolTip(str(folder))
         self.setup_head.setVisible(not state.complete)
         theme = current_theme()
@@ -580,8 +589,8 @@ class StartCard(QWidget):
             library = (good, S.START_SETUP_LIBRARY.format(folder=state.library_text))
         elif state.library == "gone":
             library = (caution, S.START_SETUP_LIBRARY_GONE.format(folder=state.library_text))
-        elif state.library == "bad":
-            library = (caution, S.START_SETUP_LIBRARY_BAD.format(error=state.library_text))
+        elif state.library == "bad":  # the error in the tooltip: one line like the others
+            library = (caution, S.START_SETUP_LIBRARY_BAD)
         else:
             library = (missing, S.START_SETUP_NO_LIBRARY)
         shown = {
@@ -609,11 +618,12 @@ class StartCard(QWidget):
             "library": state.library != "set",
             "diagram": not state.diagram,
         }
+        tips = {"library": S.START_SETUP_LIBRARY_BAD_TIP.format(error=state.library_text)}
         for key, (sign_pm, text, visible) in shown.items():
             sign, label, button = self.setup_rows[key]
             sign.setPixmap(sign_pm)
             label.setText(text)
-            label.setToolTip(text)
+            label.setToolTip(tips[key] if key in tips and state.library == "bad" else text)
             label.parentWidget().setVisible(visible)  # type: ignore[union-attr]
             if button is not None:
                 button.setVisible(needed[key])
@@ -621,15 +631,30 @@ class StartCard(QWidget):
         self._fit_setup()
         return state
 
+    def _head_text(self, name: str) -> str:
+        """ "In the folder <name>:" in one line of the setup box: a long name is shortened in
+        the middle, so that the line keeps its colon (VIS3-14; the whole path is the tooltip)."""
+        metrics = self.setup_head.fontMetrics()
+        room = self.setup_box.width() - metrics.horizontalAdvance(
+            S.START_SETUP_HEAD.format(folder="")
+        )
+        short = metrics.elidedText(name, Qt.TextElideMode.ElideMiddle, max(room, 0))
+        return S.START_SETUP_HEAD.format(folder=short)
+
     def _fit_setup(self) -> None:
-        """Show the setup lines when a row is selected and the card has room for them with the
-        recent list at its full height; else hide them (they never stretch the window)."""
+        """Show the setup lines when a row is selected and the card has room for them; else hide
+        them (they never stretch the window). The room is counted with the recent list at its
+        smallest (two rows): the layout first takes the space around the logo, then shortens
+        the list, so that a laptop window of 1366×768 keeps the lines (VIS3-02)."""
         box = self.setup_box
         layout = self.layout()
         if not self.setup_wanted or layout is None:
             box.setVisible(False)
             return
         need = layout.sizeHint().height()
+        lst = self.recent_list
+        if lst.isVisible() or lst.isVisibleTo(self):
+            need -= max(0, lst.sizeHint().height() - lst.minimumHeight())
         if not box.isVisible():
             need += layout.spacing() + box.sizeHint().height()
         box.setVisible(self.height() >= need)
