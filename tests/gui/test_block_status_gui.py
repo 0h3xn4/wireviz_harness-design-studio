@@ -251,3 +251,37 @@ def test_the_head_counts_the_plans_in_the_folder_of_the_last_export(
     window.system.refresh()
     text = blocks.counts.text()
     assert "Test results: 0 of " in text and "in 1 of " in text and "plans in out/" in text
+
+
+def test_the_dialog_of_new_harness_is_wide_enough(qtbot: object) -> None:
+    """VIS2-02: New harness… opened 245 px wide: its word-wrapped texts were cut and Create lay
+    outside the window. Now it is at least 60 characters wide, every text shows whole, and many
+    connectors scroll inside the window instead of growing it past the screen."""
+    from PySide6.QtWidgets import QDialogButtonBox, QLabel
+
+    from hds.gui.block_harness_commands import NEW_HARNESS_CHARS
+
+    options = tuple((f"J{n}", f"Interface {n}") for n in range(1, 4))
+    ends = [EndChoice("PCDU", "PCDU", (), options), EndChoice("OBC")]
+    dialog = LinkHarnessDialog(["IF-1"], ["FM"], "FM", ends)
+    qtbot.addWidget(dialog)  # type: ignore[attr-defined]
+    dialog.show()
+    QApplication.processEvents()
+    chars = dialog.fontMetrics().averageCharWidth()
+    assert dialog.width() >= chars * NEW_HARNESS_CHARS
+    for label in dialog.findChildren(QLabel):
+        if label.wordWrap() and label.isVisible():
+            assert label.height() >= label.heightForWidth(label.width()), label.text()
+    buttons = dialog.findChild(QDialogButtonBox)
+    assert buttons is not None
+    for button in buttons.buttons():
+        corner = button.mapTo(dialog, button.rect().bottomRight())
+        assert dialog.rect().contains(corner)
+    many = tuple((f"J{n}", f"Interface {n}") for n in range(1, 120))
+    big = LinkHarnessDialog(["IF-1"], ["FM"], "FM", [EndChoice("PCDU", "PCDU", (), many)])
+    qtbot.addWidget(big)  # type: ignore[attr-defined]
+    big.show()
+    QApplication.processEvents()
+    screen = big.screen()
+    assert screen is not None and big.height() <= screen.availableGeometry().height()
+    assert big.ends_area.verticalScrollBar().maximum() > 0

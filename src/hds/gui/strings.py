@@ -2321,7 +2321,7 @@ BLK_HL_STATE_UNKNOWN: Final = (
 )
 BLK_HL_ENDED: Final = "Highlight off: every item is drawn as it is"
 BLK_HL_REQ_TITLE: Final = "Highlight a requirement ID"
-BLK_HL_REQ_LABEL: Final = "Requirement ID:"
+BLK_HL_REQ_LABEL: Final = "Light up the blocks and links that name this requirement ID:"
 BLK_HL_NO_TYPES: Final = "No interface types in the project"
 BLK_STATUS: Final = "Status"
 # the lines of the interface type against the harnesses that build the link (R71)

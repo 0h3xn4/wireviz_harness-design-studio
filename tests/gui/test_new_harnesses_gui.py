@@ -55,6 +55,11 @@ def test_the_window_lists_links_and_refuses_a_taken_name(qtbot: object, flatsat:
     qtbot.addWidget(dialog)  # type: ignore[attr-defined]
     assert not unnamed(dialog)
     assert dialog.table.rowCount() == 16
+    # every row is as high as its Kind combo, which was cut and overlapped the next row (VIS2-06)
+    combo = dialog.table.cellWidget(0, dialog.COL_KIND)
+    assert combo is not None
+    for n in range(dialog.table.rowCount()):
+        assert dialog.table.rowHeight(n) >= combo.sizeHint().height()
     rows = dialog.rows()
     assert [r.interface for r in rows if r.tick] == ["IF-1", "IF-2"]
     assert dialog.ok is not None and dialog.ok.text() == "Create 2"

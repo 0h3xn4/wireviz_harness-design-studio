@@ -6,27 +6,43 @@ changes** or **Cancel**. Nothing changes before the person has seen the list.
 
 *Remove what the file does not list* is off when the dialog opens, so that an old copy of the
 list does not take newer blocks and interfaces away; ticking it shows each removal in the list
-before anything changes. Esc is *Cancel*."""
+before anything changes. Esc is *Cancel*.
+
+The dialog is a modal `QDialog` (`hds.gui.block_dialogs._Ask`, as New harness… and Add
+copies…), not an `hds.gui.dialogs.Dialog`: those never block, and their `exec` raises, which
+made Import list… fail before it showed anything (VIS2-01). The change lines wrap at the width
+of the dialog, so the end of a long line (type, harness) is never hidden (VIS2-07)."""
 
 from __future__ import annotations
 
 from collections.abc import Callable
 
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QCheckBox, QPlainTextEdit, QPushButton, QWidget
+from PySide6.QtWidgets import QCheckBox, QDialog, QPlainTextEdit, QPushButton, QVBoxLayout, QWidget
 
 from hds.block_import import ListImport
 from hds.gui import strings as S
 from hds.gui.a11y import name_controls
-from hds.gui.dialogs import Dialog, _button_row, note_label
+from hds.gui.block_dialogs import _Ask
+from hds.gui.dialogs import _button_row, note_label
+from hds.gui.theme import current_theme
+
+# the change lines wrap; this many average characters fit on one line before they do
+LINE_CHARS = 90
 
 
-class ImportListDialog(Dialog):
+class ImportListDialog(_Ask):
     """The changes of an import, with the choice to remove what the file does not list.
     `plan(remove)` gives the import for the choice; `chosen` is the import shown now."""
 
     def __init__(self, plan: Callable[[bool], ListImport], parent: QWidget | None = None) -> None:
-        super().__init__(S.IMPORT_LIST_TITLE, parent)
+        super().__init__(parent)
+        self.setWindowTitle(S.IMPORT_LIST_TITLE)
+        theme = current_theme()
+        self.box = QVBoxLayout(self)
+        gap = theme.space(16)
+        self.box.setContentsMargins(gap, gap, gap, gap)
+        self.box.setSpacing(theme.space(12))
         self.plan = plan
         self.chosen = plan(False)
         self.head = note_label("")
@@ -34,10 +50,10 @@ class ImportListDialog(Dialog):
         self.changes = QPlainTextEdit()
         self.changes.setObjectName("import_list_changes")
         self.changes.setReadOnly(True)
-        self.changes.setLineWrapMode(QPlainTextEdit.LineWrapMode.NoWrap)
+        self.changes.setLineWrapMode(QPlainTextEdit.LineWrapMode.WidgetWidth)
         self.changes.setAccessibleName(S.IMPORT_LIST_CHANGES)
         chars = self.changes.fontMetrics().averageCharWidth()
-        self.changes.setMinimumSize(chars * 80, chars * 30)
+        self.changes.setMinimumSize(chars * LINE_CHARS, chars * 30)
         self.box.addWidget(self.changes, 1)
         self.remove = QCheckBox(S.IMPORT_LIST_REMOVE)
         self.remove.setObjectName("import_list_remove")
@@ -71,6 +87,6 @@ class ImportListDialog(Dialog):
 def ask_import(parent: QWidget, plan: Callable[[bool], ListImport]) -> ListImport | None:
     """The import to apply after the person saw its changes (None: Cancel or Esc)."""
     dialog = ImportListDialog(plan, parent)
-    if dialog.exec() != Dialog.DialogCode.Accepted or not dialog.chosen.changed:
+    if dialog.exec() != QDialog.DialogCode.Accepted or not dialog.chosen.changed:
         return None
     return dialog.chosen
