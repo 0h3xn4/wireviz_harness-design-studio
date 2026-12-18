@@ -21,6 +21,9 @@ canvas shows and `blocks export` draws the same picture. Nothing here reads or w
 - **Insert a subsystem:** a subsystem of another `system.blocks.yaml` with all it holds
   (`insertion`, `insert_subsystem`, roadmap R39): renamed on a clash, never merged; the source
   is only read.
+- **Paste after Cut** (`cut_links`, `paste_cut`, roadmap R87): the Paste of cut items is a move;
+  the links of the Cut come back to the blocks that are still there, with their own ids when
+  these are free. A paste of a copy never takes the id of a link.
 - **Fold:** a folded subsystem (`fold`, `unfold`, roadmap R59) is one box at the top left
   corner of its frame; what it holds keeps its places (and moves with the box), and the frame
   grows round it again when it unfolds. A drop never goes into a folded frame.
@@ -667,6 +670,125 @@ def insert_subsystem(
         out = replace(out, interfaces=(*out.interfaces, link))
         ids.append(link.id)
     return fit_frames(out), [names[x.name] for x in part.items()], ids
+
+
+# ---- Paste after Cut keeps the links (roadmap R87, HF4-03) ------------------------------------
+@dataclass(frozen=True)
+class CutLinks:
+    """What a Cut on the System tab took away with its blocks and frames, so that the Paste of
+    the same items can bring it back: the names of the cut items (as `Diagram.part` copies
+    them), each link that the Cut removed, as it was, the redundant pairs of these links (the
+    id that held `redundant_with`, its partner), and the frame that held each cut item whose
+    frame was not cut (item, frame)."""
+
+    names: tuple[str, ...]
+    links: tuple[Interface, ...]
+    pairs: tuple[tuple[str, str], ...]
+    homes: tuple[tuple[str, str], ...] = ()
+
+
+@dataclass(frozen=True)
+class LinksBack:
+    """What a Paste after Cut brought back (`paste_cut`): the links with their own ids, the links
+    whose id was taken in the meantime (old id, new id), the links that stay away because a
+    block of theirs is no longer in the diagram (id, that block), and the redundant pairs that
+    are marked again (by their ids after the paste)."""
+
+    same: tuple[str, ...] = ()
+    renumbered: tuple[tuple[str, str], ...] = ()
+    gone: tuple[tuple[str, str], ...] = ()
+    pairs: tuple[tuple[str, str], ...] = ()
+
+
+def cut_links(before: Diagram, after: Diagram, names: Collection[str]) -> CutLinks:
+    """What the Cut of the items `names` took away when it made `after` of `before`
+    (`CutLinks`): the links of `before` that `after` does not have, and their pairs."""
+    gone = tuple(i for i in before.interfaces if after.interface(i.id) is None)
+    ids = {i.id for i in gone}
+    pairs = tuple((a.id, b.id) for a, b in before.redundant_pairs() if a.id in ids or b.id in ids)
+    items = tuple(x.name for x in before.part(names).items())
+    homes = []
+    for x in before.items():
+        frame = x.subsystem if isinstance(x, Block) else x.parent
+        if x.name in items and frame is not None and frame not in items:
+            homes.append((x.name, frame))
+    return CutLinks(items, gone, pairs, tuple(homes))
+
+
+def _home(diagram: Diagram, homes: Sequence[tuple[str, str]]) -> Diagram:
+    """The diagram with each pasted item of `homes` back in its frame, where that frame is still
+    there and not folded (a block pasted into a folded frame would not be drawn, HF4-13)."""
+    where = {n: f for n, f in homes if diagram.subsystem(f) and not is_folded(diagram, f)}
+    if not where:
+        return diagram
+    return replace(
+        diagram,
+        subsystems=tuple(
+            replace(s, parent=where[s.name]) if s.name in where else s for s in diagram.subsystems
+        ),
+        blocks=tuple(
+            replace(b, subsystem=where[b.name]) if b.name in where else b for b in diagram.blocks
+        ),
+    )
+
+
+def paste_cut(
+    diagram: Diagram, part: Diagram, cut: CutLinks | None, dx: float, dy: float
+) -> tuple[Diagram, list[str], LinksBack | None]:
+    """The diagram with the copied or cut items `part` pasted, moved by (dx, dy), and the new
+    names (as `Diagram.paste`). When `cut` is what the Cut of these items took away and every
+    item gets its own name back (they are not in the diagram: the paste is a move), each link
+    of the Cut comes back whose blocks are all there: with its own id when that id is free (the
+    harnesses that build it and its requirement IDs hold), else with the next free id; its
+    redundant pair comes back when the partner is there and free. A link to a block that is
+    no longer in the diagram stays away and is named. Otherwise (a Copy, or the names are
+    taken: the paste is a copy) the paste is that of `Diagram.paste` and the third value is
+    None: a copy never takes the id of a link."""
+    moved = [x.name for x in part.items()]
+    if cut is None or set(moved) != set(cut.names) or set(moved) & diagram.names():
+        out, names = diagram.paste(part, dx, dy)
+        return out, names, None
+    out, names = diagram.paste(replace(part, interfaces=()), dx, dy)
+    out = _home(out, cut.homes)
+    inside = set(moved)
+    back: list[Interface] = []
+    gone: list[tuple[str, str]] = []
+    for i in cut.links:
+        missing = [e for e in (i.from_block, i.to_block) if e not in inside and not out.block(e)]
+        if missing:
+            gone.append((i.id, missing[0]))
+            continue
+        both = i.from_block in inside and i.to_block in inside
+        route = tuple((x + dx, y + dy) for x, y in i.route) if both else i.route
+        back.append(replace(i, route=route, redundant_with=None))
+    # the free ids first, so that a renumbered link never takes the id of a later one
+    keep = [i for i in back if out.interface(i.id) is None]
+    out = replace(out, interfaces=(*out.interfaces, *keep))
+    ids = {i.id: i.id for i in keep}
+    renumbered: list[tuple[str, str]] = []
+    for i in back:
+        if i.id in ids:
+            continue
+        new = out.next_interface_id()
+        out = replace(out, interfaces=(*out.interfaces, replace(i, id=new)))
+        ids[i.id] = new
+        renumbered.append((i.id, new))
+    cut_ids = {i.id for i in cut.links}
+    pairs: list[tuple[str, str]] = []
+    for a, b in cut.pairs:
+        na = ids.get(a, None if a in cut_ids else a)
+        nb = ids.get(b, None if b in cut_ids else b)
+        if na is None or nb is None or out.interface(na) is None or out.interface(nb) is None:
+            continue
+        try:
+            marked = out.mark_redundant(na, nb)
+        except BlocksError:  # both are paired with another link now: the pair stays away
+            continue
+        if marked != out:
+            out = marked
+            pairs.append((na, nb))
+    same = tuple(i.id for i in keep)
+    return out, names, LinksBack(same, tuple(renumbered), tuple(gone), tuple(pairs))
 
 
 # ---- the bend points of a link (`Interface.route`) --------------------------------------------
