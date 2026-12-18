@@ -102,8 +102,8 @@ OWN_TYPES = {
         "egse",
     },
     "models": {"Flatsat"},  # its own name; QM is hidden
-    # data: the shipped type with own fields (R48: Data rate, Protocol)
-    "interface_types": {"can", "spacewire", "umbilical", "debug", "data"},
+    # data and power: shipped types with own fields (R48: Data rate, Protocol; R60: Power, added up)
+    "interface_types": {"can", "spacewire", "umbilical", "debug", "data", "power"},
     "harness_kinds": {"Bench"},
     "terminations": {"IDC", "ferrule"},
 }

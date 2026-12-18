@@ -2178,10 +2178,11 @@ FIELDS_OF_LINKS: Final = "each link of this type"
 FIELDS_NOTE: Final = (
     "The own fields of {what}, in the side panel of the System tab and in the block list, its "
     "sheets and the project report. No field is built in and no value is checked. A number "
-    "field that is added up shows its sum per subsystem (at least …, while a value is missing)."
+    "field that is added up shows its sum: per subsystem for a block type, over the links of "
+    "each block for an interface type (at least …, while a value is missing)."
 )
 FIELDS_TABLE: Final = "Fields"
-FIELDS_COLUMNS: Final = ("Name", "Unit", "Kind", "Added up per subsystem")
+FIELDS_COLUMNS: Final = ("Name", "Unit", "Kind", "Added up")
 FIELD_KIND_TEXT: Final = "text"
 FIELD_KIND_NUMBER: Final = "number"
 FIELD_ADD_TITLE: Final = "New field"
@@ -2195,6 +2196,12 @@ FIELD_IS_SUM: Final = "Add it up per subsystem"
 FIELD_SUM_TIP: Final = (
     "The block list, its sheets, the project report and the side panel of a subsystem show the "
     "sum of its blocks; while a block has no value, the sum reads at least …"
+)
+FIELD_IS_LINK_SUM: Final = "Add it up over the links of each block"
+FIELD_LINK_SUM_TIP: Final = (
+    "The side panel of a block, the block list (sheet Link sums) and the project report show the "
+    "sum over all links of the block that have this field, in both directions; while a link has "
+    "no value, the sum reads at least …"
 )
 FIELD_BAD_UNIT: Final = "Unit: give a text with no line break."
 FIELD_RENAME_TITLE: Final = "Rename field"
@@ -2218,6 +2225,12 @@ FIELD_BAD_NUMBER: Final = "give a number, such as 12.5"
 FIELD_BAD_TEXT: Final = "give a text with no line break"
 FIELD_REFUSED: Final = "Not changed: {name}: {error}."
 BLK_SUMS: Final = "Sums"
+BLK_LINK_SUMS: Final = "Link sums"
+BLK_LINK_SUMS_TIP: Final = (
+    "The number fields of the interface types that are added up, over all links of this block "
+    "that have the field, in both directions (no direction is guessed, no limit is checked); "
+    "at least … while a link has no value."
+)
 BLK_SUMS_TIP: Final = (
     "The number fields that are added up, over the blocks inside (at any depth); at least … "
     "while a block has no value."

@@ -25,7 +25,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from hds.block_outputs import models_text, reqs_text, sums_text, type_picture
+from hds.block_outputs import link_sums_lines, models_text, reqs_text, sums_text, type_picture
 from hds.blocks import (
     LINE_STYLES,
     MODELS,
@@ -124,6 +124,10 @@ class Properties(QWidget):
         form.addRow(S.BLK_NOTES, self.block_notes)
         self.block_links = note_label()
         form.addRow(S.BLK_INTERFACES, self.block_links)
+        self.block_link_sums = note_label()  # the interface fields added up over its links (R60)
+        self.block_link_sums.setToolTip(S.BLK_LINK_SUMS_TIP)
+        form.addRow(S.BLK_LINK_SUMS, self.block_link_sums)
+        self.block_form = form
         self.block_page = page
         # a subsystem
         page, form = self._page()
@@ -309,6 +313,9 @@ class Properties(QWidget):
                 for i in d.interfaces_of(block.name)
             ]
             self.block_links.setText("\n".join(links) if links else S.BLK_NO_INTERFACE)
+            link_sums = link_sums_lines(d, block.name)
+            self.block_link_sums.setText("\n".join(link_sums))
+            self.block_form.setRowVisible(self.block_link_sums, bool(link_sums))
             self.pages.setCurrentWidget(self.block_page)
         elif kind == "subsystem" and sub is not None:
             self.sub_name.setText(sub.name)

@@ -2201,7 +2201,10 @@ def build_parser() -> argparse.ArgumentParser:
     kind.add_argument("--text", action="store_true", help="the field holds a text (the default)")
     total = q.add_mutually_exclusive_group()
     total.add_argument(
-        "--sum", action="store_true", help="a number field added up per subsystem in the outputs"
+        "--sum",
+        action="store_true",
+        help="a number field added up in the outputs: per subsystem (block type) or over the "
+        "links of each block (interface type)",
     )
     total.add_argument("--no-sum", action="store_true", help="no longer add the field up")
     writing(q)

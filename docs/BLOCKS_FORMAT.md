@@ -214,7 +214,8 @@ Systems engineers keep more about a unit or an interface than the diagram shows:
     ]}
   },
   "interface_types": {
-    "data": {"fields": [{"name": "Data rate", "unit": "Mbit/s", "kind": "number"}]}
+    "data": {"fields": [{"name": "Data rate", "unit": "Mbit/s", "kind": "number"}]},
+    "power": {"fields": [{"name": "Power", "unit": "W", "kind": "number", "sum": true}]}
   }
 }
 ```
@@ -236,16 +237,17 @@ interfaces:
 | `name` | The name of the field: the key under `fields:` in `system.blocks.yaml`. You must give it. No comma, no line break, no spaces at the ends; each name once per type. |
 | `unit` | The unit of the value, as the outputs show it (`W`, `kg`, `Mbit/s`). Optional. |
 | `kind` | `text` (the default) or `number`. |
-| `sum` | `true`: a number field of a block type that is added up per subsystem (for example the power of a subsystem). Interface types have no `sum`. |
+| `sum` | `true`: a number field that is added up. For a block type: per subsystem (for example the power of a subsystem). For an interface type: over the links of each block (for example the power delivered over all power links of the PCDU, or the data rate of all data links of the OBC). |
 
 - A value is a text or a number. A block or interface without a value of a field is fine: the outputs leave the cell empty. A sum over a subsystem that has a block without a value reads *at least 25 W*; with no value at all it reads *to fill in*. The sum of a subsystem holds the blocks of its subsystems too, and the list also gives the sum of the whole diagram.
+- A sum over the links of a block (*link sum*) adds up every link of the block whose interface type has the field, in both directions: no direction is guessed, so give the power links of a unit the values you want added (a link without a value makes the sum *at least …*). It reads *Power: at least 30.7 W over 7 links*: the number of links shows which links were added up.
 - No limit is checked and no value is judged: the fields hold what people type.
 - `blocks check` warns about a value of a field that the type of its block or interface does not list (`unknown-field`: a typing mistake, or a field taken out of the type) and about a text in a number field (`field-not-number`). The value stays in the file.
-- `blocks list` shows them: the text list after each block and interface (and the sums after each subsystem and at the end), the CSV and the sheet *Interfaces* with one more column per field of the interfaces (`Data rate [Mbit/s]`), the `.ods` file with the sheets *Block fields*, *Interface fields* and *Field sums*, and the JSON list with the keys `fields` and `sums`. **File > Project report…** has the same three sheets. A diagram without fields gives the same columns as before.
-- On the System tab, the side panel of a block or a link shows one field per own field of its type (*Power [W]*); a value of a field that its type does not list shows as *(not a field of its type)*, and clearing it takes it out. A number field takes only a number (`12.5` or `12,5`). The side panel of a subsystem and of the diagram shows the sums.
+- `blocks list` shows them: the text list after each block and interface (and the sums after each subsystem and at the end), the CSV and the sheet *Interfaces* with one more column per field of the interfaces (`Data rate [Mbit/s]`), the `.ods` file with the sheets *Block fields*, *Interface fields*, *Field sums* and *Link sums* (one row per block with a link sum), and the JSON list with the keys `fields`, `sums` and `link_sums` (of each block). **File > Project report…** has the same sheets. A diagram without fields gives the same columns as before.
+- On the System tab, the side panel of a block or a link shows one field per own field of its type (*Power [W]*); a value of a field that its type does not list shows as *(not a field of its type)*, and clearing it takes it out. A number field takes only a number (`12.5` or `12,5`). The side panel of a subsystem and of the diagram shows the sums, and the side panel of a block shows its link sums (*Link sums*).
 - **Diagram > Types…**: choose a block type or an interface type and **Fields…** to add, change, rename or remove its fields. A rename takes the values of the diagram along; a removal of a field that holds values says so first and takes them out too. The command line does the same: `types field`, `types field-rename`, `types field-remove` (see [`types`](CLI.md#harness-design-studio-types)).
 
-A file without `fields` is the same file as before; `format` stays `1`. (A Workbench older than 6.28 refuses a file that uses `fields`, as it refuses any key it does not know.)
+A file without `fields` is the same file as before; `format` stays `1`. (A Workbench older than 6.28 refuses a file that uses `fields`, as it refuses any key it does not know; a Workbench older than 6.29 refuses `sum` on a field of an interface type in `config/types.json`.)
 
 ## The check
 
@@ -458,10 +460,11 @@ The changes are printed as text, and with `--export` also written to `.ods` (one
 | `file` | `"system.blocks.yaml"` |
 | `title` | The title, or `null`. |
 | `subsystems` | One object per subsystem: `name`, `parent`, `path` (the subsystems that hold it, outermost first), `notes`, `sums` (the sums of its blocks, see below). |
-| `blocks` | One object per block: `name`, `type`, `models`, `subsystem`, `path`, `library`, `reqs` (a list, empty when none), `fields` (field name to value, `{}` when none), `notes`, `interfaces` (the ids of its interfaces) and `partners` (the blocks it has an interface with). |
+| `blocks` | One object per block: `name`, `type`, `models`, `subsystem`, `path`, `library`, `reqs` (a list, empty when none), `fields` (field name to value, `{}` when none), `notes`, `interfaces` (the ids of its interfaces), `partners` (the blocks it has an interface with) and `link_sums` (the sums over its links, see below; `[]` when none). |
 | `interfaces` | One object per interface: `id`, `from`, `to`, `name`, `type`, `reqs`, `fields`, `notes` and `models`: the models that need a harness, or `null` when one harness of any kind will do. |
 | `fields` | `blocks` and `interfaces`: the field columns (`name`, and `unit`, `kind`, `sum` when given), in the order of the types. |
 | `sums` | The sums of the whole diagram. Each sum: `name`, `unit`, `total`, `given` (the blocks with a number), `missing` (the blocks of a type with the field and no number) and `text` (`25 W`, `at least 25 W`, `to fill in`). |
+| `link_sums` (of a block) | The sums over the links of the block, with the keys of a sum (`given` and `missing` count links) and `links`, the number of links added up. |
 
 ## JSON Schema
 

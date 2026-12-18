@@ -164,10 +164,11 @@ class FieldRows:
 
 class FieldForm(QDialog):
     """Add or change one field: its name (only when it is new: a new name goes through
-    Rename…), unit, whether it holds a number and whether it is added up per subsystem."""
+    Rename…), unit, whether it holds a number and whether it is added up: per subsystem for a
+    block type, over the links of each block for an interface type (`links`, R60)."""
 
     def __init__(
-        self, old: FieldDef | None, parent: QWidget | None = None, sums: bool = True
+        self, old: FieldDef | None, parent: QWidget | None = None, links: bool = False
     ) -> None:
         super().__init__(parent)
         self.setWindowTitle(S.FIELD_ADD_TITLE if old is None else S.FIELD_EDIT_TITLE)
@@ -182,13 +183,10 @@ class FieldForm(QDialog):
         self.number = QCheckBox(S.FIELD_IS_NUMBER)
         self.number.setChecked(bool(old and old.number))
         form.addRow("", self.number)
-        self.sum = QCheckBox(S.FIELD_IS_SUM)
+        self.sum = QCheckBox(S.FIELD_IS_LINK_SUM if links else S.FIELD_IS_SUM)
         self.sum.setChecked(bool(old and old.sum))
-        self.sum.setToolTip(S.FIELD_SUM_TIP)
-        if sums:  # only the fields of a block type are added up per subsystem
-            form.addRow("", self.sum)
-        else:
-            self.sum.hide()
+        self.sum.setToolTip(S.FIELD_LINK_SUM_TIP if links else S.FIELD_SUM_TIP)
+        form.addRow("", self.sum)
         self.number.toggled.connect(lambda _on: self._sum_state())
         self._sum_state()
         buttons = QDialogButtonBox(
@@ -286,7 +284,7 @@ class FieldsDialog(Dialog):
     # ---- asking (tests replace these) ----------------------------------------------------------
     def ask_field(self, old: FieldDef | None) -> FieldDef | None:
         """The field of the form (None: cancelled). Raises `TypesError`."""
-        form = FieldForm(old, self, sums=self.section == "block_types")
+        form = FieldForm(old, self, links=self.section == "interface_types")
         if form.exec() != QDialog.DialogCode.Accepted:
             return None
         return form.field()

@@ -59,6 +59,7 @@ from hds.blocks import (
     BlocksError,
     Box,
     Diagram,
+    FieldSum,
     Interface,
     Subsystem,
     fields_to_dict,
@@ -2118,6 +2119,50 @@ def sums_text(diagram: Diagram, subsystem: str | None) -> str:
     return "; ".join(f"{s.name} {s.text}" for s in diagram.field_sums(subsystem))
 
 
+def link_sum_text(s: FieldSum) -> str:
+    """One sum over the links of a block (R60): `at least 30.7 W over 7 links`."""
+    return f"{s.text} over {_count(s.count, 'link')}"
+
+
+def link_sums_lines(diagram: Diagram, block: str) -> list[str]:
+    """The sums over the links of `block`, one line each: `Power: at least 30.7 W over 7 links`
+    (none when no interface type of its links adds a field up)."""
+    return [f"{s.name}: {link_sum_text(s)}" for s in diagram.link_sums(block)]
+
+
+def link_sum_heads(diagram: Diagram) -> list[tuple[str, str]]:
+    """The fields added up over the links of the blocks (name, unit), each once, in the order
+    in which the blocks of the file first have them."""
+    return list(
+        dict.fromkeys((s.name, s.unit) for b in diagram.blocks for s in diagram.link_sums(b.name))
+    )
+
+
+def link_sum_columns(diagram: Diagram) -> tuple[str, ...]:
+    labels = (f"{n} [{u}]" if u else n for n, u in link_sum_heads(diagram))
+    return (*BLOCK_FIELD_HEAD, *labels)
+
+
+def link_sum_rows(diagram: Diagram) -> list[tuple[str, ...]]:
+    """The sheet *Link sums* (R60): one row per block that has a link with a field added up
+    (in the order of the file): its name, type, subsystem path, then per field the sum over its
+    links (`at least 30.7 W over 7 links`, "" when none of its links has the field)."""
+    heads = link_sum_heads(diagram)
+    rows: list[tuple[str, ...]] = []
+    for b in diagram.blocks:
+        got = {(s.name, s.unit): link_sum_text(s) for s in diagram.link_sums(b.name)}
+        if got:
+            rows.append(
+                (
+                    b.name,
+                    diagram.types.block_type(b.type).name,
+                    _where(diagram, b.name),
+                    *(got.get(h, "") for h in heads),
+                )
+            )
+    return rows
+
+
 def _fields_line(diagram: Diagram, item: Block | Interface) -> str:
     """The own fields of an item in a line of the text list: `Power 12.5 W, Part number OBC-1`."""
     units = {f.name: f.unit for f in diagram.fields_of(item)}
@@ -2125,8 +2170,9 @@ def _fields_line(diagram: Diagram, item: Block | Interface) -> str:
 
 
 def field_sheets(diagram: Diagram, title: str) -> list[Sheet]:
-    """The sheets of the own fields (R48): *Block fields*, *Interface fields* and *Field sums*,
-    each only when the diagram has such a column. The list and the project report write them."""
+    """The sheets of the own fields (R48): *Block fields*, *Interface fields*, *Field sums* and
+    *Link sums* (R60), each only when the diagram has such a column. The list and the project
+    report write them."""
     out: list[Sheet] = []
     if diagram.field_columns("block"):
         head = block_field_columns(diagram)
@@ -2146,6 +2192,11 @@ def field_sheets(diagram: Diagram, title: str) -> list[Sheet]:
         head = sum_columns(diagram)
         widths = (50.0, *(FIELD_WIDTH + 10,) * (len(head) - 1))
         out.append(table_sheet(title, "Field sums", head, sum_rows(diagram), widths))
+    links = link_sum_rows(diagram)
+    if links:
+        head = link_sum_columns(diagram)
+        widths = (40.0, 25.0, 40.0, *(FIELD_WIDTH + 20,) * (len(head) - 3))
+        out.append(table_sheet(title, "Link sums", head, links, widths))
     return out
 
 
@@ -2221,6 +2272,9 @@ def list_text(diagram: Diagram) -> str:
             parts.append(f"requirements {reqs_text(item.reqs)}")
         if item.fields:
             parts.append(_fields_line(diagram, item))
+        link_sums = link_sums_lines(diagram, item.name)
+        if link_sums:
+            parts.append(f"link sums {', '.join(link_sums)}")
         n_if, n_partners = len(diagram.interfaces_of(item.name)), len(diagram.partners(item.name))
         parts.append(f"{_count(n_if, 'interface')}, {_count(n_partners, 'partner')}")
         out.append(f"{pad}{item.name} ({'; '.join(parts)})")
@@ -2287,6 +2341,7 @@ def list_data(diagram: Diagram) -> dict[str, Any]:
                 "notes": b.notes,
                 "interfaces": [i.id for i in diagram.interfaces_of(b.name)],
                 "partners": list(diagram.partners(b.name)),
+                "link_sums": [{**x.to_dict(), "links": x.count} for x in diagram.link_sums(b.name)],
             }
             for b in diagram.blocks
         ],

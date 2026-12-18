@@ -39,9 +39,10 @@ names and can rename, recolour or hide the shipped ones:
 - A block type and an interface type may list `fields` (roadmap R48): the own fields that its
   blocks or interfaces carry under `fields:` in `system.blocks.yaml` (part number, supplier,
   power, data rate, whatever the team keeps). Each field has a `name`, an optional `unit` and a
-  `kind`: `text` (the default) or `number`; a number field of a block type with `sum: true` is
-  added up per subsystem in the outputs ("at least ..." while a block has no value). No field is
-  built in, and no value is judged (rule 5):
+  `kind`: `text` (the default) or `number`; a number field with `sum: true` is added up in the
+  outputs ("at least ..." while a value is missing): that of a block type per subsystem, that of
+  an interface type over the links of each block (roadmap R60: all its links of such a type, in
+  either direction). No field is built in, and no value is judged (rule 5):
 
       "block_types": {"flight": {"fields": [
         {"name": "Part number"},
@@ -97,7 +98,8 @@ class TypesError(ValueError):
 class FieldDef:
     """An own field of a block type or an interface type (roadmap R48): its `name` (the key under
     `fields:` in `system.blocks.yaml`), its `unit` ("" for none), whether it holds a `number`
-    (else a text) and whether a number is added up per subsystem (`sum`)."""
+    (else a text) and whether a number is added up (`sum`): per subsystem for a block type, over
+    the links of a block for an interface type (R60)."""
 
     name: str
     unit: str = ""
@@ -461,10 +463,9 @@ def _label(path: str, v: object) -> str:
     return v
 
 
-def read_field(path: str, v: object, sums: bool = True) -> FieldDef:
-    """One field definition of `fields` (`FIELD_KEYS`; `sum` only for a block type: `sums`).
-    Raises `TypesError` with `path`."""
-    e = _object(path, v, FIELD_KEYS if sums else tuple(k for k in FIELD_KEYS if k != "sum"))
+def read_field(path: str, v: object) -> FieldDef:
+    """One field definition of `fields` (`FIELD_KEYS`). Raises `TypesError` with `path`."""
+    e = _object(path, v, FIELD_KEYS)
     if "name" not in e:
         raise TypesError(f"{path}.name: give the name of the field, such as Power.")
     name = check_name(f"{path}.name", e["name"])
@@ -478,12 +479,12 @@ def read_field(path: str, v: object, sums: bool = True) -> FieldDef:
     return FieldDef(name, unit, kind == NUMBER, total)
 
 
-def _fields(path: str, v: object, sums: bool = True) -> tuple[FieldDef, ...]:
+def _fields(path: str, v: object) -> tuple[FieldDef, ...]:
     if not isinstance(v, list):
         raise TypesError(f'{path}: give a list of fields, such as [{{"name": "Power"}}].')
     out: list[FieldDef] = []
     for i, entry in enumerate(v):
-        f = read_field(f"{path}[{i}]", entry, sums)
+        f = read_field(f"{path}[{i}]", entry)
         if any(x.name == f.name for x in out):
             raise TypesError(f"{path}[{i}].name: the type has a field {f.name} already.")
         out.append(f)
@@ -538,7 +539,7 @@ def _interface_type(
         colour=_colour(f"{path}.colour", e["colour"]) if "colour" in e else base.colour,
         width=_number(f"{path}.width", e["width"], MAX_WIDTH) if "width" in e else base.width,
         dashes=_dashes(f"{path}.dashes", e["dashes"]) if "dashes" in e else base.dashes,
-        fields=_fields(f"{path}.fields", e["fields"], False) if "fields" in e else base.fields,
+        fields=_fields(f"{path}.fields", e["fields"]) if "fields" in e else base.fields,
         hidden=_bool(f"{path}.hidden", e["hidden"]) if "hidden" in e else base.hidden,
         known=True,
     )
@@ -740,13 +741,12 @@ def types_json_schema() -> dict[str, Any]:
         "kind": {"enum": list(FIELD_KINDS), "description": "text (default) or number."},
     }
 
-    def fields_of(what: str, sums: bool) -> dict[str, Any]:
+    def fields_of(what: str, summed: str) -> dict[str, Any]:
         props = dict(field_props)
-        if sums:
-            props["sum"] = {
-                "type": "boolean",
-                "description": "A number field added up per subsystem in the outputs.",
-            }
+        props["sum"] = {
+            "type": "boolean",
+            "description": f"A number field added up {summed} in the outputs.",
+        }
         return {
             "type": "array",
             "description": f"The own fields of its {what} (fields: in system.blocks.yaml); none "
@@ -792,7 +792,7 @@ def types_json_schema() -> dict[str, Any]:
                                 {"pattern": FILE_PATTERN},
                             ],
                         },
-                        "fields": fields_of("blocks", True),
+                        "fields": fields_of("blocks", "per subsystem"),
                         "hidden": hidden,
                     },
                 },
@@ -816,7 +816,7 @@ def types_json_schema() -> dict[str, Any]:
                             "type": "array",
                             "items": {"type": "number", "exclusiveMinimum": 0, "maximum": 50},
                         },
-                        "fields": fields_of("interfaces", False),
+                        "fields": fields_of("interfaces", "over the links of each block"),
                         "hidden": hidden,
                     },
                 },
@@ -969,8 +969,6 @@ def with_fields(types: Types, section: str, key: str, fields: Iterable[FieldDef]
             _label(f"{section}.{key}.fields.{f.name}.unit", f.unit)
         if f.sum and not f.number:
             raise TypesError(f"{f.name}: only a number field can be added up.")
-        if f.sum and section != "block_types":
-            raise TypesError(f"{f.name}: only a field of a block type is added up per subsystem.")
     names = [f.name for f in got]
     twice = next((n for n in names if names.count(n) > 1), None)
     if twice is not None:
