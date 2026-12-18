@@ -46,9 +46,9 @@ from hds.gui import strings as S
 from hds.gui.a11y import name_controls
 from hds.gui.block_editor_base import STEM, TieStep
 from hds.gui.block_file_commands import DiagramFileCommands
-from hds.gui.carry_dialog import MAX_LINES
 from hds.gui.block_highlight import EMPTY_FIELD, NOT_BUILT, REQUIREMENT, TYPES, Highlight
 from hds.gui.block_properties import type_text
+from hds.gui.carry_dialog import MAX_LINES
 from hds.gui.dialogs import TextDialog
 from hds.gui.icons import icon
 from hds.gui.import_list_dialog import ask_import

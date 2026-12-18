@@ -242,10 +242,15 @@ class FieldRows:
 class FieldForm(QDialog):
     """Add or change one field: its name (only when it is new: a new name goes through
     Rename…), unit, whether it holds a number and whether it is added up: per subsystem for a
-    block type, over the links of each block for an interface type (`links`, R60)."""
+    block type, over the links of each block for an interface type (`links`, R60). Without
+    `sums` (an own field of the harnesses, R74) the form has no sum."""
 
     def __init__(
-        self, old: FieldDef | None, parent: QWidget | None = None, links: bool = False
+        self,
+        old: FieldDef | None,
+        parent: QWidget | None = None,
+        links: bool = False,
+        sums: bool = True,
     ) -> None:
         super().__init__(parent)
         self.setWindowTitle(S.FIELD_ADD_TITLE if old is None else S.FIELD_EDIT_TITLE)
@@ -263,7 +268,10 @@ class FieldForm(QDialog):
         self.sum = QCheckBox(S.FIELD_IS_LINK_SUM if links else S.FIELD_IS_SUM)
         self.sum.setChecked(bool(old and old.sum))
         self.sum.setToolTip(S.FIELD_LINK_SUM_TIP if links else S.FIELD_SUM_TIP)
-        form.addRow("", self.sum)
+        if sums:
+            form.addRow("", self.sum)
+        else:
+            self.sum.hide()
         self.number.toggled.connect(lambda _on: self._sum_state())
         self._sum_state()
         buttons = QDialogButtonBox(

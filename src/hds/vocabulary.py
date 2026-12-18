@@ -516,9 +516,10 @@ def _label(path: str, v: object) -> str:
     return v
 
 
-def read_field(path: str, v: object) -> FieldDef:
-    """One field definition of `fields` (`FIELD_KEYS`). Raises `TypesError` with `path`."""
-    e = _object(path, v, FIELD_KEYS)
+def read_field(path: str, v: object, sums: bool = True) -> FieldDef:
+    """One field definition of `fields` (`FIELD_KEYS`; without `sum` when not `sums`, as for an
+    own field of the harnesses). Raises `TypesError` with `path`."""
+    e = _object(path, v, FIELD_KEYS if sums else tuple(k for k in FIELD_KEYS if k != "sum"))
     if "name" not in e:
         raise TypesError(f"{path}.name: give the name of the field, such as Power.")
     name = check_name(f"{path}.name", e["name"])

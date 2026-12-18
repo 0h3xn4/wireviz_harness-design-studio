@@ -1283,15 +1283,13 @@ def _known_requirements(folder: Path, config_arg: str | None) -> tuple[tuple[str
 
 
 def cmd_blocks(args: argparse.Namespace) -> int:
-    """`blocks check|list|export|verify|diff|rename|import-list|new-harness [DIR]`: the block diagram
-    `system.blocks.yaml` of a project. Nothing is written into a harness `.yml`; only a rename
-    changes the `mates_device` values of the sidecars that name the block, and new-harness
-    writes new harness files (never over a file)."""
+    """`blocks check|list|export|verify|diff|rename|import-list|new-harness [DIR]`: the block
+    diagram `system.blocks.yaml` of a project. Nothing is written into a harness `.yml`; only a
+    rename changes the `mates_device` values of the sidecars that name the block, and
+    new-harness writes new harness files (never over a file)."""
     from hds.block_outputs import (
         list_json,
         list_text,
-        subsystem_stem,
-        write_drawing,
         write_list,
     )
     from hds.blocks import FILE_NAME
