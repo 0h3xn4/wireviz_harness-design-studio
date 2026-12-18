@@ -167,7 +167,8 @@ def test_without_rows_set_rows_goes_to_the_rows_field(inspector: Inspector) -> N
     assert panel.no_rows.text() == S.FACE_NO_ROWS
     panel.set_rows_button.click()
     rows = inspector.editors["rows"]
-    assert isinstance(rows, QLineEdit) and rows.hasFocus()
+    # the focus of the window (also while the window is not active, as on a CI X server)
+    assert isinstance(rows, QLineEdit) and inspector.window().focusWidget() is rows
     assert not inspector.set_value("rows", "1 / 1")  # the check of the text form
     assert inspector.set_value("rows", "1 2")  # one undo step
     assert _face(inspector).with_rows.isVisibleTo(inspector)
