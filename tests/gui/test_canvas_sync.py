@@ -133,6 +133,11 @@ def canvas_state(canvas: HarnessCanvas) -> dict[str, Any]:
         "ends": dict(canvas._ends),
         "auto": {k: (v.x(), v.y()) for k, v in canvas._auto.items()},
         "stack": stack,
+        # the tag of each cable of two or more wires, where it was placed (AUD-60, VIS-09)
+        "tags": {
+            cable: (tag.text(), round(tag.pos().x(), 3), round(tag.pos().y(), 3))
+            for cable, tag in canvas.cable_labels.items()
+        },
         "description": canvas.accessibleDescription(),
         "items": len(canvas.scene().items()),
     }
@@ -445,3 +450,84 @@ def test_a_document_with_one_wire_in_two_sets_draws_both(
     assert len(quick._items) == len([w for w in store.wires() if w.cable == "W1"])
     store.select([wire_id("W1", 1)])
     assert all(item.isSelected() for item in quick._items.values())
+
+
+def _tags(canvas: HarnessCanvas) -> dict[str, tuple[float, float]]:
+    tags = canvas.cable_labels.items()
+    return {c: (round(t.pos().x(), 3), round(t.pos().y(), 3)) for c, t in tags}
+
+
+def _cables(d: HarnessDoc) -> None:
+    """Cable C1 of two wires between J1 and J2, cable C2 of two wires between J1 and J4 far below,
+    and J3 with no wire, far away."""
+    for cid, pins in (("J1", "1-4"), ("J2", "1-2"), ("J3", "1-2"), ("J4", "1-2")):
+        d.add_connector(cid, pins)
+    d.add_wire(("J1", "1"), ("J2", "1"), cable="C1", colour="RD")
+    d.add_wire(("J1", "2"), ("J2", "2"), cable="C1", colour="BK")
+    d.add_wire(("J1", "3"), ("J4", "1"), cable="C2", colour="WH")
+    d.add_wire(("J1", "4"), ("J4", "2"), cable="C2", colour="GN")
+    d.meta.layout.update(J1=Point(0, 0), J2=Point(700, 0), J3=Point(0, 1500), J4=Point(700, 3000))
+
+
+def test_an_edit_places_again_only_the_tags_that_a_changed_block_touches(
+    qtbot: Any, store: DocStore, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """REQ-PERF-01: a rename of a signal makes its block again; before, that placed the tag of
+    every cable again (2,000 tags, 0.35 s on 20,000 wires). Now only the tags whose search the
+    block's old or new area touches are placed again, and the tags stay where a build from
+    nothing puts them: also after a block was dragged into a tag (the drop is an edit that moves
+    no block of the document) and after the zoom hid the pin rows."""
+    store.apply("set up", _cables)
+    store.undo_stack.clear()
+    quick = HarnessCanvas(store)
+    full = HarnessCanvas(store)
+    store.changed.disconnect(full.sync)
+    store.changed.connect(full.rebuild)
+    for view in (quick, full):
+        qtbot.addWidget(view)
+        view.resize(900, 600)
+        view.show()
+        qtbot.waitExposed(view)
+    assert set(quick.cable_labels) == {"C1", "C2"} and _tags(quick) == _tags(full)
+    placed: list[int] = []
+    real = HarnessCanvas._tag_place
+
+    def counted(self: HarnessCanvas, items: list[WireItem], box: Any) -> Any:
+        if self is quick:
+            placed.append(len(items))
+        return real(self, items, box)
+
+    monkeypatch.setattr(HarnessCanvas, "_tag_place", counted)
+    # a rename of a signal on J3 (no wire, far from both cables): its block is made again
+    old_block = quick.blocks["J3"]
+    store.apply("s", lambda d: d.set_signal("J3", "1", "SIG_EXAMPLE"))
+    QApplication.processEvents()
+    assert quick.blocks["J3"] is not old_block  # made again
+    assert placed == [] and _tags(quick) == _tags(full)
+    # the same on J4: its block is in the search of the tag of C2 only
+    store.apply("s", lambda d: d.set_signal("J4", "1", "SIG_EXAMPLE"))
+    QApplication.processEvents()
+    assert len(placed) <= 1 and _tags(quick) == _tags(full)
+    # J3 dragged onto the tag of C1 and dropped (as the canvas does: the block is there, then
+    # the drop writes the layout); then the tag of C1 is placed off J3
+    placed.clear()
+    tag = quick.cable_labels["C1"].sceneBoundingRect()
+    block = quick.blocks["J3"]
+    block.setPos(tag.center() - block.rect().center())
+    store.apply("m", lambda d: d.meta.layout.update(J3=Point(block.pos().x(), block.pos().y())))
+    QApplication.processEvents()
+    assert placed and _tags(quick) == _tags(full)
+    assert not quick.cable_labels["C1"].sceneBoundingRect().intersects(block.sceneBoundingRect())
+    # the zoom hides the pin rows: the next edit places the tags as a build at this zoom
+    for view in (quick, full):
+        while view.detail:
+            view.zoom_out()
+    assert not quick.detail and not full.detail
+    store.apply("c", lambda d: d.set_wire("C1", 1, colour="VT"))
+    QApplication.processEvents()
+    assert _tags(quick) == _tags(full)
+    for cable in ("C1", "C2"):  # the tag is placed again when its own wires change
+        placed.clear()
+        store.apply("c", lambda d, cable=cable: d.set_wire(cable, 2, colour="YE"))
+        QApplication.processEvents()
+        assert _tags(quick) == _tags(full)
