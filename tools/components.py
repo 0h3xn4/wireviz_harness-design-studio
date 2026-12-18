@@ -88,6 +88,8 @@ LAYERS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("verify", ("hds.verify_icd",)),  # an ICD wire list against a harness: reads io
     # the box pins of a folder (the nets of verify); the status table of a folder (the rules)
     ("project", ("hds.connection_list", "hds.project_status")),
+    # the bench sheets of a folder (safe-to-mate, chain test): the connection list and its nets
+    ("bench", ("hds.mate_sheet",)),
     ("trace", ("hds.trace",)),  # the requirement trace matrix of a folder: reads the project
     ("interfaces", ("hds.interfaces",)),  # the interfaces between devices: reads the project
     ("changes", ("hds.interface_changes",)),  # the interfaces of now against a Git revision
@@ -461,6 +463,10 @@ IO: dict[str, tuple[str, str]] = {
     "hds.connection_list": (
         "A folder of `.yml` files and their sidecars (`HarnessView`)",
         "The box pins that the harnesses reach and the pins two of them claim; TSV, CSV, `.ods`",
+    ),
+    "hds.mate_sheet": (
+        "The connection list and the nets of a folder (`ProjectNets`, matched inline pairs)",
+        "The sheets Mate (safe-to-mate, Expected `to fill in`) and Chain test (across harnesses)",
     ),
     "hds.trace": (
         "A folder of `.yml` files and their sidecars (`HarnessView`), `config/requirements.csv`",
