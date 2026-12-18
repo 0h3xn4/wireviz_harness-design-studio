@@ -75,6 +75,11 @@ START_SETUP_LIBRARY_BAD: Final = "config/library.json cannot be read"
 START_SETUP_LIBRARY_BAD_TIP: Final = "config/library.json cannot be read: {error}"
 START_SETUP_DIAGRAM: Final = "Block diagram: system.blocks.yaml"
 START_SETUP_NO_DIAGRAM: Final = "No block diagram"
+START_SETUP_ABOVE: Final = (
+    "The project seems to be the folder above ({above}): its config folder or block diagram is "
+    "there, and this harness is in its subfolder {folder}. Open the project folder with "
+    "Block diagram…, or move the harness there."
+)
 START_SETUP_CONFIG_BUTTON: Final = "Config…"
 START_SETUP_CONFIG_TIP: Final = (
     "Open the Config window with config/ of this folder; it writes nothing until you set a "
@@ -3113,6 +3118,8 @@ SYS_PASTE_GONE_ONE: Final = "{id} ({block} is gone)"
 SYS_PASTE_GONE: Final = "Not back, a block at the other end is no longer in the diagram: {ids}."
 SYS_PASTE_PAIR: Final = "{a} and {b} are marked as redundant again."
 SYS_PAIR_LOST: Final = "{id} is no longer marked as redundant (its pair {pair} goes)."
+SYS_OPEN_FOR: Final = "Open {name} ({model})"
+SYS_NEW_FOR: Final = "New harness ({model})…"
 
 # ---- the ports of the blocks (`hds.gui.block_canvas`, `hds.block_ports`) ------------------------
 PORT_TIP_NAME: Final = "Port {connector}"

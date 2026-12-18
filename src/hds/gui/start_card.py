@@ -27,6 +27,7 @@ The card only shows and asks: the main window does the work (`hds.gui.main_windo
 
 from __future__ import annotations
 
+import json
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import NamedTuple
@@ -155,6 +156,9 @@ class Setup(NamedTuple):
     library: str  # "set", "none", "gone" (the folder is not there) or "bad" (library.json)
     library_text: str  # the folder of the library, or why library.json cannot be read
     diagram: bool  # system.blocks.yaml is there
+    # the folder above, when this folder has neither config/ nor a diagram and the folder above
+    # has one of them: the harness is in a subfolder of that project (HF5-20)
+    project_above: str = ""
 
     @property
     def complete(self) -> bool:
@@ -177,9 +181,27 @@ def setup_of(folder: Path) -> Setup:
                 try:
                     shown = str(lib.resolve().relative_to(folder.resolve()))
                 except ValueError:
-                    shown = str(lib)
+                    # outside the folder: the path as config/library.json writes it, so that
+                    # `../lib_moved` keeps its `../` (HF5-20)
+                    shown = _written_library(config) or str(lib)
                 library, text = ("set" if lib.is_dir() else "gone"), shown
-    return Setup(has_config, library, text, (folder / BLOCKS_FILE).is_file())
+    diagram = (folder / BLOCKS_FILE).is_file()
+    above = ""
+    up = folder.parent
+    if not has_config and not diagram and up != folder:
+        if (up / "config").is_dir() or (up / BLOCKS_FILE).is_file():
+            above = up.name or str(up)
+    return Setup(has_config, library, text, diagram, above)
+
+
+def _written_library(config: Path) -> str:
+    """The `folder` of `config/library.json` as written ("" when it cannot be read)."""
+    try:
+        data = json.loads((config / "library.json").read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, ValueError):
+        return ""
+    folder = data.get("folder") if isinstance(data, dict) else None
+    return str(folder).strip() if isinstance(folder, str) else ""
 
 
 class RecentDelegate(QStyledItemDelegate):
@@ -585,6 +607,22 @@ class StartCard(QWidget):
         good = pixmap("pass", 16, theme.color("status.normal"))
         missing = pixmap("not-checked", 16, theme.color("text.secondary"))
         caution = pixmap("warning", 16, theme.color("status.caution"))
+        if state.project_above:
+            # a harness in a subfolder of a project: offer nothing that would make a second
+            # project here (HF5-20)
+            self.setup_head.setVisible(False)
+            for key, (sign, label, button) in self.setup_rows.items():
+                if key == "all":
+                    sign.setPixmap(caution)
+                    text = S.START_SETUP_ABOVE.format(above=state.project_above, folder=name)
+                    label.setText(text)
+                    label.setToolTip(str(folder.parent))
+                label.parentWidget().setVisible(key == "all")  # type: ignore[union-attr]
+                if button is not None:
+                    button.setVisible(False)
+            self.setup_wanted = True
+            self._fit_setup()
+            return state
         if state.library == "set":
             library = (good, S.START_SETUP_LIBRARY.format(folder=state.library_text))
         elif state.library == "gone":
