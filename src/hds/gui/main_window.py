@@ -473,6 +473,9 @@ class MainWindow(WindowActions):
                 QTimer.singleShot(0, self, self.start_card.focus_first)
 
     def closeEvent(self, event: QCloseEvent) -> None:
+        if not self.confirm_close_project() or not self.confirm_drafts():
+            event.ignore()
+            return
         if not self.confirm_discard():
             event.ignore()
             return

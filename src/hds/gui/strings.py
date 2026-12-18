@@ -338,6 +338,10 @@ NOT_SAVED_EDIT: Final = "Not saved: the value you typed was not taken. {error}"
 NOT_CLOSED_EDIT: Final = (
     "The harness stays open: the value you typed was not taken. {error} Correct the value first."
 )
+NOT_CLOSED_SYSTEM_EDIT: Final = (
+    "The project stays open: the value you typed on the System tab was not taken. {error} "
+    "Correct the value first."
+)
 SAVED_ROWS_WAIT: Final = (
     "Saved {name}, but {n} pasted wire rows are not in the file: they wait in the Wires tab. "
     "Correct or delete them."
@@ -1677,6 +1681,12 @@ NEW_PIN_TIPS: Final[dict[int, str]] = {
     9: "The colour code of the pin, such as RD (WireViz pin colour)",
 }
 SAVE_DEVICE: Final = "Save to library"
+DEVICE_UNSAVED_TITLE: Final = "Device not saved"
+DEVICE_UNSAVED_TEXT: Final = (
+    "The tables of the device {name} hold changes that are not in the library yet. They are "
+    "lost when the window closes. Save them to the library?"
+)
+DEVICE_DISCARD: Final = "Discard the changes"
 SELECT_CONNECTOR_FOR_PINS: Final = "Select a connector to type its pins."
 PINS_OF: Final = "Pins of {cid}"
 CONNECTOR_FIRST: Final = "Type the connector name first."
