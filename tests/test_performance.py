@@ -261,10 +261,10 @@ def test_the_workbench_opens_edits_and_redraws_20000_wires(
 # 15,000 wires), 10 inline pairs, 10 open interfaces and a requirement list, with the plan of each
 # harness exported next to it (the System tab and `drc --project` read its written test results).
 # The baselines are the times of the first run of the CI job `performance` (ubuntu-24.04, PR 613);
-# the limits are about twice these, with at least 1 s, as above. A step that was too slow in the first measurement was fixed in R55:
-# `drc --project` parsed every sidecar of the folder once per harness (31 s -> 14 s in a container), the
-# System tab read all harnesses again after one was saved, and the test results parsed the whole
-# plan for its Test sheet (20 s -> 3 s for 150 plans).
+# the limits are about twice these, with at least 1 s, as above. The steps that were too slow in
+# the first measurement were fixed in R55: `drc --project` parsed every sidecar of the folder once
+# per harness (31 s -> 14 s in a container), the System tab read all harnesses again after one was
+# saved, and the test results parsed the whole plan for its Test sheet (20 s -> 3 s, 150 plans).
 PROJECT_BASELINE = {
     "drc --project": 17.0,
     "test results": 3.1,
