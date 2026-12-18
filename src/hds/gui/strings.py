@@ -1357,9 +1357,14 @@ CONFIG_TEXT: Final = (
 )
 CONFIG_FOLDER: Final = "Config folder"
 USE_FOLDER: Final = "Use folder"
-WRITE_PROFILE: Final = "Write ECSS profile"
+WRITE_PROFILE: Final = "Write profile"
 WRITE_PROFILE_TIP: Final = (
-    "Writes the ECSS-Q-ST-30-11C files as placeholders. A person must review them."
+    "Writes the values of the chosen standard profile as placeholders. A person must review them."
+)
+PROFILE: Final = "Profile"
+PROFILE_TIP: Final = (
+    "ecss-q-st-30-11c: derating and segregation values of ECSS-Q-ST-30-11C. nasa-std-8739.4a: "
+    "the workmanship references of NASA-STD-8739.4A (with Change 2) in workmanship.json."
 )
 IMPORT_PARTS: Final = "Import parts…"
 KEY: Final = "Key"
@@ -1384,9 +1389,9 @@ MARKS_REVIEWED: Final = (
     "This marks {file} as reviewed by a person: the rules use its values from now on."
 )
 CONFIRM_PROFILE_TEXT: Final = (
-    "Write the values of the ECSS-Q-ST-30-11C profile into the keys that are missing in the "
-    "config files of {folder}? A file that gets values becomes a placeholder until a person "
-    "reviews it."
+    "Write the values of the profile {profile} into the keys that are missing in the config "
+    "files of {folder}? A value a person set is kept. A file that gets values becomes a "
+    "placeholder until a person reviews it."
 )
 CONFIRM_IMPORT_TEXT: Final = "Import the parts of {source} into {file}?"
 WRITE: Final = "Write"
@@ -1395,7 +1400,8 @@ CREATE_FOLDER_TEXT: Final = "There is no folder {folder}. Create it?"
 CREATE_FOLDER: Final = "Create folder"
 NOTHING_WRITTEN: Final = "Nothing was written."
 NOT_CHANGED: Final = "Not changed: {error}"
-PROFILE_MISSING: Final = "The ECSS profile is not installed."
+PROFILE_MISSING: Final = "The profile is not installed."
+PROFILE_KEPT: Final = " Kept {n} value(s) that a person set, first {first}."
 CANNOT_WRITE_PROFILE: Final = "Cannot write the profile: {error}"
 PROFILE_WRITTEN: Final = (
     "Wrote {n} files with placeholder values to {folder}. Review the values, then set "
@@ -2653,6 +2659,7 @@ BLK_CARRIES_SHARED: Final = "  {line} counted for {signal}, a name that holds an
 BLK_STATUS_LINE: Final = "{model}: {what}"
 BLK_STATUS_ENDS: Final = "{what} ({ends})"  # the harnesses, then the box connectors (R30)
 BLK_STATUS_OPEN: Final = "not built yet"
+BLK_STATUS_STARTED: Final = "{names} (no wire yet)"
 BLK_STATUS_PROBLEM: Final = "problem"
 BLK_STATUS_ANY: Final = "any kind"
 BLK_STATUS_NOT_NEEDED: Final = "not needed for this model"
@@ -2661,6 +2668,10 @@ BLK_STATUS_ERRORS: Final = "The status is shown when the diagram has no error (C
 BLK_STATUS_NONE: Final = "The folder has no harness yet."
 BLK_STATUS_UNREADABLE: Final = "The harnesses of the folder cannot be read: {error}"
 BLK_STATUS_COUNTS: Final = "{done} done, {open} open, {problems} with a problem"
+# harnesses that name a link but have no wire between its blocks yet are not done (HF5-02)
+BLK_STATUS_COUNTS_STARTED: Final = (
+    "{done} done, {started} started (no wire yet), {open} open, {problems} with a problem"
+)
 BLK_LINK_STATE: Final = "{id} {other}: {name} ({type}) · {state}"
 BLK_OPEN_HARNESS: Final = "Open harness: {name}"
 BLK_SELECT_LINKS: Final = "Select one or more interfaces first."

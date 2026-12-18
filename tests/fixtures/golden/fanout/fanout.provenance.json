@@ -27,9 +27,9 @@
   },
   "rule_check": {
     "errors": 0,
-    "warnings": 7,
+    "warnings": 8,
     "waived": 0,
-    "not_checked": 36
+    "not_checked": 37
   },
   "outputs": [
     {

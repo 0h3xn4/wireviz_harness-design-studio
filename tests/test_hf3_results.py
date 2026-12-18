@@ -326,7 +326,9 @@ def test_the_project_finds_plans_in_the_folder_of_the_last_export(folder: Path) 
     row = status.rows[0]
     assert row.tests is not None and row.tests.text() == '1 of 4 written: "PASS" 1'
     assert "outputs in out/ (the folder of the last export)" in row.note()
-    assert row.outputs == "modified"  # the provenance of out/ is read too
+    # the provenance of out/ is read too; a filled plan alone is test records (HF5-05)
+    assert row.outputs == "current"
+    assert "its plan holds 1 written test result" in row.note()
     assert "1 of 4 rows filled in" in read_report(folder).status.summary()
 
 

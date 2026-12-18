@@ -53,7 +53,17 @@ from hds.block_changes import change_marks, changed_keys, compare, removed_words
 from hds.block_outputs import ChangeMarks, LinkStatus, item_key, list_rows
 from hds.block_ports import Port, block_ports, port_of
 from hds.block_tie import TieOffer
-from hds.block_verify import ANY, DONE, OPEN, Verification, link_status, short, verify
+from hds.block_verify import (
+    ANY,
+    DONE,
+    OPEN,
+    STARTED,
+    ModelState,
+    Verification,
+    link_status,
+    short,
+    verify,
+)
 from hds.blocks import BLOCK_TYPES, FILE_NAME, RIGHT_ANGLE, STRAIGHT, Diagram
 from hds.connection_list import ViewCache
 from hds.files import FileLock, disk_message
@@ -85,6 +95,14 @@ ALL = ""  # the Show choice "All models" (None is the plan)
 REMOVED_NAMED = 3  # the head names this many removed items (Changed since…), the rest counted
 TITLE_CHARS = 24  # the title of the diagram keeps about this many letters (VIS2-04)
 STATE_CHARS = 8  # the state line beside it may shrink to this many, ending in "…"
+
+
+def _only_started(states: Sequence[ModelState]) -> bool:
+    """True when some of `states` are started (harnesses with no wire yet) and the others open:
+    nothing of the link is built (HF5-02)."""
+    return any(st.state == STARTED for st in states) and all(
+        st.state in (STARTED, OPEN) for st in states
+    )
 
 
 def selected_words(keys: Sequence[str]) -> str:
@@ -408,8 +426,9 @@ class EditorBase(QWidget):
 
     # ---- Highlight (roadmap R57) -------------------------------------------------------------
     def open_links(self) -> set[str] | None:
-        """The interfaces with no harness yet for the model that Show shows (every model for
-        the plan); None while the diagram has errors or the harnesses cannot be read."""
+        """The interfaces with no harness yet, or only harnesses with no wire between the two
+        blocks (HF5-02), for the model that Show shows (every model for the plan); None while
+        the diagram has errors or the harnesses cannot be read."""
         v = self.harness_verification()
         if v is None:
             return None
@@ -418,7 +437,8 @@ class EditorBase(QWidget):
             planned = v.planned_of(i.id)
             # a link that the model shown does not need is not open
             needed = planned is None or bool(planned.shown(self.model() or None))
-            if needed and self.is_open(i.id):
+            started = planned is not None and _only_started(planned.shown(self.model() or None))
+            if needed and (started or self.is_open(i.id)):
                 out.add(i.id)
         return out
 
@@ -531,10 +551,14 @@ class EditorBase(QWidget):
         if self.verification is not None:
             model = self.model()
             done, opened = self.verification.counts(model or None)
+            started = self.verification.started(model or None)
+            bad = self.verification.problems(model or None)
             parts.append(
-                S.BLK_STATUS_COUNTS.format(
-                    done=done, open=opened, problems=self.verification.problems(model or None)
+                S.BLK_STATUS_COUNTS_STARTED.format(
+                    done=done, started=started, open=opened, problems=bad
                 )
+                if started  # harnesses with no wire yet are not done (HF5-02)
+                else S.BLK_STATUS_COUNTS.format(done=done, open=opened, problems=bad)
             )
             if self.tests_line:
                 parts.append(self.tests_line)
@@ -767,8 +791,10 @@ class EditorBase(QWidget):
         model = self.model() or None
         parts = []
         for st in p.shown(model):
+            names = ", ".join(short(h) for h in st.harnesses)
             what = {
-                DONE: ", ".join(short(h) for h in st.harnesses),
+                DONE: names,
+                STARTED: S.BLK_STATUS_STARTED.format(names=names),
                 OPEN: S.BLK_STATUS_OPEN,
             }.get(st.state, S.BLK_STATUS_PROBLEM)
             where = st.ends_text(p.interface) if ends and st.state == DONE else ""
