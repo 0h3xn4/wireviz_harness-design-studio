@@ -604,6 +604,16 @@ A box connector is a connector whose sidecar gives `mates_device` and `mates_con
 
 The `.ods` export also has the sheets *Interfaces* (which device connects to which, by which interface and harness) and *Devices* (what each device exposes on each pin). See [The interfaces between devices](CLI.md#the-interfaces-between-devices).
 
+### Check a connector before you mate it
+
+Before you mate a harness to a flight unit for the first time, print the safe-to-mate sheet of the unit:
+
+```
+harness-design-studio wires --project harnesses --mate PCDU --export pcdu-mate.ods
+```
+
+It has one block of rows for each harness connector that mates a box connector of the unit, one row per pin, with the signal, the wire, the far end and the sidecar pin data as a hint. Write your expected values (the column `Expected` reads `to fill in`), measure at the harness connector, and write `Measured`, `Checked by` and `Mated on`. The column `Also on this box connector` names any second harness that reaches the same box connector. The project `.ods` (`--export project.ods`) has the sheet *Mate* for all units and the sheet *Chain test* for the nets that run through inline pairs, end to end. See [Safe-to-mate and chain test sheets](CLI.md#safe-to-mate-and-chain-test-sheets).
+
 ### Follow a link through an inline connector
 
 When a panel break, a bulkhead or a separation connector splits a link into two harnesses, tell each harness which harness its inline connector plugs into. In `W010.meta.yaml`, give the connector `J5` the fields `mates_harness: W011` and `mates_connector: P5`, and in `W011.meta.yaml` the connector `P5` the fields `mates_harness: W010` and `mates_connector: J5`. Both connectors need the same pin names. `wires --project` then traces each box pin through the pair to the far box: one interface row with both harnesses. A pair that does not match is the warning `inline-pair` of `drc --project`. See [Inline connectors](META_FORMAT.md#inline-connectors). When you rename `J5` later in the Inspector, or save `W010` under a new name, the Workbench lists the sidecar of the other half and offers to change it too, so that the pair keeps matching.
@@ -705,6 +715,7 @@ Click **File > Project report…**, check the project folder (the folder of the 
 - *Report*: one line per part (how many harnesses have release blockers, how many interfaces, the requirement trace, the planned interfaces that are done or open) and what each sheet holds;
 - *Status*: the rules, release blockers, outputs, test results and mass of each harness (`drc --project`);
 - *Interfaces*, *Devices* and *Connections*: the interfaces between devices, the box pins and the connection list (`wires --project`);
+- *Mate* and *Chain test*: the safe-to-mate sheet of every box connector and the end-to-end tests of the nets through inline pairs (`wires --project`), with the cells for your values left empty;
 - *Trace matrix*: the requirement IDs of the sidecars and of the blocks and interfaces of `system.blocks.yaml` (`wires --project --trace`), when an item names one or the project has `config/requirements.csv`;
 - *Planned interfaces* and *Diagram findings*: the harnesses against `system.blocks.yaml` (`blocks verify`), with the box connectors at both ends of each built link, when the folder has a block diagram without errors.
 
