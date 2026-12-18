@@ -158,7 +158,8 @@ def test_add_uses_the_next_free_name_and_keeps_the_pin_data(bench: Path) -> None
     assert doc.meta.pin("J3", "1").function == "Power out (EXAMPLE)"
     assert doc.meta.connector("J3").part_id == "EX-CONN-09"
     tp = load_library(EXAMPLE_LIBRARY).find("terminal_pair:TP")
-    assert prefix_of("TP") == "TP" and add_entry(doc, tp) == "TP1"
+    assert prefix_of("TP") == "TP"
+    assert add_entry(doc, tp) == "terminal_pair_TP"  # a connector of a device file (HF4-05)
     assert prefix_of("12") == "J" and prefix_of("X_3") == "X_"
     path, _ = doc.save(bench)
     assert {"J3", "J4"} <= set(HarnessDoc.load(path).connectors)

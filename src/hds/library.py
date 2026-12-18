@@ -396,11 +396,10 @@ def prefix_of(connector: str) -> str:
 
 def entry_device(entry: LibraryEntry) -> str | None:
     """The device that the connector of `entry` belongs to: the name of its entry file when the
-    file holds more than one item (`PCDU:J4`) or when the sidecar of the connector says where it
-    sits on a device (`interface`, `box_type` or `box_gender`). None for a plain part entry
-    (`D38`)."""
+    file holds more than one item (`PCDU:J4`) or when the sidecar of the connector gives the box
+    side of a device (`box_type` or `box_gender`). None for a plain part entry (`D38`)."""
     m = entry.connector_meta
-    if ":" in entry.name or m.interface or m.box_type or m.box_gender:
+    if ":" in entry.name or m.box_type or m.box_gender:
         return entry.file.stem
     return None
 

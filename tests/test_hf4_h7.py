@@ -73,7 +73,7 @@ def test_a_device_connector_is_added_with_its_device_name_and_mates(flatsat: Pat
     assert add_entry(doc, lib.find("CAMERA:J1"), "CAM_END") == "CAM_END"
     cam = doc.meta.connector("CAM_END")
     assert (cam.mates_device, cam.mates_connector) == ("CAMERA", "J1")
-    # one connector in its file, but an interface: a device too (BATSIM OUT)
+    # one connector in its file, but the box side of a device: a device too (BATSIM OUT)
     assert entry_device(lib.find("BATSIM")) == "BATSIM"
     path = flatsat / "W101.yml"
     doc.save(path)

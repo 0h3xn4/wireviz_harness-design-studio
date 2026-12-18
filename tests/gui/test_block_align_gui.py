@@ -142,6 +142,8 @@ def test_a_read_only_diagram_offers_no_align(folder: Path, qtbot: object) -> Non
     first = _open(folder, qtbot, lock=True)
     second = _open(folder, qtbot, lock=True)
     assert second.read_only
+    second.canvas.select(["block:PCDU", "block:Payload"])
+    first.canvas.select(["block:PCDU", "block:Payload"])
     assert not any(second.actions_[k].isEnabled() for k in KEYS)
     assert all(first.actions_[k].isEnabled() for k in KEYS)
     second.canvas.select(["block:PCDU", "block:Payload"])
