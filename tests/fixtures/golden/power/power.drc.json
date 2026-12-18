@@ -5,7 +5,7 @@
     "errors": 0,
     "warnings": 5,
     "waived": 0,
-    "not_checked": 29
+    "not_checked": 30
   },
   "findings": [
     {
@@ -131,6 +131,11 @@
       "rule_id": "box-connector-shared",
       "requirement": "",
       "reason": "No connector names a box connector (sidecar mates_device and mates_connector)"
+    },
+    {
+      "rule_id": "box-connector-unknown",
+      "requirement": "",
+      "reason": "No connector names a device it mates (sidecar mates_device)"
     },
     {
       "rule_id": "wire-colour",
@@ -346,6 +351,11 @@
     },
     {
       "rule_id": "box-connector-shared",
+      "requirement": "",
+      "status": "not_checked"
+    },
+    {
+      "rule_id": "box-connector-unknown",
       "requirement": "",
       "status": "not_checked"
     },

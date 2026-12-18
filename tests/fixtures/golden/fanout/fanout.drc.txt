@@ -1,4 +1,4 @@
-Design rule check of fanout: 0 error(s), 8 warning(s), 0 waived, 37 not checked. No open error.
+Design rule check of fanout: 0 error(s), 8 warning(s), 0 waived, 38 not checked. No open error.
 
 Findings:
   WARNING splice-undefined S1: The splice S1 has no termination type (sidecar pins.S1.1.termination, such as crimp or solder): the bench cannot tell how to make it
@@ -35,6 +35,7 @@ Not checked (silence here is not a pass):
   library-drift: No connector names a library entry (sidecar connectors.<c>.library)
   interface-tie: The harness implements no interface of the block diagram (sidecar harness.implements)
   box-connector-shared: No connector names a box connector (sidecar mates_device and mates_connector)
+  box-connector-unknown: No connector names a device it mates (sidecar mates_device)
   wire-colour: config/colours.json does not exist
   connector-voltage [ECSS-Q-ST-30-11_0140051, ECSS-Q-ST-30-11_0140058]: No pin states a voltage as its level (for example 28V)
   wire-voltage [ECSS-Q-ST-30-11_0140213]: No pin at a wire end states a voltage as its level (for example 28V)

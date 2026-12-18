@@ -30,6 +30,7 @@ RULE_IDS = [
     "termination-unknown", "splice-undefined", "joint-wire-count", "shield-splice-count",
     "connector-check-stale", "library-drift", "interface-tie",
     "box-connector-shared",
+    "box-connector-unknown",
     "part-number-missing",
     "level-missing", "wire-colour", "pigtail-colour",
     "part-unused", "length-missing", "gauge-unit-missing", "wireviz-warning",

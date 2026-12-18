@@ -24,11 +24,15 @@ from .diagram_rules import (
     box_uses,
     chain_mates,
     chain_views,
+    device_connectors,
     ends_text,
     mated_devices,
+    near_name,
     shared_boxes,
     sibling_ties,
     tie_problems,
+    unknown_connector_text,
+    unknown_device_text,
 )
 from .electrical import ELECTRICAL_RULES, LINK_RULES
 from .library_rules import (
@@ -63,7 +67,8 @@ ORDER = (
     "category-mixed", "emc-mixed", "connector-lookalike", "part-unapproved",
     "depth-missing", "termination-unknown", *(r.id for r in WORKMANSHIP_RULES),
     "connector-check-stale", "library-drift",
-    "interface-tie", "box-connector-shared", *(r.id for r in REVIEW_RULES),
+    "interface-tie", "box-connector-shared", "box-connector-unknown",
+    *(r.id for r in REVIEW_RULES),
     *(r.id for r in STANDARD_RULES), *(r.id for r in LINK_RULES), *(r.id for r in REQ_RULES),
 )  # fmt: skip
 RULES: tuple[Rule, ...] = tuple(_ALL[i] for i in ORDER)
@@ -162,4 +167,8 @@ __all__ = [
     "sibling_ties",
     "signal_relation",
     "tie_problems",
+    "device_connectors",
+    "near_name",
+    "unknown_connector_text",
+    "unknown_device_text",
 ]

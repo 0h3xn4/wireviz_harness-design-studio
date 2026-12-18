@@ -25,6 +25,8 @@ def cmd_project_wires(args: argparse.Namespace) -> int:
 
     if args.file is not None:
         raise UsageError("Give a harness file or --project DIR, not both.")
+    if args.model is not None and args.mate is None:
+        raise UsageError("--model goes with --mate (the safe-to-mate sheet of one model).")
     if args.trace is not None:
         return project_trace(args)
     if args.import_ is not None or args.config is not None:
@@ -89,8 +91,10 @@ def project_mate(args: argparse.Namespace) -> int:
     """`wires --project DIR --mate DEVICE`: the safe-to-mate sheet of one unit
     (`hds.mate_sheet`, roadmap R52): each pin of each box connector of DEVICE that a harness
     reaches, with `Expected` left `to fill in`. TSV on the standard output, or written with
-    `--export` (`.ods` with the one sheet *Mate*, `.tsv` or `.csv`). Code 1 when a box pin of
-    DEVICE is reached by two harness connectors, 2 for a device that no box connector names."""
+    `--export` (`.ods` with the one sheet *Mate*, `.tsv` or `.csv`). `--model MODEL`: only the
+    harnesses of that kind and those without a kind (HF5-09). Code 1 when a box pin of DEVICE
+    is reached by two harness connectors of one kind, 2 for a device that no box connector
+    names."""
     from hds.connection_list import ProjectNets, connection_list, load_views
     from hds.mate_sheet import (
         mate_devices,
@@ -116,7 +120,8 @@ def project_mate(args: argparse.Namespace) -> int:
             f"No box connector of the folder mates the device {args.mate!r} (the names are "
             f"exact). The devices: {known}."
         )
-    rows = mate_rows(result, project, args.mate)
+    model = args.model
+    rows = mate_rows(result, project, args.mate, model)
     unknown = unknown_mates(args.project, views)
     if args.export:
         title = f"Mate {args.mate}: {result.folder.resolve().name}"
@@ -130,7 +135,11 @@ def project_mate(args: argparse.Namespace) -> int:
         _err(mate_summary(rows))
     for line in unknown:  # a mistyped mates_device is on no Mate sheet (HF4-20)
         _err(line)
-    claims = [k for k in result.claims if k.device == args.mate]
+    claims = [
+        k
+        for k in result.claims
+        if k.device == args.mate and (model is None or k.kind in (model, None))
+    ]
     for claim in claims:
         _err(f"claimed: {claim.text()}")
     return FAIL if claims else OK
@@ -196,7 +205,7 @@ def cmd_wires(args: argparse.Namespace) -> int:
         raise UsageError("--since goes with --project only (the interface changes of a folder).")
     if args.trace is not None:
         raise UsageError("--trace goes with --project only (the trace matrix of a folder).")
-    if args.mate is not None:
+    if args.mate is not None or args.model is not None:
         raise UsageError("--mate goes with --project only (the safe-to-mate sheet of a unit).")
     if not (args.import_ or args.export):
         raise UsageError("Give --import FILE or --export FILE.")
@@ -271,6 +280,12 @@ def add_wires_parser(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -
         metavar="DEVICE",
         help="with --project: the safe-to-mate sheet of one device (its box pins with Expected "
         "left to fill in) as TSV, or written with --export to .ods, .tsv or .csv",
+    )
+    p.add_argument(
+        "--model",
+        metavar="MODEL",
+        help="with --mate: only the harnesses of this kind (FM, EM, Flatsat, ...) and those "
+        "without a kind (default: all, grouped by kind)",
     )
     p.add_argument(
         "--force",
