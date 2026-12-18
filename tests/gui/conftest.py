@@ -12,7 +12,9 @@ import re
 import shutil
 import subprocess
 import sys
+import warnings
 from collections.abc import Iterator, MutableMapping
+from typing import Any
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
@@ -65,8 +67,9 @@ pytest.importorskip("pytestqt")
 
 from PySide6.QtGui import QGuiApplication  # noqa: E402
 from PySide6.QtWidgets import QApplication, QMessageBox, QWidget  # noqa: E402
+from pytestqt.exceptions import TimeoutError as QtTimeoutError  # noqa: E402
 
-from hds.gui import recent, window_base  # noqa: E402
+from hds.gui import main_window, recent, window_base  # noqa: E402
 from hds.gui.commands import DocStore  # noqa: E402
 from hds.gui.main_window import MainWindow  # noqa: E402
 from hds.gui.theme import apply_theme  # noqa: E402
@@ -227,9 +230,16 @@ def store(qtbot: object) -> DocStore:
 
 
 @pytest.fixture
-def window(qtbot: object) -> Iterator[MainWindow]:
+def window(qtbot: object, monkeypatch: pytest.MonkeyPatch) -> Iterator[MainWindow]:
     """An empty main window at 1440 x 900, shown. Unsaved work (and pasted rows that wait) is
-    discarded at the end."""
+    discarded at the end.
+
+    The window asks whether Graphviz runs (`dot -V`, in the GUI thread) a moment after it opens.
+    Here it asks at once, so that the question is answered while the window is set up: started
+    later it fell into the first wait of the test, and on a busy Windows runner the start of `dot`
+    took most of a 3 s `qtbot.waitUntil` (test_an_edit_checks_again_and_keeps_the_selected_finding
+    timed out with the check of the edit due)."""
+    monkeypatch.setattr(main_window, "GRAPHVIZ_CHECK_MS", 0)
     win = MainWindow()
     win.resize(*SCREEN)
     win.show()
@@ -242,6 +252,32 @@ def window(qtbot: object) -> Iterator[MainWindow]:
     win.close()
     win.deleteLater()
     QApplication.processEvents()
+
+
+def make_active(qtbot: Any, widget: QWidget, timeout_ms: int = 2000) -> None:
+    """Make the window of `widget` the active window of Qt, as a click on it does, so that a key
+    press reaches the shortcuts of that window (Ctrl+Z of a device window).
+
+    The shortcuts follow `QApplication.activeWindow()`, which Qt sets when the activation event of
+    the system has come through the event queue. `isActiveWindow()` is no wait for that: on
+    Windows it is true as soon as the window has the foreground (`GetForegroundWindow`), before
+    Qt has the event, and a key press then still went to the table instead of to Ctrl+Z. And
+    `activateWindow()` only asks the system, which may say no: on Windows a process that did not
+    get the last input may not take the foreground (the parallel test processes take it from one
+    another), and an X server without a window manager may give no focus. Wait for Qt's active
+    window; when it does not come, tell Qt that the window is active. Call it right before the
+    key press, with no `processEvents()` between them, so that no activation of another process
+    comes in between."""
+    win = widget.window()
+    win.activateWindow()
+    try:
+        qtbot.waitUntil(lambda: QApplication.activeWindow() is win, timeout=timeout_ms)
+    except QtTimeoutError:
+        with warnings.catch_warnings():  # deprecated for programs; tests only stand in a click
+            warnings.simplefilter("ignore", DeprecationWarning)
+            QApplication.setActiveWindow(win)
+    active = QApplication.activeWindow()
+    assert active is win, f"{win.windowTitle()!r} is not the active window of Qt but {active!r}"
 
 
 def visible_dialogs() -> list[QWidget]:
