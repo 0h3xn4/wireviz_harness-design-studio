@@ -8,11 +8,21 @@ from __future__ import annotations
 import argparse
 import json
 import sys
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from hds.cli.base import FAIL, OK, PROG, USAGE, UsageError, _config_dir, _err, _input, _out
+from hds.cli.base import (
+    FAIL,
+    OK,
+    PROG,
+    USAGE,
+    UsageError,
+    _err,
+    _harness_config,
+    _input,
+    _out,
+)
 from hds.export import DEFAULT_FORMATS, RENDER_FORMATS, render_files
 
 if TYPE_CHECKING:
@@ -33,13 +43,26 @@ def _formats(text: str) -> tuple[str, ...]:
     return tuple(out)
 
 
-def _view(args: argparse.Namespace) -> HarnessView:
+def _config_of(args: argparse.Namespace, say: Callable[[str], None] | None = None) -> Path | None:
+    """The config folder of the harness `args.file` (`_harness_config`). With `say`, a folder
+    taken by default is named first: "config folder: config (next to the harness; --config
+    none for none)"."""
+    folder, default = _harness_config(args.config, _input(args.file))
+    if default and folder is not None and say is not None:
+        say(DEFAULT_CONFIG_LINE.format(folder=folder))
+    return folder
+
+
+DEFAULT_CONFIG_LINE = "config folder: {folder} (next to the harness; --config none for none)"
+
+
+def _view(args: argparse.Namespace, say: Callable[[str], None] | None = None) -> HarnessView:
     from hds.adapter import load_harness
 
     meta = args.meta
     if meta is not None and not Path(meta).is_file():
         raise FileNotFoundError(f"There is no meta file {meta}.")
-    return load_harness(_input(args.file), meta, _config_dir(args.config))
+    return load_harness(_input(args.file), meta, _config_of(args, say))
 
 
 # ---- commands -----------------------------------------------------------------------------------
@@ -65,7 +88,7 @@ def cmd_drc(args: argparse.Namespace) -> int:
         raise UsageError("--since goes with --release.")
     if args.connector_hash is not None and args.release:
         raise UsageError("--connector-hash does not go with --release.")
-    view = _view(args)
+    view = _view(args, _err)
     if args.connector_hash is not None:  # print the hash a person records; run no rule
         cid = args.connector_hash
         try:
@@ -162,7 +185,7 @@ def _plan(view: HarnessView, out: Path) -> tuple[Path, list[str]]:
 def cmd_plan(args: argparse.Namespace) -> int:
     from hds.ods import copy_name, keep_old_plan, written_results
 
-    view = _view(args)
+    view = _view(args, _out)
     out = Path(args.output) if args.output else Path(args.file).with_suffix(".ods")
     written = written_results(out)
     if written and not args.force:  # test records are never replaced without a word (HF3-01)
@@ -206,7 +229,7 @@ def export_check(args: argparse.Namespace) -> int:
         raise FileNotFoundError(f"There is no meta file {args.meta}.")
     meta = Path(args.meta) if args.meta is not None else meta_path_for(yml)
     sidecar = load_meta(meta)
-    config = config_for(_config_dir(args.config), sidecar)  # the files of its kind
+    config = config_for(_config_of(args, _out), sidecar)  # the files of its kind
     out_dir = Path(args.output) if args.output else yml.parent
     prov = provenance_path(out_dir, yml.stem)
     if not prov.is_file():
@@ -231,7 +254,7 @@ def cmd_export(args: argparse.Namespace) -> int:
         if args.strict or args.force or args.release:
             raise UsageError("--check does not go with --strict, --release or --force.")
         return export_check(args)
-    view = _view(args)
+    view = _view(args, _out)
     yml = Path(args.file)
     out_dir = Path(args.output) if args.output else yml.parent
     result = export_harness(yml, out_dir, view=view, force=args.force)
@@ -278,17 +301,30 @@ def cmd_export(args: argparse.Namespace) -> int:
 
 
 def _project_check(listing: Any) -> int:
-    """`export --project DIR --check`: the list only; code 1 when a harness needs an export."""
+    """`export --project DIR --check`: the list only; code 1 when a harness needs an export or
+    cannot be read. The harnesses that cannot be read are named apart from those that need an
+    export, and a plan with written test results says that the export needs `--force` (HF5-18)."""
     for item in listing.items:
-        why = f" ({'; '.join(item.notes)})" if item.notes else ""
+        notes = list(item.notes)
+        if item.needed and item.filled:
+            s = "" if item.filled == 1 else "s"
+            notes.append(f"plan holds {item.filled} written test result{s}: needs --force")
+        why = f" ({'; '.join(notes)})" if notes else ""
         _out(f"{item.file}: {item.state}{why}")
-    need = [i.file for i in listing.items if i.needed or not i.readable]
-    _out(
-        f"{len(need)} of {len(listing.items)} harness(es) need an export: {', '.join(need)}."
-        if need
-        else f"All {len(listing.items)} harness(es) are current."
-    )
-    return FAIL if need else OK
+    n = len(listing.items)
+    need = [i.file for i in listing.items if i.needed]
+    unreadable = [i.file for i in listing.items if not i.readable]
+    if not need and not unreadable:
+        _out(f"All {n} harness(es) are current.")
+        return OK
+    parts = []
+    if need:
+        parts.append(f"{len(need)} of {n} harness(es) need an export: {', '.join(need)}")
+    if unreadable:
+        parts.append(f"{len(unreadable)} cannot be read: {', '.join(unreadable)}")
+    current = n - len(need) - len(unreadable)
+    _out("; ".join(parts) + f". {current} of {n} are current.")
+    return FAIL
 
 
 def export_project(args: argparse.Namespace) -> int:
@@ -515,8 +551,8 @@ def cmd_verify(args: argparse.Namespace) -> int:
     from hds.verify_icd import verify
 
     try:
-        view = _view(args)
-        result = verify(view, args.against, library_kicad(_config_dir(args.config)))
+        view = _view(args, _err)
+        result = verify(view, args.against, library_kicad(_config_of(args)))
     except (OSError, ValueError) as exc:  # 1 means "different", so a read error is 2
         _err(f"{PROG} verify: {exc}")
         return USAGE
@@ -546,7 +582,11 @@ class _Edit(argparse.Action):
 def _harness_args(p: argparse.ArgumentParser) -> None:
     p.add_argument("file", help="the WireViz .yml file")
     p.add_argument("--meta", help="the sidecar (default: <file>.meta.yaml next to it)")
-    p.add_argument("--config", help="the config folder (default: none)")
+    p.add_argument(
+        "--config",
+        help="the config folder (default: config/ next to the harness when it exists; none: no "
+        "config folder)",
+    )
 
 
 def add_harness_parsers(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
@@ -566,7 +606,8 @@ def add_harness_parsers(sub: argparse._SubParsersAction[argparse.ArgumentParser]
     p.add_argument("--meta", help="the sidecar (default: <file>.meta.yaml next to it)")
     p.add_argument(
         "--config",
-        help="the config folder (default: none; with --project: config/ in DIR when it exists)",
+        help="the config folder (default: config/ next to the harness file, or in DIR with "
+        "--project, when it exists; for one file, none: no config folder)",
     )
     p.add_argument("--json", action="store_true", help="the report as JSON")
     p.add_argument(
@@ -616,7 +657,8 @@ def add_harness_parsers(sub: argparse._SubParsersAction[argparse.ArgumentParser]
     p.add_argument("--meta", help="the sidecar (default: <file>.meta.yaml next to it)")
     p.add_argument(
         "--config",
-        help="the config folder (default: none; with --project: config/ in DIR when it exists)",
+        help="the config folder (default: config/ next to the harness file, or in DIR with "
+        "--project, when it exists; for one file, none: no config folder)",
     )
     p.add_argument(
         "-o",
