@@ -311,6 +311,12 @@ class FieldForm(QDialog):
         fit_placeholders(self)
         name_controls(self)
 
+    def exec(self) -> int:
+        """Modal to the main window only: the manual (F1, a window of its own) can still be
+        scrolled and searched while this window asks (HF5-16)."""
+        self.setWindowModality(Qt.WindowModality.WindowModal)
+        return super().exec()
+
     def _sum_state(self) -> None:
         self.sum.setEnabled(self.number.isChecked())
         if not self.number.isChecked():

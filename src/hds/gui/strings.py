@@ -322,7 +322,9 @@ COMMAND_SEARCH_OFF: Final = "This command is not available now: it is greyed out
 # IDs of the project folder
 GO_TO_WINDOW: Final = "Go to"
 GO_TO_PLACEHOLDER: Final = "Type a part of a name, for example W101, OBC, IF-3 or REQ-PWR"
-GO_TO_LIST: Final = "Harnesses, links, blocks, subsystems and requirements of the project"
+GO_TO_LIST: Final = (
+    "Harnesses, links, blocks, subsystems, connectors and requirements of the project"
+)
 GO_TO_ITEM: Final = "Item"
 GO_TO_WHERE: Final = "File"  # in the project folder (the line above the list)
 GO_TO_FOLDER: Final = "Project folder: {folder}"
@@ -331,7 +333,10 @@ GO_TO_NO_PROJECT: Final = (
     "diagram…) first: Go to lists what is in its folder."
 )
 GO_TO_HINT: Final = "Enter goes to the selected item; Up and Down choose another one."
-GO_TO_NONE: Final = "Nothing in this project folder has these words."
+GO_TO_NONE: Final = (
+    "No harness, link, block, subsystem, connector or requirement of this project folder has "
+    "these words. Wires and signals: Edit > Find in the open harness."
+)
 GO_TO_MORE: Final = "The first {n} of {total} items are shown. Type more of the name to find yours."
 GO_TO_HARNESS: Final = "Harness {name}{title}{more}"
 GO_TO_TITLE_PART: Final = " – {title}"
@@ -351,8 +356,15 @@ GO_TO_REQ_HARNESS: Final = "harness {harness}"
 GO_TO_REQ_CONNECTOR: Final = "connector {cid}"
 GO_TO_REQ_WIRE: Final = "wire {wire}"
 GO_TO_NOT_TRACED: Final = "not traced, no item names it"
+GO_TO_NOT_TRACED_SOME: Final = (
+    "not traced in the files that can be read; {files} cannot be read (see its harness row)"
+)
+GO_TO_SIDECAR_BROKEN: Final = "  (sidecar cannot be read: {error})"
+GO_TO_CONNECTOR: Final = "Connector {cid} of {harness}{more}"
+GO_TO_MATES: Final = "  mates {mates}"
 GO_TO_GONE: Final = "{where} is not in the project folder any more."
 GO_TO_IS_OPEN: Final = "{name} is the open harness."
+GO_TO_SWITCHED: Final = "{shown} The System tab now shows {now} (was {was})."
 GO_TO_NO_DIAGRAM: Final = "The block diagram of {folder} cannot be shown."
 MENU_DESIGN: Final = "&Design"
 MENU_DIAGRAM: Final = "&Diagram"
@@ -1004,7 +1016,7 @@ MANUAL_NOT_HERE: Final = (
     "{target} is not a page of this manual. The README is in the PDF documents of the "
     "installer packages (docs folder); the examples open with File > Open example…."
 )
-MANUAL_HITS: Final = "Sections that hold “{text}”: {n}. Enter opens the first."
+MANUAL_HITS: Final = "Sections with all the words “{text}”: {n}, best first. Enter opens the first."
 MANUAL_NO_HITS: Final = "No section holds “{text}”. Try fewer or shorter words."
 MANUAL_MISSING: Final = (
     "The pages of the manual are not installed ({folder}). The PDF documents of the "
@@ -1080,6 +1092,12 @@ WAIVE_TEXT: Final = "Rule {rule} on {target}. Write why it is acceptable."
 REASON_PLACEHOLDER: Final = "Reason (required)"
 REASON: Final = "Reason"
 WAIVE: Final = "Waive"
+WAIVE_TYPED_TITLE: Final = "Waive with the typed reason?"
+WAIVE_TYPED_TEXT: Final = (
+    "The reason for {rule} on {target} is typed but not waived. Waive it now, or discard "
+    "the typed reason?"
+)
+WAIVE_DISCARD: Final = "Discard the reason"
 REASON_MISSING: Final = "Write a reason. A waiver without a reason is not permitted."
 WAIVED_BY: Final = "Waived by"
 WAIVED_BY_PLACEHOLDER: Final = "Who accepts it (required)"
