@@ -1521,8 +1521,12 @@ def _blocks_import_list(folder: Path, diagram: Any, args: argparse.Namespace) ->
     if args.dry_run:
         _out("dry run: nothing written")
     elif result.changed:
-        save_blocks(blocks_path(folder), result.after)
-        _out(f"wrote {blocks_path(folder)} (the old file is in {blocks_path(folder).name}.bak)")
+        path = blocks_path(folder)
+        bak = path.with_name(path.name + ".bak")
+        replaced = bak.is_file()  # one .bak level: say that the one before is gone (HF4-22)
+        save_blocks(path, result.after)
+        more = "; the .bak of the change before was replaced" if replaced else ""
+        _out(f"wrote {path} (the old file is in {bak.name}{more})")
     return NOT_ALL_READ if result.notes else OK
 
 

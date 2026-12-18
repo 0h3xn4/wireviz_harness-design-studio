@@ -1279,7 +1279,7 @@ models to fill in on the System tab: RW2
 stays, not in the file (26): RW1, TRX, OBC, CAMERA, SAS, BOB, BATSIM, RF-TESTER and 18 more
 ```
 
-`import-list` gives code `0`, `3` when a row or a cell of the file was not read (the rest is written), and `2` for a file that is not a list of that layout.
+`import-list` gives code `0`, `3` when a row or a cell of the file was not read (the rest is written), and `2` for a file that is not a list of that layout (also a `.csv` that is not UTF-8: save it as "CSV UTF-8"). There is one `.bak` level: when an import replaces the `.bak` of the change before, the line says so (`the .bak of the change before was replaced`). Give `--dry-run` first to read the changes without writing.
 
 `new-harness` makes a new harness for each interface, each in its own file, the way **New harness…** of the System tab makes one: only its end connectors (the connectors of the library device of each block whose `interface` is the name of the interface, else one connector named after the block, with one pin, to fill in), `harness.kind` and `harness.implements` in the sidecar, and no wire, cable or pin assignment. A file name is the next free name of the numbered series of the harnesses of the same kind in the folder (`W108`, `W109` after `W101` to `W107`; the series of all harnesses when none has the kind; `harness-1`, `harness-2` when no harness name ends in a number). An interface that a harness of the kind builds already is left out, and the line names that harness, so that no link gets a second harness by mistake. No file is ever overwritten: a name that a `.yml` or a `.meta.yaml` of the folder has is skipped. Every harness is made before the first file is written, so a problem writes nothing.
 
