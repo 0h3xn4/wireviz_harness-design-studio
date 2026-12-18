@@ -603,7 +603,7 @@ When a panel break, a bulkhead or a separation connector splits a link into two 
 harness-design-studio drc --project harnesses --release
 ```
 
-The command prints one row for each harness of the folder: its kind, revision, open errors and warnings, rules not checked, release blockers, mass and whether its outputs are current. With `--release` it gives code `1` while any harness has a blocker. See [The status table of a project](CLI.md#the-status-table-of-a-project).
+The command prints one row for each harness of the folder: its kind, revision, open errors and warnings, rules not checked, release blockers, mass, whether its outputs are current and how many test results are written in its plan (`12 of 40 written`, counted from the `Result` cells you fill in on the sheet *Test*; the tool does not judge pass or fail). With `--release` it gives code `1` while any harness has a blocker. See [The status table of a project](CLI.md#the-status-table-of-a-project).
 
 ### Reuse a connector
 
@@ -692,7 +692,7 @@ The rule `interface-tie` of the rule report checks each tie: the harness mates b
 Click **File > Project report…**, check the project folder (the folder of the open harness, or choose one), click **Write report…** and choose where to save. The Workbench writes one `.ods` file on all harnesses of the folder, the same tables that the command line writes one by one:
 
 - *Report*: one line per part (how many harnesses have release blockers, how many interfaces, the requirement trace, the planned interfaces that are done or open) and what each sheet holds;
-- *Status*: the rules, release blockers, outputs and mass of each harness (`drc --project`);
+- *Status*: the rules, release blockers, outputs, test results and mass of each harness (`drc --project`);
 - *Interfaces*, *Devices* and *Connections*: the interfaces between devices, the box pins and the connection list (`wires --project`);
 - *Trace matrix*: the requirement IDs of the sidecars and of the blocks and interfaces of `system.blocks.yaml` (`wires --project --trace`), when an item names one or the project has `config/requirements.csv`;
 - *Planned interfaces* and *Diagram findings*: the harnesses against `system.blocks.yaml` (`blocks verify`), with the box connectors at both ends of each built link, when the folder has a block diagram without errors.
