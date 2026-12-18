@@ -90,6 +90,16 @@ def meta_schema() -> dict[str, Any]:
         "wires": _table(_table(_record(meta.WireMeta))),
         "waivers": {"type": ["array", "null"], "items": waiver},
         "layout": _table(point),
+        "imported": {
+            "type": ["object", "null"],
+            "properties": {
+                "bare_lengths": _table(
+                    meta.field_schema(meta.ImportedMeta.VALUE)
+                    | {"description": "A cable length without a unit, as the tool wrote it."}
+                )
+            },
+            "additionalProperties": False,
+        },
     }
     if list(props) != list(meta.TOP_KEYS):  # a new top key needs its schema here
         raise AssertionError(f"meta_schema: {sorted(set(meta.TOP_KEYS) ^ set(props))}")

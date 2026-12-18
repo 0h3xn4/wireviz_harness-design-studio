@@ -551,13 +551,19 @@ class FileCommands(WindowBase):
         self._hold(lock)
         self.untitled.drop()  # the work has a file name now
         self.recent.add(path)
+        switched = ""
         if moved and (self.config_dir is None or before is None):
             # the config folder of the new place (D7); a harness that had no file yet (an
             # import, a new harness) takes the one next to its first file (HF2-07)
             folder = self.config_next_to(path)
             if folder is not None:
                 self.set_config_dir(folder)
-        note = self.carry_after_save(before, path, carry)
+        elif moved and self.config_next_to(path) != self.config_next_to(before or path):
+            # into another project: its config folder (or none), as Open gives it (HF3-20); a
+            # Save As in the same project keeps the folder that the person chose
+            self.set_config_dir(self.config_next_to(path))
+            switched = " " + S.SAVED_CONFIG_SWITCHED.format(config=self.config_text())
+        note = switched + self.carry_after_save(before, path, carry)
         waiting = self.wires.waiting_rows()
         if waiting:
             self.show_message(S.SAVED_ROWS_WAIT.format(name=path.name, n=waiting) + note)

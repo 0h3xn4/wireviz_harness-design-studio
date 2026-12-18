@@ -322,6 +322,8 @@ RELOADED: Final = "Reloaded {name}."
 NOT_SAVED_CHANGED: Final = "Not saved: {name} changed on disk."
 CANNOT_SAVE: Final = "Cannot save {name}: {error}"
 SAVED: Final = "Saved {name}."
+# Save As into another project: the config folder of the new folder (HF3-20)
+SAVED_CONFIG_SWITCHED: Final = "The rules now use the config of the new folder. {config}."
 OPENED_EXAMPLE: Final = "Opened {name}. The rules use the config folder {config}."
 OPENED_EXAMPLE_PROJECT: Final = (
     "Opened the block diagram of the example project in {folder} on the System tab. "
@@ -2376,6 +2378,10 @@ CARRY_WHY_INTERFACE: Final = (
 CARRY_IF_SHARED: Final = (
     "{files} still give {old}: each is tied to another link of that name too. Change its "
     "connectors by hand if the rename is meant for it."
+)
+CARRY_WHY_NAMING: Final = (
+    "naming.json gives the device its own endings and prefixes: with the old name they count "
+    "for no pin, and Check shows wire-signal-mismatch on wires that did not change."
 )
 CARRY_MORE: Final = "… and {n} more"
 CARRY_GO: Final = "Change them too"

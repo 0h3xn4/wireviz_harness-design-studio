@@ -73,6 +73,7 @@ The file has these top keys:
 | `wires` | mapping: cable ID to a mapping of wire number to a record | Data of a wire. |
 | `waivers` | list of records | Warnings that a person accepted, each with a reason. |
 | `layout` | mapping: connector ID to a position | The position of each block in the Workbench. |
+| `imported` | a record | What the import of a harness of your own WireViz tool could not write into the `.yml`. |
 
 ### harness
 
@@ -357,6 +358,16 @@ waivers:
 
 Both fields are necessary.
 
+### imported
+
+`imported` is written by `import-tool` (and the import in the Workbench). It holds what the import could not write into the `.yml` file:
+
+| Field | Type | Allowed values | Meaning |
+| --- | --- | --- | --- |
+| `bare_lengths` | mapping: cable ID to a text | a text that is not empty | A cable length without a unit, as the tool wrote it (`W11: "100.0"`). WireViz would read it in metres, so the import does not write it when it is not given the unit (`--length-unit`). The rule `length-missing` names the value at every Check until you type the length with its unit. |
+
+A cable ID here that the `.yml` does not have is not an error. At each save, the entry of a cable that is no longer there, or that has a length now, is removed.
+
 ### Requirement IDs
 
 The verification matrix of a project traces each requirement to the design items that meet it. The field `reqs` of the harness, of a connector and of a wire lists the requirement IDs that the item serves, copied from the requirement tool of the team. Harness Design Studio does not look the IDs up and opens no link to a requirement tool. The IDs are text: a number is read as its text. An empty list is the same as no list.
@@ -602,7 +613,7 @@ This example is fictitious (EXAMPLE):
 | `line_ends` | list of pairs of texts | pairs of two different words of letters, such as `[["CMD", "RSP"]]` | More words that are the two ends of one line, for the rules `wire-signal-mismatch` and `link-signal-mismatch` and **Connect by signal names**. `TX`/`RX`, `TXD`/`RXD`, `TXP`/`RXP`, `TXN`/`RXN`, `DOUT`/`DIN`, `MOSI`/`MISO` and `SDO`/`SDI` are built in. They do not change the directions that `wire-direction` reads from a name. |
 | `same_endings` | list of pairs of texts | pairs of two different endings (one letter, a number, `+` or `-`), such as `[["A", "P"], ["B", "N"]]` | Endings that are the same line at the two ends, for the same rules: a device that writes `TXA` where the far device writes `RX_P`. `+` = `P` and `-` = `N` are built in. Endings that would make the two lines of a pair the same (`P` and `N`, `+` and `-`, `H` and `L`, `A` and `B`) are refused. No A/B rule is built in, because makers differ on whether `A` is the + or the - line of RS-422 and RS-485: check both ICDs. |
 | `prefixes` | list of texts | names of letters and digits, such as `["RS422"]` | Words in front of a signal name that the far end may leave out (an interface or bus name): `RS422_TXA` and `TXA` are the same name. A prefix is taken off one end only, so `RS422_TX` and `UART_RX` still differ. |
-| `devices` | mapping of device name to `same_endings` and `prefixes` | `{"VRWD6": {"same_endings": [["A", "P"]], "prefixes": ["RS422"]}}` | The endings and prefixes of one device only: they count when a pin of a connector whose `mates_device` is that device is compared (case and separators of the name are left out). Use it for one maker's way of writing names, so that a crossed pair at a device of another maker is still found; `same_endings` and `prefixes` at the top hold for every device. The same checks as for those keys. Endings that would make the two lines of a pair the same together with the top-level ones are left out. |
+| `devices` | mapping of device name to `same_endings` and `prefixes` | `{"VRWD6": {"same_endings": [["A", "P"]], "prefixes": ["RS422"]}}` | The endings and prefixes of one device only: they count when a pin of a connector whose `mates_device` is that device is compared (case is left out, and each run of separators (a space, `_`, `.`, `-`) is one separator: `RW-1` and `rw_1` are the same device, `RW1` is another). A key that names no device of the project (no block or subsystem of the block diagram and no `mates_device` of a sidecar of the folder) is a finding of `wire-signal-mismatch` with the target `naming.json devices.<name>`. A block rename (`blocks rename`, or **Name** on the System tab with **Change them too**) renames the key too. Use it for one maker's way of writing names, so that a crossed pair at a device of another maker is still found; `same_endings` and `prefixes` at the top hold for every device. The same checks as for those keys. Endings that would make the two lines of a pair the same together with the top-level ones are left out. |
 
 Without the file, or when the file is a placeholder, nothing is renamed. The import compares the whole cell, with case. The export does not rename back.
 

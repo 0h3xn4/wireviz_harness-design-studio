@@ -83,8 +83,8 @@ if TYPE_CHECKING:
     from hds.library import Library, LibraryItem
 
 OK, FAIL, USAGE = 0, 1, 2
-# `import-tool`: the files are written, but lengths without a unit are left, and WireViz reads
-# them in metres (HF2-18): a script that checks only the exit code sees it.
+# `import-tool`: the files are written, but lengths without a unit are not (WireViz would read
+# them in metres; HF2-18, HF3-05): a script that checks only the exit code sees it.
 BARE_LENGTHS = 3
 
 PROG = "harness-design-studio"  # `hds` is a short alias of the same command
@@ -923,7 +923,7 @@ def cmd_import_tool(args: argparse.Namespace) -> int:
         templates = list(find_templates(src, needed)) if needed else []
         for t in templates:
             _out(f"templates file found: {t}")
-    left: list[tuple[str, str]] = []  # lengths without a unit that stay so
+    left: list[tuple[str, str]] = []  # lengths without a unit, not written
     doc, notes = import_tool_harness(
         src,
         templates,
@@ -942,8 +942,10 @@ def cmd_import_tool(args: argparse.Namespace) -> int:
         _out(f"wrote {p}")
     if left and args.length_unit is None:
         _out(
-            f"{len(left)} length(s) without a unit (WireViz reads them in metres): import again "
-            "with --length-unit m or --length-unit mm to write the unit."
+            f"{len(left)} length(s) without a unit not written (WireViz would read them in "
+            "metres); the values are in the .meta.yaml file and Check reports them "
+            "(length-missing) until the length is typed with its unit. Or import again with "
+            "--length-unit m or --length-unit mm to write them with the unit."
         )
         return BARE_LENGTHS
     return OK
@@ -998,8 +1000,10 @@ def _import_tool_files(args: argparse.Namespace) -> int:
     bare = [r.source.name for r in results if r.ok and per_file[r.source.name]]
     if bare:
         _out(
-            f"Lengths without a unit (WireViz reads them in metres) in {len(bare)} of the files: "
-            "import again with --length-unit m or --length-unit mm to write the unit."
+            f"Lengths without a unit in {len(bare)} of the files, not written (WireViz would "
+            "read them in metres); the values are in their .meta.yaml files and Check reports "
+            "them (length-missing) until the length is typed with its unit. Or import again "
+            "with --length-unit m or --length-unit mm to write them with the unit."
         )
     if done != len(results):
         return FAIL
@@ -1915,7 +1919,7 @@ def build_parser() -> argparse.ArgumentParser:
         "--length-unit",
         choices=("m", "mm"),
         help="the unit of the cable lengths without a unit, written into the .yml (without it, "
-        "they stay as written, WireViz reads them in metres and the exit code is 3)",
+        "they are not written, the sidecar keeps them for the Check and the exit code is 3)",
     )
     p.set_defaults(fn=cmd_import_tool)
 
