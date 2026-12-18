@@ -87,6 +87,9 @@ QSpinBox::up-arrow, QDoubleSpinBox::up-arrow {{ image: url("{up}"); width: {px(1
 QSpinBox::down-arrow, QDoubleSpinBox::down-arrow {{ image: url("{down}"); width: {px(10)}; height: {px(10)}; }}
 QToolButton::menu-button {{ border: none; background: transparent; width: {px(16)}; }}
 QToolButton::menu-arrow {{ image: url("{down}"); width: {px(10)}; height: {px(10)}; }}
+QToolButton[popupMode="2"] {{ padding-right: {px(22)}; }}
+QToolButton::menu-indicator {{ image: url("{down}"); subcontrol-origin: padding; subcontrol-position: center right; width: {px(10)}; height: {px(10)}; right: {px(6)}; }}
+QToolButton::menu-indicator:pressed, QToolButton::menu-indicator:open {{ position: relative; top: 0; left: 0; }}
 QLineEdit:disabled, QComboBox:disabled, QSpinBox:disabled, QDoubleSpinBox:disabled {{ background: {c("bg.canvas")}; color: {c("text.muted")}; border-color: {c("border.subtle")}; }}
 QLineEdit[refused="true"] {{ border: {ring} solid {c("status.critical")}; }}
 QTextEdit, QPlainTextEdit {{ background: {c("bg.surface")}; border: 1px solid {c("border.control")}; border-radius: {r_ctl}; padding: {s4} {s8}; selection-background-color: {c("accent")}; selection-color: {c("accent.text")}; }}
