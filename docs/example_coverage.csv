@@ -37,6 +37,7 @@ meta:harness.label,flatsat/W101.meta.yaml,Inspector with nothing selected (the h
 meta:harness.kind,flatsat/W201.meta.yaml,Inspector with nothing selected (the harness): Kind (Bench is a kind of config/types.json),
 meta:harness.implements,flatsat/W101.meta.yaml,"Inspector with nothing selected (the harness): Implements; or System tab: select a link, New harness… / Implement in open harness",
 meta:harness.reqs,flatsat/W101.meta.yaml,Inspector with nothing selected (the harness): Requirements,
+meta:harness.fields,flatsat/W101.meta.yaml,"Inspector with nothing selected (the harness): one row per own field of its kind (Serial number, Cable maker; W201: Mass measured [g])",
 meta:connectors,flatsat/W101.meta.yaml,"Inspector, select a connector",
 meta:connectors.*.interface,flatsat/W101.meta.yaml,"Inspector, select a connector: Interface; or from the device in the library (Insert > Devices…)",
 meta:connectors.*.icd_doc,flatsat/W101.meta.yaml,"Inspector, select a connector: ICD document; or from the device in the library (Insert > Devices…)",
@@ -143,6 +144,7 @@ types:interface_types.*.fields,flatsat/config/types.json,"Design > Types of the 
 types:interface_types.*.fields.[].sum,flatsat/config/types.json,"Design > Types of the project…: Interface types, choose power, Fields…: Add… or Edit…: holds a number, Add it up over the links of each block; the side panel of a block (PCDU) shows Link sums, the block list and the project report the sheet Link sums",types field interface_types power Power flatsat --unit W --sum
 types:interface_types.*.lines,flatsat/config/types.json,"Design > Types of the project…: Interface types, Add… or Edit…: Lines it must carry (TX+, TX-, RX+, RX-, GND); the System tab side panel of a link shows which lines its harness has",types lines data 'TX+, TX-, RX+, RX-, GND' flatsat
 types:harness_kinds,flatsat/config/types.json,"Design > Types of the project…: choose the section, Add… or Edit…: Harness kinds (text, hidden)",types add harness_kinds
+types:harness_fields,flatsat/config/types.json,"Design > Types of the project…: Harness kinds, Fields…: Add… (name, unit, holds a number, harness kinds), Edit…, Rename…, Remove…",
 types:terminations,flatsat/config/types.json,"Design > Types of the project…: choose the section, Add… or Edit…: Pin terminations (text, crimped, hidden)",types add terminations
 types:block_types.*.hidden,flatsat/config/types.json,"Design > Types of the project…: choose the section, Add… or Edit…: Edit…, Hidden (facility); Remove… hides a shipped one",types remove
 requirements:id,flatsat/config/requirements.csv,Design > Requirements…: the column ID,

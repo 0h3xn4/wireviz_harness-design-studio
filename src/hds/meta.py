@@ -6,7 +6,8 @@ The schema is strict: an unknown key or a value of the wrong kind is an error wi
 Every field is optional. A missing value is never replaced by a default; the rules list it as
 `not checked`, and the harness plan writes `to fill in`.
 
-    harness: {label: "W001 EXAMPLE", kind: FM, implements: [IF-1, IF-3], reqs: [REQ-HAR-001]}
+    harness: {label: "W001 EXAMPLE", kind: FM, implements: [IF-1, IF-3], reqs: [REQ-HAR-001],
+              fields: {Serial number: "SN-0042", Mass measured: 412.5}}
     connectors:
       J1: {mates_device: OBC, mates_connector: J5, interface: UART1, icd_doc: ICD-001,
            icd_version: "2",
@@ -246,6 +247,49 @@ def _reqs(path: str, v: object) -> tuple[str, ...] | None:
     return tuple(out) or None
 
 
+# The own fields of a harness (sidecar `harness.fields`, roadmap R74): field name -> value, in the
+# order of the file. The fields are those of `harness_fields` in `config/types.json`.
+FieldValue = str | int | float
+FieldValues = tuple[tuple[str, FieldValue], ...]
+
+
+def _field_values(path: str, v: object) -> FieldValues:
+    """The own fields of the harness: a mapping of field name (a name of the files: no comma, no
+    line break, no spaces at the ends) to a text or a finite number. A YAML date is the text
+    it reads as (2026-12-31). An empty mapping is no fields. No value is judged (rule 5)."""
+    out: list[tuple[str, FieldValue]] = []
+    for k, value in _mapping(path, v).items():
+        try:
+            name = check_name(f"{path}.{k}", k)
+        except TypesError as exc:
+            raise MetaError(str(exc)) from None
+        where = f"{path}.{name}"
+        if isinstance(value, datetime.date):
+            value = value.isoformat()
+        if isinstance(value, bool) or not isinstance(value, (str, int, float)):
+            raise MetaError(f"{where}: give a text or a number, not {_kind(value)}.")
+        if isinstance(value, float) and not math.isfinite(value):
+            raise MetaError(f"{where}: give a finite number, not .nan or .inf.")
+        if isinstance(value, str) and (not value.strip() or "\n" in value):
+            raise MetaError(f"{where}: give a text that is not empty and has no line break.")
+        out.append((name, value))
+    return tuple(out)
+
+
+def field_value(values: FieldValues, name: str) -> FieldValue | None:
+    """The value of the own field `name` (None: no value)."""
+    return next((v for k, v in values if k == name), None)
+
+
+def with_field_value(values: FieldValues, name: str, value: FieldValue | None) -> FieldValues:
+    """`values` with the value of `name` set (in its place, else at the end; None: taken out)."""
+    if value is None:
+        return tuple((k, v) for k, v in values if k != name)
+    if any(k == name for k, _v in values):
+        return tuple((k, value if k == name else v) for k, v in values)
+    return (*values, (name, value))
+
+
 def _harness_name(path: str, v: object) -> str:
     """The file name of a harness of the same folder without `.yml` (`W011` for `W011.yml`)."""
     text = _text(path, v)
@@ -306,6 +350,13 @@ _SCHEMAS: dict[Any, dict[str, Any]] = {
         "type": "array",
         "items": {"type": "string", "pattern": INTERFACE_ID},
         "uniqueItems": True,
+    },
+    _field_values: {
+        "type": "object",
+        "propertyNames": {"pattern": NAME_PATTERN},
+        "additionalProperties": TEXT_OR_NUMBER,
+        "description": "The own fields of the harness (harness_fields of config/types.json): "
+        "field name -> a text or a number.",
     },
     _reqs: {
         "type": "array",
@@ -372,13 +423,23 @@ class HarnessMeta(_Record):
     implements: tuple[str, ...] = ()
     # the requirement IDs that the harness as a whole serves (the trace matrix, roadmap R20)
     reqs: tuple[str, ...] | None = None
+    # the own fields of the harness (roadmap R74): (field name, value), in the order of the file
+    fields: FieldValues = ()
 
     CHECKS: ClassVar[dict[str, Any]] = {
         "label": _text,
         "kind": _kind_name,
         "implements": _ids,
         "reqs": _reqs,
+        "fields": _field_values,
     }
+
+    def to_dict(self) -> dict[str, Any]:
+        out = super().to_dict()
+        out.pop("fields", None)
+        if self.fields:
+            out["fields"] = {k: _plain(v) if isinstance(v, float) else v for k, v in self.fields}
+        return out
 
 
 @dataclass(frozen=True)

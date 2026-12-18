@@ -6,7 +6,8 @@ writes one by one, from the same modules, and adds nothing of its own:
 
 - *Report*: what the folder is, one line per part (the summaries below) and what each sheet
   holds;
-- *Status*: the status table of `drc --project DIR` (`hds.project_status`);
+- *Status*: the status table of `drc --project DIR` (`hds.project_status`), with a column per
+  own field of the harnesses (roadmap R74);
 - *Test results*: each distinct *Result* text of the plan of each harness with its count (the
   plans next to the harnesses or in the folder of their last export), when a plan holds one;
   the tool does not judge them (HF3-06);

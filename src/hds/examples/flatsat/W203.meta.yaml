@@ -4,6 +4,7 @@ harness:
   kind: Bench
   implements: [IF-14]
   reqs: [REQ-FS-061, REQ-FS-090]
+  fields: {Serial number: FS-W203-001 (EXAMPLE), Mass measured: 61.5}
 connectors:
   BOB_J2:
     label: EGSE W203/BOB/J2
