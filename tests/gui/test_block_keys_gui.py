@@ -286,17 +286,18 @@ def test_link_selected_blocks_adds_a_link_of_the_toolbar_type(folder: Path, qtbo
 def test_link_selected_blocks_is_greyed_and_says_why(folder: Path, qtbot: object) -> None:
     window = _open(folder, qtbot)
     act = window.actions_["link_selected"]
-    for keys in (
-        [],
-        ["block:PCDU"],
-        ["block:PCDU", "interface:IF-1"],
-        ["block:PCDU", "block:PSU", "block:Payload"],
-        ["block:PCDU", "subsystem:Avionics"],
+    for keys, words in (
+        ([], "nothing is"),
+        (["block:PCDU"], "1 block"),
+        (["block:PCDU", "interface:IF-1"], "1 block of 2 items"),
+        (["block:PCDU", "block:PSU", "block:Payload"], "3 blocks"),
+        (["block:PCDU", "subsystem:Avionics"], "1 block of 2 items"),
+        (["interface:IF-1"], "0 blocks of 1 item"),
     ):
         window.canvas.select(keys)
         assert not act.isEnabled(), keys
-        blocks = sum(1 for k in keys if k.startswith("block:"))
-        assert act.toolTip() == S.BLK_LINK_SELECTED_WHY.format(blocks=blocks, items=len(keys))
+        # the right plural (visual audit 3, VIS3-16)
+        assert act.toolTip() == S.BLK_LINK_SELECTED_WHY.format(selected=words)
     # the key with a wrong selection: nothing added, and the status bar says what to select
     window.canvas.select(["block:PCDU"])
     _focus_canvas(window, qtbot)
@@ -306,8 +307,22 @@ def test_link_selected_blocks_is_greyed_and_says_why(folder: Path, qtbot: object
         Qt.KeyboardModifier.ControlModifier | Qt.KeyboardModifier.ShiftModifier,
     )
     assert window.diagram.interface("IF-2") is None
-    assert window.last_message == S.BLK_LINK_SELECTED_WHY.format(blocks=1, items=1)
+    assert window.last_message == S.BLK_LINK_SELECTED_WHY.format(selected="1 block")
     assert window.link_selected() is None  # called from elsewhere: the same word
+
+
+def test_the_new_commands_have_icons_of_their_own() -> None:
+    """Every command of the Diagram menu has an icon of its own (VIS-25; visual audit 3,
+    VIS3-25)."""
+    from hds.gui.block_editor_actions import ICONS
+    from hds.gui.icons import ICONS as SHAPES
+
+    names = [ICONS[k] for k in ("next_block", "previous_block", "link_selected")]
+    assert all(n in SHAPES for n in names)
+    others = [
+        n for k, n in ICONS.items() if k not in ("next_block", "previous_block", "link_selected")
+    ]
+    assert len(set(names)) == 3 and not set(names) & set(others)
 
 
 def test_link_selected_blocks_is_in_the_add_menu_and_the_menu_of_a_block(

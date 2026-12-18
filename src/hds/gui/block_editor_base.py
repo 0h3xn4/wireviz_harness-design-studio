@@ -28,7 +28,7 @@ layer knows them. The Properties at the right are `hds.gui.block_properties`."""
 from __future__ import annotations
 
 import contextlib
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import replace
 from pathlib import Path
 
@@ -85,6 +85,23 @@ ALL = ""  # the Show choice "All models" (None is the plan)
 REMOVED_NAMED = 3  # the head names this many removed items (Changed since…), the rest counted
 TITLE_CHARS = 24  # the title of the diagram keeps about this many letters (VIS2-04)
 STATE_CHARS = 8  # the state line beside it may shrink to this many, ending in "…"
+
+
+def selected_words(keys: Sequence[str]) -> str:
+    """What is selected, in words with the right plural: "nothing is", "1 block", "2 blocks of
+    3 items" (Link selected blocks, R86)."""
+    if not keys:
+        return S.BLK_SELECTED_NONE
+
+    def count(forms: tuple[str, str], n: int) -> str:
+        return forms[0 if n == 1 else 1].format(n=n)
+
+    blocks = sum(1 for k in keys if kind_of(k) == "block")
+    if blocks == len(keys):
+        return count(S.BLK_N_BLOCKS, blocks)
+    return S.BLK_SELECTED_OF.format(
+        blocks=count(S.BLK_N_BLOCKS, blocks), items=count(S.BLK_N_ITEMS, len(keys))
+    )
 
 
 class DiagramStep(QUndoCommand):
@@ -591,8 +608,7 @@ class EditorBase(QWidget):
         """Why Link selected blocks (R86) does nothing now: what to select."""
         if self.read_only:
             return S.SYS_READ_ONLY.format(holder=self.holder or "-")
-        blocks = sum(1 for k in self.canvas.selected if kind_of(k) == "block")
-        return S.BLK_LINK_SELECTED_WHY.format(blocks=blocks, items=len(self.canvas.selected))
+        return S.BLK_LINK_SELECTED_WHY.format(selected=selected_words(self.canvas.selected))
 
     def _selection(self) -> None:
         ids = self.selected_interfaces()

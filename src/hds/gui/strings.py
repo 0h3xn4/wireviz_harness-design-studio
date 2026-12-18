@@ -2440,6 +2440,11 @@ BLK_UNDO_MOVE: Final = "Move"
 # the keyboard of the System tab (R86)
 BLK_NUDGED: Final = "Moved {what}: {where} (grid steps). One Ctrl+Z takes the whole run back."
 BLK_NUDGE_MANY: Final = "{n} items"
+BLK_N_BLOCKS: Final = ("{n} block", "{n} blocks")
+BLK_N_ITEMS: Final = ("{n} item", "{n} items")
+# what is selected when Link selected blocks refuses: "1 block", "2 blocks of 3 items"
+BLK_SELECTED_OF: Final = "{blocks} of {items}"
+BLK_SELECTED_NONE: Final = "nothing is"
 BLK_NUDGE_RIGHT: Final = "{n} right"
 BLK_NUDGE_LEFT: Final = "{n} left"
 BLK_NUDGE_UP: Final = "{n} up"
@@ -2448,7 +2453,7 @@ BLK_NUDGE_BACK: Final = "back where it was"
 BLK_WALKED: Final = "{name} ({at} of {of}): Enter edits it, the arrow keys move it."
 BLK_LINK_SELECTED_WHY: Final = (
     "Select exactly two blocks to link them, the first one first (Ctrl+click adds the second);"
-    " now {blocks} blocks of {items} items are selected."
+    " now {selected} selected."
 )
 BLK_UNDO_RESIZE: Final = "Resize {name}"
 BLK_UNDO_DELETE: Final = "Delete {n} items"
