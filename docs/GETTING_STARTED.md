@@ -266,11 +266,22 @@ If the files cannot be read, a message gives the reason, and nothing changes.
 
 **Save as…** offers the name of the harness file with `.yml`, next to it.
 
+#### Import a new revision from the tool
+
+When you keep editing a harness in your tool, import each new revision over the harness you made from it. The import keeps what you added in HDS: the links the harness builds (`implements`), mates, requirement IDs, connector check records, library links, waivers and the places on the canvas. It takes only the harness itself and the pin **Level** and **Function** from the new file.
+
+1. Select **File > Import > Harness from the tool format…** (or **File > Open…**) and select the new revision of the file.
+2. If that harness is open, or its `.yml` (the file **Save as…** offers) is there, a window shows the change list first: how many HDS values are kept, replaced and dropped, and in the box what is dropped (data of a connector, pin or wire that the new file no longer has) and what is replaced (levels and functions that changed). **Show Details…** holds the whole list: the harness changes and each kept value.
+3. **Import** (the default) opens the harness with the import as one undo step. Unsaved work in an open harness stays under it. **Cancel** changes nothing.
+4. Check the drawing, then **File > Save**. The old files stay as `.bak` files. **Undo** takes the import back.
+
+A check record of a connector that changed stays, and **Check** says that the connector changed since it was checked. The command line does the same (`import-tool`; `--dry-run` shows the list only, `--replace-sidecar` writes a new sidecar).
+
 To import many harness files at once, select them all in the file window of **File > Import > Harness from the tool format…**:
 
 1. Choose the folder to write them into. Each file becomes `<name>.yml` there, with its `.meta.yaml` file and pictures. The open harness does not change.
 2. The Workbench finds the templates files of each file. For the files whose templates file it does not find, it asks once: **Choose file…**, **Import without it** or **Cancel**.
-3. Pin lists that do not fit the pins, and lengths without a unit, are asked once for all files, before anything is written. For lengths, **Choose per file…** asks the same question for each file, with its name in the title, when the files were written with different units. If a `.yml` of that name is in the folder already, it asks before it replaces it (the old file stays as a `.bak` file).
+3. Pin lists that do not fit the pins, and lengths without a unit, are asked once for all files, before anything is written. For lengths, **Choose per file…** asks the same question for each file, with its name in the title, when the files were written with different units. If a `.yml` of that name is in the folder already, it asks before it replaces it (the old file stays as a `.bak` file); the HDS data of its sidecar is kept, as above, and the summary says how many values were kept and dropped for each file.
 4. One window lists each file with its count of notes and the templates files it used, or why it was not imported. A file that fails does not stop the others. **Show Details…** holds the notes of every file. Read them, then open each `.yml` with **File > Open…**.
 
 To put the part templates into your library:
