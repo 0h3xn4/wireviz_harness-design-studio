@@ -221,6 +221,12 @@ def export_check(args: argparse.Namespace) -> int:
 def cmd_export(args: argparse.Namespace) -> int:
     from hds.export import export_harness
 
+    if args.project is not None:
+        return export_project(args)
+    if args.file is None:
+        raise UsageError("Give a harness file or --project DIR.")
+    if args.all:
+        raise UsageError("--all goes with --project only.")
     if args.check:
         if args.strict or args.force or args.release:
             raise UsageError("--check does not go with --strict, --release or --force.")
@@ -269,6 +275,87 @@ def cmd_export(args: argparse.Namespace) -> int:
     if not result.ok:
         return FAIL
     return FAIL if args.strict and result.open_errors else OK
+
+
+def _project_check(listing: Any) -> int:
+    """`export --project DIR --check`: the list only; code 1 when a harness needs an export."""
+    for item in listing.items:
+        why = f" ({'; '.join(item.notes)})" if item.notes else ""
+        _out(f"{item.file}: {item.state}{why}")
+    need = [i.file for i in listing.items if i.needed or not i.readable]
+    _out(
+        f"{len(need)} of {len(listing.items)} harness(es) need an export: {', '.join(need)}."
+        if need
+        else f"All {len(listing.items)} harness(es) are current."
+    )
+    return FAIL if need else OK
+
+
+def export_project(args: argparse.Namespace) -> int:
+    """`export --project DIR`: export each harness of the folder whose outputs are not current
+    (`hds.project_export`), one line each, then a summary. Code 1 when one could not be read or
+    exported or refused to replace a changed output (and with `--strict` / `--release` as for
+    one file, over every harness of the folder)."""
+    from hds.project_export import ProjectError, export_item, list_project
+
+    if args.file is not None:
+        raise UsageError("Give a harness file or --project DIR, not both.")
+    if args.meta is not None:
+        raise UsageError("--meta does not go with --project: each harness has its own sidecar.")
+    if args.check and (args.strict or args.force or args.release or args.all):
+        raise UsageError("--check does not go with --strict, --release, --force or --all.")
+    try:
+        listing = list_project(args.project, args.config, args.output)
+    except ProjectError as exc:
+        _err(f"{PROG} export: {exc}")
+        return USAGE
+    if args.check:
+        return _project_check(listing)
+    _out(f"config folder: {listing.config}" if listing.config else "config folder: none")
+    done = []
+    for item in listing.items:
+        d = export_item(
+            item,
+            config=listing.config,
+            force=args.force,
+            every=args.all,
+            rules=args.strict or args.release,
+        )
+        done.append(d)
+        (_err if d.failed else _out)(d.line(listing.folder))
+        if d.result is not None:
+            for line in d.result.warnings:
+                _err(f"  {line}")
+    _out(listing.summary(done))
+    if any(d.result is not None and d.result.refused for d in done):
+        _err(
+            f"{PROG} export: export again with --force to replace the changed file(s); a plan "
+            "that people filled in is then kept as <stem>.results-<date>.ods. Save a copy of any "
+            "other changed file first."
+        )
+    bad = any(d.failed for d in done)
+    if args.strict and any(d.open_errors for d in done):
+        _err("design rules: open errors (--strict: code 1)")
+        bad = True
+    if args.release and not _project_release(done):
+        bad = True
+    return FAIL if bad else OK
+
+
+def _project_release(done: Sequence[Any]) -> bool:
+    """`export --project --release`: print the open release blockers of every harness (exported
+    or skipped). False while one is open or the rules of an exported harness did not run."""
+    good = True
+    for d in done:
+        rc = d.release_check
+        if rc is None and not d.failed:
+            _err(f"release check: {d.item.file}: the design rules did not run")
+            good = False
+        elif rc is not None and not rc.ready:
+            for b in rc.blockers:
+                _err(f"release check: {d.item.file}: {b.line()}")
+            good = False
+    return good
 
 
 def export_release(result: Any) -> bool:
@@ -525,8 +612,28 @@ def add_harness_parsers(sub: argparse._SubParsersAction[argparse.ArgumentParser]
     p = sub.add_parser(
         "export", help="diagram, BOM, harness plan, rule report and provenance in one go"
     )
-    _harness_args(p)
-    p.add_argument("-o", "--output", help="output folder (default: next to the file)")
+    p.add_argument("file", nargs="?", help="the WireViz .yml file")
+    p.add_argument("--meta", help="the sidecar (default: <file>.meta.yaml next to it)")
+    p.add_argument(
+        "--config",
+        help="the config folder (default: none; with --project: config/ in DIR when it exists)",
+    )
+    p.add_argument(
+        "-o",
+        "--output",
+        help="output folder (default: next to the file; with --project: the folder of the last "
+        "export of each harness)",
+    )
+    p.add_argument(
+        "--project",
+        metavar="DIR",
+        help="export every harness of this folder whose outputs are not current",
+    )
+    p.add_argument(
+        "--all",
+        action="store_true",
+        help="with --project: export the harnesses whose outputs are current too",
+    )
     p.add_argument(
         "--check",
         action="store_true",
