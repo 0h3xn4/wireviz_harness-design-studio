@@ -331,7 +331,7 @@ class MainWindow(WindowActions):
             QEvent.Type.Show,
         ):
             # after the event: a zoom repaints, Esc ends a mode
-            QTimer.singleShot(0, self._update_status_fields)
+            QTimer.singleShot(0, self, self._update_status_fields)  # dropped with the window
         if watched is getattr(self, "toolbar", None) and event.type() in (
             QEvent.Type.Resize,
             QEvent.Type.LayoutRequest,
