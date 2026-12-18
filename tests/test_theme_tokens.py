@@ -142,7 +142,7 @@ def test_severities_and_selection_stay_apart_for_colour_blind_people(theme: str)
     close for protanopia, so two colours that come closer than 12 there must belong to findings
     with icons of different shapes (octagon, triangle, circle) and the word of the severity is
     in the row as well."""
-    from hds.gui.dialogs import SEVERITY_ICONS
+    from hds.gui.check_dialog import SEVERITY_ICONS
 
     icon_of = {token: name for name, token in SEVERITY_ICONS.values()}
     icon_of["status.normal"] = "pass"  # a waived finding

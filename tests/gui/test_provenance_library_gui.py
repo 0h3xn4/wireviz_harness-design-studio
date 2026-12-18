@@ -12,7 +12,7 @@ from pathlib import Path
 import pytest
 
 from hds.gui import strings as S
-from hds.gui.dialogs import folder_state
+from hds.gui.export_dialog import folder_state
 from hds.gui.main_window import MainWindow
 from hds.library import add_entry, load_library
 from hds.yaml_writer import HarnessDoc

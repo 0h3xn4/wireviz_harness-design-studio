@@ -1,0 +1,318 @@
+# SPDX-FileCopyrightText: 2026 0h3xn4
+# SPDX-License-Identifier: GPL-3.0-only
+"""The Config window: the config folder of the harness, its files, parts list and library."""
+
+from __future__ import annotations
+
+import json
+from collections.abc import Callable
+from pathlib import Path
+
+from PySide6.QtCore import Signal
+from PySide6.QtWidgets import (
+    QComboBox,
+    QFileDialog,
+    QFormLayout,
+    QLineEdit,
+    QMessageBox,
+    QPushButton,
+    QWidget,
+)
+
+from hds.drc.parts import ImportResult, import_parts
+from hds.gui import strings as S
+from hds.gui.a11y import name_controls
+from hds.gui.dialogs import Dialog, _button_row, _FolderRow, note_label
+from hds.gui.theme import mark
+
+
+# ---- config and parts ---------------------------------------------------------------------------
+def edit_targets() -> list[str]:
+    """Each FILE.KEY that the Config window can set, as `config --set` takes it (the config
+    files and `library.json`; the source of a value is set in its own field)."""
+    from hds.config import EDITABLE_FILES, settable
+
+    return [f"{name}.{key}" for name in EDITABLE_FILES for key in settable(name)]
+
+
+def import_summary(result: ImportResult) -> str:
+    """One short text for the result of a parts import."""
+    counts = [
+        S.IMPORT_COUNT.format(n=len(names), what=key)
+        for key, names in (
+            ("added", result.added),
+            ("updated", result.updated),
+            ("unchanged", result.unchanged),
+        )
+    ]
+    text = S.IMPORT_SUMMARY.format(counts=", ".join(counts))
+    if result.problems:
+        text += S.IMPORT_LEFT_OUT.format(n=len(result.problems), first=result.problems[0])
+    return text
+
+
+def library_text(folder: Path | None) -> str:
+    """The parts library of `parts.json` (`_library`, typed by a person) and the last file that
+    `import-parts` read (`_imports`), in one short text."""
+    from hds.config import library_record
+
+    lib, imports = library_record(folder)
+    parts = [f"{k} {lib[k]}" for k in ("name", "version", "source", "date") if k in lib]
+    text = S.LIBRARY_RECORD.format(record=", ".join(parts) if parts else S.LIBRARY_NOT_STATED)
+    if imports:
+        last = imports[-1]
+        more = S.N_IMPORTS.format(n=len(imports)) if len(imports) > 1 else ""
+        text += S.LAST_IMPORT.format(file=last["file"], sha=last["sha256"][:12], more=more)
+    return text
+
+
+def _value_text(value: object) -> str:
+    """A value as a person types it: a text as it is, anything else as JSON."""
+    if value is None:
+        return ""
+    return value if isinstance(value, str) else json.dumps(value, ensure_ascii=False)
+
+
+class ConfigDialog(Dialog):
+    """Choose the config folder, write the opt-in ECSS profile, import a parts list, set or unset
+    one key (the planner of `config --set`).
+
+    The config files are shared by every harness that uses the folder, so each write asks first
+    and names the file with its old and new value (AUD-32). A folder that does not exist is made
+    only when the person says so. Only "Use folder" changes the folder of the rules
+    (`folder_changed`); a write emits `config_written` with its folder."""
+
+    folder_changed = Signal(object)  # Path | None
+    config_written = Signal(object)  # Path: the folder whose files were written
+
+    def __init__(
+        self,
+        folder: Path | None = None,
+        parent: QWidget | None = None,
+        current: Callable[[], Path | None] | None = None,
+    ) -> None:
+        super().__init__(S.CONFIG_TITLE, parent)
+        self.current = current  # the folder the Workbench uses now (shown at each present)
+        self.box.addWidget(note_label(S.CONFIG_TEXT))
+        self.folder = _FolderRow(S.CONFIG_FOLDER)
+        if folder is not None:
+            self.folder.edit.setText(str(folder))
+        self.box.addWidget(self.folder)
+        self.outcome = note_label()
+        self.box.addWidget(self.outcome)
+        self.use_button = QPushButton(S.USE_FOLDER)
+        mark(self.use_button, "primary")
+        self.profile_button = QPushButton(S.WRITE_PROFILE)
+        self.profile_button.setToolTip(S.WRITE_PROFILE_TIP)
+        self.parts_button = QPushButton(S.IMPORT_PARTS)
+        close = QPushButton(S.CLOSE)
+        self.use_button.clicked.connect(self.use_folder)
+        self.profile_button.clicked.connect(self.write_profile)
+        self.parts_button.clicked.connect(self.choose_parts)
+        close.clicked.connect(self.close)
+        self.box.addLayout(
+            _button_row(self.use_button, self.profile_button, self.parts_button, close)
+        )
+        self.key = QComboBox()
+        self.key.addItems(edit_targets())
+        self.key.setAccessibleName(S.KEY)
+        self.value = QLineEdit()
+        self.value.setPlaceholderText(S.VALUE_PLACEHOLDER)
+        self.value.setAccessibleName(S.VALUE)
+        self.source = QLineEdit()  # `_sources.<key>`: where the value comes from (G6)
+        self.source.setPlaceholderText(S.SOURCE_PLACEHOLDER)
+        self.source.setAccessibleName(S.SOURCE)
+        self.source.returnPressed.connect(lambda: self.set_value())
+        form = QFormLayout()
+        form.addRow(S.KEY, self.key)
+        form.addRow(S.VALUE, self.value)
+        form.addRow(S.SOURCE, self.source)
+        self.box.addLayout(form)
+        self.set_button = QPushButton(S.SET)
+        self.set_button.setToolTip(S.SET_TIP)
+        self.unset_button = QPushButton(S.UNSET)
+        self.set_button.clicked.connect(self.set_value)
+        self.unset_button.clicked.connect(self.unset_value)
+        self.key.currentTextChanged.connect(self.show_value)
+        # the values of the folder in the field, not of the folder before (UX-FILES-07)
+        self.folder.edit.textChanged.connect(lambda _t: self.show_value())
+        self.value.returnPressed.connect(lambda: self.set_value())  # Enter sets (UX-FILES-01)
+        self.box.addLayout(_button_row(self.set_button, self.unset_button))
+        self.library = note_label()
+        self.box.addWidget(self.library)
+        self.show_value()
+
+    def present(self) -> None:
+        if self.current is not None:  # the folder in use now, not the one of the last time
+            folder = self.current()
+            self.folder.edit.setText(str(folder) if folder is not None else "")
+            self.outcome.setText("")
+            self.show_value()
+        super().present()
+
+    def confirm(self, title: str, text: str, go: str) -> bool:
+        """Ask one question; True when the person chooses `go` (Cancel is the default)."""
+        box = QMessageBox(self)
+        box.setIcon(QMessageBox.Icon.Question)
+        box.setWindowTitle(title)
+        box.setText(text)
+        yes = box.addButton(go, QMessageBox.ButtonRole.AcceptRole)
+        box.addButton(QMessageBox.StandardButton.Cancel)
+        box.setDefaultButton(QMessageBox.StandardButton.Cancel)
+        name_controls(box)
+        box.exec()
+        return box.clickedButton() is yes
+
+    def _folder(self, create: bool) -> Path | None:
+        """The folder of the field. `create`: a folder that does not exist is made when the
+        person says so (a typing mistake must not make a folder)."""
+        folder = self.folder.folder()
+        if folder is None:
+            self.outcome.setText(S.CHOOSE_A_FOLDER)
+            return None
+        if folder.is_dir():
+            return folder
+        if not create or not self.confirm(
+            S.CREATE_FOLDER_TITLE, S.CREATE_FOLDER_TEXT.format(folder=folder), S.CREATE_FOLDER
+        ):
+            self.outcome.setText(S.NO_FOLDER.format(folder=folder))
+            return None
+        try:
+            folder.mkdir(parents=True, exist_ok=True)
+        except OSError as exc:
+            self.outcome.setText(S.NOT_CHANGED.format(error=exc))
+            return None
+        return folder
+
+    def _written(self, folder: Path, text: str) -> None:
+        """After a write: the outcome, and a note when the rules use another folder."""
+        current = self.current() if self.current is not None else folder
+        if current is None or current.resolve() != folder.resolve():
+            shown = current if current is not None else S.NO_CONFIG_FOLDER
+            text = f"{text} {S.FOLDER_NOT_IN_USE.format(folder=shown)}"
+        self.outcome.setText(text)
+        self.config_written.emit(folder)
+        self.show_value()
+
+    def use_folder(self) -> Path | None:
+        folder = self._folder(create=False)
+        if folder is not None:
+            self.folder_changed.emit(folder)
+            self.outcome.setText(S.RULES_USE_FOLDER.format(folder=folder))
+            self.show_value()
+        return folder
+
+    def show_value(self) -> None:
+        """The value of the chosen key in the folder and its source, and the parts library."""
+        from hds.config import current_value, source_target
+
+        folder = self.folder.folder()
+        key = self.key.currentText()
+        self.value.setText(_value_text(current_value(folder, key)))
+        source = source_target(key)
+        self.source.setEnabled(source is not None)
+        self.source.setText(str(current_value(folder, source) or "") if source else "")
+        self.source.setToolTip("" if source else S.SOURCE_NONE)
+        self.library.setText(library_text(folder))
+
+    def _source_change(self, remove: bool) -> list[tuple[str, str | None]]:
+        """The edit of the source of the chosen key: the typed source when it differs from the
+        file; with `remove`, the source goes with its value."""
+        from hds.config import current_value, source_target
+
+        target = source_target(self.key.currentText())
+        if target is None:
+            return []
+        old = str(current_value(self.folder.folder(), target) or "")
+        new = "" if remove else self.source.text().strip()
+        if new == old:
+            return []
+        return [(target, new or None)]
+
+    def set_value(self) -> list[Path]:
+        return self.edit(self.value.text())
+
+    def unset_value(self) -> list[Path]:
+        return self.edit(None)
+
+    def edit(self, text: str | None) -> list[Path]:
+        """Set (or with None remove) the chosen key and its source: the same planner and checks
+        as `config --set`. A refused value changes no file. Asks first, with the file and the
+        old and new value."""
+        from hds.config import plan_edits
+
+        folder = self._folder(create=True)
+        if folder is None:
+            return []
+        changes = [(self.key.currentText(), text), *self._source_change(text is None)]
+        try:
+            plan = plan_edits(folder, changes)
+        except (OSError, ValueError) as exc:
+            self.outcome.setText(S.NOT_CHANGED.format(error=exc))
+            return []
+        lines = [e.text()[:1].upper() + e.text()[1:] + "." for e in plan.edits]
+        changed = [e for e in plan.edits if e.changed]
+        if changed:
+            files = dict.fromkeys(str(folder / f"{e.file}.json") for e in changed)
+            question = S.CONFIRM_SET_TEXT.format(changes=" ".join(lines), files=", ".join(files))
+            reviewed = [
+                f"{e.file}.json" for e in changed if e.key == "placeholder" and e.new is False
+            ]
+            if reviewed:
+                question += "\n\n" + S.MARKS_REVIEWED.format(file=", ".join(reviewed))
+            if not self.confirm(S.CONFIRM_CONFIG_TITLE, question, S.WRITE):
+                self.outcome.setText(S.NOTHING_WRITTEN)
+                return []
+        try:
+            written = plan.write()
+        except (OSError, ValueError) as exc:
+            self.outcome.setText(S.NOT_CHANGED.format(error=exc))
+            return []
+        self._written(folder, " ".join(lines + plan.notes()))
+        return written
+
+    def write_profile(self) -> list[Path]:
+        from hds import config
+
+        writer = getattr(config, "write_profile", None)
+        profiles = getattr(config, "PROFILES", ())
+        if writer is None or not profiles:
+            self.outcome.setText(S.PROFILE_MISSING)
+            return []
+        folder = self._folder(create=True)
+        if folder is None:
+            return []
+        if not self.confirm(
+            S.CONFIRM_CONFIG_TITLE, S.CONFIRM_PROFILE_TEXT.format(folder=folder), S.WRITE
+        ):
+            self.outcome.setText(S.NOTHING_WRITTEN)
+            return []
+        try:
+            written = list(getattr(config, "init_config", lambda d: [])(folder))
+            written += list(writer(folder, profiles[0], False))
+        except (OSError, ValueError) as exc:
+            self.outcome.setText(S.CANNOT_WRITE_PROFILE.format(error=exc))
+            return []
+        self._written(folder, S.PROFILE_WRITTEN.format(n=len(set(written)), folder=folder))
+        return written
+
+    def choose_parts(self) -> None:
+        source, _ = QFileDialog.getOpenFileName(self, S.IMPORT_PARTS_TITLE, "", S.PARTS_FILTER)
+        if source:
+            self.import_parts(Path(source))
+
+    def import_parts(self, source: Path) -> ImportResult | None:
+        folder = self._folder(create=True)
+        if folder is None:
+            return None
+        text = S.CONFIRM_IMPORT_TEXT.format(source=source, file=folder / "parts.json")
+        if not self.confirm(S.CONFIRM_CONFIG_TITLE, text, S.WRITE):
+            self.outcome.setText(S.NOTHING_WRITTEN)
+            return None
+        try:
+            result = import_parts(source, folder)
+        except (OSError, ValueError) as exc:
+            self.outcome.setText(S.CANNOT_IMPORT_PARTS.format(error=exc))
+            return None
+        self._written(folder, import_summary(result))
+        return result

@@ -24,9 +24,9 @@ from PySide6.QtWidgets import QApplication
 
 from hds.blocks import FILE_NAME
 from hds.gui import strings as S
+from hds.gui.add_connector_dialog import AddConnectorDialog
 from hds.gui.block_editor import BlockEditor
 from hds.gui.block_fields import parse_value
-from hds.gui.dialogs import AddConnectorDialog
 from hds.gui.main_window import MainWindow
 
 ROOT = Path(__file__).resolve().parents[2]

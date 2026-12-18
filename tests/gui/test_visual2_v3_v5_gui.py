@@ -22,9 +22,10 @@ from PySide6.QtWidgets import (
 
 from hds.blocks import FILE_NAME
 from hds.gui import strings as S
+from hds.gui.add_connector_dialog import AddConnectorDialog
 from hds.gui.block_dialogs import InsertSubsystemDialog
 from hds.gui.block_editor import BlockEditor
-from hds.gui.dialogs import AddConnectorDialog, fit_placeholders
+from hds.gui.dialogs import fit_placeholders
 from hds.gui.harness_fields import HarnessFieldForm, HarnessFieldsDialog
 from hds.gui.inspector import ElidedCombo
 from hds.gui.library_users import ProjectUpdateDialog

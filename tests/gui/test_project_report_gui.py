@@ -17,8 +17,8 @@ from PySide6.QtWidgets import QFileDialog
 
 from hds.gui import recent
 from hds.gui import strings as S
-from hds.gui.dialogs import ProjectReportDialog
 from hds.gui.main_window import MainWindow
+from hds.gui.report_dialog import ProjectReportDialog
 from hds.project_report import read_report
 
 ROOT = Path(__file__).resolve().parents[2]
