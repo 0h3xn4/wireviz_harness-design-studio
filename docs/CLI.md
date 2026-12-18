@@ -399,6 +399,7 @@ Rules of the import:
 - The first row holds the headings. The command finds the columns by their headings (for example `Part ID`, `Manufacturer`, `Approval`).
 - A column with the name of a rating (`contact_current_a`, `rated_voltage_v`, `dielectric_withstand_v`, `max_temp_c`, `mating_cycles`, `shield_insulated`, `conductive_finish`, `resistance_ohm_per_km`) goes into the `ratings` of the part. The cell must be a plain number.
 - A column `mass_g` (also `Mass [g]`, `Weight [g]`) goes into the `mass_g` of the part, a column `mass_g_per_m` (also `Mass [g/m]`, `Weight [g/m]`) into its `mass_g_per_m`. The cell must be a plain number. A heading without the unit (`Mass`, `Weight`) is not read: the unit would be a guess.
+- A column `Unverified` (also `Example data`) sets the mark `unverified` of the part (see [parts.json](META_FORMAT.md#partsjson)): `true`, `yes` or `1` marks it as example data that nobody has verified, `false`, `no` or `0` clears the mark. Any other text is a problem of the row.
 - The command merges the rows by part ID. A filled cell replaces the stored value. An empty cell keeps the stored value.
 - The command copies the approval status only when a column states it. It never guesses an approval status.
 - Limits: 8 MB for the file, 20000 rows, 200 columns.

@@ -2,6 +2,13 @@
 metadata:
   title: 'W207 bench: transceiver RF port to RF test set (EXAMPLE)'
   pn: W207
+  company: <img src="logo/example-logo.svg" height="40" alt="logo"> EXAMPLE Flatsat Team
+  description: A harness of the flatsat example project of Harness Design Studio
+  notes: 'EXAMPLE data only: fictitious parts and values. Not a real design.'
+  authors:
+    Created: {name: EXAMPLE harness designer, date: '2026-12-15'}
+    Checked: {name: EXAMPLE AIT lead, date: '2026-12-16'}
+  template: {name: din-6771, sheetsize: A3}
   revisions:
     A: {date: '2026-12-15', name: EXAMPLE, changelog: First issue for the flatsat (EXAMPLE)}
 connectors:
@@ -33,6 +40,8 @@ cables:
     length: 1.5
     length_unit: m
     shield: true
+    additional_components:
+    - {type: Heat-shrink marker sleeve, qty: 2, pn: EX-HS-MARK, manufacturer: EXAMPLE, mpn: EX-M-HS-MARK}
 connections:
 - - TRX_J3: [1]
   - C1: [1]

@@ -4,17 +4,80 @@
     "signal_colours": "EXAMPLE: the colour code of the flatsat harnesses"
   },
   "signal_colours": {
-    "+*": ["RD"],
-    "RTN_*": ["BK"],
-    "GND": ["BK"],
-    "CAN_H": ["WH"],
-    "CAN_L": ["BU"],
-    "*_TX+": ["WH"],
-    "*_TX-": ["BU"],
-    "*_RX+": ["WH"],
-    "*_RX-": ["BU"],
-    "INNER_SHIELD": ["GY"],
-    "JTAG_*": ["GY"],
-    "OBC_RESET": ["YE"]
+    "+*": [
+      "RD"
+    ],
+    "RTN_*": [
+      "BK"
+    ],
+    "GND": [
+      "BK"
+    ],
+    "SENSE_*": [
+      "OG"
+    ],
+    "CAN_H": [
+      "WH"
+    ],
+    "CAN_L": [
+      "BU"
+    ],
+    "TX+": [
+      "WH"
+    ],
+    "TX-": [
+      "BU"
+    ],
+    "RX+": [
+      "WH"
+    ],
+    "RX-": [
+      "BU"
+    ],
+    "*_TX+": [
+      "WH"
+    ],
+    "*_TX-": [
+      "BU"
+    ],
+    "*_RX+": [
+      "WH"
+    ],
+    "*_RX-": [
+      "BU"
+    ],
+    "*_TXA": [
+      "WH"
+    ],
+    "*_TXB": [
+      "BU"
+    ],
+    "*_RXA": [
+      "WH"
+    ],
+    "*_RXB": [
+      "BU"
+    ],
+    "*_OUT+": [
+      "WH"
+    ],
+    "*_OUT-": [
+      "BU"
+    ],
+    "*_IN+": [
+      "WH"
+    ],
+    "*_IN-": [
+      "BU"
+    ],
+    "INNER_SHIELD": [
+      "GY"
+    ],
+    "JTAG_*": [
+      "GY"
+    ],
+    "OBC_RESET": [
+      "YE"
+    ]
   }
 }

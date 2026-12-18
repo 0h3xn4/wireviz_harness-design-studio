@@ -9,6 +9,8 @@ the IPN is the part ID; InvenTree's `ID` column is a database number and is neve
 A column headed with the name of a rating (`contact_current_a`, `rated_voltage_v`, ...) is read
 into the part's `ratings`, as a plain number; a column `mass_g` or `mass_g_per_m` (also `Mass [g]`,
 `Mass [g/m]`, `Weight [g]`, `Weight [g/m]`: the heading names the unit) into the part's mass.
+A column `Unverified` (also `Example data`) sets the mark `unverified` of a part: `true`, `yes`
+or `1` marks it, `false`, `no` or `0` clears it; an empty cell keeps it as it was.
 
 `config/parts.json` holds `{"placeholder": ..., "parts": {ID: {field: value}}}`. Rows are merged by
 part ID: a field the file gives replaces the stored one, a field the file leaves empty keeps the
@@ -71,6 +73,10 @@ MASS_ALIASES: dict[str, tuple[str, ...]] = {
     "mass_g": ("massg", "weightg", "massgrams", "weightgrams"),
     "mass_g_per_m": ("massgperm", "massgm", "weightgperm", "weightgm"),
 }
+# The mark `unverified` (example data that nobody has verified, rule `part-unapproved`).
+UNVERIFIED_ALIASES = ("unverified", "exampledata")
+_YES = ("true", "yes", "1")
+_NO = ("false", "no", "0")
 RATING_KEYS = (
     "contact_current_a",
     "rated_voltage_v",
@@ -254,6 +260,10 @@ def map_columns(header: list[str]) -> tuple[dict[str, int], dict[str, int], bool
         if hit is not None:
             mapping[key] = hit
             used.add(hit)
+    hit = next((i for i, h in enumerate(norm) if h in UNVERIFIED_ALIASES and i not in used), None)
+    if hit is not None:
+        mapping["unverified"] = hit
+        used.add(hit)
     if "id" not in mapping:
         raise PartsImportError(
             "No column holds the part ID (headings such as IPN, Part ID, Part or ID)."
@@ -311,6 +321,11 @@ def import_parts(source: Path, config_dir: Path) -> ImportResult:
         ratings, bad = _plain_numbers({k: cell(c) for k, c in rating_cols.items()}, n)
         masses, bad_mass = _plain_numbers({k: cell(mapping.get(k)) for k in MASS_ALIASES}, n)
         new.update(masses)
+        mark = cell(mapping.get("unverified")).casefold()
+        if mark in _YES or mark in _NO:
+            new["unverified"] = mark in _YES
+        elif mark:
+            bad_mass = bad_mass or f"row {n}: unverified '{mark}' is not true or false"
         bad = bad or bad_mass
         if bad:
             result.problems.append(bad)

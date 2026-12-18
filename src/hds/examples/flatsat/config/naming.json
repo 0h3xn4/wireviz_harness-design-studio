@@ -1,11 +1,36 @@
 {
   "placeholder": false,
+  "_sources": {
+    "signal_map": "EXAMPLE: the signal names of the CAN team (inputs/W104-icd.csv)",
+    "line_ends": "EXAMPLE: the OBC names the umbilical lines by their own end (UMB_TM_OUT), the check-out EGSE by its end (UMB_TM_IN)",
+    "same_endings": "EXAMPLE: the wheel maker writes RS422 A for + and B for - (ICD-FS-RW)",
+    "prefixes": "EXAMPLE: the wheel maker puts RS422_ before its line names (ICD-FS-RW)"
+  },
+  "line_ends": [
+    [
+      "OUT",
+      "IN"
+    ]
+  ],
+  "prefixes": [
+    "RS422"
+  ],
   "role_map": {
     "+*": "power",
     "GND": "ground",
     "INNER_SHIELD": "shield",
     "RTN_*": "return"
   },
+  "same_endings": [
+    [
+      "A",
+      "P"
+    ],
+    [
+      "B",
+      "N"
+    ]
+  ],
   "signal_map": {
     "CANH": "CAN_H",
     "CANL": "CAN_L",

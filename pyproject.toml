@@ -82,6 +82,9 @@ hds = [
     "examples/flatsat/config/*.csv", "examples/flatsat/config/kinds/*/*.json",
     "examples/flatsat/config/icons/*.svg",
     "examples/flatsat/library/*.yml", "examples/flatsat/library/*.yaml",
+    "examples/flatsat/logo/*.svg", "examples/flatsat/inputs/*.csv", "examples/flatsat/inputs/*.net",
+    "examples/flatsat/inputs/tool-format/*.yaml",
+    "examples/flatsat/inputs/tool-format/templates/*.yaml",
 ]
 "hds.gui" = ["resources/*.svg", "resources/*.ico", "resources/*.txt", "resources/fonts/*.ttf", "resources/fonts/*.txt"]
 

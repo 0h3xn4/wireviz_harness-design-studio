@@ -1,0 +1,29 @@
+# EXAMPLE: a bench lead from the team tool: the battery line test sockets of the
+# breakout box to a multimeter. Lengths without a unit are in metres in this tool.
+metadata:
+  title: 'W208 bench, breakout box test sockets to multimeter (EXAMPLE)'
+  pn: W208
+connectors:
+  BOB +BAT [BOB; TP+]:
+    <<: *banana_red
+    pinlevel: [33V]
+    pinfunction: [Battery line test socket]
+  BOB RTN [BOB; TP-]:
+    <<: *banana_black
+    pinlevel: [0V]
+    pinfunction: [Battery return test socket]
+  DMM [DMM; IN]:
+    <<: *probe
+    pinlevel: [33V, 0V]
+    pinfunction: [Voltage input, Common]
+cables:
+  W1:
+    <<: *test_lead
+    length: 1.0
+connections:
+- - BOB +BAT [BOB; TP+]: [1]
+  - W1: [1]
+  - DMM [DMM; IN]: [1]
+- - BOB RTN [BOB; TP-]: [1]
+  - W1: [2]
+  - DMM [DMM; IN]: [2]

@@ -7,7 +7,7 @@ connectors:
     manufacturer: EXAMPLE
     mpn: EX-DS25P-BS
     pins: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25]
-    pinlabels: [UMB_TM_RX+, '', UMB_TC_TX+, '', OBC_RESET, '', GND, '', '', '', '', '', '', UMB_TM_RX-,
-      '', UMB_TC_TX-, '', '', '', '', '', '', '', '', '']
+    pinlabels: [UMB_TM_IN+, '', UMB_TC_OUT+, '', OBC_RESET, '', GND, '', '', '', '', '', SHIELD, UMB_TM_IN-,
+      '', UMB_TC_OUT-, '', '', '', '', '', '', '', '', '']
 connections:
 - [J1]
