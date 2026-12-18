@@ -436,20 +436,18 @@ A file with `"placeholder": true` is not reviewed yet. The rules do not use it. 
 ### Export
 
 1. Click **Export** (Ctrl+E).
-2. Check the export folder. It follows the open harness: a folder that you chose for another harness is replaced.
+2. Check the export folder. It starts in the folder of the last export of the open harness (the folder of the harness, or a subfolder such as `out` that holds its provenance file), the folder that `export --project`, `drc --project` and the trace matrix read. A folder that you chose for another harness is replaced. When you choose another folder, the window names the folder of the last export and the written test results of its plan, so that one harness does not get two sets of outputs.
 3. Click **Export**.
 
-The Workbench writes the `.yml` file and the sidecar, the diagram (SVG, PNG, HTML), the BOM (TSV), the harness plan (`.ods`), the rule report (`.drc.txt`, `.drc.json`) and the provenance file (`.provenance.json`) into the folder. While it works, the button shows *Exporting…* and the window shows each step. If a step fails, the window shows it, and the Workbench makes the other files. At the end, the window gives the count, for example *Exported 7 outputs and the provenance file to …*, and the line *Design rules: no open error.* or the count of open errors.
+The Workbench saves the harness first (with the questions of **Save**; if you do not save, nothing is exported) and exports its file, as `hds export FILE -o FOLDER` does: the rules read the project of the harness (its block diagram, its config folder), so the rule report holds what **Check** showed, whatever folder you choose. It writes the diagram (SVG, PNG, HTML), the BOM (TSV), the harness plan (`.ods`), the rule report (`.drc.txt`, `.drc.json`) and the provenance file (`.provenance.json`) into the folder. While it works, the button shows *Exporting…* and the window shows each step. If a step fails, the window shows it, and the Workbench makes the other files. At the end, the window gives the count, for example *Exported 7 outputs and the provenance file to …*, and the line *Design rules: no open error.* or the count of open errors.
 
 Before it writes anything, the Workbench asks when:
 
 - the design rules find open errors (*Export with open errors?*). The outputs could reach manufacturing with these errors. Click **Check** to see them first.
-- outputs in the folder were changed after the last export, for example a harness plan that people filled in (*Replace changed outputs?*). The export replaces them. Save a copy first if you need them.
-- the folder holds a different harness file of the same name (*Replace the harness file?*).
+- outputs in the folder were changed after the last export, for example a harness plan that people filled in (*Replace changed outputs?*). The export replaces them. A harness plan that holds written results or was changed after the export is kept first as `<stem>.results-<date>.ods`; save a copy of any other changed output first if you need it.
+- a harness that has no file yet (File > New, never saved) is written into the folder as `harness.yml`, and the folder holds a different harness file of that name (*Replace the harness file?*).
 
-When the folder is the folder of the open harness, the Workbench saves the harness first, with the questions of **Save**. If you do not save, nothing is exported.
-
-When the folder holds a provenance file, the **Export** window tells you if the outputs are current. If you change the harness after the export, the window shows that the outputs are out of date. Then export again.
+When the folder holds a provenance file, the **Export** window tells you if the outputs are current. It compares them with the files that the export would read: the saved harness file, or the harness of the editor when it has unsaved changes. If you change the harness after the export, the window shows that the outputs are out of date. Then export again.
 
 The **Preview** tab shows the WireViz diagram. It needs Graphviz. While WireViz draws, the tab says *Drawing the diagram…*, and over an old diagram a line says that it is out of date. Zoom with Ctrl+wheel or the zoom entries of the **Edit** menu, and drag to move the diagram. What WireViz warns about while it draws (an unknown colour, an ignored unit) is shown under the diagram. The rule `wireviz-warning` of the rule report lists the same warnings.
 
@@ -752,7 +750,7 @@ The rule `interface-tie` of the rule report checks each tie: the harness mates b
 
 ### Export every harness of the project
 
-Before a delivery or a review, click **File > Export project…**. The window lists the harnesses of the project folder (the folder of the System tab, else the folder of the open harness, or choose one) with the state of their outputs: `current`, `stale`, `missing`, `modified` or `not exported`, from the provenance file of their last export, and why. The harnesses that are not current are ticked. Tick or untick, then click **Export** (it names how many): each ticked harness is exported as **File > Export…** does, into the folder of its last export, and one summary lists what was written, what was current and skipped, and what failed. A harness that is open with changes that are not saved is not exported and is named: save it first. Before the export replaces an output that was changed by hand or a plan with written test results, one question names those files: **Replace and keep copies** (a filled-in plan is kept as `<name>.results-<date>.ods`), **Export the others** or **Cancel**. The command line does the same with `harness-design-studio export --project DIR`.
+Before a delivery or a review, click **File > Export project…**. The window lists the harnesses of the project folder (the folder of the System tab, else the folder of the open harness, or choose one) with the state of their outputs: `current`, `stale`, `missing`, `modified` or `not exported`, from the provenance file of their last export, and why. The harnesses that are not current are ticked; a row whose export will stop to ask (outputs changed by hand, or a plan with written test results) has a warning mark, and *(project folder)* stands for outputs next to the harness. The window opens as high as its list needs, up to two thirds of the screen. Tick or untick, then click **Export** (it names how many): each ticked harness is exported as **File > Export…** does, into the folder of its last export. The line above the list counts what happened (*Exported 2 of 14 harnesses; 12 not chosen.*) and says how many still need an export after the list is read again; the box under it names each harness: what was written, what was current and skipped, and what failed. A harness that is open with changes that are not saved is not exported and is named: save it first. Before the export replaces an output that was changed by hand or a plan with written test results, one question names those files: **Replace and keep copies** (a filled-in plan is kept as `<name>.results-<date>.ods`), **Export the others** or **Cancel**. The command line does the same with `harness-design-studio export --project DIR`.
 
 ### Write the project report
 
@@ -779,24 +777,26 @@ The report reads the saved files and the `config/` folder of the project folder.
 
 ## Part D: make the tool fit your team
 
-Harness Design Studio ships names as defaults, not as closed lists: the block types, the models, the interface types, the harness kinds and the pin terminations. Your project adds its own, renames them and removes them later, and a team saves its whole config folder as a standard for the next project. The tool never adds engineering values for you: the types hold names and colours only.
+Harness Design Studio ships names as defaults, not as closed lists: the block types, the models, the interface types, the harness kinds, the pin terminations and the pigtail colour codes. Your project adds its own, renames them and removes them later, and a team saves its whole config folder as a standard for the next project. The tool never adds engineering values for you: the types hold names and colours only.
 
 ### Add your own types
 
 1. Select **Design > Types of the project…** (on the System tab also **Diagram > Types of the project…**). The window names the file that holds the types: `config/types.json` of the config folder.
-2. Choose the **Section**: *Block types*, *Models*, *Interface types*, *Harness kinds* or *Pin terminations*. The table shows the shipped names and your own, with their text, colour and whether they are hidden.
+2. Choose the **Section**: *Block types*, *Models*, *Interface types*, *Harness kinds*, *Pin terminations* or *Pigtail colour codes*. The table shows the shipped names and your own, with their text, colour and whether they are hidden.
 3. Click **Add…**. Type the **Name in the files**, for example `PFM` (a model), `lab` (a block type), `optical` (an interface type), `Vibration` (a harness kind) or `IDC` (a pin termination), and the **Text** that a person reads. A block type can have models (one harness per common model, as a flight unit); a termination is crimped or not (the harness plan then shows the crimp tool of the contact, or none). Give a colour as `#rrggbb`, or leave it empty for a colour of its own. A block type also has a **Border colour**; an interface type has a **Line width** (above 0, at most 12) and **Dashes** (dash and gap lengths, such as `6 3`; empty: a solid line).
 4. Click **Edit…** to change the text, the colour or **Hidden** of a name, also of a shipped one. A hidden name is no longer offered; files that use it still work.
-5. A block type can have a **Picture**: a battery, a reaction wheel, a computer, a test rack and so on (23 pictures ship with the tool), or an SVG picture of your team (**Add an SVG file…**: it is checked and copied into `config/icons/`). Each block of the type shows the picture in front of its name, on the System tab and in the exported pictures; the name stays the main label. See [Pictures of block types](BLOCKS_FORMAT.md#pictures-of-block-types).
+5. A pigtail colour code has its **Colours by pin**, pin 1 first (`BK BN RD …`; `WHBKBN` is white with black and brown stripes), and its **Source**. The shipped `MIL-STD-681` gives pins 1 to 100; change it, hide it or add the code of your connector maker. See [Pigtail colour codes](#pigtail-colour-codes) below.
+6. A block type can have a **Picture**: a battery, a reaction wheel, a computer, a test rack and so on (23 pictures ship with the tool), or an SVG picture of your team (**Add an SVG file…**: it is checked and copied into `config/icons/`). Each block of the type shows the picture in front of its name, on the System tab and in the exported pictures; the name stays the main label. See [Pictures of block types](BLOCKS_FORMAT.md#pictures-of-block-types).
 
 ![The window Types of the project with the section Block types: the shipped types flight, egse, gse and facility with their text, whether they have models, colour, shipped and hidden, and the buttons Add, Edit, Rename, Remove and Close](images/types.png)
 
-The new names are offered at once: in the **Add** menu and the **Link** box of the System tab, in **File > New…** and the **Harness kind** of the Inspector, and in the **Termination** of a pin or a splice. On the command line:
+The new names are offered at once: in the **Add** menu and the **Link** box of the System tab, in **File > New…** and the **Harness kind** of the Inspector, in the **Termination** of a pin or a splice, and in the **Pigtail code** of a connector. On the command line:
 
 ```
 harness-design-studio types add models PFM --name "protoflight model"
 harness-design-studio types add terminations IDC --not-crimped
 harness-design-studio types add block_types wheel --name "reaction wheel" --models --icon reaction_wheel
+harness-design-studio types add colour_codes EX-MAKER-9 --colours "BK BN RD OG YE GN BU VT GY" --source "EXAMPLE data sheet"
 harness-design-studio types list
 ```
 
@@ -812,6 +812,17 @@ harness-design-studio types remove interface_types rf --replace-with data
 ```
 
 `--dry-run` prints what would change and writes nothing. See [harness-design-studio types](CLI.md#harness-design-studio-types).
+
+### Pigtail colour codes
+
+A micro-D with a factory pigtail comes with its leads already crimped, each in the colour of its pin by the MIL-STD-681 colour code. The bench finds a lead by its colour, so the drawing must show that colour.
+
+1. Select the connector. In the Inspector, choose **Pigtail code** `MIL-STD-681` (or a code of your team).
+2. Draw the wires as usual. A wire on pin 7 gets colour 7 of the code (`BU`, blue); pin 20 gets `WHBKBN` (white with black and brown stripes), which WireViz draws striped. A colour that you type in the same action stays. The place of a pin in the code is its name read as a whole number; a pin named `A` gets no colour.
+3. For the wires that were there before, click **Apply pigtail colours** in the Inspector (or right-click the block). One undo step recolours every wire on the connector; the status line says how many wires changed and which.
+4. **Design > Check ECSS rules** warns `pigtail-colour` about a wire whose colour differs: it names the wire, the pin, the colour found, the colour of the code and the code. The *Notes* sheet of the harness plan prints the table of the code (pin and colour in words).
+
+`wires --import` fills a missing colour from the code too. The code name stays in the sidecar (`connectors.<c>.pigtail`), the colours in the `.yml`. A connector library entry can carry the code, so that a connector added from it brings it. See [Pigtail colour codes](META_FORMAT.md#pigtail-colour-codes).
 
 ### Give harnesses your team's own fields
 

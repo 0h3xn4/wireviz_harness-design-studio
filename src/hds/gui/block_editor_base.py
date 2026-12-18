@@ -49,8 +49,8 @@ from PySide6.QtWidgets import (
 
 from hds import block_edit, project_rename
 from hds.adapter import HarnessView
-from hds.block_changes import changed_keys, compare, removed_words
-from hds.block_outputs import LinkStatus, item_key, list_rows
+from hds.block_changes import change_marks, changed_keys, compare, removed_words
+from hds.block_outputs import ChangeMarks, LinkStatus, item_key, list_rows
 from hds.block_ports import Port, block_ports, port_of
 from hds.block_tie import TieOffer
 from hds.block_verify import (
@@ -319,6 +319,8 @@ class EditorBase(QWidget):
     # an edit is compared at once without Git), and what was removed since (for the state line)
     changes_base: tuple[str, Diagram] | None
     removed_since: tuple[str, ...]
+    # the changes that the canvas outlines while Changed since… is on (VIS3-07); else None
+    change_marks: ChangeMarks | None
     open_harness: str | None  # the file name of the harness open in the Workbench
     _pinned: dict[str, str]  # block -> the port that a drag chose, for its harness
     _backed_up: bool  # the file as opened is kept in system.blocks.yaml.bak
@@ -413,9 +415,12 @@ class EditorBase(QWidget):
         self.diagram = diagram
         errors = self._errors()
         self._compare(errors)
+        self.change_marks = None
         self.lit_items = self._lit()
         keys = None if self.lit_items is None else self.lit_items.keys
-        self.canvas.show_diagram(diagram, selected, self.status, self.ports(), keys)
+        self.canvas.show_diagram(
+            diagram, selected, self.status, self.ports(), keys, self.change_marks
+        )
         self._selection()
         self._update_head()
 
@@ -446,6 +451,9 @@ class EditorBase(QWidget):
             old = base[1] if base is not None and base[0] == hl.rev else Diagram()
             changes = compare(self.folder, hl.rev, old, self.diagram)
             self.removed_since = removed_words(changes)
+            # the changed items get the dashed outline of the exported picture, so that they
+            # do not look like the unchanged ends of a changed link (VIS3-07)
+            self.change_marks = change_marks(changes)
             return lit(self.diagram, hl, changed=changed_keys(changes))
         return lit(self.diagram, hl, self.open_links() if hl.kind == NOT_BUILT else None)
 
@@ -494,7 +502,13 @@ class EditorBase(QWidget):
     def _changed_text(self, what: str, got: Lit) -> str:
         """The state line of Changed since…: the changed blocks and links, and what was removed
         (it cannot be drawn, so it is named: the first few, the rest counted)."""
-        text = S.BLK_HL_STATE_CHANGED.format(what=what, blocks=got.blocks, links=got.links)
+        text = S.BLK_HL_STATE_CHANGED.format(
+            what=what,
+            blocks=got.blocks,
+            bs="" if got.blocks == 1 else "s",
+            links=got.links,
+            ls="" if got.links == 1 else "s",
+        )
         removed = self.removed_since
         if removed:
             names = ", ".join(removed[:REMOVED_NAMED])

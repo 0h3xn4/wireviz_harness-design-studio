@@ -92,7 +92,7 @@
     ["", "Total length of a cable type: the lengths (rear to rear) of its wires added up and divided by its wires per cable (1 for a wire of a WireViz bundle, which is a part of its own; else the wires of the type in one cable). It reads to fill in while a wire of the type has no length. Wires without a part number (sidecar part_id) are a row of their cable that asks for it."],
     ["", "Search: type a text into I3 (Function) or M3 (Shielding); a cell of that column in the rows of the near connectors that contains it, without regard to case, shows in red bold. An empty box marks nothing. LibreOffice reads the text as typed; Excel reads *, ? and ~ as wildcards."],
     ["", "The change register lists the revisions of the WireViz metadata of this harness (metadata: revisions); it is not typed into this file."],
-    ["", "A value that the harness, the sidecar and the config do not hold reads to fill in; nothing is invented. The data of the 5.3 plan that the harness does not hold (backshells, routing, colour codes by pin) is not shown."],
+    ["", "A value that the harness, the sidecar and the config do not hold reads to fill in; nothing is invented. The data of the 5.3 plan that the harness does not hold (backshells, routing) is not shown. Each pigtail colour code that a connector names (sidecar pigtail) is printed below, pin by pin."],
     ["", "The work sheets follow the CON_ sheets: Start here, Production, Pin matrix, Cut list, BOM, Budget, Pinout, Labels, Test, Review, Provenance."],
     ["", "This file is written by Harness Design Studio. An export overwrites it, formulas and typed changes alike; work on a copy."]
   ],

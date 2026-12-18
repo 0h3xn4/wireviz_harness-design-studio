@@ -42,13 +42,15 @@ PAGE = ROOT / "docs" / "COMPONENTS.md"
 LAYERS: tuple[tuple[str, tuple[str, ...]], ...] = (
     # the pictures of the block types: shipped line pictures and the reader of team SVG files
     ("pictures", ("hds.block_icons",)),
+    # the colour codes of WireViz, read in one place (the colours of a pigtail code are checked
+    # against them in hds.vocabulary, R94)
+    ("colours", ("hds.colours",)),
     # the block types, models, interface types and harness kinds a project can extend
     (
         "files",
         (
             "hds.files",
             "hds.pin_rows",
-            "hds.colours",
             "hds.vocabulary",
             "hds.signal_names",
             "hds.manual",  # the pages of the user manual in the package
@@ -70,9 +72,14 @@ LAYERS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("reqs", ("hds.reqs",)),  # the known requirement IDs of config/requirements.csv
     ("adapter", ("hds.adapter",)),
     ("provenance", ("hds.provenance",)),
+    # the pigtail colour codes by pin (R94): the rules, the plan, the wire list and the Workbench
+    ("pigtail", ("hds.pigtail",)),
     # the block diagram model (rule 1 exception) needs only the strict YAML reader of the base;
     # the rules read it (interface-tie) and the new harness of a link writes from it
     ("model", ("hds.blocks",)),
+    # the number of an own field as typed or in a cell: one rule for the Properties and Import
+    # list (HF5-07); it words numbers as the diagram does
+    ("numbers", ("hds.field_numbers",)),
     # the inline pairs of a folder (mates_harness): the rule interface-tie and the project views
     ("inline", ("hds.inline",)),
     # the mass and length budget (hds.budget) reads the view and the parts only
@@ -135,6 +142,11 @@ UPWARD = {("hds.cli", "hds.gui")}
 # What each module reads and what it gives. Keep each text short.
 IO: dict[str, tuple[str, str]] = {
     "hds": ("—", "The version"),
+    "hds.pigtail": (
+        "The sidecar `pigtail` of a connector, the `colour_codes` of `config/types.json`",
+        "The colour of a wire on a pigtail pin; the wires of a connector recoloured; the table "
+        "of a code",
+    ),
     "hds.adapter": (
         "A WireViz `.yml` file or dict, the sidecar, the config folder",
         "`HarnessView`: the WireViz `Harness` with the sidecar and the config, read only",
@@ -213,6 +225,10 @@ IO: dict[str, tuple[str, str]] = {
     "hds.blocks": (
         "The block diagram file `system.blocks.yaml` of a project; an edit; the library devices",
         "`Diagram` (blocks, subsystems, interfaces), its problems; the written file",
+    ),
+    "hds.field_numbers": (
+        "The text of a number field as a person types it or a cell of a list holds it",
+        "The number, or why it is refused (a thousands-grouped text with its two readings)",
     ),
     "hds.standards": (
         "A config folder, the standards folder of the team",
