@@ -1067,6 +1067,8 @@ def _import_tool_files(args: argparse.Namespace) -> int:
 
 # ---- the block diagram of a project -----------------------------------------------------------
 def _blocks_folder(args: argparse.Namespace) -> Path:
+    if getattr(args, "items", None) is not None:  # new-harness: IF ... [DIR]
+        args.ids, args.folder = _ids_and_folder(args.items)
     folder = Path(args.folder)
     if not folder.is_dir():
         raise FileNotFoundError(f"There is no folder {folder}.")
@@ -1125,9 +1127,10 @@ def _known_requirements(folder: Path, config_arg: str | None) -> tuple[tuple[str
 
 
 def cmd_blocks(args: argparse.Namespace) -> int:
-    """`blocks check|list|export|verify|diff|rename [DIR]`: the block diagram
+    """`blocks check|list|export|verify|diff|rename|new-harness [DIR]`: the block diagram
     `system.blocks.yaml` of a project. Nothing is written into a harness `.yml`; only a rename
-    changes the `mates_device` values of the sidecars that name the block."""
+    changes the `mates_device` values of the sidecars that name the block, and new-harness
+    writes new harness files (never over a file)."""
     from hds.block_outputs import (
         list_json,
         list_text,
@@ -1141,7 +1144,11 @@ def cmd_blocks(args: argparse.Namespace) -> int:
         return _blocks_diff(Path(args.folder), args)
     folder = _blocks_folder(args)
     diagram = _diagram(folder, getattr(args, "config", None))
-    handler = {"verify": _blocks_verify, "rename": _blocks_rename}.get(args.action)
+    handler = {
+        "verify": _blocks_verify,
+        "rename": _blocks_rename,
+        "new-harness": _blocks_new_harness,
+    }.get(args.action)
     if handler is not None:
         return handler(folder, diagram, args)
     if args.action == "list":
@@ -1298,6 +1305,72 @@ def cmd_rename_connector(args: argparse.Namespace) -> int:
         return OK
     doc.save(path)
     project_rename.apply(plan)
+    return OK
+
+
+def _ids_and_folder(items: list[str]) -> tuple[list[str], str]:
+    """`blocks new-harness [IF ...] [DIR]`: the last word is the project folder when it is a
+    folder, else the folder is this one."""
+    if items and Path(items[-1]).is_dir():
+        return items[:-1], items[-1]
+    return list(items), "."
+
+
+def _blocks_new_harness(folder: Path, diagram: Any, args: argparse.Namespace) -> int:
+    """`blocks new-harness IF ... | --not-built [--model MODEL] [DIR] [--dry-run]`: a new
+    harness for each interface, made as New harness… makes one (the end connectors of the
+    library devices, harness.kind and harness.implements, no wire), each in its own file with
+    the next free name; a link already built for the kind is left out (roadmap R70)."""
+    from hds.block_harness import (
+        NewHarnessError,
+        batch_rows,
+        kinds_of_harnesses,
+        make_harnesses,
+        project_library,
+        taken_names,
+    )
+    from hds.block_verify import verify
+    from hds.blocks import FILE_NAME
+    from hds.connection_list import load_views
+
+    if bool(args.ids) == bool(args.not_built):
+        raise UsageError("give the interface ids (IF-1 IF-2 ...) or --not-built, not both.")
+    errors = [p for p in diagram.check() if p.severity == "error"]
+    if errors:
+        for p in errors:
+            _err(p.text())
+        _err(f"{FILE_NAME} has errors: fix them first (blocks check).")
+        return FAIL
+    known = diagram.types.offered_kinds()
+    if args.model is not None and args.model not in known:
+        raise UsageError(f"--model: give one of {', '.join(known)}.")
+    views = load_views(folder) if any(folder.glob("*.yml")) else []
+    try:
+        rows = batch_rows(
+            diagram,
+            verify(diagram, views),
+            kinds_of_harnesses(views),
+            taken_names(folder),
+            args.ids or None,
+            args.model,
+            known,
+        )
+        config = Path(args.config) if args.config is not None else None
+        made = make_harnesses(
+            diagram, folder, rows, project_library(folder, config), dry_run=args.dry_run
+        )
+    except NewHarnessError as exc:
+        raise UsageError(str(exc)) from exc
+    for r in rows:
+        if not r.tick:
+            _out(f"{r.label}: left out, {r.note}")
+    verb = "would write" if args.dry_run else "wrote"
+    for m in made:
+        _out(f"{verb} {m.path} ({m.interface}, kind {m.kind or 'not set'})")
+    if not made:
+        _out("nothing to make: every link is built" if rows else "no link to make")
+    elif args.dry_run:
+        _out("dry run: nothing written")
     return OK
 
 
@@ -2056,6 +2129,32 @@ def build_parser() -> argparse.ArgumentParser:
         help="rename in system.blocks.yaml only; the sidecars keep the old name",
     )
     q.add_argument("--dry-run", action="store_true", help="show what would change only")
+    q = acts.add_parser(
+        "new-harness",
+        help="make a new harness for each interface (its end connectors from the library, "
+        "harness.kind and harness.implements, no wire), each in a new file",
+    )
+    q.add_argument(
+        "items",
+        nargs="*",
+        metavar="IF",
+        help="the interface ids (IF-1 IF-2 ...), then optionally DIR, the project folder "
+        "(default: this folder)",
+    )
+    q.add_argument(
+        "--not-built",
+        action="store_true",
+        help="every interface that no harness of the kind builds yet (with --model: every "
+        "interface that the model needs)",
+    )
+    q.add_argument(
+        "--model",
+        metavar="MODEL",
+        help="the kind of the new harnesses (default: the model the link needs that is not "
+        "built yet): FM, EM, QM, Flatsat or a model or harness kind of config/types.json",
+    )
+    q.add_argument("--config", metavar="DIR", help="the config folder (default: DIR/config)")
+    q.add_argument("--dry-run", action="store_true", help="show what would be written only")
     p.set_defaults(fn=cmd_blocks)
 
     p = sub.add_parser(

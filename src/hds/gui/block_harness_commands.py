@@ -7,22 +7,40 @@ harness and a drag from a port that builds a planned link (a layer of
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import replace
+from pathlib import Path
 
-from PySide6.QtCore import QPoint
+from PySide6.QtCore import QPoint, Qt
 from PySide6.QtWidgets import (
+    QAbstractItemView,
     QCheckBox,
     QComboBox,
     QDialog,
     QDialogButtonBox,
     QFormLayout,
+    QHeaderView,
     QLabel,
     QMenu,
+    QTableWidget,
+    QTableWidgetItem,
     QVBoxLayout,
     QWidget,
 )
 
-from hds.block_harness import EndChoice, NewHarnessError, default_ends, interfaces_of, new_harness
+from hds.block_harness import (
+    BatchRow,
+    EndChoice,
+    NewHarnessError,
+    batch_rows,
+    check_names,
+    default_ends,
+    interfaces_of,
+    kinds_of_harnesses,
+    make_harnesses,
+    new_harness,
+    taken_names,
+)
 from hds.block_outputs import item_key
 from hds.block_ports import port_of
 from hds.block_verify import short
@@ -123,6 +141,143 @@ class LinkHarnessDialog(QDialog):
             chosen = tuple(c for c, tick in ticks.items() if tick.isChecked())
             out.append(replace(end, connectors=chosen))
         return out
+
+
+class ManyHarnessDialog(QDialog):
+    """New harnesses… of the block diagram (R70): one row per link, with a tick, the name of
+    its new harness file, its kind and the harnesses that build it already (those rows start
+    unticked). "For model" fills the rows again for another model. Create checks the names
+    first (`check_names`) and says in the window what is wrong."""
+
+    COL_LINK, COL_NAME, COL_KIND, COL_BUILT = range(4)
+
+    def __init__(
+        self,
+        folder: Path,
+        rows_for: Callable[[str | None], list[BatchRow]],
+        built_for: Callable[[str, str | None], str],
+        kinds: list[str],
+        model: str | None,
+        parent: QWidget | None = None,
+    ) -> None:
+        super().__init__(parent)
+        self.setWindowTitle(S.BLK_MANY_TITLE)
+        self.setObjectName("block_new_harnesses")
+        self._folder = folder
+        self._rows_for = rows_for
+        self._built_for = built_for
+        self._kinds = kinds
+        self._rows: list[BatchRow] = []
+        box = QVBoxLayout(self)
+        box.addWidget(note_label(S.BLK_MANY_INTRO.format(folder=folder.name or folder)))
+        form = QFormLayout()
+        self.model_box = QComboBox()
+        self.model_box.addItem(S.BLK_MANY_EACH, None)
+        for k in kinds:
+            self.model_box.addItem(k, k)
+        self.model_box.setCurrentIndex(max(0, self.model_box.findData(model) if model else 0))
+        form.addRow(S.BLK_MANY_MODEL, self.model_box)
+        box.addLayout(form)
+        self.table = QTableWidget(0, 4)
+        self.table.setObjectName("block_new_harnesses_table")
+        self.table.setAccessibleName(S.BLK_MANY_TITLE)
+        self.table.setHorizontalHeaderLabels(list(S.BLK_MANY_COLUMNS))
+        self.table.setSelectionMode(QAbstractItemView.SelectionMode.NoSelection)
+        self.table.verticalHeader().setVisible(False)
+        header = self.table.horizontalHeader()
+        header.setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
+        header.setStretchLastSection(True)
+        box.addWidget(self.table, 1)
+        self.empty = note_label(S.BLK_MANY_NONE)
+        box.addWidget(self.empty)
+        self.error = note_label("")
+        self.error.setVisible(False)
+        box.addWidget(self.error)
+        buttons = QDialogButtonBox(
+            QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel
+        )
+        self.ok = buttons.button(QDialogButtonBox.StandardButton.Ok)
+        buttons.accepted.connect(self.accept)
+        buttons.rejected.connect(self.reject)
+        box.addWidget(buttons)
+        self.model_box.currentIndexChanged.connect(lambda _i: self.fill())
+        self.table.itemChanged.connect(lambda _item: self._count())
+        self.fill()
+        self.resize(760, 460)
+        name_controls(self)
+
+    def fill(self) -> None:
+        """The rows for the model chosen."""
+        data = self.model_box.currentData()
+        self._rows = self._rows_for(None if data is None else str(data))
+        self.table.blockSignals(True)
+        self.table.setRowCount(len(self._rows))
+        for n, r in enumerate(self._rows):
+            link = QTableWidgetItem(r.label)
+            link.setFlags(Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsUserCheckable)
+            link.setCheckState(Qt.CheckState.Checked if r.tick else Qt.CheckState.Unchecked)
+            self.table.setItem(n, self.COL_LINK, link)
+            self.table.setItem(n, self.COL_NAME, QTableWidgetItem(r.name))
+            kind = QComboBox()
+            kind.setAccessibleName(S.BLK_MANY_COLUMNS[self.COL_KIND])
+            for k in dict.fromkeys([*self._kinds, *([r.kind] if r.kind else [])]):
+                kind.addItem(k, k)
+            kind.addItem(S.NOT_SET, None)
+            kind.setCurrentIndex(max(0, kind.findData(r.kind)) if r.kind else kind.count() - 1)
+            kind.currentIndexChanged.connect(lambda _i, row=n: self._kind_changed(row))
+            self.table.setCellWidget(n, self.COL_KIND, kind)
+            built = QTableWidgetItem(r.note)
+            built.setFlags(Qt.ItemFlag.ItemIsEnabled)
+            self.table.setItem(n, self.COL_BUILT, built)
+        self.table.blockSignals(False)
+        self.empty.setVisible(not self._rows)
+        self.error.setVisible(False)
+        self._count()
+
+    def _kind_box(self, row: int) -> QComboBox:
+        box = self.table.cellWidget(row, self.COL_KIND)
+        assert isinstance(box, QComboBox)
+        return box
+
+    def _kind_changed(self, row: int) -> None:
+        data = self._kind_box(row).currentData()
+        item = self.table.item(row, self.COL_BUILT)
+        if item is not None:
+            item.setText(
+                self._built_for(self._rows[row].interface, None if data is None else str(data))
+            )
+
+    def _count(self) -> None:
+        n = sum(r.tick for r in self.rows())
+        if self.ok is not None:
+            self.ok.setText(S.BLK_MANY_CREATE.format(n=n))
+            self.ok.setEnabled(n > 0)
+
+    def rows(self) -> list[BatchRow]:
+        """The rows as the person left them (tick, name, kind)."""
+        out = []
+        for n, r in enumerate(self._rows):
+            link = self.table.item(n, self.COL_LINK)
+            name = self.table.item(n, self.COL_NAME)
+            data = self._kind_box(n).currentData()
+            out.append(
+                replace(
+                    r,
+                    tick=link is not None and link.checkState() == Qt.CheckState.Checked,
+                    name=name.text().strip() if name is not None else r.name,
+                    kind=None if data is None else str(data),
+                )
+            )
+        return out
+
+    def accept(self) -> None:
+        try:
+            check_names(self._folder, self.rows())
+        except NewHarnessError as exc:
+            self.error.setText(str(exc))
+            self.error.setVisible(True)
+            return
+        super().accept()
 
 
 class HarnessCommands(CanvasCommands):
@@ -257,6 +412,73 @@ class HarnessCommands(CanvasCommands):
             return None
         self.new_harness_requested.emit(doc, self.folder)
         return doc
+
+    def batch_rows_for(self, ids: list[str] | None, model: str | None) -> list[BatchRow]:
+        """The rows of New harnesses… for the interfaces `ids` (None: every link) and `model`
+        (None: per link a model not built yet)."""
+        return batch_rows(
+            self.diagram,
+            self.harness_verification(),
+            kinds_of_harnesses(self.views or []),
+            taken_names(self.folder),
+            ids,
+            model,
+            list(self.types.offered_kinds()),
+        )
+
+    def built_text(self, iid: str, kind: str | None) -> str:
+        """The Built already cell of the interface `iid` for the kind `kind`."""
+        rows = self.batch_rows_for([iid], kind)
+        return rows[0].note if rows else ""
+
+    def ask_new_harnesses(self, ids: list[str] | None, model: str | None) -> list[BatchRow] | None:
+        """Ask which links get a new harness, with which name and kind (None: cancelled)."""
+        dialog = ManyHarnessDialog(
+            self.folder,
+            lambda m: self.batch_rows_for(ids, m),
+            self.built_text,
+            list(self.types.offered_kinds()),
+            model,
+            self,
+        )
+        if dialog.exec() != QDialog.DialogCode.Accepted:
+            return None
+        return dialog.rows()
+
+    def new_harnesses(
+        self, ids: list[str] | None = None, rows: list[BatchRow] | None = None
+    ) -> list[Path]:
+        """New harnesses… (R70): a new harness file for each of the selected links (none
+        selected: every link), each made as New harness… makes one, written at once in the
+        folder of the diagram (never over a file). The person chooses the links, names and
+        kinds first (`rows` skips the question). Returns the files written."""
+        if self.harness_verification() is None:
+            self.show_message(S.BLK_MANY_ERRORS)
+            return []
+        if rows is None:
+            ids = ids if ids is not None else (self.selected_interfaces() or None)
+            shown = self.model()
+            model = shown if shown else None
+            try:
+                rows = self.ask_new_harnesses(ids, model)
+            except NewHarnessError as exc:
+                self.show_message(S.BLK_NEW_FAILED.format(error=exc))
+                return []
+            if rows is None:
+                return []
+        if not any(r.tick for r in rows):
+            self.show_message(S.BLK_MANY_NOTHING)
+            return []
+        try:
+            made = make_harnesses(self.diagram, self.folder, rows, self.library())
+        except NewHarnessError as exc:
+            self.show_message(S.BLK_NEW_FAILED.format(error=exc))
+            return []
+        names = ", ".join(m.path.stem for m in made)
+        text = S.BLK_MANY_DONE if len(made) > 1 else S.BLK_MANY_DONE_ONE
+        self.show_message(text.format(n=len(made), folder=self.folder.name, names=names))
+        self.harnesses_changed()
+        return [m.path for m in made]
 
     def implement(self, ids: list[str] | None = None) -> list[str]:
         """Ask the Workbench to add the interfaces `ids` (default: the selected ones) to
