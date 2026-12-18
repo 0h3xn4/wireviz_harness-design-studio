@@ -138,6 +138,7 @@ types:block_types.*.fields,flatsat/config/types.json,"Design > Types of the proj
 types:models,flatsat/config/types.json,"Design > Types of the project…: choose the section, Add… or Edit…: Models (text, hidden)",types add models
 types:interface_types,flatsat/config/types.json,"Design > Types of the project…: choose the section, Add… or Edit…: Interface types (text, colour, line width, dashes, hidden)",types add interface_types
 types:interface_types.*.fields,flatsat/config/types.json,"Design > Types of the project…: Interface types, choose a type, Fields…: Add…, Edit…, Rename…, Remove…",types field interface_types can 'Bit rate' flatsat --unit kbit/s --number
+types:interface_types.*.lines,flatsat/config/types.json,"Design > Types of the project…: Interface types, Add… or Edit…: Lines it must carry (TX+, TX-, RX+, RX-, GND); the System tab side panel of a link shows which lines its harness has",types lines data 'TX+, TX-, RX+, RX-, GND' flatsat
 types:harness_kinds,flatsat/config/types.json,"Design > Types of the project…: choose the section, Add… or Edit…: Harness kinds (text, hidden)",types add harness_kinds
 types:terminations,flatsat/config/types.json,"Design > Types of the project…: choose the section, Add… or Edit…: Pin terminations (text, crimped, hidden)",types add terminations
 types:block_types.*.hidden,flatsat/config/types.json,"Design > Types of the project…: choose the section, Add… or Edit…: Edit…, Hidden (facility); Remove… hides a shipped one",types remove
@@ -175,6 +176,7 @@ cli:types add,flatsat/config/types.json,Design > Types of the project…: Add…
 cli:types picture,flatsat/config/icons/breakout.svg,"Design > Types of the project…: Edit…, the picture of a block type",types picture breakout breakout.svg flatsat
 cli:types rename,flatsat/config/types.json,Design > Types of the project…: Rename…,types rename terminations ferrule crimp_ferrule flatsat
 cli:types remove,flatsat/config/types.json,Design > Types of the project…: Remove…,types remove interface_types analog flatsat
+cli:types lines,flatsat/config/types.json,"Design > Types of the project…: Interface types, Edit…: Lines it must carry",types lines can 'CAN_H, CAN_L, GND' flatsat
 cli:types field,flatsat/config/types.json,"Design > Types of the project…: Fields…: Add… or Edit…",types field block_types obc Power flatsat --unit W --sum
 cli:types field-rename,flatsat/system.blocks.yaml,"Design > Types of the project…: Fields…: Rename…",types field-rename block_types obc Supplier Manufacturer flatsat
 cli:types field-remove,flatsat/config/types.json,"Design > Types of the project…: Fields…: Remove…",types field-remove interface_types data Protocol --drop-values flatsat

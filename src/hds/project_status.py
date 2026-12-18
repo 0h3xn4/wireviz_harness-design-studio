@@ -11,7 +11,10 @@ folder when it exists (as the Workbench finds it next to a harness, D7), else no
   WireViz `metadata.revisions`, the one that the drawing shows);
 - `Errors`, `Warnings`: the open findings of the rule report (`hds.drc.run_drc`); the warnings
   add the inline connectors of the harness whose pair does not match (`inline-pair`,
-  `hds.inline`, roadmap R31: a project check, listed under the table, not a blocker); `Not checked`:
+  `hds.inline`, roadmap R31: a project check, listed under the table, not a blocker) and the
+  links of the block diagram of the folder that this harness builds without a wire for a line
+  of their interface type (`link-line-missing`, `hds.block_verify`, roadmap R71: listed under
+  the table, not a blocker); `Not checked`:
   the rules of the tool that did not run for missing values (the analyses outside the tool, which
   every harness lists, are not counted);
 - `Blockers`: the open blockers of the release check (`hds.drc.release_check`);
@@ -188,6 +191,8 @@ class ProjectStatus:
     rows: tuple[HarnessStatus, ...] = field(default_factory=tuple)
     # the inline connectors whose pair does not match (warnings `inline-pair`, R31)
     inline: tuple[PairFinding, ...] = ()
+    # the links built without a wire for a line of their type (warnings `link-line-missing`, R71)
+    lines: tuple[LineFinding, ...] = ()
 
     @property
     def ready(self) -> bool:
@@ -247,6 +252,9 @@ class ProjectStatus:
         if self.inline:
             n = len(self.inline)
             line += f" {n} inline pair{' does' if n == 1 else 's do'} not match."
+        if self.lines:
+            n = len(self.lines)
+            line += f" {n} link{' misses' if n == 1 else 's miss'} a line."
         tests = self.tests_line()
         if tests:
             line += f" {tests}."
@@ -286,6 +294,8 @@ class ProjectStatus:
             lines += ["", "Notes:", *notes]
         if self.inline:
             lines += ["", "Inline pairs (warnings):", *(f"  {f.text()}" for f in self.inline)]
+        if self.lines:
+            lines += ["", "Link lines (warnings):", *(f"  {f.text()}" for f in self.lines)]
         if release:
             for r in self.rows:
                 if r.blockers:
@@ -310,6 +320,7 @@ class ProjectStatus:
             "tests": self._tests_json(),
             "harnesses": [r.to_dict() for r in self.rows],
             **({"inline_pairs": [f.data() for f in self.inline]} if self.inline else {}),
+            **({"link_lines": [f.data() for f in self.lines]} if self.lines else {}),
         }
 
     def _tests_json(self) -> dict[str, Any]:
@@ -368,6 +379,57 @@ def _outputs(view: HarnessView, folder: Path) -> tuple[str, tuple[str, ...]]:
     return state, tuple(notes)
 
 
+@dataclass(frozen=True)
+class LineFinding:
+    """A link of the block diagram that a harness builds without a wire for a line of its
+    interface type (`link-line-missing`, roadmap R71)."""
+
+    harness: str
+    interface: str
+    missing: tuple[str, ...]
+    message: str
+
+    def text(self) -> str:
+        return f"{self.harness}: WARNING link-line-missing {self.interface}: {self.message}"
+
+    def data(self) -> dict[str, Any]:
+        return {
+            "harness": self.harness,
+            "interface": self.interface,
+            "missing": list(self.missing),
+            "message": self.message,
+        }
+
+
+def link_lines(
+    folder: Path, config: Path | None, views: Sequence[tuple[str, HarnessView]]
+) -> tuple[LineFinding, ...]:
+    """The links of the block diagram of `folder` that `views` build without a wire for a line
+    of their interface type (R71). None when the folder has no block diagram, it cannot be read
+    or has an error (`blocks check` says why), or no link has a type with `lines`."""
+    from hds.block_verify import line_finding, verify
+    from hds.blocks import BlocksError, blocks_path, load_blocks, project_types
+
+    path = blocks_path(folder)
+    if not views or not path.is_file():
+        return ()
+    try:
+        diagram = load_blocks(path, project_types(config))
+    except (BlocksError, OSError):
+        return ()
+    if not any(diagram.types.interface_lines(i.type) for i in diagram.interfaces):
+        return ()
+    if any(p.severity == "error" for p in diagram.check()):
+        return ()
+    out = []
+    for p in verify(diagram, views).planned:
+        for c in p.line_checks:
+            if c.missing:
+                message = line_finding(p.interface, c).message
+                out.append(LineFinding(c.harness, p.interface.id, c.missing, message))
+    return tuple(out)
+
+
 def _row(
     path: Path, config: Path | None, outputs: Path
 ) -> tuple[HarnessStatus, HarnessView | None]:
@@ -422,13 +484,14 @@ def read_status(
     views = [(p.name, view) for p, (_, view) in zip(paths, read, strict=True) if view is not None]
     unread = [p.name for p, (_, view) in zip(paths, read, strict=True) if view is None]
     pairs = inline_pairs(views, unread)
+    lines = link_lines(root, conf, views)
     rows = []
     for row, _ in read:
-        mine = len(pairs.findings_of(row.file))
+        mine = len(pairs.findings_of(row.file)) + sum(f.harness == row.file for f in lines)
         if mine and row.warnings is not None:
             row = replace(row, warnings=row.warnings + mine)
         rows.append(row)
-    return ProjectStatus(root, conf, out, tuple(rows), pairs.findings)
+    return ProjectStatus(root, conf, out, tuple(rows), pairs.findings, lines)
 
 
 # ---- writing ------------------------------------------------------------------------------------

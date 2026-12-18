@@ -20,6 +20,7 @@ Draw, edit and use it on the **System** tab of the Workbench: **Block diagram** 
 - [Harness per model](#harness-per-model)
 - [Requirement IDs](#requirement-ids)
 - [Your own fields](#your-own-fields)
+- [Lines a link must carry](#lines-a-link-must-carry)
 - [The check](#the-check)
 - [Draw and edit on the System tab](#draw-and-edit-on-the-system-tab)
 - [Rename a block, a connector or a harness](#rename-a-block-a-connector-or-a-harness)
@@ -150,7 +151,7 @@ The shipped block types, models, interface types, harness kinds and pin terminat
 | --- | --- |
 | `block_types` | `name` (the text a person reads; default: the key), `models` (`true`: its blocks have models, as a flight unit; `false`, the default: it serves every model, as an EGSE), `fill` and `stroke` (`#rrggbb`), `icon` (the picture of its blocks, see [Pictures of block types](#pictures-of-block-types)), `fields` (the own fields of its blocks, see [Your own fields](#your-own-fields)), `hidden` |
 | `models` | `name`, `hidden`. Each model is also a harness kind. |
-| `interface_types` | `name`, `colour` (`#rrggbb`), `width` (above 0, at most 12), `dashes` (a list of lengths; `[]` is a solid line), `fields` (the own fields of its interfaces), `hidden` |
+| `interface_types` | `name`, `colour` (`#rrggbb`), `width` (above 0, at most 12), `dashes` (a list of lengths; `[]` is a solid line), `fields` (the own fields of its interfaces), `lines` (the lines that each link of the type must carry, see [Lines a link must carry](#lines-a-link-must-carry)), `hidden` |
 | `harness_kinds` | `name`, `hidden`: a kind that is no model (a test harness). |
 | `terminations` | `name`, `crimped` (`true`, the default: the harness plan shows the crimp tool of the contact part from `parts.json`; `false`: no crimp tool, as `solder`), `hidden`. The shipped ones are `crimp` and `solder`. A termination is the sidecar `termination` of a pin (and the kind of a splice or a joint). |
 
@@ -246,6 +247,26 @@ interfaces:
 - **Diagram > Types…**: choose a block type or an interface type and **Fields…** to add, change, rename or remove its fields. A rename takes the values of the diagram along; a removal of a field that holds values says so first and takes them out too. The command line does the same: `types field`, `types field-rename`, `types field-remove` (see [`types`](CLI.md#harness-design-studio-types)).
 
 A file without `fields` is the same file as before; `format` stays `1`. (A Workbench older than 6.28 refuses a file that uses `fields`, as it refuses any key it does not know.)
+
+## Lines a link must carry
+
+An interface type of `config/types.json` may list its `lines`: the lines that each link of the type must carry, named as your team names them. None is built in, and a type without `lines` is not checked.
+
+```json
+{
+  "interface_types": {
+    "data": {"lines": ["TX+", "TX-", "RX+", "RX-", "GND"]},
+    "can": {"name": "CAN bus", "lines": ["CAN_H", "CAN_L", "GND"]},
+    "power": {"lines": ["+28V", "RTN"]}
+  }
+}
+```
+
+Each name is a text that is not empty, with no spaces at the ends, no comma and no line break; a name twice (case left out) is an error. In the Workbench: **Diagram > Types…** (or **Design > Types of the project…**), choose *Interface types*, **Edit…**, and type the names with commas between them in **Lines it must carry**; the column *Lines* of the window shows them. On the command line: [`types lines`](CLI.md#harness-design-studio-types).
+
+`blocks verify`, **Check** on the System tab and `drc --project` compare, for each harness that builds a link of such a type, the signal names of its wires between the two blocks with the lines: the names of the pins at both ends (the pin label, else the sidecar `function`, else the wire labels), on the connectors that carry the interface (those with its name, else those that carry no other planned interface of the pair, as for the box connectors). A signal name carries a line when it is the same name, with the endings and prefixes of `config/naming.json` for the two devices (`TX_P` and `RS422_TXA` with the endings of the wheel maker carry `TX+`), or when it starts or ends with the words of the line (`TC_TX+` carries `TX+`, `RTN_OBC` carries `RTN`). A line that no name carries is the warning `link-line-missing`, which names the signal names it saw: `IF-8: RS422 TM/TC (data): no wire for SYNC in W105 (signal names seen: TC_TX+, ...)`. It is a warning, not an error: the link stays *done*. A link that no harness builds yet, and a harness without a wire between the two blocks (`not-wired`), are not checked.
+
+The side panel of a link on the System tab shows the row **Lines**: the lines of its type and, for each harness that builds it, which have a wire (`W105: all 5 found`, `W101: +28V found; missing RTN`), or, while no harness builds it, the lines to build. The lines are only compared: **New harness…** does not create wires from them, and nothing is written into a harness (rule 1).
 
 ## The check
 
@@ -359,6 +380,7 @@ For each planned interface and model the state is *done* (with the harnesses), *
 | `kind-not-model` | error (warning for a harness tied by name) | The kind of a harness that implements an interface is not a model that both blocks have. |
 | `claimed-twice` | error | Two harnesses of the same kind implement the same interface. |
 | `not-wired` | warning | A harness implements an interface and mates both blocks, but no wire joins them yet. |
+| `link-line-missing` | warning | A harness builds a link whose interface type lists `lines`, but has no wire for one of them between the two blocks (see [Lines a link must carry](#lines-a-link-must-carry)). |
 | `not-listed` | warning | A harness with `implements` joins two blocks, but its list names no interface of that pair. |
 | `not-planned` | warning | A harness joins two blocks with an interface that the diagram does not plan between them. |
 | `not-in-diagram` | warning | A harness connector mates a device that is no block of the diagram. |
@@ -367,7 +389,7 @@ For each planned interface and model the state is *done* (with the harnesses), *
 
 While the diagram has an error ([The check](#the-check)), nothing is compared. A link that ends at an inline connector (not traced to a box) is left out.
 
-`--json` writes one object: `format` (`"hds-blocks-verify"`), `version` (`1`), `file`, `model` (the `--model`, or `null`), `harnesses` (the file names), `done`, `open` and `problems` (the counts), `interfaces` (one object per planned interface: `id`, `from`, `to`, `name`, `type`, `harnesses`, `problem` (true or false) and `models`, a list of `model`, `state` (`done`, `open` or `problem`), `harnesses` and `connectors`, the box connectors `{"from": ["J5"], "to": ["J1"]}`, with `null` for a connector that is not given and empty lists while no harness builds it) and `findings` (`severity`, `code`, `target`, `message`).
+`--json` writes one object: `format` (`"hds-blocks-verify"`), `version` (`1`), `file`, `model` (the `--model`, or `null`), `harnesses` (the file names), `done`, `open` and `problems` (the counts), `interfaces` (one object per planned interface: `id`, `from`, `to`, `name`, `type`, `harnesses`, `problem` (true or false) and `models`, a list of `model`, `state` (`done`, `open` or `problem`), `harnesses` and `connectors`, the box connectors `{"from": ["J5"], "to": ["J1"]}`, with `null` for a connector that is not given and empty lists while no harness builds it; for a type with `lines` also `lines`: `wanted`, the lines of the type, and `harnesses`, one object per harness with a wire between the two blocks, with `harness`, `missing` and `seen`, the signal names it saw) and `findings` (`severity`, `code`, `target`, `message`).
 
 ## Connect the dots: status and new harnesses
 

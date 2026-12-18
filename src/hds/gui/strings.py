@@ -1966,6 +1966,16 @@ BLK_SHOW_TIP: Final = (
 BLK_SHOW_PLAN: Final = "Plan"
 BLK_SHOW_ALL: Final = "All models"
 BLK_STATUS: Final = "Status"
+# the lines of the interface type against the harnesses that build the link (R71)
+BLK_CARRIES: Final = "Lines"
+BLK_CARRIES_TIP: Final = (
+    "The lines that a link of this type must carry (Diagram > Types…), and which of them the "
+    "harness that builds it has a wire for."
+)
+BLK_CARRIES_WAITING: Final = "{lines} (checked when a harness builds the link)"
+BLK_CARRIES_ALL: Final = "{harness}: all {n} found ({lines})"
+BLK_CARRIES_SOME: Final = "{harness}: {found} found; missing {missing}"
+BLK_CARRIES_NONE: Final = "{harness}: missing {missing}"
 BLK_STATUS_LINE: Final = "{model}: {what}"
 BLK_STATUS_ENDS: Final = "{what} ({ends})"  # the harnesses, then the box connectors (R30)
 BLK_STATUS_OPEN: Final = "not built yet"
@@ -2099,6 +2109,17 @@ TYPES_WIDTH_PLACEHOLDER: Final = "a number above 0, at most 12 (empty: the width
 TYPES_DASHES: Final = "Dashes"
 TYPES_DASHES_PLACEHOLDER: Final = "dash and gap lengths, such as 6 3 (empty: a solid line)"
 TYPES_BAD_WIDTH: Final = "Line width: give a number above 0 and at most 12."
+# the lines that a link of an interface type must carry (R71)
+TYPES_LINES: Final = "Lines it must carry"
+TYPES_LINES_PLACEHOLDER: Final = (
+    "names with commas, such as TX+, TX-, RX+, RX-, GND (empty: not checked)"
+)
+TYPES_LINES_TIP: Final = (
+    "The lines that every link of this type must carry, named as your team names them. The "
+    "Check warns when the harness that builds a link has no wire with such a signal name "
+    "between the two blocks (TC_TX+ and TX_P count for TX+). Nothing is drawn into a harness."
+)
+TYPES_LINES_COLUMN: Final = "Lines"
 TYPES_BAD_DASHES: Final = (
     "Dashes: give lengths above 0 and at most 50 with spaces between them, such as 6 3."
 )

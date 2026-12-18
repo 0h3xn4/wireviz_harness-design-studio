@@ -103,7 +103,7 @@ OWN_TYPES = {
     },
     "models": {"Flatsat"},  # its own name; QM is hidden
     # data: the shipped type with own fields (R48: Data rate, Protocol)
-    "interface_types": {"can", "spacewire", "umbilical", "debug", "data"},
+    "interface_types": {"can", "spacewire", "umbilical", "debug", "data", "power"},
     "harness_kinds": {"Bench"},
     "terminations": {"IDC", "ferrule"},
 }

@@ -35,7 +35,12 @@ names and can rename, recolour or hide the shipped ones:
   (`reaction_wheel`, `battery`, `test_rack` …, `hds.block_icons.SHIPPED_PICTURES`) or the file
   name of an SVG picture of the team in `config/icons/` (`pcdu.svg`). No shipped type has one,
   so a diagram draws as before until a project gives one.
-- An interface type has the `colour`, `width` and `dashes` of its line.
+- An interface type has the `colour`, `width` and `dashes` of its line. It may list its
+  `lines` (roadmap R71): the lines that a link of the type must carry, named as the team names
+  them (`["TX+", "TX-", "RX+", "RX-", "GND"]`, `["+28V", "RTN"]`). `blocks verify` warns
+  (`link-line-missing`) when the harness that builds such a link has no wire for one of them; a
+  type without `lines` is not checked. No line is built in, and nothing is written into a harness
+  (rule 1).
 - A block type and an interface type may list `fields` (roadmap R48): the own fields that its
   blocks or interfaces carry under `fields:` in `system.blocks.yaml` (part number, supplier,
   power, data rate, whatever the team keeps). Each field has a `name`, an optional `unit` and a
@@ -75,7 +80,7 @@ TYPES_FILE = "types.json"  # in the config folder of a project
 TYPES_LABEL = f"config/{TYPES_FILE}"
 SECTIONS = ("block_types", "models", "interface_types", "harness_kinds", "terminations")
 BLOCK_TYPE_KEYS = ("name", "models", "fill", "stroke", "icon", "fields", "hidden")
-INTERFACE_TYPE_KEYS = ("name", "colour", "width", "dashes", "fields", "hidden")
+INTERFACE_TYPE_KEYS = ("name", "colour", "width", "dashes", "fields", "lines", "hidden")
 FIELD_KEYS = ("name", "unit", "kind", "sum")  # one own field of a block or interface type (R48)
 TEXT, NUMBER = "text", "number"
 FIELD_KINDS = (TEXT, NUMBER)
@@ -153,6 +158,8 @@ class InterfaceType:
     shipped: bool = False
     known: bool = True
     fields: tuple[FieldDef, ...] = ()  # the own fields of its interfaces (R48)
+    # the lines that a link of the type must carry, as the team names them (R71); () = not checked
+    lines: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -284,6 +291,11 @@ class Types:
 
     def interface_fields(self, key: str) -> tuple[FieldDef, ...]:
         return self.interface_type(key).fields
+
+    def interface_lines(self, key: str) -> tuple[str, ...]:
+        """The lines that a link of the interface type `key` must carry (R71; none: not
+        checked)."""
+        return self.interface_type(key).lines
 
     @property
     def harness_kinds(self) -> tuple[Named, ...]:
@@ -525,6 +537,27 @@ def _dashes(path: str, v: object) -> tuple[float, ...]:
     return tuple(_number(f"{path}[{i}]", d, 50.0) for i, d in enumerate(v))
 
 
+def read_lines(path: str, v: object) -> tuple[str, ...]:
+    """The `lines` of an interface type (R71): a list of names (`NAME_PATTERN`), each once
+    (case left out). Raises `TypesError` with `path`."""
+    if not isinstance(v, list):
+        raise TypesError(f'{path}: give a list of line names, such as ["TX+", "TX-", "GND"].')
+    out: list[str] = []
+    for i, name in enumerate(v):
+        line = check_name(f"{path}[{i}]", name)
+        if any(x.casefold() == line.casefold() for x in out):
+            raise TypesError(f"{path}[{i}]: the type has a line {line} already.")
+        out.append(line)
+    return tuple(out)
+
+
+def lines_from_text(text: str) -> tuple[str, ...]:
+    """The lines that a person types in one box, separated by commas (`TX+, TX-, GND`); an
+    empty text is no line, and an empty place between two commas is left out. Raises
+    `TypesError`."""
+    return read_lines("lines", [t.strip() for t in text.split(",") if t.strip()])
+
+
 def _interface_type(
     key: object, entry: object, shipped: Mapping[str, InterfaceType]
 ) -> InterfaceType:
@@ -539,6 +572,7 @@ def _interface_type(
         width=_number(f"{path}.width", e["width"], MAX_WIDTH) if "width" in e else base.width,
         dashes=_dashes(f"{path}.dashes", e["dashes"]) if "dashes" in e else base.dashes,
         fields=_fields(f"{path}.fields", e["fields"], False) if "fields" in e else base.fields,
+        lines=read_lines(f"{path}.lines", e["lines"]) if "lines" in e else base.lines,
         hidden=_bool(f"{path}.hidden", e["hidden"]) if "hidden" in e else base.hidden,
         known=True,
     )
@@ -660,6 +694,8 @@ def _own_line(t: InterfaceType, base: InterfaceType | None) -> dict[str, Any] | 
         e["dashes"] = [_plain(d) for d in t.dashes]
     if t.fields != ref.fields:
         e["fields"] = [f.to_dict() for f in t.fields]
+    if t.lines != ref.lines:
+        e["lines"] = list(t.lines)
     if t.hidden:
         e["hidden"] = True
     return e if e or base is None else None
@@ -817,6 +853,14 @@ def types_json_schema() -> dict[str, Any]:
                             "items": {"type": "number", "exclusiveMinimum": 0, "maximum": 50},
                         },
                         "fields": fields_of("interfaces", False),
+                        "lines": {
+                            "type": "array",
+                            "description": "The lines that a link of the type must carry, as "
+                            "the team names them (blocks verify: link-line-missing); none is "
+                            "built in.",
+                            "items": {"type": "string", "pattern": NAME_PATTERN},
+                            "uniqueItems": True,
+                        },
                         "hidden": hidden,
                     },
                 },
@@ -943,6 +987,15 @@ def rename(types: Types, section: str, old: str, new: str) -> Types:
     if section == "models" and item(out, "harness_kinds", old) is not None:
         out = rename(out, "harness_kinds", old, new)
     return out
+
+
+def with_lines(types: Types, key: str, lines: Iterable[str]) -> Types:
+    """The types with the lines of the interface type `key` set (R71; none: not checked). The
+    names are checked as `read_lines` checks them."""
+    x = item(types, "interface_types", key)
+    if not isinstance(x, InterfaceType):
+        raise TypesError(f"{key}: interface_types has no entry of that name.")
+    return put(types, "interface_types", replace(x, lines=read_lines("lines", list(lines))))
 
 
 # ---- the own fields of a type (R48; `hds.types_edit` carries a rename through the diagram) ----

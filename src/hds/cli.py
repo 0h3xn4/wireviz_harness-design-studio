@@ -1362,7 +1362,7 @@ def _types_list(config_dir: Path, as_json: bool) -> int:
             ],
             "interface_types": [
                 {"key": i.key, "name": i.name, "fields": [f.to_dict() for f in i.fields],
-                 "shipped": i.shipped, "hidden": i.hidden}
+                 "lines": list(i.lines), "shipped": i.shipped, "hidden": i.hidden}
                 for i in t.interface_types
             ],
             "harness_kinds": [
@@ -1403,7 +1403,8 @@ def _types_list(config_dir: Path, as_json: bool) -> int:
     lines += [f"  {m.key}: {m.name}{mark(m.shipped, m.hidden)}" for m in t.models]
     lines.append("Interface types:")
     lines += [
-        f"  {i.key}: {i.name}{fields(i.fields)}{mark(i.shipped, i.hidden)}"
+        f"  {i.key}: {i.name}{fields(i.fields)}"
+        f"{'; lines ' + ', '.join(i.lines) if i.lines else ''}{mark(i.shipped, i.hidden)}"
         for i in t.interface_types
     ]
     lines.append("Harness kinds:")
@@ -1469,9 +1470,10 @@ def _types_field(config_dir: Path, args: argparse.Namespace) -> Any:
 
 
 def cmd_types(args: argparse.Namespace) -> int:
-    """`types list|add|rename|remove|picture|field|field-rename|field-remove`: the block types,
-    models, interface types, harness kinds and pin terminations of a project
-    (`config/types.json`), and the own fields of the block and interface types (R48). A rename
+    """`types list|add|rename|remove|picture|lines|field|field-rename|field-remove`: the block
+    types, models, interface types, harness kinds and pin terminations of a project
+    (`config/types.json`), the lines that a link of an interface type must carry (R71) and the
+    own fields of the block and interface types (R48). A rename
     or a removal goes through the block diagram, the sidecars and the kind folders of the
     project folder."""
     from dataclasses import replace
@@ -1528,6 +1530,17 @@ def cmd_types(args: argparse.Namespace) -> int:
         if args.icon and isinstance(new, BlockType):
             new = replace(new, icon=_types_icon(args.icon, pictures))
         plan = types_edit.plan_change(config_dir, put(types, args.section, new), pictures)
+    elif args.action == "lines":
+        from hds.vocabulary import TypesError, lines_from_text, with_lines
+
+        types = load_types(config_dir if config_dir.is_dir() else None)
+        if not isinstance(item(types, "interface_types", args.key), InterfaceType):
+            raise UsageError(f"{args.key}: no interface type of that name (types list shows them).")
+        try:
+            changed = with_lines(types, args.key, lines_from_text(args.lines))
+        except TypesError as exc:
+            raise UsageError(str(exc)) from None
+        plan = types_edit.plan_change(config_dir, changed)
     elif args.action == "field":
         plan = _types_field(config_dir, args)
     elif args.action == "field-rename":
@@ -2148,6 +2161,16 @@ def build_parser() -> argparse.ArgumentParser:
     q.add_argument("section", choices=sections)
     q.add_argument("key")
     q.add_argument("--replace-with", metavar="NAME", help="the name that takes its place")
+    writing(q)
+    q = acts.add_parser(
+        "lines",
+        help="set the lines that every link of an interface type must carry (blocks verify "
+        "warns link-line-missing when its harness has no wire for one); '' for none",
+    )
+    q.add_argument("key", help="the interface type (its name in the files)")
+    q.add_argument(
+        "lines", help="the line names with commas between them, such as 'TX+, TX-, RX+, RX-, GND'"
+    )
     writing(q)
     typed = ("block_types", "interface_types")
     q = acts.add_parser(
