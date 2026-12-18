@@ -50,6 +50,10 @@ SEVERITY_ICONS = {
 }
 
 
+#: The least width of the Waive window, in average characters.
+WAIVE_CHARS = 56
+
+
 # ---- the rule check -----------------------------------------------------------------------------
 class WaiveDialog(Dialog):
     """Asks the written reason for a waiver and who accepts it (both required). "Waive" adds it
@@ -87,6 +91,9 @@ class WaiveDialog(Dialog):
         self.reason.returnPressed.connect(self.submit)
         self.by.returnPressed.connect(self.submit)
         self.box.addLayout(_button_row(self.ok_button, cancel))
+        # wide enough for "Rule box-connector-shared on PCDU_J3." on one line and a reason a
+        # person can read back (it was 282 px wide: VIS3-26)
+        self.setMinimumWidth(self.fontMetrics().averageCharWidth() * WAIVE_CHARS)
 
     def present(self) -> None:
         super().present()
@@ -196,6 +203,12 @@ class CheckDialog(Dialog):
         self._fade = _fade(self.tree)
         self.box.addWidget(self.tree, 1)
         self.resize(*_check_size(self))
+        # the whole text of the selected item: the column cuts a long one before its point
+        # (VIS3-21), and a tooltip is easy to miss
+        self.detail = note_label()
+        self.detail.setObjectName("check_detail")
+        self.detail.setVisible(False)
+        self.box.addWidget(self.detail)
         self.fix = note_label()  # how to fix the selected finding (the tool changes nothing)
         self.box.addWidget(self.fix)
         self.run_button = QPushButton(icon("check"), S.CHECK_AGAIN)
@@ -456,6 +469,10 @@ class CheckDialog(Dialog):
         self.unwaive_button.setEnabled(bool(self.selected_waivers()))
         fix = getattr(f, "fix", "") if f is not None else ""
         self.fix.setText(_fix_text(fix) if fix else S.SELECT_A_FINDING)
+        item = self._selected_item()
+        whole = item.text(2) if item is not None else ""
+        self.detail.setText(whole)
+        self.detail.setVisible(bool(whole))
 
     def _target_ids(self, target: str) -> list[str]:
         from hds.gui.lookup import target_items

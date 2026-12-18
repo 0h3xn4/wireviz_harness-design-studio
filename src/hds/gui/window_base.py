@@ -26,7 +26,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from pathlib import Path
 
-from PySide6.QtCore import QEvent, QRectF, QSize, QStandardPaths, Qt, QTimer
+from PySide6.QtCore import QEvent, QRect, QRectF, QSize, QStandardPaths, Qt, QTimer
 from PySide6.QtGui import (
     QAction,
     QKeySequence,
@@ -46,6 +46,9 @@ from PySide6.QtWidgets import (
     QMessageBox,
     QSplitter,
     QStackedWidget,
+    QStatusBar,
+    QStyle,
+    QStyleOption,
     QTabWidget,
     QToolBar,
     QWidget,
@@ -120,6 +123,51 @@ class FileLabel(QLabel):
             self.isEnabled(),
             self.shown_text(),
             self.foregroundRole(),
+        )
+
+
+class MessageBar(QStatusBar):
+    """The status bar: a message too long for the room left of the fields (mode, selection,
+    zoom) ends in "…" instead of running under them (VIS3-23); the tooltip has it whole.
+    `currentMessage()` is the whole message."""
+
+    LEFT = 6  # the margins of the message, as Qt draws it
+    GAP = 8
+
+    def __init__(self, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self.messageChanged.connect(self.setToolTip)
+
+    def message_rect(self) -> QRect:
+        """Where the message is drawn: from the left edge to the first field that shows."""
+        right = self.width() - self.LEFT
+        for w in self.findChildren(QWidget, options=Qt.FindChildOption.FindDirectChildrenOnly):
+            if w.isVisible() and w.width() > 0 and w.x() > self.LEFT:
+                right = min(right, w.x() - self.GAP)
+        return QRect(self.LEFT, 0, max(right - self.LEFT, 0), self.height())
+
+    def shown_message(self) -> str:
+        """The message as it is drawn: whole, or cut at the right with "…"."""
+        rect = self.message_rect()
+        return self.fontMetrics().elidedText(
+            self.currentMessage(), Qt.TextElideMode.ElideRight, rect.width()
+        )
+
+    def paintEvent(self, event: QPaintEvent) -> None:
+        if not self.currentMessage():
+            super().paintEvent(event)
+            return
+        # as QStatusBar draws itself with a message (the panel, then the text), but the text
+        # cut to its room
+        painter = QPainter(self)
+        opt = QStyleOption()
+        opt.initFrom(self)
+        self.style().drawPrimitive(QStyle.PrimitiveElement.PE_PanelStatusBar, opt, painter, self)
+        painter.setPen(self.palette().windowText().color())
+        painter.drawText(
+            self.message_rect(),
+            int(Qt.AlignmentFlag.AlignLeading | Qt.AlignmentFlag.AlignVCenter),
+            self.shown_message(),
         )
 
 
@@ -290,6 +338,14 @@ class WindowBase(QMainWindow):
         """The undo stack that Edit > Undo and Redo act on: the diagram's on the System tab."""
         editor = self.diagram_editor()
         return editor.undo_stack if editor is not None else self.store.undo_stack
+
+    def statusBar(self) -> QStatusBar:  # noqa: N802 (Qt name)
+        """The status bar of the window: a `MessageBar`, made on the first call."""
+        bar = self.findChild(MessageBar, options=Qt.FindChildOption.FindDirectChildrenOnly)
+        if bar is None:
+            bar = MessageBar(self)
+            self.setStatusBar(bar)
+        return bar
 
     def show_message(self, text: str) -> None:
         self.statusBar().showMessage(" ".join(text.split()))
