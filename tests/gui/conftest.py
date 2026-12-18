@@ -12,9 +12,9 @@ import re
 import shutil
 import subprocess
 import sys
-import time
 import warnings
 from collections.abc import Iterator, MutableMapping
+from typing import Any
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
@@ -66,8 +66,8 @@ pytest.importorskip("PySide6")
 pytest.importorskip("pytestqt")
 
 from PySide6.QtGui import QGuiApplication  # noqa: E402
-from PySide6.QtTest import QTest  # noqa: E402
 from PySide6.QtWidgets import QApplication, QMessageBox, QWidget  # noqa: E402
+from pytestqt.exceptions import TimeoutError as QtTimeoutError  # noqa: E402
 
 from hds.gui import main_window, recent, window_base  # noqa: E402
 from hds.gui.commands import DocStore  # noqa: E402
@@ -254,7 +254,7 @@ def window(qtbot: object, monkeypatch: pytest.MonkeyPatch) -> Iterator[MainWindo
     QApplication.processEvents()
 
 
-def make_active(widget: QWidget, timeout_ms: int = 2000) -> None:
+def make_active(qtbot: Any, widget: QWidget, timeout_ms: int = 2000) -> None:
     """Make the window of `widget` the active window, as a click on it does, so that a key press
     reaches the shortcuts of that window (Ctrl+Z of a device window). `activateWindow()` only asks
     the system, which may say no: on Windows a process that did not get the last input may not
@@ -265,10 +265,9 @@ def make_active(widget: QWidget, timeout_ms: int = 2000) -> None:
     activation of another process comes in between."""
     win = widget.window()
     win.activateWindow()
-    end = time.monotonic() + timeout_ms / 1000
-    while not win.isActiveWindow() and time.monotonic() < end:
-        QTest.qWait(10)
-    if not win.isActiveWindow():
+    try:
+        qtbot.waitUntil(win.isActiveWindow, timeout=timeout_ms)
+    except QtTimeoutError:
         with warnings.catch_warnings():  # deprecated for programs; tests only stand in a click
             warnings.simplefilter("ignore", DeprecationWarning)
             QApplication.setActiveWindow(win)

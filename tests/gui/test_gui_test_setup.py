@@ -7,10 +7,11 @@ test, and a key press that went to a widget of a window the system did not make 
 from __future__ import annotations
 
 import warnings
+from typing import Any
 
 import pytest
 from conftest import make_active  # the conftest of tests/gui (its folder is on sys.path)
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, QTimer
 from PySide6.QtGui import QKeySequence, QShortcut
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QDialog, QTableWidget, QVBoxLayout
@@ -23,11 +24,14 @@ START_CHECK_MS = 300  # the delay of the check in the program (main_window.GRAPH
 
 # ---- R-BLD-31: the start-up check of Graphviz is answered in the set-up -------------------------
 def test_the_graphviz_check_of_a_new_window_is_done_before_the_test_starts(
-    window: MainWindow, monkeypatch: pytest.MonkeyPatch
+    window: MainWindow, qtbot: Any, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     asked: list[float] = []
     monkeypatch.setattr(graphviz_check, "dot_available", lambda **_kw: asked.append(1) or True)
-    QTest.qWait(START_CHECK_MS + 200)  # a wait of the test: no `dot` call may fall into it
+    # a wait of the test, for a timer due after the check of the program: no `dot` call in it
+    later: list[bool] = []
+    QTimer.singleShot(START_CHECK_MS + 200, lambda: later.append(True))
+    qtbot.waitUntil(lambda: bool(later), timeout=5000)
     assert asked == []
     assert window.check_graphviz() and asked == [1]  # the check itself still runs when asked
 
@@ -49,12 +53,12 @@ class _Undoable(QDialog):
 
 
 def test_a_key_press_reaches_the_window_when_the_system_refuses_to_activate_it(
-    qtbot: object, monkeypatch: pytest.MonkeyPatch
+    qtbot: Any, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     other = QDialog()  # the window of another test process has the foreground
     target = _Undoable()
-    qtbot.addWidget(other)  # type: ignore[attr-defined]
-    qtbot.addWidget(target)  # type: ignore[attr-defined]
+    qtbot.addWidget(other)
+    qtbot.addWidget(target)
     target.show()
     other.show()
     with warnings.catch_warnings():  # stands in for the system: the other window is active
@@ -66,7 +70,7 @@ def test_a_key_press_reaches_the_window_when_the_system_refuses_to_activate_it(
     assert not target.isActiveWindow()
     QTest.keyClick(target.table, Qt.Key.Key_Z, Qt.KeyboardModifier.ControlModifier)
     assert target.undone == 0  # what failed on CI: the key went to the table
-    make_active(target.table, timeout_ms=200)
+    make_active(qtbot, target.table, timeout_ms=200)
     assert target.isActiveWindow()
     QTest.keyClick(target.table, Qt.Key.Key_Z, Qt.KeyboardModifier.ControlModifier)
     assert target.undone == 1
