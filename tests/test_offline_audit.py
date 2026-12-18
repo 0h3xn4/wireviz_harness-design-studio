@@ -562,6 +562,79 @@ def test_a_reused_process_id_does_not_loop_the_process_tree() -> None:
     assert names == ["python.exe", "dot.exe", "conhost.exe", "curl.exe", "dot.exe"]
 
 
+UPDATER = r"C:\Program Files (x86)\Google\GoogleUpdater\updater.exe"
+
+
+def _reuse_events(*, with_end: bool) -> list[dict[str, Any]]:
+    """EXAMPLE events of a run in which Windows gives the PID 0xfa0 of an ended hds step to a
+    runner program, which then starts updater.exe (as on the 6.23.0 pull request run)."""
+    t = "2026-12-18T10:00:{:02d}.0000000Z".format
+    events = [
+        {"Id": 4688, "Record": "1", "Time": t(1), "ProcessId": "0x3e8", "NewProcessId": "0xfa0",
+         "NewProcessName": PY, "ParentProcessName": PY, "CommandLine": "python -c step"},
+        {"Id": 4688, "Record": "2", "Time": t(2), "ProcessId": "0xfa0", "NewProcessId": "0x1004",
+         "NewProcessName": DOT, "ParentProcessName": PY, "CommandLine": "dot -Tsvg"},
+        {"Id": 4689, "Record": "3", "Time": t(3), "ProcessId": "0x1004", "ProcessName": DOT},
+        {"Id": 4689, "Record": "4", "Time": t(4), "ProcessId": "0xfa0", "ProcessName": PY},
+        {"Id": 4688, "Record": "5", "Time": t(5), "ProcessId": "0x200", "NewProcessId": "0xfa0",
+         "NewProcessName": UPDATER, "ParentProcessName": r"C:\Windows\System32\svchost.exe",
+         "CommandLine": "updater.exe --wake"},
+        {"Id": 4688, "Record": "6", "Time": t(6), "ProcessId": "0xfa0", "NewProcessId": "0x2000",
+         "NewProcessName": UPDATER, "ParentProcessName": UPDATER,
+         "CommandLine": "updater.exe --crash-handler"},
+    ]  # fmt: skip
+    events = [e for e in events if with_end or e["Id"] != 4689]
+    return events[::-1]  # Get-WinEvent gives the newest event first
+
+
+@pytest.mark.parametrize("with_end", [True, False])
+def test_a_reused_process_id_does_not_blame_hds_for_a_runner_program(with_end: bool) -> None:
+    """A program that a runner program starts under the PID of an ended hds step is not a
+    step's program (R-OFF-10..12): the parent is found by PID and time. With the 4689 event or
+    without it (the next 4688 event at the PID ends the life of the step)."""
+    ow = _tool("offline_audit_windows")
+    judged = ow.judge_events(_reuse_events(with_end=with_end), [PY, DOT], audit_pid=0x3E8,
+                             allowed=["dot"])  # fmt: skip
+    assert judged["findings"] == []
+    assert [Path(p["program"].replace("\\", "/")).name for p in judged["processes"]] == [
+        "python.exe", "dot.exe",
+    ]  # fmt: skip
+    assert [(r["pid"], r["program"], r["command_line"]) for r in judged["reused"]] == [
+        (0xFA0, UPDATER, "updater.exe --crash-handler")
+    ]
+    assert judged["reused"][0]["was"] == PY
+    ended = "2026-12-18T10:00:04.0000000Z" if with_end else "before 2026-12-18T10:00:05.0000000Z"
+    assert judged["reused"][0]["ended"] == ended
+
+
+def test_a_real_child_at_a_reused_pid_is_still_a_finding() -> None:
+    """A program that a step starts while it runs is a finding, also when its PID is reused
+    later, and a second step that gets the same PID is followed again (R-OFF-13)."""
+    ow = _tool("offline_audit_windows")
+    t = "2026-12-18T10:01:{:02d}.0000000Z".format
+    curl = r"C:\Windows\System32\curl.exe"
+    events = _reuse_events(with_end=True) + [
+        {"Id": 4688, "Record": "7", "Time": t(1), "ProcessId": "0x3e8", "NewProcessId": "0xfa0",
+         "NewProcessName": PY, "ParentProcessName": PY, "CommandLine": "python -c step2"},
+        {"Id": 4688, "Record": "8", "Time": t(2), "ProcessId": "0xfa0", "NewProcessId": "0x3000",
+         "NewProcessName": curl, "ParentProcessName": PY, "CommandLine": "curl x"},
+        # the same time as the next start: the record number keeps the order
+        {"Id": 4689, "Record": "9", "Time": t(3), "ProcessId": "0xfa0", "ProcessName": PY},
+        {"Id": 4688, "Record": "10", "Time": t(3), "ProcessId": "0x200", "NewProcessId": "0xfa0",
+         "NewProcessName": UPDATER, "ParentProcessName": UPDATER, "CommandLine": "updater.exe"},
+        {"Id": 4688, "Record": "11", "Time": t(4), "ProcessId": "0x3000",
+         "NewProcessId": "0x3004", "NewProcessName": UPDATER, "ParentProcessName": curl,
+         "CommandLine": "updater.exe --by-curl"},
+    ]  # fmt: skip
+    judged = ow.judge_events(events, [PY, DOT], audit_pid=0x3E8, allowed=["dot"])
+    assert judged["steps"] == 2
+    assert judged["findings"] == [
+        f"Windows event 4688: a step started {curl} (curl x)",
+        f"Windows event 4688: a step started {UPDATER} (updater.exe --by-curl)",
+    ]  # curl still runs when it starts updater.exe: its PID is not reused
+    assert [p["depth"] for p in judged["processes"]] == [0, 1, 0, 1, 2]
+
+
 def test_the_windows_settings_scripts() -> None:
     ow = _tool("offline_audit_windows")
     fw = ow.firewall_script([PY, DOT])
@@ -573,6 +646,7 @@ def test_the_windows_settings_scripts() -> None:
     policy = ow.audit_policy_script()
     for guid in ow.SUBCATEGORIES.values():
         assert f"/subcategory:'{guid}' /success:enable /failure:enable" in policy
+    assert "{0CCE922C-69AE-11D9-BED3-505054503030}" in policy  # Process Termination (4689)
     assert "ProcessCreationIncludeCmdLine_Enabled" in policy
     csv_text = (
         "Machine Name,Policy Target,Subcategory,Subcategory GUID,Inclusion Setting,"
@@ -588,7 +662,8 @@ def test_the_windows_settings_scripts() -> None:
     assert "{0CCE9226-69AE-11D9-BED3-505054503030}' /success:enable /failure:disable" in undo
     assert "Remove-ItemProperty" in undo
     events = ow.events_script(1767225600.0, 1767225700.0)
-    assert "Id=5156,5157,5152,4688" in events and "2026-01-01T00:00:00Z" in events
+    assert "Id=5156,5157,5152,4688,4689" in events and "2026-01-01T00:00:00Z" in events
+    assert "Record = $e.RecordId" in events
 
 
 def test_the_windows_evidence_around_the_steps() -> None:
@@ -622,7 +697,7 @@ def test_the_windows_evidence_around_the_steps() -> None:
     assert "Public" in parts["firewall"]["status"]
     assert parts["audit policy"]["status"].startswith("on for the run")
     assert parts["network events (5156, 5157, 5152)"]["status"].startswith("1 events")
-    assert parts["process creation (4688)"]["status"].startswith("not collected")
+    assert parts["process events (4688, 4689)"]["status"].startswith("not collected")
     assert result["network_findings"] == [] and result["findings"] == []
     undo = scripts[-1]
     assert "Remove-NetFirewallRule" in undo and "Set-NetFirewallProfile -Name 'Public'" in undo
