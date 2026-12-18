@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 """The windows that the menus of the main window open: Add connector, Check, Check against ICD,
 Find, Find command, Go to, Project report, Export, Config, Types, Standards, the library, the
-devices, the requirements, Getting started and About. Each opens through the registry of
+devices, the requirements, the user manual (F1) and About. Each opens through the registry of
 `WindowBase._dialog`: one window per key, shown again when it is open (a layer of
 `hds.gui.main_window.MainWindow`, see `hds.gui.window_base`)."""
 
@@ -30,6 +30,7 @@ from hds.gui.go_to import GoToDialog, Target, project_targets
 from hds.gui.icd_dialog import IcdDialog, ask_icd_file
 from hds.gui.library_window import LibraryWindow
 from hds.gui.lookup import Found
+from hds.gui.manual_window import TAB_TOPICS, ManualWindow, Topic
 from hds.gui.report_dialog import ProjectReportDialog
 from hds.gui.start_card import OPEN_ERRORS
 from hds.library import Library, load_library
@@ -323,6 +324,27 @@ class DialogCommands(EditCommands):
         """The Config window wrote files of `folder`: read them again when the rules use it."""
         if self.config_dir is not None and Path(str(folder)).resolve() == self.config_dir.resolve():
             self.load_parts()
+        self.update_setup()  # the setup lines of the start card
+
+    # ---- the setup lines of the start card (R75) ---------------------------------------------
+    def update_setup(self) -> None:
+        """Read again what the folder of the selected recent file has (start card)."""
+        self.start_card.show_setup()
+
+    def setup_config(self, folder: Path, key: str = "") -> ConfigDialog:
+        """A button of the start card: the Config window with `config/` of `folder` in its
+        folder field (made only when the person writes), at `key` when given."""
+        dialog = self.show_config()
+        dialog.folder.edit.setText(str(folder / "config"))
+        if key:
+            dialog.key.setCurrentText(key)
+            dialog.value.setFocus()
+        return dialog
+
+    def setup_diagram(self, folder: Path) -> None:
+        """A button of the start card: an empty block diagram in `folder`, on the System tab."""
+        self.create_project_diagram(folder)
+        self.update_setup()
 
     # ---- Add connector and the connector library --------------------------------------------
     #: the library that Add connector lists: (folder, state of its files) and the library read
@@ -483,11 +505,29 @@ class DialogCommands(EditCommands):
         if self.config_dir is None and config.is_dir():
             self.set_config_dir(config)
 
-    def show_getting_started(self) -> TextDialog:
-        dialog = self._dialog(
-            "help", lambda: TextDialog(S.GETTING_STARTED_TITLE, S.GETTING_STARTED, self)
-        )
-        assert isinstance(dialog, TextDialog)
+    # ---- the user manual (R75) ------------------------------------------------------------
+    def help_topic(self) -> Topic:
+        """The part of the manual about where the person is in the main window: the start
+        card, or the tab that shows (the System tab with no project: Plan the system)."""
+        page = self.tabs.currentWidget()
+        if page is self.system:
+            return TAB_TOPICS["system" if self.system.editor is not None else "system_empty"]
+        if page is self.harness_page:
+            home = self.harness_page.currentWidget() is self.start_card
+            return TAB_TOPICS["start" if home else "harness"]
+        if page is self.wires:
+            return TAB_TOPICS["wires"]
+        if page is self.pin_matrix:
+            return TAB_TOPICS["pin_matrix"]
+        return TAB_TOPICS["preview"]
+
+    def show_manual(self, topic: Topic | None = None) -> ManualWindow:
+        """Help > User manual (F1): the manual at `topic`, else at the part about the tab
+        that shows. An open manual goes there and comes to the front."""
+        dialog = self._dialog("help", lambda: ManualWindow(self))
+        assert isinstance(dialog, ManualWindow)
+        file, anchor = topic if topic is not None else self.help_topic()
+        dialog.show_topic(file, anchor)
         return dialog
 
     def show_about(self) -> TextDialog:

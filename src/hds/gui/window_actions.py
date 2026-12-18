@@ -12,6 +12,7 @@ from collections.abc import Callable
 from PySide6.QtCore import QSize, Qt
 from PySide6.QtGui import QAction, QKeySequence
 from PySide6.QtWidgets import (
+    QApplication,
     QLabel,
     QMenu,
     QStyle,
@@ -26,6 +27,7 @@ from hds.gui import tool_import_gui
 from hds.gui.a11y import name_controls
 from hds.gui.dialog_commands import DialogCommands
 from hds.gui.icons import icon
+from hds.gui.manual_window import HelpKey
 from hds.gui.preview_pane import ZOOM_KEYS
 from hds.gui.theme import current_theme, mark
 from hds.gui.window_base import FileLabel
@@ -240,7 +242,11 @@ class WindowActions(DialogCommands):
         a("types", lambda: self.show_types())
         a("standards", lambda: self.show_standards())
         a("requirements", lambda: self.show_requirements())
-        a("help", self.show_getting_started, sk.HelpContents)
+        a("help", lambda: self.show_manual(), sk.HelpContents)
+        # F1 in the other windows of the Workbench: the manual at the part about that window
+        app = QApplication.instance()
+        if app is not None:
+            app.installEventFilter(HelpKey(self, self.show_manual))
         a("about", self.show_about)
         a("import_tool", lambda: tool_import_gui.import_harness(self))
         a("import_templates", lambda: tool_import_gui.import_templates(self))

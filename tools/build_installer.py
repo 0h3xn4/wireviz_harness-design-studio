@@ -60,7 +60,7 @@ import zipfile
 from collections.abc import Callable, Iterator
 from email.parser import Parser
 from importlib import metadata
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 from packaging.requirements import Requirement
 from packaging.version import InvalidVersion, Version
@@ -1122,6 +1122,30 @@ def touch(folder: Path, when: int) -> None:
         _utime(p, when)
 
 
+# The user manual inside the program (hds.manual, roadmap R75): Markdown pages and their pictures
+# in src/hds/help/, package data of the wheel, the sdist and the frozen folder (collect_data_files).
+HELP_DIR = ROOT / "src" / "hds" / "help"
+HELP_GLOBS = ("help/*.md", "help/images/*.png")
+
+
+def help_problems() -> list[str]:
+    """The pages of the user manual are in src/hds/help/ (the Quick start first) and the package
+    data of pyproject.toml takes each of them, so a package cannot leave the manual out."""
+    import tomllib
+
+    data = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+    globs = data["tool"]["setuptools"]["package-data"].get("hds", [])
+    problems = [f"pyproject.toml: the package data of hds lacks {g}" for g in HELP_GLOBS]
+    problems = [p for p, g in zip(problems, HELP_GLOBS, strict=True) if g not in globs]
+    if not (HELP_DIR / "QUICK_START.md").is_file():
+        problems.append("src/hds/help/QUICK_START.md is missing: python tools/components.py")
+    for path in sorted(p for p in HELP_DIR.rglob("*") if p.is_file()):
+        rel = path.relative_to(HELP_DIR.parent).as_posix()
+        if not any(PurePosixPath(rel).match(g) for g in HELP_GLOBS):
+            problems.append(f"src/hds/{rel} is not package data (only .md pages and .png pictures)")
+    return problems
+
+
 def check_pinned_extras() -> list[str]:
     """The constraints file is valid, and the pins of pyproject.toml (the gui and freeze extras)
     are the versions of the constraints file."""
@@ -1156,6 +1180,7 @@ def selftest() -> int:
     if not importlib.util.find_spec("PyInstaller"):
         print("  note: a real build needs PyInstaller (pip install -e .[freeze]) and Graphviz")
     failures += [f"pins: {p}" for p in check_pinned_extras()]
+    failures += [f"manual: {p}" for p in help_problems()]
     with tempfile.TemporaryDirectory(prefix="hds-selftest-") as tmp:
         work = Path(tmp)
         docs = fake_docs(work / "docs-pdf")
