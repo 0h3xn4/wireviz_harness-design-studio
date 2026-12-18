@@ -24,6 +24,7 @@ from pathlib import Path
 
 import pytest
 import yaml
+from conftest import make_active  # the conftest of tests/gui (its folder is on sys.path)
 from PySide6.QtCore import Qt
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
@@ -227,8 +228,7 @@ def test_edit_device_undoes_a_removed_connector_and_names_it(window: MainWindow,
     assert [r[0] for r in dialog.connector_rows] == rows[1:]
     gone = S.DEVICE_CONNECTOR_GONE.format(cid=rows[0], pins=S.N_PINS.format(n=pins))
     assert dialog.outcome.text() == S.CONNECTORS_REMOVED.format(what=gone)
-    dialog.activateWindow()
-    QApplication.processEvents()
+    make_active(dialog)  # the key reaches the shortcut of the active window only
     QTest.keyClick(dialog.connector_table, Qt.Key.Key_Z, Qt.KeyboardModifier.ControlModifier)
     QApplication.processEvents()
     assert [r[0] for r in dialog.connector_rows] == rows
@@ -296,8 +296,7 @@ def test_a_removed_requirement_comes_back_with_ctrl_z(window: MainWindow, fs: Pa
     text = dialog.outcome.text()
     assert "REQ-FS-010" in text and "W101" in text and "block PCDU" in text
     assert S.REQS_UNDO_HINT in text
-    dialog.activateWindow()
-    QApplication.processEvents()
+    make_active(dialog)  # the key reaches the shortcut of the active window only
     QTest.keyClick(dialog.table, Qt.Key.Key_Z, Qt.KeyboardModifier.ControlModifier)
     QApplication.processEvents()
     known = load_requirements(config)
