@@ -56,8 +56,6 @@ class SaveForm(QDialog):
 
     def __init__(self, parent: QWidget | None = None, name: str = "") -> None:
         super().__init__(parent)
-        # modal to the main window only: the manual (F1) stays readable (HF5-16)
-        self.setWindowModality(Qt.WindowModality.WindowModal)
         self.setWindowTitle(S.STD_SAVE_TITLE)
         form = QFormLayout(self)
         self.name = QLineEdit(name)
@@ -75,6 +73,12 @@ class SaveForm(QDialog):
         form.addRow(buttons)
         fit_placeholders(self)
         name_controls(self)
+
+    def exec(self) -> int:
+        """Modal to the main window only: the manual (F1, a window of its own) can still be
+        scrolled and searched while this window asks (HF5-16)."""
+        self.setWindowModality(Qt.WindowModality.WindowModal)
+        return super().exec()
 
 
 class StandardsDialog(Dialog):

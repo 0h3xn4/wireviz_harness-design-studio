@@ -138,8 +138,6 @@ class EntryDialog(QDialog):
         config_dir: Path | None = None,
     ) -> None:
         super().__init__(parent)
-        # modal to the main window only: the manual (F1) stays readable (HF5-16)
-        self.setWindowModality(Qt.WindowModality.WindowModal)
         self.config_dir = config_dir
         self.pictures: dict[str, bytes] = {}
         self.setWindowTitle(S.TYPES_ADD_TITLE if entry is None else S.TYPES_EDIT_TITLE)
@@ -207,6 +205,12 @@ class EntryDialog(QDialog):
 
     # ---- the picture of a block type (R36) ---------------------------------------------------
     ADD = "\x00add"  # the data of the entry "Add an SVG file…"
+
+    def exec(self) -> int:
+        """Modal to the main window only: the manual (F1, a window of its own) can still be
+        scrolled and searched while this window asks (HF5-16)."""
+        self.setWindowModality(Qt.WindowModality.WindowModal)
+        return super().exec()
 
     def fill_pictures(self, now: str) -> None:
         """No picture, the shipped pictures, the team pictures of config/icons/ and the files

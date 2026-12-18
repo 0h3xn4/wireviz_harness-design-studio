@@ -298,8 +298,6 @@ class FieldForm(QDialog):
         sums: bool = True,
     ) -> None:
         super().__init__(parent)
-        # modal to the main window only: the manual (F1) stays readable (HF5-16)
-        self.setWindowModality(Qt.WindowModality.WindowModal)
         self.setWindowTitle(S.FIELD_ADD_TITLE if old is None else S.FIELD_EDIT_TITLE)
         form = QFormLayout(self)
         self.name = QLineEdit(old.name if old else "")
@@ -329,6 +327,12 @@ class FieldForm(QDialog):
         form.addRow(buttons)
         fit_placeholders(self)
         name_controls(self)
+
+    def exec(self) -> int:
+        """Modal to the main window only: the manual (F1, a window of its own) can still be
+        scrolled and searched while this window asks (HF5-16)."""
+        self.setWindowModality(Qt.WindowModality.WindowModal)
+        return super().exec()
 
     def _sum_state(self) -> None:
         self.sum.setEnabled(self.number.isChecked())

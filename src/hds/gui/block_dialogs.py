@@ -50,7 +50,12 @@ class _Ask(QDialog):
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self.setSizeGripEnabled(True)
+
+    def exec(self) -> int:
+        """Modal to the main window only: the manual (F1, a window of its own) can still be
+        scrolled and searched while this window asks (HF5-16)."""
         self.setWindowModality(Qt.WindowModality.WindowModal)
+        return super().exec()
 
     def adjustSize(self) -> None:
         super().adjustSize()

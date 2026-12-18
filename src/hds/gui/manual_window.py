@@ -142,7 +142,9 @@ TITLE_TOPICS: dict[str, Topic] = {
 
 #: The windows that need no part of their own: bases of other windows, and the manual itself.
 #: A test holds every window class of `hds.gui` to `WINDOW_TOPICS` or this list (HF5-21).
-NO_TOPIC = frozenset({"Dialog", "ListSearch", "TextDialog", "ManualWindow", "_Ask"})
+NO_TOPIC = frozenset(
+    {"Dialog", "ListSearch", "TextDialog", "ManualWindow", "PictureWindow", "_Ask"}
+)
 
 
 def window_topic(window: QWidget) -> Topic:

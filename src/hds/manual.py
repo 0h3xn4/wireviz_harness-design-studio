@@ -172,9 +172,9 @@ def index(folder: Path = HELP_DIR) -> list[Section]:
 
 def _word(word: str, whole: bool) -> re.Pattern[str]:
     """`word` at the start of a word of a text (`can` in `canvas`), or as a whole word. A word in
-    capitals of two letters or more (`CAN`, `ECSS`) is a name: as a whole word its case counts,
-    so `CAN` is the bus and not the verb."""
-    if whole and len(word) > 1 and word.isupper():
+    capitals of two to five letters (`CAN`, `ECSS`, `RS422`) is a name: as a whole word its case
+    counts, so `CAN` is the bus and not the verb."""
+    if whole and 1 < len(word) <= 5 and word.isupper():
         return re.compile(rf"(?<!\w){re.escape(word)}(?!\w)")
     end = r"(?!\w)" if whole else ""
     return re.compile(rf"(?<!\w){re.escape(word)}{end}", re.IGNORECASE)
