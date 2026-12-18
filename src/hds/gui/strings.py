@@ -190,6 +190,10 @@ ACTIONS: Final[dict[str, tuple[str, str]]] = {
     "save": ("Save", ""),
     "save_as": ("Save as…", ""),
     "export": ("Export…", "Write the outputs into a folder"),
+    "export_project": (
+        "Export project…",
+        "Export every harness of a folder whose outputs are not current, in one step",
+    ),
     "project_report": (
         "Project report…",
         "Write one .ods file on all harnesses of a folder: status, interfaces, trace, diagram",
@@ -1190,6 +1194,40 @@ REPORT_BENCH_TEXT: Final = (
 )
 REPORT_BENCH_GO: Final = "Replace and keep a copy"
 REPORT_KEPT: Final = "Kept the old report as {copy}."
+
+# File > Export project… (`hds.project_export`, roadmap R88)
+PEXP_TITLE: Final = "Export project"
+PEXP_TEXT: Final = (
+    "Exports every ticked harness of the folder, each as File > Export… does: the diagram, BOM, "
+    "harness plan, rule report and provenance file, into the folder of its last export. The "
+    "harnesses whose outputs are not current are ticked (from their provenance files). It reads "
+    "the saved files and the config/ folder of the project folder, as the command line does."
+)
+PEXP_FOLDER: Final = "Project folder (the folder of the harnesses)"
+PEXP_COLUMNS: Final = ("Harness", "Outputs", "Output folder", "Why")
+PEXP_EXPORT: Final = "Export {n} harness(es)"
+PEXP_READING: Final = "Reading the harnesses of {folder}…"
+PEXP_NO_LIST: Final = "The harnesses cannot be listed: {error}"
+PEXP_NEED: Final = "{n} of {total} harness(es) are not current and are ticked."
+PEXP_ALL_CURRENT: Final = "The outputs of all {total} harness(es) are current."
+PEXP_UNSAVED: Final = "{name} has changes that are not saved: save it first to export it."
+PEXP_STATE_UNSAVED: Final = "unsaved changes"
+PEXP_UNSAVED_LINE: Final = "{name}: not exported, it has changes that are not saved"
+PEXP_FILLED: Final = "its plan holds {n} written test result(s)"
+PEXP_RUNNING: Final = "Exporting {name} ({k} of {n})…"
+PEXP_SUMMARY: Final = "What the last export did"
+PEXP_STOPPED: Final = "The export stopped: {error}"
+PEXP_CANCELLED: Final = "Nothing was exported."
+# outputs changed by hand and filled-in plans are never replaced without a word (HF3-04, HF4-01)
+PEXP_REPLACE_TITLE: Final = "Replace changed outputs?"
+PEXP_REPLACE_TEXT: Final = (
+    "The export replaces these files:\n{files}\n\nA plan with written test results is kept "
+    "as <name>.results-<date>.ods next to it. Save a copy of any other changed file first."
+)
+PEXP_HOLDS: Final = "{name} holds {n} written test result(s)"
+PEXP_CHANGED: Final = "{name} was changed after the last export"
+PEXP_REPLACE_GO: Final = "Replace and keep copies"
+PEXP_REPLACE_OTHERS: Final = "Export the others"
 
 # Export
 EXPORT_TITLE: Final = "Export"

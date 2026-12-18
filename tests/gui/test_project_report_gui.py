@@ -45,7 +45,9 @@ def test_the_file_menu_has_the_entry_after_export(window: MainWindow) -> None:
     file_menu = next(m for m in window.menuBar().actions() if m.text() == S.MENU_FILE).menu()
     assert file_menu is not None
     keys = [a.objectName() for a in file_menu.actions() if not a.isSeparator()]
-    assert keys[keys.index("action_export") + 1] == "action_project_report"
+    # File > Export project… (R88) sits between the export of one harness and the report
+    assert keys[keys.index("action_export") + 1] == "action_export_project"
+    assert keys[keys.index("action_export") + 2] == "action_project_report"
     act = window.actions_["project_report"]
     assert act.text() == "Project report…"
     assert act.isEnabled()  # with the empty workspace too: it reads a folder, not the harness

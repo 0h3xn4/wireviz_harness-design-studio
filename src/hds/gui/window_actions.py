@@ -38,6 +38,7 @@ ACTION_ICONS = {
     "save": "save",
     "save_as": "save-as",
     "export": "export",
+    "export_project": "export-project",
     "close": "close",
     "quit": "quit",
     "undo": "undo",
@@ -184,6 +185,7 @@ class WindowActions(DialogCommands):
         a("save", self.save, sk.Save)
         a("save_as", lambda: self.save_as(), sk.SaveAs)
         a("export", self.show_export, "Ctrl+E")
+        a("export_project", self.show_export_project)
         a("project_report", self.show_project_report)
         a("close", self.close_harness, sk.Close)
         a("quit", self.close, sk.Quit)
@@ -325,6 +327,7 @@ class WindowActions(DialogCommands):
                 "save",
                 "save_as",
                 "export",
+                "export_project",
                 "project_report",
                 None,
                 "quit",

@@ -95,6 +95,7 @@ What the project shows:
 | `drc --project flatsat --release` | Each of the 14 harnesses: 0 errors, 0 open warnings, 0 release blockers; W206 waives its two lab-only parts. The mass of the project is 785.45 g, complete. The code is `0`. |
 | `wires --project flatsat --trace trace.csv` | The 14 requirements, each traced to blocks and interfaces of `system.blocks.yaml` and to the harnesses, connectors and wires that name it; none unknown, none untraced. |
 | `export W104.yml --config config -o out --release` | The diagram, the BOM, the harness plan (with the sheets *Budget* and *Requirements*), the rule report and the provenance file. The plan verifies. |
+| `export --project flatsat -o out` | The 14 harnesses exported into `out/`, one line each. Run again, each line says `current, skipped`. |
 | **File > Project report…** | One `.ods` file with every sheet; the status shows 14 harnesses without a blocker. |
 | `verify W104.yml --against inputs/W104-icd.csv --config config` | The four team names are renamed (`CANH -> CAN_H`); the harness matches the ICD. |
 | `library import-kicad inputs/OBC-board.net --config config --list` | Six connectors ticked; the test points `J9` start unticked (`exclude_footprints`). |
@@ -176,6 +177,7 @@ Each menu entry of the Workbench has a command, or a reason.
 | **File > Save** | No command: the command line does not edit a harness. `wires --import` saves the file that it changes. |
 | **File > Save as…** | No command: copy the `.yml` file and its sidecar. |
 | **File > Export…** | `export` |
+| **File > Export project…** | `export --project DIR` (the harnesses that are not current); `export --project DIR --all` when you tick every one |
 | **File > Project report…** | `drc --project DIR --export FILE.ods`, `wires --project DIR --export FILE.ods`, `wires --project DIR --trace FILE` and `blocks verify DIR`, in one spreadsheet file with a sheet *Report* first. |
 | **File > Quit** | No command: a command stops when it is done. |
 | **Edit > Undo** | No command: the command line does not edit a harness. |

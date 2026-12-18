@@ -515,6 +515,7 @@ DIALOG_MODULES = (
     "hds.gui.export_dialog",
     "hds.gui.report_dialog",
     "hds.gui.config_dialog",
+    "hds.gui.project_export_dialog",
 )
 # the longest module of the split, in lines (cli.py had 2,866 lines and dialogs.py 2,320)
 MAX_SPLIT_LINES = 900
