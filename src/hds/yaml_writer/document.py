@@ -198,9 +198,7 @@ class DocBase:
         replaced (the old file stays as `<file>.bak`); when the sidecar cannot be replaced, the
         `.yml` is put back, so the pair on disk always opens (AUD-37). A disk error is a
         `DocError` in plain words. Then the folder of `yaml_path` is the `base` of the
-        document. An import note of a length without a unit (`imported.bare_lengths`) whose
-        cable is gone or has a length now is dropped first (HF3-05)."""
-        self._drop_answered_lengths()
+        document."""
         self.check()
         path = Path(yaml_path)
         folder = path.parent
@@ -222,18 +220,6 @@ class DocBase:
         for src in found:  # in the folder now
             self.pictures.pop(src, None)
         return path, (None if meta is None else mp)
-
-    def _drop_answered_lengths(self) -> None:
-        """Leave out of `imported.bare_lengths` each cable that the `.yml` no longer has, or that
-        has a length now: the note is only there until the length is typed with its unit."""
-        notes = self.meta.imported.bare_lengths
-        if not notes:
-            return
-        cables = self.data.get("cables") or {}
-        for name in list(notes):
-            cable = cables.get(name)
-            if not isinstance(cable, dict) or cable.get("length") not in (None, 0, "", "0"):
-                del notes[name]
 
     def _picture_plan(self, folder: Path) -> tuple[list[tuple[Path, Path]], list[str]]:
         """The pictures to copy into `folder` (source, target), and the picture paths that

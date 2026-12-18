@@ -13,9 +13,7 @@ the harness does not give, and the colour code of the project.
                        the list of that pattern
   part-unused          a connector or cable of the .yml that no connection set uses: WireViz
                        leaves it out of the drawing and the BOM, and no rule checks it
-  length-missing       a cable with no length, or a length of 0 or less: the BOM orders 0 m;
-                       for a length without a unit that the tool import did not write
-                       (sidecar `imported.bare_lengths`), the finding names it (HF3-05)
+  length-missing       a cable with no length, or a length of 0 or less: the BOM orders 0 m
   gauge-unit-missing   a cable whose gauge in the .yml has no unit (`gauge: 24`): WireViz reads
                        it as mm², also when AWG is meant
   wireviz-warning      a warning of WireViz on the harness, in its own words: a `gauge_unit` or
@@ -222,16 +220,6 @@ def _length_missing(ctx: Ctx, out: Out) -> None:
         if c.length > 0:
             continue
         raw = template_of(ctx, "cables", c.id)
-        bare = ctx.view.meta.imported.bare_lengths.get(c.id)
-        if raw is not None and raw.get("length") is None and bare is not None:
-            out.hit(
-                c.id,
-                f"Cable {c.id} has no length: the import found the length {bare} with no unit "
-                f"and did not write it (WireViz would read it in metres). Type it with its "
-                f"unit, {bare} m or {bare} mm as the drawing of the tool says; until then the "
-                "BOM orders 0 m of it and the cut list has no length to cut",
-            )
-            continue
         if raw is not None and raw.get("length") is None:
             what = "has no length"
         else:

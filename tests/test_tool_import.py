@@ -166,7 +166,6 @@ def test_lengths_gauges_and_unknown_keys(tool: Path) -> None:
     doc, notes = imported(tool)
     assert doc.cables["W1"]["length"] == "400 mm"  # the harness value over the template 0.0
     assert "length" not in doc.cables[RED_CABLE]  # no unit: not written (HF3-05)
-    assert doc.meta.imported.bare_lengths[RED_CABLE] == "100.0"
     assert "length" not in doc.cables["Twisted pair, EXAMPLE"]  # 0.0: the empty value
     assert any(n.startswith(f'"{RED_CABLE}"') and "not written" in n for n in notes)  # one name
     assert any('"Twisted pair, EXAMPLE": the length 0 is the empty value' in n for n in notes)

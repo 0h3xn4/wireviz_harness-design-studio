@@ -31,8 +31,6 @@ Every field is optional. A missing value is never replaced by a default; the rul
       - {rule_id: wire-direction, target: "W1:1", reason: "Bench test only"}
     layout:
       J1: {x: 0, y: 0}
-    imported:
-      bare_lengths: {W11: "100.0"}   # a length without a unit that the import did not write
 """
 
 from __future__ import annotations
@@ -592,40 +590,7 @@ class Point:
     y: float
 
 
-@dataclass
-class ImportedMeta:
-    """What the import of a harness of the team's own tool (`hds.tool_import`) could not write
-    into the `.yml`: `bare_lengths` maps each cable to its length as the tool wrote it, without
-    a unit (HF3-05). WireViz would read such a length in metres, so it is not written; the rule
-    `length-missing` names the value until the length is typed with its unit. A cable that is
-    no longer there, or that has a length again, loses its entry at the next save
-    (`hds.yaml_writer`); such an entry is never an error."""
-
-    bare_lengths: dict[str, str] = field(default_factory=dict)
-
-    KEYS: ClassVar[tuple[str, ...]] = ("bare_lengths",)
-    # the check of a length as written (`field_schema` gives its JSON Schema)
-    VALUE: ClassVar[Any] = _name
-
-    @classmethod
-    def read(cls, path: str, raw: object) -> ImportedMeta:
-        values = _mapping(path, raw)
-        unknown = sorted(str(k) for k in set(values) - set(cls.KEYS))
-        if unknown:
-            raise MetaError(
-                f"{path}.{unknown[0]}: unknown key {unknown[0]!r}; the keys are "
-                f"{', '.join(cls.KEYS)}."
-            )
-        lengths = _mapping(f"{path}.bare_lengths", values.get("bare_lengths"))
-        return cls({str(c): cls.VALUE(f"{path}.bare_lengths.{c}", v) for c, v in lengths.items()})
-
-    def to_dict(self) -> dict[str, Any]:
-        if not self.bare_lengths:
-            return {}
-        return {"bare_lengths": dict(sorted(self.bare_lengths.items()))}
-
-
-TOP_KEYS = ("harness", "connectors", "pins", "wires", "waivers", "layout", "imported")
+TOP_KEYS = ("harness", "connectors", "pins", "wires", "waivers", "layout")
 
 
 @dataclass
@@ -639,7 +604,6 @@ class Meta:
     wires: dict[str, dict[str, WireMeta]] = field(default_factory=dict)
     waivers: list[Waiver] = field(default_factory=list)
     layout: dict[str, Point] = field(default_factory=dict)
-    imported: ImportedMeta = field(default_factory=ImportedMeta)
 
     # ---- reading ----------------------------------------------------------------------------
     @classmethod
@@ -677,7 +641,6 @@ class Meta:
             m.layout[str(cid)] = Point(
                 _num(f"layout.{cid}.x", pos["x"]), _num(f"layout.{cid}.y", pos["y"])
             )
-        m.imported = ImportedMeta.read("imported", raw.get("imported"))
         return m
 
     # ---- writing ----------------------------------------------------------------------------
@@ -717,8 +680,6 @@ class Meta:
             out["layout"] = {
                 k: {"x": _plain(p.x), "y": _plain(p.y)} for k, p in sorted(self.layout.items())
             }
-        if self.imported.to_dict():
-            out["imported"] = self.imported.to_dict()
         return out
 
     def is_empty(self) -> bool:

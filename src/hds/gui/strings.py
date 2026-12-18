@@ -2399,3 +2399,8 @@ CARRY_FOLLOWED_OPEN: Final = (
     "{name} was changed on disk to follow a rename; your unsaved work has the change too."
 )
 CARRY_UNDO_TEXT: Final = "Follow the rename of {old} to {new}"
+# a rename on the System tab carried into unsaved work: it goes under the person's own steps
+CARRY_UNDO_ON_SYSTEM_TAB: Final = (
+    "Ctrl+Z here takes back only your own edits; to undo the rename, press Ctrl+Z on the "
+    "System tab."
+)

@@ -73,7 +73,6 @@ The file has these top keys:
 | `wires` | mapping: cable ID to a mapping of wire number to a record | Data of a wire. |
 | `waivers` | list of records | Warnings that a person accepted, each with a reason. |
 | `layout` | mapping: connector ID to a position | The position of each block in the Workbench. |
-| `imported` | a record | What the import of a harness of your own WireViz tool could not write into the `.yml`. |
 
 ### harness
 
@@ -357,16 +356,6 @@ waivers:
 | `y` | number | a finite number | The vertical position. |
 
 Both fields are necessary.
-
-### imported
-
-`imported` is written by `import-tool` (and the import in the Workbench). It holds what the import could not write into the `.yml` file:
-
-| Field | Type | Allowed values | Meaning |
-| --- | --- | --- | --- |
-| `bare_lengths` | mapping: cable ID to a text | a text that is not empty | A cable length without a unit, as the tool wrote it (`W11: "100.0"`). WireViz would read it in metres, so the import does not write it when it is not given the unit (`--length-unit`). The rule `length-missing` names the value at every Check until you type the length with its unit. |
-
-A cable ID here that the `.yml` does not have is not an error. At each save, the entry of a cable that is no longer there, or that has a length now, is removed.
 
 ### Requirement IDs
 

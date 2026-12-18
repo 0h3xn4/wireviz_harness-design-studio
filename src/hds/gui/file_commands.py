@@ -629,7 +629,9 @@ class FileCommands(WindowBase):
     def sidecars_followed(self, changes: list[project_rename.Change]) -> None:
         """Sidecars of the folder were written to follow a rename of the block diagram. When one
         of them is the sidecar of the open harness: saved work is read again; unsaved work gets
-        the same values as one undo step, so that its save keeps them."""
+        the same values under its unsaved steps (`DocStore.follow`), so that its save keeps
+        them and Ctrl+Z here takes back the person's own last edit, not the rename, which is
+        undone on the System tab (HF3-21, as HF3-12)."""
         path = self.store.path
         if path is None:
             return
@@ -654,9 +656,11 @@ class FileCommands(WindowBase):
                     set_connector_meta(doc, c.connector, c.key, c.new)
             return True
 
-        self.store.apply(S.CARRY_UNDO_TEXT.format(old=mine[0].old, new=mine[0].new), edit)
+        self.store.follow(edit)
         self.store.accept_disk()
-        self.show_message(S.CARRY_FOLLOWED_OPEN.format(name=path.name))
+        self.show_message(
+            S.CARRY_FOLLOWED_OPEN.format(name=path.name) + " " + S.CARRY_UNDO_ON_SYSTEM_TAB
+        )
 
     def add_connector_parts(self) -> None:
         dialog = self.dialogs.get("add_connector")

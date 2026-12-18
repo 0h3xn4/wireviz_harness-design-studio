@@ -38,11 +38,11 @@ What the import makes of a harness (`import_tool_harness`):
 - A cable `length` of 0 is the empty value of the tool: it is not written. A length without a
   unit is written only when the person gives its unit (`length_unit`, `m` or `mm`): then the unit
   is written into the `.yml` (`length_unit`), with a note. Without it the length is not written
-  (WireViz would read it in metres, a BOM 1000 times too long for a length meant in mm): the
-  value as written goes into the sidecar (`imported.bare_lengths`), with a note, and the rule
-  `length-missing` names it at each Check until the length is typed with its unit (HF3-05). No
-  unit is guessed (rule 5). A gauge without a unit is not written, with a note: `24`
-  may mean 24 AWG or 24 mm2, and hds does not guess (AUD-04).
+  (WireViz would read it in metres, a BOM 1000 times too long for a length meant in mm), with a
+  note that names the value: the rule `length-missing` then reports the cable at each Check
+  until the length is typed with its unit (HF3-05). No unit is guessed (rule 5). A gauge
+  without a unit is not written, with a note: `24` may mean 24 AWG or 24 mm2, and hds does not
+  guess (AUD-04).
 
 Many files at once (`import_tool_files`): each harness file of the given files and folders
 (`harness_files`: a folder gives its harness files, not its templates files, sidecars or the
@@ -672,8 +672,6 @@ class _Notes:
         # the unit that the person gives to the lengths without a unit (None: kept as written)
         self.length_unit = length_unit
         self.bare: list[tuple[str, str]] = []  # (cable, length as written) without a unit
-        # the new name of each cable whose length without a unit is not written -> the length
-        self.unwritten: dict[str, str] = {}
         self.dropped: dict[str, list[str]] = {}  # an unknown key -> the parts with it
         self.links: list[str] = []  # the parts with a link in a text
         self.moved: list[str] = []  # the parts whose pin levels or functions moved
@@ -890,10 +888,10 @@ def _num_text(value: object) -> str:
     return str(value).strip() if n is None else (str(int(n)) if n.is_integer() else str(n))
 
 
-def _cable_values(owner: str, attrs: dict[str, Any], notes: _Notes, new: str = "") -> None:
+def _cable_values(owner: str, attrs: dict[str, Any], notes: _Notes) -> None:
     """The length 0 of the tool is no length; a length without a unit gets the unit that the
-    person gave (`notes.length_unit`), else it is not written (kept for the sidecar under the
-    new name `new` of the cable, HF3-05); a gauge without a unit is not written, with a note."""
+    person gave (`notes.length_unit`), else it is not written, with a note that names it
+    (HF3-05); a gauge without a unit is not written, with a note."""
     if "length" in attrs:
         n = _number(attrs["length"])
         if n == 0:
@@ -904,12 +902,11 @@ def _cable_values(owner: str, attrs: dict[str, Any], notes: _Notes, new: str = "
             notes.bare.append((owner, shown))
             if notes.length_unit is None:
                 del attrs["length"]  # WireViz would read it in metres (HF3-05)
-                notes.unwritten[new or owner] = shown
                 notes.group(
-                    "the length has no unit: not written (WireViz would read it in metres). The "
-                    "value as written is kept in the .meta.yaml file, and Check reports the "
-                    "cable (length-missing) until you type the length with its unit, for "
-                    "example 400 mm.",
+                    f"the length {shown} has no unit: not written (WireViz would read it in "
+                    "metres). Check reports the cable (length-missing) until you type the "
+                    f"length with its unit, {shown} mm or {shown} m as the drawing of the tool "
+                    "says.",
                     owner,
                 )
             else:
@@ -1325,7 +1322,7 @@ def _clean_harness_parts(
             notes.stand_ins[new] = (str(name), str(tool.pop(_MISSING)))
         for key in tool:
             notes.dropped.setdefault(key, []).append(str(name))
-        _cable_values(str(name), cables[new], notes, new)
+        _cable_values(str(name), cables[new], notes)
     return connectors, cables, tool_keys
 
 
@@ -1370,8 +1367,8 @@ def import_tool_harness(
     `without_templates`: a part whose template no file defines is imported with only what the
     harness file says (`_fill_stand_ins`), with a note, instead of a `MissingTemplatesError`.
     `length_unit` (`m` or `mm`, `BARE_LENGTH_UNITS`): the unit of the cable lengths without a
-    unit, written into the result; None leaves them out of the `.yml` and keeps them in the
-    sidecar (`imported.bare_lengths`), with a note (WireViz would read them in metres). `bare`
+    unit, written into the result; None leaves them out of the `.yml`, with a note that names
+    each value (WireViz would read them in metres). `bare`
     (when given) gets (cable, length as written) of each such length, so that a caller can ask
     the person for their unit."""
     if length_unit is not None and length_unit not in BARE_LENGTH_UNITS:
@@ -1398,7 +1395,6 @@ def import_tool_harness(
         raw["connections"] = [_rename_item(entry, rename) for entry in connections]
     _fill_stand_ins(raw, notes)
     doc = _harness_doc(raw, pictures, path.name)
-    doc.meta.imported.bare_lengths.update(notes.unwritten)
     for cid, (owner, tool) in tool_keys.items():
         if cid not in doc.connectors:
             continue

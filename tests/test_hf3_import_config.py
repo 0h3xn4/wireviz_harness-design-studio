@@ -4,11 +4,11 @@
 line.
 
 - HF3-05: a cable length without a unit that the import is not given a unit for is not written
-  into the `.yml` (WireViz would read it in metres). The value as written goes into the sidecar
-  (`imported.bare_lengths`), and `length-missing` names it at every Check until the length is
-  typed with its unit. Task: import the team's tool harnesses, Check and Export days later.
-  Likely error: missing the exit code 3 or the summary line once. Consequence: a BOM and a cut
-  list 1000 times too long (100 m per cable), found only at procurement.
+  into the `.yml` (WireViz would read it in metres); the note names the value, and
+  `length-missing` reports the cable at every Check until the length is typed with its unit.
+  Task: import the team's tool harnesses, Check and Export days later. Likely error: missing
+  the exit code 3 or the summary line once. Consequence: a BOM and a cut list 1000 times too
+  long (100 m per cable), found only at procurement.
 - HF3-21: a block rename also carries `config/naming.json` `devices.<old>` (in the same list,
   Change them too / Only here), and a `devices` key that names no device of the project is a
   finding of `wire-signal-mismatch`. Task: rename the wheel block, then Check. Likely error:
@@ -30,7 +30,6 @@ from hds import project_rename
 from hds.adapter import load_harness
 from hds.cli import BARE_LENGTHS, main
 from hds.drc import run_drc
-from hds.meta import Meta, MetaError, load_meta
 from hds.signal_names import device_key
 from hds.tool_import import import_tool_harness
 from hds.yaml_writer import HarnessDoc
@@ -49,68 +48,38 @@ def _findings(path: Path, rule: str) -> list[tuple[str, str]]:
 
 
 # ---- HF3-05 ------------------------------------------------------------------------------------
-def test_a_bare_length_is_not_written_and_is_kept_in_the_sidecar(tmp_path: Path) -> None:
+def test_a_bare_length_is_not_written_and_check_reports_it(tmp_path: Path) -> None:
     bare: list[tuple[str, str]] = []
     doc, notes = import_tool_harness(SAT, [AIT / "templates"], bare=bare)
     assert "length" not in doc.cables[CABLE] and "length_unit" not in doc.cables[CABLE]
-    lengths = doc.meta.imported.bare_lengths
-    assert lengths[CABLE] == "100.0" and len(lengths) == len(bare)
     assert (CABLE, "100.0") in bare  # the caller can still ask for the unit
     note = next(n for n in notes if "has no unit" in n)
-    assert "not written" in note and ".meta.yaml" in note
+    assert "the length 100.0 has no unit: not written" in note and "length-missing" in note
     out = tmp_path / "sat.yml"
     doc.save(out)
-    # pure WireViz: no length, so no 100 m in the BOM
+    # pure WireViz, and no length that WireViz reads in metres: no 100 m in the BOM
     assert "length" not in yaml.safe_load(out.read_text(encoding="utf-8"))["cables"][CABLE]
     harness = wireviz.parse(out, return_types="harness")
     assert not any(c.length for c in harness.cables.values())
-    side = yaml.safe_load((tmp_path / "sat.meta.yaml").read_text(encoding="utf-8"))
-    assert side["imported"]["bare_lengths"][CABLE] == "100.0"
-    # every Check names the value until the unit is typed
+    assert not (tmp_path / "sat.meta.yaml").read_text(encoding="utf-8").count("100")
+    # every Check reports the cable until the length is typed with its unit
     found = dict(_findings(out, "length-missing"))
-    assert CABLE in found and set(found) <= set(lengths)
-    assert "100.0" in found[CABLE] and "no unit" in found[CABLE]
-
-
-def test_a_chosen_unit_writes_the_length_and_no_sidecar_note() -> None:
-    doc, _notes = import_tool_harness(SAT, [AIT / "templates"], length_unit="mm")
-    assert (doc.cables[CABLE]["length"], doc.cables[CABLE]["length_unit"]) == (100, "mm")
-    assert doc.meta.imported.bare_lengths == {}
-
-
-def test_the_note_goes_once_the_length_is_typed_with_its_unit(tmp_path: Path) -> None:
-    doc, _ = import_tool_harness(SAT, [AIT / "templates"])
-    out = tmp_path / "sat.yml"
-    doc.save(out)
+    assert CABLE in found and "has no length" in found[CABLE]
     again = HarnessDoc.load(out)
     again.data["cables"][CABLE]["length"] = 100
     again.data["cables"][CABLE]["length_unit"] = "mm"
     again.save(out)
-    after = load_meta(tmp_path / "sat.meta.yaml").imported.bare_lengths
-    assert CABLE not in after and after  # the others still wait for their unit
     assert CABLE not in dict(_findings(out, "length-missing"))
-    # a cable that is no longer there loses its note too (it is never an error)
-    doc2, _ = import_tool_harness(SAT, [AIT / "templates"])
-    doc2.meta.imported.bare_lengths["Gone cable"] = "5"
-    doc2.save(tmp_path / "two.yml")
-    two = load_meta(tmp_path / "two.meta.yaml").imported.bare_lengths
-    assert "Gone cable" not in two and two[CABLE] == "100.0"
 
 
-def test_the_sidecar_key_is_strict() -> None:
-    assert Meta.from_dict({"imported": {"bare_lengths": {"W1": 100.0}}}).imported.bare_lengths == {
-        "W1": "100.0"
-    }
-    with pytest.raises(MetaError, match="imported"):
-        Meta.from_dict({"imported": {"lengths": {"W1": "1"}}})
-    with pytest.raises(MetaError, match="imported.bare_lengths"):
-        Meta.from_dict({"imported": {"bare_lengths": ["W1"]}})
-    with pytest.raises(MetaError, match="imported.bare_lengths.W1"):
-        Meta.from_dict({"imported": {"bare_lengths": {"W1": ""}}})
+def test_a_chosen_unit_writes_the_length() -> None:
+    doc, notes = import_tool_harness(SAT, [AIT / "templates"], length_unit="mm")
+    assert (doc.cables[CABLE]["length"], doc.cables[CABLE]["length_unit"]) == (100, "mm")
+    assert not any("not written (WireViz" in n for n in notes)
 
 
 def test_the_command_line_still_gives_code_3_and_says_the_lengths_were_not_written(
-    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    tmp_path: Path,
 ) -> None:
     out = tmp_path / "sat.yml"
     buf = io.StringIO()
@@ -122,7 +91,7 @@ def test_the_command_line_still_gives_code_3_and_says_the_lengths_were_not_writt
     assert "WireViz reads them in metres" not in text
     with redirect_stdout(io.StringIO()) as drc:
         main(["drc", str(out)])
-    assert "length-missing" in drc.getvalue() and "100.0" in drc.getvalue()
+    assert f"length-missing {CABLE}" in drc.getvalue()
 
 
 # ---- HF3-21 ------------------------------------------------------------------------------------
