@@ -15,6 +15,7 @@ import pytest
 from PySide6.QtWidgets import QApplication
 
 from hds.example_copy import EXAMPLES
+from hds.gui.block_canvas import BlockCanvas
 from hds.gui.main_window import MainWindow
 
 
@@ -25,37 +26,41 @@ def flatsat(tmp_path: Path) -> Path:
     return root
 
 
-def _settle(qtbot: object) -> None:
-    for _ in range(5):
-        QApplication.processEvents()
-        qtbot.wait(20)  # type: ignore[attr-defined]
+def _fit_zoom(canvas: BlockCanvas) -> float:
+    """The zoom that Fit gives now (the view is put back as it was)."""
+    keep = canvas.transform()
+    canvas._fit_view()
+    zoom = canvas.zoom()
+    canvas.setTransform(keep)
+    return zoom
 
 
 def test_system_tab_first_shown_after_a_harness_is_fitted(
     window: MainWindow, flatsat: Path, qtbot: object
 ) -> None:
     assert window.open_file(flatsat / "W101.yml")
-    _settle(qtbot)
     editor = window.system.editor
     assert editor is not None and not editor.canvas.isVisible()
+    hidden = editor.canvas.zoom()
     window.tabs.setCurrentWidget(window.system)
-    _settle(qtbot)
     canvas = editor.canvas
-    shown = canvas.zoom()
-    canvas.fit()
-    assert abs(canvas.zoom() - shown) < 0.01  # the same as Fit now: not the hidden view's zoom
+    qtbot.waitUntil(canvas.isVisible)  # type: ignore[attr-defined]
+    # the same zoom as Fit now: not the one of the hidden view (0.24 instead of 0.55)
+    qtbot.waitUntil(lambda: abs(canvas.zoom() - _fit_zoom(canvas)) < 0.01)  # type: ignore[attr-defined]
+    assert canvas.zoom() > hidden
 
 
 def test_a_zoom_the_person_chose_stays(window: MainWindow, flatsat: Path, qtbot: object) -> None:
     assert window.open_file(flatsat / "W101.yml")
-    _settle(qtbot)
     editor = window.system.editor
     assert editor is not None
     window.tabs.setCurrentWidget(window.system)
-    _settle(qtbot)
     canvas = editor.canvas
+    qtbot.waitUntil(lambda: abs(canvas.zoom() - _fit_zoom(canvas)) < 0.01)  # type: ignore[attr-defined]
     canvas.zoom_in()
     zoomed = canvas.zoom()
+    width = canvas.width()
     window.resize(window.width() - 100, window.height())
-    _settle(qtbot)
+    qtbot.waitUntil(lambda: canvas.width() != width)  # type: ignore[attr-defined]
+    QApplication.processEvents()
     assert abs(canvas.zoom() - zoomed) < 1e-6

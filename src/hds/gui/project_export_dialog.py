@@ -163,7 +163,7 @@ class ProjectExportDialog(Dialog):
         self.summary.setFixedHeight(self._summary_height(1))
         self.summary.setVisible(False)
         self.box.addWidget(self.summary)
-        self.export_button = QPushButton(S.PEXP_EXPORT.format(n=0, es="es"))
+        self.export_button = QPushButton(S.PEXP_EXPORT.format(n=0, es=_es(0)))
         mark(self.export_button, "primary")
         self.export_button.setEnabled(False)
         self.export_button.clicked.connect(lambda _checked=False: self.export())
