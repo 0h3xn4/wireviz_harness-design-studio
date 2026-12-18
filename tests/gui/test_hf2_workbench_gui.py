@@ -72,10 +72,12 @@ def test_select_all_on_the_filtered_wires_tab_selects_the_shown_rows(
     shown = list(window.wires.model.ids)
     assert 0 < len(shown) < 4
     window.wires.view.setFocus()
-    QTest.keyClick(window.wires.view, Qt.Key.Key_A, Qt.KeyboardModifier.ControlModifier)
+    # the actions of the keys (a key press reaches a window shortcut only in an active window,
+    # which a virtual X server does not always give)
+    window.actions_["select_all"].trigger()
     QApplication.processEvents()
     assert window.store.selection == [wire_id(c, n) for c, n in shown]  # no connector either
-    QTest.keyClick(window.wires.view, Qt.Key.Key_Delete)
+    window.actions_["delete"].trigger()
     QApplication.processEvents()
     assert sorted(_wires(window)) == sorted(set(_wires_before(fs)) - set(shown))
     assert set(window.store.doc.connectors) == {"PCDU_J2", "OBC_J1", "TRX_J1"}
