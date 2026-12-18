@@ -68,7 +68,10 @@ def test_the_menus_offer_fold(folder: Path, qtbot: object) -> None:
     editor = _open(folder, qtbot)
     menu = QMenu()
     editor.fill_menu(menu)
-    texts = [a.text() for a in menu.actions()]
+    # one Fold submenu, so that the Diagram menu fits a laptop screen (VIS2-11)
+    assert editor.fold_menu.menuAction() in menu.actions()
+    assert editor.fold_menu.title() == S.BLK_MENU_FOLD
+    texts = [a.text() for a in editor.fold_menu.actions()]
     for key in ("fold", "unfold", "unfold_all"):
         assert S.BLK_ACTIONS[key][0] in texts
         assert not editor.actions_[key].icon().isNull()
