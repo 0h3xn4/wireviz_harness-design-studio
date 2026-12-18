@@ -1508,13 +1508,22 @@ def _blocks_import_list(folder: Path, diagram: Any, args: argparse.Namespace) ->
     interfaces that the file does not list stay, unless --remove. Code 0, or 3 when a row or a
     cell of the file was not read (the list says which)."""
     from hds.block_import import ListImportError, import_list
+    from hds.block_verify import built_by
     from hds.blocks import blocks_path, save_blocks
+    from hds.connection_list import ProjectError, load_views
 
     source = Path(args.file)
     if not source.is_file():
         raise FileNotFoundError(f"There is no list {source}.")
+
+    def harnesses(d: Any, ids: Sequence[str]) -> dict[str, tuple[str, ...]]:
+        try:  # the harnesses of a moved or removed link are named (HF4-17)
+            return built_by(d, load_views(folder), ids)
+        except (ProjectError, OSError, ValueError):
+            return {}
+
     try:
-        result = import_list(diagram, source, folder, remove=args.remove)
+        result = import_list(diagram, source, folder, remove=args.remove, built_by=harnesses)
     except ListImportError as exc:
         raise UsageError(str(exc)) from exc
     sys.stdout.write(result.text())

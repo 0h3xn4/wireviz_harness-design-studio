@@ -8,7 +8,7 @@ menu (roadmap R57); Export
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from pathlib import Path
 
 from PySide6.QtCore import Qt
@@ -40,7 +40,7 @@ from hds.block_outputs import (
 )
 from hds.block_tie import TieOffer
 from hds.block_verify import Verification, short
-from hds.blocks import BLOCK_TYPES
+from hds.blocks import BLOCK_TYPES, Diagram
 from hds.files import disk_message
 from hds.gui import strings as S
 from hds.gui.a11y import name_controls
@@ -554,7 +554,14 @@ class EditorActions(DiagramFileCommands):
         except ValueError as exc:  # not a list of Export list (ListImportError)
             self.show_message(S.BLK_IMPORT_LIST_FAILED.format(error=exc))
             return False
-        result = self.ask_import_list(lambda remove: plan_import(before, rows, self.folder, remove))
+
+        def built(_d: Diagram, ids: Sequence[str]) -> dict[str, tuple[str, ...]]:
+            keys = [item_key("interface", i) for i in ids]  # named in the list (HF4-17)
+            return {i: tuple(hs) for i, hs in self.built_links(keys).items()}
+
+        result = self.ask_import_list(
+            lambda remove: plan_import(before, rows, self.folder, remove, built)
+        )
         if result is None:
             return False
         done = self.apply(

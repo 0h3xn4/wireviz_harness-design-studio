@@ -886,12 +886,22 @@ def _place(before: Diagram, d: Diagram, added: Sequence[str]) -> Diagram:
     return d
 
 
+# the interfaces of `ids` that harnesses build, with those harnesses (`hds.block_verify.built_by`
+# for the command line, the status of the System tab in the Workbench): the import names them
+BuiltBy = Callable[[Diagram, Sequence[str]], Mapping[str, tuple[str, ...]]]
+
+
 def plan_import(
-    diagram: Diagram, rows: ListRows, folder: str | Path | None = None, remove: bool = False
+    diagram: Diagram,
+    rows: ListRows,
+    folder: str | Path | None = None,
+    remove: bool = False,
+    built_by: BuiltBy | None = None,
 ) -> ListImport:
     """What importing `rows` into `diagram` changes (nothing is written). `folder` is the
     project folder, to hold back a rename that sidecars follow; `remove` removes the blocks and
-    interfaces that the file does not list."""
+    interfaces that the file does not list; `built_by` names the harnesses of a link that the
+    import moves or removes (HF4-17)."""
     w = _Work(diagram, rows, None if folder is None else Path(folder), remove)
     if_rows = _interface_rows(w)
     renames = _renames(w, if_rows)
@@ -924,7 +934,7 @@ def plan_import(
     moved = [
         i.id for i in base.interfaces if (now := d.interface(i.id)) is None or now.ends != i.ends
     ]
-    built = _built_by(base, w.folder, moved) if moved and w.folder is not None else {}
+    built = dict(built_by(base, moved)) if moved and built_by is not None else {}
     return ListImport(
         rows.path,
         diagram,
@@ -940,40 +950,20 @@ def plan_import(
     )
 
 
-def _built_by(diagram: Diagram, folder: Path, ids: Sequence[str]) -> dict[str, tuple[str, ...]]:
-    """The interfaces of `ids` that harnesses of the folder build (explicitly or by name), with
-    those harnesses: an import that moves or removes them leaves the harnesses off the plan
-    (HF4-17). Empty when the harnesses cannot be read or the diagram has errors."""
-    from hds.block_verify import OPEN, verify
-    from hds.connection_list import ProjectError, load_views
-
-    if any(p.severity == "error" for p in diagram.check()):
-        return {}
-    try:
-        views = load_views(folder)
-    except (ProjectError, OSError, ValueError):
-        return {}
-    v = verify(diagram, views)
-    out: dict[str, tuple[str, ...]] = {}
-    for iid in ids:
-        planned = v.planned_of(iid)
-        if planned is None:
-            continue
-        files = [h for st in planned.shown(None) if st.state != OPEN for h in st.harnesses]
-        if files:
-            out[iid] = tuple(dict.fromkeys(files))
-    return out
-
-
 def import_list(
-    diagram: Diagram, path: str | Path, folder: str | Path | None = None, remove: bool = False
+    diagram: Diagram,
+    path: str | Path,
+    folder: str | Path | None = None,
+    remove: bool = False,
+    built_by: BuiltBy | None = None,
 ) -> ListImport:
     """`plan_import` of the list file `path` (`read_list`)."""
-    return plan_import(diagram, read_list(path), folder, remove)
+    return plan_import(diagram, read_list(path), folder, remove, built_by)
 
 
 __all__ = [
     "AmbiguousNumber",
+    "BuiltBy",
     "ListImport",
     "ListImportError",
     "ListRows",

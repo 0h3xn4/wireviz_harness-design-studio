@@ -17,10 +17,13 @@ from pathlib import Path
 
 import pytest
 
-from hds.block_import import ListImportError, import_list
+from hds.block_import import ListImportError
+from hds.block_import import import_list as _import_list
 from hds.block_outputs import write_list
+from hds.block_verify import built_by
 from hds.blocks import Diagram, find_blocks, project_types
 from hds.cli import main
+from hds.connection_list import load_views
 from hds.example_copy import EXAMPLES
 
 FLATSAT = EXAMPLES / "flatsat"
@@ -31,6 +34,13 @@ def flatsat(tmp_path: Path) -> Path:
     root = tmp_path / "flatsat"
     shutil.copytree(FLATSAT, root)
     return root
+
+
+def import_list(d: Diagram, path: Path, folder: Path, remove: bool = False):  # type: ignore[no-untyped-def]
+    """The import as the command line runs it: the harnesses of the folder name the links that
+    they build."""
+    views = load_views(folder)
+    return _import_list(d, path, folder, remove, lambda b, ids: built_by(b, views, ids))
 
 
 def _diagram(folder: Path) -> Diagram:
