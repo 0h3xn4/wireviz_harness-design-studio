@@ -14,7 +14,8 @@ from PySide6.QtCore import Qt
 from PySide6.QtGui import QAction, QGuiApplication, QImage, QKeySequence
 from PySide6.QtWidgets import QFileDialog, QInputDialog, QLabel, QMenu, QToolBar, QToolButton
 
-from hds.block_outputs import png, subsystem_stem, write_drawing, write_list
+from hds.block_import import ListImport, plan_import, read_list
+from hds.block_outputs import item_key, png, subsystem_stem, write_drawing, write_list
 from hds.blocks import BLOCK_TYPES
 from hds.files import disk_message
 from hds.gui import strings as S
@@ -22,6 +23,7 @@ from hds.gui.block_editor_base import STEM
 from hds.gui.block_file_commands import DiagramFileCommands
 from hds.gui.dialogs import TextDialog
 from hds.gui.icons import icon
+from hds.gui.import_list_dialog import ask_import
 from hds.gui.theme import current_theme
 
 COMBO_CHARS = 6  # the toolbar choices when the window is narrow
@@ -33,6 +35,7 @@ ICONS = {
     "export": "export",
     "export_subsystem": "export-part",
     "export_list": "list",
+    "import_list": "open",
     "copy_picture": "picture",
     "undo": "undo",
     "redo": "redo",
@@ -103,6 +106,7 @@ class EditorActions(DiagramFileCommands):
         a("export", lambda: self.export_picture())
         a("export_subsystem", lambda: self.export_subsystem_picture())
         a("export_list", lambda: self.export_list())
+        a("import_list", lambda: self.import_list())
         a("copy_picture", self.copy_picture)
         a("undo", self.undo_stack.undo)
         a("redo", self.undo_stack.redo)
@@ -193,6 +197,7 @@ class EditorActions(DiagramFileCommands):
         "export",
         "export_subsystem",
         "export_list",
+        "import_list",
         "copy_picture",
         None,
         "types",
@@ -363,6 +368,49 @@ class EditorActions(DiagramFileCommands):
             return None
         self.show_message(S.BLK_WROTE.format(path=out))
         return out
+
+    def import_list(self, path: str | Path | None = None) -> bool:
+        """Read back a list of Export list changed in a spreadsheet (R62): the changes show
+        first (`ask_import_list`), then they are one undo step, saved at once (with `.bak`)."""
+        if path is None:
+            name, _ = QFileDialog.getOpenFileName(
+                self, S.BLK_IMPORT_LIST_TITLE, str(self.folder), S.BLK_IMPORT_LIST_FILTER
+            )
+            if not name:
+                return False
+            path = name
+        source = Path(path)
+        before = self.diagram
+        try:
+            rows = read_list(source)
+            plan_import(before, rows, self.folder)
+        except OSError as exc:
+            why = disk_message(exc, source, writing=False)
+            self.show_message(S.BLK_IMPORT_LIST_FAILED.format(error=why))
+            return False
+        except ValueError as exc:  # not a list of Export list (ListImportError)
+            self.show_message(S.BLK_IMPORT_LIST_FAILED.format(error=exc))
+            return False
+        result = self.ask_import_list(lambda remove: plan_import(before, rows, self.folder, remove))
+        if result is None:
+            return False
+        done = self.apply(
+            lambda _d: result.after,
+            S.BLK_UNDO_IMPORT_LIST.format(file=source.name),
+            [item_key("block", n) for n in result.added],
+        )
+        if done:
+            text = S.BLK_IMPORT_LIST_DONE.format(file=source.name, counts=result.counts())
+            self.show_message(text)
+        return done
+
+    def ask_import_list(self, plan: Callable[[bool], ListImport]) -> ListImport | None:
+        """The import to apply after the person saw its changes (None: Cancel)."""
+        result = plan(False)
+        if not result.changed and not result.notes:
+            self.show_message(S.BLK_IMPORT_LIST_NOTHING.format(file=result.source.name))
+            return None
+        return ask_import(self, plan)
 
     def copy_picture(self) -> bool:
         image = QImage.fromData(png(self.diagram, status=self.status))

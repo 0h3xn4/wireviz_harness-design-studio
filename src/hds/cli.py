@@ -86,6 +86,7 @@ OK, FAIL, USAGE = 0, 1, 2
 # `import-tool`: the files are written, but lengths without a unit are left, and WireViz reads
 # them in metres (HF2-18): a script that checks only the exit code sees it.
 BARE_LENGTHS = 3
+NOT_ALL_READ = 3  # blocks import-list: a row or a cell of the list was not read
 
 PROG = "harness-design-studio"  # `hds` is a short alias of the same command
 
@@ -1082,7 +1083,11 @@ def cmd_blocks(args: argparse.Namespace) -> int:
         return _blocks_diff(Path(args.folder), args)
     folder = _blocks_folder(args)
     diagram = _diagram(folder, getattr(args, "config", None))
-    handler = {"verify": _blocks_verify, "rename": _blocks_rename}.get(args.action)
+    handler = {
+        "verify": _blocks_verify,
+        "rename": _blocks_rename,
+        "import-list": _blocks_import_list,
+    }.get(args.action)
     if handler is not None:
         return handler(folder, diagram, args)
     if args.action == "list":
@@ -1203,6 +1208,31 @@ def _blocks_rename(folder: Path, diagram: Any, args: argparse.Namespace) -> int:
     atomic_write(blocks_path(folder), dump_blocks(after))
     project_rename.apply(plan)
     return OK
+
+
+def _blocks_import_list(folder: Path, diagram: Any, args: argparse.Namespace) -> int:
+    """`blocks import-list FILE [DIR]`: read back a list in the layout of Export list (`.ods` or
+    `.csv`) into system.blocks.yaml (roadmap R62). The list of the changes comes first;
+    --dry-run writes nothing; the old file stays in system.blocks.yaml.bak. Blocks and
+    interfaces that the file does not list stay, unless --remove. Code 0, or 3 when a row or a
+    cell of the file was not read (the list says which)."""
+    from hds.block_import import ListImportError, import_list
+    from hds.blocks import blocks_path, save_blocks
+
+    source = Path(args.file)
+    if not source.is_file():
+        raise FileNotFoundError(f"There is no list {source}.")
+    try:
+        result = import_list(diagram, source, folder, remove=args.remove)
+    except ListImportError as exc:
+        raise UsageError(str(exc)) from exc
+    sys.stdout.write(result.text())
+    if args.dry_run:
+        _out("dry run: nothing written")
+    elif result.changed:
+        save_blocks(blocks_path(folder), result.after)
+        _out(f"wrote {blocks_path(folder)} (the old file is in {blocks_path(folder).name}.bak)")
+    return NOT_ALL_READ if result.notes else OK
 
 
 def cmd_rename_connector(args: argparse.Namespace) -> int:
@@ -1989,6 +2019,20 @@ def build_parser() -> argparse.ArgumentParser:
         "--only-here",
         action="store_true",
         help="rename in system.blocks.yaml only; the sidecars keep the old name",
+    )
+    q.add_argument("--dry-run", action="store_true", help="show what would change only")
+    q = acts.add_parser(
+        "import-list",
+        help="read back a block list changed in a spreadsheet (.ods or .csv in the layout of "
+        "blocks list --export); the list of the changes comes first",
+    )
+    q.add_argument("file", metavar="FILE", help="the .ods or .csv list")
+    q.add_argument("folder", nargs="?", default=".", metavar="DIR", help=folder_help)
+    q.add_argument("--config", metavar="DIR", help="the config folder (default: DIR/config)")
+    q.add_argument(
+        "--remove",
+        action="store_true",
+        help="remove the blocks and interfaces that the file does not list (without it, they stay)",
     )
     q.add_argument("--dry-run", action="store_true", help="show what would change only")
     p.set_defaults(fn=cmd_blocks)

@@ -1792,6 +1792,28 @@ def write_icd() -> None:
     write(INPUTS / "W104-icd.csv", buf.getvalue())
 
 
+def write_block_list() -> None:
+    """inputs/blocks-list.csv: rows of Export list as the systems engineer added them in a
+    spreadsheet (a second reaction wheel with its power and data links), for Import list… on
+    the System tab and blocks import-list (R62). Only the new rows: what the file does not list
+    stays, as Remove what the file does not list is off by default."""
+    from hds.block_outputs import LIST_COLUMNS
+
+    power = ("Flatsat table > Power", "Flatsat table > AOCS")
+    buf = io.StringIO()
+    w = csv.writer(buf, lineterminator="\n")
+    w.writerow(LIST_COLUMNS)
+    w.writerow(
+        ["", "PCDU", "power unit", power[0], "RW2", "reaction wheel", power[1],
+         "28 V power wheel 2", "power", "", "REQ-FS-010", "EXAMPLE second wheel of the SE list"]
+    )  # fmt: skip
+    w.writerow(
+        ["", "ADCS", "attitude control", power[1], "RW2", "reaction wheel", power[1],
+         "RS422 wheel 2 data", "data", "", "", ""]
+    )  # fmt: skip
+    write(INPUTS / "blocks-list.csv", buf.getvalue())
+
+
 def write_device_table() -> None:
     """inputs/BOB-pinout.csv: the pin table of the breakout box, as Library > Import device…
     reads it (one row per pin)."""
@@ -1953,6 +1975,7 @@ def generate() -> None:
     FINDINGS.update(waived_findings())
     write_harnesses(hashes)
     write_icd()
+    write_block_list()
     write_device_table()
     write_netlist()
     write_tool_format()

@@ -288,6 +288,12 @@ def _free_place(diagram: Diagram, anchor: Box, parent: str | None) -> Box:
     return Box(anchor.x, anchor.y + anchor.height + COPY_GAP, anchor.width, anchor.height)
 
 
+def free_place(diagram: Diagram, anchor: Box, parent: str | None) -> Box:
+    """A free place of the size of `anchor` next to it for a new block in the frame `parent`
+    (as a copy gets, `_free_place`); the import of a list places its new blocks so (R62)."""
+    return _free_place(diagram, anchor, parent)
+
+
 def _grows_into_nothing(before: Diagram, after: Diagram, frame: str) -> bool:
     """Whether the frame `frame` of `after` overlaps no block or frame that it neither holds nor
     overlapped in `before`."""
