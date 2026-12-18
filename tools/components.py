@@ -65,6 +65,7 @@ LAYERS: tuple[tuple[str, tuple[str, ...]], ...] = (
             "hds.git_author",
             "hds.sexpr",
             "hds.odf_read",
+            "hds.pin_face",  # the places of the pins on a picture of the face (R101)
         ),
     ),
     ("reqs", ("hds.reqs",)),  # the known requirement IDs of config/requirements.csv
@@ -594,6 +595,11 @@ IO: dict[str, tuple[str, str]] = {
     "hds.pin_rows": (
         "The rows of a connector face, as text",
         "`RowLayout`; the place of two pins on the face",
+    ),
+    "hds.pin_face": (
+        "`RowLayout`, the side (pin face, socket face, wire side) and the insert; pin roles and "
+        "signals",
+        "The place of each pin on the face picture; the colour group of each pin",
     ),
     "hds.pins": ("Pins as a person types them", "A list of pin names"),
     "hds.signal_names": (
