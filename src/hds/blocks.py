@@ -584,6 +584,9 @@ class FieldSum:
     total: float
     given: int
     missing: int
+    # a sum over the links of a block (HF4-11): "from" the links drawn from the block, "to" the
+    # links drawn to it; "" for a sum over blocks
+    direction: str = ""
 
     @property
     def label(self) -> str:
@@ -1265,11 +1268,26 @@ class Diagram:
 
     def link_sums(self, block: str) -> tuple[FieldSum, ...]:
         """The sums of the number fields with `sum: true` of the interface types over the links of
-        `block` (roadmap R60): every interface of the block whose type has the field, in either
-        direction (no direction is guessed), one per field name and unit, in the order of the
-        interface types. A link whose type has the field and that holds no number in it is
-        `missing`; `given + missing` is the number of links added up. No limit is checked."""
-        return self._add_up(self.interfaces_of(block), self.types.interface_types)
+        `block` (roadmap R60), split by the direction the file draws them in (HF4-11): first the
+        links drawn from `block` (`direction` "from"), then the links drawn to it ("to"), each
+        only when the block has such a link with the field. So the power a block delivers is
+        not added to the power it receives; no physics is guessed, only the file's own `from`
+        and `to` are read. One pair per field name and unit, in the order of the interface
+        types. A link whose type has the field and that holds no number in it is `missing`;
+        `given + missing` is the number of links added up. No limit is checked."""
+        links = self.interfaces_of(block)
+        listed = self.types.interface_types
+        drawn = {
+            "from": self._add_up([i for i in links if i.from_block == block], listed),
+            "to": self._add_up([i for i in links if i.from_block != block], listed),
+        }
+        out: list[FieldSum] = []
+        for s in self._add_up(links, listed):
+            for direction, sums in drawn.items():
+                got = next((x for x in sums if (x.name, x.unit) == (s.name, s.unit)), None)
+                if got is not None:
+                    out.append(replace(got, direction=direction))
+        return tuple(out)
 
     def _add_up(
         self, items: Iterable[Block | Interface], listed: Iterable[BlockType | InterfaceType]

@@ -130,10 +130,16 @@ class SystemTab(QWidget):
         else:
             self._open()
 
+    def commit_pending(self) -> str | None:
+        """Take the value still being typed in the Properties of the diagram (no Enter yet), as
+        Enter would, before the project goes (HF4-07). Returns why it was refused, else None."""
+        return None if self.editor is None else self.editor.properties.commit_pending()
+
     def _drop_editor(self) -> None:
         editor = self.editor
         if editor is None:
             return
+        editor.properties.commit_pending()  # what is typed is not lost without a word (HF4-07)
         self.editor = None
         editor.close_editor()
         self.pages.removeWidget(editor)

@@ -24,6 +24,7 @@ from PySide6.QtWidgets import (
     QVBoxLayout,
     QWidget,
 )
+from shiboken6 import isValid
 
 from hds import block_edit
 from hds.block_outputs import link_sums_lines, models_text, reqs_text, sums_text, type_picture
@@ -78,6 +79,7 @@ class Properties(QWidget):
         super().__init__()
         self.editor = window
         self._filling = False
+        self.refusal: str | None = None  # why the last value typed was refused (HF4-07)
         theme = current_theme()
         box = QVBoxLayout(self)
         box.setContentsMargins(theme.space(8), theme.space(8), theme.space(8), theme.space(8))
@@ -401,6 +403,8 @@ class Properties(QWidget):
                 )
             else:
                 out.append(S.BLK_CARRIES_NONE.format(harness=h, missing=", ".join(c.missing)))
+            # a line found in a name that holds another line too: named, to judge (HF4-04)
+            out += [S.BLK_CARRIES_SHARED.format(line=x, signal=s) for x, s in c.shared]
         return "\n".join(out)
 
     def _parents(self, combo: QComboBox, now: str | None, exclude: tuple[str, ...]) -> None:
@@ -423,6 +427,32 @@ class Properties(QWidget):
         if field is not None:
             field.setFocus()
             field.selectAll()
+
+    def commit_pending(self) -> str | None:
+        """Take each value still being typed in a field of the panel shown (no Enter, no Tab),
+        as Enter would: before the Workbench closes or another project opens, so that nothing
+        typed is lost without a word (HF4-07). Returns why a value was refused (the window then
+        stays), else None."""
+        page = self.pages.currentWidget()
+        if page is None:
+            return None
+        before = self.editor.last_message
+        self.editor.last_message = ""  # what the edits below say
+        self.refusal = None
+        for edit in list(page.findChildren(QLineEdit)):
+            if not isValid(edit) or not edit.isModified() or edit.isReadOnly():
+                continue
+            edit.setModified(False)
+            edit.editingFinished.emit()
+            if self.refusal is None and isValid(edit) and edit.property("refused"):
+                self.refusal = self.editor.last_message  # a field value (HF3-07)
+        message = self.editor.last_message
+        refused = S.BLK_REFUSED.split("{", 1)[0]
+        if self.refusal is None and message and message.startswith(refused):
+            self.refusal = message  # a name, requirement ID or other value the diagram refused
+        if not message:
+            self.editor.last_message = before
+        return self.refusal
 
     # ---- edits -----------------------------------------------------------------------------
     def _apply(self, edit: Callable[[Diagram], Diagram], text: str, select: list[str]) -> None:
@@ -582,6 +612,7 @@ class Properties(QWidget):
     def _refused(self, reason: str) -> None:
         """A typed value that cannot be used: the status bar says why; the typed text stays in
         its field, marked, so that nobody takes the old value for the new one (HF3-07)."""
+        self.refusal = reason
         self.editor.show_message(reason)
 
     def _reqs(self, field: QLineEdit, path: str) -> tuple[str, ...] | None:

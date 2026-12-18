@@ -440,6 +440,29 @@ class CanvasCommands(EditorBase):
             self.show_message(S.BLK_UNPAIR_DONE.format(ids=text))
         return done
 
+    def going_links(self, keys: list[str]) -> list[str]:
+        """The ids of the links that a delete of the items `keys` removes: the selected links
+        and the links of the selected blocks (a block takes its links with it), in the order of
+        the file."""
+        names = {name_of(k) for k in keys if kind_of(k) != "interface"}
+        blocks = {n for n in names if self.diagram.block(n) is not None}
+        ids = {name_of(k) for k in keys if kind_of(k) == "interface"}
+        return [
+            i.id
+            for i in self.diagram.interfaces
+            if i.id in ids or i.from_block in blocks or i.to_block in blocks
+        ]
+
+    def lost_pairs(self, gone: list[str]) -> list[str]:
+        """One line for each link that stays but loses its redundant pair because its partner
+        is in `gone`: `redundant-shared` no longer checks it (HF4-16)."""
+        out = []
+        for a, b in self.diagram.redundant_pairs():
+            for stay, go in ((a.id, b.id), (b.id, a.id)):
+                if go in gone and stay not in gone:
+                    out.append(S.SYS_PAIR_LOST.format(id=stay, pair=go))
+        return out
+
     def built_links(self, keys: list[str]) -> dict[str, list[str]]:
         """The links that the items `keys` delete (a block takes its links with it) and that a
         harness of the folder builds, with those harnesses: a delete would cut them off."""
@@ -467,18 +490,27 @@ class CanvasCommands(EditorBase):
                 out[iid] = list(dict.fromkeys(files))
         return out
 
-    def ask_delete_built(self, built: dict[str, list[str]]) -> bool:
-        """True when the person deletes links that harnesses build (the harnesses stay; their
-        tie to the plan breaks)."""
+    def ask_delete_built(
+        self, built: dict[str, list[str]], lost: Sequence[str] = (), cut: bool = False
+    ) -> bool:
+        """True when the person deletes (with `cut`: cuts) links that harnesses build (the
+        harnesses stay; their tie to the plan breaks). `lost`: the links that lose their
+        redundant pair (HF4-16)."""
         lines = "\n".join(
             S.SYS_DELETE_BUILT_LINE.format(id=i, harnesses=", ".join(short(h) for h in hs))
             for i, hs in built.items()
         )
+        text = (S.SYS_CUT_BUILT_TEXT if cut else S.SYS_DELETE_BUILT_TEXT).format(lines=lines)
+        if lost:
+            text += "\n\n" + "\n".join(lost)
         box = QMessageBox(self)
         box.setIcon(QMessageBox.Icon.Warning)
-        box.setWindowTitle(S.SYS_DELETE_BUILT_TITLE)
-        box.setText(S.SYS_DELETE_BUILT_TEXT.format(lines=lines))
-        go = box.addButton(S.SYS_DELETE_BUILT_GO, QMessageBox.ButtonRole.DestructiveRole)
+        box.setWindowTitle(S.SYS_CUT_BUILT_TITLE if cut else S.SYS_DELETE_BUILT_TITLE)
+        box.setText(text)
+        go = box.addButton(
+            S.SYS_CUT_BUILT_GO if cut else S.SYS_DELETE_BUILT_GO,
+            QMessageBox.ButtonRole.DestructiveRole,
+        )
         cancel = box.addButton(QMessageBox.StandardButton.Cancel)
         box.setDefaultButton(cancel)
         name_controls(box)
@@ -490,7 +522,8 @@ class CanvasCommands(EditorBase):
         if not keys:
             return 0
         built = self.built_links(keys) if not self.read_only else {}
-        if built and not self.ask_delete_built(built):
+        lost = self.lost_pairs(self.going_links(keys))
+        if built and not self.ask_delete_built(built, lost):
             self.show_message(S.SYS_DELETE_KEPT)
             return 0
 
@@ -506,7 +539,7 @@ class CanvasCommands(EditorBase):
             return d
 
         if self.apply(edit, S.BLK_UNDO_DELETE.format(n=len(keys)), []):
-            self.show_message(S.SYS_DELETED.format(n=len(keys)))
+            self.show_message(" ".join([S.SYS_DELETED.format(n=len(keys)), *lost]))
         return len(keys)
 
     def select_all(self) -> None:
@@ -636,10 +669,20 @@ class CanvasCommands(EditorBase):
         if self.read_only:
             self.show_message(S.SYS_READ_ONLY.format(holder=self.holder or "-"))
             return 0
+        keys = [k for k in self.canvas.selected if kind_of(k) != "interface"]
+        names = [name_of(k) for k in keys]
+        if not self.diagram.part(names).blocks and not self.diagram.part(names).subsystems:
+            return 0
+        # Cut removes the links of a cut block as Delete does, and Paste does not bring them
+        # back: it asks Delete's question and names what goes (HF4-03, HF4-16)
+        going = self.going_links(keys)
+        built = self.built_links(keys)
+        lost = self.lost_pairs(going)
+        if built and not self.ask_delete_built(built, lost, cut=True):
+            self.show_message(S.SYS_CUT_KEPT)
+            return 0
         n = self.copy()
         if n:
-            keys = [k for k in self.canvas.selected if kind_of(k) != "interface"]
-            names = [name_of(k) for k in keys]
 
             def edit(d: Diagram) -> Diagram:
                 for name in sorted(names, key=lambda x: d.subsystem(x) is not None):
@@ -647,7 +690,16 @@ class CanvasCommands(EditorBase):
                         d = d.remove(name)
                 return d
 
-            self.apply(edit, S.BLK_UNDO_CUT.format(n=n), [])
+            if self.apply(edit, S.BLK_UNDO_CUT.format(n=n), []):
+                what = ", ".join(names)
+                if going:
+                    k = len(going)
+                    line = S.SYS_CUT_LINKS.format(
+                        what=what, n=k, s="" if k == 1 else "s", ids=", ".join(going)
+                    )
+                else:
+                    line = S.SYS_CUT_DONE.format(what=what)
+                self.show_message(" ".join([line, *lost]))
         return n
 
     def paste(self) -> list[str]:
