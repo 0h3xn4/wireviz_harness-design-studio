@@ -105,6 +105,23 @@ _LENGTH = re.compile(r"^\s*(\d+(?:\.\d+)?)\s*(mm|cm|m)?\s*$", re.IGNORECASE)
 LENGTH_UNITS = {"mm": Decimal("0.001"), "cm": Decimal("0.01"), "m": Decimal(1)}
 
 
+# the part data of a cable that Ctrl+G carries to the new cable (HF2-14): `type` names the
+# cable; the others name the part of each wire in a bundle (a list, one value per wire)
+CABLE_PART_KEYS = ("type",)
+WIRE_PART_KEYS = ("pn", "manufacturer", "mpn", "supplier", "spn")
+
+
+@dataclass(frozen=True)
+class GroupedPart:
+    """What `HarnessDoc.group_wires` gives the new cable of the part data of the old cables:
+    the WireViz keys it writes (`attrs`), the keys it cannot carry (`dropped`: the wires had
+    different values, or some had none) and whether the new cable is a bundle."""
+
+    attrs: dict[str, Any]
+    dropped: tuple[str, ...]
+    bundle: bool
+
+
 class DocError(ValueError):
     """An edit cannot be made. The message says why, in plain words."""
 
@@ -1390,10 +1407,12 @@ class HarnessDoc:
         their meaning. The wires get the numbers 1, 2, ... in the order given, but the wires
         without a colour come last (the WireViz colours are a list without gaps). WireViz holds
         one gauge and one length per cable: the wires must have the same gauge and length (or
-        none), else `DocError`. `bundle=True` makes a WireViz bundle (`category: bundle`). The
-        part data of the old cables (WireViz `pn`, `manufacturer`, ...) is not copied: it names
-        the old cable. Old cables left with no connection are removed. Waivers that name a
-        moved wire name it at its new place.
+        none), else `DocError`. `bundle=True` makes a WireViz bundle (`category: bundle`); wires
+        that all come from bundles stay in a bundle. The part data of the old cables (WireViz
+        `type`, `pn`, `manufacturer`, ...) goes to the new cable when all wires share it, and in
+        a bundle as the list of the part of each wire (`grouped_part_data`, HF2-14); what the
+        wires do not share is left out. Old cables left with no connection are removed. Waivers
+        that name a moved wire name it at its new place.
 
         Shields: a shielded cable that keeps wires keeps its shield. When all wires of a
         shielded cable move, the new cable takes its shield (with the shield connections and
@@ -1406,6 +1425,8 @@ class HarnessDoc:
         if twice is not None:
             raise DocError(f"The wire {twice[0]}:{twice[1]} is named twice.")
         found = [self.wire(c, n) for c, n in keys]
+        if all(self.cables.get(w.cable, {}).get("category") == "bundle" for w in found):
+            bundle = True  # wires of bundles stay in a bundle (HF2-14)
         name = (cable or self.next_id("W")).strip()
         self._new_id(name)
         sources = list(dict.fromkeys(w.cable for w in found))
@@ -1430,9 +1451,11 @@ class HarnessDoc:
         length = self._same_cable_value(sources, LENGTH_KEYS, "length")
         values = self._wire_values(found)
         order = sorted(range(len(found)), key=lambda i: not values[i][0])  # stable
+        part = grouped_part_data(self, [keys[i] for i in order], bundle=bundle)
 
         def edit() -> str:
             attrs: dict[str, Any] = {"wirecount": len(found)}
+            attrs.update(copy_data(part.attrs))
             colours = [values[i][0] for i in order if values[i][0]]
             labels = [values[i][1] for i in order]
             if colours:
@@ -1569,6 +1592,67 @@ class HarnessDoc:
 
 
 _ATOMS = frozenset((str, int, float, bool, type(None)))
+
+
+def grouped_part_data(
+    doc: HarnessDoc, wires: Sequence[tuple[str, int]], *, bundle: bool = False
+) -> GroupedPart:
+    """The part data that grouping `wires` (in the order of the new cable) into one cable
+    carries (HF2-14). The new cable is a bundle with `bundle`, or when every wire comes from a
+    bundle. The part of a wire is the item of a list (a bundle: one per wire) or the value of
+    its cable. A bundle gets the list of the parts of its wires when every wire has one; a
+    cable gets a value that all wires share; `type` (it names the cable) when all old cables
+    share it. Every other key that a wire had is `dropped`. Raises `DocError` for an unknown
+    wire."""
+    found = [doc.wire(c, n) for c, n in wires]
+    cables = [doc.cables.get(w.cable, {}) for w in found]
+    as_bundle = bundle or (bool(found) and all(c.get("category") == "bundle" for c in cables))
+    attrs: dict[str, Any] = {}
+    dropped: list[str] = []
+    for key in CABLE_PART_KEYS:
+        values = [c.get(key) for c in cables]
+        if values and all(v is not None and v == values[0] for v in values):
+            attrs[key] = copy_data(values[0])
+        elif any(v is not None for v in values):
+            dropped.append(key)
+    for key in WIRE_PART_KEYS:
+        per_wire: list[Any] = []
+        for w, c in zip(found, cables, strict=True):
+            value = c.get(key)
+            if isinstance(value, list):
+                value = value[w.wire - 1] if 0 < w.wire <= len(value) else None
+            per_wire.append(value)
+        if all(v is None or v == "" for v in per_wire):
+            continue
+        if all(v is not None and v != "" for v in per_wire):
+            if as_bundle:
+                attrs[key] = copy_data(per_wire)
+                continue
+            if all(v == per_wire[0] for v in per_wire):
+                attrs[key] = copy_data(per_wire[0])
+                continue
+        dropped.append(key)
+    return GroupedPart(attrs, tuple(dropped), as_bundle)
+
+
+def rename_reqs(doc: HarnessDoc, ids: Mapping[str, str]) -> bool:
+    """Give each requirement ID of `ids` (old -> new) its new name in the sidecar `reqs` of the
+    harness, its connectors and its wires (Design > Requirements… renamed it, HF2-15). An ID
+    that a list holds already is not written twice. True when a value changed."""
+
+    def renamed(rec: Any) -> Any:
+        reqs = getattr(rec, "reqs", None)
+        if not reqs or not any(r in ids for r in reqs):
+            return rec
+        out = list(dict.fromkeys(ids.get(r, r) for r in reqs))
+        return replace(rec, reqs=tuple(out))
+
+    meta = doc.meta
+    before = (meta.harness, dict(meta.connectors), {c: dict(w) for c, w in meta.wires.items()})
+    meta.harness = renamed(meta.harness)
+    meta.connectors = {c: renamed(r) for c, r in meta.connectors.items()}
+    meta.wires = {c: {n: renamed(r) for n, r in w.items()} for c, w in meta.wires.items()}
+    return before != (meta.harness, meta.connectors, meta.wires)
 
 
 def copy_data(value: T) -> T:

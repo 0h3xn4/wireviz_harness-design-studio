@@ -202,3 +202,15 @@ def test_a_copy_lands_in_no_other_frame_and_its_frame_grows_into_nothing() -> No
         assert copy is not None and copy.box is not None and copy.subsystem == "AOCS"
         b = copy.box
         assert b.y + b.height <= avionics.box.y, name  # not in the other frame
+
+
+def test_a_second_add_copies_goes_on_counting_instead_of_refusing() -> None:
+    """HF2-24: OBC-R is there, so the default names of the next copies are OBC-3, OBC-4 (the 5.3
+    count of the devices goes on); a name the person wrote as it is stays refused."""
+    d, _made, _ids = add_copies(_diagram(), "OBC", ["OBC-R"], [])
+    assert copy_names(d, "OBC", 1) == ["OBC-3"]
+    assert copy_names(d, "OBC", 2) == ["OBC-3", "OBC-4"]
+    d, _made, _ids = add_copies(d, "OBC", ["OBC-3"], [])
+    assert copy_names(d, "OBC", 1) == ["OBC-4"]
+    with pytest.raises(BlocksError, match="OBC-R: the diagram already has"):
+        copy_names(d, "OBC", 1, "OBC-R", "{name} B")

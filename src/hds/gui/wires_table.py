@@ -855,6 +855,11 @@ class WiresTable(QWidget):
         self._show_filter()
         self._show_selection(self.store.selection)
 
+    def select_shown(self) -> None:
+        """Select all: the wire rows the table shows (a filter hides the others), as Ctrl+A in
+        a spreadsheet does. The connectors are not in the table: they are left out (HF2-02)."""
+        self.store.select([wire_id(c, n) for c, n in self.model.ids])
+
     def _table_selection(self) -> None:
         if self._syncing:
             return
