@@ -18,7 +18,9 @@ from pathlib import Path
 
 import pytest
 
-from hds.block_outputs import Rect, Text, _crossing, _lines, drawing, layout, text_width
+from hds.block_outputs import Rect, Text, drawing, layout, text_width
+from hds.block_outputs.jumps import _crossing
+from hds.block_outputs.router import _lines
 from hds.block_verify import link_status, verify
 from hds.blocks import (
     FILE_NAME,
@@ -224,7 +226,7 @@ def test_the_labels_of_the_outer_lines_of_a_bundle_go_beside_it() -> None:
     of the two outer lines now sit beside the bundle (no other line through them); the others
     stay where the old rules put them. Straight lines are drawn as before."""
     from hds.block_edit import fold
-    from hds.block_outputs import _run_in_box, _text_box
+    from hds.block_outputs.labels import _run_in_box, _text_box
 
     d = replace(load_blocks(DIAGRAMS["flatsat"]), lines=RIGHT_ANGLE)
     d = fold(d, [s.name for s in d.subsystems])

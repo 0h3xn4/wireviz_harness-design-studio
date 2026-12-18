@@ -88,7 +88,8 @@ WIREVIZ_IMPORTS: dict[str, set[str]] = {
     "hds.gui.preview_pane": {"wireviz.wireviz"},  # parse() draws the preview
     "hds.gui.dialogs": {"wireviz"},  # the version in About
     "hds.gui.metadata": {"wireviz"},  # the folder of its HTML templates
-    "hds.tool_import": {"wireviz.DataClasses", "wireviz.wv_helper"},  # the keys, arrows
+    "hds.tool_import.reading": {"wireviz.DataClasses"},  # the keys of a connector and a cable
+    "hds.tool_import.building": {"wireviz.wv_helper"},  # the arrows of a connection set
 }
 # The modules that call wireviz.parse(): the adapter for the Harness object, the export (of the
 # command line and the Workbench) for the output files, the preview for its SVG.
@@ -101,6 +102,10 @@ PUBLIC = {
     # the layers of HarnessDoc (R50): the others import the document and its values from the
     # package
     "hds.yaml_writer": {"hds.yaml_writer"},
+    # the three split modules of R82: the others import their names from the package
+    "hds.block_outputs": {"hds.block_outputs"},
+    "hds.library": {"hds.library"},
+    "hds.tool_import": {"hds.tool_import"},
 }
 CORE_FORBIDDEN = ("PySide6", "argparse", "hds.gui", "hds.cli")
 CORE = sorted(n for n in MODULES if C.layer(n) < C.layer("hds.cli"))
@@ -596,3 +601,79 @@ def test_python_m_hds_cli_runs_the_command_line() -> None:
         timeout=60,
     )
     assert run.returncode == 0 and run.stdout.startswith("harness-design-studio "), run
+
+
+# The three largest core modules split by R82 (block_outputs.py had 3,272 lines, library.py 2,188
+# and tool_import.py 2,069): each package is a chain of modules, lowest first. A module imports
+# only modules before it in its chain (so the first, the base, imports none of the package), the
+# package itself only re-exports their public names, and no module is longer than the split
+# limit.
+SPLIT_PACKAGES = {
+    "hds.block_outputs": (
+        "base",
+        "placement",
+        "router",
+        "jumps",
+        "labels",
+        "picture",
+        "render",
+        "pdf_writer",
+        "lists",
+    ),
+    "hds.library": ("reading", "writing", "device_data", "device_import"),
+    "hds.tool_import": ("reading", "building", "reimport_merge", "batch", "templates"),
+}
+SPLIT_MODULES = [f"{p}.{m}" for p, chain in SPLIT_PACKAGES.items() for m in chain]
+
+
+@pytest.mark.parametrize("package", sorted(SPLIT_PACKAGES))
+def test_each_split_package_is_all_in_its_chain(package: str) -> None:
+    got = {n for n in MODULES if n.startswith(package + ".")}
+    assert got == {f"{package}.{m}" for m in SPLIT_PACKAGES[package]}
+
+
+@pytest.mark.parametrize("package", sorted(SPLIT_PACKAGES))
+def test_a_module_of_a_split_package_imports_only_the_ones_before_it(package: str) -> None:
+    chain = [f"{package}.{m}" for m in SPLIT_PACKAGES[package]]
+    for n, name in enumerate(chain):
+        got = _of_package(name, package)
+        assert got <= set(chain[:n]), f"{name} imports {sorted(got - set(chain[:n]))}"
+
+
+@pytest.mark.parametrize("package", sorted(SPLIT_PACKAGES))
+def test_a_split_package_only_re_exports_the_public_names_of_its_modules(package: str) -> None:
+    """The package keeps every public name of its modules (the names that were importable from
+    the one module before the split) and defines nothing of its own."""
+    init = importlib.import_module(package)
+    tree = ast.parse(MODULES[package].read_text(encoding="utf-8"))
+    own = [
+        n
+        for n in tree.body
+        if not isinstance(n, (ast.Import, ast.ImportFrom, ast.Expr))
+        and not (isinstance(n, ast.Assign) and ast.unparse(n.targets[0]) == "__all__")
+    ]
+    assert not own, f"{package} defines {[ast.unparse(n)[:40] for n in own]}"
+    want: set[str] = set()
+    for m in SPLIT_PACKAGES[package]:
+        module = importlib.import_module(f"{package}.{m}")
+        names = {
+            k for k, v in vars(module).items() if getattr(v, "__module__", None) == module.__name__
+        }
+        tree = ast.parse(MODULES[f"{package}.{m}"].read_text(encoding="utf-8"))
+        for node in tree.body:
+            targets = node.targets if isinstance(node, ast.Assign) else []
+            if isinstance(node, ast.AnnAssign):
+                targets = [node.target]
+            for target in targets:
+                names |= {x.id for x in ast.walk(target) if isinstance(x, ast.Name)}
+        want |= {k for k in names if not k.startswith("_")}
+        for k in names - {"annotations"}:
+            if not k.startswith("_"):
+                assert getattr(init, k) is getattr(module, k), (package, k)
+    assert set(init.__all__) == want
+
+
+@pytest.mark.parametrize("name", [*SPLIT_PACKAGES, *SPLIT_MODULES])
+def test_no_module_of_the_r82_split_is_too_long(name: str) -> None:
+    size = len(MODULES[name].read_text(encoding="utf-8").splitlines())
+    assert size <= MAX_SPLIT_LINES, f"{name} has {size} lines: split it"

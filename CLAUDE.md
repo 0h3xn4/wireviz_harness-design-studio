@@ -51,7 +51,7 @@ not hold it.
   sidecar and the config in one read-only view.
 - `src/hds/yaml_writer/`: edits a harness as a pure WireViz dict and writes `.yml` and
   `.meta.yaml`.
-- `src/hds/blocks.py`, `src/hds/block_outputs.py`: the block diagram of a project (the rule 1
+- `src/hds/blocks.py`, `src/hds/block_outputs/`: the block diagram of a project (the rule 1
   exception) and its drawing (SVG, PNG) and list. They read no harness.
 - `src/hds/block_edit.py`, `src/hds/gui/block_editor.py` (built in layers, see
   `src/hds/gui/block_editor_base.py`), `src/hds/gui/block_canvas.py`: the block

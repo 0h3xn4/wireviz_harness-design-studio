@@ -134,6 +134,39 @@ IO: dict[str, tuple[str, str]] = {
         "The drawing (SVG, PNG, a PDF page) and the list of blocks and interfaces (text, CSV, "
         "`.ods`, JSON)",
     ),
+    "hds.block_outputs.base": (
+        "A block, its types",
+        "The look, the shape classes, the size of a block, the width of a text",
+    ),
+    "hds.block_outputs.placement": (
+        "The block diagram (`Diagram`)",
+        "The places of blocks and frames; the view of one subsystem; folded subsystems",
+    ),
+    "hds.block_outputs.router": (
+        "The block diagram and its places",
+        "The points of each line (straight or right-angle)",
+    ),
+    "hds.block_outputs.jumps": (
+        "The points of the lines",
+        "The jumps of crossing lines; shared tracks",
+    ),
+    "hds.block_outputs.labels": (
+        "The lines, the blocks, the link states",
+        "The shapes of the line labels and of the box connector names at the line ends",
+    ),
+    "hds.block_outputs.picture": (
+        "The block diagram; link states, change marks",
+        "The drawing as a list of shapes, with the legend",
+    ),
+    "hds.block_outputs.render": ("The shapes of the drawing", "SVG text; a PNG picture"),
+    "hds.block_outputs.pdf_writer": (
+        "The drawing; the title data of the page",
+        "A one-page PDF file; the drawing file by its suffix (SVG, PNG, PDF)",
+    ),
+    "hds.block_outputs.lists": (
+        "The block diagram (`Diagram`), its types",
+        "The list of blocks and interfaces (text, CSV, `.ods`, JSON), the field and sum sheets",
+    ),
     "hds.block_changes": (
         "The block diagram of a folder and a Git revision (local `git show`)",
         "Subsystems, blocks and interfaces added, removed or changed since the revision; text, "
@@ -499,6 +532,22 @@ IO: dict[str, tuple[str, str]] = {
         "table (CSV, `.ods`); a KiCad netlist",
         "Library entries; a connector added to a document; a new entry file and sidecar",
     ),
+    "hds.library.reading": (
+        "A library folder of WireViz `.yml` entries and their sidecars; a document",
+        "Library entries and devices; search hits; the drift of a connector from its entry",
+    ),
+    "hds.library.writing": (
+        "Library entries; a document",
+        "A connector or cable added or updated in a document; a new entry file and sidecar",
+    ),
+    "hds.library.device_data": (
+        "A library folder; a document",
+        "Device connectors with their pin data; device files and their ports",
+    ),
+    "hds.library.device_import": (
+        "A device table (CSV, `.ods`); a KiCad netlist",
+        "Device connectors; a new device file and sidecar",
+    ),
     "hds.meta": ("`<harness>.meta.yaml`", "`Meta`, and the sidecar as text"),
     "hds.ods": ("`HarnessView`", "The harness plan and its check"),
     "hds.ods.odf": ("Sheets of cells", "An `.ods` file"),
@@ -543,6 +592,26 @@ IO: dict[str, tuple[str, str]] = {
         "A harness file and the templates files of the tool format (YAML with pinlevel and "
         "pinfunction, parts through anchors)",
         "A pure WireViz document with its sidecar and notes; library entries; copied pictures",
+    ),
+    "hds.tool_import.reading": (
+        "A harness file and the templates files of the tool format",
+        "The YAML data with the templates resolved; the templates found",
+    ),
+    "hds.tool_import.building": (
+        "The YAML data of a harness of the tool format",
+        "A pure WireViz document with its sidecar and notes; copied pictures",
+    ),
+    "hds.tool_import.reimport_merge": (
+        "The old harness and sidecar; the imported document",
+        "The merged sidecar and the list of the changes",
+    ),
+    "hds.tool_import.batch": (
+        "Harness files and folders of the tool format",
+        "One output harness per file, with its notes or its problem",
+    ),
+    "hds.tool_import.templates": (
+        "The templates files of the tool format",
+        "Library entry files with their sidecars and pictures",
     ),
     "hds.wires_io": ("CSV, TSV, XLSX or pasted text; a document", "Wire rows; a CSV or TSV file"),
     "hds.verify_icd": (
