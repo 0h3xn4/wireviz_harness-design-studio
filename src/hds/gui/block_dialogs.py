@@ -370,3 +370,91 @@ class InsertSubsystemDialog(_Ask):
         ok = self.buttons.button(QDialogButtonBox.StandardButton.Ok)
         if ok is not None:
             ok.setEnabled(after is not None)
+
+
+class PortDialog(_Ask):
+    """Add port… and Edit port… of a block (System tab): the name of the port (a connector of the
+    device of the block in the connector library) and the interface it serves, chosen from the
+    names of the links of the block or typed (any name: the interface names are the person's).
+    Edit port… also has Remove port. The window only asks; the editor writes the device."""
+
+    REMOVE = 2  # the result of Remove port
+
+    def __init__(
+        self,
+        block: str,
+        device: str,
+        name: str,
+        interface: str | None,
+        choices: list[str],
+        shared: list[str],
+        *,
+        edit: bool = False,
+        taken: tuple[str, ...] = (),
+        parent: QWidget | None = None,
+    ) -> None:
+        super().__init__(parent)
+        title = S.BLK_PORT_EDIT_TITLE if edit else S.BLK_PORT_ADD_TITLE
+        self.setWindowTitle(title.format(block=block, port=name))
+        self.taken = tuple(n for n in taken if n != name)
+        box = QVBoxLayout(self)
+        intro = S.BLK_PORT_INTRO.format(block=block, device=device)
+        if shared:
+            intro += " " + S.BLK_PORT_SHARED.format(blocks=", ".join(shared))
+        box.addWidget(note_label(intro))
+        form = QFormLayout()
+        self.name = QLineEdit(name)
+        self.name.setToolTip(S.BLK_PORT_NAME_TIP)
+        form.addRow(S.BLK_PORT_NAME, self.name)
+        self.interface = QComboBox()
+        self.interface.setEditable(True)
+        self.interface.addItem("")
+        for c in choices:
+            self.interface.addItem(c)
+        self.interface.setEditText(interface or "")
+        self.interface.setToolTip(S.BLK_PORT_INTERFACE_TIP)
+        form.addRow(S.BLK_PORT_INTERFACE, self.interface)
+        box.addLayout(form)
+        self.problem = QLabel()
+        self.problem.setWordWrap(True)
+        mark(self.problem, "warning")
+        box.addWidget(self.problem)
+        box.addWidget(note_label(S.BLK_PORT_PINS))
+        self.buttons = QDialogButtonBox(
+            QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel
+        )
+        ok = self.buttons.button(QDialogButtonBox.StandardButton.Ok)
+        if ok is not None:
+            ok.setText(S.BLK_PORT_SAVE if edit else S.BLK_PORT_ADD)
+        if edit:
+            remove = self.buttons.addButton(
+                S.BLK_PORT_REMOVE, QDialogButtonBox.ButtonRole.DestructiveRole
+            )
+            remove.clicked.connect(lambda: self.done(self.REMOVE))
+        self.buttons.accepted.connect(self.accept)
+        self.buttons.rejected.connect(self.reject)
+        box.addWidget(self.buttons)
+        self.name.textChanged.connect(lambda _t: self._update())
+        self._update()
+        name_controls(self)
+        self.setMinimumWidth(self.fontMetrics().averageCharWidth() * 50)
+        self.adjustSize()
+        self.name.selectAll()
+        self.name.setFocus()
+
+    def _update(self) -> None:
+        name = self.name.text().strip()
+        error = ""
+        if not name:
+            error = S.BLK_PORT_NO_NAME
+        elif name in self.taken:
+            error = S.BLK_PORT_TAKEN.format(port=name)
+        self.problem.setText(error)
+        self.problem.setVisible(bool(error))
+        ok = self.buttons.button(QDialogButtonBox.StandardButton.Ok)
+        if ok is not None:
+            ok.setEnabled(not error)
+
+    def values(self) -> tuple[str, str]:
+        """The name and the interface name as typed (spaces at the ends taken off)."""
+        return self.name.text().strip(), self.interface.currentText().strip()

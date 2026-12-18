@@ -36,7 +36,8 @@
     harness-design-studio library import-templates FILE|FOLDER (--dir DIR | --config DIR)
                                        [--replace] [--by-position]
     harness-design-studio import-tool HARNESS.yaml [--templates FILE|FOLDER]... -o OUT.yml
-                                       [--without-templates] [--by-position]
+                                       [--without-templates] [--by-position] [--length-unit m|mm]
+    harness-design-studio import-tool HARNESS.yaml... | FOLDER -o OUT_FOLDER [options as above]
     harness-design-studio blocks check [DIR] [--config DIR] [--json]
     harness-design-studio blocks list [DIR] [--export FILE] [--json]
     harness-design-studio blocks export [DIR] [--svg] [--png] [-o OUT] [--subsystem NAME]
@@ -895,11 +896,14 @@ def library_templates(args: argparse.Namespace, folder: Path) -> int:
 
 
 def cmd_import_tool(args: argparse.Namespace) -> int:
-    """`import-tool`: a harness file of the tool as pure WireViz with its sidecar."""
+    """`import-tool`: a harness file of the tool as pure WireViz with its sidecar; several files
+    or a folder into the folder `-o`, with a summary (`_import_tool_files`)."""
     from hds.meta import meta_path_for
     from hds.tool_import import find_templates, import_tool_harness, templates_needed
 
-    src = _input(args.file)
+    if len(args.file) > 1 or Path(args.file[0]).is_dir() or Path(args.output).is_dir():
+        return _import_tool_files(args)
+    src = _input(args.file[0])
     out = Path(args.output)
     if out.suffix.lower() not in (".yml", ".yaml") or out.name.lower().endswith(".meta.yaml"):
         raise UsageError("give the output file as OUT.yml.")
@@ -913,7 +917,11 @@ def cmd_import_tool(args: argparse.Namespace) -> int:
         for t in templates:
             _out(f"templates file found: {t}")
     doc, notes = import_tool_harness(
-        src, templates, by_position=args.by_position, without_templates=args.without_templates
+        src,
+        templates,
+        by_position=args.by_position,
+        without_templates=args.without_templates,
+        length_unit=args.length_unit,
     )
     for note in notes:
         _out(f"note: {note}")
@@ -924,6 +932,59 @@ def cmd_import_tool(args: argparse.Namespace) -> int:
     for p in doc.copied:
         _out(f"wrote {p}")
     return OK
+
+
+def _import_tool_files(args: argparse.Namespace) -> int:
+    """`import-tool FILE... -o FOLDER`: each harness file of the files and folders into
+    `FOLDER/<name>.yml`, the notes of each file under its name, then a summary table (file,
+    notes, problem). Code 1 when a file was not imported; the others are written all the same."""
+    from hds.tool_import import harness_files, import_tool_files
+
+    out = Path(args.output)
+    if out.suffix.lower() in (".yml", ".yaml") or out.is_file():
+        raise UsageError("with several files or a folder, give -o as the output folder.")
+    files = harness_files(args.file)
+    if not files:
+        raise FileNotFoundError(
+            f"There is no harness file of the tool in {', '.join(args.file)} (.yaml or .yml)."
+        )
+    results = import_tool_files(
+        files,
+        out,
+        args.templates,
+        by_position=args.by_position,
+        without_templates=args.without_templates,
+        length_unit=args.length_unit,
+    )
+    for r in results:
+        _out(r.source.name)
+        for t in r.templates:
+            _out(f"  templates file found: {t}")
+        for note in r.notes:
+            _out(f"  note: {note}")
+        for p in r.written:
+            _out(f"  wrote {p}")
+        if r.problem:
+            _out(f"  problem: {r.problem}")
+    done = sum(r.ok for r in results)
+    _out(f"summary: {done} of {len(results)} files imported into {out}")
+    width = max(len("FILE"), *(len(r.source.name) for r in results))
+    _out(f"{'FILE'.ljust(width)}  NOTES  PROBLEM")
+    for r in results:
+        notes = str(len(r.notes)) if r.ok else "-"
+        problem = " ".join(r.problem.split()) or "-"
+        _out(f"{r.source.name.ljust(width)}  {notes.ljust(5)}  {problem}")
+    bare = [r.source.name for r in results if r.ok and _has_bare_length(r.notes)]
+    if bare and args.length_unit is None:
+        _out(
+            f"Lengths without a unit (WireViz reads them in metres) in {len(bare)} of the files: "
+            "import again with --length-unit m or --length-unit mm to write the unit."
+        )
+    return OK if done == len(results) else FAIL
+
+
+def _has_bare_length(notes: list[str]) -> bool:
+    return any("the length has no unit" in n for n in notes)
 
 
 # ---- the block diagram of a project -----------------------------------------------------------
@@ -1734,9 +1795,15 @@ def build_parser() -> argparse.ArgumentParser:
     p.set_defaults(fn=cmd_library)
 
     p = sub.add_parser(
-        "import-tool", help="import a harness file of the tool format (pinlevel, pinfunction)"
+        "import-tool",
+        help="import harness files of the tool format (pinlevel, pinfunction), one or many",
     )
-    p.add_argument("file", help="the harness file of the tool (.yaml)")
+    p.add_argument(
+        "file",
+        nargs="+",
+        help="the harness file of the tool (.yaml); several files or a folder import into the "
+        "folder -o, with a summary",
+    )
     p.add_argument(
         "--templates",
         action="append",
@@ -1751,12 +1818,23 @@ def build_parser() -> argparse.ArgumentParser:
         help="import a part whose template is not found with only the pins and wires that the "
         "harness uses (a note on the drawing says so)",
     )
-    p.add_argument("-o", "--output", required=True, help="the WireViz .yml file to write")
+    p.add_argument(
+        "-o",
+        "--output",
+        required=True,
+        help="the WireViz .yml file to write; with several files or a folder, the folder",
+    )
     p.add_argument(
         "--by-position",
         action="store_true",
         help="read a pinlevel or pinfunction list with another number of values than pins in "
         "the order of the pins (without it, such a list is not written)",
+    )
+    p.add_argument(
+        "--length-unit",
+        choices=("m", "mm"),
+        help="the unit of the cable lengths without a unit, written into the .yml (without it, "
+        "they stay as written and WireViz reads them in metres)",
     )
     p.set_defaults(fn=cmd_import_tool)
 

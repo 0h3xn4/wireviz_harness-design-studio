@@ -1096,6 +1096,23 @@ FOUND_CABLE: Final = "Cable {cable} ({n} wires{shield})"
 FOUND_SHIELD: Final = ", shield"
 FOUND_WIRE: Final = "Wire {cable}:{wire}{signal}  {ends}"
 OPEN_END: Final = "(open)"
+# Find on the System tab (roadmap R44): the same window searches the block diagram
+FIND_DIAGRAM_TITLE: Final = "Find in the block diagram"
+FIND_DIAGRAM_PLACEHOLDER: Final = (
+    "A block, subsystem, link, type, requirement or harness, for example OBC, IF-3 or power"
+)
+FIND_DIAGRAM_HINT: Final = (
+    "Type a part of a block or subsystem name, a link ID or name, a type, a requirement ID or "
+    "a harness file name."
+)
+FIND_NO_DIAGRAM: Final = "This project has no block diagram yet: there is nothing to find here."
+FOUND_SUBSYSTEM: Final = "Subsystem {name}"
+FOUND_BLOCK: Final = "Block {name} ({type}){more}"
+FOUND_IN: Final = " in {subsystem}"
+FOUND_REQS: Final = "  requirements {reqs}"
+FOUND_INTERFACE: Final = "Link {id} {a} – {b}: {name}({type}){more}"
+FOUND_BUILT: Final = "  built by {harnesses}"
+NOT_IN_DIAGRAM: Final = "The item is not in the block diagram."
 
 # the Show filter of the canvas: the kinds of an option
 FILTER_KINDS: Final[dict[str, str]] = {"role": "Role", "connector": "Connector", "cable": "Cable"}
@@ -1439,6 +1456,50 @@ IMPORT_NOTES_TEXT: Final = (
 )
 UNDO_IMPORT_TOOL: Final = "Import {name}"
 IMPORTED_TOOL: Final = "Imported {name} as a new harness ({n} notes). Save it to keep it."
+# lengths without a unit in a harness of the tool (R45): the person gives their unit
+LENGTH_UNIT_TITLE: Final = "Lengths without a unit"
+LENGTH_UNIT_TEXT_ONE: Final = (
+    "1 cable of {name} has a length without a unit. WireViz reads it in metres. Which unit "
+    "does it have?"
+)
+LENGTH_UNIT_TEXT: Final = (
+    "{n} cables of {name} have a length without a unit. WireViz reads them in metres. Which "
+    "unit do they have?"
+)
+LENGTH_UNIT_TEXT_FILES: Final = (
+    "{n} cables in {files} files have a length without a unit. WireViz reads them in metres. "
+    "Which unit do they have?"
+)
+LENGTH_UNIT_LINE: Final = "{cable}: {length}"
+LENGTH_UNIT_FILE_LINE: Final = "{file}: {cable}: {length}"
+LENGTH_UNIT_MORE: Final = (
+    "{lines}\n\nThe unit you choose is written into the .yml file. A wrong unit makes the "
+    "bill of materials and the cut list 1000 times too long or too short, so check the "
+    "drawing of the tool."
+)
+LENGTH_IN_MM: Final = "Millimetres (mm)"
+LENGTH_IN_M: Final = "Metres (m)"
+IMPORT_LENGTH_CANCELLED: Final = "{name} was not imported: no unit was chosen for its lengths."
+# many harness files of the tool at once (R45)
+IMPORT_MANY_FOLDER: Final = "Folder to write the imported harnesses into"
+TEMPLATES_MISSING_FILES_TEXT: Final = (
+    "{files} of the files use {n} parts from the templates file of your WireViz tool. That "
+    "file is not next to them."
+)
+IMPORT_WITHOUT_TEMPLATES: Final = "Import without it"
+IMPORT_MANY_CANCELLED: Final = "Nothing was imported."
+IMPORT_MANY_REPLACE_TITLE: Final = "Replace harness files?"
+IMPORT_MANY_REPLACE: Final = (
+    "{n} of the files are in {folder} already. Replace them? The old files stay as .bak files."
+)
+IMPORT_MANY_TITLE: Final = "Harnesses imported from your WireViz tool"
+IMPORT_MANY_TEXT: Final = "{done} of {n} files imported into {folder}. Check the notes of each."
+IMPORT_MANY_FAILED: Final = (
+    "{done} of {n} files imported into {folder}. {failed} files were not imported: see why below."
+)
+IMPORT_MANY_LINE_OK: Final = "{file} → {output}: {n} notes"
+IMPORT_MANY_LINE_FAILED: Final = "{file}: not imported. {problem}"
+IMPORT_MANY_DONE: Final = "Imported {done} of {n} files into {folder}."
 IMPORT_TEMPLATES_TITLE: Final = "Part templates imported"
 IMPORT_TEMPLATES_WROTE: Final = "Wrote {n} files into {folder}."
 IMPORT_TEMPLATES_NONE: Final = "No file was written into {folder}."
@@ -1514,6 +1575,16 @@ BLK_ACTIONS: Final[dict[str, tuple[str, str]]] = {
         "Add, change, rename or remove the block types, models, interface types and harness "
         "kinds of the project (config/types.json)",
     ),
+    "add_port": (
+        "Add port…",
+        "Add a connector port to the selected block: a connector of its device in the "
+        "connector library, which new harnesses of its links use",
+    ),
+    "edit_port": ("Edit port…", "Rename the port or change the interface it serves"),
+    "remove_port": ("Remove port", "Remove the connector from the device of the block"),
+    "add_bend": ("Add bend point", "Add a bend point to the link where you clicked"),
+    "remove_bend": ("Remove bend point", "Take this bend point away"),
+    "straighten": ("Straighten link", "Take all bend points of the selected link away"),
 }
 BLK_ADD_TYPE: Final = "Add {type}"
 BLK_FIT_ICON_TEXT: Final = "Fit"
@@ -1904,6 +1975,66 @@ PORT_TIP_BUILT: Final = "\nBuilt: {ids} by {harnesses}"
 PORT_TIP_PLANNED: Final = "\nPlanned: {ids}, not built yet"
 PORT_TIP_FREE: Final = "\nFree: drag from it to another block to link it"
 PORT_TIP_NOT_IN_LIBRARY: Final = "\nNot a connector of the library device of the block"
+BLK_PORT_ADD_TITLE: Final = "Add port to {block}"
+BLK_PORT_EDIT_TITLE: Final = "Port {port} of {block}"
+BLK_PORT_INTRO: Final = (
+    "A port is a connector of the device {device} of {block} in the connector library. New "
+    "harnesses of a link take the ports whose interface is the name of the link."
+)
+BLK_PORT_SHARED: Final = "It is on {blocks} too: they have the same device."
+BLK_PORT_NAME: Final = "Name"
+BLK_PORT_NAME_TIP: Final = "The connector name on the box, such as J1 or P3"
+BLK_PORT_INTERFACE: Final = "Interface"
+BLK_PORT_INTERFACE_TIP: Final = (
+    "The name of the link the port serves: choose a link of the block or type any name. "
+    "Leave it empty for a spare connector."
+)
+BLK_PORT_PINS: Final = (
+    "The port gets one pin to fill in. Give it its type, part and pins in Insert > Devices…"
+)
+BLK_PORT_ADD: Final = "Add port"
+BLK_PORT_SAVE: Final = "Save"
+BLK_PORT_REMOVE: Final = "Remove port"
+BLK_PORT_NO_NAME: Final = "Give the port a name."
+BLK_PORT_TAKEN: Final = "The device has a port {port} already."
+BLK_PORT_SELECT_BLOCK: Final = "Select one block to add a port to."
+BLK_PORT_ADDED: Final = "Added port {port} to {block} (device {device} in the library)."
+BLK_PORT_NEW_DEVICE: Final = "The library has a new device {device}."
+BLK_PORT_CHANGED: Final = "Port {port} of {block} saved in the device {device}."
+BLK_PORT_REMOVED: Final = "Removed port {port} from {block} (device {device}). Undo brings it back."
+BLK_PORT_UNKNOWN: Final = "{block} has no port {port}."
+BLK_PORT_FROM_HARNESS: Final = (
+    "{port} of {block} comes from the harness {harnesses}, not from the device of the block. "
+    "Change it in that harness, or add a port of that name to the device."
+)
+BLK_PORT_KEPT: Final = "The port is unchanged."
+BLK_PORT_BUILT_TITLE: Final = "Change a port that harnesses use?"
+BLK_PORT_BUILT_TEXT: Final = (
+    "The harness {harnesses} plugs into {block} {port}. {what} The harness keeps the old "
+    "connector name, so blocks verify reports it until the harness is changed too. Undo "
+    "brings the port back."
+)
+BLK_PORT_RENAMING: Final = "You are renaming the port."
+BLK_PORT_REMOVING: Final = "You are removing the port."
+BLK_PORT_BUILT_GO: Final = "Change it"
+BLK_PORT_LIBRARY_TITLE: Final = "Make a connector library?"
+BLK_PORT_LIBRARY_TEXT: Final = (
+    "Ports are the connectors of the devices in the connector library, and this project has "
+    "no library yet. Make one in {folder}? config/library.json will point to it."
+)
+BLK_PORT_LIBRARY_GO: Final = "Make library"
+BLK_PORT_NO_LIBRARY: Final = "No port added: the project has no connector library."
+BLK_UNDO_PORT_ADD: Final = "Add port {port} to {block}"
+BLK_UNDO_PORT_EDIT: Final = "Change port {port} of {block}"
+BLK_UNDO_PORT_REMOVE: Final = "Remove port {port} of {block}"
+BLK_BEND_TIP: Final = (
+    "A bend point of the link: drag it to move it, double-click it to take it away"
+)
+BLK_BEND_HINT: Final = "Drag the square to move the bend point; double-click it to take it away."
+BLK_UNDO_BEND_ADD: Final = "Add bend point to {id}"
+BLK_UNDO_BEND_MOVE: Final = "Move bend point of {id}"
+BLK_UNDO_BEND_REMOVE: Final = "Remove bend point of {id}"
+BLK_UNDO_STRAIGHTEN: Final = "Straighten {id}"
 BLK_PORT_ENDS: Final = "{a} {pa} to {b} {pb}"
 BLK_NO_PORT: Final = "(no port)"
 BLK_PORT_LINKED: Final = "Added {id}, {ends}: {name}. Both ports with this interface name fit it."
