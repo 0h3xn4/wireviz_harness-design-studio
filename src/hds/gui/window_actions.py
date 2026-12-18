@@ -532,3 +532,10 @@ class WindowActions(DialogCommands):
         menu.clear()
         if self.system.editor is not None:
             self.system.editor.fill_menu(menu)
+        elif self.system.folder is not None:
+            # a project with no diagram yet: the way to one, never an empty menu (HF4-21)
+            create = menu.addAction(S.SYS_CREATE, self.system.create_diagram)
+            create.setObjectName("menu_diagram_create")
+            create.setToolTip(S.SYS_CREATE_MENU_TIP)
+            menu.addSeparator()
+            menu.addAction(self.actions_["types"])

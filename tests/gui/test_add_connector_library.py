@@ -73,7 +73,7 @@ def test_a_library_entry_fills_the_fields_and_follows_the_name(
     assert dialog.name.text() == "J1"
     assert "dsub9_female.yml" in dialog.part_note.text() and "PWR" in dialog.part_note.text()
     dialog.source.setCurrentIndex(dialog.source.findData("terminal_pair:TP"))
-    assert dialog.name.text() == "TP1"  # the name follows the pick
+    assert dialog.name.text() == "terminal_pair_TP"  # the name follows the pick (a device's)
     dialog.name.setText("PWR_IN")
     dialog.source.setCurrentIndex(dialog.source.findData("dsub9_female"))
     assert dialog.name.text() == "PWR_IN"  # a typed name stays

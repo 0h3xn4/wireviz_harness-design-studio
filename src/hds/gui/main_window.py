@@ -387,8 +387,11 @@ class MainWindow(WindowActions):
         )
         self._fit_tools_to_tab()
         self._update_status_fields()
-        # the Diagram menu only while there is a diagram (an empty window stays small: rule 7)
-        self.diagram_menu.menuAction().setVisible(self.system.editor is not None)
+        # the Diagram menu only with a project on the System tab (an empty window stays small:
+        # rule 7); before its diagram it holds Create diagram (HF4-21)
+        self.diagram_menu.menuAction().setVisible(
+            self.system.editor is not None or self.system.folder is not None
+        )
         self._update_undo()
         self.tabs.fit_corner()
         self._focus_canvas(keep_tab_bar)

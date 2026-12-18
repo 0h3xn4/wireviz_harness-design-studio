@@ -26,6 +26,7 @@ from PySide6.QtWidgets import (
 )
 from shiboken6 import isValid
 
+from hds import block_edit
 from hds.block_outputs import link_sums_lines, models_text, reqs_text, sums_text, type_picture
 from hds.block_verify import short
 from hds.blocks import (
@@ -41,7 +42,7 @@ from hds.blocks import (
 from hds.gui import strings as S
 from hds.gui.block_canvas import kind_of, name_of
 from hds.gui.block_fields import FieldRows
-from hds.gui.block_multi import SeveralPage
+from hds.gui.block_multi import SeveralPage, parent_text, unfolded_text
 from hds.gui.dialogs import note_label
 from hds.gui.icons import swatch_icon
 from hds.gui.theme import current_theme
@@ -411,7 +412,7 @@ class Properties(QWidget):
         combo.addItem(S.BLK_TOP, None)
         for s in self.diagram.subsystems:
             if s.name not in exclude:
-                combo.addItem(s.name, s.name)
+                combo.addItem(parent_text(self.diagram, s.name), s.name)
         index = combo.findData(now)
         combo.setCurrentIndex(max(0, index))
 
@@ -458,6 +459,20 @@ class Properties(QWidget):
         if not self._filling:
             self.editor.apply(edit, text, select)
 
+    def _apply_into(
+        self, edit: Callable[[Diagram], Diagram], into: str | None, text: str, select: list[str]
+    ) -> None:
+        """`edit`, and when it moves the item into the subsystem `into` that is folded (or in a
+        folded one), unfold it in the same undo step and say so in the status bar."""
+        if self._filling:
+            return
+        hiding = block_edit.folded_holders(self.diagram, into)
+        if not hiding:
+            self.editor.apply(edit, text, select)
+            return
+        if self.editor.apply(lambda d: block_edit.unfold_into(edit(d), into), text, select):
+            self.editor.show_message(unfolded_text(hiding).strip())
+
     def _title(self) -> None:
         title = self.title.text().strip() or None
         if title != self.diagram.title:
@@ -496,8 +511,12 @@ class Properties(QWidget):
             reqs=reqs,
         )
         if new != block:
-            self._apply(
-                lambda d: d.update_block(new), S.BLK_UNDO_EDIT.format(name=block.name), [key]
+            # into a folded frame: it unfolds in the same undo step (HF4-13)
+            self._apply_into(
+                lambda d: d.update_block(new),
+                new.subsystem if new.subsystem != block.subsystem else None,
+                S.BLK_UNDO_EDIT.format(name=block.name),
+                [key],
             )
 
     def _subsystem(self) -> None:
@@ -509,8 +528,11 @@ class Properties(QWidget):
             sub, parent=self.sub_parent.currentData(), notes=self.sub_notes.text().strip() or None
         )
         if new != sub:
-            self._apply(
-                lambda d: d.update_subsystem(new), S.BLK_UNDO_EDIT.format(name=sub.name), [key]
+            self._apply_into(
+                lambda d: d.update_subsystem(new),
+                new.parent if new.parent != sub.parent else None,
+                S.BLK_UNDO_EDIT.format(name=sub.name),
+                [key],
             )
 
     def _fold(self, on: bool) -> None:

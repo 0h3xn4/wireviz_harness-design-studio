@@ -1,6 +1,6 @@
 # SPDX-FileCopyrightText: 2026 0h3xn4
 # SPDX-License-Identifier: GPL-3.0-only
-"""Types of the project (Diagram > Types… on the System tab, Design > Types of the
+"""Types of the project (Diagram > Types of the project… on the System tab, Design > Types of the
 project… of the Workbench): the block types, models, interface types, harness kinds and pin
 terminations of a project.
 

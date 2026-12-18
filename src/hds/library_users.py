@@ -16,8 +16,9 @@ side of the rule library-drift (R47):
 - `not in the library`: the library has no entry of that name (any more).
 
 `plan_update` reads the project and says, per harness, what an update of one entry would
-change. A harness with a connector `changed here` or `both` is not updated unless the person
-asks for it (`force`, or its own tick in the Workbench): the update would undo an edit. The
+change. A harness with a connector `changed here`, `both` or `differs` is not updated unless the
+person asks for it (`force`, or its own tick in the Workbench): the update would undo an edit, or
+(`differs`) the sidecar cannot tell whether it would (HF4-09). The
 other harnesses are updated by `write_update`, each written once with its `.bak`
 (`HarnessDoc.save`). Nothing is written by `library_users` or `plan_update`.
 
@@ -46,8 +47,11 @@ NOT_IN_LIBRARY = "not in the library"
 # the states in the order a list shows them, and the side words of `hds.library.changed`
 STATES = (SAME, LIBRARY_CHANGED, CHANGED_HERE, BOTH, DIFFERS, NOT_IN_LIBRARY)
 _SIDES = {"library": LIBRARY_CHANGED, "here": CHANGED_HERE, "both": BOTH}
-# a connector in one of these states keeps its edit unless the person asks for the update
+# a connector in one of these states was edited in the harness (the summary counts them)
 EDITED = (CHANGED_HERE, BOTH)
+# a connector in one of these states keeps what it has unless the person asks for the update:
+# an edit here, or (`differs`, no `library_hash`) a difference that may be an edit here (HF4-09)
+KEPT = (*EDITED, DIFFERS)
 
 
 @dataclass(frozen=True)
@@ -192,7 +196,8 @@ def library_users(
 class HarnessUpdate:
     """What an update of one entry changes in one harness: per connector that differs, its
     state and what differs. `ticked` is the default choice: False when a connector was changed
-    here (the update would undo that edit), `why` says so."""
+    here (the update would undo that edit) or differs with no `library_hash` (`KEPT`), `why`
+    says so."""
 
     harness: str
     path: Path
@@ -239,13 +244,23 @@ def plan_update(
             plan.same.append(harness)
             continue
         edited = [u.connector for u in differ if u.state in EDITED]
-        why = (
-            f"{', '.join(edited)} {'was' if len(edited) == 1 else 'were'} changed in this "
-            "harness since the add; the update would undo that edit"
-            if edited
-            else ""
+        unknown = [u.connector for u in differ if u.state == DIFFERS]
+        whys = []
+        if edited:
+            whys.append(
+                f"{', '.join(edited)} {'was' if len(edited) == 1 else 'were'} changed in this "
+                "harness since the add; the update would undo that edit"
+            )
+        if unknown:
+            whys.append(
+                f"{', '.join(unknown)} {'differs' if len(unknown) == 1 else 'differ'} from the "
+                "entry and the sidecar has no library_hash, so it cannot tell which side changed: "
+                "look at the lines"
+            )
+        kept = bool(edited or unknown)
+        plan.updates.append(
+            HarnessUpdate(harness, differ[0].path, differ, not kept, "; ".join(whys))
         )
-        plan.updates.append(HarnessUpdate(harness, differ[0].path, differ, not edited, why))
     return plan
 
 

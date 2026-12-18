@@ -37,7 +37,10 @@ AND: Final = " and "
 
 # ---- the start card (the home screen) ----------------------------------------------------------
 # first start: one instruction and the example (no empty list)
-START_FIRST: Final = "Start with New harness…, or open the example to see a finished project."
+START_FIRST: Final = (
+    "Start with New harness… or Block diagram… (choose an empty folder for a new project), or "
+    "open the example to see a finished project."
+)
 START_SAMPLE: Final = "Open the example"
 START_SAMPLE_TEXT: Final = "Example flatsat: {about} It opens a copy; the shipped files stay."
 START_NEW: Final = "New harness…"
@@ -304,6 +307,10 @@ SAVE_TITLE: Final = "Save harness"
 # status bar messages of the files
 NO_LONGER_ON_DISK_LIST: Final = "{name} is no longer on the disk; it is off the list now."
 NEW_HARNESS: Final = "New harness."
+NEW_HARNESS_IN_PROJECT: Final = (
+    " It belongs to the project {folder} of the System tab: its config and library, and Save "
+    "starts there."
+)
 CLOSED_HARNESS: Final = "Closed {name}."
 CANNOT_OPEN: Final = "Cannot open {name}: {error}"
 OPENED_READ_ONLY: Final = (
@@ -859,9 +866,9 @@ A folder without a diagram shows "Create diagram": only this click makes one.
 named box until you choose its library device. Every change is saved at once; the file as it was \
 opened stays in system.blocks.yaml.bak, and Ctrl+Z takes any change back. While the System tab \
 shows, Undo, Copy, Paste, Delete and Check act on the diagram, and the "Diagram" menu holds its \
-actions: Align, Right-angle lines, Export picture, Types… and more. "Lines" in the Properties \
-(nothing selected) draws the links right-angle or straight, on the canvas and in the pictures; \
-where two links cross, one jumps over the other.
+actions: Align, Right-angle lines, Export picture, Types of the project… and more. "Lines" in \
+the Properties (nothing selected) draws the links right-angle or straight, on the canvas and in \
+the pictures; where two links cross, one jumps over the other.
 15. Double-click a link to open its harness, or to start it when it has none. A block with a \
 library device shows its connectors as ports on its edge: drag from a port to the other block of \
 its link to start the harness with those connectors. "Diagram > Implement in open harness" ties \
@@ -934,6 +941,9 @@ NO_LIBRARY_SET: Final = (
 )
 LIBRARY_EMPTY: Final = "The library {folder} has no connectors. Click Library… to see it."
 LIBRARY_ENTRY_NOTE: Final = "From {file}. Part: {part}. Pin labels: {labels}."
+LIBRARY_ENTRY_MATES: Final = (
+    " It plugs into {device} {connector} (mates_device and mates_connector)."
+)
 PICK_FROM_LIST: Final = (
     "{text} is not a connector of the library. Pick one from the list, or pick New connector."
 )
@@ -1460,8 +1470,8 @@ UPDATE_PROJECT_TIP: Final = (
 UPDATE_PROJECT_TITLE: Final = "Update {entry} in the harnesses of the project"
 UPDATE_PROJECT_TEXT: Final = (
     "Each ticked harness of {folder} takes the library version of {entry} and is saved once, "
-    "with a .bak copy. A harness whose connector was changed here is not ticked: tick it only "
-    "to overwrite that edit."
+    "with a .bak copy. A harness whose connector was changed here, or differs with no record of "
+    "which side changed, is not ticked: tick it only to overwrite what it has."
 )
 UPDATE_PROJECT_COLUMNS: Final = ("Harness", "Connectors", "State", "Note")
 UPDATE_PROJECT_LIST: Final = "Harnesses to update"
@@ -1474,6 +1484,9 @@ UPDATE_PROJECT_NOTHING: Final = (
 UPDATE_PROJECT_NONE: Final = "No harness of {folder} uses {entry}."
 UPDATE_PROJECT_UNSAVED: Final = "open here with unsaved edits: save or undo them first"
 UPDATE_PROJECT_EDITED: Final = "changed here: tick it to overwrite the edit"
+UPDATE_PROJECT_DIFFERS: Final = (
+    "differs, and which side changed is not recorded: look at the lines, tick it to overwrite"
+)
 UPDATE_PROJECT_DONE: Final = (
     "Updated {n} harness(es) from {entry}: {names}. Each file has a .bak copy."
 )
@@ -2088,7 +2101,7 @@ BLK_ACTIONS: Final[dict[str, tuple[str, str]]] = {
         "Open the harness of the selected link (also a double-click on the link)",
     ),
     "types": (
-        "Types…",
+        "Types of the project…",
         "Add, change, rename or remove the block types, models, interface types and harness "
         "kinds of the project (config/types.json)",
     ),
@@ -2112,7 +2125,7 @@ BLK_NAME: Final = "Name"
 BLK_TYPE: Final = "Type"
 BLK_TYPE_TIP: Final = (
     "The shipped types and those of the project (config/types.json). Add, rename or remove a "
-    "type with Diagram > Types…"
+    "type with Diagram > Types of the project…"
 )
 BLK_TYPE_UNKNOWN: Final = "{type} (not in config/types.json)"
 BLK_MODELS: Final = "Models"
@@ -2155,6 +2168,13 @@ MULTI_HINT: Final = (
 )
 MULTI_ONLY_SHARED: Final = "Blocks and links together: only what both have is shown."
 MULTI_SEVERAL: Final = "several values"
+MULTI_LEFT_EMPTY: Final = (
+    "Nothing changed: {name} was left empty, so each item keeps its own value. To take it away "
+    "from all of them, right-click the field > Clear on all selected."
+)
+MULTI_CLEAR_ALL: Final = "Clear on all selected"
+FOLDED_CHOICE: Final = "{name} (folded)"
+MOVED_UNFOLDED: Final = " {names} {verb} folded: unfolded, so that what moved in stays in view."
 MULTI_SEVERAL_CHOICE: Final = "(several values)"
 MULTI_MODEL_TIP: Final = (
     "Ticked: every selected block that can have models has the model; a square: only some "
@@ -2199,7 +2219,7 @@ MULTI_WHY: Final[dict[str, str]] = {
 }
 BLK_EMPTY_HINT: Final = (
     "Double-click the canvas or use Unit, EGSE, GSE, Facility or a type of the project (Add "
-    "menu; Diagram > Types… for your own) to add a block. Drag from the "
+    "menu; Diagram > Types of the project… for your own) to add a block. Drag from the "
     "edge of a block (or use Link) to another block to add an interface. Put blocks into a "
     "Subsystem frame. The diagram holds no connectors and no pins: the AIT engineer builds the "
     "harness of each interface."
@@ -2346,10 +2366,10 @@ BLK_STATUS: Final = "Status"
 # the lines of the interface type against the harnesses that build the link (R71)
 BLK_CARRIES: Final = "Lines"
 BLK_CARRIES_TIP: Final = (
-    "The lines that a link of this type must carry (Diagram > Types…), and which of them the "
-    "harness that builds it has a wire for. A signal name counts when it is the line or starts "
-    "or ends with it (TC_TX+ for TX+). A wire counts for one line only: +28V_RTN is the return "
-    "line, not also +28V."
+    "The lines that a link of this type must carry (Diagram > Types of the project…), and which "
+    "of them the harness that builds it has a wire for. A signal name counts when it is the line "
+    "or starts or ends with it (TC_TX+ for TX+). A wire counts for one line only: +28V_RTN is the "
+    "return line, not also +28V."
 )
 BLK_CARRIES_WAITING: Final = "{lines} (checked when a harness builds the link)"
 BLK_CARRIES_ALL: Final = "{harness}: all {n} found ({lines})"
@@ -2688,11 +2708,13 @@ FIELD_SCOPE_TEXT: Final = (
 )
 FIELD_SCOPE_ONE: Final = "This type only"
 FIELD_SCOPE_ALL: Final = "All types with {name}"
-FIELD_TIP: Final = "Your own field of this type (Diagram > Types…, Fields…). Empty: no value."
+FIELD_TIP: Final = (
+    "Your own field of this type (Diagram > Types of the project…, Fields…). Empty: no value."
+)
 FIELD_UNKNOWN: Final = "{name} (not a field of its type)"
 FIELD_UNKNOWN_TIP: Final = (
     "A value of a field that the type does not list (blocks check: unknown-field). Clear it to "
-    "take it out, or add the field to the type in Diagram > Types…, Fields…."
+    "take it out, or add the field to the type in Diagram > Types of the project…, Fields…."
 )
 FIELD_NUMBER_PLACEHOLDER: Final = "a number"
 FIELD_BAD_NUMBER: Final = "give a number, such as 12.5"
@@ -2784,6 +2806,10 @@ SYS_TAB_TIP: Final = (
 SYS_CANVAS: Final = "Block diagram of the project"
 SYS_CHOOSE: Final = "Open project…"
 SYS_CREATE: Final = "Create diagram"
+SYS_CREATE_MENU_TIP: Final = (
+    "Start the block diagram of the project folder (system.blocks.yaml): blocks, subsystems "
+    "and their links"
+)
 SYS_CREATE_IN: Final = "Create diagram…"
 SYS_CREATE_IN_TIP: Final = "Choose the project folder, then start its block diagram there"
 SYS_READ_AGAIN: Final = "Read again"

@@ -502,9 +502,36 @@ class EditorBase(QWidget):
                 self.actions_[key].setEnabled(editing)
             for act in self.type_actions:
                 act.setEnabled(editing)
+            self._enable_for_content()
             self.canvas.editable = editing
             self.properties.setEnabled(editing)
             self.state_changed.emit()
+
+    def _enable_for_content(self) -> None:
+        """Grey what has nothing to act on (HF4-21): Cut, Copy, Delete and the Align submenu
+        with nothing selected, Select all on an empty diagram, Unfold all with nothing folded,
+        and the pictures, New harnesses… and Highlight with no block."""
+        d = self.diagram
+        editing = not self.read_only
+        chosen = bool(self.canvas.selected)
+        tops = any(kind_of(k) != "interface" for k in self.canvas.selected)
+        for key in ("cut", "delete"):
+            self.actions_[key].setEnabled(editing and chosen)
+        self.actions_["copy"].setEnabled(chosen)
+        for key in (
+            *(f"align_{h}" for h in block_edit.ALIGNS),
+            *(f"spread_{h}" for h in block_edit.SPREADS),
+            "same_size",
+        ):
+            self.actions_[key].setEnabled(editing and tops)
+        self.align_menu.setEnabled(editing and tops)
+        has = bool(d.blocks or d.subsystems)
+        self.actions_["select_all"].setEnabled(has)
+        self.actions_["unfold_all"].setEnabled(editing and any(s.folded for s in d.subsystems))
+        for key in ("export", "copy_picture", "new_harnesses"):
+            self.actions_[key].setEnabled(bool(d.blocks))
+        self.actions_["export_subsystem"].setEnabled(bool(d.subsystems))
+        self.highlight_menu.setEnabled(bool(d.blocks))
 
     def _selection(self) -> None:
         ids = self.selected_interfaces()
@@ -520,6 +547,7 @@ class EditorBase(QWidget):
         self.actions_["unfold"].setEnabled(any(f in folded for f in frames))
         self.actions_["redundant_pair"].setEnabled(len(ids) == 2)
         self.actions_["unpair"].setEnabled(any(self.diagram.redundant_partners(i) for i in ids))
+        self._enable_for_content()
         self.properties.fill()
 
     def selected_frames(self) -> list[str]:
