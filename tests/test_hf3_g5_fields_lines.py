@@ -104,11 +104,12 @@ def test_a_rename_says_which_types_keep_the_old_name_or_renames_them_all(flatsat
 def test_the_command_line_names_the_values_and_takes_all_types(
     flatsat: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    args = ["types", "field", "block_types", "pcdu", "Power", "--unit", "kW"]
-    assert main([*args, str(flatsat), "--dry-run"]) == 0
+    # the folder before the options: Python 3.12 does not take a positional after them
+    args = ["types", "field", "block_types", "pcdu", "Power", str(flatsat), "--unit", "kW"]
+    assert main([*args, "--dry-run"]) == 0
     out = capsys.readouterr().out
     assert "1 block holds a value, kept as typed: PCDU 6.5" in out and "Note: 5 other" in out
-    assert main([*args, str(flatsat), "--all-types"]) == 0
+    assert main([*args, "--all-types"]) == 0
     assert "Unit of Power (camera): W -> kW. No block holds a value" in capsys.readouterr().out
     rename = ["types", "field-rename", "block_types", "pcdu", "Part number", "PN"]
     assert main([*rename, str(flatsat), "--all-types"]) == 0
