@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2026 0h3xn4
 # SPDX-License-Identifier: GPL-3.0-only
-"""The windows that the menus of the main window open: Check, Check against ICD, Find, Find
-command, Project report, Export, Config, Types, Standards, the library, the devices, the
+"""The windows that the menus of the main window open: Add connector, Check, Check against ICD,
+Find, Find command, Project report, Export, Config, Types, Standards, the library, the devices, the
 requirements, Getting started and About. Each opens through the registry of
 `WindowBase._dialog`: one window per key, shown again when it is open (a layer of
 `hds.gui.main_window.MainWindow`, see `hds.gui.window_base`)."""
@@ -12,12 +12,14 @@ from pathlib import Path
 
 from hds import project_rename
 from hds.blocks import FILE_NAME as BLOCKS_FILE
+from hds.config import ConfigError, library_folder
 from hds.gui import graphviz_check
 from hds.gui import strings as S
 from hds.gui.command_search import CommandSearch
 from hds.gui.commands import split_id
 from hds.gui.device_window import DeviceWindow
 from hds.gui.dialogs import (
+    AddConnectorDialog,
     CheckDialog,
     ConfigDialog,
     Dialog,
@@ -33,6 +35,7 @@ from hds.gui.edit_dialogs import FIND_DIAGRAM, FIND_HARNESS, FIND_NO_DIAGRAM, Fi
 from hds.gui.library_window import LibraryWindow
 from hds.gui.lookup import Found
 from hds.gui.start_card import OPEN_ERRORS
+from hds.library import Library, load_library
 from hds.meta import meta_path_for
 from hds.yaml_writer import rename_reqs
 
@@ -235,10 +238,66 @@ class DialogCommands(EditCommands):
         if self.config_dir is not None and Path(str(folder)).resolve() == self.config_dir.resolve():
             self.load_parts()
 
+    # ---- Add connector and the connector library --------------------------------------------
+    #: the library that Add connector lists: (folder, state of its files) and the library read
+    _library_read: tuple[tuple[Path, tuple[tuple[str, int, int], ...]], Library] | None = None
+
+    def add_connector(self) -> AddConnectorDialog:
+        """Insert > Add connector: a new connector, or one of the connector library."""
+
+        def make() -> AddConnectorDialog:
+            d = AddConnectorDialog(
+                self.store, self, parts=lambda: self.parts, library=self.connector_library
+            )
+            d.library_requested.connect(self.show_library)
+            return d
+
+        dialog = self._dialog("add_connector", make)
+        assert isinstance(dialog, AddConnectorDialog)
+        return dialog
+
+    def connector_library_folder(self) -> Path | None:
+        """The folder of the connector library: the one of the Connector library window when
+        the person chose one there, else the one of `config/library.json` (None: none)."""
+        window = self.dialogs.get("library")
+        if isinstance(window, LibraryWindow) and window.folder.folder() is not None:
+            return window.folder.folder()
+        try:
+            return library_folder(self.config_dir)
+        except ConfigError:
+            return None  # the Connector library window tells why
+
+    def connector_library(self) -> Library | None:
+        """The connectors of the library folder for Add connector (None: no folder is set; an
+        empty library when the folder cannot be read). It is read again only when a file of
+        the folder changed."""
+        folder = self.connector_library_folder()
+        if folder is None:
+            return None
+        try:
+            stats = [(p.name, p.stat()) for p in folder.iterdir() if p.is_file()]
+            key = (folder, tuple(sorted((n, s.st_mtime_ns, s.st_size) for n, s in stats)))
+        except OSError:
+            return Library(folder)
+        if self._library_read is not None and self._library_read[0] == key:
+            return self._library_read[1]
+        try:
+            lib = load_library(folder)
+        except (OSError, ValueError):
+            return Library(folder)  # the Connector library window tells why
+        self._library_read = (key, lib)
+        return lib
+
+    def _library_folder_changed(self) -> None:
+        dialog = self.dialogs.get("add_connector")
+        if isinstance(dialog, AddConnectorDialog):
+            dialog.fill_library()
+
     def show_library(self) -> LibraryWindow:
         def make() -> LibraryWindow:
             d = LibraryWindow(self.store, lambda: self.config_dir, self)
             d.device_requested.connect(self.show_device)
+            d.folder.edit.textChanged.connect(self._library_folder_changed)
             return d
 
         dialog = self._dialog("library", make)

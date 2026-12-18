@@ -216,7 +216,8 @@ class BlockEditor(EditorActions):
         self.canvas.message.connect(self.show_message)
         self.canvas.highlight_end_requested.connect(lambda: self.set_highlight(None))
         self.canvas.item_actions = [
-            self.actions_[k] for k in ("cut", "copy", "delete", "copies", "align_left", "align_top")
+            *(self.actions_[k] for k in ("cut", "copy", "delete", "copies")),
+            self.align_menu.menuAction(),
         ]
         self.canvas.ground_actions = [
             self.actions_[k]
