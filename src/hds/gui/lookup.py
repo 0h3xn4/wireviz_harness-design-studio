@@ -2,10 +2,11 @@
 # SPDX-License-Identifier: GPL-3.0-only
 """Look-ups on the document for the Workbench; they only read it.
 
-- `find_items`: the connectors, pins, wires and cables whose name or signal holds a text
-  (Edit > Find).
-- `find_in_diagram`: the blocks, subsystems and interfaces of the block diagram whose name, id,
-  type, requirement IDs or harnesses hold a text (Edit > Find on the System tab, roadmap R44).
+- `find_items`: the connectors, pins, wires and cables whose name, signal or part data holds a
+  text (Edit > Find; HF3-15).
+- `find_in_diagram`: the blocks, subsystems, ports and interfaces of the block diagram whose
+  name, id, type, requirement IDs, notes, fields or harnesses hold a text (Edit > Find on the
+  System tab, roadmap R44, HF3-15).
 - `target_items`: the items on the canvas that the target of a rule finding names (the Show
   button of the Check window).
 - `filter_options` and `filter_items`: the choices of the Show filter of the canvas (a pin role
@@ -32,6 +33,7 @@ from dataclasses import dataclass
 from fnmatch import fnmatchcase
 
 from hds.block_outputs import item_key
+from hds.block_ports import Port
 from hds.blocks import Diagram
 from hds.drc import name_direction, signal_relation
 from hds.gui import strings as S
@@ -60,9 +62,26 @@ def _end(cid: str | None, pin: str | None) -> str:
     return f"{cid}:{pin}" if cid is not None else S.OPEN_END
 
 
+def _part_value(value: object, wire: int) -> object:
+    """The part value of one wire: its item of a list (a bundle), else the value."""
+    if isinstance(value, list):
+        return value[wire - 1] if 0 < wire <= len(value) else None
+    return value
+
+
+def _matches(want: str, values: Sequence[tuple[str, object]]) -> str:
+    """The fields whose value holds `want`, as `  MPN EX-DS09S-BS, gauge 22 AWG` (HF3-15)."""
+    got = [f"{name} {v}" for name, v in values if v not in (None, "") and want in str(v).casefold()]
+    return S.FOUND_FIELDS.format(fields=", ".join(got)) if got else ""
+
+
 def find_items(doc: HarnessDoc, text: str) -> list[Found]:
-    """The items whose name, type or signal holds `text` (case is not compared), connectors
-    first, then pins, cables and wires. An empty text finds nothing."""
+    """The items whose name, type, signal or part data holds `text` (case is not compared),
+    connectors first, then pins, cables and wires. The part data of a connector: part number,
+    manufacturer, MPN, the sidecar part ID, interface and ICD document, and its notes; of a wire:
+    its colour, gauge, the part number, manufacturer and MPN of its cable (its item of a list),
+    the sidecar part ID, label and note (HF3-15). The row names the field that matches. An empty
+    text finds nothing."""
     want = text.strip().casefold()
     if not want:
         return []
@@ -72,10 +91,23 @@ def find_items(doc: HarnessDoc, text: str) -> list[Found]:
 
     out: list[Found] = []
     for cid, c in doc.connectors.items():
-        if has(cid, c.get("type")):
+        rec = doc.meta.connector(cid)
+        part = _matches(
+            want,
+            [
+                (S.FIND_FIELD_NAMES["pn"], c.get("pn")),
+                (S.FIND_FIELD_NAMES["manufacturer"], c.get("manufacturer") or rec.manufacturer),
+                (S.FIND_FIELD_NAMES["mpn"], c.get("mpn")),
+                (S.FIND_FIELD_NAMES["part_id"], rec.part_id),
+                (S.FIND_FIELD_NAMES["interface"], rec.interface),
+                (S.FIND_FIELD_NAMES["icd_doc"], rec.icd_doc),
+                (S.FIND_FIELD_NAMES["notes"], c.get("notes")),
+            ],
+        )
+        if has(cid, c.get("type")) or part:
             kind = S.FOUND_SPLICE if c.get("style") == "simple" else S.FOUND_CONNECTOR
             what = f" ({c['type']})" if c.get("type") else ""
-            out.append(Found(conn_id(cid), kind.format(cid=cid, what=what)))
+            out.append(Found(conn_id(cid), kind.format(cid=cid, what=what) + part))
     for cid in doc.connectors:
         signals = doc.signals(cid)
         for pin in doc.pins(cid):
@@ -89,62 +121,109 @@ def find_items(doc: HarnessDoc, text: str) -> list[Found]:
             out.append(Found(cable_id(cable), _cable_text(doc, cable)))
     for w in doc.wires():
         f = doc.wire_fields(w.cable, w.wire)
-        if has(f"{w.cable}:{w.wire}", f["signal"], f.get("label")):
+        c = doc.cables.get(w.cable, {})
+        part = _matches(
+            want,
+            [
+                (S.FIND_FIELD_NAMES["colour"], f.get("colour")),
+                (S.FIND_FIELD_NAMES["gauge"], f.get("gauge")),
+                (S.FIND_FIELD_NAMES["pn"], _part_value(c.get("pn"), w.wire)),
+                (S.FIND_FIELD_NAMES["manufacturer"], _part_value(c.get("manufacturer"), w.wire)),
+                (S.FIND_FIELD_NAMES["mpn"], _part_value(c.get("mpn"), w.wire)),
+                (S.FIND_FIELD_NAMES["part_id"], f.get("part_id")),
+                (S.FIND_FIELD_NAMES["note"], f.get("note")),
+            ],
+        )
+        if has(f"{w.cable}:{w.wire}", f["signal"], f.get("label")) or part:
             ends = f"{_end(w.from_connector, w.from_pin)} - {_end(w.to_connector, w.to_pin)}"
             sig = f"  {f['signal']}" if f["signal"] else ""
             text = S.FOUND_WIRE.format(cable=w.cable, wire=w.wire, signal=sig, ends=ends)
-            out.append(Found(wire_id(w.cable, w.wire), text))
+            out.append(Found(wire_id(w.cable, w.wire), text + part))
     return out[:MAX_FOUND]
 
 
 def find_in_diagram(
-    diagram: Diagram, text: str, built: Mapping[str, Sequence[str]] | None = None
+    diagram: Diagram,
+    text: str,
+    built: Mapping[str, Sequence[str]] | None = None,
+    ports: Mapping[str, Sequence[Port]] | None = None,
 ) -> list[Found]:
     """The items of the block diagram that hold `text` (case is not compared): subsystems and
-    blocks by name, blocks also by their type and requirement IDs; interfaces by id, name, type
-    (its key and the name a person reads), requirement IDs, the values of their own fields (R48:
-    a part number, a supplier) and the harnesses that build them
-    (`built`: interface id -> harness file names). Subsystems first, then blocks, then
-    interfaces, each in the order of the file. An empty text finds nothing. The selection ids
-    are the keys of the diagram (`block:OBC`, `subsystem:Power`, `interface:IF-3`)."""
+    blocks by name and notes, blocks also by their type, requirement IDs and the ports drawn on
+    the canvas (`ports`: block -> `hds.block_ports.Port`; by the port name, `PCDU_J2` and its
+    interface; the row names the harnesses that plug it); interfaces by id, name, type (its key
+    and the name a person reads), requirement IDs, notes, the values of their own fields (R48: a
+    part number, a supplier) and the harnesses that build them (`built`: interface id -> harness
+    file names). A number field also matches as typed with a decimal comma ("6,5" finds 6.5;
+    HF3-15). Subsystems first, then blocks, then ports, then interfaces, each in the order of
+    the file. An empty text finds nothing. The selection ids are the keys of the diagram
+    (`block:OBC`, `subsystem:Power`, `interface:IF-3`); a port selects its block."""
     want = text.strip().casefold()
     if not want:
         return []
     built = built or {}
+    ports = ports or {}
+    dotted = want.replace(",", ".")
 
     def hits(values: Sequence[object]) -> list[str]:
         return [str(v) for v in values if v not in (None, "") and want in str(v).casefold()]
 
+    def note(notes: str | None) -> str:
+        return S.FOUND_NOTES.format(notes=notes) if notes and want in notes.casefold() else ""
+
     out: list[Found] = []
     for sub in diagram.subsystems:
-        if hits([sub.name]):
-            text = S.FOUND_SUBSYSTEM.format(name=sub.name)
+        if hits([sub.name]) or note(sub.notes):
+            text = S.FOUND_SUBSYSTEM.format(name=sub.name) + note(sub.notes)
             out.append(Found(item_key("subsystem", sub.name), text))
 
     def field_hits(fields: Sequence[tuple[str, object]]) -> str:
         """The own fields whose value holds the text: `  Part number OBC-100`."""
-        got = [f"{k} {v}" for k, v in fields if want in str(v).casefold()]
+
+        def holds(v: object) -> bool:
+            if want in str(v).casefold():
+                return True
+            number = isinstance(v, int | float) and not isinstance(v, bool)
+            return number and dotted != want and dotted in str(v).casefold()
+
+        got = [f"{k} {v}" for k, v in fields if holds(v)]
         return S.FOUND_FIELDS.format(fields=", ".join(got)) if got else ""
 
     for b in diagram.blocks:
         kind = diagram.types.block_type(b.type)
         reqs = hits(b.reqs)
         own = field_hits(b.fields)
-        if hits([b.name, b.type, kind.name, b.library]) or reqs or own:
+        notes = note(b.notes)
+        if hits([b.name, b.type, kind.name, b.library]) or reqs or own or notes:
             more = S.FOUND_IN.format(subsystem=b.subsystem) if b.subsystem else ""
             if reqs:
                 more += S.FOUND_REQS.format(reqs=", ".join(reqs))
-            more += own
+            more += own + notes
             text = S.FOUND_BLOCK.format(name=b.name, type=kind.name, more=more)
             out.append(Found(item_key("block", b.name), text))
+    for b in diagram.blocks:
+        for port in ports.get(b.name, ()):
+            names = [port.connector, f"{b.name}_{port.connector}", f"{b.name} {port.connector}"]
+            if hits([*names, port.interface]):  # a harness name finds its links
+                plugged = (
+                    S.FOUND_PLUGGED.format(harnesses=", ".join(port.harnesses))
+                    if port.harnesses
+                    else ""
+                )
+                iface = f" ({port.interface})" if port.interface else ""
+                text = S.FOUND_PORT.format(
+                    port=port.connector, block=b.name, interface=iface, plugged=plugged
+                )
+                out.append(Found(item_key("block", b.name), text))
     for i in diagram.interfaces:
         type_name = diagram.types.interface_type(i.type).name
         reqs = hits(i.reqs)
         harnesses = hits(built.get(i.id, ()))
         own = field_hits(i.fields)
-        if hits([i.id, i.name, i.type, type_name]) or reqs or harnesses or own:
+        notes = note(i.notes)
+        if hits([i.id, i.name, i.type, type_name]) or reqs or harnesses or own or notes:
             more = S.FOUND_REQS.format(reqs=", ".join(reqs)) if reqs else ""
-            more += own
+            more += own + notes
             if harnesses:
                 more += S.FOUND_BUILT.format(harnesses=", ".join(harnesses))
             text = S.FOUND_INTERFACE.format(

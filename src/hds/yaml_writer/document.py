@@ -33,6 +33,7 @@ from hds.yaml_writer.values import (
     DocError,
     GroupedPart,
     T,
+    UngroupedPart,
     Wire,
     _end_of,
     _one_wire,
@@ -88,6 +89,40 @@ def grouped_part_data(
                 continue
         dropped.append(key)
     return GroupedPart(attrs, tuple(dropped), as_bundle)
+
+
+def ungrouped_part_data(doc: DocBase, cable: str) -> UngroupedPart:
+    """The part data that each wire of `cable` keeps when Ungroup makes it a one-wire cable
+    (HF3-10), the reverse of `grouped_part_data`. A list (one item per wire) gives each wire its
+    own item, as a list of one in a bundle. In a bundle a single value is the part of each wire:
+    each new cable keeps it, and `type` and `category: bundle` stay. In a cable that is not a
+    bundle, a single value (`type`, `pn`, ...) names the whole cable, so no single wire gets it:
+    it is `dropped`. Raises `DocError` for an unknown cable."""
+    c = doc.cables.get(cable)
+    if c is None:
+        raise DocError(f"There is no cable {cable}.")
+    found = sorted((w for w in doc.wires() if w.cable == cable), key=lambda w: w.wire)
+    bundle = c.get("category") == "bundle"
+    out: list[dict[str, Any]] = [{} for _ in found]
+    dropped: list[str] = []
+    for key in (*CABLE_PART_KEYS, *WIRE_PART_KEYS):
+        value = c.get(key)
+        if value is None or value == "":
+            continue
+        if isinstance(value, list):
+            for attrs, w in zip(out, found, strict=True):
+                item = value[w.wire - 1] if 0 < w.wire <= len(value) else None
+                if item is not None and item != "":
+                    attrs[key] = [copy_data(item)] if bundle else copy_data(item)
+        elif bundle:
+            for attrs in out:
+                attrs[key] = copy_data(value)
+        else:
+            dropped.append(key)
+    if bundle:
+        for attrs in out:
+            attrs["category"] = "bundle"
+    return UngroupedPart(tuple(out), tuple(dropped), bundle)
 
 
 def rename_reqs(doc: DocBase, ids: Mapping[str, str]) -> bool:

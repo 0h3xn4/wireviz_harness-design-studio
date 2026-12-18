@@ -773,6 +773,7 @@ def cmd_library(args: argparse.Namespace) -> int:
         add_cable,
         add_entry,
         load_library,
+        record_saved_entry,
         save_cable,
         save_entry,
         search_library,
@@ -794,6 +795,11 @@ def cmd_library(args: argparse.Namespace) -> int:
         for p in written:
             if p is not None:
                 _out(f"wrote {p}")
+        # Saved under the entry the connector names: the harness records its new hash (HF3-02)
+        if save is save_entry and record_saved_entry(doc, args.item, written[0]):
+            for p in doc.save(yml):
+                if p is not None:
+                    _out(f"wrote {p}")
         return OK
     lib = load_library(folder)
     if args.action == "update":
@@ -833,31 +839,47 @@ def cmd_library(args: argparse.Namespace) -> int:
 
 
 def library_update(args: argparse.Namespace, lib: Library) -> int:
-    """`library update`: the connector takes the version of the library entry that its sidecar
-    `library` names (rule library-drift); says what differed and writes the files. A connector
-    that was changed in the harness since the add needs `--force` (`ChangedHere`: exit 1, the
-    list of what it would overwrite, nothing written)."""
+    """`library update`: each connector given (or, with `--all`, each connector whose sidecar
+    names a library entry) takes the version of the library entry that its sidecar `library`
+    names (rule library-drift); says what differed and writes the files once. A connector that
+    was changed in the harness since the add needs `--force` (`ChangedHere`: exit 1, the list
+    of what it would overwrite, nothing written). All or nothing: when one connector cannot be
+    updated, no file is written (HF3-25)."""
     from hds.library import LibraryError, update_entry
     from hds.yaml_writer import HarnessDoc
 
     yml = _input(args.file)
     doc = HarnessDoc.load(yml)
-    cid = args.connector
-    if cid not in doc.connectors:
-        raise LibraryError(f"{yml.name} has no connector {cid}.")
-    name = doc.meta.connector(cid).library
-    if not name:
-        raise LibraryError(
-            f"{cid} names no library entry (sidecar connectors.{cid}.library); add the connector "
-            "from the library, or write the entry name into the sidecar."
-        )
-    taken = update_entry(doc, cid, lib.find(name), force=args.force)
-    if not taken:
-        _out(f"{cid} matches the library entry {name}; nothing to update")
+    if args.all and args.connector:
+        raise UsageError("give the connectors or --all, not both.")
+    if args.all:
+        cids = [c for c in doc.connectors if doc.meta.connector(c).library]
+        if not cids:
+            raise LibraryError(f"No connector of {yml.name} names a library entry.")
+    elif args.connector:
+        cids = list(dict.fromkeys(args.connector))
+    else:
+        raise UsageError("give a connector (or several), or --all.")
+    taken_all: list[tuple[str, str, list[str]]] = []
+    for cid in cids:
+        if cid not in doc.connectors:
+            raise LibraryError(f"{yml.name} has no connector {cid}.")
+        name = doc.meta.connector(cid).library
+        if not name:
+            raise LibraryError(
+                f"{cid} names no library entry (sidecar connectors.{cid}.library); add the "
+                "connector from the library, or write the entry name into the sidecar."
+            )
+        taken_all.append((cid, name, update_entry(doc, cid, lib.find(name), force=args.force)))
+    for cid, name, taken in taken_all:
+        if not taken:
+            _out(f"{cid} matches the library entry {name}; nothing to update")
+            continue
+        _out(f"updated {cid} from the library entry {name}:")
+        for line in taken:
+            _out(f"  {line}")
+    if not any(taken for _, _, taken in taken_all):
         return OK
-    _out(f"updated {cid} from the library entry {name}:")
-    for line in taken:
-        _out(f"  {line}")
     for p in [*doc.save(yml), *doc.copied]:
         if p is not None:
             _out(f"wrote {p}")
@@ -1947,8 +1969,17 @@ def build_parser() -> argparse.ArgumentParser:
         help="take the library version of a connector added from the library (library-drift)",
     )
     q.add_argument("file", help="the WireViz .yml file to change")
-    q.add_argument("connector", help="the connector; its sidecar library names the entry")
+    q.add_argument(
+        "connector",
+        nargs="*",
+        help="the connectors; the sidecar library of each names its entry",
+    )
     lib_args(q)
+    q.add_argument(
+        "--all",
+        action="store_true",
+        help="update each connector whose sidecar names a library entry",
+    )
     q.add_argument(
         "--force",
         action="store_true",
