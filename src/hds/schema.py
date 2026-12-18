@@ -286,6 +286,11 @@ def blocks_schema() -> dict[str, Any]:
                 "pattern": NAME_PATTERN,
                 "description": "An interface type: a shipped one or one of config/types.json.",
             },
+            "redundant_with": {
+                "type": "string",
+                "pattern": blocks.ID_PATTERN,
+                "description": "The id of the other link of a redundant pair (roadmap R72).",
+            },
             "reqs": reqs,
             "fields": fields,
             "notes": text,

@@ -60,6 +60,8 @@ ICONS = {
     "add_facility": "connector",
     "add_subsystem": "frame",
     "copies": "redundant",
+    "redundant_pair": "redundant-pair",
+    "unpair": "unpair",
     "insert_subsystem": "insert-frame",
     "link": "link",
     "zoom_in": "zoom-in",
@@ -145,6 +147,8 @@ class EditorActions(DiagramFileCommands):
         a("add_bend", self.add_bend_at_menu)
         a("remove_bend", self.remove_bend_at_menu)
         a("straighten", self.straighten_selected)
+        a("redundant_pair", lambda: self.mark_redundant()).setEnabled(False)  # two links: on
+        a("unpair", lambda: self.unpair()).setEnabled(False)  # a link of a pair: on
         link = a("link", lambda: None, "L")
         link.setCheckable(True)
         link.setShortcutContext(Qt.ShortcutContext.WidgetWithChildrenShortcut)
@@ -226,6 +230,8 @@ class EditorActions(DiagramFileCommands):
         "open_harness",
         "new_harness",
         "implement",
+        "redundant_pair",
+        "unpair",
         None,
         "export",
         "export_subsystem",

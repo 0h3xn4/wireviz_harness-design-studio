@@ -500,6 +500,19 @@ ICONS: Final[dict[str, tuple[str, ...]]] = {
         "M20 14v6",
         "M17 17h6",
     ),
+    # a redundant pair: two parallel links joined by a bracket (Mark as redundant pair, R72)
+    "redundant-pair": (
+        "M3 7h14",
+        "M3 17h14",
+        "M17 7a5 5 0 0 1 0 10",
+        "M21 12h.01",
+    ),
+    # a redundant pair taken apart: two parallel links and a stroke through (R72)
+    "unpair": (
+        "M3 7h14",
+        "M3 17h14",
+        "M4 21 20 3",
+    ),
     # insert a subsystem: an arrow down into a frame that holds a block (Insert subsystem…, R39)
     "insert-frame": (
         "M9 4H5a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2h-4",

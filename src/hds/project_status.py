@@ -11,7 +11,9 @@ folder when it exists (as the Workbench finds it next to a harness, D7), else no
   WireViz `metadata.revisions`, the one that the drawing shows);
 - `Errors`, `Warnings`: the open findings of the rule report (`hds.drc.run_drc`); the warnings
   add the inline connectors of the harness whose pair does not match (`inline-pair`,
-  `hds.inline`, roadmap R31: a project check, listed under the table, not a blocker); `Not checked`:
+  `hds.inline`, roadmap R31: a project check, listed under the table, not a blocker; the
+  redundant pairs of the block diagram that share a harness or a box connector, `redundant-shared`
+  of `hds.block_verify`, roadmap R72, are listed under the table too); `Not checked`:
   the rules of the tool that did not run for missing values (the analyses outside the tool, which
   every harness lists, are not counted);
 - `Blockers`: the open blockers of the release check (`hds.drc.release_check`);
@@ -47,7 +49,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass, field, replace
 from decimal import Decimal
 from pathlib import Path
-from typing import Any
+from typing import Any, Protocol
 
 from hds.adapter import HarnessView, load_harness
 from hds.budget import harness_budget, mass_text, number_text
@@ -83,6 +85,14 @@ COLUMNS = (
 WIDTHS = (40.0, 14.0, 18.0, 16.0, 18.0, 20.0, 18.0, 44.0, 24.0, 44.0, 90.0)  # mm, in the .ods
 SUFFIXES = (".ods", ".csv", ".tsv")
 CONFIG_FOLDER = "config"  # the config folder of a project: next to its harnesses
+
+
+class DiagramFinding(Protocol):
+    """A warning of the block diagram against the harnesses (`hds.block_verify.Finding`)."""
+
+    def text(self) -> str: ...
+
+    def to_dict(self) -> dict[str, str]: ...
 
 
 class ProjectError(ValueError):
@@ -188,6 +198,9 @@ class ProjectStatus:
     rows: tuple[HarnessStatus, ...] = field(default_factory=tuple)
     # the inline connectors whose pair does not match (warnings `inline-pair`, R31)
     inline: tuple[PairFinding, ...] = ()
+    # the redundant pairs of the block diagram that share a harness or a box connector
+    # (warnings `redundant-shared`, R72; `hds.block_verify.with_redundant` fills it)
+    redundant: tuple[DiagramFinding, ...] = ()
 
     @property
     def ready(self) -> bool:
@@ -247,6 +260,10 @@ class ProjectStatus:
         if self.inline:
             n = len(self.inline)
             line += f" {n} inline pair{' does' if n == 1 else 's do'} not match."
+        if self.redundant:
+            n = len(self.redundant)
+            word = " shares" if n == 1 else "s share"
+            line += f" {n} redundant pair{word} a harness or connector."
         tests = self.tests_line()
         if tests:
             line += f" {tests}."
@@ -286,6 +303,8 @@ class ProjectStatus:
             lines += ["", "Notes:", *notes]
         if self.inline:
             lines += ["", "Inline pairs (warnings):", *(f"  {f.text()}" for f in self.inline)]
+        if self.redundant:
+            lines += ["", "Redundant pairs (warnings):", *(f"  {f.text()}" for f in self.redundant)]
         if release:
             for r in self.rows:
                 if r.blockers:
@@ -310,6 +329,11 @@ class ProjectStatus:
             "tests": self._tests_json(),
             "harnesses": [r.to_dict() for r in self.rows],
             **({"inline_pairs": [f.data() for f in self.inline]} if self.inline else {}),
+            **(
+                {"redundant_shared": [f.to_dict() for f in self.redundant]}
+                if self.redundant
+                else {}
+            ),
         }
 
     def _tests_json(self) -> dict[str, Any]:

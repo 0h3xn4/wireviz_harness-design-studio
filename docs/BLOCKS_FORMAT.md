@@ -104,12 +104,31 @@ An interface joins two blocks. One pair of blocks can have any number of interfa
 | `from`, `to` | block names | The two blocks. You must give them. They are two different blocks, not subsystems. The order does not matter for the harness. |
 | `name` | text | The name of the interface, for example `RS422 data nominal` or `28 V power`. |
 | `type` | name | The type of the interface. You must give it. Shipped: `data`, `power`, `discrete`, `analog`, `rf`, `other`; add your own (`optical`, `spacewire`, `pyro`) in [Your own types](#your-own-types). The drawing gives each type its colour and line pattern. |
+| `redundant_with` | interface id | The other link of a redundant pair, for example `IF-7` on the nominal link when IF-7 is its redundant side. Give it on one of the two links; the pair is read both ways. See [Redundant pairs](#redundant-pairs). |
 | `reqs` | list of requirement IDs | The requirements allocated to the interface, for example `[REQ-COM-012]`. See [Requirement IDs](#requirement-ids). |
 | `fields` | mapping | The values of your own fields of the interface, for example `{Data rate: 2}`. Its type says which fields it has. See [Your own fields](#your-own-fields). |
 | `notes` | text | Free text. |
 | `route` | list of points | The bend points of its line on the canvas, for example `[[300, 120], [300, 240]]`. Used only when every block and subsystem has its place. With `lines: right-angle`, the points are joined by horizontal and vertical runs. |
 
 Harness Design Studio puts no engineering values into the block diagram: currents, lengths and parts of a harness stay in the harness, its sidecar and the config folder. What your team keeps about a unit or an interface (part number, supplier, power, data rate) goes into [your own fields](#your-own-fields), as people type it; nothing judges it.
+
+## Redundant pairs
+
+A nominal and a redundant link (OBC-A to PCDU and OBC-B to PCDU) must not depend on one harness or one connector: one connector failure would take both sides out. The optional key `redundant_with` of an interface names the other link of the pair:
+
+```yaml
+interfaces:
+- {id: IF-2, from: OBC-A, to: PCDU, name: 28V power nominal, type: power, redundant_with: IF-7}
+- {id: IF-7, from: OBC-B, to: PCDU, name: 28V power redundant, type: power}
+```
+
+- The key on one of the two links is enough: the pair is read both ways. A link can be in more than one pair (a cold spare of each side).
+- `blocks check` warns (`redundant-unknown`) when `redundant_with` names the link itself or an id that the diagram does not have.
+- `blocks verify`, **Check** on the System tab and `drc --project` give the warning `redundant-shared` when both links of a pair are built in the same harness (for the same model), or pass the same box connector (`mates_connector`) of a block: `IF-2 / IF-7: IF-2 and IF-7 are a redundant pair and both pass PCDU J3 in W104 (FM)`. Nothing else is judged: no distance, segregation value or routing rule is added.
+- On the System tab, select the two links and choose **Diagram > Mark as redundant pair** (also in the menu of a right-click on a link), or choose the partner in **Redundant with** in the **Properties** of a link (**none** takes the pair apart). **Add copies…** has a tick *Mark the copied links as redundant with the original* (off by default).
+- When a link is deleted, the link that named it as its partner no longer does. A pasted pair stays a pair of the pasted links; a pasted link is not paired with an original.
+
+A file without `redundant_with` is the same file as before; `format` stays `1`. (A Workbench older than 6.33 refuses a file that uses `redundant_with`, as it refuses any key it does not know.)
 
 ## Places on the canvas
 

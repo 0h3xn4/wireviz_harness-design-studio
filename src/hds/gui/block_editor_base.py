@@ -390,6 +390,8 @@ class EditorBase(QWidget):
         self.actions_["copies"].setEnabled(self.selected_block() is not None)
         self.actions_["add_port"].setEnabled(self.selected_block() is not None)
         self.actions_["straighten"].setEnabled(self._bent_link() is not None)
+        self.actions_["redundant_pair"].setEnabled(len(ids) == 2)
+        self.actions_["unpair"].setEnabled(any(self.diagram.redundant_partners(i) for i in ids))
         self.properties.fill()
 
     def selected_block(self) -> str | None:

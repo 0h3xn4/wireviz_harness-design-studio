@@ -44,6 +44,10 @@ links of its name, else those that carry no other planned interface of the pair)
 harness that has no wire between the two blocks yet, its connectors that mate each block. None is
 a connector that the sidecar does not name (`not given`).
 
+**Redundant pairs** (roadmap R72): two links that the diagram marks as a redundant pair
+(`redundant_with`) give the warning `redundant-shared` when, for one model, both are built in the
+same harness or pass the same box connector of a block (`redundant_shared`).
+
 Nothing is written into a harness or into the diagram."""
 
 from __future__ import annotations
@@ -52,6 +56,7 @@ import json
 import re
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field, replace
+from pathlib import Path
 from typing import Any
 
 from hds.adapter import HarnessView
@@ -60,6 +65,7 @@ from hds.blocks import FILE_NAME, MODELS, Diagram, Interface
 from hds.drc import TieProblem, chain_mates, tie_problems
 from hds.inline import inline_pairs
 from hds.interfaces import NOT_GIVEN, DevicePin, InterfaceRow, device_pins, interface_rows
+from hds.project_status import ProjectStatus
 
 VERIFY_FORMAT = "hds-blocks-verify"  # the `format` of the JSON result
 VERIFY_VERSION = 1
@@ -607,6 +613,7 @@ def verify(diagram: Diagram, views: Sequence[tuple[str, HarnessView]]) -> Verifi
         planned.append(p)
         findings += [*more, *p.problems]
         no_kind.update(dict.fromkeys(kindless))
+    findings += redundant_shared(diagram, planned)
     findings += [
         Finding(
             "no-kind",
@@ -624,6 +631,83 @@ def verify(diagram: Diagram, views: Sequence[tuple[str, HarnessView]]) -> Verifi
         for name, view in views
     }
     return Verification(tuple(name for name, _ in views), tuple(planned), tuple(findings), covers)
+
+
+def _at(state: ModelState, i: Interface, block: str) -> tuple[str, ...]:
+    """The box connectors (named ones only) of `state` at the end of `i` on `block`."""
+    names = state.connectors[0] if i.from_block == block else state.connectors[1]
+    return tuple(n for n in names if n)
+
+
+def redundant_shared(diagram: Diagram, planned: Sequence[Planned]) -> list[Finding]:
+    """The warnings `redundant-shared` (roadmap R72): the two links of a redundant pair
+    (`Interface.redundant_with`) built in one harness, or through one box connector of a block
+    they share, for the same model (a link to a non-flight block counts for every model). The
+    target is `IF-2 / IF-7`; the message names both links and what they share. No distance,
+    segregation or routing rule is judged (rule 5)."""
+    by_id = {p.interface.id: p for p in planned}
+    out: list[Finding] = []
+    for a, b in diagram.redundant_pairs():
+        pa, pb = by_id.get(a.id), by_id.get(b.id)
+        if pa is None or pb is None:
+            continue
+        seen: set[str] = set()
+        for sa in pa.states:
+            for sb in pb.states:
+                if not sa.harnesses or not sb.harnesses:
+                    continue
+                if sa.model != sb.model and ANY not in (sa.model, sb.model):
+                    continue
+                model = sb.model if sa.model == ANY else sa.model
+                harnesses = [short(h) for h in sa.harnesses if h in sb.harnesses]
+                ports = [
+                    f"{block} {c}"
+                    for block in (x for x in a.ends if x in b.ends)
+                    for c in _at(sa, a, block)
+                    if c in _at(sb, b, block)
+                ]
+                if not harnesses and not ports:
+                    continue
+                if ports:
+                    where = f"pass {', '.join(dict.fromkeys(ports))}"
+                    if harnesses:
+                        where += f" in {', '.join(harnesses)}"
+                else:
+                    where = f"are built in {', '.join(harnesses)}"
+                scope = f" ({model})" if model != ANY else ""
+                message = (
+                    f"{a.id} and {b.id} are a redundant pair and both {where}{scope}: one failure "
+                    "there takes out both sides."
+                )
+                if message not in seen:
+                    seen.add(message)
+                    out.append(Finding("redundant-shared", f"{a.id} / {b.id}", message))
+    return out
+
+
+def with_redundant(status: ProjectStatus, config: Path | None = None) -> ProjectStatus:
+    """The status table of `drc --project` (`hds.project_status`) with the warnings
+    `redundant-shared` of the block diagram of its folder (roadmap R72). Nothing changes when
+    the folder has no block diagram, the diagram has no redundant pair or an error, or a
+    harness cannot be read (the table names it)."""
+    from hds.blocks import BlocksError, load_blocks, project_types
+    from hds.connection_list import ProjectError, load_views
+
+    path = status.folder / FILE_NAME
+    if not path.is_file():
+        return status
+    try:
+        d = load_blocks(path, project_types(config) if config is not None else None)
+    except (BlocksError, OSError):
+        return status
+    if not d.redundant_pairs() or any(p.severity == "error" for p in d.check()):
+        return status
+    try:
+        views = load_views(status.folder)
+    except (ProjectError, OSError):
+        return status
+    found = tuple(f for f in verify(d, views).findings if f.code == "redundant-shared")
+    return replace(status, redundant=found)
 
 
 def short(harness: str) -> str:
