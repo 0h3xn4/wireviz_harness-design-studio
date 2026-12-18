@@ -415,6 +415,8 @@ For each planned interface and model the state is *done* (with the harnesses), *
 
 **Box connectors.** For each model that a harness builds, `blocks verify` also names the box connectors at both ends of the link, in the direction of the interface: `OBC J5 - PCDU J1`. They are the `mates_connector` of the harness connectors that carry the link: those of its links between the two blocks with the name of the interface, else those that carry no other planned interface of the pair. A harness that has no wire between the two blocks yet gives its connectors that mate each block. A connector without `mates_connector` reads `not given`; several connectors at one end read `J2, J3`. The text gives them after the harnesses (`FM: W001.yml (OBC J5 - PCDU J1)`), the project report in the column *Box connectors* of *Planned interfaces*, and the JSON in `connectors`.
 
+**A box connector taken twice.** A box connector takes one plug. When two or more harnesses of the same kind name the same box connector (sidecar `mates_device: PCDU`, `mates_connector: J3`), only one of them can be mated: `blocks verify` and **Check** on the System tab give the warning `box-connector-shared` once for the box connector, `PCDU J3: PCDU J3 takes W104 and W117, both FM: a box connector takes one plug, so only one of them can be mated.` The rule of the same name gives it in the rule report of each of the harnesses (the **Check** of the harness in the Workbench, `drc FILE`), so it shows while the harness is made, and `drc --project` counts it with the other warnings of each harness ([ECSS_RULES.md](ECSS_RULES.md)). Only harnesses of the same kind count, and only kinds that are models of the project: an FM and an EM harness on PCDU J3 are for two units, and a test harness of a kind that is no model (such as `TVAC`) replaces the flight harness on the bench. A box connector of a block without models (EGSE, GSE, facility) is not counted. The names compare as written. Nothing else is judged: no pin, wire or value. To fix it, pick a free box connector of the device (**Mates connector** in the Inspector) or set the right kind; when the harnesses are mated one at a time on purpose, waive the warning of the rule with the reason.
+
 | Code | Severity | What it finds |
 | --- | --- | --- |
 | `unknown-interface` | error | A harness implements an interface id that the diagram does not have. |
@@ -429,6 +431,7 @@ For each planned interface and model the state is *done* (with the harnesses), *
 | `not-named` | warning | A harness joins two blocks without an interface name. |
 | `no-kind` | warning | A harness that implements an interface has no kind, so it counts for no model. |
 | `redundant-shared` | warning | The two links of a redundant pair (`redundant_with`) are built in the same harness, or pass the same box connector of a block, for one model. See [Redundant pairs](#redundant-pairs). |
+| `box-connector-shared` | warning | Two or more harnesses of the same kind (a model) name the same box connector (`mates_device` and `mates_connector`), not one of a block without models. See [A box connector taken twice](#harnesses-against-the-diagram).
 
 While the diagram has an error ([The check](#the-check)), nothing is compared. A link that ends at an inline connector (not traced to a box) is left out.
 
