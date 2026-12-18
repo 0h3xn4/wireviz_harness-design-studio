@@ -2377,8 +2377,10 @@ BLK_WROTE: Final = "Wrote {path}."
 BLK_EXPORT_TITLE: Final = "Export the drawing"
 BLK_EXPORT_PDF_A3: Final = "PDF for a review, A3 landscape (*.pdf)"
 BLK_EXPORT_PDF_A4: Final = "PDF for a review, A4 landscape (*.pdf)"
+BLK_EXPORT_SVG: Final = "SVG drawing (*.svg)"
+BLK_EXPORT_PNG: Final = "PNG picture (*.png)"
 BLK_EXPORT_FILTER: Final = (
-    f"SVG drawing (*.svg);;PNG picture (*.png);;{BLK_EXPORT_PDF_A3};;{BLK_EXPORT_PDF_A4}"
+    f"{BLK_EXPORT_SVG};;{BLK_EXPORT_PNG};;{BLK_EXPORT_PDF_A3};;{BLK_EXPORT_PDF_A4}"
 )
 BLK_WROTE_PDF: Final = "Wrote {path} ({paper} landscape, smallest text {mm:.1f} mm)."
 BLK_EXPORT_LIST_TITLE: Final = "Export the list of blocks and interfaces"
@@ -2445,6 +2447,18 @@ BLK_UNDO_LINES: Final[dict[str, str]] = {
 }
 BLK_CHECK_TITLE: Final = "Check of the block diagram"
 BLK_CHECK_CLEAN: Final = "The block diagram has no problem."
+# the first line of the Check of the System tab (VIS3-08)
+BLK_CHECK_NOTHING: Final = "Nothing found: no error and no warning."
+BLK_CHECK_HEAD: Final = "Found {counts}: {names}. Read them below."
+BLK_CHECK_ERRORS: Final = "{n} error{s}"
+BLK_CHECK_WARNINGS: Final = "{n} warning{s}"
+BLK_CHECK_HEAD_MORE: Final = " and {n} more"
+BLK_CHECK_HEAD_UNREAD: Final = "harnesses not compared"
+BLK_CHECK_HEAD_PORT: Final = "harness on a connector the device does not have"
+BLK_CHECK_HEAD_SHARED: Final = "{a} and {b} share a line"
+BLK_CHECK_DIAGRAM_CLEAN: Final = (
+    "No problem in the diagram itself; the findings are in the harnesses below."
+)
 BLK_CHECK_DIAGRAM: Final = "The block diagram:"
 BLK_CHECK_HARNESSES: Final = "The harnesses of the folder against the diagram:"
 BLK_CHECK_NO_HARNESS: Final = "The folder has no harness yet: nothing to compare."
@@ -2510,7 +2524,7 @@ BLK_HL_REQ_LABEL: Final = "Light up the blocks and links that name this requirem
 BLK_HL_NO_TYPES: Final = "No interface types in the project"
 # Highlight > Changed since… and Export picture with changes marked… (roadmap R73)
 BLK_HL_CHANGED_SHORT: Final = "changed since {rev}"
-BLK_HL_STATE_CHANGED: Final = "Highlight: {what}, {blocks} blocks, {links} links"
+BLK_HL_STATE_CHANGED: Final = "Highlight: {what}, {blocks} block{bs} and {links} link{ls} outlined"
 BLK_HL_STATE_UNCHANGED: Final = "Highlight: {what}: nothing was added, changed or removed"
 BLK_HL_REMOVED: Final = ", removed: {names}"
 BLK_HL_REMOVED_MORE: Final = " and {n} more"
