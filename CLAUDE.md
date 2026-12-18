@@ -53,7 +53,8 @@ not hold it.
   `.meta.yaml`.
 - `src/hds/blocks.py`, `src/hds/block_outputs.py`: the block diagram of a project (the rule 1
   exception) and its drawing (SVG, PNG) and list. They read no harness.
-- `src/hds/block_edit.py`, `src/hds/gui/block_editor.py`, `src/hds/gui/block_canvas.py`: the block
+- `src/hds/block_edit.py`, `src/hds/gui/block_editor.py` (built in layers, see
+  `src/hds/gui/block_editor_base.py`), `src/hds/gui/block_canvas.py`: the block
   diagram editor of the System tab (no window of its own; every change is saved at once). `src/hds/block_verify.py` (`blocks verify`): the
   harnesses of the folder against the planned interfaces, read through `adapter.py`; it writes
   nothing.

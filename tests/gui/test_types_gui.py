@@ -225,7 +225,7 @@ def test_the_types_window_has_the_pin_terminations(folder: Path, qtbot: object) 
 
 
 def test_a_fallback_type_reads_as_not_in_the_file() -> None:
-    from hds.gui.block_editor import type_text
+    from hds.gui.block_properties import type_text
 
     assert type_text(fallback_block("rocket")) == "rocket (not in config/types.json)"
     assert type_text(fallback_block("rocket", known=True)) == "rocket"

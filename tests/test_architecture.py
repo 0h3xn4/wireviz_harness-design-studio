@@ -350,8 +350,8 @@ def test_no_function_of_the_core_is_too_complex(name: str) -> None:
 @pytest.mark.parametrize("name", sorted(n for n in MODULES if n not in CORE))
 def test_no_function_of_the_command_line_or_the_workbench_is_too_complex(name: str) -> None:
     """The same limit for the command line and each module of the Workbench (R41, the rest of
-    AUD-80). Its big classes (`MainWindow`, `BlockEditor`) stay as they are: the limit is on
-    functions, not on classes."""
+    AUD-80). The limit is on functions; the length of the classes of the main window, the
+    harness document and the block diagram editor has its own guard (R50, R56)."""
     too = _too_complex(name)
     assert not too, f"{name}: split {', '.join(too)} (at most {MAX_COMPLEXITY})"
 
@@ -380,9 +380,20 @@ DOC_LAYERS = (
     ("hds.yaml_writer.connectors", "ConnectorEdits"),
     ("hds.yaml_writer", "HarnessDoc"),
 )
+# The layers of the block diagram editor on the System tab (R56), built the same way
+EDITOR_LAYERS = (
+    ("hds.gui.block_editor_base", "EditorBase"),
+    ("hds.gui.block_canvas_commands", "CanvasCommands"),
+    ("hds.gui.block_harness_commands", "HarnessCommands"),
+    ("hds.gui.block_port_commands", "PortCommands"),
+    ("hds.gui.block_file_commands", "DiagramFileCommands"),
+    ("hds.gui.block_editor_actions", "EditorActions"),
+    ("hds.gui.block_editor", "BlockEditor"),
+)
 # (layer, method of a higher layer): Open of a system.blocks.yaml opens its project
 UPWARD_CALLS = {("hds.gui.file_commands", "open_project")}
-# the longest class of a layer, in lines (MainWindow had 2,755 lines and HarnessDoc 1,319)
+# the longest class of a layer, in lines (MainWindow had 2,755 lines, HarnessDoc 1,319 and
+# BlockEditor 2,071)
 MAX_LAYER_LINES = 900
 
 
@@ -414,7 +425,12 @@ def _upward_calls(layers: tuple[tuple[str, str], ...]) -> list[str]:
     return sorted(set(bad))
 
 
-@pytest.mark.parametrize("layers", [WINDOW_LAYERS, DOC_LAYERS], ids=["window", "document"])
+ALL_LAYERS = pytest.mark.parametrize(
+    "layers", [WINDOW_LAYERS, DOC_LAYERS, EDITOR_LAYERS], ids=["window", "document", "editor"]
+)
+
+
+@ALL_LAYERS
 def test_each_layer_is_built_on_the_one_below(layers: tuple[tuple[str, str], ...]) -> None:
     classes = _layer_classes(layers)
     for (_, below), (mod, node) in zip(classes, classes[1:], strict=False):
@@ -422,7 +438,7 @@ def test_each_layer_is_built_on_the_one_below(layers: tuple[tuple[str, str], ...
         assert bases == [below.name], f"{mod}.{node.name} is not built on {below.name}"
 
 
-@pytest.mark.parametrize("layers", [WINDOW_LAYERS, DOC_LAYERS], ids=["window", "document"])
+@ALL_LAYERS
 def test_a_layer_calls_only_itself_and_the_layers_below(
     layers: tuple[tuple[str, str], ...],
 ) -> None:
@@ -451,8 +467,21 @@ def test_the_layer_checker_finds_an_upward_call(tmp_path: Path) -> None:
         MODULES.update(old)
 
 
-@pytest.mark.parametrize("layers", [WINDOW_LAYERS, DOC_LAYERS], ids=["window", "document"])
+@ALL_LAYERS
 def test_no_layer_class_is_too_long(layers: tuple[tuple[str, str], ...]) -> None:
     for mod, node in _layer_classes(layers):
         size = (node.end_lineno or node.lineno) - node.lineno + 1
         assert size <= MAX_LAYER_LINES, f"{mod}.{node.name} has {size} lines: split it"
+
+
+def test_the_editor_layers_are_all_of_the_block_editor() -> None:
+    """Every class of the chain of the block diagram editor is a base of `BlockEditor`, in the
+    order of EDITOR_LAYERS, and the Properties at the right are no layer (R56)."""
+    pytest.importorskip("PySide6.QtWidgets", exc_type=ImportError)
+    mro = [
+        f"{k.__module__}.{k.__name__}"
+        for k in importlib.import_module("hds.gui.block_editor").BlockEditor.__mro__
+    ]
+    chain = [f"{m}.{c}" for m, c in EDITOR_LAYERS][::-1]
+    assert mro[: len(chain)] == chain
+    assert "hds.gui.block_properties.Properties" not in mro
