@@ -1,6 +1,6 @@
 # SPDX-FileCopyrightText: 2026 0h3xn4
 # SPDX-License-Identifier: GPL-3.0-only
-"""The edit commands of the main window: add a connector, splice or solder joint, split a
+"""The edit commands of the main window: add a splice or solder joint, split a
 wire, copy, cut and paste, group and ungroup wires, delete, select all, connect, undo and redo,
 zoom (a layer of `hds.gui.main_window.MainWindow`, see `hds.gui.window_base`)."""
 
@@ -23,7 +23,7 @@ from hds.clipboard import CLIPBOARD_MARK, copy_items, paste_items
 from hds.gui import strings as S
 from hds.gui.a11y import name_controls
 from hds.gui.commands import EDIT_ERRORS, cable_id, conn_id, split_id, wire_id
-from hds.gui.dialogs import BLOCK_STEP, AddConnectorDialog, place_new
+from hds.gui.dialogs import BLOCK_STEP, place_new
 from hds.gui.edit_dialogs import ConnectDialog, ConnectPinsDialog, JointDialog
 from hds.gui.harness_canvas import GAP, free_offset, row_shapes, shapes_rect
 from hds.gui.pin_table import PinTableDialog
@@ -39,14 +39,6 @@ def _count(n: int, one: str, many: str) -> str:
 
 class EditCommands(ProjectCommands):
     # ---- edits ------------------------------------------------------------------------------
-    def add_connector(self) -> AddConnectorDialog:
-        dialog = self._dialog(
-            "add_connector",
-            lambda: AddConnectorDialog(self.store, self, parts=lambda: self.parts),
-        )
-        assert isinstance(dialog, AddConnectorDialog)
-        return dialog
-
     def add_splice(self) -> str | None:
         def edit(doc: HarnessDoc) -> str:
             cid = doc.add_splice()
