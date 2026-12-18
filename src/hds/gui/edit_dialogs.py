@@ -238,7 +238,7 @@ class FindDialog(Dialog):
         return len(found)
 
     def _nothing_found(self) -> str:
-        """"Nothing found.", or, when the other place holds matches (the open harness while the
+        """ "Nothing found.", or, when the other place holds matches (the open harness while the
         System tab shows, the diagram while a harness tab shows), how many and where (HF3-15):
         the person does not take "nothing here" for "nothing anywhere"."""
         text = self.text.text()

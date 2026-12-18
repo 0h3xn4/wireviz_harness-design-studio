@@ -71,9 +71,7 @@ def _part_value(value: object, wire: int) -> object:
 
 def _matches(want: str, values: Sequence[tuple[str, object]]) -> str:
     """The fields whose value holds `want`, as `  MPN EX-DS09S-BS, gauge 22 AWG` (HF3-15)."""
-    got = [
-        f"{name} {v}" for name, v in values if v not in (None, "") and want in str(v).casefold()
-    ]
+    got = [f"{name} {v}" for name, v in values if v not in (None, "") and want in str(v).casefold()]
     return S.FOUND_FIELDS.format(fields=", ".join(got)) if got else ""
 
 

@@ -334,8 +334,7 @@ NO_CONFIG_UNTITLED: Final = "no config folder (save the harness next to a config
 KIND_NOT_SET: Final = "not set"
 NOT_SAVED_EDIT: Final = "Not saved: the value you typed was not taken. {error}"
 NOT_CLOSED_EDIT: Final = (
-    "The harness stays open: the value you typed was not taken. {error} Correct the value "
-    "first."
+    "The harness stays open: the value you typed was not taken. {error} Correct the value first."
 )
 SAVED_ROWS_WAIT: Final = (
     "Saved {name}, but {n} pasted wire rows are not in the file: they wait in the Wires tab. "
@@ -1170,8 +1169,7 @@ FIND_PLACEHOLDER: Final = (
 FIND: Final = "Find"
 FOUND_ITEMS: Final = "Found items"
 FIND_HINT: Final = (
-    "Type a part of a name, a signal, a part number, MPN, manufacturer, interface, colour or "
-    "gauge."
+    "Type a part of a name, a signal, a part number, MPN, manufacturer, interface, colour or gauge."
 )
 N_FOUND: Final = "{n} found."
 NOTHING_FOUND: Final = "Nothing found."

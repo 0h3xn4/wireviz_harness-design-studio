@@ -274,7 +274,7 @@ connections:
     doc.check()
 
 
-# ---- HF3-15: Find searches the part data -----------------------------------------------------------
+# ---- HF3-15: Find searches the part data ------------------------------------------------------
 def test_find_searches_the_part_data_of_the_harness(tmp_path: Path) -> None:
     doc = HarnessDoc.load(_flatsat(tmp_path) / "W101.yml")
 
