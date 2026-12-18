@@ -665,6 +665,7 @@ class FileCommands(WindowBase):
     def add_connector_parts(self) -> None:
         dialog = self.dialogs.get("add_connector")
         if isinstance(dialog, AddConnectorDialog):
+            dialog.fill_library()  # the config folder names the library folder
             dialog.fill_parts()
 
     def set_config_dir(self, folder: object) -> None:
