@@ -16,6 +16,9 @@ canvas shows and `blocks export` draws the same picture. Nothing here reads or w
 - **Align, spread, same size** (roadmap R58): they only move or resize; a block or a frame
   never changes its subsystem by them, even where it ends up over another frame (the frame
   that holds it grows instead).
+- **Keyboard** (roadmap R86): the arrow keys move the selection by a grid step (`nudge`, five
+  with Shift) and never change a subsystem either; Tab walks the blocks in reading order
+  (`reading_order`, `next_in_order`).
 - **Copies:** redundant copies of a block (`copy_names`, `add_copies`, roadmap R38) are plain
   blocks next to it, with the links of the block that the person keeps.
 - **Insert a subsystem:** a subsystem of another `system.blocks.yaml` with all it holds
@@ -62,7 +65,8 @@ from hds.vocabulary import SHIPPED_BLOCK_TYPES
 GRID = 10.0  # the grid of the canvas: places and sizes snap to it
 MIN_W, MIN_H = 60.0, 30.0  # the smallest block (and frame) after a resize
 FRAME_W, FRAME_H = 260.0, 170.0  # a new empty frame
-PASTE_STEP = 3 * GRID  # a paste lands this far right and down of the copy
+PASTE_STEP = 3 * GRID  # a paste lands a number of these steps right and down of the copy
+PASTE_TRIES = 40  # the steps tried before a paste goes to the right of the whole diagram
 # The name of a new block of a shipped type; a type of `config/types.json` gives its own
 # (`hds.vocabulary.BlockType.new_name`).
 NEW_NAMES = {t.key: t.new_name for t in SHIPPED_BLOCK_TYPES}
@@ -174,6 +178,71 @@ def drop(diagram: Diagram, names: Collection[str], dx: float, dy: float) -> Diag
         if parent != out.parent_of(n):
             out = out.set_parent(n, parent)
     return fit_frames(out)
+
+
+NUDGE_BIG = 5  # Shift+arrow moves by this many grid steps (roadmap R86)
+
+
+def nudge(diagram: Diagram, names: Collection[str], dx: float, dy: float) -> Diagram:
+    """Move the blocks and subsystems `names` by (dx, dy) (snapped to the grid) and grow the
+    frames: an arrow key on the System tab (roadmap R86). Unlike `drop`, nothing changes its
+    subsystem, even over another frame: a key press is never a move into a frame that the
+    person does not see happen (the frame that holds it grows instead, as with Align)."""
+    dx, dy = snap(dx), snap(dy)
+    tops = _tops(diagram, names)
+    if not tops or (dx == 0 and dy == 0):
+        return diagram
+    return fit_frames(diagram.move(tops, dx, dy))
+
+
+def _rows(items: Sequence[tuple[str, Box]]) -> list[str]:
+    """The names of `items` in reading order: in rows from top to bottom, each from left to
+    right. An item starts a new row when its top is below the middle of the first item of the
+    row, so that blocks that are only a little off one line still read as one row."""
+    out: list[str] = []
+    row: list[tuple[str, Box]] = []
+    for name, box in sorted(items, key=lambda it: (it[1].y, it[1].x, it[0])):
+        if row and box.y >= row[0][1].y + row[0][1].height / 2:
+            out += [n for n, _ in sorted(row, key=lambda it: (it[1].x, it[1].y, it[0]))]
+            row = []
+        row.append((name, box))
+    out += [n for n, _ in sorted(row, key=lambda it: (it[1].x, it[1].y, it[0]))]
+    return out
+
+
+def reading_order(diagram: Diagram) -> list[str]:
+    """The blocks that the canvas draws, in the order that Tab walks them (roadmap R86): top to
+    bottom and left to right, and the blocks inside a frame where the frame stands, before the
+    items after it. A folded frame (R59) is one stop of its own (its blocks are not drawn); an
+    item without a place has none."""
+
+    def level(parent: str | None, seen: frozenset[str]) -> list[str]:
+        here = [(c.name, c.box) for c in diagram.children(parent) if c.box is not None]
+        out: list[str] = []
+        for name in _rows(here):
+            sub = diagram.subsystem(name)
+            if sub is None:
+                out.append(name)
+            elif sub.folded:
+                out.append(name)
+            elif name not in seen:
+                out += level(name, seen | {name})
+        return out
+
+    return level(None, frozenset())
+
+
+def next_in_order(order: Sequence[str], current: Sequence[str], back: bool = False) -> str | None:
+    """The stop after (`back`: before) the last of `current` that `order` holds, round from the
+    end to the start; with none of `current` in `order`, the first stop (`back`: the last).
+    None when `order` is empty."""
+    if not order:
+        return None
+    at = [order.index(n) for n in current if n in order]
+    if not at:
+        return order[-1] if back else order[0]
+    step = -1 if back else 1
+    return order[(at[-1] + step) % len(order)]
 
 
 def resize(diagram: Diagram, name: str, box: Box) -> Diagram:
@@ -732,6 +801,104 @@ def _home(diagram: Diagram, homes: Sequence[tuple[str, str]]) -> Diagram:
     )
 
 
+def _is_move(diagram: Diagram, part: Diagram, cut: CutLinks | None) -> bool:
+    """True when the paste of `part` is the move back of the items that `cut` took away: every
+    item is one of the cut ones and no item's name is taken in `diagram`."""
+    moved = {x.name for x in part.items()}
+    return cut is not None and moved == set(cut.names) and not moved & diagram.names()
+
+
+def _contains(outer: Box, inner: Box) -> bool:
+    return (
+        outer.x <= inner.x
+        and outer.y <= inner.y
+        and inner.x + inner.width <= outer.x + outer.width
+        and inner.y + inner.height <= outer.y + outer.height
+    )
+
+
+def _shifted(b: Box, dx: float, dy: float) -> Box:
+    return Box(b.x + dx, b.y + dy, b.width, b.height)
+
+
+def _drawn(diagram: Diagram) -> tuple[list[Box], list[tuple[str, Box]]]:
+    """What the canvas draws of `diagram`: the boxes (the blocks and the folded frames, which are
+    drawn as one box) and the open frames (name, box). Items inside a folded frame are not
+    drawn."""
+    boxes = [b.box for b in diagram.blocks if b.box is not None and not diagram.fold_of(b.name)]
+    frames: list[tuple[str, Box]] = []
+    for s in diagram.subsystems:
+        if s.box is None or diagram.fold_of(s.name):
+            continue
+        if s.folded:
+            boxes.append(s.box)
+        else:
+            frames.append((s.name, s.box))
+    return boxes, frames
+
+
+def paste_offset(diagram: Diagram, part: Diagram, cut: CutLinks | None) -> tuple[float, float]:
+    """Where the paste of `part` goes (VIS3-01, VIS3-22), as the move (dx, dy) from the places
+    in the clipboard. The paste back of cut items (`paste_cut` makes it a move) goes to their old
+    places when those are free. Otherwise the paste goes `k` steps of `PASTE_STEP` right and
+    down, with the smallest `k` (1 to `PASTE_TRIES`) for which no pasted box lies on a drawn
+    block or frame box and no pasted item cuts across a frame (a pasted item may lie inside the
+    frame that held it before the Cut); failing that, the smallest `k` for which no pasted box
+    lies on a box; failing that, to the right of the whole diagram. So a second paste never
+    lands on the first one."""
+    pasted_boxes, pasted_frames = _drawn(part)
+    if not pasted_boxes and not pasted_frames:
+        return PASTE_STEP, PASTE_STEP
+    boxes, frames = _drawn(diagram)
+    move = _is_move(diagram, part, cut)
+    own: dict[str, set[str]] = {}  # the frames that may hold a pasted top item (its old frame)
+    if move and cut is not None:
+        for item, frame in cut.homes:
+            if diagram.subsystem(frame) is not None:
+                own[item] = {frame, *diagram.path(frame)}
+    tops = [
+        (x.name, x.box)
+        for x in part.items()
+        if x.box is not None
+        and (x.subsystem if isinstance(x, Block) else x.parent) is None
+        and not part.fold_of(x.name)
+    ]
+
+    def free_of_boxes(dx: float, dy: float) -> bool:
+        mine = [_shifted(b, dx, dy) for b in pasted_boxes]
+        mine += [_shifted(b, dx, dy) for _, b in pasted_frames]
+        return not any(_overlap(m, b) for m in mine for b in boxes)
+
+    def clear_of_frames(dx: float, dy: float) -> bool:
+        for name, b in tops:
+            here = _shifted(b, dx, dy)
+            allowed = own.get(name, set())
+            for frame, fb in frames:
+                if not _overlap(here, fb):
+                    continue
+                if frame in allowed and _contains(fb, here):
+                    continue
+                return False
+        return True
+
+    steps = [k * PASTE_STEP for k in range(0 if move else 1, PASTE_TRIES + 1)]
+    loose: float | None = None
+    for d in steps:
+        if free_of_boxes(d, d):
+            if clear_of_frames(d, d):
+                return d, d
+            if loose is None:
+                loose = d
+    if loose is not None:
+        return loose, loose
+    every = [*boxes, *(b for _, b in frames)]
+    mine = bounds(part, [x.name for x in part.items()])
+    if not every or mine is None:
+        return PASTE_STEP, PASTE_STEP
+    right = max(b.x + b.width for b in every)
+    return snap(right + 4 * GRID - mine.x), 0.0
+
+
 def paste_cut(
     diagram: Diagram, part: Diagram, cut: CutLinks | None, dx: float, dy: float
 ) -> tuple[Diagram, list[str], LinksBack | None]:
@@ -745,7 +912,7 @@ def paste_cut(
     taken: the paste is a copy) the paste is that of `Diagram.paste` and the third value is
     None: a copy never takes the id of a link."""
     moved = [x.name for x in part.items()]
-    if cut is None or set(moved) != set(cut.names) or set(moved) & diagram.names():
+    if cut is None or not _is_move(diagram, part, cut):
         out, names = diagram.paste(part, dx, dy)
         return out, names, None
     out, names = diagram.paste(replace(part, interfaces=()), dx, dy)

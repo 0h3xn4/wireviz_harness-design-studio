@@ -47,7 +47,9 @@ def test_set_and_unset_write_checked_values(
     assert "derating.json is a placeholder" in out  # a typed value does not review the file
     assert _read(cfg / "derating.json") == {"placeholder": True, "contact_current_factor": 0.5}
     assert _read(cfg / "parts.json")["_library"] == {"date": "2026-12-31"}
-    assert {p.stem for p in cfg.glob("*.json")} == set(config.CONFIG_FILES)
+    assert {p.stem for p in cfg.glob("*.json")} == set(config.CONFIG_FILES) - set(
+        config.OPTIONAL_FILES
+    )
     assert main(["config", str(cfg), "--set", "derating.placeholder", "false"]) == 0
     assert load_config(cfg).file("derating").usable
     assert main(["config", str(cfg), "--unset", "emc.shield_end_a", "--unset", "emc.x_y"]) == 2
@@ -210,7 +212,8 @@ def test_the_signal_map_is_no_input_of_an_export(tmp_path: Path) -> None:
     _naming(tmp_path, placeholder=False)
     config.init_config(tmp_path)
     files = input_files(None, None, load_config(tmp_path), base=tmp_path)
-    assert sorted(f.file for f in files) == sorted(f"{n}.json" for n in config.OUTPUT_FILES)
+    wanted = [n for n in config.OUTPUT_FILES if n not in config.OPTIONAL_FILES]
+    assert sorted(f.file for f in files) == sorted(f"{n}.json" for n in wanted)
 
 
 def test_config_goes_with_import_only(bench: Path, tmp_path: Path) -> None:

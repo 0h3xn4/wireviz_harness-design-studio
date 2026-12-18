@@ -102,7 +102,7 @@
     ["", "Total length of a cable type: the lengths (rear to rear) of its wires added up and divided by its wires per cable (1 for a wire of a WireViz bundle, which is a part of its own; else the wires of the type in one cable). It reads to fill in while a wire of the type has no length. Wires without a part number (sidecar part_id) are a row of their cable that asks for it."],
     ["", "Search: type a text into I3 (Function) or M3 (Shielding); a cell of that column in the rows of the near connectors that contains it, without regard to case, shows in red bold. An empty box marks nothing. LibreOffice reads the text as typed; Excel reads *, ? and ~ as wildcards."],
     ["", "The change register lists the revisions of the WireViz metadata of this harness (metadata: revisions); it is not typed into this file."],
-    ["", "A value that the harness, the sidecar and the config do not hold reads to fill in; nothing is invented. The data of the 5.3 plan that the harness does not hold (backshells, routing, colour codes by pin) is not shown."],
+    ["", "A value that the harness, the sidecar and the config do not hold reads to fill in; nothing is invented. The data of the 5.3 plan that the harness does not hold (backshells, routing) is not shown. Each pigtail colour code that a connector names (sidecar pigtail) is printed below, pin by pin."],
     ["", "The work sheets follow the CON_ sheets: Start here, Production, Pin matrix, Cut list, BOM, Budget, Pinout, Labels, Test, Review, Provenance."],
     ["", "This file is written by Harness Design Studio. An export overwrites it, formulas and typed changes alike; work on a copy."]
   ],
@@ -139,10 +139,10 @@
     ["Values to fill in for manufacture", 122.0, "bench 14, Production 46, Cut list 25, Pinout 25, Labels 12"],
     ["Other values to fill in", 66.0, "Cover 5, CON_OBC (EXAMPLE)-J5 3, Budget 22, Pinout 36"],
     ["Open errors", 0.0],
-    ["Open warnings", 6.0, "see the sheet Review"],
+    ["Open warnings", 7.0, "see the sheet Review"],
     ["Waived warnings", 0.0],
     ["Waivers without effect", 1.0, "see the sheet Review"],
-    ["Not checked", 41.0, "config/colours.json: 1; config/derating.json: 8; config/emc.json: 4; config/parts.json: 6; config/segregation.json: 3; sidecar data: 7; other: 12; see the sheet Review"]
+    ["Not checked", 42.0, "config/colours.json: 1; config/derating.json: 8; config/emc.json: 4; config/parts.json: 6; config/segregation.json: 3; config/workmanship.json: 1; sidecar data: 7; other: 12; see the sheet Review"]
   ],
   "Production": [
     ["bench · Production"],
@@ -281,6 +281,7 @@
     ["bench · Review"],
     ["Search:"],
     ["Kind", "Item", "Rule", "Requirement", "Text"],
+    ["warning", "S1", "splice-undefined", "", "The splice S1 has no termination type (sidecar pins.S1.1.termination, such as crimp or solder): the bench cannot tell how to make it"],
     ["warning", "C1", "part-number-missing", "", "The cable C1 has no part number: no WireViz pn or mpn; the wires C1:1 and C1:2 have no part_id in the sidecar"],
     ["warning", "J2", "part-number-missing", "", "J2 has no part number: no WireViz pn or mpn, and no part_id in the sidecar"],
     ["warning", "W2", "part-number-missing", "", "The cable W2 has no part number: no WireViz pn or mpn; the wire W2:1 has no part_id in the sidecar"],
@@ -306,6 +307,7 @@
     ["not checked", "", "emc-mixed", "ECSS-E-ST-20-07_0080034", "No wire has an EMC class (sidecar wires.<cable>.<wire>.emc_class)"],
     ["not checked", "", "part-unapproved", "ESCC3901-4.4", "config/parts.json does not exist"],
     ["not checked", "", "depth-missing", "", "The sidecar does not say where the lengths at J2 are measured to (connectors.<connector>.length_to), so a missing depth was not looked for"],
+    ["not checked", "", "joint-wire-count", "", "config/workmanship.json does not exist"],
     ["not checked", "", "connector-check-stale", "", "No connector records a check against its ICD (sidecar checked_by, checked_on and checked_sha256)"],
     ["not checked", "", "library-drift", "", "No connector names a library entry (sidecar connectors.<c>.library)"],
     ["not checked", "", "interface-tie", "", "The harness implements no interface of the block diagram (sidecar harness.implements)"],

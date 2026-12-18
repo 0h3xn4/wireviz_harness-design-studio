@@ -217,18 +217,21 @@ def cmd_wires(args: argparse.Namespace) -> int:
         out = export_wires(doc, args.export)
         _out(f"wrote {out} ({len(doc.wires())} wires)")
         return OK
-    names = signal_map(load_config(_config_dir(args.config), doc.meta.harness.kind))
+    config = load_config(_config_dir(args.config), doc.meta.harness.kind)
+    names = signal_map(config)
     rows, renames = rename_signals(read_wires(_input(args.import_)), names)
     for line in renames:
         _out(f"renamed: {line}")
-    result = apply_rows(doc, rows)
+    result = apply_rows(doc, rows, config.types)  # the pigtail colour codes (R94)
     if not result.ok:
         for p in result.problems:
             _err(p)
         _err(f"{yml.name} is not changed: fix the rows above and import again.")
         return FAIL
     _out(f"{result.added} wires added, {result.updated} changed")
-    if not (result.added or result.updated):
+    if result.filled:
+        _out(f"{result.filled} wire colours filled in from the pigtail colour codes")
+    if not (result.added or result.updated or result.filled):
         _out(f"{yml.name} is not changed: it already holds these values.")
         return OK
     for written in doc.save(yml):

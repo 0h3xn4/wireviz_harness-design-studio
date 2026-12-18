@@ -41,7 +41,7 @@ FILES = {
         n: f"hds-config-{n}.schema.json"
         for n in (
             *("derating", "emc", "segregation", "parts", "plan"),
-            *("naming", "colours", "library", "types"),
+            *("naming", "colours", "library", "types", "workmanship"),
         )
     },
 }

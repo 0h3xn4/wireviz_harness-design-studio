@@ -25,6 +25,7 @@ from itertools import groupby
 from typing import Any
 
 from hds.adapter import ConnectorView, HarnessView, WireView, company_text
+from hds.colours import COLOUR_NAMES
 
 TO_FILL = "to fill in"
 SEP = " · "
@@ -77,8 +78,9 @@ LEGEND = (
     "The change register lists the revisions of the WireViz metadata of this harness "
     "(metadata: revisions); it is not typed into this file.",
     "A value that the harness, the sidecar and the config do not hold reads to fill in; nothing "
-    "is invented. The data of the 5.3 plan that the harness does not hold (backshells, routing, "
-    "colour codes by pin) is not shown.",
+    "is invented. The data of the 5.3 plan that the harness does not hold (backshells, routing) "
+    "is not shown. Each pigtail colour code that a connector names (sidecar pigtail) is printed "
+    "below, pin by pin.",
     "The work sheets follow the CON_ sheets: " + ", ".join(WORK_SHEETS) + ".",
     "This file is written by Harness Design Studio. An export overwrites it, formulas and typed "
     "changes alike; work on a copy.",
@@ -1185,11 +1187,38 @@ def _register(view: HarnessView, harness: str) -> Expect:
     return e
 
 
-def _notes() -> Expect:
+def _notes(view: HarnessView) -> Expect:
     e = Expect("Notes", landscape=False)
     e.set(1, 1, "Notes")
     for n, line in enumerate(LEGEND):
         e.set(4 + n, 1, line)
+    # the pigtail colour codes of the connectors (R94), in the natural order of first use
+    users: dict[str, list[ConnectorView]] = {}
+    for c in sorted(view.connectors(), key=lambda x: _nat(x.id)):
+        if c.meta.pigtail:
+            users.setdefault(c.meta.pigtail, []).append(c)
+    r = 4 + len(LEGEND) + 1
+    for name, cons in users.items():
+        e.set(r, 1, f"{name} pigtail colour code")
+        e.set(r + 1, 1, "Used by: " + ", ".join(c.id for c in cons))
+        code = view.config.types.colour_code(name)
+        if code is None:
+            e.given(r + 2, 1, None, f"the colours of the pigtail colour code {name} "
+                    "(config/types.json colour_codes)")  # fmt: skip
+            r += 4
+            continue
+        e.given(r + 2, 1, code.source, f"the source of the pigtail colour code {name}")
+        numbers = [int(p) for c in cons for p in c.pins if p.isascii() and p.isdigit()]
+        top = max((n for n in numbers if n >= 1), default=0) or len(code.colours)
+        top = min(top, len(code.colours))
+        e.set(r + 3, 1, "Pin")
+        e.set(r + 3, 2, "Color")
+        for n in range(1, top + 1):
+            colour = code.colours[n - 1]
+            words = [colour[i : i + 2] for i in range(0, len(colour), 2)]
+            e.set(r + 3 + n, 1, n)
+            e.set(r + 3 + n, 2, "/".join(COLOUR_NAMES.get(w, w).capitalize() for w in words))
+        r += 4 + top + 1
     return e
 
 
@@ -1206,7 +1235,7 @@ def front_expected(view: HarnessView, tool_line: str) -> list[Expect]:
         _cover(view, tool_line),
         _register(view, name),
         _harness(view, name, mates, cons),
-        _notes(),
+        _notes(view),
         *(c.want for c in cons.values()),
     ]
 

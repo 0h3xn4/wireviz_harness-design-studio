@@ -42,13 +42,15 @@ PAGE = ROOT / "docs" / "COMPONENTS.md"
 LAYERS: tuple[tuple[str, tuple[str, ...]], ...] = (
     # the pictures of the block types: shipped line pictures and the reader of team SVG files
     ("pictures", ("hds.block_icons",)),
+    # the colour codes of WireViz, read in one place (the colours of a pigtail code are checked
+    # against them in hds.vocabulary, R94)
+    ("colours", ("hds.colours",)),
     # the block types, models, interface types and harness kinds a project can extend
     (
         "files",
         (
             "hds.files",
             "hds.pin_rows",
-            "hds.colours",
             "hds.vocabulary",
             "hds.signal_names",
             "hds.manual",  # the pages of the user manual in the package
@@ -70,11 +72,19 @@ LAYERS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("reqs", ("hds.reqs",)),  # the known requirement IDs of config/requirements.csv
     ("adapter", ("hds.adapter",)),
     ("provenance", ("hds.provenance",)),
+    # the pigtail colour codes by pin (R94): the rules, the plan, the wire list and the Workbench
+    ("pigtail", ("hds.pigtail",)),
     # the block diagram model (rule 1 exception) needs only the strict YAML reader of the base;
     # the rules read it (interface-tie) and the new harness of a link writes from it
     ("model", ("hds.blocks",)),
+    # the number of an own field as typed or in a cell: one rule for the Properties and Import
+    # list (HF5-07); it words numbers as the diagram does
+    ("numbers", ("hds.field_numbers",)),
     # the inline pairs of a folder (mates_harness): the rule interface-tie and the project views
     ("inline", ("hds.inline",)),
+    # the processes of a harness and the references of config/workmanship.json (roadmap R97):
+    # the rules and the plan read it
+    ("workmanship", ("hds.workmanship",)),
     # the mass and length budget (hds.budget) reads the view and the parts only
     ("core", ("hds.yaml_writer", "hds.drc", "hds.diff", "hds.pin_matrix", "hds.budget")),
     ("plan", ("hds.ods",)),  # the harness plan holds the rule report: above hds.drc
@@ -135,6 +145,11 @@ UPWARD = {("hds.cli", "hds.gui")}
 # What each module reads and what it gives. Keep each text short.
 IO: dict[str, tuple[str, str]] = {
     "hds": ("—", "The version"),
+    "hds.pigtail": (
+        "The sidecar `pigtail` of a connector, the `colour_codes` of `config/types.json`",
+        "The colour of a wire on a pigtail pin; the wires of a connector recoloured; the table "
+        "of a code",
+    ),
     "hds.adapter": (
         "A WireViz `.yml` file or dict, the sidecar, the config folder",
         "`HarnessView`: the WireViz `Harness` with the sidecar and the config, read only",
@@ -214,6 +229,10 @@ IO: dict[str, tuple[str, str]] = {
         "The block diagram file `system.blocks.yaml` of a project; an edit; the library devices",
         "`Diagram` (blocks, subsystems, interfaces), its problems; the written file",
     ),
+    "hds.field_numbers": (
+        "The text of a number field as a person types it or a cell of a list holds it",
+        "The number, or why it is refused (a thousands-grouped text with its two readings)",
+    ),
     "hds.standards": (
         "A config folder, the standards folder of the team",
         "A team standard (the config files and `standard.json`); a config folder from one",
@@ -234,6 +253,10 @@ IO: dict[str, tuple[str, str]] = {
     "hds.project_rename": (
         "A renamed block, connector or harness; the sidecars of its project folder",
         "The sidecars with `mates_device`, `mates_harness` and `mates_connector` changed too",
+    ),
+    "hds.workmanship": (
+        "`HarnessView` and `config/workmanship.json`",
+        "The processes of a harness with their items, the references, the splices and joints",
     ),
     "hds.vocabulary": (
         "`config/types.json` of a project",
@@ -321,6 +344,10 @@ IO: dict[str, tuple[str, str]] = {
     "hds.drc.review_rules": ("The rule context", "Findings and not-checked items of the rules"),
     "hds.drc.rules": ("The rule context", "Findings and not-checked items of the rules"),
     "hds.drc.standard_rules": ("The rule context", "Findings and not-checked items of the rules"),
+    "hds.drc.workmanship_rules": (
+        "The rule context and the limits of `config/workmanship.json`",
+        "Findings and not-checked items of the splice and joint rules",
+    ),
     "hds.files": (
         "A file to write or watch; its lock file and autosave copies",
         "Atomic writes with one `.bak`, lock files, content hashes, disk errors in words",
@@ -577,6 +604,7 @@ IO: dict[str, tuple[str, str]] = {
     ),
     "hds.meta": ("`<harness>.meta.yaml`", "`Meta`, and the sidecar as text"),
     "hds.ods": ("`HarnessView`", "The harness plan and its check"),
+    "hds.ods.fit": ("A text, a column width", "The lines of a wrapped cell, the row height"),
     "hds.ods.odf": ("Sheets of cells", "An `.ods` file"),
     "hds.ods.layout53": ("`HarnessView`", "The sheets of the 5.3 layout of the plan"),
     "hds.ods.plan": ("`HarnessView`, its `DrcReport`", "The harness plan (`.ods`)"),

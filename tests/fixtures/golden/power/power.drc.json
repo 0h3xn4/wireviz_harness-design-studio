@@ -320,6 +320,21 @@
       "status": "pass"
     },
     {
+      "rule_id": "splice-undefined",
+      "requirement": "",
+      "status": "pass"
+    },
+    {
+      "rule_id": "joint-wire-count",
+      "requirement": "",
+      "status": "pass"
+    },
+    {
+      "rule_id": "shield-splice-count",
+      "requirement": "",
+      "status": "pass"
+    },
+    {
       "rule_id": "connector-check-stale",
       "requirement": "",
       "status": "not_checked"
@@ -358,6 +373,11 @@
       "rule_id": "wire-colour",
       "requirement": "",
       "status": "not_checked"
+    },
+    {
+      "rule_id": "pigtail-colour",
+      "requirement": "",
+      "status": "pass"
     },
     {
       "rule_id": "part-unused",

@@ -3,11 +3,19 @@
   "ok": true,
   "counts": {
     "errors": 0,
-    "warnings": 7,
+    "warnings": 8,
     "waived": 0,
-    "not_checked": 37
+    "not_checked": 38
   },
   "findings": [
+    {
+      "rule_id": "splice-undefined",
+      "severity": "warning",
+      "target": "S1",
+      "message": "The splice S1 has no termination type (sidecar pins.S1.1.termination, such as crimp or solder): the bench cannot tell how to make it",
+      "requirement": "",
+      "fix": "Give the splice or joint its termination (Inspector: Termination of the splice, or the sidecar termination of its pin), for example crimp or solder."
+    },
     {
       "rule_id": "part-number-missing",
       "severity": "warning",
@@ -137,6 +145,11 @@
       "rule_id": "depth-missing",
       "requirement": "",
       "reason": "The sidecar does not say where the lengths at J1, J2 and J3 are measured to (connectors.<connector>.length_to), so a missing depth was not looked for"
+    },
+    {
+      "rule_id": "joint-wire-count",
+      "requirement": "",
+      "reason": "config/workmanship.json does not exist"
     },
     {
       "rule_id": "connector-check-stale",
@@ -371,6 +384,21 @@
       "status": "pass"
     },
     {
+      "rule_id": "splice-undefined",
+      "requirement": "",
+      "status": "fail"
+    },
+    {
+      "rule_id": "joint-wire-count",
+      "requirement": "",
+      "status": "not_checked"
+    },
+    {
+      "rule_id": "shield-splice-count",
+      "requirement": "",
+      "status": "pass"
+    },
+    {
       "rule_id": "connector-check-stale",
       "requirement": "",
       "status": "not_checked"
@@ -409,6 +437,11 @@
       "rule_id": "wire-colour",
       "requirement": "",
       "status": "not_checked"
+    },
+    {
+      "rule_id": "pigtail-colour",
+      "requirement": "",
+      "status": "pass"
     },
     {
       "rule_id": "part-unused",

@@ -399,14 +399,14 @@ Makes a config folder. The folder holds the values that the rules need. The comm
 | Option | Meaning |
 | --- | --- |
 | `dir` | The config folder. The command makes it if it does not exist. |
-| `--apply-profile NAME` | Write the values of a standard profile. The only profile is `ecss-q-st-30-11c`. An unknown name gives code `2`. |
+| `--apply-profile NAME` | Write the values of a standard profile: `ecss-q-st-30-11c` (derating and segregation values of ECSS-Q-ST-30-11C) or `nasa-std-8739.4a` (the workmanship references of NASA-STD-8739.4A with Change 2 in `workmanship.json`). An unknown name gives code `2`. |
 | `--reviewed` | Use with `--apply-profile` only. It records that a person reviewed the files of the profile. Without `--apply-profile` it gives code `2`. |
 | `--set FILE.KEY VALUE` | Set the key `KEY` of the file `FILE.json`, for example `--set derating.contact_current_factor 0.5`. You can give `--set` and `--unset` more than one time. |
 | `--unset FILE.KEY` | Remove the key `KEY` from the file `FILE.json`. |
 
 What the command does:
 
-1. For each missing file of `derating.json`, `emc.json`, `segregation.json`, `parts.json`, `plan.json`, `naming.json` and `colours.json`, it writes `{"placeholder": true}`. It does not change a file that exists.
+1. For each missing file of `derating.json`, `emc.json`, `segregation.json`, `parts.json`, `plan.json`, `naming.json` and `colours.json`, it writes `{"placeholder": true}`. It does not change a file that exists. It writes no `workmanship.json`: that file is optional, and only the profile `nasa-std-8739.4a` or `--set` writes it.
 2. With `--apply-profile NAME`, it writes each value of the profile where the key is missing or `null`. It keeps each value that a person set before, also when that value is different from the profile. It prints `kept <file>.<key> = <value> (the profile has <value>, <requirement ID>)` for each such value. It records the source of each new value under `_sources`. It sets `"placeholder": true` in each file that gets a new value.
 3. With `--apply-profile NAME --reviewed`, it writes no value. It sets `"placeholder": false` only in files of the profile that exist and hold values.
 4. With `--set` and `--unset`, it changes the keys in the order that you give them. See [Set one key](#set-one-key).
@@ -417,11 +417,12 @@ The command prints `wrote <path>` for each file, or `<dir>: nothing to write`. T
 
 `--set` and `--unset` use the same checks as the rules and the same function as **Design > Config and parts…** of the Workbench (**Set** and **Unset**).
 
-- `FILE` is the name of a config file without `.json`: `derating`, `emc`, `segregation`, `parts`, `plan` or `naming`. `KEY` is a key of that file. The keys are in [Sidecar and config format](META_FORMAT.md#the-config-folder). An unknown file or key gives code `2`, and the message lists the known names.
+- `FILE` is the name of a config file without `.json`: `derating`, `emc`, `segregation`, `parts`, `plan`, `naming`, `colours`, `workmanship` or `library`. `KEY` is a key of that file. The keys are in [Sidecar and config format](META_FORMAT.md#the-config-folder). An unknown file or key gives code `2`, and the message lists the known names.
 - `VALUE` is JSON: `0.5`, `true`, `["CAN_H", "CAN_L"]`, `{"TEAM_TX": "UART1_TX"}`. For a key that holds a text, write the text as it is, for example `--set emc.shield_end_a pigtail`.
 - A value that the rules cannot use gives code `1` and the message says what a good value is, for example `derating.contact_current_factor: give a number above 0 and at most 1, not 1.5.` The command then writes no file.
 - `placeholder` is a key too. A person who reviewed a file types `--set derating.placeholder false`. A new value does not change `placeholder`. When the file stays a placeholder, the command says that the tools do not use the file yet.
 - In `parts.json`, you can set the keys of the parts library `_library`: `parts._library.name`, `parts._library.version`, `parts._library.source` and `parts._library.date` (a day such as `2026-12-31`). A person types them. No tool fills them in.
+- In `workmanship.json`, you can set one reference at a time: `--set workmanship.references.ferrule "EX-WI-07 ferrules"` (any process name: a termination of the project, `splice`, `joint`, `shield`, `sleeving`, `stripping`, `harness_identification`, `connector_mating`, `test`, or a process of your own), and its source with `--set workmanship._sources.references.ferrule TEXT`. `--unset workmanship.references.ferrule` removes it. See [workmanship.json](META_FORMAT.md#workmanshipjson).
 - The command does not set `_sources` (the profile writes it), the table `parts` or `_imports` (`import-parts` writes them).
 - The command prints one line for each key, for example `set derating.contact_current_factor = 0.5 (was not set)`, `unset emc.shield_end_b (was "pigtail")` or `derating.contact_current_factor is already 0.5`. It writes each changed file through a temporary file in the same folder, with `placeholder` first and the keys sorted.
 
@@ -1363,28 +1364,31 @@ In the Workbench, type the new name in **ID** in the Inspector: when another sid
 
 ```
 harness-design-studio types list [DIR] [--config DIR] [--json]
-harness-design-studio types add SECTION KEY [DIR] [--name TEXT] [--models] [--not-crimped] [--icon PICTURE] [--config DIR] [--dry-run]
+harness-design-studio types add SECTION KEY [DIR] [--name TEXT] [--models] [--not-crimped] [--icon PICTURE] [--colours CODES] [--source TEXT] [--config DIR] [--dry-run]
 harness-design-studio types picture KEY PICTURE [DIR] [--config DIR] [--dry-run]
 harness-design-studio types rename SECTION OLD NEW [DIR] [--config DIR] [--dry-run]
 harness-design-studio types remove SECTION KEY [DIR] [--replace-with NAME] [--config DIR] [--dry-run]
 harness-design-studio types lines KEY LINES [DIR] [--config DIR] [--dry-run]
+harness-design-studio types code KEY COLOURS [DIR] [--source TEXT] [--config DIR] [--dry-run]
 harness-design-studio types field SECTION KEY NAME [DIR] [--unit UNIT] [--number | --text] [--sum | --no-sum] [--all-types] [--config DIR] [--dry-run]
 harness-design-studio types field-rename SECTION KEY OLD NEW [DIR] [--all-types] [--config DIR] [--dry-run]
 harness-design-studio types field-remove SECTION KEY NAME [DIR] [--drop-values] [--config DIR] [--dry-run]
 ```
 
-Lists, adds, renames and removes the block types, models, interface types, harness kinds and pin terminations of a project. The shipped names (`flight`, `egse`, `gse`, `facility`; `FM`, `EM`, `QM`, `Flatsat`; `data`, `power`, `discrete`, `analog`, `rf`, `other`; `TVAC`; `crimp`, `solder`) are defaults: the project adds its own in `config/types.json` (see [Your own types](BLOCKS_FORMAT.md#your-own-types)). A rename or a removal goes through every file of the project folder that uses the name: `config/types.json`, `system.blocks.yaml`, the `harness.kind` and the pin `termination` values of each sidecar and the kind folder `config/kinds/<KIND>/`. The command prints what it changes, one line each.
+Lists, adds, renames and removes the block types, models, interface types, harness kinds, pin terminations and pigtail colour codes of a project. The shipped names (`flight`, `egse`, `gse`, `facility`; `FM`, `EM`, `QM`, `Flatsat`; `data`, `power`, `discrete`, `analog`, `rf`, `other`; `TVAC`; `crimp`, `solder`; `MIL-STD-681`) are defaults: the project adds its own in `config/types.json` (see [Your own types](BLOCKS_FORMAT.md#your-own-types)). A rename or a removal goes through every file of the project folder that uses the name: `config/types.json`, `system.blocks.yaml`, the `harness.kind`, the pin `termination` and the connector `pigtail` values of each sidecar and the kind folder `config/kinds/<KIND>/`. The command prints what it changes, one line each.
 
 | Option | Meaning |
 | --- | --- |
-| `action` | `list`: the shipped names and those of `config/types.json`, with the picture of each block type and the pictures of the tool. `add`: a new name. `picture`: give the block type `KEY` the picture `PICTURE` (see [Pictures of block types](BLOCKS_FORMAT.md#pictures-of-block-types)). `rename`: a new name for an old one, everywhere (onto a name that is already there, the two become one). `remove`: take a name out (a shipped one is hidden). `lines`: set the lines that every link of the interface type `KEY` must carry (see [Lines a link must carry](BLOCKS_FORMAT.md#lines-a-link-must-carry)). `field`: add the own field `NAME` to the block type or interface type `KEY`, or change its unit, kind or sum (see [Your own fields](BLOCKS_FORMAT.md#your-own-fields)). `field-rename`: a new name for a field; the values in `system.blocks.yaml` follow. `field-remove`: take a field out. |
-| `SECTION` | `block_types`, `models`, `interface_types`, `harness_kinds` or `terminations`. |
+| `action` | `list`: the shipped names and those of `config/types.json`, with the picture of each block type and the pictures of the tool. `add`: a new name. `picture`: give the block type `KEY` the picture `PICTURE` (see [Pictures of block types](BLOCKS_FORMAT.md#pictures-of-block-types)). `rename`: a new name for an old one, everywhere (onto a name that is already there, the two become one). `remove`: take a name out (a shipped one is hidden). `lines`: set the lines that every link of the interface type `KEY` must carry (see [Lines a link must carry](BLOCKS_FORMAT.md#lines-a-link-must-carry)). `field`: add the own field `NAME` to the block type or interface type `KEY`, or change its unit, kind or sum (see [Your own fields](BLOCKS_FORMAT.md#your-own-fields)). `field-rename`: a new name for a field; the values in `system.blocks.yaml` follow. `field-remove`: take a field out. `code`: set the colours of the pigtail colour code `KEY`, pin 1 first (a new name adds the code; see [Pigtail colour codes](META_FORMAT.md#pigtail-colour-codes)). |
+| `SECTION` | `block_types`, `models`, `interface_types`, `harness_kinds`, `terminations` or `colour_codes`. |
 | `KEY`, `OLD`, `NEW` | The name as the files write it (`type: lab`, `models: [PFM]`, `harness.kind: Vibration`, `termination: IDC`). |
 | `DIR` | The project folder: the harnesses and `system.blocks.yaml`. Default: the current folder. |
 | `--config DIR` | The config folder with `types.json` and `kinds/`. Default: the folder `config` in the project folder. |
-| `--json` | `list`: the names as JSON (each with `key`, `name`, `shipped`, `hidden`; block types with `models`, `icon` and `fields`, interface types with `fields` and `lines`, terminations with `crimped`), `own`, the content of `config/types.json`, and `pictures`, the pictures of the tool. |
+| `--json` | `list`: the names as JSON (each with `key`, `name`, `shipped`, `hidden`; block types with `models`, `icon` and `fields`, interface types with `fields` and `lines`, terminations with `crimped`, pigtail colour codes with `colours` and `source`), `own`, the content of `config/types.json`, and `pictures`, the pictures of the tool. |
 | `--name TEXT` | `add`: the text a person reads (default: the key). |
 | `--models` | `add` of a block type: its blocks have models (one harness per common model, as a flight unit). Without it, the type serves every model. |
+| `--colours CODES`, `COLOURS` | `add` of a pigtail colour code (needed there, refused for another section), and `code`: the WireViz colour code of each pin, pin 1 first, with spaces or commas between them: `'BK BN RD WHBK'` (`WHBK` is white with a black stripe). A colour that WireViz does not know is refused (code `2`) with its pin. |
+| `--source TEXT` | `add` of a pigtail colour code, and `code`: where the code comes from (a standard, a data sheet). |
 | `--not-crimped` | `add` of a pin termination: it needs no crimp tool (as `solder`); the harness plan leaves its crimp tool empty. Without it, a termination is crimped. |
 | `--icon PICTURE`, `PICTURE` | The picture of a block type: a picture of the tool (`reaction_wheel`, `test_rack` …; `types list` shows them), the file name of an SVG picture in `config/icons/` (`pcdu.svg`), or the path of an SVG file, which is checked and copied into `config/icons/` (a different file of the same name there is never replaced). `none` takes the picture away (`picture` only). |
 | `LINES` (`lines`) | The line names with commas between them, as your team names them: `'TX+, TX-, RX+, RX-, GND'`. `''` takes the lines away (the type is then not checked). A name twice (case left out) is refused (code `2`). |

@@ -155,6 +155,7 @@ class Hit:
 
     section: Section
     in_title: bool  # every word is in the heading
+    whole: bool = False  # every word is a whole word of the section (or the phrase is in it)
 
 
 def index(folder: Path = HELP_DIR) -> list[Section]:
@@ -169,24 +170,52 @@ def index(folder: Path = HELP_DIR) -> list[Section]:
     return out
 
 
+def _word(word: str, whole: bool) -> re.Pattern[str]:
+    """`word` at the start of a word of a text (`can` in `canvas`), or as a whole word. A word in
+    capitals of two to five letters (`CAN`, `ECSS`, `RS422`) is a name: as a whole word its case
+    counts, so `CAN` is the bus and not the verb."""
+    if whole and 1 < len(word) <= 5 and word.isupper():
+        return re.compile(rf"(?<!\w){re.escape(word)}(?!\w)")
+    end = r"(?!\w)" if whole else ""
+    return re.compile(rf"(?<!\w){re.escape(word)}{end}", re.IGNORECASE)
+
+
 def search(query: str, found: list[Section]) -> list[Hit]:
-    """The sections of `found` (`index`) that hold every word of `query` (any case, any
-    order): the sections whose heading holds them first, then in the order of the manual. No
-    words give no hit; the hand-made contents lists are left out."""
-    words = query.lower().split()
+    """The sections of `found` (`index`) where every word of `query` begins a word (any case,
+    any order; `can` finds `canvas`, never `scan`, HF5-30). The order: the sections whose
+    heading holds every word as a whole word, then those that hold the whole phrase (`go to`,
+    as typed), then those that hold every word as a whole word (a word in capitals such as
+    `CAN` in its own case), then those whose heading holds every word at a word start, then
+    the rest; within each group the section that holds the phrase or the words most often
+    comes first, then the order of the manual. No words give no hit; the hand-made
+    contents lists are left out."""
+    words = query.split()
     if not words:
         return []
-    first: list[Hit] = []
-    rest: list[Hit] = []
-    for s in found:
-        title = s.title.lower()
-        if title in CONTENTS_HEADINGS:
+    starts = [_word(w, False) for w in words]
+    wholes = [_word(w, True) for w in words]
+    phrase = (
+        re.compile(r"(?<!\w)" + r"\s+".join(re.escape(w) for w in words) + r"(?!\w)", re.I)
+        if len(words) > 1
+        else None
+    )
+    ranked: list[tuple[int, int, int, Hit]] = []
+    for n, s in enumerate(found):
+        if s.title.lower() in CONTENTS_HEADINGS:
             continue
-        text = f"{title}\n{s.text.lower()}"
-        if all(w in text for w in words):
-            in_title = all(w in title for w in words)
-            (first if in_title else rest).append(Hit(s, in_title))
-    return first + rest
+        text = f"{s.title}\n{s.text}"
+        if not all(w.search(text) for w in starts):
+            continue
+        in_title = all(w.search(s.title) for w in starts)
+        title_whole = all(w.search(s.title) for w in wholes)
+        in_phrase = phrase is not None and phrase.search(text) is not None
+        whole = in_phrase or all(w.search(text) for w in wholes)
+        tier = 0 if title_whole else 1 if in_phrase else 2 if whole else 3 if in_title else 4
+        # within a tier, the section that names the phrase (or the words) most often first
+        many = phrase.findall(text) if in_phrase and phrase is not None else []
+        count = len(many) or sum(len(w.findall(text)) for w in (wholes if whole else starts))
+        ranked.append((tier, -count, n, Hit(s, in_title, whole)))
+    return [r[3] for r in sorted(ranked, key=lambda r: r[:3])]
 
 
 @dataclass(frozen=True)

@@ -56,6 +56,6 @@ Next: [Part A of Getting started](GETTING_STARTED.md#part-a-the-workbench).
 
 ## Help in every window
 
-Press `F1` in any window or tab: this manual opens at the part about it. **Help > User manual** opens it too, and its search box finds a word in all chapters. **Help > Find command…** (`Ctrl+Shift+P`) finds any command by a part of its name.
+Press `F1` in any window or tab: this manual opens at the part about it. **Help > User manual** opens it too, and its search box finds the sections with all the words you type (at the start of a word; the sections with the whole phrase first). The manual is a window of its own: it can be read and searched while another window asks something. **Help > Find command…** (`Ctrl+Shift+P`) finds any command by a part of its name.
 
 The manual opens no web page. A link to one is copied when you click it; paste it into your web browser. The installer packages hold the same text as PDF documents in their `docs` folder.

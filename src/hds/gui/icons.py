@@ -489,6 +489,34 @@ ICONS: Final[dict[str, tuple[str, ...]]] = {
         "M16 9h5v6h-5z",
         "M8 12h8",
     ),
+    # Next block (Tab, R86): an arrow from the left into a block
+    "next-block": (
+        "M3 12h9",
+        "m9 8.5 3.5 3.5L9 15.5",
+        "M15 7h6v10h-6z",
+    ),
+    # Previous block (Shift+Tab, R86): an arrow from the right into a block
+    "previous-block": (
+        "M21 12h-9",
+        "m15 8.5-3.5 3.5 3.5 3.5",
+        "M3 7h6v10H3z",
+    ),
+    # Link selected blocks (R86): two selected (dashed) blocks and the line between them
+    "link-selected": (
+        "M3 9h1.5",
+        "M3 15h1.5",
+        "M3 9v6",
+        "M8 9v6",
+        "M6.5 9H8",
+        "M6.5 15H8",
+        "M16 9h1.5",
+        "M16 15h1.5",
+        "M16 9v6",
+        "M21 9v6",
+        "M19.5 9H21",
+        "M19.5 15H21",
+        "M8 12h8",
+    ),
     # implement: an arrow into a harness bracket (an interface goes into the open harness)
     "implement": (
         "M3 12h10",

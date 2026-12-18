@@ -51,10 +51,11 @@ from .req_rules import REQ_RULES, items_with_reqs
 from .review_rules import REVIEW_RULES
 from .rules import RULES as _CONNECTOR_RULES
 from .standard_rules import STANDARD_RULES
+from .workmanship_rules import WORKMANSHIP_RULES
 
 _ALL = {r.id: r for r in (*_CONNECTOR_RULES, *ELECTRICAL_RULES, *BUILD_RULES, *STANDARD_RULES,
                           *LINK_RULES, *REVIEW_RULES, *LIBRARY_RULES, *DIAGRAM_RULES,
-                          *REQ_RULES)}  # fmt: skip
+                          *REQ_RULES, *WORKMANSHIP_RULES)}  # fmt: skip
 
 # Report order: the archive's (connectors and parts, electrical, ratings, standards, links), with
 # the rules on the build data of the sidecar next to the rules on the same things; the requirement
@@ -64,7 +65,8 @@ ORDER = (
     "current-over-contact", "current-over-wire", "voltage-drop", "current-unbalanced",
     "shield-wrong-end", "shield-place-not-stated", "shield-pin-missing", "shield-pin-wired",
     "category-mixed", "emc-mixed", "connector-lookalike", "part-unapproved",
-    "depth-missing", "termination-unknown", "connector-check-stale", "library-drift",
+    "depth-missing", "termination-unknown", *(r.id for r in WORKMANSHIP_RULES),
+    "connector-check-stale", "library-drift",
     "interface-tie", "box-connector-shared", "box-connector-unknown",
     *(r.id for r in REVIEW_RULES),
     *(r.id for r in STANDARD_RULES), *(r.id for r in LINK_RULES), *(r.id for r in REQ_RULES),
