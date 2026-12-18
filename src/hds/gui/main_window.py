@@ -180,7 +180,7 @@ from hds.gui.wires_table import WiresTable
 from hds.meta import MetaError, Point, meta_path_for
 from hds.signal_names import BUILT_IN, Naming, naming_of
 from hds.vocabulary import SHIPPED, Types
-from hds.yaml_writer import DocError, HarnessDoc
+from hds.yaml_writer import DocError, GroupedPart, HarnessDoc, grouped_part_data, rename_reqs
 
 FILE_FILTER = S.FILE_FILTER
 OPEN_FILTER = S.OPEN_FILTER  # File > Open: a harness or the block diagram of a project
@@ -2084,9 +2084,52 @@ class MainWindow(QMainWindow):
         return names
 
     # ---- group wires, ungroup a cable -------------------------------------------------------
+    def _harness_tab(self, what: str) -> bool:
+        """True on the tabs that show the harness selection (Harness, Wires). On another tab
+        (System, Pin matrix, Preview) a harness edit would change what the person cannot see,
+        and the undo key of the System tab would not take it back: the status bar says where
+        `what` works instead (HF2-13)."""
+        if self.tabs.currentWidget() in (self.harness_page, self.wires):
+            return True
+        self.show_message(S.HARNESS_TABS_ONLY.format(what=what))
+        return False
+
+    def _shown_selection(self) -> tuple[list[str], int]:
+        """The selection that a harness edit acts on, and how many selected wires it leaves out.
+        On the Wires tab: the wire rows the table shows only (a filter hides the others; a
+        cable counts when all its wires show, else its shown wires), no connector or pin, as the
+        table shows none (HF2-02). Elsewhere: the whole selection."""
+        selection = list(self.store.selection)
+        if self.tabs.currentWidget() is not self.wires:
+            return selection, 0
+        shown = set(self.wires.model.ids)
+        out: list[str] = []
+        left = 0
+        for item in selection:
+            kind = split_id(item)
+            if kind[0] == "wire" and kind[2].isdigit():
+                if (kind[1], int(kind[2])) in shown:
+                    out.append(item)
+                else:
+                    left += 1
+            elif kind[0] == "cable":
+                mine = [
+                    (c, n)
+                    for c, n in ((w.cable, w.wire) for w in self.store.wires())
+                    if c == kind[1]
+                ]
+                visible = [k for k in mine if k in shown]
+                if len(visible) == len(mine):
+                    out.append(item)
+                else:
+                    out += [wire_id(c, n) for c, n in visible]
+                    left += len(mine) - len(visible)
+        return list(dict.fromkeys(out)), left
+
     def _selected_wires(self) -> list[tuple[str, int]]:
-        """The selected wires (also the wires of a selected cable), in the order of the file."""
-        chosen = set(self.store.selection)
+        """The selected wires (also the wires of a selected cable), in the order of the file;
+        on the Wires tab only those its rows show (HF2-02)."""
+        chosen = set(self._shown_selection()[0])
         return list(
             dict.fromkeys(
                 (w.cable, w.wire)
@@ -2098,24 +2141,37 @@ class MainWindow(QMainWindow):
     def group_wires(self, bundle: bool = False) -> str | None:
         """Move the selected wires into one new cable (`bundle`: a WireViz bundle) in one undo
         step (`HarnessDoc.group_wires`); select it. Returns its name."""
+        if not self._harness_tab(S.GROUP_WHAT):
+            return None
         wires = self._selected_wires()
         if len(wires) < 2:
             self.show_message(S.SELECT_TWO_WIRES)
             return None
+        try:
+            part = grouped_part_data(self.store.doc, wires, bundle=bundle)
+        except DocError:
+            part = GroupedPart({}, (), bundle)
+        bundle = part.bundle  # wires of bundles stay in a bundle (HF2-14)
         what = (S.UNDO_GROUP_BUNDLE if bundle else S.UNDO_GROUP_CABLE).format(n=len(wires))
         cable = self.store.apply(what, lambda d: d.group_wires(wires, bundle=bundle))
         if cable is None:
             return None
         self.store.select([cable_id(cable)])
         done = S.GROUPED_BUNDLE if bundle else S.GROUPED_CABLE
-        self.show_message(done.format(n=len(wires), cable=cable))
+        text = done.format(n=len(wires), cable=cable)
+        if part.dropped:  # the part data that the new cable does not get, named (HF2-14)
+            fields = S.AND.join(S.PART_FIELD_NAMES.get(k, k) for k in part.dropped)
+            text += " " + S.GROUP_DROPPED.format(cable=cable, fields=fields)
+        self.show_message(text)
         return cable
 
     def ungroup_cable(self) -> list[tuple[str, int]] | None:
         """Give each wire of the selected cable a cable of its own, in one undo step
         (`HarnessDoc.ungroup_cable`); select the wires. Returns them."""
+        if not self._harness_tab(S.UNGROUP_WHAT):
+            return None
         cables = {c for c, _ in self._selected_wires()}
-        cables |= {split_id(i)[1] for i in self.store.selection if i.startswith("cable:")}
+        cables |= {split_id(i)[1] for i in self._shown_selection()[0] if i.startswith("cable:")}
         if len(cables) != 1:
             self.show_message(S.SELECT_ONE_CABLE)
             return None
@@ -2245,11 +2301,14 @@ class MainWindow(QMainWindow):
         held = self.focusWidget()
         if held is not None and self.filter_box.isAncestorOf(held):
             return False  # Delete in the Show box is no delete of the harness (UX-CANVAS-10)
+        if not self._harness_tab(S.DELETE_WHAT):
+            return False
+        chosen, left = self._shown_selection()
         conns: list[str] = []
         pins: list[tuple[str, str]] = []
         wires: list[tuple[str, int]] = []
         cables: list[str] = []
-        for item in self.store.selection:
+        for item in chosen:
             kind = split_id(item)
             if kind[0] == "conn":
                 conns.append(kind[1])
@@ -2264,7 +2323,7 @@ class MainWindow(QMainWindow):
             if w.cable in cables and (w.cable, w.wire) not in wires:
                 wires.append((w.cable, w.wire))
         if not conns and not wires and not pins and not cables:
-            self.show_message(S.SELECT_TO_DELETE)
+            self.show_message(S.SELECT_TO_DELETE_SHOWN if left else S.SELECT_TO_DELETE)
             return False
         doc = self.store.doc
         on_pins = {
@@ -2302,7 +2361,10 @@ class MainWindow(QMainWindow):
         if self.store.apply(S.UNDO_DELETE.format(what=what), edit) is None:
             return False
         self.store.select([])
-        self.show_message(S.DELETED.format(what=what))
+        text = S.DELETED.format(what=what)
+        if left:  # the filter of the Wires tab hides them: they stay (HF2-02)
+            text += " " + S.HIDDEN_LEFT.format(wires=_count(left, S.N_WIRE, S.N_WIRES))
+        self.show_message(text)
         return True
 
     def show_items(self, ids: list[str]) -> bool:
@@ -2326,6 +2388,9 @@ class MainWindow(QMainWindow):
     def select_all(self) -> None:
         if (editor := self.diagram_editor()) is not None:
             editor.select_all()
+            return
+        if self.tabs.currentWidget() is self.wires:  # the rows it shows, as a spreadsheet does
+            self.wires.select_shown()
             return
         doc = self.store.doc
         self.store.select(
@@ -2877,8 +2942,9 @@ class MainWindow(QMainWindow):
             del self.dialogs["requirements"]
 
         def make() -> Dialog:
-            d = RequirementsDialog(config, self)
+            d = RequirementsDialog(config, self, project=self.project_folder)
             d.changed.connect(lambda: self._requirements_written(config))
+            d.files_followed.connect(self.requirement_followed)
             return d
 
         fresh = "requirements" not in self.dialogs
@@ -2886,6 +2952,28 @@ class MainWindow(QMainWindow):
         if isinstance(dialog, RequirementsDialog) and not fresh:
             dialog.reload()  # the file can have changed since the window was open
         return dialog
+
+    def requirement_followed(self, changes: list[project_rename.Change]) -> None:
+        """Design > Requirements… renamed an ID in files of the project (or took it back,
+        HF2-15). The sidecar of the open harness: saved work is read again, unsaved work gets
+        the same IDs as one undo step. The block diagram is read again."""
+        path = self.store.path
+        meta = meta_path_for(path).resolve() if path is not None else None
+        mine = [c for c in changes if meta is not None and c.path.resolve() == meta]
+        if path is not None and mine and self.store.disk_changed():
+            if self.store.is_saved:
+                try:
+                    self.store.reload()
+                except OPEN_ERRORS as exc:
+                    self.store.accept_disk()
+                    self.show_message(S.CANNOT_RELOAD.format(name=path.name, error=exc))
+            else:
+                ids = {c.old: c.new for c in mine}
+                undo = S.CARRY_UNDO_TEXT.format(old=mine[0].old, new=mine[0].new)
+                self.store.apply(undo, lambda d: rename_reqs(d, ids))
+                self.store.accept_disk()
+        if any(c.path.name == BLOCKS_FILE for c in changes):
+            self.system.refresh(force=True)
 
     def _requirements_written(self, config: Path) -> None:
         """The first requirement made the config folder of the project: the rules read it."""

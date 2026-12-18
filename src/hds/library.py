@@ -60,6 +60,8 @@ from fnmatch import fnmatchcase
 from pathlib import Path
 from typing import Any, NoReturn
 
+import yaml
+
 from hds.adapter import load_harness, parse_harness
 from hds.config import KicadSettings
 from hds.drc import PART_ATTRS, PartSide, differences, part_of
@@ -1115,6 +1117,46 @@ def device_connectors(device: Device) -> list[DeviceConnector]:
         )
         for e in device.entries
     ]
+
+
+def read_device(library_dir: str | Path, name: str) -> list[DeviceConnector]:
+    """The connectors of the device `name` of the library folder, as `device_connectors` gives
+    them (an empty list: no such device). Raises `LibraryError` when it cannot be read."""
+    if device_file(library_dir, name) is None:
+        return []
+    return device_connectors(find_device(load_library(library_dir), name))
+
+
+def merged_device(
+    old: Sequence[DeviceConnector], new: Sequence[DeviceConnector]
+) -> list[DeviceConnector]:
+    """The device `old` with the connectors of `new` put in (HF2-03, "Update J1 in OBC"): a
+    connector of the same name takes the place of the old one, another one comes at the end;
+    the other connectors of `old` stay as they are."""
+    given = {c.id: c for c in new}
+    out = [given.pop(c.id, c) for c in old]
+    return out + list(given.values())
+
+
+def harnesses_using_device(folder: str | Path, name: str) -> list[str]:
+    """The harnesses of the project folder `folder` (by file name without `.yml`) whose sidecar
+    names a connector of the library device `name` (`library: NAME:CONNECTOR`): the harnesses
+    that a change of the device concerns (HF2-11). A sidecar that cannot be read is left out."""
+    out: list[str] = []
+    for path in sorted(Path(folder).glob("*.meta.yaml")):
+        try:
+            data = yaml.safe_load(path.read_text(encoding="utf-8"))
+        except (OSError, UnicodeDecodeError, yaml.YAMLError):
+            continue
+        connectors = data.get("connectors") if isinstance(data, dict) else None
+        if not isinstance(connectors, dict):
+            continue
+        for record in connectors.values():
+            entry = record.get("library") if isinstance(record, dict) else None
+            if isinstance(entry, str) and entry.split(":", 1)[0].strip() == name:
+                out.append(path.name.removesuffix(".meta.yaml"))
+                break
+    return out
 
 
 def device_from_harness(

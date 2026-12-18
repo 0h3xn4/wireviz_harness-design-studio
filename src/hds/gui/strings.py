@@ -438,6 +438,30 @@ GROUPED_BUNDLE: Final = "Moved {n} wires into the new bundle {cable}."
 SELECT_ONE_CABLE: Final = "Select one cable or wires of one cable, then ungroup it."
 UNDO_UNGROUP: Final = "Ungroup cable {cable}"
 UNGROUPED: Final = "Ungrouped {cable}: each wire has a cable of its own ({names})."
+# the part data that Ctrl+G could not carry to the new cable, named (HF2-14)
+GROUP_DROPPED: Final = (
+    "{cable} has no {fields}: the wires did not share them. Set them in the Inspector."
+)
+PART_FIELD_NAMES: Final = {
+    "type": "type",
+    "pn": "part number",
+    "manufacturer": "manufacturer",
+    "mpn": "manufacturer part number",
+    "supplier": "supplier",
+    "spn": "supplier part number",
+}
+# a harness edit on a tab that does not show the harness selection (HF2-13)
+HARNESS_TABS_ONLY: Final = (
+    "{what} works on the Harness and Wires tabs, where the selection shows. Nothing changed."
+)
+GROUP_WHAT: Final = "Group"
+UNGROUP_WHAT: Final = "Ungroup"
+DELETE_WHAT: Final = "Delete of harness items"
+# the filter of the Wires tab hides selected wires: an edit leaves them (HF2-02)
+HIDDEN_LEFT: Final = "The filter hides {wires} of the selection: they stay."
+SELECT_TO_DELETE_SHOWN: Final = (
+    "The selected wires are hidden by the filter. Select shown rows to delete, or clear the filter."
+)
 
 # solder joint
 JOINT_TITLE: Final = "Add solder joint"
@@ -1482,6 +1506,37 @@ PASTE_TOO_WIDE: Final = (
 GIVE_DEVICE_NAME: Final = "Give the device a name."
 CANNOT_SAVE_DEVICE: Final = "Not saved: {error}"
 SAVED_DEVICE: Final = "Saved the device {name} to the library ({file})."
+# Ctrl+Z in a device window; a cleared connector ID; the harnesses a device change concerns
+# (HF2-11)
+DEVICE_UNDONE: Final = "Undone the last change of the tables. Nothing is saved before Save."
+DEVICE_REDONE: Final = "Redone the change of the tables. Nothing is saved before Save."
+DEVICE_CONNECTOR_GONE: Final = "{cid} with {pins}"
+CONNECTORS_REMOVED: Final = "Removed {what}. Ctrl+Z puts it back."
+DEVICE_USED_BY: Final = (
+    "Used by {names}: their Check shows library-drift until each takes the library version."
+)
+# the device files changed since Edit device… opened them (HF2-12)
+DEVICE_CHANGED_TITLE: Final = "Device changed"
+DEVICE_CHANGED_TEXT: Final = (
+    "The device {name} was changed in the library since this window opened it (on the System "
+    "tab or in another window). Save would overwrite that change.\n\nRead again: show the "
+    "device as it is now; what you typed here goes.\nReplace anyway: save this window's "
+    "device; the other change goes."
+)
+DEVICE_RELOAD: Final = "Read again"
+DEVICE_REPLACE_ANYWAY: Final = "Replace anyway"
+DEVICE_RELOADED: Final = "Read the device {name} again from the library. Nothing was saved."
+# a save under the name of a device with other connectors (HF2-03)
+DEVICE_UPDATE_TEXT: Final = (
+    "The library has a device {name} already, with connectors this window does not have: "
+    "{dropped}.\n\nUpdate: write {new} into {name}; its other connectors stay.\nReplace the "
+    "whole device: {dropped} are removed from the library."
+)
+DEVICE_UPDATE: Final = "Update {new} in {name}"
+DEVICE_REPLACE_ALL: Final = "Replace the whole device"
+DEVICE_UPDATED: Final = (
+    "Updated {new} in the device {name} ({file}); its other connectors stay as they were."
+)
 
 # Design > Requirements…
 REQS_TITLE: Final = "Requirements"
@@ -1489,7 +1544,7 @@ REQS_TEXT: Final = (
     "The requirement IDs that the project knows, as your requirement tool lists them. The rule "
     "req-unknown names an ID in a harness or the block diagram that is not here. Type in the "
     "empty last row to add one; clear the ID to remove it. Ctrl+V pastes the ID and title "
-    "columns from a spreadsheet. Each change is saved at once."
+    "columns from a spreadsheet. Each change is saved at once; Ctrl+Z takes it back."
 )
 REQS_TABLE: Final = "Requirements of the project"
 REQS_COLUMNS: Final = ("ID", "Title")
@@ -1504,6 +1559,17 @@ REQS_UNREADABLE: Final = (
     "Nothing is written while the file cannot be read."
 )
 REQS_NO_FOLDER: Final = "Open a harness or choose a project folder first."
+# a removed or renamed ID that the project still names; Ctrl+Z in the window (HF2-04, HF2-15)
+REQS_STILL_NAMED: Final = "{rid} is still named by {users}."
+REQS_MORE_USERS: Final = "{n} more"
+REQS_RENAMED_TOO: Final = "{old} is now {new} in {files} too."
+REQS_UNDO_HINT: Final = "Ctrl+Z puts it back."
+REQS_UNDONE: Final = "Undone: the list is as it was before the last change, saved."
+REQS_REDONE: Final = "Redone: the change of the list is saved again."
+REQS_CARRY_WHY: Final = (
+    "Else these harnesses and blocks name an ID that the list does not have, and Check shows "
+    "req-unknown there."
+)
 
 # ---- the Pin matrix tab, the pin table in the Inspector, File > Import ---------------------------
 PIN_MATRIX_TABLE: Final = "Pin matrix"
