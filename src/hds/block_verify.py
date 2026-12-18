@@ -168,9 +168,9 @@ class LineCheck:
     lines: tuple[str, ...]
     missing: tuple[str, ...]
     seen: tuple[str, ...]
-    # (line, signal name) of the lines found by a part of a name only (`RTN_OBC` for `RTN`,
-    # HF4-04): the side panel names them, so that the person can judge
-    parts: tuple[tuple[str, str], ...] = ()
+    # (line, signal name) of the lines found in a name that holds another line of the type too
+    # (`+28V_RTN` for `RTN`, HF4-04): the side panel names them, so that the person can judge
+    shared: tuple[tuple[str, str], ...] = ()
 
     @property
     def found(self) -> tuple[str, ...]:
@@ -678,8 +678,8 @@ def _line_checks(
         )
         given = {w.line: w for w in assign_lines(lines, seen, naming)}  # one wire, one line
         missing = tuple(x for x in lines if x not in given)
-        parts = tuple((w.line, w.signal) for w in given.values() if w.how == "part")
-        out.append(LineCheck(h, lines, missing, seen, parts))
+        shared = tuple((w.line, w.signal) for w in given.values() if w.how == "shared")
+        out.append(LineCheck(h, lines, missing, seen, shared))
     return tuple(out)
 
 

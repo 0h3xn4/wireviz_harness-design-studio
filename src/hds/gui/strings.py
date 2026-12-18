@@ -2338,14 +2338,15 @@ BLK_STATUS: Final = "Status"
 BLK_CARRIES: Final = "Lines"
 BLK_CARRIES_TIP: Final = (
     "The lines that a link of this type must carry (Diagram > Types…), and which of them the "
-    "harness that builds it has a wire for. A wire counts for one line only: +28V_RTN is the "
-    "return line, not also +28V."
+    "harness that builds it has a wire for. A signal name counts when it is the line or starts "
+    "or ends with it (TC_TX+ for TX+). A wire counts for one line only: +28V_RTN is the return "
+    "line, not also +28V."
 )
 BLK_CARRIES_WAITING: Final = "{lines} (checked when a harness builds the link)"
 BLK_CARRIES_ALL: Final = "{harness}: all {n} found ({lines})"
 BLK_CARRIES_SOME: Final = "{harness}: {found} found; missing {missing}"
 BLK_CARRIES_NONE: Final = "{harness}: missing {missing}"
-BLK_CARRIES_PART: Final = "  {line} found by a part of the name {signal}"
+BLK_CARRIES_SHARED: Final = "  {line} counted for {signal}, a name that holds another line too"
 BLK_STATUS_LINE: Final = "{model}: {what}"
 BLK_STATUS_ENDS: Final = "{what} ({ends})"  # the harnesses, then the box connectors (R30)
 BLK_STATUS_OPEN: Final = "not built yet"
@@ -2697,9 +2698,9 @@ FIELD_AMBIGUOUS_ANY: Final = (
 BLK_SUMS: Final = "Sums"
 BLK_LINK_SUMS: Final = "Link sums"
 BLK_LINK_SUMS_TIP: Final = (
-    "The number fields of the interface types that are added up, over all links of this block "
-    "that have the field, in both directions (no direction is guessed, no limit is checked); "
-    "at least … while a link has no value."
+    "The number fields of the interface types that are added up over the links of this block "
+    "that have the field: those drawn from it and those drawn to it, apart (the direction of "
+    "the arrow in the diagram; no limit is checked). At least … while a link has no value."
 )
 BLK_SUMS_TIP: Final = (
     "The number fields that are added up, over the blocks inside (at any depth); at least … "

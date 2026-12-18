@@ -79,7 +79,7 @@ def test_the_return_wire_alone_leaves_the_supply_missing(flatsat: Path) -> None:
     _only_return_wire(flatsat, "+28V_RTN")
     found, check = _if5(flatsat)
     assert check.missing == ("+28V",)
-    assert check.parts == (("RTN", "+28V_RTN"),)  # named in the side panel
+    assert check.shared == (("RTN", "+28V_RTN"),)  # named in the side panel
     assert len(found) == 1 and "no wire for +28V in W103" in found[0].message
 
 
@@ -94,7 +94,7 @@ def test_the_warning_names_the_line_that_is_really_missing(flatsat: Path) -> Non
 def test_both_wires_still_carry_both_lines(flatsat: Path) -> None:
     found, check = _if5(flatsat)
     assert not found and check.missing == ()
-    assert check.parts == (("+28V", "+28V_CAM"), ("RTN", "RTN_CAM"))
+    assert check.shared == ()  # plain part matches are not named
 
 
 def test_the_shipped_flatsat_stays_clean() -> None:

@@ -339,8 +339,9 @@ def _line_part(line: str, signal: str, n: Naming) -> tuple[str, str] | None:
 @dataclass(frozen=True)
 class LineWire:
     """The wire (its signal name) that carries one line of an interface type (HF4-04): `how`
-    is "equal" (the same name) or "part" (the name holds the words of the line, as `RTN_OBC`
-    holds `RTN`; the side panel names it, so that the person can judge)."""
+    is "equal" (the same name), "part" (the name starts or ends with the words of the line, as
+    `RTN_OBC` holds `RTN`) or "shared" (the name holds another line of the type too, as
+    `+28V_RTN`: the side panel names it, so that the person can judge)."""
 
     line: str
     signal: str
@@ -361,6 +362,7 @@ def assign_lines(
     names = [s for s in dict.fromkeys(s.strip() for s in signals) if s]
     wanted = [x for x in dict.fromkeys(x.strip() for x in lines) if x]
     part: dict[str, list[str]] = {x: [] for x in wanted}  # line -> the names that hold it
+    shared: set[str] = set()  # the names that hold two lines of the type
     for s in names:
         held: list[tuple[str, str, str]] = []
         for x in wanted:
@@ -369,6 +371,8 @@ def assign_lines(
                 held.append((x, *got))
         for x, where, rest in held:
             other = [y for y in wanted if y != x and rest and carries_line(y, rest, n)]
+            if other:
+                shared.add(s)
             if where == "start" and other:
                 for y in other:  # the name goes on with the line `y`: it is that line
                     if s not in part[y]:
@@ -389,7 +393,7 @@ def assign_lines(
         s = next((s for s in part[x] if s not in used), None)
         if s is not None:
             used.add(s)
-            out[x] = LineWire(x, s, "part")
+            out[x] = LineWire(x, s, "shared" if s in shared else "part")
     return tuple(out[x] for x in wanted if x in out)
 
 
