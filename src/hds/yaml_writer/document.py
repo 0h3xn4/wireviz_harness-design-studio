@@ -1,0 +1,495 @@
+# SPDX-FileCopyrightText: 2026 0h3xn4
+# SPDX-License-Identifier: GPL-3.0-only
+"""The document of a harness without its edits: read (`load`, `from_yaml`), write (`save`,
+`to_yaml`, `to_meta`), check with WireViz (`check`, `parse`) and the views of its connectors,
+cables and wires. The edits are the layers on top of it (`hds.yaml_writer.wires`,
+`hds.yaml_writer.connectors`); `hds.yaml_writer.HarnessDoc` is the whole document."""
+
+from __future__ import annotations
+
+import copy
+import os
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import replace
+from pathlib import Path
+from typing import Any, Self
+
+import yaml
+
+from hds.adapter import (
+    HarnessError,
+    check_sidecar,
+    join_ends,
+    locate_harness_error,
+    parse_harness,
+    pin_key,
+    tool_format_error,
+)
+from hds.files import PairError, disk_message, write_pair
+from hds.meta import Meta, dump_meta, load_meta, load_yaml, meta_path_for, read_utf8, yaml_error
+from hds.yaml_writer.values import (
+    CABLE_PART_KEYS,
+    WIRE_PART_KEYS,
+    DocError,
+    GroupedPart,
+    T,
+    Wire,
+    _end_of,
+    _one_wire,
+    _pair_message,
+    check_new_name,
+    copy_data,
+    copy_picture,
+    dump_yaml,
+    leading_comments,
+    normalise,
+    picture_paths,
+    same_picture,
+    with_picture_files,
+)
+
+
+def grouped_part_data(
+    doc: DocBase, wires: Sequence[tuple[str, int]], *, bundle: bool = False
+) -> GroupedPart:
+    """The part data that grouping `wires` (in the order of the new cable) into one cable
+    carries (HF2-14). The new cable is a bundle with `bundle`, or when every wire comes from a
+    bundle. The part of a wire is the item of a list (a bundle: one per wire) or the value of
+    its cable. A bundle gets the list of the parts of its wires when every wire has one; a
+    cable gets a value that all wires share; `type` (it names the cable) when all old cables
+    share it. Every other key that a wire had is `dropped`. Raises `DocError` for an unknown
+    wire."""
+    found = [doc.wire(c, n) for c, n in wires]
+    cables = [doc.cables.get(w.cable, {}) for w in found]
+    as_bundle = bundle or (bool(found) and all(c.get("category") == "bundle" for c in cables))
+    attrs: dict[str, Any] = {}
+    dropped: list[str] = []
+    for key in CABLE_PART_KEYS:
+        values = [c.get(key) for c in cables]
+        if values and all(v is not None and v == values[0] for v in values):
+            attrs[key] = copy_data(values[0])
+        elif any(v is not None for v in values):
+            dropped.append(key)
+    for key in WIRE_PART_KEYS:
+        per_wire: list[Any] = []
+        for w, c in zip(found, cables, strict=True):
+            value = c.get(key)
+            if isinstance(value, list):
+                value = value[w.wire - 1] if 0 < w.wire <= len(value) else None
+            per_wire.append(value)
+        if all(v is None or v == "" for v in per_wire):
+            continue
+        if all(v is not None and v != "" for v in per_wire):
+            if as_bundle:
+                attrs[key] = copy_data(per_wire)
+                continue
+            if all(v == per_wire[0] for v in per_wire):
+                attrs[key] = copy_data(per_wire[0])
+                continue
+        dropped.append(key)
+    return GroupedPart(attrs, tuple(dropped), as_bundle)
+
+
+def rename_reqs(doc: DocBase, ids: Mapping[str, str]) -> bool:
+    """Give each requirement ID of `ids` (old -> new) its new name in the sidecar `reqs` of the
+    harness, its connectors and its wires (Design > Requirements… renamed it, HF2-15). An ID
+    that a list holds already is not written twice. True when a value changed."""
+
+    def renamed(rec: Any) -> Any:
+        reqs = getattr(rec, "reqs", None)
+        if not reqs or not any(r in ids for r in reqs):
+            return rec
+        out = list(dict.fromkeys(ids.get(r, r) for r in reqs))
+        return replace(rec, reqs=tuple(out))
+
+    meta = doc.meta
+    before = (meta.harness, dict(meta.connectors), {c: dict(w) for c, w in meta.wires.items()})
+    meta.harness = renamed(meta.harness)
+    meta.connectors = {c: renamed(r) for c, r in meta.connectors.items()}
+    meta.wires = {c: {n: renamed(r) for n, r in w.items()} for c, w in meta.wires.items()}
+    return before != (meta.harness, meta.connectors, meta.wires)
+
+
+class DocBase:
+    #: the comment lines at the top of the .yml and of the sidecar; a save writes them again
+    header_yml = ""
+
+    header_meta = ""
+
+    def __init__(
+        self,
+        data: dict[str, Any] | None = None,
+        meta: Meta | None = None,
+        *,
+        base: str | Path | None = None,
+        pictures: Mapping[str, Path] | None = None,
+    ) -> None:
+        self.data: dict[str, Any] = data if data is not None else {}
+        self.data.setdefault("connectors", {})
+        self.data.setdefault("cables", {})
+        self.data.setdefault("connections", [])
+        self.meta = meta or Meta()
+        #: the folder of the file: it holds the pictures of the relative `image.src` paths
+        self.base: Path | None = Path(os.path.abspath(base)) if base is not None else None
+        #: picture path of the `.yml` -> its file, for a picture that is not in `base` yet
+        self.pictures: dict[str, Path] = dict(pictures or {})
+        self.copied: list[Path] = []  # the pictures that the last `save` copied
+
+    # ---- reading ----------------------------------------------------------------------------
+    @classmethod
+    def load(
+        cls, yaml_path: str | Path, meta_path: str | Path | None = None, name: str | None = None
+    ) -> Self:
+        """Read a `.yml` and its sidecar. Every key of the sidecar must name a connector, pin,
+        cable or wire of the `.yml`. `name` is the file name in messages (default: the name of
+        `yaml_path`). Raises DocError, HarnessError or MetaError with the line and column."""
+        path = Path(yaml_path)
+        name = name or path.name
+        text = read_utf8(path, DocError)
+        try:
+            raw = load_yaml(text) or {}
+        except yaml.YAMLError as exc:
+            tool = tool_format_error(path.with_name(name), text)
+            raise (tool or DocError(yaml_error(name, exc, text))) from exc
+        if not isinstance(raw, dict):
+            raise DocError(f"{name}: the file holds no WireViz harness.")
+        tool = tool_format_error(path.with_name(name), text, raw)
+        if tool is not None:  # a harness of the tool format: the Workbench offers the import
+            raise tool
+        mp = Path(meta_path) if meta_path else meta_path_for(path)
+        meta = load_meta(mp)
+        try:
+            data = normalise(raw, path.parent)
+        except HarnessError as exc:
+            raise HarnessError(locate_harness_error(name, text, str(exc))) from exc
+        doc = cls(data, meta, base=path.parent)
+        check_sidecar(doc.parse(), meta, data, mp, name)
+        doc.header_yml = leading_comments(text)
+        if mp.is_file():
+            doc.header_meta = leading_comments(read_utf8(mp, DocError))
+        return doc
+
+    @classmethod
+    def from_yaml(cls, text: str, base: str | Path | None = None) -> Self:
+        """The document of a WireViz text; `base` is the folder of its pictures (`base`)."""
+        try:
+            raw = load_yaml(text) or {}
+        except yaml.YAMLError as exc:
+            raise DocError(yaml_error("the text", exc, text)) from exc
+        if not isinstance(raw, dict):
+            raise DocError("The text holds no WireViz harness.")
+        folder = Path(base) if base is not None else None
+        return cls(normalise(raw, folder), base=folder)
+
+    # ---- writing ----------------------------------------------------------------------------
+    def to_yaml(self) -> str:
+        out = {k: v for k, v in self.data.items() if v not in ({}, [])}
+        return self.header_yml + dump_yaml(out)
+
+    def to_meta(self) -> str | None:
+        return None if self.meta.is_empty() else self.header_meta + dump_meta(self.meta)
+
+    def save(self, yaml_path: str | Path) -> tuple[Path, Path | None]:
+        """Write the `.yml` and, when it holds a value, the `.meta.yaml` (an old sidecar with no
+        values left is removed). WireViz checks it first: a file WireViz refuses is not written.
+        The pictures that the `.yml` uses and that are not in the folder of `yaml_path` yet are
+        copied there first (`copied`; see the module). The two files are one step
+        (`hds.files.write_pair`): both temporary files are written first, then each file is
+        replaced (the old file stays as `<file>.bak`); when the sidecar cannot be replaced, the
+        `.yml` is put back, so the pair on disk always opens (AUD-37). A disk error is a
+        `DocError` in plain words. Then the folder of `yaml_path` is the `base` of the
+        document."""
+        self.check()
+        path = Path(yaml_path)
+        folder = path.parent
+        plan, found = self._picture_plan(folder)
+        mp = meta_path_for(path)
+        meta = self.to_meta()
+        self.copied = []
+        try:
+            for source, target in plan:
+                copy_picture(source, target)
+                self.copied.append(target)
+        except OSError as exc:
+            raise DocError(f"The picture cannot be copied: {disk_message(exc, target)}") from exc
+        try:
+            write_pair(path, self.to_yaml(), mp, meta)
+        except PairError as exc:
+            raise DocError(_pair_message(exc, path)) from exc
+        self.base = Path(os.path.abspath(folder))
+        for src in found:  # in the folder now
+            self.pictures.pop(src, None)
+        return path, (None if meta is None else mp)
+
+    def _picture_plan(self, folder: Path) -> tuple[list[tuple[Path, Path]], list[str]]:
+        """The pictures to copy into `folder` (source, target), and the picture paths that
+        `folder` holds after the copy. `DocError` when a picture cannot go there."""
+        plan: list[tuple[Path, Path]] = []
+        found: list[str] = []
+        for src in sorted(picture_paths(self.data)):
+            source = self.picture_file(src)
+            if source is None:  # `check` passed: WireViz finds it in the folder
+                continue
+            target = folder / src
+            found.append(src)
+            if same_picture(source, target):
+                continue
+            if not target.absolute().resolve().is_relative_to(folder.absolute().resolve()):
+                raise DocError(
+                    f"The picture {src} is out of the folder {folder}, and a save does not "
+                    "write there. Give the picture a path in the folder of the harness."
+                )
+            if target.exists():
+                raise DocError(
+                    f"{target} is a different picture. Move it, or write the harness to "
+                    "another folder."
+                )
+            plan.append((source, target))
+        return plan, found
+
+    def check(self) -> None:
+        """Raise `hds.adapter.HarnessError` when WireViz refuses the document, and
+        `hds.meta.MetaError` when a sidecar key names no object of the document."""
+        check_sidecar(self.parse(), self.meta, self.data)
+
+    # ---- pictures ---------------------------------------------------------------------------
+    def picture_file(self, src: str) -> Path | None:
+        """The file of the relative picture path `src`: its file in `pictures`, else the file in
+        the folder `base`; None when there is none."""
+        if src in self.pictures:
+            return self.pictures[src]
+        if self.base is not None and (self.base / src).is_file():
+            return self.base / src
+        return None
+
+    def wireviz_data(
+        self, data: dict[str, Any] | None = None, more: Mapping[str, Path] | None = None
+    ) -> dict[str, Any]:
+        """`data` (default: the document) for WireViz in memory: each relative picture path
+        that the document finds (`more`, then `picture_file`) is the path of its file. Only the
+        parts with a picture are copied: read the result, do not change it."""
+        data = self.data if data is None else data
+        files: dict[str, Path] = {}
+        for src in picture_paths(data):
+            file = (more or {}).get(src) or self.picture_file(src)
+            if file is not None:
+                files[src] = file
+        return with_picture_files(data, files)
+
+    def parse(
+        self, data: dict[str, Any] | None = None, more: Mapping[str, Path] | None = None
+    ) -> Any:
+        """The WireViz `Harness` of `data` (default: the document), read with the pictures of
+        the document (`wireviz_data`). Raises `HarnessError`."""
+        return parse_harness(self.wireviz_data(data, more), self.base)
+
+    def new_pictures(self, data: Mapping[str, Any], base: str | Path | None) -> dict[str, Path]:
+        """The pictures of the parts `data` (WireViz connectors and cables, for example a
+        library entry) whose relative paths `base` (their folder) holds and the document does
+        not have yet: path -> file. A picture of the same path that differs from the one of the
+        document is a `DocError`. The document does not change."""
+        if base is None:
+            return {}
+        out: dict[str, Path] = {}
+        for src in sorted(picture_paths(data)):
+            source = Path(os.path.abspath(base)) / src
+            if not source.is_file():
+                continue  # WireViz reports it, or the document has it
+            have = self.picture_file(src)
+            if have is None:
+                out[src] = source
+            elif not same_picture(source, have):
+                raise DocError(
+                    f"The harness has another picture {src}. Give one of the two pictures "
+                    "another name."
+                )
+        return out
+
+    # ---- look-up ----------------------------------------------------------------------------
+    @property
+    def connectors(self) -> dict[str, dict[str, Any]]:
+        return self.data["connectors"]  # type: ignore[no-any-return]
+
+    @property
+    def cables(self) -> dict[str, dict[str, Any]]:
+        return self.data["cables"]  # type: ignore[no-any-return]
+
+    def pins(self, cid: str) -> list[str]:
+        c = self._connector(cid)
+        if c.get("style") == "simple":
+            return ["1"]
+        if "pins" in c:
+            return [pin_key(p) for p in c["pins"]]
+        return [str(n) for n in range(1, int(c.get("pincount", 0)) + 1)]
+
+    def signals(self, cid: str) -> dict[str, str]:
+        c = self._connector(cid)
+        return {
+            p: str(lab)
+            for p, lab in zip(self.pins(cid), c.get("pinlabels", []), strict=False)
+            if lab
+        }
+
+    def wires(self) -> list[Wire]:
+        out = []
+        for i, entry in enumerate(self.data["connections"]):
+            w = _one_wire(entry, self.cables)
+            if w is not None:
+                out.append(Wire(i, *w))
+        return out
+
+    def joined_wires(self) -> list[Wire]:
+        """The wires as `wires`, but a wire written in two connection sets (`J1 -> W1`, then
+        `W1 -> J2`: one end in each) is one `Wire` with both ends, at the place of its first set
+        (AUD-01, as `hds.adapter` reads it). The file keeps its sets (D1). A wire with more than
+        two ends stays in its parts here; the adapter refuses it."""
+        wires = self.wires()
+        groups: dict[tuple[str, int], list[Wire]] = {}
+        for w in wires:
+            groups.setdefault((w.cable, w.wire), []).append(w)
+        out: list[Wire] = []
+        for w in wires:
+            group = groups[(w.cable, w.wire)]
+            if len(group) == 1:
+                out.append(w)
+                continue
+            if w is not group[0]:
+                continue
+            parts = [
+                (_end_of(x.from_connector, x.from_pin), _end_of(x.to_connector, x.to_pin))
+                for x in group
+            ]
+            try:
+                joined = join_ends(w.id, parts)
+            except HarnessError:
+                out += group
+                continue
+            for a, b, members in joined:
+                first = group[members[0]]
+                out.append(
+                    replace(
+                        first,
+                        from_connector=None if a is None else a[0],
+                        from_pin=None if a is None else a[1],
+                        to_connector=None if b is None else b[0],
+                        to_pin=None if b is None else b[1],
+                    )
+                )
+        return out
+
+    def wire_colours(self, cable: str) -> list[str]:
+        """The colour of each wire of a cable as WireViz draws it (from `colors`, a shorter
+        `colors` list that WireViz repeats, or a `color_code`); "" for a wire without one."""
+        c = self.cables[cable]
+        colours = [str(x or "") for x in c.get("colors", [])]
+        count = int(c.get("wirecount") or len(colours))
+        if "color_code" not in c and (not colours or len(colours) >= count):
+            return colours + [""] * (count - len(colours))
+        try:
+            harness = self.parse({"cables": {cable: copy.deepcopy(c)}, "connections": [[cable]]})
+        except HarnessError:  # the document is checked on each edit: only a broken input
+            return colours + [""] * (count - len(colours))
+        return [str(x or "") for x in harness.cables[cable].colors]
+
+    def wire(self, cable: str, wire: int) -> Wire:
+        cables = self.cables
+        for i, entry in enumerate(self.data["connections"]):
+            # only a set that names the cable can hold the wire: test that first (fast)
+            if not isinstance(entry, list) or not any(
+                isinstance(x, dict) and cable in x for x in entry
+            ):
+                continue
+            w = _one_wire(entry, cables)
+            if w is not None and (w[0], w[1]) == (cable, wire):
+                return Wire(i, *w)
+        raise DocError(f"There is no wire {cable}:{wire}.")
+
+    def wire_fields(self, cable: str, wire: int) -> dict[str, Any]:
+        """The values of one wire: signal, colour, gauge, length and the sidecar fields."""
+        c = self.cables[cable]
+        n = wire - 1
+        colours = self.wire_colours(cable)
+        labels = c.get("wirelabels", [])
+        out: dict[str, Any] = {
+            "signal": labels[n] if n < len(labels) and labels[n] else None,
+            "colour": colours[n] if n < len(colours) and colours[n] else None,
+            "gauge": c.get("gauge"),
+            "length": c.get("length"),
+        }
+        out.update(self.meta.wire(cable, wire).to_dict())
+        return out
+
+    # ---- connectors -------------------------------------------------------------------------
+    def _connector(self, cid: str) -> dict[str, Any]:
+        try:
+            return self.connectors[cid]
+        except KeyError:
+            raise DocError(f"There is no connector {cid}.") from None
+
+    def next_id(self, prefix: str) -> str:
+        taken = set(self.connectors) | set(self.cables)
+        n = 1
+        while f"{prefix}{n}" in taken:
+            n += 1
+        return f"{prefix}{n}"
+
+    def _new_id(self, cid: str) -> None:
+        check_new_name(cid, self.connectors, self.cables)
+
+    # ---- wires ------------------------------------------------------------------------------
+    def _end(self, end: tuple[str, str] | None, what: str) -> tuple[str, str] | None:
+        if end is None:
+            return None
+        cid, pin = end[0], pin_key(end[1])
+        if cid not in self.connectors:
+            raise DocError(f"{what}: there is no connector {cid}.")
+        if pin not in self.pins(cid):
+            raise DocError(f"{what}: {cid} has no pin {pin}.")
+        return cid, pin
+
+    @staticmethod
+    def _slot(c: dict[str, Any], key: str, n: int, value: str) -> None:
+        values = list(c.get(key, []))
+        values += [""] * (n + 1 - len(values))
+        values[n] = value
+        while values and not values[-1]:
+            values.pop()
+        if values:
+            c[key] = values
+        else:
+            c.pop(key, None)
+
+    def wires_at(self, cid: str, pin: str) -> list[Wire]:
+        return [
+            w
+            for w in self.wires()
+            if (w.from_connector, w.from_pin) == (cid, pin)
+            or (w.to_connector, w.to_pin) == (cid, pin)
+        ]
+
+    # ---- joints, groups of wires, the clipboard (wave 10) -----------------------------------
+    def _all_or_nothing(self, what: str, edit: Callable[[], T]) -> T:
+        """Run `edit`, then let WireViz check the document. On an error the document does not
+        change: a `DocError` comes through as it is, any other error becomes a `DocError` that
+        starts with `what`."""
+        before = copy_data(self.data), copy.deepcopy(self.meta)
+        try:
+            out = edit()
+            self.check()
+        except (ValueError, KeyError) as exc:  # DocError, HarnessError, MetaError
+            self.data, self.meta = before
+            if isinstance(exc, DocError):
+                raise
+            raise DocError(f"{what}: {exc}") from exc
+        return out
+
+    def is_joint(self, cid: str) -> bool:
+        """True for a joint: the sidecar marks the connector `joint: true`."""
+        return self.meta.connector(cid).joint is True
+
+    def _named(self, cable: str) -> bool:
+        """True when a connection set names `cable` (a wire or its shield)."""
+        return any(
+            isinstance(entry, list) and any(isinstance(x, dict) and cable in x for x in entry)
+            for entry in self.data["connections"]
+        )

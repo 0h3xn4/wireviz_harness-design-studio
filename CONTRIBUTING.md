@@ -85,6 +85,8 @@ When you add a module to `src/hds`, give it a layer and its inputs and outputs i
 
 Keep each function of `hds` (the core, the command line and the Workbench) at 30 decision points or fewer (cyclomatic complexity as `radon cc` counts it: rank D at most). Split a function that grows past that into helpers that keep the same order of checks and messages. `tests/test_architecture.py` checks it.
 
+The main window (`hds.gui.main_window.MainWindow`) and the harness document (`hds.yaml_writer.HarnessDoc`) are built in layers, one class per module (see `hds.gui.window_base` and `hds.yaml_writer`). Put a new command into the layer of its kind (files, project, edits, windows of the menus, actions). A layer calls only itself and the layers below it; `tests/test_architecture.py` checks that, and that no layer class grows past 900 lines.
+
 ### Texts, colours and names in the Workbench
 
 - Put each text that the Workbench shows into `src/hds/gui/strings.py` as a constant. Use a `str.format` template for a text with a value. `tests/test_gui_strings.py` fails on literal text in a Qt text call outside this module. Do not add to its short list of exceptions without a reason in the pull request.

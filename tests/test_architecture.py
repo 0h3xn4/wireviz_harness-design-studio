@@ -39,8 +39,8 @@
 
 The core (layers 0 to 19) imports no Qt, no command line parser and no hds.gui or hds.cli. Only the
 modules in WIREVIZ_IMPORTS import WireViz, and only what is listed there for them. Only the
-modules in PARSE_CALLERS call `wireviz.parse()`. Outside `hds.drc` and `hds.ods`, only their
-public modules are imported. The network boundary is in tests/test_offline.py."""
+modules in PARSE_CALLERS call `wireviz.parse()`. Outside `hds.drc`, `hds.ods` and `hds.yaml_writer`,
+only their public modules are imported. The network boundary is in tests/test_offline.py."""
 
 from __future__ import annotations
 
@@ -72,7 +72,11 @@ WIREVIZ_IMPORTS: dict[str, set[str]] = {
     "hds.adapter": {"wireviz.wireviz", "wireviz.Harness", "wireviz.wv_colors"},
     "hds.cli": {"wireviz"},  # the version
     "hds.export": {"wireviz", "wireviz.wireviz"},  # its folder; parse() writes the outputs
-    "hds.yaml_writer": {"wireviz.DataClasses", "wireviz.wv_helper"},
+    "hds.yaml_writer.values": {
+        "wireviz.DataClasses",
+        "wireviz.wv_helper",
+    },  # mates, connection sets
+    "hds.yaml_writer.connectors": {"wireviz.wv_helper"},  # the arrows of a connection set
     "hds.clipboard": {"wireviz.wv_helper"},  # the arrows of a connection set
     # the colour codes with their hex values and names: the only reader of these private tables
     "hds.colours": {"wireviz.wv_colors"},
@@ -88,8 +92,14 @@ WIREVIZ_IMPORTS: dict[str, set[str]] = {
 # command line and the Workbench) for the output files, the preview for its SVG.
 PARSE_CALLERS = {"hds.adapter", "hds.export", "hds.gui.preview_pane"}
 
-# The public modules of the two packages of the core; the others are internal to them.
-PUBLIC = {"hds.drc": {"hds.drc", "hds.drc.parts"}, "hds.ods": {"hds.ods"}}
+# The public modules of the packages of the core; the others are internal to them.
+PUBLIC = {
+    "hds.drc": {"hds.drc", "hds.drc.parts"},
+    "hds.ods": {"hds.ods"},
+    # the layers of HarnessDoc (R50): the others import the document and its values from the
+    # package
+    "hds.yaml_writer": {"hds.yaml_writer"},
+}
 CORE_FORBIDDEN = ("PySide6", "argparse", "hds.gui", "hds.cli")
 CORE = sorted(n for n in MODULES if C.layer(n) < C.layer("hds.cli"))
 
@@ -349,3 +359,99 @@ def test_the_workbench_is_checked_for_complexity() -> None:
     """The guard reaches the modules that R41 split (a rename must not drop them)."""
     rest = {n for n in MODULES if n not in CORE}
     assert {"hds.cli", "hds.gui.dialogs", "hds.gui.inspector", "hds.gui.harness_canvas"} <= rest
+
+
+# The layers of the main window and of the harness document (R50): one class per module, each
+# on top of the one below it. A layer calls only methods of itself and of the layers below it;
+# a call upward is declared under TYPE_CHECKING in the layer that makes it (UPWARD_CALLS).
+WINDOW_LAYERS = (
+    ("hds.gui.window_base", "WindowBase"),
+    ("hds.gui.file_commands", "FileCommands"),
+    ("hds.gui.project_commands", "ProjectCommands"),
+    ("hds.gui.edit_commands", "EditCommands"),
+    ("hds.gui.dialog_commands", "DialogCommands"),
+    ("hds.gui.window_actions", "WindowActions"),
+    ("hds.gui.main_window", "MainWindow"),
+)
+DOC_LAYERS = (
+    ("hds.yaml_writer.document", "DocBase"),
+    ("hds.yaml_writer.wires", "WireEdits"),
+    ("hds.yaml_writer.connectors", "ConnectorEdits"),
+    ("hds.yaml_writer", "HarnessDoc"),
+)
+# (layer, method of a higher layer): Open of a system.blocks.yaml opens its project
+UPWARD_CALLS = {("hds.gui.file_commands", "open_project")}
+# the longest class of a layer, in lines (MainWindow had 2,755 lines and HarnessDoc 1,319)
+MAX_LAYER_LINES = 900
+
+
+def _layer_classes(layers: tuple[tuple[str, str], ...]) -> list[tuple[str, ast.ClassDef]]:
+    out = []
+    for mod, cls in layers:
+        tree = ast.parse(MODULES[mod].read_text(encoding="utf-8"))
+        node = next(n for n in tree.body if isinstance(n, ast.ClassDef) and n.name == cls)
+        out.append((mod, node))
+    return out
+
+
+def _upward_calls(layers: tuple[tuple[str, str], ...]) -> list[str]:
+    """The calls `self.m` of a layer to a method that only a higher layer defines (a method
+    declared under TYPE_CHECKING is no definition)."""
+    classes = _layer_classes(layers)
+    owner: dict[str, int] = {}
+    for i, (_, node) in enumerate(classes):
+        for n in node.body:
+            if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                owner.setdefault(n.name, i)
+    bad = []
+    for i, (mod, node) in enumerate(classes):
+        for n in ast.walk(node):
+            if isinstance(n, ast.Attribute) and isinstance(n.value, ast.Name):
+                j = owner.get(n.attr, -1) if n.value.id == "self" else -1
+                if j > i and (mod, n.attr) not in UPWARD_CALLS:
+                    bad.append(f"{mod} calls {n.attr} of {classes[j][0]}")
+    return sorted(set(bad))
+
+
+@pytest.mark.parametrize("layers", [WINDOW_LAYERS, DOC_LAYERS], ids=["window", "document"])
+def test_each_layer_is_built_on_the_one_below(layers: tuple[tuple[str, str], ...]) -> None:
+    classes = _layer_classes(layers)
+    for (_, below), (mod, node) in zip(classes, classes[1:], strict=False):
+        bases = [b.id for b in node.bases if isinstance(b, ast.Name)]
+        assert bases == [below.name], f"{mod}.{node.name} is not built on {below.name}"
+
+
+@pytest.mark.parametrize("layers", [WINDOW_LAYERS, DOC_LAYERS], ids=["window", "document"])
+def test_a_layer_calls_only_itself_and_the_layers_below(
+    layers: tuple[tuple[str, str], ...],
+) -> None:
+    bad = _upward_calls(layers)
+    assert not bad, "move the method down a layer, or declare it: " + "; ".join(bad)
+
+
+def test_the_upward_calls_are_current() -> None:
+    """Each entry of UPWARD_CALLS is still called (no stale exception)."""
+    for mod, method in UPWARD_CALLS:
+        text = MODULES[mod].read_text(encoding="utf-8")
+        assert f"self.{method}(" in text, f"{mod} no longer calls {method}: drop it"
+
+
+def test_the_layer_checker_finds_an_upward_call(tmp_path: Path) -> None:
+    low = "class Low:\n    def a(self) -> None:\n        self.b()\n"
+    high = "class High(Low):\n    def b(self) -> None:\n        self.a()\n"
+    (tmp_path / "low.py").write_text(low, encoding="utf-8")
+    (tmp_path / "high.py").write_text(high, encoding="utf-8")
+    old = dict(MODULES)
+    try:
+        MODULES.update({"x.low": tmp_path / "low.py", "x.high": tmp_path / "high.py"})
+        assert _upward_calls((("x.low", "Low"), ("x.high", "High"))) == ["x.low calls b of x.high"]
+    finally:
+        MODULES.clear()
+        MODULES.update(old)
+
+
+@pytest.mark.parametrize("layers", [WINDOW_LAYERS, DOC_LAYERS], ids=["window", "document"])
+def test_no_layer_class_is_too_long(layers: tuple[tuple[str, str], ...]) -> None:
+    for mod, node in _layer_classes(layers):
+        size = (node.end_lineno or node.lineno) - node.lineno + 1
+        assert size <= MAX_LAYER_LINES, f"{mod}.{node.name} has {size} lines: split it"

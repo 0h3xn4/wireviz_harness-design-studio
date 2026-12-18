@@ -1,0 +1,372 @@
+# SPDX-FileCopyrightText: 2026 0h3xn4
+# SPDX-License-Identifier: GPL-3.0-only
+"""The state of the main window of the Workbench and what every part of it needs.
+
+The main window (`hds.gui.main_window.MainWindow`) is built in layers, one class per module, each
+on top of the one below it; a layer calls only itself and the layers below it:
+
+    WindowBase       hds.gui.window_base      the state, the status bar message, errors, the
+                                              Show box, the registry of the windows, undo/redo
+    FileCommands     hds.gui.file_commands    new, open, save, Save As, close, locks, autosave
+                                              and untitled copies, recent files, the config
+    ProjectCommands  hds.gui.project_commands the project, its block diagram and the examples
+    EditCommands     hds.gui.edit_commands    the edits of the harness (add, copy, cut, paste,
+                                              group, delete, connect, undo, zoom)
+    DialogCommands   hds.gui.dialog_commands  the windows of the menus (Check, Find, Export,
+                                              Config, Types, Library, Devices, About, ...)
+    WindowActions    hds.gui.window_actions   the actions, the menus and the toolbar
+    MainWindow       hds.gui.main_window      the widgets, the signals, the state of the window
+
+`WindowBase` names the widgets and the state that `MainWindow.__init__` makes, so that each
+layer knows them. The settings of this module (`LOCK_FILES`, `documents_folder`) are read here
+at the time of use: the GUI tests change them on this module."""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from pathlib import Path
+
+from PySide6.QtCore import QEvent, QRectF, QSize, QStandardPaths, Qt, QTimer
+from PySide6.QtGui import (
+    QAction,
+    QKeySequence,
+    QPainter,
+    QPaintEvent,
+    QResizeEvent,
+    QShortcut,
+    QUndoStack,
+)
+from PySide6.QtWidgets import (
+    QApplication,
+    QComboBox,
+    QHBoxLayout,
+    QLabel,
+    QMainWindow,
+    QMenu,
+    QMessageBox,
+    QSplitter,
+    QStackedWidget,
+    QTabWidget,
+    QToolBar,
+    QWidget,
+)
+
+from hds.files import FileLock
+from hds.gui import strings as S
+from hds.gui.a11y import name_controls
+from hds.gui.block_editor import BlockEditor
+from hds.gui.commands import DocStore
+from hds.gui.dialogs import Dialog, config_line
+from hds.gui.harness_canvas import HarnessCanvas
+from hds.gui.inspector import Inspector
+from hds.gui.lookup import FilterOption, filter_options
+from hds.gui.pin_matrix_tab import PinMatrixTab
+from hds.gui.preview_pane import PreviewPane
+from hds.gui.recent import RecentFiles
+from hds.gui.start_card import StartCard
+from hds.gui.status_fields import StatusFields
+from hds.gui.system_tab import SystemTab
+from hds.gui.theme import current_theme
+from hds.gui.untitled import UntitledAutosave
+from hds.gui.wires_table import WiresTable
+from hds.vocabulary import Types
+
+#: Write a lock file next to each open file. (The GUI tests switch it off for the shared fixtures.)
+LOCK_FILES = True
+
+#: The windows (keys of `MainWindow.dialogs`) whose buttons make harness changes: Ctrl+Z and
+#: Ctrl+Shift+Z there undo and redo the harness (`MainWindow._harness_undo_keys`). The Pin table
+#: and Check windows have these keys of their own. Types, Config and Standards are not here:
+#: their changes are no harness edits, and Ctrl+Z there must not take one back unseen.
+HARNESS_WINDOWS = frozenset(
+    ("add_connector", "solder_joint", "connect", "connect_pins", "devices", "library")
+)
+
+
+class FileLabel(QLabel):
+    """The file name at the left of the toolbar. It gives way to the buttons: when the toolbar
+    is too narrow for both (a long name at a large text size), the name is shortened in the
+    middle with "…". `text()` is the whole name; the tooltip and the window title show it too."""
+
+    MIN_CHARS = 8  # the shortest name shown
+
+    def __init__(self, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self.room = 0  # the width the toolbar leaves for the name (0: no limit)
+
+    def minimumSizeHint(self) -> QSize:
+        m = self.contentsMargins()
+        width = self.fontMetrics().averageCharWidth() * self.MIN_CHARS + m.left() + m.right()
+        return QSize(width, super().minimumSizeHint().height())
+
+    def sizeHint(self) -> QSize:
+        hint = super().sizeHint()
+        if self.room > 0:
+            hint.setWidth(max(min(hint.width(), self.room), self.minimumSizeHint().width()))
+        return hint
+
+    def shown_text(self) -> str:
+        """The name as it is drawn: whole, or shortened in the middle to the width."""
+        width = self.contentsRect().width()
+        return self.fontMetrics().elidedText(self.text(), Qt.TextElideMode.ElideMiddle, width)
+
+    def paintEvent(self, event: QPaintEvent) -> None:
+        painter = QPainter(self)
+        self.style().drawItemText(
+            painter,
+            self.contentsRect(),
+            int(self.alignment()),
+            self.palette(),
+            self.isEnabled(),
+            self.shown_text(),
+            self.foregroundRole(),
+        )
+
+
+class FilterBox(QWidget):
+    """The Show box at the right of the tab bar: its label and its choice. Its label gives way
+    when the tabs have no room for it (a large text size); the choice keeps its accessible name
+    and tooltip."""
+
+    def __init__(self, label: QLabel, choice: QComboBox, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self.label, self.choice = label, choice
+        row = QHBoxLayout(self)
+        row.setContentsMargins(0, 0, current_theme().space(4), 0)
+        row.addWidget(label)
+        row.addWidget(choice)
+
+    def width_for(self, with_label: bool) -> int:
+        layout = self.layout()
+        assert layout is not None
+        m = layout.contentsMargins()
+        width = self.choice.sizeHint().width() + m.left() + m.right()
+        if with_label:
+            width += self.label.sizeHint().width() + layout.spacing()
+        return width
+
+
+class Tabs(QTabWidget):
+    """The tabs. They are at least as wide as the tab bar and the Show box at its right (its
+    choice at least), so the box never covers a tab (a large text size gives the Inspector more
+    room)."""
+
+    def minimumSizeHint(self) -> QSize:
+        hint = super().minimumSizeHint()
+        corner = self.cornerWidget(Qt.Corner.TopRightCorner)
+        if corner is None or corner.isHidden():
+            return hint
+        width = corner.width_for(False) if isinstance(corner, FilterBox) else 0
+        need = self.tabBar().sizeHint().width() + (width or corner.sizeHint().width())
+        return QSize(max(hint.width(), need), hint.height())
+
+    def resizeEvent(self, event: QResizeEvent) -> None:
+        super().resizeEvent(event)
+        self.fit_corner()
+
+    def fit_corner(self) -> None:
+        """Show the label of the Show box when the tabs have room for it."""
+        corner = self.cornerWidget(Qt.Corner.TopRightCorner)
+        if isinstance(corner, FilterBox):
+            room = self.width() - self.tabBar().sizeHint().width()
+            fits = room >= corner.width_for(True)
+            if corner.label.isVisibleTo(corner) != fits:
+                corner.label.setVisible(fits)
+            if corner.isVisible() and corner.width() != corner.sizeHint().width():
+                # the tabs place the box again at its new width (the Inspector came back
+                # beside the start card and made the tabs narrower)
+                QApplication.sendEvent(self, QEvent(QEvent.Type.LayoutRequest))
+
+
+def documents_folder() -> Path:
+    """The Documents folder of the person (their home folder when the system names none)."""
+    where = QStandardPaths.writableLocation(QStandardPaths.StandardLocation.DocumentsLocation)
+    return Path(where) if where else Path.home()
+
+
+class WindowBase(QMainWindow):
+    # the widgets and the state that MainWindow.__init__ makes; every layer uses them
+    store: DocStore
+    config_dir: Path | None
+    _parts_kind: str | None  # the harness kind of `parts` and `roles`
+    error_box: QMessageBox | None  # the last failed Open or Save (not modal)
+    _message_fresh: bool  # a message of the action that runs now (see `_edited`)
+    dialogs: dict[str, Dialog]
+    # the project folder of a new harness made from the block diagram (R26), until it is saved
+    new_folder: Path | None
+    # the file that Save As suggests for a new harness made by an import, until it is saved
+    save_hint: Path | None
+    actions_: dict[str, QAction]
+    lock: FileLock | None
+    parts: dict[str, dict[str, object]]
+    # the block types, models, interface types and harness kinds of the config folder
+    types: Types
+    roles: dict[str, str]  # the reviewed role_map of naming.json (REQ-GUI-19)
+    recent: RecentFiles
+    _git_path: Path | None
+    _git_author: str | None
+    _checking_disk: bool
+    _shown: bool  # the first show gives the focus to the start card
+    # the text of the last Copy and the places of its blocks: Paste puts the new blocks near them
+    _copied: tuple[str, list[QRectF]] | None
+    autosave_timer: QTimer
+    untitled: UntitledAutosave  # the copy of work without a file name
+    canvas: HarnessCanvas
+    wires: WiresTable
+    preview: PreviewPane
+    pin_matrix: PinMatrixTab
+    inspector: Inspector
+    start_card: StartCard
+    harness_page: QStackedWidget
+    tabs: Tabs
+    system: SystemTab
+    splitter: QSplitter
+    status_fields: StatusFields
+    git_label: QLabel
+    import_menu: QMenu
+    recent_menu: QMenu
+    diagram_menu: QMenu
+    file_label: FileLabel
+    _tool_order: list[QAction]
+    toolbar: QToolBar
+    show_filter: QComboBox
+    filter_box: FilterBox
+    _options: list[FilterOption]
+
+    def _make_filter(self) -> None:
+        """The Show box at the right of the tab bar: all, a pin role, a connector or a cable."""
+        label = QLabel(S.SHOW_LABEL)
+        self.show_filter = QComboBox()
+        self.show_filter.setObjectName("show_filter")
+        self.show_filter.setAccessibleName(S.SHOW_LABEL)
+        self.show_filter.setToolTip(S.SHOW_TIP)
+        self.show_filter.setSizeAdjustPolicy(
+            QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon
+        )
+        self.show_filter.setMinimumContentsLength(10)
+        label.setBuddy(self.show_filter)
+        self.filter_box = FilterBox(label, self.show_filter)
+        self.tabs.setCornerWidget(self.filter_box, Qt.Corner.TopRightCorner)
+        self._options = []
+        self.show_filter.activated.connect(lambda i: self.set_filter(self._option(i)))
+        self._fill_filter()
+
+    def _option(self, index: int) -> FilterOption | None:
+        return self._options[index - 1] if 0 < index <= len(self._options) else None
+
+    def _fill_filter(self) -> None:
+        current = self.canvas.filter
+        options = filter_options(self.store.doc)
+        if options == self._options and self.show_filter.count() == len(options) + 1:
+            return  # the same choices: the box stays as it is (most edits)
+        self._options = options
+        self.show_filter.blockSignals(True)
+        self.show_filter.clear()
+        self.show_filter.addItem(S.SHOW_ALL)
+        for option in self._options:
+            self.show_filter.addItem(option.text)
+        index = self._options.index(current) + 1 if current in self._options else 0
+        self.show_filter.setCurrentIndex(index)
+        self.show_filter.blockSignals(False)
+        if index == 0 and current is not None:
+            self.canvas.set_filter(None)
+
+    def set_filter(self, option: FilterOption | None) -> None:
+        """Show what `option` keeps on the canvas and fade the rest (None: all)."""
+        self.canvas.set_filter(option)
+        index = self._options.index(option) + 1 if option in self._options else 0
+        self.show_filter.setCurrentIndex(index)
+        self.show_message(
+            S.SHOWING.format(what=option.text) if option is not None else S.SHOWING_ALL
+        )
+
+    def diagram_editor(self) -> BlockEditor | None:
+        """The block diagram editor when the System tab shows one (the keys act on it)."""
+        if self.tabs.currentWidget() is not self.system:
+            return None
+        return self.system.editor
+
+    def _undo_stack(self) -> QUndoStack:
+        """The undo stack that Edit > Undo and Redo act on: the diagram's on the System tab."""
+        editor = self.diagram_editor()
+        return editor.undo_stack if editor is not None else self.store.undo_stack
+
+    def show_message(self, text: str) -> None:
+        self.statusBar().showMessage(" ".join(text.split()))
+        self._message_fresh = True
+        QTimer.singleShot(0, self._message_aged)
+
+    def _message_aged(self) -> None:
+        self._message_fresh = False
+
+    def show_error(self, text: str) -> None:
+        """A failed Open or Save: in the status bar and in a box that is not modal (the status
+        bar alone is easy to miss)."""
+        self.show_message(text)
+        box = self.error_box
+        if box is None:
+            box = self.error_box = QMessageBox(self)
+            box.setIcon(QMessageBox.Icon.Warning)
+            box.setWindowTitle(S.ERROR_TITLE)
+            box.setStandardButtons(QMessageBox.StandardButton.Ok)
+            box.setModal(False)
+            box.setWindowModality(Qt.WindowModality.NonModal)
+        box.setText(" ".join(text.split()))
+        name_controls(box)
+        box.show()
+        box.raise_()
+
+    def event(self, event: QEvent) -> bool:
+        if event.type() == QEvent.Type.StatusTip:  # a hover over a menu: keep the message
+            return True
+        return super().event(event)
+
+    def config_text(self) -> str:
+        """The config folder and the kind of the harness, in one line."""
+        return config_line(self.config_dir, self.store.doc.meta.harness.kind)
+
+    @staticmethod
+    def config_next_to(path: Path) -> Path | None:
+        """The config folder of a harness: `config/` next to its file, when it exists (D7)."""
+        folder = path.parent / "config"
+        return folder if folder.is_dir() else None
+
+    def undo_on(self, stack: QUndoStack) -> None:
+        """Undo the last step of `stack` and say in the status bar what it took back."""
+        if not stack.canUndo():
+            self.show_message(S.NOTHING_TO_UNDO)
+            return
+        what = stack.undoText()
+        stack.undo()
+        self.show_message(S.UNDONE.format(what=what))
+
+    def redo_on(self, stack: QUndoStack) -> None:
+        """Redo the next step of `stack` and say in the status bar what it did again."""
+        if not stack.canRedo():
+            self.show_message(S.NOTHING_TO_REDO)
+            return
+        what = stack.redoText()
+        stack.redo()
+        self.show_message(S.REDONE.format(what=what))
+
+    def _harness_undo_keys(self, dialog: Dialog) -> None:
+        """Ctrl+Z and Ctrl+Shift+Z (Ctrl+Y) in a window that makes harness changes undo and
+        redo the harness, as in the main window: the keys of the main window do not reach
+        another window. Always the harness, also while the System tab shows the diagram."""
+        stack = self.store.undo_stack
+        for standard, slot in (
+            (QKeySequence.StandardKey.Undo, lambda: self.undo_on(stack)),
+            (QKeySequence.StandardKey.Redo, lambda: self.redo_on(stack)),
+        ):
+            for sequence in QKeySequence.keyBindings(standard):
+                QShortcut(sequence, dialog, slot)
+
+    # ---- dialogs ----------------------------------------------------------------------------
+    def _dialog(self, key: str, make: Callable[[], Dialog]) -> Dialog:
+        dialog = self.dialogs.get(key)
+        if dialog is None:
+            dialog = self.dialogs[key] = make()
+            if key in HARNESS_WINDOWS:
+                self._harness_undo_keys(dialog)
+        dialog.present()
+        return dialog

@@ -195,10 +195,10 @@ def test_the_rules_plan_and_check_of_20000_wires(large_view: HarnessView, large:
 @pytest.fixture
 def window(qapp: Any) -> Iterator[Any]:
     pytest.importorskip("PySide6")
-    from hds.gui import main_window
+    from hds.gui import main_window, window_base
 
-    old = main_window.LOCK_FILES
-    main_window.LOCK_FILES = False
+    old = window_base.LOCK_FILES
+    window_base.LOCK_FILES = False
     win = main_window.MainWindow()
     win.resize(1440, 900)
     win.show()
@@ -206,7 +206,7 @@ def window(qapp: Any) -> Iterator[Any]:
     yield win
     win.store.undo_stack.setClean()
     win.close()
-    main_window.LOCK_FILES = old
+    window_base.LOCK_FILES = old
 
 
 @pytest.mark.slow

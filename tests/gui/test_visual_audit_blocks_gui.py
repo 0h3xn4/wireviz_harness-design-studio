@@ -223,7 +223,7 @@ def test_no_two_actions_share_an_icon() -> None:
 
     from hds.gui.block_editor import ICONS
     from hds.gui.icons import ICONS as SHAPES
-    from hds.gui.main_window import ACTION_ICONS, TAB_ACTIONS
+    from hds.gui.window_actions import ACTION_ICONS, TAB_ACTIONS
 
     block = {k: v for k, v in ICONS.items() if not k.startswith("add_") or k == "add_subsystem"}
     # View > a tab shows the icon of its tab, as the tab bar does (R35): not a command icon

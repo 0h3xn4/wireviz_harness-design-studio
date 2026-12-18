@@ -13,7 +13,8 @@ import pytest
 from PySide6.QtWidgets import QApplication, QToolButton
 
 from hds.blocks import FILE_NAME
-from hds.gui.main_window import HARNESS_TOOLS, MainWindow
+from hds.gui.main_window import MainWindow
+from hds.gui.window_actions import HARNESS_TOOLS
 
 ROOT = Path(__file__).resolve().parents[2]
 PROJECT = ROOT / "tests" / "fixtures" / "project"
@@ -116,7 +117,7 @@ def test_different_commands_have_different_icons() -> None:
     an icon of its own (Link is not Wire, Export list is not Check against ICD …)."""
     from hds.gui.block_editor import ICONS
     from hds.gui.icons import ICONS as SHAPES
-    from hds.gui.main_window import ACTION_ICONS, TAB_ACTIONS
+    from hds.gui.window_actions import ACTION_ICONS, TAB_ACTIONS
 
     same = {"open_harness"}  # opens a file, as File > Open does
     for key, name in ICONS.items():

@@ -1,0 +1,693 @@
+# SPDX-FileCopyrightText: 2026 0h3xn4
+# SPDX-License-Identifier: GPL-3.0-only
+"""The file commands of the main window: New, Open, Open recent, Save, Save As, Close, the
+lock files, the change on disk, the autosave copies and the copies of untitled work, the config
+folder of the open harness and its parts (a layer of `hds.gui.main_window.MainWindow`, see
+`hds.gui.window_base`)."""
+
+from __future__ import annotations
+
+from datetime import datetime
+from pathlib import Path
+from typing import TYPE_CHECKING, Literal
+
+from PySide6.QtCore import Qt
+from PySide6.QtWidgets import (
+    QAbstractItemDelegate,
+    QAbstractItemView,
+    QApplication,
+    QFileDialog,
+    QListWidgetItem,
+    QMessageBox,
+)
+
+from hds import project_rename
+from hds.adapter import HarnessError, ToolFormatError, config_for
+from hds.blocks import FILE_NAME as BLOCKS_FILE
+from hds.config import ConfigError, project_types, reviewed_parts, role_map
+from hds.files import FileLock, LockInfo, disk_message
+from hds.gui import strings as S
+from hds.gui import tool_import_gui, untitled, window_base
+from hds.gui.a11y import name_controls
+from hds.gui.carry_dialog import ask_carry, files_text
+from hds.gui.dialogs import AddConnectorDialog
+from hds.gui.edit_dialogs import NewHarnessDialog
+from hds.gui.icons import icon
+from hds.gui.inspector import set_connector_meta
+from hds.gui.start_card import OPEN_ERRORS, recent_name, recent_text
+from hds.gui.window_base import WindowBase
+from hds.meta import MetaError, meta_path_for
+from hds.signal_names import BUILT_IN, Naming, naming_of
+from hds.vocabulary import SHIPPED
+from hds.yaml_writer import DocError, HarnessDoc
+
+FILE_FILTER = S.FILE_FILTER
+
+OPEN_FILTER = S.OPEN_FILTER  # File > Open: a harness or the block diagram of a project
+
+Answer = Literal["save", "discard", "cancel"]
+
+RestoreAnswer = Literal["restore", "delete", "keep"]
+
+
+class FileCommands(WindowBase):
+    if TYPE_CHECKING:  # ProjectCommands (above) opens the project of a system.blocks.yaml
+
+        def open_project(self, folder: str | Path | None = None) -> bool: ...
+
+    def _update_recent(self) -> None:
+        files = self.recent.files()
+        pinned = self.recent.pinned()
+        self.start_card.set_recent(files, pinned)
+        menu = self.recent_menu
+        menu.clear()
+        for i, f in enumerate(files, start=1):
+            act = menu.addAction(recent_text(f, i))
+            if f in pinned:
+                act.setIcon(icon("pin"))
+            act.setToolTip(str(f))
+            act.triggered.connect(lambda _c=False, p=f: self.open_recent(p))
+        if not files:
+            none = menu.addAction(S.NO_RECENT)
+            none.setEnabled(False)
+        menu.addSeparator()
+        clear = menu.addAction(S.CLEAR_LIST_KEEP_PINS if pinned else S.CLEAR_LIST)
+        clear.setObjectName("action_clear_recent")
+        clear.setEnabled(len(files) > len(pinned))
+        clear.triggered.connect(lambda _c=False: self.recent.clear())
+
+    def pin_recent(self, path: Path, on: bool = True) -> None:
+        """Pin a file of the recent list to its top (`on` False: unpin it)."""
+        self.recent.pin(path, on)
+        text = S.PINNED_FILE if on else S.UNPINNED_FILE
+        self.show_message(text.format(name=recent_name(path)))
+
+    def remove_recent(self, path: Path) -> None:
+        """Take a file off the recent list (the file stays on the disk)."""
+        self.recent.remove(path)
+        self.show_message(S.REMOVED_FILE.format(name=recent_name(path)))
+
+    def _open_recent_item(self, item: QListWidgetItem) -> None:
+        self.open_recent(Path(str(item.data(Qt.ItemDataRole.UserRole))))
+
+    def open_recent(self, path: Path) -> bool:
+        """Open a file of the recent list; a file that is gone is taken off the list (a pinned
+        one stays: its drive may only be away)."""
+        if not path.is_file():
+            if path in self.recent.pinned():
+                self.show_message(S.RECENT_PINNED_GONE.format(name=recent_name(path)))
+                return False
+            self.recent.remove(path)
+            self.show_message(S.NO_LONGER_ON_DISK_LIST.format(name=path.name))
+            return False
+        return self.open_file(path)
+
+    def commit_edits(self) -> str | None:
+        """Take the value that is still being typed (in the Inspector or in a table cell), as
+        Enter would. Returns the message when it is refused, else None."""
+        errors: list[str] = []
+
+        def failed(text: str) -> None:
+            errors.append(text)
+
+        self.store.failed.connect(failed)
+        try:
+            focus = QApplication.focusWidget()
+            view = focus.parentWidget() if focus is not None else None
+            while view is not None and not isinstance(view, QAbstractItemView):
+                view = view.parentWidget()
+            if (
+                focus is not None
+                and view is not None
+                and view.state() == QAbstractItemView.State.EditingState
+            ):
+                view.commitData(focus)
+                view.closeEditor(focus, QAbstractItemDelegate.EndEditHint.NoHint)
+            self.inspector.commit_pending()
+        finally:
+            self.store.failed.disconnect(failed)
+        return errors[0] if errors else None
+
+    def _start_autosave(self) -> None:
+        if not self.autosave_timer.isActive() and (
+            self.store.path is not None or not self.store.is_empty
+        ):
+            self.autosave_timer.start()
+
+    def autosave_now(self) -> bool:
+        """Write the autosave copy of work that is not saved: next to the file, or, for a
+        harness without a file name, in the settings folder (`hds.gui.untitled`, D16). Returns
+        True when a copy was written."""
+        if self.store.path is not None:
+            self.untitled.drop()
+            return self.store.write_autosave()
+        if self.store.is_saved or self.store.is_empty:
+            self.untitled.drop()
+            return False
+        try:
+            self.untitled.write(self.store.doc)
+        except OSError as exc:
+            self.show_message(S.NO_AUTOSAVE.format(error=disk_message(exc, self.untitled.yml)))
+            return False
+        return True
+
+    def _update_kept(self) -> list[untitled.Kept]:
+        copies = untitled.kept_copies()
+        self.start_card.set_kept(copies)
+        return copies
+
+    def restore_untitled(self) -> bool:
+        """Restore the newest kept copy of unsaved work as a harness without a file name (not
+        saved), after the question about unsaved work. The copy becomes the copy of this
+        window. True when it was restored."""
+        copies = untitled.kept_copies()
+        if not copies:
+            self.show_message(S.NO_KEPT_COPY)
+            self._update_kept()
+            return False
+        kept = copies[0]
+        try:
+            doc = kept.load()
+        except OPEN_ERRORS as exc:
+            self.show_error(S.KEPT_UNREADABLE.format(name=kept.copies[0].name, error=exc))
+            return False
+        if not self.confirm_discard():
+            return False
+        self.open_new_document(doc, S.UNDO_RESTORE_KEPT)
+        self.set_config_dir(None)
+        self.autosave_now()  # this window keeps it now
+        kept.remove()
+        self._update_kept()
+        self.show_message(S.RESTORED_KEPT)
+        return True
+
+    def ask_delete_kept(self, kept: untitled.Kept) -> bool:
+        """True when the person deletes the kept copy `kept` (Cancel is the default): it is
+        the only copy of that work, and a delete has no undo (UX-FILES-05)."""
+        try:
+            what = S.KEPT_WHAT.format(n=len(kept.load().connectors))
+        except OPEN_ERRORS:
+            what = kept.copies[0].name
+        box = QMessageBox(self)
+        box.setIcon(QMessageBox.Icon.Warning)
+        box.setWindowTitle(S.DELETE_KEPT_TITLE)
+        when = kept.when.strftime("%Y-%m-%d %H:%M")
+        box.setText(S.DELETE_KEPT_TEXT.format(when=when, what=what))
+        go = box.addButton(S.DELETE_KEPT, QMessageBox.ButtonRole.DestructiveRole)
+        box.addButton(QMessageBox.StandardButton.Cancel)
+        box.setDefaultButton(QMessageBox.StandardButton.Cancel)
+        name_controls(box)
+        box.exec()
+        return box.clickedButton() is go
+
+    def delete_untitled(self) -> bool:
+        """Delete the newest kept copy of unsaved work, after a question. True when one was
+        deleted."""
+        copies = untitled.kept_copies()
+        if copies and not self.ask_delete_kept(copies[0]):
+            return False
+        if copies:
+            copies[0].remove()
+            self.show_message(S.DELETED_KEPT)
+        self._update_kept()
+        return bool(copies)
+
+    # ---- files ------------------------------------------------------------------------------
+    def ask_unsaved(self) -> Answer:
+        """Ask once what to do with unsaved changes."""
+        box = QMessageBox(self)
+        box.setIcon(QMessageBox.Icon.Question)
+        box.setWindowTitle(S.UNSAVED_TITLE)
+        box.setText(S.UNSAVED_TEXT.format(name=self.store.title().rstrip(" *")))
+        box.setStandardButtons(
+            QMessageBox.StandardButton.Save
+            | QMessageBox.StandardButton.Discard
+            | QMessageBox.StandardButton.Cancel
+        )
+        box.setDefaultButton(QMessageBox.StandardButton.Save)
+        name_controls(box)
+        answer = box.exec()
+        if answer == QMessageBox.StandardButton.Save:
+            return "save"
+        if answer == QMessageBox.StandardButton.Discard:
+            return "discard"
+        return "cancel"
+
+    def ask_waiting_rows(self, n: int) -> bool:
+        """True when the person discards the pasted rows that wait in the Wires tab."""
+        box = QMessageBox(self)
+        box.setIcon(QMessageBox.Icon.Warning)
+        box.setWindowTitle(S.WAITING_TITLE)
+        box.setText(S.WAITING_TEXT.format(n=n))
+        go = box.addButton(S.DISCARD_ROWS, QMessageBox.ButtonRole.DestructiveRole)
+        box.addButton(QMessageBox.StandardButton.Cancel)
+        name_controls(box)
+        box.exec()
+        return box.clickedButton() is go
+
+    def confirm_discard(self) -> bool:
+        """True when the work can go: it is saved, saved now, or the person discards it. Pasted
+        wire rows that wait (not in the harness) are asked about first."""
+        waiting = self.wires.waiting_rows()
+        if waiting and not self.ask_waiting_rows(waiting):
+            self.tabs.setCurrentWidget(self.wires)
+            return False
+        if not self.store.is_saved:
+            answer = self.ask_unsaved()
+            if answer == "save":
+                if not self.save():
+                    return False
+            elif answer != "discard":
+                return False
+        if waiting:
+            self.wires.clear_waiting()
+        return True
+
+    def ask_new(self) -> NewHarnessDialog:
+        """The dialog of File > New: the kind of the new harness, then "Create"."""
+        dialog = self._dialog(
+            "new", lambda: NewHarnessDialog(self.new_file, self, kinds=lambda: self.types)
+        )
+        assert isinstance(dialog, NewHarnessDialog)
+        return dialog
+
+    def new_file(self, kind: str | None = None) -> bool:
+        """An empty harness of the kind `kind` (sidecar `harness.kind`; None: not set), after
+        the question about unsaved work."""
+        if not self.confirm_discard():
+            return False
+        self.store.new(kind)
+        self.new_folder = None
+        self.save_hint = None
+        self.untitled.drop()  # the work before was saved or discarded
+        self._hold(None)
+        self.set_config_dir(None)  # a new harness has no folder yet: no config of another one
+        self.show_message(S.NEW_HARNESS_KIND.format(kind=kind) if kind else S.NEW_HARNESS)
+        return True
+
+    def close_harness(self) -> bool:
+        """File > Close: after the question about unsaved work, close the harness and show the
+        start card (the home screen)."""
+        name = self.store.title().rstrip(" *")
+        if self.store.is_empty and self.store.path is None:
+            self.tabs.setCurrentWidget(self.harness_page)
+            self.start_card.focus_first()
+            return True
+        if not self.confirm_discard():
+            return False
+        self.store.new(None)
+        self.new_folder = None
+        self.save_hint = None
+        self.untitled.drop()  # the work before was saved or discarded
+        self._hold(None)
+        self.set_config_dir(None)
+        self.tabs.setCurrentWidget(self.harness_page)
+        self.start_card.focus_first()
+        self.show_message(S.CLOSED_HARNESS.format(name=name))
+        return True
+
+    def open_new_document(self, doc: HarnessDoc, what: str, suggest: Path | None = None) -> None:
+        """`doc` as a new harness that is not saved (an import): the person saves it. Ask about
+        unsaved work first (`confirm_discard`). `suggest` is the file that Save As offers. The
+        config folder is the one next to `suggest`, else none: never that of the harness open
+        before (D7, HF2-07)."""
+        self.store.new_from(doc, what)
+        self.save_hint = suggest
+        self.set_config_dir(self.config_next_to(suggest) if suggest is not None else None)
+        self._hold(None)
+        self.tabs.setCurrentWidget(self.harness_page)
+        self.canvas.fit()
+
+    def start_folder(self) -> Path:
+        """Where the Open and Save dialogs start: the folder of the open harness, of the links
+        of a new one, of the newest recent file that is still there, else Documents. Never the
+        working folder of the process (UX-FILES-06)."""
+        if self.store.path is not None:
+            return self.store.path.parent
+        if self.new_folder is not None:
+            return self.new_folder
+        for f in self.recent.files():
+            if f.parent.is_dir():
+                return f.parent
+        return window_base.documents_folder()
+
+    def open_file(self, path: str | Path | None = None) -> bool:
+        """Open the harness `path` (None: the person chooses a file). A `system.blocks.yaml`
+        opens the block diagram editor of its folder instead; the open harness stays."""
+        if path is None:
+            start = str(self.start_folder())
+            chosen, _ = QFileDialog.getOpenFileName(self, S.OPEN_TITLE, start, OPEN_FILTER)
+            if not chosen:
+                return False
+            path = chosen
+        p = Path(path)
+        if p.name == BLOCKS_FILE:
+            return self.open_project(p.parent)
+        if not self.confirm_discard():
+            return False
+        lock = self._free_lock(p)
+        if lock is False:
+            return False
+        try:
+            self.store.open(p)
+        except ToolFormatError:  # a harness of the tool format: import it (nothing is changed)
+            return tool_import_gui.open_tool_harness(self, p)
+        except OSError as exc:
+            error = disk_message(exc, p, writing=False)
+            self.show_error(S.CANNOT_OPEN.format(name=p.name, error=error))
+            return False
+        except OPEN_ERRORS as exc:
+            self.show_error(S.CANNOT_OPEN.format(name=p.name, error=exc))
+            return False
+        self._hold(lock if not self.store.read_only else None)
+        self.save_hint = None
+        self.untitled.drop()
+        self.recent.add(p)
+        self.set_config_dir(self.config_next_to(p))  # D7: never the folder of another harness
+        self.tabs.setCurrentWidget(self.harness_page)
+        self.canvas.fit()
+        if self.store.read_only:
+            opened = S.OPENED_READ_ONLY.format(name=p.name)
+        else:
+            opened = S.OPENED.format(name=p.name)
+        has_blocks = S.HAS_BLOCKS if self.system.has_diagram else ""
+        self.show_message(f"{opened} {self.config_text()}. {has_blocks}")
+        self.offer_autosave()
+        return True
+
+    # ---- lock, change on disk, autosave -----------------------------------------------------
+    def _free_lock(self, path: Path) -> FileLock | None | Literal[False]:
+        """A new lock for `path` when no other Workbench holds it, or when the person opens it
+        anyway; False when the person cancels; None without lock files."""
+        if not window_base.LOCK_FILES:
+            return None
+        if self.lock is not None and self.lock.path == path:
+            return self.lock
+        lock = FileLock(path)
+        holder = lock.holder()
+        if holder is not None and not self.ask_locked(path, holder):
+            self.show_message(S.OPEN_ELSEWHERE.format(name=path.name))
+            return False
+        return lock
+
+    def _hold(self, lock: FileLock | None) -> None:
+        """Release the lock of the file before and hold `lock`."""
+        if self.lock is not None and self.lock is not lock:
+            self.lock.release()
+        self.lock = lock
+        if lock is not None:
+            lock.acquire()
+
+    def ask_locked(self, path: Path, holder: LockInfo) -> bool:
+        """True when the person opens a file that another Workbench holds."""
+        box = QMessageBox(self)
+        box.setIcon(QMessageBox.Icon.Warning)
+        box.setWindowTitle(S.LOCKED_TITLE)
+        box.setText(S.LOCKED_TEXT.format(name=path.name, holder=holder.describe()))
+        go = box.addButton(S.OPEN_ANYWAY, QMessageBox.ButtonRole.AcceptRole)
+        box.addButton(QMessageBox.StandardButton.Cancel)
+        name_controls(box)
+        box.exec()
+        return box.clickedButton() is go
+
+    def ask_reload(self, path: Path) -> bool:
+        """True when the person reloads a file that changed on disk."""
+        box = QMessageBox(self)
+        box.setIcon(QMessageBox.Icon.Question)
+        box.setWindowTitle(S.CHANGED_TITLE)
+        lose = S.RELOAD_LOSES if not self.store.is_saved else ""
+        box.setText(S.RELOAD_TEXT.format(name=path.name, lose=lose))
+        go = box.addButton(S.RELOAD, QMessageBox.ButtonRole.AcceptRole)
+        box.addButton(S.KEEP_MINE, QMessageBox.ButtonRole.RejectRole)
+        name_controls(box)
+        box.exec()
+        return box.clickedButton() is go
+
+    def ask_overwrite(self, path: Path) -> bool:
+        """True when the person saves over a file that changed on disk."""
+        box = QMessageBox(self)
+        box.setIcon(QMessageBox.Icon.Warning)
+        box.setWindowTitle(S.CHANGED_TITLE)
+        box.setText(S.OVERWRITE_TEXT.format(name=path.name))
+        go = box.addButton(S.SAVE_OVER, QMessageBox.ButtonRole.AcceptRole)
+        box.addButton(QMessageBox.StandardButton.Cancel)
+        name_controls(box)
+        box.exec()
+        return box.clickedButton() is go
+
+    def ask_restore(self, path: Path, when: str) -> RestoreAnswer:
+        """What to do with the autosave copy of `path`."""
+        box = QMessageBox(self)
+        box.setIcon(QMessageBox.Icon.Question)
+        box.setWindowTitle(S.AUTOSAVE_TITLE)
+        box.setText(S.AUTOSAVE_TEXT.format(name=path.name, when=when))
+        restore = box.addButton(S.RESTORE, QMessageBox.ButtonRole.AcceptRole)
+        delete = box.addButton(S.DELETE_COPY, QMessageBox.ButtonRole.DestructiveRole)
+        box.addButton(S.NOT_NOW, QMessageBox.ButtonRole.RejectRole)
+        name_controls(box)
+        box.exec()
+        if box.clickedButton() is restore:
+            return "restore"
+        return "delete" if box.clickedButton() is delete else "keep"
+
+    def offer_autosave(self) -> bool:
+        """Offer the autosave copy of the open file. True when it was restored."""
+        path = self.store.path
+        files = self.store.autosave_files()
+        if path is None or files is None:
+            return False
+        try:
+            doc = self.store.read_autosave()
+        except OPEN_ERRORS as exc:
+            self.show_message(S.AUTOSAVE_UNREADABLE.format(name=files[0].name, error=exc))
+            return False
+        if doc is None:
+            return False
+        when = datetime.fromtimestamp(files[0].stat().st_mtime).strftime("%Y-%m-%d %H:%M")
+        answer = self.ask_restore(path, when)
+        if answer == "restore":
+            self.store.restore(doc)
+            self.show_message(S.RESTORED.format(name=path.name))
+            return True
+        if answer == "delete":
+            self.store.drop_autosave()
+            self.show_message(S.DELETED_AUTOSAVE.format(name=path.name))
+        return False
+
+    def check_disk(self) -> bool:
+        """Ask to reload when the open file changed on disk. True when it was reloaded."""
+        path = self.store.path
+        if self._checking_disk or path is None or not self.store.disk_changed():
+            return False
+        self._checking_disk = True
+        try:
+            if not path.is_file():
+                self.store.accept_disk()
+                self.show_message(S.NO_LONGER_ON_DISK.format(name=path.name))
+                return False
+            if not self.ask_reload(path):
+                self.store.accept_disk()
+                self.show_message(S.KEPT_MINE.format(name=path.name))
+                return False
+            try:
+                self.store.reload()
+            except OPEN_ERRORS as exc:
+                self.store.accept_disk()
+                self.show_message(S.CANNOT_RELOAD.format(name=path.name, error=exc))
+                return False
+            self.show_message(S.RELOADED.format(name=path.name))
+            return True
+        finally:
+            self._checking_disk = False
+
+    def save(self) -> bool:
+        error = self.commit_edits()  # the value still being typed goes into the file
+        if error is not None:
+            self.show_error(S.NOT_SAVED_EDIT.format(error=error))
+            return False
+        if self.store.path is None or self.store.read_only:
+            return self.save_as()
+        return self._save_to(self.store.path)
+
+    def save_as(self, path: str | Path | None = None) -> bool:
+        error = self.commit_edits()
+        if error is not None:
+            self.show_error(S.NOT_SAVED_EDIT.format(error=error))
+            return False
+        if path is None:
+            start = str(
+                self.store.path or self.save_hint or self.start_folder() / S.DEFAULT_FILE_NAME
+            )
+            chosen, _ = QFileDialog.getSaveFileName(self, S.SAVE_TITLE, start, FILE_FILTER)
+            if not chosen:
+                return False
+            path = chosen
+        p = Path(path)
+        if p.suffix.lower() not in (".yml", ".yaml"):
+            p = p.with_name(p.name + ".yml")
+        return self._save_to(p)
+
+    def _save_to(self, path: Path) -> bool:
+        lock = self.lock
+        if path == self.store.path:
+            if self.store.disk_changed() and not self.ask_overwrite(path):
+                self.show_message(S.NOT_SAVED_CHANGED.format(name=path.name))
+                return False
+        else:
+            free = self._free_lock(path)
+            if free is False:
+                return False
+            lock = free
+        moved = path != self.store.path
+        before, carry = self.store.path, dict(self.store.carry)
+        try:
+            self.store.save(path)
+        except OSError as exc:
+            self.show_error(S.CANNOT_SAVE.format(name=path.name, error=disk_message(exc, path)))
+            return False
+        except (DocError, HarnessError, MetaError) as exc:
+            self.show_error(S.CANNOT_SAVE.format(name=path.name, error=exc))
+            return False
+        self._hold(lock)
+        self.untitled.drop()  # the work has a file name now
+        self.recent.add(path)
+        if moved and (self.config_dir is None or before is None):
+            # the config folder of the new place (D7); a harness that had no file yet (an
+            # import, a new harness) takes the one next to its first file (HF2-07)
+            folder = self.config_next_to(path)
+            if folder is not None:
+                self.set_config_dir(folder)
+        note = self.carry_after_save(before, path, carry)
+        waiting = self.wires.waiting_rows()
+        if waiting:
+            self.show_message(S.SAVED_ROWS_WAIT.format(name=path.name, n=waiting) + note)
+        else:
+            self.show_message(S.SAVED.format(name=path.name) + note)
+        return True
+
+    # ---- a rename that the other sidecars follow (R43) ----------------------------------------
+    def ask_carry(self, plan: project_rename.Plan, old: str, new: str, why: str) -> bool:
+        """True when the person changes the other sidecars that name `old` too."""
+        return ask_carry(self, plan, old, new, why)
+
+    def connector_renamed(self, old: str, new: str) -> None:
+        """A connector of the open harness got a new name: when other sidecars of the folder
+        name it (an inline pair), the person sees the list and chooses. They follow at the next
+        save of the harness, so that the files on disk always agree."""
+        path, carry = self.store.path, self.store.carry
+        if path is None:
+            return  # a harness without a file name: no other sidecar can name it
+        if any(v == old for v in carry.values()):  # the person said yes before: it follows
+            self.store.carry = project_rename.follow(carry, old, new)
+            return
+        try:
+            plan = project_rename.plan_connector(path.parent, path.stem, old, new)
+        except project_rename.ProjectRenameError:
+            return
+        if plan.empty:
+            return
+        why = S.CARRY_WHY_CONNECTOR.format(name=path.name)
+        if self.ask_carry(plan, old, new, why):
+            self.store.carry = project_rename.follow(carry, old, new)
+            self.show_message(S.CARRY_ON_SAVE.format(files=files_text(plan.files), name=path.name))
+        else:
+            self.show_message(S.CARRY_KEPT.format(files=files_text(plan.files), old=old))
+
+    def carry_after_save(self, before: Path | None, path: Path, carry: dict[str, str]) -> str:
+        """After a save: the other sidecars of the folder follow the connector renames that the
+        person chose to carry (`carry`), and, after Save as under a new name in the same folder,
+        the new file name when the person says so. Returns the note for the status bar ("" when
+        nothing changed)."""
+        if before is None or before.parent.resolve() != path.parent.resolve():
+            return ""  # a new file, or another folder: no sidecar there names this harness
+        doc = self.store.doc
+        moves = {k: v for k, v in carry.items() if v in doc.connectors and k not in doc.connectors}
+        try:
+            plan = project_rename.plan_harness(path.parent, before.stem, path.stem, moves)
+        except project_rename.ProjectRenameError:
+            return ""
+        if plan.empty:
+            return ""
+        if before.stem != path.stem:  # Save as: the old file stays, so ask
+            why = S.CARRY_WHY_HARNESS.format(old=before.stem)
+            if not self.ask_carry(plan, before.stem, path.stem, why):
+                return " " + S.CARRY_KEPT.format(files=files_text(plan.files), old=before.stem)
+        try:
+            done = project_rename.apply(plan)
+        except OSError as exc:
+            self.show_error(S.CARRY_FAILED.format(error=disk_message(exc, path)))
+            return ""
+        self.system.refresh()
+        return " " + S.CARRY_DONE.format(files=files_text([p.name for p in done])) if done else ""
+
+    def sidecars_followed(self, changes: list[project_rename.Change]) -> None:
+        """Sidecars of the folder were written to follow a rename of the block diagram. When one
+        of them is the sidecar of the open harness: saved work is read again; unsaved work gets
+        the same values as one undo step, so that its save keeps them."""
+        path = self.store.path
+        if path is None:
+            return
+        meta = meta_path_for(path).resolve()
+        mine = [c for c in changes if c.path.resolve() == meta]
+        if not mine or not self.store.disk_changed():
+            return
+        if self.store.is_saved:
+            try:
+                self.store.reload()
+            except OPEN_ERRORS as exc:
+                self.store.accept_disk()
+                self.show_message(S.CANNOT_RELOAD.format(name=path.name, error=exc))
+                return
+            self.show_message(S.CARRY_FOLLOWED.format(name=path.name))
+            return
+
+        def edit(doc: HarnessDoc) -> bool:
+            for c in mine:
+                rec = doc.meta.connector(c.connector) if c.connector in doc.connectors else None
+                if rec is not None and getattr(rec, c.key) == c.old:
+                    set_connector_meta(doc, c.connector, c.key, c.new)
+            return True
+
+        self.store.apply(S.CARRY_UNDO_TEXT.format(old=mine[0].old, new=mine[0].new), edit)
+        self.store.accept_disk()
+        self.show_message(S.CARRY_FOLLOWED_OPEN.format(name=path.name))
+
+    def add_connector_parts(self) -> None:
+        dialog = self.dialogs.get("add_connector")
+        if isinstance(dialog, AddConnectorDialog):
+            dialog.fill_parts()
+
+    def set_config_dir(self, folder: object) -> None:
+        self.config_dir = Path(str(folder)) if folder is not None else None
+        self.load_parts()
+
+    def naming(self) -> Naming:
+        """How the project writes its signal names (the reviewed naming.json of the config
+        folder, `hds.signal_names`), for Connect by signal names, as the rules read it."""
+        try:
+            f = config_for(self.config_dir, self.store.doc.meta).file("naming")
+        except (ConfigError, OSError):
+            return BUILT_IN  # the message comes from load_parts
+        return naming_of(f.values()) if f.usable else BUILT_IN
+
+    def load_parts(self) -> int:
+        """The parts of the reviewed parts.json of the config folder, for the part pickers, and
+        the reviewed role_map of naming.json, for the (auto) roles."""
+        self._parts_kind = self.store.doc.meta.harness.kind
+        old = (self.parts, self.roles, self.types)
+        try:
+            self.types = project_types(self.config_dir)
+        except ConfigError:
+            self.types = SHIPPED  # the message comes from config_for below
+        try:
+            config = config_for(self.config_dir, self.store.doc.meta)  # the files of its kind
+            self.parts = dict(reviewed_parts(config))
+            self.roles = role_map(config)
+        except (ConfigError, OSError) as exc:
+            self.parts = {}
+            self.roles = {}
+            self.show_message(S.PARTS_UNREADABLE.format(error=exc))
+        if (self.parts, self.roles, self.types) != old:  # the pickers and role hints change
+            self.inspector.rebuild()
+        self.add_connector_parts()
+        return len(self.parts)
