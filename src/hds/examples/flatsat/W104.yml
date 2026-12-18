@@ -51,7 +51,7 @@ cables:
     manufacturer: EXAMPLE
     mpn: EX-M-CBL-STP24-3
     wirecount: 3
-    colors: [WH, BU, BK]
+    colors: [BU, BN, RD]
     gauge: 24 AWG
     length: 0.7
     length_unit: m
