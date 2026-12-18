@@ -474,7 +474,7 @@ class ConnectDialog(Dialog):
         def edit(doc: HarnessDoc) -> list[tuple[str, int]]:
             return [doc.add_wire((a, m.pin_a), (b, m.pin_b)) for m in chosen]
 
-        made = self.store.apply(S.UNDO_CONNECT.format(a=a, b=b), edit)
+        made = self.store.apply_wiring(S.UNDO_CONNECT.format(a=a, b=b), edit)
         if made is None:
             return []
         self.store.select([wire_id(*w) for w in made])
@@ -635,7 +635,7 @@ class ConnectPinsDialog(Dialog):
             for k in self.links
             if parallel(before, k.from_end, k.to_end)
         ]
-        made = self.store.apply(
+        made = self.store.apply_wiring(
             S.UNDO_CONNECT_PINS.format(n=n, a=a, b=b), lambda d: add_links(d, self._plan(d))
         )
         if made is None:

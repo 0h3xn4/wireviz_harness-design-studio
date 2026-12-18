@@ -717,7 +717,30 @@ FIELD_LABELS: Final[dict[str, str]] = {
     "length_to": "Length measured to",
     "reqs": "Requirements",
     "harness_reqs": "Harness requirements",
+    "pigtail": "Pigtail code",
 }
+# the pigtail colour code of a connector (R94, hds.pigtail)
+PIGTAIL_TIP: Final = (
+    "The colour code of the factory pigtail of this connector (MIL-STD-681 or a code of your "
+    "team, Design > Types of the project…). A wire put on pin n gets colour n of the code; the "
+    "Check warns (pigtail-colour) about a wire in another colour."
+)
+APPLY_PIGTAIL: Final = "Apply pigtail colours"
+APPLY_PIGTAIL_TIP: Final = (
+    "Give every wire on this connector the colour of its pin in the pigtail colour code, in one "
+    "step (Ctrl+Z takes it back)."
+)
+UNDO_APPLY_PIGTAIL: Final = "Apply pigtail colours to {cid}"
+PIGTAIL_APPLIED: Final = (
+    "Apply pigtail colours ({code}) on {cid}: {n} wires recoloured{changes}{skipped}."
+)
+PIGTAIL_APPLIED_NONE: Final = (
+    "Apply pigtail colours ({code}) on {cid}: every wire already has its colour{skipped}."
+)
+PIGTAIL_SKIPPED: Final = "; no colour in the code for pin {pins}"
+PIGTAIL_NO_CODE: Final = (
+    "{cid} has no pigtail colour code: choose one in the Inspector (Pigtail code) first."
+)
 REQS_TIP: Final = (
     "The requirement IDs that this item serves, with a comma between them, as the requirement "
     "tool writes them (sidecar reqs). The harness plan lists them on the sheet Requirements."
@@ -2700,8 +2723,8 @@ TYPES_TITLE: Final = "Types of the project"
 TYPES_NOTE: Final = (
     "The shipped names are defaults: add your own, change their text and colour, hide the ones "
     "you do not use. Rename and Remove change every file of the project that uses the name (the "
-    "block diagram, the harness sidecars with their kinds and pin terminations, the kind "
-    "folders). The names are kept in "
+    "block diagram, the harness sidecars with their kinds, pin terminations and pigtail codes, "
+    "the kind folders). The names are kept in "
     "{config}/types.json."
 )
 TYPES_SECTION: Final = "Section"
@@ -2711,6 +2734,7 @@ TYPES_SECTIONS: Final[dict[str, str]] = {
     "interface_types": "Interface types",
     "harness_kinds": "Harness kinds",
     "terminations": "Pin terminations",
+    "colour_codes": "Pigtail colour codes",
 }
 TYPES_TABLE: Final = "Types"
 TYPES_ADD: Final = "Add…"
@@ -2748,6 +2772,18 @@ TYPES_BAD_DASHES: Final = (
     "Dashes: give lengths above 0 and at most 50 with spaces between them, such as 6 3."
 )
 TYPES_HIDDEN: Final = "Hidden (not offered; files that use it still work)"
+# a pigtail colour code (R94)
+TYPES_CODE_COLOURS: Final = "Colours by pin"
+TYPES_CODE_COLOURS_PLACEHOLDER: Final = "pin 1 first, such as BK BN RD OG WHBK"
+TYPES_CODE_COLOURS_TIP: Final = (
+    "The WireViz colour code of the lead of each pin, pin 1 first, with spaces or commas between "
+    "them: BK black, BN brown, RD red, OG orange, YE yellow, GN green, BU blue, VT violet, GY "
+    "grey, WH white; WHBKBN is white with black and brown stripes."
+)
+TYPES_CODE_SOURCE: Final = "Source"
+TYPES_CODE_SOURCE_PLACEHOLDER: Final = "where the code comes from (a standard, a data sheet)"
+TYPES_CODE_COLUMN: Final = "Pins"
+TYPES_CODE_PINS: Final = "{n} pins: {first}"
 TYPES_RENAME_TITLE: Final = "Rename"
 TYPES_RENAME_TEXT: Final = (
     "New name for {key}. Every file of the project that uses it changes too; onto a name that "
