@@ -11,7 +11,9 @@ data."""
 
 from __future__ import annotations
 
+import gc
 import tempfile
+import weakref
 from collections import Counter
 from collections.abc import Callable
 from pathlib import Path
@@ -24,7 +26,15 @@ from PySide6.QtWidgets import QApplication
 from hds.adapter import view_of
 from hds.clipboard import copy_items, paste_items
 from hds.gui import metadata
-from hds.gui.commands import DocStore, Snapshot, cable_id, conn_id, pin_id, wire_id
+from hds.gui.commands import (
+    FULL_COLLECTION_AFTER,
+    DocStore,
+    Snapshot,
+    cable_id,
+    conn_id,
+    pin_id,
+    wire_id,
+)
 from hds.gui.harness_canvas import BlockItem, HarnessCanvas, PinField, WireItem
 from hds.gui.inspector import set_harness_meta
 from hds.gui.lookup import filter_options
@@ -423,6 +433,33 @@ def test_store_keeps_snapshots_that_give_back_the_document(store: DocStore) -> N
     store.apply("c", lambda d: d.set_wire("W1", 1, colour="BU"))
     assert store.doc is not before and before.to_yaml() == yml
     assert store.wires() is store.wires()  # read once per document
+
+
+def test_the_store_collects_cycles_less_often_and_frees_the_old_document_at_once(
+    qtbot: Any,
+) -> None:
+    """REQ-PERF-01: each edit makes a new document; a full collection of reference cycles (about
+    0.3 s over a harness of 20,000 wires) came in most edits. The Workbench waits for 100 younger
+    collections instead of 10 (never fewer, the other thresholds stay, the collector stays on);
+    the old document needs no collection: it is freed by reference counting at once."""
+    old = gc.get_threshold()
+    try:
+        gc.set_threshold(old[0], old[1], 10)
+        store = DocStore()
+        assert gc.get_threshold() == (old[0], old[1], FULL_COLLECTION_AFTER) and gc.isenabled()
+        gc.set_threshold(old[0], old[1], 500)
+        DocStore()
+        assert gc.get_threshold() == (old[0], old[1], 500)  # a higher value is kept
+    finally:
+        gc.set_threshold(*old)
+    store.apply("set up", _setup)
+    before = weakref.ref(store.doc)
+    gc.disable()
+    try:
+        store.apply("c", lambda d: d.set_wire("W1", 1, colour="BU"))
+        assert before() is None  # freed without a collection: a document holds no cycles
+    finally:
+        gc.enable()
 
 
 def test_copy_data_is_a_deep_copy_that_keeps_shared_values() -> None:
