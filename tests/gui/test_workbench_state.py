@@ -22,7 +22,7 @@ from hds.drc import run_drc
 from hds.example_copy import EXAMPLES
 from hds.gui import strings as S
 from hds.gui.commands import conn_id, wire_id
-from hds.gui.dialogs import folder_state
+from hds.gui.export_dialog import folder_state
 from hds.gui.main_window import MainWindow
 from hds.wires_io import COLUMNS
 from hds.yaml_writer import HarnessDoc

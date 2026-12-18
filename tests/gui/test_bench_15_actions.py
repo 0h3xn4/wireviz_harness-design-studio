@@ -16,7 +16,7 @@ from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QApplication, QFileDialog
 
 from hds.adapter import load_harness
-from hds.gui.dialogs import AddConnectorDialog
+from hds.gui.add_connector_dialog import AddConnectorDialog
 from hds.gui.main_window import MainWindow
 from hds.yaml_writer import HarnessDoc, connection_set, harness_connections
 

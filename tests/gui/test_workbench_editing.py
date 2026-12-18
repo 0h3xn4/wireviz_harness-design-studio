@@ -20,9 +20,10 @@ from hds.block_outputs import DONE, OPEN, PROBLEM
 from hds.blocks import FILE_NAME
 from hds.example_copy import EXAMPLES, list_examples
 from hds.gui import commands
+from hds.gui.add_connector_dialog import AddConnectorDialog
 from hds.gui.block_editor_base import ALL
 from hds.gui.commands import DocStore, cable_id, conn_id, pin_id, wire_id
-from hds.gui.dialogs import AddConnectorDialog, part_details
+from hds.gui.dialogs import part_details
 from hds.gui.edit_dialogs import ConnectDialog, ExampleDialog, FindDialog
 from hds.gui.inspector import Inspector
 from hds.gui.lookup import FilterOption, find_items, signal_matches, target_items
@@ -461,14 +462,14 @@ def test_the_canvas_selects_the_wires_of_a_selected_cable(window: MainWindow) ->
 def test_show_in_the_check_window_selects_the_target(
     window: MainWindow, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from hds.gui import dialogs
+    from hds.gui import check_dialog
 
     _two(window)
     finding = SimpleNamespace(
         rule_id="r", severity="warning", target="W1:1+J2:3", message="m", requirement="q", fix=""
     )
     report = SimpleNamespace(findings=[finding], waived=[], not_checked=[])
-    monkeypatch.setattr(dialogs, "run_drc", lambda view: report)
+    monkeypatch.setattr(check_dialog, "run_drc", lambda view: report)
     dialog = window.show_check()
     assert not dialog.show_button.isEnabled()
     group = dialog.tree.topLevelItem(0)

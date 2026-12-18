@@ -24,22 +24,13 @@ from PySide6.QtWidgets import QAbstractButton, QApplication, QLabel, QToolButton
 
 from hds.blocks import Block, Box, Diagram, Subsystem
 from hds.config import KicadSettings
+from hds.gui.add_connector_dialog import AddConnectorDialog
 from hds.gui.block_dialogs import CopiesDialog, InsertSubsystemDialog
+from hds.gui.check_dialog import CheckDialog, WaiveDialog
 from hds.gui.commands import DocStore
+from hds.gui.config_dialog import ConfigDialog
 from hds.gui.device_window import DeviceWindow, KicadImportDialog, NewDeviceDialog
-from hds.gui.dialogs import (
-    GETTING_STARTED,
-    AddConnectorDialog,
-    CheckDialog,
-    ConfigDialog,
-    Dialog,
-    ExportDialog,
-    IcdDialog,
-    ProjectReportDialog,
-    TextDialog,
-    WaiveDialog,
-    about_text,
-)
+from hds.gui.dialogs import GETTING_STARTED, Dialog, TextDialog, about_text
 from hds.gui.edit_dialogs import (
     ConnectDialog,
     ConnectPinsDialog,
@@ -48,10 +39,13 @@ from hds.gui.edit_dialogs import (
     JointDialog,
     NewHarnessDialog,
 )
+from hds.gui.export_dialog import ExportDialog
+from hds.gui.icd_dialog import IcdDialog
 from hds.gui.inspector import ElidedButton
 from hds.gui.library_window import LibraryWindow
 from hds.gui.main_window import MainWindow
 from hds.gui.pin_table import PinTableDialog
+from hds.gui.report_dialog import ProjectReportDialog
 from hds.library import (
     DeviceConnector,
     DevicePin,

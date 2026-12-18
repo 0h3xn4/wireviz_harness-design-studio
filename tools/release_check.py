@@ -710,7 +710,7 @@ from pathlib import Path
 from PySide6.QtWidgets import QApplication
 
 from hds.gui import app as gui_app
-from hds.gui.dialogs import AddConnectorDialog
+from hds.gui.add_connector_dialog import AddConnectorDialog
 
 yml, shot, empty_shot, version = Path(sys.argv[1]), sys.argv[2], sys.argv[3], sys.argv[4]
 

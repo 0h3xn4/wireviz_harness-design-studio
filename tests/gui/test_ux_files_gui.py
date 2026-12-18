@@ -19,9 +19,11 @@ from PySide6.QtWidgets import QApplication, QFileDialog
 
 from hds.gui import strings as S
 from hds.gui import untitled, window_base
-from hds.gui.dialogs import ConfigDialog, ExportDialog, ProjectReportDialog
+from hds.gui.config_dialog import ConfigDialog
+from hds.gui.export_dialog import ExportDialog
 from hds.gui.library_window import LibraryWindow
 from hds.gui.main_window import MainWindow
+from hds.gui.report_dialog import ProjectReportDialog
 
 FIXTURES = Path(__file__).resolve().parents[1] / "fixtures"
 EXAMPLES = Path(__file__).resolve().parents[2] / "src" / "hds" / "examples"

@@ -128,7 +128,7 @@ def test_the_page_traces_each_requirement_to_its_components() -> None:
 
 def test_the_purpose_is_the_first_sentence_of_the_docstring() -> None:
     c = _components()
-    assert c.purpose(ROOT / "src" / "hds" / "cli.py") == (
+    assert c.purpose(ROOT / "src" / "hds" / "cli" / "__init__.py") == (
         "The command line `harness-design-studio` (short alias: `hds`)."
     )
     assert c.purpose(ROOT / "src" / "hds" / "drc" / "electrical.py").endswith("its sidecar.")

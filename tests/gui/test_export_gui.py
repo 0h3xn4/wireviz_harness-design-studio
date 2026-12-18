@@ -14,7 +14,7 @@ from pathlib import Path
 
 import pytest
 
-import hds.gui.dialogs as dialogs
+import hds.gui.export_dialog as export_dialog
 from hds.export import ExportResult
 from hds.gui.main_window import MainWindow
 
@@ -104,7 +104,7 @@ def test_the_export_runs_in_a_worker_and_the_window_stays_usable(
         assert gate.wait(10)
         return ExportResult(folder, yml.stem)
 
-    monkeypatch.setattr(dialogs, "export_harness", slow)
+    monkeypatch.setattr(export_dialog, "export_harness", slow)
     dialog = window.show_export()
     assert dialog.export() is None  # started; the result comes later
     assert dialog.busy and not dialog.export_button.isEnabled()

@@ -18,8 +18,10 @@ import hds
 import wireviz
 from hds.gui import app as gui_app
 from hds.gui import strings as S
+from hds.gui.add_connector_dialog import AddConnectorDialog
+from hds.gui.check_dialog import CheckDialog, WaiveDialog
 from hds.gui.commands import DocStore, conn_id, pin_id, wire_id
-from hds.gui.dialogs import AddConnectorDialog, CheckDialog, Dialog, WaiveDialog
+from hds.gui.dialogs import Dialog
 from hds.gui.inspector import Inspector
 from hds.gui.main_window import MainWindow
 from hds.meta import ConnectorMeta, Point, Waiver
@@ -482,10 +484,10 @@ def _select_finding(dialog: CheckDialog, severity: str) -> None:
 def test_waive_a_warning_needs_a_reason(
     window: MainWindow, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    import hds.gui.dialogs as dialogs
+    import hds.gui.check_dialog as check_dialog
 
     fake = _FakeDrc()
-    monkeypatch.setattr(dialogs, "run_drc", fake.run_drc)
+    monkeypatch.setattr(check_dialog, "run_drc", fake.run_drc)
     _two_connectors(window.store)
     dialog = window.show_check()
     assert "1 errors, 1 warnings, 0 waived, 1 rules not checked" in dialog.summary.text()
@@ -528,9 +530,9 @@ def test_waive_a_warning_needs_a_reason(
 def test_the_check_window_shows_how_to_fix_the_selected_finding(
     window: MainWindow, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    import hds.gui.dialogs as dialogs
+    import hds.gui.check_dialog as check_dialog
 
-    monkeypatch.setattr(dialogs, "run_drc", _FakeDrc().run_drc)
+    monkeypatch.setattr(check_dialog, "run_drc", _FakeDrc().run_drc)
     _two_connectors(window.store)
     dialog = window.show_check()
     assert dialog.fix.text() == S.SELECT_A_FINDING

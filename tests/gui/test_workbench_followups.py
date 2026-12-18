@@ -22,8 +22,10 @@ from PySide6.QtWidgets import QApplication, QMessageBox, QToolButton
 from hds.drc.report import Finding
 from hds.gui import graphviz_check, untitled
 from hds.gui import strings as S
+from hds.gui.add_connector_dialog import AddConnectorDialog
+from hds.gui.check_dialog import CheckDialog
 from hds.gui.commands import DocStore, cable_id, wire_id
-from hds.gui.dialogs import AddConnectorDialog, CheckDialog, ConfigDialog
+from hds.gui.config_dialog import ConfigDialog
 from hds.gui.harness_canvas import HarnessCanvas
 from hds.gui.icons import ICONS
 from hds.gui.inspector import label_of
