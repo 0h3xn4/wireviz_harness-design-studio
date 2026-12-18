@@ -70,7 +70,7 @@ def test_the_side_panel_of_a_block_shows_its_link_sums(folder: Path, qtbot: obje
     p = w.properties
     _select(w, "block:PCDU")
     assert p.block_form.isRowVisible(p.block_link_sums)
-    assert p.block_link_sums.text() == "Power: at least 12.5 W over 2 links"
+    assert p.block_link_sums.text() == "Power: from PCDU at least 12.5 W over 2 links"
     assert p.block_link_sums.toolTip() == S.BLK_LINK_SUMS_TIP
     _select(w, "block:Lone")  # no link: no row
     assert not p.block_form.isRowVisible(p.block_link_sums)
@@ -81,9 +81,9 @@ def test_the_side_panel_of_a_block_shows_its_link_sums(folder: Path, qtbot: obje
     edit.editingFinished.emit()
     QApplication.processEvents()
     _select(w, "block:PCDU")
-    assert p.block_link_sums.text() == "Power: 32.5 W over 2 links"
+    assert p.block_link_sums.text() == "Power: from PCDU 32.5 W over 2 links"
     _select(w, "block:TRX")
-    assert p.block_link_sums.text() == "Power: 20 W over 1 link"  # the data link has no sum
+    assert p.block_link_sums.text() == "Power: to TRX 20 W over 1 link"  # the data link has no sum
 
 
 def test_fields_of_an_interface_type_can_be_added_up(folder: Path, qtbot: object) -> None:
@@ -104,5 +104,5 @@ def test_fields_of_an_interface_type_can_be_added_up(folder: Path, qtbot: object
     assert fields.table.item(0, 3).text() == S.YES
     _select(w, "block:OBC")  # the side panel follows at once
     assert w.properties.block_link_sums.text() == (
-        "Data rate: 2 Mbit/s over 1 link\nPower: 12.5 W over 1 link"
+        "Data rate: from OBC 2 Mbit/s over 1 link\nPower: to OBC 12.5 W over 1 link"
     )

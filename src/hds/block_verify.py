@@ -48,11 +48,12 @@ a connector that the sidecar does not name (`not given`).
 of the type must carry (`lines`, `hds.vocabulary`). For each harness that builds such a link, the
 signal names of its wires between the two blocks (the pins of the connectors that carry the
 interface, as for the box connectors; both ends) are compared with the lines
-(`hds.signal_names.carries_line`, with the endings and prefixes of `config/naming.json` for the
-two devices): a line with no wire is the warning `link-line-missing`, which names the signal
-names it saw. A type without `lines`, a link that no harness builds yet and a harness without a
-wire between the two blocks (`not-wired`) are not checked. The lines are only compared: nothing
-is created from them.
+(`hds.signal_names.assign_lines`, with the endings and prefixes of `config/naming.json` for the
+two devices; one signal name carries at most one line, so `+28V_RTN` is the return and not also
+the supply, HF4-04): a line with no wire is the warning `link-line-missing`, which names the
+signal names it saw. A type without `lines`, a link that no harness builds yet and a harness
+without a wire between the two blocks (`not-wired`) are not checked. The lines are only compared:
+nothing is created from them.
 
 **Redundant pairs** (roadmap R72): two links that the diagram marks as a redundant pair
 (`redundant_with`) give the warning `redundant-shared` when, for one model, both are built in the
@@ -85,7 +86,7 @@ from hds.drc import TieProblem, chain_mates, tie_problems
 from hds.inline import inline_pairs
 from hds.interfaces import NOT_GIVEN, DevicePin, InterfaceRow, device_pins, interface_rows
 from hds.project_status import LineFinding, ProjectStatus
-from hds.signal_names import BUILT_IN, Naming, carries_line, naming_of
+from hds.signal_names import BUILT_IN, Naming, assign_lines, naming_of
 
 VERIFY_FORMAT = "hds-blocks-verify"  # the `format` of the JSON result
 VERIFY_VERSION = 1
@@ -167,6 +168,9 @@ class LineCheck:
     lines: tuple[str, ...]
     missing: tuple[str, ...]
     seen: tuple[str, ...]
+    # (line, signal name) of the lines found in a name that holds another line of the type too
+    # (`+28V_RTN` for `RTN`, HF4-04): the side panel names them, so that the person can judge
+    shared: tuple[tuple[str, str], ...] = ()
 
     @property
     def found(self) -> tuple[str, ...]:
@@ -672,8 +676,10 @@ def _line_checks(
         seen = tuple(
             dict.fromkeys(s.strip() for p in mine for s in p.signal.split(",") if s.strip())
         )
-        missing = tuple(x for x in lines if not any(carries_line(x, s, naming) for s in seen))
-        out.append(LineCheck(h, lines, missing, seen))
+        given = {w.line: w for w in assign_lines(lines, seen, naming)}  # one wire, one line
+        missing = tuple(x for x in lines if x not in given)
+        shared = tuple((w.line, w.signal) for w in given.values() if w.how == "shared")
+        out.append(LineCheck(h, lines, missing, seen, shared))
     return tuple(out)
 
 

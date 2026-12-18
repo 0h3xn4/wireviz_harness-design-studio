@@ -338,6 +338,10 @@ NOT_SAVED_EDIT: Final = "Not saved: the value you typed was not taken. {error}"
 NOT_CLOSED_EDIT: Final = (
     "The harness stays open: the value you typed was not taken. {error} Correct the value first."
 )
+NOT_CLOSED_SYSTEM_EDIT: Final = (
+    "The project stays open: the value you typed on the System tab was not taken. {error} "
+    "Correct the value first."
+)
 SAVED_ROWS_WAIT: Final = (
     "Saved {name}, but {n} pasted wire rows are not in the file: they wait in the Wires tab. "
     "Correct or delete them."
@@ -1686,6 +1690,12 @@ NEW_PIN_TIPS: Final[dict[int, str]] = {
     9: "The colour code of the pin, such as RD (WireViz pin colour)",
 }
 SAVE_DEVICE: Final = "Save to library"
+DEVICE_UNSAVED_TITLE: Final = "Device not saved"
+DEVICE_UNSAVED_TEXT: Final = (
+    "The tables of the device {name} hold changes that are not in the library yet. They are "
+    "lost when the window closes. Save them to the library?"
+)
+DEVICE_DISCARD: Final = "Discard the changes"
 SELECT_CONNECTOR_FOR_PINS: Final = "Select a connector to type its pins."
 PINS_OF: Final = "Pins of {cid}"
 CONNECTOR_FIRST: Final = "Type the connector name first."
@@ -2337,12 +2347,15 @@ BLK_STATUS: Final = "Status"
 BLK_CARRIES: Final = "Lines"
 BLK_CARRIES_TIP: Final = (
     "The lines that a link of this type must carry (Diagram > Types…), and which of them the "
-    "harness that builds it has a wire for."
+    "harness that builds it has a wire for. A signal name counts when it is the line or starts "
+    "or ends with it (TC_TX+ for TX+). A wire counts for one line only: +28V_RTN is the return "
+    "line, not also +28V."
 )
 BLK_CARRIES_WAITING: Final = "{lines} (checked when a harness builds the link)"
 BLK_CARRIES_ALL: Final = "{harness}: all {n} found ({lines})"
 BLK_CARRIES_SOME: Final = "{harness}: {found} found; missing {missing}"
 BLK_CARRIES_NONE: Final = "{harness}: missing {missing}"
+BLK_CARRIES_SHARED: Final = "  {line} counted for {signal}, a name that holds another line too"
 BLK_STATUS_LINE: Final = "{model}: {what}"
 BLK_STATUS_ENDS: Final = "{what} ({ends})"  # the harnesses, then the box connectors (R30)
 BLK_STATUS_OPEN: Final = "not built yet"
@@ -2693,10 +2706,13 @@ FIELD_AMBIGUOUS_ANY: Final = (
 )
 BLK_SUMS: Final = "Sums"
 BLK_LINK_SUMS: Final = "Link sums"
+BLK_BUNDLE_TIP: Final = (
+    "One line for {n} links to a folded subsystem: {ids}. A click selects them all."
+)
 BLK_LINK_SUMS_TIP: Final = (
-    "The number fields of the interface types that are added up, over all links of this block "
-    "that have the field, in both directions (no direction is guessed, no limit is checked); "
-    "at least … while a link has no value."
+    "The number fields of the interface types that are added up over the links of this block "
+    "that have the field: those drawn from it and those drawn to it, apart (the direction of "
+    "the arrow in the diagram; no limit is checked). At least … while a link has no value."
 )
 BLK_SUMS_TIP: Final = (
     "The number fields that are added up, over the blocks inside (at any depth); at least … "
