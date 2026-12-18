@@ -182,9 +182,7 @@ def test_the_profile_writes_chapters_and_the_one_number_of_the_standard(tmp_path
         ("sleeving", "9.8"),
     ):  # fmt: skip
         assert chapter in refs[process], process
-    assert [c.split(":")[0] for c in data["splice_checks"]] == [
-        f"7.2.{n}" for n in range(32, 42)
-    ]
+    assert [c.split(":")[0] for c in data["splice_checks"]] == [f"7.2.{n}" for n in range(32, 42)]
     sources = data["_sources"]
     assert set(sources) == keys
     assert all(v.startswith(EDITION) for v in sources.values())

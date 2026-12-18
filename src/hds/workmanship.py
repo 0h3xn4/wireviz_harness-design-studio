@@ -88,11 +88,9 @@ def _joined(items: list[str]) -> str:
     return ", ".join(items)
 
 
-def processes(view: HarnessView, references: dict[str, str]) -> list[tuple[str, str]]:
-    """The processes of the harness in the order of the sheet, each with its item: the
-    connectors of a termination, the splices, the joints, the shielded cables, the splices and
-    joints under sleeving, the connectors that mate, or `harness`."""
-    connectors = sorted(view.connectors(), key=lambda c: natural_key(c.id))
+def _terminations(connectors: list[ConnectorView], known: tuple[str, ...]) -> list[tuple[str, str]]:
+    """Each pin termination of the connectors (not the splices and joints) with the connectors
+    that use it: those of the project first, in its order, then the others by name."""
     by_termination: dict[str, list[str]] = {}
     for c in connectors:
         if c.is_splice:
@@ -101,10 +99,18 @@ def processes(view: HarnessView, references: dict[str, str]) -> list[tuple[str, 
             t = c.pin(p).termination
             if t and c.id not in by_termination.setdefault(t, []):
                 by_termination[t].append(c.id)
-    known = view.config.types.termination_keys()
     order = [t for t in known if t in by_termination]
     order += sorted((t for t in by_termination if t not in known), key=natural_key)
-    out = [(t, _joined(by_termination[t])) for t in order]
+    return [(t, _joined(by_termination[t])) for t in order]
+
+
+def processes(view: HarnessView, references: dict[str, str]) -> list[tuple[str, str]]:
+    """The processes of the harness in the order of the sheet, each with its item: the
+    connectors of a termination, the splices, the joints, the shielded cables, the splices and
+    joints under sleeving, the connectors that mate, or `harness`."""
+    connectors = sorted(view.connectors(), key=lambda c: natural_key(c.id))
+    known = view.config.types.termination_keys()
+    out = _terminations(connectors, known)
     splices = [c.id for c in connectors if c.is_splice and not c.is_joint]
     joints = [c.id for c in connectors if c.is_joint]
     shielded = sorted((c.id for c in view.cables() if c.shield), key=natural_key)

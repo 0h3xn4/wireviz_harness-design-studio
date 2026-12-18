@@ -839,6 +839,26 @@ harness-design-studio config config --set plan.cover_document_number "DOC-{harne
 
 See [plan.json](META_FORMAT.md#planjson).
 
+### Give the bench its workmanship references
+
+The technician reads the harness plan, not a workmanship standard of a hundred pages. `config/workmanship.json` names, for each process, the reference to follow: a chapter of a standard or a work instruction of your team. The harness plan then has the sheet *Workmanship*: the processes that this harness uses (its crimp and solder pins, splices, joints, shields, sleeving, stripping, and always harness identification, connector mating and test), each with its reference, and a short review list for each splice and joint with an empty column *Done*. The location of each splice and joint reads `to fill in`: WireViz holds no place along the harness, and a splice without a type or a place is a known cause of rework.
+
+To start from NASA-STD-8739.4A (with Change 2), write its profile and review it:
+
+1. Select **Design > Config and parts…**, choose `nasa-std-8739.4a` in the list next to **Write profile** and click **Write profile**. The file gets the chapter numbers and short titles of each process, the review list of the design practice for splices (7.2.32 to 7.2.41) and `max_shield_wires_per_splice` 4 (11.3.2). It copies no text of the standard.
+2. Add the references of your own processes: choose the key `workmanship.references.crimp` (or `workmanship.references` for all of them as JSON), type the value and click **Set**. A termination of your project, such as `ferrule`, needs its own reference.
+3. When the file fits, choose `workmanship.placeholder`, type `false` and click **Set**.
+
+On the command line:
+
+```
+harness-design-studio config config --apply-profile nasa-std-8739.4a
+harness-design-studio config config --set workmanship.references.ferrule "EXAMPLE WI-07 ferrules"
+harness-design-studio config config --apply-profile nasa-std-8739.4a --reviewed
+```
+
+Two rules use the file: `joint-wire-count` warns about a splice or joint with more wires than `max_wires_per_joint` (your team's number; the standard gives none), and `shield-splice-count` about more cable shields on one splice than `max_shield_wires_per_splice`. The rule `splice-undefined` warns about a splice or joint without a termination type, with or without the file. See [workmanship.json](META_FORMAT.md#workmanshipjson) and [The opt-in profile](ECSS_RULES.md#the-opt-in-profile).
+
 ### Save and apply a team standard
 
 When a config folder fits your team (its rule values, parts, types, kind folders and library settings), save it as a standard and start each new project from it:

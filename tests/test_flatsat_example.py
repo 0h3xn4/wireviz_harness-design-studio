@@ -293,15 +293,23 @@ def test_a_plan_has_no_value_to_fill_in(path: Path) -> None:
     view = load_harness(path, None, CONFIG)
     assert [o for _, opened in front_sheets(view) for o in opened] == []
     words = {"Notes", "Start here", path.stem}  # the legend, the headings, the length note
+    book = plan_workbook(view)
     left = [
         (sheet.name, cell.value)
-        for sheet in plan_workbook(view).sheets
+        for sheet in book.sheets
         if sheet.name not in words
         for row in sheet.rows
         for cell in row
         if cell is not None and isinstance(cell.value, str) and TO_FILL in cell.value
     ]
-    assert left == []
+    # the location of a splice or joint is written in at the bench (WireViz holds none, R97)
+    nodes = sum(c.is_splice for c in view.connectors())
+    review = [("Review", "value to fill in")] * nodes
+    assert left == [("Workmanship", TO_FILL)] * nodes + review
+    if nodes:  # each one in the column Location
+        sheet = next(sh for sh in book.sheets if sh.name == "Workmanship")
+        locations = [r[3].value for r in sheet.rows[4:] if len(r) > 3 and r[3] is not None]
+        assert locations.count(TO_FILL) == nodes
     cover = front_sheets(view)[0][0]
     prefix = "FS-HP" if path.stem in FLATSAT else "FS-EGSE"
     assert cover.rows[1][5].value == f"{prefix}-{path.stem}-A"

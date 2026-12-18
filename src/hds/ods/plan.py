@@ -5,11 +5,11 @@
     write_plan(load_harness("bench.yml"), Path("bench_plan.ods"))
 
 The plan starts with the sheets in the layout of HDS 5.3.0 (`hds.ods.layout53`: *Cover*,
-*Change_Register*, the harness sheet, *Notes* and the `CON_...` sheets), then the eleven work sheets
-below (`SHEETS`, with *Requirements* when it is used), each printed on A4 landscape at a fixed
-scale (the largest whole percent, at most 100, at which the columns fit one page wide) with the
-heading rows (the title, the length note on the sheets that show lengths, the search boxes and
-the column headings) repeated at the top of every page:
+*Change_Register*, the harness sheet, *Notes* and the `CON_...` sheets), then the eleven work
+sheets below (`SHEETS`, with *Workmanship* and *Requirements* when they are used), each printed on
+A4 landscape at a fixed scale (the largest whole percent, at most 100, at which the columns fit one
+page wide) with the heading rows (the title, the length note on the sheets that show lengths, the
+search boxes and the column headings) repeated at the top of every page:
 
 - *Start here*: the open items: the ends that are not decided (a wire end on no connector), the
   connectors and cables of the `.yml` that no connection set uses (WireViz leaves them out), the
@@ -86,6 +86,12 @@ the column headings) repeated at the top of every page:
   and a net with one pin or none say why they have no test; then, with two nets or more, an
   isolation test of each net against every other net. The pins and nets are in natural order;
   Result and Checked by stay empty for the person who tests.
+- *Workmanship* (only when a reviewed `config/workmanship.json` gives `references`; else the
+  sheet is not there, roadmap R97): the processes of the harness (`hds.workmanship.processes`)
+  with their item and reference (`to fill in` when the file gives none), then a block per splice
+  and joint: its reference, its location (always `to fill in`: WireViz holds none) and a row per
+  item of `splice_checks`, with an empty column *Done*. Its `to fill in` cells count on *Start
+  here* (the locations for manufacture) and are listed on *Review*.
 - *Requirements* (only when an item of the harness names a requirement ID: sidecar `reqs` of the
   harness, a connector or a wire; else the sheet is not there, roadmap R20): one row per ID of
   each item, in the order of the sidecar: the harness file, the requirement ID, its title in
@@ -267,7 +273,7 @@ REVIEW_SEARCH = (1, 2, 4)  # Item, Rule, Text
 REQUIREMENTS_HEAD = ("Harness", "Requirement", "Title", "Item")
 REQUIREMENTS_WIDTHS = (50, 40, 110, 40)
 REQUIREMENTS_SEARCH = (1, 2, 3)  # Requirement, Title, Item
-NOT_IN_LIST = f"not in {REQS_LABEL}"
+NOT_IN_LIST = f"not in {REQS_LABEL}"  # the title of an ID that the known list does not have
 WORKMANSHIP_HEAD = ("Item", "Process or check", "Reference", "Location", "Done")
 WORKMANSHIP_WIDTHS = (34, 84, 116, 28, 12)
 WORKMANSHIP_SEARCH = (1, 2)  # Process or check, Reference (A holds the word Search:)
@@ -277,7 +283,7 @@ WORKMANSHIP_NOTE = (
     "by hand. WireViz holds no place along the harness: fill in the location of each splice "
     "and joint."
 )
-PROCESSES_BAND = "Processes of the harness and their references"  # the title of an ID that the known list does not have
+PROCESSES_BAND = "Processes of the harness and their references"
 PROVENANCE_HEAD = ("Item", "Value", "SHA-256")
 PROVENANCE_WIDTHS = (34, 80, 150)
 PROVENANCE_SEARCH = (1,)  # Value

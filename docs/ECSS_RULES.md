@@ -8,6 +8,8 @@ The rules serve requirements of these standards:
 - ECSS-E-ST-20-07C (requirement IDs that start with `ECSS-E-ST-20-07_`).
 - ESCC 3901 (requirement ID `ESCC3901-4.4`).
 
+The rules `splice-undefined` and `shield-splice-count` serve paragraphs of the workmanship standard NASA-STD-8739.4A (with Change 2). They name the paragraph in their reason, not in the requirement column. See [Workmanship references](GETTING_STARTED.md#give-the-bench-its-workmanship-references).
+
 Some rules serve no requirement ID. Their requirement column shows `—`, and [Requirement IDs of the rules](#requirement-ids-of-the-rules) gives the reason for each of them.
 
 The worksheet [Family-group codes](FAMILY_GROUPS.md) maps the family-group codes of ECSS-Q-ST-30-11C to the part classes of `parts.json`.
@@ -62,6 +64,9 @@ The rules are in the order of the report.
 | `part-unapproved` | ESCC3901-4.4 | warning | A part that the harness uses is not in `parts.json`, has no approval status, is not `approved`, or is marked `unverified`. | Sidecar `part_id` (connector, wire) and `contact_part`. `parts.json` `approval` and `unverified`. | yes |
 | `depth-missing` | — | warning | The lengths at a connector are measured to its face (`length_to: face`), but the sidecar gives no `depth_mm`. The tool never guesses a depth. A connector with wires and no `length_to` is listed as not checked. | Sidecar connector `length_to` and `depth_mm`. | yes |
 | `termination-unknown` | — | warning | A pin states a termination (sidecar `termination`) that the project does not know: not the shipped `crimp` or `solder` and not in `config/types.json` (`terminations`). It is a typing mistake or an old name, and the harness plan cannot tell whether the pin is crimped. One finding for each connector and termination. A pin without a termination is not judged (the plan asks for it). See [Your own types](BLOCKS_FORMAT.md#your-own-types). | Sidecar pin `termination`. `config/types.json`. | yes |
+| `splice-undefined` | — | warning | A splice or a joint has no termination type: the sidecar `termination` of its first pin (a crimp splice, a solder joint or a termination of the project) is not given. The heading of its block on the plan then reads `termination: to fill in`. It serves NASA-STD-8739.4A 7.2.38 (a splice is fully defined on the drawing, with its type and its location; the plan asks for the location on the sheet *Workmanship*). | Sidecar pin `termination` of the splice or joint. | yes |
+| `joint-wire-count` | — | warning | More wire ends (shields too) end on one splice or joint than `config/workmanship.json` `max_wires_per_joint` allows. The finding names the wires. Without the value (no file, a placeholder file, no key) the rule is not checked; a harness without a splice or joint is not listed. No profile sets this value: NASA-STD-8739.4A gives no general count of wires in a splice. | WireViz connections. Sidecar `joint`. `workmanship.json` `max_wires_per_joint`. | yes |
+| `shield-splice-count` | — | warning | More cable shields end on one splice or joint than `config/workmanship.json` `max_shield_wires_per_splice` allows; the drain wire (a wire, not a shield) is not counted. It serves NASA-STD-8739.4A 11.3.2 (group grounding of shields: at most four conductors and a drain wire in one splice; the profile `nasa-std-8739.4a` writes 4). Without the value the rule is not checked; a harness without a shield on a splice is not listed. | WireViz connections (the shields, `s`). `workmanship.json` `max_shield_wires_per_splice`. | yes |
 | `connector-check-stale` | — | warning | The check record of a connector (`checked_by`, `checked_on`, `checked_sha256`) is not complete, or its hash is not the hash of the connector now: something that the check covers changed. See [The check of a connector](META_FORMAT.md#the-check-of-a-connector). Without a check record, the rule is not checked. | Sidecar connector check record. The `.yml` and the sidecar data that the hash covers. | yes |
 | `library-drift` | — | warning | A connector whose sidecar names its library entry (`library`) differs from that entry now: the part, the pins, a pin label or pin data that the entry gives, a part field or an interface field. One finding for each connector lists what differs and, with the sidecar `library_hash`, which side changed: the library, this harness or both. An entry that the library no longer has is a finding too. Without a connector that names an entry, or without a library folder in `library.json`, the rule is not checked. See [Library drift](META_FORMAT.md#library-drift). | Sidecar connector `library` and `library_hash`, part fields, interface fields and pin data. WireViz `type`, `subtype`, `pn`, `mpn`, `manufacturer`, `pins` and `pinlabels`. The library entry in the folder of `library.json`. | yes |
 | `interface-tie` | — | error | A harness that names the interfaces of the block diagram it implements (sidecar `harness.implements`) is not their harness: an id that the block diagram `system.blocks.yaml` of its folder does not have, no connector that mates one of the two blocks (`mates_device`), a harness kind that is not a model of both blocks (a link between two flight blocks), or another harness of the folder of the same kind that implements it too. A harness without a kind is a warning. One finding for each interface and problem. Without `implements`, or for a harness that is not saved, the rule is not checked. See [Implements](META_FORMAT.md#implements). | Sidecar `harness.implements`, `harness.kind`, connector `mates_device`. The block diagram of the folder. The `implements` and `kind` of the sidecars of the other harnesses of the folder. | only the warning |
@@ -119,6 +124,9 @@ The tool never changes the harness to fix a finding. This table tells a person w
 | `part-unapproved` | Approve the part in parts.json, or choose an approved part. |
 | `depth-missing` | Enter depth_mm of the connector in the sidecar (from its data sheet), or set length_to to rear if the lengths are measured to the rear. |
 | `termination-unknown` | Correct the termination of the pin in the sidecar, or add it to the project (Design > Types of the project…, or config/types.json terminations). |
+| `splice-undefined` | Give the splice or joint its termination (Inspector: Termination of the splice, or the sidecar termination of its pin), for example crimp or solder. |
+| `joint-wire-count` | Split the splice or joint into two, or move wires to another one; waive the warning with a reason when the process allows it. |
+| `shield-splice-count` | Ground the shields over two splices, each with its own drain wire; waive the warning with a reason when the process allows it. |
 | `connector-check-stale` | Check the connector against its ICD again. Then record your name, the day and the hash that 'harness-design-studio drc FILE --connector-hash ID' prints in the sidecar. |
 | `library-drift` | When the library changed, take the library version with 'harness-design-studio library update FILE CONNECTOR' (or Update from library in the library window). When the connector was changed here on purpose, save it to the library (Save to library under the entry name) or waive the warning with a reason; the update asks first (--force) and would undo the edit. The harness's own pin labels and pin data, where the entry gives none, are not an edit: the update keeps them. |
 | `interface-tie` | Add the missing end connector (with mates_device), set the harness kind, or correct harness.implements (Inspector: Implements; block diagram: Implement in open harness). |
@@ -214,6 +222,9 @@ A rule that names no requirement ID gives a written reason why it is a rule. A t
 | `shield-pin-wired` | The harness plan shows this build data; a value that is missing or names nothing cannot be built. The design assessment has no requirement for it. |
 | `depth-missing` | The harness plan shows this build data; a value that is missing or names nothing cannot be built. The design assessment has no requirement for it. |
 | `termination-unknown` | The harness plan shows this build data; a value that is missing or names nothing cannot be built. The design assessment has no requirement for it. |
+| `splice-undefined` | NASA-STD-8739.4A with Change 2 7.2.38: a splice is identified and fully defined on the drawings, with its type and location. The design assessment has no requirement for it. |
+| `joint-wire-count` | The limit of the team in config/workmanship.json max_wires_per_joint. The design assessment has no requirement for it. |
+| `shield-splice-count` | NASA-STD-8739.4A with Change 2 11.3.2 (group grounding of shields), through config/workmanship.json max_shield_wires_per_splice. The design assessment has no requirement for it. |
 | `connector-check-stale` | It keeps the record of a person's check of a connector against its ICD true. The design assessment has no requirement for it. |
 | `library-drift` | It keeps a connector in step with the library entry it came from (REQ-LIB-07 and REQ-LIB-09 of 5.3). The design assessment has no requirement for it. |
 | `interface-tie` | It keeps a harness in step with the block diagram of its project, the plan of the systems engineer (roadmap R26). The design assessment has no requirement for it. |
@@ -245,20 +256,20 @@ The rule `emc-class-split` is also always *not checked*. The rule `emc-mixed` is
 
 ## The opt-in profile
 
-Harness Design Studio has one standard profile: `ecss-q-st-30-11c`. It holds values that ECSS-Q-ST-30-11C states. Harness Design Studio never applies it automatically.
+Harness Design Studio has these standard profiles: `ecss-q-st-30-11c` holds values that ECSS-Q-ST-30-11C states, and `nasa-std-8739.4a` holds the workmanship references of NASA-STD-8739.4A (`workmanship.json`). Harness Design Studio never applies a profile automatically.
 
-To write the profile into a config folder:
+To write a profile into a config folder:
 
 ```
 harness-design-studio config config --apply-profile ecss-q-st-30-11c
 ```
 
-In the Workbench, use **Design > Config and parts…** and click **Write ECSS profile**.
+In the Workbench, use **Design > Config and parts…**, choose the profile in the list next to **Write profile** and click **Write profile**.
 
 What the profile does:
 
 - It writes a value only where the key is missing or `null`. It keeps each value that a person set, also when that value is different from the standard. The command lists each kept value.
-- It records the requirement ID of each value under `_sources`.
+- It records the requirement ID (or the standard and its paragraph) of each value under `_sources`.
 - It marks each file that gets a value with `"placeholder": true`. The rules do not use these values until a person reviews them.
 - It writes no ampacity table, no ambient temperature, no shield concept and no parts. You must supply them.
 
@@ -269,6 +280,8 @@ harness-design-studio config config --apply-profile ecss-q-st-30-11c --reviewed
 ```
 
 This sets `"placeholder": false` in the profile files that exist and hold values. It writes no value.
+
+### `ecss-q-st-30-11c`
 
 The values of the profile:
 
@@ -291,3 +304,28 @@ The values of the profile:
 | Wires | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 15 | 25 | 50 | 100 | 200 | 300 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | K | 1 | 0.9 | 0.81 | 0.76 | 0.71 | 0.66 | 0.62 | 0.6 | 0.59 | 0.57 | 0.49 | 0.4 | 0.29 | 0.21 | 0.15 | 0.12 |
+
+### `nasa-std-8739.4a`
+
+The profile writes the workmanship references of **NASA-STD-8739.4A with Change 2** (approved 2016-06-30), *Workmanship Standard for Crimping, Interconnecting Cables, Harnesses, and Wiring*, into `workmanship.json`: for each process the chapter or paragraph numbers and a short title in our own words. It copies no text of the standard: get the standard itself from the NASA Technical Standards System. Each reference is one key (`references.<process>`), so the profile keeps a reference that your team wrote and adds the others.
+
+- `splice_checks`: a short review list for each splice and joint, from the design practice 7.2.32 to 7.2.41. The harness plan shows it on the sheet *Workmanship*, to tick by hand.
+- `max_shield_wires_per_splice` 4: the one number that the standard gives for a splice. 11.3.2 allows at most four conductors plus a drain wire in one splice when shield grounding wires are grounded as a group. The key counts the cable shields that end on a splice; the drain wire is not counted (rule `shield-splice-count`).
+- It writes no `max_wires_per_joint`: the standard gives no general count of wires in a splice. A team that has one sets it (rule `joint-wire-count`).
+- The references name the edition of the copy that was used. A team that works to another edition (for example with Change 3) checks the numbers and changes the references.
+
+| File | Key | Value | Requirement ID | Source in the standard |
+| --- | --- | --- | --- | --- |
+| `workmanship.json` | `references.crimp` | NASA-STD-8739.4A with Change 2, chapter 12, 13.2 (crimp connections; crimp-type connectors) | NASA-STD-8739.4A with Change 2 | chapter 12, 13.2 |
+| `workmanship.json` | `references.solder` | NASA-STD-8739.4A with Change 2, 13.3, 13.4 (solder-type connectors; non-removable solder cups) | NASA-STD-8739.4A with Change 2 | 13.3, 13.4 |
+| `workmanship.json` | `references.splice` | NASA-STD-8739.4A with Change 2, chapter 19, 7.2.32 to 7.2.41 (splicing; design of splices) | NASA-STD-8739.4A with Change 2 | chapter 19, 7.2.32 to 7.2.41 |
+| `workmanship.json` | `references.joint` | NASA-STD-8739.4A with Change 2, chapter 19, 19.3, 7.2.32 to 7.2.41 (splicing, soldered splices) | NASA-STD-8739.4A with Change 2 | chapter 19, 19.3, 7.2.32 to 7.2.41 |
+| `workmanship.json` | `references.shield` | NASA-STD-8739.4A with Change 2, chapter 11 (cable shielding and shield termination) | NASA-STD-8739.4A with Change 2 | chapter 11 |
+| `workmanship.json` | `references.sleeving` | NASA-STD-8739.4A with Change 2, 9.8 to 9.11 (insulation and heat-shrinkable sleeving) | NASA-STD-8739.4A with Change 2 | 9.8 to 9.11 |
+| `workmanship.json` | `references.stripping` | NASA-STD-8739.4A with Change 2, chapter 10 (stripping insulation) | NASA-STD-8739.4A with Change 2 | chapter 10 |
+| `workmanship.json` | `references.forming` | NASA-STD-8739.4A with Change 2, chapter 9 (forming wires into cables and harnesses) | NASA-STD-8739.4A with Change 2 | chapter 9 |
+| `workmanship.json` | `references.harness_identification` | NASA-STD-8739.4A with Change 2, chapter 14 (harness identification) | NASA-STD-8739.4A with Change 2 | chapter 14 |
+| `workmanship.json` | `references.connector_mating` | NASA-STD-8739.4A with Change 2, chapter 17 (connector mating) | NASA-STD-8739.4A with Change 2 | chapter 17 |
+| `workmanship.json` | `references.test` | NASA-STD-8739.4A with Change 2, chapter 18 (testing and inspection) | NASA-STD-8739.4A with Change 2 | chapter 18 |
+| `workmanship.json` | `splice_checks` | the review list: 7.2.32: the splice is needed (splices are kept to a minimum); 7.2.33: the sleeving over the splice is protected from cold flow and abrasion; 7.2.34: one layer of heat-shrinkable sleeving (or insulation) covers it, with the isolation that the drawing asks for; 7.2.35: staggered with the other splices (bundle diameter); 7.2.36: not where the cable flexes, not in a bend; 7.2.37: not within two harness diameters of a breakout; 7.2.38: type and location are on the drawing; 7.2.39: no solder sleeve near sensors, optics or parts that contamination harms; 7.2.40: alloy and flux of a solder sleeve suit the wire; 7.2.41: the parts around are protected from the heat while it is made | NASA-STD-8739.4A with Change 2 | 7.2.32 to 7.2.41, design practice for splices, in short |
+| `workmanship.json` | `max_shield_wires_per_splice` | 4 | NASA-STD-8739.4A with Change 2 | 11.3.2: at most four conductors plus a drain wire in one splice (group grounding of shields; the drain wire is not counted) |

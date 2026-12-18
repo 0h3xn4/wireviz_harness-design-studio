@@ -1777,6 +1777,36 @@ def write_parts() -> None:
     ).write()
 
 
+# ---- workmanship references (R97) ----------------------------------------------------------------
+
+# The references of the flatsat bench beyond the profile: its own terminations (config/types.json)
+# and the team's limit of wires in one splice or joint. Design > Config and parts…: Write profile
+# with nasa-std-8739.4a chosen, then the keys below with their sources, then placeholder false.
+WORKMANSHIP_EDITS = [
+    ("workmanship.references.IDC", "EXAMPLE WI-07: insulation displacement of the debug leads"),
+    ("workmanship._sources.references.IDC", "EXAMPLE: work instruction of the flatsat bench"),
+    ("workmanship.references.ferrule", "EXAMPLE WI-08: ferrules in screw terminals"),
+    ("workmanship._sources.references.ferrule", "EXAMPLE: work instruction of the flatsat bench"),
+    ("workmanship.max_wires_per_joint", "4"),
+    ("workmanship._sources.max_wires_per_joint", "EXAMPLE: team practice of the flatsat bench"),
+    ("workmanship.placeholder", "false"),
+]
+
+
+def write_workmanship() -> None:
+    """config/workmanship.json: the profile nasa-std-8739.4a, written as `config
+    --apply-profile` writes it, then the references and the limit of the team."""
+    import contextlib
+
+    from hds.cli import main
+    from hds.config import plan_edits
+
+    (CFG / "workmanship.json").unlink(missing_ok=True)
+    with contextlib.redirect_stdout(io.StringIO()):
+        assert main(["config", str(CFG), "--apply-profile", "nasa-std-8739.4a"]) == 0
+    plan_edits(CFG, WORKMANSHIP_EDITS).write()
+
+
 # ---- the other inputs: what the team got from elsewhere and imported ---------------------------
 
 
@@ -1994,6 +2024,7 @@ def generate() -> None:
     LIB_HASHES.clear()
     LIB_HASHES.update(library_hashes())
     write_parts()
+    write_workmanship()
     write_logo()
     write_harnesses({})
     hashes = compute_hashes()

@@ -3,17 +3,18 @@
 """The optional `config/` folder: team values that the rules need and that no tool may invent.
 
 Files: `derating.json`, `emc.json`, `segregation.json`, `parts.json`, `plan.json`,
-`naming.json`, `colours.json`, `workmanship.json`. Each holds one JSON object. `"placeholder": true` in a file says
-that a person has not reviewed its values yet: the rules that need them report `not checked` and
-name the file, and the harness plan and the wire import do not use it. A file that is missing is
-the same as a file with no values. Nothing here has a built-in default.
+`naming.json`, `colours.json`, and the optional `workmanship.json` (`OPTIONAL_FILES`). Each holds
+one JSON object. `"placeholder": true` in a file says that a person has not reviewed its values
+yet: the rules that need them report `not checked` and name the file, and the harness plan and
+the wire import do not use it. A file that is missing is the same as a file with no values.
+Nothing here has a built-in default.
 
 Each file holds only its own keys (`file_keys`); another key is a `ConfigError`. A value of the
 rules that is not correct is not an error: the rule that reads it is `not checked` and says why
 (`CHECKS`, `hds.drc.context`). Four parts are strict, because a tool uses them as they are: the
 `crimp_tool`, `_library` and `_imports` of `parts.json`, all of `plan.json`, all of
-`naming.json`, all of `colours.json` and all of `workmanship.json`. `plan_edits` is the one planner of an edit of a single
-key (`config --set` and the Config window of the Workbench).
+`naming.json`, all of `colours.json` and all of `workmanship.json`. `plan_edits` is the one
+planner of an edit of a single key (`config --set` and the Config window of the Workbench).
 
 The kinds of harness (`KINDS`, the sidecar `harness.kind`): the optional folder
 `config/kinds/<KIND>/` holds config files with the names of `CONFIG_FILES`. For a harness of that
@@ -88,7 +89,12 @@ LABEL_EXAMPLE = "{harness}-{device}/{connector}"
 COVER_FIELDS = ("harness", "kind", "pn", "revision", "title")
 COVER_KEYS = ("cover_document_number", "cover_release", "cover_company", "cover_contact")
 COVER_EXAMPLE = "DOC-{harness}-{revision}"
-STRICT_FILES = ("plan", "naming", "colours", "workmanship")  # every value is checked when the file is read
+STRICT_FILES = (
+    "plan",
+    "naming",
+    "colours",
+    "workmanship",
+)  # every value is checked when the file is read
 SOURCES_KEY = "_sources"  # in a file the profile wrote: key -> "requirement ID: note"
 # `parts.json`: the table of parts, the library record that a person types, and the record of
 # each file that `import-parts` read (`hds.drc.parts`).
