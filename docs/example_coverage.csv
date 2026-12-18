@@ -145,7 +145,7 @@ types:block_types.*.hidden,flatsat/config/types.json,"Design > Types of the proj
 requirements:id,flatsat/config/requirements.csv,Design > Requirements…: the column ID,
 requirements:title,flatsat/config/requirements.csv,Design > Requirements…: the column Title,
 cli:render,flatsat/W101.yml,Preview tab; File > Export…,render flatsat/W101.yml -o out
-cli:drc,flatsat/,"Design > Check ECSS rules; File > Project report… (the status of the folder, with the Test results of the exported plans); the head of the System tab (Tests: n of m written)",drc --project flatsat --release
+cli:drc,flatsat/,"Design > Check ECSS rules; File > Project report… (the status of the folder, with the Test results of the exported plans); the head of the System tab (Test results: n of m rows filled in)",drc --project flatsat --release
 cli:plan,flatsat/W204.yml,File > Export… (the harness plan .ods),plan flatsat/W204.yml --config flatsat/config
 cli:export,flatsat/W104.yml,File > Export…,export flatsat/W104.yml --config flatsat/config -o out --release
 cli:config,flatsat/config/,Design > Config and parts…,"config flatsat/config --set naming.prefixes '[""RS422""]'"

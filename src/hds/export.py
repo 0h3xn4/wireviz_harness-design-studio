@@ -315,11 +315,18 @@ def output_names(stem: str) -> list[str]:
 
 def modified_outputs(out_dir: Path, stem: str) -> list[str]:
     """The outputs in `out_dir` that were changed after the last export of `stem` (a plan that
-    people filled in, for example), from its provenance file. An export would replace them."""
+    people filled in, for example), from its provenance file, and the plan `<stem>.ods` when it
+    holds written test results also without a provenance file (made by `plan`, HF3-01). An export
+    would replace them."""
+    from hds.ods import plan_path, written_results
     from hds.provenance import modified_outputs as modified
     from hds.provenance import provenance_path
 
-    return modified(provenance_path(out_dir, stem))
+    out = modified(provenance_path(out_dir, stem))
+    plan = plan_path(out_dir, stem)
+    if plan.name not in out and written_results(plan):
+        out.append(plan.name)
+    return out
 
 
 @dataclass
@@ -331,7 +338,9 @@ class ExportResult:
     without a revision); `revision` the revision line on the drawing (None: the harness has no
     revision, AUD-12); `refused` the outputs that were changed after the last export, when the
     export refused to replace them (nothing is written then); `release` the release check
-    (`hds.drc.release.ReleaseCheck`, None when the rules could not run). No output holds it."""
+    (`hds.drc.release.ReleaseCheck`, None when the rules could not run); `kept` the copy of the
+    replaced plan with its test results (`<stem>.results-<date>.ods`, HF3-04) and `kept_written`
+    the results it holds. No output holds it."""
 
     folder: Path
     stem: str
@@ -343,6 +352,8 @@ class ExportResult:
     revision: str | None = None
     refused: list[str] = field(default_factory=list)
     release: Any = None
+    kept: Path | None = None
+    kept_written: int = 0
 
     @property
     def ok(self) -> bool:
@@ -396,10 +407,10 @@ def export_harness(
     if view is None:
         view = load_harness(yml, meta, config_dir)
     result.revision = drawing_revision(view.harness.metadata)
-    if not force and out_dir.is_dir():
-        result.refused = modified_outputs(out_dir, stem)
-        if result.refused:
-            return result
+    changed = modified_outputs(out_dir, stem) if out_dir.is_dir() else []
+    if not force and changed:
+        result.refused = changed
+        return result
     out_dir.mkdir(parents=True, exist_ok=True)
     # No provenance file vouches for a folder that is half made: the old one goes first, the new
     # one is written last (AUD-27).
@@ -418,10 +429,14 @@ def export_harness(
         return render_files(yml, out_dir, DEFAULT_FORMATS, result.warnings)
 
     def plan() -> list[Path]:
-        from hds.ods import verify_plan, write_plan
+        from hds.ods import keep_old_plan, verify_plan, write_plan, written_results
 
         nonlocal plan_status
-        path = write_plan(view, out_dir / f"{stem}.ods")
+        old = out_dir / f"{stem}.ods"
+        # a replaced plan that people filled in is kept, never overwritten (HF3-04)
+        result.kept_written = written_results(old) or 0
+        result.kept = keep_old_plan(old, always=old.name in changed)
+        path = write_plan(view, old)
         result.plan_problems = list(verify_plan(path, view))
         plan_status = "failed" if result.plan_problems else "passed"
         return [path]

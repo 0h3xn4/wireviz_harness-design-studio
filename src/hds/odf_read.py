@@ -141,6 +141,13 @@ def _repeat(e: Element, attr: str, where: str) -> int:
     return n
 
 
+def ods_sheet_names(path: str | Path) -> list[str]:
+    """The names of the sheets of an `.ods` table, in the order of the file. Raises
+    `OdsError`."""
+    root = _content(Path(path))
+    return [t.get(_odf("table", "name")) or "" for t in root.iter(_odf("table", "table"))]
+
+
 def ods_rows(path: str | Path, sheet_name: str | None = None) -> Iterator[tuple[int, list[str]]]:
     """The rows of the first sheet of an `.ods` table, or of the sheet named `sheet_name`: (row
     number in the sheet, cells). Repeated cells and rows are expanded; empty cells at the end of a

@@ -7,6 +7,9 @@ writes one by one, from the same modules, and adds nothing of its own:
 - *Report*: what the folder is, one line per part (the summaries below) and what each sheet
   holds;
 - *Status*: the status table of `drc --project DIR` (`hds.project_status`);
+- *Test results*: each distinct *Result* text of the plan of each harness with its count (the
+  plans next to the harnesses or in the folder of their last export), when a plan holds one;
+  the tool does not judge them (HF3-06);
 - *Interfaces*, *Devices*, *Connections*, *Mate* and *Chain test*: the project file of `wires
   --project DIR` (`hds.interfaces`, the bench sheets of `hds.mate_sheet`);
 - *Trace matrix*: the requirement trace matrix of `wires --project DIR --trace FILE`
@@ -54,11 +57,14 @@ PLANNED_COLUMNS = (
 PLANNED_WIDTHS = (20.0, 35.0, 35.0, 50.0, 18.0, 16.0, 16.0, 60.0, 70.0)
 FINDING_COLUMNS = ("Severity", "Code", "Target", "Message")
 FINDING_WIDTHS = (18.0, 26.0, 50.0, 180.0)
+RESULT_COLUMNS = ("Harness", "Plan", "Result text", "Rows")
+RESULT_WIDTHS = (40.0, 50.0, 140.0, 16.0)
 NO_MODEL = "no model in common"
 
 # What each sheet holds, in the order of the file (the rows of *Report* under the summary).
 SHEETS = (
     ("Status", "the rules, release blockers, outputs and mass of each harness (drc --project)"),
+    ("Test results", "each Result text written in the plans, with its count (not judged)"),
     ("Interfaces", "the interfaces between devices, for systems engineers (wires --project)"),
     ("Devices", "the box pins of each device and the wire that reaches them, for AIT"),
     ("Connections", "the connection list: each box pin and the harness connectors on it"),
@@ -135,6 +141,9 @@ class ProjectReport:
     def sheets(self) -> tuple[Sheet, ...]:
         title = self.title
         out: list[Sheet] = [status_sheet(self.status, title)]
+        results = result_rows(self.status)
+        if results:
+            out.append(table_sheet(title, "Test results", RESULT_COLUMNS, results, RESULT_WIDTHS))
         if self.interfaces is not None:
             connections, interfaces, devices = project_sheets(self.interfaces, title)
             out += [interfaces, devices, connections, *bench_sheets(self.interfaces, title)]
@@ -162,6 +171,21 @@ class ProjectReport:
     def ods(self) -> bytes:
         """The `.ods` bytes. The same project always gives the same bytes."""
         return tables_ods(self.title, self.sheets())
+
+
+def result_rows(status: ProjectStatus) -> list[tuple[str, ...]]:
+    """One row per harness and distinct *Result* text of its plan: the harness, the state of
+    the plan (`written`, `plan changed since export`, ...), the text and how many test rows hold
+    it."""
+    rows: list[tuple[str, ...]] = []
+    for r in status.rows:
+        t = r.tests
+        if t is None:
+            continue
+        for text, n in t.texts:
+            plan = f"{t.written} of {t.total} written" if t.counted else t.state
+            rows.append((r.file, plan, text, str(n)))
+    return rows
 
 
 def planned_rows(v: Verification) -> list[tuple[str, ...]]:
@@ -262,5 +286,6 @@ __all__ = [
     "default_name",
     "planned_rows",
     "read_report",
+    "result_rows",
     "write_report",
 ]

@@ -20,20 +20,22 @@ folder when it exists (as the Workbench finds it next to a harness, D7), else no
   when no line has one (nothing is invented);
 - `Outputs`: the provenance check of `export --check` (`hds.provenance.check_outputs`) on the
   provenance file `<stem>.provenance.json` in the outputs folder (default: the folder of the
-  harnesses): `current`, `stale` (an input or a version changed), `modified` (an output was
+  last export of each harness, next to it or in a subfolder such as `out/`, HF3-19):
+  `current`, `stale` (an input or a version changed), `modified` (an output was
   changed after the export), `missing` (an output is gone), `check failed` (the plan check of the
   export failed), `not exported` (no provenance file) or `unreadable`;
 - `Test results`: how far testing got (`hds.ods.plan_results`, roadmap R49): the written
   *Result* cells of the *Test* sheet of the filled-in plan `<stem>.ods` in the outputs folder,
-  `12 of 40 written`; `not exported` (no plan), `plan changed since export` (the tests of the
+  `12 of 40 written: "PASS" 12` (each distinct text, HF3-06); `(plan of rev A)` for the plan of
+  another revision (HF3-18); `not exported` (no plan), `plan changed since export` (the tests of the
   harness are no longer those of the plan), `no tests` or `cannot be read`. The tool counts what
   the person wrote and does not judge pass or fail;
 - `Note`: why the outputs are not current, or why the harness cannot be read.
 
 A harness that cannot be read is a row with its problem, and the other harnesses are still
-listed. The summary adds the tests written of the project (`Tests: 12 of 40 written`, with the
-plans that are not counted) and its mass: the total of the harnesses, marked incomplete while a
-line has no mass or a harness cannot be read.
+listed. The summary adds the tests written of the project (`Test results: 12 of 40 rows filled
+in, in 2 of 14 plans`, with the plans that are not counted) and its mass: the total of the
+harnesses, marked incomplete while a line has no mass or a harness cannot be read.
 
 The table is a derived, read-only view: nothing is stored, and no file is written next to
 the harnesses. It is printed as text or JSON, or written as `.ods`, `.csv` or `.tsv`."""
@@ -58,6 +60,7 @@ from hds.ods import (
     TO_FILL,
     PlanResults,
     Sheet,
+    outputs_folder,
     plan_results,
     results_summary,
     table_sheet,
@@ -253,8 +256,8 @@ class ProjectStatus:
         return f"{line} {self.mass_line()}"
 
     def tests_line(self) -> str:
-        """`Tests: 12 of 40 written` over the harnesses that can be read, with the plans that
-        are not counted (R49); empty when no harness can be read."""
+        """`Test results: 12 of 40 rows filled in, in 2 of 14 plans` over the harnesses that can
+        be read, with the plans that are not counted (R49); empty when no harness can be read."""
         return results_summary([r.tests for r in self.rows if r.tests is not None])
 
     def _where(self) -> str:
@@ -317,12 +320,17 @@ class ProjectStatus:
         found = [r.tests for r in self.rows if r.tests is not None]
         counted = [t for t in found if t.counted]
         states: dict[str, int] = {}
+        texts: dict[str, int] = {}
         for t in found:
             states[t.state] = states.get(t.state, 0) + 1
+        for t in counted:
+            for text, n in t.texts:
+                texts[text] = texts.get(text, 0) + n
         return {
             "written": sum(t.written for t in counted),
             "total": sum(t.total for t in counted),
             "plans": states,
+            "results": dict(sorted(texts.items(), key=lambda kv: (-kv[1], kv[0]))),
         }
 
     def json(self) -> str:
@@ -369,15 +377,22 @@ def _outputs(view: HarnessView, folder: Path) -> tuple[str, tuple[str, ...]]:
 
 
 def _row(
-    path: Path, config: Path | None, outputs: Path
+    path: Path, config: Path | None, outputs: Path | None
 ) -> tuple[HarnessStatus, HarnessView | None]:
+    """One row; `outputs` None: the outputs folder of the last export of the harness, next to it
+    or in a subfolder (`hds.ods.outputs_folder`, HF3-19)."""
     try:
         view = load_harness(path, None, config)
     except (OSError, ValueError) as exc:
         return HarnessStatus(path.name, problem=" ".join(str(exc).split())), None
     report = run_drc(view)
     rc = release_check(view, report)
+    place = path.parent
+    if outputs is None:
+        outputs = outputs_folder(place, view.name)
     state, notes = _outputs(view, outputs)
+    if outputs.resolve() != place.resolve() and outputs.parent.resolve() == place.resolve():
+        notes = (f"outputs in {outputs.name}/ (the folder of the last export)", *notes)
     budget = harness_budget(view)
     tests = plan_results(view, outputs)
     return HarnessStatus(
@@ -418,7 +433,7 @@ def read_status(
     paths = sorted((p for p in root.glob("*.yml") if p.is_file()), key=lambda p: p.name)
     if not paths:
         raise ProjectError(f"There is no .yml file in {root}: give the folder of the harnesses.")
-    read = [_row(p, conf, out) for p in paths]
+    read = [_row(p, conf, None if outputs is None else out) for p in paths]
     views = [(p.name, view) for p, (_, view) in zip(paths, read, strict=True) if view is not None]
     unread = [p.name for p, (_, view) in zip(paths, read, strict=True) if view is None]
     pairs = inline_pairs(views, unread)

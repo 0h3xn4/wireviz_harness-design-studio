@@ -267,9 +267,25 @@ def _plan(view: HarnessView, out: Path) -> tuple[Path, list[str]]:
 
 
 def cmd_plan(args: argparse.Namespace) -> int:
+    from hds.ods import copy_name, keep_old_plan, written_results
+
     view = _view(args)
     out = Path(args.output) if args.output else Path(args.file).with_suffix(".ods")
+    written = written_results(out)
+    if written and not args.force:  # test records are never replaced without a word (HF3-01)
+        _err(
+            f"{PROG} plan: {out} holds {written} written test result{'' if written == 1 else 's'}; "
+            "nothing written."
+        )
+        _err(
+            f"{PROG} plan: give --force to replace it; the old plan with its results is then "
+            f"kept as {copy_name(out).name}."
+        )
+        return FAIL
+    kept = keep_old_plan(out)
     path, problems = _plan(view, out)
+    if kept is not None:
+        _out(f"kept a copy of the old plan as {kept}")
     _out(f"wrote {path}")
     _config_used(view)
     for p in problems:
@@ -321,13 +337,25 @@ def cmd_export(args: argparse.Namespace) -> int:
     out_dir = Path(args.output) if args.output else yml.parent
     result = export_harness(yml, out_dir, view=view, force=args.force)
     if result.refused:
+        from hds.ods import written_results
+
         for name in result.refused:
-            _err(f"{PROG} export: {out_dir / name} was changed after the last export.")
+            written = written_results(out_dir / name) if name == f"{yml.stem}.ods" else 0
+            if written:
+                _err(
+                    f"{PROG} export: {out_dir / name} holds {written} written test "
+                    f"result{'' if written == 1 else 's'}."
+                )
+            else:
+                _err(f"{PROG} export: {out_dir / name} was changed after the last export.")
         _err(
-            f"{PROG} export: nothing written. Save a copy of the changed file(s) (a plan that "
-            "people filled in, for example), then export again with --force."
+            f"{PROG} export: nothing written. Export again with --force to replace the changed "
+            "file(s); a plan that people filled in is then kept as "
+            f"{yml.stem}.results-<date>.ods. Save a copy of any other changed file first."
         )
         return FAIL
+    if result.kept is not None:
+        _out(f"kept a copy of the old plan as {result.kept}")
     for line in result.warnings:
         _err(line)
     for p in result.outputs:
@@ -1731,6 +1759,11 @@ def build_parser() -> argparse.ArgumentParser:
     p = sub.add_parser("plan", help="write the harness plan (.ods) and verify it")
     _harness_args(p)
     p.add_argument("-o", "--output", help="the .ods file (default: <file>.ods)")
+    p.add_argument(
+        "--force",
+        action="store_true",
+        help="replace a plan that holds written test results (a dated copy of it is kept)",
+    )
     p.set_defaults(fn=cmd_plan)
 
     p = sub.add_parser(

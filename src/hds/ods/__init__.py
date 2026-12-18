@@ -24,7 +24,17 @@ from hds.ods.plan import (
     TO_FILL,
     write_plan,
 )
-from hds.ods.results import PlanResults, plan_path, plan_results, results_summary
+from hds.ods.results import (
+    PlanResults,
+    copy_name,
+    keep_old_plan,
+    outputs_folder,
+    plan_path,
+    plan_results,
+    results_summary,
+    texts_note,
+    written_results,
+)
 from hds.ods.table import table_ods, table_sheet, tables_ods
 from hds.ods.verify import verify_plan
 
@@ -39,12 +49,17 @@ __all__ = [
     "TO_FILL",
     "PlanResults",
     "Sheet",
+    "copy_name",
+    "keep_old_plan",
+    "outputs_folder",
     "plan_path",
     "plan_results",
     "results_summary",
     "table_ods",
     "table_sheet",
     "tables_ods",
+    "texts_note",
     "verify_plan",
     "write_plan",
+    "written_results",
 ]
