@@ -266,7 +266,7 @@ def test_deleting_a_link_that_a_harness_builds_asks_first(
     plan = path.read_text(encoding="utf-8")
     asked: list[dict[str, list[str]]] = []
 
-    def keep(built: dict[str, list[str]]) -> bool:
+    def keep(built: dict[str, list[str]], *_more: object, **_kw: object) -> bool:
         asked.append(built)
         return False
 
@@ -278,13 +278,13 @@ def test_deleting_a_link_that_a_harness_builds_asks_first(
     assert path.read_text(encoding="utf-8") == plan
     assert editor.last_message == S.SYS_DELETE_KEPT
     # the person deletes it: gone from the file at once
-    editor.ask_delete_built = lambda built: True  # type: ignore[method-assign]
+    editor.ask_delete_built = lambda built, *_a, **_k: True  # type: ignore[method-assign]
     editor.canvas.select(["interface:IF-3"])
     assert editor.delete_selection() == 1
     assert editor.diagram.interface("IF-3") is None
     assert "IF-3" not in path.read_text(encoding="utf-8")
     # a link that no harness builds goes without a question
-    editor.ask_delete_built = lambda built: pytest.fail("asked")  # type: ignore[method-assign]
+    editor.ask_delete_built = lambda *_a, **_k: pytest.fail("asked")  # type: ignore[method-assign]
     iid = editor.link("EGSE", "Payload")
     assert iid is not None and f"id: {iid}" in path.read_text(encoding="utf-8")
     editor.canvas.select([f"interface:{iid}"])

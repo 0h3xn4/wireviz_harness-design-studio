@@ -237,6 +237,8 @@ def window(qtbot: object) -> Iterator[MainWindow]:
     yield win
     win.ask_unsaved = lambda: "discard"  # type: ignore[method-assign]
     win.ask_waiting_rows = lambda _n: True  # type: ignore[method-assign]
+    win.confirm_close_project = lambda: True  # type: ignore[method-assign]
+    win.confirm_drafts = lambda: True  # type: ignore[method-assign]
     win.close()
     win.deleteLater()
     QApplication.processEvents()

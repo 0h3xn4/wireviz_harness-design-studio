@@ -423,10 +423,10 @@ The command prints `parts: <n> added, <n> updated, <n> unchanged; wrote <path>`.
 
 ```
 harness-design-studio wires (--import FILE | --export FILE) [--config CONFIG] file
-harness-design-studio wires --project DIR [--export FILE] [--format {tsv,json}]
+harness-design-studio wires --project DIR [--export FILE] [--format {tsv,json}] [--force]
 harness-design-studio wires --project DIR --since REV [--export FILE]
 harness-design-studio wires --project DIR --trace FILE [--config CONFIG]
-harness-design-studio wires --project DIR --mate DEVICE [--export FILE]
+harness-design-studio wires --project DIR --mate DEVICE [--export FILE] [--force]
 ```
 
 Imports or exports the wire list of a harness. You must give one of `--import` and `--export`, else the code is `2`. With `--project`, it writes the connection list and the interfaces between the devices of a folder of harnesses instead: see [The connection list of a project](#the-connection-list-of-a-project) and [The interfaces between devices](#the-interfaces-between-devices). With `--since REV`, it lists the interfaces and box pins that changed since a Git revision: see [Interface changes since a Git revision](#interface-changes-since-a-git-revision). With `--trace FILE`, it writes the requirement trace matrix of the folder: see [Requirement trace matrix](#requirement-trace-matrix). With `--mate DEVICE`, it writes the safe-to-mate sheet of one unit: see [Safe-to-mate and chain test sheets](#safe-to-mate-and-chain-test-sheets).
@@ -438,6 +438,7 @@ Imports or exports the wire list of a harness. You must give one of `--import` a
 | `--export FILE` | Write the wire list to `.csv` or `.tsv`. With `--project`, write the connection list to `.tsv` or `.csv`, the connection list, the interfaces and the bench sheets to `.ods` (sheets *Connections*, *Interfaces*, *Devices*, *Mate* and *Chain test*), or the interfaces to `.json`. With `--mate`, write the sheet *Mate* of the device to `.ods`, `.tsv` or `.csv`. |
 | `--config CONFIG` | The config folder. Use with `--import`, or with `--project` and `--trace` (with `--export`, or with `--project` without `--trace`, the code is `2`). When the folder has a reviewed `naming.json`, the import renames the signals of its `signal_map`. With `--trace`, its `requirements.csv` gives the known requirement IDs (default: `config/` in `DIR`). |
 | `--project DIR` | Write the connection list of the harnesses in the folder `DIR`: the box pins that they reach. Without `--export`, the list goes to the standard output as TSV. |
+| `--force` | With `--project --export` (and `--mate`). Replace a file whose sheet *Mate* or *Chain test* holds filled-in rows; the old file is kept first as `<stem>.results-<date>` next to it. See [Safe-to-mate and chain test sheets](#safe-to-mate-and-chain-test-sheets). |
 | `--mate DEVICE` | With `--project` only. Write the safe-to-mate sheet of the device `DEVICE` (the exact name of the sidecar `mates_device`): to the standard output as TSV, or with `--export` to `.ods` (the one sheet *Mate*), `.tsv` or `.csv`. Not with `--format`, `--since` or `--trace` (code `2`). |
 | `--format {tsv,json}` | With `--project` only (else the code is `2`). Without `--export`: `tsv` (the default) writes the connection list to the standard output, `json` writes the interfaces (both levels) as JSON. With `--export`, the suffix of the file chooses the format; a `--format` that does not match it (`json` with a file that is not `.json`, `tsv` with a file that is not `.tsv`) gives code `2`. |
 
@@ -602,6 +603,10 @@ Two sheets of the project `.ods` are for the bench. They come from the same harn
 - an isolation test of each chain net against the other chain nets that end on one of its connectors (`chain nets C2, C3`).
 
 `Result` and `Checked by` stay empty. A folder without matched inline pairs has an empty *Chain test* sheet. The `.ods` export prints one line for each sheet, for example `Mate: 40 pins at 9 matings of a harness connector to a box connector; Expected is to fill in.` and `Chain test: 6 nets through matched inline pairs; 7 continuity and 6 isolation tests.` The project report of the Workbench (**File > Project report…**) holds both sheets too. The JSON (`--format json`) does not hold them.
+
+**A filled-in sheet is never replaced without a word.** Before `--export` writes an `.ods` (or a `--mate` `.tsv`/`.csv`) over a file whose *Mate* rows have a `Measured`, `Checked by` or `Mated on`, or an `Expected` other than `to fill in`, or whose *Chain test* rows have a `Result` or `Checked by`, it writes nothing: it prints `<file> holds <n> filled-in bench rows (Mate or Chain test); nothing written.` and gives code `1`. With `--force` it replaces the file and keeps the old one as `<stem>.results-<date>.ods` next to it (`-2`, `-3`, … when a copy of that day exists; a copy is never overwritten), and prints `kept a copy of the old file as <path>`. **File > Project report…** asks the same before it replaces such a report (*Replace and keep a copy*) and keeps the same copy.
+
+**A mistyped device is named.** When the folder has a block diagram, `--mate` and the `.ods` export print one line for each harness connector whose `mates_device` is no block of the diagram, for example `not on a Mate sheet: W103.yml PCDU_J4 mates PDCU, which is no block of the block diagram; correct mates_device.` Its pins are on no *Mate* sheet. The sheet *Report* of the project report has the same line.
 
 ### Interface changes since a Git revision
 
@@ -1197,7 +1202,7 @@ The `action` is `check`, `list`, `export`, `verify`, `diff`, `rename`, `import-l
 | `--since REV` | `diff` only, and needed there: the Git revision (a tag such as `v2`, a branch or a commit) to compare the diagram with. |
 | `--svg` | `export` only: write `system.blocks.svg`. |
 | `--png` | `export` only: write `system.blocks.png`. Without `--svg`, `--png` and `--pdf`, the command writes the SVG and the PNG. |
-| `--pdf` | `export` only: write `system.blocks.pdf`, one landscape page for a review board. At the top is a title line: the project (the folder name), the file (and the subsystem), the Git revision of the file (`Git 1a2b3c4d5e`, with `+ changes not committed` when the file differs from it, or `not in Git`) and the date. Under it is the same drawing as the PNG, fitted to the sheet and printed at 300 dpi; it is a picture, not vector text. The command says how high the smallest text prints (`smallest text 2.9 mm`): when it is too small to read, take A3 or export one subsystem (`--subsystem`). With `--svg` or `--png`, those are written too. |
+| `--pdf` | `export` only: write `system.blocks.pdf`, one landscape page for a review board. At the top is a title line: the project (the folder name), the file (and the subsystem), the Git revision of the file (`Git 1a2b3c4d5e`, with `+ changes not committed` when the file differs from it, or `not in Git`), the date and the folded subsystems (`folded: AOCS`). Under it is the same drawing as the PNG, fitted to the sheet and printed at 300 dpi; it is a picture, not vector text. The command says how high the smallest text prints (`smallest text 2.9 mm`): when it is too small to read, take A3 or export one subsystem (`--subsystem`). With `--svg` or `--png`, those are written too. |
 | `--paper A3\|A4` | `export --pdf` only: the sheet of the PDF, landscape. Default: `A3`. Without `--pdf` it gives code `2`. |
 | `-o OUT`, `--output OUT` | `export` only: the output folder. Default: the project folder. |
 | `--only-here` | `rename` only: rename in `system.blocks.yaml` only; the sidecars keep the old name (their harnesses then show as `not-in-diagram` in `verify`). |
@@ -1274,7 +1279,7 @@ models to fill in on the System tab: RW2
 stays, not in the file (26): RW1, TRX, OBC, CAMERA, SAS, BOB, BATSIM, RF-TESTER and 18 more
 ```
 
-`import-list` gives code `0`, `3` when a row or a cell of the file was not read (the rest is written), and `2` for a file that is not a list of that layout.
+`import-list` gives code `0`, `3` when a row or a cell of the file was not read (the rest is written), and `2` for a file that is not a list of that layout (also a `.csv` that is not UTF-8: save it as "CSV UTF-8"). There is one `.bak` level: when an import replaces the `.bak` of the change before, the line says so (`the .bak of the change before was replaced`). Give `--dry-run` first to read the changes without writing.
 
 `new-harness` makes a new harness for each interface, each in its own file, the way **New harness…** of the System tab makes one: only its end connectors (the connectors of the library device of each block whose `interface` is the name of the interface, else one connector named after the block, with one pin, to fill in), `harness.kind` and `harness.implements` in the sidecar, and no wire, cable or pin assignment. A file name is the next free name of the numbered series of the harnesses of the same kind in the folder (`W108`, `W109` after `W101` to `W107`; the series of all harnesses when none has the kind; `harness-1`, `harness-2` when no harness name ends in a number). An interface that a harness of the kind builds already is left out, and the line names that harness, so that no link gets a second harness by mistake. No file is ever overwritten: a name that a `.yml` or a `.meta.yaml` of the folder has is skipped. Every harness is made before the first file is written, so a problem writes nothing.
 

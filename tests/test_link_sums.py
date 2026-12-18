@@ -3,8 +3,9 @@
 """Sums over the links of a block (roadmap R60).
 
 A number field of an interface type with `sum: true` is added up over the links of each block:
-every interface of the block whose type has the field, in either direction (no direction is
-guessed), "at least ..." while a link has no value, "to fill in" with none. The block list
+the interfaces of the block whose type has the field, apart for the links drawn from the block
+and those drawn to it (HF4-11: the power a PCDU receives is not added to the power it delivers),
+"at least ..." while a link has no value, "to fill in" with none. The block list
 (text, `.ods` sheet *Link sums*, JSON `link_sums`), the project report and the side panel of a
 block show it; no limit is checked (rule 5).
 
@@ -107,27 +108,36 @@ def test_an_interface_type_field_may_be_added_up() -> None:
 
 
 # ---- the sums -----------------------------------------------------------------------------------
-def test_the_sum_is_over_every_link_of_the_block_in_both_directions(folder: Path) -> None:
+def test_the_sum_is_split_by_the_drawn_direction(folder: Path) -> None:
+    """Fails on 6.31.0 (HF4-11): one sum of both directions, `at least 112.5 W over 4 links`."""
     d = _diagram(folder)
-    (power,) = d.link_sums("PCDU")  # IF-1, IF-2, IF-3 out and IF-4 in; the CAN link has no sum
-    assert (power.name, power.unit, power.total, power.given, power.missing) == (
+    out, into = d.link_sums("PCDU")  # IF-1, IF-2, IF-3 out and IF-4 in; the CAN link has no sum
+    assert (out.name, out.unit, out.total, out.given, out.missing, out.direction) == (
         "Power",
         "W",
-        112.5,
-        3,
+        32.5,
+        2,
         1,
+        "from",
     )
-    assert power.count == 4 and power.text == "at least 112.5 W"
-    assert {s.name: s.text for s in d.link_sums("TRX")}["Power"] == "20 W"
+    assert out.count == 3 and out.text == "at least 32.5 W"
+    assert (into.total, into.count, into.text, into.direction) == (80.0, 1, "80 W", "to")
+    assert [(s.name, s.text, s.direction) for s in d.link_sums("TRX")] == [
+        ("Data rate", "2 Mbit/s", "to"),
+        ("Power", "20 W", "to"),
+    ]
 
 
 def test_a_field_name_of_two_types_is_one_sum(folder: Path) -> None:
     d = _diagram(folder)
-    got = {(s.name, s.unit): (s.total, s.count) for s in d.link_sums("OBC")}
-    # power IF-1; data IF-5 and spacewire IF-6 both have Data rate [Mbit/s]
-    assert got == {("Power", "W"): (12.5, 1), ("Data rate", "Mbit/s"): (102.0, 2)}
+    got = [(s.name, s.unit, s.direction, s.total, s.count) for s in d.link_sums("OBC")]
+    # data IF-5 (from OBC) and spacewire IF-6 (to OBC) both have Data rate [Mbit/s]; power IF-1
     # in the order of the interface types (the shipped data before power)
-    assert [s.name for s in d.link_sums("OBC")] == ["Data rate", "Power"]
+    assert got == [
+        ("Data rate", "Mbit/s", "from", 2.0, 1),
+        ("Data rate", "Mbit/s", "to", 100.0, 1),
+        ("Power", "W", "to", 12.5, 1),
+    ]
 
 
 def test_no_value_reads_to_fill_in_and_no_link_no_sum(folder: Path) -> None:
@@ -136,8 +146,11 @@ def test_no_value_reads_to_fill_in_and_no_link_no_sum(folder: Path) -> None:
     assert cam == {"Power": "to fill in", "Data rate": "100 Mbit/s"}
     assert d.link_sums("Lone") == ()
     assert link_sums_lines(d, "CAM") == [  # power is shipped, spacewire a type of the project
-        "Power: to fill in over 1 link",
-        "Data rate: 100 Mbit/s over 1 link",
+        "Power: to CAM to fill in over 1 link",
+        "Data rate: from CAM 100 Mbit/s over 1 link",
+    ]
+    assert link_sums_lines(d, "PCDU") == [
+        "Power: from PCDU at least 32.5 W over 3 links; to PCDU 80 W over 1 link"
     ]
 
 
@@ -146,14 +159,16 @@ def test_a_text_in_a_number_field_counts_as_missing(folder: Path) -> None:
     (folder / FILE_NAME).write_text(text, encoding="utf-8")
     d = _diagram(folder)
     assert {s.name: s.text for s in d.link_sums("TRX")}["Power"] == "to fill in"
-    assert d.link_sums("PCDU")[0].missing == 2
+    assert d.link_sums("PCDU")[0].missing == 2  # IF-2 and IF-3, both drawn from the PCDU
 
 
 # ---- the outputs --------------------------------------------------------------------------------
 def test_the_list_shows_the_link_sums(folder: Path) -> None:
     d = _diagram(folder)
     text = list_text(d)
-    assert "link sums Power: at least 112.5 W over 4 links" in text
+    assert "link sums Power: from PCDU at least 32.5 W over 3 links; to PCDU 80 W over 1 link" in (
+        text
+    )
     assert "Lone (flight unit; FM; 0 interfaces" in text
     data = list_data(d)
     pcdu = next(b for b in data["blocks"] if b["name"] == "PCDU")
@@ -161,12 +176,23 @@ def test_the_list_shows_the_link_sums(folder: Path) -> None:
         {
             "name": "Power",
             "unit": "W",
-            "total": 112.5,
-            "given": 3,
+            "total": 32.5,
+            "given": 2,
             "missing": 1,
-            "text": "at least 112.5 W",
-            "links": 4,
-        }
+            "text": "at least 32.5 W",
+            "links": 3,
+            "direction": "from",
+        },
+        {
+            "name": "Power",
+            "unit": "W",
+            "total": 80,
+            "given": 1,
+            "missing": 0,
+            "text": "80 W",
+            "links": 1,
+            "direction": "to",
+        },
     ]
     assert next(b for b in data["blocks"] if b["name"] == "Lone")["link_sums"] == []
 
@@ -182,12 +208,22 @@ def test_the_ods_list_has_the_link_sums_sheet(folder: Path) -> None:
     )
     rows = link_sum_rows(d)
     assert [r[0] for r in rows] == ["PCDU", "OBC", "TRX", "CAM", "SAS"]  # not Lone
-    assert rows[0] == ("PCDU", "flight unit", "Avionics", "at least 112.5 W over 4 links", "")
+    assert rows[0] == (
+        "PCDU",
+        "flight unit",
+        "Avionics",
+        "from PCDU at least 32.5 W over 3 links; to PCDU 80 W over 1 link",
+        "",
+    )
     got = sheets(list_ods(d))
     assert "Link sums" in got
-    assert ["OBC", "flight unit", "Avionics", "12.5 W over 1 link", "102 Mbit/s over 2 links"] in (
-        got["Link sums"]
-    )
+    assert [
+        "OBC",
+        "flight unit",
+        "Avionics",
+        "to OBC 12.5 W over 1 link",
+        "from OBC 2 Mbit/s over 1 link; to OBC 100 Mbit/s over 1 link",
+    ] in got["Link sums"]
 
 
 def test_a_diagram_without_link_sums_has_no_sheet(folder: Path) -> None:
@@ -213,8 +249,8 @@ def test_the_project_report_has_the_link_sums_sheet(tmp_path: Path) -> None:
     assert "Link sums" in report.sheet_names()
     got = sheets(report.ods())
     rows = {r[0]: r for r in got["Link sums"]}
-    assert "4 W over 1 link" in rows["OBC"]
-    assert "at least 4 W over 2 links" in rows["PCDU"]  # IF-4 has no value
+    assert "from OBC 4 W over 1 link" in rows["OBC"]
+    assert any(c.startswith("to PCDU ") and "4 W over" in c for c in rows["PCDU"])
     assert any(r[0] == "Sheet Link sums" for r in got["Report"])
     assert "Link sums" in dict(SHEETS)
 
@@ -247,8 +283,10 @@ def test_the_flatsat_example_adds_up_the_power_links_of_the_pcdu() -> None:
     flatsat = ROOT / "src" / "hds" / "examples" / "flatsat"
     d = load_blocks(flatsat / FILE_NAME)
     assert d.check() == []
-    (power,) = d.link_sums("PCDU")
-    # IF-1..IF-4 have values, the camera link IF-5 and the EGSE links IF-12, IF-14 have none
-    assert (power.text, power.count) == ("at least 30.7 W", 7)
+    out, into = d.link_sums("PCDU")
+    # IF-1..IF-4 have values, the camera link IF-5 has none; the EGSE links IF-12 and IF-14
+    # are drawn to the PCDU (its inputs) and have none
+    assert (out.text, out.count, out.direction) == ("at least 30.7 W", 5, "from")
+    assert (into.text, into.count, into.direction) == ("to fill in", 2, "to")
     assert d.link_sums("CAMERA")[0].text == "to fill in"
     assert d.types.interface_fields("power")[0].sum
