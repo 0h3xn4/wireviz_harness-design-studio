@@ -1,8 +1,8 @@
 # SPDX-FileCopyrightText: 2026 0h3xn4
 # SPDX-License-Identifier: GPL-3.0-only
 """The harnesses of the links of the block diagram: Show (the status per model), the harness
-open in the Workbench, a double-click on a link, Open harness, New harness…, Implement in open
-harness and a drag from a port that builds a planned link (a layer of
+open in the Workbench, Highlight (roadmap R57), a double-click on a link, Open harness, New
+harness…, Implement in open harness and a drag from a port that builds a planned link (a layer of
 `hds.gui.block_editor.BlockEditor`, see `hds.gui.block_editor_base`)."""
 
 from __future__ import annotations
@@ -16,6 +16,7 @@ from PySide6.QtWidgets import (
     QDialog,
     QDialogButtonBox,
     QFormLayout,
+    QInputDialog,
     QLabel,
     QMenu,
     QVBoxLayout,
@@ -31,6 +32,7 @@ from hds.gui import strings as S
 from hds.gui.a11y import name_controls
 from hds.gui.block_canvas import kind_of, name_of
 from hds.gui.block_canvas_commands import CanvasCommands
+from hds.gui.block_highlight import REQUIREMENT, Highlight, toggled
 from hds.gui.dialogs import note_label
 from hds.vocabulary import Types
 
@@ -126,6 +128,41 @@ class LinkHarnessDialog(QDialog):
 
 
 class HarnessCommands(CanvasCommands):
+    # ---- Highlight (roadmap R57): a view of the diagram, never saved --------------------------
+    def set_highlight(self, highlight: Highlight | None) -> None:
+        """Highlight `highlight` (None: end the highlight) and say so in the status bar."""
+        self.highlight = highlight
+        self._show(self.diagram, None)
+        self.show_message(self.highlight_text() if highlight is not None else S.BLK_HL_ENDED)
+
+    def toggle_highlight_type(self, type_key: str) -> None:
+        """Tick or untick the interface type `type_key` in the highlight."""
+        self.set_highlight(toggled(self.highlight, type_key))
+
+    def highlight_requirement(self, req: str | None = None) -> bool:
+        """Highlight the items that name the requirement ID `req` (None: ask for it, with the
+        IDs of the diagram and of `config/requirements.csv` offered). False: none given."""
+        if req is None:
+            ids = [r for _kind, _target, reqs in self.diagram.items_with_reqs() for r in reqs]
+            ids += list(self.known_requirements() or ())
+            choices = sorted(dict.fromkeys(ids), key=str.casefold)
+            now = self.highlight
+            start = now.requirement if now is not None and now.kind == REQUIREMENT else ""
+            if start and start not in choices:
+                choices.insert(0, start)
+            index = choices.index(start) if start else 0
+            got, ok = QInputDialog.getItem(
+                self, S.BLK_HL_REQ_TITLE, S.BLK_HL_REQ_LABEL, choices, index, True
+            )
+            if not ok:
+                return False
+            req = got
+        req = req.strip()
+        if not req:
+            return False
+        self.set_highlight(Highlight(REQUIREMENT, requirement=req))
+        return True
+
     def refresh_status(self, reread: bool = False) -> None:
         """Show the status for the Show choice (read the harnesses again with `reread`)."""
         if self.model() is not None or reread:

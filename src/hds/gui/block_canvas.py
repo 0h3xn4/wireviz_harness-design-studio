@@ -112,6 +112,7 @@ NEAR = 12  # pixels of the screen: a link let go this near a block goes to it (a
 ZOOM_STEP = 1.2
 MIN_ZOOM, MAX_ZOOM = 0.1, 6.0
 ROOM = 400.0  # free canvas round the drawing, to drop new blocks
+FAINT = 0.2  # the opacity of an item that a highlight leaves out (roadmap R57)
 
 
 def _select() -> QColor:
@@ -257,6 +258,7 @@ class BlockCanvas(QGraphicsView):
     ground_link_requested = Signal(str, object, float, float)
     name_requested = Signal(str)  # a double-click on an item: its key
     port_edit_requested = Signal(str, str)  # a double-click on a port: (block, connector)
+    highlight_end_requested = Signal()  # Esc with nothing selected while a highlight is on
     message = Signal(str)
 
     def __init__(self, parent: QWidget | None = None) -> None:
@@ -270,6 +272,8 @@ class BlockCanvas(QGraphicsView):
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         self.diagram = Diagram()
         self.status: Mapping[str, LinkStatus] | None = None
+        # the keys of the items that a highlight keeps as they are (R57); None: no highlight
+        self.lit: frozenset[str] | None = None
         self.selected: list[str] = []
         self.link_mode = False
         # False: the System tab of the Workbench: no move, resize or new block; a drag from a
@@ -305,7 +309,7 @@ class BlockCanvas(QGraphicsView):
     def _retheme(self) -> None:
         """Draw again in the colours of the theme (light or dark)."""
         self.setBackgroundBrush(QBrush(screen(PAPER)))
-        self.show_diagram(self.diagram, None, self.status, self.ports)
+        self.show_diagram(self.diagram, None, self.status, self.ports, self.lit)
 
     # ---- showing the diagram -----------------------------------------------------------------
     def show_diagram(
@@ -314,13 +318,17 @@ class BlockCanvas(QGraphicsView):
         selected: list[str] | None = None,
         status: Mapping[str, LinkStatus] | None = None,
         ports: Mapping[str, tuple[Port, ...]] | None = None,
+        lit: frozenset[str] | None = None,
     ) -> None:
         """Draw `diagram` (the whole scene again: a block diagram is small), then select
         `selected` (None: what is still there of the selection). `status`: the state of each
         interface (`hds.block_verify.link_status`), drawn as `blocks export` would; None: the
-        plan. `ports`: the ports of the blocks (`hds.block_ports.block_ports`; None: none)."""
+        plan. `ports`: the ports of the blocks (`hds.block_ports.block_ports`; None: none). `lit`:
+        the keys of the items that a highlight keeps as they are, the rest is drawn faint (None:
+        no highlight; roadmap R57)."""
         self.diagram = diagram
         self.status = status
+        self.lit = lit
         self.ports = ports or {}
         scene = self.scene()
         self._clear_drag()
@@ -357,10 +365,37 @@ class BlockCanvas(QGraphicsView):
                 self._items.setdefault(s.key, []).append(item)
             scene.addItem(item)
         self._draw_ports(len(d.shapes))
+        self._fade()
         rect = scene.itemsBoundingRect().adjusted(-ROOM, -ROOM, ROOM, ROOM)
         scene.setSceneRect(rect.united(QRectF(-ROOM, -ROOM, 2 * ROOM, 2 * ROOM)))
         keep = self.selected if selected is None else selected
         self.select([k for k in keep if self.has(k)], emit=True)
+
+    def _fade(self) -> None:
+        """Draw faint what the highlight leaves out: the items of the diagram, and the ports of
+        a faint block or whose links are all faint (the title and the legend stay)."""
+        if self.lit is None:
+            return
+        for key, items in self._items.items():
+            if key not in self.lit:
+                for item in items:
+                    item.setOpacity(FAINT)
+        lit = self.lit
+        faint_ports = {
+            (port.block, port.connector)
+            for block, ports in self.ports.items()
+            for port in ports
+            if f"block:{block}" not in lit
+            or (port.links and not any(f"interface:{i}" in lit for i in port.links))
+        }
+        for item in self.scene().items():  # the tab and the name of each faint port
+            port = item.data(PORT)
+            if port is not None and tuple(port) in faint_ports:
+                item.setOpacity(FAINT)
+
+    def is_faint(self, key: str) -> bool:
+        """True when a highlight draws the item `key` faint."""
+        return self.lit is not None and self.has(key) and key not in self.lit
 
     # ---- the ports ---------------------------------------------------------------------------
     def _entry(self, iid: str, block: str) -> QPointF | None:
@@ -1093,8 +1128,10 @@ class BlockCanvas(QGraphicsView):
                 self._clear_drag()
             elif self.link_mode:
                 self.set_link_mode(False)
-            else:
+            elif self.selected or self.lit is None:
                 self.select([])
+            else:  # nothing selected: Esc ends the highlight (R57)
+                self.highlight_end_requested.emit()
             event.accept()
             return
         super().keyPressEvent(event)

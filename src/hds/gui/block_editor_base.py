@@ -43,6 +43,7 @@ from PySide6.QtWidgets import (
     QPushButton,
     QSplitter,
     QToolBar,
+    QToolButton,
     QWidget,
 )
 
@@ -58,6 +59,7 @@ from hds.files import FileLock, disk_message
 from hds.gui import strings as S
 from hds.gui.a11y import name_controls
 from hds.gui.block_canvas import BlockCanvas, kind_of, name_of
+from hds.gui.block_highlight import LINK_KINDS, NOT_BUILT, REQUIREMENT, TYPES, Highlight, Lit, lit
 from hds.gui.block_properties import Properties, type_text
 from hds.gui.carry_dialog import ask_carry, files_text
 from hds.gui.dialogs import TextDialog
@@ -69,6 +71,7 @@ from hds.vocabulary import Types
 STEM = FILE_NAME.removesuffix(".yaml")  # the outputs: system.blocks.svg, .png, .ods, ...
 
 ALL = ""  # the Show choice "All models" (None is the plan)
+HIGHLIGHT_CHARS = 28  # the Highlight button names what it shows in about this many letters
 
 
 class DiagramStep(QUndoCommand):
@@ -258,6 +261,12 @@ class EditorBase(QWidget):
     _results: dict[str, tuple[HarnessView, tuple[int, int] | None, PlanResults]]
     verification: Verification | None
     status: dict[str, LinkStatus] | None
+    # Highlight (R57): what the person chose (None: nothing), the items it keeps as they are,
+    # the toolbar button that says it is on and its menu (a view only: never saved)
+    highlight: Highlight | None
+    lit_items: Lit | None
+    highlight_button: QToolButton
+    highlight_menu: QMenu
     open_harness: str | None  # the file name of the harness open in the Workbench
     _pinned: dict[str, str]  # block -> the port that a drag chose, for its harness
     _backed_up: bool  # the file as opened is kept in system.blocks.yaml.bak
@@ -341,9 +350,83 @@ class EditorBase(QWidget):
         self.diagram = diagram
         errors = self._errors()
         self._compare(errors)
-        self.canvas.show_diagram(diagram, selected, self.status, self.ports())
+        self.lit_items = self._lit()
+        keys = None if self.lit_items is None else self.lit_items.keys
+        self.canvas.show_diagram(diagram, selected, self.status, self.ports(), keys)
         self._selection()
         self._update_head()
+
+    # ---- Highlight (roadmap R57) -------------------------------------------------------------
+    def open_links(self) -> set[str] | None:
+        """The interfaces with no harness yet for the model that Show shows (every model for
+        the plan); None while the diagram has errors or the harnesses cannot be read."""
+        v = self.harness_verification()
+        if v is None:
+            return None
+        out = set()
+        for i in self.diagram.interfaces:
+            planned = v.planned_of(i.id)
+            # a link that the model shown does not need is not open
+            needed = planned is None or bool(planned.shown(self.model() or None))
+            if needed and self.is_open(i.id):
+                out.add(i.id)
+        return out
+
+    def _lit(self) -> Lit | None:
+        hl = self.highlight
+        if hl is None:
+            return None
+        return lit(self.diagram, hl, self.open_links() if hl.kind == NOT_BUILT else None)
+
+    def highlight_what(self) -> str:
+        """What the highlight shows, in a few words ("Power, Data"); "" without one."""
+        hl = self.highlight
+        if hl is None:
+            return ""
+        if hl.kind == TYPES:
+            names = []
+            for key in hl.types:
+                t = self.types.interface_type(key)
+                names.append(t.name or key)
+            return ", ".join(names)
+        if hl.kind == REQUIREMENT:
+            return hl.requirement
+        if hl.kind == NOT_BUILT:
+            return S.BLK_HL_NOT_BUILT_SHORT
+        return S.BLK_HL_EMPTY_FIELD_SHORT
+
+    def highlight_text(self) -> str:
+        """The state line of the highlight: "Highlight: Power, 14 of 52 links"; "" without
+        one."""
+        hl, got = self.highlight, self.lit_items
+        if hl is None or got is None:
+            return ""
+        what = self.highlight_what()
+        if hl.kind == NOT_BUILT and self.harness_verification() is None:
+            return S.BLK_HL_STATE_UNKNOWN.format(what=what)
+        if hl.kind in LINK_KINDS:
+            return S.BLK_HL_STATE_LINKS.format(what=what, n=got.links, total=got.all_links)
+        return S.BLK_HL_STATE_ITEMS.format(
+            what=what,
+            blocks=got.blocks,
+            all_blocks=got.all_blocks,
+            links=got.links,
+            all_links=got.all_links,
+        )
+
+    def _mark_highlight(self) -> None:
+        """The toolbar button says that a highlight is on (pressed, with what it shows), so
+        that nobody takes the faint items for gone."""
+        button = getattr(self, "highlight_button", None)
+        if button is None:
+            return
+        on = self.highlight is not None
+        button.setChecked(on)
+        what = self.highlight_what()
+        text = S.BLK_HL_ON.format(what=what) if on else S.BLK_HL
+        room = button.fontMetrics().averageCharWidth() * HIGHLIGHT_CHARS  # the tip has it whole
+        button.setText(button.fontMetrics().elidedText(text, Qt.TextElideMode.ElideRight, room))
+        button.setToolTip(S.BLK_HL_ON_TIP.format(what=what) if on else S.BLK_HL_TIP)
 
     def head_text(self) -> str:
         """The state at the right of the head: saved, the problems, the status counts, the open
@@ -357,6 +440,8 @@ class EditorBase(QWidget):
             parts.append(S.SYS_STATE_NOT_SAVED)
         else:
             parts.append(S.SYS_STATE_SAVED)
+        if self.highlight is not None:
+            parts.append(self.highlight_text())
         parts.append(S.BLK_PROBLEMS.format(errors=errors, warnings=len(problems) - errors))
         if self.verification is not None:
             model = self.model()
@@ -378,6 +463,7 @@ class EditorBase(QWidget):
             self.title.setText(S.SYS_TITLE.format(title=title, folder=self.folder))
             self.title.setToolTip(str(self.folder))
             self.counts.setText(self.head_text())
+            self._mark_highlight()
             tip = S.SYS_STATE_TIP.format(path=self.path)
             if self.undo_stack.canUndo():
                 tip += "\n" + S.SYS_UNDO_TIP.format(what=self.undo_stack.undoText())

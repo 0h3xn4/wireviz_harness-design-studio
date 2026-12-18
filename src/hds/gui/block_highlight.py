@@ -1,0 +1,128 @@
+# SPDX-FileCopyrightText: 2026 0h3xn4
+# SPDX-License-Identifier: GPL-3.0-only
+"""Highlight on the System tab (roadmap R57): which items of the block diagram stay as they are
+while the rest is drawn faint.
+
+A highlight is a view of the diagram, not a part of it: it is not saved, the exported pictures
+show the whole diagram, and Find still finds a faint item. One highlight at a time:
+
+- **interface types** (one or more, from `config/types.json`): the links of these types and the
+  blocks at their ends;
+- **not built yet**: the links that have no harness yet for the model that Show shows, and the
+  blocks at their ends;
+- **a field left empty**: the blocks and links that have an own field of their type (R48) with
+  no value;
+- **a requirement ID**: the blocks and links that name it (R27; the case of letters does not
+  matter).
+
+A subsystem frame stays as it is when it holds a highlighted block (at any depth), so that the
+person still sees where the block is."""
+
+from __future__ import annotations
+
+from collections.abc import Collection
+from dataclasses import dataclass
+
+from hds.block_outputs import item_key
+from hds.blocks import Block, Diagram, Interface
+
+TYPES = "types"
+NOT_BUILT = "not_built"
+EMPTY_FIELD = "empty_field"
+REQUIREMENT = "requirement"
+
+#: the kinds of a highlight that count links only (their blocks are the ends of the links)
+LINK_KINDS = (TYPES, NOT_BUILT)
+
+
+@dataclass(frozen=True)
+class Highlight:
+    """What the person chose to highlight: `kind` is one of `TYPES`, `NOT_BUILT`,
+    `EMPTY_FIELD` and `REQUIREMENT`; `types` the interface type keys (for `TYPES`),
+    `requirement` the requirement ID (for `REQUIREMENT`)."""
+
+    kind: str
+    types: tuple[str, ...] = ()
+    requirement: str = ""
+
+
+@dataclass(frozen=True)
+class Lit:
+    """The result of a highlight: the keys of the items drawn as they are (`item_key`), and the
+    counts for the state line."""
+
+    keys: frozenset[str]
+    links: int
+    all_links: int
+    blocks: int
+    all_blocks: int
+
+
+def empty_fields(diagram: Diagram, item: Block | Interface) -> list[str]:
+    """The names of the own fields that the type of `item` gives it and that have no value."""
+    have = {name for name, _value in item.fields}
+    return [f.name for f in diagram.fields_of(item) if f.name not in have]
+
+
+def toggled(now: Highlight | None, type_key: str) -> Highlight | None:
+    """The highlight after the interface type `type_key` was ticked or unticked: another kind
+    of highlight gives way to the type; the last type unticked ends the highlight."""
+    have = now.types if now is not None and now.kind == TYPES else ()
+    types = tuple(t for t in have if t != type_key)
+    if type_key not in have:
+        types += (type_key,)
+    return Highlight(TYPES, types) if types else None
+
+
+def _matches(
+    diagram: Diagram, highlight: Highlight, open_links: Collection[str] | None
+) -> tuple[set[str], set[str]]:
+    """The names of the blocks and the ids of the links that `highlight` matches."""
+    kind = highlight.kind
+    if kind == NOT_BUILT and open_links is None:  # not known: nothing is faint
+        return {b.name for b in diagram.blocks}, {i.id for i in diagram.interfaces}
+    if kind in LINK_KINDS:
+        wanted = set(highlight.types) if kind == TYPES else set(open_links or ())
+        found = [i for i in diagram.interfaces if (i.type if kind == TYPES else i.id) in wanted]
+        ends = {name for i in found for name in (i.from_block, i.to_block)}
+        return ends, {i.id for i in found}
+    if kind == EMPTY_FIELD:
+        return (
+            {b.name for b in diagram.blocks if empty_fields(diagram, b)},
+            {i.id for i in diagram.interfaces if empty_fields(diagram, i)},
+        )
+    want = highlight.requirement.strip().casefold()
+    return (
+        {b.name for b in diagram.blocks if want in {r.casefold() for r in b.reqs}},
+        {i.id for i in diagram.interfaces if want in {r.casefold() for r in i.reqs}},
+    )
+
+
+def _frames(diagram: Diagram, blocks: set[str]) -> set[str]:
+    """The subsystems that hold one of `blocks`, at any depth."""
+    frames: set[str] = set()
+    for name in blocks:
+        b = diagram.block(name)
+        frame = None if b is None else b.subsystem
+        while frame is not None and frame not in frames:
+            frames.add(frame)
+            s = diagram.subsystem(frame)
+            frame = None if s is None else s.parent
+    return frames
+
+
+def lit(diagram: Diagram, highlight: Highlight, open_links: Collection[str] | None = None) -> Lit:
+    """The items of `diagram` that `highlight` keeps as they are. `open_links`: the ids of the
+    interfaces with no harness yet for the model shown (for `NOT_BUILT`; None: not known, for
+    example while the diagram has errors: then every item stays as it is)."""
+    blocks, links = _matches(diagram, highlight, open_links)
+    keys = {item_key("block", n) for n in blocks}
+    keys |= {item_key("interface", n) for n in links}
+    keys |= {item_key("subsystem", n) for n in _frames(diagram, blocks)}
+    return Lit(
+        frozenset(keys),
+        len(links),
+        len(diagram.interfaces),
+        sum(diagram.block(n) is not None for n in blocks),
+        len(diagram.blocks),
+    )
