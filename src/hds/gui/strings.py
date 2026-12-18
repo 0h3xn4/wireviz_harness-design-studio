@@ -3052,20 +3052,32 @@ SYS_DELETE_BUILT_TEXT: Final = (
 )
 SYS_DELETE_BUILT_LINE: Final = "{id}: {harnesses}"
 SYS_DELETE_BUILT_GO: Final = "Delete"
-# Cut takes the links of a cut block away as Delete does; Paste brings back the blocks only
+# Cut takes the links of a cut block away as Delete does; the Paste of the cut items brings back
+# the links to the blocks that are still there, with their IDs (R87)
 SYS_CUT_BUILT_TITLE: Final = "Cut links that harnesses build?"
 SYS_CUT_BUILT_TEXT: Final = (
     "Cut removes the links of the cut blocks. These links of the plan are built by harnesses:"
-    "\n{lines}\n\nPaste brings back the blocks only, without these links; Undo brings back "
-    "all. The harnesses stay, but they no longer match the plan."
+    "\n{lines}\n\nPaste brings them back with the same IDs, as long as the blocks at their "
+    "other end are still there; Undo brings back all. Until then, the harnesses no longer "
+    "match the plan."
 )
 SYS_CUT_BUILT_GO: Final = "Cut"
 SYS_CUT_KEPT: Final = "Nothing cut."
 SYS_CUT_DONE: Final = "Cut {what}. Ctrl+Z (Undo) brings it back."
 SYS_CUT_LINKS: Final = (
-    "Cut {what} and {n} link{s} ({ids}). Paste brings back the blocks only; Ctrl+Z (Undo) "
-    "brings back all."
+    "Cut {what} and {n} link{s} ({ids}). Paste brings them back with the same IDs while the "
+    "blocks at their other end are there; Ctrl+Z (Undo) brings back all."
 )
+SYS_CUT_INSIDE: Final = " (and the {n} items in it)"
+SYS_PASTE_SAME: Final = "Links back with their IDs: {ids}."
+SYS_PASTE_AS: Final = "{old} as {new}"
+SYS_PASTE_NEW_ID: Final = (
+    "Back with a new ID, because the old one is taken: {ids}. Harnesses that name the old ID "
+    "no longer match."
+)
+SYS_PASTE_GONE_ONE: Final = "{id} ({block} is gone)"
+SYS_PASTE_GONE: Final = "Not back, a block at the other end is no longer in the diagram: {ids}."
+SYS_PASTE_PAIR: Final = "{a} and {b} are marked as redundant again."
 SYS_PAIR_LOST: Final = "{id} is no longer marked as redundant (its pair {pair} goes)."
 
 # ---- the ports of the blocks (`hds.gui.block_canvas`, `hds.block_ports`) ------------------------

@@ -59,6 +59,13 @@ nothing is created from them.
 (`redundant_with`) give the warning `redundant-shared` when, for one model, both are built in the
 same harness or pass the same box connector of a block (`redundant_shared`).
 
+**A box connector taken twice** (roadmap R85): two or more harnesses of one kind whose sidecars
+name the same box connector (`mates_device` and `mates_connector`) give the warning
+`box-connector-shared`, one for each box connector (`box_connector_shared`): a box connector
+takes one plug. Only kinds that are models count, and not the box connectors of a block without
+models (EGSE, GSE, facility). The rule of the same name gives it in the rule report of each of
+the harnesses.
+
 Nothing is written into a harness or into the diagram."""
 
 from __future__ import annotations
@@ -82,7 +89,7 @@ from hds.blocks import (
     load_blocks,
     project_types,
 )
-from hds.drc import TieProblem, chain_mates, tie_problems
+from hds.drc import TieProblem, box_message, box_uses, chain_mates, shared_boxes, tie_problems
 from hds.inline import inline_pairs
 from hds.interfaces import NOT_GIVEN, DevicePin, InterfaceRow, device_pins, interface_rows
 from hds.project_status import LineFinding, ProjectStatus
@@ -780,6 +787,7 @@ def verify(diagram: Diagram, views: Sequence[tuple[str, HarnessView]]) -> Verifi
         findings += [*more, *p.problems]
         no_kind.update(dict.fromkeys(kindless))
     findings += redundant_shared(diagram, planned)
+    findings += box_connector_shared(diagram, views)
     findings += [
         Finding(
             "no-kind",
@@ -849,6 +857,25 @@ def redundant_shared(diagram: Diagram, planned: Sequence[Planned]) -> list[Findi
                     seen.add(message)
                     out.append(Finding("redundant-shared", f"{a.id} / {b.id}", message))
     return out
+
+
+def box_connector_shared(
+    diagram: Diagram, views: Sequence[tuple[str, HarnessView]]
+) -> list[Finding]:
+    """The warnings `box-connector-shared` (roadmap R85): one for each box connector (sidecar
+    `mates_device` and `mates_connector`) that two or more harnesses of one kind take, kinds
+    that are models of the project only and not the box connectors of a block without models
+    (`hds.drc.shared_boxes`, the rule of the same name in the rule report of each harness). The
+    target is `PCDU J3`; the message names the harnesses and their kind."""
+    uses = [(name, view.meta.harness.kind, box_uses(view)) for name, view in views]
+    return [
+        Finding(
+            "box-connector-shared",
+            f"{device} {box}",
+            box_message(device, box, kind, list(dict.fromkeys(short(h) for h, _ in takers))),
+        )
+        for (device, box, kind), takers in shared_boxes(uses, diagram.types, diagram).items()
+    ]
 
 
 def with_redundant(status: ProjectStatus, config: Path | None = None) -> ProjectStatus:

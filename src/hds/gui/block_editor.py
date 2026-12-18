@@ -153,6 +153,7 @@ class BlockEditor(EditorActions):
         self.save_error = None  # why the last write failed (None: saved)
         self.stamp = None  # the file as read or written last
         self.last_message = ""
+        self.cut_record = None  # the last Cut, for the Paste that brings its links back (R87)
         theme = current_theme()
 
         self.canvas = BlockCanvas()

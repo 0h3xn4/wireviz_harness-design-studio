@@ -291,6 +291,8 @@ class EditorBase(QWidget):
     save_error: str | None  # why the last write failed (None: saved)
     stamp: tuple[int, int] | None  # the file as read or written last
     last_message: str
+    # the last Cut: the clipboard text, the diagram file and what the Cut took away (R87)
+    cut_record: tuple[str, Path, block_edit.CutLinks] | None
     canvas: BlockCanvas
     properties: Properties
     splitter: QSplitter

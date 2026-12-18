@@ -28,6 +28,7 @@ RULE_IDS = [
     "shield-place-not-stated", "shield-pin-missing", "shield-pin-wired", "category-mixed",
     "emc-mixed", "connector-lookalike", "part-unapproved", "depth-missing",
     "termination-unknown", "connector-check-stale", "library-drift", "interface-tie",
+    "box-connector-shared",
     "part-number-missing",
     "level-missing", "wire-colour",
     "part-unused", "length-missing", "gauge-unit-missing", "wireviz-warning",
