@@ -64,8 +64,9 @@ def test_the_export_state_sees_a_changed_library_entry(
     monkeypatch.setattr(dialog, "confirm", lambda *args: True)  # the harness has open errors
     assert dialog.export(wait=True)
     doc = json.loads((out / "linked.provenance.json").read_text(encoding="utf-8"))
-    assert {"file": "D38.yml", "role": "library"}.items() <= next(
-        i for i in doc["inputs"] if i["role"] == "library" and i["file"] == "D38.yml"
+    # named from the folder of the harness, as `hds export FILE -o OUT` names it (HF5-01)
+    assert {"file": "lib/D38.yml", "role": "library"}.items() <= next(
+        i for i in doc["inputs"] if i["role"] == "library" and i["file"] == "lib/D38.yml"
     ).items()
     current = S.OUTPUTS_CURRENT.split("{")[0]
     assert folder_state(window.store, out, window.config_dir).startswith(current)
@@ -74,5 +75,5 @@ def test_the_export_state_sees_a_changed_library_entry(
         fh.write("# changed\n")
     state = folder_state(window.store, out, window.config_dir)
     assert state == S.OUTPUTS_OUT_OF_DATE.format(
-        first="D38.yml (library): changed since the export"
+        first="lib/D38.yml (library): changed since the export"
     )
