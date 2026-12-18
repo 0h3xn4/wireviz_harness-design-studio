@@ -76,18 +76,18 @@ def test_the_window_lists_the_devices_and_ticks_all_but_the_excluded(
     assert _rows(devices.device_list) == [["OBC", "3"]]
     assert devices.outcome.text() == S.ONE_DEVICE
     assert _rows(devices.connectors) == [
-        ["J1", "Interdeck (EXAMPLE)", "Board-to-board (EXAMPLE)", S.EXCLUDED_NOTE],
-        ["J101", "UART1 (EXAMPLE)", "D-sub 9 female (EXAMPLE)", ""],
-        ["J102", "CAN (EXAMPLE)", "D-sub 9 male (EXAMPLE)", ""],
+        ["J1", "Interdeck (EXAMPLE)", "Board-to-board (EXAMPLE)", "", S.EXCLUDED_NOTE],
+        ["J101", "UART1 (EXAMPLE)", "D-sub 9 female (EXAMPLE)", "", ""],
+        ["J102", "CAN (EXAMPLE)", "D-sub 9 male (EXAMPLE)", "", ""],
     ]
     assert devices.ticked() == ["J101", "J102"]
     item = devices.connector_item("J101")
     assert item is not None
     devices.connectors.setCurrentItem(item)
     assert _rows(devices.pins) == [
-        ["1", "UART1_TX", "out", "3V3", "Transmit (EXAMPLE)"],
-        ["2", "UART1_RX", "in", "3V3", "Receive (EXAMPLE)"],
-        ["5", "GND", "", "0V", "Signal ground (EXAMPLE)"],
+        ["1", "", "UART1_TX", "out", "3V3", "", "", "Transmit (EXAMPLE)"],
+        ["2", "", "UART1_RX", "in", "3V3", "", "", "Receive (EXAMPLE)"],
+        ["5", "", "GND", "", "0V", "", "", "Signal ground (EXAMPLE)"],
     ]
 
 
@@ -151,12 +151,15 @@ def test_a_device_made_by_hand(devices: DeviceWindow, lib: Path) -> None:
     assert new.paste_connectors(0, 0, [["P1", "PWR (EXAMPLE)", "EXAMPLE plug"], ["P2"]])
     new.select_connector(0)
     assert new.pins_label.text() == S.PINS_OF.format(cid="P1")
-    assert new.paste_pins(0, 0, [["1", "VOUT", "out", "28V", "EX"], ["2", "RTN", "", "", ""]])
+    assert new.paste_pins(
+        0, 0, [["1", "", "VOUT", "out", "28V", "", "", "EX"], ["2", "", "RTN", "", "", "", "", ""]]
+    )
     assert not new.edit_pin(2, 1, "x")  # a new pin row needs its pin first
     new.select_connector(1)
     assert new.edit_pin(0, 0, "A")
-    assert new.edit_pin(0, 2, "bidir")
-    assert new.pin_table.cells.rows == [["A", "", "bidir", "", ""], ["", "", "", "", ""]]
+    assert new.edit_pin(0, 3, "bidir")
+    blank = [""] * len(S.NEW_PIN_COLUMNS)
+    assert new.pin_table.cells.rows == [["A", "", "", "bidir", *blank[4:]], blank]
     path = new.save()
     assert path is not None and path.resolve() == (lib / "PSU.yml").resolve()
     assert new.outcome.text().startswith("Saved the device PSU")
@@ -180,11 +183,13 @@ def test_a_row_can_be_removed_and_a_problem_is_shown(devices: DeviceWindow, lib:
     new.select_connector(1)
     assert new.edit_pin(0, 0, "1")
     assert new.edit_connector(0, 0, "")  # clear the first cell: P1 goes, P2 keeps its pins
-    assert new.connector_rows == [["P2", "", ""]] and new.pin_rows == [[["1", "", "", "", ""]]]
-    assert not new.paste_pins(0, 2, [["in", "5V", "EX", "more"]])  # too wide
+    width = len(S.NEW_PIN_COLUMNS)
+    assert new.connector_rows == [["P2", *[""] * (len(S.NEW_CONNECTOR_COLUMNS) - 1)]]
+    assert new.pin_rows == [[["1", *[""] * (width - 1)]]]
+    assert not new.paste_pins(0, width - 3, [["in", "5V", "EX", "more"]])  # too wide
     assert "room for 3" in new.outcome.text()
     new.select_connector(0)
-    assert new.edit_pin(0, 2, "sideways")
+    assert new.edit_pin(0, 3, "sideways")
     assert new.save() is None
     assert new.outcome.text().startswith(S.CANNOT_SAVE_DEVICE.format(error=""))
     assert "direction" in new.outcome.text()

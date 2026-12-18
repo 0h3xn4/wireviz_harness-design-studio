@@ -200,6 +200,7 @@ menu:add_solder_joint,flatsat/W201.yml,Insert > Add solder joint… (S1),
 menu:split_wire,flatsat/W206.yml,Insert > Split wire at a splice (a wire to SP1 and on),
 menu:library,flatsat/library/,Insert > Connector library…,library list; library add; library save; library update
 menu:devices,flatsat/library/,Insert > Devices…,library devices; library add-device; library import-device; library import-kicad
+menu:save_device,flatsat/library/OBC.yml,"Insert > Save as device… (or right-click a connector): the selected harness connectors as one library device, to check and save; Insert > Devices…: New device… / Edit device… for a device made or changed by hand",library import-device
 menu:wire,flatsat/W101.yml,Insert > Wire,
 menu:connect_signals,flatsat/W106.yml,Insert > Connect by signal names… (the wheel maker's RS422_TXA to TX+: naming.json),
 menu:connect_pins,flatsat/W105.yml,Insert > Connect pins…,
@@ -219,6 +220,7 @@ menu:check_icd,flatsat/inputs/W104-icd.csv,Design > Check against ICD…,verify 
 menu:config,flatsat/config/,Design > Config and parts…,config --set; import-parts
 menu:types,flatsat/config/types.json,Design > Types of the project…,types
 menu:standards,flatsat/config/,Design > Team standards…,standard
+menu:requirements,flatsat/config/requirements.csv,"Design > Requirements…: type or paste the ID and title rows, saved at once",
 menu:help,-,Help > Getting started,
 menu:about,-,Help > About,
 system:save,flatsat/system.blocks.yaml,System tab: Save (each change is saved at once),

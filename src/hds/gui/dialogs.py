@@ -1023,6 +1023,18 @@ def _waived_text(f: Any, w0: Waiver | None) -> str:
     return S.WAIVED_REASON.format(reason=reason)
 
 
+def widen(dialog: QWidget, chars: int) -> None:
+    """Make `dialog` about `chars` characters wide (of its font, so it follows the scale), never
+    wider than the screen and never narrower than it is: a window of wide tables shows more of
+    their columns at once."""
+    want = dialog.fontMetrics().averageCharWidth() * chars
+    screen = dialog.screen()
+    if screen is not None:
+        want = min(want, int(screen.availableGeometry().width() * 0.9))
+    if want > dialog.width():
+        dialog.resize(want, max(dialog.height(), dialog.sizeHint().height()))
+
+
 def _check_size(dialog: QWidget) -> tuple[int, int]:
     """The first size of the Check window: room for the rule names and a few findings, never
     more than the screen."""

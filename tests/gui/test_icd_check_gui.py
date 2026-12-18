@@ -83,6 +83,7 @@ def test_the_design_menu_has_the_entry_after_check(window: MainWindow, bench: Pa
         "action_config",
         "action_types",
         "action_standards",
+        "action_requirements",
     ]
     act = window.actions_["check_icd"]
     assert act.text() == "Check against ICD…"

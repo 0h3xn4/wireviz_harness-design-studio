@@ -191,6 +191,7 @@ Each menu entry of the Workbench has a command, or a reason.
 | **Insert > Add solder joint…** | No command: the command line does not edit a harness. |
 | **Insert > Connector library…** | `library` |
 | **Insert > Devices…** | `library devices`, `library add-device`, `library import-device` (a CSV or ODS table), `library import-kicad` (a KiCad netlist) |
+| **Insert > Save as device…** | `library import-device` writes a device from a table with the same columns (box side, part, ICD, pin signal, role and current). |
 | **Insert > Wire** | `wires --import` adds the wires of a wire list. |
 | **Insert > Connect by signal names…** | `wires --import` adds the wires of a wire list. The command does not compare signal names. |
 | **Insert > Connect pins…** | `wires --import` adds the wires of a wire list, one row for each wire. The command does not expand lists or ranges of pins. |
@@ -211,6 +212,7 @@ Each menu entry of the Workbench has a command, or a reason.
 | **Design > Config and parts…** | `config`, `import-parts` |
 | **Design > Types of the project…** | `types list`, `types add`, `types rename`, `types remove` |
 | **Design > Team standards…** | `standard list`, `standard save`, `standard apply` |
+| **Design > Requirements…** | No command: it writes config/requirements.csv, which `config DIR` checks and `wires --project --trace` lists. |
 | **Help > Find command…** | No command: it finds a menu entry of the Workbench by its name; `--help` lists the commands. |
 | **Help > Getting started** | No command: read [Getting started](GETTING_STARTED.md). |
 | **Help > About** | `--version` |

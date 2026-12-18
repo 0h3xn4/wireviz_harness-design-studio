@@ -76,7 +76,7 @@ from hds.meta import (
 from hds.odf_read import OdsError, ods_rows
 from hds.pin_rows import natural_key
 from hds.sexpr import SexprError, SList, read_sexpr
-from hds.yaml_writer import DocError, HarnessDoc, normalise, yaml_pin
+from hds.yaml_writer import DocError, HarnessDoc, check_colour, normalise, yaml_pin
 
 ENTRY_SUFFIXES = (".yml", ".yaml")
 _NAME = re.compile(r"^[A-Za-z0-9_+-][A-Za-z0-9_.+-]*$")
@@ -729,12 +729,37 @@ def search_library(lib: Library, text: str = "", exclude: Sequence[str] = ()) ->
 
 
 # ---- devices: an entry file with the connectors of one device ------------------------------------
-# The columns of a device table, in this order; one row per pin.
+# The WireViz attributes of a device connector that a device table, "New device…" and "Save as
+# device…" give by name (the part of the harness side): `DeviceConnector` fields of these names.
+DEVICE_ATTRS = ("type", "subtype", "pn", "manufacturer", "mpn")
+# The sidecar fields of a device connector that a device table and the Workbench give by name, in
+# the order of their columns (besides `interface`): the box side, the part, the ICD.
+DEVICE_FIELDS = (
+    "box_type", "box_gender", "part_id", "icd_doc", "icd_version", "icd_link", "depth_mm",
+    "length_to", "max_mating_cycles", "rows",
+)  # fmt: skip
+# The sidecar fields of a pin that `DevicePin` gives by name.
+DEVICE_PIN_FIELDS = (
+    "function", "direction", "level", "role", "current_a", "description", "contact_part", "notes",
+)  # fmt: skip
+# The sidecar fields of a connector that "Save as device…" (`device_from_harness`) takes into the
+# device: the interface, the ICD, the box side and the part. The others belong to the place of the
+# connector in one harness (the mates, the label, the record of a check, the requirements).
+DEVICE_KEPT = (*ICD_FIELDS, *PART_FIELDS)
+PLACE_PIN_FIELDS = ("shared",)  # several wires on the pin by design: a fact of one harness
+# The WireViz attributes of a connector with one value per pin, or the pins themselves: a device
+# connector gives them as its pins (`DevicePin.signal`, `DevicePin.colour`).
+_PIN_ATTRS = ("pins", "pincount", "pinlabels", "pincolors")
+# The columns of a device table; one row per pin. The first eight are those of HDS 6.0; the
+# others came with "Save as device…" (the box side, the part, the ICD, the pin role and current).
 DEVICE_COLUMNS = (
     "connector", "interface", "type", "pin", "function", "direction", "level", "description",
+    "subtype", "pn", "manufacturer", "mpn", *DEVICE_FIELDS,
+    "signal", "colour", "role", "current_a", "contact_part", "notes",
 )  # fmt: skip
 NEEDED_COLUMNS = ("connector", "pin")
-_PIN_FIELDS = ("function", "direction", "level", "description")
+# The columns of a device table that belong to the connector (not to one pin).
+CONNECTOR_COLUMNS = ("interface", *DEVICE_ATTRS, *DEVICE_FIELDS)
 
 
 class DeviceTableError(LibraryError):
@@ -853,31 +878,146 @@ def add_device(
 
 @dataclass(frozen=True)
 class DevicePin:
-    """One pin of a device connector and its sidecar data (None: not given)."""
+    """One pin of a device connector and its data (None or "": not given). `signal` and `colour`
+    are WireViz (`pinlabels`, `pincolors`); the others are sidecar fields of the pin, where the
+    text of a number (`current_a`) is read as the number. `extra` holds other sidecar fields of
+    the pin as they were read (an edit of a device keeps them)."""
 
     pin: str
     function: str | None = None
     direction: str | None = None
     level: str | None = None
     description: str | None = None
+    signal: str | None = None
+    colour: str | None = None
+    role: str | None = None
+    current_a: str | float | None = None
+    contact_part: str | None = None
+    notes: str | None = None
+    extra: Mapping[str, Any] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
 class DeviceConnector:
     """One connector of a device: its name in the device (`J101`), the interface name, the
-    connector type (WireViz `type`), its pins and its part number (WireViz `pn`)."""
+    WireViz attributes of the part (`DEVICE_ATTRS`: type, subtype, pn, manufacturer, mpn), its
+    pins, and the sidecar fields of the box side, the part and the ICD in `fields` (keys of
+    `hds.meta.ConnectorMeta`, such as `DEVICE_FIELDS`; the text of a number is read as the
+    number). `attrs` holds other WireViz attributes as they were read (a picture, notes), and
+    `base` the folder that a relative picture is in."""
 
     id: str
     interface: str | None = None
     type: str | None = None
     pins: tuple[DevicePin, ...] = field(default_factory=tuple)
     pn: str | None = None
+    subtype: str | None = None
+    manufacturer: str | None = None
+    mpn: str | None = None
+    fields: Mapping[str, Any] = field(default_factory=dict)
+    attrs: Mapping[str, Any] = field(default_factory=dict)
+    base: Path | None = None
+
+
+def _given(value: object) -> bool:
+    return value is not None and value != ""
+
+
+_NUMBER_KINDS: dict[type, dict[str, type]] = {}
+
+
+def _number_kind(cls: type, key: str) -> type | None:
+    """`int` or `float` when the field `key` of the sidecar record `cls` is a number."""
+    if cls not in _NUMBER_KINDS:
+        kinds: dict[str, type] = {}
+        for f in fields(cls):
+            kind = str(f.type)
+            if kind.startswith("int"):
+                kinds[f.name] = int
+            elif kind.startswith("float"):
+                kinds[f.name] = float
+        _NUMBER_KINDS[cls] = kinds
+    return _NUMBER_KINDS[cls].get(key)
+
+
+def _typed(cls: type, key: str, value: object, where: str) -> object:
+    """`value` of the sidecar field `key` of `cls`: the text of a number becomes the number (a
+    table cell holds text). The checks of the field itself are those of `hds.meta`."""
+    kind = _number_kind(cls, key)
+    if kind is None or not isinstance(value, str):
+        return value
+    text = value.strip()
+    try:
+        return kind(text)
+    except ValueError:
+        what = "a whole number" if kind is int else "a number"
+        raise LibraryError(f"{where}: {key}: give {what}, not '{text}'.") from None
+
+
+def _device_pin_record(cid: str, p: DevicePin) -> PinMeta:
+    where = f"Connector {cid}, pin {p.pin}"
+    raw = {k: v for k, v in p.extra.items() if _given(v)}
+    for k in DEVICE_PIN_FIELDS:
+        v = getattr(p, k)
+        if _given(v):
+            raw[k] = _typed(PinMeta, k, v.strip() if isinstance(v, str) else v, where)
+    try:
+        rec: PinMeta = PinMeta.read(f"pins.{cid}.{p.pin}", raw)
+    except MetaError as exc:
+        raise LibraryError(str(exc)) from None
+    return rec
+
+
+def _device_connector_record(con: DeviceConnector, cid: str, pins: list[str]) -> ConnectorMeta:
+    where = f"Connector {cid}"
+    raw = {
+        k: _typed(ConnectorMeta, k, v.strip() if isinstance(v, str) else v, where)
+        for k, v in con.fields.items()
+        if _given(v)
+    }
+    if _given(con.interface):
+        raw["interface"] = str(con.interface).strip()
+    try:
+        rec: ConnectorMeta = ConnectorMeta.read(f"connectors.{cid}", raw)
+    except MetaError as exc:
+        raise LibraryError(str(exc)) from None
+    missing = rec.rows.missing(pins) if rec.rows is not None else []
+    if missing:
+        raise LibraryError(f"{where}: the pin rows name the pin {missing[0]}, which it lacks.")
+    return rec
+
+
+def _device_attrs(con: DeviceConnector, cid: str, pins: list[str]) -> dict[str, Any]:
+    """The WireViz attributes of a device connector: its own, then the pins, their labels and
+    colours."""
+    attrs = {k: copy.deepcopy(v) for k, v in con.attrs.items() if k not in _PIN_ATTRS}
+    for k in DEVICE_ATTRS:
+        v = getattr(con, k)
+        if _given(v):
+            attrs[k] = str(v).strip()
+        else:
+            attrs.pop(k, None)
+    attrs["pins"] = [yaml_pin(p) for p in pins]
+    signals = [(p.signal or "").strip() for p in con.pins]
+    if any(signals):
+        attrs["pinlabels"] = signals
+    colours = []
+    for p in con.pins:
+        try:
+            colours.append(check_colour(str(p.colour)) if _given(p.colour) else "")
+        except DocError as exc:
+            raise LibraryError(f"Connector {cid}, pin {p.pin}: {exc}") from None
+    if any(colours):
+        attrs["pincolors"] = colours
+    return attrs
 
 
 def device_doc(connectors: Sequence[DeviceConnector]) -> HarnessDoc:
-    """The entry file of a device as a document: each connector with its type, part number
-    (`pn`) and pins and one connection set of its own (pure WireViz), and the sidecar with the
-    interface names and the pin data. Raises `LibraryError` with the reason."""
+    """The entry file of a device as a document: each connector with its WireViz attributes
+    (type, subtype, part numbers, pins, pin labels, pin colours, the others it holds) and one
+    connection set of its own (pure WireViz), and the sidecar with the interface, the fields of
+    the box side, the part and the ICD, and the pin data. Raises `LibraryError` with the
+    reason."""
     if not connectors:
         raise LibraryError("A device has at least one connector.")
     doc = HarnessDoc()
@@ -887,7 +1027,6 @@ def device_doc(connectors: Sequence[DeviceConnector]) -> HarnessDoc:
             raise LibraryError(f"Connector {cid} has no pin.")
         seen: set[str] = set()
         pins: list[str] = []
-        records: dict[str, PinMeta] = {}
         for p in con.pins:
             pin = (p.pin or "").strip()
             if not pin or pin != p.pin:
@@ -898,30 +1037,129 @@ def device_doc(connectors: Sequence[DeviceConnector]) -> HarnessDoc:
                 raise LibraryError(f"Connector {cid} has the pin {pin} twice.")
             seen.add(pin)
             pins.append(pin)
-            raw = {k: getattr(p, k) for k in _PIN_FIELDS if getattr(p, k) not in (None, "")}
-            try:
-                rec = PinMeta.read(f"pins.{cid}.{pin}", raw)
-            except MetaError as exc:
-                raise LibraryError(str(exc)) from None
+        records = {}
+        for p in con.pins:
+            rec = _device_pin_record(cid, p)
             if rec.to_dict():
-                records[pin] = rec
-        attrs: dict[str, object] = {}
-        if con.type:
-            attrs["type"] = con.type
-        if con.pn:
-            attrs["pn"] = con.pn
-        attrs["pins"] = [yaml_pin(p) for p in pins]
+                records[p.pin] = rec
+        attrs = _device_attrs(con, cid, pins)
+        meta = _device_connector_record(con, cid, pins)
         try:  # the checks of a new name (letters, digits, _ + -; not taken) and of WireViz
             doc.insert_connector_as(
-                cid,
-                attrs,
-                connector_meta=ConnectorMeta(interface=con.interface or None),
-                pin_meta=records,
+                cid, attrs, connector_meta=meta, pin_meta=records, base=con.base
             )
         except ValueError as exc:  # DocError, HarnessError
             raise LibraryError(f"Connector {con.id or '(no name)'}: {exc}") from None
         doc.data["connections"].append([cid])
     return doc
+
+
+def _device_connector(
+    cid: str,
+    attrs: Mapping[str, Any],
+    pins: Sequence[str],
+    connector_meta: ConnectorMeta,
+    pin_meta: Mapping[str, PinMeta],
+    *,
+    base: Path | None,
+    keep: Sequence[str] | None = None,
+    leave_out_pin: Sequence[str] = (),
+) -> DeviceConnector:
+    """A connector as `DeviceConnector`, with all its data, but of the sidecar connector fields
+    only `keep` (None: all) and not the pin fields `leave_out_pin`."""
+    labels = list(attrs.get("pinlabels", []))
+    colours = list(attrs.get("pincolors", []))
+    device_pins = []
+    for i, pin in enumerate(pins):
+        rec = pin_meta.get(pin, PinMeta()).to_dict()
+        named = {k: rec.pop(k) for k in DEVICE_PIN_FIELDS if k in rec}
+        extra = {k: v for k, v in rec.items() if k not in leave_out_pin}
+        device_pins.append(
+            DevicePin(
+                pin,
+                signal=str(labels[i]) if i < len(labels) and _given(labels[i]) else None,
+                colour=str(colours[i]) if i < len(colours) and _given(colours[i]) else None,
+                extra=extra,
+                **named,
+            )
+        )
+    side = connector_meta.to_dict()
+    interface = side.pop("interface", None)
+    given = {k: (str(v) if _given(v) else None) for k, v in attrs.items() if k in DEVICE_ATTRS}
+    return DeviceConnector(
+        cid,
+        interface=None if interface is None else str(interface),
+        pins=tuple(device_pins),
+        fields={k: v for k, v in side.items() if keep is None or k in keep},
+        attrs={
+            k: copy.deepcopy(v)
+            for k, v in attrs.items()
+            if k not in DEVICE_ATTRS and k not in _PIN_ATTRS
+        },
+        base=base,
+        **given,
+    )
+
+
+def device_connectors(device: Device) -> list[DeviceConnector]:
+    """The connectors of the library device `device` with all their data, as `save_device`
+    writes them again (an edit of the device in the Workbench)."""
+    return [
+        _device_connector(
+            e.connector,
+            e.attrs,
+            e.pins,
+            e.connector_meta,
+            e.pin_meta,
+            base=e.file.parent,
+        )
+        for e in device.entries
+    ]
+
+
+def device_from_harness(
+    doc: HarnessDoc, connectors: Sequence[str]
+) -> tuple[str, list[DeviceConnector]]:
+    """The connectors `connectors` of the harness `doc` as the connectors of one device ("Save
+    as device…"), in the order of the harness, and the device name they mate (`mates_device`
+    when all name the same one; else ""). A connector keeps its WireViz attributes, its pins
+    with their labels, colours and data, and the sidecar fields of the box side, the part and
+    the ICD (`DEVICE_KEPT`); the fields of its place in the harness (the mates, the label, the
+    record of a check, the requirements, `PLACE_PIN_FIELDS`) stay in the harness. Its name in the
+    device is `mates_connector` (or the harness name without `<DEVICE>_`), else its harness
+    name. Raises `LibraryError` for no connector or an unknown one."""
+    wanted = list(dict.fromkeys(connectors))
+    if not wanted:
+        raise LibraryError("Select the connectors of the device in the harness.")
+    unknown = [c for c in wanted if c not in doc.connectors]
+    if unknown:
+        raise LibraryError(f"The harness has no connector {unknown[0]}.")
+    order = [c for c in doc.connectors if c in wanted]
+    mated = {doc.meta.connector(c).mates_device for c in order}
+    device = next(iter(mated)) if len(mated) == 1 else None
+    out: list[DeviceConnector] = []
+    taken: set[str] = set()
+    for cid in order:
+        meta = doc.meta.connector(cid)
+        name = meta.mates_connector if meta.mates_device and meta.mates_connector else None
+        if name is None and meta.mates_device and cid.startswith(f"{meta.mates_device}_"):
+            name = cid.removeprefix(f"{meta.mates_device}_")
+        if not name or name in taken:
+            name = cid
+        taken.add(name)
+        out.append(
+            _device_connector(
+                name,
+                doc.connectors[cid],
+                doc.pins(cid),
+                meta,
+                doc.meta.pins.get(cid, {}),
+                base=doc.base,
+                keep=DEVICE_KEPT,
+                leave_out_pin=PLACE_PIN_FIELDS,
+            )
+        )
+    return (device or ""), out
 
 
 def save_device(
@@ -1205,24 +1443,24 @@ def _device_head(cells: list[str], where: str) -> list[str]:
 @dataclass
 class _TableConnector:
     """A connector of a device table while it is read: its pins by name with their row number,
-    and its interface and type (None until a row gives them)."""
+    and the values of its connector columns (`CONNECTOR_COLUMNS`; not there until a row gives
+    them)."""
 
     pins: dict[str, tuple[int, DevicePin]] = field(default_factory=dict)
-    interface: str | None = None
-    type: str | None = None
+    values: dict[str, str] = field(default_factory=dict)
 
     def set_once(self, key: str, given: str | None, connector: str, where: str) -> None:
-        """Set the interface or type (`key`) from a row; a second, different value of one
+        """Set a connector column (`key`) from a row; a second, different value of one
         connector is a `DeviceTableError`."""
-        if given is None:
+        if not given:
             return
-        have = getattr(self, key)
+        have = self.values.get(key)
         if have is not None and have != given:
             raise DeviceTableError(
                 f"{where}: connector {connector} has the {key} {have!r} on an earlier row, not "
                 f"{given!r}."
             )
-        setattr(self, key, given)
+        self.values[key] = given
 
 
 class _DeviceRows:
@@ -1240,7 +1478,7 @@ class _DeviceRows:
             raise DeviceTableError(f"{where}: give the connector.")
         self.current = connector
         rec = self.found.setdefault(connector, _TableConnector())
-        for key in ("interface", "type"):
+        for key in CONNECTOR_COLUMNS:
             rec.set_once(key, value.get(key) or None, connector, where)
         pin = value["pin"]
         if not pin:
@@ -1255,37 +1493,50 @@ class _DeviceRows:
             raise DeviceTableError(
                 f"{where}: direction: give one of {', '.join(DIRECTIONS)}, or leave it empty."
             )
-        rec.pins[pin] = (
-            n,
-            DevicePin(
-                pin,
-                function=value.get("function") or None,
-                direction=direction,
-                level=value.get("level") or None,
-                description=value.get("description") or None,
-            ),
+        given: dict[str, Any] = {
+            k: value.get(k) or None for k in DEVICE_PIN_FIELDS if k != "direction"
+        }
+        device_pin = DevicePin(
+            pin,
+            direction=direction,
+            signal=value.get("signal") or None,
+            colour=value.get("colour") or None,
+            **given,
         )
+        try:  # a number that is not one, a role or colour that is refused: named with the row
+            _device_pin_record(connector, device_pin)
+        except LibraryError as exc:
+            raise DeviceTableError(f"{where}: {exc}") from None
+        rec.pins[pin] = (n, device_pin)
 
     def connectors(self) -> list[DeviceConnector]:
-        return [
-            DeviceConnector(
-                cid,
-                interface=rec.interface,
-                type=rec.type,
-                pins=tuple(p for _n, p in rec.pins.values()),
+        out = []
+        for cid, rec in self.found.items():
+            v = rec.values
+            part: dict[str, Any] = {k: v.get(k) for k in DEVICE_ATTRS}
+            out.append(
+                DeviceConnector(
+                    cid,
+                    interface=v.get("interface"),
+                    pins=tuple(p for _n, p in rec.pins.values()),
+                    fields={k: v[k] for k in DEVICE_FIELDS if k in v},
+                    **part,
+                )
             )
-            for cid, rec in self.found.items()
-        ]
+        return out
 
 
 def read_device_table(path: str | Path) -> list[DeviceConnector]:
     """The connectors of a device table: a CSV file in UTF-8, or the first sheet of an `.ods`
     file, with a header row of the columns `DEVICE_COLUMNS` (`connector` and `pin` are needed;
-    case and spaces at the ends do not matter) and one row per pin. The connector, interface and
-    type can be on each row of a connector or only on its first row. Strict: an unknown column, a
-    column twice, a row without a pin, a direction that is not one of `DIRECTIONS`, a pin twice
-    in one connector, or two different interfaces or types of one connector is a
-    `DeviceTableError` with the row. An `.ods` file that is not a zip, or whose content is larger
+    case and spaces at the ends do not matter) and one row per pin. The connector and its
+    connector columns (`CONNECTOR_COLUMNS`: interface, type, ..., rows) can be on each row of a
+    connector or only on its first row. Strict: an unknown column, a column twice, a row without
+    a pin, a direction that is not one of `DIRECTIONS`, a pin value that the sidecar refuses (a
+    current that is not a number), a pin twice in one connector, or two different values of one
+    connector column of one connector is a `DeviceTableError` with the row; a connector value
+    that the sidecar refuses (a depth that is not a number) is a `LibraryError` of `save_device`
+    that names the connector. An `.ods` file that is not a zip, or whose content is larger
     than 50 MB, is a `DeviceTableError` too."""
     path = Path(path)
     suffix = path.suffix.lower()

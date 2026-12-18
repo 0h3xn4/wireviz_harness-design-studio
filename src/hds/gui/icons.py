@@ -475,6 +475,22 @@ ICONS: Final[dict[str, tuple[str, ...]]] = {
         "m9 9 6 6",
         "m15 9-6 6",
     ),
+    # a device (a box with its pins) and an arrow into it: save connectors as one device
+    "save-device": (
+        "M4.5 12h15a1 1 0 0 1 1 1v6.5a1 1 0 0 1-1 1h-15a1 1 0 0 1-1-1V13a1 1 0 0 1 1-1z",
+        "M8 16.5h8",
+        "M12 2.5v7",
+        "m8.5 6.5 3.5 3.5 3.5-3.5",
+    ),
+    # a list of IDs (small boxes) with their titles (lines): the requirements of the project
+    "requirements": (
+        "M4 4h4v4H4z",
+        "M11 6h9",
+        "M4 10h4v4H4z",
+        "M11 12h9",
+        "M4 16h4v4H4z",
+        "M11 18h9",
+    ),
 }
 
 

@@ -688,6 +688,8 @@ This example is fictitious (EXAMPLE):
 
 An error names the file and the line, for example `config/requirements.csv, line 4: the requirement ID is in the file twice.`
 
+In the Workbench, **Design > Requirements…** makes and changes the file: a table of the ID and the title, where you type in the empty last row to add a requirement, clear the ID to remove one, and paste the ID and title columns from a spreadsheet (Ctrl+V; a heading row `id`, `title` at the top is left out). Each change is saved at once, with the file before in `requirements.csv.bak`, and keeps the separator of the file. A change that the file cannot take (an ID twice, an ID with a comma) changes nothing and the window says why. A file that cannot be read is shown with its error and not written. Without a config folder, the first requirement makes `config/` in the folder of the harness.
+
 This example is fictitious (EXAMPLE):
 
 ```text
