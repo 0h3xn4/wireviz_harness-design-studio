@@ -2293,17 +2293,11 @@ class MainWindow(QMainWindow):
         box.exec()
         return box.clickedButton() is go
 
-    def delete_selection(self) -> bool:
-        """Remove the selected connectors, pins, wires and cables (with their wires) in one
-        undo step. A pin with wires goes only when the person says so; its wires go with it."""
-        if (editor := self.diagram_editor()) is not None:
-            return editor.delete_selection() > 0
-        held = self.focusWidget()
-        if held is not None and self.filter_box.isAncestorOf(held):
-            return False  # Delete in the Show box is no delete of the harness (UX-CANVAS-10)
-        if not self._harness_tab(S.DELETE_WHAT):
-            return False
-        chosen, left = self._shown_selection()
+    def _delete_targets(
+        self, chosen: list[str]
+    ) -> tuple[list[str], list[tuple[str, str]], list[tuple[str, int]], list[str]]:
+        """The connectors, pins (not of a chosen connector), wires (with those of a chosen
+        cable) and cables that a Delete of the ids `chosen` removes."""
         conns: list[str] = []
         pins: list[tuple[str, str]] = []
         wires: list[tuple[str, int]] = []
@@ -2322,6 +2316,20 @@ class MainWindow(QMainWindow):
         for w in self.store.wires():  # a cable goes with its wires (AUD-58)
             if w.cable in cables and (w.cable, w.wire) not in wires:
                 wires.append((w.cable, w.wire))
+        return conns, pins, wires, cables
+
+    def delete_selection(self) -> bool:
+        """Remove the selected connectors, pins, wires and cables (with their wires) in one
+        undo step. A pin with wires goes only when the person says so; its wires go with it."""
+        if (editor := self.diagram_editor()) is not None:
+            return editor.delete_selection() > 0
+        held = self.focusWidget()
+        if held is not None and self.filter_box.isAncestorOf(held):
+            return False  # Delete in the Show box is no delete of the harness (UX-CANVAS-10)
+        if not self._harness_tab(S.DELETE_WHAT):
+            return False
+        chosen, left = self._shown_selection()
+        conns, pins, wires, cables = self._delete_targets(chosen)
         if not conns and not wires and not pins and not cables:
             self.show_message(S.SELECT_TO_DELETE_SHOWN if left else S.SELECT_TO_DELETE)
             return False
