@@ -105,16 +105,6 @@ ROOT = Path(__file__).resolve().parents[2]
 FLATSAT = ROOT / "src" / "hds" / "examples" / "flatsat"
 
 
-def _settle(ms: int = 400) -> None:
-    """The clear button of a field fades in: wait in real time."""
-    import time
-
-    end = time.monotonic() + ms / 1000
-    while time.monotonic() < end:
-        QApplication.processEvents()
-        time.sleep(0.02)
-
-
 def test_the_clear_button_of_a_search_field_sits_inside_it(qtbot: object) -> None:
     """VIS3-11: the × of Go to, Find command, the manual search, the Library window and the Wires
     filter was 32 px tall at y=7 in a 32 px field: it touched the bottom border."""
@@ -122,10 +112,11 @@ def test_the_clear_button_of_a_search_field_sits_inside_it(qtbot: object) -> Non
     dialog = win.show_go_to()
     dialog.text.setEnabled(True)
     dialog.text.setText("abc")
-    _settle()
     field = dialog.text
+    qtbot.waitUntil(  # type: ignore[attr-defined]
+        lambda: any(b.isVisible() for b in field.findChildren(QToolButton))
+    )
     buttons = [b for b in field.findChildren(QToolButton) if b.isVisible()]
-    assert buttons
     for b in buttons:
         g = b.geometry()
         assert g.top() >= 1 and g.bottom() <= field.height() - 2, (g, field.height())
@@ -173,5 +164,5 @@ def test_go_to_with_no_project_offers_the_ways_in(qtbot: object) -> None:
     win.actions_["block_diagram"].triggered.disconnect()
     win.actions_["block_diagram"].triggered.connect(lambda: fired.append("blocks"))
     dialog.way_buttons[1].click()
-    _settle(50)
-    assert fired == ["blocks"] and not dialog.isVisible()
+    qtbot.waitUntil(lambda: fired == ["blocks"])  # type: ignore[attr-defined]
+    assert not dialog.isVisible()
