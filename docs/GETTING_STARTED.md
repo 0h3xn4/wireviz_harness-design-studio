@@ -233,6 +233,19 @@ Each of these edits is one step of **Undo**.
 
 A large harness stays fast: an edit changes only the items on the canvas and the rows of the **Wires** tab that it touches. To zoom, use Ctrl+wheel or **View > Zoom in** (Ctrl++), **View > Zoom out** (Ctrl+-) and **View > Fit to window** (Ctrl+0). When you zoom out far, the blocks show only their names, because the pin rows are too small to read. Zoom in to see the pins again. A cable of two or more wires shows its name as a tag on the canvas. A selected wire has a dashed outline, so it does not look like a blue wire.
 
+### See the pin face of a connector
+
+When a connector has pin rows (the field **Pin rows**, for example `1:5 / 6:9`; see [Pin rows](META_FORMAT.md#pin-rows)), select it: below **Notes**, the Inspector shows **Face**, a picture of the face of the connector. Select a pin, and the same face is on top of its fields. In the flatsat example, open `W102.yml` and select `PCDU_J3` (a pin connector) or `ADCS_J1` (a socket).
+
+- The title of the picture always names the side it shows, the connector and its insert, for example *Mating face, socket side · ADCS_J1 (socket insert)*. Choose the side in **View**: **Mating face, pin side**, **Mating face, socket side** or **Wire side**.
+- The pin rows are written as the mating face of the pin (male) insert, seen from the front: row 1 at the top, each row from left to right. The socket face is that face mirrored left to right. The wire side is the rear of this connector, where you solder or insert the contacts: the mirror of its own mating face. So the wire side of a pin insert is mirrored, and the wire side of a socket insert looks like the pin face. Read the title before you solder.
+- The insert comes from the **Subtype**: `female` is a socket insert, anything else a pin insert (WireViz has no gender field). A connector first shows the mating face of its own insert. The Workbench remembers your choice of **View** relative to the insert (own face, mating partner's face or wire side).
+- Rows are staggered by half a pitch (a D-type insert); with `(rings)`, the pins are on rings, clockwise from the top on the pin face.
+- Each pin shows its pin name. Its colour is the group of its role (from the sidecar, or `(auto)` from the `role_map`), else of its signal name. The colours only tell the groups apart: they are not engineering values. The legend under the picture names the groups. A pin without a wire is hollow.
+- Point at a pin to see its pin, signal, role and far ends. Click a pin to select it (the Harness tab marks its dot); Ctrl+click adds a pin of the same connector or takes it out. A pin selected on the canvas is ringed in the picture.
+- Pins of the connector that are in no row are named under the picture.
+- A connector without pin rows shows *No face rows given* and **Set rows…**. **Set rows…** takes you to the field **Pin rows**. Type the rows of the insert (from its maker drawing; nothing guesses them). The check of the text form names a mistake, and the change is one step of **Undo**.
+
 ### Review the Pin matrix
 
 Click the tab **Pin matrix**. It is the quick review table of the harness, with the same content as the sheet *Pin matrix* of the harness plan:
