@@ -551,7 +551,7 @@ harness-design-studio export demo.yml --config config -o out
 The command writes these files into `out`: `demo.svg`, `demo.png`, `demo.html`, `demo.bom.tsv`, `demo.ods`, `demo.drc.txt`, `demo.drc.json` and `demo.provenance.json`. The provenance file holds the versions of the tool, WireViz, Graphviz and Python, the result of the rule check and of the plan check, and the SHA-256 hash of each input and output file.
 
 - Open rule errors do not stop the export. The command prints `design rules: <n> open error(s), see demo.drc.txt (export goes on)` and gives code `0`. Add `--strict` to get code `1` in that case, or `--release` to get code `1` while a release blocker is open. Read `demo.drc.txt` before you hand the outputs over.
-- When an output in `out` was changed after the last export (for example a harness plan that people filled in), the command writes nothing and gives code `1`. Save a copy of the file, then export again with `--force`.
+- When an output in `out` was changed after the last export (for example a harness plan that people filled in), the command writes nothing and gives code `1`. With `--force` it replaces it; a plan with test results is kept first as `demo.results-<date>.ods`. Save a copy of any other changed file first.
 
 To find outputs that are out of date, type the same command with `--check`:
 
@@ -603,7 +603,7 @@ When a panel break, a bulkhead or a separation connector splits a link into two 
 harness-design-studio drc --project harnesses --release
 ```
 
-The command prints one row for each harness of the folder: its kind, revision, open errors and warnings, rules not checked, release blockers, mass, whether its outputs are current and how many test results are written in its plan (`12 of 40 written`, counted from the `Result` cells you fill in on the sheet *Test*; the tool does not judge pass or fail). With `--release` it gives code `1` while any harness has a blocker. See [The status table of a project](CLI.md#the-status-table-of-a-project).
+The command prints one row for each harness of the folder: its kind, revision, open errors and warnings, rules not checked, release blockers, mass, whether its outputs are current and how many test results are written in its plan (`12 of 40 written: "PASS" 11, "FAIL" 1`, counted from the `Result` cells you fill in on the sheet *Test*, with each text you wrote; the tool does not judge pass or fail). A plan of an older revision of the harness reads `(plan of rev A)` and is not counted. With `--release` it gives code `1` while any harness has a blocker. See [The status table of a project](CLI.md#the-status-table-of-a-project).
 
 ### Reuse a connector
 

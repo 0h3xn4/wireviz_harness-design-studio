@@ -141,6 +141,39 @@ def test_changed_outputs_are_asked_about(
 
 
 @needs_dot
+def test_replacing_a_filled_plan_names_its_results_and_keeps_it(
+    window: MainWindow, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """HF3-04: the replace question says how many written test results the plan holds, and the
+    export keeps the old plan as <stem>.results-<date>.ods."""
+    from test_plan_results import edit_test_sheet
+
+    window.open_file(_bench(tmp_path / "lead"))
+    dialog = window.show_export()
+    out = tmp_path / "out"
+    dialog.folder.edit.setText(str(out))
+    assert dialog.export(wait=True) is not None
+    plan = out / "bench.ods"
+    edit_test_sheet(plan, ["PASS", "FAIL"])
+    filled = plan.read_bytes()
+    texts: list[str] = []
+
+    def answer(title: str, text: str, go: str) -> bool:
+        texts.append(text)
+        return True
+
+    monkeypatch.setattr(dialog, "confirm", answer)
+    assert dialog.export(wait=True) is not None
+    assert "bench.ods holds 2 written test result(s)" in texts[0]
+    assert "bench.results-" in texts[0]
+    copies = list(out.glob("bench.results-*.ods"))
+    assert len(copies) == 1 and copies[0].read_bytes() == filled
+    assert f"Kept the old plan with its 2 written test result(s) as {copies[0].name}." in (
+        dialog.outcome.text()
+    )
+
+
+@needs_dot
 def test_another_harness_file_of_the_same_name_is_asked_about(
     window: MainWindow, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

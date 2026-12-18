@@ -62,7 +62,7 @@ from hds.gui.carry_dialog import ask_carry, files_text
 from hds.gui.dialogs import TextDialog
 from hds.gui.lookup import Found, find_in_diagram
 from hds.library import Library, restore_checked
-from hds.ods import PlanResults, plan_path, plan_results, results_summary
+from hds.ods import PlanResults, outputs_folder, plan_path, plan_results, results_summary
 from hds.vocabulary import Types
 
 STEM = FILE_NAME.removesuffix(".yaml")  # the outputs: system.blocks.svg, .png, .ods, ...
@@ -231,7 +231,7 @@ class EditorBase(QWidget):
     tests_line: str  # the written results of the plans of the folder (R49)
     _views_key: tuple[tuple[str, int, int], ...] | None
     _view_cache: ViewCache  # a harness is read again only when it changed (R55)
-    _results: dict[str, tuple[HarnessView, tuple[int, int] | None, PlanResults]]
+    _results: dict[str, tuple[HarnessView, tuple[Path, tuple[int, int] | None], PlanResults]]
     verification: Verification | None
     status: dict[str, LinkStatus] | None
     open_harness: str | None  # the file name of the harness open in the Workbench
@@ -354,6 +354,8 @@ class EditorBase(QWidget):
             self.title.setToolTip(str(self.folder))
             self.counts.setText(self.head_text())
             tip = S.SYS_STATE_TIP.format(path=self.path)
+            if self.tests_line:
+                tip += "\n" + S.SYS_TESTS_TIP
             if self.undo_stack.canUndo():
                 tip += "\n" + S.SYS_UNDO_TIP.format(what=self.undo_stack.undoText())
             self.counts.setToolTip(tip)
@@ -405,11 +407,12 @@ class EditorBase(QWidget):
 
     def _harness_key(self) -> tuple[tuple[str, int, int], ...]:
         out = []
-        names = ("*.yml", "*.meta.yaml", "*.ods")  # the plans, for the written test results
+        # the plans, for the written test results, also in the folder of the last export (HF3-19)
+        names = ("*.yml", "*.meta.yaml", "*.ods", "*/*.ods", "*/*.provenance.json")
         for path in [p for n in names for p in sorted(self.folder.glob(n))]:
             with contextlib.suppress(OSError):
                 st = path.stat()
-                out.append((path.name, st.st_mtime_ns, st.st_size))
+                out.append((path.relative_to(self.folder).as_posix(), st.st_mtime_ns, st.st_size))
         return tuple(out)
 
     def read_harnesses(self, force: bool = False) -> None:
@@ -427,22 +430,31 @@ class EditorBase(QWidget):
         except (OSError, ValueError) as exc:
             self.views_error = str(exc)
             return
-        self.tests_line = results_summary([self._plan_results(v) for _, v in self.views])
+        places: dict[str, None] = {}
+        results = []
+        for _, view in self.views:
+            folder = outputs_folder(self.folder, view.name)
+            if folder != self.folder:
+                places[f"{folder.name}/"] = None
+            results.append(self._plan_results(view, folder))
+        self.tests_line = results_summary(results, tuple(places))
 
-    def _plan_results(self, view: HarnessView) -> PlanResults:
-        """The written results of the plan of `view` (R49), read again only when the harness or
-        its plan changed (time or size, as `_harness_key`), not for each saved harness (R55)."""
-        path = plan_path(self.folder, view.name)
+    def _plan_results(self, view: HarnessView, folder: Path | None = None) -> PlanResults:
+        """The written results of the plan of `view` (R49) in `folder` (default: the folder of
+        the diagram), read again only when the harness or its plan changed (time or size, as
+        `_harness_key`), not for each saved harness (R55)."""
+        folder = self.folder if folder is None else folder
+        path = plan_path(folder, view.name)
         try:
             st = path.stat()
             stamp: tuple[int, int] | None = (st.st_mtime_ns, st.st_size)
         except OSError:
             stamp = None
         hit = self._results.get(view.name)
-        if hit is not None and hit[0] is view and hit[1] == stamp:
+        if hit is not None and hit[0] is view and hit[1] == (path, stamp):
             return hit[2]
-        result = plan_results(view, self.folder)
-        self._results[view.name] = (view, stamp, result)
+        result = plan_results(view, folder)
+        self._results[view.name] = (view, (path, stamp), result)
         return result
 
     def harnesses_on_disk_changed(self) -> bool:

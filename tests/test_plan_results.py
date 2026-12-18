@@ -106,12 +106,13 @@ def test_every_written_result_counts_whatever_it_says(folder: Path) -> None:
     """The person writes what they measured; the tool does not judge pass or fail."""
     edit_test_sheet(folder / "W001.ods", ["0.1 ohm", "FAIL: open", "  "])
     got = plan_results(load_harness(folder / "W001.yml"), folder)
-    assert got.text() == "2 of 4 written"  # a result of blanks only is not written
+    assert got.text() == '2 of 4 written: "0.1 ohm" 1, "FAIL: open" 1'  # blanks: not written
 
 
 def test_a_sorted_test_sheet_still_counts(folder: Path) -> None:
     edit_test_sheet(folder / "W001.ods", ["ok", "ok", "ok"], reverse=True)
-    assert plan_results(load_harness(folder / "W001.yml"), folder).text() == "3 of 4 written"
+    got = plan_results(load_harness(folder / "W001.yml"), folder)
+    assert got.text() == '3 of 4 written: "ok" 3'
 
 
 def test_a_plan_whose_tests_changed_is_not_counted(folder: Path) -> None:
@@ -147,22 +148,27 @@ def test_a_harness_without_a_test_has_no_tests(tmp_path: Path) -> None:
 def test_the_summary_adds_the_counted_plans_and_names_the_others() -> None:
     assert results_summary([]) == ""
     both = [PlanResults(WRITTEN, 3, 4), PlanResults(WRITTEN, 0, 8), PlanResults(NO_TESTS)]
-    assert results_summary(both) == "Tests: 3 of 12 written"
+    assert results_summary(both) == "Test results: 3 of 12 rows filled in, in 2 of 3 plans"
     other = [*both, PlanResults(NOT_EXPORTED), PlanResults(NOT_EXPORTED), PlanResults(CHANGED)]
     assert results_summary(other) == (
-        "Tests: 3 of 12 written (2 not exported, 1 plan changed since export)"
+        "Test results: 3 of 12 rows filled in, in 2 of 6 plans (2 not exported, 1 plan changed "
+        "since export)"
     )
-    assert results_summary([PlanResults(NOT_EXPORTED)]) == "Tests: none counted (1 not exported)"
+    assert results_summary([PlanResults(NOT_EXPORTED)]) == (
+        "Test results: none counted (1 not exported)"
+    )
 
 
 def test_the_status_table_has_the_column_test_results(folder: Path) -> None:
     edit_test_sheet(folder / "W001.ods", ["ok", "ok"])
     assert COLUMNS[-2:] == ("Test results", "Note")
     got = cells(folder)
-    assert got["W001.yml"]["Test results"] == "2 of 4 written"
+    assert got["W001.yml"]["Test results"] == '2 of 4 written: "ok" 2'
     assert got["W002.yml"]["Test results"] == "not exported"
     status = read_status(folder)
-    assert "Tests: 2 of 4 written (1 not exported)." in status.summary()
+    assert (
+        "Test results: 2 of 4 rows filled in, in 1 of 2 plans (1 not exported)." in status.summary()
+    )
     text = status.to_text()
     assert "Test results" in text.splitlines()[2] and "2 of 4 written" in text
 
@@ -189,19 +195,29 @@ def test_the_json_csv_and_ods_carry_the_test_results(
     assert main(["drc", "--project", str(folder), "--json"]) == 0
     data = json.loads(capsys.readouterr().out)
     by = {h["file"]: h for h in data["harnesses"]}
-    assert by["W001.yml"]["tests"] == {"status": "written", "written": 1, "total": 4}
+    assert by["W001.yml"]["tests"] == {
+        "status": "written",
+        "written": 1,
+        "total": 4,
+        "results": {"ok": 1},
+    }
     assert by["W002.yml"]["tests"] == {"status": "not exported", "written": 0, "total": 0}
-    assert data["tests"] == {"written": 1, "total": 4, "plans": {"written": 1, "not exported": 1}}
+    assert data["tests"] == {
+        "written": 1,
+        "total": 4,
+        "plans": {"written": 1, "not exported": 1},
+        "results": {"ok": 1},
+    }
     out = tmp_path / "status.csv"
     assert main(["drc", "--project", str(folder), "--export", str(out)]) == 0
     table = list(csv.reader(io.StringIO(out.read_text(encoding="utf-8"))))
     assert table[0][-2:] == ["Test results", "Note"]
-    assert table[1][-2] == "1 of 4 written"
+    assert table[1][-2] == '1 of 4 written: "ok" 1'
     ods = tmp_path / "status.ods"
     ods.write_bytes(status_ods(read_status(folder)))
     sheet = [row for _, row in ods_rows(ods)]
     assert any(row[-2:] == ["Test results", "Note"] for row in sheet)
-    assert any("1 of 4 written" in row for row in sheet)
+    assert any('1 of 4 written: "ok" 1' in row for row in sheet)
 
 
 def test_reading_the_results_writes_nothing(folder: Path) -> None:

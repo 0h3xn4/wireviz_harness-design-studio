@@ -1046,6 +1046,8 @@ EXPORT_STOPPED: Final = "Export stopped: {error}"
 EXPORT_WROTE: Final = "Exported {n} outputs and the provenance file to {folder}."
 EXPORT_WROTE_NO_PROVENANCE: Final = "Exported {n} outputs to {folder}. No provenance file."
 EXPORT_SAVED_FIRST: Final = "Saved {name} first."
+EXPORT_KEPT_PLAN: Final = "Kept the old plan with its {n} written test result(s) as {name}."
+EXPORT_KEPT_CHANGED: Final = "Kept the old plan (changed after the export) as {name}."
 EXPORT_COPIED: Final = "Wrote the harness file {name} into the folder."
 EXPORT_NOT_DONE: Final = "Not done: {step}"
 EXPORT_SOME_FAILED: Final = "Export: some steps failed."
@@ -1071,6 +1073,11 @@ ASK_CHANGED_TITLE: Final = "Replace changed outputs?"
 ASK_CHANGED_TEXT: Final = (
     "These outputs in the folder were changed after the last export, for example a plan that "
     "people filled in: {files}. The export replaces them. Save a copy first if you need them."
+)
+# the replace question when the changed plan holds written test results (HF3-04)
+ASK_CHANGED_PLAN: Final = (
+    "{plan} holds {n} written test result(s). The export replaces it with the plan of the "
+    "harness now and keeps the old plan with its results as {copy}."
 )
 ASK_CHANGED_GO: Final = "Replace them"
 ASK_YML_TITLE: Final = "Replace the harness file?"
@@ -2226,6 +2233,10 @@ SYS_OPENED: Final = "The System tab shows the block diagram of {folder}."
 SYS_STATE_SAVED: Final = "Saved"
 SYS_STATE_NOT_SAVED: Final = "NOT SAVED"
 SYS_STATE_READ_ONLY: Final = "Read-only"
+SYS_TESTS_TIP: Final = (
+    "Test results: a filled-in Result is counted, not judged. Open the plans to see what they "
+    "say (drc --project lists each Result text)."
+)
 SYS_STATE_TIP: Final = (
     "Every change is written to {path} at once. The file as it was opened stays in "
     "system.blocks.yaml.bak; Undo (Ctrl+Z on this tab) takes any change back."
