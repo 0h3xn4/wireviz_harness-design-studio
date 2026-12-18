@@ -20,7 +20,8 @@ folder when it exists (as the Workbench finds it next to a harness, D7), else no
   when no line has one (nothing is invented);
 - `Outputs`: the provenance check of `export --check` (`hds.provenance.check_outputs`) on the
   provenance file `<stem>.provenance.json` in the outputs folder (default: the folder of the
-  last export of each harness, next to it or in a subfolder such as `out/`, HF3-19): `current`, `stale` (an input or a version changed), `modified` (an output was
+  last export of each harness, next to it or in a subfolder such as `out/`, HF3-19):
+  `current`, `stale` (an input or a version changed), `modified` (an output was
   changed after the export), `missing` (an output is gone), `check failed` (the plan check of the
   export failed), `not exported` (no provenance file) or `unreadable`;
 - `Test results`: how far testing got (`hds.ods.plan_results`, roadmap R49): the written
@@ -33,8 +34,8 @@ folder when it exists (as the Workbench finds it next to a harness, D7), else no
 
 A harness that cannot be read is a row with its problem, and the other harnesses are still
 listed. The summary adds the tests written of the project (`Test results: 12 of 40 rows filled
-in, in 2 of 14 plans`, with the plans that are not counted) and its mass: the total of the harnesses, marked incomplete while a
-line has no mass or a harness cannot be read.
+in, in 2 of 14 plans`, with the plans that are not counted) and its mass: the total of the
+harnesses, marked incomplete while a line has no mass or a harness cannot be read.
 
 The table is a derived, read-only view: nothing is stored, and no file is written next to
 the harnesses. It is printed as text or JSON, or written as `.ods`, `.csv` or `.tsv`."""
@@ -255,8 +256,8 @@ class ProjectStatus:
         return f"{line} {self.mass_line()}"
 
     def tests_line(self) -> str:
-        """`Test results: 12 of 40 rows filled in, in 2 of 14 plans` over the harnesses that can be read, with the plans that
-        are not counted (R49); empty when no harness can be read."""
+        """`Test results: 12 of 40 rows filled in, in 2 of 14 plans` over the harnesses that can
+        be read, with the plans that are not counted (R49); empty when no harness can be read."""
         return results_summary([r.tests for r in self.rows if r.tests is not None])
 
     def _where(self) -> str:
