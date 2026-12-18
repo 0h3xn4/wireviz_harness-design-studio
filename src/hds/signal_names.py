@@ -153,8 +153,9 @@ def _pairs_of(value: object) -> list[tuple[str, str]]:
 
 
 def device_key(name: str | None) -> str:
-    """A device name as `devices` of naming.json is looked up: case and the separators (a space,
-    `_`, `.`, `-`) left out, as in a pin name (`_device_pattern`)."""
+    """A device name as `devices` of naming.json is looked up: case left out, and each run of
+    separators (a space, `_`, `.`, `-`) read as one, as in a pin name (`_device_pattern`): `RW-1`
+    and `rw_1` are the same device, `RW1` is another (HF3-21)."""
     return " ".join(w for w in re.split(r"[\s_.\-]+", (name or "").strip().casefold()) if w)
 
 

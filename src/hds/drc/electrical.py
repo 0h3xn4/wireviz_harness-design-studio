@@ -16,7 +16,10 @@ connectors; a whole-connector mate (`==>`) pairs no pins and is not checked.
                      neither the same nor the two ends of one line (UART_TX and UART_RX): a
                      crossed pair or a row shifted by one. Names are compared as
                      `hds.signal_names` reads them, with the naming of the project
-                     (`config/naming.json`) and the partner name (`mates_device`)
+                     (`config/naming.json`) and the partner name (`mates_device`); also a
+                     key of `devices` in naming.json that names no device of the project
+                     (a saved harness only: no block of its folder's diagram, no
+                     `mates_device` of a sidecar there; HF3-21)
   wire-end-open      a wire with an end on no connector (a flying lead, or an end not wired yet)
   link-unpaired         a pin with a signal (not of role spare) on a connector with pin mates,
                         that no pin mate pairs
@@ -39,7 +42,7 @@ from collections.abc import Sequence
 
 from hds.adapter import WireView
 from hds.pin_rows import natural_key
-from hds.signal_names import naming_hint, partner_relation
+from hds.signal_names import device_key, naming_hint, partner_relation
 
 from .context import (
     PAIR_SUFFIXES,
@@ -397,7 +400,30 @@ def _hint(ctx: Ctx, x: Node, y: Node) -> str:
     return f". If both ICDs mean the same line, {hint}" if hint else ""
 
 
+def _unknown_device_keys(ctx: Ctx, out: Out) -> None:
+    """A key of `devices` of naming.json that names no device of the project: its endings and
+    prefixes count for no pin, which reads as warnings on wires that did not change (HF3-21).
+    Only for a saved harness: the project is its folder."""
+    from .diagram_rules import project_devices
+
+    devices = ctx.naming.values.get("devices")
+    if not isinstance(devices, dict) or not devices or ctx.view.path is None:
+        return
+    known = {device_key(d) for d in project_devices(ctx.view.path.parent)}
+    known |= {device_key(ctx.device(cid)) for cid in ctx.connectors if ctx.device(cid)}
+    for name in devices:
+        if device_key(str(name)) not in known:
+            out.hit(
+                f"naming.json devices.{name}",
+                f"config/naming.json gives the endings and prefixes of the device {name}, "
+                "which names no device of the project (no block or subsystem of the block "
+                "diagram, no mates_device of a harness of the folder): they count for no pin. "
+                "Correct the name to the device's name, or remove it",
+            )
+
+
 def _wire_signal_mismatch(ctx: Ctx, out: Out) -> None:
+    _unknown_device_keys(ctx, out)
     unnamed: list[str] = []
     splice: list[str] = []
     for w in ctx.conductors():

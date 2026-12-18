@@ -11,7 +11,7 @@ from PySide6.QtWidgets import QMessageBox, QWidget
 
 from hds.gui import strings as S
 from hds.gui.a11y import name_controls
-from hds.project_rename import Plan
+from hds.project_rename import NAMING_DEVICES, Plan
 
 MAX_LINES = 12  # more lines are summed up in one
 
@@ -22,6 +22,8 @@ def carry_text(plan: Plan, old: str, new: str, why: str) -> str:
     shown = lines[:MAX_LINES]
     if len(lines) > MAX_LINES:
         shown.append(S.CARRY_MORE.format(n=len(lines) - MAX_LINES))
+    if any(c.key == NAMING_DEVICES for c in plan.changes):
+        why = f"{why} {S.CARRY_WHY_NAMING}"  # HF3-21
     return S.CARRY_TEXT.format(old=old, new=new, lines="\n".join(shown), why=why)
 
 

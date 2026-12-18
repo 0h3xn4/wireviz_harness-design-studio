@@ -165,9 +165,9 @@ def test_names_that_wireviz_takes_stay_and_the_others_get_a_new_name(tool: Path)
 def test_lengths_gauges_and_unknown_keys(tool: Path) -> None:
     doc, notes = imported(tool)
     assert doc.cables["W1"]["length"] == "400 mm"  # the harness value over the template 0.0
-    assert doc.cables[RED_CABLE]["length"] == 100.0  # kept, with a note on the unit
+    assert "length" not in doc.cables[RED_CABLE]  # no unit: not written (HF3-05)
     assert "length" not in doc.cables["Twisted pair, EXAMPLE"]  # 0.0: the empty value
-    assert any(n.startswith(f'"{RED_CABLE}"') and "metres" in n for n in notes)  # one name
+    assert any(n.startswith(f'"{RED_CABLE}"') and "not written" in n for n in notes)  # one name
     assert any('"Twisted pair, EXAMPLE": the length 0 is the empty value' in n for n in notes)
     assert "tool_note" not in doc.to_yaml()
     assert "The key tool_note is not a WireViz key: not written (W1)." in notes

@@ -552,13 +552,19 @@ class FileCommands(WindowBase):
         self._hold(lock)
         self.untitled.drop()  # the work has a file name now
         self.recent.add(path)
+        switched = ""
         if moved and (self.config_dir is None or before is None):
             # the config folder of the new place (D7); a harness that had no file yet (an
             # import, a new harness) takes the one next to its first file (HF2-07)
             folder = self.config_next_to(path)
             if folder is not None:
                 self.set_config_dir(folder)
-        note = self.carry_after_save(before, path, carry)
+        elif moved and self.config_next_to(path) != self.config_next_to(before or path):
+            # into another project: its config folder (or none), as Open gives it (HF3-20); a
+            # Save As in the same project keeps the folder that the person chose
+            self.set_config_dir(self.config_next_to(path))
+            switched = " " + S.SAVED_CONFIG_SWITCHED.format(config=self.config_text())
+        note = switched + self.carry_after_save(before, path, carry)
         waiting = self.wires.waiting_rows()
         if waiting:
             self.show_message(S.SAVED_ROWS_WAIT.format(name=path.name, n=waiting) + note)
@@ -624,7 +630,9 @@ class FileCommands(WindowBase):
     def sidecars_followed(self, changes: list[project_rename.Change]) -> None:
         """Sidecars of the folder were written to follow a rename of the block diagram. When one
         of them is the sidecar of the open harness: saved work is read again; unsaved work gets
-        the same values as one undo step, so that its save keeps them."""
+        the same values under its unsaved steps (`DocStore.follow`), so that its save keeps
+        them and Ctrl+Z here takes back the person's own last edit, not the rename, which is
+        undone on the System tab (HF3-21, as HF3-12)."""
         path = self.store.path
         if path is None:
             return
@@ -654,14 +662,11 @@ class FileCommands(WindowBase):
                     set_connector_meta(doc, c.connector, c.key, c.new)
             return True
 
-        text = (
-            S.BLK_UNDO_TIE
-            if mine[0].key == TIE_KEY
-            else S.CARRY_UNDO_TEXT.format(old=mine[0].old, new=mine[0].new)
-        )
-        self.store.apply(text, edit)
+        self.store.follow(edit)
         self.store.accept_disk()
-        self.show_message(S.CARRY_FOLLOWED_OPEN.format(name=path.name))
+        self.show_message(
+            S.CARRY_FOLLOWED_OPEN.format(name=path.name) + " " + S.CARRY_UNDO_ON_SYSTEM_TAB
+        )
 
     def add_connector_parts(self) -> None:
         dialog = self.dialogs.get("add_connector")
