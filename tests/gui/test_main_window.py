@@ -86,6 +86,7 @@ def test_menus_and_toolbar(window: MainWindow) -> None:
             "Delete",
             "Select all",
             "Find…",
+            "Go to…",
         ],
         "Insert": [
             "Add connector",

@@ -1,8 +1,8 @@
 # SPDX-FileCopyrightText: 2026 0h3xn4
 # SPDX-License-Identifier: GPL-3.0-only
 """The windows that the menus of the main window open: Add connector, Check, Check against ICD,
-Find, Find command, Project report, Export, Config, Types, Standards, the library, the devices, the
-requirements, Getting started and About. Each opens through the registry of
+Find, Find command, Go to, Project report, Export, Config, Types, Standards, the library, the
+devices, the requirements, Getting started and About. Each opens through the registry of
 `WindowBase._dialog`: one window per key, shown again when it is open (a layer of
 `hds.gui.main_window.MainWindow`, see `hds.gui.window_base`)."""
 
@@ -12,6 +12,7 @@ from pathlib import Path
 
 from hds import project_rename
 from hds.blocks import FILE_NAME as BLOCKS_FILE
+from hds.blocks import BlocksError, Diagram, blocks_path, load_blocks
 from hds.config import ConfigError, library_folder
 from hds.gui import graphviz_check
 from hds.gui import strings as S
@@ -32,11 +33,13 @@ from hds.gui.dialogs import (
 )
 from hds.gui.edit_commands import EditCommands
 from hds.gui.edit_dialogs import FIND_DIAGRAM, FIND_HARNESS, FIND_NO_DIAGRAM, FindDialog
+from hds.gui.go_to import GoToDialog, Target, project_targets
 from hds.gui.library_window import LibraryWindow
 from hds.gui.lookup import Found
 from hds.gui.start_card import OPEN_ERRORS
 from hds.library import Library, load_library
 from hds.meta import meta_path_for
+from hds.reqs import KnownRequirements, RequirementsError, load_requirements
 from hds.yaml_writer import rename_reqs
 
 
@@ -132,6 +135,94 @@ class DialogCommands(EditCommands):
         dialog = self._dialog("find_command", make)
         assert isinstance(dialog, CommandSearch)
         return dialog
+
+    # ---- Edit > Go to… (Ctrl+P, roadmap R76) -----------------------------------------------
+    def show_go_to(self) -> GoToDialog:
+        """Edit > Go to… (Ctrl+P): a harness, block, link, subsystem or requirement ID of the
+        project by its name. The list is read from the project folder each time it opens."""
+        self.commit_edits()
+
+        def make() -> GoToDialog:
+            return GoToDialog(self.go_to_index, self.go_to_target, self)
+
+        dialog = self._dialog("go_to", make)
+        assert isinstance(dialog, GoToDialog)
+        return dialog
+
+    def go_to_folder(self) -> Path | None:
+        """The project of Go to…: the folder of the open harness, else the folder of the System
+        tab (None: no project)."""
+        folder = self.project_folder() or self.system.folder
+        return Path(folder).resolve() if folder is not None else None
+
+    def _shown_diagram(self, folder: Path) -> Diagram | None:
+        """The block diagram of the System tab when it is the one of `folder` (as it is now,
+        saved at each change)."""
+        shown = self.system.folder
+        if shown is None or Path(shown).resolve() != folder:
+            return None
+        editor = self.system.editor
+        return editor.diagram if editor is not None else None
+
+    def go_to_index(self) -> tuple[Path | None, list[Target]]:
+        """The project folder of Go to… and its rows (`hds.gui.go_to.project_targets`)."""
+        folder = self.go_to_folder()
+        if folder is None:
+            return None, []
+        diagram = self._shown_diagram(folder)
+        built: dict[str, tuple[str, ...]] = {}
+        editor = self.system.editor
+        if diagram is not None and editor is not None and editor.verification is not None:
+            built = {p.interface.id: tuple(p.harnesses) for p in editor.verification.planned}
+        if diagram is None and blocks_path(folder).is_file():
+            try:
+                diagram = load_blocks(blocks_path(folder), self.types if self.config_dir else None)
+            except (OSError, BlocksError):
+                diagram = None  # the System tab says why; the harnesses are still listed
+        known: KnownRequirements | None = None
+        try:
+            known = load_requirements(self.config_dir or folder / "config")
+        except RequirementsError:
+            known = None  # Design > Requirements… says why
+        return folder, project_targets(folder, diagram, known, built, self.store.path)
+
+    def go_to_target(self, folder: Path, target: Target) -> bool:
+        """Go to the row `target` of Go to… in the project folder `folder`: open its harness
+        (with its items selected), show its items on the System tab, or open Design >
+        Requirements… for a requirement that no item names."""
+        if target.path is not None:
+            return self._go_to_harness(target.path, list(target.items))
+        if target.keys:
+            return self._go_to_diagram(folder, list(target.keys))
+        return self.show_requirements() is not None
+
+    def _go_to_harness(self, path: Path, items: list[str]) -> bool:
+        if not path.is_file():
+            self.show_message(S.GO_TO_GONE.format(where=path.name))
+            return False
+        now = self.store.path
+        if now is None or now.resolve() != path.resolve():
+            if not self.open_file(path):
+                return False
+        else:
+            self.show_message(S.GO_TO_IS_OPEN.format(name=path.name))
+        if items:
+            return self.show_items(items)
+        self.tabs.setCurrentWidget(self.harness_page)
+        self.canvas.setFocus()
+        return True
+
+    def _go_to_diagram(self, folder: Path, keys: list[str]) -> bool:
+        if self._shown_diagram(folder) is None and self.show_block_diagram(folder) is None:
+            self.show_message(S.GO_TO_NO_DIAGRAM.format(folder=folder))
+            return False
+        self.tabs.setCurrentWidget(self.system)
+        if not self.show_diagram_items(keys):
+            return False
+        editor = self.system.editor
+        if editor is not None:
+            editor.canvas.setFocus()  # the next key acts on the diagram
+        return True
 
     def check_graphviz(self) -> bool:
         """Ask whether Graphviz `dot` runs; the start card says so when it does not (Preview and

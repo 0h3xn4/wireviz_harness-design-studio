@@ -186,6 +186,7 @@ Each menu entry of the Workbench has a command, or a reason.
 | **Edit > Delete** | No command: the command line does not edit a harness. |
 | **Edit > Select all** | No command: the command line has no selection. |
 | **Edit > Find…** | No command: search the `.yml` file in a text editor; on the System tab, `blocks list` lists the blocks and links. |
+| **Edit > Go to…** | No command: it opens a harness, block, link or requirement ID of the project by its name; `ls *.yml`, `blocks list` and `wires --project DIR --trace FILE` list them. |
 | **Insert > Add connector** | No command: add the connector to the `.yml` file in a text editor. |
 | **Insert > Add splice** | No command: add the splice to the `.yml` file in a text editor. |
 | **Insert > Add solder joint…** | No command: the command line does not edit a harness. |

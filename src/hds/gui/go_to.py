@@ -1,0 +1,371 @@
+# SPDX-FileCopyrightText: 2026 0h3xn4
+# SPDX-License-Identifier: GPL-3.0-only
+"""Edit > Go to… (Ctrl+P): one box that finds a harness, a block, a link, a subsystem or a
+requirement ID of the project and opens it (roadmap R76).
+
+The project is the folder of the open harness, else the folder that the System tab shows. The
+list is made each time the window opens, from the files of that folder only (nothing is stored,
+nothing outside the folder is read):
+
+- the harnesses: the `.yml` files of the folder (not its subfolders, as a rename reads them), by
+  file name, the title of the drawing (`metadata.title`), the kind and the links that the
+  sidecar ties them to (`harness.implements`);
+- the block diagram (`system.blocks.yaml`): its links by id, name, type and end blocks (and the
+  harnesses that build them), its blocks by name, type, subsystem and library device, its
+  subsystems by name;
+- the requirement IDs: one row for each item that names one (a block, a link, a harness, a
+  connector or a wire, as the trace matrix lists them), and one row `not traced` for each ID of
+  `config/requirements.csv` that no item names.
+
+Each row says where the item is, as a path under the project folder (`W117.yml`,
+`system.blocks.yaml`), and the window names the folder: a W117 of an old copy of the project is
+never offered in place of the W117 of this one (the human-factors case of R76). The words of the
+filter must all be in a row, in any order and case; a row whose name is the text comes first.
+
+Enter (or a click) closes the window and goes there: a harness opens (after the question about
+unsaved work, as File > Open asks it), with the connector or wire of a requirement selected; a
+block, link or subsystem is selected and shown on the System tab; a requirement that is not
+traced opens Design > Requirements…. The window only reads files."""
+
+from __future__ import annotations
+
+import contextlib
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass
+from pathlib import Path
+
+import yaml
+from PySide6.QtCore import QTimer
+from PySide6.QtWidgets import QTreeWidgetItem, QWidget
+
+from hds.block_outputs import item_key
+from hds.blocks import FILE_NAME as BLOCKS_FILE
+from hds.blocks import Diagram
+from hds.drc import items_with_reqs
+from hds.gui import strings as S
+from hds.gui.command_search import ListSearch
+from hds.gui.dialogs import note_label
+from hds.gui.icons import icon
+from hds.meta import Meta, MetaError, load_meta, load_yaml, meta_path_for
+from hds.pin_rows import natural_key
+from hds.reqs import KnownRequirements
+
+HARNESS = "harness"
+LINK = "link"
+BLOCK = "block"
+SUBSYSTEM = "subsystem"
+REQUIREMENT = "requirement"
+#: the order of the kinds in the list when the rows rank the same
+KINDS = (HARNESS, LINK, BLOCK, SUBSYSTEM, REQUIREMENT)
+KIND_ICONS = {
+    HARNESS: "harness",
+    LINK: "link",
+    BLOCK: "blocks",
+    SUBSYSTEM: "frame",
+    REQUIREMENT: "requirements",
+}
+MAX_ROWS = 300  # a longer list is cut; the note says to type more
+
+
+@dataclass(frozen=True)
+class Target:
+    """One row of Go to…: what it is, the one line that the list shows, where it is (a path
+    under the project folder) and where Enter goes."""
+
+    kind: str  # one of KINDS
+    name: str  # W117, IF-23, OBC, Power, REQ-PWR-010
+    text: str  # the row
+    where: str  # `W117.yml`, `system.blocks.yaml`, `config/requirements.csv`
+    words: str  # what the filter looks in (case folded)
+    path: Path | None = None  # the harness to open
+    keys: tuple[str, ...] = ()  # the items of the block diagram to show (`block:OBC`)
+    items: tuple[str, ...] = ()  # the items to select in the harness (`conn:J1`)
+
+
+@dataclass(frozen=True)
+class HarnessFile:
+    """What the list needs of one harness file of the folder."""
+
+    path: Path
+    title: str
+    kind: str
+    implements: tuple[str, ...]
+    meta: Meta | None  # None: no sidecar, or one that cannot be read
+
+
+def harness_files(folder: Path) -> list[Path]:
+    """The harnesses of the project folder: its `.yml` files, in natural order of the name."""
+    files = (p for p in folder.glob("*.yml") if p.is_file())
+    return sorted(files, key=lambda p: natural_key(p.name))
+
+
+def _title(path: Path) -> str:
+    """The title of the drawing (`metadata.title`); "" when there is none or the file cannot be
+    read (the harness is still listed by its name)."""
+    try:
+        data = load_yaml(path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, yaml.YAMLError):
+        return ""
+    metadata = data.get("metadata") if isinstance(data, dict) else None
+    title = metadata.get("title") if isinstance(metadata, dict) else None
+    return str(title).strip() if title not in (None, "") else ""
+
+
+def read_harness(path: Path) -> HarnessFile:
+    """The title, the kind and the links of the harness `path` (its sidecar is read as the
+    rules read it; one that cannot be read gives none)."""
+    meta: Meta | None = None
+    with contextlib.suppress(MetaError, OSError):
+        meta = load_meta(meta_path_for(path))
+    harness = meta.harness if meta is not None else None
+    return HarnessFile(
+        path,
+        _title(path),
+        (harness.kind or "") if harness is not None else "",
+        tuple(harness.implements) if harness is not None else (),
+        meta,
+    )
+
+
+def _words(*values: object) -> str:
+    return " ".join(str(v) for v in values if v not in (None, "")).casefold()
+
+
+def _harness_target(h: HarnessFile, open_path: Path | None) -> Target:
+    name = h.path.name.removesuffix(".yml")
+    more = S.GO_TO_KIND.format(kind=h.kind) if h.kind else ""
+    if h.implements:
+        more += S.GO_TO_BUILDS.format(ids=", ".join(h.implements))
+    if open_path is not None and h.path.resolve() == open_path.resolve():
+        more += S.GO_TO_OPEN_NOW
+    title = S.GO_TO_TITLE_PART.format(title=h.title) if h.title else ""
+    text = S.GO_TO_HARNESS.format(name=name, title=title, more=more)
+    words = _words(name, h.path.name, h.title, h.kind, *h.implements)
+    return Target(HARNESS, name, text, h.path.name, words, path=h.path)
+
+
+def _diagram_targets(diagram: Diagram, built: Mapping[str, Sequence[str]]) -> list[Target]:
+    out: list[Target] = []
+    for i in diagram.interfaces:
+        type_name = diagram.types.interface_type(i.type).name
+        harnesses = list(built.get(i.id, ()))
+        more = S.GO_TO_BUILT.format(harnesses=", ".join(harnesses)) if harnesses else ""
+        text = S.GO_TO_LINK.format(title=i.title, type=type_name, more=more)
+        words = _words(i.id, i.name, i.type, type_name, i.from_block, i.to_block, *harnesses)
+        keys = (item_key("interface", i.id),)
+        out.append(Target(LINK, i.id, text, BLOCKS_FILE, words, keys=keys))
+    for b in diagram.blocks:
+        type_name = diagram.types.block_type(b.type).name
+        more = S.GO_TO_IN.format(subsystem=b.subsystem) if b.subsystem else ""
+        text = S.GO_TO_BLOCK.format(name=b.name, type=type_name, more=more)
+        words = _words(b.name, b.type, type_name, b.subsystem, b.library)
+        keys = (item_key("block", b.name),)
+        out.append(Target(BLOCK, b.name, text, BLOCKS_FILE, words, keys=keys))
+    for sub in diagram.subsystems:
+        text = S.GO_TO_SUBSYSTEM.format(name=sub.name)
+        keys = (item_key("subsystem", sub.name),)
+        out.append(Target(SUBSYSTEM, sub.name, text, BLOCKS_FILE, _words(sub.name), keys=keys))
+    return out
+
+
+def _req_target(
+    rid: str,
+    title: str,
+    item: str,
+    where: str,
+    path: Path | None = None,
+    keys: tuple[str, ...] = (),
+    items: tuple[str, ...] = (),
+) -> Target:
+    shown = S.GO_TO_TITLE_PART.format(title=title) if title else ""
+    text = S.GO_TO_REQUIREMENT.format(id=rid, title=shown, item=item)
+    words = _words(rid, title, item)
+    return Target(REQUIREMENT, rid, text, where, words, path=path, keys=keys, items=items)
+
+
+def _harness_req_item(kind: str, target: str) -> tuple[str, tuple[str, ...]]:
+    """The row words and the selection ids of an item of a harness that names a requirement."""
+    if kind == "connector":
+        return S.GO_TO_REQ_CONNECTOR.format(cid=target), (f"conn:{target}",)
+    if kind == "wire":
+        return S.GO_TO_REQ_WIRE.format(wire=target), (f"wire:{target}",)
+    return "", ()  # the harness itself
+
+
+def _requirement_targets(
+    folder: Path,
+    diagram: Diagram | None,
+    harnesses: Sequence[HarnessFile],
+    known: KnownRequirements | None,
+) -> list[Target]:
+    def title(rid: str) -> str:
+        return known.title(rid) if known is not None else ""
+
+    out: list[Target] = []
+    if diagram is not None:
+        for kind, target, reqs in diagram.items_with_reqs():
+            iface = diagram.interface(target) if kind == "interface" else None
+            item = (
+                S.GO_TO_REQ_LINK.format(title=iface.title)
+                if iface is not None
+                else S.GO_TO_REQ_BLOCK.format(name=target)
+            )
+            keys = (item_key(kind, target),)
+            out += [_req_target(r, title(r), item, BLOCKS_FILE, keys=keys) for r in reqs]
+    for h in harnesses:
+        if h.meta is None:
+            continue
+        name = h.path.name.removesuffix(".yml")
+        for kind, target, reqs in items_with_reqs(h.meta):
+            words, items = _harness_req_item(kind, target)
+            item = (
+                S.GO_TO_REQ_IN.format(item=words, harness=name)
+                if items
+                else S.GO_TO_REQ_HARNESS.format(harness=name)
+            )
+            out += [
+                _req_target(r, title(r), item, h.path.name, path=h.path, items=items) for r in reqs
+            ]
+    if known is not None:
+        named = {t.name for t in out}
+        where = relative(known.path, folder)
+        out += [
+            _req_target(r, known.title(r), S.GO_TO_NOT_TRACED, where)
+            for r in known.ids
+            if r not in named
+        ]
+    return sorted(out, key=lambda t: natural_key(t.name))  # stable: the items stay in order
+
+
+def relative(path: Path, folder: Path) -> str:
+    """`path` under `folder` (`config/requirements.csv`), else the whole path."""
+    try:
+        return path.resolve().relative_to(folder.resolve()).as_posix()
+    except ValueError:
+        return str(path)
+
+
+def project_targets(
+    folder: Path,
+    diagram: Diagram | None = None,
+    known: KnownRequirements | None = None,
+    built: Mapping[str, Sequence[str]] | None = None,
+    open_path: Path | None = None,
+) -> list[Target]:
+    """Every row of Go to… for the project folder `folder`: the harnesses, then the links,
+    blocks and subsystems of `diagram` (its block diagram; None: none), then the requirement
+    IDs (`known`: the list of `config/requirements.csv`, None: none). `built` adds the harnesses
+    that build a link (interface id -> file names) to those whose sidecar ties them to it;
+    `open_path` is the open harness (its row says so)."""
+    harnesses = [read_harness(p) for p in harness_files(folder)]
+    links: dict[str, list[str]] = {}
+    for h in harnesses:
+        for iid in h.implements:
+            links.setdefault(iid, []).append(h.path.name.removesuffix(".yml"))
+    for iid, names in (built or {}).items():
+        have = links.setdefault(iid, [])
+        have += [short for n in names if (short := n.removesuffix(".yml")) not in have]
+    out = [_harness_target(h, open_path) for h in harnesses]
+    if diagram is not None:
+        out += _diagram_targets(diagram, links)
+    return out + _requirement_targets(folder, diagram, harnesses, known)
+
+
+def _rank(t: Target, whole: str, words: Sequence[str]) -> tuple[int, int]:
+    name = t.name.casefold()
+    if name == whole:
+        rank = 0
+    elif name in words:
+        rank = 1
+    elif name.startswith(whole):
+        rank = 2
+    else:
+        rank = 3
+    return rank, KINDS.index(t.kind)
+
+
+def go_to_matches(targets: Sequence[Target], text: str) -> list[Target]:
+    """The rows that hold every word of `text` (any order and case): a row named as the text
+    first, then a row named as one of the words (`W117 IF-23`), then a row whose name begins with
+    the text, then the rest; within each, harnesses, links, blocks, subsystems, requirements.
+    An empty text keeps every row in that order."""
+    words = text.casefold().split()
+    whole = " ".join(words)
+    found = [t for t in targets if all(w in t.words for w in words)]
+    return sorted(found, key=lambda t: _rank(t, whole, words))
+
+
+class GoToDialog(ListSearch):
+    """The window of Go to…: a filter field over the harnesses, blocks, links, subsystems and
+    requirement IDs of the project. `index` gives the project folder and its rows (None: no
+    project); `go` goes to a row of that folder and says whether it could."""
+
+    NAME = "go_to"
+
+    def __init__(
+        self,
+        index: Callable[[], tuple[Path | None, list[Target]]],
+        go: Callable[[Path, Target], bool],
+        parent: QWidget | None = None,
+    ) -> None:
+        super().__init__(
+            S.GO_TO_WINDOW,
+            S.GO_TO_PLACEHOLDER,
+            S.GO_TO_LIST,
+            (S.GO_TO_ITEM, S.GO_TO_WHERE),
+            parent,
+        )
+        self.index = index
+        self.go = go
+        self.folder: Path | None = None
+        self.all: list[Target] = []
+        self.folder_label = note_label()  # the path can be selected and copied
+        self.folder_label.setObjectName("go_to_folder")
+        self.box.insertWidget(0, self.folder_label)
+
+    def present(self) -> None:
+        """Read the project folder again, clear the filter and show."""
+        self.folder, self.all = self.index()
+        if self.folder is None:
+            self.folder_label.setText(S.GO_TO_NO_PROJECT)
+        else:
+            self.folder_label.setText(S.GO_TO_FOLDER.format(folder=self.folder))
+        self.text.clear()
+        self.search()
+        super().present()
+        self.text.setFocus()
+
+    def search(self) -> int:
+        """List the rows that match the filter. Returns how many match (also those cut)."""
+        self.results.clear()
+        found = go_to_matches(self.all, self.text.text())
+        for t in found[:MAX_ROWS]:
+            item = QTreeWidgetItem([t.text, t.where])
+            item.setIcon(0, icon(KIND_ICONS[t.kind]))
+            item.setData(0, self.ROLE, t)
+            item.setToolTip(0, t.text)
+            item.setToolTip(1, str(self.folder / t.where) if self.folder else t.where)
+            self.results.addTopLevelItem(item)
+        self.select_first()
+        if self.folder is None:
+            self.note.setText("")
+        elif not found:
+            self.note.setText(S.GO_TO_NONE)
+        elif len(found) > MAX_ROWS:
+            self.note.setText(S.GO_TO_MORE.format(n=MAX_ROWS, total=len(found)))
+        else:
+            self.note.setText(S.GO_TO_HINT)
+        return len(found)
+
+    def run_item(self, item: QTreeWidgetItem | None) -> bool:
+        """Close and go to the row of `item` (False: no row)."""
+        if item is None or self.folder is None:
+            return False
+        target = item.data(0, self.ROLE)
+        if not isinstance(target, Target):
+            return False
+        folder = self.folder
+        self.close()
+        # after the window closed, so that the question about unsaved work comes to the front
+        QTimer.singleShot(0, lambda: self.go(folder, target))
+        return True

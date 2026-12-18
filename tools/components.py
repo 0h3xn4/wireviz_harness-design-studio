@@ -421,6 +421,10 @@ IO: dict[str, tuple[str, str]] = {
         "The menus of the window",
         "Help > Find command…: the commands found by name; the one chosen runs",
     ),
+    "hds.gui.go_to": (
+        "The harnesses, block diagram and requirements of the project folder",
+        "Edit > Go to…: an item found by name; Enter opens it or shows it on the System tab",
+    ),
     "hds.gui.status_fields": (
         "The selection, the mode and the zoom of the tab that shows",
         "The permanent fields of the status bar",
