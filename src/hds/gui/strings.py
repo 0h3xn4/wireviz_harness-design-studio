@@ -2836,6 +2836,21 @@ SYS_DELETE_BUILT_TEXT: Final = (
 )
 SYS_DELETE_BUILT_LINE: Final = "{id}: {harnesses}"
 SYS_DELETE_BUILT_GO: Final = "Delete"
+# Cut takes the links of a cut block away as Delete does; Paste brings back the blocks only
+SYS_CUT_BUILT_TITLE: Final = "Cut links that harnesses build?"
+SYS_CUT_BUILT_TEXT: Final = (
+    "Cut removes the links of the cut blocks. These links of the plan are built by harnesses:"
+    "\n{lines}\n\nPaste brings back the blocks only, without these links; Undo brings back "
+    "all. The harnesses stay, but they no longer match the plan."
+)
+SYS_CUT_BUILT_GO: Final = "Cut"
+SYS_CUT_KEPT: Final = "Nothing cut."
+SYS_CUT_DONE: Final = "Cut {what}. Ctrl+Z (Undo) brings it back."
+SYS_CUT_LINKS: Final = (
+    "Cut {what} and {n} link{s} ({ids}). Paste brings back the blocks only; Ctrl+Z (Undo) "
+    "brings back all."
+)
+SYS_PAIR_LOST: Final = "{id} is no longer marked as redundant (its pair {pair} goes)."
 
 # ---- the ports of the blocks (`hds.gui.block_canvas`, `hds.block_ports`) ------------------------
 PORT_TIP_NAME: Final = "Port {connector}"

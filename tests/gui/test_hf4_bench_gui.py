@@ -20,7 +20,6 @@ from hds.gui.dialogs import ProjectReportDialog
 from hds.gui.main_window import MainWindow
 from hds.mate_sheet import bench_records
 
-
 _SPEC = importlib.util.spec_from_file_location(
     "hf4_bench_sheets", Path(__file__).parents[1] / "test_hf4_bench_sheets.py"
 )
