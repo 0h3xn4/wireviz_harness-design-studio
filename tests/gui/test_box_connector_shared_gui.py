@@ -14,6 +14,7 @@ import pytest
 from PySide6.QtWidgets import QApplication
 
 from hds.blocks import FILE_NAME
+from hds.gui import strings as S
 from hds.gui.block_editor import BlockEditor
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -59,3 +60,18 @@ def test_system_tab_check_lists_a_box_connector_taken_twice(folder: Path, qtbot:
         "WARNING box-connector-shared PCDU J3: PCDU J3 takes W001 and W003, both FM: a box "
         "connector takes one plug, so only one of them can be mated."
     ) in window.check_text()
+
+
+def test_system_tab_check_names_the_warning_in_its_first_line(folder: Path, qtbot: object) -> None:
+    """VIS3-08: the first line counts the warning of the harnesses; "no problem" is not said
+    above it."""
+    window = BlockEditor(folder, lock_files=False)
+    qtbot.addWidget(window)  # type: ignore[attr-defined]
+    window.load()
+    meta = folder / "W003.meta.yaml"
+    text = meta.read_text(encoding="utf-8")
+    meta.write_text(text.replace("PCDU, mates_connector: J2", "PCDU, mates_connector: J3"), "utf-8")
+    lines = window.check_text().splitlines()
+    assert lines[0].startswith("Found ") and "box-connector-shared PCDU J3" in lines[0]
+    assert S.BLK_CHECK_CLEAN not in lines
+    assert S.BLK_CHECK_DIAGRAM_CLEAN in lines
