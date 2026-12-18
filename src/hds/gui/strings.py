@@ -1316,6 +1316,12 @@ ASK_YML_TEXT: Final = (
     "The folder holds a different {name}. The export replaces it with the harness of the editor."
 )
 ASK_YML_GO: Final = "Replace it"
+# the Export window on a folder that is not the one of the last export (HF5-04)
+EXPORT_LAST_ELSEWHERE: Final = (
+    "The last export of {name} is in {folder} (its plan holds {n} written test result(s)). "
+    "Export there to keep one set of outputs: the project status and the trace matrix read "
+    "that folder."
+)
 OUTPUTS_UNCHECKED: Final = "The outputs in this folder cannot be checked: {error}"
 OUTPUTS_CURRENT: Final = "The {n} outputs in this folder are current."
 OUTPUTS_OUT_OF_DATE: Final = "The outputs in this folder are out of date ({first}). Export again."
