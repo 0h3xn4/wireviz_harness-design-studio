@@ -1457,6 +1457,62 @@ def _covered(a: Box, b: Box) -> float:
     return max(w, 0.0) * max(h, 0.0)
 
 
+def _heading(points: Sequence[tuple[float, float]], where: float) -> tuple[float, float]:
+    """The unit direction of the run of the polyline at the part `where` (0 to 1) of its
+    length ((0, 0) for a line of no length)."""
+    lengths = [math.dist(p, q) for p, q in zip(points, points[1:], strict=False)]
+    half = sum(lengths) * where
+    last = (0.0, 0.0)
+    for (p, q), length in zip(zip(points, points[1:], strict=False), lengths, strict=True):
+        if length > 0:
+            last = ((q[0] - p[0]) / length, (q[1] - p[1]) / length)
+            if half <= length:
+                return last
+        half -= length
+    return last
+
+
+def _run_in_box(p: tuple[float, float], q: tuple[float, float], box: Box) -> bool:
+    """True when some part of the run `p`-`q` lies inside `box` (Liang-Barsky clipping)."""
+    t0, t1 = 0.0, 1.0
+    dx, dy = q[0] - p[0], q[1] - p[1]
+    for edge_p, edge_q in (
+        (-dx, p[0] - box.x),
+        (dx, box.x + box.width - p[0]),
+        (-dy, p[1] - box.y),
+        (dy, box.y + box.height - p[1]),
+    ):
+        if abs(edge_p) < 1e-12:
+            if edge_q < 0:
+                return False
+            continue
+        t = edge_q / edge_p
+        if edge_p < 0:
+            t0 = max(t0, t)
+        else:
+            t1 = min(t1, t)
+        if t0 > t1:
+            return False
+    return t1 - t0 > 1e-9
+
+
+def _foot(points: Sequence[tuple[float, float]], c: tuple[float, float]) -> tuple[float, float]:
+    """The point of the polyline nearest to `c`."""
+    best = points[0]
+    for p, q in zip(points, points[1:], strict=False):
+        dx, dy = q[0] - p[0], q[1] - p[1]
+        length = dx * dx + dy * dy
+        t = 0.0 if not length else ((c[0] - p[0]) * dx + (c[1] - p[1]) * dy) / length
+        t = min(max(t, 0.0), 1.0)
+        at = (p[0] + dx * t, p[1] + dy * t)
+        if math.dist(at, c) < math.dist(best, c):
+            best = at
+    return best
+
+
+PARALLEL_SIN = 0.02  # runs at a smaller angle than this (its sine, about 1 degree) are parallel
+
+
 Place = tuple[float, float, float]  # of a label: part along its line, shift right, shift down
 
 
@@ -1469,6 +1525,7 @@ def _label_place(
     blocks: int = 0,
     ceiling: float | None = None,
     others: Sequence[Sequence[tuple[float, float]]] = (),
+    bundles: bool = False,
 ) -> tuple[float, float]:
     """Where along the line its label goes, in this order of choice:
     1. the first place on the line or just above or below it (from `where` outward) that covers
@@ -1479,6 +1536,11 @@ def _label_place(
     4. the place of 1. that covers the least (a block, one of the first `blocks` boxes of
        `taken`, counting far more than a label) when it covers no block;
     5. the place of 2. that covers no block and the fewest labels; else that of 4.
+    Before 1. and 2. take a place that has another line running through it alongside its own
+    line (a bundle of parallel lines, VIS2-14), they are tried without such places: the label
+    goes where its line leaves the bundle, or beside the bundle for its outer lines. Only with
+    `bundles` (right-angle lines, where bundles run exactly parallel): straight lines are drawn
+    as before.
     So a label never hides a block name while there is room for it near its line (labels hid
     "Payload", "PCDU" and "Battery": VIS-02; "Battery line: W202" covered BOB and BATSIM in the
     flatsat example), and a label off its line does not read as the label of another one ("RS422
@@ -1531,6 +1593,49 @@ def _label_place(
         centre = (box.x + w / 2, box.y + h / 2)
         return not any(_crossing(anchor, centre, r, s) is not None for r, s in runs)
 
+    def nearest_plain(box: Box) -> bool:
+        """No other line runs between the label and the nearest point of its own line, and that
+        point is not an end of the line (a label past the end of its line belongs to none)."""
+        centre = (box.x + w / 2, box.y + h / 2)
+        foot = _foot(points, centre)
+        if min(math.dist(foot, points[0]), math.dist(foot, points[-1])) < 1.0:
+            return False
+        return not any(_crossing(foot, centre, r, s) is not None for r, s in runs)
+
+    def unbundled(place: tuple[float, float, float], box: Box) -> bool:
+        """No other line runs through the label alongside its own line (VIS2-14: in a bundle of
+        parallel lines a label on one line was written across the strokes of its neighbours)."""
+        if not bundles:
+            return True
+        hx, hy = heading(place[0])
+        right, bottom = box.x + box.width, box.y + box.height
+        for r, s, sx, sy, x0, x1, y0, y1 in parallel_runs():
+            if x1 < box.x or x0 > right or y1 < box.y or y0 > bottom:
+                continue  # far from the box: the cheap test first
+            if abs(hx * sy - hy * sx) < PARALLEL_SIN and _run_in_box(r, s, box):
+                return False
+        return True
+
+    headings: dict[float, tuple[float, float]] = {}
+
+    def heading(t: float) -> tuple[float, float]:
+        if t not in headings:
+            headings[t] = _heading(points, t)
+        return headings[t]
+
+    run_data: list[tuple[Point, Point, float, float, float, float, float, float]] = []
+
+    def parallel_runs() -> list[tuple[Point, Point, float, float, float, float, float, float]]:
+        """The other runs with their unit direction and bounds (made once, when needed)."""
+        if not run_data and runs:
+            for r, s in runs:
+                length = math.dist(r, s)
+                if length > 0:
+                    ux, uy = (s[0] - r[0]) / length, (s[1] - r[1]) / length
+                    xs, ys = (r[0], s[0]), (r[1], s[1])
+                    run_data.append((r, s, ux, uy, min(xs), max(xs), min(ys), max(ys)))
+        return run_data
+
     def labels(box: Box) -> float:
         return sum(_covered(box, o) for o in taken[blocks:])
 
@@ -1541,8 +1646,36 @@ def _label_place(
         place = fallback()
         return place if free(box_at(place), taken[:blocks]) else None
 
+    def bundle_choice() -> Place | None:
+        """With `bundles`: a place on the line with no parallel neighbour through it; else, when
+        only such places were free (a bundle, not a crowd), one beside the bundle (the outer
+        line of a bundle); else the first free place on the line, as without bundles. The far
+        places are only tried for a line in a bundle, so a crowded diagram costs no more."""
+        near = _first(places, box_at, lambda p, b: free(b, taken) and plain(p, b))
+        if near is None or not bundles or unbundled(near, box_at(near)):
+            return near
+        later = places[places.index(near) + 1 :]  # the places before `near` are not free
+        found = _first(
+            later, box_at, lambda p, b: unbundled(p, b) and free(b, taken) and plain(p, b)
+        )
+        if found is not None:
+            return found
+        reach = w / 2 + 6 * h  # beside the bundle: near it, not across the sheet
+        beside = _first(
+            [p for p in far() if math.hypot(p[1], p[2]) <= reach],
+            box_at,
+            lambda p, b: (
+                unbundled(p, b)
+                and roomy(b)
+                and free(b, taken[blocks:])
+                and nearest_plain(b)
+                and plain(p, b)
+            ),
+        )
+        return beside if beside is not None else near
+
     choices: tuple[Callable[[], Place | None], ...] = (
-        lambda: _first(places, box_at, lambda p, b: free(b, taken) and plain(p, b)),
+        bundle_choice,
         lambda: _first(
             far(), box_at, lambda p, b: roomy(b) and free(b, taken[blocks:]) and plain(p, b)
         ),
@@ -1795,17 +1928,21 @@ def _label_shapes(
     types: Types = SHIPPED,
     blocks: int = 0,
     ceiling: float | None = None,
+    square: bool = False,
 ) -> list[Shape]:
     """The labels of the interface lines, placed where they cover no block and no label (see
     `_label_place`; `blocks`: the number of block boxes at the start of `taken`; `ceiling`: no
-    label put off its line goes above it)."""
+    label put off its line goes above it; `square`: right-angle lines, labels kept off bundles
+    of parallel lines)."""
     out: list[Shape] = []
     for n, (i, pts, where) in enumerate(lines):
         st = status.get(i.id)
         label = _label(i, st)
         wide = text_width(label, SMALL_SIZE)
         others = [line[1] for k, line in enumerate(lines) if k != n]
-        mx, my = _label_place(pts, where, wide, taken, least, blocks, ceiling, others)
+        mx, my = _label_place(
+            pts, where, wide, taken, least, blocks, ceiling, others, bundles=square
+        )
         colour = _line_look(types, i.type)[0]
         if st is not None and st.state in (PROBLEM, OPEN):
             colour = str(STATE_STYLE[st.state][0])
@@ -1980,6 +2117,7 @@ def drawing(
         types=diagram.types,
         blocks=placed,
         ceiling=min(ys),
+        square=diagram.lines == RIGHT_ANGLE,
     )
     shapes += ends
     shapes, shift, right, low = _on_paper(shapes, bool(diagram.title))

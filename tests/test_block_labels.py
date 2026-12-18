@@ -24,6 +24,7 @@ from hds.blocks import (
     FILE_NAME,
     LINE_STYLES,
     MODELS,
+    RIGHT_ANGLE,
     Block,
     Box,
     Diagram,
@@ -215,3 +216,32 @@ def test_the_flatsat_battery_line_label_sits_beside_its_short_line() -> None:
     assert abs(label.x - gap) < text_width(label.text, label.size)
     top, bottom = bob.box.y + dy, bob.box.y + bob.box.height + dy
     assert top - 3 * label.size <= label.y <= bottom + 3 * label.size
+
+
+def test_the_labels_of_the_outer_lines_of_a_bundle_go_beside_it() -> None:
+    """VIS2-14: with every subsystem of the flatsat example folded, four parallel lines run
+    from one frame to the other and each label was written across its neighbours. The labels
+    of the two outer lines now sit beside the bundle (no other line through them); the others
+    stay where the old rules put them. Straight lines are drawn as before."""
+    from hds.block_edit import fold
+    from hds.block_outputs import _run_in_box, _text_box
+
+    d = replace(load_blocks(DIAGRAMS["flatsat"]), lines=RIGHT_ANGLE)
+    d = fold(d, [s.name for s in d.subsystems])
+    drawn = drawing(d)
+    ox, oy = drawn.origin
+    lines = {i.id: list(pts) for i, pts, _ in _lines(d, layout(d))}
+    xs = sorted({round(pts[len(pts) // 2][0]) for pts in lines.values()})
+    assert len(xs) >= 3  # a bundle of parallel lines
+    free = 0
+    for t in _labels(d):
+        own = str(t.key).split(":", 1)[1]
+        box = _text_box(t.x - ox, t.y - oy, text_width(t.text, t.size), t.size)
+        crossed = [
+            iid
+            for iid, pts in lines.items()
+            if iid != own
+            and any(_run_in_box(r, s, box) for r, s in zip(pts, pts[1:], strict=False))
+        ]
+        free += not crossed
+    assert free >= 2  # before the fix: none

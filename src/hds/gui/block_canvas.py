@@ -298,6 +298,8 @@ class BlockCanvas(QGraphicsView):
         self.bend_items: dict[tuple[str, int], QGraphicsRectItem] = {}
         self._bend: tuple[str, int] | None = None  # the bend point that a drag moves
         self.overlay: list[QGraphicsItem] = []
+        # the line labels moved off the bend handles of the selected link, and where they were
+        self._lifted: list[tuple[QGraphicsItem, QPointF]] = []
         self._items: dict[str, list[QGraphicsItem]] = {}
         self._press: QPoint | None = None  # where the left button went down (view)
         self._press_scene = QPointF()
@@ -339,6 +341,7 @@ class BlockCanvas(QGraphicsView):
         self._clear_drag()
         scene.clear()
         self.overlay = []
+        self._lifted = []
         self._items = {}
         d = drawing(diagram, status)
         dx, dy = d.origin
@@ -704,8 +707,33 @@ class BlockCanvas(QGraphicsView):
             self.scene().addItem(square)
             self.overlay.append(square)
         self._draw_bends()
+        self._lift_labels()
         if emit:
             self.selection_changed.emit(list(self.selected))
+
+    def _lift_labels(self) -> None:
+        """Move the label of the selected link up off its bend handles while it is selected
+        (VIS2-15: a handle on the label hid a letter, "Battery line: W20▫"); the label goes
+        back when the selection changes. Only the canvas: the drawing and exports keep it."""
+        for item, pos in self._lifted:
+            if item.scene() is self.scene():
+                item.setPos(pos)
+        self._lifted = []
+        iid = self.bend_link()
+        if iid is None or not self.bend_items:
+            return
+        handles = [b.sceneBoundingRect().adjusted(-2, -2, 2, 2) for b in self.bend_items.values()]
+        for item in self.items_of(f"interface:{iid}"):
+            if not isinstance(item, TextItem):
+                continue
+            rect = item.sceneBoundingRect()
+            hit = [h for h in handles if h.intersects(rect)]
+            if not hit:
+                continue
+            self._lifted.append((item, item.pos()))
+            item.setPos(
+                item.pos().x(), item.pos().y() - (rect.bottom() - min(h.top() for h in hit))
+            )
 
     # ---- the bend points of the selected link ---------------------------------------------------
     def bend_link(self) -> str | None:
