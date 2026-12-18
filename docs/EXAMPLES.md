@@ -177,7 +177,7 @@ Each menu entry of the Workbench has a command, or a reason.
 | **File > Save** | No command: the command line does not edit a harness. `wires --import` saves the file that it changes. |
 | **File > Save as…** | No command: copy the `.yml` file and its sidecar. |
 | **File > Export…** | `export` |
-| **File > Export project…** | `export --project DIR` (the ticked harnesses; `--all` when you tick every one) |
+| **File > Export project…** | `export --project DIR` (the harnesses that are not current); `export --project DIR --all` when you tick every one |
 | **File > Project report…** | `drc --project DIR --export FILE.ods`, `wires --project DIR --export FILE.ods`, `wires --project DIR --trace FILE` and `blocks verify DIR`, in one spreadsheet file with a sheet *Report* first. |
 | **File > Quit** | No command: a command stops when it is done. |
 | **Edit > Undo** | No command: the command line does not edit a harness. |
