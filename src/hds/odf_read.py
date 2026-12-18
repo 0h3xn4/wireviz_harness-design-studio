@@ -3,8 +3,9 @@
 """Read the first sheet of an OpenDocument spreadsheet (`.ods`) as rows of text cells.
 
 One reader for every `.ods` input of hds: the device tables of the library
-(`hds.library.read_device_table`), the wire list import (`hds.wires_io.read_wires`) and the ICD
-of `verify --against` (`hds.verify_icd.read_icd`). It reads offline with the standard library and
+(`hds.library.read_device_table`), the wire list import (`hds.wires_io.read_wires`), the ICD
+of `verify --against` (`hds.verify_icd.read_icd`) and the *Test* sheet of a filled-in plan
+(`hds.plan_results`, roadmap R49). It reads offline with the standard library and
 `defusedxml` only. A cell gives the text that LibreOffice shows (a number as shown, not its value).
 
 The read is safe for a file from elsewhere: the file must be a zip, its `content.xml` at most
@@ -107,14 +108,21 @@ def _repeat(e: Element, attr: str, where: str) -> int:
     return n
 
 
-def ods_rows(path: str | Path) -> Iterator[tuple[int, list[str]]]:
-    """The rows of the first sheet of an `.ods` table: (row number in the sheet, cells). Repeated
-    cells and rows are expanded; empty cells at the end of a row and empty rows give no cells, so
-    an empty row is not yielded (the row numbers still count it). Raises `OdsError`."""
+def ods_rows(path: str | Path, sheet_name: str | None = None) -> Iterator[tuple[int, list[str]]]:
+    """The rows of the first sheet of an `.ods` table, or of the sheet named `sheet_name`: (row
+    number in the sheet, cells). Repeated cells and rows are expanded; empty cells at the end of a
+    row and empty rows give no cells, so an empty row is not yielded (the row numbers still count
+    it). Raises `OdsError` (also when there is no sheet of that name)."""
     path = Path(path)
     root = _content(path)
-    sheet = next(root.iter(_odf("table", "table")), None)
+    tables = root.iter(_odf("table", "table"))
+    if sheet_name is None:
+        sheet = next(tables, None)
+    else:
+        sheet = next((t for t in tables if t.get(_odf("table", "name")) == sheet_name), None)
     if sheet is None:
+        if sheet_name is not None:
+            raise OdsError(f"{path.name}: the file has no sheet {sheet_name}.")
         raise OdsError(f"{path.name}: the file has no sheet.")
     row_tag = _odf("table", "table-row")
     cell_tags = (_odf("table", "table-cell"), _odf("table", "covered-table-cell"))
