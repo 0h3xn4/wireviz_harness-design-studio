@@ -7,7 +7,9 @@
   and the pin notes; edit a cell or paste a block from a spreadsheet, one undo step each), then
   the sidecar fields (`ConnectorMeta`, with the interface name of a device connector); a splice
   also has its termination (crimp splice, solder joint, a termination of the project or not
-  set: the sidecar `termination` of its pin 1), and a joint the termination of all its pins;
+  set: the sidecar `termination` of its pin 1), and a joint the termination of all its pins; a
+  solder joint (pins IN… and OUT…) also has the buttons "Add input" and "Add output" under its
+  pin table (`hds.gui.commands.change_joint_pins`, one undo step each);
 - one pin: signal and the sidecar fields (`PinMeta`, with the description); the field `shared`
   is the check box "Shared by design" (ticked: `shared: true`; not ticked: no key);
 - one or more wires: cable, signal, colour, gauge, length and the sidecar fields (`WireMeta`).
@@ -109,6 +111,7 @@ from hds.gui.commands import (
     DocStore,
     cable_field_message,
     cable_id,
+    change_joint_pins,
     conn_id,
     length_entry,
     length_text,
@@ -559,6 +562,8 @@ class Inspector(QWidget):
         self.part_note: QLabel | None = None
         self.cable_button: QPushButton | None = None
         self.pin_button: QPushButton | None = None
+        # Add input and Add output of a solder joint (R96)
+        self.joint_buttons: dict[str, QPushButton] = {}
         self.pin_panel: PinTablePanel | None = None  # the pin table of a connector
         self.harness_rows: HarnessFieldRows | None = None  # the own fields of the harness (R74)
         self.tables: dict[str, CellTable] = {}  # the metadata tables of the harness
@@ -668,6 +673,7 @@ class Inspector(QWidget):
         self.hash_button = None
         self.cable_button = None
         self.pin_button = None
+        self.joint_buttons = {}
         self.pin_panel = None
         self.accessories = None
         self.harness_rows = None
@@ -943,6 +949,21 @@ class Inspector(QWidget):
         self.pin_button.setToolTip(S.PIN_TABLE_TIP)
         self.pin_button.clicked.connect(lambda: self.pin_table_requested.emit(cid))
         _button_row(form, self.pin_button)
+        if self.store.doc.joint_sides(cid) is not None:  # a solder joint: IN… and OUT… pins
+            row = QWidget()
+            box = QHBoxLayout(row)
+            box.setContentsMargins(0, 0, 0, 0)
+            for side in ("input", "output"):
+                button = QPushButton(S.JOINT_PIN_ACTIONS[(side, True)])
+                button.setObjectName(f"inspector_add_joint_{side}")
+                button.setToolTip(S.JOINT_PIN_TIPS[(side, True)])
+                button.clicked.connect(
+                    lambda _on=False, k=side: change_joint_pins(self.store, cid, k, True)
+                )
+                box.addWidget(button)
+                self.joint_buttons[side] = button
+            box.addStretch(1)
+            form.addRow(row)
 
     def _add_accessories(self, form: QFormLayout, part: str, name: str) -> None:
         """The accessories table of connector or cable `name` (`part`), as wide as the panel (it

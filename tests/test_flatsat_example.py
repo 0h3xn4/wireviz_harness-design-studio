@@ -316,7 +316,7 @@ def test_the_project_status_is_ready_and_the_mass_is_complete(
     assert cli.main(["drc", "--project", str(FOLDER), "--release", "--json"]) == 0
     data = json.loads(capsys.readouterr().out)
     assert data["ready"] and data["ok"]
-    assert data["mass"]["complete"] and data["mass"]["mass_g"] == "785.45"
+    assert data["mass"]["complete"] and data["mass"]["mass_g"] == "786.55"
     rows = {h["file"]: h for h in data["harnesses"]}
     assert list(rows) == [p.name for p in HARNESSES]
     for name, h in rows.items():
@@ -406,7 +406,7 @@ def test_the_page_describes_the_flatsat_project() -> None:
     page = PAGE.read_text(encoding="utf-8")
     assert "\n## The flatsat project\n" in page
     section = page.split("\n## The flatsat project\n", 1)[1].split("\n## ", 1)[0]
-    for name in [FILE_NAME, "config/", "library/", "config/types.json", "785.45"]:
+    for name in [FILE_NAME, "config/", "library/", "config/types.json", "786.55"]:
         assert name in section, name
     for p in HARNESSES:
         assert p.stem in section, p.stem

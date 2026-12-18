@@ -271,9 +271,10 @@ def _new_harness(store: DocStore) -> Dialog:
 
 
 def _solder_joint(store: DocStore) -> Dialog:
-    d = JointDialog(lambda inputs: None)
+    d = JointDialog(lambda inputs, outputs: None)
     d.present()
-    d.inputs.setValue(16)
+    d.inputs.setValue(64)
+    d.outputs.setValue(64)
     return d
 
 

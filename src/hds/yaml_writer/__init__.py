@@ -9,7 +9,8 @@ dict; `check()` runs `wireviz.parse()` on it. Extra engineering data goes to `Ha
 The normal form (made on load, kept by every edit):
 - connectors are listed by designator, with `pins` (and `pinlabels` when a pin has a signal);
   a splice is a connector with `style: simple`; a joint (`add_solder_joint`) is a connector with
-  the pins IN1..INn and OUT and the sidecar mark `joint: true`;
+  the pins IN1..INn and OUT (or OUT1..OUTm for several outputs) and the sidecar mark
+  `joint: true`;
 - every wire is one connection set `[{A: [pin]}, {CABLE: [wire]}, {B: [pin]}]`;
 - a wire that belongs to no multi-wire cable is a one-wire cable of its own (`W1`, `W2`, ...);
 - connection sets with arrows (mates) are kept as they are.
@@ -30,6 +31,9 @@ from hds.yaml_writer.connectors import ConnectorEdits
 from hds.yaml_writer.document import grouped_part_data, rename_reqs, ungrouped_part_data
 from hds.yaml_writer.values import (
     ACCESSORY_KEYS,
+    JOINT_INPUTS,
+    JOINT_MIN_PINS,
+    JOINT_OUTPUTS,
     QTY_MULTIPLIERS,
     SHIELD_FIELDS,
     DocError,
@@ -60,6 +64,9 @@ __all__ = [
     "ACCESSORY_KEYS",
     "DocError",
     "GroupedPart",
+    "JOINT_INPUTS",
+    "JOINT_MIN_PINS",
+    "JOINT_OUTPUTS",
     "QTY_MULTIPLIERS",
     "SHIELD_FIELDS",
     "UngroupedPart",

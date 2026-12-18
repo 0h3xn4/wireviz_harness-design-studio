@@ -472,7 +472,7 @@ class ConnectorMeta(_Record):
     checked_by: str | None = None
     checked_on: str | None = None
     checked_sha256: str | None = None
-    # true: a joint (a solder joint of several inputs and one output). All its pins are one
+    # true: a joint (a solder joint of inputs and outputs). All its pins are one
     # electrical node for the rules, the nets and the plan, as the one pin of a splice.
     joint: bool | None = None
     # The connector library entry that the connector came from (`NAME` or `NAME:ITEM`): an add

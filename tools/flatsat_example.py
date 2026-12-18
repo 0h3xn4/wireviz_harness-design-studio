@@ -359,12 +359,12 @@ TYPES: dict[str, tuple[Any, ...]] = {
     "TB3": ("Screw terminal 3-way", None, 3, "1:3", "FS-TB-LUGS", "FS-FER1", "ferrule"),
     "TB4": ("Screw terminal 4-way", None, 4, "1:4", "FS-TB4-LUGS", "FS-FER1", "ferrule"),
     "IDC10": ("IDC 10", "female", 10, "1 3 5 7 9 / 2 4 6 8 10", "FS-IDC10-F", "FS-CTIDC", "IDC"),
-    # the nodes of a harness: a solder joint (2 inputs, Insert > Add solder joint…) and a WireViz
-    # splice (Insert > Add splice)
-    "SJ2": ("Solder joint", None, 3, None, "FS-SJ", None, "solder"),
+    # the nodes of a harness: a solder joint (2 inputs and 2 outputs, Insert > Add solder joint…)
+    # and a WireViz splice (Insert > Add splice)
+    "SJ2x2": ("Solder joint", None, 4, None, "FS-SJ", None, "solder"),
     "SPL": ("Crimp splice", None, 1, None, "FS-SPLICE", None, "crimp"),
 }
-JOINT_PINS = ["IN1", "IN2", "OUT"]
+JOINT_PINS = ["IN1", "IN2", "OUT1", "OUT2"]
 
 
 # A signal: (label, role, level, direction at the box, function)
@@ -540,6 +540,7 @@ DEVICES: dict[str, dict[Any, Any]] = {
                 {
                     1: sig("+SA", "power", "32V", "in", "Solar array section input"),
                     3: sig("RTN_SA", "return", "0V", "out", "Solar array section return"),
+                    5: sig("+SA", "power", "32V", "in", "Solar array section input, contact 2"),
                 },
             ),
             "J8": box(
@@ -851,7 +852,7 @@ def harness(**h: Any) -> None:
 
 
 # end: ("box", device, connector), ("inline", id, ctype, signals, mates_harness, mates_connector)
-#      or ("node", id, "SJ2" | "SPL"): a solder joint or a splice in the harness
+#      or ("node", id, "SJ2x2" | "SPL"): a solder joint or a splice in the harness
 # cable: id, type, gauge, length, wires [(colour, part, emc, twisted)], shield part, category,
 #        sets [(from end, from pins, to end, to pins)]
 
@@ -1158,15 +1159,17 @@ harness(
     kind="Bench",
     implements=["IF-12"],
     reqs=["REQ-FS-060", "REQ-FS-090"],
-    ends=[dev_end("SAS", "OUT"), ("node", "S1", "SJ2"), dev_end("PCDU", "J7")],
+    ends=[dev_end("SAS", "OUT"), ("node", "S1", "SJ2x2"), dev_end("PCDU", "J7")],
     currents={
         ("SAS_OUT", 1): 2.0,
         ("SAS_OUT", 2): 0.0,  # a sense input carries no load current
         ("SAS_OUT", 4): 2.0,
         ("S1", "IN1"): 2.0,
         ("S1", "IN2"): 0.0,
-        ("S1", "OUT"): 2.0,
-        ("PCDU_J7", 1): 2.0,
+        ("S1", "OUT1"): 1.0,  # +SA on two contacts of J7
+        ("S1", "OUT2"): 1.0,
+        ("PCDU_J7", 1): 1.0,
+        ("PCDU_J7", 5): 1.0,
         ("PCDU_J7", 3): 2.0,
     },
     cables=[
@@ -1186,8 +1189,8 @@ harness(
             "Wire bundle",
             "0.75 mm2",
             0.1,
-            [("RD", "FS-W075")],
-            [("S1", ["OUT"], "PCDU_J7", [1])],
+            [("RD", "FS-W075"), ("RD", "FS-W075")],
+            [("S1", ["OUT1", "OUT2"], "PCDU_J7", [1, 5])],
             bundle=True,
         ),
     ],

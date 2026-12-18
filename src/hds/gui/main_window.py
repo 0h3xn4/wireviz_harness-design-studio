@@ -16,7 +16,7 @@ Wires tab) cuts the selected wire at a new splice and selects it, so that the In
 its termination. Edit > Copy, Cut and Paste (Ctrl+C, Ctrl+X, Ctrl+V on the canvas) copy the
 selected connectors through the system clipboard (`hds.clipboard.copy_items`, `paste_items`); Insert
 > Group into one cable, Group into a bundle and Ungroup cable (also in the menu of a wire) call
-`group_wires` and `ungroup_cable`; Insert > Add solder joint… asks for the number of inputs. The
+`group_wires` and `ungroup_cable`; Insert > Add solder joint… asks for the inputs and outputs. The
 window always starts with an empty document; it opens a file only when the person asks (File >
 Open, File > Open example…, a file of File > Open recent or of the start card, or a file name on
 the command line). File > Import reads the harness files and the part templates of the tool

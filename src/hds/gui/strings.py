@@ -232,7 +232,7 @@ ACTIONS: Final[dict[str, tuple[str, str]]] = {
     "paste": ("Paste", "Add the copied connectors and wires with new names"),
     "add_solder_joint": (
         "Add solder joint…",
-        "Add a solder joint with 2 to 16 inputs and one output",
+        "Add a solder joint with one or more inputs and one or more outputs",
     ),
     "group_cable": ("Group into one cable", "Move the selected wires into one new cable"),
     "group_bundle": (
@@ -567,12 +567,34 @@ SELECT_TO_DELETE_SHOWN: Final = (
 # solder joint
 JOINT_TITLE: Final = "Add solder joint"
 JOINT_TEXT: Final = (
-    "A solder joint joins 2 to 16 input wires to one output wire. Its pins are IN1, IN2, … and "
-    "OUT. The rules and the harness plan take all its pins as one electrical node."
+    "A solder joint joins input wires to output wires at one point. Its pins are IN1, IN2, … "
+    "and OUT (one output) or OUT1, OUT2, … (several outputs). Give 1 to 64 of each, and at least "
+    "3 pins in all. The rules and the harness plan take all its pins as one electrical node."
 )
 JOINT_INPUTS: Final = "Inputs"
-UNDO_ADD_JOINT: Final = "Add solder joint ({n} inputs)"
-ADDED_JOINT: Final = "Added solder joint {cid} with {n} inputs."
+JOINT_OUTPUTS: Final = "Outputs"
+JOINT_INPUTS_TIP: Final = "The number of wires that go into the joint"
+JOINT_OUTPUTS_TIP: Final = "The number of wires that leave the joint"
+UNDO_ADD_JOINT: Final = "Add solder joint ({n} inputs, {m} outputs)"
+ADDED_JOINT: Final = "Added solder joint {cid} with {n} inputs and {m} outputs."
+# the inputs and outputs of a joint (the menu of a joint on the Harness tab, the Inspector)
+JOINT_PIN_ACTIONS: Final[dict[tuple[str, bool], str]] = {
+    ("input", True): "Add input",
+    ("output", True): "Add output",
+    ("input", False): "Remove input",
+    ("output", False): "Remove output",
+}
+JOINT_PIN_TIPS: Final[dict[tuple[str, bool], str]] = {
+    ("input", True): "Add one input pin IN… to the solder joint",
+    ("output", True): "Add one output pin OUT… to the solder joint (OUT becomes OUT1)",
+    ("input", False): "Remove the last input pin of the solder joint (only without wires)",
+    ("output", False): "Remove the last output pin of the solder joint (only without wires)",
+}
+UNDO_JOINT_PIN: Final = "{action}: {cid}"
+JOINT_PIN_DONE: Final[dict[bool, str]] = {
+    True: "Added pin {pin} to {cid}: {n} inputs and {m} outputs now.",
+    False: "Removed pin {pin} of {cid}: {n} inputs and {m} outputs now.",
+}
 TREAT_AS_JOINT: Final = "Treat as solder joint"
 TREAT_AS_JOINT_TIP: Final = (
     "All pins of the connector are one electrical node, for example an imported lap splice"

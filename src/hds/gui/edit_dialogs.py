@@ -27,8 +27,8 @@ Connect pins and Add solder joint.
   the From pins field has the focus for the next ones. A wire next to a wire between the same
   pins is added, and the message says so (UX-WIRES-05, -06). The menu of a connector on the
   canvas (and its toolbar button) opens it too; `set_from` makes a connector its From connector.
-- `JointDialog` (Insert > Add solder joint…): the number of inputs (2 to 16), then "Add". One
-  field, no steps.
+- `JointDialog` (Insert > Add solder joint…): the number of inputs and of outputs (1 to 64 each,
+  at least 3 pins in all), then "Add". Two fields, no steps.
 
 Each dialog is non-modal (`hds.gui.dialogs.Dialog`)."""
 
@@ -62,10 +62,9 @@ from hds.gui.wires_table import parallel
 from hds.signal_names import Naming
 from hds.vocabulary import SHIPPED, Types
 from hds.wires_io import PinLink, add_links, plan_links
-from hds.yaml_writer import DocError, HarnessDoc
+from hds.yaml_writer import JOINT_INPUTS, JOINT_MIN_PINS, JOINT_OUTPUTS, DocError, HarnessDoc
 
 ITEM = Qt.ItemDataRole.UserRole
-MIN_INPUTS, MAX_INPUTS = 2, 16  # the inputs of a solder joint (`HarnessDoc.add_solder_joint`)
 
 
 def _to_add(n: int) -> str:
@@ -655,11 +654,15 @@ class ConnectPinsDialog(Dialog):
 
 
 class JointDialog(Dialog):
-    """Add a solder joint: the number of inputs (2 to 16, default 2), then "Add" calls
-    `add(inputs)` (the main window adds, places and selects it); the dialog closes when the
-    joint was added."""
+    """Add a solder joint: the number of inputs (default 2) and of outputs (default 1), 1 to 64
+    each (`HarnessDoc.add_solder_joint`), then "Add" calls `add(inputs, outputs)` (the main
+    window adds, places and selects it); the dialog closes when the joint was added. With one
+    input, the outputs start at 2 (at least 3 pins in all: one input and one output is a
+    splice)."""
 
-    def __init__(self, add: Callable[[int], str | None], parent: QWidget | None = None) -> None:
+    def __init__(
+        self, add: Callable[[int, int], str | None], parent: QWidget | None = None
+    ) -> None:
         super().__init__(S.JOINT_TITLE, parent)
         self.add_joint = add
         text = note_label(S.JOINT_TEXT)
@@ -668,9 +671,16 @@ class JointDialog(Dialog):
         self.box.addWidget(text)
         form = QFormLayout()
         self.inputs = QSpinBox()
-        self.inputs.setRange(MIN_INPUTS, MAX_INPUTS)
-        self.inputs.setValue(MIN_INPUTS)
+        self.inputs.setRange(*JOINT_INPUTS)
+        self.inputs.setToolTip(S.JOINT_INPUTS_TIP)
+        self.outputs = QSpinBox()
+        self.outputs.setRange(*JOINT_OUTPUTS)
+        self.outputs.setToolTip(S.JOINT_OUTPUTS_TIP)
+        self._reset()
+        self.inputs.valueChanged.connect(lambda _n: self._fit(self.outputs))
+        self.outputs.valueChanged.connect(lambda _n: self._fit(self.inputs))
         form.addRow(S.JOINT_INPUTS, self.inputs)
+        form.addRow(S.JOINT_OUTPUTS, self.outputs)
         self.box.addLayout(form)
         self.add_button = QPushButton(S.ADD)
         mark(self.add_button, "primary")
@@ -680,15 +690,25 @@ class JointDialog(Dialog):
         cancel.clicked.connect(self.close)
         self.box.addLayout(_button_row(self.add_button, cancel))
 
+    def _reset(self) -> None:
+        self.inputs.setValue(2)  # each joint starts with 2 inputs and 1 output, as before R96
+        self.outputs.setValue(1)
+
+    def _fit(self, other: QSpinBox) -> None:
+        """At least `JOINT_MIN_PINS` pins: the other count goes up when this one is too low."""
+        short = JOINT_MIN_PINS - self.inputs.value() - self.outputs.value()
+        if short > 0:
+            other.setValue(other.value() + short)
+
     def present(self) -> None:
-        self.inputs.setValue(MIN_INPUTS)  # each joint starts with 2 inputs
+        self._reset()
         super().present()
         self.inputs.setFocus()
         self.inputs.selectAll()
 
     def submit(self) -> str | None:
         """Add the joint. Returns its name (then the dialog closes), or None."""
-        cid = self.add_joint(self.inputs.value())
+        cid = self.add_joint(self.inputs.value(), self.outputs.value())
         if cid is not None:
             self.close()
         return cid

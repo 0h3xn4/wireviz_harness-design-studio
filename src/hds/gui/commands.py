@@ -124,6 +124,24 @@ def cable_field_message(doc: HarnessDoc, cable: str, field: str) -> str:
     return S.CABLE_FIELD_SET.format(field=name, n=n, cable=cable, value=value)
 
 
+def change_joint_pins(store: DocStore, cid: str, side: str, add: bool) -> str | None:
+    """Add one input or output (`side` "input" or "output") to joint `cid`, or remove its last
+    one (`add` False): one undo step, and a message with the counts after it. Returns the pin
+    added or removed, or None (the store reported why)."""
+    action = S.JOINT_PIN_ACTIONS[(side, add)]
+
+    def edit(doc: HarnessDoc) -> str:
+        return doc.add_joint_pin(cid, side) if add else doc.remove_joint_pin(cid, side)
+
+    pin = store.apply(S.UNDO_JOINT_PIN.format(action=action, cid=cid), edit)
+    if pin is None:
+        return None
+    sides = store.doc.joint_sides(cid)
+    n, m = (len(sides[0]), len(sides[1])) if sides is not None else (0, 0)
+    store.message.emit(S.JOINT_PIN_DONE[add].format(pin=pin, cid=cid, n=n, m=m))
+    return pin
+
+
 def split_id(item: str) -> tuple[str, ...]:
     """``"wire:W1:2"`` -> ``("wire", "W1", "2")``. Connector and cable ids hold no colon."""
     kind, _, rest = item.partition(":")

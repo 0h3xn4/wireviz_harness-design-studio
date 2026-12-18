@@ -21,6 +21,8 @@ from hds.vocabulary import TypesError, check_name
 from hds.yaml_writer.values import (
     ACCESSORY_KEYS,
     JOINT_INPUTS,
+    JOINT_MIN_PINS,
+    JOINT_OUTPUTS,
     DocError,
     _accessory_order,
     _accessory_value,
@@ -469,22 +471,133 @@ class ConnectorEdits(WireEdits):
         self.data["connections"].append(entry_new)
         return cable, wire
 
-    def add_solder_joint(self, inputs: int = 2, cid: str | None = None) -> str:
-        """A new solder joint: a WireViz connector with the pins IN1..IN<inputs> and OUT (2 to 16
-        inputs), named `cid` or the next free `S<n>`. WireViz draws it as a connector, so that
-        each input pin and the output pin is visible. The sidecar marks it `joint: true` (the
+    def add_solder_joint(self, inputs: int = 2, outputs: int = 1, cid: str | None = None) -> str:
+        """A new solder joint: a WireViz connector with the pins IN1..IN<inputs> and then
+        OUT1..OUT<outputs> (1 to 64 of each, at least 3 pins in all; a joint with one output
+        keeps the one pin `OUT`, as before), named `cid` or the next free `S<n>`. WireViz draws
+        it as a connector, so that each pin is visible. The sidecar marks it `joint: true` (the
         rules, the nets and the plan take all its pins as one electrical node, as the pin of a
         splice) and gives each pin the termination `solder`. Returns the name."""
-        low, high = JOINT_INPUTS
-        if isinstance(inputs, bool) or not isinstance(inputs, int) or not low <= inputs <= high:
-            raise DocError(f"A solder joint has {low} to {high} inputs, not {inputs}.")
+        _check_joint_counts(inputs, outputs)
         cid = (cid or self.next_id("S")).strip()
         self._new_id(cid)
-        pins = [f"IN{n}" for n in range(1, inputs + 1)] + ["OUT"]
+        pins = [f"IN{n}" for n in range(1, inputs + 1)] + _outputs(outputs)
         self.connectors[cid] = {"type": "Solder joint", "pins": pins}
         self.meta.connectors[cid] = ConnectorMeta(joint=True)
         self.meta.pins[cid] = {p: PinMeta(termination="solder") for p in pins}
         return cid
+
+    def joint_sides(self, cid: str) -> tuple[list[str], list[str]] | None:
+        """The input pins and the output pins of joint `cid` when its pins have the names of
+        `add_solder_joint` (IN<n>, then OUT or OUT<n>); None for any other connector (one that
+        is not a joint, or a joint with other pin names, such as an imported lap splice)."""
+        if not self.is_joint(cid) or self._connector(cid).get("style") == "simple":
+            return None
+        pins = self.pins(cid)
+        ins = [p for p in pins if _JOINT_IN.match(p)]
+        outs = [p for p in pins if _JOINT_OUT.match(p)]
+        if not ins or not outs or pins != ins + outs:
+            return None
+        return ins, outs
+
+    def _sides(self, cid: str) -> tuple[list[str], list[str]]:
+        sides = self.joint_sides(cid)
+        if sides is None:
+            raise DocError(
+                f"{cid} is not a solder joint with the pins IN1… and OUT…; change its pins in "
+                "the pin table."
+            )
+        return sides
+
+    def add_joint_pin(self, cid: str, side: str) -> str:
+        """One more input (`side` "input": IN<n> after the last input) or output ("output":
+        OUT<n> at the end) of joint `cid` (`joint_sides`). When a joint with the one pin `OUT`
+        gets a second output, `OUT` becomes `OUT1` (its wires, its sidecar data, its waivers
+        follow) and the new pin is `OUT2`. The new pin gets the termination of the other pins of
+        the joint. All or nothing. Returns the name of the new pin."""
+
+        def edit() -> str:
+            if side not in ("input", "output"):
+                raise DocError(f"A joint has inputs and outputs, not '{side}'.")
+            ins, outs = self._sides(cid)
+            group, (_low, high) = (ins, JOINT_INPUTS) if side == "input" else (outs, JOINT_OUTPUTS)
+            if len(group) >= high:
+                raise DocError(f"{cid} has {high} {side}s already; a joint has at most {high}.")
+            if side == "input":
+                pin, at = f"IN{_joint_number(ins) + 1}", len(ins)
+            else:
+                if outs == ["OUT"]:
+                    self._rename_joint_pin(cid, "OUT", "OUT1")
+                    outs = ["OUT1"]
+                pin, at = f"OUT{_joint_number(outs) + 1}", len(ins) + len(outs)
+            self._insert_pin(cid, pin, at)
+            return pin
+
+        return self._all_or_nothing(f"Add {side} to {cid}", edit)
+
+    def remove_joint_pin(self, cid: str, side: str) -> str:
+        """Remove the last input (`side` "input") or the last output ("output") of joint `cid`
+        (`joint_sides`), with its sidecar data. A pin that has wires is not removed: the message
+        names the wires. A joint keeps at least one input, one output and 3 pins in all. When
+        one output is left, `OUT<n>` becomes `OUT` again. All or nothing. Returns the name of the
+        pin removed."""
+
+        def edit() -> str:
+            if side not in ("input", "output"):
+                raise DocError(f"A joint has inputs and outputs, not '{side}'.")
+            ins, outs = self._sides(cid)
+            group = ins if side == "input" else outs
+            if len(group) == 1 or len(ins) + len(outs) <= JOINT_MIN_PINS:
+                raise DocError(
+                    f"{cid} keeps at least one input, one output and {JOINT_MIN_PINS} pins; "
+                    "delete the joint instead."
+                )
+            pin = group[-1]
+            wires = self.wires_at(cid, pin)
+            if wires:
+                names = ", ".join(w.id for w in wires)
+                raise DocError(f"Pin {pin} of {cid} has wires ({names}); delete them first.")
+            self.remove_pin(cid, pin)
+            if side == "output" and len(outs) == 2:
+                self._rename_joint_pin(cid, outs[0], "OUT")
+            return pin
+
+        return self._all_or_nothing(f"Remove {side} of {cid}", edit)
+
+    def _insert_pin(self, cid: str, pin: str, at: int) -> None:
+        """Pin `pin` at place `at` of joint `cid`, with an empty signal and the termination of
+        the other pins (the first one that has one)."""
+        c = self._connector(cid)
+        pins = self.pins(cid)
+        c.pop("pincount", None)
+        c["pins"] = [yaml_pin(p) for p in pins[:at]] + [pin] + [yaml_pin(p) for p in pins[at:]]
+        for key in ("pinlabels", "pincolors"):  # the WireViz lists of one value per pin
+            values = c.get(key)
+            if isinstance(values, list) and len(values) >= at:
+                c[key] = [*values[:at], "", *values[at:]]
+        terms = [self.meta.pin(cid, p).termination for p in pins]
+        term = next((t for t in terms if t), None)
+        if term is not None:
+            self.meta.pins.setdefault(cid, {})[pin] = PinMeta(termination=term)
+
+    def _rename_joint_pin(self, cid: str, old: str, new: str) -> None:
+        """`rename_pin`, and the waivers of the pin follow. A connection set that names the pin
+        in a way the rename does not follow (a set of several wires, a mate) is refused."""
+        self.rename_pin(cid, old, new)
+        target = f"{cid}:{old}"
+        self.meta.waivers = [
+            replace(w, target=f"{cid}:{new}") if w.target == target else w
+            for w in self.meta.waivers
+        ]
+        for entry in self.data["connections"]:
+            for item in entry if isinstance(entry, list) else []:
+                if isinstance(item, dict) and cid in item:
+                    named = item[cid] if isinstance(item[cid], list) else [item[cid]]
+                    if any(pin_key(p) == old for p in named):
+                        raise DocError(
+                            f"A connection set of several wires or a mate names pin {old} of "
+                            f"{cid}; write its wires one by one first."
+                        )
 
     def set_joint(self, cid: str, kind: str | None) -> None:
         """Treat the connector `cid` as a joint, or not: `kind` (a pin termination such as
@@ -555,3 +668,34 @@ class ConnectorEdits(WireEdits):
             return list(rename.values())
 
         return self._all_or_nothing("The clipboard text cannot be pasted", edit)
+
+
+_JOINT_IN = re.compile(r"^IN[1-9][0-9]*$")
+_JOINT_OUT = re.compile(r"^OUT(?:[1-9][0-9]*)?$")
+
+
+def _joint_number(pins: Sequence[str]) -> int:
+    """The highest number of the pins IN<n> or OUT<n> (0 for none)."""
+    return max((int(n) for p in pins if (n := p.lstrip("INOUT"))), default=0)
+
+
+def _outputs(n: int) -> list[str]:
+    """The output pins of a joint: `OUT` for one output (as before R96), else OUT1..OUT<n>."""
+    return ["OUT"] if n == 1 else [f"OUT{k}" for k in range(1, n + 1)]
+
+
+def _check_joint_counts(inputs: object, outputs: object) -> None:
+    """Refuse counts of inputs and outputs that a joint cannot have (`JOINT_INPUTS`,
+    `JOINT_OUTPUTS`, `JOINT_MIN_PINS`)."""
+    for what, n, (low, high) in (
+        ("inputs", inputs, JOINT_INPUTS),
+        ("outputs", outputs, JOINT_OUTPUTS),
+    ):
+        if isinstance(n, bool) or not isinstance(n, int) or not low <= n <= high:
+            raise DocError(f"A solder joint has {low} to {high} {what}, not {n}.")
+    assert isinstance(inputs, int) and isinstance(outputs, int)
+    if inputs + outputs < JOINT_MIN_PINS:
+        raise DocError(
+            f"A solder joint has at least {JOINT_MIN_PINS} pins; one input and one output are "
+            "a splice of two wires: use Insert > Add splice."
+        )

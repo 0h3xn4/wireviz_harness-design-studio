@@ -219,7 +219,11 @@ menu:find_command,-,Help > Find command…,
 menu:go_to,flatsat/system.blocks.yaml,"Edit > Go to… (Ctrl+P): type W104 IF-6 or REQ-FS-021, Enter opens the harness or shows the link",
 menu:add_connector,flatsat/W204.yml,Insert > Add connector (the inline P2),
 menu:add_splice,flatsat/W206.yml,Insert > Add splice (SP1),
-menu:add_solder_joint,flatsat/W201.yml,Insert > Add solder joint… (S1),
+menu:add_solder_joint,flatsat/W201.yml,"Insert > Add solder joint…: Inputs 2, Outputs 2 (S1: IN1, IN2, OUT1, OUT2)",
+menu:add_joint_input,flatsat/W201.yml,"Right-click the block of a solder joint (S1) > Add input, or Add input in the Inspector of the joint",
+menu:add_joint_output,flatsat/W201.yml,"Right-click the block of a solder joint > Add output, or Add output in the Inspector (S1: a joint of 2 inputs and 1 output gets OUT1 and OUT2)",
+menu:remove_joint_input,-,Right-click the block of a solder joint > Remove input (the way back from Add input),
+menu:remove_joint_output,-,Right-click the block of a solder joint > Remove output (the way back from Add output),
 menu:split_wire,flatsat/W206.yml,Insert > Split wire at a splice (a wire to SP1 and on),
 menu:library,flatsat/library/,Insert > Connector library…,library list; library add; library save; library update
 menu:devices,flatsat/library/,"Insert > Devices… (Add to harness, New device…, Edit device…, Remove device…, Import table…)",library devices; library add-device; library import-device; library import-kicad
