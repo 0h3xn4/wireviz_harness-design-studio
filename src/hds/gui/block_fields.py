@@ -24,7 +24,7 @@ from collections.abc import Callable, Collection
 from dataclasses import replace
 from typing import TYPE_CHECKING
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QPoint, Qt
 from PySide6.QtWidgets import (
     QCheckBox,
     QDialog,
@@ -63,13 +63,17 @@ if TYPE_CHECKING:
 # one comma and then exactly three digits (1,200 or -12,500): a decimal comma or a thousands
 # separator, which cannot be told apart (HF3-07)
 _GROUPED = re.compile(r"[+-]?[1-9]\d{0,2},\d{3}")
+# one point and then three digits that end in 0 (1.200, 2.000, -12.500): a thousands point of a
+# German data sheet far more often than a decimal written so (HF4-14); 0.125 and 1.125 stay
+_POINT_GROUPED = re.compile(r"[+-]?[1-9]\d{0,2}\.\d\d0")
 
 
 def parse_value(text: str, number: bool, unit: str = "") -> FieldValue | None:
     """The value that a person typed: None for an empty text; for a number field a number (a
     decimal comma is a point; a whole number stays whole; the unit `unit` of the field may
     follow, `12.5 W`). A text that may be a thousands-grouped number (`1,200`, `1.200,5`) is
-    refused, not guessed (HF3-07). Raises `ValueError` with the reason."""
+    refused, not guessed (HF3-07); so is a point with three digits that end in 0 (`1.200`,
+    `2.000`: HF4-14). Raises `ValueError` with the reason."""
     text = text.strip()
     if not text:
         return None
@@ -80,7 +84,7 @@ def parse_value(text: str, number: bool, unit: str = "") -> FieldValue | None:
     unit = unit.strip()
     if unit and text.endswith(unit) and text[: -len(unit)].strip():
         text = text[: -len(unit)].strip()  # the unit of the field itself: 12.5 W
-    if _GROUPED.fullmatch(text) or ("," in text and "." in text):
+    if _GROUPED.fullmatch(text) or _POINT_GROUPED.fullmatch(text) or ("," in text and "." in text):
         raise ValueError(_ambiguous(text))
     bad = S.FIELD_BAD_NUMBER_UNIT.format(unit=unit) if unit else S.FIELD_BAD_NUMBER
     try:
@@ -118,7 +122,9 @@ class FieldRows:
     row of `anchor`. `changed(name, value)` is called after an edit (None: the value is taken
     out); `refused(reason)` when a typed value cannot be used. With `only_typed` (several items
     selected, R69) a field changes only after the person typed in it, so that a field that shows
-    "several values" is never written by leaving it."""
+    "several values" is never written by leaving it, nor by typing and erasing again: an empty
+    field of `several` changes nothing (HF4-10). Its context menu "Clear on all selected"
+    (`clear_on_all`) takes the value away from each item."""
 
     # the tooltips of a field of the type and of a value of a field the type does not list
     tip = S.FIELD_TIP
@@ -145,6 +151,7 @@ class FieldRows:
         self._owner: object = None
         # field name -> the refused text, kept in the field while the same item is shown
         self.refused_texts: dict[str, str] = {}
+        self._several: set[str] = set()  # the fields that show "several values"
 
     def show(
         self,
@@ -160,6 +167,7 @@ class FieldRows:
         if owner != self._owner:
             self.refused_texts = {}
         self._owner = owner
+        self._several = set(several)
         self._units = {f.name: f.unit for f in defs}
         listed = {f.name for f in defs}
         extra = tuple(k for k, _v in values if k not in listed)
@@ -203,6 +211,11 @@ class FieldRows:
                 edit.setPlaceholderText(S.FIELD_NUMBER_PLACEHOLDER)
             edit.setToolTip(self.unknown_tip if unknown else self.tip)
             edit.editingFinished.connect(lambda name=name: self._edited(name))
+            if self.only_typed:
+                edit.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+                edit.customContextMenuRequested.connect(
+                    lambda pos, name=name: self._menu(name, pos)
+                )
             self.form.insertRow(row + n, QLabel(text), edit)
             self.edits[name] = edit
             self._numbers[name] = number
@@ -219,9 +232,37 @@ class FieldRows:
             unknown = self._shape and any(n == name and u for n, _l, _num, u in self._shape)
             edit.setToolTip(self.unknown_tip if unknown else self.tip)
 
+    def _label(self, name: str) -> str:
+        return next((label for n, label, *_ in self._shape if n == name), name)
+
+    def _menu(self, name: str, pos: QPoint) -> None:
+        """The context menu of a field on the page of several items: the usual entries and
+        "Clear on all selected"."""
+        edit = self.edits.get(name)
+        if edit is None:
+            return
+        menu = edit.createStandardContextMenu()
+        menu.addSeparator()
+        menu.addAction(S.MULTI_CLEAR_ALL, lambda: self.clear_on_all(name))
+        menu.exec(edit.mapToGlobal(pos))
+        menu.deleteLater()
+
+    def clear_on_all(self, name: str) -> None:
+        """Take the value of the field `name` away from each selected item (the explicit way;
+        an empty field of several values changes nothing)."""
+        if name in self.edits and not self._filling:
+            self.refused_texts.pop(name, None)
+            self.changed(name, None)
+
     def _edited(self, name: str) -> None:
         edit = self.edits.get(name)
         if edit is None or self._filling or (self.only_typed and not edit.isModified()):
+            return
+        if self.only_typed and name in self._several and not edit.text().strip():
+            # typed and erased again: nothing changes (HF4-10); the panel shows it as it was
+            edit.setModified(False)
+            self.refused_texts.pop(name, None)
+            self.refused(S.MULTI_LEFT_EMPTY.format(name=self._label(name)))
             return
         try:
             value = parse_value(

@@ -258,7 +258,7 @@ def test_library_used_lists_the_users_with_their_state(project: Path) -> None:
     )
     assert code == 0
     lines = out.splitlines()
-    assert lines[0] == f"D38: Used in 3 harnesses (1 changed here) of {project}"
+    assert lines[0] == f"D38: Used in 3 harnesses (1 changed here) of {project.name}"
     assert "  a J1: library changed" in lines
     assert "  b J1: both" in lines
     code, out, _ = _run(

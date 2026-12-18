@@ -953,12 +953,15 @@ def library_used(args: argparse.Namespace, lib: Library) -> int:
         _out(json.dumps(users.to_dict(), indent=2))
         return FAIL if users.problems else OK
     entries = [args.entry] if args.entry else users.entries()
+    shown = folder.resolve().name or str(folder)  # `.` names the folder (HF4-26)
     if not entries:
-        _out(f"{folder}: no harness names a library entry")
+        _out(f"{shown}: no harness names a library entry")
     for name in entries:
-        _out(f"{name}: {users.summary(name)} of {folder}")
+        _out(f"{name}: {users.summary(name)} of {shown}")
         for u in users.of(name):
             _out(f"  {u.harness} {u.connector}: {u.state}")
+            for line in u.found:  # what differs, as library update --dry-run says it
+                _out(f"    {line}")
     return FAIL if users.problems else OK
 
 
@@ -2541,6 +2544,8 @@ def build_parser() -> argparse.ArgumentParser:
         "new-harness",
         help="make a new harness for each interface (its end connectors from the library, "
         "harness.kind and harness.implements, no wire), each in a new file",
+        usage=f"{PROG} blocks new-harness [IF ...] [DIR] [--not-built] [--model MODEL] "
+        "[--config DIR] [--dry-run]",
     )
     q.add_argument(
         "items",
@@ -2790,7 +2795,11 @@ def _import_hint(exc: BaseException) -> str:
 def main(argv: Sequence[str] | None = None) -> int:
     parser = build_parser()
     try:
-        args = parser.parse_args(list(argv) if argv is not None else None)
+        args, extra = parser.parse_known_args(list(argv) if argv is not None else None)
+        if extra:
+            if getattr(args, "items", None) is None or any(w.startswith("-") for w in extra):
+                parser.error(f"unrecognized arguments: {' '.join(extra)}")
+            args.items += extra  # blocks new-harness IF ... --dry-run DIR (HF4-26)
     except SystemExit as exc:  # argparse: --help / --version (0) or wrong use (2)
         return exc.code if isinstance(exc.code, int) else USAGE
     fn = getattr(args, "fn", None)

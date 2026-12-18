@@ -60,7 +60,7 @@ from hds.gui.a11y import name_controls
 from hds.gui.commands import EDIT_ERRORS, DocStore, conn_id
 from hds.gui.icons import icon
 from hds.gui.theme import current_theme, mark
-from hds.library import Library, LibraryEntry, add_entry, next_entry_name
+from hds.library import Library, LibraryEntry, add_entry, entry_device, next_entry_name
 from hds.meta import Point, Waiver
 from hds.yaml_writer import HarnessDoc
 
@@ -634,11 +634,16 @@ def entry_what(entry: LibraryEntry) -> str:
 
 
 def entry_note(entry: LibraryEntry) -> str:
-    """The text under the fields for a library connector: its file, part and pin labels."""
+    """The text under the fields for a library connector: its file, part and pin labels, and
+    the device connector it plugs into when it is a connector of a device (HF4-05)."""
     part = ", ".join(dict.fromkeys(entry.part_numbers())) or S.NOT_GIVEN
     labels = ", ".join(entry.signals[p] for p in entry.pins if entry.signals.get(p))
     labels = labels or S.NOT_GIVEN
-    return S.LIBRARY_ENTRY_NOTE.format(file=entry.file.name, part=part, labels=labels)
+    text = S.LIBRARY_ENTRY_NOTE.format(file=entry.file.name, part=part, labels=labels)
+    device = entry_device(entry)
+    if device is not None:
+        text += S.LIBRARY_ENTRY_MATES.format(device=device, connector=entry.connector)
+    return text
 
 
 # ---- the rule check -----------------------------------------------------------------------------

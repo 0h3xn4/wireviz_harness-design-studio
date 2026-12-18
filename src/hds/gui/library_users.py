@@ -7,9 +7,10 @@ folder that use it ("Used in 6 harnesses of flatsat (2 changed here): ..."), rea
 files (`hds.library_users`), with the open harness as it is now. "Update harnesses of the
 project…" opens `ProjectUpdateDialog`: each harness whose connector differs from the entry, with
 a tick, its connectors, their state and what changes. A harness whose connector was changed
-here starts unticked and says why; the open harness with unsaved edits cannot be ticked. "Update
-ticked harnesses" writes each ticked file once, with its `.bak`; the open harness is updated in
-one undo step and saved. Nothing is written before the click."""
+here, or that differs with no record of the add (`differs`, HF4-09), starts unticked and says
+why; the open harness with unsaved edits cannot be ticked. "Update ticked harnesses" writes
+each ticked file once, with its `.bak`; the open harness is updated in one undo step and saved.
+Nothing is written before the click."""
 
 from __future__ import annotations
 
@@ -23,7 +24,15 @@ from hds.gui.commands import DocStore
 from hds.gui.dialogs import Dialog, _button_row, note_label
 from hds.gui.theme import mark
 from hds.library import Library, LibraryError, update_entry
-from hds.library_users import EDITED, HarnessUpdate, UpdatePlan, Users, plan_update, write_update
+from hds.library_users import (
+    EDITED,
+    KEPT,
+    HarnessUpdate,
+    UpdatePlan,
+    Users,
+    plan_update,
+    write_update,
+)
 from hds.yaml_writer import HarnessDoc
 
 MAX_NAMES = 8  # the most users that the Used in line names
@@ -133,7 +142,10 @@ class ProjectUpdateDialog(Dialog):
         unsaved = open_unsaved(self.store, self.folder)
         for item in self.plan.updates:
             states = dict.fromkeys(S.USED_STATES.get(u.state, u.state) for u in item.uses)
-            note = item.why and S.UPDATE_PROJECT_EDITED
+            note = ""
+            if item.why:
+                edited = any(u.state in EDITED for u in item.uses)
+                note = S.UPDATE_PROJECT_EDITED if edited else S.UPDATE_PROJECT_DIFFERS
             row = QTreeWidgetItem(
                 [item.harness, ", ".join(item.connectors), ", ".join(states), note]
             )
@@ -199,7 +211,7 @@ class ProjectUpdateDialog(Dialog):
                 state = S.USED_STATES.get(use.state, use.state)
                 text = f"{use.connector}: {line}"
                 one = QTreeWidgetItem([text])
-                if use.state in EDITED:
+                if use.state in KEPT:
                     one.setToolTip(0, state)
                 self.changes.addTopLevelItem(one)
 

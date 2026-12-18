@@ -101,7 +101,7 @@ from hds.adapter import (
     parse_harness,
 )
 from hds.config import Config
-from hds.diff import HarnessDiff, diff_views
+from hds.diff import FieldChange, HarnessDiff, diff_views
 from hds.files import atomic_write, remove_with_backup
 from hds.library import CABLE_PLACE_ATTRS, ENTRY_SUFFIXES, CableEntry, LibraryError, read_file
 from hds.meta import Meta, MetaError, PinMeta, WireMeta, meta_path_for, read_utf8, yaml_error
@@ -1453,14 +1453,36 @@ class Reimport:
     kept: list[str] = field(default_factory=list)
     replaced: list[str] = field(default_factory=list)
     dropped: list[str] = field(default_factory=list)
+    # the cables to which the tool file gives no length with a unit (none is written, HF4-25)
+    no_length: frozenset[str] = frozenset()
+
+    def lost_lengths(self) -> list[str]:
+        """The cables whose length in the harness goes, because the tool file gives none with a
+        unit: a length typed in HDS is lost by the import."""
+        return [
+            c.id
+            for c in self.harness.changes
+            if c.change == "changed"
+            and c.kind == "cable"
+            and c.id in self.no_length
+            and any(f.name == "length" for f in c.fields)
+        ]
 
     def summary(self) -> str:
         n = self.harness.counts()
-        return (
+        text = (
             f"Import over {self.old}: harness {n['added']} added, {n['removed']} removed, "
             f"{n['changed']} changed; sidecar {len(self.kept)} kept, {len(self.replaced)} "
             f"replaced, {len(self.dropped)} dropped."
         )
+        lost = self.lost_lengths()
+        if lost:
+            text += (
+                f" {len(lost)} length{'' if len(lost) == 1 else 's'} of the harness "
+                f"({_some(lost)}) {'goes' if len(lost) == 1 else 'go'}: the tool file gives "
+                "none with a unit."
+            )
+        return text
 
     def lines(self) -> list[str]:
         """The change list: the summary, then what is dropped and replaced (first, so that it is
@@ -1471,9 +1493,15 @@ class Reimport:
         for c in self.harness.changes:
             out.append(f"{c.change:<8} {c.kind} {c.id}")
             if c.change == "changed":
-                out += [f"           {f.name}: {_json(f.old)} -> {_json(f.new)}" for f in c.fields]
+                out += [f"           {f.name}: {self._field(c.kind, c.id, f)}" for f in c.fields]
         out += [f"kept     {k}" for k in self.kept]
         return out
+
+    def _field(self, kind: str, cid: str, f: FieldChange) -> str:
+        if kind == "cable" and f.name == "length" and cid in self.no_length:
+            # WireViz reads a missing length as 0 m: say what really happens (HF4-25)
+            return f"{_json(f.old)} -> none (the tool file gives no length with a unit)"
+        return f"{_json(f.old)} -> {_json(f.new)}"
 
 
 def _json(v: object) -> str:
@@ -1624,7 +1652,11 @@ def plan_reimport(doc: HarnessDoc, old: HarnessDoc, old_name: str = "the harness
     connectors, cables = harness_keys(doc.parse(), doc.data)
     meta, kept, replaced, dropped = merge_sidecar(old.meta, doc.meta, connectors, cables)
     harness = diff_views(_view(old), _view(doc), old_name, "the import")
-    return Reimport(old_name, meta, harness, kept, replaced, dropped)
+    cables = doc.data.get("cables") or {}
+    no_length = frozenset(
+        str(cid) for cid, a in cables.items() if isinstance(a, dict) and "length" not in a
+    )
+    return Reimport(old_name, meta, harness, kept, replaced, dropped, no_length)
 
 
 def apply_reimport(doc: HarnessDoc, plan: Reimport) -> None:
