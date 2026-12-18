@@ -34,6 +34,8 @@ LIB = OUT / "library"
 CFG = OUT / "config"
 INPUTS = OUT / "inputs"
 CHECKED_ON = "2026-12-14"
+# entry name -> its short hash, as an add from the library records it (sidecar library_hash)
+LIB_HASHES: dict[str, str] = {}
 CHECKED_BY = "EXAMPLE"
 
 
@@ -1432,6 +1434,8 @@ def _connector(
         conn = wv_connector(ctype, b["signals"])
         entry = device if len(DEVICES[device]["connectors"]) == 1 else f"{device}:{cid}"
         m = {"mates_device": device, "mates_connector": cid, "library": entry}
+        if entry in LIB_HASHES:
+            m["library_hash"] = LIB_HASHES[entry]
         m.update(box_meta(ctype, b))
         signals, dirs = b["signals"], None
     else:
@@ -1931,8 +1935,17 @@ def waived_findings() -> dict[Any, Any]:
     return out
 
 
+def library_hashes() -> dict[str, str]:
+    """The hash of each entry of the example library, as Add to harness records it."""
+    from hds.library import entry_hash, load_library
+
+    return {e.name: entry_hash(e) for e in load_library(LIB).entries}
+
+
 def generate() -> None:
     write_library()
+    LIB_HASHES.clear()
+    LIB_HASHES.update(library_hashes())
     write_parts()
     write_logo()
     write_harnesses({})

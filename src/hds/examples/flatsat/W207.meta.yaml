@@ -10,6 +10,7 @@ connectors:
     mates_device: TRX
     mates_connector: J3
     library: TRX:J3
+    library_hash: 33a84dc811577d19
     interface: S-band RF
     icd_doc: ICD-FS-TRX (EXAMPLE)
     icd_version: '3'
@@ -30,6 +31,7 @@ connectors:
     mates_device: RF-TESTER
     mates_connector: RF1
     library: RF-TESTER
+    library_hash: 202f645b14885559
     interface: S-band RF
     icd_doc: ICD-FS-EGSE (EXAMPLE)
     icd_version: '3'

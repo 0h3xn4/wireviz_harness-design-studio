@@ -9,6 +9,7 @@ connectors:
     mates_device: OBC
     mates_connector: J3
     library: OBC:J3
+    library_hash: cbb6f866125f269e
     interface: RS422 TM/TC
     icd_doc: ICD-FS-OBC (EXAMPLE)
     icd_version: '3'
@@ -28,6 +29,7 @@ connectors:
     mates_device: TRX
     mates_connector: J2
     library: TRX:J2
+    library_hash: cb388853db54060a
     interface: RS422 TM/TC
     icd_doc: ICD-FS-TRX (EXAMPLE)
     icd_version: '3'

@@ -1310,7 +1310,8 @@ SAVED_TO_LIBRARY: Final = "Saved connector {cid} to the library."
 UPDATE_FROM_LIBRARY: Final = "Update from library"
 UPDATE_FROM_LIBRARY_TIP: Final = (
     "Take the library version of the selected connector: the entry that its sidecar library "
-    "names (rule library-drift). Its wires, mates and label stay."
+    "names (rule library-drift). Its wires, mates and label stay. It asks first when the "
+    "connector was changed in this harness."
 )
 NO_LIBRARY_ENTRY: Final = (
     "{cid} names no library entry. Add the connector from the library, or write the entry name "
@@ -1323,6 +1324,15 @@ UPDATE_FAILED: Final = "Cannot update {cid}; see the status bar."
 AND_N_MORE: Final = "; and {n} more"
 UPDATED_FROM_ENTRY: Final = "Updated {cid} from the entry {entry}: {what}"
 UPDATED_FROM_LIBRARY: Final = "Updated connector {cid} from the library."
+UPDATE_CHANGED_HERE_TITLE: Final = "Connector changed in this harness"
+UPDATE_CHANGED_HERE: Final = (
+    "{cid} differs from its library entry {entry}: {why}.\n\nTaking the library version overwrites:"
+)
+UPDATE_TAKE_LIBRARY: Final = "Take library version"
+UPDATE_KEEP_EDIT: Final = "Keep my edit"
+UPDATE_KEPT: Final = (
+    "{cid} keeps its edit. Correct the library entry, or waive library-drift with a reason."
+)
 UNDO_ADD_CABLE: Final = "Add cable {entry} from the library"
 ADDED_CABLE_FROM_ENTRY: Final = (
     "Added the cable {cable} from the entry {entry}. It has no wires yet."

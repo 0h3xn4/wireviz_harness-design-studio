@@ -773,7 +773,7 @@ When your config folder has another name than `config`, change the `fileMatch` p
 ```
 harness-design-studio library list [search] [--search TEXT] (--dir DIR | --config DIR)
 harness-design-studio library add entry file (--dir DIR | --config DIR)
-harness-design-studio library update file connector (--dir DIR | --config DIR)
+harness-design-studio library update file connector (--dir DIR | --config DIR) [--force]
 harness-design-studio library save file item (--dir DIR | --config DIR) [--name NAME] [--replace]
 harness-design-studio library devices (--dir DIR | --config DIR)
 harness-design-studio library add-device file device [--connector ID]... [--all] (--dir DIR | --config DIR)
@@ -793,6 +793,7 @@ Uses a connector library. A library holds connectors and cables. The `action` is
 | `entry` | `add` only: the entry name, see below. |
 | `file` | The WireViz `.yml` file of the harness. `add`, `update` and `add-device` change it; `save` reads it. |
 | `connector` | `update` only: the connector of the harness. Its sidecar field `library` names the entry. |
+| `--force` | `update` only: take the library version also when the connector was changed in this harness since the add (see [Library drift](#library-drift)). |
 | `device` | `add-device` only: the device name, the entry file name without `.yml`. |
 | `--connector ID` | `add-device`: add the connector `ID` of the device. `import-kicad`: import the connector part `REF` (its reference designator, for example `J101`). Give it one time for each connector. Without it, `add-device` adds each connector that `exclude` of `library.json` does not exclude, and `import-kicad` imports the parts that start ticked. |
 | `--all` | `add-device`: add each connector of the device, also the excluded ones. `import-kicad`: import each connector part of the netlist. Give `--connector` or `--all`, not both (code `2`). |
@@ -853,7 +854,7 @@ connections:
 
 The Workbench uses the same rule. A library part that you add to a harness keeps the path of its picture; the Preview shows the picture before the save. **Save** and **Save as** copy each picture that the harness uses next to the `.yml` file, and **Export** copies them into the export folder.
 
-In the Workbench, click **Insert > Connector library…** (Ctrl+L). The window does not block the main window. It has the library folder, a search box, the list of entries and a preview of the pins of the selected entry (pin, pin label and pin data). **Add to harness** adds the selected entry in one undo step. **Save selection** saves the selected connector of the harness to the library, with the entry name that you type (default: the connector name). **Update from library** takes the library version of the selected connector in one undo step (see [Library drift](#library-drift)). The window takes the folder from `library.json` of the config folder (**Design > Config and parts…**), when there is one.
+In the Workbench, click **Insert > Connector library…** (Ctrl+L). The window does not block the main window. It has the library folder, a search box, the list of entries and a preview of the pins of the selected entry (pin, pin label and pin data). **Add to harness** adds the selected entry in one undo step. **Save selection** saves the selected connector of the harness to the library, with the entry name that you type (default: the connector name). **Update from library** takes the library version of the selected connector in one undo step (see [Library drift](#library-drift)). When the connector was changed in this harness since the add, it first lists what it would overwrite and asks: **Take library version** or **Keep my edit** (the default, also Esc). The window takes the folder from `library.json` of the config folder (**Design > Config and parts…**), when there is one.
 
 Examples:
 
@@ -868,9 +869,10 @@ harness-design-studio library add power_connector harness.yml --dir library
 
 ### Library drift
 
-A connector that `add`, `add-device` or the Workbench adds from the library keeps the name of its entry in the sidecar field `library` (see [connectors](META_FORMAT.md#connectors)). The rule `library-drift` of `harness-design-studio drc` compares the connector with the entry in the library folder of `library.json` and gives one warning for each connector that differs, with what differs, for example `J1 differs from its library entry dsub9_female: pin label of pin 1: PWR in the harness, PWR_28V in the library`. What it compares is in [Library drift](META_FORMAT.md#library-drift).
+A connector that `add`, `add-device` or the Workbench adds from the library keeps the name of its entry in the sidecar field `library` (see [connectors](META_FORMAT.md#connectors)). The rule `library-drift` of `harness-design-studio drc` compares the connector with the entry in the library folder of `library.json` and gives one warning for each connector that differs, with which side changed and what differs, for example `J1 differs from its library entry dsub9_female (the library entry changed since the add; the connector was not edited here): pin label of pin 1: PWR in the harness, PWR_28V in the library`. The side comes from the sidecar field `library_hash` that the add records; without it the warning says that it cannot tell. What it compares is in [Library drift](META_FORMAT.md#library-drift).
 
 - `update` takes the library version of the connector: the WireViz attributes and pins of the entry, its pin labels, the part fields of the sidecar, and the interface fields and pin data that the entry gives. The name, the wires, the mates, the label and the check record of the connector stay, and so do the pin labels and the pin data that the entry does not give. It prints `updated J1 from the library entry dsub9_female:`, one line for each difference that it took, then `wrote <path>` for the `.yml` file and the sidecar (with one `.bak` backup).
+- A connector that was changed in this harness since the add (the warning says *changed in this harness* or both sides) is not changed without `--force`: the update would undo that change. The command prints the list of what it would overwrite and `Give --force to take the library version anyway; nothing was changed.` to the error output, gives code `1` and writes nothing. With `--force` it takes the library version. The update records the hash of the entry in `library_hash`.
 - A connector that matches its entry is not changed: the command prints `J1 matches the library entry dsub9_female; nothing to update` and writes nothing.
 - A connector without the field `library`, an entry that the library does not have, a pin with a wire that the entry does not have, or a result that WireViz refuses gives code `1`, and nothing is written.
 
