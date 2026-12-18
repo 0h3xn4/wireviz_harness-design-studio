@@ -310,11 +310,15 @@ def read_entries(path: Path) -> list[LibraryEntry]:
 
 def read_file(path: Path) -> tuple[list[LibraryEntry], list[CableEntry]]:
     """The connector entries and the cable entries of one entry file. Raises `HarnessError`,
-    `MetaError` or `OSError` when it cannot be read. A file with no connector and no cable
-    gives two empty lists: a device with no ports yet (HF2-21)."""
+    `MetaError` or `OSError` when it cannot be read. A file that holds nothing but empty
+    `connectors`, `cables` and `connections` (`{}`, `connectors: {}`) gives two empty lists: a
+    device with no ports yet (HF2-21); another file with no connector and no cable raises
+    `LibraryError`."""
     path = Path(path)
     view = load_harness(path)
     doc = HarnessDoc(normalise(view.yaml_data, path.parent), view.meta)
+    if not doc.connectors and not doc.cables and not _no_items(view.yaml_data):
+        raise LibraryError(f"{path.name}: the file holds no connector and no cable.")
     several = len(doc.connectors) + len(doc.cables) > 1
 
     def name(item: str) -> str:
@@ -344,6 +348,17 @@ def read_file(path: Path) -> tuple[list[LibraryEntry], list[CableEntry]]:
         for cid, attrs in doc.cables.items()
     ]
     return connectors, cables
+
+
+def _no_items(data: object) -> bool:
+    """True when the WireViz data of an entry file holds nothing but empty `connectors`,
+    `cables` and `connections`: a device with no ports (HF2-21), not a file of something else."""
+    if not isinstance(data, Mapping):
+        return data is None
+    keys = {"connectors", "cables", "connections"}
+    return all(
+        k in keys and not v and isinstance(v, dict | list | type(None)) for k, v in data.items()
+    )
 
 
 def load_library(folder: str | Path) -> Library:
