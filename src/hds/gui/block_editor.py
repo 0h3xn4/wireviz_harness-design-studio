@@ -176,8 +176,7 @@ from hds.library import (
     restore,
     snapshot,
 )
-from hds.ods import PlanResults, plan_results, results_summary
-from hds.ods.results import plan_path
+from hds.ods import PlanResults, plan_path, plan_results, results_summary
 from hds.vocabulary import SHIPPED, BlockType, InterfaceType, Types
 
 COMBO_CHARS = 6  # the toolbar choices when the window is narrow
