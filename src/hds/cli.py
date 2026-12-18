@@ -17,6 +17,7 @@
     harness-design-studio wires --project DIR [--export FILE] [--format tsv|json]
     harness-design-studio wires --project DIR --since REV [--export FILE.ods|FILE.txt]
     harness-design-studio wires --project DIR --trace FILE [--config DIR]
+    harness-design-studio wires --project DIR --mate DEVICE [--export FILE]
     harness-design-studio schema [--out DIR]
     harness-design-studio diff OLD NEW | --rev REV <file.yml> [--format text|json]
     harness-design-studio verify <file.yml> --against ICD [--meta PATH] [--config DIR]
@@ -54,7 +55,8 @@ writes into a harness.
 Exit codes: 0 done, 1 findings or an error, 2 wrong use of the command. `diff` gives 0 for
 equal harnesses, 1 for different ones and 2 for wrong use or a file that it cannot read; `verify`
 gives 0 when the harness matches the ICD, 1 for differences and 2 in the same cases. `wires
---project` gives 1 when a box pin is reached by two harness connectors; with `--since` it gives
+--project` gives 1 when a box pin is reached by two harness connectors (with `--mate`: a box pin
+of that device); with `--since` it gives
 0 when no interface or box pin changed, 1 for changes and 2 as `diff`. `drc --project` gives 1
 when a harness has an open error (with `--release`: a release blocker) or cannot be read.
 `blocks check` and `blocks verify` give 1 when the block diagram has an error; `blocks verify`
@@ -458,6 +460,7 @@ def cmd_project_wires(args: argparse.Namespace) -> int:
     export holds the sheets *Connections*, *Interfaces* and *Devices*. Code 1 when a box pin is
     reached by two harness connectors. Writes nothing next to the harnesses."""
     from hds.interfaces import read_interfaces, write_project
+    from hds.mate_sheet import chain_summary, mate_summary
 
     if args.file is not None:
         raise UsageError("Give a harness file or --project DIR, not both.")
@@ -466,7 +469,11 @@ def cmd_project_wires(args: argparse.Namespace) -> int:
     if args.import_ is not None or args.config is not None:
         raise UsageError("--project lists the connections; it goes with --export only.")
     if args.since is not None:
+        if args.mate is not None:
+            raise UsageError("--since lists the changes; it does not go with --mate.")
         return project_changes(args)
+    if args.mate is not None:
+        return project_mate(args)
     if args.export and args.format is not None:
         want = ".json" if args.format == "json" else ".tsv"
         if Path(args.export).suffix.lower() != want:
@@ -478,12 +485,61 @@ def cmd_project_wires(args: argparse.Namespace) -> int:
     if args.export:
         _out(f"wrote {write_project(result, args.export)}")
         _out(result.summary())
+        if Path(args.export).suffix.lower() == ".ods":
+            _out(mate_summary(result.mate))
+            _out(chain_summary(result.chain))
     else:
         sys.stdout.write(result.json() if args.format == "json" else result.connections.tsv())
         _err(result.summary())
     for claim in result.connections.claims:
         _err(f"claimed: {claim.text()}")
     return OK if result.ok else FAIL
+
+
+def project_mate(args: argparse.Namespace) -> int:
+    """`wires --project DIR --mate DEVICE`: the safe-to-mate sheet of one unit
+    (`hds.mate_sheet`, roadmap R52): each pin of each box connector of DEVICE that a harness
+    reaches, with `Expected` left `to fill in`. TSV on the standard output, or written with
+    `--export` (`.ods` with the one sheet *Mate*, `.tsv` or `.csv`). Code 1 when a box pin of
+    DEVICE is reached by two harness connectors, 2 for a device that no box connector names."""
+    from hds.connection_list import ProjectNets, connection_list, load_views
+    from hds.files import atomic_write, atomic_write_bytes
+    from hds.mate_sheet import mate_devices, mate_rows, mate_sheet, mate_summary, mate_text
+    from hds.ods import tables_ods
+
+    if args.format is not None:
+        raise UsageError("--mate writes TSV, or a .tsv, .csv or .ods file with --export.")
+    suffix = Path(args.export).suffix.lower() if args.export else ""
+    if args.export and suffix not in (".ods", ".tsv", ".csv"):
+        raise UsageError(f"{Path(args.export).name}: --mate writes an .ods, .tsv or .csv file.")
+    views = load_views(args.project)
+    project = ProjectNets(views)
+    result = connection_list(args.project, views, project)
+    devices = mate_devices(result)
+    if args.mate not in devices:
+        known = ", ".join(devices) if devices else "none (no sidecar gives mates_device)"
+        raise UsageError(
+            f"No box connector of the folder mates the device {args.mate!r} (the names are "
+            f"exact). The devices: {known}."
+        )
+    rows = mate_rows(result, project, args.mate)
+    if args.export:
+        out = Path(args.export)
+        out.parent.mkdir(parents=True, exist_ok=True)
+        if suffix == ".ods":
+            title = f"Mate {args.mate}: {result.folder.resolve().name}"
+            atomic_write_bytes(out, tables_ods(title, (mate_sheet(rows, title),)), backup=False)
+        else:
+            atomic_write(out, mate_text(rows, "\t" if suffix == ".tsv" else ","), backup=False)
+        _out(f"wrote {out}")
+        _out(mate_summary(rows))
+    else:
+        sys.stdout.write(mate_text(rows))
+        _err(mate_summary(rows))
+    claims = [k for k in result.claims if k.device == args.mate]
+    for claim in claims:
+        _err(f"claimed: {claim.text()}")
+    return FAIL if claims else OK
 
 
 def project_trace(args: argparse.Namespace) -> int:
@@ -494,7 +550,8 @@ def project_trace(args: argparse.Namespace) -> int:
     from hds.trace import SUFFIXES, read_trace, write_trace
 
     for value, name in ((args.import_, "--import"), (args.export, "--export"),
-                        (args.since, "--since"), (args.format, "--format")):  # fmt: skip
+                        (args.since, "--since"), (args.format, "--format"),
+                        (args.mate, "--mate")):  # fmt: skip
         if value is not None:
             raise UsageError(f"--trace writes the trace matrix; it does not go with {name}.")
     if Path(args.trace).suffix.lower() not in SUFFIXES:
@@ -544,6 +601,8 @@ def cmd_wires(args: argparse.Namespace) -> int:
         raise UsageError("--since goes with --project only (the interface changes of a folder).")
     if args.trace is not None:
         raise UsageError("--trace goes with --project only (the trace matrix of a folder).")
+    if args.mate is not None:
+        raise UsageError("--mate goes with --project only (the safe-to-mate sheet of a unit).")
     if not (args.import_ or args.export):
         raise UsageError("Give --import FILE or --export FILE.")
     yml = _input(args.file)
@@ -1733,6 +1792,12 @@ def build_parser() -> argparse.ArgumentParser:
         metavar="FILE",
         help="with --project: write the requirement trace matrix (sidecar reqs) to .ods, .tsv "
         "or .csv",
+    )
+    p.add_argument(
+        "--mate",
+        metavar="DEVICE",
+        help="with --project: the safe-to-mate sheet of one device (its box pins with Expected "
+        "left to fill in) as TSV, or written with --export to .ods, .tsv or .csv",
     )
     p.add_argument(
         "--config",
