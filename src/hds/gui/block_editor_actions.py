@@ -46,7 +46,14 @@ from hds.gui import strings as S
 from hds.gui.a11y import name_controls
 from hds.gui.block_editor_base import STEM, TieStep
 from hds.gui.block_file_commands import DiagramFileCommands
-from hds.gui.block_highlight import EMPTY_FIELD, NOT_BUILT, REQUIREMENT, TYPES, Highlight
+from hds.gui.block_highlight import (
+    EMPTY_FIELD,
+    NOT_BUILT,
+    REDUNDANT,
+    REQUIREMENT,
+    TYPES,
+    Highlight,
+)
 from hds.gui.block_properties import type_text
 from hds.gui.carry_dialog import MAX_LINES
 from hds.gui.dialogs import TextDialog
@@ -211,6 +218,7 @@ class EditorActions(DiagramFileCommands):
         for key, kind in (
             ("highlight_not_built", NOT_BUILT),
             ("highlight_empty_field", EMPTY_FIELD),
+            ("highlight_redundant", REDUNDANT),
         ):
             a(key, lambda k=kind: self.set_highlight(Highlight(k)))  # type: ignore[misc]
             self.actions_[key].setCheckable(True)
@@ -326,6 +334,7 @@ class EditorActions(DiagramFileCommands):
         for key, kind in (
             ("highlight_not_built", NOT_BUILT),
             ("highlight_empty_field", EMPTY_FIELD),
+            ("highlight_redundant", REDUNDANT),
             ("highlight_requirement", REQUIREMENT),
         ):
             act = self.actions_[key]

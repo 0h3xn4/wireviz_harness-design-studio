@@ -13,7 +13,9 @@ show the whole diagram, and Find still finds a faint item. One highlight at a ti
 - **a field left empty**: the blocks and links that have an own field of their type (R48) with
   no value;
 - **a requirement ID**: the blocks and links that name it (R27; the case of letters does not
-  matter).
+  matter);
+- **redundant pairs** (R72): the links that are in a redundant pair (`redundant_with`) and the
+  blocks at their ends.
 
 A subsystem frame stays as it is when it holds a highlighted block (at any depth), so that the
 person still sees where the block is."""
@@ -30,15 +32,16 @@ TYPES = "types"
 NOT_BUILT = "not_built"
 EMPTY_FIELD = "empty_field"
 REQUIREMENT = "requirement"
+REDUNDANT = "redundant"
 
 #: the kinds of a highlight that count links only (their blocks are the ends of the links)
-LINK_KINDS = (TYPES, NOT_BUILT)
+LINK_KINDS = (TYPES, NOT_BUILT, REDUNDANT)
 
 
 @dataclass(frozen=True)
 class Highlight:
     """What the person chose to highlight: `kind` is one of `TYPES`, `NOT_BUILT`,
-    `EMPTY_FIELD` and `REQUIREMENT`; `types` the interface type keys (for `TYPES`),
+    `EMPTY_FIELD`, `REQUIREMENT` and `REDUNDANT`; `types` the interface type keys (for `TYPES`),
     `requirement` the requirement ID (for `REQUIREMENT`)."""
 
     kind: str
@@ -82,7 +85,10 @@ def _matches(
     if kind == NOT_BUILT and open_links is None:  # not known: nothing is faint
         return {b.name for b in diagram.blocks}, {i.id for i in diagram.interfaces}
     if kind in LINK_KINDS:
-        wanted = set(highlight.types) if kind == TYPES else set(open_links or ())
+        if kind == REDUNDANT:
+            wanted = {i.id for pair in diagram.redundant_pairs() for i in pair}
+        else:
+            wanted = set(highlight.types) if kind == TYPES else set(open_links or ())
         found = [i for i in diagram.interfaces if (i.type if kind == TYPES else i.id) in wanted]
         ends = {name for i in found for name in (i.from_block, i.to_block)}
         return ends, {i.id for i in found}

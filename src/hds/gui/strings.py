@@ -1996,6 +1996,10 @@ BLK_ACTIONS: Final[dict[str, tuple[str, str]]] = {
         "A field left empty",
         "Highlight the blocks and links with an own field of their type that has no value",
     ),
+    "highlight_redundant": (
+        "Redundant pairs",
+        "Highlight the links that are in a redundant pair and the blocks at their ends",
+    ),
     "highlight_requirement": (
         "Requirement ID…",
         "Highlight the blocks and links that name a requirement ID",
@@ -2307,6 +2311,7 @@ BLK_HL_ON_TIP: Final = (
 BLK_HL_TYPES: Final = "Interface types"
 BLK_HL_NOT_BUILT_SHORT: Final = "not built yet"
 BLK_HL_EMPTY_FIELD_SHORT: Final = "field left empty"
+BLK_HL_REDUNDANT_SHORT: Final = "redundant pairs"
 BLK_HL_STATE_LINKS: Final = "Highlight: {what}, {n} of {total} links"
 BLK_HL_STATE_ITEMS: Final = (
     "Highlight: {what}, {blocks} of {all_blocks} blocks, {links} of {all_links} links"
