@@ -598,6 +598,55 @@ def _set_fields(w: _Work, item_key: str, label: str, fields: FieldValues) -> Fie
     return out
 
 
+def _new_interface(w: _Work, d: Diagram, row: Row) -> tuple[Diagram, Interface | None]:
+    """The diagram with the interface of a row that the diagram does not have (None: the row
+    cannot add one; the list says why)."""
+    iid, kind_cell = row.get("ID"), row.get("Interface type")
+    ends = [n if d.block(n) is not None else "" for n in (row.get("From"), row.get("To"))]
+    if not all(ends):
+        w.note(row, "a block of the row is not in the diagram; the interface is not added")
+        return d, None
+    if ends[0] == ends[1]:
+        w.note(row, "an interface joins two different blocks; not added")
+        return d, None
+    if not kind_cell:
+        w.note(row, "the row gives no Interface type; the interface is not added")
+        return d, None
+    kind = w.interface_type(row, kind_cell)
+    if kind is None:
+        return d, None
+    if not iid:
+        return d.add_interface(ends[0], ends[1], None, kind)
+    try:
+        new = Interface.read(0, {"id": iid, "from": ends[0], "to": ends[1], "type": kind})
+    except BlocksError as exc:
+        w.note(row, f"{iid}: {str(exc).removeprefix('interfaces[0].id: ')}; not added")
+        return d, None
+    return replace(d, interfaces=(*d.interfaces, new)), new
+
+
+def _changed_interface(w: _Work, d: Diagram, row: Row, iface: Interface) -> Interface:
+    """The ends and the type of a known interface as its row gives them."""
+    label = iface.id
+    got = []
+    for end, now in (("From", iface.from_block), ("To", iface.to_block)):
+        cell = row.get(end)
+        if cell and cell != now and d.block(cell) is None:
+            w.note(row, f"{label} {end}: {cell} is not in the diagram; it stays {now}")
+            cell = now
+        got.append(cell or now)
+    if got[0] == got[1]:
+        w.note(row, f"{label}: an interface joins two different blocks; its ends stay")
+    elif (got[0], got[1]) != iface.ends:  # the bend points were for the old ends
+        iface = replace(iface, from_block=got[0], to_block=got[1], route=())
+    kind_cell = row.get("Interface type")
+    if kind_cell and kind_cell != iface.type:
+        kind = w.interface_type(row, kind_cell)
+        if kind is not None:
+            iface = replace(iface, type=kind)
+    return iface
+
+
 def _interfaces(w: _Work, d: Diagram, rows: list[Row]) -> Diagram:
     """The diagram with the interfaces of the rows: changed ones and new ones."""
     columns = _field_columns(w, INTERFACES, "interface", LIST_COLUMNS)
@@ -608,57 +657,14 @@ def _interfaces(w: _Work, d: Diagram, rows: list[Row]) -> Diagram:
     )
     extra_rows = {r.get("ID"): r for r in w.rows.sheets.get(INTERFACE_FIELDS, ()) if r.get("ID")}
     for row in rows:
-        iid = row.get("ID")
-        ends = [row.get("From"), row.get("To")]
-        for k, name in enumerate(ends):
-            if d.block(name) is None:
-                ends[k] = ""
-        kind_cell = row.get("Interface type")
-        iface = d.interface(iid) if iid else None
-        if iface is None:  # a new interface
-            if not all(ends):
-                w.note(row, "a block of the row is not in the diagram; the interface is not added")
+        known = d.interface(row.get("ID")) if row.get("ID") else None
+        if known is None:
+            d, iface = _new_interface(w, d, row)
+            if iface is None:
                 continue
-            if ends[0] == ends[1]:
-                w.note(row, "an interface joins two different blocks; not added")
-                continue
-            kind = w.interface_type(row, kind_cell) if kind_cell else None
-            if kind is None:
-                if not kind_cell:
-                    w.note(row, "the row gives no Interface type; the interface is not added")
-                continue
-            if iid and d.interface(iid) is None:
-                try:
-                    new = Interface.read(
-                        0, {"id": iid, "from": ends[0], "to": ends[1], "type": kind}
-                    )
-                except BlocksError as exc:
-                    w.note(row, f"{iid}: {str(exc).removeprefix('interfaces[0].id: ')}; not added")
-                    continue
-                d = replace(d, interfaces=(*d.interfaces, new))
-            else:
-                d, new = d.add_interface(ends[0], ends[1], None, kind)
-            iface = new
-            fresh = True
         else:
-            fresh = False
+            iface = _changed_interface(w, d, row, known)
         label = iface.id
-        if not fresh:
-            got = []
-            for end, now in (("From", iface.from_block), ("To", iface.to_block)):
-                cell = row.get(end)
-                if cell and cell != now and d.block(cell) is None:
-                    w.note(row, f"{label} {end}: {cell} is not in the diagram; it stays {now}")
-                    cell = now
-                got.append(cell or now)
-            if got[0] == got[1]:
-                w.note(row, f"{label}: an interface joins two different blocks; its ends stay")
-            elif (got[0], got[1]) != iface.ends:  # the bend points were for the old ends
-                iface = replace(iface, from_block=got[0], to_block=got[1], route=())
-            if kind_cell and kind_cell != iface.type:
-                kind = w.interface_type(row, kind_cell)
-                if kind is not None:
-                    iface = replace(iface, type=kind)
         iface = replace(iface, name=row.get("Interface") or None, notes=row.get("Notes") or None)
         try:
             iface = replace(
@@ -667,11 +673,10 @@ def _interfaces(w: _Work, d: Diagram, rows: list[Row]) -> Diagram:
             )
         except BlocksError as exc:
             w.note(None, f"{exc}; not read")
-        key = f"#{iface.id}"
         _fields_of(w, row, iface, d, columns)
         if iface.id in extra_rows:
             _fields_of(w, extra_rows[iface.id], iface, d, extra)
-        iface = replace(iface, fields=_set_fields(w, key, label, iface.fields))
+        iface = replace(iface, fields=_set_fields(w, f"#{iface.id}", label, iface.fields))
         d = d.update_interface(iface)
     return d
 

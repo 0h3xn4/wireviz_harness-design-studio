@@ -85,6 +85,7 @@ LAYERS: tuple[tuple[str, tuple[str, ...]], ...] = (
     # a renamed block, connector or harness through the sidecars (the span edits of types_edit)
     ("rename", ("hds.project_rename",)),
     ("edit", ("hds.block_edit",)),  # the canvas edits of the block diagram: its drawing geometry
+    ("import", ("hds.block_import",)),  # a changed block list read back (R62): the edits above
     ("verify", ("hds.verify_icd",)),  # an ICD wire list against a harness: reads io
     # the box pins of a folder (the nets of verify); the status table of a folder (the rules)
     ("project", ("hds.connection_list", "hds.project_status")),

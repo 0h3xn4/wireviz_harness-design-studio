@@ -38,7 +38,7 @@ ICONS = {
     "export": "export",
     "export_subsystem": "export-part",
     "export_list": "list",
-    "import_list": "open",
+    "import_list": "import-list",
     "copy_picture": "picture",
     "undo": "undo",
     "redo": "redo",
