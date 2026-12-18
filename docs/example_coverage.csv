@@ -160,6 +160,8 @@ cli:blocks list,flatsat/system.blocks.yaml,System tab: Export list…,blocks lis
 cli:blocks export,flatsat/system.blocks.yaml,"System tab: Export picture…, Export subsystem picture…",blocks export flatsat -o out
 cli:blocks verify,flatsat/system.blocks.yaml,System tab: the lines show done or open (Read harnesses again),blocks verify flatsat
 cli:blocks diff,flatsat/system.blocks.yaml,"- (compare with a Git revision, for a review)",blocks diff flatsat --since v6.26.0
+cli:blocks rename,flatsat/system.blocks.yaml,"System tab: the side panel of a block: Name (a window lists the sidecars that name it: Change them too, Only here)",blocks rename OBC OBC-A flatsat
+cli:rename-connector,flatsat/W204.yml,"Inspector of a connector: ID (a window lists the other half of the inline pair; it follows at the save)",rename-connector flatsat/W204.yml P2 P20
 cli:types list,flatsat/config/types.json,Design > Types of the project…,types list --config flatsat/config
 cli:types add,flatsat/config/types.json,Design > Types of the project…: Add…,types add block_types lab --name 'lab instrument' flatsat
 cli:types picture,flatsat/config/icons/breakout.svg,"Design > Types of the project…: Edit…, the picture of a block type",types picture breakout breakout.svg flatsat
