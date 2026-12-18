@@ -243,7 +243,7 @@ menu:config,flatsat/config/,Design > Config and parts…,config --set; import-pa
 menu:types,flatsat/config/types.json,Design > Types of the project…,types
 menu:standards,flatsat/config/,Design > Team standards…,standard
 menu:requirements,flatsat/config/requirements.csv,"Design > Requirements…: type or paste the ID and title rows, saved at once",
-menu:help,-,Help > Getting started,
+menu:help,-,Help > User manual (F1),
 menu:about,-,Help > About,
 system:save,flatsat/system.blocks.yaml,System tab: Save (each change is saved at once),
 system:export,flatsat/system.blocks.yaml,"System tab: Export picture… (file type SVG, PNG, PDF for a review A3 or A4 landscape)",blocks export --svg --png --pdf --paper

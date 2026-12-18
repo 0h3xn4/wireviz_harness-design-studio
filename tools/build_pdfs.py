@@ -128,11 +128,12 @@ def catalogue(version: str) -> tuple[Document, ...]:
         Document(
             "HDS-UM",
             "User Manual",
-            "What the tool is and where it keeps its data, and the first steps in the Workbench "
-            "and on the command line: make a harness, check the rules, waive a warning, export; "
+            "What the tool is and where it keeps its data, the two ways in (plan the system, "
+            "build a harness), and the first steps in the Workbench and on the command line: "
+            "make a harness, check the rules, waive a warning, export; "
             "the examples, and each command with its Workbench entry.",
             "Systems, electrical and AIT engineers",
-            ("README.md", "docs/GETTING_STARTED.md", "docs/EXAMPLES.md"),
+            ("README.md", "docs/QUICK_START.md", "docs/GETTING_STARTED.md", "docs/EXAMPLES.md"),
         ),
         Document(
             "HDS-CLI",

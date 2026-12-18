@@ -215,7 +215,7 @@ Each menu entry of the Workbench has a command, or a reason.
 | **Design > Team standards…** | `standard list`, `standard save`, `standard apply` |
 | **Design > Requirements…** | No command: it writes config/requirements.csv, which `config DIR` checks and `wires --project --trace` lists. |
 | **Help > Find command…** | No command: it finds a menu entry of the Workbench by its name; `--help` lists the commands. |
-| **Help > Getting started** | No command: read [Getting started](GETTING_STARTED.md). |
+| **Help > User manual** | No command: read [Quick start](QUICK_START.md) and [Getting started](GETTING_STARTED.md) (`F1` opens the part about the tab or window you are in). |
 | **Help > About** | `--version` |
 
 The **Diagram** menu holds the actions of the block diagram while the System tab shows. Their commands are in the row `blocks` of [Every command and its Workbench entry](#every-command-and-its-workbench-entry).

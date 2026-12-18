@@ -85,6 +85,8 @@ hds = [
     "examples/flatsat/logo/*.svg", "examples/flatsat/inputs/*.csv", "examples/flatsat/inputs/*.net",
     "examples/flatsat/inputs/tool-format/*.yaml",
     "examples/flatsat/inputs/tool-format/templates/*.yaml",
+    # the user manual inside the program (hds.manual): copies of docs/, made by tools/components.py
+    "help/*.md", "help/images/*.png",
 ]
 "hds.gui" = ["resources/*.svg", "resources/*.ico", "resources/*.txt", "resources/fonts/*.ttf", "resources/fonts/*.txt"]
 
@@ -101,7 +103,7 @@ timeout = 120
 markers = [
     "gui: needs Qt (QT_QPA_PLATFORM=offscreen)",
     "slow: the timed tests of a large harness (REQ-PERF-01) and of a big project (R55); run them with pytest -m slow",
-    "generated: the generated pages are current (docs/COMPONENTS.md, the counts table of docs/REQUIREMENTS_5.3.md); a release PR makes them with python tools/components.py, and its CI runs pytest -m generated",
+    "generated: the generated pages are current (docs/COMPONENTS.md, the counts table of docs/REQUIREMENTS_5.3.md, the manual pages in src/hds/help/); a release PR makes them with python tools/components.py, and its CI runs pytest -m generated",
 ]
 
 [tool.ruff]

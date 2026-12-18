@@ -270,6 +270,7 @@ lists each command with its Workbench entry, or the reason why it has none.
 
 | To | Read |
 |---|---|
+| Choose your way in (plan the system, build a harness) | [Quick start](docs/QUICK_START.md) (also **Help > User manual**, `F1`, in the Workbench) |
 | Learn the app | [Getting started](docs/GETTING_STARTED.md) |
 | Use the command line | [Command line reference](docs/CLI.md) |
 | Write a sidecar or a config file | [Sidecar and config format](docs/META_FORMAT.md) |

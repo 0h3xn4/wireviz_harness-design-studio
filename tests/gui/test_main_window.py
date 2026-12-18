@@ -123,7 +123,7 @@ def test_menus_and_toolbar(window: MainWindow) -> None:
             "Team standards…",
             "Requirements…",
         ],
-        "Help": ["Find command…", "Getting started", "About"],
+        "Help": ["Find command…", "User manual", "About"],
     }
     tools = [
         b.text() for b in window.toolbar.findChildren(QToolButton) if b.defaultAction() is not None
@@ -418,13 +418,13 @@ def test_inspector_mixed_selection_edits_nothing(store: DocStore) -> None:
 def test_dialogs_do_not_block(window: MainWindow) -> None:
     with pytest.raises(RuntimeError):
         Dialog("x").exec()
-    for show in (window.show_getting_started, window.show_about, window.show_config):
+    for show in (window.show_manual, window.show_about, window.show_config):
         d = show()
         assert d.isVisible() and not d.isModal()
         assert show() is d  # one of each
     about = window.dialogs["about"].text.text()  # type: ignore[attr-defined]
     assert hds.__version__ in about and wireviz.__version__ in about and "GPL-3.0" in about
-    assert "Graphviz" in window.dialogs["help"].text.text()  # type: ignore[attr-defined]
+    assert "Graphviz" in window.dialogs["help"].page.toPlainText()  # type: ignore[attr-defined]
 
 
 def test_check_dialog_runs_the_rules(window: MainWindow, bench_yml: Path) -> None:
