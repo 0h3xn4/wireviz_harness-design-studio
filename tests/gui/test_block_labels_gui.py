@@ -12,7 +12,8 @@ from pathlib import Path
 from PySide6.QtWidgets import QApplication, QGraphicsPathItem
 
 from hds.gui.block_canvas import KEY, TextItem
-from hds.gui.block_editor import ALL, BlockEditor
+from hds.gui.block_editor import BlockEditor
+from hds.gui.block_editor_base import ALL
 
 EXAMPLES = Path(__file__).resolve().parents[2] / "src" / "hds" / "examples"
 

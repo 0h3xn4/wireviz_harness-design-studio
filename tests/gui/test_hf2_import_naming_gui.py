@@ -26,7 +26,7 @@ from PySide6.QtWidgets import QFileDialog, QLabel, QMessageBox
 from hds.block_harness import EndChoice
 from hds.gui import strings as S
 from hds.gui import tool_import_gui
-from hds.gui.block_editor import LinkHarnessDialog
+from hds.gui.block_harness_commands import LinkHarnessDialog
 from hds.gui.commands import DocStore
 from hds.gui.edit_dialogs import ConnectDialog
 from hds.gui.main_window import MainWindow

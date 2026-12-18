@@ -1,0 +1,406 @@
+# SPDX-FileCopyrightText: 2026 0h3xn4
+# SPDX-License-Identifier: GPL-3.0-only
+"""The actions of the block diagram editor and where they show: the action table (text, key,
+icon), the Diagram menu of the Workbench, the toolbar and how it fits its width; Export
+(picture, subsystem picture, list, copy as picture) and Check (a layer of
+`hds.gui.block_editor.BlockEditor`, see `hds.gui.block_editor_base`)."""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from pathlib import Path
+
+from PySide6.QtCore import Qt
+from PySide6.QtGui import QAction, QGuiApplication, QImage, QKeySequence
+from PySide6.QtWidgets import QFileDialog, QInputDialog, QLabel, QMenu, QToolBar, QToolButton
+
+from hds.block_outputs import png, subsystem_stem, write_drawing, write_list
+from hds.blocks import BLOCK_TYPES
+from hds.files import disk_message
+from hds.gui import strings as S
+from hds.gui.block_editor_base import STEM
+from hds.gui.block_file_commands import DiagramFileCommands
+from hds.gui.dialogs import TextDialog
+from hds.gui.icons import icon
+from hds.gui.theme import current_theme
+
+COMBO_CHARS = 6  # the toolbar choices when the window is narrow
+
+QWIDGETSIZE_MAX = (1 << 24) - 1  # no maximum width (Qt's QWIDGETSIZE_MAX)
+
+ICONS = {
+    "save": "save",
+    "export": "export",
+    "export_subsystem": "export-part",
+    "export_list": "list",
+    "copy_picture": "picture",
+    "undo": "undo",
+    "redo": "redo",
+    "cut": "cut",
+    "copy": "copy",
+    "paste": "paste",
+    "delete": "delete",
+    "select_all": "select-all",
+    "align_left": "align-left",
+    "align_top": "align-top",
+    "types": "types",
+    "add_flight": "connector",
+    "add_egse": "connector",
+    "add_gse": "connector",
+    "add_facility": "connector",
+    "add_subsystem": "frame",
+    "copies": "redundant",
+    "insert_subsystem": "insert-frame",
+    "link": "link",
+    "zoom_in": "zoom-in",
+    "zoom_out": "zoom-out",
+    "fit": "fit",
+    "check": "check",
+    "new_harness": "harness",
+    "implement": "implement",
+    "refresh": "refresh",
+    "open_harness": "open",
+}
+
+ICON_ONLY_FIRST = (
+    "undo",
+    "redo",
+    "delete",
+    "fit",
+    "export",
+    "check",
+    "open_harness",
+)  # well-known icons: text goes first
+
+
+class EditorActions(DiagramFileCommands):
+    # ---- actions ---------------------------------------------------------------------------
+    def _action(
+        self,
+        key: str,
+        slot: Callable[[], object],
+        keys: str | QKeySequence.StandardKey | None = None,
+    ) -> QAction:
+        text, tip = S.BLK_ACTIONS[key]
+        act = QAction(text, self)
+        act.setObjectName(f"block_action_{key}")
+        if keys is not None:
+            act.setShortcut(QKeySequence(keys))
+        if tip:
+            act.setToolTip(tip)
+        if key in ICONS:
+            act.setIcon(icon(ICONS[key]))
+        act.triggered.connect(lambda _checked=False: slot())
+        self.actions_[key] = act
+        return act
+
+    def _make_actions(self) -> None:
+        """The actions of the diagram. Undo, Redo, Cut, Copy, Paste, Delete, Select all, Zoom
+        and Check have no keys of their own: the keys of the Workbench act on the diagram while
+        the System tab shows (`MainWindow`), so one key never means two things."""
+        a = self._action
+        a("save", self.save)
+        a("export", lambda: self.export_picture())
+        a("export_subsystem", lambda: self.export_subsystem_picture())
+        a("export_list", lambda: self.export_list())
+        a("copy_picture", self.copy_picture)
+        a("undo", self.undo_stack.undo)
+        a("redo", self.undo_stack.redo)
+        a("cut", self.cut)
+        a("copy", self.copy)
+        a("paste", self.paste)
+        a("delete", self.delete_selection)
+        a("select_all", self.select_all)
+        a("align_left", lambda: self.align("left"))
+        a("align_top", lambda: self.align("top"))
+        square = a("right_angle", lambda: self.set_lines(self._lines_wanted()))
+        square.setCheckable(True)
+        for kind in BLOCK_TYPES:
+            a(f"add_{kind}", lambda k=kind: self.add_block(k))  # type: ignore[misc]
+        # one key without a modifier: it acts on the canvas only, so that B and L can be typed
+        # in a field of the Properties
+        unit = self.actions_["add_flight"]
+        unit.setShortcut(QKeySequence("B"))
+        unit.setShortcutContext(Qt.ShortcutContext.WidgetWithChildrenShortcut)
+        self.canvas.addAction(unit)
+        a("add_subsystem", self.add_subsystem)
+        a("copies", lambda: self.add_copies()).setEnabled(False)  # one block selected: on
+        a("insert_subsystem", lambda: self.insert_subsystem())
+        a("add_port", lambda: self.add_port()).setEnabled(False)  # one block selected: on
+        a("edit_port", lambda: self.edit_port(*(self.canvas.menu_port or ("", ""))))
+        a("remove_port", lambda: self.remove_port(*(self.canvas.menu_port or ("", ""))))
+        a("add_bend", self.add_bend_at_menu)
+        a("remove_bend", self.remove_bend_at_menu)
+        a("straighten", self.straighten_selected)
+        link = a("link", lambda: None, "L")
+        link.setCheckable(True)
+        link.setShortcutContext(Qt.ShortcutContext.WidgetWithChildrenShortcut)
+        link.toggled.connect(self.canvas.set_link_mode)
+        self.canvas.addAction(link)
+        a("zoom_in", self.canvas.zoom_in)
+        a("zoom_out", self.canvas.zoom_out)
+        a("fit", self.canvas.fit)
+        a("check", self.show_check)
+        a("open_harness", lambda: self.open_selected())
+        new = a("new_harness", lambda: self.new_harness(), "Ctrl+Shift+H")
+        a("implement", lambda: self.implement())
+        refresh = a("refresh", lambda: self.refresh_status(reread=True), "F5")
+        for act in (new, refresh):
+            act.setShortcutContext(Qt.ShortcutContext.WidgetWithChildrenShortcut)
+            self.addAction(act)
+        a("types", lambda: self.show_types())
+        self.fill_show_model()
+        self.show_model.setAccessibleName(S.BLK_SHOW)
+        self.show_model.setToolTip(S.BLK_SHOW_TIP)
+        undo, redo = self.actions_["undo"], self.actions_["redo"]
+        undo.setEnabled(False)
+        redo.setEnabled(False)
+        self.undo_stack.canUndoChanged.connect(undo.setEnabled)
+        self.undo_stack.canRedoChanged.connect(redo.setEnabled)
+        self.fill_link_types()
+        self.link_type.setAccessibleName(S.BLK_LINK_TYPE)
+        self.link_type.setToolTip(S.BLK_LINK_TYPE)
+        self.add_menu = QMenu(S.BLK_MENU_ADD, self)
+        self.add_menu.setObjectName("block_menu_add")
+        for key in ("add_flight", "add_egse", "add_gse", "add_facility", "add_subsystem", "link"):
+            self.add_menu.addAction(self.actions_[key])
+        self.add_menu.addSeparator()
+        self.add_menu.addAction(self.actions_["copies"])
+        self.add_menu.addAction(self.actions_["add_port"])
+        self.add_menu.addAction(self.actions_["insert_subsystem"])
+
+    #: the Diagram menu of the Workbench (None: a line between groups)
+    MENU: tuple[str | None, ...] = (
+        "undo",
+        "redo",
+        None,
+        "cut",
+        "copy",
+        "paste",
+        "delete",
+        "select_all",
+        "align_left",
+        "align_top",
+        "right_angle",
+        None,
+        "check",
+        "refresh",
+        None,
+        "open_harness",
+        "new_harness",
+        "implement",
+        None,
+        "export",
+        "export_subsystem",
+        "export_list",
+        "copy_picture",
+        None,
+        "types",
+    )
+
+    def fill_menu(self, menu: QMenu) -> None:
+        """Put the actions of the diagram into `menu` (the Diagram menu of the Workbench)."""
+        menu.addMenu(self.add_menu)
+        for key in self.MENU:
+            if key is None:
+                menu.addSeparator()
+            else:
+                menu.addAction(self.actions_[key])
+
+    def _make_toolbar(self) -> None:
+        tools = QToolBar(S.BLK_TOOLBAR)
+        tools.setObjectName("block_toolbar")
+        tools.setMovable(False)
+        tools.setFloatable(False)
+        tools.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
+        # Undo, Redo and Check are in the toolbar of the Workbench above the tabs, where they act
+        # on the diagram while the System tab shows: not twice on one screen (POL-01)
+        for key in ("add_flight", "add_egse", "add_gse"):
+            tools.addAction(self.actions_[key])
+        tools.addAction(self.actions_["add_facility"])
+        tools.addAction(self.actions_["add_subsystem"])
+        tools.addSeparator()
+        tools.addAction(self.actions_["link"])
+        tools.addWidget(self.link_type)
+        tools.addAction(self.actions_["delete"])
+        tools.addSeparator()
+        tools.addAction(self.actions_["fit"])
+        tools.addAction(self.actions_["export"])
+        tools.addSeparator()
+        show = QLabel(S.BLK_SHOW)
+        show.setBuddy(self.show_model)
+        tools.addWidget(show)
+        tools.addWidget(self.show_model)
+        tools.addAction(self.actions_["open_harness"])
+        tools.addAction(self.actions_["new_harness"])
+        self.actions_["fit"].setIconText(S.BLK_FIT_ICON_TEXT)
+        self.actions_["export"].setIconText(S.BLK_EXPORT_ICON_TEXT)
+        export_button = tools.widgetForAction(self.actions_["export"])
+        if isinstance(export_button, QToolButton):  # the whole picture, or one subsystem
+            export_menu = QMenu(export_button)
+            export_menu.addAction(self.actions_["export"])
+            export_menu.addAction(self.actions_["export_subsystem"])
+            export_menu.addAction(self.actions_["export_list"])
+            export_menu.addAction(self.actions_["copy_picture"])
+            export_button.setMenu(export_menu)
+            export_button.setPopupMode(QToolButton.ToolButtonPopupMode.MenuButtonPopup)
+        self.toolbar = tools
+
+    def fit_toolbar(self) -> None:
+        """Texts beside the icons when they fit the tab; else first the buttons with a
+        well-known icon (Undo, Redo, Delete, Fit, Export) show their icon only, then all of them
+        (the tooltips and the menus keep the texts): no button goes into the extension menu."""
+        bar = self.toolbar
+        bar.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
+        for act in bar.actions():  # wider again: the texts come back
+            button = bar.widgetForAction(act)
+            if isinstance(button, QToolButton):
+                button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
+        for box in (self.link_type, self.show_model):
+            box.setMinimumWidth(0)
+            box.setMaximumWidth(QWIDGETSIZE_MAX)
+        if (layout := bar.layout()) is not None:
+            layout.invalidate()
+        if bar.sizeHint().width() <= self.width():
+            return
+        for key in ICON_ONLY_FIRST:
+            button = bar.widgetForAction(self.actions_[key])
+            if isinstance(button, QToolButton):
+                button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonIconOnly)
+        layout = bar.layout()
+        if layout is not None:
+            layout.invalidate()
+        if bar.sizeHint().width() > self.width():
+            bar.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonIconOnly)
+        if layout is not None:
+            layout.invalidate()
+        if bar.sizeHint().width() > self.width():  # then the two choices get shorter (New
+            for box in (self.link_type, self.show_model):  # harness went into the extension
+                narrow = box.fontMetrics().averageCharWidth() * COMBO_CHARS  # menu: VIS-05)
+                box.setFixedWidth(narrow + current_theme().space(32))
+
+    def export_picture(self, path: str | Path | None = None) -> Path | None:
+        if (n := self._errors()) > 0:
+            self.show_message(S.BLK_EXPORT_ERRORS.format(n=n))
+            return None
+        if path is None:
+            start = str(self.folder / f"{STEM}.svg")
+            name, _ = QFileDialog.getSaveFileName(
+                self, S.BLK_EXPORT_TITLE, start, S.BLK_EXPORT_FILTER
+            )
+            if not name:
+                return None
+            path = name
+        target = Path(path)
+        if target.suffix.lower() not in (".svg", ".png"):
+            target = target.with_suffix(".svg")
+        try:
+            out = write_drawing(self.diagram, target, self.status)
+        except OSError as exc:
+            self.show_message(S.BLK_SAVE_FAILED.format(error=disk_message(exc, target)))
+            return None
+        self.show_message(S.BLK_WROTE.format(path=out))
+        return out
+
+    def export_subsystem_picture(
+        self, name: str | None = None, path: str | Path | None = None
+    ) -> Path | None:
+        """Write the picture of one subsystem with its partners (`blocks export --subsystem`):
+        the subsystem `name`, else the selected frame, else the one the user picks."""
+        if (n := self._errors()) > 0:
+            self.show_message(S.BLK_EXPORT_ERRORS.format(n=n))
+            return None
+        names = [s.name for s in self.diagram.subsystems]
+        if not names:
+            self.show_message(S.BLK_NO_SUBSYSTEM)
+            return None
+        if name is None:
+            name = self.selected_subsystem()
+        if name is None:
+            picked, ok = QInputDialog.getItem(
+                self, S.BLK_PICK_SUBSYSTEM_TITLE, S.BLK_PICK_SUBSYSTEM, names, 0, False
+            )
+            if not ok or not picked:
+                return None
+            name = picked
+        if self.diagram.subsystem(name) is None:
+            return None
+        if path is None:
+            start = str(self.folder / f"{subsystem_stem(name)}.svg")
+            chosen, _ = QFileDialog.getSaveFileName(
+                self, S.BLK_EXPORT_SUBSYSTEM_TITLE.format(name=name), start, S.BLK_EXPORT_FILTER
+            )
+            if not chosen:
+                return None
+            path = chosen
+        target = Path(path)
+        if target.suffix.lower() not in (".svg", ".png"):
+            target = target.with_suffix(".svg")
+        try:
+            out = write_drawing(self.diagram, target, self.status, subsystem=name)
+        except OSError as exc:
+            self.show_message(S.BLK_SAVE_FAILED.format(error=disk_message(exc, target)))
+            return None
+        self.show_message(S.BLK_WROTE.format(path=out))
+        return out
+
+    def export_list(self, path: str | Path | None = None) -> Path | None:
+        if path is None:
+            start = str(self.folder / f"{STEM}.ods")
+            name, _ = QFileDialog.getSaveFileName(
+                self, S.BLK_EXPORT_LIST_TITLE, start, S.BLK_EXPORT_LIST_FILTER
+            )
+            if not name:
+                return None
+            path = name
+        target = Path(path)
+        if target.suffix.lower() not in (".ods", ".csv", ".txt", ".json"):
+            target = target.with_suffix(".ods")
+        try:
+            out = write_list(self.diagram, target)
+        except OSError as exc:
+            self.show_message(S.BLK_SAVE_FAILED.format(error=disk_message(exc, target)))
+            return None
+        self.show_message(S.BLK_WROTE.format(path=out))
+        return out
+
+    def copy_picture(self) -> bool:
+        image = QImage.fromData(png(self.diagram, status=self.status))
+        if image.isNull():
+            return False
+        QGuiApplication.clipboard().setImage(image)
+        self.show_message(S.BLK_COPIED_PICTURE)
+        return True
+
+    # ---- the check -------------------------------------------------------------------------
+    def check_text(self) -> str:
+        """The problems of the diagram, then the harnesses of the folder against it."""
+        library = self.library_devices() if self.diagram.library_links() else None
+        known = self.known_requirements() if self.diagram.items_with_reqs() else None
+        problems = self.diagram.check(library or None, known)
+        lines = [S.BLK_CHECK_DIAGRAM]
+        lines += [p.text() for p in problems] or [S.BLK_CHECK_CLEAN]
+        lines += ["", S.BLK_CHECK_HARNESSES]
+        if any(p.severity == "error" for p in problems):
+            lines.append(S.BLK_CHECK_NOT_VERIFIED)
+        elif not any(self.folder.glob("*.yml")):
+            lines.append(S.BLK_CHECK_NO_HARNESS)
+        else:
+            from hds.block_verify import verify
+
+            try:
+                result = verify(self.diagram, self._view_cache.load(self.folder))
+            except (OSError, ValueError) as exc:
+                lines.append(S.BLK_CHECK_UNREADABLE.format(error=exc))
+            else:
+                lines.append(result.text().rstrip("\n"))
+        return "\n".join(lines)
+
+    def show_check(self) -> TextDialog:
+        text = self.check_text()
+        if self.check_dialog is None:
+            self.check_dialog = TextDialog(S.BLK_CHECK_TITLE, text, self)
+        else:
+            self.check_dialog.text.setText(text)
+        self.check_dialog.present()
+        return self.check_dialog

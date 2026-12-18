@@ -256,9 +256,39 @@ IO: dict[str, tuple[str, str]] = {
         "The field rows of the System tab side panel; Fields… of the Types window (R48)",
     ),
     "hds.gui.block_editor": (
-        "`system.blocks.yaml` of a project folder, the library of its config, its harnesses",
-        "The block diagram editor on the System tab; every change saved at once, the `.bak` of "
-        "the file as opened, SVG, PNG and the list",
+        "`system.blocks.yaml` of a project folder, the layers of the editor",
+        "The block diagram editor on the System tab: its widgets, signals and head",
+    ),
+    "hds.gui.block_editor_base": (
+        "The block diagram, the harnesses of its folder",
+        "The state of the editor; the head, the selection, the status of the planned links, "
+        "the undo steps",
+    ),
+    "hds.gui.block_canvas_commands": (
+        "The block diagram, the selection, the clipboard, a block diagram file to insert",
+        "Diagram edits: add, link, copies, insert, rename (and the sidecars that follow), "
+        "delete, align, copy, cut, paste, lines, bend points",
+    ),
+    "hds.gui.block_harness_commands": (
+        "The block diagram, the harnesses of its folder, the library of its config",
+        "Show, open a harness of a link, New harness…, Implement in open harness",
+    ),
+    "hds.gui.block_port_commands": (
+        "The block diagram, the library of its config",
+        "The ports of a block: connectors of its library device added, edited, removed",
+    ),
+    "hds.gui.block_file_commands": (
+        "`system.blocks.yaml`, its lock file, `config/types.json`",
+        "The diagram read, read again and written at once, with the `.bak` of the file as "
+        "opened; Types…",
+    ),
+    "hds.gui.block_editor_actions": (
+        "The block diagram",
+        "The actions, the Diagram menu and the toolbar of the editor; SVG, PNG, the list, Check",
+    ),
+    "hds.gui.block_properties": (
+        "The selected item of the block diagram, the types of the project",
+        "The Properties at the right of the System tab; each change one undo step",
     ),
     "hds.gui.standards_dialog": (
         "The standards folder, the config folder of the project",

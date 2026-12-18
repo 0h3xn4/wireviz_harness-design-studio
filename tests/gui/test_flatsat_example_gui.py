@@ -9,7 +9,7 @@ from pathlib import Path
 
 from hds.block_outputs import DONE
 from hds.blocks import FILE_NAME
-from hds.gui.block_editor import ALL
+from hds.gui.block_editor_base import ALL
 from hds.gui.main_window import MainWindow
 
 

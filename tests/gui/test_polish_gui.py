@@ -115,7 +115,7 @@ def test_the_preview_zoom_uses_the_icons_and_keys_of_the_menu(window: MainWindow
 def test_different_commands_have_different_icons() -> None:
     """POL-08: a command of the diagram that is not the same command as one of the harness has
     an icon of its own (Link is not Wire, Export list is not Check against ICD …)."""
-    from hds.gui.block_editor import ICONS
+    from hds.gui.block_editor_actions import ICONS
     from hds.gui.icons import ICONS as SHAPES
     from hds.gui.window_actions import ACTION_ICONS, TAB_ACTIONS
 

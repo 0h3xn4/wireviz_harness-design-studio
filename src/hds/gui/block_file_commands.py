@@ -1,0 +1,202 @@
+# SPDX-FileCopyrightText: 2026 0h3xn4
+# SPDX-License-Identifier: GPL-3.0-only
+"""The file of the block diagram: the lock of another Workbench and Edit anyway, read, read
+again after a change on disk, every change written at once (the first write keeps the file as
+opened in `system.blocks.yaml.bak`), close; and the types of the project (`config/types.json`)
+with Types… (a layer of `hds.gui.block_editor.BlockEditor`, see
+`hds.gui.block_editor_base`)."""
+
+from __future__ import annotations
+
+import contextlib
+from dataclasses import replace
+
+from PySide6.QtGui import QAction
+from PySide6.QtWidgets import QDialog
+
+from hds import block_edit
+from hds.blocks import NEW_LINES, BlocksError, Diagram, dump_blocks, load_blocks, project_types
+from hds.files import FileLock, atomic_write, disk_message
+from hds.gui import strings as S
+from hds.gui.block_editor_base import ALL, file_stamp
+from hds.gui.block_port_commands import PortCommands
+from hds.gui.block_properties import type_icon
+
+
+class DiagramFileCommands(PortCommands):
+    def refresh_types(self) -> None:
+        """The choices that follow the types of the project: an Add entry for each type that is
+        not shipped, the shipped ones that are hidden go, the type of a new link, Show."""
+        shipped = [t.key for t in self.types.block_types if t.shipped]
+        for t in self.types.block_types:
+            act = self.actions_.get(f"add_{t.key}")
+            if t.shipped and act is not None:
+                act.setVisible(not t.hidden)
+                act.setIcon(type_icon(self.types, t))
+        for act in self.type_actions:
+            self.add_menu.removeAction(act)
+            act.deleteLater()
+        self.type_actions = []
+        for t in self.types.offered_block_types():
+            if t.key in shipped:
+                continue
+            act = QAction(S.BLK_ADD_TYPE.format(type=t.name), self)
+            act.setObjectName(f"block_action_add_type_{t.key}")
+            act.setIcon(type_icon(self.types, t))
+            act.triggered.connect(lambda _c=False, k=t.key: self.add_block(k))
+            self.type_actions.append(act)
+        if self.type_actions:
+            self.add_menu.insertActions(self.actions_["add_subsystem"], self.type_actions)
+        visible = [self.actions_[f"add_{k}"] for k in shipped if f"add_{k}" in self.actions_]
+        self.canvas.ground_actions = [
+            *(a for a in visible if a.isVisible()),
+            *self.type_actions,
+            self.actions_["paste"],
+            self.actions_["insert_subsystem"],
+            self.actions_["right_angle"],
+        ]
+        self.fill_link_types()
+        self.fill_show_model()
+
+    def show_types(self) -> QDialog | None:
+        """Types…: the types of the project (`hds.gui.types_dialog.TypesDialog`). The diagram
+        is always saved, so a rename can change its file at once."""
+        from hds.gui.types_dialog import TypesDialog
+
+        if self.read_only:
+            self.show_message(S.TYPES_READ_ONLY)
+            return None
+        if self.save_error is not None and not self.save():
+            self.show_message(S.TYPES_SAVE_FIRST)
+            return None
+        dialog = TypesDialog(self.folder, self.types_dir(), self)
+        dialog.changed.connect(self.types_changed)
+        dialog.changed.connect(self.types_written.emit)
+        dialog.show()
+        self.types_dialog = dialog
+        return dialog
+
+    def types_changed(self) -> None:
+        """The types of the project changed (and maybe the diagram file): read both again. The
+        undo steps go: they hold the names of before."""
+        try:
+            self.types = project_types(self.types_dir())
+            diagram = (
+                load_blocks(self.path, self.types)
+                if self.path.is_file()
+                else replace(self.diagram, types=self.types)
+            )
+        except (OSError, BlocksError) as exc:
+            self.show_message(S.BLK_UNREADABLE.format(error=exc))
+            return
+        self.refresh_types()
+        if self.model() is not None:
+            self.read_harnesses(force=True)
+        self._reset(block_edit.placed(diagram))
+
+    # ---- the file --------------------------------------------------------------------------
+    def _take_lock(self) -> None:
+        lock = FileLock(self.path)
+        holder = lock.holder()
+        if holder is not None:
+            self.read_only = True
+            self.holder = holder.describe()
+            self.lock_label.setText(S.SYS_LOCKED.format(holder=self.holder))
+            self.lock_row.setVisible(True)
+            return
+        if lock.acquire():
+            self.lock = lock
+
+    def edit_anyway(self) -> None:
+        """Edit a diagram that another Workbench holds: the changes here are written (the last
+        one written wins)."""
+        if not self.read_only:
+            return
+        self.read_only = False
+        self.lock_row.setVisible(False)
+        self.show_message(S.SYS_EDITING_ANYWAY)
+        self._update_head()
+
+    def load(self) -> None:
+        """Read the diagram of the folder (an empty one when there is none yet). Raises
+        `BlocksError` and `OSError`. With harnesses in the folder, the lines show their status
+        for all models (else the plan)."""
+        self.types = project_types(self.types_dir())
+        self.refresh_types()
+        diagram = (
+            load_blocks(self.path, self.types)
+            if self.path.is_file()
+            else Diagram(types=self.types, lines=NEW_LINES)  # a new diagram: right-angle lines
+        )
+        has_harnesses = any(self.folder.glob("*.yml"))
+        self.show_model.setCurrentIndex(self.show_model.findData(ALL if has_harnesses else None))
+        self._reset(block_edit.placed(diagram))
+        self.canvas.fit()
+
+    def _reset(self, diagram: Diagram) -> None:
+        """Show `diagram` as read from the file: no undo steps (they hold another file)."""
+        self._show(diagram, [])
+        self.undo_stack.blockSignals(True)
+        self.undo_stack.clear()
+        self.undo_stack.blockSignals(False)
+        self.actions_["undo"].setEnabled(False)
+        self.actions_["redo"].setEnabled(False)
+        self.stamp = file_stamp(self.path)
+        self._update_head()
+
+    def changed_on_disk(self) -> bool:
+        """True when the file is not the one that the editor read or wrote last."""
+        return file_stamp(self.path) != self.stamp
+
+    def reload(self) -> bool:
+        """Read the file again after another program (or Git) changed it. False: it cannot be
+        read; the editor keeps what it shows and says why."""
+        try:
+            self.types = project_types(self.types_dir())
+            diagram = load_blocks(self.path, self.types)
+        except (OSError, BlocksError) as exc:
+            self.stamp = file_stamp(self.path)  # ask once, not at each activation
+            self.show_message(S.BLK_UNREADABLE.format(error=exc))
+            return False
+        self.refresh_types()
+        self.read_harnesses(force=True)
+        self._reset(block_edit.placed(diagram))
+        self.show_message(S.SYS_RELOADED)
+        return True
+
+    def save(self) -> bool:
+        """Write the diagram now (every change is written at once anyway)."""
+        if self.read_only:
+            return False
+        try:
+            written = atomic_write(self.path, dump_blocks(self.diagram), backup=not self._backed_up)
+        except OSError as exc:
+            self.save_error = disk_message(exc, self.path)
+            self.show_message(S.BLK_SAVE_FAILED.format(error=self.save_error))
+            self._update_head()
+            return False
+        self._backed_up = self._backed_up or written
+        self.save_error = None
+        self.stamp = file_stamp(self.path)
+        self._update_head()
+        return True
+
+    def close_editor(self) -> None:
+        """The System tab shows another folder or the Workbench closes: the lock goes."""
+        if self.check_dialog is not None:
+            self.check_dialog.close()
+        if self.types_dialog is not None:
+            self.types_dialog.close()
+        self.undo_stack.blockSignals(True)
+        if self.lock is not None:
+            self.lock.release()
+            self.lock = None
+
+    def _stack_changed(self) -> None:
+        """An edit, an undo or a redo: written at once (no Save, nothing to lose)."""
+        # the undo stack also sends its signals while Qt takes the tab down (its children are
+        # gone by then): nothing to write any more
+        with contextlib.suppress(RuntimeError):
+            if not self.read_only:
+                self.save()
+            self._update_head()
