@@ -62,6 +62,12 @@ ICONS: Final[dict[str, tuple[str, ...]]] = {
         "m5 11-3 3",
         "m5 17-3-3h10",
     ),
+    # folder-output
+    "export-project": (
+        "M2 7.5V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H20a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-1.73-1",
+        "M2 13h10",
+        "m5 10-3 3 3 3",
+    ),
     # log-out
     "quit": (
         "m16 17 5-5-5-5",

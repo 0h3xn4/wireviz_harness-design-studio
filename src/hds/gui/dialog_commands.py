@@ -31,6 +31,7 @@ from hds.gui.icd_dialog import IcdDialog, ask_icd_file
 from hds.gui.library_window import LibraryWindow
 from hds.gui.lookup import Found
 from hds.gui.manual_window import TAB_TOPICS, ManualWindow, Topic
+from hds.gui.project_export_dialog import ProjectExportDialog
 from hds.gui.report_dialog import ProjectReportDialog
 from hds.gui.start_card import OPEN_ERRORS
 from hds.library import Library, load_library
@@ -232,6 +233,23 @@ class DialogCommands(EditCommands):
         open harness too)."""
         dialog = self._dialog("project_report", lambda: ProjectReportDialog(self.store, self))
         assert isinstance(dialog, ProjectReportDialog)
+        return dialog
+
+    def show_export_project(self) -> ProjectExportDialog:
+        """File > Export project…: every harness of a folder whose outputs are not current (works
+        without an open harness too). The folder: the project of the System tab, else the folder
+        of the open harness."""
+
+        def project() -> Path | None:
+            if self.system.folder is not None:
+                return self.system.folder
+            return self.store.path.parent if self.store.path is not None else None
+
+        self.commit_edits()
+        dialog = self._dialog(
+            "export_project", lambda: ProjectExportDialog(self.store, project, self)
+        )
+        assert isinstance(dialog, ProjectExportDialog)
         return dialog
 
     def show_export(self) -> ExportDialog:

@@ -120,6 +120,8 @@ LAYERS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("report", ("hds.project_report",)),
     ("import", ("hds.tool_import",)),  # the tool format: into a document and the library
     ("export", ("hds.export",)),  # every output of a harness: the CLI and the Workbench call it
+    # every harness of a folder exported, the current ones skipped (roadmap R88): the export above
+    ("project export", ("hds.project_export",)),
     ("cli", ("hds.cli",)),
     ("gui", ("hds.gui",)),
 )
@@ -362,6 +364,10 @@ IO: dict[str, tuple[str, str]] = {
     ),
     "hds.gui.export_dialog": ("The document, the output folder", "Exported files"),
     "hds.gui.report_dialog": ("A project folder", "The project report (`.ods`)"),
+    "hds.gui.project_export_dialog": (
+        "A project folder",
+        "The outputs of the ticked harnesses (`hds.project_export`); one summary",
+    ),
     "hds.gui.config_dialog": (
         "The config folder, a parts list",
         "Config files, the merged parts list",
@@ -660,6 +666,10 @@ IO: dict[str, tuple[str, str]] = {
     "hds.interface_changes": (
         "A folder of `.yml` files and a Git revision (local `git show`)",
         "Interfaces and box pins added, removed or changed since the revision; text, `.ods`",
+    ),
+    "hds.project_export": (
+        "A folder of `.yml` files, their sidecars, the config folder, the provenance files",
+        "Which harnesses need an export and why; each one exported by `hds.export`; one line each",
     ),
     "hds.project_status": (
         "A folder of `.yml` files, their sidecars, the config folder, the provenance files",

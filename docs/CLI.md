@@ -254,9 +254,10 @@ The command prints `wrote <path>`. With `--config`, it then prints the config fi
 
 ```
 harness-design-studio export [--meta META] [--config CONFIG] [-o OUTPUT] [--check] [--strict] [--release] [--force] file
+harness-design-studio export --project DIR [--config CONFIG] [-o OUTPUT] [--check] [--strict] [--release] [--force] [--all]
 ```
 
-Makes all outputs in one step: the WireViz outputs, the harness plan, the rule report and the provenance file.
+Makes all outputs in one step: the WireViz outputs, the harness plan, the rule report and the provenance file. With `--project DIR`, it does so for every harness of a folder whose outputs are not current (see [Export every harness of a folder](#export-every-harness-of-a-folder)).
 
 | Option | Meaning |
 | --- | --- |
@@ -266,6 +267,8 @@ Makes all outputs in one step: the WireViz outputs, the harness plan, the rule r
 | `--strict` | Give code `1` when the design rules have an open error. The outputs are made all the same, so that you can read the rule report. |
 | `--release` | Give code `1` while a release blocker is open (see [The release check](#the-release-check)), and print each blocker. An open error is a blocker, so `--release` includes `--strict`. The outputs are made all the same; they do not hold the release check. |
 | `--force` | Replace outputs that were changed after the last export into the folder. Without it, the command writes nothing in that case and gives code `1`. |
+| `--project DIR` | Export each harness of the folder `DIR` whose outputs are not current, one after another. Not with `file` or `--meta` (code `2`). See [Export every harness of a folder](#export-every-harness-of-a-folder). |
+| `--all` | Only with `--project`. Export the harnesses whose outputs are current too. |
 
 Outputs (`<stem>` is the name of the `.yml` file without its extension):
 
@@ -294,6 +297,34 @@ Open DRC errors do not stop the export. The command prints `design rules: <n> op
 When an output that the last export wrote into the folder was changed after it (for example a harness plan that people filled in), or the plan `<stem>.ods` in the folder holds written test results (also when `plan` made it), the command writes nothing. It prints `<path> was changed after the last export.` for each such file (`<path> holds <n> written test results.` for the plan) and gives code `1`. With `--force` it replaces them; the old plan is kept first as `<stem>.results-<date>.ods` (never overwritten) and the command prints `kept a copy of the old plan as <path>`. Save a copy of any other changed file before you use `--force`. The Export window of the Workbench asks the same (*Replace them*), names the written test results of the plan, and keeps the same copy.
 
 The command removes the provenance file of the last export first and writes the new one last. A folder that an export left half made has no provenance file, and `export --check` says so.
+
+### Export every harness of a folder
+
+```
+harness-design-studio export --project harnesses
+harness-design-studio export --project harnesses --release --force
+```
+
+Before a delivery or a review, this exports the harnesses of a folder in one step and skips the ones whose outputs are current. The command reads each `.yml` file of the folder (not of its subfolders, as `drc --project`) with its sidecar and the config folder: the one of `--config`, else the folder `config` in `DIR` when it exists, else none. The list comes from the provenance check of `export --check`, not from memory. A harness is exported when it was never exported, an input or a version changed since its export, an output is missing, the plan check of its export failed, or an output was changed after it. A plan with written test results is test records: when nothing else changed, the harness counts as current and its plan is not touched.
+
+Each harness is exported by the same code as `export FILE`, so its outputs are the same. They go into the folder of `-o` when it is given, else into the folder of the last export of the harness (the folder of the harnesses or a subfolder such as `out`, as `drc --project` finds it). A harness that was never exported goes where the others went when they all went into one folder, else next to it.
+
+The command prints the config folder, then one line for each harness, then a summary:
+
+```
+config folder: harnesses/config
+W101.yml: wrote 7 files in out/
+W102.yml: current, skipped
+W103.yml: wrote 7 files in out/, 2 open errors
+W104.yml: current, skipped (its plan holds 40 written test results, kept as it is)
+W105.yml: nothing written: W105.ods holds 12 written test results
+W106.yml: cannot be read: ...
+Exported 2 of 6 harnesses; 2 current, skipped; 2 failed: W105.yml, W106.yml; 2 open rule errors.
+```
+
+A harness that cannot be read or exported is named, and the others are still exported. An output changed after the last export, and a plan with written test results, is not replaced without `--force`, as for one file; with `--force` the old plan is kept as `<stem>.results-<date>.ods`. The warnings of WireViz follow the line of their harness, indented, on the standard error stream. With `--check`, the command writes nothing and prints the state of each harness (`current`, `stale`, `modified`, `missing`, `check failed`, `not exported`, `unreadable` or `cannot be read`) and why.
+
+Exit code: `1` when a harness cannot be read or exported, refused to replace a changed output, or its plan check failed; with `--strict`, also when a harness of the folder has an open error; with `--release`, also while a harness of the folder has a release blocker (each blocker is printed as `release check: <file>: <blocker>`). Both cover the skipped harnesses too: the command runs their rules. With `--check`, `1` when a harness needs an export. A folder that does not exist or holds no `.yml` file gives `2`. The Workbench has **File > Export project…**.
 
 The command gives the Graphviz package the full path of the `dot` program on the PATH. A `dot` program in the current folder never runs. When Python loads a WireViz that is not the copy of Harness Design Studio (for example the PyPI package `wireviz` in the same environment), each command prints a warning first.
 
